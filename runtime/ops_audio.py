@@ -609,7 +609,7 @@ def audio_fetch(project: str, find, candidate, confirm=False, channel=None) -> d
     warnings = _warnings(cfg["workbench"], [c["source"]])
     if not confirm:
         return {"fetched": False, "candidate": candidate, "source": c["source"], "kind": c["kind"], "bytes_at_most": cap, "warnings": warnings,
-                "message": phrases.text("VID_AUDIO_FETCH_PREVIEW", cfg, candidate=candidate, source=c["source"], mib=cap >> 20)}
+                "message": phrases.text("VID_AUDIO_FETCH_PREVIEW", cfg, candidate=candidate, source=c["source"], mib=-(-cap // 1_000_000))}
     sources = _sources_for(ctx)
     try:
         with audio_library.scratch(data_dir) as folder:

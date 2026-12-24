@@ -137,14 +137,14 @@ def test_the_text_the_person_reads_holds_every_fact_and_the_closing_sentence():
     one = {"id": "core:lower-third", "sha256": hashlib.sha256(b"1").hexdigest()}
     plain = dd.body(make(), DIGEST).split("\n")
     assert plain[0] == "Platform: instagram" and plain[1] == f"Post: {POST}"
-    assert plain[2] == f"Video: render-{VIDEO_SHA[:12]}.mp4, 12.3 MB, 31.0 s, sha256 {VIDEO_SHA}"
-    assert plain[3] == f"Cover: cover-{COVER_SHA[:12]}.png, sha256 {COVER_SHA}"
+    assert plain[2] == f"Video: render-{VIDEO_SHA[:12]}.mp4, 12.3 MB, 31.0 s, check code {VIDEO_SHA}"
+    assert plain[3] == f"Cover: cover-{COVER_SHA[:12]}.png, check code {COVER_SHA}"
     assert plain[4:7] == ["verified for instagram", "no animation blocks", "no preview"]
-    assert plain[-2] == f"Delivery document sha256 {DIGEST}"
+    assert plain[-2] == f"Check code of this delivery: {DIGEST}"
     assert plain[-1] == "Approving marks this exact file downloadable. Nothing is published."
     full = dd.body(make(cover=None, blocks=[one], preview={"sha256": PREVIEW_SHA, "size": 4000, "from_sha256": VIDEO_SHA}), DIGEST)
-    assert "Cover: no cover" in full and f"core:lower-third {one['sha256']}" in full
-    assert f"preview {PREVIEW_SHA}, made from {VIDEO_SHA}" in full and "no preview" not in full
+    assert "Cover: no cover" in full and f"core:lower-third, check code {one['sha256']}" in full
+    assert f"preview, check code {PREVIEW_SHA}, made from {VIDEO_SHA}" in full and "no preview" not in full
     for text in (full, "\n".join(plain)):
         assert text.count("docs/") == 1, "no text of the project beyond the post's path"
 
@@ -194,7 +194,7 @@ def test_the_pictures_credits_and_unchecked_files_are_in_the_document_the_card_a
     assert keys.count("CARD_VIDEO_ASSET") == 2 and ["CARD_VIDEO_CREDITS_COUNT", {"count": "1", "sha": "d" * 64}] in lines
     assert ["CARD_VIDEO_WEB", {"host": "pics.example"}] in lines and not any(k in ("CARD_VIDEO_WEB_PAGE", "CARD_VIDEO_CREDIT", "CARD_VIDEO_PROVIDED") for k in keys)
     body = dd.body(doc, DIGEST)
-    assert "Picture: beat7, shelf, cc-by-4.0, sha256 " + "e" * 64 in body and "1 pictures need a credit; the credit text is on this computer's page (sha256 " + "d" * 64 + ")" in body and "Bram Hollow" not in body
+    assert "Picture: beat7, shelf, cc-by-4.0, check code " + "e" * 64 in body and "1 pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone (check code " + "d" * 64 + ")" in body and "Bram Hollow" not in body
     assert "Found on the web, licence not checked: pics.example" in body and "gallery" not in body
     phrases = st.load("phrases")
     english = [phrases.text(k, None, **f) for k, f in lines]

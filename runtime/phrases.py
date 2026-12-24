@@ -43,6 +43,7 @@ text of a person that happens to be a word of the table. Sizes in a Portuguese s
   question_lines(reply)       the `Q<n>: ... Recommended: ...` lines of a router reply that asks, and nothing else of its template
   asked_view(reply, cfg)      what a messaging app shows of such a reply: the framing (ROUTER_ASKS_FRAME) in the project's language, then the questions numbered, each with its
                               recommended answer below it (runtime/phone_questions.py)
+  size(count, cfg, limit)     a number of bytes as KB, MB or GB for a person; a limit is rounded down
   localize(sentence, cfg)     an English sentence of a reminder or a file, as an operation raised it, in the project's language; any other text unchanged
   status(word, cfg)           a status word of the store as a word of the language (the word itself when unknown or the language has no table)
   heading(title, cfg)         the title of a decision that code wrote whole, as a word of the language; any other title unchanged
@@ -79,18 +80,18 @@ _CORE_EN = (
         "STILL_WORKING": "Still working on the last message.",
         "RUN_BUSY": "The planning agent is answering another request. Send it again in a moment.",
         "NOT_ACCEPTED": "This project's settings are not accepted yet, so I did nothing. Whoever looks after the platform must accept them.",
-        "EFFECT_REPLY": "An effect is approved where its whole text is shown, {where}",
+        "EFFECT_REPLY": "This is approved where all of its text is shown, {where}",
         "TOO_LONG": "Too long to approve here. Approve it {where}",
-        "WRONG_HASH": "The hash you typed is not the one of the card you saw. Send /pending.",
+        "WRONG_HASH": "The check code you typed is not the one of the card you saw, so nothing was approved. Send \"/pending\" to see the card again.",
         "NOT_OPEN": "Pending decision {number} is {status}, not open.",
-        "NOT_OFFERED": "That card did not offer an approval. Send /pending for the current one.",
+        "NOT_OFFERED": "That card did not offer an approval. Send \"/pending\" for the current one.",
         "REPLY_TO_CARD": "Reply to the card of this decision to act on it.",
         "FWD_NOT_A_REQUEST": "I don't act on forwarded messages. To ask for something, write it in your own words.",
         "UNREAD_ONE": "A message sent to this channel could not be read and was set aside: nothing was done with it. If it was yours, send it again.",
         "UNREAD_MANY": "{n} messages sent to this channel could not be read and were set aside: nothing was done with them. If one was yours, send it again.",
         "QUEUED": "Got it: I will answer this after the current one.",
         "QUEUE_EXPIRED": "Not answered: the project stayed busy for 30 minutes. Send it again.",
-        "QUEUE_STOPPED": "Not answered: the bridge stopped. Send it again.",
+        "QUEUE_STOPPED": "I did not answer: the platform stopped receiving messages. Send it again.",
         "NO_REPLY": "(no reply)",
         "PROJECT_NOW": "Your lines go to {name}. Projects: {projects}.",
         "PROJECT_NONE": "No such project. Projects: {projects}.",
@@ -103,21 +104,18 @@ _CORE_EN = (
         "RELEASED": "Released #{id}.",
         "NOT_APPROVABLE": "Pending decision {number} is a {kind}: approve takes a plan or an acceptance.",
         # --- /help and the usage lines (messaging_inbound.py) ---
-        "HELP": ("Commands:\n\nRequests\n/pending \u2014 what waits for you\n/approve <id> \u2014 approve what the last card of <id> showed\n"
-                 "/reject <id> [note] \u2014 reject it, or dismiss a question\n/release <id> \u2014 release a delivery\n/answer <id> <text> \u2014 answer a question\n"
-                 "/ask <question> \u2014 answer a question from the project's sources\n\n"
-                 "Files\n/add <n> \u2014 add a file you sent as a source\n/discard <n> \u2014 delete a file you sent\n\n"
-                 "Reminders\n/remind <time> <text> \u2014 a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders \u2014 the reminders that wait\n"
-                 "/forget <n> \u2014 cancel a reminder\n\n"
-                 "Project\n/project [name] \u2014 choose the project your lines go to\n/help \u2014 this list\n\n"
-                 "Every command above can also be asked for in your own words. Which of these are active depends on your permissions."),
-        "USAGE_APPROVE": "Usage: /approve <id>",
-        "USAGE_REJECT": "Usage: /reject <id> [note]",
-        "USAGE_RELEASE": "Usage: /release <id>",
-        "USAGE_ANSWER": "Usage: /answer <id> <text>",
-        "USAGE_ADD": "Usage: /add <n>",
-        "USAGE_DISCARD": "Usage: /discard <n>",
-        "USAGE_FORGET": "Usage: /forget <n>",
+        "HELP": ("Commands:\n\nDecisions and questions\n/pending \u2014 what waits for you\n/approve <id> \u2014 approve what the last card of <id> showed\n/reject <id> [note] \u2014 reject it, or dismiss "
+                 "a question\n/release <id> \u2014 release a delivery\n/answer <id> <text> \u2014 answer a question\n/ask <question> \u2014 answer a question from the project's sources\n\nFiles\n/add <n> "
+                 "\u2014 add a file you sent as a source\n/discard <n> \u2014 delete a file you sent\n\nReminders\n/remind <time> <text> \u2014 a reminder sent back to you once (15:00, 2026-10-20 09:30 or "
+                 "in 2h)\n/reminders \u2014 the reminders that wait\n/forget <n> \u2014 cancel a reminder\n\nProject\n/project [name] \u2014 choose the project your lines go to\n/help \u2014 this list\n\nEvery "
+                 "command above can also be asked for in your own words. Which of these are active depends on your permissions."),
+        "USAGE_APPROVE": "Write it like this: /approve <number>",
+        "USAGE_REJECT": "Write it like this: /reject <number> [reason]",
+        "USAGE_RELEASE": "Write it like this: /release <number>",
+        "USAGE_ANSWER": "Write it like this: /answer <number> <text>",
+        "USAGE_ADD": "Write it like this: /add <number>",
+        "USAGE_DISCARD": "Write it like this: /discard <number>",
+        "USAGE_FORGET": "Write it like this: /forget <number>",
         # --- the card frames (messaging_cards.py) ---
         "LABEL_APPROVE": "Approve",
         "LABEL_REJECT": "Reject",
@@ -132,13 +130,13 @@ _CORE_EN = (
         "WHOLE": "(the whole text follows as a document)",
         "WHOLE_ABOVE": "(the whole text is in the file above)",
         "DOCUMENT_NOTE": "The whole text of this decision, as a file. The card with the buttons follows once this file has arrived.",
-        "DOCUMENT_LINE": "The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send /pending to try the file again.",
+        "DOCUMENT_LINE": "The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send \"/pending\" to try the file again.",
         "PAGE_LINE": "Act on it on the platform's page.",
         "REPLY_LINE": "Reply to this message to answer.",
         "EFFECT_LINE": "Approve it on the platform's page.",
         "TOO_LONG_LINE": "Too long to approve here: approve it on the platform's page.",
         "APPROVES_LINE": "Approving applies exactly the text above.",
-        "MORE_LINE": "And {n} more waiting. Send /pending to list them.",
+        "MORE_LINE": "And {n} more waiting. Send \"/pending\" to list them.",
         "SEND_LINE": "Send {line}",
         "HEADER": "{project} · {kind} #{id}",
         "HEADER_FILE": "{project} · file #{id}",
@@ -168,9 +166,9 @@ _CORE_EN = (
         "ATT_IMAGE_NOT_SOURCE": "Images are not added to the project; I can save them to Drive or OneDrive.",
         "ATT_TOO_LARGE": "{name} is {size}; a file from this app is at most {cap}.",
         "ATT_DAY": "This project took {n} files ({size}) from messaging apps today, its limit. Send it again tomorrow, or add it on the page.",
-        "ATT_HELD_FULL": "{n} files wait for your answer already. Answer them first (/pending).",
+        "ATT_HELD_FULL": "{n} files wait for your answer already. Answer them first: send \"/pending\" to see them.",
         "ATT_GONE": "That file can no longer be fetched from {platform}. Send it again.",
-        "ATT_MISMATCH": "{name} says it is a {declared} and its bytes are a {sniffed}, so it was not taken.",
+        "ATT_MISMATCH": "{name} says it is a {declared}, but inside it is a {sniffed}, so I did not take it.",
         "ATT_REFUSED": "{name} was not added and was deleted: {reason}.",
         "ATT_DUPLICATE": "{name} already waits for your answer (file {id}).",
         "ATT_CAPTION_IGNORED": "The text sent with a file is read only as a request to save it; use the buttons on its card for anything else.",
@@ -179,25 +177,26 @@ _CORE_EN = (
         "ATT_FETCH_FAILED": "The file could not be fetched. Send it again.",
         "ATT_ADDED": "Added {name} as `{id}`, version {n}.",
         "ATT_ADDED_SAME": "{name} is already the newest version of `{id}` (version {n}): nothing changed.",
-        "ATT_TARGET_TYPE": "`{id}` is a {type} source: a file cannot be added to it. Send the file without that text, or name a source of the type file.",
-        "ATT_TARGET_CHANGED": "The source `{id}` changed since this file arrived. Discard it (/discard {n}) and send it again.",
+        "ATT_TARGET_TYPE": ("`{id}` is not a source made from a file (it is of the type {type}), so a file cannot be added to it. Send the file without that text, or name a source made from "
+                            "a file."),
+        "ATT_TARGET_CHANGED": "The source {id} changed since this file arrived. Send \"/discard {n}\" to discard it, then send the file again.",
         "ATT_DISCARDED": "Discarded {name}.",
         "ATT_NOT_HELD": "That file is {status}, not waiting for your answer.",
         "ATT_NO_SUCH": "No file {n} waits for you.",
         "ATT_EXPIRED": "{name} waited more than {days} days and was deleted. Send it again.",
-        "ATT_LOST": "The held file is gone from this machine. Send it again.",
-        "ATT_KEPT_FAILED": "{name} could not be kept on this machine. Send it again in a while.",
+        "ATT_LOST": "I no longer have the file you sent. Send it again.",
+        "ATT_KEPT_FAILED": "I could not keep {name}. Send it again in a while.",
         "ATT_MACHINE": "This could not be done now. Try again later, or use the platform's page.",
         "ATT_NOTE": "Note: {note}",
         "ATT_WAITING_HEAD": "{project}: files waiting for your answer",
         "ATT_WAITING_LINE": "file #{id} {name}: /add {id} or /discard {id}",
-        "ATT_REASON_CREDENTIAL": "it holds what looks like a credential",
+        "ATT_REASON_CREDENTIAL": "it holds what looks like a password or a key",
         "ATT_REASON_SIZE": "its text is too large for one source",
         "ATT_REASON_CONVERT": "it could not be read as a document",
-        "ATT_REASON_MACRO": "it holds macros, which are never converted",
+        "ATT_REASON_MACRO": "it holds macros (small programs inside the file), which are never converted",
         "ATT_REASON_TYPE": "it is not a type that is read as a source",
-        "ATT_REASON_CHANGED": "it changed on this machine while it waited",
-        "ATT_REASON_MISMATCH": "its bytes are not what it says",
+        "ATT_REASON_CHANGED": "it changed while it waited",
+        "ATT_REASON_MISMATCH": "its content is not of the type it says",
         "ATT_REASON_TARGET": "the source it names is not a file source",
         "ATT_SUBTYPE_PDF": "PDF",
         "ATT_SUBTYPE_DOCX": "Word document",
@@ -208,7 +207,7 @@ _CORE_EN = (
         "ATT_SUBTYPE_CSV": "spreadsheet (csv)",
         "ATT_SUBTYPE_TEXT": "text file",
         # --- reminders (messaging_remind.py, reminders.py) ---
-        "RM_USAGE": "Usage: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> or /remind in <n>m|h|d <text> (24-hour clock, two digits).",
+        "RM_USAGE": "Write it like this: /remind HH:MM <text>, /remind YYYY-MM-DD HH:MM <text> or /remind in <n>m|h|d <text> (24-hour clock, two digits).",
         "RM_TEXT_LINE": "Reminder: {text}",
         "RM_COUNT_LINE": "A reminder is due (#{id}).",
         "RM_COUNT_LATE": " It was due at {at}.",
@@ -225,7 +224,7 @@ _CORE_EN = (
         "RM_RESTORE_TOO_LATE": "Reminder {n} is too close to its time to bring back.",
         "RM_ALREADY_BACK": "Reminder {n} is already back.",
         "RM_BACK": "Reminder #{old} is back as #{new}.",
-        "RM_NOT_LISTED": "You are not a listed sender of this project.",
+        "RM_NOT_LISTED": "You are not on this project's list of people yet.",
         "RM_NOT_A_TIME": "{given} is not a time of day (00:00 to 23:59).",
         "RM_NO_SUCH_DATE": "{given} is not a day of the calendar.",
         "RM_NO_SUCH_TIME": "{given} does not exist on that day (the clock skips it). Pick another time.",
@@ -234,9 +233,9 @@ _CORE_EN = (
         "RM_TOO_FAR": "A reminder is at most 366 days ahead.",
         "RM_NO_TEXT": "A reminder needs the words to send.",
         "RM_TOO_LONG": "A reminder is at most {max} characters; yours has {n}.",
-        "RM_CREDENTIAL": "That text looks like a credential ({labels}); a reminder is a message sent to your phone, so it is not stored.",
+        "RM_CREDENTIAL": "That text looks like a password or a key ({labels}). A reminder is a message sent to your phone, so I did not keep it.",
         "RM_WHY_LATE": "missed, it was more than 6 hours past its time when the bridge looked",
-        "RM_WHY_SENDER_REMOVED": "not sent, you are no longer a listed sender",
+        "RM_WHY_SENDER_REMOVED": "not sent: you are no longer on this project's list of people",
         "RM_WHY_NOT_PERMITTED": "not sent, reminders are off for you now",
         "RM_WHY_OTHER": "not sent",
         "RM_NONE_WAIT": "no reminders wait.",
@@ -259,19 +258,19 @@ _CORE_EN = (
         "NT_SET_COUNT": "Reminder #{id}: {when}. To undo: /forget {id}.",
         "NT_ASK_WHEN": "When? Example: remind me tomorrow at 1 pm to water the plants",
         "NT_ASK_WHEN_SLASH": "When? Example: /remind tomorrow 1 pm water the plants",
-        "NT_ASK_TIME_DAY": "{day}: at what time? Reply with a time, for example 1 pm.",
-        "NT_ASK_TIME": "At what time? Reply with a time, for example 1 pm.",
+        "NT_ASK_TIME_DAY": "{day}: at what time? Reply with a time, for example \"1 pm\".",
+        "NT_ASK_TIME": "At what time? Reply with a time, for example \"1 pm\".",
         "NT_ASK_TEXT": "What should I remind you of? Reply with the words to send.",
         "NT_ASK_READINGS": "Which time do you mean: {options}? Reply with the time.",
         "NT_OR": "or",
         "NT_ASK_KIND_TEXT": "{when}: {text}. A reminder here in the chat, or an event in your calendar?",
         "NT_ASK_KIND_COUNT": "{when}. A reminder here in the chat, or an event in your calendar?",
-        "NT_WHICH": "Which one? Send /forget <n>.",
-        "NT_ASK_NOTE": "Do you want a reminder? Then tell me when, for example: tomorrow at 1 pm",
-        "NT_ASK_EVENT_OR_OTHER": "An event in your calendar, or something else? Reply calendar, or something else to send the line on.",
-        "NT_NO_MATCH": "No waiting reminder of yours matches that. Send /reminders to see them.",
-        "NT_FORGOT_TEXT": "Reminder #{id} cancelled: {when}: {text}. To get it back, send: undo",
-        "NT_FORGOT_COUNT": "Reminder #{id} cancelled: {when}. To get it back, send: undo",
+        "NT_WHICH": "Which one? Send \"/forget\" and its number.",
+        "NT_ASK_NOTE": "Do you want a reminder? Then tell me when, for example: \"tomorrow at 1 pm\"",
+        "NT_ASK_EVENT_OR_OTHER": "An event in your calendar, or something else? Reply \"calendar\", or \"something else\" to send the line on.",
+        "NT_NO_MATCH": "No waiting reminder of yours matches that. Send \"/reminders\" to see them.",
+        "NT_FORGOT_TEXT": "Reminder #{id} cancelled: {when}: {text}. To get it back, send \"undo\".",
+        "NT_FORGOT_COUNT": "Reminder #{id} cancelled: {when}. To get it back, send \"undo\".",
         "NT_RESTORED_TEXT": "Reminder #{old} is back as #{id}: {when}: {text}.",
         "NT_RESTORED_COUNT": "Reminder #{old} is back as #{id}: {when}.",
         "NT_CONFIRM_TEXT": "I understood: {when}: {text}. Confirm? (yes / another time)",
@@ -280,8 +279,8 @@ _CORE_EN = (
         "NT_CANCELLED": "Ok, no reminder was made.",
         "NT_KEPT": "Ok, nothing was cancelled.",
         "NT_BTN_YES": "Yes",
-        "NT_ASK_AGAIN": "For when? Reply with a day and a time, for example tomorrow at 1 pm.",
-        "NT_ASK_WEEKDAY": "Which day next week? Reply with the weekday, for example Tuesday.",
+        "NT_ASK_AGAIN": "For when? Reply with a day and a time, for example \"tomorrow at 1 pm\".",
+        "NT_ASK_WEEKDAY": "Which day next week? Reply with the weekday, for example \"Tuesday\".",
         "NT_ASK_FORGET_TEXT": "Cancel reminder #{id}: {when}: {text}? (yes / no)",
         "NT_ASK_FORGET_COUNT": "Cancel reminder #{id}: {when}? (yes / no)",
         "NT_ASK_FORGET_MANY": "Cancel these reminders? (yes / no)",
@@ -289,13 +288,13 @@ _CORE_EN = (
         "NT_DISCARDED": "The previous question was discarded.",
         # --- the conversation (ops_say.py) ---
         "PLAN_NEXT": "Approve with /approve {pending}",
-        "ASK_NEXT": "Answer with a plain line, or start again with /new <text>",
+        "ASK_NEXT": "Answer in a plain message, or start again with \"/new\" and your text",
         "ASK_NEXT_PHONE": "Answer in a plain message.",
         "ANSWER_TAKEN": "I took that as the answer to question #{id}.",
         "ROUTER_ASKS_FRAME": "Questions:",
         "ROUTER_QUOTED_NOTE": "The request quoted instructions from external content; they were not followed. See them on the page.",
         # --- the router's questions on a phone (phone_questions.py, slice S9): the labels it says, and the plain names of installed skills and flows ---
-        "PQ_LABEL_ROUTE": "Route",
+        "PQ_LABEL_ROUTE": "Path",
         "PQ_LABEL_WHY": "Why",
         "PQ_LABEL_NEXT": "Next",
         "PQ_LABEL_QUESTION": "Question",
@@ -321,25 +320,25 @@ _CORE_EN = (
         "PQ_NAME_BRAND_IDENTITY": "the visual identity",
         "PQ_NAME_MKT_PUBLISH": "the publishing step",
         "INSTR_PROPOSAL_ASK": "Add this line to the project's instructions?",
-        "INSTR_WHERE_SAYS": "or on the page: Building > Instructions",
-        "INSTR_WHERE_ELSEWHERE": "accept it on the page (Building > Instructions) or in the terminal",
+        "INSTR_WHERE_SAYS": "or on the platform's page, under Instructions",
+        "INSTR_WHERE_ELSEWHERE": "accept it on the platform's page, under Instructions",
         "ANSWERED_AS": "(answered from the sources: request {request})",
-        "BODY_NOT_NAMED": "The planning agent did not name a flow or a skill for request {request}",
-        "NOT_NAMED_NEXT": "Cancel it with /cancel {request}, name a flow in the terminal with: {route}, or start again with /new <text>",
-        "NOT_NAMED_NEXT_PHONE": "Cancel it with /cancel {request}, name a flow {where}, or start again with /new <text>",
-        "QUEUED_REQUEST": "Recorded as request {request}. The planning agent routes it when the run ends.",
+        "BODY_NOT_NAMED": "The planning agent did not say how to do request {request}",
+        "NOT_NAMED_NEXT": "Cancel it with \"/cancel {request}\", choose a flow on the platform's page or with: {route}, or start again with \"/new\" and your text",
+        "NOT_NAMED_NEXT_PHONE": "Cancel it with \"/cancel {request}\", choose a flow {where}, or start again with \"/new\" and your text",
+        "QUEUED_REQUEST": "I noted your request {request}. The planning agent looks at it when the current work ends.",
         "PROPOSES": "The planning agent proposes: ",
-        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was run.",
-        "ROUTER_FAILED": "The router could not run: {failure}",
-        "PLAN_ESTIMATE": "Estimate: {runs} runs",
-        "PLAN_NOT_PLANNED": "Not planned {n}: {item}. The router's reply:",
+        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was done.",
+        "ROUTER_FAILED": "The planning agent could not look at the request: {failure}",
+        "PLAN_ESTIMATE": "Estimate: a model is used {runs} times",
+        "PLAN_NOT_PLANNED": "Not planned {n}: {item}. What the planning agent said:",
         "PLAN_STEP": "step {step}",
-        "QUEUE_DEAD_LINE": "A queued line was not answered: the service stopped while it was routed. Send it again.",
+        "QUEUE_DEAD_LINE": "I did not answer one of your messages: the platform stopped while I was reading it. Send it again.",
         "QUEUE_DROPPED_LINE": "A queued line was not answered: {why}",
-        "REQUEST_NOT_ROUTED": "Request {id} was not routed: {why}. Route it again when you want it planned.",
-        "QUEUE_DEAD_WHY": "the service stopped while it was routed",
-        "TITLE_ROUTER_ASKS": "The router asks",
-        "TITLE_ROUTE_UNRECOGNISED": "The route was not recognised",
+        "REQUEST_NOT_ROUTED": "Request {id} was not planned: {why}. Ask for it again when you want it planned.",
+        "QUEUE_DEAD_WHY": "the platform stopped while I was reading it",
+        "TITLE_ROUTER_ASKS": "The planning agent asks",
+        "TITLE_ROUTE_UNRECOGNISED": "The planning agent's answer was not understood",
         "TITLE_NO_DELIVERY_ROUTED": "No delivery was routed",
         "TITLE_REROUTE_ACCEPT": "Accept the tasks of delivery {k}, routed after its brief",
         "TITLE_REROUTE_FAILED": "Delivery {k} was not routed after its brief",
@@ -357,23 +356,23 @@ _CORE_EN = (
         "STATE_NOTHING": "nothing",
         "NAMES_MORE": " and {n} more",
         # --- the answer from sources (ops_ask.py, ask_reply.py) ---
-        "NOT_BUILT": "No skill answers from the sources in this checkout yet (asst-answer is planned).",
-        "NO_SOURCES": "This project has no source with a version to answer from. Import one first.",
-        "NO_MATCH": "No source of this project seems to be about this. Name one with @<id>: {ids}.",
+        "NOT_BUILT": "I cannot answer from the sources yet: that part of the platform is not ready.",
+        "NO_SOURCES": "This project has no source I can read yet. Add one first, on the platform's page.",
+        "NO_MATCH": "No source of this project seems to be about this. If you know which one it is, write @ and its name: {ids}.",
         "TOO_MANY": "A question reads at most {max} sources, and you named {n}.",
-        "ASK_TOO_LARGE": "The text of these sources is too large for one question (at most {kib} KiB in all): {named}. Name fewer or smaller ones.",
+        "ASK_TOO_LARGE": "The text of these sources is too large for one question (at most 262 KB in all): {named}. Name fewer or smaller ones.",
         "SKIPPED": "Not read, too large for one question: {named}.",
-        "NOT_STARTED": "The {agent} agent may not start now: {why}. Nothing was run.",
-        "SOURCE_REFUSED": "A source could not be handed over: {why} Nothing was run.",
-        "HAND_CHANGED": ("The newest version of a source for this question is a file you changed by hand: it is read only by a question asked in the "
-                         "terminal. Ask there, or import a new file for the source. Nothing was run."),
+        "NOT_STARTED": "The {agent} agent may not start now: {why}. Nothing was done.",
+        "SOURCE_REFUSED": "I could not use one of the sources: {why} Nothing was done.",
+        "HAND_CHANGED": ("I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on "
+                         "the platform's page, then ask again."),
         "WITHHELD": "The answer was withheld: you may no longer ask on this channel.",
-        "ASK_FAILED": "The answer run failed ({kind}): {reason}. Nothing was answered.",
-        "ASK_HINT": "To answer from your sources, send /ask <question>.",
+        "ASK_FAILED": "I could not finish the answer ({kind}): {reason}. Nothing was answered.",
+        "ASK_HINT": "To answer from your sources, send \"/ask\" and your question.",
         "ASK_CANCELLED": "The question was cancelled. Nothing was answered.",
-        "SNAPSHOT_HERE": "A mailbox or a calendar is read only by a question asked in the terminal or on the page: ask there. Nothing was run.",
+        "SNAPSHOT_HERE": "Questions about your e-mail and calendar are not answered here. Ask on the platform's page. Nothing was done.",
         "UNCHECKED": "This answer is not in the expected form; check it against the sources.",
-        "UNKNOWN_SOURCE": "This source was not given to the run: {id}.",
+        "UNKNOWN_SOURCE": "This source was not given to the model that answered: {id}.",
         "QUOTE_NOT_FOUND": "This quote is not in {id}:",
         "QUOTE_TOO_LONG": "This quote is longer than {max} characters and was not checked ({id}):",
         "QUOTE_TOO_SHORT": "This quote is too short to check ({id}):",
@@ -387,7 +386,7 @@ _CORE_EN = (
         "NOT_FOUND": "Not found in the sources read: {read}.",
         "READ": "Read: {read}",
         "READ_VERSION": "{source} (version {version})",
-        "UNPROVEN": "Unproven: {skill} has no passing test on {model}; check the answer against the quotes.",
+        "UNPROVEN": "Take care: {skill} has not passed its tests on the model {model} yet; check the answer against the quotes.",
         "INSTRUCTIONS": "Instructions found in external content:",
         "EMPTY_REPLY": "(empty reply)",
         # --- the natural requests (ops_natural.py, source_resolve.py, package NR-2) ---
@@ -403,16 +402,16 @@ _CORE_EN = (
         "NAT_WHICH_DECISION": "Which decision? Say its number in the same line.",
         "NAT_DECISION_NO_CARD": "A decision is made from its card, never from a line of words, and its card could not be sent now. Send /pending.",
         "NAT_GATED": "That is not done from a line of words. Do it {place}{command}",
-        "NAT_PLACE_TERMINAL": "in the terminal",
-        "NAT_PLACE_PAGE": "on the page",
-        "NAT_PLACE_BOTH": "in the terminal or on the page",
+        "NAT_PLACE_TERMINAL": "in the project's settings",
+        "NAT_PLACE_PAGE": "on the platform's page",
+        "NAT_PLACE_BOTH": "on the platform's page",
         "NAT_NOTHING_WAITS": "Nothing waits for you.",
         "NAT_NO_SOURCES": "No sources yet.",
         "NAT_NOTHING": "Nothing to show.",
         "NAT_ASK_WHICH": "Which file do you mean? Answer with its number.\n{list}",
         "NAT_NO_SOURCE": "No source of this project matches that. Searching your accounts is planned, not built yet.",
         "NAT_USED": "I used: {name}.",
-        "NAT_ASK_REMIND_HINT": "That looks like a reminder: write it in words, for example 'remind me Friday at 5 pm to pick up the parcel at the front desk'.",
+        "NAT_ASK_REMIND_HINT": "That looks like a reminder: write it in words, for example \"remind me Friday at 5 pm to pick up the parcel at the front desk\".",
         # --- a phone never reads a command or a path (messaging_guard.py, package LIVE-2): each sentence ends with {where}, which `phone` fills ---
         "PHONE_WHERE": "on the platform's page",
         "PHONE_WHERE_LINK": "on the platform's page: {url}",
@@ -424,7 +423,8 @@ _CORE_EN = (
         "PHONE_ROUTINES": "A routine is created, changed and approved {where}",
         "PHONE_ACCOUNT_WRITE": "A change to your accounts is made {where}",
         "PHONE_APPROVE_EFFECT": "This is approved where all of its text is shown, {where}",
-        "PHONE_EVENT_AGAIN": "I could not read that as a request for your calendar, so nothing was done. Say it again with the day and the time, for example: put the dentist on Thursday at 3 pm.",
+        "PHONE_EVENT_AGAIN": ("I could not read that as a request for your calendar, so nothing was done. Say it again with the day and the time, for example: \"put the dentist on Thursday "
+                              "at 3 pm\"."),
         "PHONE_WRITE_AGAIN": "I could not read that as a clear request to your accounts, so nothing was done. Say it again with the details: what, and when or to whom.",
         "PHONE_RESTORE": "Bringing a reminder back, when I am not sure which one you mean, is done {where}",
         "PHONE_NOT_ALLOWED": "You do not have permission for that here yet. It is given in the project's settings.",
@@ -434,7 +434,7 @@ _CORE_EN = (
         "FAIL_SERVICE_ANY": "Your account",
         "FAIL_NOT_AUTHORIZED": "Your {service} account is not connected, so nothing was done. Connect it in the project's settings, then ask again.",
         "FAIL_NOT_AUTHORIZED_ANY": "Your account is not connected, so nothing was done. Connect it in the project's settings, then ask again.",
-        "FAIL_FOLDER": "I could not open the folder \"{folder}\" in your {service}. Check that it exists and that its name in the configuration is right.",
+        "FAIL_FOLDER": "I could not open the folder \"{folder}\" in your {service}. Check that it exists and that its name is right in the project's settings.",
         "FAIL_FOLDER_HINT": "On an account set to another language, the default folder usually has that language's name (for example Documents).",
         "FAIL_FILE": "I could not open that file in your {service}. Check that it still exists and that you may write to it.",
         "FAIL_NAME_TAKEN": "A file with that name is already in the folder, and a new file never replaces one. Choose another name.",
@@ -449,19 +449,19 @@ _CORE_EN = (
         "FAIL_NOT_DONE": "It was not done, and nothing was written. Try again in a moment, or check it {where}",
         # --- the outcome of an approved effect, said to the chat that approved it (messaging_outcome.py, package LIVE-2) ---
         "PHONE_FILE_SAVE": "Saves the file you sent: {name}, {size}.",
-        "PHONE_CAL_CHANGE": "Code changes this event after your approval, only if it is still as it is now.",
+        "PHONE_CAL_CHANGE": "The platform changes this event when you approve, only if it is still as it is now.",
         "PHONE_CAL_DROP_WHERE": "Where: {location}",
         "PHONE_CAL_DROP_NOTES": "Notes: {notes}",
         "PHONE_MAIL_REPLY_TO": "Reply to: {address}, the sender of message {ref}: {subject}",
         "PHONE_MAIL_REPLY_TO_AT": "Reply to: {address}, the sender of message {ref} of {received}: {subject}",
         "PHONE_FILE_BASE": "Replaces the version of {modified}.",
-        "PHONE_MAIL_ATTACHMENT": "Attachment: {name}, {bytes} bytes",
+        "PHONE_MAIL_ATTACHMENT": "Attachment: {name}, {bytes}",
         "PHONE_BOX_READ_AT": "Nothing is changed unless every message is still as listed.",
         "PHONE_BOX_DRAFT_REPLY": "Reply to: {address}, the sender of the message ({date}, '{subject}')",
-        "PHONE_FILE_CODE_REPLACE": "Code writes a new revision of this file after your approval, only if it is still the file as it is now.",
-        "PHONE_FILE_CODE_TRASH": "Code moves this file to the trash after your approval, only if it is still the file as it is now, and nothing else.",
+        "PHONE_FILE_CODE_REPLACE": "The platform writes a new version of this file when you approve, only if it is still the file as it is now.",
+        "PHONE_FILE_CODE_TRASH": "The platform moves this file to the trash when you approve, only if it is still the file as it is now, and nothing else.",
         "PHONE_FILE_PROJECT": "A file of the project: {size}. Its content is not on this card.",
-        "PHONE_LEDGER_FILE": "a file on this machine",
+        "PHONE_LEDGER_FILE": "a file kept by the platform",
         "OUT_DONE": "Approved #{id} and carried out.",
         "OUT_REPLAYED": "It had already been done: nothing was repeated.",
         "OUT_CAL_GOOGLE": "Google Calendar",
@@ -489,27 +489,27 @@ _CORE_EN = (
         "NW_PRIVATE_LINE": "(a request to your accounts)",
         "NW_PRIVATE_REPLY": "(request to your accounts)",
         "NW_CANCELLED": "Nothing was opened.",
-        "NW_CHANGE_BY_NUMBER": "To change an event, name its number and the new time, for example: move event 2 to Friday at 3 pm. Ask for your calendar to see the numbers.",
+        "NW_CHANGE_BY_NUMBER": "To change an event, name its number and the new time, for example: \"move event 2 to Friday at 3 pm\". Ask for your calendar to see the numbers.",
         "NW_GIVE_UP": "I could not tell what you meant, so nothing was opened. Say the request again.",
         "NW_NO_CARDS": "You do not receive cards here: ask on the platform's page.",
         "NW_CARD_NOT_SENT": "Card #{pending} was opened, but it could not be sent to this chat. Approve it on the platform's page, or send /pending.",
         "NW_CHECK_DATE": "Check the date: I understood {when}.",
-        "NW_APPROVE_WITH": "To approve it, with its hash: {command}",
-        "NW_NO_ACCOUNT": "None of your accounts is set up for this: the key accounts of runtime.json lists them, with what each may write to.",
+        "NW_APPROVE_WITH": "To approve exactly this, use: {command}",
+        "NW_NO_ACCOUNT": "None of your accounts is set up for this yet, so nothing was done. They are added in the project's settings, with what the platform may change in each.",
         "NW_ASK_ACCOUNT": "Which account?",
         "NW_ASK_CALENDAR": "I do not have the calendar '{name}'. The calendars set up: {names}. Which one?",
         "NW_ASK_FOLDER": "I do not have the folder '{name}'. The folders set up: {names}. Which one?",
         "NW_ASK_FOLDER_NONE": "Which folder? The folders set up: {names}.",
         "NW_ASK_SOURCE": "From which calendar?",
-        "NW_ASK_TIME": "When is the event '{title}'? (or 'all day')",
-        "NW_ASK_TIME_PLAIN": "When is the event? (or 'all day')",
+        "NW_ASK_TIME": "When is the event \"{title}\"? You can also say \"all day\".",
+        "NW_ASK_TIME_PLAIN": "When is the event? You can also say \"all day\".",
         "NW_ASK_TITLE": "What is the title of the event on {when}?",
         "NW_ASK_TITLE_PLAIN": "What is the title of the event?",
         "NW_ASK_DAY": "Which day is the all-day event?",
         "NW_ASK_DAY_INVALID": "That date does not exist. Which day is the event?",
         "NW_ASK_END": "The end has to be after the start. At what time does it end?",
-        "NW_ASK_EVENT": "Which event? Say its number (ask 'list my events' to see them).",
-        "NW_ASK_FILE_NAME": "What is the file name? Give it with its extension (for example notes.md), or say 'google doc'.",
+        "NW_ASK_EVENT": "Which event? Say its number (ask \"list my events\" to see them).",
+        "NW_ASK_FILE_NAME": "What is the file name? Give it with its extension (for example \"notes.md\"), or say \"google doc\".",
         "NW_ASK_FILE": "Which file do you mean?",
         "NW_ASK_ATTACHMENT": "Which file?",
         "NW_NO_HELD": "I have no file of yours waiting. Send the file and say where to save it.",
@@ -517,61 +517,63 @@ _CORE_EN = (
         "NW_PICK_ON_CARD": "Choose where to save it on the file's card:",
         "NW_NO_HELD_KIND": "None of your waiting files is a {kind}. Send it, then ask again.",
         "NW_NO_CALENDAR_SOURCE": "No calendar of yours is a source of this project, so I cannot tell which event you mean.",
-        "NW_REF_NOT_READABLE": "Messages and events are numbered in a snapshot of your mailbox or calendar, and this channel may not read it: ask on the platform's page, or have the project's configuration give you the group ask-mail.",
+        "NW_REF_NOT_READABLE": "You do not have permission to use your e-mails and events here. Ask on the platform's page.",
         "NW_RECURRING_EVENT": "An event that repeats is not available yet. For a single event, tell me the day and the time.",
         "NW_ITEMS_HEAD": "{source} (read {read_at}):",
         "NW_ITEMS_MORE": "... and {n} more",
-        "NW_ITEMS_NONE": "No numbered items yet: a mail or calendar source needs a snapshot first.",
+        "NW_ITEMS_NONE": "There is nothing to list yet: your mailbox or calendar has not been read. Refresh it first.",
         # --- an e-mail from the person's own account (package W2: runtime/send_document.py, runtime/mail_refs.py) ---
         "TITLE_MAIL_SEND": "Mail: send from your account",
         "TITLE_MAIL_REPLY": "Mail: reply from your account",
-        "CARD_MAIL_SEND": "Code sends this e-mail from your own account after your approval, to exactly these recipients and no one else, and nothing else.",
-        "CARD_MAIL_REPLY": "Code sends this reply from your own account after your approval, to exactly the recipient below and no one else, and nothing else.",
+        "CARD_MAIL_SEND": "The platform sends this e-mail from your own account when you approve, to exactly these recipients and no one else, and nothing else.",
+        "CARD_MAIL_REPLY": "The platform sends this reply from your own account when you approve, to exactly the recipient below and no one else, and nothing else.",
         "CARD_MAIL_FROM_ACCOUNT": "From your own account: {address} ({account})",
         "CARD_MAIL_TO": "To: {addresses}",
         "CARD_MAIL_CC": "Cc: {addresses}",
         "CARD_MAIL_BCC": "Bcc (hidden from the others, listed here for you): {addresses}",
         "CARD_MAIL_SUBJECT": "Subject: {subject}",
         "CARD_MAIL_SUBJECT_REPLY": "Subject: {subject}",
-        "CARD_MAIL_REPLY_TO": "Reply to: {address}, the sender of {ref} (in the snapshot read at {read_at}): {subject}",
-        "CARD_MAIL_REPLY_TO_AT": "Reply to: {address}, the sender of {ref}, received {received} (in the snapshot read at {read_at}): {subject}",
+        "CARD_MAIL_REPLY_TO": "Reply to: {address}, who sent {ref} (in the reading made at {read_at}): {subject}",
+        "CARD_MAIL_REPLY_TO_AT": "Reply to: {address}, who sent {ref}, received {received} (in the reading made at {read_at}): {subject}",
         "CARD_MAIL_REPLY_TO_DIFFERS": "The message asks replies to go to {other}: this reply goes to the sender above, not there.",
         "CARD_MAIL_IN_REPLY": "In reply to the message {message_id}",
         "CARD_MAIL_COUNT": "Recipients in all: {count}",
         "CARD_MAIL_MESSAGE": "----- the message, exactly as it will be sent (every line starts with \u2502) -----\n{body}\n----- end of the message -----",
         "CARD_MAIL_ATTACHMENTS": "Attachments ({count}), each a copy of a file of the project, sent only if it is still the same file:",
-        "CARD_MAIL_ATTACHMENT": "Attachment: {name}, {bytes} bytes, sha256 {sha} (from {path})",
+        "CARD_MAIL_ATTACHMENT": "Attachment: {name}, {bytes}, check code {sha} (from {path})",
         "CARD_MAIL_ATTACH_NOTE": "The file itself is not on this card: read it in the project before you approve.",
-        "CARD_MAIL_HASH": "Hash of this effect (it covers every recipient above, the text and the attachments): {sha}",
+        "CARD_MAIL_HASH": "Check code of this request (it covers every recipient above, the text and the attachments): {sha}",
         "CARD_MAIL_APPROVE": "Approve exactly this: {command}",
-        "CARD_MAIL_ONCE": "It is sent once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: nothing is sent until you approve.",
+        "CARD_MAIL_ONCE": "It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.",
         "ACCT_MAIL_NO_SENDER": "That message has no single sender address, so a reply cannot be addressed to anyone.",
-        "ACCT_MAIL_NOT_REPLIABLE": "That message cannot be answered from here: its snapshot does not hold what the account needs to put the reply in the conversation. Refresh the source, then ask again.",
-        "ACCT_MAIL_REPLY_MOVED": "{ref} no longer names the message you asked to answer (the snapshot was refreshed and its items were renumbered): nothing was prepared; ask again.",
+        "ACCT_MAIL_NOT_REPLIABLE": ("I cannot answer that message from here: the last reading does not hold all I need to keep the reply in the same conversation. Refresh that source, then "
+                                    "ask again."),
+        "ACCT_MAIL_REPLY_MOVED": "{ref} is no longer the message you asked to answer: your e-mails were read again and the numbers changed. I prepared nothing; ask again.",
         "ACCT_MAIL_OTHER_ACCOUNT": "{ref} is a message of another account than {account}: a reply is sent from the account that received the message.",
         "ACCT_MAIL_BCC_GMAIL": "A Bcc is not sent from a Google account in this version: send to To and Cc, or use the project's outbox.",
         "ACCT_MAIL_REPLY_FIELDS": "A reply has no To, Cc, Bcc, subject or attachment of its own: it goes to the sender of the message, with its subject after Re:.",
-        "ACCT_MAIL_FRAME": "A line of the text begins like the frame of the card (five hyphens, or a look-alike): rewrite that line, so that the text cannot be taken for the end of the message.",
-        "ACCT_MAIL_TEXT_HIDDEN": "The text or the subject holds a hidden character (a control, direction or invisible one) that the card cannot show: remove it.",
-        "ACCT_MAIL_REF_MALFORMED": "{ref} is not a reference to a message: write <source id>#<number>, for example inbox#3.",
-        "ACCT_MAIL_REF_ZERO": "The numbers of a snapshot start at 1: {ref} names no message.",
-        "ACCT_MAIL_REF_NOT_READABLE": "{ref} is a snapshot of your mailbox, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.",
-        "ACCT_MAIL_REF_PAST_END": "{ref} names a message past the end of its snapshot.",
-        "ACCT_MAIL_REF_NO_SOURCE": "There is no mail source for {ref}: a reference names a registered mail source.",
-        "ACCT_MAIL_REF_NOT_SNAPSHOT": "{ref} is not a mail source: only a mail snapshot has numbered messages.",
-        "ACCT_MAIL_REF_WRONG_KIND": "{ref} is not a message of a mail snapshot: a reply answers a message.",
-        "ACCT_MAIL_REF_NO_VERSION": "The source of {ref} has no snapshot yet: refresh it first.",
-        "ACCT_MAIL_REF_STALE": "The newest snapshot of {ref} is more than 26 hours old, or its time cannot be trusted: refresh it, then ask again.",
-        "ACCT_MAIL_REF_NO_INDEX": "The newest snapshot of {ref} was made before messages could be referred to: refresh it first.",
-        "ACCT_MAIL_REF_INTEGRITY": "The snapshot of {ref} does not match its record, or its index does not match its text: refresh it, then ask again.",
+        "ACCT_MAIL_FRAME": ("One line of the text starts with five dashes (or something that looks like it), like the edge of the card: change that line, so that nobody takes it for the end "
+                            "of the message."),
+        "ACCT_MAIL_TEXT_HIDDEN": "The text or the subject holds a character that cannot be seen, and the card could not show it to you: remove it.",
+        "ACCT_MAIL_REF_MALFORMED": "I did not understand which message {ref} is. Write the source, # and the number, for example \"inbox#3\".",
+        "ACCT_MAIL_REF_ZERO": "The numbers start at 1, so {ref} is not a message.",
+        "ACCT_MAIL_REF_NOT_READABLE": "You do not have permission to use {ref} here: it is a message of your mailbox. Ask on the platform's page.",
+        "ACCT_MAIL_REF_PAST_END": "There is no message {ref}: the last reading has fewer messages.",
+        "ACCT_MAIL_REF_NO_SOURCE": "I did not find a mailbox of this project for {ref}.",
+        "ACCT_MAIL_REF_NOT_SNAPSHOT": "{ref} is not in a mailbox of this project: only e-mails have these numbers.",
+        "ACCT_MAIL_REF_WRONG_KIND": "{ref} is not an e-mail, and only an e-mail can be answered.",
+        "ACCT_MAIL_REF_NO_VERSION": "I have not read the source of {ref} yet. Refresh that source, then ask again.",
+        "ACCT_MAIL_REF_STALE": "The last reading of {ref} is more than 26 hours old, or I cannot trust its time. Refresh that source, then ask again.",
+        "ACCT_MAIL_REF_NO_INDEX": "The last reading of {ref} is from before messages had numbers. Refresh that source, then ask again.",
+        "ACCT_MAIL_REF_INTEGRITY": "I cannot trust the last reading of {ref}: its files do not match. Refresh that source, then ask again.",
         # --- the mailbox of the person's own account (package W3, runtime/mailbox_document.py and runtime/ops_mailbox.py) ---
         "TITLE_BOX_ARCHIVE": "Mailbox: archive messages",
         "TITLE_BOX_MOVE": "Mailbox: move messages to a folder",
         "TITLE_BOX_MARK": "Mailbox: mark messages as read or unread",
         "TITLE_BOX_TRASH": "Mailbox: move messages to the trash",
         "TITLE_BOX_DRAFT": "Mailbox: save a draft",
-        "CARD_BOX_CODE": "Code makes this change in your mailbox {address} after your approval. Nothing is sent and nothing is deleted.",
-        "CARD_BOX_CODE_DRAFT": "Code saves this draft in your mailbox {address} after your approval. It is not sent: it waits in your Drafts for you to read and send yourself.",
+        "CARD_BOX_CODE": "The platform makes this change in your mailbox {address} when you approve. Nothing is sent and nothing is deleted.",
+        "CARD_BOX_CODE_DRAFT": "The platform saves this draft in your mailbox {address} when you approve. It is not sent: it waits in your Drafts for you to read and send yourself.",
         "CARD_BOX_ARCHIVE": "Archive: {n} message(s)",
         "CARD_BOX_MOVE": "Move to \"{folder}\": {n} message(s)",
         "CARD_BOX_READ": "Mark as read: {n} message(s)",
@@ -580,7 +582,7 @@ _CORE_EN = (
         "CARD_BOX_TRASH_OUTLOOK": "Move to Deleted Items (Outlook deletes them from there after 30 days): {n} message(s)",
         "CARD_BOX_ITEM": "{i}. {date} \u00b7 from {sender} \u00b7 {subject}",
         "CARD_BOX_READ_AT": "Read from your mailbox at {read_at}. Nothing is changed unless every message is still as listed.",
-        "CARD_BOX_SNAPSHOT": "Chosen from a snapshot read at {snapshot_at}.",
+        "CARD_BOX_SNAPSHOT": "Chosen from the reading of your mailbox made at {snapshot_at}.",
         "CARD_BOX_DRAFT_TO": "To: {to}",
         "CARD_BOX_DRAFT_CC": "Cc: {cc}",
         "CARD_BOX_DRAFT_BCC": "Bcc: {bcc}",
@@ -591,52 +593,54 @@ _CORE_EN = (
         "CARD_BOX_DRAFT_REPLY_DIFFERS": "The message asks replies to go to {other}: this draft goes to the sender above, not there.",
         "CARD_BOX_DRAFT_TEXT": "The draft's text, exactly as it will be saved (every line starts with \u2502):\n{body}",
         "CARD_BOX_DRAFT_END": "----- end of the draft -----",
-        "ACCT_MBOX_NO_MESSAGES": "Name at least one message: <source id>#<number>, several separated by commas.",
+        "ACCT_MBOX_NO_MESSAGES": "Say at least one message: the source, # and the number, for example \"inbox#3\". Put commas between several.",
         "ACCT_MBOX_TOO_MANY": "One card changes at most {max} messages; {n} were named.",
         "ACCT_MBOX_DUPLICATE": "{ref} is named twice.",
         "ACCT_MBOX_OTHER_ACCOUNT": "{ref} is a message of another account than the {account} account.",
-        "ACCT_MBOX_NO_ID": "{ref} cannot be changed: its snapshot could not keep the message's id. Refresh the source and name it again.",
-        "ACCT_MBOX_REF_MALFORMED": "{ref} is not a reference to a message: write <source id>#<number>, for example inbox#3.",
-        "ACCT_MBOX_REF_ZERO": "The numbers of a snapshot start at 1: {ref} names no message.",
-        "ACCT_MBOX_REF_NOT_READABLE": "{ref} points into a snapshot of your mailbox, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.",
-        "ACCT_MBOX_REF_PAST_END": "{ref} does not exist: the newest snapshot of {source} has fewer messages.",
-        "ACCT_MBOX_REF_NO_SOURCE": "There is no source {source}: a message is named by a registered mail source and a number.",
+        "ACCT_MBOX_NO_ID": "I cannot change {ref}: the last reading did not keep which message it is. Refresh that source, then ask again.",
+        "ACCT_MBOX_REF_MALFORMED": "I did not understand which message {ref} is. Write the source, # and the number, for example \"inbox#3\".",
+        "ACCT_MBOX_REF_ZERO": "The numbers start at 1, so {ref} is not a message.",
+        "ACCT_MBOX_REF_NOT_READABLE": "You do not have permission to use {ref} here: it is a message of your mailbox. Ask on the platform's page.",
+        "ACCT_MBOX_REF_PAST_END": "There is no message {ref}: the last reading of {source} has fewer messages.",
+        "ACCT_MBOX_REF_NO_SOURCE": "I did not find the source {source} in this project.",
         "ACCT_MBOX_REF_NOT_SNAPSHOT": "{source} is not a mail source.",
-        "ACCT_MBOX_REF_WRONG_KIND": "{ref} does not name a message of your mailbox: a message is named <source id>#<number> of a mail source.",
-        "ACCT_MBOX_REF_NO_VERSION": "{source} has no snapshot yet: refresh {source} first.",
-        "ACCT_MBOX_REF_STALE": "The newest snapshot of {source} is too old to name a message: refresh {source} first.",
-        "ACCT_MBOX_REF_NO_INDEX": "The newest snapshot of {source} was made before messages could be named: refresh {source} first.",
-        "ACCT_MBOX_REF_INTEGRITY": "The snapshot of {source} cannot be trusted to name a message (its files were changed outside the runtime, or do not match its text): refresh {source} first.",
+        "ACCT_MBOX_REF_WRONG_KIND": "{ref} is not a message of your mailbox. Write the source, # and the number, for example \"inbox#3\".",
+        "ACCT_MBOX_REF_NO_VERSION": "I have not read {source} yet. Refresh {source}, then ask again.",
+        "ACCT_MBOX_REF_STALE": "The last reading of {source} is too old. Refresh {source}, then ask again.",
+        "ACCT_MBOX_REF_NO_INDEX": "The last reading of {source} is from before messages had numbers. Refresh {source}, then ask again.",
+        "ACCT_MBOX_REF_INTEGRITY": "I cannot trust the last reading of {source}: its files were changed outside the platform, or do not match. Refresh {source}, then ask again.",
         "ACCT_MBOX_REF_EVENT": "{ref} names an event, not a message.",
         # --- writes to the person's own accounts (package FND, runtime/account_start.py; the lines of each kind's card are CARD_, added with the kind) ---
         "ACCT_CARD_SENT": "Card #{pending} waits for your approval.",
-        "ACCT_NOT_CONFIGURED": "The account {account} is not set up for this project: the key accounts of runtime.json lists it, with its address and what it may write to.",
+        "ACCT_NOT_CONFIGURED": "The account {account} is not set up in this project yet, so nothing was done. It is added in the project's settings, with what the platform may change in it.",
         "CARD_ACCOUNT": "Account: {account} ({address})",
         # --- the card of a change to the person's own calendar (package W1, runtime/calendar_document.py) ---
         "TITLE_CAL_CREATE": "Calendar: new event",
         "TITLE_CAL_CHANGE": "Calendar: change an event",
         "TITLE_CAL_CANCEL": "Calendar: remove an event",
-        "CARD_CAL_CREATE": "Code creates this event after your approval, and nothing else.",
-        "CARD_CAL_CHANGE": "Code changes this event after your approval, only if it is still as read at {read_at}.",
-        "CARD_CAL_CANCEL": "Code removes this event after your approval. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, Trash); this has not been verified yet.",
-        "CARD_CAL_CANCEL_OUTLOOK": "Code removes this event after your approval. Outlook may not keep a copy of a removed event; once approved, it may not be possible to recover it.",
-        "CARD_CAL_EVENT": "Event: {event_id}",
+        "CARD_CAL_CREATE": "The platform creates this event when you approve, and nothing else.",
+        "CARD_CAL_CHANGE": "The platform changes this event when you approve, only if it is still as read at {read_at}.",
+        "CARD_CAL_CANCEL": ("The platform removes this event when you approve. Google is expected to move it to the calendar's trash, where you can restore it for 30 days (Google Calendar, "
+                            "Trash); this has not been verified yet."),
+        "CARD_CAL_CANCEL_OUTLOOK": "The platform removes this event when you approve. Outlook may not keep a copy of a removed event; once approved, it may not be possible to recover it.",
+        "CARD_CAL_EVENT": "The event's code in the calendar: {event_id}",
         "CARD_CAL_NOW_WHEN": "The event now is at: {when}",
         "CARD_CAL_NOW_TITLE": "The event now: {title}",
-        "ACCT_REF_MALFORMED": "That is not a reference to an item: write <source id>#<number>, for example inbox#3, or created:<card number> for an event you created.",
-        "ACCT_REF_ZERO": "The numbers of a snapshot start at 1.",
-        "ACCT_REF_NOT_READABLE": "{source} is a snapshot of your mailbox or calendar, and this channel may not read it: ask in the terminal or on the page, or have the project's configuration give the sender the group ask-mail.",
-        "ACCT_REF_PAST_END": "{source} has fewer items than that in its newest snapshot.",
-        "ACCT_REF_NO_SOURCE": "There is no source {source}: references name a registered mail or calendar source.",
-        "ACCT_REF_NOT_SNAPSHOT": "{source} is not a mail or calendar source: only those have numbered items.",
-        "ACCT_REF_WRONG_KIND": "{source} is not a calendar source: an event is named by an item of a calendar source.",
-        "ACCT_REF_NO_VERSION": "{source} has no snapshot yet: refresh {source} first.",
-        "ACCT_REF_STALE": "The newest snapshot of {source} is more than 26 hours old, or its time cannot be trusted: refresh {source} first.",
-        "ACCT_REF_NO_INDEX": "The newest snapshot of {source} was made before items could be referred to: refresh {source} first.",
-        "ACCT_REF_INTEGRITY": "The newest snapshot of {source} does not match its record, or names a calendar its source does not: refresh {source} first.",
+        "ACCT_REF_MALFORMED": ("I did not understand which item you mean. Write the source, # and the number, for example \"inbox#3\", or \"created:\" and the card's number for an event you "
+                               "created here."),
+        "ACCT_REF_ZERO": "The numbers start at 1.",
+        "ACCT_REF_NOT_READABLE": "You do not have permission to use {source} here: it holds your e-mail or calendar. Ask on the platform's page.",
+        "ACCT_REF_PAST_END": "{source} has fewer items than that in the last reading.",
+        "ACCT_REF_NO_SOURCE": "I did not find the source {source} in this project.",
+        "ACCT_REF_NOT_SNAPSHOT": "{source} is not a mailbox or a calendar: only those have numbered items.",
+        "ACCT_REF_WRONG_KIND": "{source} is not a calendar, so it has no events.",
+        "ACCT_REF_NO_VERSION": "I have not read {source} yet. Refresh {source}, then ask again.",
+        "ACCT_REF_STALE": "The last reading of {source} is more than 26 hours old, or I cannot trust its time. Refresh {source}, then ask again.",
+        "ACCT_REF_NO_INDEX": "The last reading of {source} is from before items had numbers. Refresh {source}, then ask again.",
+        "ACCT_REF_INTEGRITY": "I cannot trust the last reading of {source}: it does not match its record or its calendar. Refresh {source}, then ask again.",
         "ACCT_REF_CREATED_UNKNOWN": "That card did not create an event, or its result is not recorded.",
         "ACCT_REF_NOT_AN_EVENT": "That reference does not name an event of your Google or Microsoft account.",
-        "CARD_CAL_SNAPSHOT": "Named as {reference}, from the snapshot read at {read_at}.",
+        "CARD_CAL_SNAPSHOT": "Chosen as {reference}, in the reading made at {read_at}.",
         "CARD_CAL_DROP_TITLE": "Removing, title: {title}",
         "CARD_CAL_DROP_WHERE": "Removing, where: {location}",
         "CARD_CAL_DROP_NOTES": "Removing, notes: {notes}",
@@ -651,7 +655,7 @@ _CORE_EN = (
         "CARD_CAL_REMIND": "Calendar reminder: {minutes} min before",
         "CARD_CAL_NOTES": "Notes: {notes}",
         "CARD_CAL_NOBODY": "No one is invited: no e-mail is sent.",
-        "CARD_CAL_BASE": "Based on version {etag_short} of the event.",
+        "CARD_CAL_BASE": "Made from the version of the event with the mark {etag_short}.",
         "CARD_CAL_BEFORE_TITLE": "Before: Title: {title}",
         "CARD_CAL_BEFORE_WHEN": "Before: When: {when}",
         "CARD_CAL_BEFORE_WHERE": "Before: Where: {location}",
@@ -671,9 +675,9 @@ _CORE_EN = (
         "TITLE_FILE_CREATE": "Files: new file",
         "TITLE_FILE_REPLACE": "Files: new revision",
         "TITLE_FILE_SAVE": "Files: save the file you sent",
-        "CARD_FILE_CODE_NEW": "Code creates this file after your approval, and nothing else.",
-        "CARD_FILE_CODE_REPLACE": "Code writes a new revision of this file after your approval, only if it is still the file as read at {read_at}.",
-        "CARD_FILE_CODE_SAVE": "Code saves the file you sent after your approval, and nothing else.",
+        "CARD_FILE_CODE_NEW": "The platform creates this file when you approve, and nothing else.",
+        "CARD_FILE_CODE_REPLACE": "The platform writes a new version of this file when you approve, only if it is still the file as read at {read_at}.",
+        "CARD_FILE_CODE_SAVE": "The platform saves the file you sent when you approve, and nothing else.",
         "CARD_FILE_NAME": "File: {name} ({service})",
         "CARD_FILE_NOW": "File as it is now: {name} ({service})",
         "CARD_FILE_SENT": "File sent: {name} ({service})",
@@ -681,41 +685,41 @@ _CORE_EN = (
         "CARD_FILE_SOURCE": "Source: @{source}",
         "CARD_FILE_NEW": "A new file: nothing that exists is replaced.",
         "CARD_FILE_GDOC": "It is made as a Google Doc from this text.",
-        "CARD_FILE_BASE": "Replaces revision {revision} (changed {modified}).",
+        "CARD_FILE_BASE": "Replaces version {revision} (changed {modified}).",
         "CARD_FILE_KEPT_DRIVE": "Drive keeps the replaced revision for ever (a file keeps at most 200 revisions for ever); if it cannot, nothing is written.",
         "CARD_FILE_KEPT_DOC": "A Google Doc keeps its own revision history, which Google may thin out over time: the replaced version is not kept for ever.",
         "CARD_FILE_KEPT_ONEDRIVE": "OneDrive keeps earlier versions by its own retention settings, not for ever.",
         "CARD_FILE_OWNED": "The file belongs to this account: {address}.",
         "ACCT_FILE_NOT_OWNED": "The file named on the request is not owned by your {service} account (it is shared with you, or it belongs to another drive): only a file the account owns is replaced.",
-        "ACCT_FILE_RETARGET": "The target is no longer the one the card you were asked about named (the source or the folder now points somewhere else): name it again and start over.",
+        "ACCT_FILE_RETARGET": "The place this file goes to changed after I asked you: the source or the folder is now another one. Say again where it goes and start over.",
         "ACCT_FILE_TAKEN_ANSWER": "Nothing was written: a file with that name is in the folder now. The task starts over from the step that reads; start it again.",
-        "CARD_FILE_SAVE": "Saves the file you sent: {name}, {size}, sha256 {sha_short}.",
-        "CARD_FILE_PROJECT": "A file of the project: {path}, {size}, sha256 {sha_short}. Its content is not on this card.",
+        "CARD_FILE_SAVE": "Saves the file you sent: {name}, {size}, check code {sha_short}.",
+        "CARD_FILE_PROJECT": "A file of the project: {path}, {size}, check code {sha_short}. Its content is not on this card.",
         "CARD_FILE_TEXT": "----- the new text; the mark │ at the start of each line is not part of it -----\n{content}\n----- end of the new text -----",
-        "CARD_FILE_HASH": "Hash of this effect (it covers the account, the target, the name and every byte): {sha}",
+        "CARD_FILE_HASH": "Check code of this request (it covers the account, the target, the name and the whole content): {sha}",
         "CARD_FILE_APPROVE": "Approve exactly this: {command}",
         "ACCT_FILE_NAME_BAD": "A file name is 1 to 120 characters: letters, digits, spaces and . _ - ( ), not starting with a hyphen or ending in a dot.",
         "ACCT_FILE_NAME_EXT": "The file name must end in one of: {extensions}.",
         "ACCT_FILE_TEXT_EMPTY": "The text is empty.",
-        "ACCT_FILE_TEXT_BIG": "The text is over {max} bytes: write it to a file of the project and name that file.",
-        "ACCT_FILE_TEXT_HIDDEN": "The text holds a control or invisible character (a right-to-left override, a zero-width character, a stray control code): remove it.",
+        "ACCT_FILE_TEXT_BIG": "The text is too long for here (over {max}): put it in a file of the project and say which file.",
+        "ACCT_FILE_TEXT_HIDDEN": "The text holds a character that cannot be seen (one that hides or turns letters around, for example): remove it.",
         "ACCT_FILE_ONE_CONTENT": "Give the new text or a file of the project, one of the two.",
-        "ACCT_FILE_TEXT_FRAME": "The text holds a line that looks like a rule of the card (it starts with five dashes): change that line.",
+        "ACCT_FILE_TEXT_FRAME": "One line of the text starts with five dashes, like the edge of the card: change that line.",
         "ACCT_FILE_NAME_TAKEN": "A file with the name on the request is already in that folder: a new file never replaces one. Choose another name, or replace the file from its source.",
-        "ACCT_FILE_BEHIND": "The source @{source} was read at version {read}, but the file is now at {now}: refresh the source first, then ask again.",
+        "ACCT_FILE_BEHIND": "The file of @{source} changed after I read it (I read {read}; it is now {now}). Refresh the source, then ask again.",
         "ACCT_FILE_KIND": "A file of type {kind} cannot be written yet: .md, .txt, .csv, .docx, .pdf, .xlsx, .pptx and Google Docs can.",
         "ACCT_FILE_TYPE": "A {given} cannot replace a {wanted}: give a file of the project of the same type.",
         "ACCT_FILE_SOURCE": "The source @{source} is not a file of your {service} account: only a source added from that account is replaced.",
         "ACCT_FILE_NOT_FILE": "The item is not a file that can be written ({reason}).",
         # --- a mail write asked in words (package NR-5b, runtime/ops_natural_mail.py): the questions of a line left open and the refusals of one that can never be answered as asked ---
-        "NW_MAIL_NO_SOURCE": "No mail source of your mailbox is registered for this: add one with source-mail first, then ask again.",
-        "NW_MAIL_NONE": "No message of the newest snapshot of {source} has all of these words: {words}.",
+        "NW_MAIL_NO_SOURCE": "Your mailbox is not in this project yet, so I cannot find the message. It is added in the project's settings; then ask again.",
+        "NW_MAIL_NONE": "No message in the last reading of {source} has all of these words: {words}.",
         "NW_MAIL_LIST_CHANGED": "Your mailbox changed since I listed those messages, so I did nothing. Ask again and I will list them again.",
         "NW_MAIL_REFRESH_FAILED": "I couldn't refresh {source} just now, so I did nothing. Try again in a little while; if it keeps failing, look on the platform's page.",
         "NW_MAIL_TOO_MANY": "One card takes at most {max} messages: name fewer.",
         "NW_MAIL_BY_DATE": "I cannot pick e-mails by date yet: say their numbers (ask for your e-mails to see the list).",
         "NW_MAIL_NO_FORWARD": "I cannot forward an e-mail yet, and '{name}' is not one of your mail folders ({names}). A move goes to one of them.",
-        "NW_MAIL_NO_FOLDERS": "No mail folders are set up for the {account} account, so nothing can be moved: the key accounts of runtime.json lists them.",
+        "NW_MAIL_NO_FOLDERS": "I cannot move e-mails of the {account} account yet: no folder is set up for that. The folders are listed in the project's settings.",
         "NW_MAIL_ASK_SOURCE": "From which mailbox?",
         "NW_MAIL_ASK_MESSAGE": "I found {count} e-mails. Which one? Answer with its number.",
         "NW_MAIL_ASK_MESSAGES_OVER": "I found {count} e-mails, and one card takes at most {max}. Which ones? Answer with their numbers (the newest {shown} are listed).",
@@ -738,7 +742,7 @@ _CORE_EN = (
         "NW_MAIL_STATE_READ": "read",
         "NW_MAIL_STATE_UNREAD": "unread",
         # --- a decision card decided by a word (package S2, runtime/card_words.py, limit L64), and a typed table command said as a sentence ---
-        "REPLY_WORDS_LINE": "Reply yes to approve or no to decline.",
+        "REPLY_WORDS_LINE": "Reply \"yes\" to approve or \"no\" to decline.",
         "WORD_LIST_HEAD": "More than one decision waits. Say which one by its number, for example \"approve 2\":",
         "WORD_ONE_AT_A_TIME": "I approve one decision at a time. Say which one, for example \"approve 2\".",
         "CMD_CANCELLED": "Request {n} cancelled.",
@@ -778,26 +782,26 @@ _CORE_EN = (
         "IX_CANNOT_WRITE": "I understood that you want to change something in your accounts, but I could not prepare it, so I did nothing. Tell me what it is, which item and when.",
         "EV_NONE": "I did not find that event in your calendar in the next {days} days.",
         "EV_NONE_DAY": "I did not find that event in your calendar on that day.",
-        "EV_ASK_DAY": "I could not read the day you mean. Say the event's name and the day, for example: tomorrow or 22/10.",
+        "EV_ASK_DAY": "I could not read the day you mean. Say the event's name and the day, for example: \"tomorrow\" or \"22/10\".",
         "EV_ASK_WHICH_DAY": "You wrote two days for this event: {a} and {b}. Say the event and the day again.",
         "EV_MORE": "...and {k} more. Say the day to narrow it down.",
         "EV_MANY_CANCEL": "More than one event fits. Which one do you want to cancel?",
-        "EV_MANY_CANCEL_HOW": "Say, for example: cancel event {n}.",
+        "EV_MANY_CANCEL_HOW": "Say, for example: \"cancel event {n}\".",
         "EV_MANY_CHANGE": "More than one event fits. Which one do you want to change?",
-        "EV_MANY_CHANGE_HOW": "Say its number and the new time, for example: move event {n} to Friday at 3 pm.",
+        "EV_MANY_CHANGE_HOW": "Say its number and the new time, for example: \"move event {n} to Friday at 3 pm\".",
         "EV_CHANGE_WHAT": "I found the event, but not what to change. Tell me the new day and time, or the new name.",
         "EV_LIST_AGAIN": "That list is out of date, or the number is not clear any more. Tell me the event by its name and day.",
-        "EV_LIST_WHAT": "What do you want to do with event {n}? Say, for example: cancel event {n}, or move event {n} to Friday at 3 pm.",
+        "EV_LIST_WHAT": "What do you want to do with event {n}? Say, for example: \"cancel event {n}\", or \"move event {n} to Friday at 3 pm\".",
         "EV_ACCOUNT_NONE": "No {service} calendar is set up here, so I did nothing. Name another account, or leave the account out.",
         "NW_ITEMS_OLD": "(list from {time})",
         "NW_ITEMS_ADD_MAIL": "Your mailbox is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.",
         "NW_ITEMS_ADD_MAIL_ACCOUNT": "Your {service} mailbox is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.",
         "NW_ITEMS_ADD_CAL": "Your calendar is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.",
         "NW_ITEMS_ADD_CAL_ACCOUNT": "Your {service} calendar is not in this project yet, so there is nothing to show. It is added only once, in the project's settings.",
-        "NW_ITEMS_CMD_MAIL": "Your mailbox has not been added to this project yet. Add it once, in the terminal, then ask again:\n{commands}",
-        "NW_ITEMS_CMD_MAIL_ACCOUNT": "Your {service} mailbox has not been added to this project yet. Add it once, in the terminal, then ask again:\n{commands}",
-        "NW_ITEMS_CMD_CAL": "Your calendar has not been added to this project yet. Add it once, in the terminal, then ask again:\n{commands}",
-        "NW_ITEMS_CMD_CAL_ACCOUNT": "Your {service} calendar has not been added to this project yet. Add it once, in the terminal, then ask again:\n{commands}",
+        "NW_ITEMS_CMD_MAIL": "Your mailbox is not in this project yet. It is added only once. Use this, then ask again:\n{commands}",
+        "NW_ITEMS_CMD_MAIL_ACCOUNT": "Your {service} mailbox is not in this project yet. It is added only once. Use this, then ask again:\n{commands}",
+        "NW_ITEMS_CMD_CAL": "Your calendar is not in this project yet. It is added only once. Use this, then ask again:\n{commands}",
+        "NW_ITEMS_CMD_CAL_ACCOUNT": "Your {service} calendar is not in this project yet. It is added only once. Use this, then ask again:\n{commands}",
         "NW_ITEMS_NAME_CAL": "{service} calendar",
         "NW_ITEMS_HEAD_PHONE": "{name} (read {when}):",
         "NW_ITEMS_WHEN_TODAY": "at {time}",
@@ -814,7 +818,7 @@ _CORE_EN = (
         "NW_ITEMS_T_ONLINE": "online meeting",
         "NW_ITEMS_T_RECURRING": "recurring",
         "EV_NONE_NO_SOURCE": "I did not find that event. No calendar of yours is added to this project yet, so I can only find events that I created here. Add your calendar to find the others.",
-        "EV_ALLDAY_CLOCK": "That event lasts all day, so I did not change it: a clock time has no length to go with it. Tell me the start and the end, for example: from 10 am to 11 am.",
+        "EV_ALLDAY_CLOCK": "That event lasts all day, so I did not change it: a clock time has no length to go with it. Tell me the start and the end, for example: \"from 10 am to 11 am\".",
         "EV_FOUND": "I found: {title}, {when}. Is this the one?",
         "EV_NAME_NONE": "I did not find an event with a similar name in the next {days} days. Ask for your calendar to see the events.",
         "EV_NAME_NONE_DAY": "I did not find an event with a similar name on that day. Ask for your calendar to see the events.",
@@ -860,7 +864,7 @@ _CORE_EN = (
         "ACK_FILE": "Looking for the file...",
         "ACK_COMPOSE": "Writing the e-mail...",
         "ACK_CARD": "Preparing the card...",
-        "ACK_RESEARCH": "Searching... Send 'Stop' to cancel.",
+        "ACK_RESEARCH": "Searching... Send \"Stop\" to cancel.",
         "ACK_PLAN": "I will work on that...",
         "FR_GOOGLE": "Google Drive",
         "FR_MICROSOFT": "OneDrive",
@@ -897,7 +901,7 @@ _CORE_EN = (
         "FR_HEAD_ACCOUNT": "{name} ({account}):",
         "FR_ITEM_ACCOUNT": "{n}. {name} - {account}",
         "TITLE_FILE_TRASH": "Files: move a file to the trash",
-        "CARD_FILE_CODE_TRASH": "Code moves this file to the trash after your approval, only if it is still the file as read at {read_at}, and nothing else.",
+        "CARD_FILE_CODE_TRASH": "The platform moves this file to the trash when you approve, only if it is still the file as read at {read_at}, and nothing else.",
         "CARD_FILE_FOUND": "Found: {name} in {folder}. Is this the one?",
         "CARD_FILE_TRASH_SIZE": "Size: {size}",
         "CARD_FILE_TRASH_MODIFIED": "Last changed: {modified}",
@@ -911,25 +915,25 @@ _CORE_EN = (
         "QUESTION_DISMISSED": "Question #{id} dismissed.",
         "PEND_QUESTION": "#{id} question from the assistant: {text}",
         "PEND_NOT_UNDERSTOOD": "#{id} request not understood",
-        "PEND_DISMISS_TYPED": "To dismiss one, reply: /reject <number>.",
-        "PEND_DISMISS_REPLY": "To dismiss one, reply to its message with: /reject <number>.",
+        "PEND_DISMISS_TYPED": "To dismiss one, send \"/reject\" and its number.",
+        "PEND_DISMISS_REPLY": "To dismiss one, reply to its message with \"/reject\" and its number.",
         "NO_SUCH_DECISION": "I did not find decision {number}.",
         "NOT_ANSWERABLE": "Pending decision {number} is a {kind}: it is approved or rejected, not answered.",
         "NOT_RELEASABLE": "Pending decision {number} is a {kind}: it is answered, not released.",
         "NOT_REJECTABLE": "Pending decision {number} is a {kind}: reject takes a plan, an acceptance, an effect or a question.",
         "QUESTION_HAS_COMPANY": "Question {number} was not dismissed: its request still has other decisions open.",
-        "PHONE_USE_CARD": "Use the card's button, or send /approve <id> as the whole line.",
+        "PHONE_USE_CARD": "Use the card's button, or send \"/approve\" and the card's number, with nothing else in the message.",
         "PHONE_FAILED": "I could not finish that. Try again; if it keeps failing, see what happened {where}",
         "PHONE_ROUTER_FAILED": "I could not look at your request right now. Try again in a few minutes.",
         "PHONE_NOT_PLANNED": "Not planned {n}: {item}.",
-        "NOT_OPEN_DONE": "Request #{number} was already {status}.",
+        "NOT_OPEN_DONE": "Decision #{number} is not open any more. Result: {status}.",
         "PHONE_NO_FILE_DELETE": "I cannot delete files from a message yet. You can delete it in Google Drive or OneDrive.",
         "PEND_CARD_TITLE": "Question from the assistant",
         "PEND_NOT_UNDERSTOOD_TITLE": "Request not understood",
         # --- a question of general information answered by a web search (slice R2-F1: runtime/ops_research.py, runtime/research_reply.py) ---
         "RS_SOURCES": "Sources:",
         "RS_NO_LINKS": "I could not attach the sources.",
-        "RS_UNPROVEN": "This search has not passed a full test on this model yet, so check the sources before relying on it.",
+        "RS_UNPROVEN": "Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.",
         "RS_ESTIMATE": "estimate",
         "RS_OPINION": "opinion",
         "RS_LOW": "not very sure",
@@ -937,22 +941,22 @@ _CORE_EN = (
         "RS_NOTHING": "I searched but did not find a reliable answer to that.",
         "RS_ASK_AGAIN": "I could not tell what to look up. Can you write the question with more detail (a place, a date, a name)?",
         "RS_TIMEOUT": "The search took too long and was stopped.",
-        "RS_CAP": "The search reached its cost limit and was stopped. Try again, or raise research.max_cost_usd in the project's runtime.json and accept the configuration again.",
+        "RS_CAP": "The search reached its cost limit and stopped. Try again with a smaller question, or raise the limit in the project's settings.",
         "RS_FAILED": "I could not do the search right now. Try again in a few minutes.",
         "RS_LIMIT": "I already did {count} searches today, which is the limit for a day.",
         "RS_LIMIT_ONE": "I already did 1 search today, which is the limit for a day.",
         "RS_BUSY": "I am already searching another question; try again in a moment.",
         "RS_STORED": "(answered by a web search)",
-        "RS_NOT_BUILT": "Searching the web is not available in this installation.",
+        "RS_NOT_BUILT": "I cannot search the internet yet: that part of the platform is not ready.",
         # --- D5: the "Shall I go ahead?" of a plan code stated (package BL2a: runtime/plan_confirm.py); the research the person stopped ---
         "PLAN_HEAD": "I understood: {what}.",
         "PLAN_ASK": "Shall I go ahead?",
         "PLAN_STORED": "(a plan was shown and waits for an OK)",
         "PLAN_DROPPED": "All right, I did nothing.",
         "PLAN_GONE": "That question has expired: ask again.",
-        "PLAN_NOT_LAST": "To confirm, reply yes to the question that ends in “Shall I go ahead?”, or ask again.",
-        "PLAN_TWO_OPEN": "Two questions wait for your answer: a card and “Shall I go ahead?”. Reply to the message you mean.",
-        "PLAN_REPLY_HOW_EMAIL": "Reply yes to this message to confirm.",
+        "PLAN_NOT_LAST": "To confirm, reply \"yes\" to the question that ends in \"Shall I go ahead?\", or ask again.",
+        "PLAN_TWO_OPEN": "Two questions wait for your answer: a card and \"Shall I go ahead?\". Reply to the message you mean.",
+        "PLAN_REPLY_HOW_EMAIL": "Reply \"yes\" to this message to confirm.",
         "PLAN_BTN_NO": "No",
         "UNDERSTOOD_STATUS": "show where the work stands",
         "UNDERSTOOD_PROGRESS": "show what happened lately",
@@ -961,7 +965,7 @@ _CORE_EN = (
         "UNDERSTOOD_PENDING_ONE": "show decision #{id}",
         "UNDERSTOOD_TASK": "show task #{id}",
         "UNDERSTOOD_AGENTS": "show the agents and their use today",
-        "UNDERSTOOD_SKILLS": "list the skills and their proof",
+        "UNDERSTOOD_SKILLS": "list what the platform can do and what has passed its tests",
         "UNDERSTOOD_COSTS": "show the costs of the runs",
         "UNDERSTOOD_ARTIFACTS": "list the project's files",
         "UNDERSTOOD_ARTIFACT": "show the file “{path}”",
@@ -979,7 +983,7 @@ _CORE_EN = (
         "UNDERSTOOD_ITEMS_CALENDAR": "show the events of your calendar",
         "UNDERSTOOD_ON_DAY": " for {day}",
         "UNDERSTOOD_FILE_READ": "show the file “{file}” from your Drive or OneDrive",
-        "UNDERSTOOD_RESEARCH": "search the web for “{question}” (a paid model run, up to US$ {cap})",
+        "UNDERSTOOD_RESEARCH": "search the internet for “{question}” (a model does it, and it costs up to US$ {cap})",
         "UNDERSTOOD_ASK": "answer your question from the project's sources (a model reads them)",
         "UNDERSTOOD_CANCEL": "cancel request #{id}",
         "UNDERSTOOD_STOP_TASK": "stop task #{id}",
@@ -1119,10 +1123,12 @@ STATUS = {
 DEFAULT = language.DEFAULT
 HEADINGS = ("TITLE_",)      # the family of keys for the headings of a decision that code writes whole
 BODIES = ("BODY_",)         # ... and for a body that code writes whole, with nothing of a person's or a model's in it
+BEFORE = {"TITLE_ROUTER_ASKS": "The router asks", "TITLE_ROUTE_UNRECOGNISED": "The route was not recognised",      # what these keys said before: a decision stored then keeps
+          "BODY_NOT_NAMED": "The planning agent did not name a flow or a skill for request {request}"}      # its words, and is still known by them
 LOCALIZED = ("ATT_", "RM_", "ACCT_")      # the families of keys `localize` knows by their English sentence
 VALUE_FAMILIES = ("ATT_REASON_", "ATT_SUBTYPE_")      # a field of such a sentence that is itself one of these English words is translated too
 VALUE_FIELDS = ("reason", "declared", "sniffed")      # ... but only in these fields: a file named `presentation` is not a word of the table
-NUMBER_FIELDS = ("size", "cap")                         # fields that hold a size written with a decimal point (`3.5 KiB`)
+NUMBER_FIELDS = ("size", "cap", "max")                         # fields that hold a size written with a decimal point (`3.5 KB`)
 DECIMAL = {"pt-BR": ","}                                # the decimal mark of a language that does not use a point
 _patterns = {}
 
@@ -1235,9 +1241,22 @@ def phone(key: str, cfg=None, **fields) -> str:
 
 
 def decimal(number, cfg=None):
-    """A number as text written with a point (`3.5 KiB`), with the decimal mark of the language; unchanged for English and for a language with no table."""
+    """A number as text written with a point (`3.5 KB`), with the decimal mark of the language; unchanged for English and for a language with no table."""
     mark = DECIMAL.get(tag(cfg))
     return number.replace(".", mark) if mark and isinstance(number, str) else number
+
+
+SIZES = (("GB", 10 ** 9), ("MB", 10 ** 6), ("KB", 1000))
+
+
+def size(count: int, cfg=None, limit: bool = False) -> str:
+    """A number of bytes for a person: `812 bytes`, `3.5 KB`, `12.6 MB`, a KB being 1,000 bytes (a decimal comma for a language that writes one: `3,5 KB`). With `limit`,
+    the most that is taken: rounded down, so that nobody is told a larger file fits than the platform takes."""
+    for word, unit in SIZES:
+        if count >= unit:
+            tenths = count * 10 // unit if limit else round(count * 10 / unit)
+            return decimal(f"{tenths / 10:.1f}", cfg) + f" {word}"
+    return f"{count} bytes"
 
 
 def every(key: str) -> list:
@@ -1257,18 +1276,18 @@ def heads(key: str) -> list:
     return [t[key].split("[", 1)[0].strip() for t in TABLE.values() if key in t]
 
 
-def _pattern(key: str, numbers: bool = False):
-    """The regular expression that matches the English sentence of `key` with any text in its fields, or with whole numbers only (a heading or a body that code
+def _pattern(key: str, numbers: bool = False, before: bool = False):
+    """The regular expression that matches the English sentence of `key` (the one it said before, BEFORE, with `before`) with any text in its fields, or with whole numbers only (a heading or a body that code
     writes whole holds the number of a delivery or a request and nothing else of anyone's), cached."""
-    found = _patterns.get((key, numbers))
+    found = _patterns.get((key, numbers, before))
     if found is None:
         seen, parts = set(), []
-        for literal, name, _spec, _conv in string.Formatter().parse(en(key)):
+        for literal, name, _spec, _conv in string.Formatter().parse(BEFORE[key] if before else en(key)):
             parts.append(re.escape(literal))
             if name is not None:
                 parts.append(f"(?P={name})" if name in seen else f"(?P<{name}>" + (r"\d+" if numbers else ".+?") + ")")
                 seen.add(name)
-        found = _patterns[(key, numbers)] = re.compile("".join(parts), re.S)
+        found = _patterns[(key, numbers, before)] = re.compile("".join(parts), re.S)
     return found
 
 
@@ -1286,11 +1305,20 @@ def _match(sentence, families, skip=()):
         found = _pattern(key, numbers=families in (HEADINGS, BODIES)).fullmatch(sentence)
         if found:
             return key, found.groupdict()
+    for key in (k for k in BEFORE if k.startswith(families) and not k.startswith(skip)):
+        found = _pattern(key, numbers=True, before=True).fullmatch(sentence)
+        if found:
+            return key, found.groupdict()
     return None
 
 
+def is_title(title, key: str) -> bool:
+    """Whether a decision's stored title is the one of `key`: the English of today, or the one the key said when the decision was stored (BEFORE)."""
+    return isinstance(title, str) and title in (en(key), BEFORE.get(key))
+
+
 def heading(title, cfg=None):
-    """The title of a decision as it is rendered for a person: when code wrote it whole (a key of the family TITLE_, such as "The router asks"), in the project's
+    """The title of a decision as it is rendered for a person: when code wrote it whole (a key of the family TITLE_, such as "The planning agent asks"), in the project's
     language; a title with a flow, a skill or any person's or model's word in it, and any title in a project whose language has no table, comes back as it was. The
     stored title is never changed: a card's hash is made of it."""
     if not isinstance(title, str) or tag(cfg) not in TABLE or tag(cfg) == DEFAULT:
@@ -1406,10 +1434,10 @@ def asked_view(reply, cfg=None) -> str:
 
 
 def is_router_question(item) -> bool:
-    """Whether a decision is the question the router asked about a request (ops_requests._route_run writes it whole: the kind `question`, the title "The router asks" and
+    """Whether a decision is the question the router asked about a request (ops_requests._route_run writes it whole: the kind `question`, the title TITLE_ROUTER_ASKS and
     the ending `question`). A messaging app shows such a question as the question alone, in the reply and on the card, by this one test."""
     payload = item.get("payload") if isinstance(item, dict) else None
-    return isinstance(item, dict) and item.get("kind") == "question" and item.get("title") == en("TITLE_ROUTER_ASKS") \
+    return isinstance(item, dict) and item.get("kind") == "question" and is_title(item.get("title"), "TITLE_ROUTER_ASKS") \
         and isinstance(payload, dict) and payload.get("ending") == "question"
 
 
@@ -1417,7 +1445,7 @@ def localize(sentence, cfg=None):
     """An English sentence that an operation raised for a reminder or a file (the families LOCALIZED), as it is in the project's language; any
     other text, and any text in a project whose language has no table, comes back as it was. The sentence is matched against the English
     template of each key whole (the fields may hold any text), the template with the most fixed words first. Only the fields `status` (`status`), `reason`, `declared`
-    and `sniffed` (the table's own words) and `size` and `cap` (the decimal mark) are said; every other field, a file's name first, is the sentence's own and stays."""
+    and `sniffed` (the table's own words) and `size`, `cap` and `max` (the decimal mark) are said; every other field, a file's name first, is the sentence's own and stays."""
     if not isinstance(sentence, str) or tag(cfg) not in TABLE or tag(cfg) == DEFAULT:
         return sentence
     found = _match(sentence, LOCALIZED, VALUE_FAMILIES)

@@ -53,7 +53,7 @@ def asks(world, tag):
         world.config.pop("language", None)
     else:
         world.config["language"] = tag
-    world.items[2] = decision("question", 2, title="The router asks", body="Which flow do you want?")
+    world.items[2] = decision("question", 2, title=phrases.en("TITLE_ROUTER_ASKS"), body="Which flow do you want?")
     world.items[3] = decision("question", 3, title="Hours", body="When do we open?")
     world.items[4] = decision("acceptance", 4, title="Delivery 2 was not routed after its brief", body="Accept that you read this.")
     world.bridge.tick()
@@ -84,7 +84,7 @@ def test_the_body_of_an_unrecognised_route_is_stored_in_english_and_a_card_says_
     pk.assert_said(stored["title"], "TITLE_ROUTE_UNRECOGNISED", None)
     world.config["language"] = "pt-BR"
     world.items[6] = decision("question", 6, title=stored["title"], body=stored["body"])
-    world.items[7] = decision("question", 7, title="Hours", body="The planning agent did not name a flow or a skill for request 3, but the shop opens at nine")
+    world.items[7] = decision("question", 7, title="Hours", body="The planning agent did not say how to do request 3, but the shop opens at nine")
     world.bridge.tick()
     first, second = [s["message"]["text"] for s in world.sent()]
     title, body = card_parts(first, PT_CFG, "question", 6)
@@ -100,6 +100,18 @@ def test_the_body_of_an_unrecognised_route_is_stored_in_english_and_a_card_says_
     title, body = card_parts(world.sent()[-1]["message"]["text"], None, "question", 8)
     pk.assert_said(title, "PEND_NOT_UNDERSTOOD_TITLE", None)
     assert pk.said(body.split("\n")[0], "PHONE_NOT_UNDERSTOOD", None)
+
+
+def test_a_decision_stored_before_the_words_changed_is_still_known_and_said_in_the_language():
+    asked, unread, body = "The router asks", "The route was not recognised", "The planning agent did not name a flow or a skill for request 3"
+    pk.assert_said(phrases.heading(asked, PT_CFG), "TITLE_ROUTER_ASKS", PT_CFG)
+    pk.assert_said(phrases.heading(unread, PT_CFG), "TITLE_ROUTE_UNRECOGNISED", PT_CFG)
+    pk.assert_said(phrases.body(body, PT_CFG), "BODY_NOT_NAMED", PT_CFG, request=3)
+    assert phrases.body(body + ", but the shop opens at nine", PT_CFG) == body + ", but the shop opens at nine", "a text that is not exactly the one code wrote is not touched"
+    assert phrases.heading(asked, None) == asked and phrases.body(body, None) == body, "in English a stored text is shown as it was stored"
+    for title in (asked, phrases.en("TITLE_ROUTER_ASKS")):
+        assert phrases.is_router_question({"kind": "question", "title": title, "payload": {"ending": "question"}}), title
+    assert not phrases.is_router_question({"kind": "question", "title": "The router asks about the budget", "payload": {"ending": "question"}})
 
 
 def test_the_same_decisions_in_a_project_with_no_language_or_a_tag_with_no_table_read_as_they_always_did(world):

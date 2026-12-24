@@ -59,7 +59,6 @@ const JOBS = [
   { name: "ground tile, in front of a building", job: { kind: "ground", tx: bx, ty: by, slice: cut(bx, by), dress: null } },
   { name: "ground tile, plaza, christmas", job: { kind: "ground", tx: 0, ty: 0, slice: cut(0, 0), dress: christmas } },
   { name: "low 1/4, 2048 by 1024", job: { kind: "low", slice: sliceOf(city, { x: -512, y: -256, w: 2048, h: 1024 }), dress: null, m: 0.25, rect: { x: -512, y: -256, w: 2048, h: 1024 } } },
-  { name: "low 1/16, 8192 by 4096", job: { kind: "low", slice: sliceOf(city, { x: -2048, y: -1024, w: 8192, h: 4096 }), dress: null, m: 1 / 16, rect: { x: -2048, y: -1024, w: 8192, h: 4096 } } },
 ];
 
 /** One Worker, spoken to directly (the page's own literal): each answer carries the painter's own time (`ms`). */

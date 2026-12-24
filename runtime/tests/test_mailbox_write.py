@@ -846,7 +846,7 @@ def test_a_line_of_a_draft_that_begins_like_a_line_of_the_card_is_shown_behind_t
 
 
 def test_a_subject_that_draws_nothing_is_refused_and_an_ordinary_text_that_mentions_such_words_is_not(world):
-    assert "invisible" in str(refused(world, ops.mail_draft, "google", **{**NEW_DRAFT, "subject": "Hi \u3164"}))
+    assert "cannot be seen" in str(refused(world, ops.mail_draft, "google", **{**NEW_DRAFT, "subject": "Hi \u3164"}))
     fine = ops.mail_draft(world["path"], "google", **{**NEW_DRAFT, "body": "Please send it to: Joe and cc: Amy.\nSubject to change -- see below.\nHello"})
     assert fine["word"] == "mailbox"
 

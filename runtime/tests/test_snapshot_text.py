@@ -178,7 +178,7 @@ def test_a_message_shows_the_sender_the_number_of_recipients_the_subject_and_the
                    {"name": None, "type": "text/plain", "size": 12}, {"name": "weird", "type": "BAD TYPE!!", "size": None}]
     out = block(to="a@x.example, B <b@x.example>, c@x.example", attachments=attachments)
     assert "From: Ana Lima <ana@clinic.example>" in out and "To: 3 recipients" in out and "Subject: Appointment confirmed" in out
-    assert ("Attachments: invoice.pdf (pdf, 120 KB), photo <link: x.example> (png, 5.0 MB), (unnamed) (plain, 12 B), weird (file)") in out
+    assert ("Attachments: invoice.pdf (pdf, 123 KB), photo <link: x.example> (png, 5.2 MB), (unnamed) (plain, 12 B), weird (file)") in out
     assert "To: 1 recipient\n" in block() and "To: no recipient listed" in block(to=None)
     assert "Attachments" not in block() and "Attachments: unknown" in block(attachments=None)
     many = [{"name": f"f{n}.txt", "type": "text/plain", "size": 1} for n in range(13)]

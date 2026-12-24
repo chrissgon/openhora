@@ -135,6 +135,9 @@ def ledger_problem(resolve, root: str, platform: str, key: str, args: list, ledg
     if not isinstance(jobs, list):
         return "the scheduler's list is not a list of jobs, so it is not known whether a job for this key is pinned to another ledger"
     for job in jobs:
+        if isinstance(job, dict) and job.get("status") == "unreadable":      # its command, so its key and ledger, cannot be read
+            what = job["reason"] if isinstance(job.get("reason"), str) else f"cancel it with the scheduler's `cancel --id {job.get('id')} --confirmed`"
+            return f"the scheduler cannot read the saved data of the job {job.get('id')}, so it is not known whether it is pinned to another ledger: {what}"
         argv = job.get("argv") if isinstance(job, dict) else None
         if not isinstance(argv, list) or not all(isinstance(a, str) for a in argv):
             continue

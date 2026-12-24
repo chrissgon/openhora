@@ -823,25 +823,15 @@ function dresses(col) {
 }
 
 /** The gallery's block of the city world's art (the gallery stop of CITY-WORLD's CW2a). */
+/** The block's parts, in order: each draws its own cells, so that a test can draw them a few at a time (together they paint for most of a minute). */
+export const CITY_WORLD_ART_PARTS = Object.freeze([
+  facadeSideBySide, facadeOptions, facadeMips, facadeStyles, facadeTop, facadeKinds, decorSizes, pieceSources, noOverlap, plazaAndGround, parkRow, gardenRow, pondRow, patioRow, chains, dresses,
+]);
+
 export const CITY_WORLD_ART_BLOCK = {
   id: "ub-32",
   title: "UB-32 · City world art",
   draw(col) {
-    facadeSideBySide(col);
-    facadeOptions(col);
-    facadeMips(col);
-    facadeStyles(col);
-    facadeTop(col);
-    facadeKinds(col);
-    decorSizes(col);
-    pieceSources(col);
-    noOverlap(col);
-    plazaAndGround(col);
-    parkRow(col);
-    gardenRow(col);
-    pondRow(col);
-    patioRow(col);
-    chains(col);
-    dresses(col);
+    for (const part of CITY_WORLD_ART_PARTS) part(col);
   },
 };

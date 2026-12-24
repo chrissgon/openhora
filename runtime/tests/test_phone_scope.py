@@ -112,14 +112,14 @@ def test_the_approve_how_to_line_of_a_stored_body_and_the_ledger_path_are_the_on
 
 
 def test_the_hash_lines_of_the_mail_and_file_cards_and_the_hash_of_a_save_line_are_not_printed_on_a_phone():
-    save = [["CARD_FILE_SAVE", {"name": "plan.pdf", "size": "2.0 KiB", "sha_short": "abcdef123456"}], ["CARD_FILE_HASH", {"sha": HASH}]]
+    save = [["CARD_FILE_SAVE", {"name": "plan.pdf", "size": "2.0 KB", "sha_short": "abcdef123456"}], ["CARD_FILE_HASH", {"sha": HASH}]]
     item = effect(save, "files", "Files: save a file")
     item["reader_sent_file"] = True
     built = cards.build("office", item, CAPS, {"messaging": ["read", "approve-effect-files"]}, "text", None, operations=operations, sender=SENDER)
     text = built["message"]["text"]
     assert "plan.pdf" in text and "abcdef123456" not in text and HASH not in text and "sha256" not in text
-    pk.assert_said(phrases.text("PHONE_FILE_SAVE", PT, name="a.pdf", size="1 KiB"), "PHONE_FILE_SAVE", PT, name="a.pdf", size="1 KiB")
-    assert phrases.text("PHONE_FILE_SAVE", PT, name="a.pdf", size="1 KiB") != phrases.text("PHONE_FILE_SAVE", None, name="a.pdf", size="1 KiB"), "the two languages say it differently"
+    pk.assert_said(phrases.text("PHONE_FILE_SAVE", PT, name="a.pdf", size="1 KB"), "PHONE_FILE_SAVE", PT, name="a.pdf", size="1 KB")
+    assert phrases.text("PHONE_FILE_SAVE", PT, name="a.pdf", size="1 KB") != phrases.text("PHONE_FILE_SAVE", None, name="a.pdf", size="1 KB"), "the two languages say it differently"
     assert HASH in cards.effect_card_text(item, None) and "abcdef123456" in cards.effect_card_text(item, None), "the terminal and the page still read both"
 
 

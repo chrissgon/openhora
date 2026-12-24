@@ -44,8 +44,6 @@ const THEMES = [
   { carpet: '#d1c5b8', carpet2: '#c5b8aa', wall: { base: '#f4efe8', trim: '#8a6a52', pattern: 'wood_panel' }, accent: '#c9713f', deskVariant: 'dark', chairVariant: 'gray' },
 ];
 
-export const THEME_COUNT = THEMES.length;
-
 /**
  * @returns {RoomTheme}
  */

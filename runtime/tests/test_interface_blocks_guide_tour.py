@@ -358,7 +358,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-13"]);
 const section = main.querySelector("#ub-13");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {

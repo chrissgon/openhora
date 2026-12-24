@@ -253,6 +253,19 @@ function paintBayWindow(b, st, x, y, lit, v) {
 /** The kinds of the ground storey (F7) and of the cornice (F3) that a facade's look number gives, over the 40 variants. @param {number} variant */
 export const kindsOf = (variant) => ({ ground: (variant >> 4) % 3, cornice: (variant >> 2) % 3 });
 
+/** The shop bay's glass, from the bay's left edge and the ground storey's top. */
+const SHOP_GLASS = Object.freeze({ x: 6, y: 47, w: 52, h: 45 });
+/** The arcade's round top above its straight glass, in bands of 4 rows, as wide as the circle of radius 22 is at each band's middle. */
+const ARCH_BANDS = Array.from({ length: 5 }, (_, i) => { const y = 32 + i * 4; const half = Math.round(Math.sqrt(22 * 22 - (52 - (y + 2)) ** 2)); return Object.freeze({ x: 32 - half, y, w: 2 * half, h: 4 }); });
+/** The glass a ground-storey bay lights at night, by the storey's kind (0 shop, 1 lobby, 2 arcade): rects from the bay's left edge and the ground storey's top. The night tint leaves them out. */
+const GROUND_GLASS = Object.freeze([
+  Object.freeze([SHOP_GLASS]),
+  Object.freeze([Object.freeze({ x: 13, y: 37, w: 38, h: 64 })]),
+  Object.freeze([Object.freeze({ x: 10, y: 52, w: 44, h: 48 }), ...ARCH_BANDS]),
+]);
+/** @param {number} kind @returns {readonly { x: number, y: number, w: number, h: number }[]} */
+export const groundGlassOf = (kind) => GROUND_GLASS[kind] || GROUND_GLASS[0];
+
 /**
  * The ground storey of a front: the trim band with the sign over the door, in every bay that is clear of the door a shopfront (a shop window under a striped awning), a
  * lobby (glass between two columns) or an arcade (an opening with a round top), the door (36 by 40, at `g.doorX`, on the bottom row) under its canopy, between two

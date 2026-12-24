@@ -415,16 +415,22 @@ def swapped(first, second):
 
 
 SWAPS = [("draft-answer", "tier-1-form"), ("router-question", "state-question"), ("tier-1-form", "interpreter"), ("interpreter", "talk-refusal-after-interpreter")]
+# the id prefix of the scenarios a swap is known to change: `changed` stops at the first difference, so they are replayed first and only the ORDER of the list costs (one of these swaps is first seen on scenario 340 of 383, at about 0.5 s each)
+SEEN_ON = {("draft-answer", "tier-1-form"): "s41-11-brake.tier1_after_draft.", ("router-question", "state-question"): "opscomp.router_question_and_a_state_line.",
+           ("tier-1-form", "interpreter"): "drop-unlisted.near.04", ("interpreter", "talk-refusal-after-interpreter"): "opscomp.interpreter_sender_without_talk."}
 
 
 @pytest.mark.parametrize("first, second", SWAPS)
 def test_the_order_matters_two_rows_that_swap_change_a_scenario(first, second, tmp_path):
     """L63(3): a reminder question or a write question is answered, or dropped, before a form is read; the router's question is bound before the state question is looked at; the forms of code come
     before the interpreter; the refusal of a sender the interpreter reads and who may not talk comes after the interpreter (S41-11, the scenarios of `reader_interpret`: `interpret` and a read group, no `talk`). Swapped, a line the golden
-    has taken by one of the two is taken by the other, and the outcome differs from the golden's."""
+    has taken by one of the two is taken by the other, and the outcome differs from the golden's. The scenarios of `SEEN_ON` are replayed first; the whole list stays behind them, so a swap nothing sees walks all of it and fails."""
     _, recorded = rp.golden()
     scenarios = [s for s in rp.corpus() if {first, second} & set(recorded[s["id"]]["trace"])]
     assert scenarios, "the corpus holds lines that one of the two takes"
+    prefix = SEEN_ON[(first, second)]
+    scenarios.sort(key=lambda s: not s["id"].startswith(prefix))      # stable: the rest stays in the corpus's order
+    assert scenarios[0]["id"].startswith(prefix), f"no scenario of the list starts with {prefix!r} (renamed?): the test would be slow again"
     assert bridge_side.changed(swapped(first, second), scenarios, tmp_path), f"swapping {first} and {second} changes no scenario: the corpus does not see this order"
 
 

@@ -192,7 +192,7 @@ def test_the_sentences_exist_in_both_languages_and_the_card_body_is_the_steps_ow
     for tag in ("en", "pt-BR"):
         for key in ("TITLE_VIDEO_DRAFT", "BODY_VIDEO_DRAFT", "VID_DRAFT_ON_PAGE", "VID_EDITED_DRAFT"):
             assert phrases.text(key, {"language": tag})
-        assert "{size}" not in phrases.text("VID_DRAFT", {"language": tag}, size="2 MiB")
+        assert "{size}" not in phrases.text("VID_DRAFT", {"language": tag}, size="2 MB")
     step_media = st.load("step_media")
     assert phrases.text("BODY_VIDEO_DRAFT", {"language": "en"}).startswith("A draft of the edit is ready")
 
@@ -205,7 +205,7 @@ def test_a_continue_from_a_sender_who_answers_but_holds_no_preview_is_not_the_wo
     out = run_task(world, task)
     assert out["ok"] is True and out["stopped"] == "draft-review" and not world["engine"].of("render"), out
     [again] = open_items(world, task)
-    assert again["id"] != item["id"] and again["body"].startswith("The draft can be seen on this computer's page; answer there, or press Render it.") and not work_file(world, "draft-approved.json").exists()
+    assert again["id"] != item["id"] and again["body"].startswith("The draft can be seen on the platform's page (a page opened on a phone cannot show it yet); answer there, or press Render it.") and not work_file(world, "draft-approved.json").exists()
     ops.answer(world["path"], again["id"], "continue", channel="terminal")
     assert run_task(world, task)["stopped"] == "deliver"
 

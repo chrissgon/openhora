@@ -162,7 +162,7 @@ const plan = planOf(list);
 const { interiorOf } = await import("@JS@/app/models/city.js");
 const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, interiors), interiors };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors };
 const phone = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.5, ox: 195 - plan.extent.x * 0.5 - plan.extent.w * 0.25, oy: 300 - plan.extent.y * 0.5 - plan.extent.h * 0.25 },
   measure: measureOf("phone") });
 phone.set(model);
@@ -191,7 +191,7 @@ const b0 = real.buildings[0];
 const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x + i * 200, y: b0.y })) };
 const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, interiors), interiors };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors };
 const cx = b0.x + 700, cy = b0.y + 200;
 const phone = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.3, ox: 195 - cx * 0.3, oy: 300 - cy * 0.3 }, measure: measureOf("phone") });
 phone.set(model);
@@ -242,7 +242,7 @@ function i0(id) { return id.split("-")[1]; }
 const list = cityProjects(entries, {}).map((p) => ({ ...p, floors: 4 })); // four floors: the box is the footprint, so the labels meet as they did before the yard rows
 const plan = planOf(list);
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list.map((p) => ({ ...p, name: `Project number ${i0(p.id)}` })), plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list.map((p) => ({ ...p, name: `Project number ${i0(p.id)}` })), plan, facades: facadesOf(plan, list), interiors: {} };
 const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
 w.set(model);
 await run(20, 16, 3);
@@ -524,7 +524,7 @@ const list = cityProjects(entries, reads);
 const plan = planOf(list);
 const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
 const base = worldView("fit").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, interiors), interiors };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors };
 // plan v2: one project to a block, so two interiors share a view where a pair of rows meets (the first pair of the order)
 const [f0, f1] = plan.buildings, cx = (f0.x + f0.w / 2 + f1.x + f1.w / 2) / 2, cy = (f0.y + f0.h / 2 + f1.y + f1.h / 2) / 2;
 const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 0.55, ox: 881 - cx * 0.55, oy: 377 - cy * 0.55 }, measure: measureOf("desk") });
@@ -619,7 +619,7 @@ const read = async (n, bottom) => {
   const base = worldView("fit", "phone").model;
   const insets = { ...PHONE_MEASURE.insets, bottom };
   const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: () => ({ ...PHONE_MEASURE, insets: { ...insets } }) });
-  w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
   await run(10, 16, 2);
   const c = w.control.camera;
   const centre = { x: c.x + (insets.left - insets.right) / 2 / c.zoom, y: c.y + (insets.top - insets.bottom) / 2 / c.zoom };
@@ -648,7 +648,7 @@ const real = planOf(list);
 const b0 = real.buildings[0];
 const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x, y: b0.y + i * 900 })) };
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
 const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 4, ox: 195 - (b0.x + b0.w / 2) / 4, oy: 80 - b0.y / 4 }, measure: measureOf("phone") });
 w.set(model);
 await run(20, 16, 3);
@@ -680,7 +680,7 @@ const real = planOf(list);
 const b0 = real.buildings[0];
 const plan = { ...real, buildings: real.buildings.map((f, i) => ({ ...f, x: b0.x + i * 200, y: b0.y })) };
 const base = worldView("fit").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
 const cx = b0.x + 700, cy = b0.y + 200;
 const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: { zoom: 1 / 4, ox: 881 - cx / 4, oy: 377 - cy / 4 }, measure: measureOf("desk") });
 w.set(model);
@@ -706,7 +706,7 @@ const entries = Array.from({ length: 4 }, (_, i) => ({ id: `project-${i}`, name:
 const list = cityProjects(entries, {});
 const plan = planOf(list);
 const base = worldView("fit", "phone").model;
-const model = { ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} };
+const model = { ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} };
 const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const rows = [];
 for (const dx of [-700, -500, -300, -100, 0, 100, 300, 500, 700]) {
@@ -773,18 +773,22 @@ document.createElement = (tag) => {
   if (tag === "canvas") n.getContext = () => new Proxy({}, { get: (_, k) => (k === "canvas" ? n : (...a) => { log.push([String(k), ...a]); return { addColorStop() {} }; }), set: (_, k, v) => { if (k === "fillStyle") log.push(["fillStyle", v]); return true; } });
   return n;
 };
-const night = await make("s2-c-night");
+// every building wears a lobby's glass here: what is cut is the building's own glass, not a shop window's
+const night = await make("s2-c-night", { prep: (m) => ({ ...m, facades: Object.fromEntries(Object.entries(m.facades).map(([id, f]) => [id, { ...f, geo: { ...f.geo, glass: [{ x: 13, y: 37, w: 38, h: 64 }] } }])) }) });
 const tints = all(night.world.el, ".wb-scr-02-tint");
 const cuts = log.filter((c) => c[0] === "clearRect" && c.length === 5 && c[3] === 28 && c[4] === 40).length;
 const fills = log.filter((c) => c[0] === "fillStyle" && String(c[1]).startsWith("rgb(")).map((c) => c[1]);
 document.createElement = create;
 const day = await make("s2-c-overview");
-console.log(JSON.stringify({ tints: tints.length, shown: tints.filter((t) => !t.hidden).length, cuts, fills: fills.length, glows: night.world.stats().glows, dayGlows: day.world.stats().glows,
+const own = (r) => log.filter((c) => c[0] === "clearRect" && c[3] === r[0] && c[4] === r[1]).length;
+const glass = { own: own([38, 64]), shop: own([52, 48]) };
+console.log(JSON.stringify({ glass, tints: tints.length, shown: tints.filter((t) => !t.hidden).length, cuts, fills: fills.length, glows: night.world.stats().glows, dayGlows: day.world.stats().glows,
   dayHidden: all(day.world.el, ".wb-scr-02-tint").every((t) => t.hidden) }));
 """)
     assert out["tints"] >= 1 and out["shown"] >= 1, "a facade wears the tint at night"
     assert out["fills"] >= 1, "it is filled with the ambient's own colour (rgb), as the ground's light tiles are"
     assert out["cuts"] >= 1, "the lit windows' rects are cut out of it, so they stay warm"
+    assert out["glass"]["own"] >= 1 and out["glass"]["shop"] == 0, f"the ground storey is cut where its own kind has glass: {out['glass']}"
     assert out["glows"] >= 1 and out["dayGlows"] == 0, "the pavement glows under the lit windows of the facades shown, at night only"
     assert out["dayHidden"], "no tint while the ambient is neutral"
 
@@ -810,7 +814,7 @@ import { BUILDING, facadeMetrics } from "@JS@/office/art/city/facade.js";
 import { cityProjects, planOf, facadesOf } from "@JS@/app/models/city.js";
 const list = cityProjects([{ id: "a", name: "A", config: { accepted: true } }], {});
 const plan = planOf(list);
-console.log(JSON.stringify({ door: BUILDING.doorX, metrics: facadeMetrics(1024, 2).doorX, model: facadesOf(plan, list, {}).a.geo.doorX }));
+console.log(JSON.stringify({ door: BUILDING.doorX, metrics: facadeMetrics(1024, 2).doorX, model: facadesOf(plan, list).a.geo.doorX }));
 """)
     assert out == {"door": 238, "metrics": 238, "model": 238}, "the world's door is footprint.x + 238, so the facade's default entrance is the right one"
 
@@ -862,7 +866,7 @@ const entries = Array.from({ length: 3 }, (_, i) => ({ id: `project-${i}`, name:
 const list = cityProjects(entries, {});
 const plan = planOf(list);
 const base = worldView("fit", "phone").model;
-const facades = facadesOf(plan, list, {});
+const facades = facadesOf(plan, list);
 const bare = plan.buildings[1].id;
 const model = { ...base, projects: list, plan, facades: { ...facades, [bare]: undefined }, interiors: {} };
 const w = createWorld({ layout: "phone", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
@@ -1474,7 +1478,7 @@ const list = cityProjects(entries, {}).map((p, i) => ({ ...p, floors: 1 + (i % 4
 const plan = planOf(list);
 const base = worldView("fit").model;
 const w = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, measure: measureOf("desk") });
-w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+w.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
 await run(10, 16, 3);
 const m = measureOf("desk")();
 const rows = [];
@@ -1711,7 +1715,7 @@ const blocks = new Proxy(real.blocks, { get(t, key) { if (typeof key === "string
 const plan = { ...real, blocks };
 const base = worldView("fit").model;
 const world = createWorld({ layout: "desk", painter: sp.painter, service: sp.svc, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("desk") });
-world.set({ ...base, projects: list, plan, facades: facadesOf(real, list, {}), interiors: {} });
+world.set({ ...base, projects: list, plan, facades: facadesOf(real, list), interiors: {} });
 await run(40, 16, 3);
 const keys = new Set();
 const own = sp.painter.keys.tile.bind(sp.painter.keys);
@@ -1872,6 +1876,22 @@ console.log(JSON.stringify({ hours: new Set(backs_.map((b) => b.want)).size, sta
 
 
 @needs_node
+def test_the_first_light_tile_places_its_lamps_over_several_frames_and_is_drawn_after_them(tmp_path):
+    out = node(tmp_path, RIG + NIGHT + r"""
+RED.v = false;
+let placed = 0;
+const spy = { ...painter, lampsReady: (plan, dress, rect, more) => painter.lampsReady(plan, dress, rect, () => { const go = more(); if (go) { placed++; CLOCK_T(1); } return go; }) };
+const { world } = await make("s3-c-night", { frames: 0, pt: spy });
+const rows = [];
+for (let i = 0; i < 80; i++) { const n = placed, l = lit(world); await run(1, 16, 1); rows.push([placed - n, lit(world) - l]); }
+console.log(JSON.stringify({ rows: rows.filter((r) => r[0] || r[1]), made: world.stats().lights, lit: lit(world) }));
+""".replace("CLOCK_T(1)", "T += 1"))
+    assert max(r[0] for r in out["rows"]) <= 3 and sum(1 for r in out["rows"] if r[0]) >= 3, out["rows"]
+    assert all(r[0] == 0 for r in out["rows"] if r[1]), "a tile is drawn in a frame of its own"
+    assert out["lit"] == out["made"] >= 1, "every tile is painted in the end"
+
+
+@needs_node
 def test_the_tint_cuts_only_the_windows_the_shown_picture_has_lit(tmp_path):
     out = node(tmp_path, RIG + r"""
 const log = [];
@@ -1981,7 +2001,7 @@ async function tour(n, sx, sy) {
   const list = cityProjects(Array.from({ length: n }, (_, i) => ({ id: `p${i}`, name: `P${i}`, config: { accepted: true } })), {});
   const plan = planOf(list);
   const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, given: null, measure: measureOf("phone") });
-  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
   let most = 0;
   const c = world.control.camera;
   const step = async () => { await run(1, 16, 0); most = Math.max(most, world.stats().bytes); };
@@ -2078,7 +2098,7 @@ const view = async (size, dpr) => {
   DPR.v = dpr;
   const measure = () => ({ ...PHONE_MEASURE, ...size, insets: { ...PHONE_MEASURE.insets } });
   const world = createWorld({ layout: "phone", painter: sp.painter, service: sp.svc, clock, dpr: () => dpr, glass: paintPlan.glass, given: null, measure });
-  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list, {}), interiors: {} });
+  world.set({ ...base, projects: list, plan, facades: facadesOf(plan, list), interiors: {} });
   return world;
 };
 let most = 0;
@@ -2175,6 +2195,104 @@ console.log(JSON.stringify({ full, over, fewer }));
 """)
     assert out["full"] == 48 and out["fewer"] >= 1, f"the budget is full and light tiles are let go: {out}"
     assert out["over"] <= 48, f"a canvas given back is counted in its own frame: {out}"
+
+
+@needs_node
+def test_a_large_screen_in_the_phone_layout_lets_a_rests_view_go_rather_than_pass_the_budget(tmp_path):
+    """The two rests' views and the view itself do not fit together at 820 by 1180, dpr 2: what is pinned and out of view goes last, and it goes."""
+    out = node(tmp_path, RIG + SPY + ROUND2 + r"""
+// the budget counts canvases, not what is painted on them: a job like an earlier one is given that one's picture, so that the painter's time is spent once
+const real = sp.svc.paint, like = new Map();
+sp.svc.paint = (job, pr) => {
+  const key = JSON.stringify([job.kind, job.m, job.w]);
+  const first = like.get(key);
+  if (!first) { const p = real(job, pr); like.set(key, p); return p; }
+  sp.log.jobs.push(job);
+  const copy = first.then((r) => r);
+  copy.id = -sp.log.jobs.length;
+  return copy;
+};
+const world = await view({ w: 820, h: 1180 }, 2);
+world.fit();
+await settle(world);
+for (let i = 0; i < 12; i++) { world.control.input.panBy(300, 300); await step(world); }
+await settle(world);
+const corner = world.stats().restKept;
+world.zoomBy(1);
+await settle(world);
+for (let i = 0; i < 6; i++) { world.control.input.panBy(-300, -300); await step(world); }
+await settle(world);
+const inside = world.stats();
+world.backToCity();
+await settle(world);
+const jobs = sp.log.jobs.length;
+await run(40, 100, 1);
+console.log(JSON.stringify({ mb: most / 1048576, corner, inside: inside.unpainted, back: world.stats().unpainted, again: sp.log.jobs.length - jobs }));
+""")
+    assert out["mb"] <= 48, f"inside the budget at every step: {out}"
+    assert out["inside"] == 0 and out["back"] == 0, f"no tile of the view is let go: {out}"
+    assert out["again"] == 0, f"at rest nothing is painted again: {out}"
+
+
+@needs_node
+@pytest.mark.parametrize("pinned", [False, True], ids=["no-overlay", "overlay"])
+@pytest.mark.parametrize("how", ["fit", "key", "double"])
+def test_going_to_the_whole_city_from_a_building_tells_the_route_at_once_and_an_open_overlay_keeps_it(tmp_path, how, pinned):
+    out = node(tmp_path, RIG + r"""
+const rows = [];
+for (const [how, act] of [["fit", (w) => w.fit()], ["key", (w) => w.keyPress({ key: "0", preventDefault() {} }, null)],
+  ["double", (w) => { for (const fn of w.el.listeners.dblclick) fn({ target: w.el, clientX: 5, clientY: 5 }); }]].filter(([name]) => name === "@HOW@")) for (const pinned of [@PINNED@]) {
+  const told = [];
+  const { world, model } = await make("s3-c-world", { hooks: { onFocus: (id, before) => told.push([id, before]), pinned: () => pinned } });
+  const id = model.plan.buildings[0].id;
+  world.setFocus(id);
+  act(world);
+  const atOnce = told.slice();
+  await run(90, 16, 1);
+  rows.push({ how, pinned, id, atOnce, told });
+}
+console.log(JSON.stringify(rows));
+""".replace("@HOW@", how).replace("@PINNED@", "true" if pinned else "false"))
+    assert len(out) == 1
+    for r in out:
+        assert r["atOnce"] == ([] if r["pinned"] else [[None, r["id"]]]), r
+        assert len(r["told"]) <= 1, f"the settle tells nothing more: {r}"
+
+
+@needs_node
+def test_in_a_drag_the_names_move_with_the_camera_before_the_next_frame_and_keep_inside_the_edge(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world } = await make("s2-c-half");
+const at = () => Object.fromEntries(all(world.el, ".wb-scr-02-blabel").map((n) => [n.attrs["data-project"], ["--wb-x", "--wb-y", "max-width"].map((k) => parseFloat(n.style.props[k]))]));
+const cam = () => ["--wb-cam-x", "--wb-cam-y"].map((k) => parseFloat(world.el.querySelector(".wb-scr-03-cam").style.props[k]));
+const before = at(), from = cam();
+world.control.interact(); world.control.input.panBy(24, 12);
+const now = at(), to = cam();
+await run(1, 16, 0);
+const drawn = at();
+// far enough that a building is cut by the left edge: its name stands at the edge, in the pointer's event and in the frame after it
+const edge = [];
+for (let i = 0; i < 40; i++) { world.control.input.panBy(24, 0); const a = at(); await run(1, 16, 0); const b = at(); for (const id of Object.keys(b)) if (a[id]) edge.push([a[id][0], b[id][0], b[id][2]]); }
+console.log(JSON.stringify({ before, now, drawn, moved: [to[0] - from[0], to[1] - from[1]], edge }));
+""")
+    dx, dy = out["moved"]
+    assert (dx, dy) != (0, 0) and out["before"], out
+    for name, (x, y, _w) in out["before"].items():
+        assert abs(out["now"][name][0] - x - dx) <= 1 and (abs(out["now"][name][1] - y - dy) <= 1 or out["now"][name][1] == y == 30), f"{name} moved with the layer (or stays at the top edge), with no frame drawn: {out}"
+    assert out["now"] == out["drawn"], "the frame after changes nothing"
+    assert out["edge"] and all(a == b and a - w / 2 >= 5 for a, b, w in out["edge"]), "a name of a building cut by the edge keeps its place there in the event too"
+
+
+@needs_node
+def test_the_pictures_of_the_interiors_kept_stay_bounded(tmp_path):
+    """W2-103: the world trims the painter's cache of interiors to what it wants and a few more (12 on the desk), however many buildings were visited."""
+    out = node(tmp_path, RIG + r"""
+const kept = painter.caches.interiors;
+for (let i = 0; i < 30; i++) kept.set(`old|${i}`, { px: null, pieces: [] });
+const { world } = await make("s3-c-world");
+console.log(JSON.stringify({ size: kept.size, old: kept.keys().filter((k) => k.startsWith("old|")).length, shown: ints(world).length }));
+""")
+    assert out["shown"] >= 1 and out["size"] <= 12 and out["old"] < 30, out
 
 
 # --- CITY-LOOK CL5: the building mark (9) -----------------------------------------------------------------------------------------------------------------------
@@ -2295,6 +2413,72 @@ console.log(JSON.stringify({ id: f.id, flying, landed: { to: world.flyingTo() ??
     assert out["landed"] == {"to": None, "marks": []}
 
 
+TAPPED = r"""
+const tapped = async (layout, act) => {
+  let world, model;
+  const hooks = { onOpen: (id) => world.flyTo({ kind: "building", id }) };
+  ({ world, model } = await make("s2-c-half", { layout, zoom: layout === "phone" ? 0.25 : 0.5, hooks }));
+  const f = model.plan.buildings[0];
+  const s = onScreen(world, model, f);
+  const type = layout === "phone" ? "touch" : "mouse";
+  if (layout === "phone") { mouse(world, s, "pointerdown", type); mouse(world, s, "pointerup", type); }
+  else world.flyTo({ kind: "building", id: f.id });
+  const rows = [];
+  for (let i = 0; i < 100; i++) {
+    await run(1, 16, 2);
+    if (i === 8 && act) { act(world); await run(1, 16, 1); }
+    const to = world.flyingTo() ?? null, got = markBox(world), want = seenBox(world, model, f);
+    const order = world.el.children.map((c) => c.attrs.class);
+    rows.push({ i, to, marks: marksOf(world), a: world.stats().a, off: got ? Math.max(...got.map((v, k) => Math.abs(v - want[k]))) : 0,
+      under: order.indexOf("wb-scr-02-bmark") < order.indexOf("wb-scr-02-labels") });
+    if (to === null && i > 10) break;
+  }
+  return { id: f.id, rows };
+};
+"""
+
+
+@needs_node
+def test_a_ready_building_tapped_on_the_phone_keeps_its_corners_until_the_camera_lands(tmp_path):
+    """W2-125: the interior fades in as the camera leaves 1/4, and the corners stay over it for the whole flight."""
+    out = node(tmp_path, RIG + MARK + TAPPED + r"""
+console.log(JSON.stringify(await tapped("phone")));
+""")
+    flight = [r for r in out["rows"] if r["to"] == out["id"]]
+    assert len(flight) > 10 and any(r["a"] > 0 for r in flight), "the interior showed during the flight"
+    for r in flight:
+        assert r["marks"] == [out["id"]] and r["off"] <= 0.01 and r["under"], f"marked, on its building, under the names, in every frame of the flight: {r}"
+    assert out["rows"][-1]["to"] is None and out["rows"][-1]["marks"] == [], "and not after the camera landed"
+
+
+@needs_node
+def test_a_flight_on_the_phone_that_is_cancelled_drops_the_corners_at_once(tmp_path):
+    out = node(tmp_path, RIG + MARK + TAPPED + r"""
+const acts = {
+  drag: (w) => { fire(w.el, "pointerdown", { clientX: 200, clientY: 300, pointerType: "touch" }); fire(w.el, "pointermove", { clientX: 240, clientY: 330, pointerType: "touch" }); },
+  pinch: (w) => { for (const [id, x] of [[1, 150], [2, 250]]) fire(w.el, "pointerdown", { pointerId: id, clientX: x, clientY: 300, pointerType: "touch" }); fire(w.el, "pointermove", { pointerId: 2, clientX: 300, clientY: 300, pointerType: "touch" }); },
+  fit: (w) => w.fit(),
+  back: (w) => w.backToCity(),
+};
+const out = {};
+for (const [name, act] of Object.entries(acts)) out[name] = await tapped("phone", act);
+console.log(JSON.stringify(out));
+""")
+    for name, got in out.items():
+        before, after = [r for r in got["rows"] if r["i"] < 8], [r for r in got["rows"] if r["i"] >= 8]
+        assert before and all(r["marks"] == [got["id"]] for r in before), (name, before[:3])
+        assert after and all(r["marks"] == [] and r["to"] != got["id"] for r in after), (name, after[:3])
+
+
+@needs_node
+def test_on_the_desk_a_flight_to_a_ready_building_marks_it_only_while_its_outside_shows(tmp_path):
+    out = node(tmp_path, RIG + MARK + TAPPED + r"""
+console.log(JSON.stringify(await tapped("desk")));
+""")
+    shown = [r for r in out["rows"] if r["to"] == out["id"] and r["a"] > 0.01]  # the first frame's share is read after its mark was placed
+    assert shown and all(r["marks"] == [] for r in shown), shown[:3]
+
+
 @needs_node
 def test_under_a_mouse_that_stands_still_the_building_is_read_again_when_the_camera_rests(tmp_path):
     out = node(tmp_path, RIG + MARK + r"""
@@ -2355,6 +2539,79 @@ def test_the_buildings_brackets_stand_as_far_outside_as_an_agents():
     assert {k: mark[k] for k in ("position", "left", "top", "width", "height", "pointer-events")} == {
         "position": "absolute", "left": "var(--wb-x)", "top": "var(--wb-y)", "width": "var(--wb-w)", "height": "var(--wb-h)", "pointer-events": "none"}
     assert "overflow" not in mark and "z-index" not in mark, "its place in the document puts it over the world and under the names and the panels"
+
+
+def test_the_world_keeps_its_names_under_the_pages_panels():
+    """A name's z-index counts inside the world only: with no stacking context of its own, the world let a name (z 2) be drawn over the phone's bar and spend panel, which are z 2 and earlier in the page."""
+    assert rule(".wb-scr-02-world")["isolation"] == "isolate"
+    assert rule(".wb-scr-02-labels")["z-index"] == "2", "inside the world the names still stand over the camera's layer and the mark"
+
+
+PLUS = r"""
+/** the desk at its overview; `mid` moves the middle of the free area to a height of the world (the panels' margins), `press` is the "+" button or the key */
+const plus = async ({ layout = "desk", how = "button", mid = null, from = 0, prep = null, far = 0 } = {}) => {
+  const { world, model } = await make("s3-c-world", { layout, given: null });
+  const c = world.control.camera;
+  for (let i = 0; i < from; i++) { world.zoomBy(1); await run(40, 16, 2); }
+  if (mid !== null) c.insets = { ...c.insets, top: c.insets.bottom + 2 * (mid - c.y) * c.zoom };
+  if (prep) prep(model);
+  if (far) { c.x = far * 1e7; c.y = far * 1e7; c.clamp(); }
+  const meets = (f) => { const b = buildingBox(f, model.facades[f.id].floors), w = c.viewW / c.zoom / 2, h = c.viewH / c.zoom / 2; return b.x < c.x + w && b.x + b.w > c.x - w && b.y < c.y + h && b.y + b.h > c.y - h; };
+  const inView = far ? model.plan.buildings.filter(meets).length : null;
+  const before = { x: c.x, y: c.y, zoom: c.zoom, low: c.lowest() };
+  if (how === "wheel") fire(world.el, "wheel", { clientX: c.viewW / 2, clientY: c.viewH / 2, deltaY: -120, deltaMode: 0, ctrlKey: false });
+  else if (how === "key") world.keyPress({ key: "+", preventDefault() {} });
+  else if (how === "minus") world.zoomBy(-1);
+  else world.zoomBy(1);
+  const ends = [];
+  for (let i = 0; i < 40; i++) { await run(1, 16, 2); if (c.anim) ends.push(c.anim.tz); }
+  const at = (f) => { const b = buildingBox(f, model.facades[f.id].floors), z = c.zoom, v = c.centerFor(b.x + b.w / 2, b.y + b.h / 2, z), want = c.clampedAt(v.x, v.y, z); return Math.hypot(c.x - want.x, c.y - want.y); };
+  const off = (model.plan.buildings || []).map(at);
+  const seen = (model.plan.buildings || []).map((f) => { const b = buildingBox(f, model.facades[f.id].floors), p = c.worldToScreen(b.x + b.w / 2, b.y + b.h / 2), i = c.insets; return p.x >= i.left && p.x <= c.viewW - i.right && p.y >= i.top && p.y <= c.viewH - i.bottom; });
+  /* where the screen's middle would leave the camera: today's "+" */
+  return { inView, before, after: { x: c.x, y: c.y, zoom: c.zoom }, ends: [...new Set(ends)], off, seen, moved: Math.hypot(c.x - before.x, c.y - before.y) };
+};
+"""
+
+
+PLUS_CASES = {"button": "{}", "key": '{ how: "key" }', "over": "{ mid: -450 }", "tie": "{ mid: -818 }"}
+
+
+@needs_node
+@pytest.mark.parametrize("case", PLUS_CASES)
+def test_plus_from_the_overview_on_the_desk_goes_to_the_building_nearest_the_middle(tmp_path, case):
+    """W2-126. In this city the middle of the free area is a street: the second building of the plan ends 136 world px above it, the first starts 180 below."""
+    got = node(tmp_path, RIG + MARK + PLUS + r"""
+console.log(JSON.stringify(await plus(@CASE@)));
+""".replace("@CASE@", PLUS_CASES[case]))
+    if case in ("button", "key"):
+        assert got["before"]["zoom"] == got["before"]["low"] and got["after"]["zoom"] == 2 * got["before"]["zoom"], got
+        assert got["ends"] == [got["after"]["zoom"]], "one movement, the level held to its end (W2-104)"
+        assert got["off"][1] <= 0.01 and got["seen"][1], "the nearest building is in the middle of the free area, as far as the city's edge allows, and in view"
+    elif case == "over":
+        assert got["off"][0] <= 0.01 and got["seen"][0], "the middle already over a building: that building"
+    else:
+        assert got["off"][0] <= 0.01, "a tie: the plan's order"
+
+
+ELSEWHERE_CASES = {"above": "{ from: 1 }", "minus": '{ how: "minus" }', "wheel": '{ how: "wheel" }', "phone": '{ layout: "phone" }', "none": "{ prep: (m) => m.plan.buildings.splice(0) }", "far": "{ far: 1 }", "far-other": "{ far: -1 }"}
+
+
+@needs_node
+@pytest.mark.parametrize("case", ELSEWHERE_CASES)
+def test_plus_elsewhere_and_on_the_phone_and_in_a_city_with_no_project_is_as_before(tmp_path, case):
+    got = node(tmp_path, RIG + MARK + PLUS + r"""
+console.log(JSON.stringify(await plus(@CASE@)));
+""".replace("@CASE@", ELSEWHERE_CASES[case]))
+    assert got["after"]["zoom"] == (1 if case == "minus" else 2) * got["before"]["zoom"], got
+    if case.startswith("far"):
+        assert got["inView"] == 0, f"the far corner shows no building: {got}"
+    if case == "phone":
+        assert got["off"][1] > 1, got
+    else:
+        # a zoom about the screen's middle leaves the camera where it was, when the edge does not push it
+        assert got["moved"] <= 0.5, got
+
 
 
 # --- CL5, review round 1 -----------------------------------------------------------------------------------------------------------------------------------------
@@ -2499,6 +2756,21 @@ console.log(JSON.stringify({ ...o, blur: selectedOf(world) }));
     assert out["blur"] == []
 
 
+@needs_node
+def test_with_two_open_buildings_the_labels_edge_goes_to_the_one_under_the_mouse_and_not_to_the_keyboards(tmp_path):
+    """Neither outside is drawn, so no corners: the order of the two is all that says where the edge goes."""
+    out = node(tmp_path, RIG + MARK + HOVERED + r"""
+const { world, model } = await make("s3-c-world");
+const [f, g] = model.plan.buildings;
+world.control.input.panBy(0, 260); await run(40, 16, 1);
+mouse(world, onScreen(world, model, f, 0.5, 0.2)); await run(4);
+fire(entryOf(world, model.projects.find((x) => x.id === g.id).name), "focus"); await run(4);
+console.log(JSON.stringify({ f: f.id, open: [f, g].map((b) => Boolean(world.interiorOf(b.id))), marks: marksOf(world), edge: selectedOf(world), named: all(world.el, ".wb-scr-02-blabel").map((n) => n.attrs["data-project"]), g: g.id }));
+""")
+    assert out["open"] == [True, True] and {out["f"], out["g"]} <= set(out["named"]), out
+    assert out["marks"] == [] and out["edge"] == [out["f"]], out
+
+
 # --- review round 3, L1: a double tap or click on empty ground goes to the overview -----------------------------------------------------------------------------------------
 
 
@@ -2532,3 +2804,186 @@ console.log(JSON.stringify(rows));
         assert r["ground"] and r["building"] and r["from"] > r["lowest"], f"the two points were found, above the overview: {r}"
         assert r["after"] == r["lowest"], f"on empty ground: the overview: {r}"
         assert r["opened"], f"on a building: it is opened, as before: {r}"
+
+
+# --- presses while the camera is still moving (CW6b review) ----------------------------------------------------------------------------------------------------------------
+
+#: the desk at its overview, the route the world is told and a settle: `still` waits for the camera to land and for the focus to be read
+PRESSED = r"""
+let route = null;
+const { world, model } = await make("s3-c-world", { layout: "LAYOUT", given: null, hooks: { onFocus: (id) => { route = id; } } });
+const c = world.control.camera;
+const still = async () => { for (let i = 0; i < 200 && (c.anim || world.flyingTo() !== undefined); i++) await run(1, 16, 1); await run(40, 16, 1); };
+"""
+
+
+@needs_node
+def test_a_second_and_third_plus_in_the_move_go_on_towards_the_same_building_at_every_gap(tmp_path):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const rows = [];
+/* gaps in ms; [] is one press. A double click on the button is two presses some 100 ms apart */
+for (const gaps of [[0], [50], [100], [150], [250], [350], [0, 0], [120, 120]]) {
+  world.fit(); route = null; await still();
+  world.zoomBy(1);
+  for (const gap of gaps) { if (gap) await run(1, gap, 2); world.zoomBy(1); }
+  await still();
+  const off = model.plan.buildings.map((f) => { const b = buildingBox(f, model.facades[f.id].floors), v = c.centerFor(b.x + b.w / 2, b.y + b.h / 2, c.zoom), want = c.clampedAt(v.x, v.y, c.zoom); return [Math.hypot(c.x - want.x, c.y - want.y), f.id]; }).sort((a, b) => a[0] - b[0])[0];
+  rows.push({ gaps, off: off[0], id: off[1], route, focus: world.focus(), z: c.zoom });
+}
+console.log(JSON.stringify(rows));
+""")
+    assert len({r["id"] for r in out}) == 1, f"every run ends on the same building: {out}"
+    for r in out:
+        assert r["z"] == (1, 2, 3)[len(r["gaps"])] and r["off"] <= 0.01, f"one level a press, centred on the building: {r}"
+        assert r["route"] == r["focus"] == (r["id"] if r["z"] >= 1 else None), r
+
+
+@needs_node
+@pytest.mark.parametrize("layout", ["desk", "phone"])
+def test_a_press_during_the_flight_to_a_building_leaves_the_route_with_what_is_shown(tmp_path, layout):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", layout) + r"""
+const id = model.plan.buildings[0].id;
+/* a click on a building as the mount answers it: the route is its, and a flight starts unless the camera is there or on its way */
+const click = () => { if (route === id) return false; route = id; world.flyTo({ kind: "building", id }); return true; };
+const rows = [];
+for (const [how, act] of [["0", () => world.keyPress({ key: "0", preventDefault() {} }, null)], ["fit", () => world.fit()], ["-", () => world.zoomBy(-1)], ["+", () => world.zoomBy(1)]]) {
+  world.fit(); route = null; await still();
+  click(); await run(1, 120, 2);
+  const mid = world.flyingTo();
+  act(); await still();
+  const inside = model.plan.buildings.find((f) => c.x >= f.x && c.x < f.x + f.w && c.y >= f.y && c.y < f.y + f.h);
+  const row = { how, mid, z: c.zoom, inside: inside ? inside.id : null, route, focus: world.focus() };
+  if (how === "0" || how === "fit") { row.again = click(); await still(); row.there = world.focus() === id; }
+  rows.push(row);
+}
+console.log(JSON.stringify({ id, rows }));
+""")
+    for r in out["rows"]:
+        assert r["mid"] == out["id"], f"the press is in the flight: {r}"
+        assert r["route"] == r["focus"], r
+        below = r["z"] < (1 if layout == "desk" else 0.5)
+        assert r["route"] is None if below else r["inside"] in (None, r["route"]), f"the route is what is shown: {r}"
+        if r["how"] in ("0", "fit"):
+            assert r["route"] is None and r["again"] and r["there"], f"the whole city, and the same building flies again: {r}"
+
+
+# --- rules the review's mutations found no test for (CW6b) ------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+@pytest.mark.parametrize("layout", ["desk", "phone"])
+def test_a_plus_in_a_flight_to_a_building_goes_on_to_where_the_flight_ends(tmp_path, layout):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", layout) + r"""
+const f = model.plan.buildings[model.plan.buildings.length - 1];
+world.flyTo({ kind: "building", id: f.id }); await still();
+const landed = { x: c.x, y: c.y, z: c.zoom };
+const rows = [];
+/* gaps in ms from the flight's start to the press, and between the presses */
+for (const gaps of [[0], [120], [300], [0, 0], [120, 120]]) {
+  world.fit(); route = null; await still();
+  route = f.id; world.flyTo({ kind: "building", id: f.id });
+  for (const gap of gaps) { if (gap) await run(1, gap, 2); world.zoomBy(1); }
+  await still();
+  const i = c.insets, mid = (z, x, y) => [x + (i.left - i.right) / 2 / z, y + (i.top - i.bottom) / 2 / z];
+  const [ax, ay] = mid(c.zoom, c.x, c.y), [bx, by] = mid(landed.z, landed.x, landed.y);
+  rows.push({ gaps, up: c.zoom - landed.z, off: Math.hypot(ax - bx, ay - by), route, focus: world.focus() });
+}
+console.log(JSON.stringify({ id: f.id, landed, rows }));
+""")
+    for r in out["rows"]:
+        assert r["up"] > 0 and r["off"] <= 1, f"a level further in on the same place: {r}"
+        assert r["route"] == r["focus"] == out["id"], r
+
+
+@needs_node
+def test_a_plus_in_any_other_move_zooms_about_the_middle(tmp_path):
+    """"0" from somewhere else is a move with no place of its own: a "+" in it is the camera's own step, whether or not a "+" started a move before."""
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
+const rows = [];
+const middle = async (label) => { const x = c.x, y = c.y; world.keyPress({ key: "0", preventDefault() {} }, null); world.zoomBy(1); await still(); rows.push({ label, moved: Math.hypot(c.x - x, c.y - y) }); };
+world.control.input.panBy(400, 300); await still();
+await middle("after a drag at the lowest level");
+world.fit(); await still();
+world.zoomBy(1); await still(); world.zoomBy(1); await still();
+await middle("after two \"+\"");
+console.log(JSON.stringify(rows));
+""")
+    for r in out:
+        assert r["moved"] <= 0.5, r
+
+
+@needs_node
+def test_the_whole_city_forgets_an_agent_the_flight_to_which_it_ended(tmp_path):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
+const f = model.plan.buildings[0];
+world.flyTo({ kind: "agent", project: f.id, agent: "ada" }); await run(1, 16, 2);
+world.fit(); await still();
+world.control.flyTo({ kind: "building", id: f.id }, { animate: false });          // the camera alone: the world's own flight would forget the agent itself
+await still();
+const after = world.followingKey();
+console.log(JSON.stringify({ after, mounted: Boolean(world.interiorOf(f.id)) }));
+""")
+    assert out["mounted"] and out["after"] is None, out
+
+
+@needs_node
+def test_a_minus_in_the_flight_to_an_agent_ends_the_wish_to_follow_it(tmp_path):
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "phone") + r"""
+const f = model.plan.buildings[0];
+world.flyTo({ kind: "agent", project: f.id, agent: "ada" }); await run(1, 120, 2);
+world.zoomBy(-1); await still();
+const out = { before: c.zoom };
+world.zoomBy(1); await still(); await run(60, 16, 1);
+console.log(JSON.stringify({ ...out, after: c.zoom, following: world.followingKey(), levels: c.levels() }));
+""")
+    levels = out["levels"]
+    assert out["following"] is None and levels.index(out["after"]) == levels.index(out["before"]) + 1, out
+
+
+@needs_node
+def test_in_a_zoom_the_names_wait_for_the_frame_that_draws_them(tmp_path):
+    """A trackpad's pinch writes the camera's layer at once: the names keep their places until the frame draws them at the new widths (W2-131)."""
+    out = node(tmp_path, RIG + MARK + r"""
+const { world } = await make("s3-c-world", { given: null });
+const at = () => all(world.el, ".wb-blk-wp-blabel").map((n) => [n.style.props["--wb-x"], n.style.props["--wb-y"]]);
+const before = at(), zoom = world.control.camera.zoom;
+fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY: -20, deltaMode: 0, ctrlKey: true });
+const inTheEvent = at();
+await run(2);
+console.log(JSON.stringify({ before, inTheEvent, after: at(), zoomed: world.control.camera.zoom / zoom }));
+""")
+    assert out["before"] and out["zoomed"] > 1.1, out
+    assert out["inTheEvent"] == out["before"] and out["after"] != out["before"], out
+
+
+@needs_node
+def test_on_the_phone_the_mark_is_on_the_building_the_flight_goes_to_and_not_the_pointed_one(tmp_path):
+    out = node(tmp_path, RIG + MARK + r"""
+const { world, model } = await make("s3-c-world", { layout: "phone", given: null });
+const [a, b] = model.plan.buildings;
+mouse(world, onScreen(world, model, a));
+await run(4);
+const still = marksOf(world);
+world.flyTo({ kind: "building", id: b.id });
+await run(2);
+console.log(JSON.stringify({ a: a.id, b: b.id, still, flying: marksOf(world) }));
+""")
+    assert out["still"] == [out["a"]] and out["flying"] == [out["b"]], out
+
+
+@needs_node
+def test_a_step_towards_a_building_at_the_citys_edge_is_one_straight_move_to_where_it_lands(tmp_path):
+    """A point beyond the edge: the move's end is clamped before the move starts, so that it neither runs into the edge half way nor names a place it cannot reach."""
+    out = node(tmp_path, RIG + PRESSED.replace("LAYOUT", "desk") + r"""
+world.zoomBy(1); await still();
+const from = { x: c.x, y: c.y };
+world.control.stepTowards(1, -1e6, c.y + 100);
+world.control.camera.anim.dur = 400;
+const named = { x: c.anim.tx, y: c.anim.ty }, path = [];
+for (let i = 0; i < 40 && c.anim; i++) { await run(1, 16, 1); path.push([c.x, c.y]); }
+const to = { x: c.x, y: c.y };
+const share = path.map(([x, y]) => [(x - from.x) / (to.x - from.x), (y - from.y) / (to.y - from.y)]);
+console.log(JSON.stringify({ named, to, share }));
+""")
+    assert abs(out["named"]["x"] - out["to"]["x"]) <= 0.5 and abs(out["named"]["y"] - out["to"]["y"]) <= 0.5, out
+    assert len(out["share"]) > 3 and all(abs(a - b) <= 0.02 for a, b in out["share"]), f"x and y go together: {out}"

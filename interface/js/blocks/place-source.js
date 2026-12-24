@@ -5,6 +5,7 @@
 // description's editor, the upload zone and "Show all <n>" open and close in the page; what they send goes to the handlers.
 
 import { h } from "../dom.js";
+import { SOURCE_MAX_BYTES, byteSize } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { section, kv, badge, button, command, leaves, failure, note, para, field } from "./place-panel.js";
 import { dropZone } from "./dropzone.js";
@@ -12,7 +13,7 @@ import { SOURCE_TONES } from "./place-archive.js";
 
 /** How many versions are shown before "Show all <n>". */
 export const VERSIONS_SHOWN = 3;
-const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
+const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSize(SOURCE_MAX_BYTES, true)}`;
 
 /**
  * @typedef {{ label: string, name: string, gone?: boolean }} VersionRow

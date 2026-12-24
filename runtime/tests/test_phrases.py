@@ -158,13 +158,13 @@ def test_every_key_is_in_every_language_with_the_same_fields():
 def test_the_commands_and_mentions_of_a_sentence_are_the_same_in_every_language():
     for key, sentence in EN.items():
         assert sorted(TOKENS.findall(PT[key])) == sorted(TOKENS.findall(sentence)), key
-    assert "/approve" in TOKENS.findall(EN["PLAN_NEXT"]) and "/ask" in TOKENS.findall(PT["HELP"]) and "@<id>" in TOKENS.findall(PT["NO_MATCH"])
+    assert "/approve" in TOKENS.findall(EN["PLAN_NEXT"]) and "/ask" in TOKENS.findall(PT["HELP"]) and "@" in PT["NO_MATCH"]
 
 
-def test_the_angle_bracket_arguments_of_a_command_are_not_translated():
-    args = re.compile(r"/[a-z]+ (?:<[a-z]+>|\[[a-z]+\])|<text>|<id>|<n>|<question>")
+def test_the_command_words_are_not_translated_and_a_command_has_as_many_arguments_in_both_languages():
+    words, args = re.compile(r"/[a-z]+"), re.compile(r"<[^>]+>|\[[^\]]+\]")
     for key in ("RM_USAGE", "ASK_NEXT", "ASK_HINT", "NOT_NAMED_NEXT") + tuple(k for k in EN if k.startswith("USAGE_")):      # HELP (S14) names its arguments in the language: the phone's list is read, not typed
-        assert sorted(args.findall(PT[key])) == sorted(args.findall(EN[key])), key
+        assert words.findall(PT[key]) == words.findall(EN[key]) and len(args.findall(PT[key])) == len(args.findall(EN[key])), key
 
 
 def test_the_portuguese_column_is_translated_and_says_plataforma_never_bancada():
@@ -198,18 +198,18 @@ def test_english_is_byte_for_byte_what_the_modules_said_before_the_table():
     pinned = {      # literal: the table's own English sentences are the thing under test (what the modules said before the table)
         "STALE": "This button is no longer valid. Send /pending.",
         "QUEUED": "Got it: I will answer this after the current one.",
-        "QUEUE_STOPPED": "Not answered: the bridge stopped. Send it again.",
+        "QUEUE_STOPPED": "I did not answer: the platform stopped receiving messages. Send it again.",
         "UNREAD_MANY": "{n} messages sent to this channel could not be read and were set aside: nothing was done with them. If one was yours, send it again.",
-        "MORE_LINE": "And {n} more waiting. Send /pending to list them.",
-        "ASK_HINT": "To answer from your sources, send /ask <question>.",
+        "MORE_LINE": 'And {n} more waiting. Send "/pending" to list them.',
+        "ASK_HINT": 'To answer from your sources, send "/ask" and your question.',
         "QUOTE_CHECKED": 'Checked quote [{id}]: "{text}"',
-        "UNPROVEN": "Unproven: {skill} has no passing test on {model}; check the answer against the quotes.",
+        "UNPROVEN": "Take care: {skill} has not passed its tests on the model {model} yet; check the answer against the quotes.",
         "RM_SET": "Reminder #{id} set for {wall} ({zone}).",
         "ATT_OFF": "Files are not taken from this app for this project. Add it on the platform's page.",
         "ATT_MACHINE": "This could not be done now. Try again later, or use the platform's page.",
         "STATE_STUCK": 'Stuck: task {id}, "{title}", is {state}{note}.',
-        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was run.",
-        "ROUTER_FAILED": "The router could not run: {failure}",
+        "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was done.",
+        "ROUTER_FAILED": "The planning agent could not look at the request: {failure}",
     }
     for key, sentence in pinned.items():
         assert EN[key] == sentence and phrases.en(key) == sentence and phrases.text(key, None) == sentence and phrases.text(key, {}) == sentence, key
@@ -219,15 +219,15 @@ def test_the_names_the_modules_kept_are_the_english_sentences_and_the_commands_i
     pk.assert_said(ops_say.PLAN_NEXT, "PLAN_NEXT", None, pending="{pending}")
     assert operations.chat_line("approve", pending_id="{pending}") in ops_say.PLAN_NEXT
     pk.assert_said(ops_say.ASK_NEXT, "ASK_NEXT")
-    assert operations.chat_line("new", text="<text>") in ops_say.ASK_NEXT
+    assert '"/new"' in ops_say.ASK_NEXT
     pk.assert_said(ops_say.NOT_NAMED_NEXT, "NOT_NAMED_NEXT", None, request="{request}", route="{route}")
-    assert operations.chat_line("cancel", request_id="{request}") in ops_say.NOT_NAMED_NEXT and operations.chat_line("new", text="<text>") in ops_say.NOT_NAMED_NEXT
+    assert operations.chat_line("cancel", request_id="{request}") in ops_say.NOT_NAMED_NEXT and '"/new"' in ops_say.NOT_NAMED_NEXT
     pk.assert_said(ops_ask.ASK_HINT, "ASK_HINT")
     assert inbound.HELP == EN["HELP"] and bridge.STALE == EN["STALE"] and cards.PAGE_LINE == EN["PAGE_LINE"] and attachments.MACHINE == EN["ATT_MACHINE"]
     assert reminders.USAGE == EN["RM_USAGE"]
     pk.assert_said(ask_reply.QUOTE_TOO_LONG, "QUOTE_TOO_LONG", None, max=300, id="{id}")
-    for name, usage in inbound.USAGE.items():
-        assert EN["USAGE_" + name.upper()] == "Usage: " + usage, name
+    for name in inbound.USAGE:
+        assert EN["USAGE_" + name.upper()].startswith(f"Write it like this: /{name} <number>"), name
     assert EN["USAGE_FORGET"] == reminders.USAGE_FORGET
 
 
@@ -254,7 +254,7 @@ def test_a_key_a_table_lacks_falls_back_to_english_and_a_key_english_lacks_is_an
 
 def test_the_kind_of_a_decision_is_a_word_of_the_language_and_an_unknown_kind_stays_as_it_is():
     assert [phrases.kind_word(k, PT_CFG) for k in ("plan", "effect", "question", "review", "acceptance", "your_document")] == [
-        "plano", "pedido", "pergunta", "revisão", "aceite", "documento"]  # validate: allow english-only -- the expected Portuguese sentence of the phrase table's pt-BR column
+        "plano", "pedido de aprovação", "pergunta", "revisão", "aceite", "documento"]  # validate: allow english-only -- the expected Portuguese sentence of the phrase table's pt-BR column
     assert [phrases.kind_word(k, None) for k in ("plan", "effect", "question", "review", "acceptance", "your_document")] == [
         "plan", "request", "question", "review", "acceptance", "your_document"]
     assert phrases.kind_word("attachment", PT_CFG) == "attachment" and phrases.kind_word("plan", {"language": "fr"}) == "plan"

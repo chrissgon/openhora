@@ -38,6 +38,9 @@ The person starts this process and it runs until SIGINT or SIGTERM; it then stop
 (ops.stop_runs). One JSON line is printed at the start: the platform and the projects (their ids and names), never a sender
 or a token. Standard error gets a log of events with no sender id, no text and no result.
 
+A message that comes while the bridge stops is not answered: its sender is told to send it again at the next start
+(runtime/messaging_stop.py).
+
 What it does. Every notice period, each decision that waits gets one card in the chat of each listed sender (a
 platform-neutral message: header, body, actions), once per content. A tap or a typed command is bound to the card
 the person saw; free text goes to the planning agent (`say`). Who may write is the accepted configuration's list; any
@@ -71,6 +74,7 @@ import shell_kit  # noqa: E402  (the same folder: the kit the shells share)
 import messaging_bridge as bridge  # noqa: E402  (its own modules: runtime/messaging_*.py)
 import messaging_ledger as ledgers  # noqa: E402
 import messaging_provider as providers  # noqa: E402
+import messaging_stop  # noqa: E402
 
 PLATFORM = re.compile(r"[a-z0-9][a-z0-9-]*")  # a platform names the lock and the ledger files
 DEFAULT_NOTICE_EVERY = 60
@@ -145,7 +149,7 @@ def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVE
     except (providers.MessengerError, ledgers.LedgerError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 3 if getattr(e, "kind", "") == "not-configured" else 1
-    server = bridge.Bridge(ops_module, found, messenger, ledger, platform, log)
+    server = messaging_stop.StopBridge(ops_module, found, messenger, ledger, platform, log, state_dir=state_dir)
     code = 0
     try:   # the start line is inside the try: a signal that lands right after it still ends the runs in the finally
         print(json.dumps({"platform": platform, "projects": [{"id": p["id"], "name": p["name"]} for p in found]}), file=out, flush=True)
@@ -162,6 +166,7 @@ def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVE
         if left:
             log(f"stopped with {left} job thread(s) still ending")
         getattr(messenger, "close_session", lambda: None)()   # after the jobs: their replies still need the provider
+        server.finish()
     return code
 
 

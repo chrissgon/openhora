@@ -62,7 +62,7 @@ Where: **repo** is this repository, **home** is the person's machine outside eve
 | The lab (`evals/execution.py` reads `eval.json` and the `secrets` list; `evals/eval_run.py` builds the path of `run-prompt.sh`; `evals/executor.py` mounts it) | `eval.json`, `run-prompt.sh`, the `secrets` list of `adapter.json` | by the `adapter` of each model's entry in the gate file, or `--harness` for a model it does not list (a trial); the script mounted alone, read-only, in the container; `evals/run_attempts.py` reads no adapter file |
 | The task runtime | the same, through the lab only (`runtime/lab.py`: the kit's `adapter_eval`, `harness_settings`, `settings_in`, and the `secrets` list of every `adapter.json` in `credential_usernames`) | no module of `runtime/` names an adapter |
 | No runtime of the core since T6 (the first runtime, deleted) | `run-agent.sh` of an adapter | `bash adapters/<harness>/run-agent.sh` |
-| `scripts/doctor.py` | `connectors.json`, every adapter's `secrets` | `--harness <name>`; never a value |
+| `scripts/doctor.py` | `connectors.json`, every adapter's `secrets`; `install.sh` (that it is there), `listing_budget.py` `check`, and `covers` of `adapter.json` | `--harness <name>`; never a value |
 | `scripts/stage_skills.py` | nothing of an adapter: it is given a target folder | the runner passes `skills_dir` |
 
 **The rules.**
@@ -135,7 +135,7 @@ Each invariant with its guard. A test is in the adapter's own `tests/` folder un
 | `adapters/<harness>/run-prompt.sh --prompt-file <f> --cwd <dir> --model <id> --out <dir> [--allow-web] [--max-cost-usd <amount>] [--no-tools]` | the eval contract; started by the runner inside the container, never by hand | yes |
 | `adapters/claude-code/run-text.sh --model <id>` (request on standard input) and `--probe --model <id> --max-tokens <n> --reasoning <r> [--repeat N]` | the text contract; the probe makes no model call and needs no credential, a call runs the harness with the account's token (the lab facade's, once ACCT-C lands) | call: yes; probe: no |
 | `adapters/<harness>/run-agent.sh --agent-file <f> --task-file <f> --project <dir> --model <id> --out <dir> [--skill-dir <dir>]... [--max-cost-usd <amount>] [--timeout-seconds <n>]` | the runtime contract; started by no runtime of the core since T6 | yes |
-| `python3 scripts/doctor.py --harness <name>` | the classes the adapter's connectors satisfy, and every registered secret | no |
+| `python3 scripts/doctor.py --harness <name>` | the classes the adapter's connectors satisfy, every registered secret, and whether the adapter's skill list has room | no |
 | `python3 scripts/select_skills.py --pack <name>` | which skills a pack selects | no |
 | `uv run --with pytest==9.1.1 pytest -q adapters/<harness>/tests` | the adapter's tests, with stand-in runners | no |
 

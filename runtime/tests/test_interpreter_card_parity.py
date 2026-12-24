@@ -54,13 +54,13 @@ ROWS = (
     ("a recipient-less draft in a line with a mail noun", "en", "draft an email to the neighbours about our party on saturday",
      op("mail-draft", {"body": "to the neighbours about our party on saturday"}), "clarify", "I could not prepare it"),
     ("the blind item of an archive with no target (pt-BR)", "pt-BR", "N\u00e3o, nem precisa listar, arquiva esses a\u00ed logo de uma vez.",
-     op("mail-archive", {}), "clarify", "n\u00e3o consegui montar o cart\u00e3o"),
+     op("mail-archive", {}), "clarify", "n\u00e3o consegui preparar a mudan\u00e7a"),
     ("the blind item of a reply with no body (pt-BR)", "pt-BR", "Responde o e-mail da Marta Siqueira sobre o reembolso da viagem a Curitiba, por favor.",
      op("mail-reply", {"target": "Marta Siqueira sobre o reembolso da viagem a Curitiba"}), "clarify", "O que a resposta deve dizer?"),
     ("the blind item of a send to a bare name (pt-BR)", "pt-BR", "Escreve um e-mail pro Jonas agradecendo pela ajuda com a mudan\u00e7a no fim de semana, ele foi incr\u00edvel.",
      op("mail-send", {"to": "Jonas", "body": "agradecendo pela ajuda com a mudan\u00e7a no fim de semana, ele foi incr\u00edvel"}), "clarify", "Qual o e-mail de Jonas?"),
     ("a numbered mark the closed forms do not read (BL7-5, G1)", "pt-BR", "marca o 1 e o 2 como lido",
-     op("mail-mark", {"messages": "1,2", "state": "lido"}), "clarify", "n\u00e3o consegui montar o cart\u00e3o"),          # BL7-5: bare numbers (no mail noun, no "#") are not message numbers: still asked
+     op("mail-mark", {"messages": "1,2", "state": "lido"}), "clarify", "n\u00e3o consegui preparar a mudan\u00e7a"),          # BL7-5: bare numbers (no mail noun, no "#") are not message numbers: still asked
     ("a numbered mark with a mail noun (BL7-5, G1)", "pt-BR", "marca o email 1 e o 2 como lido",
      op("mail-mark", {"messages": "1,2", "state": "lido"}), "card", None),          # BL7-5: the numbers the model gave open the family when the closed forms read none
     ("a target of seven content words (BL7-5, G3)", "en", "Reply to Nadia Ferreira about the volunteer schedule for the book fair, thank her for the help",

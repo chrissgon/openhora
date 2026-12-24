@@ -4,6 +4,7 @@
 // never typed. A view for the place panel's shell: it draws and calls its handlers, and every word that came from data is set as text.
 
 import { h } from "../dom.js";
+import { SOURCE_MAX_BYTES, byteSize } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { section, button, command, failure, field, foot, para } from "./place-panel.js";
 import { dropZone, fileRow } from "./dropzone.js";
@@ -30,7 +31,7 @@ export const PICKERS = Object.freeze({
 export const SHORT_HELP = "Agents cite the source by this name. Lowercase letters, digits and hyphens, up to 40.";
 /** The description's help. */
 export const ABOUT_HELP = "Agents read this to decide when to open it.";
-const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
+const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSize(SOURCE_MAX_BYTES, true)}`;
 
 /**
  * `refused`: the service's whole sentence for a file it refused (the row gets the red edge and is not counted).

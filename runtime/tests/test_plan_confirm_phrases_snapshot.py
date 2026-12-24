@@ -22,13 +22,13 @@ plan_confirm = st.load("plan_confirm")
 SNAPSHOT = {
     "en": ["I understood: show the events of your calendar for Mon 19/10/2026. Shall I go ahead?",
            "I understood: cancel request #3. Shall I go ahead?",
-           "I understood: search the web for “weather in Lisbon” (a paid model run, up to US$ 0.60). Shall I go ahead?"],
+           "I understood: search the internet for “weather in Lisbon” (a model does it, and it costs up to US$ 0.60). Shall I go ahead?"],
     "pt-BR": ["Entendi: mostrar os eventos da sua agenda de seg 19/10/2026. Posso?",      # validate: allow english-only -- the Portuguese sentence under test
-              "Entendi: cancelar o pedido #3. Posso?",      # validate: allow english-only -- the Portuguese sentence under test
-              "Entendi: pesquisar na web: “previsão do tempo em Lisboa” (uma execução paga de modelo, até US$ 0,60). Posso?"],      # validate: allow english-only -- the Portuguese sentence under test
+              "Entendi: cancelar o seu pedido #3 (o trabalho que você pediu). Posso?",      # validate: allow english-only -- the Portuguese sentence under test
+              "Entendi: pesquisar na internet: “previsão do tempo em Lisboa” (um modelo faz isso, e custa até US$ 0,60). Posso?"],      # validate: allow english-only -- the Portuguese sentence under test
     "es": ["I understood: show the events of your calendar for Mon 19/10/2026. Shall I go ahead?",
            "I understood: cancel request #3. Shall I go ahead?",
-           "I understood: search the web for “el tiempo en Lisboa” (a paid model run, up to US$ 0.60). Shall I go ahead?"],
+           "I understood: search the internet for “el tiempo en Lisboa” (a model does it, and it costs up to US$ 0.60). Shall I go ahead?"],
 }
 CALLS = {"en": [("items", {}, "show the events for tomorrow"), ("cancel", {"request_id": 3}, "cancel request 3"), ("research", {"question": "weather in Lisbon"}, "weather in Lisbon")],
          "pt-BR": [("items", {}, "mostra os eventos de amanha"), ("cancel", {"request_id": 3}, "cancela o pedido 3"), ("research", {"question": "previsão do tempo em Lisboa"}, "x")],      # validate: allow english-only -- the Portuguese lines under test

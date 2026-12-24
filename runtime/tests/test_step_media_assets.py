@@ -175,8 +175,8 @@ def test_a_cc_by_picture_binds_its_credit_by_count_and_hash_not_by_text_in_the_d
     assert doc["assets"][0]["licence"] == "cc-by-4.0" and doc["assets"][0]["slot"] == "beat7" and "web" not in doc
     keys = [line[0] for line in gate["payload"]["card"]]
     assert "CARD_VIDEO_ASSET" in keys and ["CARD_VIDEO_CREDITS_COUNT", {"count": "1", "sha": doc["credits"]["sha256"]}] in gate["payload"]["card"]
-    assert "1 pictures need a credit; the credit text is on this computer's page" in gate["body"] and "Bram Hollow" not in gate["body"]
-    assert "Picture: beat7, shelf, cc-by-4.0, sha256 " in gate["body"]
+    assert "1 pictures need a credit; the credit text is on the platform's page, but not yet on one opened on a phone" in gate["body"] and "Bram Hollow" not in gate["body"]
+    assert "Picture: beat7, shelf, cc-by-4.0, check code " in gate["body"]
     assert gate["payload"]["effect"]["assets"] == 1 and gate["payload"]["effect"]["credits"] == 1
 
 

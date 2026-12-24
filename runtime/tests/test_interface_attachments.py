@@ -119,12 +119,12 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_section_lists_the_held_files_adds_or_discards_one_and_shows_a_refusal_as_it_came(tmp_path):
     got = run_node(tmp_path, SECTION)
-    assert got["pure"] == ["0 bytes", "812 bytes", "3.5 KiB", "12.0 MiB", "", "", "telegram, profile staff", "discord", "a messaging app",
+    assert got["pure"] == ["0 bytes", "812 bytes", "3.6 KB", "12.6 MB", "", "", "telegram, profile staff", "discord", "a messaging app",
                            "the new source survey", "a new version of the source survey", "added as old, version 2", "refused (credential)", "expired",
                            "Files from messaging apps", True]
     assert got["hiddenAtStart"] is True
     assert got["drawn"]["hidden"] is False and got["drawn"]["count"] == 2 and got["drawn"]["buttons"] == ["Add as a source", "Discard"]
-    assert got["drawn"]["first"].startswith("Q3 plan 1.pdf (pdf, 3.5 KiB)") and "From telegram, profile staff. Adding it makes the new source q3-plan-1." in got["drawn"]["first"]
+    assert got["drawn"]["first"].startswith("Q3 plan 1.pdf (pdf, 3.6 KB)") and "From telegram, profile staff. Adding it makes the new source q3-plan-1." in got["drawn"]["first"]
     assert "It is deleted on 2026-10-23 if you do not answer." in got["drawn"]["first"]
     assert "Adding it makes a new version of the source board-notes." in got["drawn"]["second"] and "From telegram." in got["drawn"]["second"]
     assert got["drawn"]["latest"] == ["x.csv: discarded", "bad.pdf: refused (credential)", "old.docx: added as old, version 2"]

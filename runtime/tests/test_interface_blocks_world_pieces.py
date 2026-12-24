@@ -414,7 +414,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-11"]);
 const section = main.querySelector("#ub-11");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
@@ -442,6 +442,7 @@ const box = buildingBox({ x: 0, y: 0, w: 896 }, 4);
 const city = (cell) => ({
   pictures: cell.querySelectorAll("canvas").map(({ pixels }) => ({ w: pixels.width, h: pixels.height, data: Buffer.from(pixels.data).toString("base64"),
     colours: new Set(new Uint32Array(Uint8ClampedArray.from(pixels.data).buffer)).size })),
+  frames: cell.querySelectorAll(".wb-gal-bld").map((b) => b.style.props["--wb-gal-h"]),
   tops: cell.querySelectorAll(".wb-gal-bld").map((b) => b.style.props["--wb-y"]), feet: cell.querySelectorAll(".wb-blk-wp-blabel").map((l) => l.style.props["--wb-y"]),
 });
 const out = { size: [box.w / 8, box.h / 8] };
@@ -469,6 +470,7 @@ def test_the_gallery_city_draws_a_live_building_for_each_project_with_its_label_
         assert picture["colours"] > 8, "a painted picture, not a blank one"
     assert len({p["data"] for p in three["pictures"]}) == 3, "each project has its own building"
     for cell in (three, one):
+        assert cell["frames"] == [f"{p['h']}px" for p in cell["pictures"]], "the frame is as high as the picture: a building with a back yard is lower than its picture"
         assert cell["feet"] == cell["tops"] and all(cell["tops"]), "each label stands on the roof of its building, with no back yard between them"
 
 

@@ -83,7 +83,7 @@ def test_the_operation_returns_the_rows_of_the_checked_file_quoted_with_their_ti
     task, gate = to_gate(world)
     got = ops.video_render_scan(world["path"], task, channel="page")
     assert got["status"] == "checked" and got["task"] == task
-    assert got["rows"] == [f'Text read by the computer, not checked: "{LINE}" at 0:03',
+    assert got["rows"] == [f'Text read automatically, not checked: "{LINE}" at 0:03',
                            f"QR code with a link to {HOST}, at 0:03",
                            "QR code that starts an action (tel), at 0:06",
                            "QR code that holds a text code, at 0:07",

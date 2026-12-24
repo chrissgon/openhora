@@ -439,7 +439,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-19"]);
 const section = main.querySelector("#ub-19");
 const out = { title: section.children[0].textContent, cells: {} };
 const lab = (n) => n ? n.attrs["aria-label"] || null : null;

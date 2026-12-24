@@ -437,8 +437,8 @@ def test_a_run_that_fails_gives_one_plain_sentence(research, mode, word, capsys)
 
 # --- the research environment is off (RESEARCH-NO-DOCKER) --------------------------------------------------------------------------------------------------
 
-NO_ENV_EN = "The research environment is off on this computer (Docker is not running). Start Docker and ask again."      # literal: the test of the table's own sentence below pins it
-NO_ENV_PT = "O ambiente de pesquisa está desligado neste computador (o Docker não está aberto). Abra o Docker e peça de novo."      # validate: allow english-only -- the Portuguese sentence under test  # literal: the same
+NO_ENV_EN = "The part of the platform that searches the internet is off, so I did not search. Whoever looks after the platform can turn it on. Then ask again."      # literal: the test of the table's own sentence below pins it
+NO_ENV_PT = "A parte da plataforma que pesquisa na internet está desligada, então não pesquisei. Quem cuida da plataforma pode ligar essa parte. Depois, peça de novo."      # validate: allow english-only -- the Portuguese sentence under test  # literal: the same
 NOT_THESE = ("alguns minutos", "few minutes", "daemon", "container:", "docker:", "Tente de novo", "Try again", "internal", "LabError", "unreachable", MARK)
 
 
@@ -507,8 +507,8 @@ def test_the_new_sentences_exist_in_both_tables_and_carry_no_field():
 def test_the_cap_sentence_says_what_to_do_next_in_both_languages():
     """RESEARCH-LIMITS (the maintainer, 2026-10-24): on the cap the person is told to try again or to raise the project's ceiling."""
     en, pt = phrases.TABLE["en"]["RS_CAP"], phrases.TABLE["pt-BR"]["RS_CAP"]
-    assert "Try again" in en and "research.max_cost_usd" in en and "runtime.json" in en      # literal: this test is about what the table's own sentence tells the person to do next
-    assert "Tente de novo" in pt and "research.max_cost_usd" in pt and "runtime.json" in pt      # literal: the same, in Portuguese
+    assert "Try again" in en and "raise the limit in the project's settings" in en and "runtime.json" not in en      # literal: this test is about what the table's own sentence tells the person to do next
+    assert "Tente de novo" in pt and "aumente o limite nas configurações do projeto" in pt and "runtime.json" not in pt      # literal: the same, in Portuguese; validate: allow english-only -- the Portuguese words under test
 
 
 def test_vacuity_the_old_cap_sentence_named_no_next_step():

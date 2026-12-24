@@ -584,10 +584,10 @@ def run_cli(capsys, *argv):
     return code, out, err
 
 
-def test_the_capabilities_declare_files_up_to_one_mebibyte_and_that_an_action_needs_a_reply():
+def test_the_capabilities_declare_files_up_to_25_mib_and_that_an_action_needs_a_reply():
     assert provider.CAPABILITIES == {"max_text": 8000, "buttons": False, "max_buttons": 0, "max_button_label": 0, "lists": False,
                                      "max_list_rows": 0, "url_buttons": False, "reply_context": True, "documents": False, "listen": True,
-                                     "actions_need_reply": True, "attachments": True, "max_attachment_bytes": 1048576}
+                                     "actions_need_reply": True, "attachments": True, "max_attachment_bytes": 26214400}
 
 
 STDLIB_FALLBACK = {"email", "json", "http", "smtplib", "imaplib", "ssl", "socket", "select", "queue", "logging", "string", "types", "signal",
@@ -876,15 +876,15 @@ def test_a_forged_automatic_or_not_private_message_is_dropped_with_no_reply_and_
         assert f"dropped a message: {why}" in err
 
 
-def test_a_message_over_a_mebibyte_is_skipped_without_fetching_its_body(world, capfd):
+def test_a_message_over_a_mebibyte_is_never_fetched_whole(world, capfd):
     pipe = Pipe(world)
     pipe.wait(lambda x: x.get("event") == "ready")
-    huge = world["imap"].add(raw(text="HUGE"))
-    world["imap"].sizes[huge] = provider.MAX_SIZE + 1
+    huge = world["imap"].add(raw(text="HUGE" * 300_000))
     world["imap"].add(raw(text="small"))
     pipe.wait(lambda x: x.get("event") == "update")
     assert [u["text"] for u in updates(pipe)] == ["small"]
-    assert not [c for c in world["imap"].commands if c.startswith(f"UID FETCH {huge} (BODY")]
+    assert f"UID FETCH {huge} (BODY.PEEK[])" not in world["imap"].commands
+    assert world["imap"].served[huge] < 5000, "its header and its structure: the text is over the limit and is not read"
     assert pipe.end() == 0
     assert "dropped a message: size" in capfd.readouterr().err
 
@@ -1579,7 +1579,7 @@ def too_large_events(pipe):
 def test_a_message_over_a_mebibyte_writes_one_too_large_event_with_no_word_of_the_message_and_is_not_reported_again(world, capfd):
     pipe = Pipe(world)
     pipe.wait(lambda x: x.get("event") == "ready")
-    huge = world["imap"].add(raw(text="HUGE SECRETWORDS", subject="Quarterly SECRETSUBJECT"))
+    huge = world["imap"].add(raw(text="HUGE SECRETWORDS " * 70_000, subject="Quarterly SECRETSUBJECT"))
     world["imap"].sizes[huge] = provider.MAX_SIZE + 12345
     world["imap"].add(raw(text="small"))
     pipe.wait(lambda x: x.get("event") == "update")
@@ -1589,8 +1589,8 @@ def test_a_message_over_a_mebibyte_writes_one_too_large_event_with_no_word_of_th
     reason = found[0]["reason"]
     for planted in (str(huge), "12345", str(provider.MAX_SIZE), "office.example", "SECRETSUBJECT", "SECRETWORDS", OWNER):
         assert planted not in reason, planted
-    assert not [c for c in world["imap"].commands if c.startswith(f"UID FETCH {huge} (BODY")], "neither the body nor a header is read"
-    assert [c for c in world["imap"].commands if f"UID FETCH {huge} " in c] == [f"UID FETCH {huge} (RFC822.SIZE)"], "only its size was asked"
+    assert [c for c in world["imap"].commands if f"UID FETCH {huge} " in c] == \
+        [f"UID FETCH {huge} ({item})" for item in ("RFC822.SIZE", "BODY.PEEK[HEADER]<0.65541>", "BODYSTRUCTURE")], "the text is over the limit: not read"
     assert world["smtp"].messages == [], "nothing is ever sent to the address that wrote"
     assert pipe.end() == 0
     assert capfd.readouterr().err.count("dropped a message: size") == 1

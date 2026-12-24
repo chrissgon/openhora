@@ -50,9 +50,9 @@ import sources  # noqa: E402
 RECENT = 20
 FILE_CODES = ("credential", "size", "type", "convert", "macro")     # the codes of a SourcesError that are the file's doing: the file is refused and deleted
                                                                       # (`convert` is the converter refusing the file's content; `converter`, the machine failing to run it, is not)
-REASONS = {"credential": "it holds what looks like a credential", "size": "its text is too large for one source",
-           "convert": "it could not be read as a document", "macro": "it holds macros, which are never converted", "type": "it is not a type that is read as a source",
-           "changed": "it changed on this machine while it waited", "mismatch": "its bytes are not what it says", "target": "the source it names is not a file source"}
+REASONS = {"credential": "it holds what looks like a password or a key", "size": "its text is too large for one source",
+           "convert": "it could not be read as a document", "macro": "it holds macros (small programs inside the file), which are never converted", "type": "it is not a type that is read as a source",
+           "changed": "it changed while it waited", "mismatch": "its content is not of the type it says", "target": "the source it names is not a file source"}
 LIMITS = {"file_cap": att.FILE_CAP, "day_files": att.DAY_FILES, "day_bytes": att.DAY_BYTES, "held_max": att.HELD_MAX,
           "per_message": att.PER_MESSAGE, "held_days": att.HELD_DAYS}
 
@@ -224,7 +224,7 @@ def _hold(project, ctx, folder, platform, ref, name, declared, declared_bytes, w
         problem = att.declared_problem({"type": declared, "size": declared_size}, att.FILE_CAP)      # what the bridge checked before the fetch, checked again by the authority
         if problem is not None:
             raise refuse(None, None, problem["code"], att.MEDIA if problem["code"] == "media" else att.TOO_LARGE.format(
-                name=name, size=att.size_text(problem["size"]), cap=att.size_text(att.FILE_CAP)))
+                name=name, size=att.size_text(problem["size"]), cap=att.size_text(att.FILE_CAP, limit=True)))
         today = core._stored(ctx, store.attachments_since, att.day_start())
         waiting = len(core._stored(ctx, store.attachments_list, ["held"]))
         if today["files"] >= att.DAY_FILES or today["bytes"] >= att.DAY_BYTES:

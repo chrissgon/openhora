@@ -69,7 +69,7 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check bmark-outside
   scenario (median of the runs, the range in brackets) and the done-when tables of the spec (time to sharp, the other measures) with the target beside each, then per row the jobs
   by kind, the MB kept, the placements, the longest frame and long animation frame and the forced style time, and the targets of 7.3.
 - `cold-overview` (the city opened from the demo's building, timed from the change of address; the few tiles that page already keeps are in its record) and `cold-burst-out` (a burst
-  out from level 3 with nothing of the city seen) each run in one more fresh page. The pans start at the level they name (1/2 and 1).
+  out from level 3 with nothing of the city seen) each run in one more fresh page. The pans start at the level they name (1/2 and 1 on the desk; on the phone `touch-pan-mid` at 1/2 and `touch-pan-overview` at 1/4, its overview).
 - Several runs at once share the cores: compare two tables only if both were taken with the same `--jobs`, in one session.
 - `checks.py` exits 0 when the check passes, 1 when it fails, 2 on a usage error. `half-tile`: a 1/2 tile composed from its four 1:1 children is within a colour difference of 6 on every
   8 by 8 block of the Worker's picture. `bitmap-upload`: an uploaded tile is not blank and equals its job's pixels by the bitmap path and, with `createImageBitmap` removed, by strips.

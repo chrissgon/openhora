@@ -8,7 +8,7 @@
     "VID_SCAN_EXPLAIN_NOTHING": "Não há texto ou código QR encontrado que possa ser explicado.",
     "VID_SCAN_EXPLAIN_FAILED": "A explicação não terminou; nada foi guardado.",
     "VID_SCAN_EXPLAIN_BY": "Explicado por {model}, não conferido:",
-    "VID_SCAN_EXPLAIN_SUPERVISED": "Esta explicação vem de uma habilidade que ainda não tem resultado comprovado. Leia com cuidado.",
+    "VID_SCAN_EXPLAIN_SUPERVISED": "Esta explicação vem de uma parte da plataforma que ainda não tem resultado comprovado. Leia com cuidado.",
     "VID_SCAN_CONCERN_LICENCE_MARK": "Marca de banco de imagens ou de licença",
     "VID_SCAN_CONCERN_CONTACT": "Contato",
     "VID_SCAN_CONCERN_LINK": "Link",

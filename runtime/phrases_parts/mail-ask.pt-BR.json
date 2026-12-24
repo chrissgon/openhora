@@ -7,8 +7,8 @@
   "MA_WHICH_WORDS": "o e-mail com “{words}”",
   "MA_WHICH_DAY": "o e-mail de “{day}”",
   "MA_WHICH_WORDS_DAY": "o e-mail com “{words}” de “{day}”",
-  "MA_NOT_BUILT": "Ainda não consigo responder sobre e-mails: o leitor não está instalado.",
-  "MA_NOT_PROVEN": "Ainda não consigo responder sobre e-mails: o leitor ainda não passou no primeiro teste completo.",
+  "MA_NOT_BUILT": "Ainda não consigo responder perguntas sobre e-mails: essa parte da plataforma não está pronta.",
+  "MA_NOT_PROVEN": "Ainda não consigo responder perguntas sobre e-mails: essa parte da plataforma ainda não passou nos testes.",
   "MA_DAY_LIMIT": "Já respondi {count} perguntas sobre e-mails hoje, que é o limite do dia.",
   "MA_DAY_LIMIT_ONE": "Já respondi 1 pergunta sobre um e-mail hoje, que é o limite do dia.",
   "MA_BUSY": "Já estou respondendo outra pergunta; tente de novo em instantes.",
@@ -24,9 +24,9 @@
   "MA_LONG": "Li só os primeiros 4.000 caracteres deste e-mail.",
   "MA_SUMMARY_QUESTION": "Resuma o que este e-mail diz.",
   "MA_NUMBER_CHECK": "Confira: {values} não aparece no e-mail.",
-  "MA_PICK": "Diga “resuma o {n} do {box}”, com o número e a caixa do que você quer.",
-  "MA_WHICH_SAY_TWO": "Diga “resuma o {n} do {first_box}” ou “do {second_box}”.",
-  "MA_WHICH_SAY_ONE": "Diga “resuma o {n} do {box}” para ler o que está no {box}.",
+  "MA_PICK": "Diga \"resuma o {n} do {box}\", com o número e a caixa do que você quer.",
+  "MA_WHICH_SAY_TWO": "Diga \"resuma o {n} do {first_box}\" ou \"do {second_box}\".",
+  "MA_WHICH_SAY_ONE": "Diga \"resuma o {n} do {box}\" para ler o que está no {box}.",
   "MA_CHANGED": "Os e-mails foram lidos de novo depois da sua pergunta, então não li nada. Pergunte de novo."
  }
 }

@@ -17,7 +17,9 @@ emits an update only when ALL of these hold (each one is code):
      mailbox's own address.
   3. Private: the mailbox's address is the only recipient in To and Cc.
   4. Not automatic: Auto-Submitted absent or no; no Precedence bulk, list or junk; no List-Id or List-Unsubscribe; not a delivery report.
-  5. Under 1 MiB, and at most 30 updates for one sender in an hour.
+  5. At most 30 updates for one sender in an hour. A message of at most 1 MiB is read whole. A larger one is never read whole: its header
+     first, on which every check above runs; for a sender who passes, its BODYSTRUCTURE and then the text part alone, at most 1 MiB of replies in all,
+     on a connection of its own. One that is dropped for good, for any reason, is told to the bridge as one `too-large` event that names nothing.
 A message that fails is dropped with one log line by class and no reply (no backscatter); the log holds no address, subject or text.
 
 What an update is: the text/plain part, else the text of the HTML part (made by a child process with a 3 s budget; the quoted blocks dropped,
@@ -26,7 +28,7 @@ budgeted child, and its bytes leave the provider only through the fetch request)
 a `-- ` signature line, or an attribution or forward marker of a closed list (English, Portuguese, Spanish), so only the sender's own words
 reach the bridge. When the first line is a command (`/approve 12`), that line alone is the text, so a signature a phone adds cannot turn it
 into a typed hash. At most 8,000 characters. `reply_to` is the In-Reply-To of the message, only when it is a Message-ID this provider sent to
-that chat. `action` and `action_ref` are null, `private` is true. A forward is never a request (FWD): a Subject that starts with a forward prefix (Fwd, Fw, Enc, Rv, Tr, Wg, I, Vs, after any reply prefixes), a forward marker line in the body (English, Portuguese, Spanish, French, German, Italian) or an attached message (message/rfc822) makes the update carry `forwarded: true`; for a subject the body is not read (`text` null). The bridge answers it with one sentence. Hidden text is removed when the `hidden` attribute or an inline style hides it: `display:none`, `visibility:hidden`, `mso-hide:all`,
+that chat. `action` and `action_ref` are null, `private` is true. A forward is never a request (FWD): a Subject that starts with a forward prefix (Fwd, Fw, Enc, Rv, Tr, Wg, I, Vs, after any reply prefixes), a forward marker line in the body (English, Portuguese, Spanish, French, German, Italian) or an attached message (message/rfc822, message/global) makes the update carry `forwarded: true`; for a subject no text is made (`text` null) and only the files are listed; in a body, what a marker line starts is not part of the text. The bridge answers it with one sentence. Hidden text is removed when the `hidden` attribute or an inline style hides it: `display:none`, `visibility:hidden`, `mso-hide:all`,
 `opacity:0`, a zero `width`, `height`, `max-width` or `max-height` together with `overflow:hidden` (all of what is in the element), or a
 `font-size` of zero (the text written in that element, unless an element inside it sets a size of its own: a size, the `font` shorthand,
 `calc(...)` or a `font` tag's `size`; template e-mails do). The open elements are kept as a browser keeps them where it matters: a stray end
@@ -38,17 +40,22 @@ a browser shows can be dropped). The content of script, style, head, title, temp
 SVG desc and metadata is not text. Text hidden by colour (white on white), position, a class, a style sheet or a comment is read as text, which is why a command is honoured only as the first line of a
 message and the bridge still needs the reply to the card for any act.
 
-The mailbox is never changed: IMAP EXAMINE (read only), UID SEARCH, UID FETCH with BODY.PEEK and RFC822.SIZE, NOOP, LOGOUT; no flag, move,
+The mailbox is never changed: IMAP EXAMINE (read only), UID SEARCH, UID FETCH with RFC822.SIZE, BODYSTRUCTURE and BODY.PEEK (the
+whole, the header, or one part in partial pieces: `BODY.PEEK[<section>]<origin.length>`), NOOP, LOGOUT; no flag, move,
 copy or delete, ever. TLS is code: IMAP 993 from the first byte, SMTP 465 or 587 with a required STARTTLS, the certificate verified, no
 password before TLS (providers/_email.py); plain only to a loopback host with the test variable set.
 
-Files (AT2). A part of an admitted message is a file when it is not multipart, not under an attached message (message/rfc822), not the part taken as the
-text, and has the disposition attachment, or a name and no Content-ID; at most 10 are listed, from at most 200 parts, each as {ref, name, size, type}, with
-the ref <uidvalidity>:<uid>:<file number>. The whole message is read under the channel's limit (1 MiB), which is therefore also the largest file, and is what
-the capabilities declare as max_attachment_bytes. The listen request `fetch` ({id, op, ref, out, max_bytes}) checks the ref against a closed pattern before
-any connection, reads the message again on a connection of its own, admits it again with every check above (a message that no longer passes gives no file),
-and writes the one file, read by the budgeted child, only as <out>/content (new, never through a link, mode 0600). A forward by subject and an attached
-message bring no file.
+Files (AT2, AT4, AT5). A part of an admitted message is a file when it is not multipart, not an attached message (message/rfc822, message/global), not the part
+taken as the text, and has the disposition attachment, or a name and no Content-ID. The files directly in an attached message are listed by the same rule,
+after those of the outer message, one level only: a message attached to an attached one is not entered, and of an attached message only its parts' MIME
+fields are read. At most 10 files are listed, from at most 200 parts, both levels together, each as {ref, name, size, type}, with the ref
+<uidvalidity>:<uid>:<file number>. An attached message that cannot be read gives no file, and
+when their files take too long to list none of them does; the message that carries them is then served without. (A message that the library cannot parse
+within the budget at all, whichever part of it is the cause, is dropped as `slow` or `unparsable`.) The largest file is 25 MiB, counted decoded (max_attachment_bytes). A file is never read while listening. The listen
+request `fetch` ({id, op, ref, out, max_bytes}) checks the ref against a closed pattern before any connection, reads the message again on a connection of
+its own, admits it again with every check above (a message that no longer passes gives no file), and writes the one file only as <out>/content (new, never
+through a link, mode 0600): from a message of at most 1 MiB, read by the budgeted child; from a larger one, streamed 1 MiB at a time and decoded as it comes,
+within 110 s of its start (checked at each read once the size is known), so that memory holds a few pieces and never the file. Any failure leaves no file.
 
 Cards. One text/plain message, no HTML, no attachment (the capabilities say `documents` false: the whole text of a decision travels in the
 body, and a card that does not fit is cut; a decision whose approval needs its whole text then cannot be approved here). `Auto-Submitted: auto-generated`, a random Message-ID that is
@@ -69,6 +76,8 @@ The file name has a hyphen on purpose: a script's own folder is first on its sys
 in place of the standard library's email package by every script run from it (http.client, urllib and smtplib import it).
 """
 import argparse
+import binascii
+import codecs
 import collections
 import fcntl
 import hashlib
@@ -80,6 +89,7 @@ import queue
 import re
 import signal
 import smtplib
+import socket
 import ssl
 import stat
 import subprocess
@@ -87,8 +97,10 @@ import sys
 import threading
 import time
 import unicodedata
+import urllib.parse
 from datetime import datetime, timezone
 from email import message_from_bytes, policy
+from email.header import decode_header
 from email.parser import BytesParser
 
 # The platforms this implementation serves. providers/resolve.py reads this one line as text, without importing the file.
@@ -102,9 +114,21 @@ STATE_ENV = "OPENHORA_STATE_DIR"
 EXIT_OK, EXIT_SERVICE, EXIT_USAGE, EXIT_NOT_CONFIGURED = 0, 1, 2, 3
 CAPABILITIES = {"max_text": 8000, "buttons": False, "max_buttons": 0, "max_button_label": 0, "lists": False,
                 "max_list_rows": 0, "url_buttons": False, "reply_context": True, "documents": False, "listen": True,
-                "actions_need_reply": True, "attachments": True, "max_attachment_bytes": 1048576}
+                "actions_need_reply": True, "attachments": True, "max_attachment_bytes": 26214400}
 TOO_LARGE_REASON = "a message over the channel's limit was not read"      # the whole reason of the `too-large` event: no size, uid, address or subject
-MAX_SIZE = 1 << 20                 # a message over this is skipped without being fetched; it is also the most one file can be (the whole message is read)
+MAX_SIZE = 1 << 20                 # a message over this is never fetched whole (the large path below); also the most read of one to make its update
+# --- a message over MAX_SIZE (AT4): every bound is on what a server may make this process read, hold or wait for
+STRUCTURE_MAX = 256 * 1024         # bytes of the reply to BODYSTRUCTURE
+DEPTH_MAX = 100                    # nested parentheses of a FETCH answer
+CHUNK = 1 << 20                    # bytes of a part asked for at a time by a fetch
+LARGE_SECONDS = 60.0               # header, structure and text of one message
+FETCH_TOTAL_SECONDS = 110.0        # a whole fetch from its start, checked at each read once the size of the message is known
+READER_OPENS = 3                   # connections for large messages that leave one pending, in one pass of the mailbox loop
+RETRY_LARGE = 300.0                # seconds before a large message that failed is tried again
+RETRY_UID = re.compile(r"[1-9][0-9]{0,9}")     # a key of the stored list of messages to try again
+RAW_NAME_MAX = 8192                # bytes of a file name parameter read ...
+WORD_NAME_MAX = 2048               # ... and when its encoded words are decoded (that decoding is quadratic)
+CONTINUATIONS_MAX = 100            # RFC 2231 pieces of one name
 MAX_TEXT = 8000                    # characters of an update's text
 CUT_LINE = "[The message was cut at 8,000 characters.]"
 PER_SENDER = 30                    # updates for one sender in PER_WINDOW
@@ -113,7 +137,7 @@ SENT_KEEP = 1000                   # Message-IDs remembered for each chat
 POLL_DEFAULT, POLL_MIN = 30, 15
 SUBJECT_MAX = 78
 HTML_MAX = 200_000                 # characters of an HTML part that are tried at all
-CHILD_SLOW, CHILD_UNREADABLE, CHILD_NO_PART = 3, 4, 6  # exit codes of the child (6: the message has no file with that number); what the child writes is one JSON line, `forwarded` in it
+CHILD_SLOW, CHILD_UNREADABLE, CHILD_NO_PART = 3, 4, 6  # exit codes of the child (6: the message has no file with that number); what the child writes is JSON lines (answer_in_child)
 FILES_MAX = 10                     # files of a message that are listed (the bridge's ATTACHMENTS_MAX)
 PARTS_MAX = 200                    # MIME parts visited at most when the files are looked for
 FILE_NAME_MAX = 1024               # characters of a file name kept
@@ -151,6 +175,7 @@ FORWARD_MARKER = re.compile(
     r"weitergeleitete nachricht|anfang der weitergeleiteten nachricht|"                                           # German
     r"messaggio inoltrato|inizio messaggio inoltrato)"                                                           # Italian
     r"[ \t]*:?[-_=* \t]{0,40}$", re.I | re.M)
+ATTACHED = ("message/rfc822", "message/global")      # an attached message: it makes a forward, and its own files are listed (one level)
 TYPED_LINE = re.compile(r"^Send (/(?:approve|reject|release) \d+)$", re.M)
 ALLOWED_IMAP = ("CAPABILITY", "LOGIN", "EXAMINE", "UID", "NOOP", "LOGOUT")      # what this file may ever cause to be sent to a mailbox
 
@@ -487,38 +512,77 @@ def text_in_child(raw: bytes) -> str:
     return text_and_forward_in_child(raw)[0]
 
 
+def answer_in_child(verb: str, raw: bytes) -> dict:
+    """The JSON object the child verb writes for `raw`. Over its budget is TooSlow; a message it cannot read is a ValueError. A second line replaces `files`
+    with the list that has those of the attached messages too: a child that did not finish it leaves the first line, so attached messages whose
+    files take too long to list cost those files (all of them, so that no number shifts) and not the message that carries them."""
+    try:
+        done = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), verb], input=raw, capture_output=True, timeout=TEXT_SECONDS)
+        wrote, code = done.stdout, done.returncode
+    except subprocess.TimeoutExpired as e:
+        wrote, code = e.output or b"", CHILD_SLOW
+    lines = wrote.split(b"\n") if code == EXIT_OK else wrote.split(b"\n")[:-1]       # of a child that was stopped, only what ends in a line end is whole
+    if code != EXIT_OK and not lines:
+        if code == CHILD_UNREADABLE:
+            raise ValueError("the message could not be read")        # inspect_message: unparsable
+        raise TooSlow()
+    try:
+        answers = [json.loads(line.decode("utf-8")) for line in lines if line]
+    except UnicodeDecodeError:
+        raise ValueError("the child's answer is not the shape it writes") from None
+    if not 1 <= len(answers) <= 2 or not all(isinstance(a, dict) for a in answers) or (len(answers) == 2 and set(answers[1]) != {"files"}):
+        raise ValueError("the child's answer is not the shape it writes")
+    return {**answers[0], **answers[-1]}
+
+
 def text_and_forward_in_child(raw: bytes):
     """(text, forwarded, files): the text of a message, whether its body holds a forward marker line or an attached message (message/rfc822), and the files
-    it carries (`message_files`), all found by the child, which writes one JSON line. The text is made by a short-lived child process with a time and CPU budget: the standard library takes time that grows
+    it carries (`file_lists`), all found by the child, which writes a JSON line, and a second one when messages are attached. The text is made by a short-lived child process with a time and CPU budget: the standard library takes time that grows
     with the square of the input on unclosed HTML tags (`<a <a <a ...`) and on a part whose Content-Type or Content-Disposition has tens of
     thousands of parameters, and the sender is a stranger who passed authentication for their own domain. The parent reads only the HEADERS
     of the message (headersonly); the structure of the body, each part's headers and the HTML are all parsed in the child. A child that
     runs over TEXT_SECONDS, or a part over HTML_MAX, is TooSlow (the message is dropped); nothing else waits."""
+    found = answer_in_child("message-text", raw)
     try:
-        done = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "message-text"], input=raw, capture_output=True,
-                              timeout=TEXT_SECONDS)
-    except subprocess.TimeoutExpired:
-        raise TooSlow() from None
-    if done.returncode == CHILD_UNREADABLE:
-        raise ValueError("the message could not be read")        # inspect_message: unparsable
-    if done.returncode != 0:
-        raise TooSlow()
-    try:
-        found = json.loads(done.stdout.decode("utf-8"))
         text, forwarded, files = found["text"], found["forwarded"], found["files"]
-        if not isinstance(text, str) or not isinstance(forwarded, bool) or not isinstance(files, list) or len(files) > FILES_MAX \
-                or not all(isinstance(f, dict) and set(f) == {"part", "name", "type", "size"} and type(f["part"]) is int and 1 <= f["part"] <= FILES_MAX
-                           and type(f["size"]) is int and f["size"] >= 0
-                           and (f["name"] is None or (isinstance(f["name"], str) and len(f["name"]) <= FILE_NAME_MAX))
-                           and (f["type"] is None or (isinstance(f["type"], str) and len(f["type"]) <= FILE_TYPE_MAX)) for f in files):
+        if not isinstance(text, str) or not isinstance(forwarded, bool):
             raise ValueError("not the shape of the child's answer")
-    except (KeyError, TypeError, UnicodeDecodeError):
+    except KeyError:
         raise ValueError("the child's answer is not the shape it writes") from None
-    return text, forwarded, files
+    return text, forwarded, checked_files(files)
+
+
+def checked_files(files) -> list:
+    """The `files` of a child's answer, when each is within the bounds of what the child writes; else a ValueError."""
+    if not isinstance(files, list) or len(files) > FILES_MAX \
+            or not all(isinstance(f, dict) and set(f) == {"part", "name", "type", "size"} and type(f["part"]) is int and 1 <= f["part"] <= FILES_MAX
+                       and type(f["size"]) is int and f["size"] >= 0
+                       and (f["name"] is None or (isinstance(f["name"], str) and len(f["name"]) <= FILE_NAME_MAX))
+                       and (f["type"] is None or (isinstance(f["type"], str) and len(f["type"]) <= FILE_TYPE_MAX)) for f in files):
+        raise ValueError("the child's answer is not the shape it writes")
+    return files
+
+
+def files_in_child(raw: bytes) -> list:
+    """The files of a message with no text made and no marker looked for (a forward by subject), by the same child and budget."""
+    found = answer_in_child("message-files", raw)
+    if set(found) != {"files"}:
+        raise ValueError("the child's answer is not the shape it writes")
+    return checked_files(found["files"])
+
+
+def part_text_in_child(raw: bytes):
+    """(text, forwarded, blank) of a message of one text part, made from what the large path read; `blank`: its plain text is blank before the quoted
+    history is cut, which is when the HTML part is read instead. The same child and budget as text_and_forward_in_child."""
+    found = answer_in_child("part-text", raw)
+    if set(found) != {"text", "forwarded", "blank"} or not isinstance(found["text"], str) \
+            or not isinstance(found["forwarded"], bool) or not isinstance(found["blank"], bool):
+        raise ValueError("the child's answer is not the shape it writes")
+    return found["text"], found["forwarded"], found["blank"]
 
 
 def part_in_child(raw: bytes, n: int) -> bytes:
-    """The decoded bytes of file number `n` of a message (`message_files` numbers them), read by a child with the same budget as the one that makes the text.
+    """The decoded bytes of file number `n` of a message (`file_lists` numbers them), read by a child with the same budget as the one that makes the text.
     Any failure, a timeout, or a number that is no file of this message is a `failed` ProviderError."""
     try:
         done = subprocess.run([sys.executable, "-I", os.path.abspath(__file__), "message-part", str(n)], input=raw, capture_output=True,
@@ -556,14 +620,20 @@ def message_text(msg) -> str:
     return message_text_and_forward(msg)[0]
 
 
+def plain_block(msg) -> str:
+    """The cleaned text of the plain body, before the quoted history is cut; "" when there is none. Blank means the HTML part is read."""
+    plain = msg.get_body(preferencelist=("plain",))
+    return _text.clean_block(_text.part_text(plain)[:TEXT_PART_MAX], keep_blank_lines=True) if plain is not None else ""
+
+
 def message_text_and_forward(msg):
     """(text, forwarded): the text as `message_text` always made it, and whether the body is a forward: a line of the whole text (before the quoted history is cut) is a forward
-    marker of the closed list in FORWARD_MARKER, or a part of the message is an attached message (message/rfc822).
+    marker of the closed list in FORWARD_MARKER, or a part of the message is an attached message (ATTACHED).
 
-    The sender's own words: text/plain, else the HTML part's text; quoted history cut; controls removed; the first-line command alone;
+    The sender's own words: text/plain, else the HTML part's text; quoted history cut, and what a forward marker starts (the history cut does not know every
+    marker); controls removed; the first-line command alone;
     at most MAX_TEXT characters. Runs in the child of text_in_child (a part of a hostile message can take minutes)."""
-    plain = msg.get_body(preferencelist=("plain",))
-    text = _text.clean_block(_text.part_text(plain)[:TEXT_PART_MAX], keep_blank_lines=True) if plain is not None else ""
+    text = plain_block(msg)
     if not text.strip():
         html = msg.get_body(preferencelist=("html",))
         page = _text.part_text(html) if html is not None else ""
@@ -575,29 +645,32 @@ def message_text_and_forward(msg):
     # a forward marker counts only where the quoted history is cut, or above the cut: a marker deep in the history of a reply (after an attribution, in an older message) is not this message's
     after = text[text.find(kept) + len(kept):].lstrip("\n") if kept and kept in text else text.lstrip("\n") if not kept else ""
     cut_line = after.split("\n", 1)[0] if after else ""
-    forward = bool(FORWARD_MARKER.search(kept + "\n" + cut_line)) or any(part.get_content_type() == "message/rfc822" for part in msg.walk())
-    text = command_only(kept).strip()
+    forward = bool(FORWARD_MARKER.search(kept + "\n" + cut_line)) or any(part.get_content_type() in ATTACHED for part in msg.walk())
+    marked = FORWARD_MARKER.search(kept)
+    text = command_only(kept[:marked.start()] if marked else kept).strip()
     return (text[:MAX_TEXT].rstrip() + "\n" + CUT_LINE if len(text) > MAX_TEXT else text), forward
 
 
-def message_parts(msg):
-    """The non-multipart parts of a message in order, as (part) items: a recursion over `iter_parts()` that visits at most PARTS_MAX parts and never
-    descends into an attached message (message/rfc822) or into any container that is not a `multipart/*`. Not `msg.walk()`, which descends into an
-    attached message. Runs in the child."""
-    found, visited = [], [0]
+def message_parts(msg, visits: list):
+    """(parts, attached): the non-multipart parts of a message and the messages attached to it (ATTACHED), each in order: a recursion over `iter_parts()`
+    that never descends into an attached message or into any container that is not a `multipart/*`. Not `msg.walk()`, which descends into an attached
+    message. `visits` is [the parts visited so far], the caller's, at most PARTS_MAX for a message and its attached ones together. Runs in the child."""
+    found, attached = [], []
 
     def visit(part):
-        if visited[0] >= PARTS_MAX:
+        if visits[0] >= PARTS_MAX:
             return
-        visited[0] += 1
+        visits[0] += 1
         if part.get_content_maintype() == "multipart":
             for sub in part.iter_parts():
                 visit(sub)
+        elif part.get_content_type() in ATTACHED:
+            attached.append(part)
         elif not part.is_multipart():
             found.append(part)
 
     visit(msg)
-    return found
+    return found, attached
 
 
 def clean_file_name(named):
@@ -612,16 +685,17 @@ def clean_file_name(named):
     return text[:FILE_NAME_MAX] or None
 
 
-def message_file_parts(msg) -> list:
-    """[(file, part)] for the files of a message, as `message_files` lists them: the one function numbers the files for the update and for the fetch.
-    A file is `{"part": <1-based number among the files>, "name", "type", "size"}`, at most FILES_MAX, in order. A part is a file
-    when it is not multipart, is not under an attached message, is not the part taken as the text of the message (the plain or the HTML body), and either
-    has the disposition `attachment`, or has a name and no Content-ID (an inline PDF with a name is one; a signature image that the text points to with
-    `cid:` is not). `size` is that of the decoded bytes; `name` is cleaned as the bridge cleans one (clean_file_name) and cut to FILE_NAME_MAX, null when empty
-    or unreadable. Runs in the child, where a part of a hostile message can take minutes to read."""
+def files_among(msg, parts: list, taken: int, upto: int) -> list:
+    """[(file, part)] for those of `parts`, parts of the message `msg`, that are files, numbered after the `taken` already found, up to `upto` in all.
+    A file is `{"part": <1-based number among the files>, "name", "type", "size"}`. A part is a file when it is not the part taken as the text of `msg` (the
+    plain or the HTML body), and either has the disposition `attachment`, or has a name and no Content-ID (an inline PDF with a name is one; a signature
+    image that the text points to with `cid:` is not). `size` is that of the decoded bytes; `name` is cleaned as the bridge cleans one (clean_file_name) and
+    cut to FILE_NAME_MAX, null when empty or unreadable."""
     bodies = [msg.get_body(preferencelist=("plain",)), msg.get_body(preferencelist=("html",))]
     files = []
-    for part in message_parts(msg):
+    for part in parts:
+        if taken + len(files) >= upto:
+            break
         if any(part is body for body in bodies if body is not None):
             continue
         disposition = part.get_content_disposition()
@@ -633,14 +707,38 @@ def message_file_parts(msg) -> list:
             continue
         name = clean_file_name(named)
         kind = part.get_content_type()
-        files.append(({"part": len(files) + 1, "name": name, "type": kind if len(kind) <= FILE_TYPE_MAX else None, "size": len(part.get_payload(decode=True) or b"")}, part))
-        if len(files) >= FILES_MAX:
-            break
+        files.append(({"part": taken + len(files) + 1, "name": name, "type": kind if len(kind) <= FILE_TYPE_MAX else None,
+                       "size": len(part.get_payload(decode=True) or b"")}, part))
     return files
 
 
-def message_files(msg) -> list:
-    return [found for found, _ in message_file_parts(msg)]
+def file_lists(msg, upto: int = FILES_MAX):
+    """The files of a message as lists of (file, part), at most `upto`: first those of the message itself, then, when messages are attached and there is room,
+    the whole list. The one function numbers the files for the update and for the fetch (files_among says what a file is). The files of the message itself come
+    first, then those directly in each attached message, in the order of the attached messages, with what is left of FILES_MAX and PARTS_MAX; a message
+    attached to an attached one is not entered. An attached message that cannot be read gives no file. Runs in the child, where a part of a hostile message can
+    take minutes to read: what comes first is written before what may never come."""
+    visits = [0]
+    parts, attached = message_parts(msg, visits)
+    files = files_among(msg, parts, 0, upto)
+    yield files
+    if not attached or len(files) >= upto:
+        return
+    files = list(files)
+    for one in attached:
+        if len(files) >= upto or visits[0] >= PARTS_MAX:
+            break
+        try:
+            inner = one.get_payload()[0]
+            files += files_among(inner, message_parts(inner, visits)[0], len(files), upto)
+        except Exception:       # its own files alone are lost
+            pass
+    yield files
+
+
+def message_file_parts(msg, upto: int = FILES_MAX) -> list:
+    """[(file, part)]: the whole list of file_lists."""
+    return list(file_lists(msg, upto))[-1]
 
 
 # --- one message in: the update, or why not -----------------------------------------------------------------------------------------
@@ -696,64 +794,487 @@ def inspect_message(raw: bytes, own: str, authserv: str, sent_ids, mail, allow=N
     known to be the one the server vouched for."""
     if len(raw) > MAX_SIZE:
         return None, "size"
-    block = re.search(rb"\r?\n\r?\n", raw)
-    if (block.start() if block else len(raw)) > HEADER_BLOCK_MAX:
-        return None, "size"       # a header block this long is not a message a person wrote, and the library takes time on it
+    msg, key, why = admit_headers(raw, own, authserv, mail, allow)
+    if why is not None:
+        return None, why
     try:
-        msg = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)      # the headers only: the body is parsed in the budgeted child
-        if any(len(str(value)) > HEADER_VALUE_MAX for _, value in msg.raw_items()):
-            return None, "size"
-        if any("Header" in type(defect).__name__ or "Envelope" in type(defect).__name__ for defect in msg.defects):
-            return None, "unparsable"       # a line of the header block that is not a header ends the block: what follows it is not read as headers
-        long = {name.lower() for name, value in msg.raw_items() if len(str(value)) > ADDRESS_HEADER_MAX}
-        if long & {"from", "sender", "to", "cc"}:
-            return None, "size"
-        sender = one_address(msg, "From", mail)
-        if sender is None:
-            return None, "sender"
-        key = mail.address_key(sender)
-        if key == mail.address_key(own):
-            return None, "self"
-        ok, why = authenticated(topmost_results(msg, authserv), mail.domain_of(key))
-        if not ok:
-            return None, why
-        if any(name.lower().startswith("resent-") for name in msg.keys()):
-            return None, "sender"
-        if msg.get_all("Sender"):
-            other = one_address(msg, "Sender", mail)
-            if other is None or mail.address_key(other) != key:
-                return None, "sender"
-        if recipient_set(msg, mail) != {mail.address_key(own)}:
-            return None, "not-private"
-        if automatic(msg, key):
-            return None, "automatic"
-        if allow is not None and not allow(key, mail.domain_of(key)):
-            return None, "rate"
-        if forwarded_subject(msg):          # the subject says it: the body is not read at all (a forward is never a request)
-            return {"sender": key, "chat": key, "private": True, "text": None, "action": None, "action_ref": None, "reply_to": None,
-                    "forwarded": True}, None
+        if forwarded_subject(msg):          # the subject says it: no text is made of the body (a forward is never a request), its files are listed
+            found = []
+            if ref_base:
+                try:
+                    found = with_refs(ref_base, files_in_child(raw))
+                except Exception as e:      # the forward is told all the same
+                    log(f"the files of a forward were not listed ({e.__class__.__name__})")
+            return forward_update(key, found), None
         text, forward, files = text_and_forward_in_child(raw)
-        found = [{"ref": f"{ref_base}:{f['part']}", "name": f["name"], "size": f["size"], "type": f["type"]} for f in files] if ref_base else []
-        if forward:
-            update = {"sender": key, "chat": key, "private": True, "text": text or None, "action": None, "action_ref": None, "reply_to": None,
-                      "forwarded": True}
-            if found:
-                update["attachments"] = found
-            return update, None
-        if not text and not found:
-            return None, "empty"
-        reply_to = None
-        found_id = re.search(r"<[^<>\s]+>", str(msg.get("In-Reply-To") or ""))
-        if found_id and found_id.group(0) in sent_ids(key):
-            reply_to = found_id.group(0)
-        update = {"sender": key, "chat": key, "private": True, "text": text or None, "action": None, "action_ref": None, "reply_to": reply_to}
-        if found:
-            update["attachments"] = found
-        return update, None
+        found = with_refs(ref_base, files) if ref_base else []
+        return build_update(msg, key, text, forward, found, sent_ids)
     except TooSlow:
         return None, "slow"
     except Exception:       # a message the parser cannot read admits nothing, and never ends the process
         return None, "unparsable"
+
+
+def admit_headers(raw: bytes, own: str, authserv: str, mail, allow=None):
+    """(msg, sender key, None) when every check on the headers passes, else (None, None, the class): the header half of inspect_message, which the
+    large path runs on the header block alone. `allow` is asked last, just before the expensive part."""
+    block = re.search(rb"\r?\n\r?\n", raw)
+    if (block.start() if block else len(raw)) > HEADER_BLOCK_MAX:
+        return None, None, "size"       # a header block this long is not a message a person wrote, and the library takes time on it
+    try:
+        msg = BytesParser(policy=policy.default).parsebytes(raw, headersonly=True)      # the headers only: the body is parsed in the budgeted child
+        if any(len(str(value)) > HEADER_VALUE_MAX for _, value in msg.raw_items()):
+            return None, None, "size"
+        if any("Header" in type(defect).__name__ or "Envelope" in type(defect).__name__ for defect in msg.defects):
+            return None, None, "unparsable"       # a line of the header block that is not a header ends the block: what follows it is not read as headers
+        long = {name.lower() for name, value in msg.raw_items() if len(str(value)) > ADDRESS_HEADER_MAX}
+        if long & {"from", "sender", "to", "cc"}:
+            return None, None, "size"
+        sender = one_address(msg, "From", mail)
+        if sender is None:
+            return None, None, "sender"
+        key = mail.address_key(sender)
+        if key == mail.address_key(own):
+            return None, None, "self"
+        ok, why = authenticated(topmost_results(msg, authserv), mail.domain_of(key))
+        if not ok:
+            return None, None, why
+        if any(name.lower().startswith("resent-") for name in msg.keys()):
+            return None, None, "sender"
+        if msg.get_all("Sender"):
+            other = one_address(msg, "Sender", mail)
+            if other is None or mail.address_key(other) != key:
+                return None, None, "sender"
+        if recipient_set(msg, mail) != {mail.address_key(own)}:
+            return None, None, "not-private"
+        if automatic(msg, key):
+            return None, None, "automatic"
+        if allow is not None and not allow(key, mail.domain_of(key)):
+            return None, None, "rate"
+        return msg, key, None
+    except Exception:       # a header the parser cannot read admits nothing, and never ends the process
+        return None, None, "unparsable"
+
+
+def with_refs(ref_base: str, files: list) -> list:
+    """The `attachments` of an update: each file with its ref `<ref_base>:<file number>`."""
+    return [{"ref": f"{ref_base}:{f['part']}", "name": f["name"], "size": f["size"], "type": f["type"]} for f in files]
+
+
+def forward_update(key: str, found=()) -> dict:
+    """The update of a forward told by its subject: its files, and no word of the body."""
+    update = {"sender": key, "chat": key, "private": True, "text": None, "action": None, "action_ref": None, "reply_to": None, "forwarded": True}
+    if found:
+        update["attachments"] = list(found)
+    return update
+
+
+def build_update(msg, key: str, text: str, forward: bool, found: list, sent_ids):
+    """(update, None) from the text and the files of an admitted message, or (None, "empty") when there is neither."""
+    if forward:
+        update = {"sender": key, "chat": key, "private": True, "text": text or None, "action": None, "action_ref": None, "reply_to": None,
+                  "forwarded": True}
+        if found:
+            update["attachments"] = found
+        return update, None
+    if not text and not found:
+        return None, "empty"
+    reply_to = None
+    found_id = re.search(r"<[^<>\s]+>", str(msg.get("In-Reply-To") or ""))
+    if found_id and found_id.group(0) in sent_ids(key):
+        reply_to = found_id.group(0)
+    update = {"sender": key, "chat": key, "private": True, "text": text or None, "action": None, "action_ref": None, "reply_to": reply_to}
+    if found:
+        update["attachments"] = found
+    return update, None
+
+
+# --- a FETCH answer: a closed grammar over what a server says -----------------------------------------------------------------------
+
+
+class Odd(ValueError):
+    """A server's answer is not one of the forms read here. Never a guess."""
+
+
+class Atom(bytes):
+    """A word of an answer written without quotes (NIL and numbers are atoms): a quoted "NIL" is a string and stays plain bytes."""
+
+
+ATOM = re.compile(rb"[A-Za-z0-9.\[\]<>+\-_/\\$:@=&;,!?#'^`|~]+")
+QUOTED_RUN = re.compile(rb'[^"\\\r\n\x00]*')       # one class and no alternation: nothing to backtrack
+SPACES = re.compile(rb" +")
+
+
+def quoted(text: bytes, pos: int):
+    """(the string, the position after it) of a quoted string that starts at `pos`."""
+    pieces, pos = [], pos + 1
+    while True:
+        run = QUOTED_RUN.match(text, pos)
+        pieces.append(run.group())
+        pos = run.end()
+        if text[pos:pos + 1] == b'"':
+            return b"".join(pieces), pos + 1
+        if text[pos:pos + 2] not in (b'\\"', b"\\\\"):
+            raise Odd("a quoted string")
+        pieces.append(text[pos + 1:pos + 2])
+        pos += 2
+
+
+def responses(data) -> list:
+    """The responses of what imaplib gives for a UID FETCH (bytes, and a tuple of a prefix ending in `{n}` and its literal), each as the list
+    inside its parentheses. Iterative, at most DEPTH_MAX deep, one token at a time: linear in what the server sent."""
+    if not data or data == [None]:
+        return []
+    found, stack, numbered, glued = [], [], False, False     # glued: a word or string was just read, so a space or `)` comes next
+    for item in data:
+        literal = None
+        if isinstance(item, tuple) and len(item) == 2 and isinstance(item[0], bytes) and isinstance(item[1], bytes):
+            text, literal = item
+            brace = text.rfind(b"{")
+            size = text[brace + 1:-1] if brace >= 0 and text.endswith(b"}") else b""
+            if not size.isdigit() or len(size) > 12 or int(size) != len(literal):
+                raise Odd("a literal")
+            text = text[:brace]
+        elif isinstance(item, bytes):
+            text = item
+        else:
+            raise Odd("an item")
+        pos, end, closed = 0, len(text), False
+        while pos < end:
+            byte = text[pos:pos + 1]
+            if byte == b" ":
+                pos, glued = SPACES.match(text, pos).end(), False
+                continue
+            if closed or (glued and byte != b")"):
+                raise Odd("two tokens with nothing between them")
+            if byte == b"(":
+                if not stack and not numbered:
+                    raise Odd("a list with no response number")
+                if len(stack) >= DEPTH_MAX:
+                    raise Odd("lists nested too deep")
+                stack.append([])
+                pos += 1
+            elif byte == b")":
+                if not stack:
+                    raise Odd("a parenthesis that opens nothing")
+                done = stack.pop()
+                if stack:
+                    stack[-1].append(done)
+                else:
+                    found.append(done)
+                    numbered, closed = False, True
+                pos, glued = pos + 1, False
+            else:
+                if byte == b'"':
+                    value, pos = quoted(text, pos)
+                else:
+                    word = ATOM.match(text, pos)
+                    if not word:
+                        raise Odd("a byte outside the grammar")
+                    value, pos = Atom(word.group()), word.end()
+                if stack:
+                    stack[-1].append(value)
+                elif not numbered and type(value) is Atom and value.isdigit():
+                    numbered = True
+                else:
+                    raise Odd("a response starts with its number")
+                glued = True
+        if literal is not None:
+            if not stack or glued:
+                raise Odd("a literal out of place")
+            stack[-1].append(literal)
+            glued = True
+        elif stack or (numbered and not closed):
+            raise Odd("a line ends inside a response")
+        else:
+            glued = False
+    if stack or numbered:
+        raise Odd("a response is not closed")
+    return found
+
+
+def answer(data, uid: int, item: str):
+    """The value of `item` in the response that has `UID <uid>`; None when no response of that uid brings a part of the message (it is gone). A
+    second such value, or a body item other than the one asked for (another section or origin, a partial ignored), is Odd."""
+    wanted, hits, other = item.upper().encode("ascii"), [], False
+    for response in responses(data):
+        names, values = response[0::2], response[1::2]
+        if len(response) % 2 or any(type(name) is not Atom for name in names):
+            raise Odd("a response is pairs of a name and a value")
+        pairs = [(name.upper(), value) for name, value in zip(names, values)]
+        if not any(name == b"UID" and type(value) is Atom and value.isdigit() and len(value) <= 12 and int(value) == uid for name, value in pairs):
+            continue
+        for name, value in pairs:
+            if name == wanted:
+                hits.append(value)
+            elif name.startswith(b"BODY"):
+                other = True
+    if len(hits) > 1 or (other and not hits):
+        raise Odd("not the one answer asked for")
+    return hits[0] if hits else None
+
+
+def is_nil(value) -> bool:
+    return type(value) is Atom and value.upper() == b"NIL"
+
+
+def string_of(value):
+    """The bytes of a string value (b"" for NIL, None for no value); anything else is Odd."""
+    if value is None or type(value) is bytes:
+        return value
+    if is_nil(value):
+        return b""
+    raise Odd("not a string")
+
+
+# --- the structure of a large message (RFC 3501, BODYSTRUCTURE) ---------------------------------------------------------------------
+
+
+MIME_TOKEN = re.compile(rb"[!#$%&'*+\-.0-9A-Z^_`a-z{|}~]+")
+TEXT_CHARSET = re.compile(rb"[A-Za-z0-9._:+-]{1,40}")
+TEXT_ENCODINGS = ("7bit", "8bit", "binary", "quoted-printable", "base64")
+IDENTITY_ENCODINGS = ("7bit", "8bit", "binary")
+
+
+def structure_token(value) -> str:
+    if type(value) is not bytes or not MIME_TOKEN.fullmatch(value):
+        raise Odd("a media type")
+    return value.decode("ascii").lower()
+
+
+def structure_params(value) -> dict:
+    """{lower-case key: the bytes}, the first of a key wins."""
+    if is_nil(value):
+        return {}
+    if not isinstance(value, list) or len(value) % 2 or any(type(x) is not bytes for x in value):
+        raise Odd("parameters are pairs of strings")
+    found = {}
+    for key, item in zip(value[0::2], value[1::2]):
+        found.setdefault(key.decode("latin-1").lower(), item)
+    return found
+
+
+def structure_disposition(value):
+    """(the disposition, lower case, or None; its parameters)."""
+    if value is None or is_nil(value):
+        return None, {}
+    if not isinstance(value, list) or len(value) != 2 or type(value[0]) is not bytes:
+        raise Odd("a disposition")
+    return value[0].decode("latin-1").lower(), structure_params(value[1])
+
+
+def optional_string(value):
+    if is_nil(value):
+        return None
+    if type(value) is not bytes:
+        raise Odd("a string or NIL")
+    return value
+
+
+def structure(value, within: str = "") -> dict:
+    """The tree of a BODYSTRUCTURE value, built with no recursion. A node: section, type, subtype, params, cid, encoding, octets, disposition,
+    dparams, children, inner. An attached message (message/*) has no children; `inner` is the body value of an attached message (rfc822, global), kept as
+    the server gave it and read by structure_files. `within` is the section of the attached message that `value` is the body of: its multipart root has
+    that section, a root of one part `<within>.1` (RFC 3501 6.4.5)."""
+    root = {}
+    pending = [(value, within, root)]
+    while pending:
+        body, section, node = pending.pop()
+        if not isinstance(body, list) or not body:
+            raise Odd("a body is a list")
+        node.update(section=section, params={}, cid=None, encoding="7bit", octets=0, disposition=None, dparams={}, children=[], inner=None)
+        if isinstance(body[0], list):
+            count = 1
+            while count < len(body) and isinstance(body[count], list):
+                count += 1
+            if count == len(body):
+                raise Odd("a multipart has a subtype")
+            node.update(type="multipart", subtype=structure_token(body[count]))
+            extension = body[count + 1:]
+            if extension:
+                node["params"] = structure_params(extension[0])
+            if len(extension) > 1:
+                node["disposition"], node["dparams"] = structure_disposition(extension[1])
+            node["children"] = [{} for _ in range(count)]
+            pending.extend((child, f"{section}.{n}" if section else str(n), node["children"][n - 1]) for n, child in enumerate(body[:count], 1))
+            continue
+        if len(body) < 7:
+            raise Odd("a part has seven fields")
+        kind, subtype = structure_token(body[0]), structure_token(body[1])
+        if len(kind) > FILE_TYPE_MAX or kind == "multipart":       # a multipart is a list of bodies: a leaf that says it is one has no parts to read
+            raise Odd("a media type")
+        optional_string(body[4])
+        octets = body[6]
+        if type(octets) is not Atom or not octets.isdigit() or len(octets) > 12:
+            raise Odd("a size is a number")
+        encoding = optional_string(body[5])
+        node.update(section=f"{within}.1" if within and node is root else section or "1", type=kind, subtype=subtype, params=structure_params(body[2]), cid=optional_string(body[3]),
+                    encoding=encoding.decode("latin-1").lower() if encoding else "7bit", octets=int(octets))
+        if kind == "text":
+            at = 9          # lines, md5, then the disposition
+        elif kind == "message" and subtype in ("rfc822", "global") and len(body) > 7 and isinstance(body[7], list):
+            at = 11         # envelope, body, lines, md5
+            if len(body) > 8:
+                node["inner"] = body[8]
+        else:
+            at = 8          # md5
+        if len(body) > at:
+            node["disposition"], node["dparams"] = structure_disposition(body[at])
+    return root
+
+
+def visited(root: dict, limit: int = PARTS_MAX) -> list:
+    """The nodes in the order message_parts visits them: at most `limit`, containers counted."""
+    found, pending = [], [root]
+    while pending and len(found) < limit:
+        node = pending.pop()
+        found.append(node)
+        pending.extend(reversed(node["children"]))
+    return found
+
+
+def attached(root: dict) -> bool:
+    return any(node["type"] == "message" and node["subtype"] in ("rfc822", "global") for node in visited(root))
+
+
+def body_part(root: dict, subtype: str):
+    """The node EmailMessage.get_body((subtype,)) would take (its _find_body), or None: attachments skipped; of a multipart/related only the part
+    its `start` names, else the first; of any other multipart the parts in order."""
+    pending = [root]
+    while pending:
+        node = pending.pop()
+        if node["disposition"] == "attachment":
+            continue
+        if node["type"] == "text":
+            if node["subtype"] == subtype:
+                return node
+        elif node["type"] == "multipart":
+            children = node["children"]
+            if node["subtype"] == "related":
+                start = node["params"].get("start")
+                children = [next((c for c in children if start and c["cid"] == start), children[0])]
+            pending.extend(reversed(children))
+    return None
+
+
+def decode_named(raw: bytes, charset: str) -> str:
+    codec = "utf-8"
+    try:
+        found = codecs.lookup(charset or "utf-8").name
+        if found not in ("punycode", "idna"):      # quadratic on a long value, and no mail client writes a name with them
+            codec = found
+    except (LookupError, ValueError):
+        pass
+    try:
+        return raw.decode(codec, "replace")
+    except Exception:       # a codec that is not of text, or takes no `replace`
+        return raw.decode("utf-8", "replace")
+
+
+def parameter(params: dict, key: str):
+    """(whether the parameter is there, its text or None when it cannot be read): the RFC 2231 forms first (`key*`, or `key*0`, `key*0*` ...
+    consecutive from 0), else the plain value, with its encoded words when it holds `=?`."""
+    try:
+        if f"{key}*" in params:
+            pieces = [(params[f"{key}*"], True)]
+        else:
+            pieces = []
+            for n in range(CONTINUATIONS_MAX):
+                if f"{key}*{n}*" in params:
+                    pieces.append((params[f"{key}*{n}*"], True))
+                elif f"{key}*{n}" in params:
+                    pieces.append((params[f"{key}*{n}"], False))
+                else:
+                    break
+        if pieces:
+            charset, raw, left = "", [], RAW_NAME_MAX
+            for n, (value, encoded) in enumerate(pieces):
+                value, left = value[:left], left - len(value[:left])
+                if encoded:
+                    if n == 0 and value.count(b"'") >= 2:
+                        first, _, value = value.split(b"'", 2)
+                        charset = first.decode("latin-1")
+                    value = urllib.parse.unquote_to_bytes(value)
+                raw.append(value)
+            whole = b"".join(raw)
+            if whole:           # an extended value of nothing is no parameter at all, as the library reads it: the next name is looked at
+                return True, decode_named(whole, charset)
+        if key not in params:
+            return False, None
+        value = params[key][:RAW_NAME_MAX]
+        if b"=?" not in value:
+            return True, value.decode("utf-8", "replace")
+        words = decode_header(value[:WORD_NAME_MAX].decode("utf-8", "replace"))
+        return True, "".join(word if isinstance(word, str) else decode_named(word, charset or "raw-unicode-escape") for word, charset in words)
+    except Exception:       # a name that cannot be read is no name
+        return True, None
+
+
+def structure_name(node: dict):
+    """The file name of a part as get_filename finds it: the disposition's `filename`, else the type's `name`; stripped, or None."""
+    there, named = parameter(node["dparams"], "filename")
+    if not there:
+        there, named = parameter(node["params"], "name")
+    return named.strip() if named else None
+
+
+def structure_files_among(root: dict, nodes: list, taken: int) -> list:
+    """[(file, node)]: the files among `nodes` of the body `root` by the rule of files_among, numbered after `taken`. `size` is exact for an identity
+    encoding; for base64 it is null unless what the octets must decode to (at least 45 of every 62) is over the cap, so that the bridge refuses it by name
+    before any fetch."""
+    bodies = [body_part(root, "plain"), body_part(root, "html")]
+    cap, files = CAPABILITIES["max_attachment_bytes"], []
+    for node in nodes:
+        if taken + len(files) >= FILES_MAX:
+            break
+        if node["type"] in ("multipart", "message") or any(node is body for body in bodies):
+            continue
+        attachment = node["disposition"] == "attachment"
+        if not attachment and node["cid"] is not None:
+            continue
+        named = structure_name(node)
+        if not (attachment or named):
+            continue
+        size = None
+        if node["encoding"] in IDENTITY_ENCODINGS:
+            size = node["octets"]
+        elif node["encoding"] == "base64" and node["octets"] * 45 // 62 > cap:
+            size = node["octets"] * 45 // 62
+        kind = f"{node['type']}/{node['subtype']}"
+        files.append(({"part": taken + len(files) + 1, "name": clean_file_name(named), "type": kind if len(kind) <= FILE_TYPE_MAX else None,
+                       "size": size}, node))
+    return files
+
+
+def structure_files(root: dict) -> list:
+    """[(file, node)]: the files of a large message by the rule of message_file_parts, numbered the same way; the one function numbers them for the
+    update and for the fetch. An attached message whose body is Odd gives no file."""
+    nodes = visited(root)
+    files, spent = structure_files_among(root, nodes, 0), len(nodes)
+    for node in nodes:
+        if len(files) >= FILES_MAX or spent >= PARTS_MAX:
+            break
+        if node["inner"] is None:
+            continue
+        try:
+            inner = structure(node["inner"], node["section"])
+        except Odd:         # its own files alone are lost
+            continue
+        within = visited(inner, PARTS_MAX - spent)
+        spent += len(within)
+        files += structure_files_among(inner, within, len(files))
+    return files
+
+
+def text_message(node: dict, data: bytes) -> bytes:
+    """A message of one text part for the child, from the bytes the server gave: the type, a charset of a closed shape, an encoding of a closed set."""
+    encoding = node["encoding"]
+    if encoding not in TEXT_ENCODINGS:
+        raise ValueError("an encoding of no text")
+    charset = node["params"].get("charset", b"")
+    charset = charset.decode("ascii") if TEXT_CHARSET.fullmatch(charset) else "utf-8"
+    head = f'Content-Type: text/{node["subtype"]}; charset="{charset}"\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n'
+    return head.encode("ascii") + data
 
 
 # --- the mailbox: read only ---------------------------------------------------------------------------------------------------------
@@ -771,14 +1292,15 @@ def login_refused(text: str) -> bool:
 
 
 def connect_imap(settings: dict, mail, password: str):
-    """A logged-in IMAP connection, TLS before the password. A refused login is not-configured (exit 3)."""
+    """A logged-in IMAP connection, TLS before the password, capped from the server's first word (Capped). A refused login is not-configured (exit 3)."""
     try:
         port = int(settings.get("imap_port") or 993)
         security = mail.security_for("imap", settings["imap_host"], port, settings.get("imap_security"))
     except (mail.EmailError, ValueError) as e:
         raise ProviderError(str(getattr(e, "reason", e)), EXIT_USAGE, "usage") from None
     try:
-        imap = mail.imap_connect(settings["imap_host"], port, security, timeout_seconds())
+        imap = mail.imap_connect(settings["imap_host"], port, security, timeout_seconds(), opened=Capped)
+        imap.capped.arm()
         imap.login(settings.get("username") or settings["address"], password)
     except mail.TlsError as e:
         raise ProviderError(e.reason, EXIT_NOT_CONFIGURED, "not-configured") from None
@@ -798,14 +1320,151 @@ class FetchRefused(ProviderError):
     the same connection does next (a NOOP)."""
 
 
+class NotNow(FetchRefused):
+    """No connection is left for a large message in this pass: it is tried again, and that is not a try."""
+
+
+class OverBudget(ProviderError):
+    """A server sent more than what was armed for. The connection is not used again."""
+
+
+class Gone(ProviderError):
+    """The mailbox no longer has the message."""
+
+    def __init__(self):
+        super().__init__("the mailbox no longer has this message", kind="gone")
+
+
+class Stopping(Exception):
+    """Nobody reads what this process says any more: the message stays as it was, and the next start handles it."""
+
+
+class NotThere(Exception):
+    """A header, a structure or a text that the side connection has no response for."""
+
+
+class TooLarge(Exception):
+    """A large message is not served: the class of the refusal, and nothing of the message."""
+
+    def __init__(self, why: str):
+        super().__init__(why)
+        self.why = why
+
+
+class Bounded:
+    """What a connection reads, under a byte budget and a deadline: it replaces the `read` and `readline` of one imaplib instance (imaplib calls
+    them on itself), so that a server can make this process neither hold nor wait for more than was armed. A literal over the budget is refused on
+    its `{n}`, before a byte of it is stored."""
+
+    PIECE = 65536
+    LITERAL_DIGITS = 13         # a literal size this long is refused before imaplib makes a number of it (quadratic on some interpreters)
+
+    def __init__(self, imap, clock=time.monotonic):
+        self.clock, self.buffer = clock, bytearray()
+        self.left, self.deadline = 0, 0.0
+        pending = getattr(imap, "_readbuf", None)       # Python 3.14: imaplib buffers for itself over the socket, and its `file` is not to be read
+        if pending is None:
+            self.piece = imap.file.read1
+        else:
+            self.buffer += b"".join(pending)
+            self.piece = imap.sock.recv
+        imap.sock.settimeout(min(timeout_seconds(), 10.0))
+        imap.read, imap.readline = self.read, self.readline
+
+    def arm(self, budget: int, deadline: float) -> None:
+        self.left, self.deadline = budget, deadline
+
+    def check(self) -> None:
+        if self.clock() >= self.deadline:
+            raise TimeoutError("the server took too long")
+
+    def over(self):
+        return OverBudget("the mailbox server sent more than the channel reads")
+
+    def more(self) -> bytes:
+        self.check()
+        return self.piece(self.PIECE)
+
+    def take(self, n: int) -> bytes:
+        found = bytes(self.buffer[:n])
+        del self.buffer[:n]
+        self.left -= len(found)
+        return found
+
+    def readline(self) -> bytes:
+        self.check()
+        searched = 0
+        while True:
+            end = self.buffer.find(b"\n", searched)
+            if end >= 0:
+                break
+            searched = len(self.buffer)
+            if searched > self.left:
+                raise self.over()
+            piece = self.more()
+            if not piece:
+                return self.take(searched) if searched <= self.left else b""
+            self.buffer += piece
+        if end + 1 > self.left:
+            raise self.over()
+        line = self.take(end + 1)
+        stripped = line.rstrip(b"\r\n")
+        if stripped.endswith(b"}") and len(stripped) > self.LITERAL_DIGITS and stripped[-self.LITERAL_DIGITS - 1:-1].isdigit():
+            raise self.over()
+        return line
+
+    def read(self, size: int) -> bytes:
+        self.check()
+        if size > self.left:
+            raise self.over()
+        while len(self.buffer) < size:
+            piece = self.more()
+            if not piece:
+                break
+            self.buffer += piece
+        return self.take(size)
+
+
+class Capped:
+    """What the greeting, the login or one command may make a connection hold: imaplib reads as it always did, and an answer over the limit is
+    refused, a literal on its `{n}`, before a byte of it is stored. The size a server states for a message is only its word."""
+
+    LIMIT = 2 * MAX_SIZE + 65536        # some servers state a size a little under the true one: a message of at most MAX_SIZE is still read
+
+    def __init__(self, imap):
+        self.imap, self.left = imap, self.LIMIT
+        self.inner_read, self.inner_readline = imap.read, imap.readline
+        imap.read, imap.readline = self.read, self.readline
+        imap.capped = self
+
+    def arm(self) -> None:
+        self.left = self.LIMIT
+        self.imap.untagged_responses.clear()        # what an earlier command left is held no longer
+
+    def take(self, n: int) -> None:
+        self.left -= n
+        if self.left < 0:
+            raise OverBudget("the mailbox server sent more than the channel reads")
+
+    def read(self, size: int) -> bytes:
+        self.take(size)
+        return self.inner_read(size)
+
+    def readline(self) -> bytes:
+        line = self.inner_readline()
+        self.take(len(line))
+        return line
+
+
 class Mailbox:
     """The INBOX, opened with EXAMINE. Nothing here changes it; the only commands are those of ALLOWED_IMAP."""
 
     def __init__(self, imap):
-        self.imap = imap
+        self.imap, self.cap = imap, getattr(imap, "capped", None) or Capped(imap)
 
     def examine(self):
         """(uidvalidity, highest uid now) of the INBOX."""
+        self.cap.arm()
         typ, _ = self.imap.select("INBOX", readonly=True)       # EXAMINE
         if typ != "OK":
             raise ProviderError("the IMAP server would not open the INBOX")
@@ -823,9 +1482,11 @@ class Mailbox:
             return None
 
     def noop(self) -> None:
+        self.cap.arm()
         self.imap.noop()
 
     def search(self, spec: str) -> list:
+        self.cap.arm()
         typ, data = self.imap.uid("SEARCH", "UID", spec)
         if typ != "OK":
             raise ProviderError("the IMAP search failed")
@@ -848,6 +1509,7 @@ class Mailbox:
 
     def size(self, uid: int):
         """The size of a message, or None when the server has no such message any more; a failed command is an error, not a bad message."""
+        self.cap.arm()
         typ, data = self.imap.uid("FETCH", str(uid), "(RFC822.SIZE)")
         if typ != "OK":
             raise FetchRefused("the IMAP fetch was refused")
@@ -855,6 +1517,7 @@ class Mailbox:
         return int(found.group(1)) if found else None
 
     def fetch(self, uid: int, part: str = "BODY.PEEK[]"):
+        self.cap.arm()
         typ, data = self.imap.uid("FETCH", str(uid), f"({part})")
         if typ != "OK":
             raise FetchRefused("the IMAP fetch was refused")
@@ -863,9 +1526,35 @@ class Mailbox:
                 return item[1]
         return None
 
+    def item(self, uid: int, spec: str, name: str):
+        """One item of one message on a bounded connection, by the closed grammar (`answer`): None when the message is gone, NO is FetchRefused."""
+        self.imap.untagged_responses.clear()      # what an earlier command left is not this one's answer
+        typ, data = self.imap.uid("FETCH", str(uid), f"({spec})")
+        if typ != "OK":
+            raise FetchRefused("the IMAP fetch was refused")
+        return answer(data, uid, name)
+
+    def header(self, uid: int):
+        return string_of(self.item(uid, f"BODY.PEEK[HEADER]<0.{HEADER_BLOCK_MAX + 5}>", "BODY[HEADER]<0>"))
+
+    def structure_of(self, uid: int, bounded: Bounded):
+        """The tree of the message, its reply at most STRUCTURE_MAX of what is left; None when the message is gone."""
+        before = bounded.left
+        allowed = bounded.left = min(before, STRUCTURE_MAX)
+        found = self.item(uid, "BODYSTRUCTURE", "BODYSTRUCTURE")
+        bounded.left = before - (allowed - bounded.left)
+        return None if found is None else structure(found)
+
     def logout(self) -> None:
         try:
             self.imap.logout()
+        except Exception:
+            pass
+
+    def drop(self) -> None:
+        """Close with no LOGOUT: a connection whose state is not known."""
+        try:
+            self.imap.shutdown()
         except Exception:
             pass
 
@@ -1084,17 +1773,20 @@ def open_content(out_dir: str) -> tuple:
     return dfd, fd
 
 
-def write_content(out_dir: str, data: bytes) -> dict:
-    """Write `data` as `<out_dir>/content` and say what was written: {"bytes", "sha256"}. A write that does not finish removes the file it made."""
+def write_content(out_dir: str, data) -> dict:
+    """Write `data` (bytes, or an iterable of pieces) as `<out_dir>/content` and say what was written: {"bytes", "sha256"}. A write that does not
+    finish, a piece that cannot be had included, removes the file it made."""
     dfd, fd = open_content(out_dir)
     done = False
     try:
-        digest = hashlib.sha256()
-        view = memoryview(data)
-        while view:
-            written = os.write(fd, view)
-            digest.update(view[:written])
-            view = view[written:]
+        digest, total = hashlib.sha256(), 0
+        for piece in (data,) if isinstance(data, bytes) else data:
+            view = memoryview(piece)
+            while view:
+                written = os.write(fd, view)
+                digest.update(view[:written])
+                total += written
+                view = view[written:]
         done = True
     finally:
         os.close(fd)
@@ -1104,7 +1796,94 @@ def write_content(out_dir: str, data: bytes) -> dict:
             except OSError:
                 pass
         os.close(dfd)
-    return {"bytes": len(data), "sha256": digest.hexdigest()}
+    return {"bytes": total, "sha256": digest.hexdigest()}
+
+
+# --- the decoders of a part read in pieces -------------------------------------------------------------------------------------------
+
+
+BASE64_ALPHABET = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+
+
+def broken_part():
+    return ProviderError("the file in the message is not encoded as it says")
+
+
+def decode_base64(chunks):
+    """Strict: white space dropped, no other byte outside the alphabet, nothing after the padding, a multiple of four in all."""
+    held, padded = b"", False
+    for chunk in chunks:
+        clean = chunk.translate(None, b"\r\n\t ")
+        if not clean:
+            continue
+        if padded or clean.translate(None, BASE64_ALPHABET):
+            raise broken_part()
+        block = held + clean
+        whole = len(block) // 4 * 4
+        block, held = block[:whole], block[whole:]
+        at = block.find(b"=")
+        if at >= 0:
+            if block[at:] not in (b"=", b"==") or held:
+                raise broken_part()
+            padded = True
+        if block:
+            yield binascii.a2b_base64(block)
+    if held:
+        raise broken_part()
+
+
+def decode_quoted_printable(chunks):
+    """Whole lines at a time; a line over CHUNK is refused, so that what is held stays small."""
+    held = b""
+    for chunk in chunks:
+        block = held + chunk
+        first, last = block.find(b"\n"), block.rfind(b"\n")
+        if (first if first >= 0 else len(block)) > CHUNK or len(block) - last - 1 > CHUNK:
+            raise broken_part()
+        held = block[last + 1:]
+        if last >= 0:
+            yield binascii.a2b_qp(block[:last + 1])
+    if held:
+        yield binascii.a2b_qp(held)
+
+
+def decoded(chunks, encoding: str, max_bytes: int):
+    """The pieces of the file, at most `max_bytes` in all: refused as soon as they pass it, before the piece that does is written."""
+    if encoding == "base64":
+        pieces = decode_base64(chunks)
+    elif encoding == "quoted-printable":
+        pieces = decode_quoted_printable(chunks)
+    elif encoding in IDENTITY_ENCODINGS:
+        pieces = chunks
+    else:
+        raise broken_part()
+    total = 0
+    for piece in pieces:
+        total += len(piece)
+        if total > max_bytes:
+            raise ProviderError(f"the file is more than {max_bytes} bytes; at most {max_bytes} are taken", EXIT_USAGE, "usage")
+        yield piece
+
+
+def part_chunks(box: Mailbox, bounded: Bounded, uid: int, node: dict, deadline: float, stop: threading.Event):
+    """The encoded bytes of one part, CHUNK at a time. Each answer is exactly the bytes asked for, or the fetch stops: a server whose count is
+    wrong gives no file rather than a cut one (one byte more than stated is asked for at the end, so that a longer part is seen)."""
+    section, octets, offset = node["section"], node["octets"], 0
+    while True:
+        if stop.is_set():
+            raise ProviderError("the provider is stopping")
+        want = min(CHUNK, octets - offset + 1)
+        bounded.arm(want + 65536, deadline)
+        chunk = string_of(box.item(uid, f"BODY.PEEK[{section}]<{offset}.{want}>", f"BODY[{section}]<{offset}>"))
+        if chunk is None:
+            raise Gone()
+        if len(chunk) != min(want, octets - offset):
+            raise ProviderError("the mailbox server did not give the part it described")
+        offset += len(chunk)
+        if chunk:
+            yield chunk
+        if len(chunk) < want:
+            return
 
 
 # --- the listen process -------------------------------------------------------------------------------------------------------------
@@ -1115,15 +1894,26 @@ class Out:
 
     def __init__(self, stream):
         self.stream, self.lock = stream, threading.Lock()
+        self.written = 0            # lines so far: whether something left this process since a given moment
 
-    def write(self, line: dict) -> None:
+    def write(self, line: dict) -> bool:
+        """Whether the line went out: False when the pipe is closed."""
         data = json.dumps(line, ensure_ascii=True).encode("ascii") + b"\n"
         with self.lock:
+            self.written += 1
             try:
                 self.stream.write(data)
                 self.stream.flush()
             except (OSError, ValueError):
-                pass
+                return False
+        return True
+
+
+def stored_entry(key: str, value) -> bool:
+    """Whether one entry of the stored list of messages to try again is one this provider could have written. The time is bounded, which leaves out
+    what is not finite and a whole number no subtraction from a clock can take."""
+    return bool(RETRY_UID.fullmatch(key) and isinstance(value, dict) and type(value.get("n")) is int and value["n"] >= 0
+                and type(value.get("first")) in (int, float) and -1e18 < value["first"] < 1e18)
 
 
 class Listener:
@@ -1148,6 +1938,12 @@ class Listener:
         self.cursor_path = os.path.join(self.base, CURSOR)
         self.seen = {}                  # sender -> deque of the times of its updates
         self.threads = []
+        self.fetching = None            # the connection of a large fetch under way, so that a stop can end its wait
+        self.reader = None              # (box, bounded): the connection for large messages, open for one pass at most
+        self.reader_opens = 0           # in this pass: the opens that did not end in a permanent outcome
+        self.opens_limit = READER_OPENS
+        self.large = False              # whether the message handle_uid last looked at is over MAX_SIZE
+        self.passed = set()             # uids the rate already let through: counted once over their retries
 
     def finish(self, code: int) -> None:
         with self.lock:
@@ -1155,11 +1951,21 @@ class Listener:
                 self.code = code
         self.stop.set()
 
+    def error_line(self, kind: str, reason: str) -> dict:
+        return {"event": "error", "kind": kind, "reason": redact(reason, self.password)}
+
     def error_event(self, kind: str, reason: str) -> None:
-        self.out.write({"event": "error", "kind": kind, "reason": redact(reason, self.password)})
+        """The end of one message, told (tell)."""
+        self.tell(self.error_line(kind, reason))
+
+    def tell(self, line: dict) -> None:
+        """What became of one message. Once a stop is under way, or when the pipe is closed, nobody reads it: the caller must then leave the message
+        as it was (Stopping), so that the next start serves it and nothing is saved as done that was not."""
+        if self.stop.is_set() or not self.out.write(line):
+            raise Stopping()
 
     def fatal(self, code: int, kind: str, reason: str) -> None:
-        self.error_event(kind, reason)
+        self.out.write(self.error_line(kind, reason))
         self.finish(code)
 
     # stdin: the bridge's requests
@@ -1241,30 +2047,71 @@ class Listener:
     def fetch_file(self, validity: int, uid: int, part: int, out: str, max_bytes: int) -> dict:
         """Read message `uid` again on a NEW connection (the mailbox thread's belongs to that thread), admit it again as if it had just arrived (a
         message that no longer passes gives no file; the rate is not counted), take file `part` of it by the same function that numbered the files in the
-        update, and write it as `<out>/content`. Only LOGIN, EXAMINE, UID FETCH (RFC822.SIZE), UID FETCH (BODY.PEEK[]) and LOGOUT are sent."""
+        update, and write it as `<out>/content`. Only LOGIN, EXAMINE, UID FETCH (RFC822.SIZE, BODYSTRUCTURE and BODY.PEEK forms) and LOGOUT are sent.
+        For a message over MAX_SIZE, FETCH_TOTAL_SECONDS runs from here and is checked at each read after the size is known; login, EXAMINE and the
+        size have the socket timeout alone."""
+        deadline = time.monotonic() + FETCH_TOTAL_SECONDS
         box = Mailbox(connect_imap(self.settings, self.mail, self.password))
+        bounded = None
         try:
             now, _ = box.examine()
             if now != validity:
-                raise ProviderError("the mailbox no longer has this message", kind="gone")
+                raise Gone()
             size = box.size(uid)
             if size is None:
-                raise ProviderError("the mailbox no longer has this message", kind="gone")
+                raise Gone()
             if size > MAX_SIZE:
-                raise ProviderError("the message is larger than the channel reads")
+                bounded = Bounded(box.imap)
+                self.fetching = box
+                return self.fetch_large(box, bounded, uid, part, out, max_bytes, deadline)
             raw = box.fetch(uid)
             if raw is None:
-                raise ProviderError("the mailbox no longer has this message", kind="gone")
+                raise Gone()
         finally:
+            self.fetching = None
+            if bounded is not None:
+                bounded.arm(65536, time.monotonic() + 5.0)
             box.logout()
+            box.drop()              # the LOGOUT may not have gone: the socket is closed whatever it said
         ref = f"{validity}:{uid}:{part}"
         update, _ = inspect_message(raw, self.own, self.authserv, self.sent.ids, self.mail, ref_base=f"{validity}:{uid}")
         if update is None or ref not in [item["ref"] for item in update.get("attachments", ())]:
-            raise ProviderError("the message no longer passes the channel's checks, so its file is not taken")
+            raise self.no_longer_passes()
         data = part_in_child(raw, part)
         if len(data) > max_bytes:
             raise ProviderError(f"the file is {len(data)} bytes; at most {max_bytes} are taken", EXIT_USAGE, "usage")
         return write_content(out, data)
+
+    @staticmethod
+    def no_longer_passes() -> ProviderError:
+        return ProviderError("the message no longer passes the channel's checks, so its file is not taken")
+
+    def fetch_large(self, box: Mailbox, bounded: Bounded, uid: int, part: int, out: str, max_bytes: int, deadline: float) -> dict:
+        """fetch_file for a message over MAX_SIZE: the header and its checks again, the structure, and the one part streamed into the file. The text is
+        not read. The file is made only after the checks."""
+        bounded.arm(MAX_SIZE, deadline)
+        try:
+            header = box.header(uid)
+            if header is None:
+                raise Gone()
+            msg, _, why = admit_headers(header, self.own, self.authserv, self.mail)
+            if why is not None:
+                raise self.no_longer_passes()
+            root = box.structure_of(uid, bounded)
+            if root is None:
+                raise Gone()
+            files = structure_files(root)
+        except Odd:
+            raise self.no_longer_passes() from None
+        if part > len(files):
+            raise self.no_longer_passes()
+        node = files[part - 1][1]
+        if node["octets"] > max_bytes * 3 // 2 + 65536:
+            raise ProviderError(f"the file is too large; at most {max_bytes} are taken", EXIT_USAGE, "usage")
+        try:
+            return write_content(out, decoded(part_chunks(box, bounded, uid, node, deadline, self.stop), node["encoding"], max_bytes))
+        except Odd:
+            raise ProviderError("the mailbox server did not give the part it described") from None
 
     def handle_request(self, request) -> None:
         rid = request.get("id") if isinstance(request, dict) else None
@@ -1288,16 +2135,29 @@ class Listener:
     # the mailbox
     def cursor(self, validity: int, highest: int) -> int:
         """The last uid already handled. No cursor, or another UIDVALIDITY (the uids mean something else now): from now on, never the whole
-        mailbox. The messages still to be tried again are read with it."""
+        mailbox. The messages still to be tried again are read with it, only in the shape this provider writes; with another UIDVALIDITY they
+        cannot be found any more, and each large one is told. The new place is kept with what a stop left untold (`untold`), so that what arrives
+        while this provider is down is read by the next start."""
         saved = read_json(self.cursor_path, {})
+        found = saved.get("retry")
+        pending = {k: v for k, v in found.items() if stored_entry(k, v)} if isinstance(found, dict) else {}
         if saved.get("uidvalidity") == validity and isinstance(saved.get("last_uid"), int):
-            found = saved.get("retry")
-            self.retry = {str(k): v for k, v in found.items() if isinstance(v, dict) and isinstance(v.get("n"), int)
-                          and isinstance(v.get("first"), (int, float))} if isinstance(found, dict) else {}
-            return saved["last_uid"]
-        self.retry = {}
-        write_private_json(self.cursor_path, {"uidvalidity": validity, "last_uid": highest})
-        return highest
+            self.retry, last, lost = pending, saved["last_uid"], 0
+            if "untold" not in saved:
+                return last
+        else:
+            self.retry, last, lost = {}, highest, sum(1 for entry in pending.values() if entry.get("large"))
+        untold = saved.get("untold")
+        lost += untold if type(untold) is int and 0 < untold <= RETRY_MAX else 0
+        try:
+            while lost:
+                self.set_aside("unreadable")
+                lost -= 1
+        except Stopping:
+            write_private_json(self.cursor_path, {"uidvalidity": validity, "last_uid": last, "retry": self.retry, "untold": min(lost, RETRY_MAX)})
+            raise
+        self.save(validity, last)
+        return last
 
     def save(self, validity: int, last: int) -> None:
         found = {"uidvalidity": validity, "last_uid": last}
@@ -1305,31 +2165,101 @@ class Listener:
             found["retry"] = self.retry
         write_private_json(self.cursor_path, found)
 
+    def keep(self, validity: int, last: int) -> None:
+        """Save the cursor and the list; a disk that does not take it ends nothing."""
+        try:
+            self.save(validity, last)
+        except OSError:
+            log("the cursor could not be written")
+
     def retry_pending(self, box: Mailbox, validity: int, last: int) -> None:
-        """Try again the messages the server would not give. One that has failed ATTEMPTS times over RETRY_SPAN seconds is skipped, and the
-        skip is an error event of kind `skipped` (not only a line on stderr): the bridge counts it and tells the listed senders, with a sentence of its own. A NOOP after each refusal raises when the connection is gone: that
-        failure is the server's, is never counted against a message, and the bridge starts this again."""
-        for uid in sorted(int(k) for k in self.retry):
-            if self.stop.is_set():
-                return
+        """Try again the messages the server would not give. One that has failed ATTEMPTS times over RETRY_SPAN seconds is given up (give_up). A
+        NOOP after each refusal raises when the connection is gone: that failure is the server's, is never counted against a message, and the bridge
+        starts this again. An entry that told something or counted a try is saved at once, so that nothing is told or counted twice; the rest is saved
+        once, when the pass ends, however it ends (a stop, a lost connection). The small messages go first, by uid; then the large ones, the least
+        tried first, and one connection for them is left for what is new."""
+        def turn(uid: int):
             entry = self.retry[str(uid)]
-            try:
-                self.handle_uid(box, uid)
-                del self.retry[str(uid)]
-            except FetchRefused:
-                box.noop()
-                entry["n"] += 1
-                if entry["n"] >= ATTEMPTS and self.wall() - entry["first"] >= RETRY_SPAN:
+            return (True, entry["n"], uid) if entry.get("large") else (False, 0, uid)
+
+        self.opens_limit = READER_OPENS - 1
+        try:
+            for uid in sorted((int(k) for k in self.retry), key=turn):
+                if self.stop.is_set():
+                    return
+                entry = self.retry[str(uid)]
+                if entry.get("large") and entry["first"] > self.wall():
+                    entry["first"] = self.wall()        # a clock set back: the span counts from now, or it would never end
+                if not self.due(entry):
+                    continue        # not a try
+                written, tries = self.out.written, entry["n"]
+                try:
+                    self.handle_uid(box, uid)
                     del self.retry[str(uid)]
-                    log("dropped a message: unreadable (refused by the server on every try)")
-                    self.error_event("skipped", f"a message in the mailbox could not be read after {entry['n']} tries over "
-                                               f"{int((self.wall() - entry['first']) // 60)} minutes and was skipped; look at it in the mailbox")
-            except (ProviderError, imaplib.IMAP4.error, OSError, EOFError):
-                raise       # the connection, not the message
-            except Exception as e:      # one message never ends the mailbox thread
-                del self.retry[str(uid)]
-                log(f"dropped a message: unreadable ({e.__class__.__name__})")
-        self.save(validity, last)       # once for the pass, not once for each message
+                except NotNow:
+                    continue        # no connection was left for it in this pass: not a try
+                except FetchRefused:
+                    box.noop()
+                    entry["n"] += 1
+                    if self.large:
+                        entry["large"] = True
+                    self.tried(entry)
+                    if entry["n"] >= ATTEMPTS and self.wall() - entry["first"] >= RETRY_SPAN:
+                        self.give_up(entry, "refused by the server on every try",
+                                     f"a message in the mailbox could not be read after {entry['n']} tries over "
+                                     f"{int((self.wall() - entry['first']) // 60)} minutes and was skipped; look at it in the mailbox")
+                        del self.retry[str(uid)]
+                except Stopping:
+                    raise       # the entry stays
+                except (ProviderError, imaplib.IMAP4.error, OSError, EOFError):
+                    raise       # the connection, not the message
+                except Exception as e:      # one message never ends the mailbox thread
+                    self.drop_unreadable(e)
+                    del self.retry[str(uid)]
+                if self.out.written != written or entry["n"] != tries:
+                    self.keep(validity, last)
+        finally:
+            self.opens_limit = READER_OPENS
+            self.keep(validity, last)
+
+    def due(self, entry: dict) -> bool:
+        """Whether an entry is tried in this pass: a large message that failed waits RETRY_LARGE. A stored time that is no number, or further
+        ahead than that (a clock set back, a state file not written here), means now."""
+        if not entry.get("large") or entry["n"] < 1:
+            return True
+        at, now = entry.get("next"), self.wall()
+        if isinstance(at, bool) or not isinstance(at, (int, float)) or at > now + RETRY_LARGE:
+            return True
+        return not now < at         # so that NaN means now
+
+    def tried(self, entry: dict) -> None:
+        if entry.get("large"):
+            entry["next"] = self.wall() + RETRY_LARGE
+
+    def give_up(self, entry: dict, why: str, skipped: str) -> None:
+        """The end of a message that was to be tried again. A large one is told as every large one that is dropped (`too-large`, set_aside); any other
+        is an error event of kind `skipped` (not only a line on stderr): the bridge counts it and tells the listed senders, with a sentence of its own."""
+        if entry.get("large"):
+            self.set_aside("unreadable")
+            return
+        log(f"dropped a message: unreadable ({why})")
+        self.error_event("skipped", skipped)
+
+    def evict(self) -> None:
+        """Keep the list to RETRY_MAX: those tried at least once go first, the oldest first; one never tried is the last to go."""
+        while len(self.retry) > RETRY_MAX:
+            key = min(self.retry, key=lambda k: (self.retry[k]["n"] < 1, self.retry[k]["first"], int(k)))
+            self.give_up(self.retry[key], "the list of messages to try again was full; the oldest is given up",
+                         "a message in the mailbox could not be read and was given up because the list of messages to try again was full; "
+                         "look at it in the mailbox")
+            del self.retry[key]
+
+    def drop_unreadable(self, e: Exception) -> None:
+        """A message that raised what nothing expects is dropped for good."""
+        if self.large:
+            self.set_aside("unreadable")
+        else:
+            log(f"dropped a message: unreadable ({e.__class__.__name__})")
 
     def permit(self, sender: str, domain: str) -> bool:
         """Whether the rate allows another attempt: the address's own count for everyone, and the From domain's count only for an address
@@ -1351,22 +2281,181 @@ class Listener:
         times.append(now)
         return False
 
+    # large messages: a connection of their own, so that nothing a server answers for one can break or loop the mailbox's
+    def side_reader(self):
+        """(box, bounded) for large messages, opened when first needed in a pass and reused in it: at most `opens_limit` opens that leave a message
+        pending. Every failure to make it is FetchRefused, a refused login too: only the mailbox's own connection says whether the password is right."""
+        if self.reader is not None:
+            return self.reader
+        if self.reader_opens >= self.opens_limit:
+            raise NotNow("no connection is left for a large message in this pass")
+        self.reader_opens += 1
+        box = None
+        try:
+            box = Mailbox(connect_imap(self.settings, self.mail, self.password))
+            bounded = Bounded(box.imap)             # from the login on: a server cannot drip the EXAMINE past the time limit
+            bounded.arm(65536, time.monotonic() + LARGE_SECONDS)
+            if box.examine()[0] != self.validity:
+                raise FetchRefused("the mailbox changed")
+            self.reader = box, bounded
+        except Exception:
+            if box is not None:
+                box.drop()
+            raise FetchRefused("the connection for a large message could not be made") from None
+        return self.reader
+
+    def give_back_reader(self) -> None:
+        """Drop the connection after a permanent outcome: the message is not pending, so the open does not count."""
+        if self.reader is not None:
+            self.drop_reader()
+            self.reader_opens -= 1
+
+    def drop_reader(self) -> None:
+        if self.reader is not None:
+            self.reader[0].drop()
+            self.reader = None
+
+    def close_reader(self) -> None:
+        """The end of a pass."""
+        if self.reader is not None:
+            box, bounded = self.reader
+            bounded.arm(65536, time.monotonic() + 5.0)
+            box.logout()
+            self.drop_reader()
+
+    def permit_once(self, uid: int):
+        def allow(sender: str, domain: str) -> bool:
+            if uid in self.passed:
+                return True
+            if not self.permit(sender, domain):
+                return False
+            self.passed.add(uid)
+            return True
+        return allow
+
+    def set_aside(self, why: str) -> None:
+        """A message over MAX_SIZE that is dropped for good: one log line by class, and the person hears of it once (AT2b); the reason names
+        nothing of the message."""
+        log(f"dropped a message: {why}")
+        self.error_event("too-large", TOO_LARGE_REASON)
+
+    def handle_large(self, box: Mailbox, uid: int) -> None:
+        """A message over MAX_SIZE: the header alone and its checks; only for a sender who passes, the structure and then the text (none for a
+        forward by subject). The files are listed and not read. Every permanent drop is told (set_aside). A header, structure or text the side connection has nothing for is no drop:
+        that connection may not know the uid yet, so while the mailbox's own (`box`) gives its size it is tried again; with no size it is gone."""
+        side, bounded = self.side_reader()
+        bounded.arm(MAX_SIZE, time.monotonic() + LARGE_SECONDS)
+        missing = False
+        try:
+            header = side.header(uid)
+            if header is None:
+                raise NotThere()
+            update, why = self.read_large(side, bounded, uid, header)
+        except FetchRefused:
+            raise
+        except NotThere:
+            missing = True
+        except (imaplib.IMAP4.abort, OSError, EOFError):
+            self.drop_reader()
+            raise FetchRefused("the connection for a large message was lost") from None
+        except TooLarge as e:
+            update, why = None, e.why
+        except TooSlow:
+            update, why = None, "slow"
+        except OverBudget:
+            self.give_back_reader()
+            update, why = None, "size"
+        except Odd:
+            update, why = None, "unparsable"
+        except Exception as e:      # BAD to the command, or anything a hostile message can raise
+            if isinstance(e, imaplib.IMAP4.error):
+                self.give_back_reader()
+            update, why = None, "unreadable"
+        if missing:
+            if box.size(uid) is None:
+                log("dropped a message: unreadable")
+                return
+            self.drop_reader()
+            raise FetchRefused("the connection for a large message does not have it")
+        if update is not None:
+            self.tell({"event": "update", "update": update})
+        else:
+            self.set_aside(why)
+
+    def read_large(self, box: Mailbox, bounded: Bounded, uid: int, header: bytes):
+        """(update, None) or (None, the class) from the header the server gave. A forward by subject: the structure for its files, and no
+        text; a structure that cannot be used costs the files, and the forward is told all the same (a lost connection is tried again, as for any message)."""
+        msg, key, why = admit_headers(header, self.own, self.authserv, self.mail, self.permit_once(uid))
+        if why is not None:
+            return None, why
+        subject = forwarded_subject(msg)
+        try:
+            root = box.structure_of(uid, bounded)
+            if root is None:
+                raise NotThere()
+            found = with_refs(f"{self.validity}:{uid}", [f for f, _ in structure_files(root)])
+        except (Odd, OverBudget, imaplib.IMAP4.error) as e:
+            if not subject or isinstance(e, imaplib.IMAP4.abort):
+                raise
+            if not isinstance(e, Odd):
+                self.give_back_reader()         # the connection is not used again
+            log(f"the files of a forward were not listed ({e.__class__.__name__})")
+            return forward_update(key), None
+        if subject:
+            return forward_update(key, found), None
+        text, forward = self.large_text(box, bounded, uid, root)
+        return build_update(msg, key, text, forward or attached(root), found, self.sent.ids)
+
+    def large_text(self, box: Mailbox, bounded: Bounded, uid: int, root: dict):
+        """(text, forwarded): the plain part, and the HTML part only when there is none or it is blank."""
+        for subtype in ("plain", "html"):
+            node = body_part(root, subtype)
+            if node is None:
+                continue
+            want = bounded.left - 4096          # what is left, less the lines around the part
+            if want < 1 or node["octets"] > want:
+                raise TooLarge("size")
+            section = node["section"]
+            data = string_of(box.item(uid, f"BODY.PEEK[{section}]<0.{want}>", f"BODY[{section}]<0>"))
+            if data is None:
+                raise NotThere()
+            if len(data) >= want:
+                raise TooLarge("size")
+            if len(data) < node["octets"]:          # cut: a shortened sentence can say the opposite of the whole one
+                raise TooLarge("unreadable")
+            text, forward, blank = part_text_in_child(text_message(node, data))
+            if not blank:
+                return text, forward
+        return "", False
+
     def handle_uid(self, box: Mailbox, uid: int) -> None:
+        self.large = False
         size = box.size(uid)
-        if size is None or size > MAX_SIZE:
-            log("dropped a message: " + ("size" if size else "unreadable"))
-            if size is not None:        # too large for the channel (AT2b): the person hears of it once; nothing of the message is known, so the reason names none of it
-                self.error_event("too-large", TOO_LARGE_REASON)
+        if size is None:
+            log("dropped a message: unreadable")
             return
-        raw = box.fetch(uid)
+        if size > MAX_SIZE:
+            self.large = True
+            self.handle_large(box, uid)
+            return
+        try:
+            raw = box.fetch(uid)
+        except OverBudget:          # larger than the server said: it is over, or the next start would meet it again; the connection is too
+            self.large = True
+            self.set_aside("size")
+            box.drop()
+            return
         if raw is None:
             log("dropped a message: unreadable")
             return
         update, why = inspect_message(raw, self.own, self.authserv, self.sent.ids, self.mail, allow=self.permit, ref_base=f"{self.validity}:{uid}")
-        if update is None:
+        if update is None and len(raw) > MAX_SIZE:          # over the limit after all: told, as every large one that is dropped
+            self.large = True
+            self.set_aside(why)
+        elif update is None:
             log(f"dropped a message: {why}")
         else:
-            self.out.write({"event": "update", "update": update})
+            self.tell({"event": "update", "update": update})
 
     def run_mailbox(self) -> None:
         box = None
@@ -1378,44 +2467,67 @@ class Listener:
             last = self.cursor(validity, highest)
             self.out.write({"event": "ready"})
             while not self.stop.is_set():
+                self.close_reader()         # a pass has its own connection for large messages
+                self.reader_opens = 0
+                self.passed &= {int(k) for k in self.retry}
                 self.retry_pending(box, validity, last)
                 batch = box.new_uids(last)
+                if self.reader is not None:         # opened for the retries: it may not see what arrived since (RFC 3501)
+                    self.close_reader()
+                    self.reader_opens -= 1          # it broke nothing
+                full = False        # a large message has no connection and no room on the list: it waits, with the cursor before it
                 for uid in batch:
                     if self.stop.is_set():
                         break
                     try:
                         self.handle_uid(box, uid)
-                    except FetchRefused:
+                    except FetchRefused as e:
                         box.noop()      # raises if the connection is lost: then the cursor stays and nothing is counted
-                        self.retry[str(uid)] = {"n": 1, "first": self.wall()}
+                        later = isinstance(e, NotNow)
+                        if later and len(self.retry) >= RETRY_MAX:
+                            full = True
+                            break
+                        entry = {"n": 0 if later else 1, "first": self.wall()}
+                        if self.large:
+                            entry["large"] = True
+                            if not later:
+                                self.tried(entry)
+                        self.retry[str(uid)] = entry
                         log("a message could not be read now; it is tried again")
-                        while len(self.retry) > RETRY_MAX:
-                            oldest = min(self.retry, key=lambda k: (self.retry[k]["first"], int(k)))
-                            del self.retry[oldest]
-                            log("dropped a message: unreadable (the list of messages to try again was full; the oldest is given up)")
-                            self.error_event("skipped", "a message in the mailbox could not be read and was given up because the list of messages "
-                                                        "to try again was full; look at it in the mailbox")
+                        self.evict()
                     except (ProviderError, imaplib.IMAP4.error, OSError, EOFError):
                         raise       # the connection, not the message: the cursor stays, and the bridge starts this again
+                    except Stopping:
+                        raise       # the cursor stays before it
                     except Exception as e:      # one message never ends the process
-                        log(f"dropped a message: unreadable ({e.__class__.__name__})")
+                        self.drop_unreadable(e)
                     last = uid
-                    try:
-                        self.save(validity, last)
-                    except OSError:
-                        log("the cursor could not be written")
-                if batch:
+                    self.keep(validity, last)
+                self.close_reader()
+                if batch and not full:
                     continue        # more may wait beyond this window of uids
                 if self.stop.wait(self.poll):
                     break
                 box.noop()
+        except Stopping:
+            self.finish(EXIT_SERVICE)       # with no stop asked for, the pipe is closed: this process is of no use to anyone
         except ProviderError as e:
             self.fatal(e.code, e.kind, str(e))
         except (imaplib.IMAP4.error, OSError, ssl.SSLError, EOFError) as e:
             self.fatal(EXIT_SERVICE, "failed", f"the mailbox connection was lost ({e.__class__.__name__}); the bridge starts this again")
         finally:
+            self.close_reader()
             if box is not None:
                 box.logout()
+
+    def interrupt_fetch(self) -> None:
+        """End the wait of a large fetch on a server that says nothing: the piece loop sees a stop only between answers."""
+        box = self.fetching
+        if box is not None:
+            try:
+                socket.socket.shutdown(box.imap.sock, socket.SHUT_RDWR)        # the plain socket's: the TLS one's own drops its TLS state first
+            except (OSError, AttributeError):
+                pass
 
     def run(self) -> int:
         lock_fd = take_lock(self.base)
@@ -1428,6 +2540,8 @@ class Listener:
                 thread.start()
             self.stop.wait()
             threads[0].join(3.0)
+            self.interrupt_fetch()
+            threads[3].join(1.0)        # a fetch under way removes its partial file
             return self.code or EXIT_OK
         finally:
             os.close(lock_fd)
@@ -1591,7 +2705,7 @@ def run(argv) -> int:
 
 def main(argv=None) -> int:
     argv = sys.argv[1:] if argv is None else argv
-    if argv == ["message-text"] or (len(argv) == 2 and argv[0] == "message-part" and re.fullmatch(r"[0-9]{1,2}", argv[1])
+    if argv in (["message-text"], ["message-files"], ["part-text"]) or (len(argv) == 2 and argv[0] == "message-part" and re.fullmatch(r"[0-9]{1,2}", argv[1])
                                     and 1 <= int(argv[1]) <= FILES_MAX):
         # the child that reads a message (text_and_forward_in_child, part_in_child): the message on stdin, the answer on stdout
         try:
@@ -1603,18 +2717,27 @@ def main(argv=None) -> int:
             msg = message_from_bytes(sys.stdin.buffer.read(MAX_SIZE + 1), policy=policy.default)
             if argv[0] == "message-part":
                 # the same function numbers the files here and in the update
-                chosen = [part for found, part in message_file_parts(msg) if found["part"] == int(argv[1])]
-                if not chosen:
+                chosen = message_file_parts(msg, int(argv[1]))         # up to that file: one of the message itself never waits for an attached message
+                if len(chosen) < int(argv[1]):
                     return CHILD_NO_PART
-                sys.stdout.buffer.write(chosen[0].get_payload(decode=True) or b"")
+                sys.stdout.buffer.write(chosen[-1][1].get_payload(decode=True) or b"")
                 return EXIT_OK
-            found, forward = message_text_and_forward(msg)
-            files = message_files(msg)
+            first = {}
+            if argv[0] != "message-files":
+                found, forward = message_text_and_forward(msg)
+                first = {"text": found, "forwarded": forward}
+            if argv[0] == "part-text":
+                blank = msg.get_content_type() == "text/plain" and not plain_block(msg).strip()
+                sys.stdout.buffer.write(json.dumps({**first, "blank": blank}).encode("ascii"))
+                return EXIT_OK
+            for files in file_lists(msg):
+                sys.stdout.buffer.write(json.dumps({**first, "files": [found for found, _ in files]}).encode("ascii") + b"\n")
+                sys.stdout.buffer.flush()
+                first = {}
         except TooSlow:
             return CHILD_SLOW
         except Exception:
             return CHILD_UNREADABLE
-        sys.stdout.buffer.write(json.dumps({"text": found, "forwarded": forward, "files": files}).encode("ascii"))
         return EXIT_OK
     try:
         return run(argv)

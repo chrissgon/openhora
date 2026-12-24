@@ -119,7 +119,7 @@ def test_a_project_with_no_language_gets_the_english_sentences_it_always_got(wor
 def test_a_portuguese_project_gets_portuguese_replies_and_the_commands_in_them_stay_the_same(world):
     got = replies(world, "pt-BR")
     assert_session(got, PT_CFG)
-    assert "/pending" in got[0][0] and "/approve <id>" in got[2][0]
+    assert "/pending" in got[0][0] and "/approve " in got[2][0]
 
 
 def test_a_tag_with_no_table_gets_english_and_so_does_a_project_that_names_english(world):

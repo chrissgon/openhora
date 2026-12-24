@@ -2,6 +2,7 @@
 // a catalogue block's parameters and the rules that check what a person typed there. No DOM, no client and no state: longform/lobby-captions.js draws and sends. The page
 // only builds the shapes the service accepts; the service (captions-edit) decides again, and its sentence for a refusal is shown as it came.
 
+import { byteSize } from "../format.js";
 /** The word of a view's `words` with this `index` (the list is in order, but an index is a number the service gave, not a position), or undefined. */
 function wordAt(words, index) {
   return (Array.isArray(words) ? words : []).find((w) => w && w.index === index);
@@ -276,7 +277,7 @@ export async function blobSha256(blob) {
 export function draftLine(draft) {
   if (!draft || typeof draft !== "object") return "";
   const seconds = typeof draft.seconds === "number" && draft.seconds > 0 ? `${Math.round(draft.seconds * 10) / 10} s` : "";
-  const size = typeof draft.size === "number" && draft.size > 0 ? `${(draft.size / 1048576).toFixed(1)} MiB` : "";
+  const size = typeof draft.size === "number" && draft.size > 0 ? byteSize(draft.size) : "";
   return [seconds, size].filter(Boolean).join(", ");
 }
 

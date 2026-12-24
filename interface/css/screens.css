@@ -80,7 +80,7 @@
 
 /* --- SCREEN-02 City view --- */
 .wb-scr-02-city { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-ground); color: var(--pui-text); }
-.wb-scr-02-world { position: absolute; inset: 0; overflow: hidden; background-color: var(--wb-world-lawn, transparent); }
+.wb-scr-02-world { position: absolute; inset: 0; overflow: hidden; isolation: isolate; background-color: var(--wb-world-lawn, transparent); }
 .wb-scr-02-world.is-camera { touch-action: none; cursor: grab; user-select: none; }
 .wb-scr-02-world.is-camera.is-dragging { cursor: grabbing; }
 .wb-scr-02-blds { position: absolute; left: 0; top: 0; }

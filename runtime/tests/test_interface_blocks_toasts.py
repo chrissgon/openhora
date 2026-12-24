@@ -278,7 +278,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-06"]);
 await new Promise((r) => setTimeout(r, 0));   // the pressed Copy answers on the next tick
 const section = main.querySelector("#ub-06");
 const out = { title: section.children[0].textContent, cells: {} };

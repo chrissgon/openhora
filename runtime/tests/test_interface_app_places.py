@@ -20,8 +20,11 @@ import json
 import re
 from pathlib import Path
 
+import standin_tree as st
 from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
+
+phrases = st.load("phrases")
 
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 MODELS = INTERFACE / "js" / "app" / "models" / "places.js"
@@ -74,7 +77,7 @@ CONNECTIONS = {"connections": [{"provider": "google-drive", "connected": True, "
 BROWSE = {"provider": "google-drive", "folder": None, "items": [
     {"id": "d-1", "name": "Research", "kind": "folder", "bytes": None, "date": "2026-10-09T10:00:00Z", "reason": None},
     {"id": "d-2", "name": "Price list.csv", "kind": "file", "bytes": 2140, "date": "2026-10-10T10:00:00Z", "reason": None},
-    {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 25 MB"}]}
+    {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 26.2 MB"}]}
 FOLDER = {"provider": "google-drive", "folder": "d-1", "items": [{"id": "d-5", "name": "Survey.csv", "kind": "file", "bytes": 300, "date": "2026-10-08T10:00:00Z", "reason": None}]}
 MISSING = {"status": 404, "word": "not_found", "message": "not_found"}
 
@@ -85,12 +88,7 @@ def day_words(stamp: str) -> str:
 
 
 def size_words(n: int) -> str:
-    if n < 1024:
-        return f"{n} {'byte' if n == 1 else 'bytes'}"
-    value, units, unit = n / 1024, ["KiB", "MiB", "GiB"], 0
-    while value >= 1024 and unit < 2:
-        value, unit = value / 1024, unit + 1
-    return f"{round(value) if value >= 10 else round(value * 10) / 10:g} {units[unit]}"
+    return phrases.size(n)
 
 
 def models(tmp_path: Path, body: str, **values) -> dict:
@@ -294,7 +292,7 @@ def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
     imports = re.findall(r"^import .*$", text, re.M)
-    assert imports in ([], ['import { routeMissing } from "./gaps.js";']), "the models import nothing but the pure gap rule of gaps.js: pure functions of the answers"
+    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";'], "the models import nothing but the pure words of format.js and the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"
     mount = MOUNT.read_text(encoding="utf-8")
@@ -525,6 +523,22 @@ out.uploaded = p().textContent.includes("Version 2 kept.");
 """, NAME="Pre\u00e7os (novo).csv")
     assert out["writes"] == [["sourceImport", PID, SID, "Precos-novo.csv", base64.b64encode(b"x,y").decode()]], out["writes"]
     assert out["uploaded"], "the panel says the new version was kept"
+
+
+@needs_node
+def test_an_upload_over_the_services_cap_is_refused_with_the_cap_rounded_down(tmp_path):
+    """1,990,000 bytes are "1.9 MB" as a limit and "2.0 MB" as a size."""
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+all(t.panel()).find((n) => n.attrs && n.attrs["data-id"] === SID).click();
+t.go(t.nav[t.nav.length - 1][1]);
+await settle(); t.redraw();
+buttons(t.panel(), "Upload new version")[0].click();
+choose(t.panel(), [{ name: "big.pdf", size: 2000000 }]);
+out.text = t.panel().textContent;
+""", sources={**SOURCES, "caps": {**SOURCES["caps"], "original_bytes": 1990000}})
+    assert f"big.pdf is larger than {phrases.size(1990000, limit=True)}." in out["text"], out["text"]
 
 
 @needs_node

@@ -4,7 +4,6 @@
 // literal: the art's own modules do (the app modules' rule, stated beside dress.js's accessories).
 import { FACADE_STYLES, FACADE_VARIANTS } from "../office/art/city/facade.js";
 import { fnv1a32 } from "../office/hash.js";
-import { lawnColourOf } from "../office/art/city/ground.js";
 import { floorMean } from "../office/art/city/surface.js";
 import { COMPOSE_VERSION, lampsOf } from "../office/city/compose.js";
 import { blocksIn, sliceOf as planSlice } from "../office/city/plan.js";
@@ -29,11 +28,10 @@ function keep(map, key, value, limit) {
 
 /**
  * A cache of the pictures the screen made (canvases), keyed by strings. `keep(wanted, margin)` is the end of a frame's work: what is not in `wanted` and is past
- * `margin` entries is evicted, the least recently used first, and freed (m15). Pure bookkeeping: it never makes a picture.
+ * `margin` entries is evicted, the least recently used first. Pure bookkeeping: it never makes a picture.
  * @template V
- * @param {{ free?: (value: V) => void }} [options]
  */
-export function createPictureCache({ free } = {}) {
+export function createPictureCache() {
   /** @type {Map<string, V>} */
   const map = new Map();
   return {
@@ -48,8 +46,6 @@ export function createPictureCache({ free } = {}) {
     },
     /** @param {string} key @param {V} value */
     set(key, value) {
-      const old = map.get(key);
-      if (old !== undefined && old !== value && free) free(old);
       map.delete(key);
       map.set(key, value);
     },
@@ -64,11 +60,10 @@ export function createPictureCache({ free } = {}) {
      */
     keep(wanted, margin) {
       let evicted = 0;
-      for (const [key, v] of [...map]) {
+      for (const key of [...map.keys()]) {
         if (map.size <= wanted.size + margin) break;
         if (wanted.has(key)) continue;
         map.delete(key);
-        if (free) free(v);
         evicted++;
       }
       return evicted;
@@ -106,8 +101,6 @@ const tileKeys = new WeakMap();
 
 /** The flat colours shown where a picture is not painted yet (8.3): the screen holds no art, so the painter gives them. */
 export const fallbacks = Object.freeze({
-  /** The lawn under a ground tile that is not painted. @param {string | null} dress */
-  lawn: (dress) => lawnColourOf(dress),
   /** The back yard of a facade that is not painted: the mean of the grass the yard is painted with, in every dress. */
   yard: () => { const [r, g, b] = floorMean('grass', 11, 0.16); return `rgb(${r},${g},${b})`; },
   /** The wall of a facade that is not painted, from the building's seed. @param {number} seed */
@@ -140,8 +133,15 @@ export function worldPainter(service) {
   /** The lamps of the blocks asked, by `"<slice key>|<bx>,<by>|<dress>"`, the least recently used first. @type {Map<string, { x: number, y: number }[]>} */
   const lampsKept = new Map();
   /** @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number }} b @param {string | null} dress */
+  const lampKey = (plan, b, dress) => `${plan.key}|${b.x},${b.y}|${dress || ""}`;
+  /**
+   * The blocks whose lamps can light `rect`: a lamp's halo reaches 60 px sideways and 42 above, and its head glows, so the rect is grown by 64.
+   * @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number, w: number, h: number }} rect
+   */
+  const lampBlocks = (plan, rect) => blocksIn(plan, { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 });
+  /** @param {CityPlan | PlanSlice} plan @param {{ x: number, y: number }} b @param {string | null} dress */
   const blockLamps = (plan, b, dress) => {
-    const key = `${plan.key}|${b.x},${b.y}|${dress || ""}`;
+    const key = lampKey(plan, b, dress);
     let list = lampsKept.get(key);
     if (list) lampsKept.delete(key);
     else list = lampsOf(plan, b, dress);
@@ -223,10 +223,21 @@ export function worldPainter(service) {
     lamps(plan, dress, rect) {
       /** @type {{ x: number, y: number }[]} */
       const out = [];
-      // a lamp's halo reaches 60 px sideways and 42 above, and its head glows: the blocks are asked for the rect grown by 64, so no lamp whose halo meets it is missed
-      const grown = { x: rect.x - 64, y: rect.y - 64, w: rect.w + 128, h: rect.h + 128 };
-      for (const blk of blocksIn(plan, grown)) for (const l of blockLamps(plan, blk.b, dress)) out.push(l);
+      for (const blk of lampBlocks(plan, rect)) for (const l of blockLamps(plan, blk.b, dress)) out.push(l);
       return out;
+    },
+    /**
+     * Place the lamps of the blocks `lamps` would read for `rect` and that are not kept yet, a block at a time while `more()` answers true. Returns whether all are kept: a
+     * light tile over ground not seen before is drawn once they are, so that no frame places the lamps of a whole view (a block is 0.3 to 4 ms the first time).
+     * @param {CityPlan | PlanSlice} plan @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} rect @param {() => boolean} more
+     */
+    lampsReady(plan, dress, rect, more) {
+      for (const blk of lampBlocks(plan, rect)) {
+        if (lampsKept.has(lampKey(plan, blk.b, dress))) continue;
+        if (!more()) return false;
+        blockLamps(plan, blk.b, dress);
+      }
+      return true;
     },
     /** A building's interior, footprint-sized. @param {string | null} dress @param {import("../office/building/plan.js").Plan} plan @param {number} [priority] */
     interior(dress, plan, priority = 0) {
