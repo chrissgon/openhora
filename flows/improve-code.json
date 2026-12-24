@@ -34,7 +34,7 @@
       "key": "review",
       "skill": "eng-code-review",
       "title": "Review the change",
-      "text": "the refactor is done (docs/engineering/plans/<task>.md). Review the change on the current branch against the plan: confirm by running the project's checks that behaviour is unchanged, and write the review, docs/engineering/reviews/<change>.md, with only findings a developer can act on. Fix nothing in this task.",
+      "text": "the refactor is done (docs/engineering/plans/<task>.md). Review the change on the current branch against the plan: confirm by running the project's checks that behaviour is unchanged, and write the review, docs/engineering/reviews/<change>.md, with only findings a developer can act on. Fix nothing in this task. Under the heading `## Verdict` write exactly one of these, in English whatever the language of the review: approve, approve with changes, or request changes.",
       "depends_on": [
         "refactor"
       ],
