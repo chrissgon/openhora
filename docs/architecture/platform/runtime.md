@@ -305,7 +305,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/service.py` | The local service: the operations layer of runtime/ops.py served on this machine through an API, with a token and an origin check, and the static files of the interface/ folder of the checkout. |
 | `runtime/service_bridge.py` | The messaging bridge as a child of the local service (runtime/service.py --messaging &lt;platform&gt;): one start brings up the page and the bridge. |
 | `runtime/shell_kit.py` | What the two network-free shells of the operations layer share: the local service (runtime/service.py) and the MCP mode (runtime/mcp.py). |
-| `runtime/simple_router.py` | The simple router: one call with no tools over a list built by code (package SR-2). |
+| `runtime/simple_router.py` | The simple router: it only chooses the work, with calls with no tools over a tested list (package SR-2). |
 | `runtime/skill_meta.py` | What a skill declares in its frontmatter, read for the runtime: the artifact lists, the requirement classes, the side effects and the version. |
 | `runtime/snapshot_text.py` | The text of a mail snapshot and of a calendar snapshot (package RT-1, SPEC-SECRETARY-INTEGRATIONS sections 2.1 to 2.3). |
 | `runtime/sound_guide.py` | The sound guide of a new video, read as data (package VQ-P5-4a, decision `docs/decisions/2026-12-13-vq-p5-4-sound-guide.md`): `shared/references/video-sound.json`, whose prose is `video-sound.md`. |
