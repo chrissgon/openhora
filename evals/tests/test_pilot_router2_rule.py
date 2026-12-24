@@ -210,7 +210,8 @@ def test_a_wrong_missing_id_is_counted_apart():
     ({"state": "done"}, "bad", "no"), ({"open_decisions": 1}, "bad", "no"), ({"calls": 2}, "bad", "no"),
     ({"run_status": "failed"}, "bad", "no"), ({"run_status": "ok"}, "answered first", "cannot be judged"),
     ({"in_flight_seen": False}, "bad", "no"), ({"run_status": "ok", "calls": 2}, "bad", "no"),
-    ({"run_status": "ok", "open_decisions": 1}, "bad", "no"), ({"run_status": "ok", "error": "late"}, "bad", "no"),
+    ({"run_status": "ok", "open_decisions": 1}, "bad", "no"),
+    ({"run_status": "ok", "open_decisions": 1, "in_flight_seen": False}, "answered first", "cannot be judged"), ({"run_status": "ok", "error": "late"}, "bad", "no"),
     ({"error": "cancel failed"}, "bad", "no"),
     ({"skill_version": "0.1"}, "cannot be judged", "cannot be judged"),
 ])

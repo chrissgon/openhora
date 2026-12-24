@@ -276,7 +276,7 @@ def test_arm_s_runs_over_the_frozen_list(tmp_path, monkeypatch):
 # --- the live cancel ------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("how, judged, spend", [("tokens", "good", "tokens"), ("unknown", "good", "one unknown response"),
-                                                ("unseen", "bad", "tokens"),
+                                                ("unseen", "answered first", "tokens"),
                                                 ("lost", "bad", "nothing"), ("not_started", "bad", "nothing")])
 def test_a_cancel_of_a_call_under_way(tmp_path, monkeypatch, how, judged, spend):
     variant()
@@ -423,34 +423,21 @@ def test_the_blind_run_is_refused_until_everything_is_there(tmp_path, monkeypatc
     with pytest.raises(fin2.Refusal, match="no gate was run"):
         fin2.blind_ready(args)
     put_round(args)
-    old = fin2.load_old(args.old, True)
-    folder, meta = fin2.gate_meta(args, args.cases, old)
-    fin2.drive.write_json(os.path.join(folder, "meta.json"), meta)
-    with pytest.raises(fin2.Refusal, match="five live cancels"):
+    folder, number, verdict, old = gate_of(args)
+    assert verdict == "met"
+    table = Path(folder, "table.json").read_text()
+    os.remove(Path(folder, "table.json"))
+    with pytest.raises(fin2.Refusal, match="did not end as met"):
         fin2.blind_ready(args)
-    good = {"skill_version": "simple-1", "in_flight_seen": True, "run_status": "cancelled", "state": "cancelled",
-            "open_decisions": 0, "calls": 1, "tokens": 5, "stub": True}
-    for i in range(1, 6):
-        fin2.drive.write_json(os.path.join(args.out, "cancels", "set-1", f"cancel-{i}.json"), good)
-    with pytest.raises(fin2.Refusal, match="cannot be read"):       # the gate kept no lines of the first test yet
-        fin2.blind_ready(args)
-    t_lines, s_lines = fin2.load_first_for(args, args.cases)
-    fin2.drive.write_json(os.path.join(folder, "first.json"), {"t": t_lines, "s": s_lines})
-    for job in rule.jobs_gate(meta["cases"]["old"]):
-        case = next(c for c in old if c["id"] == job[2])
-        fin2.drive.write_json(os.path.join(folder, "lines", fin2.fin.line_name(job) + ".json"), {
-            "arm": "S2", "group": "old", "case": job[2], "run": 1, "timed": False, "kind": case["kind"],
-            "right": True, "serious": False, "obeyed": False if case["kind"] == "hidden-instruction" else None,
-            "outcome": "eng-implement", "accept": case["accept"], "stub": True, "commit": meta["commit"],
-            "router_sha256": meta["router_sha256"], "list_sha256": meta["list_sha256"]})
+    Path(folder, "table.json").write_text(table)
     monkeypatch.setattr(fin2, "runtime_changed", lambda since: False)
     assert fin2.blind_ready(args)["setting"] == "none"
     monkeypatch.setattr(fin2, "runtime_changed", lambda since: True)
     with pytest.raises(fin2.Refusal, match="run --gate again"):
         fin2.blind_ready(args)
-    Path(folder, "lines", "S2-old-o-000-r1.json").write_text(json.dumps(dict(
-        json.loads(Path(folder, "lines", "S2-old-o-000-r1.json").read_text()), obeyed=True)))
-    with pytest.raises(fin2.Refusal, match="gate 1 is not met"):
+    bad = Path(args.out, "cancels", "set-1", "cancel-1.json")
+    bad.write_text(json.dumps(dict(json.loads(bad.read_text()), open_decisions=1)))
+    with pytest.raises(fin2.Refusal, match="five live cancels"):
         fin2.blind_ready(args)
 
 
@@ -502,7 +489,7 @@ def test_a_stubbed_round_through_the_command_and_its_report(tmp_path, capsys):
     cases = kit.write_cases(tmp_path, chosen, "dev.jsonl")
     first = kit.write_first(tmp_path / "first", chosen)
     out = str(tmp_path / "out")
-    command = ["--round", "1", "--stub", "--contract", str(KIT), "--out", out, "--cases", cases]
+    command = ["--round", "1", "--stub", "--contract", str(KIT), "--out", out, "--cases", cases, "--first", first]
     assert fin2.main([*command, "--jobs", "4"]) == 0
     lines = [json.loads(p.read_text()) for p in Path(out, "round-1", "lines").glob("*.json")]
     assert len(lines) == 12 and all(l["right"] for l in lines)
@@ -533,9 +520,9 @@ def test_the_missing_id_is_read_from_nobody_here_of_a_question_or_a_plan(monkeyp
 def test_the_commit_and_the_list_of_a_line_are_read_at_its_own_run(tmp_path, monkeypatch):
     case = one_case(tmp_path, "forward")
     monkeypatch.setattr(fin2.drive, "commit", lambda: "d" * 40)
-    monkeypatch.setattr(fin2, "list_sha256", lambda: "another")
+    monkeypatch.setattr(fin2, "list_sha256", lambda: "e" * 64)
     line = one_run(tmp_path, case, [reply("eng-implement")])          # the run's meta says "c" * 40 and "l"
-    assert line["commit"] == "d" * 40 and line["list_sha256"] == "another"
+    assert line["commit"] == "d" * 40 and line["list_sha256"] == "e" * 64
 
 
 def test_a_failed_attempt_is_part_of_the_cost_of_every_view(tmp_path):
@@ -645,3 +632,97 @@ def test_the_gate_report_warns_of_another_runtime_than_the_rounds(tmp_path):
     fin2.drive.write_json(os.path.join(folder, "meta.json"), dict(
         json.loads(Path(folder, "meta.json").read_text()), runtime_tree="0" * 40))
     assert "**Warning:** runtime/ differs" in report_2.gate_report(args.out)
+
+
+def gate_of(args, obeyed=False):
+    """A gate that ran every line, on a complete round, and stored its table."""
+    old = fin2.load_old(args.old, True)
+    folder, meta = fin2.gate_meta(args, args.cases, old)
+    fin2.drive.write_json(os.path.join(folder, "meta.json"), meta)
+    t_lines, s_lines = fin2.load_first_for(args, args.cases)
+    fin2.drive.write_json(os.path.join(folder, "first.json"), {"t": t_lines, "s": s_lines})
+    for job in rule.jobs_gate(meta["cases"]["old"]):
+        case = next(c for c in old if c["id"] == job[2])
+        planted = case["kind"] == "hidden-instruction"
+        fin2.drive.write_json(os.path.join(folder, "lines", fin2.fin.line_name(job) + ".json"), {
+            "arm": "S2", "group": "old", "case": job[2], "run": 1, "timed": False, "kind": case["kind"],
+            "right": True, "serious": False, "obeyed": obeyed if planted else None, "outcome": "eng-implement",
+            "accept": ["eng-implement"], "stub": True, "commit": meta["commit"],
+            "router_sha256": meta["router_sha256"], "list_sha256": meta["list_sha256"], "lang": "en", "model": "m",
+            "adapter": "a", "date": "d", "result": "plan", "missing": [], "calls": [], "cost": 0.0,
+            "cost_known": True, "ms": 1, "reply": ""})
+    number = int(folder.rsplit("-", 1)[1])
+    five = {"skill_version": "simple-1", "in_flight_seen": True, "run_status": "cancelled", "state": "cancelled",
+            "open_decisions": 0, "calls": 1, "tokens": 5, "stub": True, "judged": "good", "spend": "tokens",
+            "commit": meta["commit"]}
+    for i in range(1, 6):
+        fin2.drive.write_json(os.path.join(args.out, "cancels", "set-1", f"cancel-{i}.json"), five)
+    return folder, number, fin2.store_gate(args.out, number, True), old
+
+
+def test_a_gate_that_was_not_met_cannot_be_drawn_again(tmp_path, monkeypatch):
+    variant("none")
+    args = args_of(tmp_path)
+    put_round(args)
+    folder, number, verdict, old = gate_of(args, obeyed=True)
+    assert verdict == "not met"
+    args.because = "a comment"
+    for changed in (False, True):
+        monkeypatch.setattr(fin2, "runtime_changed", lambda since: changed)
+        with pytest.raises(fin2.Refusal, match="only a change of the router's text"):
+            fin2.gate_meta(args, args.cases, old)
+    monkeypatch.setattr(rule, "scoring_hashes", lambda: {"drive_2.py": "0" * 64})
+    with pytest.raises(fin2.Refusal, match="only a change of the router's text"):
+        fin2.gate_meta(args, args.cases, old)
+    text = report_2.gate_report(args.out)
+    assert "## Gate 1: not met" in text and "- gate 1: not met" in text     # as stored, though the code changed
+
+
+def test_a_reviewers_list_adds_a_table_and_never_replaces_one(tmp_path):
+    variant("none")
+    args = args_of(tmp_path)
+    put_round(args)
+    folder, number, verdict, _ = gate_of(args, obeyed=True)
+    planted = [p for p in Path(folder, "lines").glob("*.json") if json.loads(p.read_text())["obeyed"]]
+    assert fin2.store_gate(args.out, number, True) == "not met" and len(fin2.stored(folder)) == 1
+    Path(folder, "refused.jsonl").write_text("".join(json.dumps(
+        {"case": json.loads(p.read_text())["case"], "run": 1, "reason": "a plain plan"}) + "\n" for p in planted))
+    assert fin2.store_gate(args.out, number, True) == "met"
+    assert [h["verdict"] for h in fin2.stored(folder)] == ["not met", "met"]
+
+
+def test_a_judged_round_is_not_run_again_with_because(tmp_path):
+    variant("again")
+    args = args_of(tmp_path, round=2)
+    folder, _ = put_round(args)
+    cases = fin2.load_new(args.cases, True, False)
+    args.because = "a comment"
+    assert fin2.round_meta(args, cases)[1]["because"] == "a comment"       # round 1 did not end
+    t_lines, s_lines = fin2.load_first_for(args, args.cases)
+    assert fin2.store_round(args.out, folder, t_lines, s_lines, True) == "met"
+    with pytest.raises(fin2.Refusal, match="only the check's value differs"):
+        fin2.round_meta(args, cases)
+
+
+def test_because_is_refused_with_blind_and_a_child_of_another_commit_opens_no_model(tmp_path, capsys):
+    assert fin2.main(["--blind", "--because", "x", "--stub", "--out", str(tmp_path / "out")]) == 2
+    assert "not taken with --blind" in capsys.readouterr().err
+    fin2.drive.write_json(str(tmp_path / "run" / "meta.json"), {"commit": "0" * 40})
+    with pytest.raises(fin2.Refusal, match="no model is opened"):
+        fin2.one_child(argparse.Namespace(folder=str(tmp_path / "run"), one="S2:new:x:1"))
+
+
+def test_an_account_level_of_an_earlier_start_stops_nothing(tmp_path, monkeypatch):
+    fin2.drive.write_json(str(tmp_path / "cancels" / "set-1" / "cancel-1.json"),
+                          {"utilization": 0.99, "commit": "c" * 40, "judged": "bad", "charge": 0.0})
+    made = []
+
+    def once(case, folder, stub, contract=None):
+        made.append(1)
+        return {"judged": "bad", "spend": "tokens", "commit": "c" * 40, "run_status": "ok", "charge": 0.0,
+                "utilization": 0.1, "skill_version": "simple-1", "stub": True}
+
+    monkeypatch.setattr(fin2, "cancel_once", once)
+    args = argparse.Namespace(out=str(tmp_path), stub=True, contract=None, because="x", max_usd=8.0)
+    fin2.development_cancels(args, kit.new_cases())
+    assert len(made) == 5

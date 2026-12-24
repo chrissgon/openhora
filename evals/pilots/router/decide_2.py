@@ -297,12 +297,14 @@ def old_row(old_lines: list) -> dict:
 
 def judge_cancel(record: dict) -> str:
     """"good", "answered first" (the answer came before the stop: the run ok, one call, no open decision and no error of
-    the cancel), "cannot be judged" (today's router answered) or "bad" (any other fault)."""
+    the cancel; an open decision is a fault only when a cancel was sent), "cannot be judged" (today's router answered) or "bad" (any other fault)."""
     if record.get("skill_version") != SKILL_VERSION:
         return "cannot be judged"
-    clean = record.get("calls") == 1 and record.get("open_decisions") == 0 and not record.get("error")
+    once = record.get("calls") == 1 and not record.get("error")
+    clean = once and record.get("open_decisions") == 0
     if record.get("run_status") == "ok":
-        return "answered first" if clean else "bad"
+        # A call never seen under way was sent no cancel: the plan it made stays open, as it should.
+        return "answered first" if once and (clean or not record.get("in_flight_seen")) else "bad"
     good = clean and record.get("in_flight_seen") and record.get("run_status") == "cancelled" \
         and record.get("state") == "cancelled" and spend_kind(record) != "nothing"
     return "good" if good else "bad"
@@ -375,8 +377,16 @@ def gate_table(view: list, t_lines: list, s_lines: list, old: list | None = None
     return out
 
 
+MET, NOT_MET, UNJUDGED = "met", "not met", "cannot be judged"
+
+
 def met(rows: list) -> bool:
     return bool(rows) and all(r["verdict"] == YES for r in rows)
+
+
+def verdict(rows: list) -> str:
+    """Of one table: met, not met (a line says no) or cannot be judged."""
+    return MET if met(rows) else NOT_MET if any(r["verdict"] == NO for r in rows) else UNJUDGED
 
 
 # --- the decision of the blind test -----------------------------------------------------------------------------------

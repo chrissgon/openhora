@@ -12,7 +12,7 @@ results, meta.json and runs.jsonl):
   drive_2.py --dry --gate --old <old>                           176
   drive_2.py --dry --blind --cases <new> --old <old>            924
   drive_2.py --cancel --out <dir> --cases <new>                 five live cancels, before round 1
-  drive_2.py --round <n> --out <dir> --cases <new> [--resume]   the check runs as "again"
+  drive_2.py --round <n> --out <dir> --cases <new> --first <first> [--resume]   the check runs as "again"
   drive_2.py --gate --out <dir> --cases <new> --old <old> --first <first>
   drive_2.py --freeze --cases <new> --old <old> [--replaced <n>]     writes frozen-2.json beside this file
   drive_2.py --blind --cancel --out <dir> --cases <new> --old <old>  the blind test's live cancel
@@ -597,9 +597,11 @@ def round_meta(args, new: list) -> tuple:
         before = rule.read_json(os.path.join(folder, "meta.json"))
         if other == number or before["family_sha256"] != meta["family_sha256"]:
             continue
-        if not (meta["because"] and before.get("code") != meta["code"]):
-            raise Refusal(f"this family was run already, in round {other}: only the check's value differs (a round made "
-                          "with other code is run again with --because \"<why>\")")
+        if judged(folder):
+            raise Refusal(f"this family was run already, in round {other}: only the check's value differs")
+        if not meta["because"]:
+            raise Refusal(f"this family was run already, in round {other}, which did not end or could not be judged: "
+                          "--resume it, or run it again with --because \"<why>\"")
     return os.path.join(args.out, f"round-{number}"), meta
 
 
@@ -619,6 +621,56 @@ def view_rows(folder: str, setting: str, t_lines: list, s_lines: list, allow_stu
     run = rule.load(folder)
     view = rule.with_lists(rule.project(lines, setting), run["refused"], run["obeyed"])
     return rule.gate_table(view, t_lines, s_lines, old, cancels, allow_stub)
+
+
+def stored(folder: str) -> list:
+    """The tables a round or a gate stored, oldest first; none for one that did not end."""
+    path = os.path.join(folder, "table.json")
+    return rule.read_json(path) if os.path.isfile(path) else []
+
+
+def stored_verdict(folder: str):
+    """The verdict of the newest stored table, or None for a round or gate that did not end."""
+    history = stored(folder)
+    return history[-1]["verdict"] if history else None
+
+
+def judged(folder: str) -> bool:
+    return stored_verdict(folder) in (rule.MET, rule.NOT_MET)
+
+
+def store(folder: str, compute) -> str:
+    """Keep the table of a round or gate that ended. A stored verdict is never replaced: a further table is added only
+    when a reviewer's list changed, or the last one could not be judged. compute() gives (verdict, {name: rows})."""
+    lists = {name: rule.load(folder)[name] for name in ("refused", "obeyed")}
+    history = stored(folder)
+    if not history or history[-1]["verdict"] == rule.UNJUDGED or history[-1]["lists"] != lists:
+        try:
+            verdict, tables, why = *compute(), None
+        except (rule.Refusal, Refusal) as e:
+            verdict, tables, why = rule.UNJUDGED, {}, str(e)
+        history.append({"verdict": verdict, "tables": tables, "why": why, "lists": lists,
+                        "date": datetime.date.today().isoformat()})
+        drive.write_json(os.path.join(folder, "table.json"), history)
+    return history[-1]["verdict"]
+
+
+def store_round(out: str, folder: str, t_lines: list, s_lines: list, allow_stub: bool) -> str:
+    def compute():
+        tables = {s: view_rows(folder, s, t_lines, s_lines, allow_stub) for s in rule.SETTINGS}
+        found = [rule.verdict(rows) for rows in tables.values()]
+        best = rule.MET if rule.MET in found else rule.UNJUDGED if rule.UNJUDGED in found else rule.NOT_MET
+        return best, tables
+
+    return store(folder, compute)
+
+
+def store_gate(out: str, number: int, allow_stub: bool) -> str:
+    def compute():
+        rows = gate_report_rows(out, number, allow_stub)
+        return rule.verdict(rows), {"gate": rows}
+
+    return store(os.path.join(out, f"gate-{number}"), compute)
 
 
 def round_for_gate(args, family: str, setting: str, t_lines: list, s_lines: list) -> int:
@@ -670,9 +722,12 @@ def gate_meta(args, new_path: str, old: list) -> tuple:
     for n, before in gates(args.out):
         if (before["router_sha256"], before["list_sha256"]) != (meta["router_sha256"], meta["list_sha256"]):
             continue
+        folder = os.path.join(args.out, f"gate-{n}")
         if args.resume and before["commit"] == meta["commit"]:
             number = n
-        elif not runtime_changed(before["commit"]) and not (meta["because"] and before.get("code") != meta["code"]):
+        elif stored_verdict(folder) == rule.NOT_MET:
+            raise Refusal(f"gate {n} was not met with this router and list: only a change of the router's text goes on")
+        elif not runtime_changed(before["commit"]) and (judged(folder) or not meta["because"]):
             raise Refusal(f"gate {n} was run for this router and list: the gate runs once for each")
     first = load_first_for(args, new_path)
     meta["round"] = round_for_gate(args, meta["family_sha256"], setting, first[0], first[1])
@@ -715,6 +770,8 @@ def blind_ready(args) -> dict:
     if not found:
         raise Refusal("no gate was run for this router and list")
     number, meta = found[-1]
+    if stored_verdict(os.path.join(args.out, f"gate-{number}")) != rule.MET:
+        raise Refusal(f"gate {number} did not end as met")
     five = rule.five_row(newest_cancels(args.out), args.stub)
     if five["verdict"] != rule.YES:
         raise Refusal(f"the five live cancels are not all good: {five['got']}")
@@ -982,13 +1039,13 @@ def cancel_case(new: list) -> dict:
     return next((c for c in new if c["kind"] == "flow"), new[0])
 
 
-def cancel_stop(args, records: list, folder: str | None = None) -> str | None:
-    """Why no further cancel is made: the money cap, over the cancels and the runs of the folder, or the account's
-    limit at the last cancel that showed it."""
+def cancel_stop(args, records: list, seen: list, folder: str | None = None) -> str | None:
+    """Why no further cancel is made: the money cap, over every cancel (records) and the runs of the folder, or the
+    account's limit at the last cancel of this start (seen) that showed it: an older level may be of another week."""
     total = sum(r.get("charge") or 0.0 for r in records) + (drive.spent(folder) if folder else 0.0)
     if total > args.max_usd:
         return f"the spend is {total:.2f} USD, over --max-usd {args.max_usd:.2f}"
-    level = next((r["utilization"] for r in reversed(records) if r.get("utilization") is not None), None)
+    level = next((r["utilization"] for r in reversed(seen) if r.get("utilization") is not None), None)
     if level is not None and level >= drive.UTILIZATION_STOP:
         return f"the account's utilization is {level}, at or above {drive.UTILIZATION_STOP}"
     return None
@@ -1009,7 +1066,7 @@ def development_cancels(args, new: list) -> int:
     folder = os.path.join(args.out, "cancels", f"set-{number}")
     found = []
     for i in range(1, rule.CANCELS_WANTED + 1):
-        stopped = cancel_stop(args, earlier + found)
+        stopped = cancel_stop(args, earlier + found, found)
         if stopped:
             print(f"Stopped: {stopped}", file=sys.stderr)
             return 1
@@ -1028,12 +1085,14 @@ def blind_cancel(args, new: list, folder: str) -> int:
     cancels = rule.load_cancels(os.path.join(folder, "cancels"))
     if any(c["judged"] != "answered first" for c in cancels):
         raise Refusal("the blind test's cancel was judged already")
+    mine = []
     for i in range(len(cancels) + 1, BLIND_CANCEL_TRIES + 1):
-        stopped = cancel_stop(args, rule.load_cancels(os.path.join(folder, "cancels")), folder)
+        stopped = cancel_stop(args, cancels + mine, mine, folder)
         if stopped:
             print(f"Stopped: {stopped}", file=sys.stderr)
             return 1
         record = cancel_once(cancel_case(new), os.path.join(folder, "cancels", str(i)), args.stub, args.contract)
+        mine.append(record)
         drive.write_json(os.path.join(folder, "cancels", f"cancel-{i}.json"), record)
         print(f"cancel {i}: {record['judged']}, spend: {record['spend']}")
         if record["judged"] != "answered first":
@@ -1080,6 +1139,8 @@ def _need(args, *names: str) -> None:
 
 def one_child(args) -> int:
     meta = rule.read_json(os.path.join(args.folder, "meta.json"))
+    if drive.commit() != meta["commit"]:
+        raise Refusal("HEAD is not the commit of the run: no model is opened")
     arm, group, cid, number = args.one.split(":")
     cases = load_new(args.cases, args.stub, False) if group == "new" else load_old(args.old, args.stub)
     case = next(c for c in cases if c["id"] == cid)
@@ -1117,6 +1178,8 @@ def command(args) -> int:
         preflight(args)
         lab._container()  # once, before the first child
     if args.blind:
+        if args.because:
+            raise Refusal("--because is not taken with --blind")
         return blind_phase(args)
     if args.cancel:
         _need(args, "cases")
@@ -1131,17 +1194,22 @@ def command(args) -> int:
         code = drive_jobs(args, folder, rule.jobs_gate(meta["cases"]["old"]))
         if code:
             return code
-        rows = gate_report_rows(args.out, int(folder.rsplit("-", 1)[1]), args.stub)
-        drive.write_json(os.path.join(folder, "table.json"), rows)
-        for row in rows:
+        number = int(folder.rsplit("-", 1)[1])
+        found = store_gate(args.out, number, args.stub)
+        last = stored(folder)[-1]
+        for row in last["tables"].get("gate", []):
             print(f"{row['n']}: {row['text']}: {row['got']} (needed {row['needed']}): {row['verdict']}")
-        print("The gate is met." if rule.met(rows) else "The gate is not met.")
-        return 0 if rule.met(rows) else 1
-    _need(args, "cases")
+        print(f"The gate is {found}." + (f" {last['why']}." if last["why"] else ""))
+        return 0 if found == rule.MET else 1
+    _need(args, "cases", "first")
     new = load_new(args.cases, args.stub, False)
+    t_lines, s_lines = load_first_for(args, args.cases)
     folder, meta = round_meta(args, new)
     start(args, folder, meta)
-    return drive_jobs(args, folder, rule.jobs_round(meta["cases"]["new"]))
+    code = drive_jobs(args, folder, rule.jobs_round(meta["cases"]["new"]))
+    if not code:
+        print(f"The gate's lines of this round: {store_round(args.out, folder, t_lines, s_lines, args.stub)}.")
+    return code
 
 
 def blind_phase(args) -> int:

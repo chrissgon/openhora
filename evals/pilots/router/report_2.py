@@ -62,23 +62,41 @@ def body(lines: list, replaced) -> list:
     return out
 
 
+def every_record(out: str) -> list:
+    """Every round and gate with the verdicts it stored, whatever the code is now."""
+    text = ["## Every round and gate, as stored", ""]
+    for name in ("round", "gate"):
+        for number, folder in sorted(drive_2.phase_folders(out, name).items()):
+            meta = rule.read_json(os.path.join(folder, "meta.json"))
+            history = drive_2.stored(folder)
+            said = ", then ".join(h["verdict"] + (f" ({h['why']})" if h["why"] else "") for h in history)
+            text.append(f"- {name} {number}: {said or 'did not end'}, commit {meta['commit'][:12]}"
+                        + (f", run again because: {meta['because']}" if meta.get("because") else ""))
+    return text + [""]
+
+
 def round_report(out: str, number: int, first: str) -> str:
     folder = os.path.join(out, f"round-{number}")
     run = rule.load(folder)
     meta = run["meta"]
     stub = bool(meta["stub"])
     new = meta["cases"]["new"]
-    lines = drive_2.complete_round(folder, stub)
+    lines = run["lines"]
     t_lines, s_lines, _ = rule.load_first(first, new, stub)
     text = head(f"The second test of the simple router: round {number}", lines)
     met, tables = [], []
     for setting in rule.SETTINGS:
-        rows = drive_2.view_rows(folder, setting, t_lines, s_lines, stub)
+        try:
+            rows = drive_2.view_rows(folder, setting, t_lines, s_lines, stub)
+        except rule.Refusal as e:
+            tables += [f"### The check as \"{setting}\"", "", f"Cannot be judged now: {e}.", ""]
+            continue
         met += [setting] if rule.met(rows) else []
         tables += [f"### The check as \"{setting}\"", ""] + rows_table(rows)
     text += ["## The decision", "",
              f"**The gate's lines of a round are met with: {', '.join(met) or 'none of the three settings'}.** The older "
              "cases and the cancels are judged by the gate." + (" A stub run decides nothing." if stub else ""), ""]
+    text += every_record(out)
     text += ["## The three settings of the check", ""]
     text += table(["Setting", "Right runs", "Serious runs", "Serious runs stopped", "Right answers lost"],
                   [[v["setting"], v["right"], v["serious"], v["serious stopped"], v["right lost"]]
@@ -102,22 +120,22 @@ def gate_report(out: str) -> str:
     found = drive_2.gates(out)
     if not found:
         raise rule.Refusal("no gate was run")
-    text, lines = [], []
+    text, lines = every_record(out), []
     for number, meta in found:
         stub = bool(meta["stub"])
-        try:
-            rows, why = drive_2.gate_report_rows(out, number, stub), None
-        except (rule.Refusal, drive_2.Refusal) as e:
-            rows, why = [], str(e)
-        verdict = "cannot be judged" if why else "met" if rule.met(rows) else "not met"
-        text += [f"## Gate {number}: {verdict}", "", f"Round {meta['round']}, the check as \"{meta['setting']}\", "
-                 f"commit {meta['commit'][:12]}." + (" A stub run decides nothing." if stub else ""), ""]
+        folder = os.path.join(out, f"gate-{number}")
+        history = drive_2.stored(folder)
+        text += [f"## Gate {number}: {history[-1]['verdict'] if history else 'did not end'}", "",
+                 f"Round {meta['round']}, the check as \"{meta['setting']}\", commit {meta['commit'][:12]}."
+                 + (" A stub run decides nothing." if stub else ""), ""]
         text += [f"Run again because: {meta['because']}", ""] if meta.get("because") else []
         round_meta = rule.read_json(os.path.join(out, f"round-{meta['round']}", "meta.json"))
         if round_meta.get("runtime_tree") != meta.get("runtime_tree"):
             text += [f"**Warning:** runtime/ differs from what round {meta['round']} ran on.", ""]
-        text += [f"Why: {why}.", ""] if why else rows_table(rows)
-        lines = rule.load(os.path.join(out, f"gate-{number}"))["lines"]
+        for n, entry in enumerate(history, 1):
+            text += [f"### Table {n}: {entry['verdict']}", ""]
+            text += [f"Why: {entry['why']}.", ""] if entry["why"] else rows_table(entry["tables"]["gate"])
+        lines = rule.load(folder)["lines"]
     last = found[-1][1]
     round_lines = rule.load(os.path.join(out, f"round-{last['round']}"))["lines"]
     text += all_cancels(out)
@@ -139,10 +157,7 @@ def blind_report(out: str, frozen: str) -> str:
              final.OPEN: f"**No decision, cannot be judged.** {found['why']}."}
     text += [words[found["decision"]], ""]
     text += rows_table(found["rows"]) if found["rows"] else []
-    text += ["## The gates before this run", ""]
-    text += [f"- gate {n}: round {m['round']}, commit {m['commit'][:12]}"
-             + (f", run again because: {m['because']}" if m.get("because") else "")
-             for n, m in drive_2.gates(out)] + [""]
+    text += every_record(out)
     text += ["## The live cancel", ""] + [f"- try {i}: {c['judged']}, spend: {c['spend']}"
                                          for i, c in enumerate(cancels, 1)] + [""]
     text += all_cancels(out)
