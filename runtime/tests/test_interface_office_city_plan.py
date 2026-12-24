@@ -380,3 +380,25 @@ def test_a_city_projects_columns_make_the_interiors_width(tmp_path):
         assert cols == 2 + max(1, -(-n // 2)) and px == width, f"{n} areas: cols * 256 is planBuilding's width"
     assert o["unread"] is True and o["refused"] is True, "a project whose agents are not read has no cols: the plan counts it as 3"
     assert o["planCols"] == o["rows"][5][1] * 256, "the footprint of the plan is that width"
+
+
+@needs_node
+def test_the_pairs_of_rows_are_the_lightest_ones_however_few_were_asked_before(tmp_path):
+    """The order is kept between calls: a small city asked first must not leave a later, larger one with pairs out of order, or with a lighter pair skipped."""
+    out = run_node(tmp_path, r"""
+import { pairOrder, BLOCK_STRIDE, RING_A } from "@JS@/office/city/plan.js";
+const weigh = (bx, k) => { const a = (bx * BLOCK_STRIDE.x) / RING_A, c = Math.abs((3 * k + 1.5) * BLOCK_STRIDE.y); return [Math.max(a, c), Math.hypot(a, c)]; };
+const all = [];
+for (let bx = 0; bx <= 200; bx++) for (let k = -200; k <= 200; k++) { const [w, d] = weigh(bx, k); all.push({ bx, k, w, d }); }
+all.sort((p, q) => p.w - q.w || p.d - q.d || p.bx - q.bx || p.k - q.k);
+const lightest = all.slice(0, 200).map((p) => p.bx + "," + p.k);
+const bad = [];
+// the smaller number first, in this module's first calls
+for (const n of [1, 2, 7, 12, 40, 200]) {
+  const got = pairOrder(n), w = got.map((p) => weigh(p.bx, p.k)[0]);
+  if (got.length !== n || w.some((v, i) => i && v < w[i - 1])) bad.push(["a weight decreases", n]);
+  if (got.some((p, i) => p.bx + "," + p.k !== lightest[i])) bad.push(["not the lightest", n]);
+}
+console.log(JSON.stringify(bad));
+""")
+    assert out == [], out

@@ -144,15 +144,12 @@ export const gardenTemplate = (b, last) => {
 };
 
 /**
- * The walk of a garden from the sidewalk on its street side (`side` 0 west, 1 east) to `short` px before its far end, where a plaza or a bed stands, so that it
- * starts at a mouth and ends somewhere.
- * @param {number} W @param {number} side @param {number} short @returns {{ path: Four, end: number }}
+ * The walk of a garden from the sidewalk on its street side, the east (a block's gardens lie east of its buildings): from the east edge to `short` px from the west
+ * edge (`end`), where a plaza or a bed stands, so that it starts at a mouth and ends somewhere.
+ * @param {number} W @param {number} short @returns {{ path: Four, end: number }}
  */
-const walkIn = (W, side, short) => {
-  const end = side === 0 ? W - short : short;
-  return { path: side === 0 ? [0, 284, end, 24] : [end, 284, W - end, 24], end };
-};
-/** The four garden templates of a lawn W wide (640 to 1280), about the axis `c` (the middle, on the sidewalk's 96 px grid); `side` is the street side its walk opens on. @type {Record<string, (W: number, c: number, side: number) => Template>} */
+const walkIn = (W, short) => ({ path: [short, 284, W - short, 24], end: short });
+/** The four garden templates of a lawn W wide (640 to 1280), about the axis `c` (the middle, on the sidewalk's 96 px grid). @type {Record<string, (W: number, c: number) => Template>} */
 export const GARDENS = {
   pondGarden: (W, c) => ({
     lake: { x: c, y: 284, size: "medium" },
@@ -164,8 +161,8 @@ export const GARDENS = {
     fill: [["flowers", c - 56, 482], ["flowers", c + 56, 482], ["bush", c - 270, 330], ["bush", c + 262, 330], ["rock", c + 284, 334]],
     spots: W < 1100 ? [[c - 254, 452, 128, 72], [c + 126, 452, 128, 72]] : [[Math.round(c * 0.22), 340, 128, 84], [W - Math.round((W - c) * 0.22) - 128, 340, 128, 84]],
   }),
-  flowerGarden: (W, c, side) => {
-    const walk = walkIn(W, side, 150);
+  flowerGarden: (W, c) => {
+    const walk = walkIn(W, 150);
     const n = Math.max(1, Math.floor((Math.min(c, W - c) - 60) / 180));
     const xs = Array.from({ length: n }, (_, i) => 110 + 180 * i).flatMap((d) => [c - d, c + d]);
     return {
@@ -179,13 +176,13 @@ export const GARDENS = {
       spots: [[8, 330, 96, 84], [W - 104, 330, 96, 84]],
     };
   },
-  grove: (W, c, side) => ({
-    paths: [walkIn(W, side, 80).path, [c - 12, 296, 24, 296]],
-    rounds: [[walkIn(W, side, 80).end, 296, 52, 40]],
+  grove: (W, c) => ({
+    paths: [walkIn(W, 80).path, [c - 12, 296, 24, 296]],
+    rounds: [[walkIn(W, 80).end, 296, 52, 40]],
     stripes: [[24, 112, W - 48, 160]],
     rows: [...belts(W), [24, W - 24, 176], [60, c - 90, 248], [c + 90, W - 60, 248]],
     copses: [[c / 2 - 30, 430, c / 2 - 70, 56], [W - (W - c) / 2 + 30, 430, (W - c) / 2 - 70, 56]],
-    items: [["bench", c - 60, 274], ["bench", c + 60, 274], ["lamp", c - 26, 276], ["lamp", c + 26, 276], ["lamp", side === 0 ? 40 : 14, 276], ["lamp", side === 0 ? W - 14 : W - 40, 276], ["lamp", c - 26, 470], ["lamp", c + 26, 470]],
+    items: [["bench", c - 60, 274], ["bench", c + 60, 274], ["lamp", c - 26, 276], ["lamp", c + 26, 276], ["lamp", 14, 276], ["lamp", W - 40, 276], ["lamp", c - 26, 470], ["lamp", c + 26, 470]],
     fill: [["bush", c - 50, 400], ["bush", c + 50, 400], ["flowers", c - 40, 430], ["flowers", c + 40, 430]],
     spots: [[c - 190, 320, 128, 72], [c + 62, 320, 128, 72]],
   }),
@@ -251,13 +248,14 @@ export const SIDE_LAWN = (W, c, look) => {
 };
 /**
  * The look of a small lawn beside a patio, by block and by the place in its row (`nth`) of the building it lies east of: the neighbours of a row differ, and so do
- * the blocks next along a row of blocks. Project rows are 3k + 1 and 3k + 2, and `floor(y / 3)` keeps one pair of rows from repeating the pair above it.
+ * the blocks next along a row of blocks. Project rows are 3k + 1 and 3k + 2, and `2 * y + floor(y / 3)` moves the look on by two at every step of the rows, from a row
+ * of a pair to the other and across the row of parks, or of the square, to the next pair, and by one from a pair to the one above.
  * @param {{ x: number, y: number }} b @param {number} nth
  */
-export const lawnLook = (b, nth) => mod(b.x + nth + b.y + Math.floor(b.y / 3), 3);
+export const lawnLook = (b, nth) => mod(b.x + nth + 2 * b.y + Math.floor(b.y / 3), 3);
 /**
  * Which of two looks the lawn of a garden with a patio and under 640 px in all takes (the patio stands in the lawn): neighbours of a row differ, and so do the two
- * rows of a pair at the same place.
+ * rows of a pair at the same place. With two looks only, one comes back two rows down, across a row of parks.
  * @param {{ x: number, y: number }} b @param {number} nth
  */
 export const eastLawn = (b, nth) => mod(b.x + b.y + nth, 2);

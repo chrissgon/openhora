@@ -23,9 +23,11 @@ export function overviewOf(plan, freeH) {
 /** How far past half a view the camera goes beyond the centres of the outermost buildings, in world px: half a row of blocks, which covers the desk's panels. */
 export const REACH_MARGIN = 368;
 /**
- * The camera's bounds (CC): the box of the buildings' centres (with no building, the centre of `home`), half a view at the lowest level and `REACH_MARGIN` around it, so
- * that every building can be brought to the middle of the free area and nothing much further. Never past the plan's extent; a box cut by the extent's edge to less than
- * one view is one view wide against that edge. The lowest level is the first whose view fits the extent, so it is the same on these bounds; none fits: the extent.
+ * The camera's bounds (CC): the box of the buildings' centres (with no building, the centre of `home`), half a view at the lowest level and `REACH_MARGIN` around it, and
+ * nothing further. Never past the plan's extent; a box cut by the extent's edge to less than one view is one view wide against that edge. The lowest level is the first
+ * whose view fits the extent, so it is the same on these bounds; none fits: the extent. On the usual window sizes every building can be brought to the middle of the free
+ * area. In a very tall or very wide window the extent or the margin ends the camera first, so an outermost building stands off the middle (on a very wide one by tens of px,
+ * on a tall phone layout by hundreds), still in view.
  * @param {{ extent: { x: number, y: number, w: number, h: number }, home: { x: number, y: number, w: number, h: number }, buildings: readonly { x: number, y: number, w: number, h: number }[] }} plan
  * @param {{ w: number, h: number }} view the view's size in CSS px
  * @param {readonly number[]} levels the layout's levels, lowest first

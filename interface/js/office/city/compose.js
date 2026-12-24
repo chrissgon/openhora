@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/layout.ts (`sidewalkDecor`, `lotDecor`, `plazaDecor`, `blockDecor`). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the side gardens (`sideLawn`, `strip`, plain lawns) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature. In CL2b the parks, gardens, wings and the square are stamped from the templates of `templates.js` (new, not ported): ground features, lakes, copses, clusters and rows. In CL2c the patio is furnished (the terrace of `templates.js`), a path leads from its opening to the sidewalk, and the small lawns have three looks, chosen by block and side.
+// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the gardens (CC: the patio's lawn, the small lawns and the four templates) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature. In CL2b the parks, gardens, wings and the square are stamped from the templates of `templates.js` (new, not ported): ground features, lakes, copses, clusters and rows. In CL2c the patio is furnished (the terrace of `templates.js`), a path leads from its opening to the sidewalk, and the small lawns have three looks, chosen by block and, since CC, by the place in the row.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -23,14 +23,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// The city's decor, composed one block at a time (CITY-LOOK 3): the sidewalks, the plaza, the park lawns, the side gardens and the built parcel of a block, each piece asked of one
+// The city's decor, composed one block at a time (CITY-LOOK 3): the sidewalks, the plaza, the park lawns, the gardens and the built parcel of a block, each piece asked of one
 // placer in a fixed order (keep-outs, structure, dress items, furniture, trees, hedges and edge beds, low fill) that keeps every piece clear of every keep-out
 // and of every piece already placed. Pure: no page, no clock, no random source (every draw is a `mulberry32` of a hashed text); the same plan and dress give the
 // same list. Units are world px (art px at 1:1); TILE is 16.
 import { TILE } from "../art/api.js";
 import { mulberry32 } from "../art/core/rng.js";
 import { fnv1a32 } from "../hash.js";
-import { COL_PX, LOT, PATIO_PART, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
+import { BLOCK_STRIDE, COL_PX, LOT, PATIO_PART, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
 import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./sizes.js";
 import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAMPS, PATIO_LAWN, PATIO_WAY, PLAZA, SIDE_LAWN, TERRACE, VERGE, WALK, WING, copseLattice, eastLawn, gardenTemplate, islandOf, lakeShape, lakeSig, lawnLook, parkTemplate } from "./templates.js";
 
@@ -69,7 +69,6 @@ const BASE_H = 6;
 /** The width of a column of the placer's index. */
 const COLUMN = 64;
 const TREES = new Set(["tree", "pine"]);
-/** The part of a wide garden with the patio (260 px wide, at its west edge) that no template takes. */
 
 /** The order the placer is asked in (3.6): the layer of each request. */
 const LAYER = Object.freeze({ structure: 2, dress: 3, furniture: 4, trees: 5, hedges: 6, fill: 7 });
@@ -631,8 +630,8 @@ function gardenRequests(ctx, lot, dress) {
   if (cut) patioSide(ctx, lot, 0, cut);
   const rest = { ...lot, x: lot.x + cut, w: W - cut };
   if (rest.w < 640) return stamp(ctx, rest, SIDE_LAWN(rest.w, axis(rest), lawnLook(lot.b, nth)), dress);
-  // the garden at the street is the last of its block; every garden's walk opens on the street side (1)
-  stamp(ctx, rest, GARDENS[gardenTemplate(lot.b, lot.x + lot.w === ctx.blk.x + ctx.blk.w)](rest.w, axis(rest), 1), dress);
+  // the garden at the street is the last of its block; every garden's walk opens on that side, the east
+  stamp(ctx, rest, GARDENS[gardenTemplate(lot.b, lot.x + lot.w === ctx.blk.x + ctx.blk.w)](rest.w, axis(rest)), dress);
 }
 
 /**
@@ -668,7 +667,9 @@ function builtRequests(ask, f, parcel, patio, dress, dressed) {
     // the tables of one patio share a palette (`seed % 3`): one cafe, and the next project's may differ
     TERRACE.forEach(([kind, x, y], i) => ask(LAYER.furniture, kind, null, patio + x, bottom - 172 + y, kind === "table" ? seed : seed + 3 + i));
   }
-  for (let x = 18; x <= parcel.w - 18; x += 36) ask(LAYER.hedges, "hedge", null, parcel.x + x, parcel.y + 28, seed + x);
+  // at its block's west edge the run starts past the sidewalk's corner tree, which reaches 2 px into the block
+  const first = parcel.x === parcel.b.x * BLOCK_STRIDE.x ? 22 : 18;
+  for (let x = first; x <= parcel.w - 18; x += 36) ask(LAYER.hedges, "hedge", null, parcel.x + x, parcel.y + 28, seed + x);
   for (let x = f.x + 21; x <= f.x + f.w - 40; x += 38) {
     if (Math.abs(x - door) < 54) continue;
     ask(LAYER.hedges, "hedge", null, x, bottom + 30, seed + x * 3);

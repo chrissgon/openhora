@@ -380,7 +380,7 @@ console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
     assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 118779121], "plaza": [2, 0, 371100976],
-                   "garden": [2, -3, 2916284605], "built": [0, -3, 1758451594], "patio": [2, -1, 107169307]}
+                   "garden": [2, -3, 2916284605], "built": [0, -3, 800480803], "patio": [2, -1, 107169307]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
 
 

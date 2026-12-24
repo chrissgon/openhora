@@ -259,12 +259,14 @@ import { levelsOf, reachOf, REACH_MARGIN } from "@JS@/office/world-lod.js";
 import { cityPlan } from "@JS@/office/city/plan.js";
 import { blockDecor } from "@JS@/office/city/compose.js";
 const DESK = { top: 80, right: 60, bottom: 60, left: 354 }, PHONE = { top: 128, right: 0, bottom: 8, left: 0 };
-const SIZES = [["desk", 1024, 640], ["desk", 1280, 720], ["desk", 1440, 900], ["desk", 1920, 1080], ["desk", 2560, 1440], ["phone", 390, 760], ["phone", 820, 1180]];
+const SIZES = [["desk", 1024, 640], ["desk", 1280, 720], ["desk", 1440, 900], ["desk", 1920, 1080], ["desk", 2560, 1440], ["phone", 390, 760], ["phone", 820, 1180], ["phone", 880, 1440], ["phone", 899, 2160]];
 const COLS = [4, 3, 3, 5, 3, 4, 3, 3, 6, 3, 4, 3];
 const list = (n, cols) => Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: cols(i), floors: 1 + i % 4 }));
 const lowest = (box, w, h, levels) => levels.find((l) => w / l <= box.w + 1e-6 && h / l <= box.h + 1e-6);
 const bad = [];
 let seen = 0;
+/** the most a size falls short of centring a building, world px */
+const most = {};
 for (const n of [0, 1, 3, 20, 60]) for (const [mix, cols] of [["threes", () => 3], ["mixed", (i) => COLS[i % COLS.length]], ["wide", () => 14]]) {
   const plan = cityPlan(list(n, cols)), e = plan.extent;
   for (const [layout, w, h] of SIZES) {
@@ -279,8 +281,12 @@ for (const n of [0, 1, 3, 20, 60]) for (const [mix, cols] of [["threes", () => 3
       const x = f.x + f.w / 2 - (ins.left - ins.right) / 2 / lo, y = f.y + f.h / 2 - (ins.top - ins.bottom) / 2 / lo;
       const short = { west: r.x + w / lo / 2 - x, east: x - (r.x + r.w - w / lo / 2), north: r.y + h / lo / 2 - y, south: y - (r.y + r.h - h / lo / 2) };
       const edge = { west: r.x === e.x, east: r.x + r.w === e.x + e.w, north: r.y === e.y, south: r.y + r.h === e.y + e.h };
-      // the plan's extent ends the camera first: a tall phone at 1/4, over the first row, by less than 100 px (25 on the screen)
-      for (const side of Object.keys(short)) if (short[side] > 1e-6 && !(edge[side] && short[side] < 100)) bad.push([at, "a building the camera cannot centre", f.id, side, short[side], r]);
+      // the plan's extent may end the camera first: then only there, over the first row or under the last, and the building's centre still stands in the free area
+      for (const side of Object.keys(short)) if (short[side] > 1e-6) {
+        const k = `${w}x${h} ${side}`;
+        most[k] = Math.max(most[k] ?? 0, Math.round(short[side]));
+        if (!(edge[side] && short[side] * lo < (h - ins.top - ins.bottom) / 2)) bad.push([at, "a building the camera cannot centre", f.id, side, short[side], r]);
+      }
     }
   }
 }
@@ -295,17 +301,19 @@ for (const [mix, cols] of [["threes", () => 3], ["fours", () => 4], ["fives", ()
     .some((q) => (q.kind === "square" && inside(q.x + q.w / 2, q.y + q.h / 2)) || blockDecor(plan, q.b, null).features.some((f) => f.f === "pond" && f.parts.some(([x, y]) => inside(x, y))));
   if (!water) dry.push([mix, n]);
 }
-console.log(JSON.stringify({ margin: REACH_MARGIN, seen, bad: bad.slice(0, 5), count: bad.length, small, dry }));
+console.log(JSON.stringify({ margin: REACH_MARGIN, seen, bad: bad.slice(0, 5), count: bad.length, most, small, dry }));
 """
 
 
 @needs_node
 def test_the_camera_reaches_every_building_and_little_beyond(tmp_path):
     """CC: the camera's bounds are the box of the buildings' centres, half a view and a margin around it, never past the plan's extent. The extent wins: where it ends
-    before a building reaches the middle of the free area (820 x 1180 as a phone, the first row, 96 world px), the camera stops at it."""
+    before a building reaches the middle of the free area (tall windows on the phone's layout, the first and the last rows), the camera stops at it, with the building in view."""
     o = run_node(tmp_path, REACH)
-    assert o["margin"] == 368 and o["seen"] == 5 * 3 * 7, o["seen"]
+    assert o["margin"] == 368 and o["seen"] == 5 * 3 * 9, o["seen"]
     assert o["count"] == 0, o["bad"]
+    # tall phone layouts only, at 1/4: 24, 154 and 514 CSS px over the first row, 18 and 378 under the last
+    assert o["most"] == {"820x1180 north": 96, "880x1440 north": 616, "880x1440 south": 72, "899x2160 north": 2056, "899x2160 south": 1512}, o["most"]
     for r in o["small"]:
         assert r["w"] <= 4800 and r["h"] <= 3300, f"three projects at 1440 x 900: {r}"
     assert o["dry"] == [], "a lake or the square's fountain is inside the reach"
