@@ -981,7 +981,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `poll` | `poll` | terminal | no | the short job: mirrors, expired approvals, the state file's generated lines, the releases |
 | `handler_call` | `handler` | terminal | no | start one verb of a handler that runtime.json names |
 | `pin` | `pin` | terminal | no | write the pin of the dispatcher's two jobs |
-| `say` | `say` | terminal, page, mcp, messaging | yes, for a new request | one turn of the conversation with the planning agent; on the page, while a run is in progress, a line that needs the planner is queued (elsewhere refused); a question about the state is answered at once |
+| `say` | `say` | terminal, page, mcp, messaging | yes, for a new request | one turn of the conversation with the planning agent; on the page, while a run is in progress, a line that needs the planner is queued (elsewhere refused); on the page and the terminal a question about the state is answered at once |
 | `ask` | `ask` | terminal, chat, page, messaging | yes | answer a question from the text of the project's sources, with the quotes it rests on and the sources and versions read: one run of the answer skill, no plan to approve; the sources are chosen by code (@<id> to name them), the answer goes only to the shell or chat that asked; never the MCP mode, and on a messaging app only for a sender whose profile lists the group ask |
 | `agents` | `agents` | terminal, page, mcp, messaging | no | each area agent: its mode, its caps, what it used today and how many tasks wait for it |
 | `conversation` | `conversation` | terminal, page, mcp | no | the messages of the project's conversation above a message id, oldest first; the answer to a /ask is shown only to the channel that asked |
