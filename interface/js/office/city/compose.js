@@ -32,7 +32,7 @@ import { mulberry32 } from "../art/core/rng.js";
 import { fnv1a32 } from "../hash.js";
 import { COL_PX, LOT, PATIO_NEED, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
 import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./sizes.js";
-import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAWN, PATIO_WAY, PLAZA, SIDE_LAWN, STRIP, TERRACE, VERGE, WALK, WING, copseLattice, eastLawn, gardenTemplate, islandOf, lakeShape, lakeSig, lawnLook, parkTemplate } from "./templates.js";
+import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAMPS, PATIO_LAWN, PATIO_WAY, PLAZA, SIDE_LAWN, STRIP, TERRACE, VERGE, WALK, WING, copseLattice, eastLawn, gardenTemplate, islandOf, lakeShape, lakeSig, lawnLook, parkTemplate } from "./templates.js";
 
 /** @typedef {import("./plan.js").CityPlan} CityPlan */
 /** @typedef {import("./plan.js").PlanLot} PlanLot */
@@ -617,7 +617,7 @@ function gardenRequests(ctx, lot, dress, patio) {
 
 /**
  * The built parcel (3.4): the entrance path and the sign (at the door + 60) in the front yard, the patio east of the building when the east garden is at least 320
- * wide, the dress's items by kind of place (`sizes.js`): lanterns by the door, items in the yard slots, hooks on the patio; a hedge row along the back (foot 28: the footprint's keep-out starts at 32 and a hedge's rect reaches 2 below its foot), hedges and
+ * wide, with its two lamp posts (`PATIO_LAMPS`), the dress's items by kind of place (`sizes.js`): lanterns by the door, items in the yard slots, hooks on the patio; a hedge row along the back (foot 28: the footprint's keep-out starts at 32 and a hedge's rect reaches 2 below its foot), hedges and
  * beds along the front. The building's door is 256 px from its west edge.
  * @param {ReturnType<typeof asker>} ask @param {PlanBuilding} f @param {import("./plan.js").PlanLot} parcel @param {number | null} patio the patio's west edge, or null @param {string | null} dress @param {(kind: string) => string | null} dressed
  */
@@ -628,7 +628,11 @@ function builtRequests(ask, f, parcel, patio, dress, dressed) {
   const owner = `approach:${f.id}`;
   ask(LAYER.structure, "path", null, door, bottom + 90, seed, { owner, ground: true });
   ask(LAYER.structure, "sign", dressed("sign"), door + SIGN_DX, bottom + 40, seed + 1);
-  if (patio !== null) ask(LAYER.structure, "patio", null, patio + 130, bottom - 3, seed + 2, { ground: true, owner: `path:${wayId(f.b)}:0`, keepout: `patio:${f.id}` });
+  if (patio !== null) {
+    ask(LAYER.structure, "patio", null, patio + 130, bottom - 3, seed + 2, { ground: true, owner: `path:${wayId(f.b)}:0`, keepout: `patio:${f.id}` });
+    // in the structure layer, so that `lampsOf` finds them and the night lights them (CW7)
+    for (const [x, y] of PATIO_LAMPS) ask(LAYER.structure, "lamp", dressed("lamp"), patio + x, bottom - 172 + y, seed + x);
+  }
   const places = dress ? DRESS_ITEMS[dress] : null;
   if (places) {
     for (const it of places.door) ask(LAYER.dress, it.kind, it.variant, door + it.dx, bottom + it.dy, seed + door + it.dx + it.dy);
@@ -668,7 +672,7 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
 
 /** The version of the composition: raised when a template changes, so a cache of its output is dropped (3.1). */
 // a test pins a hash of a small city's decor to this number (test_interface_office_city_compose.py)
-export const COMPOSE_VERSION = 3;
+export const COMPOSE_VERSION = 4;
 
 /** An ellipse in lot or world px: its centre and radii. @typedef {[number, number, number, number]} Ellipse */
 /**

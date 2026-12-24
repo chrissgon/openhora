@@ -333,7 +333,7 @@ console.log(JSON.stringify(res));
 """)
     assert out["pathOwner"] is True and out["pathNone"] is False and out["pathOther"] is False, "the path stands on its own approach and on no other keep-out"
     assert out["lampOnApproach"] is True and out["lampOnApproachBare"] is False, "an owner is exempt from its own keep-out whatever the kind"
-    assert out["parasolOnPatio"] is True and out["lampOnPatio"] is False, "a parasol is on the patio's list, a lamp is not"
+    assert out["parasolOnPatio"] is True and out["lampOnPatio"] is True, "a parasol and a lamp are on the patio's list (CW7: the patio's two posts)"
     assert out["bonfireOnPatio"] is True and out["towelOnApproach"] is False, "the patio hooks stand on the patio only"
     assert out["treeOnTreebed"] is True and out["pineOnTreebed"] is False, "a tree may stand on a tree bed, a pine may not"
     assert out["bushRimOutsideWater"] is True and out["bushInWater"] is False and out["benchOnPondRect"] is False, "a rim kind may touch a pond's margin but not its water"
@@ -968,7 +968,7 @@ console.log(JSON.stringify({ parks: Object.values(seen).map((v) => v.length), ro
 # The decor of a fixed small city, hashed: every feature and piece of its blocks, plain and for two dresses. When this changes, what the templates put on the ground
 # has changed, and a tile painted before the change must not be reused: raise COMPOSE_VERSION in compose.js and add the new version's hash here. Only while a
 # version has never been shipped may its hash be replaced instead.
-PINNED = {2: "597013357", 3: "856546412"}
+PINNED = {2: "597013357", 3: "856546412", 4: "1424853312"}
 
 
 @needs_node
@@ -1040,7 +1040,8 @@ console.log(JSON.stringify({ pieces: own.length, off: off.slice(0, 8), meadows, 
 PATIOS = r"""
 import { partsOf } from "@JS@/office/city/plan.js";
 const WANT = [...[26, 52, 78, 104, 130, 156, 182, 208, 234].map((x) => ["planter", x, 24]), ...[36, 80, 180, 224].map((x) => ["table", x, 72]),
-  ["parasol", 60, 130], ["parasol", 190, 130], ["bench", 29, 134], ["bench", 221, 134], ...[26, 52, 78, 182, 208, 234].map((x) => ["planter", x, 163])];
+  ["parasol", 60, 130], ["parasol", 190, 130], ["bench", 29, 134], ["bench", 221, 134], ...[26, 52, 78, 182, 208, 234].map((x) => ["planter", x, 163]),
+  ["lamp", 88, 113], ["lamp", 162, 113]];
 const seen = [];
 for (const cols of [3, 4, 5, 6, 7, 8, 9, 10]) {
   const plan = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols })));
@@ -1068,7 +1069,7 @@ for (const p of seen) {
 }
 console.log(JSON.stringify({ patios: seen.length, want: WANT.length, bad: bad.slice(0, 5), n: bad.length }));
 """)
-    assert out["patios"] == 8 * 7 * 9 and out["want"] == 23
+    assert out["patios"] == 8 * 7 * 9 and out["want"] == 25
     assert out["n"] == 0, out["bad"]
 
 
@@ -1085,7 +1086,7 @@ for (const p of seen) {
 }
 console.log(JSON.stringify({ fewest, off: off.slice(0, 5) }));
 """)
-    assert out["fewest"] >= 23 and out["off"] == [], out
+    assert out["fewest"] >= 25 and out["off"] == [], out
 
 
 @needs_node
@@ -1111,15 +1112,15 @@ console.log(JSON.stringify({ june, summer, bad: bad.slice(0, 5) }));
 
 @needs_node
 def test_a_lane_through_the_middle_of_the_patio_is_open_from_the_front(tmp_path):
-    """In the plain dress nothing meets x 96 to 164 from y 30 to 170; the tables stand on both its sides."""
+    """In the plain dress nothing meets x 96 to 156 (between the two lamp posts) from y 30 to 170; the tables stand on both sides of x 96 to 164."""
     out = run_node(tmp_path, CHECK + PATIOS + r"""
-const lane = { x: 96, y: 30, w: 68, h: 140 }, blocked = [];
+const lane = { x: 96, y: 30, w: 60, h: 140 }, blocked = [];
 let narrow = 0;
 for (const p of seen) {
   if (p.dress !== null) continue;
   for (const it of p.items) if (meets(rectOf(it), lane)) blocked.push([p.cols, it.kind, it.x, it.y]);
   const tables = p.items.filter((i) => i.kind === "table").map(rectOf);
-  if (tables.some((r) => r.x + r.w === lane.x) && tables.some((r) => r.x === lane.x + lane.w)) narrow++;
+  if (tables.some((r) => r.x + r.w === 96) && tables.some((r) => r.x === 164)) narrow++;
 }
 console.log(JSON.stringify({ narrow, blocked: blocked.slice(0, 5) }));
 """)
@@ -1144,6 +1145,57 @@ for (const cols of [11, 12, 13]) {
 console.log(JSON.stringify({ odd: odd.slice(0, 5), wide: wide.slice(0, 5) }));
 """)
     assert out["odd"] == [] and out["wide"] == [], out
+
+
+@needs_node
+def test_a_patio_has_two_lamps_a_wide_building_none_and_no_other_piece_moves_for_them(tmp_path):
+    """CW7: in every dress, two lamp posts stand on each patio of 3 to 10 columns and none at 11 to 13; placing the block without them leaves every other piece where
+    it was."""
+    out = run_node(tmp_path, CHECK + PATIOS + r"""
+import { requestsOf, placeRequests } from "@JS@/office/city/compose.js";
+const bad = [], wide = [];
+let blocks = 0;
+for (const cols of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) {
+  const plan = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols })));
+  for (const f of plan.buildings) {
+    const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1), x = east ? east.x : 0, y = f.y + f.h - 172;
+    for (const dress of IDS) {
+      const asked = requestsOf(plan, f.b, dress, 7);
+      const own = (r) => !("group" in r) && r.item.kind === "lamp" && r.item.x >= x && r.item.x < x + 260 && r.item.y >= y && r.item.y < y + 170;
+      const posts = cols <= 10 ? asked.requests.filter(own) : [];
+      if (cols > 10) { if (asked.requests.some((r) => !("group" in r) && r.item.kind === "patio")) wide.push([cols, dress]); continue; }
+      blocks++;
+      const variant = dress === "christmas" || dress === "halloween" ? dress : null;
+      const items = placeRequests(asked, 7).items, without = placeRequests({ ...asked, requests: asked.requests.filter((r) => !own(r)) }, 7).items;
+      const stand = items.filter((i) => i.kind === "lamp" && i.x >= x && i.x < x + 260 && i.y >= y && i.y < y + 170);
+      const key = (i) => [i.kind, i.variant, i.x, i.y, i.seed].join();
+      const added = items.map(key).filter((k) => !without.map(key).includes(k));
+      if (posts.length !== 2 || stand.length !== 2 || String(stand.map((i) => [i.x - x, i.y - y, i.variant])) !== String([[88, 113, variant], [162, 113, variant]])
+        || added.length !== 2 || without.length !== items.length - 2) bad.push([cols, dress, stand.length, added]);
+    }
+  }
+}
+console.log(JSON.stringify({ blocks, bad: bad.slice(0, 5), wide: wide.slice(0, 5) }));
+""")
+    assert out["blocks"] == 8 * 7 * 9 and out["bad"] == [] and out["wide"] == [], out
+
+
+@needs_node
+def test_a_patios_two_lamps_are_lit_at_night_and_not_by_day(tmp_path):
+    out = run_node(tmp_path, CHECK + r"""
+import { partsOf } from "@JS@/office/city/plan.js";
+import { lampsOf } from "@JS@/office/city/compose.js";
+import { paintLightTile } from "@JS@/office/lighting.js";
+import { ambientAt } from "@JS@/office/daylight.js";
+const plan = cityPlan([{ id: "x", cols: 5 }]), f = plan.buildings[0];
+const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1), y = f.y + f.h - 172;
+const tile = { x: east.x, y, w: 260, h: 170 };
+const lamps = lampsOf(plan, f.b, null);
+const pools = (hour) => paintLightTile({ ambient: ambientAt(hour), lamps, spill: [], glows: [] }, tile).halos;
+const night = pools(23);
+console.log(JSON.stringify({ day: pools(13).length, feet: [88, 162].map((x) => night.filter((h) => h.w === 120 && h.cx === x && h.cy === 115).length) }));
+""")
+    assert out == {"day": 0, "feet": [1, 1]}, out
 
 
 @needs_node

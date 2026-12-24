@@ -800,7 +800,7 @@ function patioRow(col) {
   const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1);
   const rect = { x: east.x - 60, y: f.y + f.h - 172 - 60, w: 260 + 120, h: 170 + 120 };
   const figs = [null, ...Object.keys(CITY_DRESSES)].map((id) => pic(groundRect(plan, rect, id), 1, `the patio · ${id || "plain"} · 1:1`));
-  col.append(cell("ub-32/patio", "A project's patio (CITY-LOOK CL2c) with 60 px around it, at 1:1, in the plain dress and in each of the eight dresses of the calendar: a flower border at the back, two pairs of cafe tables, a bench beside each umbrella and a planter border open in the middle. June adds the bonfire and the flag line, summer the towel", pics(...figs)));
+  col.append(cell("ub-32/patio", "A project's patio (CITY-LOOK CL2c) with 60 px around it, at 1:1, in the plain dress and in each of the eight dresses of the calendar: a flower border at the back, two pairs of cafe tables, a lamp post on the inner side of each umbrella, a bench on the outer side and a planter border open in the middle. June adds the bonfire and the flag line, summer the towel", pics(...figs)));
 }
 
 function chains(col) {

@@ -26,7 +26,7 @@ const row = (w, h, ax = Math.floor(w / 2), ay = h - 1, bw = w, extra = {}) =>
  */
 export const SIZES = Object.freeze({
   // the kit's street pieces, at the kit's sizes (M1)
-  lamp: row(10, 36, 5, 34, 6),                    // kit.js lamp(): 10 by 36
+  lamp: row(10, 36, 5, 34, 6, { on: ["patio"] }),                    // kit.js lamp(): 10 by 36
   tree: row(36, 48, 18, 45, 12, { on: ["treebed"] }), // outdoor.js treeIn(word) over kit.js roundTree(): 36 by 48
   pine: row(28, 48, 14, 45, 10),                  // outdoor.js pineIn(word) over kit.js pine(): 28 by 48
   hedge: row(34, 16, 17, 14, 34),                 // outdoor.js hedgeIn(word) over kit.js hedge(): 34 by 16
@@ -50,8 +50,8 @@ export const SIZES = Object.freeze({
   // the patio east of the building (outside geometry PATIO: 260 by 170)
   patio: row(260, 170, 130, 169),
   // dress variants
-  "lamp:christmas": row(10, 36, 5, 34, 6),        // outdoor.js christmasLamp(): 10 by 36
-  "lamp:halloween": row(20, 34, 10, 33, 6),       // outdoor.js halloweenLamp(): 20 by 34; the post stands at 10
+  "lamp:christmas": row(10, 36, 5, 34, 6, { on: ["patio"] }),        // outdoor.js christmasLamp(): 10 by 36
+  "lamp:halloween": row(20, 34, 10, 33, 6, { on: ["patio"] }),       // outdoor.js halloweenLamp(): 20 by 34; the post stands at 10
   "sign:christmas": row(14, 34, 7, 33, 12),       // outdoor.js signWithWreath(): 14 by 34, the box of the sign
   lantern: row(23, 17, 11, 16, 12),               // outdoor.js pathLantern(): 23 by 17 (Halloween's path lanterns)
   sunflower: row(9, 15, 4, 14),                   // outdoor.js sunflower(): 9 by 15 (summer, in the yard slots under the front hedge row)
