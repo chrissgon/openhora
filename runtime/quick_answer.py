@@ -8,6 +8,7 @@ no store.
 
   build_prompt(request, project, language, answers, instructions)   the prompt of the call
   read(reply)                                                       the answer as it is shown, or None when there is none
+  answer_sha256()                                                   what the record of the router's test is compared with
 
 The bytes of this file are part of the record of the router's test (runtime/simple_router.json), so a changed line, a
 comment included, turns the record off until it is tested again. Standard library only. Runs on Python 3.9:
@@ -15,7 +16,9 @@ python3 runtime/quick_answer.py --help
 """
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import sys
 
 import workcopy
@@ -63,6 +66,12 @@ def read(reply: str):
             kept = (kept.rsplit(None, 1)[:-1] or [kept])[0]
         text = kept.rstrip()
     return text or None
+
+
+def answer_sha256() -> str:
+    """The sha256 of the bytes of this file."""
+    with open(os.path.abspath(__file__), "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 if __name__ == "__main__":

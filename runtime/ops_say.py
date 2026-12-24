@@ -1070,8 +1070,7 @@ def _planning_may_start(ctx: dict) -> tuple:
     router's route uses, with the day's runs of the router counted against it)."""
     cfg, store = ctx["cfg"], ctx["store"]
     agents = cfg["area_agents"]
-    meta = skill_meta.declared(os.path.join(core.ROOT, "skills", router.ROUTER_SKILL))
-    billing = ops_models.route(ctx, router.ROUTER_SKILL, meta, core._keys())["billing"]
+    billing = ops_models.router_route(ctx, core._keys())["billing"]
     now = datetime.datetime.now(datetime.timezone.utc)
     standing_rows = core._stored(ctx, store.approvals_list, status="active", scope="standing")
     runs = autonomy.with_billing(core.attributed(core._stored(ctx, store.runs_since, ops_runs._midnight_utc()),
@@ -1142,7 +1141,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
     """A plain line: the answer to the router's question (then the router runs again), or a new request with the
     memory in front of it (the messages before the line). Either way the router runs only when the planning agent may
     start, and nothing is recorded before the router is this line's (`_route_line`). A reply of the router that is a direct turn cancels the request by code and is answered from the store's
-    records, with the router's `Next` line; one that names no route opens the question of an unrecognised route."""
+    records, or, for the light router's question, with its quick answer alone; one that names no route opens the question of an unrecognised route."""
     ok, why = _planning_may_start(ctx)
     if not ok:
         return phrases.text("PLANNING_NOT_STARTED", ctx["cfg"], why=why), None, None, False, None
@@ -1162,10 +1161,9 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
     if routed.get("kind") == "direct":
         _close_by_code(ctx, request_id, "code:direct")
         extras["task_id"] = request_id      # the reply is stored under the request it closed, so that the next line is not taken for the answer to an older question (S4)
-        if channel == "messaging" and routed.get("next"):      # a phone is told the answer alone: the digest of the state is for the person who asked for the state (S14)
-            return phone_questions.clean(routed["next"], ctx["cfg"]) + _asks().hint(ctx, channel, sender), None, None, True, routed.get("run_id")
-        may = channel != "messaging" or operations.permitted("status", channel, ctx["cfg"]["channels"], None, sender)      # as in `_confirmed`: the state is told to who may read it
-        told = state_reply(project, routed.get("next"), ctx["cfg"], channel) if may else phone_refusal.sentence(ctx["cfg"])
+        told = routed["next"]      # the answer alone, on every channel: the person asked a question, not for the state
+        if channel == "messaging":
+            told = phone_questions.clean(told, ctx["cfg"])
         return told + _asks().hint(ctx, channel, sender), None, None, True, routed.get("run_id")
     item = core._stored(ctx, ctx["store"].pending_get, routed["pending_id"]) if routed.get("pending_id") else None
     if item is None:

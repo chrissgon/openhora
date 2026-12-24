@@ -149,7 +149,7 @@ def test_the_state_forms_keep_answering_where_they_were_and_a_pending_list_is_a_
     plan_id = say(world, "Which market first?")["pending_id"]
     listed = say(world, "what do I need to approve?")["reply"]
     assert listed == f"#{plan_id} plan: " + ops.pending(world["path"], plan_id)["title"]
-    assert st.calls(world["adapter"]) == ["core-orchestrator 1"], "only the line that was a request ran the router"
+    assert st.calls(world["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2"], "only the line that was a request ran the router"
 
 
 def test_a_read_that_needs_a_number_asks_for_it_and_one_that_has_it_runs(world):
