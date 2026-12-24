@@ -578,7 +578,7 @@ def state_reply(project: str, proposed: str | None = None, cfg: dict | None = No
     open request what finished, what runs, what waits for the person, what is ready or held, and what is stuck, then
     what waits for the person across the project. No model is called and nothing is estimated: every number and name
     is a value of the two reads. `proposed`, the router's `Next` line of a direct turn, closes it as what the planning
-    agent proposes. The sentences are the phrase table's, in the project's language (`cfg`, read from the project when not given). A note is cut, but the refusals of runtime/refusal_note.py `whole` (`channel`: who hears them)."""
+    agent proposes. The sentences are the phrase table's, in the project's language (`cfg`, read from the project when not given). A note is cut at TITLE_CUT, except the ones `refusal_note.whole` returns for this `channel`."""
     cfg = cfg if cfg is not None else core._config_of(project)
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     state, progress = ops_facade.function("status")(project), ops_facade.function("progress")(project)["progress"]
@@ -586,9 +586,8 @@ def state_reply(project: str, proposed: str | None = None, cfg: dict | None = No
     lines, open_requests = [], [r for r in state["requests"] if r["state"] not in ("done", "cancelled")]
     whole = refusal_note.whole([task for r in open_requests for task in r["tasks"]], cfg, channel == "messaging")
     for r in open_requests:
-        tasks = r["tasks"]
+        tasks, title = r["tasks"], _title(r["title"], cfg)
         by = lambda *states: [t for t in tasks if t["state"] in states]  # noqa: E731
-        title = _title(r["title"], cfg)
         if r["state"] == "requested":
             lines.append(t("STATE_RECORDED", id=r["id"], title=title))
             continue

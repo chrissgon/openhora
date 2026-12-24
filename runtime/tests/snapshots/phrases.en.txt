@@ -1146,7 +1146,7 @@ RS_TIMEOUT: The search took too long and was stopped.
 RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
-RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the page: it shows what helps to find the cause.
+RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
 RV_ALREADY: The e-mail already says that.
 RV_DECIDED: That card was already decided before I could change it, so nothing was changed.
 RV_DONE_EVENT: Done: here is the event with your change. The previous card no longer works; approve or reject this one.

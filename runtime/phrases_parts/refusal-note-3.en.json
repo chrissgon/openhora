@@ -1,6 +1,6 @@
 {
   "package": "refusal-note-3",
   "table": {
-    "RUN_UNEXPECTED_SHORT": "This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the page: it shows what helps to find the cause."
+    "RUN_UNEXPECTED_SHORT": "This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task {where} to see what helps to find the cause."
   }
 }

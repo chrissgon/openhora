@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import string
 
 import pytest
 
@@ -15,7 +16,7 @@ import standin_tree as st
 from test_effects import gate_project, shown_gate, tree  # noqa: F401  (a fixture)
 from test_messaging import FIXTURE
 from test_publish_post import add, run_task, world  # noqa: F401  (a fixture)
-from test_refusal_note import EN, HIDDEN, PT, cards, ops, refusal_note, said, speak, write
+from test_refusal_note import EN, HIDDEN, PT, cards, ops, phrases, refusal_note, said, speak, write
 
 bridge, ledgers, ops_say, providers, shell_kit = (st.load(name) for name in ("messaging_bridge", "messaging_ledger", "ops_say", "messaging_provider", "shell_kit"))
 SENDER = "830461975213"
@@ -47,13 +48,21 @@ def test_the_answer_about_the_state_says_a_refused_post_whole(world, cfg):  # no
 def test_a_phone_is_not_told_the_place_of_an_error_and_the_other_shells_are(monkeypatch, cfg):
     reads(monkeypatch, rows(said("RUN_UNEXPECTED", cfg, error=PLACE)))
     phone, terminal = (ops_say.state_reply("project", cfg=cfg, channel=channel) for channel in ("messaging", "terminal"))
-    assert said("RUN_UNEXPECTED_SHORT", cfg) in phone and "step_x" not in phone and "ValueError" not in phone
+    assert phrases.phone("RUN_UNEXPECTED_SHORT", cfg).rstrip(".") in phone and phrases.text("PHONE_WHERE", cfg) in phone and "step_x" not in phone and "ValueError" not in phone
     assert PLACE in terminal
+
+
+def test_a_phone_is_given_the_link_of_the_page_when_the_project_has_one(monkeypatch):
+    reads(monkeypatch, rows(said("RUN_UNEXPECTED", EN, error=PLACE)))
+    cfg = {**EN, "messaging": {"page_url": "https://page.example/northwind"}}
+    assert "https://page.example/northwind to see" in ops_say.state_reply("project", cfg=cfg, channel="messaging")
 
 
 @pytest.mark.parametrize("cfg", [PT, EN])
 def test_the_newest_three_are_whole_and_the_answer_fits_one_message(monkeypatch, cfg):
-    longest = max((said(key, cfg) for key in refusal_note.POST if "{" not in said(key, cfg)), key=len)
+    every = {name: "w" * refusal_note.VALUE_MAX for key in refusal_note.POST for _b, name, _s, _c in string.Formatter().parse(phrases.text(key, cfg)) if name}
+    longest = max((phrases.text(key, cfg, **every) for key in refusal_note.POST), key=len)
+    assert "w" * refusal_note.VALUE_MAX in longest, "the longest one names the person's words"
     reads(monkeypatch, rows(*[longest] * 5))
     answer = ops_say.state_reply("project", cfg=cfg, channel="messaging")
     lines = [line for line in answer.split("\n") if longest[:40] in line]

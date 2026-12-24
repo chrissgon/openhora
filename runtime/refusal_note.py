@@ -116,12 +116,12 @@ def _known(text, cfg):
 
 def whole(rows: list, cfg=None, phone: bool = False) -> dict:
     """{task id: the sentence, without its last full stop} for the newest WHOLE_MAX failed tasks (the highest ids) whose note, as `status` said it, is a sentence of this module.
-    On a messaging app (`phone`) the note of an error nobody expected says neither its type nor its place."""
+    On a messaging app (`phone`) the note of an error nobody expected says neither its type nor its place, and where the page is."""
     out = {}
     for row in sorted((r for r in rows if r.get("state") == "failed" and isinstance(r.get("note"), str)), key=lambda r: -r["id"]):
         key = _known(row["note"], cfg)
         if key is not None and len(out) < WHOLE_MAX:
-            out[row["id"]] = (phrases.text(SHORT, cfg) if phone and key == UNEXPECTED else row["note"]).rstrip(".")
+            out[row["id"]] = (phrases.phone(SHORT, cfg) if phone and key == UNEXPECTED else row["note"]).rstrip(".")
     return out
 
 
