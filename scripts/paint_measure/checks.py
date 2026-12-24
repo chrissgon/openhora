@@ -8,6 +8,7 @@
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check bmark-outside
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check world-scroll
   python3 scripts/paint_measure/checks.py --demo <built demo folder> --check no-blink
+  python3 scripts/paint_measure/checks.py --demo <built demo folder> --check figure-press
 
   half-tile        a 1/2 tile made on the main thread from its four 1:1 children (`drawImage` of each into a quarter, as Z6 does) is within a colour difference
                    (CIE76 delta E) of 6 of the Worker's `halve()` picture, on every 8 by 8 block of the tile.
@@ -31,6 +32,8 @@
                    never scrolled (a plain `focus()` scrolls a box with hidden overflow), and each building stands where the camera says, centred in the free area.
   no-blink         inside a building at rest, the page's clock is put past the 30 s safety reload (the same day: the world is not set again), then to a day with another
                    dress, then the building's world comes under another key: no frame shows the building's outside (the fade from it belongs to the first time an interior is shown).
+  figure-press     inside a building, a 100 ms press on the owl and on an agent while their pictures change every 120 ms opens its drawer, six times out of six (the browser
+                   sends no click when the node pressed leaves the page before the release, so a figure's picture is painted on one canvas).
 
 Exit code 0 when the check passes, 1 when it fails, 2 on a usage error. The pinned Playwright is run through `uv`; the demo is copied and the world file
 given the harness's one-line hook (never the repository)."""
@@ -827,7 +830,56 @@ def check_blink(demo: Path) -> bool:
     return ok
 
 
-CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark, "world-scroll": check_scroll, "no-blink": check_blink}
+# a figure whose picture changes every 120 ms, as a typing one does, and that stays where it is; the point of the screen where it is what the mouse hits
+PRESS_TARGET = r"""
+([project, id]) => {
+  const stage = globalThis.__wbWorld.interiorOf(project).stage, actor = stage.actors.get(id);
+  actor.pose = "type"; actor.wander = false;
+  const el = actor.figure.el, q = el.getBoundingClientRect();
+  for (const fy of [0.5, 0.35, 0.65]) { const x = q.x + q.width / 2, y = q.y + q.height * fy; if (el.contains(document.elementFromPoint(x, y))) return { x, y }; }
+  return null;
+}
+"""
+PRESS_MS, PRESS_TRIES = 100, 6
+
+
+def check_press(demo: Path) -> bool:
+    """A press of 100 ms on the owl and on an agent while their pictures change opens the drawer every time (a picture taken out of the page under the pointer gets no click)."""
+    ok = True
+    for kind in ("owl", "agent"):                      # a page each: a drawer opened on one figure leaves the camera on it
+        with city_page(demo, "desk1", KEEP_PLAN) as pg:
+            project = pg.evaluate("() => globalThis.__wbPlan.buildings[0].id")
+
+            def rest() -> None:
+                pg.evaluate("(h) => { location.hash = h; }", f"#/p/{project}")
+                pg.wait_for_timeout(400)
+                pg.wait_for_function(SCROLL_REST, timeout=15000)
+                pg.wait_for_timeout(500)
+
+            rest()
+            ids = pg.evaluate("([p, k]) => [...globalThis.__wbWorld.interiorOf(p).stage.actors.values()].filter((a) => a.kind === k).map((a) => a.id)", [project, kind])
+            who = next((i for i in ids if pg.evaluate(PRESS_TARGET, [project, i])), None)
+            opened = tried = 0
+            for turn in range(PRESS_TRIES):
+                rest()
+                at = who and pg.evaluate(PRESS_TARGET, [project, who])
+                if not at:
+                    continue
+                tried += 1
+                pg.mouse.move(at["x"], at["y"])
+                pg.wait_for_timeout(200 + 31 * turn)      # the press falls at another moment of the beat each time
+                pg.mouse.down()
+                pg.wait_for_timeout(PRESS_MS)
+                pg.mouse.up()
+                pg.wait_for_timeout(500)
+                opened += "/agent/" in pg.evaluate("location.hash")
+            good = tried == PRESS_TRIES and opened == tried
+            print(f"press ({who}): {opened} of {tried} presses of {PRESS_MS} ms opened the drawer -> {'pass' if good else 'FAIL'}", flush=True)
+            ok = ok and good
+    return ok
+
+
+CHECKS = {"half-tile": check_half, "bitmap-upload": check_upload, "no-outside": check_outside, "night-flash": check_night, "bmark-outside": check_mark, "world-scroll": check_scroll, "no-blink": check_blink, "figure-press": check_press}
 
 
 def main(argv: list[str] | None = None) -> int:
