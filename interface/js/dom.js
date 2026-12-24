@@ -65,11 +65,11 @@ export function fill(node, ...children) {
 
 /**
  * As `fill` with `kept` first, but a `kept` that already stands first is left where it is, never taken out and put back: a press that starts on it still gets its click.
- * @param {HTMLElement} node @param {Node} kept @param {...(Node | null | false | undefined)} children
+ * @param {HTMLElement} node @param {Node} kept @param {...(Node | null | false | undefined)} rest
  */
-export function fillAfter(node, kept, ...children) {
-  if (node.children[0] !== kept) return fill(node, kept, ...children);
+export function fillAfter(node, kept, ...rest) {
+  if (node.children[0] !== kept) return fill(node, kept, ...rest);
   for (const child of [...node.children].slice(1)) child.remove();
-  node.append(...children.filter((c) => Boolean(c)).map((c) => /** @type {Node} */ (c)));
+  node.append(...rest.filter((c) => Boolean(c)).map((c) => /** @type {Node} */ (c)));
   return node;
 }

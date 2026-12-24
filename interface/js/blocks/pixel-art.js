@@ -113,8 +113,15 @@ export function figurePixels(look, { pose, dir, frame = 0, held, seated, costume
   return renderCharacter(request).buf;
 }
 
+/** Each canvas's context, asked once however often it is painted. @type {WeakMap<HTMLCanvasElement, CanvasRenderingContext2D | null>} */
+const contexts = new WeakMap();
+
 /** @type {Paint} */
 function paintOnCanvas(canvas, buf) {
-  const ctx = canvas.getContext ? canvas.getContext("2d") : null;
+  let ctx = contexts.get(canvas);
+  if (ctx === undefined) {
+    ctx = canvas.getContext ? canvas.getContext("2d") : null;
+    contexts.set(canvas, ctx);
+  }
   if (ctx) ctx.putImageData(new ImageData(buf.data, buf.w, buf.h), 0, 0);
 }
