@@ -270,7 +270,9 @@ CARD_FILE_SENT: File sent: Ana Lima (Example Calendar)
 CARD_FILE_SOURCE: Source: @notes.example
 CARD_FILE_TEXT: ----- the new text; the mark │ at the start of each line is not part of it -----\na short note\n----- end of the new text -----
 CARD_FILE_TRASH_DRIVE: Goes to the Google Drive trash (recoverable for about 30 days)
+CARD_FILE_TRASH_FOLDER: Folder: Inbox
 CARD_FILE_TRASH_MODIFIED: Last changed: Tue 20/10/2026 18:00
+CARD_FILE_TRASH_NAME: File: Ana Lima (Example Calendar)
 CARD_FILE_TRASH_ONEDRIVE: Goes to the OneDrive trash (recoverable while it is in the trash)
 CARD_FILE_TRASH_SIZE: Size: 3.5 KB
 CARD_HIDDEN_NOTE: Some of the current text of the event or the message is not shown here: the platform's page shows all of it.
@@ -1173,9 +1175,17 @@ STATE_STUCK: Stuck: task 42, "Quarterly review", is openbring the report.
 STATE_WAITING: Waiting for you: Ana Lima, Bruno Reis.
 STATE_WAITS: What waits for you: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decision 42)
+STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
 TAP_REPLACED: This card was replaced by a newer one, so nothing was done. Use the newer card.
+TEXT_LIMIT_FILE_LEFT: The file that came with it was not kept.
+TEXT_LIMIT_POINT: ,
+TEXT_LIMIT_WAY_FILES: Send it in shorter parts, or as a file.
+TEXT_LIMIT_WAY_PARTS: Send it in shorter parts.
+TEXT_LIMIT_WAY_PROJECT: Put the text in a file of the project and write the name of the file here, or raise text_limit in the project's settings.
+TEXT_TOO_LONG: Your message is too long: it has 3 characters and the limit is 10. Nothing was done.
+TEXT_TOO_LONG_FOLDED: Your message has special characters that make it longer than it looks: it counts as 3 and the limit is 10. Nothing was done.
 TITLE_BOX_ARCHIVE: Mailbox: archive messages
 TITLE_BOX_DRAFT: Mailbox: save a draft
 TITLE_BOX_MARK: Mailbox: mark messages as read or unread

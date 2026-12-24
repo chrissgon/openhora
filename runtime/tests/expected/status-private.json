@@ -1,0 +1,9 @@
+{
+  "package": "status-private",
+  "add": {
+    "mcp.CHANNEL_ARG": [
+      "status",
+      "progress"
+    ]
+  }
+}

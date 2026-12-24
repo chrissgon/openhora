@@ -175,15 +175,16 @@ def test_a_change_card_shows_the_events_current_text_on_messaging_only_to_a_send
         assert not pk.said(text, key, **fields), key
     assert pk.said(body, "CARD_CAL_NOW_TITLE", title=TITLE) and pk.said(holder["message"]["text"], "CARD_CAL_NOW_TITLE", title=TITLE) and not pk.said(text, "CARD_CAL_NOW_TITLE", title=TITLE)
     assert "Event: ev0001" not in text and "Based on version" not in text and "only if it is still as read at" not in text, "the internals stay off a phone (S16c)"      # literal: a phone card shows no raw event id, snapshot name or version
-    for key, fields in (("CARD_CAL_NOW_WHEN", {"when": "Mon 19/10/2026 13:00-14:00 (America/Sao_Paulo)"}), ("CARD_CAL_AFTER_TITLE", {"title": "Haircut with Pat"}), ("CARD_CAL_AFTER_NOTES", {"notes": "New notes"}),
+    for key, fields in (("CARD_CAL_NOW_WHEN", {"when": "Mon 19/10/2026 13:00-14:00 (America/Sao_Paulo)"}), ("CARD_CAL_AFTER_NOTES", {"notes": "New notes"}),
                         ("CARD_CAL_BEFORE_WHEN", {"when": "Mon 19/10/2026 13:00-14:00 (America/Sao_Paulo)"}), ("CARD_HIDDEN_NOTE", {})):
         pk.assert_said(text, key, **fields)
+    assert pk.said(holder["message"]["text"], "CARD_CAL_AFTER_TITLE", title="Haircut with Pat") and not pk.said(text, "CARD_CAL_AFTER_TITLE", title="Haircut with Pat"), "a new title can hold the words of the one the calendar holds (STATUS-PRIVATE-3)"
     assert other["approvable"] is False and not has_label(other), "a card that leaves a line out is not approved where it is partial"
     assert other["content_sha256"] == holder["content_sha256"], "the hash is the effect's, whatever is drawn"
     portuguese = cards.build("office", ops.pending(world["path"], started["pending"]), CAPS, {"messaging": ["read"]}, "text", None, operations=operations, sender=SENDER,
                              cfg={"language": "pt-BR"})["message"]["text"]
     assert pk.said(portuguese, "CARD_HIDDEN_NOTE", PT) and "Evento: ev0001" not in portuguese and pk.said(portuguese, "CARD_CAL_NOW_WHEN", PT) and not pk.said(portuguese, "CARD_CAL_NOW_TITLE", PT)
-    assert not pk.said(portuguese, "CARD_CAL_BEFORE_TITLE", PT) and pk.said(portuguese, "CARD_CAL_AFTER_TITLE", PT, title="Haircut with Pat")
+    assert not pk.said(portuguese, "CARD_CAL_BEFORE_TITLE", PT) and not pk.said(portuguese, "CARD_CAL_AFTER_TITLE", PT, title="Haircut with Pat")
 
 
 def test_a_removal_card_hides_title_place_and_notes_from_a_sender_without_ask_mail_but_not_the_time(world):

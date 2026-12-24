@@ -300,6 +300,7 @@ def request(project: str, text: str, flow: str | None = None, title: str | None 
     ctx = core.context(project)
     model = ops_models.check_word(model)
     language = ops_language.checked(language)
+    ops_say.within_limit(ctx, text)
     if flow is None:
         said = core._text(text, "the request's text")
         out = core._stored(ctx, ctx["store"].request_add, title=core._text(plan.title_of(said, title),
@@ -569,6 +570,7 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
     and marked used by this pending decision ("comments": their ids)."""
     ctx = core.context(project)
     ops_actor.guard(ctx, "answer", channel, sender)
+    ops_say.within_limit(ctx, text, channel)      # the person's words only: the comments appended below are not theirs
     said = core._text(text, "the answer")
     before = core._stored(ctx, ctx["store"].pending_get, pending_id)
     if before["status"] == "resolved" and before.get("resolution") == "lapsed" and (before.get("payload") or {}).get("reply") is True:
@@ -1015,7 +1017,7 @@ def execute_under_policy(project: str, policy: str, effect_file: str, replay_log
             "action": {"id": action["id"], "created": action["created"]}, "result": printed}
 
 
-def status(project: str) -> dict:
+def status(project: str, channel: str | None = None, sender: str | None = None) -> dict:
     """{"config": {"file", "sha256"} (the configuration's file name and hash, never its path: a reply to a messaging app carries no home folder; `config` has the path), "requests": [{"id", "title", "flow", "state", "model" (the model id or "auto" the person chose for the request, or None), "language" (the tag the person chose for it, or None), "tasks": [{"id", "key", "title",
     "agent", "skill", "state", "note", "waiting_for"}], "after", "routing"}], "pending": [... each with "agent" and "actions"], "documents": [{"path", "status", "note", "on_platform"}],
     "board": {"left_out_final"} or None, "held": [{"task_id", "agent", "reason", "at", "next"}]}: everything from the
@@ -1025,9 +1027,10 @@ def status(project: str) -> dict:
     has no area agents. A request's "title" is plan.request_title: the one given, else its first sentence, else its
     first line cut at a word. "held" lists the ready tasks the last dispatcher round did not start, each with its
     reason (runtime/dispatcher.py, REASONS) and "at", the time of the round; while the local service dispatches nothing
-    every ready task is held with `dispatch off`; "next" is the command that gets past the reason, or None. A request's "routing" is the router's run on it now (ops_reads.with_routing) or None."""
+    every ready task is held with `dispatch off`; "next" is the command that gets past the reason, or None. A request's "routing" is the router's run on it now (ops_reads.with_routing) or None.
+    `channel` and `sender` say who reads: the note of a write to the person's own accounts is cut to its code for a reader who may not read their mail, and for a call that names no channel (ops_grants.noted)."""
     ctx = core.context(project)
-    rows = core._stored(ctx, ctx["store"].tasks_list)
+    rows = ops_grants.noted(ctx, core._stored(ctx, ctx["store"].tasks_list), channel, sender)
     agents = _agent_by_task(rows)
     comments = {}
     for c in core._stored(ctx, ctx["store"].comments_list):
@@ -1063,7 +1066,7 @@ def config(project: str) -> dict:
     got = lambda name: core._stored(ctx, ctx["store"].cursor_get, name)
     return {"path": cfg["path"], "sha256": cfg["sha256"], "accepted": accepted == cfg["sha256"],
             "data_dir": cfg["data_dir"], "messaging": cfg["messaging"], "channels": cfg["channels"], "policies": cfg["policies"],
-            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "router": ops_simple_route.setting_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
+            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "text_limit": cfg["text_limit"], "router": ops_simple_route.setting_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
             **policy_grants.view(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), cfg, accepted is not None, got(policy_widening.ACCOUNTS),
                                      got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"))}   # POL-1/POL-2: grants, widening, its hash, warnings
 
@@ -1084,17 +1087,18 @@ def task(project: str, task_id: int, channel: str | None = None, sender: str | N
                         for item in core._stored(ctx, store.pending_list, "all", task_id)]}
 
 
-def progress(project: str, since: str | None = None) -> dict:
+def progress(project: str, since: str | None = None, channel: str | None = None, sender: str | None = None) -> dict:
     """Where the work stands and what happened in a period, from the store's records only (runtime/progress.py): no
     model is called and no number is estimated. since is None (the last 7 days), "<n>d" or "YYYY-MM-DD". Returns
-    {"progress", "summary", "text"}. The effects counted are the approvals code executed (status `executed`)."""
+    {"progress", "summary", "text"}. The effects counted are the approvals code executed (status `executed`).
+    `channel` and `sender` say who reads the notes of the stuck tasks, as in `status`."""
     ctx = core.context(project)
     now = datetime.datetime.now(datetime.timezone.utc)
     try:
         start, end = progress_calc.window(since, now)
     except ValueError as e:
         raise core.OpsError(str(e), 2) from None
-    tasks = core._stored(ctx, ctx["store"].tasks_list)
+    tasks = ops_grants.noted(ctx, core._stored(ctx, ctx["store"].tasks_list), channel, sender)
     runs = [run for task in tasks for run in core._stored(ctx, ctx["store"].task_runs_list, task["id"])]
     pending_rows = [ops_actor.shown(row) for row in core._stored(ctx, ctx["store"].pending_list, "all")]   # who acted, by profile and platform: never the sender's id
     executed = core._stored(ctx, ctx["store"].approvals_list, status="executed")

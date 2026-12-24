@@ -339,10 +339,48 @@ def test_an_invisible_character_cannot_hide_inside_a_command_or_a_word():
     assert text_of("ok\x00 go\x1b[31m") == "ok go[31m"
 
 
-def test_the_text_is_cut_at_8000_characters_with_a_closing_line():
-    text = text_of("word " * 3000)
-    assert text.endswith(provider.CUT_LINE) and len(text) <= provider.MAX_TEXT + len(provider.CUT_LINE) + 1
-    assert text_of("x" * 7999) == "x" * 7999
+def test_a_long_text_is_never_cut_the_update_says_its_length_and_none_of_its_words():
+    """INBOUND-TEXT-CAP: a shortened sentence can say the opposite of the whole one."""
+    assert text_of("x" * provider.MAX_TEXT) == "x" * provider.MAX_TEXT
+    update, why = admit(raw("word " * 5000 + "not"))
+    assert why is None
+    assert update["text"] is None and update["text_length"] == 25003
+    assert "word" not in json.dumps(update)
+    assert "text_length" not in admit(raw("x" * provider.MAX_TEXT))[0], "the key is there only for a text that does not travel"
+
+
+ASK, NOT = "Please send the report to Ana.", "No, do NOT send it."
+
+
+@pytest.mark.parametrize("body", [
+    ASK + " " * 200000 + NOT, ASK + "x" * 200000 + NOT, ASK + "\u200b" * 200000 + NOT, "\ufe0f\n" + ASK + " " * 200000 + NOT,
+    "\n" * 199990 + ASK + " " * 200000 + NOT, ASK + "\n" + " " * (200000 - len(ASK) - 4) + "\n--but do NOT send it before Monday.",
+], ids=["blanks", "letters", "hidden", "blank-start", "far-start", "half-a-line-that-looks-like-a-signature"])
+def test_words_past_what_is_read_of_a_part_are_never_lost_in_silence(body):
+    update, why = admit(raw(body))
+    assert why is None and update["text"] is None and update["text_length"] > provider.MAX_TEXT
+
+
+def test_a_short_answer_over_a_very_long_history_is_still_the_answer():
+    update, why = admit(raw("Yes, send it.\n\n> old words\n" + "> more of the old card\n" * 12000))
+    assert why is None and update["text"] == "Yes, send it."
+
+
+def test_blanks_at_the_ends_do_not_make_a_text_long_and_a_command_stands_alone_over_a_long_history():
+    assert admit(raw("\n" * 200005 + "Yes, send it." + "\n" * 200005))[0]["text"] == "Yes, send it."
+    assert admit(raw("\n" * 200005))[1] == "empty"
+    assert admit(raw("/approve 12\n" + "the old card, with no mark of a quote\n" * 6500))[0]["text"] == "/approve 12"
+
+
+def test_the_path_of_a_large_message_reads_a_long_part_whole():
+    text, forwarded, blank = provider.part_text_in_child(raw("word " * 60000 + "not"))
+    assert len(text) == 300003 and forwarded is False and blank is False
+
+
+def test_a_long_forward_carries_neither_its_text_nor_its_length():
+    update, why = admit(raw("word " * 5000, subject="Fwd: a long one"))
+    assert why is None and update["forwarded"] is True
+    assert update["text"] is None and "text_length" not in update
 
 
 def test_an_html_only_message_is_read_as_text_without_hidden_text_quotes_scripts_or_links():
