@@ -239,7 +239,7 @@ export function worldPainter(service) {
     },
     /**
      * Place the lamps of the blocks `lamps` would read for `rect` and that are not kept yet, a block at a time while `more()` answers true. Returns whether all are kept: a
-     * light tile over ground not seen before is drawn once they are, so that no frame places the lamps of a whole view (a block is 0.3 to 4 ms the first time).
+     * light tile over ground not seen before is drawn once they are, so that no frame places the lamps of a whole view (over 20 projects in Node, June included: the slowest block of a first pass, which also warms the code, about 3.5 ms; warm, a block is 0.3 ms at most).
      * @param {CityPlan | PlanSlice} plan @param {string | null} dress @param {{ x: number, y: number, w: number, h: number }} rect @param {() => boolean} more
      */
     lampsReady(plan, dress, rect, more) {

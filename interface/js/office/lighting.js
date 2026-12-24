@@ -326,8 +326,8 @@ export function paintLightTile(scene, tile) {
       add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y + 2, w: 120, h: 84, alpha: Math.min(1, k) });
       add({ rgb: STREET_WARM, size: 64, cx: l.x, cy: l.y - head, w: 30, h: 24, alpha: Math.min(1, 0.7 * k) });
     }
-    // a bonfire's own light, by the lamps' rule of when and how much: a small core on its flames and a pool on the boards, narrow enough to stay apart from the
-    // patio's two posts (still, never flickering)
+    // a bonfire's own light, by the lamps' rule of when and how much: a small core on its flames and a pool on the boards. The pool overlaps those of the patio's two
+    // posts; the fire reads as its own light by its colour and its core (still, never flickering)
     for (const f of scene.fires || []) {
       add({ rgb: FIRE_WARM, size: 64, cx: f.x, cy: f.y - 4, w: 88, h: 60, alpha: Math.min(1, k) });
       add({ rgb: FIRE_WARM, size: 64, cx: f.x, cy: f.y - 13, w: 36, h: 30, alpha: Math.min(1, k) });

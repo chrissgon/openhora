@@ -811,12 +811,12 @@ console.log(JSON.stringify({ islands, bare: bare.slice(0, 5) }));
 @needs_node
 @pytest.mark.parametrize("half", [0, 1])
 def test_the_lamps_of_a_block_are_the_lamps_of_the_composed_block(tmp_path, half):
-    """A light tile places only what decides a lamp (`lampsOf`): over plans of 0 to 60 projects, both width mixes and all 9 dresses, the lamps are the composed block's.
+    """A light tile places only what decides a lamp (`lightsOf`): over plans of 0 to 60 projects, both width mixes and all 9 dresses, the lamps are the composed block's.
 
     A block is a pure function of its place, lots and buildings, so each distinct one is compared once; the two halves split the dresses.
     """
     out = run_node(tmp_path, CHECK + r"""
-import { lampsOf } from "@JS@/office/city/compose.js";
+import { lightsOf } from "@JS@/office/city/compose.js";
 import { partsOf } from "@JS@/office/city/plan.js";
 const dresses = [null, ...ROWS.map((r) => r.id)].filter((_, i) => i % 2 === @HALF@);
 const seen = new Set();
@@ -833,7 +833,7 @@ for (const mix of [[3], [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]]) for (let n = 0; n <=
     blocks++;
     for (const dress of dresses) {
       const full = blockDecor(p, blk.b, dress).items.filter((it) => it.kind === "lamp");
-      const only = lampsOf(p, blk.b, dress);
+      const only = lightsOf(p, blk.b, dress).lamps;
       compared++;
       lamps += full.length;
       if (JSON.stringify(only) !== JSON.stringify(full.map((it) => ({ x: it.x, y: it.y })))) bad.push([n, blk.b, dress]);
@@ -1184,13 +1184,13 @@ console.log(JSON.stringify({ blocks, bad: bad.slice(0, 5), wide: wide.slice(0, 5
 def test_a_patios_two_lamps_are_lit_at_night_and_not_by_day(tmp_path):
     out = run_node(tmp_path, CHECK + r"""
 import { partsOf } from "@JS@/office/city/plan.js";
-import { lampsOf } from "@JS@/office/city/compose.js";
+import { lightsOf } from "@JS@/office/city/compose.js";
 import { paintLightTile } from "@JS@/office/lighting.js";
 import { ambientAt } from "@JS@/office/daylight.js";
 const plan = cityPlan([{ id: "x", cols: 5 }]), f = plan.buildings[0];
 const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1), y = f.y + f.h - 172;
 const tile = { x: east.x, y, w: 260, h: 170 };
-const lamps = lampsOf(plan, f.b, null);
+const lamps = lightsOf(plan, f.b, null).lamps;
 const pools = (hour) => paintLightTile({ ambient: ambientAt(hour), lamps, spill: [], glows: [] }, tile).halos;
 const night = pools(23);
 console.log(JSON.stringify({ day: pools(13).length, feet: [88, 162].map((x) => night.filter((h) => h.w === 120 && h.cx === x && h.cy === 115).length) }));
@@ -1218,6 +1218,29 @@ for (const cols of [3, 6, 10, 12]) {
 console.log(JSON.stringify({ fires, other, bad: bad.slice(0, 5) }));
 """)
     assert out["bad"] == [] and out["fires"] > 0 and out["other"] == 0, out
+
+
+@needs_node
+def test_under_june_only_a_block_with_a_patio_is_placed_past_the_structure_layer(tmp_path):
+    """CW7: the dress layer costs time on the main thread, and only a patio has a bonfire: parks, squares, wings and projects too wide for a patio stop at the lamps."""
+    out = run_node(tmp_path, CHECK + r"""
+import { carriedPlacings, lightsOf } from "@JS@/office/city/compose.js";
+const bad = [];
+let patios = 0, others = 0;
+for (const cols of [3, 6, 10, 11, 13]) {
+  const plan = cityPlan(Array.from({ length: 7 }, (_, i) => ({ id: "p" + i, cols })));
+  for (const blk of plan.blocks) for (const dress of IDS) {
+    const patio = blockDecor(plan, blk.b, dress).items.some((i) => i.kind === "patio");
+    const before = carriedPlacings();
+    lightsOf(plan, blk.b, dress);
+    const past = carriedPlacings() - before;
+    if (past !== (dress === "june" && patio ? 1 : 0)) bad.push([cols, dress, blk.kind, blk.b.x, blk.b.y, past]);
+    if (dress === "june") patio ? patios++ : others++;
+  }
+}
+console.log(JSON.stringify({ patios, others, n: bad.length, bad: bad.slice(0, 5) }));
+""")
+    assert out["patios"] > 0 and out["others"] > 0 and out["n"] == 0, out
 
 
 @needs_node
@@ -1427,7 +1450,7 @@ console.log(JSON.stringify({ n: bad.length, bad: bad.slice(0, 4), seen, kinds: [
 # nothing to step aside for).
 WAYS = r"""
 import { partsOf } from "@JS@/office/city/plan.js";
-import { lampsOf, requestsOf, placeRequests } from "@JS@/office/city/compose.js";
+import { lightsOf, requestsOf, placeRequests } from "@JS@/office/city/compose.js";
 const walk = function* () {
   for (const cols of [3, 4, 5, 6, 7, 8, 9, 10]) {
     const plan = cityPlan(Array.from({ length: 120 }, (_, i) => ({ id: "p" + i, cols })));
@@ -1485,7 +1508,7 @@ for (const { cols, plan, f, blk, lot, dress } of walk()) {
     if (!(["hedge", "flowers", "tree", "pine"].includes(p.kind) && r.x - 2 < way[0] + 24 && r.x + r.w + 2 > way[0] && r.y + r.h + 2 > deck)) garden.push([...where, "lost", p.kind, p.x - lot.x, p.y - blk.y]);
   }
   const composed = items.filter((i) => i.kind === "lamp").map((i) => ({ x: i.x, y: i.y }));
-  if (JSON.stringify(lampsOf(plan, blk.b, dress)) !== JSON.stringify(composed)) lamps.push(where);
+  if (JSON.stringify(lightsOf(plan, blk.b, dress).lamps) !== JSON.stringify(composed)) lamps.push(where);
 }
 console.log(JSON.stringify({ blocks, noPath: noPath.slice(0, 3), on: on.slice(0, 5), counts: counts.slice(0, 5), steps: steps.slice(0, 5), lamps: lamps.slice(0, 3), garden: garden.slice(0, 5), moved, mouth }));
 """)

@@ -592,6 +592,15 @@ function patioSide(ctx, lot, a, b) {
 const wayId = (b) => `patio:${b.x},${b.y}`;
 
 /**
+ * The west edge of a block's patio, or null when it has none: a patio stands in the east garden of a building, when that garden is at least `PATIO_NEED` wide.
+ * @param {{ lots: PlanLot[], buildings: PlanBuilding[] }} parts a block's lots and buildings (`partsOf`)
+ */
+function patioWest({ lots, buildings }) {
+  const east = lots.find((l) => l.kind === "garden" && l.side === 1);
+  return buildings.length && east && east.w >= PATIO_NEED ? east.x : null;
+}
+
+/**
  * A side garden (3.4). Under 256 px a strip; under 640 a lawn (behind and beside the patio when it has one); else one of the four templates, about an axis on the
  * sidewalk's 96 px grid so that its mouth falls between street trees. A wide garden with the patio keeps the patio's 290 px for it and stamps the rest. A patio's
  * lot also gets the way in (`PATIO_WAY`), a walk like a garden's: its keep-out leaves a mouth in the south hedge and tree row, and the pieces beside the mouth stay
@@ -630,7 +639,7 @@ function builtRequests(ask, f, parcel, patio, dress, dressed) {
   ask(LAYER.structure, "sign", dressed("sign"), door + SIGN_DX, bottom + 40, seed + 1);
   if (patio !== null) {
     ask(LAYER.structure, "patio", null, patio + 130, bottom - 3, seed + 2, { ground: true, owner: `path:${wayId(f.b)}:0`, keepout: `patio:${f.id}` });
-    // in the structure layer, so that `lampsOf` finds them and the night lights them (CW7)
+    // in the structure layer, so that `lightsOf` finds them and the night lights them (CW7)
     for (const [x, y] of PATIO_LAMPS) ask(LAYER.structure, "lamp", dressed("lamp"), patio + x, bottom - 172 + y, seed + x);
   }
   const places = dress ? DRESS_ITEMS[dress] : null;
@@ -729,8 +738,7 @@ export function requestsOf(slice, at, dress, last) {
   const features = featuresOf(here);
   /** @type {Stamping} */
   const ctx = { ask, group: (layer, list, min) => requests.push({ layer, group: list, min }), keepouts, features, blk, dressed, last };
-  const east = lots.find((l) => l.kind === "garden" && l.side === 1);
-  const patio = east && east.w >= PATIO_NEED ? east.x : null;
+  const patio = patioWest({ lots, buildings: here });
   for (const lot of lots) {
     if (lot.kind === "plaza") {
       plazaRequests(ask, lot, dressed);
@@ -813,25 +821,28 @@ function compose(slice, at, dress) {
   return { features: asked.features, items: placer.items, dropped: placer.dropped };
 }
 
+let carried = 0;
+/** How many times `lightsOf` has placed past the structure layer in this realm (a test reads it: only a block that can have a bonfire is). */
+export const carriedPlacings = () => carried;
+
 /**
  * The feet of a block's lights, and as little else placed as they need: what a light tile needs, at a small part of a composition's time. The lamps are asked in the
- * placer's first layer; a bonfire is a dress item, so only under a dress with one (June) is the placing carried on to that layer. Both lists are `blockDecor`'s
- * pieces, in its order. Not memoised (the painter keeps them).
+ * placer's first layer; a bonfire is a dress item on a patio, so only under a dress with one (June) and only in a block with a patio is the placing carried on to
+ * that layer. Both lists are `blockDecor`'s pieces, in its order. Not memoised (the painter keeps them).
  * @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress
  * @returns {{ lamps: { x: number, y: number }[], fires: { x: number, y: number }[] }}
  */
 export function lightsOf(slice, at, dress) {
   const places = dress && Object.prototype.hasOwnProperty.call(DRESS_ITEMS, dress) ? DRESS_ITEMS[dress] : null;
-  const last = places && places.patio.some((it) => it.kind === "bonfire") ? LAYER.dress : LAYER.structure;
+  const fire = places !== null && places.patio.some((it) => it.kind === "bonfire") && patioWest(partsOf(slice, at)) !== null;
+  const last = fire ? LAYER.dress : LAYER.structure;
   const asked = requestsOf(slice, at, dress, last);
   if (!asked) return { lamps: [], fires: [] };
+  if (last > LAYER.structure) carried++;
   const { items } = placeRequests(asked, last);
   const feet = (/** @type {string} */ kind) => items.filter((it) => it.kind === kind).map((it) => ({ x: it.x, y: it.y }));
   return { lamps: feet("lamp"), fires: feet("bonfire") };
 }
-
-/** The lamps of `lightsOf`. @param {import("./plan.js").PlanSlice | CityPlan} slice @param {{ x: number, y: number }} at @param {string | null} dress */
-export const lampsOf = (slice, at, dress) => lightsOf(slice, at, dress).lamps;
 
 /** The most bytes of composed blocks kept per realm (the main thread and each Worker hold one memo; estimated as the length of their JSON, a lower bound of the heap): the least recently used go first (6.5). */
 const MEMO_BYTES = 2 * 1024 * 1024;
