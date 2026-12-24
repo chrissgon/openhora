@@ -1468,8 +1468,8 @@ def localize(sentence, cfg=None):
 CARD_FAMILY = re.compile(r"CARD_[A-Z0-9_]{1,48}")
 CARD_LINES_MAX = 300        # lines in one card
 # The lines that show the CURRENT text of something the person owns (an event's title, place and notes as the service holds them, the message a reply answers) and the lines of an
-# e-mail (who it goes to, its subject, its text, the names of its attachments): a messaging app draws them only for a
-# sender who also holds the group CARD_PRIVATE_GROUP (the answer from mail and calendar), and a card with such a line left out is not whole, so it is not approved there.
+# e-mail (who it goes to, its subject, its text, the names of its attachments): a messaging app draws each only for a
+# sender who also holds the group of that line (`private_group`: CARD_PRIVATE_GROUP, the answer from mail and calendar, unless CARD_PRIVATE_GROUP_OF names another), and a card with such a line left out is not whole, so it is not approved there.
 CARD_PRIVATE = tuple(f"CARD_CAL_{prefix}_{word}" for prefix in ("BEFORE", "KEPT", "DROP") for word in ("TITLE", "WHERE", "NOTES")) + ("CARD_CAL_NOW_TITLE", "CARD_FILE_NOW") \
     + ("CARD_MAIL_REPLY_TO", "CARD_MAIL_REPLY_TO_AT", "CARD_MAIL_REPLY_TO_DIFFERS", "CARD_MAIL_IN_REPLY", "CARD_MAIL_SUBJECT_REPLY") \
     + ("CARD_BOX_ITEM", "CARD_BOX_DRAFT_REPLY", "CARD_BOX_DRAFT_REPLY_DIFFERS", "CARD_BOX_DRAFT_REPLY_TO", "CARD_BOX_DRAFT_REPLY_SUBJECT") \
@@ -1479,6 +1479,7 @@ CARD_PRIVATE += ("CARD_MAIL_TO", "CARD_MAIL_CC", "CARD_MAIL_BCC", "CARD_MAIL_SUB
 # mode, not to another messaging sender. (The name of a file the service holds now, CARD_FILE_NOW, is in CARD_PRIVATE above.)
 CARD_PRIVATE += ("CARD_TODO_NOW_TITLE",)      # CB-5: the title of a task as the service holds it now (a completion's card), shown by the group `tasks-read` (CARD_PRIVATE_GROUP_OF); the title of a task the person is adding is their own words and is not private
 CARD_PRIVATE += ("CARD_MAIL_REPLY_MARKS", "CARD_BOX_REPLY_MARKS", "CARD_BOX_MARKS")      # W-FRAME: they say something about a subject that is private, and point at its line
+CARD_PRIVATE += ("CARD_CAL_AFTER_TITLE", "CARD_CAL_AFTER_WHERE")      # STATUS-PRIVATE-3: a change said as "add this to the title" is the title the calendar holds with the person's words added (ops_event_revise.py)
 CARD_PRIVATE += ("CARD_FILE_FOUND", "CARD_FILE_TRASH_NAME", "CARD_FILE_TRASH_FOLDER")      # STATUS-PRIVATE-3: the name and the folder of a file as the service holds them, shown by the group that reads files
 CARD_PRIVATE_OWNER = ("CARD_FILE_SENT", "CARD_FILE_SAVE")
 CARD_PRIVATE_GROUP = "ask-mail"
