@@ -161,8 +161,7 @@ def test_a_direct_turn_ends_with_the_hint_in_the_language(two, monkeypatch):
     direct_router(two, monkeypatch)
     speak(two, "pt-BR")
     said = ops.say(two["path"], "thanks, nothing else", channel="terminal")["reply"]
-    assert pk.said(said.split("\n")[0], "STATE_NONE_OPEN", PT_CFG) and ends_with_hint(said, PT_CFG)
-    assert any(proposes_line(line, PT_CFG, "nothing to do.") for line in said.split("\n")) and not any(proposes_line(line, None, "nothing to do.") for line in said.split("\n"))
+    assert said.split("\n")[0] == "nothing to do." and ends_with_hint(said, PT_CFG)
     speak(two, None)
     assert ends_with_hint(ops.say(two["path"], "thanks again", channel="terminal")["reply"], None)
 

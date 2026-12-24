@@ -195,3 +195,27 @@ def test_both_sides_of_the_conversation_are_kept_in_the_store(tree):
     assert [(m["role"], m["task_id"]) for m in rows] == [("user", None), ("assistant", out["request_id"]),
                                                         ("user", None), ("assistant", None)]
     assert rows[0]["text"] == "Which market first?" and rows[1]["text"] == out["reply"] and rows[1]["run_id"]
+
+
+def test_a_reply_code_gave_and_closed_does_not_reset_the_routers_memory_nor_enter_it(tree):
+    """Review of #515: the reply to a line whose request code cancelled (here the quick answer) is stored under that request (S4), and the router's memory is what it was: the earlier line is
+    still in it, the reply is not."""
+    reply(tree, "Route: none (direct)\nNext: nothing yet.\n")
+    say(tree, "I want to build a cafe app with a menu")
+    reply(tree, FLOW)
+    say(tree, "start with the menu screen")
+    request = router_data(tree)["request"]
+    assert request.startswith(ops.MEMORY_HEAD) and "user: I want to build a cafe app with a menu" in request, request
+    assert "assistant:" not in request.split(ops.MEMORY_TAIL)[0], "the reply code gave is not part of the memory"
+
+
+def test_vacuity_a_reply_that_settles_the_exchange_drops_the_earlier_line_from_the_memory(tree, monkeypatch):
+    """The planted fault: the mark that says code closed the request is not read, so the reply is a settled mark again (the first version of S4)."""
+    ops_say = st.load("ops_say")
+    monkeypatch.setattr(ops_say, "CODE_CLOSED", "conversation:not-read:{id}")
+    reply(tree, "Route: none (direct)\nNext: nothing yet.\n")
+    say(tree, "I want to build a cafe app with a menu")
+    monkeypatch.setattr(ops_say, "CODE_CLOSED", "conversation:code-closed:{id}")
+    reply(tree, FLOW)
+    say(tree, "start with the menu screen")
+    assert "cafe app" not in router_prompt(tree)

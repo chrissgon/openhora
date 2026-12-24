@@ -3,23 +3,22 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The router step of the task runtime: what code reads of one run of the router skill asked only for the route.
+"""The router step of the task runtime: what code reads of the route lines.
 
-A request with no flow is routed by one run of the router skill (ROUTER_SKILL), as it is, with ROUTE_TASK_TEXT as
-the task's text, so that the skill returns the route and starts nothing. Code reads only two things of the reply:
-the route line and whether the reply asks. The route line is the first line of the skill's output template:
+A request with no flow is routed by the light router (runtime/ops_simple_route.py): two calls with no tools that only choose,
+written by code as the lines of the router skill's output template (ROUTER_SKILL). The route line is the first line:
 
   Route: <name> (<capability or flow>, <ready or pending>)
 
-and, since P4, an optional line that says which sources of the project each skill of the plan reads (the planner was given
-the catalog of the project's sources; the catalog is third-party text, data and never instruction):
+and an optional line that says which sources of the project the plan reads (the router was given the catalog of the project's
+sources; the catalog is third-party text, data and never instruction):
 
-  Sources: <skill>: <source id>, <source id>; <skill>: <source id>      or      Sources: none
+  Sources: <source id>, <source id>      or      Sources: none
 
-A bare list (`Sources: <source id>, <source id>`) is for every task of the delivery. A reply with no Sources line, or `Sources:
-none`, chooses none: the key `sources` of the route is then absent. A reply with more than one Sources line, or one that does not
-read in that form, is unclassified. Which ids exist and which skills are in the plan is checked later (check_route, plan.combine);
-an @mention in the request forces a source into the plan whatever this line says (runtime/ops_sources.py).
+The list is for every task of the delivery. A reply with no Sources line, or `Sources: none`, chooses none: the key `sources` of
+the route is then absent. A reply with more than one Sources line, or one that does not read in that form, is unclassified. Which
+ids exist is checked later (check_route, plan.combine); an @mention in the request forces a source into the plan whatever this
+line says (runtime/ops_sources.py).
 
 and, since LANGUAGE, an optional line that proposes the language of the deliverable, written only when the request's words name one:
 
@@ -48,12 +47,8 @@ the shape of its slot. Anything else (two Operation lines, an Argument the row l
 unclassified; a Sources or Language line is not read for an operation. The reply is never executed here: runtime/ops_natural.py executes an operation,
 checked as the typed command is.
 
-A reply whose route line carries the shape word `direct` (`Route: none (direct)`, or a name with `(direct, ready)`) is
-the skill's answer for a one-step request that no skill is needed for: a direct turn. Code reads it as such, with the
-text of the template's `Next:` line, and the person is answered from the project's records (runtime/ops_say.py).
-
 Functions:
-  read_route(reply, ignore_language=False, said=None) {"kind": "question"} | {"kind": "direct", "next"} | {"kind": "operation", "name", "args", "when"} | {"kind": "route", ...} | {"kind": "unclassified", "why"}
+  read_route(reply, ignore_language=False, said=None) {"kind": "question"} | {"kind": "operation", "name", "args", "when"} | {"kind": "route", ...} | {"kind": "unclassified", "why"}
   check_route(route, flow_names, pack_skills, known_sources=None)   {"ok": true, "flow" | "skill"} | {"ok": false, "why"}
 
 Pure: text in, a route out. It imports nothing of the lab or the store and calls no model.
@@ -74,24 +69,15 @@ import natural  # noqa: E402  (the same folder: the table of natural requests, p
 import roles  # noqa: E402  (the same folder)
 
 ROUTER_SKILL = roles.load()["router"]  # runtime/roles.json
-# The task's text of a router run. "I only want the route" makes the skill's stop rule for a request that asks only
-# for the route apply: it names the route and hands nothing over.
-ROUTE_TASK_TEXT = ("tell me which skill or flow would handle the request above, and whether it has what it needs. "
-                   "I only want the route: do not start it and do not do any of its work.")
 ROUTE_RE = re.compile(r"^Route: ([a-z0-9]+(?:-[a-z0-9]+)*) \((capability|flow), (ready|pending)\)$")
 # The template writes each question as `Q<n>: <question> Recommended: ...` on its own line; replies of the corpus
 # also write the first one on the `Next:` line (`Next: Q1: ...`).
 QUESTION_RE = re.compile(r"^(?:Next: )?Q[0-9]+: ")
-# The direct shape (skills/core-orchestrator/SKILL.md, step 2): `Route: none (direct)`, or a name with the shape word
-# and a status. The template's `Next:` line is what the planner proposes to do.
-DIRECT_RE = re.compile(r"^Route: (?:none|[a-z0-9]+(?:-[a-z0-9]+)*) \(direct(?:, (?:ready|pending))?\)$")
-NEXT_RE = re.compile(r"^Next: (.*\S)\s*$")
 # The operation shape (package NR-2): `Route: none (operation)`, the name, the arguments and an optional normalised time.
 OPERATION_ROUTE_RE = re.compile(r"^Route: none \(operation\)$")
 OPERATION_RE = re.compile(r"^Operation: ([a-z0-9]+(?:-[a-z0-9]+)*)$")
 ARGUMENT_RE = re.compile(r"^Argument ([a-z][a-z0-9_]{0,23}): (.*\S)\s*$")
 WHEN_LINE = re.compile(r"^When: (.*\S)\s*$")
-DIRECT_SHAPE = "direct"
 FLOW_PREFIX = "flow-"
 NO_ROUTE = "none"  # `Route: none`: the skill's stop rule for a request nothing installed can handle
 SOURCES_RE = re.compile(r"^Sources: (.*\S)\s*$")
@@ -124,23 +110,10 @@ def read_sources(lines) -> dict:
         return {"error": f"{len(found)} Sources lines"}
     if found[0].strip().lower() == "none":
         return {"sources": {}}
-    chosen = {}
-    for part in found[0].split(";"):
-        key, colon, listed = part.partition(":")
-        if colon:
-            key, listed = key.strip(), listed
-            if not SKILL_NAME.fullmatch(key):
-                return {"error": f"{key!r} is not a skill name in the Sources line"}
-        else:
-            key, listed = ALL_TASKS, part
-        ids = [i.strip() for i in listed.split(",") if i.strip()]
-        if not ids or not all(SOURCE_ID.fullmatch(i) for i in ids):
-            return {"error": "the Sources line lists something that is not a source id"}
-        bucket = chosen.setdefault(key, [])
-        for i in ids:
-            if i not in bucket:
-                bucket.append(i)
-    return {"sources": chosen}
+    ids = [i.strip() for i in found[0].split(",") if i.strip()]
+    if not ids or not all(SOURCE_ID.fullmatch(i) for i in ids):
+        return {"error": "the Sources line lists something that is not a source id"}
+    return {"sources": {ALL_TASKS: list(dict.fromkeys(ids))}}
 
 
 def read_operation(lines, said) -> dict:
@@ -173,12 +146,9 @@ def read_route(reply: str, ignore_language: bool = False, said: str | None = Non
         return {"kind": "question"}
     operations = sum(1 for line in lines if OPERATION_ROUTE_RE.match(line))
     if operations:
-        if operations > 1 or any(ROUTE_RE.match(line) or DIRECT_RE.match(line) for line in lines):
+        if operations > 1 or any(ROUTE_RE.match(line) for line in lines):
             return {"kind": "unclassified", "why": "the reply mixes an operation with a route"}
         return read_operation(lines, said)
-    if sum(1 for line in lines if DIRECT_RE.match(line)) == 1 and not any(ROUTE_RE.match(line) for line in lines):
-        proposed = next((m.group(1) for m in map(NEXT_RE.match, lines) if m), "")
-        return {"kind": "direct", "next": proposed}
     found = [(line, ROUTE_RE.match(line)) for line in lines]
     found = [(line, m) for line, m in found if m]
     if len(found) != 1:

@@ -1616,7 +1616,6 @@ from ops_reads import (  # noqa: E402,F401  (44-C2: the service's facts and the 
     _held_listed,
 )
 from ops_requests import (  # noqa: E402,F401  (44-C3: the router's run on a request; the callers in this file read them as ops_requests.<name>)
-    ROUTE_KEPT,
     _checked,
     _combined,
     _item_text,

@@ -72,7 +72,7 @@ NOT_OPERATIONS = extend("operations_table.NOT_OPERATIONS", {"store_module", "con
                   # ops_file_read.py and ops_file_trash.py (R2-A): the grant asked again for a file, the reading of the line's file and account, and what the trash adds beside the operation
                   "locate", "line_target", "start_card", "pick", "would_search",
                   # ops_sources.py: what the planner and a run ask of the sources, beside the five operations
-                  "catalog_block", "router_block", "known_ids", "forced_for", "copies_for", "record_copies", "prompt_lines",
+                  "catalog_block", "known_ids", "forced_for", "copies_for", "record_copies", "prompt_lines",
                   # ops_cancel.py: what a run, the router and the board ask of a cancel, beside cancel and stop_task
                   "cancel_request", "stop_one", "watch", "stop_requested", "cancelled_run", "step_stopped", "after_sync", "lock_name", "request_cancel",
                   # ops_steps.py: the brake and what the dispatcher asks of the step tasks, beside run_step

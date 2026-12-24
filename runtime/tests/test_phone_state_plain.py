@@ -46,14 +46,14 @@ def digest_marks(text: str) -> list:
 # --- A. the answer alone ---------------------------------------------------------------------------------------------------------------------------------
 
 
-def test_a_direct_turn_on_a_phone_is_the_answer_alone_and_the_page_keeps_the_digest(world):
+def test_a_direct_turn_is_the_answer_alone_on_a_phone_and_on_the_page(world):
     with_senders(world)
     accept(world["path"], language="pt-BR")
     router_says(world, DIRECT)
     out = phone(world, "Obrigado, era só isso.")  # validate: allow english-only -- the Portuguese line under test
     assert out["reply"] == ANSWER and digest_marks(out["reply"]) == []
     page = ops.say(world["path"], "Obrigado, era só isso.", channel="page")["reply"]  # validate: allow english-only -- the Portuguese line under test
-    assert page.endswith(phrases.text("PROPOSES", PT) + ANSWER), "the page and the terminal keep what they always showed"  # validate: allow english-only -- the Portuguese text under test
+    assert page.startswith(ANSWER) and digest_marks(page) == [], "the page and the terminal show the answer alone"  # validate: allow english-only -- the Portuguese text under test
 
 
 def test_vacuity_the_old_digest_is_noticed_by_the_oracle():

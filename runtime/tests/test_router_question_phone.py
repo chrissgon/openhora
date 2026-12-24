@@ -53,11 +53,9 @@ Q2 = "Q2: Which place should it show? Recommended: the invented Linden clinic, b
 LINE = "preciso organizar a visita da Maria na clinica Linden"
 FRAME = {"en": "Questions:", "pt-BR": "Perguntas:"}
 PT = {"language": "pt-BR"}
-# What a phone shows of TEMPLATE (slice S9): the questions numbered, each recommendation on the line below, one blank line between the items. Literal, not built by the code.
-VIEW = {"en": "Questions:\n\n1. Is this a reminder or an event of your calendar?\n   Recommended: an event, because it has a place and a time.\n\n"
-              "2. Which place should it show?\n   Recommended: the invented Linden clinic, because the line names it.",
-        "pt-BR": "Perguntas:\n\n1. Is this a reminder or an event of your calendar?\n   Recomendado: an event, because it has a place and a time.\n\n"  # validate: allow english-only -- the Portuguese label under test
-                 "2. Which place should it show?\n   Recomendado: the invented Linden clinic, because the line names it."}  # validate: allow english-only -- the Portuguese label under test
+# What a phone shows of TEMPLATE (slice S9): the one question the light router asks, numbered, its recommendation on the line below. Literal, not built by the code.
+VIEW = {"en": "Questions:\n\n1. Is this a reminder or an event of your calendar?\n   Recommended: an event, because it has a place and a time.",
+        "pt-BR": "Perguntas:\n\n1. Is this a reminder or an event of your calendar?\n   Recomendado: an event, because it has a place and a time."}  # validate: allow english-only -- the Portuguese label under test
 ANSWERED = "an event, 13:00, the Linden clinic, Aurora calendar"
 
 
@@ -110,7 +108,7 @@ def phone(chat_tree, tmp_path, monkeypatch):  # noqa: F811
 
 def asked(text):
     """The text is the router's questions: both questions as numbered items and none of the template around them, no `Q<n>:` mark and no English label left in a Portuguese chat."""
-    assert "1. Is this a reminder or an event of your calendar?" in text and "2. Which place should it show?" in text
+    assert "1. Is this a reminder or an event of your calendar?" in text
     for label in LEFT_OUT + ("Q1", "Q2", "```"):
         assert label not in text, label
 
@@ -145,20 +143,19 @@ def test_the_maintainers_question_reaches_the_phone_numbered_with_no_fence_label
     shown, _, closing = first.rpartition("\n\n")
     pk.assert_said(closing, "ASK_NEXT_PHONE", PT)
     # literal: the sentence of the flow's name sits inside a longer line the kit does not match
-    assert shown == ("Perguntas:\n\n1. Você quer a marca completa ou só o perfil?\n   Recomendado: marca completa com o fluxo de marca, porque você pediu a brand do zero.\n\n"  # validate: allow english-only -- Portuguese under test
-                     "2. Qual fonte descreve você?\n   Recomendado: importar um currículo antes de começar.")  # validate: allow english-only -- Portuguese under test
+    assert shown == ("Perguntas:\n\n1. Você quer a marca completa ou só o perfil?\n   Recomendado: marca completa com o fluxo de marca, porque você pediu a brand do zero.")  # validate: allow english-only -- Portuguese under test
     out = ops.say(phone.path, LINE)
-    assert out["reply"].startswith(raw.rstrip("\n")) and "flow-brand" in out["reply"] and "```" in out["reply"], "the page and the terminal keep the reply whole"
-    assert "flow-brand" in ops.pending(phone.path, out["pending_id"])["body"], "the stored decision is the router's reply, untouched"
+    assert out["reply"].startswith("Q1: Qual fonte descreve você? Recommended: "), "the page and the terminal keep the question as written: the line answered the first one, so the next is asked"  # validate: allow english-only -- Portuguese under test
+    assert ops.pending(phone.path, out["pending_id"])["body"].startswith("Q1: Qual fonte"), "the stored decision is the question, untouched"  # validate: allow english-only -- Portuguese under test
 
 
-def test_the_terminal_and_the_page_keep_the_whole_reply_and_so_does_the_decision(phone):
+def test_the_terminal_and_the_page_show_the_question_as_it_was_written_and_so_does_the_decision(phone):
     phone.configure("pt-BR")
     reply(phone.tree, TEMPLATE)
     out = ops.say(phone.path, LINE)
-    assert out["reply"].startswith(TEMPLATE.rstrip("\n")), "the conversation shell shows the reply whole"
+    assert out["reply"].startswith(Q1), "the conversation shell shows the question"
     item = ops.pending(phone.path, out["pending_id"])
-    assert item["body"] == TEMPLATE, "the stored decision is the router's reply, untouched: its hash is made of it"
+    assert item["body"] == Q1, "the stored decision is the question: its hash is made of it"
 
 
 @pytest.mark.parametrize("language", ["pt-BR", "en"])
@@ -335,7 +332,7 @@ def test_the_second_question_of_the_same_request_is_a_new_decision_and_is_marked
     phone.say(OWNER, LINE)
     phone.say(OWNER, ANSWERED)
     texts = phone.texts(OWNER)
-    assert len(texts) == 2 and "Which street" in texts[1] and "Which place" in texts[0]
+    assert len(texts) == 2 and "Which street" in texts[1] and "a reminder or an event" in texts[0]
     phone.bridge.tick()
     assert phone.texts(OWNER) == texts, "neither question comes back as a notice"
     assert len(phone.texts(STAFF)) == 1, "the employee is sent the open one (the first was answered)"

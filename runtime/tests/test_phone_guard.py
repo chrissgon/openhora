@@ -178,13 +178,6 @@ def test_the_terminal_the_page_and_the_conversation_keep_the_exact_command(world
     assert ops_natural._command(ctx, "cancel", {"request_id": 4}, "messaging", "messaging") == "/cancel 4", "a slash line a messaging app has is not a terminal command"
 
 
-def test_a_routed_reminder_to_bring_back_and_a_go_ahead_by_words_name_the_place_not_a_command(world):
-    with_senders(world)
-    router_says(world, OPERATION.format(name="reminder-restore") + "Argument id: 3\n")
-    reply = ops.say(world["path"], "what about number 3 then", channel="messaging", sender=KEY["owner"])["reply"]
-    assert reply == phrases.phone("PHONE_RESTORE", ops_core.context(world["path"])["cfg"]) and guard.find(reply) == []
-
-
 def test_limit_62_a_phone_is_never_given_a_command_or_a_path(world):
     """The limit in one place: the net cuts what the sentences should never carry, the sentences of the table carry none, and the answer to every operation a phone cannot do is one
     plain sentence with the page (the three layers are tested above, one by one)."""

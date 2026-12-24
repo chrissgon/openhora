@@ -14,7 +14,7 @@ from __future__ import annotations
 import pytest
 
 import standin_tree as st
-from test_ops_natural import FLOW, OPERATION, phone, router_says, say, with_senders, world  # noqa: F401  (the real-operations world fixture)
+from test_ops_natural import FLOW, phone, router_says, say, with_senders, world  # noqa: F401  (the real-operations world fixture)
 
 ops = st.load("ops")
 ops_core = st.load("ops_core")
@@ -32,7 +32,7 @@ LINE_C = "which market first for the launch"
 
 def room(world, ending):
     """The router's reply for line B: how B ends."""
-    return {"unclassified": UNCLASSIFIED, "direct": DIRECT, "operation": OPERATION.format(name="sources")}[ending]
+    return {"unclassified": UNCLASSIFIED, "direct": DIRECT}[ending]
 
 
 def states(world):
@@ -76,13 +76,9 @@ def sequence(world, ending, how="phone"):
     return problems
 
 
-@pytest.mark.parametrize("ending", ["unclassified", "direct", "operation"])
+@pytest.mark.parametrize("ending", ["unclassified", "direct"])
 def test_b_ending_without_a_route_does_not_make_c_the_answer_to_qa(world, ending):
     assert sequence(world, ending) == []
-
-
-def test_b_drained_from_the_pages_queue_as_a_form_request_does_not_make_c_the_answer_to_qa(world):
-    assert sequence(world, "operation", how="drain-route") == []
 
 
 def test_the_reply_to_b_is_stored_under_the_request_of_b(world):

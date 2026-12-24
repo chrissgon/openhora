@@ -49,7 +49,6 @@ import router
 import simple_router
 import workcopy
 
-ROUTE_KEPT = "a route-only run returns no file"
 
 
 # --- the router's run on a request (moved from runtime/ops.py by 44-C3, no change of logic) ----------------------------------------
@@ -81,7 +80,7 @@ def _route_request(ctx: dict, request_id: int, held: bool = False) -> dict:
         return {**_route_run(ctx, request), "recovered": recovered["tasks"]}
 
 
-def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None) -> dict:
+def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None, brief: str = "") -> dict:
     """One run of the light router on a request, with text as the request's words (runtime/ops_simple_route.py): calls with
     no tools and no copy of the project. Returns {"out", "failed"} and, for a run that did not fail, "response", "body",
     "finish" (the arguments of route_run_finish), "common" (the payload keys every decision of the run carries) and "read"
@@ -131,7 +130,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         # processes of their own and never take it.
         with core._LAB_GUARD, lab.session(), ops_runs._key_in_environment(routing, keys), ops_cancel.watch(ctx, request["id"]):
             result = ops_simple_route.run(ctx, request, text, offer, dest, answered=answered, instructions=held,
-                                          model=routing["model"], budget=budget)
+                                          model=routing["model"], budget=budget, decided=reroute, brief=brief)
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
     except Exception as e:  # the run row never stays `running`: the error is recorded, then shown
