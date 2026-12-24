@@ -1149,6 +1149,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!m.ready) m.readyAt = clock.now();
       m.ready = true;
       m.drawnKey = entry.key;
+      // the list was drawn before this interior held its world: only here is what it names there (a new world, never a frame)
+      if (m.id === focus) drawTwin();
       // the drawer's agent of this project is selected as the interior comes, which follows it (REQ-8)
       if (selection && selection.project === m.id) { m.hidden = false; m.interior.select(selection.agent); }
     }
@@ -1737,15 +1739,16 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       control.release();
       taken();
       if (project) onFlight = control.camera.anim;
-      else if (t - releasedAt > WHEEL_GESTURE_MS && control.camera.anim !== onFlight) onFlight = null;
+      // any other move running is something else the person asked, also in the middle of the gesture
+      else if ((control.camera.anim || t - releasedAt > WHEEL_GESTURE_MS) && control.camera.anim !== onFlight) onFlight = null;
       releasedAt = t;
     },
     overview: goOverview,
     zoomStep: (steps, sx, sy) => {
       if (sx !== undefined && sy !== undefined && !el.classList.contains("is-dragging")) mouseAt = { x: sx, y: sy };
       // in a flight to a project the wheel goes on to its end, that many levels in or out, not about the pointer (W2-147)
-      const move = control.camera.anim;
-      if (onFlight && sx !== undefined && (!move || move === onFlight)) { onTowards(steps, endOf(onFlight), true); return; }
+      // `release` has just said whether the flight's end still holds; a step with no place (not the wheel's) is not asked
+      if (onFlight && sx !== undefined) { onTowards(steps, endOf(onFlight), true); return; }
       control.zoomStep(steps, sx, sy);
       flying = undefined;
     },
@@ -1806,6 +1809,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
           if (pendingTarget) { const t = pendingTarget; pendingTarget = null; if (!flyTo(t, { animate: false })) pendingTarget = t; }
         }
         replace = true;
+        // every mounted building, near or far, is placed and its interior sized again where the new plan puts it: the placed level alone would not say so
+        for (const m of mountedOf.values()) { m.box.removeAttribute("data-placed"); if (m.wrap) m.wrap.removeAttribute("data-q"); }
       }
       if (next.light) lights.setClock(next.light, clock.wall ? clock.wall() : null);
       for (const [id, m] of mountedOf) if (!plan || !plan.buildings.some((f) => f.id === id)) { m.box.remove(); if (m.interior) m.interior.dispose(); mountedOf.delete(id); }
@@ -1870,7 +1875,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       const act = keyAction(e, target);
       if (!act) return null;
       if ("pan" in act && !panScope(target)) return null;
-      if ("pan" in act) { control.interact(); taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) stepBy(act.zoom); else goOverview();
+      if ("pan" in act) { control.interact(); onFlight = null; taken(); control.input.panBy(act.pan[0], act.pan[1]); } else if ("zoom" in act) stepBy(act.zoom); else goOverview();
       if (typeof e.preventDefault === "function") e.preventDefault();
       loop.requestRender();
       return act;

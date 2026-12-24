@@ -329,8 +329,8 @@ export function createApp(env) {
   function nextProject() {
     const ids = projectIds();
     const at = ids.indexOf(project() || memory.last || "");
-    // one project: inside it there is no other, from the city the arrow still opens it
-    if (ids.length < 2 && project()) return null;
+    // the only project, already shown: there is no other (from anywhere else it is opened; the bars draw the arrow with two projects or more)
+    if (ids.length < 2 && ids[0] === project()) return null;
     return ids.length ? ids[(at + 1) % ids.length] : null;
   }
 

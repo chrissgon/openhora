@@ -245,10 +245,11 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 
 ## K. CW7: four faults the maintainer saw
 
-- **The world's box cannot be scrolled** (W2-144): `overflow: clip` on the world, and no scrolling when the focus is given back. `checks.py --check world-scroll`.
+- **The world's box cannot be scrolled** (W2-144): `overflow: clip` on the world, and no scrolling when the focus is given back; the screen's box round it is clipped too, and the list for the keyboard scrolls in its own card. `checks.py --check world-scroll`.
 - **No blink** (W2-145): the fade from the outside belongs to an interior's first showing; the 30 s clock read changes nothing, and any other change is drawn in place. `checks.py --check no-blink`.
 - **A name stands outside its building and in the free area, or is hidden** (W2-146; 6.4). With the free area's height at 1024 x 640 and on a landscape phone, the interior of a tall building may have no place for its name. In a drag a name with no place is hidden in the pointer's event.
 - **Choosing a project frames it** (W2-147): the wheel in a flight, the arrow in the city, the project already shown, and a small wheel burst that no longer adds to a later one.
+- **The list for the keyboard holds what the interior holds**, from its first showing and after every change, and a plan that changes places every mounted building again.
 
 ---
 

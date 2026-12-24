@@ -923,9 +923,11 @@ console.log(JSON.stringify({ rows, bare }));
 
 def test_no_focus_or_search_can_scroll_the_worlds_box():
     """The camera alone moves the world (W2-144): a box with hidden overflow is still scrolled by the browser to bring a focused element into view; a clipped one is no scroll container."""
-    for selector in (".wb-scr-02-world", ".wb-scr-03-world"):
+    for selector in (".wb-scr-02-city", ".wb-scr-02-world", ".wb-scr-03-world"):
         line = next(x for x in SCREENS_CSS.splitlines() if x.startswith(selector + " {"))
         assert re.findall(r"overflow:\s*([a-z]+)", line) == ["hidden", "clip"], f"{selector}: clip where it is known, hidden before it: {line}"
+    card = next(x for x in SCREENS_CSS.splitlines() if x.startswith(".wb-scr-02-twin > .wb-blk-wp-twin {"))
+    assert "max-height: 100%" in card and "overflow-y: auto" in card, f"and the world's list scrolls in its own card, so that every row can be reached: {card}"
 
 
 @needs_node
@@ -1115,6 +1117,7 @@ console.log(JSON.stringify({ z: c.zoom, route, focus: world.focus() }));
     assert out["z"] < 1 and out["route"] == out["focus"] is None, out
 
 
+@needs_node
 def test_a_trackpad_gesture_begun_in_a_flight_keeps_its_end_when_the_flight_lands_first(tmp_path):
     out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
 const [a, f] = model.plan.buildings;
@@ -1137,6 +1140,152 @@ console.log(JSON.stringify({ landed, levels: c.levels(), first, before, later: {
     one_out = out["levels"][out["levels"].index(out["landed"]) - 1]
     assert out["first"]["z"] == one_out and out["first"]["off"] <= 1, f"the gesture's step is taken on the flight's end: {out}"
     assert out["later"]["off"] > 1, f"the next gesture zooms about the pointer: {out}"
+
+
+# --- the twin list, a plan that changes and what else takes the camera in a gesture (review 1) ----------------------------------------------------------------
+@needs_node
+def test_the_twin_list_holds_what_the_interior_holds_from_its_first_showing_and_after_every_change_and_is_not_drawn_by_the_frames(tmp_path):
+    out = node(tmp_path, RIG + r"""
+const { world, model } = await make("s3-c-world", { prep: (m) => ({ ...m, interiors: {} }) });
+const id = Object.keys(worldView("s3-c-world", "desk", null, 3, null).model.interiors)[0];
+world.setFocus(id);
+const full = worldView("s3-c-world", "desk", null, 3, null).model;
+let drawn = 0;
+const set = world.twin.set.bind(world.twin);
+world.twin.set = (m) => { drawn += 1; set(m); };
+const names = () => all(world.twinPlace, "button").map((b) => b.textContent);
+const want = () => world.interiorOf(id).twinEntries().length;
+world.set(full);
+for (let i = 0; i < 60 && !world.interiorOf(id); i++) await run(1, 16, 8);
+await run(10, 16, 4);
+const first = { rows: names().length, want: want() };
+const before = drawn;
+await run(60, 16, 1);
+const frames = drawn - before;
+/* a figure's state changes, as an answer that changed */
+const entry = full.interiors[id];
+const row = all(world.twinPlace, "button").find((b) => b.textContent.startsWith("Reception"));
+if (row) row.focus();
+const world2 = { ...entry.world, figures: entry.world.figures.map((f) => ({ ...f, state: "working" })) };
+world.set({ ...full, interiors: { ...full.interiors, [id]: { ...entry, key: `${entry.key}+working`, world: world2 } } });
+await run(3, 16, 4);
+console.log(JSON.stringify({ first, frames, working: names().filter((n) => n.includes("working")).length, kept: document.activeElement === row && all(world.twinPlace, "button").includes(row) }));
+""")
+    assert out["first"]["rows"] >= out["first"]["want"] > 1, f"the interior's entries are in the list from the first showing: {out}"
+    assert out["frames"] == 0, f"the frames do not draw the list: {out}"
+    assert out["working"] >= 1 and out["kept"], f"a change is in the list, and the focus stays on its row: {out}"
+
+
+@needs_node
+@pytest.mark.parametrize("change", ["removed", "columns"])
+def test_a_plan_that_changes_places_every_mounted_box_and_sizes_every_interior_again_with_no_fade(tmp_path, change):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const [a, b, f] = model.plan.buildings;
+/* two interiors mounted, the last of them shown */
+for (const x of [b, f]) { route = x.id; world.flyTo({ kind: "building", id: x.id }); await still(); }
+const wide = (w) => model.plan.buildings.map((q) => (q.id === f.id ? { ...q, w } : q));
+const rows = [];
+const read = async (next, what) => {
+  world.set(next);
+  let faded = false;
+  for (let i = 0; i < 20; i++) { await run(1, 16, 2); const int = world.interiorOf(f.id).el; if (!int.hidden && Number(int.style.props["--wb-int-a"]) !== 1) faded = true; }
+  await still();
+  const p = stats(world).p, off = [];
+  for (const q of next.plan.buildings) {
+    const box = boxes(world).find((n) => n.attrs["data-project"] === q.id);
+    if (!box) continue;
+    const px = (k) => Number((box.style.props[k] || "0px").replace("px", ""));
+    if (px("left") !== q.x * p || px("top") !== q.y * p || px("width") !== q.w * p) off.push([q.id, "box", px("left"), q.x * p, px("top"), q.y * p, px("width"), q.w * p]);
+    if (world.interiorOf(q.id) && box.querySelector(".wb-scr-02-int") && px("--wb-int-w") !== q.w * Math.max(p, 0.5)) off.push([q.id, "int", px("--wb-int-w"), q.w]);
+  }
+  rows.push({ what, faded, off });
+};
+if ("CHANGE" === "removed") {
+  /* the first project goes: the others move up */
+  const moved = model.plan.buildings.slice(1).map((q, i) => ({ ...q, x: model.plan.buildings[i].x, y: model.plan.buildings[i].y }));
+  await read({ ...model, plan: { ...model.plan, key: "removed", buildings: moved } }, "removed");
+} else {
+  await read({ ...model, plan: { ...model.plan, key: "wider", buildings: wide(f.w + 320) } }, "wider");
+  await read({ ...model, plan: { ...model.plan, key: "narrower", buildings: wide(f.w) } }, "narrower");
+}
+console.log(JSON.stringify(rows));
+""".replace("CHANGE", change))
+    for r in out:
+        assert r["off"] == [] and not r["faded"], r
+
+
+@needs_node
+@pytest.mark.parametrize("act, dy", [("0", 9), ("city", 9), ("pan", -9), ("drag", -9)])
+def test_what_the_person_asks_in_the_middle_of_a_wheel_gesture_begun_in_a_flight_takes_the_camera(tmp_path, act, dy):
+    """The gesture's steps keep the flight's end (W2-147) only while nothing else was asked: the whole city, a pan by keys or a drag ends that, with no pause in the gesture."""
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const [a, f] = model.plan.buildings;
+const small = async (events) => { for (let k = 0; k < events; k++) { fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY: DY, deltaMode: 0, ctrlKey: false }); await run(1, 50, 2); } };
+const finger = (type, clientX) => fire(world.el, type, { clientX, clientY: 400 });
+const press = { "0": () => world.keyPress({ key: "0", preventDefault() {} }, null), city: () => world.flyTo({ kind: "city" }), pan: () => world.keyPress({ key: "ArrowLeft", preventDefault() {} }, null),
+  drag: () => { finger("pointerdown", 500); finger("pointermove", 800); finger("pointerup", 800); } };
+world.flyTo({ kind: "building", id: a.id }, { animate: false }); await still(); route = f.id;
+world.flyTo({ kind: "building", id: f.id }); await run(1, 80, 2);
+const i = c.insets, end = { x: c.anim.tx + (i.left - i.right) / 2 / c.anim.tz, y: c.anim.ty + (i.top - i.bottom) / 2 / c.anim.tz };
+await small(2);
+press["ACT"]();
+/* the gesture goes on, for longer than the move the press started */
+await small(24); await still();
+const got = { x: c.x, y: c.y, z: c.zoom, route, focus: world.focus() };
+const v = c.centerFor(end.x, end.y, c.zoom), at = c.clampedAt(v.x, v.y, c.zoom);
+const off = Math.hypot(c.x - at.x, c.y - at.y) * c.zoom;
+console.log(JSON.stringify({ ...got, off, lowest: c.levels()[0] }));
+""".replace("ACT", act).replace("DY", str(dy)))
+    if dy > 0:
+        assert out["z"] == out["lowest"] and out["focus"] is None and out["off"] > 20, f"the whole city, as asked, with no step back to the flight's end: {out}"
+        assert act == "city" or out["route"] is None, f"and the route says so (the city's own route told nobody): {out}"
+    else:
+        assert out["off"] > 20, f"the steps are about the pointer from where the person left the camera, not back on the flight's end: {out}"
+
+
+@needs_node
+def test_an_interior_let_go_and_made_again_fades_in_again(tmp_path):
+    out = node(tmp_path, RIG + r"""
+import { cityProjects, planOf, facadesOf, interiorOf } from "@JS@/app/models/city.js";
+const ids = Array.from({ length: 8 }, (_, i) => `p${i}`);
+const entries = ids.map((id) => ({ id, name: id, config: { accepted: true } }));
+const reads = Object.fromEntries(ids.map((id) => [id, { agents: { agents: [{ name: "planning", pack: "planning" }, { name: "ada", pack: "engineering" }] } }]));
+const list = cityProjects(entries, reads);
+const plan = planOf(list);
+const interiors = Object.fromEntries(entries.map((e) => [e.id, { ...interiorOf({ entry: e, reads: reads[e.id], setting: "important", daylight: "day" }), ahead: false }]));
+const model = { ...worldView("s3-c-world", "desk", null, 3, null).model, projects: list, plan, facades: facadesOf(plan, list), interiors };
+const world = createWorld({ layout: "desk", painter, service, clock, dpr: () => 1, glass: paintPlan.glass, given: null, measure: measureOf("desk") });
+world.set(model);
+const go = async (id) => { world.flyTo({ kind: "building", id }, { animate: false }); await run(30, 16, 4); };
+for (const id of ids.slice(0, 6)) await go(id);
+const gone = !world.interiorOf("p0");
+world.flyTo({ kind: "building", id: "p0" }, { animate: false });
+for (let i = 0; i < 60 && !world.interiorOf("p0"); i++) await run(1, 1, 8);
+await run(1, 40, 2);
+const early = Number(world.interiorOf("p0").el.style.props["--wb-int-a"]);
+await run(1, 200, 2);
+console.log(JSON.stringify({ gone, early, late: Number(world.interiorOf("p0").el.style.props["--wb-int-a"]) }));
+""")
+    assert out["gone"], f"past the three kept asleep the interior is let go: {out}"
+    assert out["early"] < 0.7 and out["late"] == 1, f"made again, it comes in from the outside: {out}"
+
+
+@needs_node
+def test_a_name_hidden_by_a_drag_shows_again_when_its_place_is_back_before_the_next_frame(tmp_path):
+    out = node(tmp_path, RIG + NAMES + r"""
+const { world, model } = await make("s3-c-world", { given: null });
+const c = world.control.camera, f = model.plan.buildings[0];
+await place(world, { zoom: 3, wx: f.x + f.w / 2, wy: f.y + f.h, sx: c.viewW / 2, sy: 500, insets: { top: 80, right: 0, bottom: 60, left: 0 } });
+const mine = () => all(world.el, ".wb-scr-02-blabel").filter((n) => n.attrs["data-project"] === f.id).map((n) => n.style.props["visibility"] !== "hidden")[0] || false;
+const at = c.y;
+world.control.interact(); world.control.input.panBy(0, 400);
+const hidden = mine();
+/* the camera is back where it was before any frame drew the name's going */
+c.y = at; world.reframe();
+await run(2, 16, 2);
+console.log(JSON.stringify({ hidden, back: mine() }));
+""")
+    assert out == {"hidden": False, "back": True}, out
 
 
 # --- CITY-LOOK CL-P1: the tile system (Z3 to Z7, Z10, Z11) and the CSS of the fade (Z9) -------------------------------------------------------------------------

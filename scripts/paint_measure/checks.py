@@ -29,6 +29,7 @@
                    pixels), lamps lit at a low light (no mode of the check paints a light tile there), reduced motion. `--shots` keeps the worst frames.
   world-scroll     a figure is pressed, its drawer closed by its button and the next project asked by the arrow, in every building of the demo: the world's own box is
                    never scrolled (a plain `focus()` scrolls a box with hidden overflow), and each building stands where the camera says, centred in the free area.
+                   Then Tab is pressed through the world's list at 1024x640 and 760x390: no box round the world is scrolled and every focused row is in view.
   no-blink         inside a building at rest, the page's clock is put past the 30 s safety reload (the same day: the world is not set again), then to a day with another
                    dress, then the building's world comes under another key: no frame shows the building's outside (the fade from it belongs to the first time an interior is shown).
 
@@ -729,6 +730,40 @@ SCROLL_READ = r"""
 }
 """
 SCROLL_REST = "() => { const w = globalThis.__wbWorld; return !w.control.camera.animating && w.flyingTo() === undefined; }"
+# after a press of Tab: whether the focus is in the world's list, the boxes round the world that are scrolled, and whether the focused row is what is drawn at its middle
+TAB_READ = r"""
+() => {
+  const a = document.activeElement, twin = document.querySelector(".wb-scr-02-twin"), scrolled = [];
+  for (let e = globalThis.__wbWorld.el; e; e = e.parentElement) if (e.scrollTop || e.scrollLeft) scrolled.push([e.className, e.scrollTop, e.scrollLeft]);
+  const q = a.getBoundingClientRect(), hit = document.elementFromPoint(q.x + q.width / 2, q.y + q.height / 2);
+  return { inList: twin.contains(a), row: a.textContent, scrolled, seen: Boolean(hit) && a.contains(hit) };
+}
+"""
+
+
+def tab_through_list(demo: Path, config: str, width: int, height: int) -> bool:
+    """Real presses of Tab through the world's list inside a building, on a screen shorter than the list: no box round the world is scrolled and every focused row is in view."""
+    with city_page(demo, config, KEEP_PLAN) as pg:
+        pg.set_viewport_size({"width": width, "height": height})
+        project = pg.evaluate("() => globalThis.__wbPlan.buildings[0].id")
+        pg.evaluate("(h) => { location.hash = h; }", f"#/p/{project}")
+        pg.wait_for_timeout(300)
+        pg.wait_for_function(SCROLL_REST, timeout=15000)
+        pg.wait_for_timeout(900)
+        rows, faults = 0, []
+        for _ in range(120):
+            pg.keyboard.press("Tab")
+            pg.wait_for_timeout(40)
+            at = pg.evaluate(TAB_READ)
+            if at["inList"]:
+                rows += 1
+                if at["scrolled"] or not at["seen"]:
+                    faults.append(at)
+            elif rows:
+                break
+        ok = rows > 3 and not faults
+        print(f"world-scroll (Tab through the list, {width}x{height}): {rows} rows, faults {json.dumps(faults[:3])} ({len(faults)}) -> {'pass' if ok else 'FAIL'}", flush=True)
+        return ok
 
 
 def check_scroll(demo: Path) -> bool:
@@ -764,6 +799,8 @@ def check_scroll(demo: Path) -> bool:
             faults = [f"{when}: {r}" for when, r in (("closed", closed), ("arrow", after)) if r["scroll"] != [0, 0] or max(abs(v) for v in r["off"]) > 1 or (when == "arrow" and abs(r["centred"]) > 2)]
             print(f"world-scroll ({project}, then {after['id']}): faults {json.dumps(faults)} -> {'pass' if not faults else 'FAIL'}", flush=True)
             ok = ok and not faults
+    for config, width, height in (("desk1", 1024, 640), ("phone", 760, 390)):
+        ok = tab_through_list(demo, config, width, height) and ok
     return ok
 
 
