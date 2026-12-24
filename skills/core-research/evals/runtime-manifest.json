@@ -1,0 +1,25 @@
+{
+  "skill": "core-research",
+  "documents": [
+    {
+      "path": "docs/workbench/research/<topic>.md",
+      "checks": [
+        [
+          "check_brief.py",
+          "--file",
+          "{path}"
+        ]
+      ],
+      "platform": "read_only",
+      "bound_to_approval": false
+    }
+  ],
+  "machine_files": [
+    "docs/workbench/research/<topic>.check.json"
+  ],
+  "mandatory_milestone": false,
+  "asking_openings": [
+    "Search capability"
+  ],
+  "gate": null
+}
