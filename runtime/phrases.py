@@ -1531,6 +1531,11 @@ def hidden_note_key(card, kept) -> str:
     return "CARD_HIDDEN_NOTE_MAIL" if left_out and all(key.startswith(("CARD_MAIL_", "CARD_BOX_")) for key in left_out) else "CARD_HIDDEN_NOTE"
 
 
+def says_hidden(body) -> bool:
+    """Whether the body of a decision, as runtime/ops_grants.py `private_view` returns it, ends with the note that some of its card is not shown."""
+    return isinstance(body, str) and body.endswith(tuple(text for key, text in TABLE[DEFAULT].items() if key.startswith("CARD_HIDDEN_NOTE")))
+
+
 def private_group(key: str) -> str:
     """The group that shows the private line `key`: its own (CARD_PRIVATE_GROUP_OF) or CARD_PRIVATE_GROUP."""
     return CARD_PRIVATE_GROUP_OF.get(key, CARD_PRIVATE_GROUP)

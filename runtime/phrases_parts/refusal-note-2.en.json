@@ -1,0 +1,6 @@
+{
+  "package": "refusal-note-2",
+  "table": {
+    "NAT_KEPT_CUT": "Some of the text of decision {id} is left out here. Open decision {id} to see it whole."
+  }
+}
