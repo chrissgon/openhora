@@ -64,6 +64,7 @@ import ops_file_read
 import ops_interpret
 import ops_natural_writes
 import person_text
+import refusal_note
 
 
 def _turns():
@@ -370,7 +371,7 @@ def _confirmed(project: str, ctx: dict, said: str, sender, plan_ok: dict, extras
     if state["state_question"]:
         if not operations.permitted("status", "messaging", cfg["channels"], None, sender):
             return phone_refusal.said(operations.not_enabled("status", "messaging"), "messaging", cfg)
-        return state_reply(project, cfg=cfg)
+        return state_reply(project, cfg=cfg, channel="messaging")
     if state.get("question_done") is not None:      # ANY-QUESTION: the plan of a question about how the person's cards ended; the OK reads the list, nothing else
         if not operations.permitted("pending", "messaging", cfg["channels"], None, sender):
             return phone_refusal.said(operations.not_enabled("pending", "messaging"), "messaging", cfg)
@@ -572,18 +573,18 @@ def _names(rows: list, cfg=None) -> str:
     return shown + (phrases.text("NAMES_MORE", cfg, n=len(titles) - LISTED) if len(titles) > LISTED else "")
 
 
-def state_reply(project: str, proposed: str | None = None, cfg: dict | None = None) -> str:
+def state_reply(project: str, proposed: str | None = None, cfg: dict | None = None, channel: str | None = None) -> str:
     """Where the project stands, in prose, written by code from `status` and `progress` (the store's records): for each
     open request what finished, what runs, what waits for the person, what is ready or held, and what is stuck, then
     what waits for the person across the project. No model is called and nothing is estimated: every number and name
     is a value of the two reads. `proposed`, the router's `Next` line of a direct turn, closes it as what the planning
-    agent proposes. The sentences are the phrase table's, in the project's language (`cfg`, read from the project when not given)."""
+    agent proposes. The sentences are the phrase table's, in the project's language (`cfg`, read from the project when not given). A note is cut, but the refusals of runtime/refusal_note.py `whole` (`channel`: who hears them)."""
     cfg = cfg if cfg is not None else core._config_of(project)
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     state, progress = ops_facade.function("status")(project), ops_facade.function("progress")(project)["progress"]
     held = {h["task_id"]: h["reason"] for h in state.get("held") or []}
-    lines = []
-    open_requests = [r for r in state["requests"] if r["state"] not in ("done", "cancelled")]
+    lines, open_requests = [], [r for r in state["requests"] if r["state"] not in ("done", "cancelled")]
+    whole = refusal_note.whole([task for r in open_requests for task in r["tasks"]], cfg, channel == "messaging")
     for r in open_requests:
         tasks = r["tasks"]
         by = lambda *states: [t for t in tasks if t["state"] in states]  # noqa: E731
@@ -600,7 +601,7 @@ def state_reply(project: str, proposed: str | None = None, cfg: dict | None = No
             lines.append(t("STATE_READY", id=task["id"], title=_title(task["title"], cfg),
                            held=t("STATE_HELD", reason=held[task["id"]]) if task["id"] in held else ""))
         for task in by("blocked", "failed"):
-            note = f': {_short(task["note"])}' if task.get("note") else ""
+            note = f': {whole.get(task["id"]) or _short(task["note"])}' if task.get("note") else ""
             lines.append(t("STATE_STUCK", id=task["id"], title=_title(task["title"], cfg), state=phrases.status(task["state"], cfg), note=note))
     if not open_requests:
         finished = sum(1 for r in state["requests"] if r["state"] == "done")
@@ -1164,7 +1165,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         extras["task_id"] = request_id      # the reply is stored under the request it closed, so that the next line is not taken for the answer to an older question (S4)
         if channel == "messaging" and routed.get("next"):      # a phone is told the answer alone: the digest of the state is for the person who asked for the state (S14)
             return phone_questions.clean(routed["next"], ctx["cfg"]) + _asks().hint(ctx, channel, sender), None, None, True, routed.get("run_id")
-        return (state_reply(project, routed.get("next"), ctx["cfg"]) + _asks().hint(ctx, channel, sender),
+        return (state_reply(project, routed.get("next"), ctx["cfg"], channel) + _asks().hint(ctx, channel, sender),
                 None, None, True, routed.get("run_id"))
     item = core._stored(ctx, ctx["store"].pending_get, routed["pending_id"]) if routed.get("pending_id") else None
     if item is None:

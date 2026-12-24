@@ -196,7 +196,7 @@ def state_question(project, ctx, said, channel, sender, extras, state):
             return _plain(phone_refusal.said(operations.not_enabled('status', channel), channel, ctx["cfg"]))      # the state is read, so a profile that reads nothing is not told it
         if plan_confirm.needed(ctx, "status", channel, sender, False):      # D5: the state is a read like any other on a messaging app
             return _plain(plan_confirm.ask(project, ctx, "status", {}, said, sender, extras, state_question=True))
-        return _plain(ops_say.state_reply(project, cfg=ctx["cfg"]))
+        return _plain(ops_say.state_reply(project, cfg=ctx["cfg"], channel=channel))
     return None
 
 

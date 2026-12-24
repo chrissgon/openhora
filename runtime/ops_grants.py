@@ -73,12 +73,17 @@ def _without_command(item: dict) -> dict:
 
 # The channels whose reader is told why a post or a pull request was refused in their own language. A read that names no channel gets the stored text: the messaging
 # bridge reads so, and it knows a card it sent by the hash of the decision's text, which must not follow the language of whoever is being served.
-SAID_TO = ("terminal", "page", "chat")
+SAID_TO = ("terminal", "page", "chat")      # the readers of a whole task row; a messaging sender too is told a refusal in their language (`task_view`, `private_view`)
 
 
 def _reader(ctx: dict, channel):
     """The channel whose rules a view follows: the MCP mode for a line it carried, which is done as `chat` (ops_actor.carried_by), else the channel named."""
     return "mcp" if ops_actor.label(ctx["cfg"], channel) == "mcp" else channel
+
+
+def tag_of(ctx: dict, channel, sender=None) -> str:
+    """The language a refusal is said in: the open scope's (the bridge opens one for the sender), else the profile's of who reads, else the project's."""
+    return phrases.current_scope() or phrases.sentence_tag(ctx["cfg"], channel, sender)
 
 
 def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
@@ -87,8 +92,8 @@ def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
     that some text is not shown). The review of a refused pull request says why in the language of the person (runtime/refusal_note.py) to the readers of SAID_TO. Anyone else, and any decision without such a line, gets it as it is, except that the MCP mode and a messaging reader other than the sender who asked never read `result.asker` (_without_asker). The stored decision, its hash and what a card is drawn
     from are untouched: this is a view."""
     channel = _reader(ctx, channel)
-    if item.get("kind") == "review" and channel in SAID_TO:
-        return refusal_note.decision(item, ctx["cfg"], phrases.current_scope() or phrases.sentence_tag(ctx["cfg"], channel))
+    if item.get("kind") == "review" and channel in (*SAID_TO, "messaging"):
+        return refusal_note.decision(item, ctx["cfg"], tag_of(ctx, channel, sender))
     if item.get("kind") == "effect" and ops_actor.label(ctx["cfg"], channel) in ("page", ops_actor.LAN_PAGE):
         return _without_command(item)
     if item.get("kind") != "effect" or channel not in ("mcp", "messaging"):
@@ -156,9 +161,9 @@ def task_view(ctx: dict, row: dict, channel, sender=None) -> dict:
     of the person (runtime/refusal_note.py) to the readers of SAID_TO."""
     kind, channel = row.get("step_kind"), _reader(ctx, channel)
     if channel in SAID_TO:
-        return refusal_note.task(row, ctx["cfg"], phrases.current_scope() or phrases.sentence_tag(ctx["cfg"], channel))
+        return refusal_note.task(row, ctx["cfg"], tag_of(ctx, channel, sender))
     if channel not in ("mcp", "messaging") or not _account_task(row) or item_refs.may_read(ctx, channel, sender):
-        return row
+        return refusal_note.task(row, ctx["cfg"], tag_of(ctx, channel, sender)) if channel == "messaging" else row
     state = row.get("step_state") if isinstance(row.get("step_state"), dict) else None
     if state is not None and isinstance(state.get("failure"), dict):
         state = {**state, "failure": {key: value for key, value in state["failure"].items() if key in ("step", "code", "field", "provider", "at")}}
