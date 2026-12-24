@@ -1,7 +1,33 @@
 {
   "skill": "product-roadmap",
+  "documents": [
+    {
+      "path": "docs/product/roadmap.md",
+      "checks": [
+        [
+          "lint_roadmap.py",
+          "--file",
+          "{path}",
+          "--prd",
+          "docs/product/prd.md"
+        ]
+      ],
+      "platform": "read_only",
+      "bound_to_approval": false
+    }
+  ],
+  "machine_files": [
+    "docs/product/roadmap.lint.json"
+  ],
+  "mandatory_milestone": false,
+  "asking_openings": [],
+  "gate": null,
   "reply_phrases": {
-    "missing_input": ["writes the PRD"],
-    "question_intros": ["Questions ("]
+    "missing_input": [
+      "writes the PRD"
+    ],
+    "question_intros": [
+      "Questions ("
+    ]
   }
 }

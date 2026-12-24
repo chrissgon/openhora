@@ -1,6 +1,16 @@
 {
   "skill": "ops-branch-sync",
+  "documents": [],
+  "machine_files": [],
+  "mandatory_milestone": false,
+  "asking_openings": [],
+  "gate": {
+    "effect": "push",
+    "payload_file": "<tmp>/payload.md"
+  },
   "reply_phrases": {
-    "gate_questions": ["Push? (yes/no)"]
+    "gate_questions": [
+      "Push? (yes/no)"
+    ]
   }
 }
