@@ -30,7 +30,7 @@ import { fnv1a32 } from "../hash.js";
 
 /** @typedef {{ x: number, y: number }} Point */
 /** @typedef {{ x: number, y: number, w: number, h: number }} Rect */
-/** A lot of the plan: a parcel of a block. `b` the block, `side` 0 (west) or 1 (east) of a side garden, `project` the id of the building a built parcel holds. @typedef {{ b: Point, side?: 0 | 1, x: number, y: number, w: number, h: number, seed: number, project?: string, kind: "built" | "garden" | "park" | "plaza" | "wing" }} PlanLot */
+/** A lot of the plan: a parcel of a block. `b` the block, `side` 0 (west) or 1 (east) of a side garden, `project` the id of the building a built parcel holds, `patio` the id of the building whose patio stands in a garden (at its west edge). @typedef {{ b: Point, side?: 0 | 1, patio?: string, x: number, y: number, w: number, h: number, seed: number, project?: string, kind: "built" | "garden" | "park" | "plaza" | "wing" }} PlanLot */
 /** A building: its footprint, the block it stands in, whether it is a wide project and its floors (1 to 4). @typedef {{ id: string, x: number, y: number, w: number, h: number, b: Point, wide: boolean, floors: number }} PlanBuilding */
 /** @typedef {Rect & { b: Point, kind: "project" | "park" | "square" }} PlanBlock */
 /** @typedef {{ lots: PlanLot[], buildings: PlanBuilding[], blocks: PlanBlock[], home: Rect, extent: Rect, range: { bx0: number, bx1: number, by0: number, by1: number }, index: Map<string, number>, key: string }} CityPlan */
@@ -183,8 +183,8 @@ export function cityPlan(projects) {
       const kind = bx === 0 && by === 0 ? "square" : f ? "project" : "park";
       index.set(`${bx},${by}`, blocks.length);
       blocks.push({ b: { x: bx, y: by }, x: o.x, y: o.y, w: BLOCK_SIZE.w, h: BLOCK_SIZE.h, kind });
-      /** @param {{ part: string, kind: PlanLot["kind"], x: number, w: number, side?: 0 | 1, project?: string }} l */
-      const lot = (l) => lots.push({ b: { x: bx, y: by }, ...(l.side !== undefined ? { side: l.side } : {}), x: l.x, y: o.y, w: l.w, h: BLOCK_SIZE.h, seed: lotSeed(bx, by, l.part), ...(l.project !== undefined ? { project: l.project } : {}), kind: l.kind });
+      /** @param {{ part: string, kind: PlanLot["kind"], x: number, w: number, side?: 0 | 1, project?: string, patio?: string }} l */
+      const lot = (l) => lots.push({ b: { x: bx, y: by }, ...(l.side !== undefined ? { side: l.side } : {}), x: l.x, y: o.y, w: l.w, h: BLOCK_SIZE.h, seed: lotSeed(bx, by, l.part), ...(l.project !== undefined ? { project: l.project } : {}), ...(l.patio !== undefined ? { patio: l.patio } : {}), kind: l.kind });
       if (kind === "square") {
         lot({ part: "0", kind: "wing", x: o.x, w: LOT.w });
         lot({ part: "1", kind: "plaza", x: o.x + LOT.w, w: LOT.w });
@@ -193,7 +193,7 @@ export function cityPlan(projects) {
         const side = (BLOCK_SIZE.w - f.w - 2 * PARCEL_MARGIN) / 2;
         if (side > 0) lot({ part: "w", kind: "garden", side: 0, x: o.x, w: side });
         lot({ part: "built", kind: "built", project: f.id, x: f.x - PARCEL_MARGIN, w: f.w + 2 * PARCEL_MARGIN });
-        if (side > 0) lot({ part: "e", kind: "garden", side: 1, x: f.x + f.w + PARCEL_MARGIN, w: side });
+        if (side > 0) lot({ part: "e", kind: "garden", side: 1, x: f.x + f.w + PARCEL_MARGIN, w: side, ...(side >= PATIO_NEED ? { patio: f.id } : {}) });
       } else {
         lot({ part: "0", kind: "park", x: o.x, w: BLOCK_SIZE.w });
       }

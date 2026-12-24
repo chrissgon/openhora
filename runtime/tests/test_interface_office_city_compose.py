@@ -1516,3 +1516,44 @@ console.log(JSON.stringify({ blocks, noPath: noPath.slice(0, 3), on: on.slice(0,
     assert out["noPath"] == [] and out["on"] == [] and out["counts"] == [] and out["steps"] == [] and out["lamps"] == [], out
     assert sorted(out["moved"]) == ["10", "4", "5", "7", "8"], "only where a piece stood in the way"
     assert out["garden"] == [] and out["mouth"]["hedge"] > 0 and out["mouth"]["tree"] > 0, out
+
+
+@needs_node
+def test_a_block_with_three_patios_has_three_ways_in_and_each_keeps_the_sidewalks_pieces(tmp_path):
+    """Neighbours of a row each have a patio: three decks, three ways, two lamps and, in June, one fire each; no way shares an owner with another, the sidewalk
+    loses nothing to any of them and `lightsOf` equals the composed block. The slice is written by hand: three buildings of 3 columns, 384 px wall to wall."""
+    out = run_node(tmp_path, CHECK + r"""
+import { lightsOf, requestsOf, placeRequests } from "@JS@/office/city/compose.js";
+const blk = { b: { x: 1, y: 1 }, x: 3600, y: 736, w: 3456, h: 592, kind: "project" };
+const lots = [], buildings = [];
+["a", "b", "c"].forEach((id, i) => {
+  const x = blk.x + i * 1152;
+  buildings.push({ id, x: x + 32, y: blk.y + 32, w: 768, h: 464, b: blk.b, wide: false, floors: 1 });
+  lots.push({ b: blk.b, x, y: blk.y, w: 832, h: 592, seed: 11 + i, project: id, kind: "built" });
+  lots.push({ b: blk.b, nth: i, patio: id, side: 1, x: x + 832, y: blk.y, w: 320, h: 592, seed: 21 + i, kind: "garden" });
+});
+const slice = { key: "hand", range: { bx0: 1, bx1: 1, by0: 1, by1: 1 }, index: new Map([["1,1", 0]]), blocks: [blk], lots, buildings };
+const res = {};
+const patios = lots.filter((l) => l.patio !== undefined), edge = blk.y + blk.h;
+for (const dress of IDS) {
+  const { items, features } = blockDecor(slice, blk.b, dress);
+  const ways = features.filter((g) => g.f === "paths").flatMap((g) => g.rects).filter(([x, y, w, h]) => w === 24 && y + h === edge && patios.some((l) => x === l.x + 118));
+  const on = [];
+  for (const [x, y] of ways) { const strip = { x, y, w: 24, h: edge + SIDEWALK - y }; for (const it of items) if (it.kind !== "patio" && meets(rectOf(it), strip)) on.push([it.kind, it.x, it.y]); }
+  const posts = patios.map((l) => items.filter((i) => i.kind === "lamp" && i.x >= l.x && i.x < l.x + 260 && i.y >= blk.y + 32 + 464 - 172 && i.y < blk.y + 32 + 464).length);
+  const asked = requestsOf(slice, blk.b, dress, 7);
+  const free = placeRequests({ ...asked, keepouts: asked.keepouts.filter((k) => !k.owner.startsWith("path:patio")) }, 7).items;
+  const south = (list) => ["lamp", "tree", "pine", "bench"].map((k) => list.filter((i) => i.y >= edge && i.kind === k).length).join();
+  const owners = asked.keepouts.filter((k) => k.owner.startsWith("path:patio")).map((k) => k.owner);
+  const lit = lightsOf(slice, blk.b, dress);
+  const at = (kind) => JSON.stringify(items.filter((i) => i.kind === kind).map((i) => ({ x: i.x, y: i.y })));
+  res[String(dress)] = { patios: items.filter((i) => i.kind === "patio").length, ways: ways.length, owners: new Set(owners).size, on, posts, south: [south(free), south(items)],
+    fires: items.filter((i) => i.kind === "bonfire").length, lit: JSON.stringify(lit.lamps) === at("lamp") && JSON.stringify(lit.fires) === at("bonfire") };
+}
+console.log(JSON.stringify(res));
+""")
+    assert len(out) == 9
+    for dress, r in out.items():
+        assert r["patios"] == 3 and r["ways"] == 3 and r["owners"] == 3 and r["on"] == [], (dress, r)
+        assert r["posts"] == [2, 2, 2] and r["south"][0] == r["south"][1] and r["lit"] is True, (dress, r)
+        assert r["fires"] == (3 if dress == "june" else 0), (dress, r)
