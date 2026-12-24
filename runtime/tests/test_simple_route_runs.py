@@ -234,7 +234,7 @@ def test_ask_and_direct(world):
     out = route(world, said("ask", text="Which country?", recommended="Yours"))
     decision = item(world, out["pending_id"])
     assert out["kind"] == "question" and decision["body"] == "Q1: Which country? Recommended: Yours"
-    out = route(world, said("direct", text="Yes, it is."))
+    out = route(world, said("direct", text="Yes, it is."), '{"same": true}')
     assert out["kind"] == "direct" and out["next"] == "Yes, it is." and out["pending_id"] is None
 
 
@@ -350,13 +350,13 @@ def test_a_stop_cancels_with_no_second_call_and_nothing_opened(world, monkeypatc
     assert ctx["store"].pending_list(ctx["conn"], "open") == []
 
 
-@pytest.mark.parametrize("budget, cap", [(None, 0.05), (0.5, 0.05), (0.05, 0.02), (0.03, 0.01), (0.01, 0.0)])
+@pytest.mark.parametrize("budget, cap", [(None, 0.03), (0.5, 0.03), (0.05, 0.01), (0.03, 0.01), (0.01, 0.0)])
 def test_the_cap_of_each_call(world, monkeypatch, budget, cap):
     setting(world, "simple")
     monkeypatch.setattr(ops_runs, "_budget", lambda *args, **kw: budget)
     world["lab"].replies = [said()]
     out = ops.route(world["path"], request(world))
-    assert ops_simple.call_cap(budget) == cap
+    assert ops_simple.call_cap(budget, 3) == cap
     if cap:
         assert world["lab"].calls[0]["max_cost"] == cap
     else:
