@@ -162,13 +162,24 @@ def replied(tree, tmp_path, monkeypatch, line: str) -> tuple:
     return path, out, stored
 
 
-@pytest.mark.parametrize("line", ["Say clearly whether you approve.", "ok", "sim", "approve", "no"])
+@pytest.mark.parametrize("line", ["Say clearly whether you approve.", "ok", "sim", "approve", "no",
+                                  "libera o acesso do cliente no texto", "release the lock in the code before merging"])
 def test_a_reply_to_the_card_on_a_messaging_app_answers_the_review(tree, tmp_path, monkeypatch, line):
     path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
     item = ops.pending(path, stored["id"])
     assert (item["status"], item["resolution"], item["answer"]) == ("resolved", "answered", line)
     (tree["adapter"] / "review.md").write_text(page("request changes"), encoding="utf-8")
     assert ops.dispatch(path)["released"] == [] and st.calls(tree["adapter"]) == [f"{SKILL} 1", f"{SKILL} 2"]
+
+
+@pytest.mark.parametrize("line", [
+    "release", "Release it anyway.", "cancel", "cancel the request", "release 2",
+    "liberar", "Liberar assim mesmo!", "cancelar", "cancelar o pedido", "libera o 2"])
+def test_a_reply_that_says_another_choice_of_the_card_is_no_answer(tree, tmp_path, monkeypatch, line):
+    said = []
+    monkeypatch.setattr(st.load("messaging_bridge").Bridge, "say", lambda self, project, chat, text: said.append(text))
+    path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
+    assert said == [line] and ops.pending(path, stored["id"])["status"] == "open" and st.calls(tree["adapter"]) == [f"{SKILL} 1"]
 
 
 def test_an_effect_card_never_carries_a_note(gate_tree, monkeypatch):  # noqa: F811

@@ -13,6 +13,6 @@
 
 **Cost.** A review whose verdict is written in another form stops the work until the person releases it. The hash of the three flows changed, so an active routine on one of them stops until the person approves it again; a plan already open keeps its stored text.
 
-**On a messaging app.** A reply to the card of a review that waits with a sentence answers it, whatever its words, a yes or a no included, under the permission of an answer to a question.
+**On a messaging app.** A reply to the card of a review that waits with a sentence answers it, a yes or a no included, under the permission of an answer to a question. A reply that says another choice of the card (a decision with its number, or a whole line that is the card's own words to release or cancel) is read as before. A card sent with `notices: count` carries no sentence, and a reply to it still answers it.
 
 **Not built: step 2.** Sending the work back to the coding step once, with the findings, is left for a later package.

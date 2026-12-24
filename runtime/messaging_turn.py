@@ -42,6 +42,7 @@ import messaging_provider as provider
 import natural
 import natural_writes
 import person_text
+import phrases
 import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, turn)` of the row that took a line
@@ -615,6 +616,18 @@ def decision_typed(bridge, turn) -> bool:
     return True
 
 
+def _other_choice(text: str) -> bool:
+    """Whether a reply on the card of a review that asks for an answer says another of its choices (#1449): a decision said with its number (`natural.decision`), or, whole, one of the
+    words the card itself says, in any language of the table: the Release button, the release and cancel clauses of the review's sentence, and the verb of the cancel one."""
+    if natural.decision(text) is not None:
+        return True
+    choices = set()
+    for label, sentence in zip(phrases.every("LABEL_RELEASE"), phrases.every("REVIEW_ASKS_CHANGES")):
+        release, cancel = sentence.rstrip(".").split(". ")[-1].split(", ")[:2]
+        choices |= {label, release[release.casefold().find(label.casefold()):], cancel, cancel.split()[0]}
+    return text.strip().rstrip(".!?\u2026").strip().casefold() in {choice.casefold() for choice in choices}
+
+
 def reply(bridge, turn) -> bool:
     if turn.kind != "reply":
         return False
@@ -626,7 +639,7 @@ def reply(bridge, turn) -> bool:
             return True
         bridge.handovers.replied(target, turn.chat, card, turn.first_line)
         return True
-    asks = bool(card) and (card["kind"] == "question" or bridge.noted_review(card))      # a review with `notes` says "answer here" (#1449)
+    asks = bool(card) and (card["kind"] == "question" or (bridge.noted_review(card) and not _other_choice(turn.intent["text"])))      # a review with `notes` says "answer here" (#1449)
     target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and (asks or card["kind"] == "effect") else None
     if target is not None and not bridge.listed_in(target, turn.sender):
         bridge.log(bridge.DROPPED)
