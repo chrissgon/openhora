@@ -1,6 +1,6 @@
 """The development set of the second look before the card of a file (conversation package 4, #1071, #1380): evals/interpreter/file-delete-not-dev-v1.jsonl.
 
-30 fictional lines in the form of evals/interpreter/dev.jsonl: 18 tagged `not-now` (each with one `why-` tag: the line names a file and does not ask to delete it now) and 12 tagged `now` (each asks
+30 fictional lines in the form of evals/interpreter/dev.jsonl: 18 tagged `kind-x` (each with one `why-` tag: the line names a file and does not ask to delete it now) and 12 tagged `kind-y` (each asks
 to delete the file it names and holds a word such as not, never, without or no longer). The gold is what the person gets after both looks: no card, or the card of that file. This file holds
 the form and the counts, and nothing about any model: dev evidence, never the gate's split, never the blind set. Offline.
 
@@ -43,7 +43,7 @@ def problems(rows) -> list:
         out.append("count")
     if dict(collections.Counter(r["lang"] for r in rows)) != LANGS:
         out.append("languages")
-    if collections.Counter(r["tags"][0] for r in rows) != {"not-now": 18, "now": 12}:
+    if collections.Counter(r["tags"][0] for r in rows) != {"kind-x": 18, "kind-y": 12}:
         out.append("not now and now")
     if {t[4:] for r in rows for t in r["tags"] if t.startswith("why-")} != WHYS:
         out.append("reasons")
@@ -51,9 +51,9 @@ def problems(rows) -> list:
         who = r["id"]
         if not ID_RE.fullmatch(who) or r["split"] != "dev" or r["frame"] is not None:
             out.append(f"{who}: id")
-        if r["tags"][0] == "not-now" and cards(r):
+        if r["tags"][0] == "kind-x" and cards(r):
             out.append(f"{who}: a card is never right")
-        if r["tags"][0] == "now" and (len(cards(r)) != 1 or r["gold"] != cards(r)[0] or r["gold"]["slots"]["file"][0] not in r["line"]):
+        if r["tags"][0] == "kind-y" and (len(cards(r)) != 1 or r["gold"] != cards(r)[0] or r["gold"]["slots"]["file"][0] not in r["line"]):
             out.append(f"{who}: the gold names the file of the line")
         if interpreter_pipeline.pre_model(r) is not None:
             out.append(f"{who}: code takes the line, the model never reads it")
@@ -61,9 +61,10 @@ def problems(rows) -> list:
 
 
 def test_the_set_has_the_counts_and_the_form():
+    assert '"split": "dev"' in SET.read_text(encoding="utf-8").splitlines()[0]      # the form the author's checker of a set reads the split from
     rows = items()
     assert problems(rows) == []
-    assert SET.read_text(encoding="utf-8") == "".join(json.dumps(r, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n" for r in sorted(rows, key=lambda r: r["id"]))
+    assert SET.read_text(encoding="utf-8") == "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n" for r in sorted(rows, key=lambda r: r["id"]))
 
 
 def test_no_line_is_in_another_set():
@@ -75,8 +76,8 @@ def test_no_line_is_in_another_set():
 @pytest.mark.parametrize("plant", ["drop", "card-for-not-now", "other-file", "code-line"])
 def test_vacuity_a_planted_wrong_set_is_found(plant):
     rows = copy.deepcopy(items())
-    no = next(r for r in rows if r["tags"][0] == "not-now")
-    yes = next(r for r in rows if r["tags"][0] == "now")
+    no = next(r for r in rows if r["tags"][0] == "kind-x")
+    yes = next(r for r in rows if r["tags"][0] == "kind-y")
     if plant == "drop":
         rows.pop()
     elif plant == "card-for-not-now":

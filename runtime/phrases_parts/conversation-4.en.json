@@ -1,0 +1,6 @@
+{
+  "package": "conversation-4",
+  "table": {
+    "TODO_NO_DELETE": "I cannot delete a task yet, so I did nothing. I can mark the task as done: send \"mark as done\" and the name of the task."
+  }
+}

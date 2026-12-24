@@ -51,14 +51,14 @@ import interpreter  # noqa: E402  (the same folder: the prompt, the served catal
 import interpreter_route  # noqa: E402  (the same folder: the daily routes and the hash of a route)
 import mail_compose  # noqa: E402  (the same folder: the sha256 of the e-mail compose prompt)
 import mail_revise  # noqa: E402  (the same folder: the sha256 of the e-mail revise prompt)
-import trash_look  # noqa: E402  (the same folder: the sha256 of the second look before the card of a file)
+import act_look  # noqa: E402  (the same folder: the sha256 of the second look before the card of an act)
 
 ENABLE_FILE = os.path.join(HERE, "interpreter_enable.json")
 KEYS = ("basis", "date", "route", "route_sha256", "prompt_sha256", "catalog_sha256", "protocol_sha256", "languages", "reason", "status_line")
 BASES = ("maintainer-decision",)
 LANGUAGES = ("pt-BR", "en", "es", "fr", "de", "it")
 HASH_KEYS = ("route_sha256", "prompt_sha256", "catalog_sha256", "protocol_sha256")
-OPTIONAL_KEYS = ("compose_prompt_sha256", "revise_prompt_sha256", "event_card_prompt_sha256", "trash_look_prompt_sha256")      # an entry may also pin the e-mail compose prompt (slice S7), the revise prompt (slice S13) and the event card text; an older entry does not
+OPTIONAL_KEYS = ("compose_prompt_sha256", "revise_prompt_sha256", "event_card_prompt_sha256", "act_look_prompt_sha256")      # an entry may also pin the e-mail compose prompt (slice S7), the revise prompt (slice S13) and the event card text; an older entry does not
 FALLBACK_KEY = "fallback"      # S41-10: an entry may also name the outage path, one object or a list of at most two; `fallbacks` alone reads its value, and a fault in it never turns the entry off
 FALLBACK_ITEM_KEYS = ("route", "route_sha256", "measured")      # `measured`: the date and the result file of the measurement the maintainer decided on
 FALLBACK_MAX = 2
@@ -208,13 +208,13 @@ def card_active(language, path=None):
         return None
 
 
-def trash_look_active(language, path=None):
-    """The result of `active` when the newest entry also pins this checkout's second look before the card of a file, else None. Every fault is "off"."""
+def act_look_active(language, path=None):
+    """The result of `active` when the newest entry also pins this checkout's second look before the card of an act, else None. Every fault is "off"."""
     got = active(language, path)
     if got is None:
         return None
     try:
-        return got if got["entry"].get(OPTIONAL_KEYS[3]) == trash_look.prompt_sha256() else None
+        return got if got["entry"].get(OPTIONAL_KEYS[3]) == act_look.prompt_sha256() else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 

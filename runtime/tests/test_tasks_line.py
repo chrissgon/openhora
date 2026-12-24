@@ -49,7 +49,7 @@ def flip(monkeypatch, version=2):
     served = interpreter_catalog.generate(version=version)
     monkeypatch.setattr(interpreter, "SERVED", served)
     monkeypatch.setattr(interpreter, "SERVED_SHA256", interpreter.catalog_sha256(served))
-    monkeypatch.setattr(interpreter_enable, "active", lambda tag: real)
+    monkeypatch.setattr(interpreter_enable, "active", lambda tag, path=None: real)
 
 
 @pytest.fixture
@@ -58,7 +58,8 @@ def desk(world, monkeypatch):  # noqa: F811
     monkeypatch.setattr(ops_interpret, "_zone", lambda now: ZONE)
     ops_interpret.forget_all()
     answer = {"text": ""}
-    monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: {"ok": True, "text": answer["text"], "finish": "stop", "usage": {}, "latency_ms": 5})
+    second = st.load("act_look").prompt_template("finish-task")      # the second look before the card of a finished task: every line of this file asks to mark it now
+    monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: {"ok": True, "text": '{"v":1,"look":"now"}' if system == second else answer["text"], "finish": "stop", "usage": {}, "latency_ms": 5})
     world["answer"] = answer
     configure(world, accounts={"google": GOOGLE, "microsoft": MICROSOFT, "default": "google"}, **{})
     return world

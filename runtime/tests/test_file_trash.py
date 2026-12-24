@@ -112,8 +112,8 @@ def desk(world, monkeypatch):  # noqa: F811
     search = Search(world)
     answer = {"text": json.dumps({"v": 1, "kind": "op", "op": "file-trash", "slots": {"file": "openhora-mark.png"}})}
     monkeypatch.setattr(ops_file_read, "provider_call", search)
-    look = st.load("trash_look").prompt_template()      # the second look before the card of a file: every line of this file asks to delete now
-    monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: {"ok": True, "text": json.dumps({"v": 1, "delete": "now"}) if system == look else answer_for(user, answer["text"]),
+    look = st.load("act_look").prompt_template("delete-file")      # the second look before the card of a file: every line of this file asks to delete now
+    monkeypatch.setattr(interpreter_route, "complete", lambda route_id, system, user, **kw: {"ok": True, "text": json.dumps({"v": 1, "look": "now"}) if system == look else answer_for(user, answer["text"]),
                                                                                             "finish": "stop", "usage": {}, "latency_ms": 5})
     world.update(search=search, answer=answer)
     return world

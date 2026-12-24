@@ -24,7 +24,7 @@ ops_interpret = st.load("ops_interpret")
 ops_file_trash = st.load("ops_file_trash")
 turn_gate = st.load("turn_gate")
 ops_file_read = st.load("ops_file_read")
-trash_look = st.load("trash_look")
+act_look = st.load("act_look")
 interpreter_enable = st.load("interpreter_enable")
 
 DELETE = "apague o arquivo contract.pdf"      # validate: allow english-only -- the Portuguese line under test
@@ -35,19 +35,19 @@ def op(**slots) -> str:
     return json.dumps({"v": 1, "kind": "op", "op": "file-trash", "slots": slots})
 
 
-LOOK_NOW = json.dumps({"v": 1, "delete": "now"})
-LOOK_NO = json.dumps({"v": 1, "delete": "no"})
+LOOK_NOW = json.dumps({"v": 1, "look": "now"})
+LOOK_NO = json.dumps({"v": 1, "look": "no"})
 
 
 @pytest.fixture
 def model(desk, monkeypatch):
     """The stand-in model of this file: it answers `desk["answer"]["text"]` to every line and keeps the prompts it was given."""
     asked = []
-    desk["looked"] = []      # the second look's questions (runtime/trash_look.py)
+    desk["looked"] = []      # the second look's questions (runtime/act_look.py)
     desk["answer"]["look"] = LOOK_NOW
 
     def complete(route_id, system, user, **kw):
-        if system == trash_look.prompt_template():
+        if system == act_look.prompt_template("delete-file"):
             desk["looked"].append(json.loads(user))
             said = desk["answer"]["look"]
             return {"ok": False, "code": "E_HTTP"} if said is None else {"ok": True, "text": said, "finish": "stop", "usage": {}, "latency_ms": 5}
@@ -248,14 +248,14 @@ def test_a_sender_who_may_not_see_cards_gets_no_card_for_the_number(desk, model)
 KEPT = "do not delete the file contract.pdf"
 
 
-@pytest.mark.parametrize("answer, key", [(LOOK_NO, "IX_ASK_AGAIN"), (json.dumps({"v": 1, "delete": "unsure"}), "IX_ASK_AGAIN"), ("yes, delete it", "IX_ASK_AGAIN"),
-                                         (json.dumps({"v": 1, "delete": "now", "why": "x"}), "IX_ASK_AGAIN"), (None, "IX_DOWN")], ids=["no", "unsure", "prose", "extra-key", "failed"])
+@pytest.mark.parametrize("answer, key", [(LOOK_NO, "IX_ASK_AGAIN"), (json.dumps({"v": 1, "look": "unsure"}), "IX_ASK_AGAIN"), ("yes, delete it", "IX_ASK_AGAIN"),
+                                         (json.dumps({"v": 1, "look": "now", "why": "x"}), "IX_ASK_AGAIN"), (None, "IX_DOWN")], ids=["no", "unsure", "prose", "extra-key", "failed"])
 def test_a_second_look_that_does_not_say_now_searches_nothing_and_opens_no_card(desk, model, answer, key):
     add(desk, "Contract_ID_01", "contract.pdf")
     desk["answer"]["look"] = answer
     out = say(desk, KEPT)
     pk.assert_said(out["reply"], key, {"language": "pt-BR"})
-    assert desk["looked"] == [{"line": KEPT, "file": "contract.pdf"}] and desk["search"].calls == [] and "resend" not in out and untouched(desk)
+    assert desk["looked"] == [{"line": KEPT, "thing": "contract.pdf"}] and desk["search"].calls == [] and "resend" not in out and untouched(desk)
 
 
 def test_a_second_look_that_says_now_opens_one_card_and_moves_nothing_before_the_yes_and_is_a_call_of_its_own(desk, model, monkeypatch):
@@ -290,20 +290,20 @@ def test_a_limit_reached_between_the_two_calls_gets_the_sentence_of_the_limit(de
 
 def test_without_the_pin_in_the_enabling_entry_no_line_opens_a_card(desk, model, monkeypatch):
     add(desk, "Contract_ID_01", "contract.pdf")
-    monkeypatch.setattr(interpreter_enable, "trash_look_active", lambda *a, **k: None)
+    monkeypatch.setattr(interpreter_enable, "act_look_active", lambda *a, **k: None)
     out = say(desk, DELETE)
     pk.assert_said(out["reply"], "IX_ASK_AGAIN", {"language": "pt-BR"})
     assert desk["looked"] == [] and desk["search"].calls == [] and untouched(desk)
 
 
 def test_an_entry_that_pins_another_text_or_none_turns_the_second_look_off(tmp_path):
-    assert interpreter_enable.trash_look_active("pt-BR")["entry"]["trash_look_prompt_sha256"] == trash_look.prompt_sha256()
+    assert interpreter_enable.act_look_active("pt-BR")["entry"]["act_look_prompt_sha256"] == act_look.prompt_sha256()
     doc = json.loads((st.REPO / "runtime" / "interpreter_enable.json").read_text(encoding="utf-8"))
     for pin in ("0" * 64, None):
-        entry = {k: v for k, v in doc["entries"][-1].items() if k != "trash_look_prompt_sha256"}
+        entry = {k: v for k, v in doc["entries"][-1].items() if k != "act_look_prompt_sha256"}
         path = tmp_path / "enable.json"
-        path.write_text(json.dumps({"v": 1, "entries": doc["entries"][:-1] + [dict(entry, **({"trash_look_prompt_sha256": pin} if pin else {}))]}), encoding="utf-8")
-        assert interpreter_enable.active("pt-BR", path=str(path)) is not None and interpreter_enable.trash_look_active("pt-BR", path=str(path)) is None, pin
+        path.write_text(json.dumps({"v": 1, "entries": doc["entries"][:-1] + [dict(entry, **({"act_look_prompt_sha256": pin} if pin else {}))]}), encoding="utf-8")
+        assert interpreter_enable.active("pt-BR", path=str(path)) is not None and interpreter_enable.act_look_active("pt-BR", path=str(path)) is None, pin
 
 
 @pytest.mark.parametrize("why", ["no-file", "no-trash-right", "no-read-files", "no-cards"])

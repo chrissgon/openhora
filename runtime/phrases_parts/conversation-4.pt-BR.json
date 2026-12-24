@@ -1,0 +1,7 @@
+{
+  "package": "conversation-4",
+  "table": {
+    "TODO_NO_DELETE": "Ainda não consigo apagar uma tarefa, então não fiz nada. Posso marcar a tarefa como feita: mande \"marcar como feita\" e o nome da tarefa."
+  },
+  "same_as_english": []
+}
