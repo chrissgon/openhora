@@ -103,6 +103,7 @@ def test_a_failed_read_says_its_cause_in_the_list_and_in_the_completion(monkeypa
     assert expected in ops_todo._render_list(PT, mixed).splitlines()
     ctx = {"cfg": PT}
     monkeypatch.setattr(ops_todo, "_accounts_with_lists", lambda cfg: ["google"])
+    monkeypatch.setattr(ops_todo.act_look, "held", lambda *a, **k: None)      # the second look before the card of a finished task: the line asks to mark it now
     assert ops_todo._reply_done("/nowhere", ctx, {"target": "comprar café"}, "google", None, None, {}) == expected
 
 

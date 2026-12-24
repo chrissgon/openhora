@@ -433,12 +433,11 @@ def test_a_refusal_a_result_carries_is_told_in_the_language_on_a_phone_and_kept_
 
 
 @pytest.mark.parametrize("language", ["pt-BR", None])
-def test_the_bridge_answers_a_delete_a_file_line_at_once_before_any_queue_or_model(world, language):
+def test_the_bridge_hands_a_delete_a_file_line_to_the_conversation_as_any_other_line(world, language):
+    """Conversation package 4 (#1380): the bridge reads no words for deleting; the line goes on, the model reads it, and the sentence or the card is the conversation's."""
     if language:
         world.config["language"] = language
     for line in ("Remova o arquivo openhora-mark.png do drive", "Remova o arquivo openhora-mark do drive em /openhora"):  # validate: allow english-only -- the live lines under test
         world.say(line)
-        assert ps.alone(world.texts()[-1], "PHONE_NO_FILE_DELETE", {"language": language}), line
-    assert world.calls("say") == [], "no operation of the conversation was called"
-    world.say("Remova o evento de amanhã")  # validate: allow english-only -- the line under test
-    assert wait_for(lambda: world.calls("say")), "an event line goes on to the conversation as before"
+    assert wait_for(lambda: len(world.calls("say")) == 2), "each line reached the conversation"
+    assert not [text for text in world.texts() if text in phrases.every("PHONE_NO_FILE_DELETE")], "the bridge says nothing about files by itself"

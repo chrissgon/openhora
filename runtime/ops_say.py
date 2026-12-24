@@ -264,7 +264,7 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
         seen = plan_confirm.seen(project, sender, moment) if channel == "messaging" else None
         closed = channel == "messaging" and not said.startswith("/") and turn_gate.closed_state(ctx, sender) is not None      # 1b: read before the line is stored
         with line_received.line((moment or {}).get("n")):
-            handled = closed or (not walked and (turns.code_claims(ctx, said, channel, sender, seen is not None) or (seen is not None and plan_confirm.choice_of(seen, said) is not None)))      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a request to delete a file, a bare yes or no with a live plan, one of the accounts it asks about
+            handled = closed or (not walked and (turns.code_claims(ctx, said, channel, sender, seen is not None) or (seen is not None and plan_confirm.choice_of(seen, said) is not None)))      # a line code answers by itself waits for no run and no queue: a form, a draft's answer, a greeting, a bare yes or no with a live plan, one of the accounts it asks about
         if not decide and _turn_routes(said) and not asks_state(ctx, said, channel, sender) and not handled:      # the decide leg takes no route lock: only a line handed back is queued, in the route leg
             # First in, first out: for a shell that queues, a line behind older entries waits behind them even when the
             # router is free again; a shell that drains nothing is refused while the router answers another request.
