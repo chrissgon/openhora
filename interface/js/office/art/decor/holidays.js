@@ -802,7 +802,7 @@ export function lanternsCeiling() {
 }
 
 /**
- * The bonfire, 26 by 24, decor only (it blocks nothing and lights nothing): crossed logs and stones, its flames in 3 frames.
+ * The bonfire, 26 by 24, decor only (it blocks nothing; its glow at night is `paintLightTile`'s): crossed logs and stones, its flames in 3 frames.
  * @param {number} frame
  */
 export function bonfire(frame) {

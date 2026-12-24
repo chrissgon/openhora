@@ -55,13 +55,13 @@ def test_every_row_of_the_stage_has_code_and_every_code_a_row_in_the_kits_order(
     assert set(ops_turn.ROWS) == set(OPS), "every row of the stage has its code, and no code is without a row"
     assert OPS == ek.OPS_NAMES, "the names are the ones the entry kit's trace uses, in the same order"
     assert OPS == tuple(n for n in ek.CLAIMER_NAMES if n in OPS)
-    assert len(OPS) == 18 and OPS[-1] == FINAL, "the last row of the stage is the one that always takes the line"
+    assert len(OPS) == 17 and OPS[-1] == FINAL, "the last row of the stage is the one that always takes the line"
     assert OPS[0] == ops_turn.EARLY == "confirmed-plan", "the OK of a plan is the first row, and runs out of the dispatch of the turn"
     assert set(ops_turn.TAKE_ROWS) <= set(OPS) and ops_turn.TAKE_ROWS == tuple(n for n in OPS if n in ops_turn.TAKE_ROWS), "the five rows that were `ops_natural.take`, in the table's order"
 
 
 def test_the_channels_of_the_rows_are_the_shells_the_code_reads():
-    expected = {"confirmed-plan": {"messaging"}, "plan-bare-word": {"messaging"}, "delete-file": {"messaging"}, "event-list-number": {"messaging"}, "file-list-number": {"messaging"},
+    expected = {"confirmed-plan": {"messaging"}, "plan-bare-word": {"messaging"}, "event-list-number": {"messaging"}, "file-list-number": {"messaging"},
                 "conversation-closed-ops": {"messaging"}, "interpreter": {"messaging"}, "talk-refusal-after-interpreter": {"messaging"}, "route-pass": {"messaging"}, "typed-private-line": {"messaging"}}
     for name in OPS:
         assert set(turn_order.channels(name)) == expected.get(name, set(turn_order.SHELLS)), name
@@ -92,15 +92,15 @@ def test_ops_turn_adds_no_module_level_import_that_joins_the_import_cycle():
     """Probe 5 of the review, as 44-B left it. `ops_say` reaches this module at call time (the one lazy edge between them); this module imports at module level the siblings it calls
     and the plain modules its rows use, never `ops` and never `ops_core`: that no path of these leads back to this module is `test_import_breakers.py` (no cycle at the top level)."""
     found = module_level_imports(RUNTIME / "ops_turn.py")
-    assert found == {"__future__", "sys", "card_words", "drafts", "event_lookup", "greeting", "item_refs", "line_received", "natural", "operations", "ops_conversation", "ops_file_read", "ops_file_trash", "ops_instructions", "ops_interpret", "ops_natural",
-                     "ops_say", "ops_todo", "phone_delete", "phone_refusal", "phrases", "plan_confirm", "route_pass", "turn_gate", "turn_order"}, found
+    assert found == {"__future__", "sys", "card_words", "drafts", "event_lookup", "greeting", "item_refs", "line_received", "natural", "operations", "ops_conversation", "ops_file_read", "ops_instructions", "ops_interpret", "ops_natural",
+                     "ops_say", "ops_todo", "phone_refusal", "phrases", "plan_confirm", "route_pass", "turn_gate", "turn_order"}, found
     assert not {"ops", "ops_core", "messaging_bridge", "messaging_turn"} & found
     say_top = module_level_imports(RUNTIME / "ops_say.py")
     assert "ops_turn" not in say_top and "turn_order" not in say_top, "`ops_say` reaches the dispatcher at call time"
-    leaves = {"drafts", "greeting", "phone_delete"}      # pure modules of the standard library alone: no cycle can pass through them
+    leaves = {"drafts", "greeting"}      # pure modules of the standard library alone: no cycle can pass through them
     for name in leaves:
         assert module_level_imports(RUNTIME / f"{name}.py") <= {"__future__", "re", "sys", "unicodedata", "collections", "threading", "time"}, name
-    for name in ("ops_natural.py", "drafts.py", "greeting.py", "natural.py", "operations.py", "phone_delete.py", "phone_refusal.py", "phrases.py", "plan_confirm.py"):
+    for name in ("ops_natural.py", "drafts.py", "greeting.py", "natural.py", "operations.py", "phone_refusal.py", "phrases.py", "plan_confirm.py"):
         assert not {"ops_turn", "ops_say"} & module_level_imports(RUNTIME / name), f"{name} imports neither the dispatcher nor `ops_say` at module level"
 
 
@@ -241,13 +241,12 @@ def question_form_here(said):
 def old_handled(ctx, said, channel, sender, plan_before):
     """FROZEN. The expression `ops_say.say` computed `handled` with before package S41-3 (764c9a3:runtime/ops_say.py:187), copied with its callees read from `ops_say`: the queue decision of a plain
     line. It is never edited to follow `ops_turn.code_claims`: the test below says they are the same on every scenario.
-    TWO reviewed amendments. (ACEITE-37, the maintainer, 2026-10-30): a bare no in question form ("nao?") with a plan that waits is no answer to the plan, so code no longer claims it.
+    THREE reviewed amendments. (ACEITE-37, the maintainer, 2026-10-30): a bare no in question form ("nao?") with a plan that waits is no answer to the plan, so code no longer claims it.
     (PLAN-QUESTION-FORM, the maintainer, 2026-10-30): nor is a yes in question form ("sim?"), nor any word in question form; the clause below carries both with its own literals, `question_form_here`:
-    a question glyph anywhere, or one of the leads as whole words."""
-    import importlib
+    a question glyph anywhere, or one of the leads as whole words.
+    A THIRD (conversation package 4, #1380): a request to delete a file is read by the model, so code no longer claims it; the clause that asked `ops_file_trash.catches` is gone with that function."""
     return (ops_say.asks_natural(ctx, said, channel, sender) and not ops_natural.peek_model(ctx, said, ops_say._natural_channel(channel), sender)
             or ops_say._greets(ctx, said, channel, sender)
-            or (channel == "messaging" and ops_say.may_talk(ctx, channel, sender) and importlib.import_module("ops_file_trash").catches(ctx, said, channel, sender))
             or (plan_before and natural.confirm_kind(said) is not None and not question_form_here(said)))      # ACEITE-37 and PLAN-QUESTION-FORM: the amendments above
 
 
@@ -291,7 +290,7 @@ def test_a_claim_goes_with_its_rows(monkeypatch):
     monkeypatch.setattr(turn_order, "names", lambda stage: tuple(n for n in OPS if n != "greeting"))
     ops_turn.code_claims({}, "x", "page", None, False)
     assert ("greeting",) not in asked and len(asked) == len(claims) - 1, "the claim of a retired row is not asked"
-    assert [rows[0] for rows, _ in ops_turn.CLAIMS] == ["draft-answer", "greeting", "delete-file", "plan-bare-word"]
+    assert [rows[0] for rows, _ in ops_turn.CLAIMS] == ["draft-answer", "greeting", "plan-bare-word"]
 
 
 # --- L63(3) is the table -----------------------------------------------------------------------------------------------------------------------------
@@ -336,7 +335,7 @@ def missing_retired(row: str, retired) -> list:
 def test_l63_lists_the_order_of_the_table(path):
     """L63(3) says the order of the claimers; this is the test that reads it against the table. Every stage, in the order of `ORDER`."""
     assert listed_names(l63_row(path)) == order_names()
-    assert len(order_names()) == 25 + 6 + 18, "S41-8: the stage `bridge` is 25 rows, the seven claimers of the frame being the one row `frame`; S41-11 retired `write-form` and `say-natural` (23) and `write-form-ops`, and added `talk-refusal-after-interpreter` (the stage `ops` stays 15); 1b added one row to each stage, 1c `conversation-notice`"
+    assert len(order_names()) == 25 + 5 + 17, "S41-8: the stage `bridge` is 25 rows, the seven claimers of the frame being the one row `frame`; S41-11 retired `write-form` and `say-natural` (23) and `write-form-ops`, and added `talk-refusal-after-interpreter` (the stage `ops` stays 15); 1b added one row to each stage, 1c `conversation-notice`"
 
 
 @pytest.mark.parametrize("path", [CONTRACT, MIRROR], ids=["contract", "mirror"])

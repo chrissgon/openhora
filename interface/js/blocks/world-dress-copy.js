@@ -135,7 +135,7 @@ export const DRESS_BOARDS = Object.freeze([
         { piece: "june.flags", alt: "Paper flags on the wall", cap: "Paper flags on the wall · 96 × 32 px", scale: 4 },
         { piece: "june.lanterns", alt: "Paper lanterns hanging from the ceiling", cap: "Paper lanterns hanging from the ceiling · 47 × 60 px", scale: 4 },
       ] },
-      { title: "Props", note: "The lanterns by themselves, and the bonfire frame by frame; the bonfire is decor only, blocks nothing and lights nothing.", cells: [
+      { title: "Props", note: "The lanterns by themselves, and the bonfire frame by frame; the bonfire is decor only and blocks nothing; on the city's patio it glows at night.", cells: [
         { piece: "june.faceted", alt: "Faceted lantern", cap: "Faceted lantern · 19 × 36 px", scale: 4 },
         { piece: "june.faceted-lit", alt: "Faceted lantern, lit", cap: "Faceted lantern, lit · 23 × 38 px", scale: 4 },
         { piece: "june.accordion", alt: "Accordion lantern", cap: "Accordion lantern · 18 × 27 px", scale: 4 },

@@ -313,3 +313,5 @@ export const TERRACE = /** @type {[string, number, number][]} */ ([
   ["parasol", 60, 130], ["parasol", 190, 130], ["bench", 29, 134], ["bench", 221, 134],
   ...[26, 52, 78, 182, 208, 234].map((x) => ["planter", x, 163]),
 ]);
+/** The two lamp posts of a patio, as `[x, foot y]` from the deck's north-west corner: one on the inner side of each umbrella, facing the way in. */
+export const PATIO_LAMPS = /** @type {[number, number][]} */ ([[88, 113], [162, 113]]);

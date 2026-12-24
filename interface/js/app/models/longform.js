@@ -33,7 +33,7 @@ import { byteSize } from "../../format.js";
  * One file of `GET /projects/{p}/attachments` (runtime/attachments.py `public`): never the sender's id.
  * @typedef {{ id?: string | number, platform?: string | null, profile?: string | null, name?: string, kind?: string | null, bytes?: number | null,
  *   target?: string | null, label?: string | null, status?: string, code?: string | null, source_id?: string | null, version?: number | null,
- *   save_only?: boolean, expires_at?: string | null }} AttachmentRow
+ *   save_only?: boolean, expires_at?: string | null, forwarded?: boolean | null }} AttachmentRow
  * @typedef {{ held?: AttachmentRow[], recent?: AttachmentRow[] }} AttachmentsAnswer
  */
 
@@ -170,7 +170,16 @@ export function decidedWords(row) {
 export const SAVE_ONLY = "It is a picture to save to a Drive or OneDrive from the messaging app; it is never added as a source.";
 
 /**
- * One held file as the block draws it: its name, what it is, and a line with where it came from, what adding it makes and when it is deleted.
+ * The sentence of a file that came in a forwarded message, in the words of the card on the messaging app (`runtime/phrases_parts/fwd-card.en.json`); "" for any
+ * other, and when it is not known. `email` is the one platform whose message is an e-mail. @param {AttachmentRow} row
+ */
+export function forwardedWords(row) {
+  if (row.forwarded !== true) return "";
+  return row.platform === "email" ? "It came inside a forwarded e-mail." : "It came in a forwarded message.";
+}
+
+/**
+ * One held file as the block draws it: its name, what it is, and a line with where it came from (and whether it was forwarded), what adding it makes and when it is deleted.
  * `note` is the service's sentence for the last answer to this file (a refusal), put after the line.
  * @param {AttachmentRow} row
  * @param {string | null} [note]
@@ -182,7 +191,8 @@ export function heldFile(row, note = null) {
   const becomes = becomesWords(row);
   const adding = becomes ? `Adding it makes ${becomes}.` : SAVE_ONLY;
   const expires = row.expires_at ? ` It is deleted on ${text(row.expires_at).slice(0, 10)} if you do not answer.` : "";
-  const line = `From ${fromWords(row)}. ${adding}${expires}${note ? ` ${note}` : ""}`;
+  const forwarded = forwardedWords(row);
+  const line = `From ${fromWords(row)}. ${forwarded ? `${forwarded} ` : ""}${adding}${expires}${note ? ` ${note}` : ""}`;
   return { id: text(row.id), name: text(row.name), what, line };
 }
 

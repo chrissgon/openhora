@@ -53,6 +53,7 @@ bridge = st.load("messaging_bridge")
 messaging_turn = st.load("messaging_turn")
 ops_turn = st.load("ops_turn")
 turn_order = st.load("turn_order")
+phrases = st.load("phrases")
 KINDS = messaging_turn.KINDS      # S41-8: the claimers that answered what is open are the kinds of the row `frame`; a hook disables one by its `applies`
 
 SHARDS = 8
@@ -267,7 +268,7 @@ def test_every_scenario_is_well_formed_and_every_claimer_has_a_row_in_the_table(
     for scenario in corpus():
         assert ek.check_scenario(scenario) == [], scenario["id"]
     assert set(build.CLAIMERS) == set(ek.CLAIMER_NAMES) - set(NOT_AUTHORED) | set(ek.RETIRED_CLAIMER_NAMES), "the table of authored scenarios has one entry for every claimer name of the kit (the rows of NOT_AUTHORED have their scenarios in a package: entry_ext/), and keeps the entries of the retired rows (the corpus is closed)"
-    assert len(ek.CLAIMER_NAMES) == len(set(ek.CLAIMER_NAMES)) == 33 + 6 + 18
+    assert len(ek.CLAIMER_NAMES) == len(set(ek.CLAIMER_NAMES)) == 33 + 5 + 17
     assert not set(ek.RETIRED_CLAIMER_NAMES) & set(ek.CLAIMER_NAMES)
 
 
@@ -348,7 +349,8 @@ def test_every_composite_pre_state_and_every_edge_input_is_in_the_corpus_with_it
     dropped = [s for s in scenarios if s["id"].startswith("edge.reply_to_a_question_of_another_project.") and s["prestate"] == "question_of_other_project"]
     assert dropped and all(recorded[s["id"]]["trace"][-1] in ("reply", "pending-typed") for s in dropped), "a reply to a question of another project is the reply branch's, and is dropped"
     delete = [s for s in scenarios if s["id"].startswith("edge.delete_from_a_sender_who_may_not_talk.") and s["id"].rsplit(".", 1)[1] in ("01", "02", "03", "04", "05")]
-    assert delete and all("delete-refusal-before-queue" not in recorded[s["id"]]["trace"] for s in delete), "a sender who may not talk is never told the file cannot be deleted from a message"
+    no_file = phrases.every("PHONE_NO_FILE_DELETE")
+    assert delete and all(not any(sent["text"] in no_file for sent in recorded[s["id"]]["sent"]) for s in delete), "a sender who may not talk and whom the interpreter does not read gets the refusal of any line, never the sentence about files"
 
 
 OPS_GROUPS = ("router_question_and_a_state_line", "write_draft_and_a_state_line", "write_draft_and_a_tier_1_form", "plan_not_last_and_a_greeting_that_is_a_yes",
