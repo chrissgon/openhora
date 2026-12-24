@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 import os
 import signal
+import sqlite3
 import threading
 import time
 
@@ -19,7 +20,7 @@ import pytest
 import standin_tree as st
 from test_ask import ANSWER
 from test_one_line_one_request import free, queue, quick, requests  # noqa: F401
-from test_ops_natural import KEY, OPERATION, docs, router_says, stored, with_senders, world  # noqa: F401
+from test_ops_natural import FLOW, KEY, OPERATION, docs, router_says, stored, with_senders, world  # noqa: F401
 
 operations = st.load("operations")
 ops = st.load("ops")
@@ -191,6 +192,151 @@ def test_any_other_operation_the_router_names_runs_with_the_router_free(asking, 
     monkeypatch.setattr(ops_natural, "run_routed", lambda *a, **k: seen.append((free(asking), k["held"])) or real(*a, **k))
     go(asking, "terminal")
     assert seen == [(True, False)]
+
+
+@pytest.mark.parametrize("how", ["terminal", "queued-line", "queued-request"])
+@pytest.mark.parametrize("name", ["file-ask", "mail-ask", "research"])
+def test_the_other_operations_that_run_a_model_keep_the_router_their_line_took(asking, monkeypatch, name, how):
+    """LINE-ONCE-2: `file-ask`, `mail-ask` and `research` take the same lock as `ask`, so another shell could take it in between. Their own tests hold what each does with `held`."""
+    router_says(asking, OPERATION.format(name=name))
+    prepare(asking, how)
+    seen = []
+    monkeypatch.setattr(ops_natural, "run_routed", lambda *a, **k: seen.append((free(asking), k["held"])) or "done")
+    go(asking, how)
+    assert seen == [(False, True)] and free(asking) and queue(asking) == []
+
+
+@pytest.mark.parametrize("held", [False, True])
+@pytest.mark.parametrize("name", ["file-ask", "mail-ask", "research"])
+def test_the_dispatcher_tells_each_operation_whether_its_caller_holds_the_router(asking, monkeypatch, name, held):
+    seen = []
+    monkeypatch.setattr(st.load("ops_" + name.replace("-", "_")), "reply", lambda *a, **k: seen.append(k["held"]) or "done")
+    args = {"file-ask": {"file": "the contract"}, "mail-ask": {"match": "the contract"}, "research": {"question": QUESTION}}[name]
+    assert ops_natural.run(asking["path"], ops_core.context(asking["path"]), name, args, QUESTION, "terminal", None, {}, confirmed=True, held=held) == "done" and seen == [held]
+
+
+# --- a process that dies between the answer and the queue (LINE-ONCE-2) -------------------------------------------------------------------------------
+
+
+def dies(run) -> None:
+    """`run` in a child process, which kills itself there; the child never comes back to the test runner."""
+    child = os.fork()
+    if child == 0:
+        try:
+            run()
+        finally:
+            os._exit(9)
+    end, done = time.monotonic() + 60, (0, 0)
+    while done[0] == 0 and time.monotonic() < end:
+        time.sleep(0.02)
+        done = os.waitpid(child, os.WNOHANG)
+    if done[0] == 0:
+        os.kill(child, signal.SIGKILL)
+        os.waitpid(child, 0)
+    assert done[0] == child and os.WIFSIGNALED(done[1]), "it was killed there"
+
+
+@pytest.mark.parametrize("how", ["queued-line", "queued-request"])
+def test_a_process_killed_right_after_the_answer_was_stored_never_says_that_the_line_was_not_answered(asking, monkeypatch, how):
+    prepare(asking, how)
+    store = ops_core.context(asking["path"])["store"]
+    real = store.message_add
+
+    def add(conn, *a, **k):
+        out = real(conn, *a, **k)
+        if k.get("role") == "assistant":
+            os.kill(os.getpid(), signal.SIGKILL)
+        return out
+
+    def run():
+        store.message_add = add
+        go(asking, how)
+    dies(run)
+    answered = replies(asking)
+    assert len(answered) == 1 and queue(asking) == [], "the answer and the queue are one write"
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    ops.route_queued(asking["path"])
+    assert replies(asking) == answered
+
+
+@pytest.mark.parametrize("state", ["planned", "as it was", "cancelled by code"])
+def test_a_request_that_a_dead_process_left_in_the_queue_is_told_as_not_planned_only_when_it_was_not(asking, monkeypatch, state):
+    path = asking["path"]
+    ctx = ops_core.context(path)
+    made = ops.request(path, QUESTION)["request"]
+    ops_say.queue_route(ctx, made)
+    if state == "planned":
+        router_says(asking, FLOW)
+        ops_say._take(ctx)
+        ops_say._requests()._route_request(ctx, made)
+    elif state == "cancelled by code":
+        ops_say._close_by_code(ctx, made, "code:operation")
+    ops_say._take(ctx)
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    assert ops_say._take(ctx) is None and queue(asking) == []
+    assert len(replies(asking)) == (state != "planned")
+
+
+def test_a_queued_line_whose_plan_is_there_is_not_told_as_unanswered_when_the_process_died_before_the_reply(asking, monkeypatch):
+    prepare(asking, "queued-line")
+    router_says(asking, FLOW)
+
+    def die(*a, **k):
+        raise KeyboardInterrupt
+    with monkeypatch.context() as patched:
+        patched.setattr(ops_say, "_say_and_unqueue", die)
+        patched.setattr(ops_say, "_unqueue", lambda *a, **k: None)      # a dead process takes nothing off
+        with pytest.raises(KeyboardInterrupt):
+            ops.route_queued(asking["path"])
+    ctx = ops_core.context(asking["path"])
+    [entry] = ops_say._queue_read(ctx)
+    assert ctx["store"].pending_list(ctx["conn"], "open", entry["request"]), "the plan is there"
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    assert ops_say._take(ctx) is None and queue(asking) == [] and replies(asking) == []
+
+
+@pytest.mark.parametrize("how", ["queued-line", "queued-request"])
+def test_an_entry_of_a_dead_process_waits_when_the_store_cannot_be_written_and_is_told_later(asking, monkeypatch, how):
+    prepare(asking, how)
+    ctx = ops_core.context(asking["path"])
+    assert ops_say._take(ctx) is not None
+    monkeypatch.setattr(ops_say, "queue_stale", lambda: -1.0)
+    real, hits = ctx["store"].message_add, []
+
+    def add(conn, *a, **k):
+        if not hits:
+            hits.append(1)
+            raise ctx["store"].StoreError("the store is busy")
+        return real(conn, *a, **k)
+    monkeypatch.setattr(ctx["store"], "message_add", add)
+    assert ops_say._take(ctx) is None and hits and len(queue(asking)) == 1 and replies(asking) == []
+    assert ops_say._take(ctx) is None and queue(asking) == [] and len(replies(asking)) == 1
+
+
+def test_the_note_of_a_queued_line_that_a_locked_store_refuses_stops_nothing(asking, monkeypatch):
+    prepare(asking, "queued-line")
+    hits = []
+
+    def mark(*a, **k):
+        hits.append(1)
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(ops_say, "_mark", mark)
+    go(asking, "queued-line")
+    assert hits and len(replies(asking)) == 1 and queue(asking) == []
+
+
+def test_an_answer_is_stored_when_the_queue_is_held_for_too_long(asking, monkeypatch):
+    prepare(asking, "queued-line")
+    real, left = ops_say._queue_lock, [None]
+
+    def lock(cfg):
+        if left and st.calls(asking["adapter"]):      # the write of the answer finds it held, the one after it does not
+            left.pop()
+            raise ops_core.OpsError("the queue is being changed by another process: try again in a moment", 1)
+        return real(cfg)
+    monkeypatch.setattr(ops_say, "_queue_lock", lock)
+    go(asking, "queued-line")
+    assert left == [] and len(replies(asking)) == 1 and queue(asking) == []
 
 
 def test_a_phone_is_asked_first_and_the_router_is_free_while_it_waits(asking):

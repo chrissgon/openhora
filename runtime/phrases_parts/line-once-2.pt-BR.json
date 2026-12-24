@@ -1,0 +1,11 @@
+{
+ "package": "line-once-2",
+ "table": {
+  "PLAN_ENDED": "Minha pergunta anterior não espera mais resposta.",
+  "PLAN_READING": "Estou lendo primeiro a sua mensagem mais nova, então não fiz nada com esta resposta. Se a minha pergunta ainda valer, responda de novo.",
+  "QUESTION_GONE": "A pergunta que você respondeu não espera mais. Diga de novo se ainda precisar.",
+  "QUESTION_UNREAD": "Não consegui ler isso agora. Mande de novo.",
+  "QUEUED_NEXT": "Anotado: respondo a esta mensagem quando o projeto ficar livre."
+ },
+ "same_as_english": []
+}

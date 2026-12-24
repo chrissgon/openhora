@@ -92,8 +92,8 @@ def test_ops_turn_adds_no_module_level_import_that_joins_the_import_cycle():
     """Probe 5 of the review, as 44-B left it. `ops_say` reaches this module at call time (the one lazy edge between them); this module imports at module level the siblings it calls
     and the plain modules its rows use, never `ops` and never `ops_core`: that no path of these leads back to this module is `test_import_breakers.py` (no cycle at the top level)."""
     found = module_level_imports(RUNTIME / "ops_turn.py")
-    assert found == {"__future__", "sys", "card_words", "drafts", "event_lookup", "greeting", "natural", "operations", "ops_conversation", "ops_file_read", "ops_instructions", "ops_interpret", "ops_natural",
-                     "ops_say", "phone_refusal", "phrases", "plan_confirm", "route_pass", "turn_gate", "turn_order"}, found
+    assert found == {"__future__", "sys", "card_words", "drafts", "event_lookup", "greeting", "item_refs", "line_received", "natural", "operations", "ops_conversation", "ops_file_read", "ops_instructions", "ops_interpret", "ops_natural",
+                     "ops_say", "ops_todo", "phone_refusal", "phrases", "plan_confirm", "route_pass", "turn_gate", "turn_order"}, found
     assert not {"ops", "ops_core", "messaging_bridge", "messaging_turn"} & found
     say_top = module_level_imports(RUNTIME / "ops_say.py")
     assert "ops_turn" not in say_top and "turn_order" not in say_top, "`ops_say` reaches the dispatcher at call time"

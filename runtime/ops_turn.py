@@ -25,6 +25,10 @@ THE STATE is what the rows share, the locals of `_turn`: `talks` (whether the se
 of a question the interpreter tells from a new line), `took` (the name the trace gives the taking row when it is not the row's own) and the line's id. The flag of a dropped draft is
 `extras["discarded"]`, as it was.
 
+THE MOMENT A LINE ARRIVED (LINE-ONCE-2). `extras["moment"]`, on a messaging app, says what was open when the line came: the sender's plan (`plan_confirm.arrive`) and the router's question bound to
+them (`question`), by id, their draft, and the line's place in the order of what came (`n`, runtime/line_received.py; the lists read it). `arrived` makes it. `walked` says that the line passed all the rows of code once, on its first leg or on a try that another shell's run refused, and `answers` which question it then answered. A
+line acts on those alone: a plan, a draft, a list or a question that came after it is not its own, and a line that answers a question that is gone gets one sentence and starts no run.
+
 THE CYCLE. `ops_say.py` and `ops_natural.py` reach `ops.py` and each other at call time. This module imports at module level `ops_say`, `ops_natural`, the interpreter's `ops_interpret`, the lookups
 (`event_lookup`, `ops_file_read`), `ops_instructions`, `route_pass` and `turn_gate`, with `turn_order` (pure data), `drafts`, `greeting`, `phone_refusal`,
 `phrases`, `plan_confirm`, `natural` and `operations`; `ops_say` reaches this module at call time, the one edge that stays lazy (runtime/tests/test_import_breakers.py, `ALLOWED_LAZY`).
@@ -45,6 +49,8 @@ import card_words
 import drafts
 import event_lookup
 import greeting
+import item_refs
+import line_received
 import natural
 import operations
 import ops_conversation
@@ -53,6 +59,7 @@ import ops_instructions
 import ops_interpret
 import ops_natural
 import ops_say
+import ops_todo
 import phone_refusal
 import phrases
 import plan_confirm
@@ -62,6 +69,7 @@ import turn_order
 
 TRACE = None      # None, or a function that a test sets to receive `(name, state)` of the row that took a line
 EARLY = "confirmed-plan"      # the row `confirmed` runs; `dispatch` does not
+WALKED_SKIPS = ("greeting", "plan-bare-word", "draft-answer", "event-list-number", "file-list-number", "tier-1-form", "state-question")      # LINE-ONCE-2: the rows of code a line does not meet twice (`dispatch`)
 TAKE_ROWS = ("draft-answer", "event-list-number", "file-list-number", "tier-1-form")      # what `ops_natural.take` was: for `dispatch_rows`, in tests
 
 
@@ -79,6 +87,7 @@ class State:
         self.can_send, self.plan_ok = can_send, plan_ok
         self.talks = None
         self.asked, self.framed, self.took = None, False, None
+        self.moment = extras.get("moment")      # LINE-ONCE-2: what was open when the line arrived; None off a messaging app
 
 
 def _talks(state: State) -> bool:
@@ -130,7 +139,10 @@ def _bare_plan_kind(said):
 
 
 def plan_bare_word(project, ctx, said, channel, sender, extras, state):
-    live = plan_confirm.live(project, sender) if channel == "messaging" else None
+    moment = extras.get("moment")
+    live = plan_confirm.seen(project, sender, moment) if channel == "messaging" else None
+    if live is None and moment is not None and moment["plan"] is not None and moment.get("question") is None and _bare_plan_kind(said) is not None:
+        return _plain(phrases.text("PLAN_GONE", ctx["cfg"]))      # LINE-ONCE-2: the word was said to a plan that ended before the word's turn came: no model reads it
     if live is not None:      # D5: a bare yes or no that the bridge did not take as the answer to the question it was shown for (it was not the last message, or no reply to it): never an OK, and no model reads it
         kind = _bare_plan_kind(said)
         if live["state"].get("choices") and (kind == "yes" or plan_confirm.choice_of(live, said) is not None):      # mail-list-account: the question asks for an account; a yes names none and a closed word names one, but it is not the last message: the question waits, nothing is read, no model
@@ -139,18 +151,31 @@ def plan_bare_word(project, ctx, said, channel, sender, extras, state):
         if kind == "yes":
             extras["plan_keep"] = True
             return _plain(phrases.text("PLAN_NOT_LAST", ctx["cfg"]))
+        if kind == "no" and plan_confirm.unseen(moment):      # LINE-ONCE-2: said before the question went out, as the yes: it is not its answer
+            extras["plan_keep"] = True
+            return _plain(phrases.text("PLAN_NOT_LAST", ctx["cfg"]))
         if kind == "no":
-            plan_confirm.drop(project, sender)
+            plan_confirm.drop(project, sender, live["id"])
             return _plain(phrases.text("PLAN_DROPPED", ctx["cfg"]))
     return None
 
 
 def router_question(project, ctx, said, channel, sender, extras, state):
-    state.asked = ops_say._open_question(ctx, channel, sender) if _talks(state) else None      # a sender who may not talk never answers the router's question; on a phone it is the question bound to this sender (S4)
-    if state.asked is not None and ops_natural.recognises(ctx, said, state.natural_channel, sender):      # a request code recognises is a new line, never the answer (LIVE-2), for the interpreter's senders too
+    moment = state.moment
+    bare = moment is not None and moment.get("draft") is None and natural.confirm_kind(said) is not None      # a yes or a no alone, from a person of whom no code had asked anything: a draft made since is not what it answers
+    waits = state.asked = ops_say._open_question(ctx, channel, sender) if _talks(state) else None      # a sender who may not talk never answers the router's question; on a phone it is the question bound to this sender (S4)
+    if moment is not None and moment.get("walked"):      # LINE-ONCE-2: what the line answers was decided when it was walked: that question, or none
+        if moment["answers"] is not None and waits != moment["answers"]:
+            return _plain(phrases.text("QUESTION_GONE", ctx["cfg"]))
+        state.asked = moment["answers"]
+    elif moment is not None and moment.get("question") != waits:      # the question that waits now is not the one that waited when the line came: the line is not its answer
+        if moment.get("question") is not None and bare:
+            return _plain(phrases.text("QUESTION_UNREAD" if moment["question"] == UNREAD else "QUESTION_GONE", ctx["cfg"]))      # a yes or a no alone is no request
+        state.asked = None
+    elif state.asked is not None and not bare and ops_natural.recognises(ctx, said, state.natural_channel, sender):      # a request code recognises is a new line, never the answer (LIVE-2), for the interpreter's senders too
         state.asked = None
     state.framed = state.asked is not None and bool(extras.get("deferred"))      # S4: of the lines no list of code claims, the interpreter tells the answer from a new line, by a typed frame (decision 229 (1))
-    return None      # it sets the frame and takes no line: `planning-agent` takes the line it binds
+    return None      # it sets the frame: `planning-agent` takes the line it binds
 
 
 def state_question(project, ctx, said, channel, sender, extras, state):
@@ -169,7 +194,8 @@ def draft_answer(project, ctx, said, channel, sender, extras, state):
     channel = state.natural_channel
     slot = ops_natural._slot(channel, sender)
     draft = ops_natural._live(slot)
-    if draft is None:
+    moment = extras.get("moment") or {}
+    if draft is None or ("draft" in moment and moment["draft"] is not draft):      # LINE-ONCE-2: a question asked after the line came is not answered or dropped by it
         return None
     owner = ops_natural._owner(draft)
     answers = ops_natural._writes().answers(ctx, draft, said) if owner == "write" and channel != "mcp" else owner != "write" and ops_natural._answers(ctx, draft, said, owner) is not None
@@ -235,6 +261,10 @@ def talk_refusal_after_interpreter(project, ctx, said, channel, sender, extras, 
 
 
 def interpreter(project, ctx, said, channel, sender, extras, state):
+    own = plan_confirm.own(project, sender, state.moment) if channel == "messaging" else None
+    if own is not None:      # LINE-ONCE-2: the line the live plan was asked for, delivered twice, read by a model or not, in any leg: read again it could undo the plan it made, or pay a second run
+        extras["interpreted"] = True
+        return _plain(plan_confirm.repeat(project, ctx, own, sender, extras))
     if not extras.get("deferred"):      # S1 (limit L63): a plain line of a sender the interpreter reads, which no list of code took (the hybrid order of 2026-10-21)
         return None
     if extras.get("route_pass") is not None and ops_interpret_take_pass(project, sender, said, extras):      # S41-11: the route leg of a line the decide leg handed back: its decision stands, the model is not asked again
@@ -242,7 +272,7 @@ def interpreter(project, ctx, said, channel, sender, extras, state):
             state.asked = None
         return None
     if channel == "messaging":
-        live_plan = plan_confirm.live(project, sender)      # D5: the sender's plan is a typed item of the frame (its operation and age; `last` holds the plan's own words)
+        live_plan = plan_confirm.seen(project, sender, state.moment)      # D5: the sender's plan is a typed item of the frame (its operation and age; `last` holds the plan's own words)
         if live_plan is not None:
             extras["plan_frame"] = live_plan
     if state.framed:
@@ -269,7 +299,10 @@ def route_pass_row(project, ctx, said, channel, sender, extras, state):
         if typed is not None:
             extras["stored"] = typed
             return _plain(typed)
-    raise ops_say.ToAgent(route_pass.issue(project, sender, said, extras.get("frame") or "new"))
+    frame = extras.get("frame") or ("answer" if state.asked is not None else "new")      # no model told the answer from a new line: the line is the answer, as `planning-agent` takes it
+    if state.moment is not None:
+        state.moment.update(walked=True, answers=state.asked if frame == "answer" else None)
+    raise ops_say.ToAgent(route_pass.issue(project, sender, said, frame))
 
 
 def typed_sentence(ctx: dict, said: str, sender):
@@ -295,6 +328,8 @@ def typed_private_line(project, ctx, said, channel, sender, extras, state):
 
 
 def planning_agent(project, ctx, said, channel, sender, extras, state):
+    if state.moment is not None:
+        state.moment.update(walked=True, answers=state.asked)      # a try that the router's lock refuses from here on is not walked again
     asked = state.asked
     out = ops_say._say_route(project, ctx, said, state.line_id, channel, answer_to=asked, sender=sender, extras=extras)
     if asked is not None and channel == "messaging":      # the person is told what their line was taken for
@@ -336,12 +371,55 @@ def confirmed(project: str, ctx: dict, said: str, sender, can_send, plan_ok) -> 
     return _walk(tuple(name for name in turn_order.names("ops") if name == EARLY), state)
 
 
+def line_arrived(project: str, sender, line: str) -> dict:
+    """The moment of a line of a messaging sender (`arrived`), for `say`: the bridge takes it when the line arrives, before it waits or is read. `unseen`: the question of the plan had not
+    gone out when the line was received (the clock of the poll, held by the thread). Not an operation of the table."""
+    moment = arrived(project, None, sender, line)
+    received = line_received.current()
+    moment["unseen"] = moment["plan"] is not None and (moment["shown"] is None or (received is not None and received <= moment["shown"]))
+    return moment
+
+
+UNREAD = "?"      # the router's question of a moment whose store could not be read: whatever waits when the line is read is not what it answers
+
+
+def arrived(project: str, ctx, sender, line: str, later: bool = False) -> dict:
+    """The moment of a line of a messaging sender (LINE-ONCE-2), made when it arrives, before it waits or is read: what was open then (the module's text). Memory only, never logged.
+    `later`: a later leg or try of a line whose moment did not come with it: what is open now is newer than the line, so it touches no plan. The plan is closed first,
+    in memory: a store that cannot be read now (`UNREAD`) never leaves an old question open beside the line."""
+    moment = plan_confirm.arrive(project, sender, line)
+    draft = ops_natural._live(ops_natural._slot("messaging", sender))
+    try:
+        ctx = ctx or ops_say.core.context(project)
+        question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
+    except Exception:      # noqa: BLE001  (a locked store raises its own error: whatever it is, the line goes on, with a question it does not answer)
+        question = UNREAD
+    if later:
+        plan_confirm.settle(moment, keep=True)
+        moment.update(plan=None, asked=None)
+    return {**moment, "n": line_received.tick(), "draft": draft, "question": question}
+
+
+def begin(ctx: dict, channel, sender, moment=None) -> None:
+    """The start of a line: every list on the sender's screen that was made before it counts it (a list is for the line right after it). A line that was walked before was counted then."""
+    if moment is not None and moment.get("walked"):
+        return
+    with line_received.line((moment or {}).get("n")):
+        event_lookup.begin_turn(ctx, channel, sender)      # S11
+        ops_file_read.begin_turn(ctx, channel, sender)      # S17
+        ops_todo.begin_turn(ctx, channel, sender)      # CB-5
+        item_refs.begin_turn(ctx, channel, sender)      # N1 of mail-list-account: the one mail source a reply listed (a number in the next line means it)
+
+
 def dispatch(project: str, ctx: dict, said: str, channel: str, line_id, sender=None, extras=None) -> tuple:
     """(reply, request_id, pending_id, ran, run_id, proposal) of one stored line of the person: the first row of the stage `ops`, in the table's order, that takes it (`planning-agent`, the last, always
-    does). `line_id` is the line's message id: the memory the router is given is the messages before it. An exception of a row propagates, as it did when the rows were a chain."""
+    does). A line that was walked before (`moment`) does not meet the rows of `WALKED_SKIPS` again. `line_id` is the line's message id: the memory the router is given is the messages before it. An exception of a row propagates, as it did when the rows were a chain."""
     extras = extras if extras is not None else {}
     state = State(project, ctx, said, channel, line_id, sender, extras)
-    done = _walk(tuple(name for name in turn_order.names("ops") if name != EARLY), state)
+    moment = state.moment or {}
+    past = WALKED_SKIPS if moment.get("walked") else ()
+    with line_received.line(moment.get("n")):
+        done = _walk(tuple(name for name in turn_order.names("ops") if name != EARLY and name not in past), state)
     if done is None:
         raise RuntimeError("no row of the stage ops took the line")
     return done

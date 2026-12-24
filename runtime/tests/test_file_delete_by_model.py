@@ -275,17 +275,25 @@ def test_a_second_look_that_says_now_opens_one_card_and_moves_nothing_before_the
     assert effect_doc(desk, started_of(desk, out))["target"]["id"] == "Contract_ID_01"
 
 
-def test_a_limit_reached_between_the_two_calls_gets_the_sentence_of_the_limit(desk, model, monkeypatch):
+@pytest.mark.parametrize("state, key, closed", [("DAY", "IX_DAY", False), ("OFF_PROJECT", "CONV_OFF_PROJECT", True), ("OFF_PERSON", "CONV_OFF_PERSON", True), ("WAIT", "CONV_WAIT", True)])
+def test_a_limit_reached_between_the_two_calls_gets_the_sentence_of_the_limit(desk, model, monkeypatch, state, key, closed):
     add(desk, "Contract_ID_01", "contract.pdf")
     real, count = turn_gate.admit, []
 
     def admit(*a, **k):
         count.append(1)
-        return real(*a, **k) if len(count) == 1 else turn_gate.Refusal(turn_gate.DAY)
+        return real(*a, **k) if len(count) == 1 else turn_gate.Refusal(getattr(turn_gate, state))
     monkeypatch.setattr(turn_gate, "admit", admit)
+    held, flags = act_look.held, []
+
+    def spy(ctx, sender, entry, act, line, thing, extras):
+        said = held(ctx, sender, entry, act, line, thing, extras)
+        flags.append(extras.get("closed", False))
+        return said
+    monkeypatch.setattr(act_look, "held", spy)
     out = say(desk, DELETE)
-    pk.assert_said(out["reply"], "IX_DAY", {"language": "pt-BR"})
-    assert desk["looked"] == [] and desk["search"].calls == [] and untouched(desk)
+    pk.assert_said(out["reply"], key, {"language": "pt-BR"})
+    assert flags == [closed] and desk["looked"] == [] and desk["search"].calls == [] and untouched(desk)
 
 
 def test_without_the_pin_in_the_enabling_entry_no_line_opens_a_card(desk, model, monkeypatch):

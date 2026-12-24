@@ -191,7 +191,11 @@ def text_too_long(bridge, turn) -> bool:
     if update.get("attachments"):
         said += " " + bridge.t("TEXT_LIMIT_FILE_LEFT", project=project)
     bridge.log("a text over the limit was refused")
-    bridge.reply(turn.chat, said, project)
+    moment = bridge.arrived(project, turn.chat, "") if project is not None and (update.get("text") is None or bridge.queueable(update["text"])) else None      # LINE-ONCE-2: a line for the conversation that nobody read may have been a correction: the older question ends, and the reply says so
+    try:
+        bridge.refuse(project, turn.chat, said, moment)
+    finally:
+        bridge.settled(moment)
     return True
 
 
@@ -355,6 +359,10 @@ def plan_confirm_take(bridge, turn, word):
     target = next((p for p in turn.listed if p["id"] == rec.get("project")), None)
     if target is None:
         return False
+    received, delivered = turn.update.get("received"), rec.get("delivered")
+    if not replied and type(received) in (int, float) and type(delivered) in (int, float) and received <= delivered:      # LINE-ONCE-2: the word came before this question went out: it was said to another one
+        bridge.reply(turn.chat, bridge.t("PLAN_NOT_LAST_ACCOUNT" if rec.get("plan_picks") else "PLAN_NOT_LAST", project=target), target)
+        return True
     bridge.plan_decide(target, turn.chat, rec, word, turn.first_line, last=last)
     return True
 
@@ -648,7 +656,7 @@ def conversation_closed(bridge, turn) -> bool:
 def closed_form_without_slot(bridge, turn) -> bool:
     found = None if turn.text.lstrip().startswith("/") else natural.decision(turn.text)
     if found is not None:      # a decision or an act said in a closed form (S20) is answered by code with no model: it takes no model slot, so a brake said in words works while the planning agent answers, as the typed /reject does
-        bridge.start(turn.project, turn.chat, found["op"], bridge.line(turn.project, turn.chat, turn.text, None))
+        bridge.start_line(turn.project, turn.chat, found["op"], turn.text)
         return True
     return False
 
@@ -670,11 +678,22 @@ def conversation_notice(bridge, turn) -> bool:
     return False
 
 
+def _plan_word(bridge, turn) -> bool:
+    """Whether the line is a yes, a no or the name of an account, alone, of a sender whose plan waits (LINE-ONCE-2): code answers it at once, so it never waits behind a run while the plan stays open."""
+    try:
+        live = bridge.ops.plan_live(turn.project["path"], bridge.key(turn.chat))
+        if live is None:
+            return False
+        return (natural.confirm_kind(turn.text) is not None and not card_words.question_form(turn.text)) or bridge.ops.plan_choice(turn.project["path"], bridge.key(turn.chat), turn.text) is not None
+    except (AttributeError, bridge.ops.OpsError):      # an operations object that holds no plan (a test's)
+        return False
+
+
 def decide_without_slot(bridge, turn) -> bool:
     # A11-2 (S41-11, SPEC-S41-11-BRAKE): a plain line of a sender whom the interpreter reads is decided in a job that takes no model slot, so a brake said in words works while the planning agent answers.
     # Only a line the decision hands back (with a route pass) goes on to `say-queue`, in a second job.
-    if turn.text.lstrip().startswith("/") or not turn.text.strip() or not bridge.reads_words(turn.project, turn.chat):
-        return False      # a sender the interpreter does not read has one leg: `say-queue`
+    if turn.text.lstrip().startswith("/") or not turn.text.strip() or not (bridge.reads_words(turn.project, turn.chat) or _plan_word(bridge, turn)):
+        return False      # a sender the interpreter does not read has one leg, `say-queue`, but for a word that code reads against their plan
     bridge.decide(turn.project, turn.chat, turn.text)
     return True
 

@@ -113,6 +113,25 @@ def test_a_number_picked_from_a_list_just_shown_asks_nothing_and_a_line_with_a_n
     assert said.get("resend") is None and model["looked"] == [("finish-task", {"line": "apaga a 2", "thing": "number 2"})]
 
 
+@pytest.mark.parametrize("digit", ["²", "２"], ids=["superscript", "full-width"])
+def test_a_line_of_another_digit_is_no_number_picked_and_is_asked_about(model, digit):
+    answer_op(model, "todo-list", service="google")
+    asked = say(model, "o que tem na minha lista de tarefas do google?")
+    say(model, "sim", plan_ok=asked["plan_confirm"])
+    model["answer"]["look"] = look("unsure")
+    answer_op(model, "todo-done", item="2")
+    said = say(model, digit)
+    assert said.get("resend") is None and model["looked"] == [("finish-task", {"line": digit, "thing": "number 2"})] and open_decisions(model) == []
+
+
+def test_a_failed_second_call_is_counted_by_the_breaker(model, monkeypatch):
+    real, seen = turn_gate.record, []
+    monkeypatch.setattr(turn_gate, "record", lambda ok, *a: (seen.append(ok), real(ok, *a))[1])
+    model["answer"]["look"] = None
+    say(model, LINE)
+    assert seen == [True, False], seen
+
+
 def test_the_text_sent_for_one_act_holds_nothing_of_the_other():
     file, task = act_look.messages("delete-file", "x", "y")[0], act_look.messages("finish-task", "x", "y")[0]
     common = file.split("The act:")[0]

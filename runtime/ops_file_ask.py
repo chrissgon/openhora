@@ -350,7 +350,7 @@ def _unreadable(cfg: dict, match: dict, code: str) -> dict:
     return _out(reader._render(cfg, {"status": "unreadable", "name": match["name"], "account": match["service"], "why": code}), "unreadable")
 
 
-def _read_and_ask(project: str, ctx: dict, match: dict, question: str, channel, sender, skill: str, notes: str = "") -> dict:
+def _read_and_ask(project: str, ctx: dict, match: dict, question: str, channel, sender, skill: str, notes: str = "", held: bool = False) -> dict:
     """Steps 5 to 8 for the ONE file chosen: read it whole, check the bounds, run the reader and check its reply. `notes` is appended to the reply (what the search could not see)."""
     cfg = ctx["cfg"]
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
@@ -366,13 +366,14 @@ def _read_and_ask(project: str, ctx: dict, match: dict, question: str, channel, 
         return _out(t("FA_TOO_LARGE", name=got["name"], account=reader._label_of(cfg, got["account"])), "too-large")
     when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     text = _copy_text(got, when)
-    return contained(project, ctx, got, text, question, channel, sender, skill, notes, FILE_KIT)
+    return contained(project, ctx, got, text, question, channel, sender, skill, notes, FILE_KIT, held=held)
 
 
-def contained(project: str, ctx: dict, got: dict, text: str, question: str, channel, sender, skill: str, notes: str, kit: dict) -> dict:
+def contained(project: str, ctx: dict, got: dict, text: str, question: str, channel, sender, skill: str, notes: str, kit: dict, held: bool = False) -> dict:
     """The contained run of the reader on ONE copy (`text`: the data line and the source's text) of what `got` names: the route, the run row, the run, the check of its reply, what a run leaves.
     Shared by the question about a file and the question about an e-mail (MAIL-SUMMARY, runtime/ops_mail_ask.py): `kit` holds the phrase keys, the source id, the footer's label and the check
-    of the asker's right that differ (FILE_KIT is this operation's). The bounds and the day's count are the configuration's key `file_ask`, each kind counted apart by its request word."""
+    of the asker's right that differ (FILE_KIT is this operation's). The bounds and the day's count are the configuration's key `file_ask`, each kind counted apart by its request word.
+    `held`: the caller is inside the project's router lock and stays in it until this returns (a line the router named: `ops_say._run_named`), so it is not taken again."""
     cfg = ctx["cfg"]
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     limits = cfg["file_ask"]
@@ -382,7 +383,7 @@ def contained(project: str, ctx: dict, got: dict, text: str, question: str, chan
     except (core.OpsError, lab.LabError):
         return _out(t(kit["failed"]), "failed")
     store = ctx["store"]
-    with core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
+    with contextlib.nullcontext() if held else core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
         ops_runs._recover(ctx, holding_route=True)
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
@@ -453,7 +454,7 @@ def _run(project, ctx, got, text, question, channel, sender, skill, meta, keys, 
     return _out(shown + notes + after, "answer", ran=True, answer=checked["outcome"], flags=checked["flags"], **base)
 
 
-def _ask(project: str, ctx: dict, wanted: str, account, question: str, said, channel, sender, remember: bool = False) -> dict:
+def _ask(project: str, ctx: dict, wanted: str, account, question: str, said, channel, sender, remember: bool = False, held: bool = False) -> dict:
     """Steps 3 to 8 for a name and a question already checked: the reader, the search, the read, the run. `said` is the line the folder named in it comes from (None: no folder); `remember`
     keeps a list of several files, with the question, for the sender's next line (a line on a messaging app)."""
     cfg = ctx["cfg"]
@@ -464,7 +465,7 @@ def _ask(project: str, ctx: dict, wanted: str, account, question: str, said, cha
     got = _outcome(cfg, wanted, account, said)
     notes = ("\n\n" + phrases.text("FR_FOLDER_MISSING", cfg, folder=got["folder_missing"]) if got.get("folder_missing") else "") + ("\n\n" + phrases.text("FR_INCOMPLETE", cfg) if got.get("incomplete") else "")
     if got["status"] == "one":
-        return _read_and_ask(project, ctx, got["match"], question, channel, sender, skill, notes)
+        return _read_and_ask(project, ctx, got["match"], question, channel, sender, skill, notes, held)
     if got["status"] == "several":
         if channel == "messaging" and remember:
             reader._remember(ctx, channel, sender, got["refs"], bool(got.get("incomplete")), purpose="ask", extra={"question": question}, whole=got["count"] <= len(got["refs"]))
@@ -492,10 +493,11 @@ def file_ask(project: str, file: str, question: str, account: str | None = None,
 # --- the reply to a line in words ----------------------------------------------------------------------------------------------------------------
 
 
-def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict) -> str:
+def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict, held: bool = False) -> str:
     """The reply of `file-ask` chosen by the interpreter (runtime/ops_natural.py `run` has already asked the policy for the operation and the person's OK). The right to read files is asked beside
     the right to ask; the name is checked to be a span of the line, the account word to agree with it (`ops_file_read.line_target`); the question is the person's whole line. Else the fixed
-    ask-again sentence and nothing is searched. The conversation keeps a neutral word for the reply, and the interpreter stored the line as one."""
+    ask-again sentence and nothing is searched. The conversation keeps a neutral word for the reply, and the interpreter stored the line as one. `held`: the
+    caller holds the router's lock (`contained`)."""
     cfg = ctx["cfg"]
     extras["stored"] = phrases.text("FA_STORED", cfg)
     refused = operations.refusal(READ_OP, _where(channel), cfg["channels"], sender=sender)      # the names of files are listed only to one who may read files
@@ -507,7 +509,7 @@ def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extra
     if len(said) > ask_select.ASK_TEXT_MAX:
         return phrases.text("IX_ASK_AGAIN", cfg)
     try:
-        return _ask(project, ctx, wanted, account, said.strip(), said, channel, sender, remember=True)["reply"]
+        return _ask(project, ctx, wanted, account, said.strip(), said, channel, sender, remember=True, held=held)["reply"]
     except core.RunBusy:
         return phrases.text("FA_BUSY", cfg)
     except core.OpsError as e:

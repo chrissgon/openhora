@@ -907,7 +907,7 @@ TABLE = {
     "PLAN_ASK": "Posso?",
     "PLAN_STORED": "(um plano foi mostrado e aguarda um OK)",
     "PLAN_DROPPED": "Certo, não fiz nada.",
-    "PLAN_GONE": "Essa pergunta expirou: peça de novo.",
+    "PLAN_GONE": "Essa pergunta já foi encerrada. Se ainda precisar, peça de novo.",
     "PLAN_NOT_LAST": "Para confirmar, responda \"sim\" à pergunta que termina em \"Posso?\", ou peça de novo.",
     "PLAN_TWO_OPEN": "Duas perguntas esperam a sua resposta: um pedido de aprovação e \"Posso?\". Responda à mensagem certa.",
     "PLAN_REPLY_HOW_EMAIL": "Responda \"sim\" a esta mensagem para confirmar.",
