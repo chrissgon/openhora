@@ -1685,6 +1685,24 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /** The move the last "+" started towards a place, while it runs. @type {unknown} */
   let aim = null;
+  /** The move that goes on to where a flight to a project ends: the wheel's steps in it keep that end (W2-147). @type {import("../office/camera.js").Camera["anim"]} */
+  let onFlight = null;
+  /** When the wheel last took the camera: events this close together are one gesture, which keeps the flight it began in even if that one has landed. */
+  let releasedAt = -Infinity;
+  const WHEEL_GESTURE_MS = 250;
+
+  /** Where a move ends, as the point of the world in the middle of the free area. @param {NonNullable<import("../office/camera.js").Camera["anim"]>} move */
+  function endOf(move) {
+    const i = control.camera.insets;
+    return { x: move.tx + (i.left - i.right) / 2 / move.tz, y: move.ty + (i.top - i.bottom) / 2 / move.tz };
+  }
+
+  /** @param {number} steps @param {{ x: number, y: number }} to @param {boolean} [inFlight] */
+  function onTowards(steps, to, inFlight = typeof flying === "string" || (onFlight !== null && control.camera.anim === onFlight)) {
+    control.stepTowards(steps, to.x, to.y);
+    aim = control.camera.anim;
+    if (inFlight) onFlight = control.camera.anim;
+  }
 
   /**
    * The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126). In a flight to a project, and in a move a "+"
@@ -1692,12 +1710,12 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
    * @param {number} steps
    */
   function stepBy(steps) {
-    const c = control.camera, move = c.anim, i = c.insets;
+    const c = control.camera, move = c.anim;
     // a step out ends the wish to follow an agent whose figure was not there yet
     if (steps < 0) pendingFollow = null;
-    const to = steps > 0 && move && (flying || move === aim) ? { x: move.tx + (i.left - i.right) / 2 / move.tz, y: move.ty + (i.top - i.bottom) / 2 / move.tz }
+    const to = steps > 0 && move && (flying || move === aim) ? endOf(move)
       : steps > 0 && desk === "desk" && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
-    if (to) { control.stepTowards(steps, to.x, to.y); aim = c.anim; } else control.zoomStep(steps);
+    if (to) onTowards(steps, to); else control.zoomStep(steps);
     if (flying !== undefined) focus = flying;
     flying = undefined;
   }
@@ -1712,10 +1730,25 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     doubleClick: (/** @type {any} */ hit) => doubleClick(hit),
     hover: (x, y, on) => { mouseAt = on ? { x, y } : null; point(mouseAt ? projectAt(mouseAt) : null); },
     // a drag carries the world with the mouse and tells no position: the mark stays on the building it holds until the mouse moves again
-    interact: () => { mouseAt = null; control.interact(); taken(); },
-    release: () => { control.release(); taken(); },
+    interact: () => { mouseAt = null; control.interact(); onFlight = null; taken(); },
+    // the wheel lands no move: one that was a flight to a project is remembered, so that its steps go on to where that flight ends
+    release: () => {
+      const project = typeof flying === "string", t = clock.now();
+      control.release();
+      taken();
+      if (project) onFlight = control.camera.anim;
+      else if (t - releasedAt > WHEEL_GESTURE_MS && control.camera.anim !== onFlight) onFlight = null;
+      releasedAt = t;
+    },
     overview: goOverview,
-    zoomStep: (steps, sx, sy) => { if (sx !== undefined && sy !== undefined && !el.classList.contains("is-dragging")) mouseAt = { x: sx, y: sy }; control.zoomStep(steps, sx, sy); flying = undefined; },
+    zoomStep: (steps, sx, sy) => {
+      if (sx !== undefined && sy !== undefined && !el.classList.contains("is-dragging")) mouseAt = { x: sx, y: sy };
+      // in a flight to a project the wheel goes on to its end, that many levels in or out, not about the pointer (W2-147)
+      const move = control.camera.anim;
+      if (onFlight && sx !== undefined && (!move || move === onFlight)) { onTowards(steps, endOf(onFlight), true); return; }
+      control.zoomStep(steps, sx, sy);
+      flying = undefined;
+    },
   }, { now: clock.now });
 
   /**

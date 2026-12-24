@@ -325,11 +325,12 @@ export function createApp(env) {
   const project = () => route.project;
   const projectIds = () => (reads ? reads.projects().map((p) => String(p.id)) : []);
 
-  /** The project after the chosen one in the list's order, round; null when there is no other. */
+  /** The project after the one the bar shows (the route's, in the city the last chosen) in the list's order, round; null when there is no other. */
   function nextProject() {
     const ids = projectIds();
-    const at = ids.indexOf(project() || "");
-    if (ids.length < 2 && at >= 0) return null;
+    const at = ids.indexOf(project() || memory.last || "");
+    // one project: inside it there is no other, from the city the arrow still opens it
+    if (ids.length < 2 && project()) return null;
     return ids.length ? ids[(at + 1) % ids.length] : null;
   }
 
@@ -343,6 +344,13 @@ export function createApp(env) {
     const from = route;
     const at = current();
     const name = from.name === "agent" ? from.agent : null;
+    // choosing the project already shown frames its building again; from one of its overlays (an agent's drawer, say) it is the choice of the building (W2-147)
+    if (from.project === id) {
+      if (from.name !== "building") go(routes.buildingHash(id));
+      // asked of the mount either way: the focus is this project already, so the route's change alone would move nothing
+      if (base && base.mounted.camera && base.mounted.camera.reframe) base.mounted.camera.reframe(id);
+      return;
+    }
     if (!name || !reads) { go(routes.switchHash(from, id, false)); return; }
     const handle = reads.use({ project: id, read: "agents" }, api.agents, id);
     let has = false;

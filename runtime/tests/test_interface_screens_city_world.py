@@ -1071,6 +1071,74 @@ console.log(JSON.stringify({ before, inTheEvent, drawn, back: mine() }));
     assert out == {"before": True, "inTheEvent": False, "drawn": False, "back": True}, out
 
 
+# --- choosing a project frames it, whatever the wheel does in its flight (W2-147) -------------------------------------------------------------------------------
+@needs_node
+@pytest.mark.parametrize("wait, dy", [(80, 120), (350, 120), (80, -120), (350, -120)])
+def test_a_wheel_step_in_a_flight_to_a_building_goes_on_to_the_flights_end(tmp_path, wait, dy):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const [a, f] = model.plan.buildings;
+const wheel = (deltaY) => fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY, deltaMode: 0, ctrlKey: false });
+world.flyTo({ kind: "building", id: f.id }); await still();
+const landed = c.zoom;
+/* the point of the world the flight ends with in the middle of the free area: a building's frame counts the strip under it, so it is not the box's own middle */
+const i = c.insets, end = { x: c.x + (i.left - i.right) / 2 / landed, y: c.y + (i.top - i.bottom) / 2 / landed };
+const centred = () => { const v = c.centerFor(end.x, end.y, c.zoom), want = c.clampedAt(v.x, v.y, c.zoom); return Math.hypot(c.x - want.x, c.y - want.y) * c.zoom; };
+const rows = [];
+/* one notch, and two in a burst */
+for (const times of [1, 2]) {
+  world.flyTo({ kind: "building", id: a.id }, { animate: false }); await still(); route = f.id;
+  world.flyTo({ kind: "building", id: f.id }); await run(1, WAIT, 2);
+  for (let i = 0; i < times; i++) { if (i) await run(1, 30, 2); wheel(DY); }
+  await still();
+  const levels = c.levels(), want = levels[Math.max(0, Math.min(levels.length - 1, levels.indexOf(landed) - Math.sign(DY) * times))];
+  rows.push({ times, z: c.zoom, want, off: centred(), route, focus: world.focus() });
+}
+console.log(JSON.stringify({ id: f.id, landed, rows }));
+""".replace("WAIT", str(wait)).replace("DY", str(dy)))
+    for r in out["rows"]:
+        assert r["z"] == r["want"] and r["off"] <= 1, f"that many levels from the flight's end, on the place it ends at: {r}"
+        assert r["route"] == r["focus"] == (out["id"] if r["z"] >= out["landed"] else None), f"and the route is what is shown: {r}"
+
+
+@needs_node
+def test_a_pinch_in_a_flight_takes_the_camera_and_the_route_then_says_what_is_shown(tmp_path):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const f = model.plan.buildings[1];
+route = f.id; world.flyTo({ kind: "building", id: f.id }); await run(1, 120, 2);
+const finger = (type, pointerId, clientX) => fire(world.el, type, { pointerId, clientX, clientY: 400, pointerType: "touch" });
+finger("pointerdown", 1, 500); finger("pointerdown", 2, 900);
+for (let x = 1; x <= 6; x++) { finger("pointermove", 1, 500 + x * 25); finger("pointermove", 2, 900 - x * 25); await run(1, 16, 1); }
+finger("pointerup", 1, 650); finger("pointerup", 2, 750);
+await still();
+console.log(JSON.stringify({ z: c.zoom, route, focus: world.focus() }));
+""")
+    assert out["z"] < 1 and out["route"] == out["focus"] is None, out
+
+
+def test_a_trackpad_gesture_begun_in_a_flight_keeps_its_end_when_the_flight_lands_first(tmp_path):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const [a, f] = model.plan.buildings;
+/* small deltas: 40 px are one step, reached after the flight has landed */
+const swipe = async (dy, events) => { for (let k = 0; k < events; k++) { fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY: dy, deltaMode: 0, ctrlKey: false }); await run(1, 100, 2); } };
+world.flyTo({ kind: "building", id: f.id }); await still();
+const landed = c.zoom;
+const i = c.insets, end = { x: c.x + (i.left - i.right) / 2 / landed, y: c.y + (i.top - i.bottom) / 2 / landed };
+const centred = () => { const v = c.centerFor(end.x, end.y, c.zoom), want = c.clampedAt(v.x, v.y, c.zoom); return Math.hypot(c.x - want.x, c.y - want.y) * c.zoom; };
+world.flyTo({ kind: "building", id: a.id }, { animate: false }); await still(); route = f.id;
+world.flyTo({ kind: "building", id: f.id }); await run(1, 80, 2);
+await swipe(9, 10); await still();
+const first = { z: c.zoom, off: centred() };
+/* a gesture of its own, long after, zooms about the pointer again */
+await run(1, 1000, 2);
+const before = centred();
+fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY: -120, deltaMode: 0, ctrlKey: false }); await still();
+console.log(JSON.stringify({ landed, levels: c.levels(), first, before, later: { z: c.zoom, off: centred() } }));
+""")
+    one_out = out["levels"][out["levels"].index(out["landed"]) - 1]
+    assert out["first"]["z"] == one_out and out["first"]["off"] <= 1, f"the gesture's step is taken on the flight's end: {out}"
+    assert out["later"]["off"] > 1, f"the next gesture zooms about the pointer: {out}"
+
+
 # --- CITY-LOOK CL-P1: the tile system (Z3 to Z7, Z10, Z11) and the CSS of the fade (Z9) -------------------------------------------------------------------------
 SPY = r"""
 // canvases with a context that records, and a paint service whose jobs and cancels are logged

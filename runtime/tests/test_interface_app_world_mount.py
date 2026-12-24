@@ -472,6 +472,19 @@ console.log(JSON.stringify({ had: before.length, same, dressed: next.length !== 
 
 
 @needs_node
+def test_a_reframe_flies_to_the_building_and_writes_no_route(tmp_path):
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(2000);
+const framed = m.camera.stats();
+pressPan("ArrowRight"); pressPan("ArrowRight"); await tick(1000);
+const moved = m.camera.stats().x;
+m.camera.reframe(PID); await tick(2000);
+console.log(JSON.stringify({ framed: framed.x, moved, again: m.camera.stats().x, log }));
+""")
+    assert out["moved"] != out["framed"] and abs(out["again"] - out["framed"]) < 0.5 and out["log"] == [], out
+
+
+@needs_node
 def test_the_frame_is_measured_again_only_when_what_stands_round_the_world_changes_not_when_an_interior_does(tmp_path):
     """CITY-LOOK Z13: an interior that comes or changes (asked for in the world's own frame) moves no panel, so the mount measures nothing for it."""
     out = stage(tmp_path, f"#/p/{PID}", r"""

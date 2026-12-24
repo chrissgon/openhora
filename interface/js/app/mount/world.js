@@ -592,6 +592,8 @@ export function mountWith(first, makeHost) {
       stats: () => world.stats(),
       /** fly the camera to a building, an agent or the city @param {import("../../office/camera-control.js").HomeTarget} target */
       flyTo: (target) => world.flyTo(target),
+      /** the project already shown, chosen again, is framed again: no route changes, so `sync` would move nothing (W2-147) */
+      reframe: (/** @type {string} */ id) => world.flyTo({ kind: "building", id }),
       /** the room of the route's project, by its id or name; false while there is no project or its building is not ready (the tour, 7.2) */
       showRoom: (/** @type {string} */ room) => Boolean(ctx.route.project) && world.showRoom(/** @type {string} */ (ctx.route.project), room),
       showAgent: (/** @type {string} */ agent) => Boolean(ctx.route.project) && world.showAgent(/** @type {string} */ (ctx.route.project), agent),
