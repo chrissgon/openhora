@@ -13,25 +13,9 @@ let counter = 0;
 export const WORLD_CONTROLS = Object.freeze([
   Object.freeze({ key: "zoomOut", label: "Zoom out", icon: "zoom-out" }),
   Object.freeze({ key: "zoomIn", label: "Zoom in", icon: "zoom-in" }),
-  Object.freeze({ key: "fit", label: "Fit", icon: "maximize" }),
+  Object.freeze({ key: "fit", label: "Fit the world", icon: "maximize" }),
   Object.freeze({ key: "edit", label: "Edit the office", icon: "pencil" }),
 ]);
-
-/**
- * The camera key a key press asks for: "+" zooms in and "-" zooms out, only outside a text field and with no Control, Meta or Alt (the browser's own zoom).
- * The screen that holds the world listens for the keys and calls the same handlers as the buttons; this block listens for none of them.
- * @param {{ key: string, ctrlKey?: boolean, metaKey?: boolean, altKey?: boolean, target?: unknown }} event
- * @returns {"zoomIn" | "zoomOut" | null}
- */
-export function zoomKeyOf(event) {
-  if (event.ctrlKey || event.metaKey || event.altKey) return null;
-  const target = /** @type {{ tagName?: string, isContentEditable?: boolean } | null | undefined} */ (event.target);
-  const tag = target && typeof target.tagName === "string" ? target.tagName.toUpperCase() : "";
-  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (target && target.isContentEditable)) return null;
-  if (event.key === "+") return "zoomIn";
-  if (event.key === "-") return "zoomOut";
-  return null;
-}
 
 /**
  * @param {{ onZoomOut: () => void, onZoomIn: () => void, onFit: () => void, onEdit: () => void }} handlers

@@ -23,7 +23,7 @@ import * as realPrefs from "./prefs.js";
 import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
 import { agentLook } from "./world.js";
-import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, nextRequest, placeHash, trackedRequest } from "./models/chrome.js";
+import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
 import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
@@ -57,11 +57,12 @@ import { REFUSED } from "./mount/entry.js";
  */
 
 /**
- * What the shell takes of the browser. `matchMedia` and the listeners are the window's; `location.replace(url)` replaces the current entry with a hash of
- * this page; `setTimeout` and `clearTimeout` are the watcher's timers.
+ * What the shell takes of the browser. `matchMedia` and the listeners are the window's (`popstate` says a Back landed); `location.replace(url)` replaces
+ * the current entry with a hash of this page; `history.state` marks the page's first entry; `setTimeout` and `clearTimeout` are the watcher's timers, the
+ * search's rest and the end of the wait for a Back.
  * @typedef {{ matches: boolean, addEventListener?: (type: "change", fn: () => void) => void, removeEventListener?: (type: "change", fn: () => void) => void }} MediaLike
  * @typedef {{
- *   location: { hash: string, host?: string, replace: (url: string) => void }, history: { back: () => void },
+ *   location: { hash: string, host?: string, replace: (url: string) => void }, history: { back: () => void, state?: unknown, replaceState?: (state: unknown, unused: string) => void },
  *   matchMedia?: (query: string) => MediaLike, addEventListener: (type: string, fn: (event: any) => void) => void,
  *   removeEventListener: (type: string, fn: (event: any) => void) => void, setTimeout: (fn: () => void, ms: number) => unknown,
  *   clearTimeout: (id: any) => void,
@@ -78,6 +79,8 @@ import { REFUSED } from "./mount/entry.js";
 
 /** The width at which the page draws the phone layout (D-13: 899 px or less). */
 export const PHONE_QUERY = "(max-width: 899px)";
+/** How long the app keeps a close for a Back to land; after it, closes replace until the Back is seen. */
+const BACK_WAIT = 1000;
 
 /** The bottom panel the bases draw when the feed part gives none: closed on its line, the feed's error state (its read is missing, G-15). */
 const NO_PANEL = Object.freeze(/** @type {PanelModel} */ ({
@@ -201,6 +204,14 @@ export function createApp(env) {
   let projectReads = { project: null, handles: new Map() };
   /** @type {{ key: BaseKey, layout: Layout, mounted: Mounted } | null} */
   let base = null;
+  /** The page's clock ticked: the base's view that shows the time checks it. A view that throws never stops the page's reads: it is reported and the clock goes on. */
+  const pulse = () => {
+    try {
+      if (base && base.mounted.pulse) base.mounted.pulse();
+    } catch (error) {
+      console.error(error);
+    }
+  };
   /** @type {{ key: OverlayKey, under: Mounted, mounted: Mounted } | null} */
   let overlay = null;
   /** @type {Partial<Record<PartKey, Mounted>>} */
@@ -216,8 +227,13 @@ export function createApp(env) {
   const memory = {
     tab: /** @type {"rooms" | "places"} */ ("rooms"), query: "", stateFilters: /** @type {string[]} */ ([]), projectFilters: /** @type {string[]} */ ([]),
     open: true, follow: /** @type {number | null} */ (null), baseline: /** @type {string[] | null} */ (null), closed: new Set(/** @type {string[]} */ ([])),
+    // the terminal notices the person closed (TERM-TOAST): forgotten when their state ends, kept in page memory only (decisions NFR-4)
+    closedNotices: new Set(/** @type {string[]} */ ([])),
     // the project last chosen in this page's life (decisions REQ-45): the city's counters and list group show it; null before any is chosen
     last: /** @type {string | null} */ (null),
+    // the project whose group is open in the list's accordion (agents REQ-58): the shown project's group, until the person presses a header; `shown` is the
+    // project the group last followed, so a change of the shown project opens its group in place of the open one
+    group: /** @type {string | null} */ (null), shown: /** @type {string | null} */ (null),
   };
 
   // --- routes ------------------------------------------------------------------------------------------------------------------------------------
@@ -228,24 +244,62 @@ export function createApp(env) {
   function go(hash) {
     const next = routes.canonical(hash);
     if (next === current()) { schedule(); return; }
+    if (pending) pending.next = null;
+    late = false;
     trail = layers.pushTrail(trail, next);
-    win.location.hash = next;
+    write(() => { win.location.hash = next; });
     changed();
   }
 
   /** Open a route in place of the current one. @param {string} hash */
   function replace(hash) {
     const next = routes.canonical(hash);
+    if (pending) pending.next = null;
     trail = layers.replaceTrail(trail, next);
-    if (next !== current()) win.location.replace(next);
+    if (next !== current()) {
+      const first = isFirst();
+      write(() => win.location.replace(next));
+      if (first) markFirst();   // a replaced entry comes without its state
+    }
     changed();
   }
 
+  // --- Back, one at a time (W2-140) --------------------------------------------------------------------------------------------------------------
+  // `history.back()` lands later: until it does, the trail and the route still say what they said, and a second close would ask for a second Back and
+  // could leave the page. So while one is on its way there is never another; the close asked meanwhile is asked again once it has landed. A `popstate`
+  // says it landed: `hashchange` cannot, because a `replace` made meanwhile fires its own first.
+
+  /** True while the app writes the location itself: the `popstate` of that write is not a Back landing. */
+  let writing = false;
+  /** @param {() => void} fn */
+  function write(fn) { writing = true; try { fn(); } finally { writing = false; } }
+
+  /** The Back on its way: the parent of the close asked meanwhile, and the timer that ends the wait. */
+  let pending = /** @type {{ next: string | null, timer: unknown } | null} */ (null);
+  /** True once a wait ended with no `popstate`: that Back may still land, so no other is asked until a `popstate` comes or a `go` moves the route. */
+  let late = false;
+  function waitOver() {
+    const next = pending ? pending.next : null;
+    pending = null;
+    late = true;
+    if (next !== null && next !== current()) replace(next);   // the close kept meanwhile is not lost
+  }
+  function endWait() {
+    if (pending) win.clearTimeout(pending.timer);
+    pending = null;
+  }
+
+  // the page's first entry carries a mark in its state: a Back from it would leave the page, whatever the trail says is behind
+  const isFirst = () => Boolean(/** @type {any} */ (win.history.state)?.wbFirst);
+  function markFirst() { if (win.history.replaceState) win.history.replaceState({ wbFirst: true }, ""); }
+
   /** Go to `parent` the way a close does: Back when the trail's entry before is that parent, else a replace. @param {string} parent */
   function closeTo(parent) {
+    if (pending) { pending.next = parent; return; }
     const how = layers.closeTo(trail, parent);
-    if (how.how === "back") win.history.back();
-    else replace(how.hash);
+    if (how.how !== "back" || late || isFirst()) { replace(parent); return; }
+    pending = { next: null, timer: win.setTimeout(waitOver, BACK_WAIT) };
+    win.history.back();
   }
 
   /**
@@ -308,16 +362,6 @@ export function createApp(env) {
   /** @param {string} key @param {boolean} on @param {string[]} list */
   const toggle = (key, on, list) => (on ? [...new Set([...list, key])] : list.filter((k) => k !== key));
 
-  /** @param {string} text */
-  async function copyText(text) {
-    const nav = typeof navigator === "undefined" ? null : navigator;
-    try {
-      if (nav && nav.clipboard) await nav.clipboard.writeText(text);
-    } catch (e) {
-      // the clipboard refused: the command stays on the screen to select
-    }
-  }
-
   /** @type {FrameHandlers} */
   const handlers = {
     top: {
@@ -340,10 +384,10 @@ export function createApp(env) {
       onStateFilter: (state, on) => { memory.stateFilters = toggle(state, on, memory.stateFilters); schedule(); },
       onProjectFilter: (id, on) => { memory.projectFilters = toggle(id, on, memory.projectFilters); schedule(); },
       onClear: () => { memory.query = ""; memory.stateFilters = []; memory.projectFilters = []; schedule(); },
-      onProject: (id) => go(routes.buildingHash(id)),
-      onAgent: (name) => openAgentRow(name),
-      onDecision: (name) => openRowDecision(name),
-      onPlace: (id, key) => { const hash = placeHash(id, key); if (hash) go(hash); },
+      onGroup: (id) => { memory.group = memory.group === id ? null : id; schedule(); },
+      onAgent: (name, id) => { memory.group = id; openAgentRow(name, id); },
+      onDecision: (name, id) => { memory.group = id; openRowDecision(name, id); },
+      onPlace: (id, key) => { memory.group = id; const hash = placeHash(id, key); if (hash) go(hash); else schedule(); },
       onToggleList: () => { memory.open = !memory.open; schedule(); },
     },
     follow: {
@@ -361,6 +405,8 @@ export function createApp(env) {
     toasts: {
       onAnswer: (item) => go(routes.cardHash(item.project, item.id)),
       onClose: (item) => { memory.closed.add(decisionKey(item.project, item.id)); schedule(); },
+      onCloseNotice: (notice) => { memory.closedNotices.add(notice.key); schedule(); },
+      onRetry: () => { if (reads) reads.reload("retry"); },
       agentHref: (agent, id) => routes.agentHash(id, agent),
     },
     controls: {
@@ -377,13 +423,12 @@ export function createApp(env) {
       onNext: () => { const next = nextProject(); if (next) switchTo(next); },
       onChoose: (id) => switchTo(id),
       onInbox: () => go(routes.inboxHash(project())),
-      onCopy: (command) => { copyText(command); },
     },
   };
 
-  /** A list row's agent: its drawer in the chosen project. @param {string} name */
-  function openAgentRow(name) {
-    const p = project();
+  /** A list row's agent: its drawer, in the row's project, which becomes the shown one. @param {string} name @param {string | null} [of] the row's project; the shown one when not given */
+  function openAgentRow(name, of = null) {
+    const p = of || project();
     if (!p || !chrome) return;
     const hash = agentRowHash(chrome.list.projects, p, name);
     if (hash) go(hash);
@@ -391,10 +436,10 @@ export function createApp(env) {
 
   /**
    * A list row's decision count (FLOW-4 step 6, Q-25): the card of that agent's oldest open decision in the chosen project; its drawer when the pending
-   * decisions hold none of it (not read yet, or answered meanwhile). @param {string} name the row's name
+   * decisions hold none of it (not read yet, or answered meanwhile). @param {string} name the row's name @param {string | null} [of] the row's project; the shown one when not given
    */
-  function openRowDecision(name) {
-    const p = project();
+  function openRowDecision(name, of = null) {
+    const p = of || project();
     if (!p || !chrome || !reads) return;
     const agent = agentIdOf(chrome.list.projects, p, name);
     const pending = reads.pending(p);
@@ -404,7 +449,7 @@ export function createApp(env) {
       return (typeof owner === "string" && owner ? owner : PLANNING) === agent;
     });
     if (oldest) go(routes.cardHash(p, oldest.id));
-    else openAgentRow(name);
+    else openAgentRow(name, p);
   }
 
   /** The follow bar's previous (-1) or next (1) request. @param {1 | -1} delta */
@@ -425,6 +470,77 @@ export function createApp(env) {
   }
 
   // --- the reads ---------------------------------------------------------------------------------------------------------------------------------
+
+  /**
+   * The reads a project's rows need in the list: its status, agents, agent states, doing-now, platforms and configuration (the chrome's row reads;
+   * the costs, credentials and live figure are the chosen project's alone). Only the reads the client has.
+   * @param {string} id @returns {[string, string, unknown][]}
+   */
+  const rowReadsOf = (id) => /** @type {[string, string, unknown][]} */ ([["status", "status", api.status], ["agents", "agents", api.agents],
+    ["agentStates", "agent-states", api.agentStates], ["doingNow", "doing-now", api.doingNow], ["platforms", "platforms", api.platforms],
+    ["configRead", "config-read", api.configRead]]).filter(([, , fn]) => typeof fn === "function" && id);
+
+  /** The most projects whose row reads the list has in flight at once for a search. */
+  const GROUP_CAP = 4;
+  /**
+   * The row reads of the other projects the list needs (agents REQ-58): the open group's at once, and, once a search or a filter has rested, every other
+   * project's, started in stages: at most `GROUP_CAP` in flight, each finished read letting the next project's start, each project once. A project read stays
+   * held while the search lasts, so its rows stay; all go when the search is cleared. A read a mount (the city's) holds is shared.
+   * @type {Map<string, Map<string, { release: () => void, state: () => { loaded?: boolean, error?: unknown } }>>}
+   */
+  const groupReads = new Map();
+  /** @param {string} id */
+  function startGroup(id) {
+    if (!reads) return;
+    const handles = new Map();
+    for (const [name, read, fn] of rowReadsOf(id)) handles.set(name, reads.use({ project: id, read }, /** @type {import("./reads.js").ReadFunction} */ (fn), id));
+    groupReads.set(id, handles);
+  }
+  /** Whether a project's agents read is still on its way. @param {string} id */
+  function inFlight(id) {
+    const handle = (groupReads.get(id) || new Map()).get("agents");
+    const state = handle ? handle.state() : null;
+    return Boolean(state && !state.loaded && !state.error);
+  }
+  /** @param {string | null} open the open group's project, when it is not the chosen one @param {string[]} rest the other projects, to be read when `staged` @param {boolean} staged */
+  function holdGroups(open, rest, staged) {
+    if (!reads) return;
+    const keep = new Set([...(open ? [open] : []), ...(staged ? rest : [])]);
+    for (const [id, handles] of [...groupReads]) {
+      if (keep.has(id) && (id === open || groupReads.has(id))) continue;
+      for (const handle of handles.values()) handle.release();
+      groupReads.delete(id);
+    }
+    if (open && !groupReads.has(open)) startGroup(open);
+    if (!staged) return;
+    let flying = [...groupReads.keys()].filter(inFlight).length;
+    for (const id of rest) {
+      if (flying >= GROUP_CAP) break;
+      if (groupReads.has(id)) continue;
+      startGroup(id);
+      flying += 1;
+    }
+  }
+
+  // a search or filter reads the other projects only after it has rested 300 ms: one timer, started by a change, ended by its own firing
+  let searchSign = "";
+  let searchRested = false;
+  /** @type {unknown} */
+  let searchTimer = null;
+  /** @param {boolean} narrowed @param {string} sign what the search and the filters are now */
+  function searchRest(narrowed, sign) {
+    if (!narrowed) {
+      if (searchTimer !== null) win.clearTimeout(searchTimer);
+      searchTimer = null; searchSign = ""; searchRested = false;
+      return false;
+    }
+    if (sign !== searchSign) {
+      if (searchTimer !== null) win.clearTimeout(searchTimer);
+      searchSign = sign; searchRested = false;
+      searchTimer = win.setTimeout(() => { searchTimer = null; searchRested = true; schedule(); }, 300);
+    }
+    return searchRested;
+  }
 
   /** Hold the route's project's chrome reads (its status, agents and costs, and the gap reads the chrome draws), and let the earlier project's go. @param {string | null} id */
   function holdProject(id) {
@@ -465,9 +581,13 @@ export function createApp(env) {
           if (state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
         }
       } else if (typeof reads.held === "function") {
-        const agents = reads.held({ project: id, read: "agents" }, id);
-        if (agents && agents.error && agents.error.status === 412) own.notAccepted = true;
-        if (agents && agents.loaded && agents.value) own.agents = /** @type {ProjectReads["agents"]} */ (agents.value);
+        // another project: the rows' reads a group of the list or a mount (the city's) holds
+        for (const [name, read] of [["agents", "agents"], ["status", "status"], ["agentStates", "agent-states"], ["doingNow", "doing-now"],
+          ["platforms", "platforms"], ["configRead", "config-read"]]) {
+          const state = reads.held({ project: id, read }, id);
+          if (state && state.error && state.error.status === 412) own.notAccepted = true;
+          if (state && state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
+        }
       }
       out[id] = own;
     }
@@ -506,13 +626,19 @@ export function createApp(env) {
     if (route.project && listed(route.project)) memory.last = route.project;
     const chosen = route.project || (listed(memory.last) ? memory.last : null);
     holdProject(chosen);
+    // the shown project's group opens when the shown project changes, by any way (agents REQ-58)
+    if (chosen !== memory.shown) { memory.shown = chosen; memory.group = chosen; }
+    const narrowed = Boolean(memory.query.trim() || memory.stateFilters.length || memory.projectFilters.length);
+    const rested = searchRest(narrowed, `${memory.query.trim()}|${memory.stateFilters.join()}|${memory.projectFilters.join()}`);
+    const others = (answer ? (answer.projects || []).map((p) => String(p.id)) : []).filter((id) => id !== chosen);
+    holdGroups(others.includes(String(memory.group)) ? String(memory.group) : null, others, rested);
     const own = answers();
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;
     chrome = chromeOf({
-      projects: answer, reads: own, chosen,
+      projects: answer, reads: own, chosen, city: !route.project,
       memory: {
-        tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, open: memory.open,
+        tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, group: memory.group, open: memory.open,
         selected: route.name === "agent" ? route.agent : null, inboxOpen: route.name === "inbox", follow: memory.follow, baseline, closed: memory.closed,
         shifted: besideDrawer(route, layout),
       },
@@ -524,6 +650,9 @@ export function createApp(env) {
       route, list, failure: reads.failure(), errors: handles.map((s) => s.error),
       agents: Boolean(agents && agents.state().loaded),
     });
+    // the terminal toast: the service's state as a notice in the toasts stack, unless the person closed it (a closed one is forgotten when its state ends)
+    memory.closedNotices = keptNotices(memory.closedNotices, { service, projects: answer, reads: own });
+    chrome = { ...chrome, toasts: { ...chrome.toasts, notice: terminalNoticeOf(service, { project: route.project, layout, address: win.location.host || "", closed: memory.closedNotices }) } };
     const feed = parts.feed;
     const panel = feed && feed.panel ? feed.panel() : NO_PANEL;
     /** @param {MountContext["frame"]} frame @returns {MountContext} */
@@ -532,6 +661,23 @@ export function createApp(env) {
       projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
       go, replace, close, reload: () => { if (reads) reads.reload("retry"); },
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
+      follow: (project, agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(project, agent); },
+      // the tour's hooks (onboarding REQ-35): they only show what is already there
+      showRoom: (room) => Boolean(base && base.mounted.camera && base.mounted.camera.showRoom && base.mounted.camera.showRoom(room)),
+      showAgent: (agent) => Boolean(base && base.mounted.camera && base.mounted.camera.showAgent && base.mounted.camera.showAgent(agent)),
+      setListOpen: (open) => {
+        // the phone holds its list drawer in its own view; a computer's list is the chrome's memory
+        if (base && base.mounted.showList) {
+          const changed = base.mounted.showList(open);
+          if (changed) schedule();
+          return changed;
+        }
+        if (memory.open === open) return false;
+        memory.open = open;
+        schedule();
+        return true;
+      },
+      showTab: (agent, tab) => Boolean(overlay && overlay.mounted.showTab && overlay.mounted.showTab(agent, tab)),
     });
 
     const key = baseKey(route, layout);
@@ -543,7 +689,10 @@ export function createApp(env) {
       root.replaceChildren(...(base.mounted.el ? [base.mounted.el] : []));
     }
     const ctx = ctxOf(base.mounted.frame || null);
+    const drawn = route;
     base.mounted.update(ctx);
+    // the camera's focus wrote another route in this draw: the draw it asked for shows it, and no part draws the old one over it
+    if (route !== drawn) return;
 
     const wanted = overlayKey(route);
     if (overlay && (overlay.key !== wanted || overlay.under !== base.mounted)) {
@@ -553,6 +702,8 @@ export function createApp(env) {
     if (wanted && !overlay) overlay = { key: wanted, under: base.mounted, mounted: overlays[wanted](ctx) };
     if (overlay) overlay.mounted.update(ctx);
     for (const part of Object.values(parts)) if (part) part.update(ctx);
+    // after the overlay and the parts are updated: a drawer opened or closed this draw is measured in the same draw (WP-7, review M3)
+    if (base && base.mounted.camera) base.mounted.camera.remeasure();
   }
 
   // --- Escape ------------------------------------------------------------------------------------------------------------------------------------
@@ -586,10 +737,23 @@ export function createApp(env) {
     return step;
   }
 
+  /**
+   * A key for the building's camera (WP-7): Habblaud's key map (world-input.js keyAction) and F, through the mounted base. The event is passed as it is (a
+   * real KeyboardEvent's fields are getters: never spread it); the focused element is its target. Returns what was done (for a test).
+   * @param {{ key: string, defaultPrevented?: boolean, target?: unknown }} event
+   */
+  function onCameraKey(event) {
+    const cam = base && base.mounted.camera;
+    if (!event || event.defaultPrevented || !cam || !reads) return null;
+    return cam.key(/** @type {any} */ (event), event.target === undefined ? doc.activeElement : event.target) || null;
+  }
+
   // --- the gate and the app ----------------------------------------------------------------------------------------------------------------------
 
   /** Take the app away: its reads, its watcher, its mounts. */
   function closeApp() {
+    if (pending) late = true;
+    endWait();
     if (reads) reads.stop();
     watcher = null;
     if (unsubscribe) unsubscribe();
@@ -636,8 +800,9 @@ export function createApp(env) {
     };
     for (const name of /** @type {PartKey[]} */ (Object.keys(partMounts))) parts[name] = partMounts[name](first);
     draw();
+    // the page has one clock, the watcher's: each of its timers, once it has run, tells the base that shows the time (a hand-off, never a timer of its own)
     const watching = cache.watch({
-      hidden: () => Boolean(doc.hidden), setTimer: (fn, ms) => win.setTimeout(fn, ms), clearTimer: (id) => win.clearTimeout(id),
+      hidden: () => Boolean(doc.hidden), setTimer: (fn, ms) => win.setTimeout(() => { fn(); pulse(); }, ms), clearTimer: (id) => win.clearTimeout(id),
       now: env.now || (() => Date.now()),
     });
     watcher = watching;
@@ -648,8 +813,17 @@ export function createApp(env) {
   // --- the browser's events ----------------------------------------------------------------------------------------------------------------------
 
   const onHash = () => changed();
+  const onPop = () => {
+    if (writing) return;
+    late = false;
+    if (!pending) return;
+    const { next } = pending;
+    endWait();
+    changed();
+    if (next !== null && next !== current()) closeTo(next);
+  };
   // the tab came back or was hidden: the watcher reads nothing while hidden and reloads once on return
-  const onVisibility = () => { if (watcher) watcher.visibilityChanged(); };
+  const onVisibility = () => { if (watcher) watcher.visibilityChanged(); pulse(); };
   const onLayout = () => {
     const next = layoutOf(media);
     if (next === layout) return;
@@ -657,7 +831,8 @@ export function createApp(env) {
     if (gate) { showGate(gateError); return; }
     schedule();
   };
-  const onKeydown = (/** @type {KeyboardEvent} */ event) => { onKey(event); };
+  const onKeydown = (/** @type {KeyboardEvent} */ event) => { onKey(event); onCameraKey(event); };
+  const onResize = () => { if (base && base.mounted.camera) base.mounted.camera.remeasure(); };
 
   return {
     /** Draw the page: the colour mode first, then the entry gate or the route. */
@@ -667,8 +842,11 @@ export function createApp(env) {
       prefs.applyMode();
       api.onAuthFailure(() => { token.clearToken(); showGate(REFUSED); });
       api.onWrite(() => { if (reads) reads.reload("write"); });
+      if (win.history.state == null) markFirst();
       win.addEventListener("hashchange", onHash);
+      win.addEventListener("popstate", onPop);
       win.addEventListener("keydown", onKeydown);
+      win.addEventListener("resize", onResize);
       doc.addEventListener("visibilitychange", onVisibility);
       if (media && media.addEventListener) media.addEventListener("change", onLayout);
       if (token.getToken()) openApp();
@@ -680,12 +858,14 @@ export function createApp(env) {
       if (gate) gate.dispose();
       gate = null;
       win.removeEventListener("hashchange", onHash);
+      win.removeEventListener("popstate", onPop);
       win.removeEventListener("keydown", onKeydown);
+      win.removeEventListener("resize", onResize);
       doc.removeEventListener("visibilitychange", onVisibility);
       if (media && media.removeEventListener) media.removeEventListener("change", onLayout);
       started = false;
     },
-    go, replace, close, onKey, switchTo,
+    go, replace, close, onKey, onCameraKey, switchTo,
     /** What the page shows now (for a test). */
     state: () => ({
       gate: Boolean(gate), layout, route, base: base ? base.key : null, overlay: overlay ? overlay.key : null, chrome, memory, trail, draws,

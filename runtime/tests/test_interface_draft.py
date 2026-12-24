@@ -5,6 +5,8 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_draft.py
 """
 from __future__ import annotations
 
+import pytest
+
 from interface_kit import INTERFACE, needs_node, run_lobby_node as run_node  # noqa: F401
 
 MODEL = r"""
@@ -28,11 +30,14 @@ def test_the_label_the_edit_modes_and_the_line_of_the_draft(tmp_path):
     assert got["label"] == "draft: smaller and faster than the final video; changes are asked here"
     assert "127.0.0.1" in got["lan"]
     assert got["edit"] == [True, True, True, False, False]
-    assert got["line"] == ["8 s, 3.0 MiB", "", "", "12.3 s"]
+    assert got["line"] == ["8 s, 3.1 MB", "", "", "12.3 s"]
 
 
 DIALOG = r"""
 import { createHash } from "node:crypto";
+import { waitFor } from "@FAKE@";
+const digest = crypto.subtle.digest.bind(crypto.subtle);      // a digest of a loaded machine may be slow: @DELAY@ ms here
+crypto.subtle.digest = async (...args) => { await new Promise((r) => setTimeout(r, @DELAY@)); return digest(...args); };
 const sha = (text) => createHash("sha256").update(text).digest("hex");
 const state = { bytes: "the first draft", served: "", refuse: null, named: null };
 function makeDraft(options = {}) {
@@ -57,10 +62,15 @@ function makeDraft(options = {}) {
   return { review, calls, el: review.el };
 }
 const out = {};
+// the draft is drawn only after a digest of its bytes (blobSha256), which no number of turns bounds
+const drawn = async (r, more = () => true) => {
+  await waitFor(() => labels(r.el).includes("Render it") && more(), () => textOf(r.el));
+  await settle();
+};
 
 // the draft is waiting: the label, the video of the draft and the button
 const a = makeDraft();
-await a.review.open(900, "draft"); await settle();
+await a.review.open(900, "draft"); await drawn(a);
 const video = tag(a.el, "video")[0];
 out.drawn = { video: Boolean(video), label: video && video.attrs["aria-label"], text: textOf(a.el).includes("draft: smaller and faster than the final video; changes are asked here"),
   button: labels(a.el).includes("Render it"), continueButton: labels(a.el).includes("Continue"), watched: a.calls.filter((c) => c[0] === "watch").length };
@@ -74,9 +84,10 @@ out.shown = sha("the first draft");
 // the draft changed between the load and the click: the service refuses the old hash, the page says so and loads the new draft
 state.bytes = "the second draft"; state.refuse = "stale_hash: that is not the draft this video waits at";
 const b = makeDraft();
-await b.review.open(900, "draft"); await settle();
+await b.review.open(900, "draft"); await drawn(b);
 state.bytes = "the third draft";
-click(btn(b.el, "Render it")); await settle();
+click(btn(b.el, "Render it"));
+await drawn(b, () => textOf(b.el).includes("A newer draft was made"));
 out.stale = { approves: b.calls.filter((c) => c[0] === "approve"), answered: b.calls.some((c) => c[0] === "answer" || c[0] === "run"), notice: textOf(b.el).includes("A newer draft was made"),
   watches: b.calls.filter((c) => c[0] === "watch").length, open: b.el.open };
 out.second = sha("the second draft");
@@ -87,8 +98,9 @@ out.second = sha("the second draft");
 // the open question names another draft than the one on screen: nothing is answered and the current draft is loaded
 state.bytes = "the fourth draft"; state.named = "e".repeat(64);
 const c = makeDraft();
-await c.review.open(900, "draft"); await settle();
-click(btn(c.el, "Render it")); await settle();
+await c.review.open(900, "draft"); await drawn(c);
+click(btn(c.el, "Render it"));
+await drawn(c, () => textOf(c.el).includes("A newer draft was made"));
 out.other = { approves: c.calls.filter((x) => x[0] === "approve").length, answered: c.calls.some((x) => x[0] === "answer" || x[0] === "run"), notice: textOf(c.el).includes("A newer draft was made"), watches: c.calls.filter((x) => x[0] === "watch").length };
 state.named = null;
 
@@ -108,9 +120,10 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
-def test_the_dialog_at_the_draft_draws_the_label_the_video_and_render_it_and_approves_the_hash_that_was_shown(tmp_path):
+@pytest.mark.parametrize("delay", [0, 100], ids=["digest-at-once", "digest-after-100-ms"])
+def test_the_dialog_at_the_draft_draws_the_label_the_video_and_render_it_and_approves_the_hash_that_was_shown(tmp_path, delay):
     from test_interface_captions import PRELUDE
-    got = run_node(tmp_path, PRELUDE.replace("const out = {};\n", "") + DIALOG)
+    got = run_node(tmp_path, PRELUDE.replace("const out = {};\n", "") + DIALOG.replace("@DELAY@", str(delay)))
     assert got["drawn"] == {"video": True, "label": "draft: smaller and faster than the final video; changes are asked here", "text": True, "button": True, "continueButton": False, "watched": 1}
     assert got["render"][0] == ["approve", got["shown"]]
     assert got["render"][1] == ["answer", 41, "continue"], "the question that names the approved draft is answered, not the first open one"

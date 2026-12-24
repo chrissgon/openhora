@@ -40,6 +40,9 @@ class Busy(Exception):
     """A job that calls a model is already running for the project."""
 
 
+ALONE_BUSY = "A search or a download is already running here. Wait for it to end, then try again."
+
+
 class Stopping(Exception):
     """The shell is stopping: no job starts."""
 
@@ -80,6 +83,14 @@ def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
+class PressRefused(Exception):
+    """A press id that was used for something else, or that the asker was told had started nothing."""
+
+
+PRESS_USED = "that press was already used for something else: press the button again"
+PRESS_ASKED = "the page was told that this press started nothing, so it does not start now: press the button again"
+
+
 class Jobs:
     """What a shell is served from, in the part both shells share: the operations object (the module ops, or a
     stand-in), the projects, the log, and the jobs. A shell subclasses it and adds its own state."""
@@ -91,6 +102,8 @@ class Jobs:
         self.log = log or default_log
         self.lock = threading.Lock()
         self.jobs = {}
+        self.holds = {}      # (project, *hold) of the running job that holds it
+        self.presses = {}    # (project, press id) -> (job number, op, fingerprint of the arguments); (None, None, None) once asked and not known
         self.counter = 0
         self.exclusive = {}      # project id -> what holds the project's model slot
         self.threads = []
@@ -106,7 +119,7 @@ class Jobs:
         """A job as a shell shows it. The caller holds the lock when the job may still change."""
         return {key: job[key] for key in JOB_FIELDS}
 
-    def start_job(self, project: str, op: str, call, queues: bool = False, slot=None) -> tuple:
+    def start_job(self, project: str, op: str, call, queues: bool = False, slot=None, hold=None, press=None) -> tuple:
         """Start an operation that calls a model or a platform in a thread and return (the job, its thread, its public
         form as it was before the thread started). `project` is the project's id, `op` the verb of its row, `call` a
         function with no argument that makes the one call. An operation whose row says it calls a model (`model` not
@@ -114,12 +127,27 @@ class Jobs:
         row's key: the operation queues its call while the router answers another request) a held slot is not a refusal:
         the job starts without the slot, and the operation itself finds the route lock held and queues the call. A row
         with `exclusive` false (dispatch, run-task) takes no slot. `slot=False` (S41-11, the decide leg of a line) takes no slot whatever the row says: the job is still listed and still a job,
-        but it is not the planning agent's turn; `None` keeps the row's rule. Stopping when the shell is shutting down."""
+        but it is not the planning agent's turn; `None` keeps the row's rule. `hold` (the row's `alone` key and what it is about, such as ("media-set", 7)): one job of the
+        project at a time holds it, and a second one is Busy until the first ended. `press` (the id the page made for one press, and a fingerprint of the arguments): the
+        same press with the same operation and arguments starts nothing and answers the job it started (the thread is None); any other use of the id is PressRefused.
+        Stopping when the shell is shutting down."""
         row = self.ops.operations.by_name(op)
         exclusive = bool(row.get("exclusive", bool(row["model"]))) and slot is not False
         with self.lock:
             if self.stopping.is_set():
                 raise Stopping()
+            if press is not None:
+                seen = self.presses.get((project, press[0]))
+                if seen is not None:
+                    if seen[0] is None:
+                        raise PressRefused(PRESS_ASKED)
+                    if seen[1:] != (op, press[1]):
+                        raise PressRefused(PRESS_USED)
+                    job = self.jobs[seen[0]]
+                    return job, None, self.public(job)
+            key = None if hold is None else (project,) + tuple(hold)
+            if key in self.holds:
+                raise Busy(ALONE_BUSY)
             if exclusive and project in self.exclusive:
                 if not queues:
                     raise Busy(f"{self.exclusive[project]} is running for this project: a second one starts when it ends")
@@ -130,7 +158,11 @@ class Jobs:
             self.jobs[job["job"]] = job
             if exclusive:
                 self.exclusive[project] = f"job {job['job']}"
-            thread = threading.Thread(target=self._run_job, args=(job, call, exclusive), daemon=True)
+            if key is not None:
+                self.holds[key] = job["job"]
+            if press is not None:
+                self.presses[(project, press[0])] = (job["job"], op, press[1])
+            thread = threading.Thread(target=self._run_job, args=(job, call, exclusive, key), daemon=True)
             self.threads = [t for t in self.threads if t.is_alive()] + [thread]
             shown = self.public(job)
         try:
@@ -140,9 +172,24 @@ class Jobs:
                 self.jobs.pop(job["job"], None)
                 if exclusive and self.exclusive.get(project) == f"job {job['job']}":
                     del self.exclusive[project]
+                self.holds.pop(key, None)
+                if press is not None:
+                    self.presses.pop((project, press[0]), None)
                 self.threads = [t for t in self.threads if t is not thread]
             raise
         return job, thread, shown
+
+    def pressed(self, project: str, press: str):
+        """The public form of the job that the press id started in this project, or None. A None is remembered, so that a request still on its way when the page asked
+        starts nothing afterwards: what the page was told stays true."""
+        with self.lock:
+            seen = self.presses.setdefault((project, press), (None, None, None))
+            if seen[0] is not None:
+                return self.public(self.jobs[seen[0]])
+            unknown = [k for k, v in self.presses.items() if v[0] is None]
+            for k in unknown[:-JOBS_KEPT]:
+                del self.presses[k]
+            return None
 
     def job_shown(self, number: int):
         """The public form of the job with this number, or None."""
@@ -150,11 +197,11 @@ class Jobs:
             job = self.jobs.get(number)
             return self.public(job) if job else None
 
-    def _run_job(self, job: dict, call, exclusive: bool) -> None:
+    def _run_job(self, job: dict, call, exclusive: bool, key=None) -> None:
         result, error, state = None, None, "done"
         try:
             result = call()
-        except Exception as e:  # a job never takes the shell down; its failure is the job's
+        except BaseException as e:  # a job never takes the shell down and never ends holding its slot: however it ends, the failure is the job's
             state = "failed"
             if isinstance(e, self.ops.OpsError):
                 status, word = status_of(e)
@@ -170,9 +217,11 @@ class Jobs:
             job.update(state=state, result=result, error=error, ended_at=now())
             if exclusive and self.exclusive.get(job["project"]) == f"job {job['job']}":
                 del self.exclusive[job["project"]]
+            self.holds.pop(key, None)
             finished = [n for n, j in self.jobs.items() if j["state"] != "running"]
             for n in finished[:-JOBS_KEPT]:
                 del self.jobs[n]
+            self.presses = {k: v for k, v in self.presses.items() if v[0] is None or v[0] in self.jobs}      # a press is kept as long as its job
         self.job_ended(job)
 
     def job_ended(self, job: dict) -> None:

@@ -9,6 +9,9 @@ import { createBridge } from "./bridge.js";
 import { createAutopilot, STEPS } from "./scenario.js";
 import { world } from "../js/mocks/instance.js";
 
+// The activity driver stays off in the demo until the maintainer decides (WP-12): the autopilot's story is the demo's motion.
+world.setActivity(false);
+
 // A string of the shape of the service's token (32 to 512 printable characters). It opens nothing: the demo has no service.
 const DEMO_TOKEN = "demo-token-not-a-secret-fictional-0000";   // security-scan: allow secret-assignment -- a fictional string of the right shape; the demo has no service to open
 const TAKE_OVER_EVENTS = ["pointerdown", "wheel", "keydown", "touchstart"];

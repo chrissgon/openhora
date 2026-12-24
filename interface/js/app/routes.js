@@ -337,3 +337,24 @@ export function switchHash(route, project, hasAgent) {
   if (route && route.name === "agent" && route.agent && hasAgent) return agentHash(project, route.agent);
   return buildingHash(project);
 }
+
+/**
+ * The hash a camera focus on `project` writes (the world's sync, CITY-WORLD 6.3): the inbox over that project when the route is the inbox, else what the
+ * switcher would open (`switchHash`), so that an agent's drawer stays open when the new project has that agent.
+ * @param {Route} route
+ * @param {string} project
+ * @param {boolean} [hasAgent]
+ */
+export function focusHash(route, project, hasAgent) {
+  if (route && route.name === "inbox") return inboxHash(project);
+  return switchHash(route, project, hasAgent);
+}
+
+/**
+ * The route a zoom out to the city goes to (CITY-WORLD 6.3, R2-m4): the inbox over the city when the route is an inbox, else the city, so that a zoom in from
+ * the inbox and back keeps the inbox.
+ * @param {Route} route
+ */
+export function cityFormOf(route) {
+  return route && route.name === "inbox" ? inboxHash(null) : cityHash();
+}

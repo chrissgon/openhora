@@ -1,5 +1,5 @@
 """Tests of the building's model and mount (package C-1 of the new interface): `interface/js/app/models/building.js` and
-`interface/js/app/mount/building.js`, SCREEN-3 on a computer, fed from the service's answers.
+`interface/js/app/mount/world.js` (its canvasWorks and browserClock; the mount itself is tested in test_interface_app_world_mount.py).
 
 The model is pure, so it runs under Node over the demo fixtures (`interface/js/mocks/fixtures/`, the real operations' answers): the building's state for each
 state of the service and of the browser (the plan's section 3.5; flows.md SCREEN-3 "States"), and its world (`js/app/world.js`) over the project's agents.
@@ -67,7 +67,7 @@ MOUNT_KIT = r"""
 import "@FAKE@";
 import * as routes from "@JS@/app/routes.js";
 import * as prefs from "@JS@/app/prefs.js";
-import { chromeOf } from "@JS@/app/models/chrome.js";
+import { chromeOf, terminalNoticeOf } from "@JS@/app/models/chrome.js";
 // the closed panel B-1's feed stub gave the bases; C-4's feed mount no longer exports it, so the kit carries it
 const CLOSED = Object.freeze({ view: "closed", tab: "feed", newCount: 0, feed: { state: "error", days: [], day: "", lines: [] }, team: { items: [], canSend: false } });
 const FIX = __FIX__;
@@ -106,13 +106,14 @@ function ctxOf(hash, { service = READY, projects = FIX.projects.projects, layout
     for (const read of ["status", "agents", "pending", "costs"]) { const s = STATES[`${p.id}|${read}`]; if (s && s.loaded && s.value) r[read] = s.value; if (s && s.error && s.error.status === 412) r.notAccepted = true; }
     own[p.id] = r;
   }
-  const chrome = chromeOf({ projects: { projects }, reads: own, chosen: route.project, prefs: prefs.values() });
+  const chrome = chromeOf({ projects: { projects }, reads: own, chosen: route.project, city: !route.project, prefs: prefs.values() });
   return { route, layout, reads, api, prefs, service, chrome, panel: CLOSED, projects, address: "127.0.0.1:8765", frame: null, handlers: {},
     agentLook: undefined, go: (h) => goes.push(h), replace: (h) => goes.push(`replace ${h}`), close() {}, reload: () => { reloads += 1; }, can: () => false };
 }
 const settle = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setTimeout(r, 0)); };
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 const text = (node, sel) => { const n = node.querySelector(sel); return n ? n.textContent : null; };
+const termText = (node) => { const t = node.querySelector(".wb-blk-toast-term"); if (!t) return null; const c = t.querySelector(".pui-theme"); return t.textContent + (c ? " " + c.attrs.title : ""); };
 const writes = () => calls.filter((c) => !READ_NAMES.includes(c[0]));
 """
 
@@ -143,7 +144,7 @@ def pure_module(path: Path, allowed: list[str]) -> None:
 
 
 def test_the_model_is_type_checked_and_pure():
-    pure_module(JS_APP / "models" / "building.js", ["./chrome.js", "../world.js"])
+    pure_module(JS_APP / "models" / "building.js", ["./chrome.js", "../world.js", "../dress.js"])
 
 
 def test_the_fixtures_hold_what_the_cases_need():
@@ -175,7 +176,7 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
-def test_the_model_carries_the_chrome_the_world_of_the_fixtures_and_the_command_of_a_refusal_only(tmp_path):
+def test_the_model_carries_the_chrome_and_the_world_of_the_fixtures_and_no_command(tmp_path):
     out = node(tmp_path, r"""
 import { buildingOf, hasAreaAgent } from "@JS@/app/models/building.js";
 const entry = FIX.projects.projects[0];
@@ -188,20 +189,20 @@ const lost = buildingOf({ entry, reads: own, service: { state: "unreachable", co
 const none = buildingOf({ entry: null, reads: null, service: { state: "unknown-project", command: null, message: null }, canvas: true, chrome: ctx.chrome, panel: ctx.panel });
 const empty = buildingOf({ entry, reads: { ...own, agents: EMPTY }, service: READY, canvas: true, chrome: ctx.chrome, panel: ctx.panel });
 console.log(JSON.stringify({
-  ready: { state: ready.state, command: ready.command, project: ready.world.project, figures: ready.world.figures.map((f) => f.id), same: ready.top === ctx.chrome.top && ready.list === ctx.chrome.list && ready.follow === ctx.chrome.follow && ready.rail === ctx.chrome.rail && ready.panel === ctx.panel },
-  refused: { state: refusedModel.state, command: refusedModel.command, states: [...new Set(refusedModel.world.figures.map((f) => f.state))] },
-  lost: { state: lost.state, command: lost.command, world: Boolean(lost.world) },
+  ready: { state: ready.state, hasCommand: "command" in ready, project: ready.world.project, figures: ready.world.figures.map((f) => f.id), same: ready.top === ctx.chrome.top && ready.list === ctx.chrome.list && ready.follow === ctx.chrome.follow && ready.rail === ctx.chrome.rail && ready.panel === ctx.panel },
+  refused: { state: refusedModel.state, hasCommand: "command" in refusedModel, states: [...new Set(refusedModel.world.figures.map((f) => f.state))] },
+  lost: { state: lost.state, hasCommand: "command" in lost, world: Boolean(lost.world) },
   none: { state: none.state, world: "world" in none },
   empty: { state: empty.state, markers: (empty.world.markers || []).length, areas: hasAreaAgent({ agents: EMPTY }), full: hasAreaAgent(own) },
 }));
 """.replace("EMPTY", json.dumps(only_reception(AGENTS))))
     names = [a["name"] for a in AGENTS["agents"]]
-    assert {k: v for k, v in out["ready"].items() if k != "figures"} == {"state": "ready", "command": "", "project": NAME, "same": True}, \
-        "the chrome is the shell's, the world is the project's, and no command outside a refusal"
+    assert {k: v for k, v in out["ready"].items() if k != "figures"} == {"state": "ready", "hasCommand": False, "project": NAME, "same": True}, \
+        "the chrome is the shell's, the world is the project's, and the model carries no command (the terminal toast's)"
     assert sorted(out["ready"]["figures"]) == sorted(names), "one figure per agent of the fixtures"
-    assert out["refused"] == {"state": "not-accepted", "command": "accept it", "states": ["not-accepted"]}, \
-        "a project not accepted: the band's command is the 412's `next`, and the world last read draws every figure not accepted"
-    assert out["lost"] == {"state": "unreachable", "command": "", "world": True}, "the service unreachable: the world last read stays, no command"
+    assert out["refused"] == {"state": "not-accepted", "hasCommand": False, "states": ["not-accepted"]}, \
+        "a project not accepted: the world last read draws every figure not accepted; the 412's `next` is the terminal toast's"
+    assert out["lost"] == {"state": "unreachable", "hasCommand": False, "world": True}, "the service unreachable: the world last read stays"
     assert out["none"] == {"state": "unknown-project", "world": False}, "an unknown project has no world"
     assert out["empty"]["state"] == "empty" and out["empty"]["markers"] > 0 and out["empty"]["areas"] is False and out["empty"]["full"] is True
 
@@ -212,7 +213,7 @@ console.log(JSON.stringify({
 @needs_node
 def test_the_canvas_check_refuses_only_a_refused_2d_context(tmp_path):
     out = node(tmp_path, r"""
-import { canvasWorks } from "@JS@/app/mount/building.js";
+import { canvasWorks } from "@JS@/app/mount/world.js";
 const docOf = (getContext) => ({ createElement: () => (getContext === undefined ? {} : { getContext }) });
 console.log(JSON.stringify({
   none: canvasWorks(null), noApi: canvasWorks(docOf(undefined)), refused: canvasWorks(docOf(() => null)),
@@ -225,185 +226,18 @@ console.log(JSON.stringify({
 # --- the mount -------------------------------------------------------------------------------------------------------------------------------------
 
 
-@needs_node
-def test_the_mount_draws_the_fixtures_world_and_reads_the_projects_status_and_agents_only(tmp_path):
-    out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/building.js";
-import { worldOf } from "@JS@/app/world.js";
-const P = FIX.projects.projects[0].id;
-const m = mount(ctxOf(`#/p/${P}`));
-m.update(ctxOf(`#/p/${P}`));
-await settle();
-const el = m.el;
-const world = worldOf({ entry: FIX.projects.projects[0], reads: { status: FIX.status, agents: FIX.agents, pending: FIX.pending } });
-console.log(JSON.stringify({
-  placed: world.rooms.filter((r) => r.at).map((r) => r.id), drawn: world.figures.filter((f) => f.drawn && f.look).map((f) => f.id),
-  state: el.attrs["data-state"], frame: Boolean(m.frame), figures: all(el, "[data-agent]").map((n) => n.attrs["data-agent"]),
-  tabs: all(el, "[data-room]").map((n) => n.attrs["data-room"]), twin: text(el, ".wb-scr-03-twin"), label: el.querySelector(".wb-scr-03-world").attrs["aria-label"],
-  used: reads.used, calls: calls.map((c) => c.join(" ")), writes: writes(),
-}));
-""")
-    assert out["state"] == "ready" and out["frame"], "the building of an accepted project the service has read is ready"
-    assert out["figures"] and sorted(out["figures"]) == sorted(out["drawn"]), "the figures the world places are drawn, each an agent of the fixtures"
-    assert out["tabs"] == out["placed"] and out["tabs"], "the rooms the art holds have their tab"
-    assert out["label"] == f"{NAME}, the building"
-    for agent in AGENTS["agents"]:
-        shown = "Reception" if agent["name"] == PLANNING else agent["name"]
-        assert shown in out["twin"], f"the twin list names {shown}"
-    assert sorted(out["used"]) == sorted([f"{PID}|status", f"{PID}|agents"]), "the mount holds the route's project's status and agents"
-    assert sorted(out["calls"]) == sorted([f"status {PID}", f"agents {PID}"]) and out["writes"] == [], "it reads them and sends no write"
 
 
-@needs_node
-def test_a_room_tab_a_figure_and_try_again_open_their_routes_and_the_reload(tmp_path):
-    out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/building.js";
-import { roomHash } from "@JS@/app/world.js";
-const P = FIX.projects.projects[0].id;
-const m = mount(ctxOf(`#/p/${P}`));
-m.update(ctxOf(`#/p/${P}`));
-const tabs = all(m.el, "[data-room]");
-const opening = tabs.filter((t) => roomHash(P, t.attrs["data-room"]));
-opening[0].click();
-const figure = all(m.el, "[data-agent]")[0];
-figure.click();
-for (const fn of figure.listeners.dblclick || []) fn({});
-const room = opening[0].attrs["data-room"];
-const agent = figure.attrs["data-agent"];
-const before = goes.length;
-const twinRooms = all(m.el, ".wb-scr-03-twin .wb-blk-wp-twin-btn");
-twinRooms.forEach((b) => b.click());
-const fromTwin = goes.slice(before);
-m.update(ctxOf(`#/p/${P}`, { service: { state: "unreachable", command: null, message: null } }));
-const retry = m.el.querySelector(".wb-scr-03-retry");
-retry.click();
-console.log(JSON.stringify({ room, agent, goes: goes.slice(0, before), fromTwin, reloads, expected: { room: roomHash(P, room), agent: routes.agentHash(P, agent),
-  breakRoom: roomHash(P, "place:break-room") }, writes: writes() }));
-""")
-    exp = out["expected"]
-    assert out["goes"] == [exp["room"], exp["agent"], exp["agent"]], "a tab opens its room's route; a figure, and a double-click on it, the agent's drawer"
-    assert exp["breakRoom"] is None and None not in out["fromTwin"] and exp["room"] in out["fromTwin"], \
-        "the twin list's entries open the same routes, and the break room none"
-    assert out["reloads"] == 1 and out["writes"] == [], "Try again asks one reload and the mount sends no write"
 
 
-@needs_node
-def test_the_states_the_service_gives_are_drawn_over_the_world_last_read(tmp_path):
-    out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/building.js";
-const P = FIX.projects.projects[0].id;
-const m = mount(ctxOf(`#/p/${P}`));
-const look = () => ({ state: m.el.attrs["data-state"], dim: m.el.cls().includes("wb-scr-03-dim"), band: text(m.el, ".wb-scr-03-band"),
-  figures: all(m.el, "[data-agent]").length, worldAway: m.el.querySelector(".wb-scr-world").cls().includes("wb-scr-03-away") });
-const out = {};
-m.update(ctxOf(`#/p/${P}`, { service: { state: "loading", command: null, message: null } }));
-out.loading = look();
-m.update(ctxOf(`#/p/${P}`));
-out.ready = look();
-m.update(ctxOf(`#/p/${P}`, { service: { state: "unreachable", command: null, message: null } }));
-out.unreachable = look();
-STATES[`${P}|agents`] = refused(412, "openhora accept-config --project /x", FIX.agents);
-m.update(ctxOf(`#/p/${P}`, { service: { state: "not-accepted", command: "openhora accept-config --project /x", message: null } }));
-out.notAccepted = look();
-const U = "f".repeat(12) === P ? "e".repeat(12) : "f".repeat(12);
-m.update(ctxOf(`#/p/${U}`, { service: { state: "unknown-project", command: null, message: null } }));
-out.unknown = look();
-out.released = reads.released;
-console.log(JSON.stringify(out));
-""")
-    assert out["loading"]["state"] == "loading" and out["loading"]["worldAway"], "loading: no world until the read answers"
-    assert out["ready"]["state"] == "ready" and out["ready"]["figures"] > 0 and not out["ready"]["worldAway"]
-    assert out["unreachable"]["state"] == "unreachable" and "Try again" in out["unreachable"]["band"] and out["unreachable"]["figures"] == out["ready"]["figures"], \
-        "the band with Try again over the world last read"
-    assert out["notAccepted"]["state"] == "not-accepted" and out["notAccepted"]["dim"] and "openhora accept-config --project /x" in out["notAccepted"]["band"]
-    assert out["notAccepted"]["figures"] > 0, "the world last read stays, dimmed, its figures drawn not accepted (seated, so none stands in the break room)"
-    assert out["unknown"]["state"] == "unknown-project" and out["unknown"]["worldAway"] and "no such project" in out["unknown"]["band"]
-    assert sorted(out["released"]) == sorted([f"{PID}|status", f"{PID}|agents"]), "a move to another project lets the earlier project's reads go"
 
 
-@needs_node
-def test_no_area_agent_draws_the_empty_state_and_a_refused_canvas_the_twin_list_in_full(tmp_path):
-    out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/building.js";
-const P = FIX.projects.projects[0].id;
-STATES[`${P}|agents`] = answered(EMPTY);
-const empty = mount(ctxOf(`#/p/${P}`));
-empty.update(ctxOf(`#/p/${P}`));
-const emptyOut = { state: empty.el.attrs["data-state"], place: text(empty.el, ".wb-scr-03-state"), markers: all(empty.el, ".wb-scr-03-world .wb-blk-wp-marker").length };
-STATES[`${P}|agents`] = answered(FIX.agents);
-const create = document.createElement;
-document.createElement = (tag) => { const n = create(tag); if (tag === "canvas") n.getContext = () => null; return n; };
-const blank = mount(ctxOf(`#/p/${P}`));
-blank.update(ctxOf(`#/p/${P}`));
-document.createElement = create;
-console.log(JSON.stringify({ empty: emptyOut, blank: { state: blank.el.attrs["data-state"], place: text(blank.el, ".wb-scr-03-state") } }));
-""".replace("EMPTY", json.dumps(only_reception(AGENTS))))
-    assert out["empty"]["state"] == "empty" and "This project has no area agents in its configuration." in out["empty"]["place"], \
-        "no area agent: the sentence, and no command"
-    assert out["empty"]["markers"] > 0, "the dashed markers stand where the area rooms would"
-    assert out["blank"]["state"] == "no-canvas"
-    for agent in AGENTS["agents"]:
-        shown = "Reception" if agent["name"] == PLANNING else agent["name"]
-        assert shown in out["blank"]["place"], f"the canvas refused: the twin list in full names {shown}"
 
 
-@needs_node
-def test_a_draw_that_changes_nothing_draws_nothing_again(tmp_path):
-    out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/building.js";
-const P = FIX.projects.projects[0].id;
-const m = mount(ctxOf(`#/p/${P}`));
-m.update(ctxOf(`#/p/${P}`));
-const art = m.el.querySelector(".wb-scr-03-art");
-m.update(ctxOf(`#/p/${P}`));
-const same = m.el.querySelector(".wb-scr-03-art") === art;
-STATES[`${P}|pending`] = answered({ pending: [] });
-m.update(ctxOf(`#/p/${P}`));
-console.log(JSON.stringify({ same, redrawn: m.el.querySelector(".wb-scr-03-art") !== art }));
-""")
-    assert out == {"same": True, "redrawn": True}, "the world is painted again only when what it draws changed"
 
 
-@needs_node
-def test_a_change_of_the_chrome_alone_keeps_the_open_popover_and_the_worlds_nodes(tmp_path):
-    out = node(tmp_path, r"""
-import { mount } from "@JS@/app/mount/building.js";
-const P = FIX.projects.projects[0].id;
-const m = mount(ctxOf(`#/p/${P}`));
-m.update(ctxOf(`#/p/${P}`));
-const settings = m.el.querySelector('.wb-scr-top [aria-label="Settings"]');
-settings.click();
-const opened = settings.attrs["aria-expanded"];
-const figure = all(m.el, "[data-agent]")[0];
-const tab = all(m.el, "[data-room]")[0];
-// a choice in the settings popover: the shell draws again with the chrome's top bar changed, and nothing else
-const next = ctxOf(`#/p/${P}`);
-next.chrome = { ...next.chrome, top: { ...next.chrome.top, settings: { ...next.chrome.top.settings, mode: "dark" } } };
-m.update(next);
-const kept = { popover: settings.attrs["aria-expanded"], figure: all(m.el, "[data-agent]")[0] === figure, tab: all(m.el, "[data-room]")[0] === tab };
-// the world changed: it is drawn again, and the popover still stands open
-STATES[`${P}|pending`] = answered({ pending: [] });
-m.update(next);
-const world = { popover: settings.attrs["aria-expanded"], figure: all(m.el, "[data-agent]")[0] !== figure };
-console.log(JSON.stringify({ opened, kept, world }));
-""")
-    assert out["opened"] == "true"
-    assert out["kept"] == {"popover": "true", "figure": True, "tab": True}, \
-        "a change of the chrome alone neither closes the popover the person opened nor rebuilds the world's tabs and figures under the focus (B1)"
-    assert out["world"] == {"popover": "true", "figure": True}, "a change of the world redraws the world alone"
 
 
-@needs_node
-def test_the_shell_draws_a_building_route_through_the_mount(tmp_path):
-    out = run_node(tmp_path, SHELL.replace("__FIX__", json.dumps({n: fixture(n) for n in ("projects", "versions", "status", "agents", "pending", "costs")}))
-                   .replace("__START__", json.dumps(f"#/p/{PID}")) + r"""
-app.start();
-await settle();
-console.log(JSON.stringify({ base: app.state().base, state: root.querySelector(".wb-scr-03-screen").attrs["data-state"],
-  figures: all(root, "[data-agent]").map((n) => n.attrs["data-agent"]), writes: calls.filter((c) => !["projects", "versions", "status", "agents", "pending", "costs"].includes(c[0])) }));
-""")
-    assert out["base"] == "building" and out["state"] == "ready"
-    assert out["figures"] and set(out["figures"]) <= {a["name"] for a in AGENTS["agents"]} and out["writes"] == []
 
 
 # The shell over a fake window and client, for the cases that draw a route through the whole page (the city's and the phone's tests use it too).
@@ -429,3 +263,24 @@ const app = createApp({ root, window: win, document: doc, api, token: { getToken
 const settle = async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 0)); };
 const all = (node, sel) => Array.from(node.querySelectorAll(sel));
 """
+
+
+@needs_node
+def test_f_follows_the_drawers_agent_and_does_nothing_behind_a_dialog_building(tmp_path):
+    out = node(tmp_path, r"""
+import { mount } from "@JS@/app/mount/world.js";
+const P = FIX.projects.projects[0].id;
+const ctx = () => ctxOf(`#/p/${P}/agent/planning`, { layout: "desk" });
+const m = mount(ctx());
+m.update(ctx());
+await settle();
+const dialog = { tagName: "DIV", closest: (sel) => (sel.includes("dialog") ? {} : null) };
+console.log(JSON.stringify({ plain: m.camera.key({ key: "f" }, null), upper: m.camera.key({ key: "F" }, null), dialog: m.camera.key({ key: "f" }, dialog),
+  typing: m.camera.key({ key: "f" }, { tagName: "INPUT" }) }));
+""")
+    assert out["plain"] == {"follow": "planning"} and out["upper"] == {"follow": "planning"}, "F follows the agent whose drawer is open"
+    assert out["dialog"] is None and out["typing"] is None, "F does nothing behind a dialog, or in a field"
+
+
+
+

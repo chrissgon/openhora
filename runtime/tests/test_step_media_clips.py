@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_step_media_clips.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import copy
 import json
 import random
@@ -190,9 +191,9 @@ def clip_video(world, monkeypatch, seconds=4.0, approve=True, length=0.4):
     clip_engine(world["engine"], length=length)
     found = to_found(world, monkeypatch, {"beat7": ("market stall", "clip")}, stock=["fakelib"], extra={"fakelib": LIBRARY})
     found["sheets"].clip_seconds = seconds
-    done = ops.video_media_find(world["path"], found["task"], confirm=True)
+    done = sure(ops.video_media_find, world["path"], found["task"], confirm=True)
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
-    answer = ops.video_media_fetch_picks(world["path"], found["task"])
+    answer = sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     if approve:
         ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])

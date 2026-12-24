@@ -94,11 +94,20 @@ LOOP_NAMES = {"wait_while_paused", "start_pause", "RETRY_PAUSE", "Slots"}
 
 def test_the_runtime_has_no_loop_of_its_own():
     """lab.py holds no while statement, and no module under runtime/ reads a name of the loop's control: those
-    names stay in the kit's __all__ only because the shared function reads them through the facade's view of the runner."""
+    names stay in the kit's __all__ only because the shared function reads them through the facade's view of the runner.
+    One function is apart (API-B7): `lab._paused`, which looks at a pause once, so that a run that may start the model only
+    once is refused in place of waiting. It reads the kit's wait and no other name of the control."""
     facade = ast.parse((RUNTIME / "lab.py").read_text(encoding="utf-8"))
     assert not [node for node in ast.walk(facade) if isinstance(node, ast.While)]
+    [look] = [node for node in facade.body if isinstance(node, ast.FunctionDef) and node.name == "_paused"]
+    assert {node.attr for node in ast.walk(look) if isinstance(node, ast.Attribute)} & LOOP_NAMES == {"wait_while_paused"}
     for path in sorted(RUNTIME.rglob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
+        if path == RUNTIME / "lab.py":
+            tree.body = [node for node in tree.body if not (isinstance(node, ast.FunctionDef) and node.name == "_paused")]
         used = {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)}
         used |= {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
         assert not used & LOOP_NAMES, (str(path.relative_to(RUNTIME)), sorted(used & LOOP_NAMES))
+        if path != RUNTIME / "lab.py":      # and the look itself is lab.py's alone: a loop on it elsewhere would be the wait again
+            used |= {alias.name for node in ast.walk(tree) if isinstance(node, ast.ImportFrom) for alias in node.names}
+            assert "_paused" not in used, str(path.relative_to(RUNTIME))

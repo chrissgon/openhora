@@ -5,6 +5,7 @@
 // description's editor, the upload zone and "Show all <n>" open and close in the page; what they send goes to the handlers.
 
 import { h } from "../dom.js";
+import { SOURCE_MAX_BYTES, byteSize } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { section, kv, badge, button, command, leaves, failure, note, para, field } from "./place-panel.js";
 import { dropZone } from "./dropzone.js";
@@ -12,12 +13,12 @@ import { SOURCE_TONES } from "./place-archive.js";
 
 /** How many versions are shown before "Show all <n>". */
 export const VERSIONS_SHOWN = 3;
-const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
+const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSize(SOURCE_MAX_BYTES, true)}`;
 
 /**
  * @typedef {{ label: string, name: string, gone?: boolean }} VersionRow
  * @typedef {{ name: string, fileType: string, size: string, date: string, warnings: string }} Newest
- * @typedef {{ open?: boolean, file?: import("./dropzone.js").DropFile | null, warning?: string | null, error?: string | null, over?: boolean }} Upload
+ * @typedef {{ open?: boolean, file?: import("./dropzone.js").DropFile | null, warning?: string | null, error?: string | null, over?: boolean, busy?: boolean }} Upload
  * @typedef {{
  *   state: "ready" | "error", error?: string | null, id: string, status?: string, stale?: boolean, type?: string, versionsCount?: number, updated?: string | null,
  *   description?: string | null, canWrite?: boolean, canRemove?: boolean, canOpen?: boolean, lastChecked?: string | null, staleLine?: string | null,
@@ -85,7 +86,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
       file && upload.error ? h("small", { class: "wb-blk-pl-error", role: "alert", text: upload.error }) : null,
       upload.warning ? note("warn", upload.warning) : null,
       para("The earlier versions stay. Agents read the newest one.", "wb-blk-t-small wb-blk-t-muted"),
-      h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, button("Upload", handlers.onUploadSend, { kind: "solid", disabled: !file || Boolean(upload.error) }),
+      h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, button("Upload", handlers.onUploadSend, { kind: "solid", disabled: !file || Boolean(upload.error), busy: upload.busy ? "Uploading..." : null }),
         button("Cancel", () => { show(false); opener.focus(); if (handlers.onUploadCancel) handlers.onUploadCancel(); })));
     const box = /** @type {HTMLElement} */ (uploadBox);
     /** @param {boolean} open */

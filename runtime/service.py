@@ -119,6 +119,9 @@ The rules of a request, in this order, each a refusal unless the request satisfi
      refused with 409 "busy" while another such job of the project (or the dispatch or queue loop) runs, except a row
      with `queues` (say, route): it starts anyway, and the operation itself queues its call while a run holds the
      project. Jobs live in memory; the records are in the store.
+     A route that is confirmed with a hash and returns a job also takes "press", 128 bits in hex that the page made for that one press: the same id with the same
+     operation and arguments answers the same job and starts nothing; any other use of it in the project is 409 "refused". GET /api/v1/projects/<id>/jobs/press/<press>
+     is that job, 404 when the service does not know the id, and after that 404 the id starts nothing. It is no secret and no permission, and is kept as long as the job.
   9. Every response: Cache-Control no-store and X-Content-Type-Options nosniff; a page also a Content-Security-Policy of
      "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'" and Referrer-Policy no-referrer.
  10. A static path is served only when its real path is inside the interface folder, with a known extension, no
@@ -184,6 +187,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import io
 import http.server
@@ -207,7 +211,7 @@ sys.path.insert(0, HERE)
 import ops  # noqa: E402  (the same folder: the operations layer)
 import shell_kit  # noqa: E402  (the same folder: what this shell shares with the MCP mode)
 import service_bridge  # noqa: E402  (the same folder: the child process of --messaging)
-from shell_kit import EXPOSED_KINDS, Busy, Stopping, project_id, status_of  # noqa: E402,F401
+from shell_kit import EXPOSED_KINDS, Busy, PressRefused, Stopping, project_id, status_of  # noqa: E402,F401
 
 HOST = "127.0.0.1"
 # --lan takes an address in one of these networks and no other (RFC 1918 and link-local): never a public one.
@@ -421,8 +425,9 @@ ROUTES = (
     _route("POST", "/projects/{p}/video-storyboard", "video-storyboard", take=("post",)),      # a job (it can take minutes): it starts a container, so it is not a GET
     _route("GET", "/projects/{p}/video-storyboard/{key}/{name}", "video-storyboard-file", bind={"key": "key", "file": "name"}, take=(), raw=True),
     # V9b-3a: the licensed pictures of a video. The search, the fetch and the approval are loopback only (operations.LAN_REFUSED_OPS, limit L75); the PNGs the container made may cross.
-    _route("POST", "/projects/{p}/videos/{id}/media/find", "video-media-find", bind={"task_id": "id"}, take=("confirm",)),
-    _route("POST", "/projects/{p}/videos/{id}/media/fetch-picks", "video-media-fetch-picks", bind={"task_id": "id"}, take=()),
+    _route("POST", "/projects/{p}/videos/{id}/media/find", "video-media-find", bind={"task_id": "id"}, take=("confirm", "hash")),
+    _route("POST", "/projects/{p}/videos/{id}/media/fetch-picks", "video-media-fetch-picks", bind={"task_id": "id"}, take=("hash",)),
+    _route("GET", "/projects/{p}/videos/{id}/media", "video-media-set", bind={"task_id": "id"}, take=()),
     _route("GET", "/projects/{p}/videos/{id}/media/file/{name}", "video-media-sheet-file", bind={"task_id": "id", "file": "name"}, take=(), raw=True),
     _route("POST", "/projects/{p}/videos/{id}/media/approve", "video-media-approve", bind={"task_id": "id"}, take=("hash",)),
     _route("GET", "/projects/{p}/videos/{id}/media/credits", "video-credits", bind={"task_id": "id"}, take=()),
@@ -432,28 +437,31 @@ ROUTES = (
     _route("POST", "/projects/{p}/audio/{sound}/remove", "audio-remove", bind={"item_id": "sound"}, take=("confirm",)),
     _route("POST", "/projects/{p}/videos/{id}/audio/approve", "video-audio-approve", bind={"task_id": "id"}, take=("hash",)),
     # VQ-P5-3b: sounds found online (a search and a fetch are jobs; every one is loopback only, operations.LAN_REFUSED_OPS).
-    _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm")),
-    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("find", "candidate", "confirm")),
+    _route("POST", "/projects/{p}/audio/find", "audio-find", take=("kind", "query", "confirm", "hash")),
+    _route("POST", "/projects/{p}/audio/fetch", "audio-fetch", take=("find", "candidate", "confirm", "hash")),
     _route("POST", "/projects/{p}/audio/keep", "audio-keep", take=("find", "candidate", "item_id", "confirm", "role")),
     _route("POST", "/projects/{p}/audio/{sound}/role", "audio-role", bind={"item_id": "sound"}, take=("role", "clear", "confirm")),
-    _route("POST", "/projects/{p}/audio/starter", "audio-starter", take=("confirm",)),
+    _route("POST", "/projects/{p}/audio/starter", "audio-starter", take=("confirm", "hash")),
     _route("GET", "/projects/{p}/audio/listen/{listen}", "audio-listen-file", bind={"file": "listen"}, take=(), raw=True),
     # VQ-P11-2: the person's word on the draft of a video ("render it"); loopback only (operations.LAN_REFUSED_OPS). The draft itself is served by the route `video-watch`.
     _route("POST", "/projects/{p}/videos/{id}/draft/approve", "video-draft-approve", bind={"task_id": "id"}, take=("hash",)),
     # V9b-3b: the web search (a job: it runs a model) and the approval of one file found on the web; both loopback only (operations.LAN_REFUSED_OPS, limits L78 and L80).
-    _route("POST", "/projects/{p}/videos/{id}/media/websearch", "video-media-websearch", bind={"task_id": "id"}, take=("confirm",)),
+    _route("POST", "/projects/{p}/videos/{id}/media/websearch", "video-media-websearch", bind={"task_id": "id"}, take=("confirm", "hash")),
     _route("POST", "/projects/{p}/videos/{id}/media/approve-asset", "video-media-approve-asset", bind={"task_id": "id"}, take=("slot", "sha256", "confirm")),
     # P9-a3: the explanation of the text a scan found in the pictures (a job: it runs a model); loopback only (operations.LAN_REFUSED_OPS, limit L83).
-    _route("POST", "/projects/{p}/videos/{id}/media/scan-explain", "video-media-scan-explain", bind={"task_id": "id"}, take=("confirm", "render")),
-    _route("POST", "/projects/{p}/videos/{id}/direct", "video-direct", bind={"task_id": "id"}, take=("revise",)),
+    _route("POST", "/projects/{p}/videos/{id}/media/scan-explain", "video-media-scan-explain", bind={"task_id": "id"}, take=("confirm", "render", "hash")),
+    _route("POST", "/projects/{p}/videos/{id}/direct", "video-direct", bind={"task_id": "id"}, take=("revise", "hash")),
     # V1c-3: the render of the open deliver decision, for the page to play before the approval (limit L71); loopback only (operations.LAN_REFUSED_OPS).
     _route("GET", "/projects/{p}/videos/{id}/watch", "video-watch", bind={"task_id": "id"}, take=(), raw=True),
     # media-remove: one recording removed for good; only an id crosses, so it may cross the LAN socket (not in operations.LAN_REFUSED_OPS).
     _route("POST", "/projects/{p}/media/remove", "media-remove", take=("media_id", "confirm")),
     _route("GET", "/jobs/{id}", own="job"),
+    # API-B7: the job that one press of the page started, for a page whose start got no answer. It shows what the route above shows.
+    _route("GET", "/projects/{p}/jobs/press/{press}", own="press"),
 )
 PARTS = {"p": "[0-9a-f]{12}", "id": "[0-9]{1,9}", "key": "[0-9a-f]{16}", "name": "[A-Za-z0-9][A-Za-z0-9._-]{0,63}",
-         "sound": "[a-z0-9-]{1,32}", "listen": "[0-9a-f]{12}\\.wav"}      # `sound`: an item id of the audio library (runtime/audio_library.py ID, which a test compares)
+         "sound": "[a-z0-9-]{1,32}", "listen": "[0-9a-f]{12}\\.wav",
+         "press": "[0-9a-f]{32}"}      # `sound`: an item id of the audio library (runtime/audio_library.py ID, which a test compares); `press`: 128 bits a page made for one press
 COMPILED = tuple((re.compile(PREFIX + re.sub(r"\{(\w+)\}", lambda m: f"(?P<{m.group(1)}>{PARTS[m.group(1)]})", r["pattern"])), r)
                  for r in ROUTES)
 
@@ -778,6 +786,18 @@ def dispatch_loop(service: Service, every: float, stop, op: str = "dispatch") ->
 # --- one request -----------------------------------------------------------------------------------------------------
 
 
+def takes_press(route: dict) -> bool:
+    """A step that spends or sends and is confirmed with a hash, run as a job: its start may carry the press id of the page."""
+    return bool(route["op"]) and "hash" in (route["take"] or ()) and bool(ops.operations.by_name(route["op"]).get("job"))
+
+
+def _press_get(service: Service, params: dict) -> tuple:
+    if params["p"] not in service.by_id:
+        return _error(404, "not_found", "no such project")
+    shown = service.pressed(params["p"], params["press"])
+    return _json(200, shown) if shown else _error(404, "not_found", "no such press")
+
+
 def _job_get(service: Service, params: dict) -> tuple:
     shown = service.job_shown(int(params["id"]))
     return _json(200, shown) if shown else _error(404, "not_found", "no such job")
@@ -925,6 +945,9 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
         for key, value in given.items():
             if len(str(value).encode("utf-8")) > route["query_max"]:
                 raise Usage(f"the query value {key!r} is longer than {route['query_max']} bytes")
+    press = given.pop("press", None) if takes_press(route) and "press" in given else None
+    if press is not None and not (isinstance(press, str) and re.fullmatch(PARTS["press"], press)):
+        raise Usage("a press id is 32 lowercase hexadecimal characters")
     _policy_refusal(service, project, row, route, params, given, from_query, lan=lan)
     if route["upload"]:
         return _lan_carried(service, lan, lambda: _upload(service, project, row, route, params, given))()
@@ -947,7 +970,11 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
         return 200, headers, Streamed(found["stream"], found["size"])
     if row.get("job"):
         try:
-            return _json(202, service.start_job(project["id"], row["name"], call, queues=bool(row.get("queues")))[2])
+            hold = (row["alone"], args.get("task_id")) if row.get("alone") else None
+            said = None if press is None else (press, hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest())
+            return _json(202, service.start_job(project["id"], row["name"], call, queues=bool(row.get("queues")), hold=hold, press=said)[2])
+        except PressRefused as e:
+            return _error(409, "refused", str(e))
         except Busy as e:
             return _error(409, "busy", str(e))
         except Stopping:
@@ -1045,6 +1072,10 @@ def handle(service: Service, method: str, path: str, headers: dict, body: bytes,
             if query:
                 raise Usage("this route takes no query")
             return _job_get(service, params)
+        if route["own"] == "press":
+            if query:
+                raise Usage("this route takes no query")
+            return _press_get(service, params)
         return _operation(service, route, params, query, body, lan=lan)
     except Usage as e:
         return _error(400, "usage", str(e))

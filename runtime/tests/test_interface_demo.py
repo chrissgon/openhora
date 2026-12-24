@@ -953,3 +953,15 @@ def test_a_profile_is_written_only_over_the_text_read_and_a_proposal_only_by_the
     writes = json.loads((MOCKS / "fixtures" / "writes.json").read_text(encoding="utf-8"))
     assert set(accepted["body"]) == set(writes["profile-accept"]), "the answer has the keys the operation gives"
     assert accepted["text"] and accepted["hash"] and accepted["proposal"] is None, "accepted by its own hash: the profile is the proposal's text, and no proposal is left"
+
+
+def test_the_built_copy_holds_the_guides_pictures_and_the_demo_pages_show_each_column_its_theme(built):
+    ids = ["project", "areas", "agents", "channels", "integrations", "sources", "phone-pairing", "profiles", "delegations", "autonomous-mode", "agent-chains"]
+    for pid in ids:
+        for theme in ("dark", "light"):
+            assert (built / "guide" / f"{pid}-{theme}.webp").is_file(), f"guide/{pid}-{theme}.webp"
+    for name, prefix in (("gallery.css", "gal"), ("screens-page.css", "spg")):
+        css = (DEMO / name).read_text(encoding="utf-8")
+        for mode, shown, hidden in (("dark", "is-dark", "is-light"), ("light", "is-light", "is-dark")):
+            assert f":root .wb-{prefix}-{mode} .wb-blk-gd-pic > .wb-blk-gd-shot.{shown} {{ display: block; }}" in css, f"{name}: {mode} shows {shown}"
+            assert f":root .wb-{prefix}-{mode} .wb-blk-gd-pic > .wb-blk-gd-shot.{hidden} {{ display: none; }}" in css, f"{name}: {mode} hides {hidden}"

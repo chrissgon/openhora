@@ -114,7 +114,7 @@ def test_s23_c_the_inbox_and_the_toast_stay_live_and_the_controls_lose_the_edit_
     d = node(tmp_path, FRAMES)["desk"]
     assert d["live"]["kids"][0] == "wb-scr-23-inbox" and d["live"]["inbox"] == "Waiting for you, 4 decisions"
     assert "Bruno needs you in Northwind site: effect" in d["live"]["text"] and "Answer" in d["live"]["text"]
-    assert d["controls"] == ["Zoom out", "Zoom in", "Fit"], "the stack without \"Edit the office\""
+    assert d["controls"] == ["Zoom out", "Zoom in", "Fit the world"], "the stack without \"Edit the office\""
 
 
 @needs_node

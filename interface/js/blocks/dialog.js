@@ -54,6 +54,15 @@ export function note(tone, text) {
 }
 
 /**
+ * The lead paragraph of a dialog body: the sentence that says what the dialog is about.
+ * @param {string} text
+ * @returns {HTMLElement}
+ */
+export function leadLine(text) {
+  return h("p", { class: "wb-blk-lead", text });
+}
+
+/**
  * The body of an erase dialog: `lead` (the sentence that names what is erased), the check box `memoriesToo` when the erase can take the memories made from
  * it (its state is `checked`), the failure line `failure` when the last try failed, and what the erasure does not reach (`notReached`, closed words).
  * @param {{ lead: string, memoriesToo?: boolean, checked?: boolean, failure?: string | null, notReached?: string[], onCheck?: (checked: boolean) => void }} spec
@@ -63,7 +72,7 @@ export function eraseBody({ lead, memoriesToo, checked, failure, notReached = [.
   const box = memoriesToo ? createCheck({ label: ERASE_MEMORIES_TOO, checked, onChange: onCheck }) : null;
   const known = /** @type {Record<string, string>} */ (NOT_REACHED);
   const nodes = [
-    h("p", { class: "wb-blk-lead", text: lead }),
+    leadLine(lead),
     box ? box.el : null,
     failure ? note("error", failure) : null,
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-plain", text: NOT_REACHED_LEAD }),

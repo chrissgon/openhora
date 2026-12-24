@@ -19,14 +19,14 @@ import { settingsTab } from "./agent-settings.js";
 /**
  * @typedef {{ name: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
  * @typedef {{ state: "loading" | "ready", agent: AgentHead, tab?: string,
- *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null },
+ *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean },
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0] }} DrawerModel
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
  *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string }} DrawerHandlers
  */
 
-/** The reception's head links, one per line, each with its icon (agents REQ-87): [word, icon, href kind]. */
-export const RECEPTION_LINKS = Object.freeze([["Team", "users", "team"], ["Setup guide", "book-open", "guide"], ["Messages between agents", "message-square", "audit"]]);
+/** The reception's head links, on one line (wrapping whole), each with its icon (agents REQ-87): [word, icon, href kind, full name]. */
+export const RECEPTION_LINKS = Object.freeze([["Team", "users", "team", "Team"], ["Setup guide", "book-open", "guide", "Setup guide"], ["Messages", "message-square", "audit", "Messages between agents"]]);
 
 /**
  * The note of an agent that is not in the configuration (agents EDGE-5): its open decisions still count in "waiting for you". No pronoun: the board's
@@ -130,8 +130,8 @@ export function createAgentDrawer(handlers) {
       pause.replaceChildren(icon(stopped ? "play" : "pause", 16), h("span", { text: stopped ? "Resume" : "Pause" }));
       rows.push(h("div", { class: "wb-blk-agd-bar" }, follow, pause));
       if (agent.reception) {
-        rows.push(h("div", { class: "wb-blk-agd-links", role: "group", "aria-label": "Reception links" },
-          ...RECEPTION_LINKS.map(([word, glyph, kind]) => h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-link", href: href(kind, agent.name) }, icon(glyph, 16), h("span", { text: word })))));
+        rows.push(h("div", { class: "wb-blk-agd-links wb-blk-agd-links-row", role: "group", "aria-label": "Reception links" },
+          ...RECEPTION_LINKS.map(([word, glyph, kind, full]) => h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-link", href: href(kind, agent.name), "aria-label": full, title: full }, icon(glyph, 16), h("span", { text: word })))));
       }
     }
     syncChildren(head, rows);
@@ -175,9 +175,10 @@ export function createAgentDrawer(handlers) {
       }
       parts.push(bar, body);
       if (tab === "Chat") {
-        if (!composer || composerFor !== agent.name) { composer = createComposer({ name: agent.name, onSend }); composerFor = agent.name; }
+        const closed = Boolean(model.chat && model.chat.closed);
+        if (!closed && (!composer || composerFor !== agent.name)) { composer = createComposer({ name: agent.name, onSend }); composerFor = agent.name; }
         const lane = model.chat ? model.chat.lane : null;
-        syncChildren(foot, [...(lane ? laneLines(lane, handlers.onCopy) : []), composer.el]);   // the composer and its draft stay in place
+        syncChildren(foot, [...(lane ? laneLines(lane, handlers.onCopy) : []), ...(closed || !composer ? [] : [composer.el])]);   // the composer and its draft stay in place
         parts.push(foot);
       }
     }

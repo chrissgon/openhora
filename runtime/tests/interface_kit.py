@@ -34,6 +34,18 @@ needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed: the
 
 # --- the fake documents ------------------------------------------------------------------------------------------------------
 
+# For a call that follows work no number of turns bounds (a digest of crypto.subtle): `waitFor` waits until `holds`, at most `ms`, then fails with what
+# `seen` gives. FAKE_DOM and the fake document of run_lobby_node export it.
+WAIT_FOR = r"""
+export async function waitFor(holds, seen, ms = 2000) {
+  const end = Date.now() + ms;
+  while (!holds()) {
+    if (Date.now() >= end) throw new Error(`the condition did not hold within ${ms} ms; seen: ${JSON.stringify(seen())}`);
+    await new Promise((r) => setTimeout(r, 1));
+  }
+}
+"""
+
 # The Floor's fake document (test_interface_floor.py): enough to build and press the cards.
 FAKE_DOM = r"""
 class FakeText { constructor(data) { this.data = String(data); this.parent = null; this.isText = true; } get textContent() { return this.data; } }
@@ -51,6 +63,7 @@ function matches(node, selector) {
   return false;
 }
 export class FakeNode {
+  get parentElement() { return this.parent; }
   constructor(tag) {
     this.tagName = tag.toUpperCase(); this.attrs = {}; this.children = []; this.parent = null; this.listeners = {};
     this.style = { setProperty: () => {} }; this.disabled = false; this.value = ""; this.open = false; this.focused = false;
@@ -115,7 +128,7 @@ export async function settle() { for (let i = 0; i < 8; i++) await new Promise((
 export function find(root, selector) { return root.querySelector(selector); }
 export function all(root, selector) { return root.querySelectorAll(selector); }
 export function text(node) { return node.textContent; }
-"""
+""" + WAIT_FOR
 
 # The shared frame's fake document (test_interface_scene.py), which the Lobby's runner writes.
 SCENE_DOM = r"""
@@ -180,6 +193,7 @@ FakeNode.prototype.insertBefore = function (node, ref) {
   const at = ref ? this.children.indexOf(ref) : -1;
   if (at < 0) this.children.push(node); else this.children.splice(at, 0, node);
 };
+Object.defineProperty(FakeNode.prototype, "parentElement", { configurable: true, get() { return this.parent; } });
 Object.defineProperty(FakeNode.prototype, "lastElementChild", { get() { return this.children[this.children.length - 1]; } });
 Object.defineProperty(FakeNode.prototype, "options", { get() { return this.children; } });
 Object.defineProperty(FakeNode.prototype, "tabIndex", { set(v) { this.attrs.tabindex = String(v); }, get() { return Number(this.attrs.tabindex || 0); } });
@@ -216,7 +230,7 @@ def run_floor_node(tmp_path: Path, body: str) -> dict:
 def run_lobby_node(tmp_path: Path, body: str) -> dict:
     """Run `body` (an ES module that prints one JSON line) with Node and return what it printed."""
     fake = tmp_path / "fake-dom.mjs"
-    fake.write_text(SCENE_DOM + LOBBY_EXTRA, encoding="utf-8")
+    fake.write_text(SCENE_DOM + LOBBY_EXTRA + WAIT_FOR, encoding="utf-8")
     script = tmp_path / "check.mjs"
     script.write_text(body.replace("@JS@", JS.as_uri()).replace("@FAKE@", fake.as_uri()), encoding="utf-8")
     done = subprocess.run([NODE, str(script)], capture_output=True, text=True, timeout=60)

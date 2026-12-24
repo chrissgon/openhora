@@ -91,8 +91,6 @@ export const EXEMPT = Object.freeze({
   routineCancel: "a brake: cancelling a routine is never withheld from the page",
   setMode: "narrowing only, a brake: the page offers Stop agent and Supervise, a wider mode is a terminal command to copy",
   setModel: "the service decides: fixing a model needs the project's group set-mode; the consent that an autonomous agent needs is not given by this call (it has its own, giveConsent, and its own group, consent)",
-  sync: "no control on the page",
-  dispatch: "no control on the page",
   feedSearch: "a read sent as a POST (the words stay out of the address): it changes nothing",
   pairing: "the phone's own pairing on the LAN, before it has a token: the one-time code is its gate (G-38)",
 });

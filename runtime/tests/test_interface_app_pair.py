@@ -12,7 +12,10 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_pair.py
 """
 from __future__ import annotations
 
+import json
+
 from test_interface_app_settings import PID, mount_prelude, node
+from test_interface_mocks import LIVE
 from test_interface_blocks import needs_node
 
 SENTENCE = "This needs a newer openhora service."
@@ -23,9 +26,11 @@ delete process.env.OPENHORA_MOCKS;
 const { setToken } = await import("@JS@/token.js");
 setToken("t".repeat(64));
 const realApi = await import("@JS@/api.js");
+const { MOCKS, WORLD, CHECKED } = await import("@JS@/mocks/index.js");
+for (const n of @LIVE@) MOCKS[n] = n === "versions" ? CHECKED : WORLD;
 const counted = new Proxy(realApi, { get: (target, name) => (...args) => { calls.push(["api", String(name)]); return target[name](...args); } });
-const settle = async () => { for (let i = 0; i < 20; i += 1) await new Promise((r) => setTimeout(r, 0)); };
-"""
+const { waitFor } = await import("@FAKE@");
+""".replace("@LIVE@", json.dumps(sorted(LIVE)))
 
 
 @needs_node
@@ -62,9 +67,11 @@ draw({ api: counted });
 parts.pair.update(ctxOf({ api: counted }));
 pairPart.openPair();
 const loading = walk(frame.overlay).some((n) => n.cls().includes("wb-blk-loading"));
-await settle();
+const codeBig = () => walk(frame.overlay).find((n) => n.cls().includes("wb-blk-code-big"));
+await waitFor(() => codeBig() && apiCalls().length === 2, () => [apiCalls(), frame.overlay.textContent]);      // the mocks hash each project's settings first
+for (let i = 0; i < 5; i += 1) await new Promise((r) => setTimeout(r, 10));       // and a few turns more, so that a late third call is seen
 parts.pair.update(ctxOf({ api: counted }));
-const big = walk(frame.overlay).find((n) => n.cls().includes("wb-blk-code-big"));
+const big = codeBig();
 const mid = walk(frame.overlay).find((n) => n.cls().includes("wb-blk-code-mid"));
 const addr = walk(frame.overlay).find((n) => n.cls().includes("wb-blk-pair-addr"));
 console.log(JSON.stringify({ loading, code: big ? big.textContent : null, check: mid ? mid.textContent : null, address: addr ? addr.textContent : null,

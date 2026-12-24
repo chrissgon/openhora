@@ -324,3 +324,32 @@ def test_a_job_the_registry_pruned_before_the_mcp_tool_reads_it_is_still_shown_o
             assert '"state": "done"' in result["content"][0]["text"] and result["isError"] is False
         else:
             assert result["isError"] is True and expected in result["content"][0]["text"]
+
+
+def test_a_job_that_ends_in_any_way_frees_its_slot():
+    """A job that ends by something that is no Exception (an exit asked inside it) must not hold the project's model slot for ever (API-B7)."""
+    jobs = registry()
+
+    def ends():
+        raise SystemExit(3)
+    job, thread, _ = jobs.start_job("aaaaaaaaaaaa", "route", ends)
+    thread.join(5)
+    done = jobs.job_shown(job["job"])
+    assert done["state"] == "failed" and done["error"]["status"] == 500 and done["ended_at"]
+    assert not jobs.exclusive and not jobs.holds
+
+
+def test_the_press_ids_asked_for_and_not_known_are_bounded():
+    jobs = registry()
+    for n in range(kit.JOBS_KEPT + 5):
+        assert jobs.pressed("aaaaaaaaaaaa", "%032x" % n) is None
+    assert len(jobs.presses) == kit.JOBS_KEPT and ("aaaaaaaaaaaa", "%032x" % 0) not in jobs.presses
+
+
+def test_the_press_of_a_job_that_was_let_go_is_let_go_with_it():
+    jobs = registry()
+    press = ("f" * 32, "arguments")
+    jobs.start_job("aaaaaaaaaaaa", "route", lambda: 1, press=press)[1].join(5)
+    for _ in range(kit.JOBS_KEPT + 1):
+        jobs.start_job("aaaaaaaaaaaa", "route", lambda: 1)[1].join(5)
+    assert 1 not in jobs.jobs and ("aaaaaaaaaaaa", press[0]) not in jobs.presses

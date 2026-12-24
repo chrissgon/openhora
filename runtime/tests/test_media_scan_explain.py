@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_scan_explain.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import contextlib
 import importlib.util
 import json
@@ -92,7 +93,7 @@ def items_of(world) -> list:
 
 
 def explain(world, task, confirm=True, **kw):
-    return ops.video_media_scan_explain(world["path"], task, confirm=confirm, **kw)
+    return sure(ops.video_media_scan_explain, world["path"], task, confirm=confirm, **kw)
 
 
 def refused(call, *args, **kw) -> str:
@@ -124,7 +125,8 @@ def test_without_confirm_it_says_what_is_sent_and_to_whom_and_runs_nothing(world
     shown = explain(world, w["task"], confirm=False)
     assert shown["confirmed"] is False and shown["left_out"] == [] and shown["model"] == "m-test" and shown["supervised"] is True
     assert shown["slots"] == [{"slot": "beat7", "lines": ["SAMPLE PHOTO DO NOT USE", HOSTILE], "qr": [{"kind": "link", "host": "shop.example"}]}, {"slot": "beat8", "lines": ["Call 555 0100"], "qr": []}]
-    assert shown["message"] == phrases.text("VID_SCAN_EXPLAIN_PREVIEW", ops_core.context(world["path"])["cfg"], model="m-test") and "m-test" in shown["message"]
+    cfg = ops_core.context(world["path"])["cfg"]
+    assert shown["message"] == phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model="m-test", price=phrases.text("VID_PRICE_NOT_STOPPED", cfg, usd="0.60", minutes=5)) and "m-test" in shown["message"]
     assert "no picture, no frame, no search words and nothing of your recording" in shown["message"]
     assert shown["confirm"] == "Send this text and explain it" and "no proven result" in shown["supervised_note"]
     assert w["run"].calls == [] and rows(world) == [] and not explained_file(world).exists()
@@ -513,6 +515,7 @@ def test_the_operation_is_internal_terminal_and_page_only_and_never_on_the_local
 def test_limit_83_the_text_a_scan_read_leaves_only_by_the_button_to_the_routed_model_and_nothing_else_goes(world, monkeypatch):
     text = (HERE.parent / "ops_media_scan_explain.py").read_text(encoding="utf-8")
     assert text.count("ops_media_consent.require(") == 1 and "def _render_consent" in text, "no consent word for the pictures of the media set: the press of the button is the decision (P9-3); the one call is the render mode's"
+    text = text.replace("ops_media_stock.previewed", "")      # the one gate of a confirm (API-B7), not a preview picture: the check below is about what is read
     for private in ('["search"]', '"description"', "asset_name(", "read_served", "file_facts", "read_bytes", "transcript", "preview", "sheet"):
         assert private not in text, private + ": nothing of a picture, the words of a slot or the recording is read here"
     w = explain_world(world, monkeypatch)
