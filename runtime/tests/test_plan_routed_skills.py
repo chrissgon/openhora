@@ -1,6 +1,6 @@
 """Every skill the routing table sends a request to can be planned (issue #1439): `check_route` accepts a capability of
-the pack in scope, so `plan.from_skill` must not refuse it, and a run needs a whole `evals/runtime-manifest.json`.
-The skills that do not meet this are named below; both lists may only shrink."""
+the pack in scope, and `plan.from_skill` refuses one with no whole `evals/runtime-manifest.json`, as a run would.
+The skills it refuses are named below; both lists may only shrink."""
 import re
 import sys
 from pathlib import Path
@@ -19,16 +19,14 @@ REFUSED = {
     "core-agents-md": "AGENTS.md is not returned from a run, so it ends done while the reply says the file was updated",
 }
 
-# No manifest file: `plan.from_skill` accepts them (`plan.mandatory` reads an absent one as False), a run refuses them.
+# No manifest file.
 # The reasons are those of R16 (#882); where it gives none, the manifest is simply not written yet.
 NOT_WRITTEN = "no runtime manifest is written yet (R16, #882)"
 ON_ITSELF = "it works on the workbench or on the project itself, not on a request's deliverable (R16, #882: to decide)"
 NO_MANIFEST = {
     "brand-profile": NOT_WRITTEN,
     "brand-video-identity": NOT_WRITTEN,
-    "core-critique": NOT_WRITTEN,
     "core-project-init": ON_ITSELF,
-    "core-research": NOT_WRITTEN,
     "core-security-audit": NOT_WRITTEN,
     "core-skill-creator": ON_ITSELF,
     "eng-codebase-map": NOT_WRITTEN,
@@ -47,11 +45,10 @@ def routed_skills() -> list:
 
 
 def refusal(name: str) -> str:
-    """Why the skill cannot be planned and run, or "" when it can."""
+    """Why the skill cannot be planned, or "" when it can."""
     try:
         plan.from_skill(name, name, str(REPO))
-        manifest.load(str(REPO), name)
-    except (plan.PlanError, manifest.ManifestError) as e:
+    except plan.PlanError as e:
         return str(e).split(": ", 1)[-1]
     return ""
 

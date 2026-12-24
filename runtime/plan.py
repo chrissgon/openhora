@@ -86,6 +86,7 @@ import flow_files  # noqa: E402  (the one reader of a skill's Required column: w
 import isolated  # noqa: E402
 import language  # noqa: E402  (the same folder: the requested language of a task and the plan's language line)
 import manifest  # noqa: E402
+import phrases  # noqa: E402
 import roles  # noqa: E402
 import skill_meta  # noqa: E402
 import steps  # noqa: E402  (the step engine's registry: the kinds a plan task may name, and their footprints)
@@ -101,6 +102,9 @@ MAX_DELIVERIES = 8               # each delivery costs one run of the router
 BRIEF_SKILL = roles.load()["brief"]  # runtime/roles.json: a route to it plans one brief task, and the delivery is routed again after it
 BRIEFS_DIR = "docs/workbench/briefs/"
 BACKLOG = "docs/product/backlog.md"
+# A required input whose absence stops no skill: every row that marks it `yes` says how to go on without it (what eng-implement
+# detects from the manifest), so the refusal of its writer takes no delivery down and the plan says no missing input (#882).
+DONE_WITHOUT = ("AGENTS.md",)
 SUBTASK_SKILL = roles.load()["subtask"]  # runtime/roles.json: the one skill a sub-task runs in this stage (a product-backlog task)
 SUBTASKS_PER_PLAN = 20
 DELIVERIES_FLOW = "deliveries"   # the flow label of a plan of several deliveries: no flow file has this name
@@ -295,6 +299,19 @@ def owner_of(path: str, root: str):
     return None
 
 
+class NotRunnable(PlanError):
+    """A skill of the checkout with no whole runtime manifest: a run would refuse it at its start, so no plan holds it
+    (#1439). `skill` is its name and `reason` the manifest's own message, which is kept in records and never shown."""
+
+    def __init__(self, skill: str, reason: str):
+        super().__init__(f"the skill {skill} cannot be run yet")      # what a person reads: no path of this machine
+        self.skill, self.reason = skill, reason
+
+    def record(self) -> dict:
+        """The refusal as its own value of a decision's record."""
+        return {"skill": self.skill, "reason": self.reason}
+
+
 def mandatory(skill: str, root: str) -> bool:
     """Whether a task of this skill is a milestone in every mode: mandatory_milestone of its runtime manifest, the
     one source; False for a skill with no manifest."""
@@ -303,9 +320,18 @@ def mandatory(skill: str, root: str) -> bool:
     return bool(manifest.load(root, skill).get("mandatory_milestone"))
 
 
-def _task_facts(skill: str, root: str) -> dict:
+def runnable(skill: str, root: str) -> dict:
+    """The runtime manifest of a skill, as a run loads it at its start; NotRunnable when the run would refuse it."""
+    try:
+        return manifest.load(root, skill)
+    except manifest.ManifestError as e:
+        raise NotRunnable(skill, str(e)) from None
+
+
+def _task_facts(skill: str, root: str, refuse: bool = True) -> dict:
     meta = skill_meta.declared(os.path.join(root, "skills", skill))
-    return {"mandatory_milestone": mandatory(skill, root), "web": bool(meta["web"])}
+    milestone = bool(runnable(skill, root).get("mandatory_milestone")) if refuse else mandatory(skill, root)
+    return {"mandatory_milestone": milestone, "web": bool(meta["web"])}
 
 
 def _packs_holding(skills: list, root: str) -> dict:
@@ -361,13 +387,14 @@ def _is_core(skill: str, root: str) -> bool:
     return os.path.isfile(os.path.join(root, "skills", skill, "SKILL.md"))
 
 
-def from_flow(flow: dict, root: str, pack) -> list:
+def from_flow(flow: dict, root: str, pack, refuse: bool = True) -> list:
     """The tasks of a flow file (flow_files.load()) as plan tasks, in its order. A task whose skill is not in pack
     raises PlanError saying which pack of packs/ holds the skills and what to add to runtime.json (scope_refusal). A flow that still
     holds a placeholder (a parameter or a date variable nobody filled: flow_files.bind) raises PlanError too; a skill task also gets
     "sources" (the ids it lists and those of the ingest steps before it) and, when the flow says "web": false for a skill that
     requires the web, "web": false and "web_off": true (the run is routed without the web, migration 13 of the store); a task's `max_cost_usd` and
-    `timeout_seconds` are carried as they are (the store's migration 22)."""
+    `timeout_seconds` are carried as they are (the store's migration 22). With refuse False (an already active routine that
+    fires) a skill that cannot run is planned all the same: its run fails at its start and the other tasks still run."""
     unfilled = flow_files.placeholders(flow)
     if unfilled:
         raise PlanError(f"the flow {flow['flow']} has parameters or dates to fill ({', '.join(sorted(unfilled))}): name it, with its "
@@ -390,7 +417,7 @@ def from_flow(flow: dict, root: str, pack) -> list:
             facts = {"mandatory_milestone": False, "web": False}
         else:
             try:
-                facts = _task_facts(t["skill"], root)
+                facts = _task_facts(t["skill"], root, refuse)
             except (skill_meta.SkillError, manifest.ManifestError) as e:
                 raise PlanError(str(e)) from None
         one = {"key": t["key"], "skill": t["skill"], "title": t["title"], "text": t["text"],
@@ -415,7 +442,7 @@ def from_skill(skill: str, title: str, root: str) -> list:
     no dependency."""
     try:
         facts = _task_facts(skill, root)
-    except (skill_meta.SkillError, manifest.ManifestError) as e:
+    except skill_meta.SkillError as e:
         raise PlanError(str(e)) from None
     return [{"key": skill, "skill": skill, "title": title, "text": "", "depends_on": [],
              "milestone": facts["mandatory_milestone"], **facts}]
@@ -547,9 +574,11 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
     if deliveries is not None:
         lines.insert(-1, f"Estimate: {RUNS_PER_TASK * runs} runs ({ESTIMATE_FORMULA}).")
     for n, u in enumerate(unrouted or [], 1):
-        lines += ["", f"Not planned {n}: {u['item']} ({u['why']}). The router's reply, whole:", "", u["reply"].rstrip("\n")]
+        # a delivery refused as not runnable is one line: neither its skill nor its reply, which may say that the work starts
+        lines += ["", f"Not planned {n}: {u['item']}. {phrases.en('TITLE_CANNOT_YET')}."] if u.get("not_runnable") else \
+                 ["", f"Not planned {n}: {u['item']} ({u['why']}). The router's reply, whole:", "", u["reply"].rstrip("\n")]
     count = f"{len(tasks)} task{'s' if len(tasks) != 1 else ''}"
-    title = f"Plan: {len(deliveries)} deliveries ({count})" if several else f"Plan: {flow or tasks[0]['skill']} ({count})"
+    title = f"Plan: {len(deliveries) + len(unrouted or [])} deliveries ({count})" if several else f"Plan: {flow or tasks[0]['skill']} ({count})"
     return {"title": title, "body": "\n".join(lines), "payload": payload}
 
 
@@ -695,7 +724,7 @@ def derive(nodes: list, facts: dict, exists, *, after_of=None, open_requests=(),
                 edges.setdefault(ref, set()).add(free[0]["ref"])
                 waits.append({"ref": ref, "kind": WAIT_INPUT, "awaited": free[0]["ref"], "path": path,
                               "reason": f"{path}, written by task #{free[0]['ref']}"})
-            elif path in meta["required"]:
+            elif path in meta["required"] and path not in DONE_WITHOUT:      # its absence stops no skill: nothing to say (#882)
                 owner = owners[0] if owners else None
                 how = f"run {owner} first" if owner else "add the file"
                 missing.append({"ref": ref, "skill": skill, "path": path, "owner": owner,
@@ -781,11 +810,51 @@ def with_sources(tasks: list, chosen: dict, forced) -> str | None:
     return None
 
 
+def _declared(skills, root: str) -> dict:
+    """{skill: {"inputs", "outputs"}} of the skills of this checkout among these."""
+    declared = {}
+    for skill in sorted(set(skills)):
+        try:
+            meta = skill_meta.declared(os.path.join(root, "skills", skill))
+        except skill_meta.SkillError:
+            continue
+        declared[skill] = {"inputs": meta["inputs"], "outputs": meta["outputs"]}
+    return declared
+
+
+def _required_rows(skill: str, root: str) -> list:
+    """The inputs the skill requires (the rows of its `## Inputs` table, each a list of alternatives), as derive() reads them."""
+    try:
+        meta = skill_meta.declared(os.path.join(root, "skills", skill))
+        with open(os.path.join(root, "skills", skill, "SKILL.md"), encoding="utf-8") as f:
+            return flow_files.required_rows(f.read(), meta["inputs"])
+    except (skill_meta.SkillError, OSError):
+        return []
+
+
+def _needed_refusal(skills: list, planned: list, refused: list, root: str, exists):
+    """The first refused delivery (of refused: (record, the skills it asked for)) that writes a required input of one of these
+    skills which the project does not have (exists) and no planned skill writes, as the record of the delivery that needs it,
+    or None. An input a skill only may read takes nothing down, and neither does one of DONE_WITHOUT."""
+    written = [o for d in _declared(planned, root).values() for o in d["outputs"]]
+    for skill in skills:
+        for row in _required_rows(skill, root):
+            if any(path in DONE_WITHOUT or exists(path) or any(same_artifact(path, o) for o in written) for path in row):
+                continue
+            for record, theirs in refused:
+                writes = [o for d in _declared(theirs, root).values() for o in d["outputs"]]
+                if any(same_artifact(path, o) for path in row for o in writes):
+                    return record
+    return None
+
+
 def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: str, *, pack, limits: dict,
-            past: list, forced=(), project_language=None, imported) -> dict:
+            past: list, forced=(), project_language=None, imported, exists=lambda path: False) -> dict:
     """One plan from the routes of the deliveries, in the order listed (decision P3). routed is [{"item", "route",
     "reply"}], route None when the router asked or gave no route line, else read_route() with "checked". A delivery
-    whose route is not valid goes to "unrouted" with the whole reply and gets no task. A task depends on a task of an
+    whose route is not valid, or names a skill that cannot be run (NotRunnable, also kept as "not_runnable"), goes to "unrouted" with the whole reply and gets no task.
+    So does a delivery that requires what such a delivery writes and the project does not have (exists(path), as derive() takes
+    it): its "not_runnable" also holds "needs", the other delivery's words. A task depends on a task of an
     earlier delivery whose skill writes one of its inputs (the artifact contract); other deliveries do not wait for
     each other. Each task gets its agent (assign: agent_of, or imported_owner for an imported skill's task, whose reason is kept in
     `agent_why`; imported is the project's imported entries; None for every task when no area agent is configured). The language of a delivery's tasks is the request's own (the person's choice), else the one the
@@ -793,7 +862,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
     Returns {"plan": build(...) or None when no task, "tasks", "deliveries", "unrouted"}."""
     several = len(routed) > 1
     forced = list(forced or [])
-    tasks, deliveries, unrouted, routes, lists = [], [], [], [], []
+    tasks, deliveries, unrouted, routes, lists, refusals = [], [], [], [], [], []
     for k, entry in enumerate(routed, 1):
         route = entry.get("route")
         checked = (route or {}).get("checked") or {}
@@ -802,7 +871,17 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
             unrouted.append({"item": entry["item"], "why": why, "reply": entry.get("reply") or ""})
             continue
         route = dict(route, title=request_title(request) if not several else title_of(entry["item"]))
-        mine = delivery_tasks(route, k, flows, root, pack, prefix=several)
+        asked = [t["skill"] for t in flows[checked["flow"]]["tasks"] if t.get("skill")] if "flow" in checked else [checked["skill"]]
+        try:
+            mine = delivery_tasks(route, k, flows, root, pack, prefix=several)
+            record = _needed_refusal(asked, [t["skill"] for t in tasks if t.get("skill")], refusals, root, exists)
+        except NotRunnable as e:    # this delivery alone is left out, with those that read what it writes: the others still get their plan
+            mine, record = None, e.record()
+        if record is not None:
+            refusals.append((dict(record, needs=entry["item"]), asked))
+            unrouted.append({"item": entry["item"], "why": f"the skill {record['skill']} cannot be run yet",
+                             "reply": entry.get("reply") or "", "not_runnable": record})
+            continue
         refused = with_sources(mine, route.get("sources") or {}, forced)
         if refused:
             unrouted.append({"item": entry["item"], "why": refused, "reply": entry.get("reply") or ""})
@@ -816,14 +895,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
         tasks += mine
         routes.append(route)
         lists.append(mine)
-    declared = {}
-    for skill in sorted({t["skill"] for t in tasks if t.get("skill")}):
-        try:
-            meta = skill_meta.declared(os.path.join(root, "skills", skill))
-        except skill_meta.SkillError:
-            continue
-        declared[skill] = {"inputs": meta["inputs"], "outputs": meta["outputs"]}
-    _contract_deps(lists, declared)
+    _contract_deps(lists, _declared([t["skill"] for t in tasks if t.get("skill")], root))
     owner = owner_of(BACKLOG, root)
     full = dict(limits, max_subtasks=SUBTASKS_PER_PLAN,
                 subtask_skills=[SUBTASK_SKILL] if owner and any(t.get("skill") == owner for t in tasks) else [])

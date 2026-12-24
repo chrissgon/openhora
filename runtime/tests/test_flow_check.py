@@ -36,13 +36,28 @@ def flow(*tasks, params=None):
     return flow_files.normalise(data, "demo", ROOT)
 
 
+def test_the_split_inserts_the_research_skill_of_the_checkout_which_a_run_takes():
+    found = flow_check.check(flow(INGEST, {"key": "market", "skill": "biz-market-analysis", "depends_on": ["ingest-survey"]}), ROOT)
+    [one] = found["findings"]
+    assert flow_check.can_research(ROOT) and one["split"] is True and one["ask"] is None
+
+
+def test_the_split_inserts_no_skill_that_cannot_be_run(monkeypatch):
+    def no_manifest(root, skill):
+        raise flow_check.manifest.ManifestError(f"{skill} has no runtime manifest")
+    monkeypatch.setattr(flow_check.manifest, "load", no_manifest)
+    found = flow_check.check(flow(INGEST, {"key": "market", "skill": "biz-market-analysis", "depends_on": ["ingest-survey"]}), ROOT)
+    [one] = found["findings"]
+    assert not flow_check.can_research(ROOT) and one["split"] is False and one["ask"] == flow_check.ASK
+
+
 INGEST = {"key": "ingest-survey", "step": "ingest", "args": {"source": "survey"}}
 
 
 def test_the_two_skills_the_decision_names_require_the_web_and_list_the_brief_among_their_inputs():
     for skill in ("biz-market-analysis", "biz-icp-positioning"):
         assert flow_check.requires_web(skill, ROOT) and flow_check.accepts_brief(skill, ROOT), skill
-    assert flow_check.can_research(ROOT) and flow_check.requires_web("core-research", ROOT)
+    assert flow_check.requires_web("core-research", ROOT)
     assert not flow_check.accepts_brief("core-research", ROOT)
     assert not flow_check.requires_web("eng-implement", ROOT)
 

@@ -60,7 +60,8 @@ approving. An effect is executed without asking only inside an approved policy (
 
 Usage (a library): python3 runtime/autonomy.py --help
 
-Standard library only. Runs on Python 3.9. Pure: no store, no file, no clock of its own.
+Standard library only, plus runtime/roles.py. Runs on Python 3.9. Pure: no store, no clock of its own, and no file but the
+roles file, read once at import.
 """
 from __future__ import annotations
 
@@ -69,8 +70,15 @@ import fnmatch
 import hashlib
 import json
 import math
+import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import roles  # noqa: E402  (the same folder: the skill whose verdict the runtime reads)
+
+REVIEW_SKILL = roles.load()["review"]
+PASSING = ("approve", "approve with changes")      # the verdicts of a review that a mode may release
 
 # The modes in the order of how much an agent may do on its own, the least first: this order is data, and "narrowing" is
 # a move down it. A narrowing widens nothing, so code may accept the configuration it changes (runtime/ops.py, set_mode);
@@ -391,6 +399,9 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
        unclassified reply; a gate): hold;
     3. a `done` whose reason says no file changed: hold;
     4. its change set is blocked: hold;
+    4b. its task's skill is the review skill (REVIEW_SKILL) and its recorded verdict (payload "verdict", from
+       endings.review_verdict) is not in PASSING: hold, in every mode, whatever the proof or the consent. A review
+       opened before the verdict was recorded has none, so it is held;
     5. the pair that ran is not proven and the person gave no consent for it: hold. proven is lab or local evidence on the
        model that ran; consent is the person's consent (decision D38) for the agent's fixed model, true only for a run on
        that model recorded as autonomy by consent. Community evidence alone is neither: its output is reviewed;
@@ -409,6 +420,8 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     if str(payload.get("why") or "").startswith(NO_CHANGE):
         return "hold"
     if (payload.get("changeset") or {}).get("blocked"):
+        return "hold"
+    if task.get("skill") == REVIEW_SKILL and payload.get("verdict") not in PASSING:
         return "hold"
     if not (proven or consent) or mandatory:
         return "hold"

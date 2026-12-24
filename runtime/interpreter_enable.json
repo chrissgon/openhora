@@ -307,6 +307,29 @@
    "compose_prompt_sha256": "6a88d634cb97ad21b1d29b6d11c3ef263798b0d9ede02953986400df191e3f98",
    "revise_prompt_sha256": "1455965ee825253719b91785b41b4c9f2b2cf6fd5b302fd0a65675dedb0e8b45",
    "event_card_prompt_sha256": "fcdec0eb3b2a7f71edf024bba8fc467f0d7baf8418af464629b22f4f03022641"
+  },
+  {
+   "basis": "maintainer-decision",
+   "date": "2026-12-24",
+   "route": "or-deepseek-v4.1-flash",
+   "route_sha256": "1365ea7c385a28f38103f9b2d3b959faee6012691ed6ef50478a560d1014c9fd",
+   "prompt_sha256": "24a8865acdd26966d6776656ad4e30238ea1a8eba887b79bf74898e29739c1ab",
+   "catalog_sha256": "0dcff2be5ee9a08502b8b607dc5d12e0971e604d09f30017eca67815555d1857",
+   "protocol_sha256": "2a6f7f1919ba6c1d9a202dd63cf5995578b5fb254f7175cbb27c9798ed01e504",
+   "languages": [
+    "pt-BR",
+    "en",
+    "es",
+    "fr",
+    "de",
+    "it"
+   ],
+   "reason": "Conversation package 4: pins the second look before the card of a file or of a finished task (runtime/act_look_prompt.txt); other pins unchanged. The first paid run failed the bar: a line saying not to delete a file opened its card, and one asking to delete a task got the card that marks it done. The maintainer was told on 2026-12-24 that the model is asked a second time, answered to repair the task line before the merge, and approved the new sentence. The second look is not measured yet: not merged before its run passes.",
+   "status_line": "enabled by maintainer decision 2026-10-21, below the gate; the e-mail text is worded and revised by the model; the catalog grew and moved to version 2 (CB-9, 2026-10-28), 3 (MAIL-SUMMARY-FLIP, 2026-10-31) and 4 (P5, 2026-11-05: agenda, service); the prompt revised four times (BL5B, BL7-3, ANY-QUESTION 2026-11-03, P5 rule 3); enabled below bar line 3 by maintainer decision 2026-11-05, no outage path (or-gpt-6-luna failed that line); the event card shown to the model (2026-11-01); revise prompt re-pinned 2026-11-01",
+   "compose_prompt_sha256": "6a88d634cb97ad21b1d29b6d11c3ef263798b0d9ede02953986400df191e3f98",
+   "revise_prompt_sha256": "1455965ee825253719b91785b41b4c9f2b2cf6fd5b302fd0a65675dedb0e8b45",
+   "event_card_prompt_sha256": "fcdec0eb3b2a7f71edf024bba8fc467f0d7baf8418af464629b22f4f03022641",
+   "act_look_prompt_sha256": "93a6adbf6f8e93fdb67446f5d26c0d6931c960640d39c8479a94f11f10e95d49"
   }
  ]
 }

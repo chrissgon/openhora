@@ -36,7 +36,10 @@ import threading
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import account_start  # noqa: E402
+import act_look  # noqa: E402
 import event_lookup  # noqa: E402
+import interpreter_enable  # noqa: E402
+import language as language_rules  # noqa: E402
 import line_received  # noqa: E402
 import natural  # noqa: E402
 import operations  # noqa: E402
@@ -403,10 +406,10 @@ def reply(project: str, ctx: dict, op: str, args: dict, said: str, channel, send
             return account
         return _card(project, ctx, OP_ADD, account, {"title": text}, {"account": origin, "title": "line-span"},
                      lambda car, who: todo_add(project, account, text, None, car, who), channel, sender, extras)
-    return _reply_done(project, ctx, args, wanted, channel, sender, extras)
+    return _reply_done(project, ctx, args, wanted, channel, sender, extras, said)
 
 
-def _reply_done(project: str, ctx: dict, args: dict, wanted, channel, sender, extras: dict) -> str:
+def _reply_done(project: str, ctx: dict, args: dict, wanted, channel, sender, extras: dict, said: str = "") -> str:
     cfg = ctx["cfg"]
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     number, words = args.get("item"), args.get("target")
@@ -418,6 +421,11 @@ def _reply_done(project: str, ctx: dict, args: dict, wanted, channel, sender, ex
         return ops_natural._error(cfg, e, channel)
     if number is not None and not (isinstance(number, int) and not isinstance(number, bool) and 1 <= number <= NUMBER_MAX):
         return t("TODO_NONE")      # a number outside 1 to 9999 names no task: answered before anything is looked at
+    if not (number is not None and re.fullmatch(r"[0-9]{1,4}", str(said).strip()) and _live(ctx, channel, sender)):      # conversation-4: a bare number picked from a list just shown was asked already
+        found = interpreter_enable.act_look_active(language_rules.effective(None, cfg.get("language"))[0])
+        held = act_look.held(ctx, sender, found["entry"] if found else None, act_look.FINISH_TASK, said, words.strip() if number is None else f"number {number}", extras)
+        if held is not None:
+            return held
     if number is not None:
         pool = list((_live(ctx, channel, sender) or {}).get("items", {}))
         if not pool:

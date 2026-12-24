@@ -84,14 +84,17 @@ def _route_request(ctx: dict, request_id: int, held: bool = False) -> dict:
         return {**_route_run(ctx, request), "recovered": recovered["tasks"]}
 
 
-def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None) -> dict:
+def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None,
+                 today: bool = False) -> dict:
     """One run of the router on a request, asked only for the route, with text as the request's words: the router skill, or
     the simple router when the project's setting and its test say so (runtime/ops_simple_route.py). Returns
     {"out", "failed"} and, for a run that did not fail, "response", "body", "finish" (the arguments of
     route_run_finish), "common" (the payload keys every decision of the run carries) and "read" (router.read_route).
     A failed run is finished here; a run that did not fail is finished by the caller, with its decision. `said` is the person's own line, given
     for a request of one line only: a reply that names an operation (package NR-2) is believed against it, and without it such a reply is unclassified.
-    "rest" is what the simple router's choice leaves out of the request, "" otherwise."""
+    "rest" is what the simple router's choice leaves out of the request, "" otherwise.
+    When the simple router reads a question, its run ends with no decision and this calls itself once with `today` True, which
+    skips the simple router: what comes back is today's router's run."""
     cfg, store, skill = ctx["cfg"], ctx["store"], router.ROUTER_SKILL
     try:
         meta = skill_meta.declared(os.path.join(core.ROOT, "skills", skill))
@@ -99,7 +102,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         routing = ops_models.route(ctx, skill, meta, keys)
         if routing["key_missing"]:
             raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
-        offer, why = simple_router.chosen(cfg["router"], routing, reroute=reroute, cfg=cfg, root=core.ROOT)
+        offer, why = (None, ops_simple_route.QUESTION) if today else \
+            simple_router.chosen(cfg["router"], routing, reroute=reroute, cfg=cfg, root=core.ROOT)
         if offer:
             routing, identity = ops_simple_route.standing(routing)
         else:
@@ -167,7 +171,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         return fail(failure["kind"], failure["reason"], counts["attempts"], result["image_digest"],
                     ops_runs._count(counts.get("redactions")), result.get("reported"))
     if ops_cancel.stop_requested(ctx, request["id"]):   # the request is being cancelled: its reply is not read, nothing is opened
-        return fail("stopped", "cancelled while the router answered", counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
+        return fail("stopped", "cancelled while the router answered", counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), result.get("reported") or lab.reported_usage(dest))
     # Nothing a route-only run left comes back: the router's run sees only the router installed, so what it would
     # write (a line about a skill it finds missing) is wrong here by construction.
     facts = {"staged": result["staged"]}
@@ -175,18 +179,27 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                    for rel in sorted(result["changes"]["created"] + result["changes"]["modified"])
                    if path_rule.classify(rel, facts) != "ignored"]
     read = router.read_route(result["response"], ignore_language=bool(request.get("language")), said=said)
+    if offer and result.get("why"):   # which answers of the simple router led to no route, for the decision's record
+        read = {**read, "why": result["why"]}
     # A reply the simple router names nothing for is shown as the model wrote it, not as the lines code made of it.
     body, masked = workcopy.masked_reply(result["raw"] if offer and read["kind"] == "unclassified" else result["response"])
     body = body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore")
     # One of several deliveries shows its reply in the plan or in the question: of the simple router, its words, not its JSON.
     shown = workcopy.masked_reply(result["note"])[0] if offer and read["kind"] == "unclassified" else body
     number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None
-    every = ops_runs._reported_usage(lab.reported_usage(dest), routing)  # the usage of every attempt, the retried ones too (R4-C7b)
+    every = ops_runs._reported_usage(result.get("reported") or lab.reported_usage(dest), routing)  # the usage of every attempt, the retried ones too (R4-C7b)
     finish = dict(status="ok", attempts=counts["attempts"],
                   cost_usd=every.get("cost_usd", number("cost_usd", (int, float)) if routing["billing"] == "metered" else None),
                   tokens=every.get("tokens", number("total_tokens", int)), duration_ms=number("duration_ms", int),
                   skill_loaded=ops_runs._skill_loaded(timing, skill),
                   image_digest=result["image_digest"], run_dir=dest, redactions=ops_runs._count(counts.get("redactions")))
+    if offer and result.get("question"):
+        done = core._stored(ctx, store.route_run_finish, run_id, ending="done", **finish)
+        # A request a person cancelled stops here, also when the cancel came after this run had ended.
+        if ops_cancel.cancelled_run(out, done) or core._stored(ctx, store.task_get, request["id"])["state"] != request["state"]:
+            out.update(status="cancelled")
+            return {"out": out, "failed": True}
+        return _router_call(ctx, request, text, reroute=reroute, said=said, today=True)
     common = {"run_dir": dest, "response_file": os.path.join(result["outputs"], "response.md"), "kept": out["kept"],
               "routing": routing, "use": out["use"], "body_masked": masked}
     return {"out": out, "failed": False, "response": result["response"], "body": body, "finish": finish,
@@ -220,14 +233,15 @@ def _combined(ctx: dict, request: dict, routed: list) -> dict:
     pack = plan.pack_skills(cfg, core.ROOT)
     forced = ops_sources.forced_for(ctx, request["text"])  # the sources an @mention names are in the plan whatever the router chose
     mine = ops_language.project_of(cfg)
+    exists = ops_waits._exists(cfg["project"])
     out = plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=[], forced=forced, project_language=mine,
-                       imported=_imported(cfg))
+                       imported=_imported(cfg), exists=exists)
     ops_flows.vet(ctx, out["tasks"])
     past = []
     for skill in dict.fromkeys(t["skill"] for t in out["tasks"] if t.get("skill")):
         past += core._stored(ctx, ctx["store"].task_runs_of_skill, skill)
     return plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=past, forced=forced,
-                        project_language=mine, imported=_imported(cfg)) if past else out
+                        project_language=mine, imported=_imported(cfg), exists=exists) if past else out
 
 
 def _route_run(ctx: dict, request: dict) -> dict:
@@ -239,7 +253,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
     if call["failed"]:
         return out
     read, body, finish, common = call["read"], call["body"], call["finish"], call["common"]
-    why = read.get("why")
+    why, refused = read.get("why"), None    # refused: the record of a skill that cannot be run (plan.NotRunnable)
     if read["kind"] == "route":
         decision = None
         try:
@@ -250,6 +264,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
                     decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
                 else:  # the route was valid and the plan was not: the one delivery was left out (plan.combine says why)
                     why = combined["unrouted"][0]["why"] if combined["unrouted"] else why
+                    refused = combined["unrouted"][0].get("not_runnable") if combined["unrouted"] else None
             else:
                 why = route_read["checked"]["why"]
         except (flow_files.FlowError, plan.PlanError, ValueError) as e:
@@ -273,20 +288,23 @@ def _route_run(ctx: dict, request: dict) -> dict:
                     "payload": {"ending": "question", **common}}
         ending = "question"
     else:
-        decision = _not_recognised(store, request, body, why, common)
+        decision = _not_recognised(store, request, body, why, common, refused)
         ending = "unclassified"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **finish)
     out.update(status="ok", ending=ending, kind="question", pending_id=done["pending_id"])
     return out
 
 
-def _not_recognised(store, request: dict, body: str, why, common: dict) -> dict:
+def _not_recognised(store, request: dict, body: str, why, common: dict, refused=None) -> dict:
     """The question of a reply that names no route: its body is one sentence, and the reply whole is in the payload
-    (`raw`) with the two actions the page offers (`actions`: choose a flow, cancel the request)."""
+    (`raw`) with the two actions the page offers (`actions`: choose a flow, cancel the request). refused: the record (or records) of a
+    skill that cannot be run (plan.NotRunnable); the question then says that the work cannot be done yet, and keeps the record."""
     raw = body.encode("utf-8")[:ops_say.RAW_MAX].decode("utf-8", errors="ignore")
-    return {"kind": "question", "title": phrases.en("TITLE_ROUTE_UNRECOGNISED"),
-            "body": ops_say.NOT_NAMED.format(request=request["id"]),      # stored in English; a card and the conversation say it in the language (phrases.body)
-            "payload": {"ending": "unclassified", "why": why, "raw": raw, "actions": list(ops_say.NOT_NAMED_ACTIONS), **common}}
+    return {"kind": "question", "title": phrases.en("TITLE_CANNOT_YET" if refused else "TITLE_ROUTE_UNRECOGNISED"),
+            # stored in English; a card and the conversation say it in the language (phrases.body)
+            "body": (phrases.en("BODY_CANNOT_YET") if refused else ops_say.NOT_NAMED).format(request=request["id"]),
+            "payload": {"ending": "unclassified", "why": why, "raw": raw, "actions": list(ops_say.NOT_NAMED_ACTIONS), **common,
+                        **({"not_runnable": refused} if refused else {})}}
 
 
 def _item_text(preamble: str, item: str) -> str:
@@ -335,9 +353,14 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         kind = "plan"
     else:
         replies = "\n\n".join(f"--- delivery {n}: {e['item']} ---\n{e['reply'].rstrip()}" for n, e in enumerate(routed, 1))
+        refused = [u["not_runnable"] for u in (combined or {}).get("unrouted", []) if "not_runnable" in u]
+        every = bool(refused) and len(refused) == len(combined["unrouted"])      # nothing was left out for another reason
         decision = _not_recognised(store, request, (why or "No delivery of the request was routed.") + "\n\n" + replies,
-                                   why or "no delivery was routed", {**call["common"], "router_runs": runs})
-        decision["title"] = "No delivery was routed"
+                                   why or "no delivery was routed", {**call["common"], "router_runs": runs}, refused if every else None)
+        if not every:
+            decision["title"] = "No delivery was routed"
+            if refused:
+                decision["payload"]["not_runnable"] = refused
         kind = "question"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **call["finish"])
     out.update(status="ok", ending=ending, routed=kind == "plan", kind=kind, pending_id=done["pending_id"],

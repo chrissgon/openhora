@@ -24,7 +24,7 @@ REPO = st.REPO
 
 def test_every_role_names_a_skill_that_exists_and_the_packs_resolve():
     data = roles.load()
-    for key in ("router", "brief", "subtask"):
+    for key in ("router", "brief", "subtask", "review"):
         assert (REPO / "skills" / data[key] / "SKILL.md").is_file(), key
     assert data["packs_in_use"] and all((REPO / "packs" / f"{p}.txt").is_file() for p in data["packs_in_use"])
     in_use = manifest.skills_in_use(str(REPO))

@@ -54,7 +54,7 @@
       "key": "review",
       "skill": "eng-code-review",
       "title": "Review the change",
-      "text": "the feature is implemented and tested (docs/engineering/plans/<task>.md). Review the change on the current branch against the specification and the design (docs/product/specs/ and docs/engineering/designs/): run the project's checks, and write the review, docs/engineering/reviews/<change>.md, with only findings a developer can act on (the location, the quoted line, why it fails, how to fix it). Fix nothing in this task.",
+      "text": "the feature is implemented and tested (docs/engineering/plans/<task>.md). Review the change on the current branch against the specification and the design (docs/product/specs/ and docs/engineering/designs/): run the project's checks, and write the review, docs/engineering/reviews/<change>.md, with only findings a developer can act on (the location, the quoted line, why it fails, how to fix it). Fix nothing in this task. Under the heading `## Verdict` write exactly one of these, in English whatever the language of the review: approve, approve with changes, or request changes.",
       "depends_on": [
         "integration"
       ],

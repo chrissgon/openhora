@@ -155,9 +155,9 @@ def test_vacuity_each_check_reports_one_problem_for_one_planted_defect():
     assert len(ot.claims_problems([("a3", [("sim", "page", False, True, True)])])) == 1, "one answer and one shell only: the check could not see a change"
     assert ot.claims_problems([("a4", [])]) == ["the corpus makes `say` ask the queue decision"]
 
-    recorded = {"o.1": {"trace": ["greeting"]}, "o.2": {"trace": ["delete-file"]}}
+    recorded = {"o.1": {"trace": ["greeting"]}, "o.2": {"trace": ["state-question"]}}
     first, second = {"id": "o.1", "channel": "page"}, {"id": "o.2", "channel": "page"}
-    assert ot.ops_trace_problems([(first, ["greeting"]), (second, ["delete-file"])], recorded) == []
+    assert ot.ops_trace_problems([(first, ["greeting"]), (second, ["state-question"])], recorded) == []
     assert len(ot.ops_trace_problems([(first, ["greeting"]), (second, ["greeting"])], recorded)) == 1, "a table name that is not the kit's"
     assert len(ot.ops_trace_problems([(first, []), (second, [])], recorded)) == 3, "no row seen: the two lines are wrong, and the dispatch is not seen"
 
