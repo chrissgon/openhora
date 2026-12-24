@@ -20,9 +20,22 @@ REFUSED = {
 }
 
 # No manifest file: `plan.from_skill` accepts them (`plan.mandatory` reads an absent one as False), a run refuses them.
-NO_MANIFEST = {"brand-profile", "brand-video-identity", "core-critique", "core-project-init", "core-research",
-               "core-security-audit", "core-skill-creator", "eng-codebase-map", "mkt-publish", "ops-ci-pipeline",
-               "ops-repo-baseline"}
+# The reasons are those of R16 (#882); where it gives none, the manifest is simply not written yet.
+NOT_WRITTEN = "no runtime manifest is written yet (R16, #882)"
+ON_ITSELF = "it works on the workbench or on the project itself, not on a request's deliverable (R16, #882: to decide)"
+NO_MANIFEST = {
+    "brand-profile": NOT_WRITTEN,
+    "brand-video-identity": NOT_WRITTEN,
+    "core-critique": NOT_WRITTEN,
+    "core-project-init": ON_ITSELF,
+    "core-research": NOT_WRITTEN,
+    "core-security-audit": NOT_WRITTEN,
+    "core-skill-creator": ON_ITSELF,
+    "eng-codebase-map": NOT_WRITTEN,
+    "mkt-publish": "it stays a code path of the runtime: code publishes after the approval of the exact content (R16, #882)",
+    "ops-ci-pipeline": "it declares push and deploy, which go through the runtime's effects and their gate (R16, #882)",
+    "ops-repo-baseline": NOT_WRITTEN,
+}
 
 
 def routed_skills() -> list:
@@ -46,7 +59,7 @@ def refusal(name: str) -> str:
 def test_every_routed_skill_of_the_default_pack_can_be_planned_and_run():
     names = routed_skills()
     assert {"biz-gtm", "ops-pull-request", "core-agents-md"} <= set(names)   # the table was read
-    excepted = set(REFUSED) | NO_MANIFEST
+    excepted = set(REFUSED) | set(NO_MANIFEST)
     assert excepted <= set(names), f"an exception that is not a routed skill: {sorted(excepted - set(names))}"
     refused = {name: why for name in names if (why := refusal(name))}
     new = {name: why for name, why in refused.items() if name not in excepted}
