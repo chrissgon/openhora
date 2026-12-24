@@ -126,20 +126,35 @@ const listeners = {};
 const fire = (type, event) => (listeners[type] || []).slice().forEach((fn) => fn(event || {}));
 const media = { matches: """ + json.dumps(matches) + r""", fns: [], addEventListener(type, fn) { this.fns.push(fn); }, removeEventListener() {} };
 const entries = [START];
-let index = 0;
+const states = [null];
+let index = 0, goal = null, left = 0, stuck = false, slow = null, backs = 0;
 const later = (fn) => Promise.resolve().then(fn);
 const win = {
   location: {
     get hash() { return entries[index]; },
-    set hash(v) { entries.splice(index + 1); entries.push(v); index += 1; later(() => fire("hashchange")); },
+    // as a browser: a new hash fires popstate at once and hashchange later
+    set hash(v) { entries.splice(index + 1); entries.push(v); states.splice(index + 1); states.push(null); index += 1; fire("popstate"); later(() => fire("hashchange")); },
     host: "127.0.0.1:8765",
-    replace(v) { entries[index] = v; later(() => fire("hashchange")); },
+    replace(v) { entries[index] = v; states[index] = null; fire("popstate"); later(() => fire("hashchange")); },
   },
-  history: { back() { if (index > 0) { index -= 1; later(() => fire("hashchange")); } } },
+  // a Back lands later, one entry before where the history will be; one past the first entry leaves the page
+  history: {
+    get state() { return states[index]; },
+    replaceState(v) { states[index] = v; },
+    back() {
+      backs += 1;
+      if (stuck) return;
+      const to = (goal ?? index) - 1;
+      goal = to;
+      const land = () => { if (goal === to) goal = null; if (to < 0) { left += 1; return; } index = to; fire("popstate"); later(() => fire("hashchange")); };
+      if (slow) slow.push(land); else later(land);
+    },
+  },
   matchMedia: (query) => { media.query = query; return media; },
   addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {},
-  setTimeout: () => 0, clearTimeout() {},
+  setTimeout: (fn, ms) => (waits.push({ fn, ms }), waits.length), clearTimeout(id) { if (waits[id - 1]) waits[id - 1].fn = null; },
 };
+const waits = [];
 const doc = { hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {} };
 let held = """ + json.dumps("t" * 40 if token else None) + r""";
 const token = { getToken: () => held, clearToken: () => { held = null; } };
@@ -1108,3 +1123,100 @@ console.log(JSON.stringify({ city, rows }));
 """)
     for row in out["rows"]:
         assert row["hash"] == "#/city" and not row["drawer"], f"the whole city, with its route: {row}"
+
+
+def test_two_closes_in_one_moment_ask_for_one_back_and_never_leave_the_page(tmp_path):
+    out = node(tmp_path, prelude("#/city") + r"""
+    const press = () => app.onKey({ key: "Escape", preventDefault() {} });
+    app.start(); await settle();
+    const out = {};
+    const at = () => ({ hash: win.location.hash, left, backs });
+    // the two ways the city says it: the zoom out passed the whole city, and the focus left the building
+    app.go("#/p/000000000000"); await settle();
+    app.close(); app.close("#/city"); await settle();
+    out.twoWays = at(); backs = 0;
+    app.go("#/p/000000000000"); await settle();
+    press(); press(); await settle();
+    out.twice = at(); backs = 0;
+    app.go("#/p/000000000000"); await settle();
+    press(); app.close(); await settle();
+    out.escapeAndZoom = at(); backs = 0;
+    // two layers open: both presses name the building, so the second finds itself there; the next one goes on
+    app.go("#/p/000000000000"); await settle(); app.go("#/p/000000000000/agent/ada"); await settle();
+    press(); press(); await settle();
+    out.layers = at(); backs = 0;
+    press(); await settle();
+    out.after = at();
+    console.log(JSON.stringify(out));
+    """)
+    for name in ("twoWays", "twice", "escapeAndZoom"):
+        assert out[name] == {"hash": "#/city", "left": 0, "backs": 1}, name
+    assert out["layers"] == {"hash": "#/p/000000000000", "left": 0, "backs": 1}
+    assert out["after"] == {"hash": "#/city", "left": 0, "backs": 1}
+
+
+def test_a_close_asked_while_a_back_is_on_its_way_waits_for_it_and_the_wait_ends(tmp_path):
+    out = node(tmp_path, prelude("#/city") + r"""
+    app.start(); await settle();
+    const out = {};
+    const A = "#/p/000000000000";
+    // asked for another target: asked again once the Back has landed
+    app.go(A); await settle(); app.go(A + "/agent/ada"); await settle();
+    app.close(); app.close("#/city"); await settle();
+    out.another = { hash: win.location.hash, left, backs };
+    // a go after it is the newer ask: the Back still lands, as before, and the waiting close is gone
+    app.go(A); await settle(); backs = 0;
+    app.close(); app.close(); app.go(A + "/agent/ada"); await settle();
+    out.go = { hash: win.location.hash, left, backs };
+    // no event ever comes: a press in the wait asks nothing; when it ends, that press and every later one replace
+    app.replace("#/city"); await settle(); app.go(A); await settle();
+    stuck = true; backs = 0;
+    app.close(); app.close(); out.waiting = backs;
+    for (const t of waits) if (t.fn && t.ms === 1000) t.fn();
+    stuck = false;
+    app.close(); await settle();
+    out.again = { hash: win.location.hash, left, backs };
+    console.log(JSON.stringify(out));
+    """)
+    assert out["another"] == {"hash": "#/city", "left": 0, "backs": 2}
+    assert out["go"] == {"hash": "#/city", "left": 0, "backs": 1}
+    assert out["waiting"] == 1
+    assert out["again"] == {"hash": "#/city", "left": 0, "backs": 1}
+
+
+def test_a_close_on_the_pages_first_entry_replaces_it_whatever_the_trail_says(tmp_path):
+    out = node(tmp_path, prelude("#/p/000000000000") + r"""
+    app.start(); await settle();
+    const A = "#/p/000000000000";
+    app.replace(A + "/agent/ada"); app.replace(A); await settle();          // a replace keeps the entry the first one
+    app.go(A + "/agent/ada"); await settle(); app.go("#/city"); await settle();
+    // the browser's Back menu: two entries at once, so the app's trail takes it for a new route and claims a city behind
+    index = 0; fire("popstate"); fire("hashchange"); await settle();
+    const claimed = app.state().trail;
+    app.close(); await settle();
+    console.log(JSON.stringify({ claimed: claimed.entries[claimed.index - 1], hash: win.location.hash, left, backs }));
+    """)
+    assert out == {"claimed": "#/city", "hash": "#/city", "left": 0, "backs": 0}
+
+
+def test_a_back_slower_than_the_wait_is_never_asked_twice_and_the_kept_close_is_done(tmp_path):
+    out = node(tmp_path, prelude("#/city") + r"""
+    app.start(); await settle();
+    app.go("#/p/000000000000"); await settle();
+    // a loaded machine: the Back asked at 0 ms lands at 1500 ms, after the one second the app waits for it
+    slow = [];
+    app.close(); await settle();                                              // 0 ms
+    app.close(); await settle();                                              // 200 ms
+    for (const t of waits) if (t.fn && t.ms === 1000) t.fn();                 // 1000 ms: the wait ends
+    await settle();
+    const kept = win.location.hash;
+    app.close(); await settle();                                              // 1200 ms
+    for (const land of slow.splice(0)) land();                                // 1500 ms
+    await settle();
+    const rest = { hash: win.location.hash, left, backs };
+    // the Back has landed: the next close may go Back again
+    slow = null;
+    app.go("#/p/000000000000"); await settle(); app.close(); await settle();
+    console.log(JSON.stringify({ kept, rest, next: { hash: win.location.hash, left, backs } }));
+    """)
+    assert out == {"kept": "#/city", "rest": {"hash": "#/city", "left": 0, "backs": 1}, "next": {"hash": "#/city", "left": 0, "backs": 2}}
