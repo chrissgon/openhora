@@ -264,6 +264,7 @@ The maintainer, 2026-12-24: the city was too big and its buildings too far apart
 - **The overview** (`overviewOf`, W2-154) is the box of the longest run of first projects of which each is at least half seen in the free area; at least the first. `OVERVIEW_H` is gone.
 - **"+" from the overview** goes to the building nearest the middle on the phone too (W2-157).
 - **A name** with no place at its width is tried at 72 px before it is hidden (W2-158).
+- **What the camera will see is painted first**, and from inside a building the overview's tiles last, one at a time (W2-159); "Back to the city" from the overview frames it again (W2-160).
 
 ---
 

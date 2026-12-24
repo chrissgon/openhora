@@ -3617,3 +3617,96 @@ def test_opening_the_city_paints_the_tiles_of_its_run_first_and_a_sliver_last_an
             assert not order[i] or not order[j] or max(order[i]) < min(order[j]), f"the tiles of the run, then the rest of the view, then the slivers: {out}"
     assert out["facades"].count(0) == out["inView"] and set(out["facades"]) <= {0, 50}, f"a facade out of the view is asked behind it: {out}"
     assert out["interiors"] and min(out["interiors"]) >= 50, f"the overview shows no interior: {out}"
+
+
+SLIVER_VIEW = r"""
+const make_ = (given) => {
+  const spied = spy();
+  const w = createWorld({ layout: LAYOUT, painter: spied.painter, service: spied.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, given, measure: measureOf(LAYOUT) });
+  w.set(model);
+  return { w, spied };
+};
+// the overview's own place, then the same level panned until a sliver of the view stands nearer its centre than a whole tile that meets no building of the run
+const home = make_(null);
+await run(10, 16, 2);
+const k = home.w.control.camera, z = k.zoom, at0 = { x: k.x, y: k.y };
+let found = null;
+for (let step = 1; step < 60 && !found; step++) for (const [sx, sy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+  const m = make_({ zoom: z, ox: k.viewW / 2 - (at0.x + sx * step * 64) * z, oy: k.viewH / 2 - (at0.y + sy * step * 64) * z });
+  await run(3, 16, 1);
+  const c = m.w.control.camera, v = { x0: c.x - c.viewW / 2 / z, y0: c.y - c.viewH / 2 / z, x1: c.x + c.viewW / 2 / z, y1: c.y + c.viewH / 2 / z };
+  const shown = plan.buildings.filter((f) => area(f, v) >= 0.5 * f.w * f.h);
+  const view = m.spied.log.jobs.filter((j) => (j.kind === "ground" || j.kind === "low") && j.pr < 100).map((j) => {
+    const side = 512 / j.m, box = { x: j.tx * side, y: j.ty * side, w: side, h: side };
+    const run_ = shown.some((f) => area(f, { x0: box.x, y0: box.y, x1: box.x + side, y1: box.y + side }) > 0);
+    return { pr: j.pr, run: run_, seen: area(box, v) / side / side, far: Math.hypot(box.x + side / 2 - c.x, box.y + side / 2 - c.y) };
+  });
+  const whole = view.filter((t) => !t.run && t.seen >= 0.2), sliver = view.filter((t) => !t.run && t.seen < 0.2);
+  if (whole.length && sliver.length && Math.min(...sliver.map((t) => t.far)) < Math.max(...whole.map((t) => t.far))) { found = { whole: whole.map((t) => t.pr), sliver: sliver.map((t) => t.pr) }; break; }
+  m.w.dispose();
+}
+console.log(JSON.stringify(found));
+"""
+
+
+@needs_node
+def test_a_sliver_goes_after_a_whole_tile_even_where_it_is_nearer_the_centre(tmp_path):
+    out = node(tmp_path, RIG + SPY + FIRST.replace("@LAYOUT@", "desk") + SLIVER_VIEW)
+    assert out, "no panned view has a sliver nearer the centre than a whole tile outside the run: the case is not there to test"
+    assert max(out["whole"]) < min(out["sliver"]), out
+
+
+HELD = r"""
+const fire = (type) => { for (const fn of (world.el.listeners && world.el.listeners[type]) || []) fn({ target: world.el, button: 0, pointerId: 7, pointerType: "mouse", clientX: 5, clientY: 5, preventDefault() {}, stopPropagation() {} }); };
+world.flyTo({ kind: "building", id: "p1" }, { animate: false });
+sp.log.hold = 200;
+world.set(model);
+await settle();
+const idle = () => tiles().filter((j) => j.pr >= 200);
+const before = { asked: idle().length };
+fire("pointerdown");
+await run(3, 16, 1);
+const down = { cancelled: sp.log.cancels.includes(idle()[0]?.id) };
+await run(40, 16, 1);
+down.asked = idle().length;
+fire("@END@");
+await settle();
+console.log(JSON.stringify({ before, down, up: idle().length }));
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("end", ["pointerup", "pointercancel", "pointerleave"])
+def test_a_pointer_held_down_stops_the_painting_ahead_until_it_is_let_go(tmp_path, end):
+    out = node(tmp_path, RIG + SPY + FIRST.replace("@LAYOUT@", "desk") + HELD.replace("@END@", end))
+    assert out["before"]["asked"] == 1 and out["down"] == {"cancelled": True, "asked": 1}, out
+    assert out["up"] == 2, f"let go, it goes on: {out}"
+
+
+@needs_node
+def test_a_service_that_paints_on_the_page_after_a_failure_is_asked_nothing_ahead(tmp_path):
+    """A Worker that failed leaves one job a frame on the page's own thread: nothing is painted before it is needed there."""
+    out = node(tmp_path, RIG + SPY + FIRST.replace("@LAYOUT@", "desk") + r"""
+Object.defineProperty(sp.svc, "paced", { get: () => true });
+world.flyTo({ kind: "building", id: "p1" }, { animate: false });
+world.set(model);
+await settle();
+console.log(JSON.stringify({ ahead: tiles().filter((j) => j.pr >= 200).length, view: tiles().length }));
+""")
+    assert out["view"] > 0 and out["ahead"] == 0, out
+
+
+@needs_node
+@pytest.mark.parametrize("what", ["facade", "interior"])
+def test_a_picture_whose_job_always_fails_is_asked_twice_and_no_more(tmp_path, what):
+    out = node(tmp_path, RIG + SPY + r"""
+const sp = spy();
+const asked = new Map();
+const bad = { ...sp.painter, @WHAT@: (...args) => { const k = JSON.stringify("@WHAT@" === "facade" ? [args[0].id, args[0].m] : args[1]); asked.set(k, (asked.get(k) || 0) + 1); return Promise.reject(new Error("boom")); } };
+const m = worldView("s3-c-world", "desk", null, 3, null);
+const world = createWorld({ layout: "desk", painter: bad, service: sp.svc, clock, dpr: () => DPR.v, glass: paintPlan.glass, hooks: {}, given: m.given, measure: measureOf("desk") });
+world.set(m.model);
+await run(60, 16, 2);
+console.log(JSON.stringify({ keys: asked.size, most: Math.max(0, ...asked.values()) }));
+""".replace("@WHAT@", what))
+    assert out["keys"] >= 1 and out["most"] == 2, out

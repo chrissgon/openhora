@@ -905,3 +905,32 @@ def test_a_project_that_leaves_the_list_leaves_the_camera_over_the_same_place_of
     o = run_node(tmp_path, REMOVALS)
     assert o["cases"] > 300, o["cases"]
     assert o["moved"] == [], f"{len(o['moved'])} of {o['cases']} moved off their place (layout, width, cols, projects, removed, inside, px): {o['moved'][:8]}"
+
+
+KEPT_HOME = RIG + r"""
+const run_ = (c, st) => { for (let t = 0; t < 2400; t += 16) { T += 16; c.tick(st.figures, T); } };
+const M = { w: 1440, h: 900, insets: { ...INSETS } };
+const plan = mkPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols: 4 })));
+const first = rig(plan);
+first.c.measure(M); first.c.start({ kind: "city" }, null, 1); run_(first.c, first.st);
+const rest = first.c.cityRest();
+const back = (give) => {
+  const { c, st } = rig(plan);
+  c.measure(M);
+  give(c);
+  run_(c, st);
+  c.backToCity();
+  run_(c, st);
+  return c.home() && c.home().kind;
+};
+console.log(JSON.stringify({
+  started: back((c) => c.start({ kind: "building", id: "p3" }, null, 1, { cityRest: rest })),
+  set: back((c) => { c.start({ kind: "building", id: "p3" }, null, 1); c.setCityRest(rest); }),
+}));
+"""
+
+
+@needs_node
+def test_a_rest_given_from_one_control_to_another_is_still_the_overview(tmp_path):
+    """The mount keeps the last rest through a remount and gives it to the next camera: what was the whole city's own view still is."""
+    assert run_node(tmp_path, KEPT_HOME) == {"started": "city", "set": "city"}

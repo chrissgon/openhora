@@ -234,6 +234,10 @@ export function createPaintService(options = {}) {
     get inline() {
       return slots.length === 0;
     },
+    /** True when jobs run on the page one per frame: after a Worker's failure, or on a page that wanted Workers and has none. */
+    get paced() {
+      return paced;
+    },
     /** True while the page must keep calling `tick()`: a Worker holds a job, or inline jobs wait for their frames. */
     get busy() {
       return slots.some((s) => s.entry !== null) || (paced && queue.length > 0);

@@ -735,7 +735,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /**
    * The ground (CITY-LOOK Z1, Z4, Z5). The mip is the placed level's, never the live zoom's. The tiles asked are the **destination**: the view of the move's clamped target (its tx, ty and tz)
-   * at the target's mip, asked once, nearest its centre first, and again whenever the target changes (the jobs outside the destination and what is attached are cancelled); in a pinch, the live
+   * at the target's mip, asked once, by rank (the tiles of the buildings at least half seen, the rest, the slivers) and then nearest its centre first, and again whenever the target changes (the jobs outside the destination and what is attached are cancelled); in a pinch, the live
    * view at the placed level's mip; at rest, the live view, and its ring one tile out once the camera has rested for SETTLE_MS. No ring is asked while moving.
    * Every tile the live view meets stays attached while the camera moves (a tile that has its picture is attached the frame its upload is in, over the previous mip's tiles kept scaled), and
    * where neither exists the lawn colour shows: no part of the view a tile covered is uncovered before rest. At rest the tiles of other mips give way to the live view's, and stay,
@@ -814,7 +814,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
           outer.slice(0, Math.max(0, room)).forEach((e, order) => { ringAsked += 1; askTile(e.key, e.s.tx, e.s.ty, ring.m, order + 100); });
         } else ringWait = true;
       }
-      if (!wanted.length && !ringAsked && p >= zInt(desk)) {
+      // a pointer held down is a gesture to the painting ahead: letting it go asks for a frame
+      if (!wanted.length && !ringAsked && !held.size && p >= zInt(desk)) {
         if (restMs >= SETTLE_MS) paintAhead(allowed);
         else ringWait = true;   // the frames go on until the rest is long enough
       }
@@ -879,7 +880,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function paintAhead(allowed) {
     const cam = control.camera;
     const lo = cam.lowest();
-    if (lo >= p) return;
+    // none where the page's own thread paints (a Worker that failed, or none to be had): nothing is painted there before it is needed
+    if (lo >= p || /** @type {{ paced?: boolean }} */ (service).paced) return;
     const r = /** @type {Box} */ (frameOf({ kind: "city" }));
     const to = cam.centerFor(r.x + r.w / 2, r.y + r.h / 2, lo);
     const at = cam.clampedAt(to.x, to.y, lo);
@@ -1076,6 +1078,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.facade.style.setProperty("background", "");
       return;
     }
+    // as a tile's key: one that failed twice is not asked again until the plan, the dress or the placed level changes
+    if ((fails.get(`facade|${key}`) || 0) >= 2) return;
     m.asked = key;
     const job = painter.facade({ ...spec, entranceX: undefined }, priority);
     const jid = /** @type {any} */ (job).id;
@@ -1105,7 +1109,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         }
       });
       loop.requestRender();
-    }, () => { if (m.asked === key) m.asked = ""; });
+    }, () => { fails.set(`facade|${key}`, (fails.get(`facade|${key}`) || 0) + 1); if (m.asked === key) m.asked = ""; });
   }
 
   /**
@@ -1146,7 +1150,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const world = entry.world;
     if (!world.plan) return;
     const key = pictureKey(world.dress ? String(world.dress) : null, world.plan);
-    if (painter.caches.interiors.get(key) || asked.has(key)) return;
+    if (painter.caches.interiors.get(key) || asked.has(key) || (fails.get(`interior|${key}`) || 0) >= 2) return;
     asked.add(key);
     const dress = world.dress ? String(world.dress) : null;
     Promise.all([painter.interior(dress, world.plan, priority), painter.occluders(dress, world.plan, priority)]).then(([px, occ]) => {
@@ -1154,7 +1158,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!px || disposed) return;
       painter.caches.interiors.set(key, { px, pieces: occ && occ.pieces ? occ.pieces : [] });
       loop.requestRender();
-    }, () => { asked.delete(key); });
+    }, () => { asked.delete(key); fails.set(`interior|${key}`, (fails.get(`interior|${key}`) || 0) + 1); });
   }
 
   /** The painter an interior is made with: the pictures the service made, kept in the cache, never painted on the main thread. */
@@ -1795,6 +1799,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /** Whether the pointer's building is the one the camera is inside (a click on its floor, off a figure or a room, opens nothing). @param {string} id */
   const inside = (id) => id === focus && a > 0.5;
+
+  /** The pointers held down on the world, pressed and not moved too. @type {Set<number>} */
+  const held = new Set();
+  el.addEventListener("pointerdown", (/** @type {PointerEvent} */ e) => { if (e.button === 0 || e.pointerType !== "mouse") { held.add(e.pointerId); loop.requestRender(); } });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(type, (/** @type {any} */ e) => { if (held.delete(e.pointerId)) loop.requestRender(); });
 
   const detach = attachInput(el, control.input, {
     ignore: (target) => twin.el.contains(/** @type {any} */ (target)),
