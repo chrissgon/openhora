@@ -1,4 +1,5 @@
 {"package": "issue-1439", "table": {
   "TITLE_CANNOT_YET": "Isso ainda não pode ser feito",
-  "BODY_CANNOT_YET": "Ainda não consigo fazer o pedido {request}: o openhora ainda não faz esse tipo de trabalho."
+  "BODY_CANNOT_YET": "Ainda não consigo fazer o pedido {request}: o openhora ainda não faz esse tipo de trabalho.",
+  "BODY_KIND_NOT_YET": "O openhora ainda não faz esse tipo de trabalho."
 }}

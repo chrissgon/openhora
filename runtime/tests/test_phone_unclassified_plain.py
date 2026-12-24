@@ -84,17 +84,19 @@ def test_vacuity_the_old_phone_reply_is_noticed_by_the_check():
     assert problems(PROSE.strip()) == ["the router's prose"] and problems(SENTENCE) == []
 
 
-def test_a_phone_told_of_a_skill_that_cannot_run_gets_the_approved_sentence_and_the_next_step_and_the_request_stays_open(world, monkeypatch):
+def test_a_phone_told_of_a_skill_that_cannot_run_gets_the_approved_sentence_alone_and_nothing_stays_open(world, monkeypatch):
     """#1439: the one case of an unclassified question that is not "say it another way?": the work is understood and cannot be done yet."""
     with_senders(world)
     router_says(world, FLOW)
-    manifest = st.load("manifest")
-    os.remove(manifest.path(ops.core.ROOT, "demo-writes"))
+    os.remove(st.load("manifest").path(ops.core.ROOT, "demo-writes"))
+    closed = []
+    real = ops_cancel.request_cancel
+    monkeypatch.setattr(ops_cancel, "request_cancel", lambda conn, request_id, *, by, context: closed.append((request_id, by)) or real(conn, request_id, by=by, context=context))
     out = phone(world, "Something for the demo flow.")
-    item = ops.pending(world["path"], out["pending_id"])
-    request = item["task_id"]
-    said = out["reply"]
-    assert phrases.text("BODY_CANNOT_YET", None, request=request) in said and SENTENCE not in said
-    assert phrases.phone("NOT_NAMED_NEXT_PHONE", None, request=request) in said
-    assert "python3" not in said and "route --" not in said
-
+    [(request, by)] = closed
+    assert by == "code:not-runnable-phone" and out["pending_id"] is None
+    assert out["reply"] == phrases.text("BODY_CANNOT_YET", None, request=request)
+    assert ops.pending(world["path"])["pending"] == []
+    assert [r for r in ops.status(world["path"])["requests"] if r["id"] == request and r["state"] != "cancelled"] == []
+    assert phone(world, "Something else for the demo flow.")["reply"] != out["reply"]      # a new request, not an answer to the old one
+    assert len({request_id for request_id, _by in closed}) == 2

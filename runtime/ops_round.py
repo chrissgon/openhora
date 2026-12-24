@@ -164,9 +164,9 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
     finish = call["finish"]
     if tasks is None:
         decision = _not_rerouted_decision(request, k, delivery, why, "" if refused else body, call["common"])   # never the router's words for it
-        if refused:
+        if refused:      # the approved title and sentence alone, which a phone says in its language: the technical `why` stays in the record
+            decision["title"], decision["body"] = phrases.en("TITLE_CANNOT_YET"), phrases.en("BODY_KIND_NOT_YET")
             decision["payload"]["not_runnable"] = refused
-            decision["body"] += "\n\n" + phrases.en("BODY_CANNOT_YET").format(request=request["id"])
         ending = "question" if read["kind"] == "question" else "unclassified"
     else:
         lines = [f"Delivery {k} ({delivery['item']}) was routed again after its brief ({briefs[0]}): {read['line']}.",

@@ -189,7 +189,7 @@ def _names_imported(loaded: dict):
     return None
 
 
-def _check_runnable(loaded: dict) -> None:
+def _check_runnable(ctx: dict, loaded: dict, channel: str | None) -> None:
     """A flow with a skill a run would refuse at its start is not made, changed or approved as a routine (#1439). One already
     active keeps firing: fire() plans it with refuse False, and its other tasks run."""
     for t in loaded["tasks"]:
@@ -197,14 +197,14 @@ def _check_runnable(loaded: dict) -> None:
             try:
                 plan.runnable(t["skill"], core.ROOT)
             except plan.NotRunnable as e:
-                raise core.OpsError(str(e), 2) from None
+                raise core._not_runnable(ctx["cfg"], e, channel, str(e)) from None
 
 
-def _check_flow(ctx: dict, name: str, params: dict) -> dict:
+def _check_flow(ctx: dict, name: str, params: dict, channel: str | None = None) -> dict:
     loaded = _flow(ctx, name)
     if _names_imported(loaded):
         raise core.OpsError(f"{IMPORTED_REFUSAL}: {_names_imported(loaded)} in the flow {name}", 2)
-    _check_runnable(loaded)
+    _check_runnable(ctx, loaded, channel)
     for t in loaded["tasks"]:
         if "step" in t:
             try:
@@ -371,7 +371,7 @@ def routine_create(project: str, name: str, flow: str, params: list | None = Non
     ctx = core.context(project)
     tag = _language_given(channel, language)
     fixed = ops_flows.parse_params(params)
-    loaded = _check_flow(ctx, flow, fixed)
+    loaded = _check_flow(ctx, flow, fixed, channel)
     _require_local(ctx, channel, loaded)
     schedule = _schedule(None, {"every": every, "at": at, "weekday": weekday, "minutes": minutes})
     chosen = ops_models.check_word(model)
@@ -399,7 +399,7 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
     old = _row(ctx, routine_id)
     new_flow = flow or old["flow"]
     fixed = ops_flows.parse_params(params) if params is not None else old["params"]
-    loaded = _check_flow(ctx, new_flow, fixed)
+    loaded = _check_flow(ctx, new_flow, fixed, channel)
     _require_local(ctx, channel, loaded, _flow(ctx, old["flow"]))
     fields = {"flow": new_flow, "params": fixed}
     if any(v is not None for v in (every, at, weekday, minutes)):
@@ -444,7 +444,7 @@ def routine_approve(project: str, routine_id: int, sha256: str | None = None, la
     if sha256 != shown["sha256"]:
         raise _other_hash(shown["sha256"], sha256)
     _require_language_shown(channel, language_shown, shown["content"].get("language"))
-    _check_runnable(_flow(ctx, record["flow"]))
+    _check_runnable(ctx, _flow(ctx, record["flow"]), channel)
     try:
         core._stored(ctx, ctx["store"].routine_approve, routine_id, sha256=sha256, by="user", content=shown["content"], read=record)
     except core.OpsError as refused:

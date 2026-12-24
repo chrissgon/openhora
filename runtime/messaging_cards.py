@@ -243,9 +243,7 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     shown_title = phrases.heading(item.get("title"), cfg)
     if kind == "question" and router_asks(item):
         shown_title = phrases.text("PEND_CARD_TITLE", cfg)      # a phone is not told "the router asks" (S14); the stored title is the card's hash
-    elif kind == "question" and pending_view.refused(item):      # the sentence of the body (translated below), then what the person may do
-        shown_body = phrases.body(item.get("body"), cfg) + "\n\n" + pending_view.next_step(cfg, "messaging", item.get("task_id"), "")
-    elif kind == "question" and shown_body is None and pending_view.unclassified(item):
+    elif kind == "question" and shown_body is None and pending_view.unclassified(item) and not pending_view.refused(item):
         shown_title, shown_body = phrases.text("PEND_NOT_UNDERSTOOD_TITLE", cfg), phrases.text("PHONE_NOT_UNDERSTOOD", cfg)      # a request the router could not read: one plain sentence, not the route and the flow (S14)
     full = decision_text(dict(item, title=shown_title,
                               body=shown_body if shown_body is not None else phrases.body(item.get("said_body", item.get("body")), cfg)))      # the heading and the body code wrote whole, said in the language; the hash is made of the stored ones

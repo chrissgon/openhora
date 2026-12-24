@@ -63,7 +63,7 @@ def test_one_delivery_that_cannot_be_run_leaves_the_others_planned():
     [left] = out["unrouted"]
     assert (left["item"], left["why"], left["not_runnable"]["skill"]) == (
         "b", "the skill core-research cannot be run yet", "core-research")
-    assert "Not planned 1: b (the skill core-research cannot be run yet)" in out["plan"]["body"]
+    assert "Not planned 1: b. This cannot be done yet." in out["plan"]["body"] and "core-research" not in out["plan"]["body"]
 
 
 def test_every_skill_of_a_built_in_flow_can_be_planned():
@@ -122,20 +122,42 @@ def test_the_plan_never_prints_the_agents_words_of_a_refused_delivery_and_counts
     assert item["kind"] == "plan", said
     assert item["title"] == "Plan: 2 deliveries (1 task)"
     assert STARTS not in item["body"] and STARTS not in said["reply"]
-    assert any(pk.said(line, "PHONE_NOT_PLANNED", n=1, item="beta: who buys first") for line in said["reply"].splitlines())
+    assert "Not planned 1: beta: who buys first. This cannot be done yet." in said["reply"].splitlines()
+    for word in ("/cancel", "I can't do request"):
+        assert word not in said["reply"] and word not in item["body"]
 
 
-def test_a_delivery_that_reads_what_a_refused_one_writes_is_not_planned_either():
+def two(first: str, second: str, exists=lambda path: False) -> dict:
     def routed(item, skill):
         return {"item": item, "reply": f"reply {skill}", "route": {"kind": "route", "line": skill,
                                                                   "checked": {"ok": True, "skill": skill}}}
-    out = plan.combine({"id": 1, "title": "Two", "text": "- a\n- b"},
-                       [routed("a", "brand-profile"), routed("b", "brand-voice")], {}, {}, str(st.REPO), pack=[],
-                       limits={"max_running": 1, "timeout_seconds": 60, "retries": 0}, past=[], imported={})
+    return plan.combine({"id": 1, "title": "Two", "text": "- a\n- b"}, [routed("a", first), routed("b", second)], {}, {},
+                        str(st.REPO), pack=[], limits={"max_running": 1, "timeout_seconds": 60, "retries": 0}, past=[],
+                        imported={}, exists=exists)
+
+
+def test_a_delivery_that_needs_what_a_refused_one_writes_is_not_planned_either():
+    out = two("brand-profile", "brand-voice")
     assert out["tasks"] == [] and out["plan"] is None
     second = out["unrouted"][1]
     assert second["why"] == "the skill brand-profile cannot be run yet"
     assert (second["not_runnable"]["skill"], second["not_runnable"]["needs"]) == ("brand-profile", "a")
+
+
+def test_a_delivery_whose_input_the_project_already_has_is_planned():
+    out = two("brand-profile", "brand-voice", exists=lambda path: path == "docs/brand/profile.md")
+    assert [t["skill"] for t in out["tasks"]] == ["brand-voice"]
+
+
+def test_a_delivery_that_only_may_read_what_a_refused_one_writes_is_planned():
+    assert [t["skill"] for t in two("core-research", "product-prd")["tasks"]] == ["product-prd"]
+
+
+def test_a_required_input_takes_a_delivery_down_only_in_a_project_that_lacks_it():
+    """eng-implement marks the project's AGENTS.md as required."""
+    assert two("core-agents-md", "eng-implement")["tasks"] == []
+    out = two("core-agents-md", "eng-implement", exists=lambda path: path == "AGENTS.md")
+    assert [t["skill"] for t in out["tasks"]] == ["eng-implement"]
 
 
 def test_a_delivery_routed_again_after_its_brief_records_the_refusal_and_shows_no_path_and_no_words_of_the_agent(deliveries):
@@ -148,8 +170,7 @@ def test_a_delivery_routed_again_after_its_brief_records_the_refusal_and_shows_n
     after = many.run_and_release(deliveries)["after"]["reroute"]
     card = ops.pending(path, after["pending_id"])
     assert card["payload"]["not_runnable"]["skill"] == "demo-writes"
-    assert "the skill demo-writes cannot be run yet" in card["body"] and STARTS not in card["body"]
-    no_path(card["body"])
+    assert (card["title"], card["body"]) == ("This cannot be done yet", "openhora does not do this kind of work yet.")
 
 
 def test_a_routine_of_such_a_flow_is_not_made_or_approved_and_an_active_one_keeps_firing(world, clock):
@@ -163,6 +184,10 @@ def test_a_routine_of_such_a_flow_is_not_made_or_approved_and_an_active_one_keep
         with pytest.raises(ops_core.OpsError) as e:
             refused()
         assert str(e.value) == "the skill demo-writes cannot be run yet"
+    for channel in ("page", "messaging"):
+        with pytest.raises(ops_core.OpsError) as e:
+            ops.routine_create(path, name="noon", flow="demo", every="day", at=routines_kit.AT, model="m", channel=channel)
+        assert str(e.value) == "openhora does not do this kind of work yet."
     [fired] = routines_kit.tick(world, clock.to(hours=2))
     assert fired["status"] == "created"
 
@@ -191,3 +216,22 @@ def test_the_list_on_a_phone_says_the_approved_sentence_too():
             "payload": {"ending": "unclassified", "not_runnable": {"skill": "demo-writes", "reason": "x"}}}
     listed = pending.line(item, {"language": "pt-BR"})
     assert st.load("phrases").text("BODY_CANNOT_YET", {"language": "pt-BR"}, request=7) in listed and "#4" in listed
+
+
+def test_an_active_routine_whose_manifest_is_not_json_asks_and_stops_as_before(world, clock):
+    made = routines_kit.make(world)
+    routines_kit.approve(world, made["id"])
+    with open(manifest.path(str(world["tree"]), "demo-writes"), "w", encoding="utf-8") as f:
+        f.write("{not json")
+    [fired] = routines_kit.tick(world, clock.to(hours=2))
+    assert fired["status"] == "asked"
+    assert routines_kit.routine(world, made["id"])["state"] == "stopped"
+
+
+def test_a_named_flow_on_the_page_reads_the_approved_sentence_alone(tree):
+    without_manifest(tree)
+    path = str(tree["project"])
+    request = requested(tree)
+    with pytest.raises(ops_core.OpsError) as e:
+        ops.route(path, request["request"], flow="demo", channel="page")
+    assert str(e.value) == "openhora does not do this kind of work yet."

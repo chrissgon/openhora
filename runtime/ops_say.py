@@ -1180,15 +1180,16 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         lines.append(language_rules.payload_line(payload))     # the language the plan writes in, before the person approves
         estimate = payload.get("estimate") or {}
         lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), ""]      # the formula stays in the payload: it names a document of the workbench
-        lines += messaging_pending.not_planned(ctx["cfg"], channel, request_id, payload.get("unrouted") or [], core._command("route", project, request_id=request_id, flow="<name>"))
+        lines += messaging_pending.not_planned(ctx["cfg"], channel, payload.get("unrouted") or [])
         lines.append(phrases.text("PLAN_NEXT", ctx["cfg"], pending=item["id"]))
         reply = "\n".join(lines)
     elif (item.get("payload") or {}).get("ending") == "unclassified":
-        if channel == "messaging" and not messaging_pending.refused(item):      # a phone gets one plain sentence and nothing is left open: no command, no request number, the request cancelled by code (S1, limits L62 and L63)
-            _close_by_code(ctx, request_id, "code:unclassified-phone")
+        if channel == "messaging":      # a phone gets one plain sentence and nothing is left open: no command, no request number, the request cancelled by code (S1, limits L62 and L63)
+            cannot = messaging_pending.refused(item)      # the work is understood and cannot be done yet (#1439): the approved sentence, not "say it another way?"
+            _close_by_code(ctx, request_id, "code:not-runnable-phone" if cannot else "code:unclassified-phone")
             extras["task_id"] = request_id
-            return phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"]), None, None, True, routed.get("run_id")
-        tail = messaging_pending.next_step(ctx["cfg"], channel, request_id, core._command("route", project, request_id=request_id, flow="<name>"))
+            return phrases.body(item["body"], ctx["cfg"]) if cannot else phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"]), None, None, True, routed.get("run_id")
+        tail = phrases.text("NOT_NAMED_NEXT", ctx["cfg"], request=request_id, route=core._command("route", project, request_id=request_id, flow="<name>"))
         reply = phrases.body(item["body"], ctx["cfg"]).rstrip("\n") + "\n\n" + tail
     else:
         shown = phrases.asked_view(item["body"], ctx["cfg"]) if channel == "messaging" and phrases.is_router_question(item) else item["body"]      # a phone shows the question and its framing, never the template around it

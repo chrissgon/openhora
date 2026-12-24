@@ -415,7 +415,7 @@ def from_flow(flow: dict, root: str, pack, refuse: bool = True) -> list:
         else:
             try:
                 facts = _task_facts(t["skill"], root, refuse)
-            except skill_meta.SkillError as e:
+            except (skill_meta.SkillError, manifest.ManifestError) as e:
                 raise PlanError(str(e)) from None
         one = {"key": t["key"], "skill": t["skill"], "title": t["title"], "text": t["text"],
                "depends_on": list(t["depends_on"]), "milestone": bool(t["milestone"]) or facts["mandatory_milestone"], **facts}
@@ -571,8 +571,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
     if deliveries is not None:
         lines.insert(-1, f"Estimate: {RUNS_PER_TASK * runs} runs ({ESTIMATE_FORMULA}).")
     for n, u in enumerate(unrouted or [], 1):
-        # the reply of a delivery refused as not runnable is never printed: it may say that the work starts
-        lines += ["", f"Not planned {n}: {u['item']} ({u['why']}).", phrases.en("BODY_CANNOT_YET").format(request=request["id"])] if u.get("not_runnable") else \
+        # a delivery refused as not runnable is one line: neither its skill nor its reply, which may say that the work starts
+        lines += ["", f"Not planned {n}: {u['item']}. {phrases.en('TITLE_CANNOT_YET')}."] if u.get("not_runnable") else \
                  ["", f"Not planned {n}: {u['item']} ({u['why']}). The router's reply, whole:", "", u["reply"].rstrip("\n")]
     count = f"{len(tasks)} task{'s' if len(tasks) != 1 else ''}"
     title = f"Plan: {len(deliveries) + len(unrouted or [])} deliveries ({count})" if several else f"Plan: {flow or tasks[0]['skill']} ({count})"
@@ -819,23 +819,39 @@ def _declared(skills, root: str) -> dict:
     return declared
 
 
-def _needed_refusal(skills: list, refused: list, root: str):
-    """The first refused delivery (of refused: (record, the skills it asked for)) that writes an input of one of these skills
-    (the artifact contract, as _contract_deps reads it), as the record of the delivery that needs it, or None."""
-    reads = [i for d in _declared(skills, root).values() for i in d["inputs"]]
-    for record, theirs in refused:
-        writes = [o for d in _declared(theirs, root).values() for o in d["outputs"]]
-        if any(same_artifact(i, o) for i in reads for o in writes):
-            return record
+def _required_rows(skill: str, root: str) -> list:
+    """The inputs the skill requires (the rows of its `## Inputs` table, each a list of alternatives), as derive() reads them."""
+    try:
+        meta = skill_meta.declared(os.path.join(root, "skills", skill))
+        with open(os.path.join(root, "skills", skill, "SKILL.md"), encoding="utf-8") as f:
+            return flow_files.required_rows(f.read(), meta["inputs"])
+    except (skill_meta.SkillError, OSError):
+        return []
+
+
+def _needed_refusal(skills: list, planned: list, refused: list, root: str, exists):
+    """The first refused delivery (of refused: (record, the skills it asked for)) that writes a required input of one of these
+    skills which the project does not have (exists) and no planned skill writes, as the record of the delivery that needs it,
+    or None. An input a skill only may read takes nothing down."""
+    written = [o for d in _declared(planned, root).values() for o in d["outputs"]]
+    for skill in skills:
+        for row in _required_rows(skill, root):
+            if any(exists(path) or any(same_artifact(path, o) for o in written) for path in row):
+                continue
+            for record, theirs in refused:
+                writes = [o for d in _declared(theirs, root).values() for o in d["outputs"]]
+                if any(same_artifact(path, o) for path in row for o in writes):
+                    return record
     return None
 
 
 def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: str, *, pack, limits: dict,
-            past: list, forced=(), project_language=None, imported) -> dict:
+            past: list, forced=(), project_language=None, imported, exists=lambda path: False) -> dict:
     """One plan from the routes of the deliveries, in the order listed (decision P3). routed is [{"item", "route",
     "reply"}], route None when the router asked or gave no route line, else read_route() with "checked". A delivery
     whose route is not valid, or names a skill that cannot be run (NotRunnable, also kept as "not_runnable"), goes to "unrouted" with the whole reply and gets no task.
-    So does a delivery that reads what such a delivery writes: its "not_runnable" also holds "needs", the other delivery's words. A task depends on a task of an
+    So does a delivery that requires what such a delivery writes and the project does not have (exists(path), as derive() takes
+    it): its "not_runnable" also holds "needs", the other delivery's words. A task depends on a task of an
     earlier delivery whose skill writes one of its inputs (the artifact contract); other deliveries do not wait for
     each other. Each task gets its agent (assign: agent_of, or imported_owner for an imported skill's task, whose reason is kept in
     `agent_why`; imported is the project's imported entries; None for every task when no area agent is configured). The language of a delivery's tasks is the request's own (the person's choice), else the one the
@@ -855,7 +871,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
         asked = [t["skill"] for t in flows[checked["flow"]]["tasks"] if t.get("skill")] if "flow" in checked else [checked["skill"]]
         try:
             mine = delivery_tasks(route, k, flows, root, pack, prefix=several)
-            record = _needed_refusal(asked, refusals, root)
+            record = _needed_refusal(asked, [t["skill"] for t in tasks if t.get("skill")], refusals, root, exists)
         except NotRunnable as e:    # this delivery alone is left out, with those that read what it writes: the others still get their plan
             mine, record = None, e.record()
         if record is not None:

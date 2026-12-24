@@ -220,14 +220,15 @@ def _combined(ctx: dict, request: dict, routed: list) -> dict:
     pack = plan.pack_skills(cfg, core.ROOT)
     forced = ops_sources.forced_for(ctx, request["text"])  # the sources an @mention names are in the plan whatever the router chose
     mine = ops_language.project_of(cfg)
+    exists = ops_waits._exists(cfg["project"])
     out = plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=[], forced=forced, project_language=mine,
-                       imported=_imported(cfg))
+                       imported=_imported(cfg), exists=exists)
     ops_flows.vet(ctx, out["tasks"])
     past = []
     for skill in dict.fromkeys(t["skill"] for t in out["tasks"] if t.get("skill")):
         past += core._stored(ctx, ctx["store"].task_runs_of_skill, skill)
     return plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=past, forced=forced,
-                        project_language=mine, imported=_imported(cfg)) if past else out
+                        project_language=mine, imported=_imported(cfg), exists=exists) if past else out
 
 
 def _route_run(ctx: dict, request: dict) -> dict:

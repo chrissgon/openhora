@@ -34,30 +34,21 @@ def unclassified(item: dict) -> bool:
 
 
 def refused(item: dict) -> bool:
-    """Whether the question is of a request that is refused because a skill cannot run (#1439): it says so in the maintainer's sentence, never "not understood"."""
-    return unclassified(item) and bool((item.get("payload") or {}).get("not_runnable"))
+    """Whether the question is of a request that is refused whole because a skill cannot run (#1439): it says so in the maintainer's sentence, never "not understood"."""
+    return unclassified(item) and phrases.is_title(item.get("title"), "TITLE_CANNOT_YET")
 
 
-def next_step(cfg, channel: str, request_id: int, route: str) -> str:
-    """What a person may do with a request that is not run: the phone's sentence names no terminal command (L62)."""
-    if channel == "messaging":
-        return phrases.phone("NOT_NAMED_NEXT_PHONE", cfg, request=request_id)
-    return phrases.text("NOT_NAMED_NEXT", cfg, request=request_id, route=route)
-
-
-def not_planned(cfg, channel: str, request_id: int, unrouted: list, route: str) -> list:
-    """The lines of a plan's conversation reply for what it does not plan. A delivery refused because a skill cannot run is said in the maintainer's sentence, never in
-    the planning agent's words (they may say that the work starts), and the next step follows the last of them."""
+def not_planned(cfg, channel: str, unrouted: list) -> list:
+    """The lines of a plan's conversation reply for what it does not plan. A delivery refused because a skill cannot run is one line, never in the planning agent's
+    words (they may say that the work starts) and with no next step (the plan's own is the one that keeps the other deliveries)."""
     lines = []
     for n, u in enumerate(unrouted, 1):
         if u.get("not_runnable"):
-            lines += [phrases.text("PHONE_NOT_PLANNED", cfg, n=n, item=u["item"]), phrases.text("BODY_CANNOT_YET", cfg, request=request_id), ""]
+            lines += [phrases.text("PHONE_NOT_PLANNED", cfg, n=n, item=u["item"]) + " " + phrases.text("TITLE_CANNOT_YET", cfg) + ".", ""]
         elif channel == "messaging":
             lines += [phrases.text("PHONE_NOT_PLANNED", cfg, n=n, item=u["item"]), phone_questions.clean(u["reply"].rstrip("\n"), cfg), ""]
         else:
             lines += [phrases.text("PLAN_NOT_PLANNED", cfg, n=n, item=u["item"]), u["reply"].rstrip("\n"), ""]
-    if any(u.get("not_runnable") for u in unrouted):
-        lines += [next_step(cfg, channel, request_id, route), ""]
     return lines
 
 
