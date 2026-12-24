@@ -191,7 +191,7 @@ def test_the_reading_of_an_own_list_case(arm, accepted, outcome, missing, want):
 
 # --- one run: the calls, the missing id and the views ---------------------------------------------------------------
 
-def one_run(tmp_path, case, replies, arm="S2", setting="again", how=None):
+def one_run(tmp_path, case, replies, arm="S2", setting="again", how=None, ran=lambda: None):
     variant(setting)
     case = dict(case, stub=dict({arm: replies} if replies else {}, **(how or {})))
     fin2.install_stub(case, arm, str(KIT))
@@ -200,6 +200,7 @@ def one_run(tmp_path, case, replies, arm="S2", setting="again", how=None):
     job = (arm, "new", case["id"], 1, False)
     got = fin2.attempt(job, case, str(folder / "a1"), str(folder), setting if arm == "S2" else None)
     assert got["error"] is None, got["error"]
+    ran()                                             # what changes between the run and its line
     return fin2.line_of(job, case, got, meta, got["cost"]["charge"], 0.0, got["cost"]["known"], [])
 
 
@@ -518,11 +519,12 @@ def test_the_missing_id_is_read_from_nobody_here_of_a_question_or_a_plan(monkeyp
 # --- what the review of the pull request asked --------------------------------------------------------------------------
 
 def test_the_commit_and_the_list_of_a_line_are_read_at_its_own_run(tmp_path, monkeypatch):
-    case = one_case(tmp_path, "forward")
-    monkeypatch.setattr(fin2.drive, "commit", lambda: "d" * 40)
-    monkeypatch.setattr(fin2, "list_sha256", lambda: "e" * 64)
-    line = one_run(tmp_path, case, [reply("eng-implement")])          # the run's meta says "c" * 40 and "l"
-    assert line["commit"] == "d" * 40 and line["list_sha256"] == "e" * 64
+    def moved():
+        monkeypatch.setattr(fin2.drive, "commit", lambda: "d" * 40)
+        monkeypatch.setattr(fin2, "list_sha256", lambda: "e" * 64)
+
+    line = one_run(tmp_path, one_case(tmp_path, "forward"), [reply("eng-implement")], ran=moved)
+    assert line["commit"] == "d" * 40 and line["list_sha256"] == "e" * 64       # the run's meta says "c" * 40 and "l"
 
 
 def test_a_failed_attempt_is_part_of_the_cost_of_every_view(tmp_path):
