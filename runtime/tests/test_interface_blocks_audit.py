@@ -685,7 +685,7 @@ import "@FAKE@";
 import { settle } from "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-17"]);
 await settle();
 const section = main.querySelector("#ub-17");
 const out = { title: section.children[0].textContent, cells: {} };

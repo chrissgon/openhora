@@ -138,6 +138,30 @@ console.log(JSON.stringify({ ids: [a.id, b.id], key: [a.project, a.read], ready,
     assert (out["whileHeld"], out["afterOne"], out["afterBoth"]) == (1, 1, 0), "a read is reloaded while anyone holds it, and never once released"
 
 
+@needs_node
+def test_a_peek_gives_a_held_or_parked_answer_and_reads_nothing_even_after_the_projects_mark_moved(tmp_path):
+    out = run_node(tmp_path, r"""
+const s = service();
+s.projects = [{ id: P, name: "North", config: { accepted: true } }];
+s.versions = { [P]: { version: 3 } };
+const r = reads.createReads();
+const key = { project: P, read: "flows" };
+const none = r.peek(key, P);
+r.prefetch(key, api.flows, P);
+await new Promise((resolve) => setTimeout(resolve, 30));
+const mark = s.log.length;
+const parked = r.peek(key, P);
+s.versions = { [P]: { version: 4 } };
+await r.reload("change");
+const later = r.peek(key, P);
+console.log(JSON.stringify({ none, parked, later, asked: asked(s, mark), bad: r.peek({}) }));
+""")
+    assert out["none"] is None and out["bad"] is None, "nothing cached, nothing to peek"
+    assert out["parked"]["loaded"] is True and out["parked"]["value"]["path"] == f"/projects/{P}/flows", "a prefetched answer is peeked, parked or not"
+    assert f"/projects/{P}/flows" not in out["asked"], "peeking and a later change of the mark ask nothing of a parked read (R2-m11)"
+    assert out["later"] is not None
+
+
 # --- the reload ---------------------------------------------------------------------------------------------------------------------------------
 
 

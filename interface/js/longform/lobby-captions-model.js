@@ -2,6 +2,7 @@
 // a catalogue block's parameters and the rules that check what a person typed there. No DOM, no client and no state: longform/lobby-captions.js draws and sends. The page
 // only builds the shapes the service accepts; the service (captions-edit) decides again, and its sentence for a refusal is shown as it came.
 
+import { byteSize } from "../format.js";
 /** The word of a view's `words` with this `index` (the list is in order, but an index is a number the service gave, not a position), or undefined. */
 function wordAt(words, index) {
   return (Array.isArray(words) ? words : []).find((w) => w && w.index === index);
@@ -69,6 +70,27 @@ export function clearAnchor(beat) {
 /** Drop (true) or keep (false) the overlay of a beat. */
 export function overlayEdit(beat, dropped) {
   return { op: "overlay", beat, dropped: Boolean(dropped) };
+}
+
+/** The kinds of effect of a review, each by the name a person reads (= captions.py EFFECT_KINDS; a test compares). */
+const EFFECT_NAMES = { punch: "Zoom in", flash: "Flash", dip: "Dip", mono: "Black and white", tint: "Colour tint" };
+
+export const effectLine = (e) => `${EFFECT_NAMES[e.kind] || "Effect"}${e.lost || e.word_from === null ? ": its words are gone" : ` over words ${e.word_from} to ${e.word_to}`}`;
+
+/** The same for the transitions (= captions.py TRANSITION_KINDS; a test compares): one stands at a word, or at a beat. */
+const TRANSITION_NAMES = { glitch: "Glitch", bloom: "Bloom", zoom_blur: "Zoom blur", blur_to_card: "Blur to a card", dip: "Dip", slide: "Slide", zoom: "Zoom" };
+
+export function transitionLine(t) {
+  const at = t.lost ? ": its place is gone" : t.beat !== undefined ? ` at beat ${t.beat}` : ` at word ${t.word}`;
+  return `${TRANSITION_NAMES[t.kind] || "A"} transition${at}`;
+}
+
+export function removeTransition(id) {
+  return { op: "transition", id, remove: true };
+}
+
+export function removeEffect(id) {
+  return { op: "effect", id, remove: true };
 }
 
 /** Remove one animation of the review. */
@@ -255,7 +277,7 @@ export async function blobSha256(blob) {
 export function draftLine(draft) {
   if (!draft || typeof draft !== "object") return "";
   const seconds = typeof draft.seconds === "number" && draft.seconds > 0 ? `${Math.round(draft.seconds * 10) / 10} s` : "";
-  const size = typeof draft.size === "number" && draft.size > 0 ? `${(draft.size / 1048576).toFixed(1)} MiB` : "";
+  const size = typeof draft.size === "number" && draft.size > 0 ? byteSize(draft.size) : "";
   return [seconds, size].filter(Boolean).join(", ");
 }
 
@@ -384,7 +406,7 @@ export function directorView(director) {
   }
   const left = (Array.isArray(d.not_applied) ? d.not_applied : []).filter((n) => n && typeof n.op === "string")
     .map((n) => `${n.op}: ${text(n.code)}${n.field ? " " + text(n.field) : ""}`);
-  return { available: d.available === true, button: text(d.button) || "Propose the edit", sent: text(d.sent), revisable: d.revisable === true, reviseButton: text(d.revise_button) || "Ask for changes",
+  return { available: d.available === true, sha256: text(d.sha256), button: text(d.button) || "Propose the edit", sent: text(d.sent), revisable: d.revisable === true, reviseButton: text(d.revise_button) || "Ask for changes",
     note: text(d.supervised_note), items, notApplied: left };
 }
 

@@ -64,7 +64,7 @@ function cell(state, caption, ...content) {
 /** One list, with the gallery's data and the changes a state asks for. */
 function list(changes = {}) {
   const block = createLeftList({ onBack: none, onCounter: none, onTab: none, onSearch: none, onStateFilter: none, onProjectFilter: none, onClear: none,
-    onProject: none, onAgent: none, onDecision: none, onPlace: none, onToggleList: none, agentLook: look });
+    onGroup: none, onAgent: none, onDecision: none, onPlace: none, onToggleList: none, agentLook: look });
   block.set({ ...BASE, ...changes });
   return block.el;
 }

@@ -463,7 +463,7 @@ const win = {
     host: "127.0.0.1:8765",
     replace(v) { entries[index] = v; later(() => fire("hashchange")); },
   },
-  history: { back() { if (index > 0) { index -= 1; later(() => fire("hashchange")); } } },
+  history: { back() { if (index > 0) { index -= 1; later(() => { fire("popstate"); fire("hashchange"); }); } } },
   matchMedia: (query) => { media.query = query; return media; },
   addEventListener(type, fn) { (listeners[type] ||= []).push(fn); }, removeEventListener() {},
   setTimeout: () => 0, clearTimeout() {},
@@ -496,7 +496,7 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, hash: win.locatio
   read: calls.filter((c) => c[0] === "skills").map((c) => c.slice(1)), called: called(),
   open: one(".wb-scr-03-screen") ? one(".wb-scr-03-screen").cls().includes("wb-scr-18-room") : null }));
 """)
-    assert out["base"] == "building" and out["overlay"] == "control" and out["hash"] == f"#/p/{PID}/control", "the room stands over the building"
+    assert out["base"] == "world" and out["overlay"] == "control" and out["hash"] == f"#/p/{PID}/control", "the room stands over the building"
     assert out["title"] and out["skills"] == len(SKILLS["skills"]), "a row per skill of the read"
     assert out["sections"] == ["Skills", "Imported", "Interpreter"]
     for part in ("imported", "interpreter"):
@@ -584,7 +584,7 @@ room().querySelector('[aria-label="Close"]').click();
 await settle();
 console.log(JSON.stringify({ hash: win.location.hash, overlay: app.state().overlay, room: Boolean(room()), base: app.state().base }));
 """.replace("PID", PID))
-    assert out["hash"] == f"#/p/{PID}" and out["overlay"] is None and not out["room"] and out["base"] == "building", "Close goes back to the building"
+    assert out["hash"] == f"#/p/{PID}" and out["overlay"] is None and not out["room"] and out["base"] == "world", "Close goes back to the building"
 
 
 @needs_node

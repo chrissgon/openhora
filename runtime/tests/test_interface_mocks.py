@@ -16,6 +16,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_mocks.py
 """
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -28,6 +29,7 @@ import pytest
 import standin_tree as st
 
 service = st.load("service")
+operations = st.load("operations")
 
 INTERFACE = st.REPO / "interface"
 JS = INTERFACE / "js"
@@ -38,7 +40,8 @@ SHAPES = json.loads((Path(__file__).parent / "fixtures" / "interface_gap_shapes.
 NODE = shutil.which("node")
 needs_node = pytest.mark.skipif(NODE is None, reason="node is not installed")
 
-NOT_MOCKED = {"onAuthFailure", "onWrite", "tokenFile", "pollJob"}
+NOT_MOCKED = {"onAuthFailure", "onWrite", "tokenFile", "pollJob", "threadsOpen"}   # threadsOpen: not a request, whether the G-32 threads are open
+
 # The functions of the routes the service does not have yet: their gap, method and route (the plan's section 5 and the designs' route tables).
 GAPS = {
     "configRead": ("G-1", "GET", "/projects/{p}/config"), "standingList": ("G-2", "GET", "/projects/{p}/standing"), "clock": ("G-6", "GET", "/clock"),
@@ -65,6 +68,37 @@ GAPS = {
     "pairCode": ("G-38", "POST", "/pair-code"), "phoneAccess": ("G-38", "GET", "/phone-access"), "devices": ("G-38", "GET", "/devices"),
     "pairingCheck": ("G-38", "GET", "/pairing-check"), "pairing": ("G-38", "POST", "/pairing"),
 }
+
+# API-B1: the reads whose route the service has, and every gap line (their routes answer 404 on today's service: the page draws Q-1's sentence).
+LIVE_READS = {"projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
+    "sources", "attachments", "reminders", "task", "progress", "agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact",
+    "artifactRaw", "mediaList", "captionsRead", "videoDownload", "videoStill", "videoCatalogue", "videoChecklist", "videoLookStillFile",
+    "videoStoryboardFile", "videoWatch", "videoMediaFile", "videoCredits", "videoRenderScan", "audioList", "audioListenFile", "commands", "job"}
+# API-B2: the writes that change one local file or row, bound to the hash the page read, with no model and no effect.
+LIVE_WRITES = {"flowSave", "routinePause", "routineCancel", "instructionsSet", "instructionsAdd", "profileSet", "profileAccept", "profileReject",
+    "sourceDescribe", "reminderForget", "reminderRestore", "verdict"}
+# API-B3: the writes that bring a file in (a source added, imported or refreshed, a held file added or discarded, a file staged or handed over).
+LIVE_FILES = {"sourceAdd", "sourceImport", "sourceRefresh", "attachmentAdd", "attachmentDiscard", "stageFile", "handOver"}
+# API-B4a: the stops (a decision rejected, a request cancelled, a running task stopped); nothing starts from them.
+LIVE_STOPS = {"reject", "cancel", "stopTask"}
+# API-B4b: the decisions that start work (answer, release, approve, retry, go-ahead, a request and its route, the planning agent's conversation).
+LIVE_DECISIONS = {"answer", "release", "approve", "retry", "goAhead", "route", "request", "say"}
+# API-B5a: the settings that narrow or wait (a mode narrowed, a model fixed, a routine created as a draft); none releases work by itself.
+LIVE_SETTINGS = {"setMode", "setModel", "routineCreate"}
+# API-B5b: the consents and the schedules (an agent's consent, a routine's consent, approval and resume): principle 9's page writes.
+LIVE_CONSENTS = {"giveConsent", "routineChange", "routineApprove", "routineResume"}
+# API-B6a: a video started, run and its words saved (local work), the looks and the storyboard drawn; the reminder's write (no form is offered for it
+# until the recipients read exists) and the three writes of the audio library that have no control yet.
+LIVE_VIDEO = {"mediaIn", "videoNew", "videoRun", "captionsEdit", "videoLookStills", "videoStoryboard"}
+LIVE_HIDDEN = {"remind", "audioRemove", "audioRole", "audioStarter"}
+# API-B6b: what sends words out or downloads, what spends model money, and the approvals by hash. The mock table is empty.
+LIVE_SOURCES = {"videoMediaFind", "videoMediaFetchPicks", "audioFind", "audioFetch", "audioKeep"}
+LIVE_MONEY = {"videoMediaWebsearch", "videoMediaScanExplain", "videoDirect"}
+# API-B7: the stored set read back, so that a review opened again searches nothing.
+LIVE_SET = {"videoMediaSet", "pressJob"}
+LIVE_APPROVALS = {"videoMediaApprove", "videoMediaApproveAsset", "videoAudioApprove", "videoDraftApprove"}
+LIVE_REST = LIVE_SOURCES | LIVE_MONEY | LIVE_APPROVALS
+LIVE = LIVE_READS | set(GAPS) | LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS | LIVE_VIDEO | LIVE_HIDDEN | LIVE_REST | LIVE_SET
 P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's three projects (js/mocks/content.js)
 
 # How each function is called in the runs below (JavaScript, `api` the client). A function of a long-form panel's video or audio route is called too:
@@ -93,15 +127,15 @@ CALLS = {
     "captionsRead": f"api.captionsRead('{P}', 1)", "captionsEdit": f"api.captionsEdit('{P}', 1, 1, [])", "videoDownload": f"api.videoDownload('{P}', 1)",
     "videoStill": f"api.videoStill('{P}', 1)", "videoCatalogue": f"api.videoCatalogue('{P}')", "videoChecklist": f"api.videoChecklist('{P}')",
     "videoLookStills": f"api.videoLookStills('{P}', 1)", "videoLookStillFile": f"api.videoLookStillFile('{P}', 1, 'a.png')", "videoStoryboard": f"api.videoStoryboard('{P}', 'p')",
-    "videoStoryboardFile": f"api.videoStoryboardFile('{P}', 'k', 'sheet.png')", "videoWatch": f"api.videoWatch('{P}', 1)", "videoMediaFind": f"api.videoMediaFind('{P}', 1, false)",
-    "videoMediaFetchPicks": f"api.videoMediaFetchPicks('{P}', 1)", "videoMediaApprove": f"api.videoMediaApprove('{P}', 1)", "videoMediaWebsearch": f"api.videoMediaWebsearch('{P}', 1, false)",
-    "videoMediaScanExplain": f"api.videoMediaScanExplain('{P}', 1, false)", "videoDirect": f"api.videoDirect('{P}', 1)",
+    "videoStoryboardFile": f"api.videoStoryboardFile('{P}', 'k', 'sheet.png')", "videoWatch": f"api.videoWatch('{P}', 1)", "videoMediaFind": f"api.videoMediaFind('{P}', 1)",
+    "videoMediaFetchPicks": f"api.videoMediaFetchPicks('{P}', 1)", "videoMediaApprove": f"api.videoMediaApprove('{P}', 1)", "videoMediaWebsearch": f"api.videoMediaWebsearch('{P}', 1)",
+    "videoMediaScanExplain": f"api.videoMediaScanExplain('{P}', 1)", "videoDirect": f"api.videoDirect('{P}', 1)",
     "videoMediaApproveAsset": f"api.videoMediaApproveAsset('{P}', 1, 's', 'h', false)", "videoMediaFile": f"api.videoMediaFile('{P}', 1, 'sheet.png')",
-    "videoCredits": f"api.videoCredits('{P}', 1)", "videoRenderScan": f"api.videoRenderScan('{P}', 1)", "audioList": f"api.audioList('{P}')",
-    "audioRemove": f"api.audioRemove('{P}', 1, false)", "audioFind": f"api.audioFind('{P}', 'music', 'calm', false)", "audioFetch": f"api.audioFetch('{P}', 1, 1, false)",
-    "audioKeep": f"api.audioKeep('{P}', 1, 1, null, false)", "audioRole": f"api.audioRole('{P}', 1, {{ role: 'intro' }})", "audioStarter": f"api.audioStarter('{P}', false)",
+    "videoCredits": f"api.videoCredits('{P}', 1)", "videoMediaSet": f"api.videoMediaSet('{P}', 1)", "pressJob": f"api.pressJob('{P}', '{'a' * 32}')", "videoRenderScan": f"api.videoRenderScan('{P}', 1)", "audioList": f"api.audioList('{P}')",
+    "audioRemove": f"api.audioRemove('{P}', 1, false)", "audioFind": f"api.audioFind('{P}', 'music', 'calm')", "audioFetch": f"api.audioFetch('{P}', 1, 1)",
+    "audioKeep": f"api.audioKeep('{P}', 1, 1, null, false)", "audioRole": f"api.audioRole('{P}', 1, {{ role: 'intro' }})", "audioStarter": f"api.audioStarter('{P}')",
     "audioListenFile": f"api.audioListenFile('{P}', 'a.wav')", "videoAudioApprove": f"api.videoAudioApprove('{P}', 1)", "videoDraftApprove": f"api.videoDraftApprove('{P}', 1)",
-    "commands": f"api.commands('{P}')", "say": f"api.say('{P}', 'hello @ada', {{ conversation: 'team' }})", "sync": f"api.sync('{P}')", "dispatch": f"api.dispatch('{P}')",
+    "commands": f"api.commands('{P}')", "say": f"api.say('{P}', 'hello @ada', {{ conversation: 'team' }})",
     "job": "api.job('1')",
     "configRead": f"api.configRead('{P}')", "standingList": f"api.standingList('{P}')", "clock": "api.clock()", "setup": f"api.setup('{P}')",
     "emptyPlaces": f"api.emptyPlaces('{A}')", "platforms": f"api.platforms('{P}')", "whatLeaves": f"api.whatLeaves('{P}')",
@@ -151,6 +185,8 @@ globalThis.fetch = async (url, init) => {
 setToken("@TOKEN@");
 const api = await import("@JS@/api.js");
 const { MOCKS } = await import("@JS@/mocks/index.js");
+const { WORLD, CHECKED } = await import("@JS@/mocks/index.js");
+const useWorld = (...names) => { for (const n of names) MOCKS[n] = n === "versions" ? CHECKED : WORLD; };
 const TODAY = new Date().toISOString().slice(0, 10);
 const out = {};
 const take = async (call) => {
@@ -199,7 +235,8 @@ def test_every_function_but_the_token_files_read_is_mocked_by_its_own_name_with_
     assert "mocked(" not in source[source.index("export function tokenFile("):source.index("export function tokenFile(") + 400], "the token file's read is never mocked"
     entries = table_names()
     assert len(entries) == len(set(entries)), "one line per function"
-    assert sorted(entries) == sorted(mocked), set(entries) ^ set(mocked)
+    assert sorted(entries) == sorted(set(mocked) - LIVE), set(entries) ^ (set(mocked) - LIVE)
+    assert LIVE <= set(mocked), LIVE - set(mocked)
     assert set(CALLS) == set(mocked), set(CALLS) ^ set(mocked)
     # the rule is written where a maintainer looks: the top of api.js, the table, and the interface's readme
     assert "THE MOCK RULE" in source and "THE MOCK RULE" in TABLE.read_text(encoding="utf-8")
@@ -220,7 +257,8 @@ def test_each_gap_function_is_marked_with_its_gap_and_names_the_route_its_design
         call = re.search(r'send\("(GET|POST)", (["`])([^"`]*)\2', body)
         assert call and call.group(1) == method and shape(call.group(3)) == shape(route), (name, call and call.groups(), route)
         assert (method, shape(route)) not in routes, f"{name}: {method} {route} is a route of the service now; take its mark away"
-        assert f"// {gap}" in TABLE.read_text(encoding="utf-8").split(f"  {name}: ", 1)[1].split("\n", 1)[0], f"the table's line of {name} names {gap}"
+        if name not in LIVE:
+            assert f"// {gap}" in TABLE.read_text(encoding="utf-8").split(f"  {name}: ", 1)[1].split("\n", 1)[0], f"the table's line of {name} names {gap}"
 
 
 # --- the answers --------------------------------------------------------------------------------------------------------------------------
@@ -304,7 +342,7 @@ def check_shape(value, skel, where):
 def answers(tmp_path_factory):
     if NODE is None:
         pytest.skip("node is not installed")
-    lines = "\n".join(f"out[{json.dumps(name)}] = await take(() => {call});" for name, call in CALLS.items())
+    lines = "\n".join(f"out[{json.dumps(name)}] = await take(() => {call});" for name, call in CALLS.items() if name not in LIVE)
     return run_node(tmp_path_factory.mktemp("answers"), lines + "\nout.__seen = seen;")
 
 
@@ -315,6 +353,8 @@ def test_every_mock_of_a_route_the_service_has_answers_with_the_keys_of_its_fixt
     for kind in ("plan", "question", "review", "effect"):
         pending = merged(pending, skeleton_of(fixtures[f"pending-{kind}"]))
     for name, fixture in FIXTURE_OF.items():
+        if name in LIVE:
+            continue
         got = answers[name]
         assert got["ok"], (name, got)
         if fixture is None:
@@ -332,13 +372,16 @@ def test_every_mock_of_a_route_the_service_has_answers_with_the_keys_of_its_fixt
         within(got["value"], allowed, name, ADDED)
         if isinstance(allowed, dict) and name in ("projects", "sources", "reminders", "profile", "costs"):     # the answers that always carry every key
             assert set(allowed) <= set(got["value"]), (name, set(allowed) - set(got["value"]))
-    assert {"removed"} <= set(answers["sources"]["value"]) and "recently_cancelled" in answers["reminders"]["value"]
+    if "sources" not in LIVE:
+        assert {"removed"} <= set(answers["sources"]["value"])
+    if "reminders" not in LIVE:
+        assert "recently_cancelled" in answers["reminders"]["value"]
 
 
 @needs_node
 def test_every_mock_of_a_route_the_service_does_not_have_answers_in_the_shape_its_design_names(answers):
     checked = []
-    for name in GAPS:
+    for name in [n for n in GAPS if n not in LIVE]:
         got = answers[name]
         if name in ("sourceVersionFile",):
             assert got["ok"] and "Starter" in got["value"]["blob"], "the original file's bytes"
@@ -349,19 +392,21 @@ def test_every_mock_of_a_route_the_service_does_not_have_answers_in_the_shape_it
         assert got["ok"], (name, got)
         check_shape(got["value"], SHAPES[name]["answer"], name)
         checked.append(name)
-    assert len(checked) == len(GAPS) - 4
+    assert len(checked) == len([n for n in GAPS if n not in LIVE]) - len({"sourceVersionFile", "memoryEdit", "memoryErase", "pairing"} - LIVE)
     # G-11 and G-12: a reminder by its recipient's reference answers in the design's shape of `remind`, the list in the design's shape of `reminders`
-    check_shape(answers["remind"]["value"], SHAPES["remind"]["answer"], "remind")
-    check_shape(answers["reminders"]["value"], SHAPES["reminders"]["answer"], "reminders")
+    if "remind" not in LIVE:
+        check_shape(answers["remind"]["value"], SHAPES["remind"]["answer"], "remind")
+    if "reminders" not in LIVE:
+        check_shape(answers["reminders"]["value"], SHAPES["reminders"]["answer"], "reminders")
 
 
 @needs_node
 def test_the_mocks_answer_from_memory_and_reach_the_service_only_for_the_token_check(answers):
     urls = [s["url"] for s in answers["__seen"]]
-    assert urls == ["/api/v1/versions"], urls
+    assert urls == ([] if "versions" in LIVE else ["/api/v1/versions"]), urls
     assert all(s["auth"] == "Bearer " + "t" * 64 for s in answers["__seen"])
     # the long-form panels' video and audio routes answer not_mocked (their panels open on the running service): the state the page draws
-    for name in ("videoCatalogue", "audioList", "mediaList", "captionsRead"):
+    for name in [n for n in ("videoCatalogue", "audioList", "mediaList", "captionsRead") if n not in LIVE]:
         assert not answers[name]["ok"] and answers[name]["status"] == 404 and answers[name]["word"] == "not_mocked", name
 
 
@@ -370,11 +415,12 @@ def test_the_mocks_answer_from_memory_and_reach_the_service_only_for_the_token_c
 
 @needs_node
 def test_deleting_a_mocks_line_sends_that_functions_real_request_and_only_that_one(tmp_path):
-    body = []
+    body = [f"useWorld(...{json.dumps(sorted(CALLS))});"]      # every line put back, so that the rule is shown for each function
+    PROBE = CALLS["agents"]
     for name, call in CALLS.items():
         body.append(f"""{{ const before = seen.length; const kept = MOCKS[{json.dumps(name)}]; delete MOCKS[{json.dumps(name)}];
   out[{json.dumps(name)}] = {{ got: await take(() => {call}), sent: seen.slice(before) }}; MOCKS[{json.dumps(name)}] = kept;
-  out[{json.dumps(name)}].other = await take(() => api.agents('{P}')); out[{json.dumps(name)}].after = seen.length - before; }}""")
+  out[{json.dumps(name)}].other = await take(() => {PROBE}); out[{json.dumps(name)}].after = seen.length - before; }}""")
     got = run_node(tmp_path, "\n".join(body))
     routes = [(r["method"], shape(r["pattern"])) for r in service.ROUTES]
     for name, entry in got.items():
@@ -419,7 +465,7 @@ out.gone = await take(() => api.versions());
 out.sent = seen.map((s) => [s.url, s.auth === null]);
 """)
     assert got["tokenFile"]["ok"] and got["tokenFile"]["value"]["token_file"] == "/x"
-    assert got["accepted"]["ok"] and sorted(got["accepted"]["value"]["versions"]) == sorted([P, H, A]), "the service took the token: the world's numbers"
+    assert got["accepted"]["ok"] and got["accepted"]["value"] == {"versions": {}}, "versions is live: the service's own answer"
     assert not got["refused"]["ok"] and got["refused"]["status"] == 401 and got["refusedCount"] == 1, "a refused token is the page's 401: the gate comes back"
     assert not got["gone"]["ok"] and got["gone"]["status"] == 0, "no service, no answer: the mocks never stand in for the service's check"
     assert got["sent"] == [["/token-file", True], ["/api/v1/versions", False], ["/api/v1/versions", False], ["/api/v1/versions", False]]
@@ -445,6 +491,7 @@ out.sent = seen.length;
 @needs_node
 def test_a_plan_approved_by_its_exact_hash_leaves_the_inbox_and_its_tasks_appear_and_a_wrong_hash_is_refused(tmp_path):
     got = run_node(tmp_path, f"""
+useWorld(...{json.dumps(sorted(LIVE))});
 let writes = 0;
 api.onWrite(() => {{ writes += 1; }});
 const made = await api.request('{P}', 'Write the FAQ page');
@@ -470,6 +517,7 @@ out.writes = writes;
 @needs_node
 def test_writes_change_the_mock_world_so_each_flow_runs_end_to_end(tmp_path):
     got = run_node(tmp_path, f"""
+useWorld(...{json.dumps(sorted(LIVE))});
 await api.setMode('{P}', 'bruno', 'stopped');
 out.mode = (await api.agents('{P}')).agents.find((a) => a.name === 'bruno').mode;
 out.offState = (await api.agentStates('{P}')).agents.find((a) => a.agent === 'bruno').state;
@@ -513,3 +561,179 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
     assert got["access"] == "live" and got["paired"]["ok"] and got["devices"] == 2
     assert "Call the printer." in got["reminders"]
     assert got["team"] == ["user", "assistant"] and got["found"] and got["noWords"]["status"] == 400
+
+
+def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
+    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
+    source = CLIENT.read_text(encoding="utf-8")
+    for name in LIVE_READS:
+        body = source[source.index(f"function {name}("):]
+        body = body[:body.index("\n}\n")]
+        assert 'send("GET"' in body or "send('GET'" in body, f"{name} is a read"
+    for name in LIVE_WRITES | LIVE_FILES | LIVE_STOPS | LIVE_DECISIONS | LIVE_SETTINGS | LIVE_CONSENTS | LIVE_VIDEO | LIVE_HIDDEN | LIVE_REST:
+        body = source[source.index(f"function {name}("):]
+        body = body[:body.index("\n}\n")]
+        assert 'send("POST"' in body, f"{name} is a write"
+    assert not {"sync", "dispatch"} & set(exported(source)), "no control: they come back with one (a sync writes to outside platforms, a dispatch starts paid runs)"
+    assert table_names() == [] and re.search(r"^export const MOCKS = \{\};$", TABLE.read_text(encoding="utf-8"), re.M), "no function is mocked"
+
+
+@needs_node
+def test_the_first_writes_send_only_what_their_route_takes(tmp_path):
+    body = "\n".join(f"{{ const before = seen.length; await take(() => {CALLS[name]}); out[{json.dumps(name)}] = seen.slice(before); }}" for name in sorted(LIVE_WRITES))
+    got = run_node(tmp_path, body, mocks=False)
+    routes = [(r["method"], shape(r["pattern"]), r) for r in service.ROUTES]
+    assert set(got) == LIVE_WRITES
+    for name, sent in got.items():
+        assert len(sent) == 1, (name, sent)
+        method, url = sent[0]["method"], sent[0]["url"].split("?")[0]
+        parts = tuple(url[len("/api/v1"):].split("/"))
+        found = [r for m, s, r in routes if m == method and len(s) == len(parts) and all(a == b or b == "*" for a, b in zip(parts, s))]
+        assert found, (name, method, url)
+        route = found[0]
+        row = operations.by_name(route["op"])
+        args = {a["name"]: a for a in row["args"]}
+        allowed = [n for n in (args if route["take"] is None else route["take"]) if n not in route["bind"] and n not in set(route["hidden"])]
+        given = set(json.loads(sent[0]["body"]) or {}) if sent[0]["body"] else set()
+        assert given <= set(allowed), (name, sorted(given - set(allowed)), allowed)
+        required = {n for n in allowed if args[n].get("required")}
+        assert required <= given, (name, sorted(required - given))
+
+
+@needs_node
+def test_the_file_writes_send_only_what_their_route_takes(tmp_path):
+    body = "\n".join(f"{{ const before = seen.length; await take(() => {CALLS[name]}); out[{json.dumps(name)}] = seen.slice(before); }}" for name in sorted(LIVE_FILES))
+    got = run_node(tmp_path, body, mocks=False)
+    routes = [(r["method"], shape(r["pattern"]), r) for r in service.ROUTES]
+    assert set(got) == LIVE_FILES
+    for name, sent in got.items():
+        assert len(sent) == 1, (name, sent)
+        method, url = sent[0]["method"], sent[0]["url"].split("?")[0]
+        parts = tuple(url[len("/api/v1"):].split("/"))
+        found = [r for m, s, r in routes if m == method and len(s) == len(parts) and all(a == b or b == "*" for a, b in zip(parts, s))]
+        assert len(found) == 1, (name, method, url)
+        route = found[0]
+        if route["upload"]:
+            payload = json.loads(sent[0]["body"])
+            assert set(payload) == {"name", "content_base64"}, (name, sorted(payload))
+            assert isinstance(payload["name"], str) and isinstance(payload["content_base64"], str), name
+            assert service.UPLOAD_NAME.fullmatch(payload["name"]), (name, payload["name"])
+            base64.b64decode(payload["content_base64"], validate=True)
+            continue
+        row = operations.by_name(route["op"])
+        args = {a["name"]: a for a in row["args"]}
+        allowed = [n for n in (args if route["take"] is None else route["take"]) if n not in route["bind"] and n not in set(route["hidden"])]
+        given = set(json.loads(sent[0]["body"]) or {}) if sent[0]["body"] else set()
+        assert given <= set(allowed), (name, sorted(given - set(allowed)), allowed)
+        required = {n for n in allowed if args[n].get("required")}
+        assert required <= given, (name, sorted(required - given))
+
+
+def sent_matches_routes(tmp_path: Path, calls: dict) -> None:
+    """Run each call of `calls` (name -> JavaScript) with the mocks off and check that it sends one request, to exactly one route of the service, with
+    only the keys that route takes and every required one."""
+    body = "\n".join(f"{{ const before = seen.length; await take(() => {js}); out[{json.dumps(name)}] = seen.slice(before); }}" for name, js in sorted(calls.items()))
+    got = run_node(tmp_path, body, mocks=False)
+    routes = [(r["method"], shape(r["pattern"]), r) for r in service.ROUTES]
+    assert set(got) == set(calls)
+    for name, sent in got.items():
+        assert len(sent) == 1, (name, sent)
+        method, url = sent[0]["method"], sent[0]["url"].split("?")[0]
+        parts = tuple(url[len("/api/v1"):].split("/"))
+        found = [r for m, s, r in routes if m == method and len(s) == len(parts) and all(a == b or b == "*" for a, b in zip(parts, s))]
+        assert len(found) == 1, (name, method, url)
+        route = found[0]
+        row = operations.by_name(route["op"])
+        args = {a["name"]: a for a in row["args"]}
+        allowed = [n for n in (args if route["take"] is None else route["take"]) if n not in route["bind"] and n not in set(route["hidden"])]
+        given = set(json.loads(sent[0]["body"]) or {}) if sent[0]["body"] else set()
+        assert given <= set(allowed), (name, sorted(given - set(allowed)), allowed)
+        required = {n for n in allowed if args[n].get("required")}
+        assert required <= given, (name, sorted(required - given))
+
+
+@needs_node
+def test_the_stops_send_only_what_their_route_takes(tmp_path):
+    sent_matches_routes(tmp_path, {name: CALLS[name] for name in LIVE_STOPS})
+
+
+@needs_node
+def test_the_decisions_send_only_what_their_route_takes(tmp_path):
+    # `say` goes with the planning agent's shape: the service's `say` takes only `text`; `{conversation}` is G-32 and is sent only while threadsOpen
+    calls = {name: CALLS[name] for name in LIVE_DECISIONS}
+    calls["say"] = f"api.say('{P}', 'Write the FAQ page')"
+    sent_matches_routes(tmp_path, calls)
+
+
+@needs_node
+def test_the_settings_send_only_what_their_route_takes(tmp_path):
+    # routineCreate goes with the fields the page's form sends (models/longform.js routineFields): the route requires a name and a flow
+    calls = {name: CALLS[name] for name in LIVE_SETTINGS}
+    calls["routineCreate"] = f"api.routineCreate('{P}', {{ name: 'evening', flow: 'weekly-report', every: 'minutes', minutes: 30 }})"
+    sent_matches_routes(tmp_path, calls)
+
+
+@needs_node
+def test_the_consents_send_only_what_their_route_takes(tmp_path):
+    # each goes with the fields its page caller sends: the four of the agent's consent, the routine's consent, the approval's hash
+    calls = {name: CALLS[name] for name in LIVE_CONSENTS}
+    calls["giveConsent"] = f"api.giveConsent('{P}', 'bruno', {{ model: 'example-model-c', mode: 'autonomous', config_sha256: 'c', warning_sha256: 'w' }})"
+    calls["routineChange"] = f"api.routineChange('{P}', 1, {{ consent: true, warning_sha256: 'w' }})"
+    calls["routineApprove"] = f"api.routineApprove('{P}', 1, 'x')"
+    sent_matches_routes(tmp_path, calls)
+
+
+@needs_node
+def test_the_video_writes_send_only_what_their_route_takes(tmp_path):
+    calls = {name: CALLS[name] for name in LIVE_VIDEO - {"mediaIn"}}
+    calls["captionsEdit"] = f"api.captionsEdit('{P}', 1, 1, [{{ op: 'edit', index: 0, text: 'x' }}])"
+    sent_matches_routes(tmp_path, calls)
+
+
+@needs_node
+def test_the_upload_of_a_recording_sends_the_bytes_to_the_one_stream_route(tmp_path):
+    got = run_node(tmp_path, f"await take(() => {CALLS['mediaIn']}); out.sent = seen.map((s) => [s.method, s.url, typeof s.body]);", mocks=False)
+    route = next(r for r in service.ROUTES if r["op"] == "media-in")
+    assert route["stream"] and got["sent"] == [["POST", f"/api/v1/projects/{P}/media", "object"]], "the file itself, never a JSON text"
+
+
+@needs_node
+def test_the_writes_with_no_control_send_only_what_their_route_takes(tmp_path):
+    calls = {name: CALLS[name] for name in LIVE_HIDDEN}
+    calls["remind"] = f"api.remind('{P}', 'in 2h', 'Check the page.', {{ to: 'telegram:1' }})"     # the route takes no `recipient` yet (G-11)
+    calls["audioRole"] = f"api.audioRole('{P}', 'calm', {{ role: 'intro' }})"
+    calls["audioRemove"] = f"api.audioRemove('{P}', 'calm', false)"
+    sent_matches_routes(tmp_path, calls)
+
+
+@needs_node
+def test_with_the_table_as_shipped_every_write_and_gap_reaches_the_service_for_the_example_projects_too(tmp_path):
+    """The mock world answers an example project's id with example data: with no line for a function, no press on a real project whose id equals one can be
+    answered that way."""
+    names = sorted(LIVE - LIVE_READS - {"versions"})
+    body = []
+    for name in names:
+        for project in (P, H, A):
+            call = re.sub(f"{P}|{H}|{A}", project, CALLS[name])
+            body.append(f"{{ const before = seen.length; await take(() => {call}); out[{json.dumps(name + ' ' + project)}] = seen.length - before; }}")
+    got = run_node(tmp_path, "\n".join(body))
+    assert got == {f"{name} {project}": 1 for name in names for project in (P, H, A)}
+
+
+@needs_node
+def test_the_videos_costly_outgoing_and_approving_writes_send_only_what_their_route_takes(tmp_path):
+    # each with the arguments its page caller sends
+    calls = {name: CALLS[name] for name in LIVE_REST}
+    calls["videoMediaFind"] = f"api.videoMediaFind('{P}', 1, 'a')"
+    calls["videoMediaWebsearch"] = f"api.videoMediaWebsearch('{P}', 1, 'a')"
+    calls["videoMediaScanExplain"] = f"api.videoMediaScanExplain('{P}', 1, 'a')"
+    calls["videoDirect"] = f"api.videoDirect('{P}', 1, 'shorter cards', 'a')"
+    calls["videoMediaApprove"] = f"api.videoMediaApprove('{P}', 1, 'a')"
+    calls["videoMediaApproveAsset"] = f"api.videoMediaApproveAsset('{P}', 1, 'beat7', 'a', 'a')"
+    calls["videoAudioApprove"] = f"api.videoAudioApprove('{P}', 1, 'a')"
+    calls["videoDraftApprove"] = f"api.videoDraftApprove('{P}', 1, 'a')"
+    calls["videoMediaFetchPicks"] = f"api.videoMediaFetchPicks('{P}', 1, 'a')"
+    calls["audioFind"] = f"api.audioFind('{P}', 'music', 'calm', 'a')"
+    calls["audioFetch"] = f"api.audioFetch('{P}', 'f', 'c1', 'a')"
+    calls["audioKeep"] = f"api.audioKeep('{P}', 'f', 'c1', '', true)"
+    sent_matches_routes(tmp_path, calls)

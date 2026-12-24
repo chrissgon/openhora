@@ -5,6 +5,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_media_stock_mixed.py
 """
 from __future__ import annotations
 
+from confirm_kit import sure
 import json
 
 import standin_tree as st
@@ -32,7 +33,7 @@ def test_a_mixed_source_has_the_audio_group_both_texts_and_is_accepted_again_bef
     assert found["sources"].calls == []
     assert "stock_not_accepted" in refused(ops_audio.audio_find, world["path"], "music", "calm piano")
     accepted(world)      # accepted again: the record holds the item
-    rows = ops.video_media_find(world["path"], found["task"], confirm=True)      # accepted: the picture search works
+    rows = sure(ops.video_media_find, world["path"], found["task"], confirm=True)      # accepted: the picture search works
     assert found["sources"].of("search", "mixed")
     seen = ops_audio.audio_find(world["path"], "music", "calm piano")
     assert seen["sources"] == ["mixed"] and rows

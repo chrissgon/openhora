@@ -16,10 +16,13 @@
 //     and Remove from Archive (G-28);
 //   - the reminders: the recipients of `reminder-recipients` (G-11) and the recently cancelled of `reminders` (G-12) under Not sent.
 // A read the service lacks (404 with no sentence of its own, an older service) still draws the one sentence NEEDS_NEWER where its part stands: the
-// channel falls back to the bridge's state of `GET /projects`, the source's versions to its newest one, the reminders' form to a field that says so.
+// channel falls back to the bridge's state of `GET /projects`, the source's versions to its newest one, the reminders to one line in place of New reminder.
 
 /** The one sentence of a part whose read the service lacks (Q-1 of the interface plan): no command. */
 export const NEEDS_NEWER = "This needs a newer openhora service.";
+
+/** The line that stands where New reminder would, while the service has no read of the recipients (G-11). */
+export const CANNOT_SET = "New reminders cannot be set here yet.";
 
 /** The sentence of a Restore the service answered with nothing to bring back (`reminder-restore`: only one cancelled in the last 10 minutes comes back). */
 export const NOTHING_BACK = "Nothing to bring back: only a reminder forgotten in the last 10 minutes comes back.";
@@ -69,15 +72,18 @@ const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "
  *   limits?: { open?: number, per_chat_per_day?: number, text_characters?: number, late_window_hours?: number } }} RemindersAnswer
  */
 
+import { byteSize } from "../../format.js";
+import { routeMissing } from "./gaps.js";
+
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 /**
- * Whether an error is a route the service does not have (404 with no sentence of its own): an older service, whose part draws NEEDS_NEWER.
+ * Whether an error is a route the service does not have (a 404 with no sentence of its own or the service's default one, or a 405 method): an older service, whose part draws NEEDS_NEWER.
  * @param {ReadError} error
  */
 export function isMissing(error) {
-  return Boolean(error && error.status === 404 && (!error.message || error.message === error.word));
+  return routeMissing(error);
 }
 
 /** Whether a read has settled: it answered (`value` is an object) or it failed (`error`). @param {unknown} value @param {ReadError} error */
@@ -119,18 +125,11 @@ export function stampWords(stamp) {
 }
 
 /**
- * A size in bytes as words: "0 bytes", "44 bytes", "84 KiB", "2.1 MiB".
- * @param {number | null | undefined} bytes
+ * A size in bytes as words (`format.js` `byteSize`); a value that is no size is "0 bytes". `limit`: the most that is taken.
+ * @param {number | null | undefined} bytes @param {boolean} [limit]
  */
-export function sizeWords(bytes) {
-  const n = typeof bytes === "number" && Number.isFinite(bytes) && bytes > 0 ? bytes : 0;
-  if (n < 1024) return `${n} ${n === 1 ? "byte" : "bytes"}`;
-  const units = ["KiB", "MiB", "GiB"];
-  let value = n / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
-  const shown = value >= 10 ? String(Math.round(value)) : String(Math.round(value * 10) / 10);
-  return `${shown} ${units[unit]}`;
+export function sizeWords(bytes, limit = false) {
+  return byteSize(typeof bytes === "number" && Number.isFinite(bytes) && bytes > 0 ? bytes : 0, limit);
 }
 
 /** The source id rule (runtime/sources.py; the source route's rule of `routes.js`). */
@@ -378,14 +377,15 @@ export function pickerModel({ place, connections = null, connectionsError = null
  * the fields of the one source; for Drive, OneDrive and Notion the picker (`pickerModel`, given as `picker`) and, for one item checked, its fields. `one`
  * is what the person typed in the one-source fields (kept when a redraw comes), `error` the refusal of the one source.
  * @param {{ place?: NewSourceModel["place"], files?: readonly PickedFile[], one?: { short?: string, description?: string } | null, error?: string | null,
- *   picker?: NewSourceModel["picker"] | null, pickedNames?: readonly string[] }} input
+ *   picker?: NewSourceModel["picker"] | null, pickedNames?: readonly string[], busy?: boolean }} input
  * @returns {NewSourceModel}
  */
-export function newSourceModel({ place = null, files = [], one = null, error = null, picker = null, pickedNames = [] }) {
+export function newSourceModel({ place = null, files = [], one = null, error = null, picker = null, pickedNames = [], busy = false }) {
   if (!place) return { place: null };
   if (place !== "computer") {
     /** @type {NewSourceModel} */
     const model = { place, picker: picker || { state: "ready", crumbs: [], items: [] } };
+    if (busy) model.busy = true;
     if (pickedNames.length === 1) {
       model.one = { short: one && typeof one.short === "string" ? one.short : shortNameOf(pickedNames[0]), description: one && one.description ? one.description : "",
         error: error || null };
@@ -396,6 +396,7 @@ export function newSourceModel({ place = null, files = [], one = null, error = n
   const chosen = files.map((f) => ({ name: f.name, size: sizeWords(f.size), short: shortNameOf(f.name), refused: f.refused || null }));
   /** @type {NewSourceModel} */
   const model = { place, files: chosen };
+  if (busy) model.busy = true;
   if (chosen.length === 1) {
     model.one = { short: one && typeof one.short === "string" ? one.short : chosen[0].short || "", description: one && one.description ? one.description : "",
       error: error || chosen[0].refused || null };
@@ -417,7 +418,7 @@ export function addPlan({ files, one = null, cap = null }) {
     const short = single ? String(one.short || "").trim() : shortNameOf(file.name);
     const description = single ? String(one.description || "").trim() : "";
     let refused = file.refused || null;
-    if (!refused && typeof cap === "number" && cap > 0 && file.size > cap) refused = `${file.name} is larger than ${sizeWords(cap)}.`;
+    if (!refused && typeof cap === "number" && cap > 0 && file.size > cap) refused = `${file.name} is larger than ${sizeWords(cap, true)}.`;
     if (!refused && !SOURCE_ID.test(short)) refused = `${short || file.name} is not a short name: lowercase letters, digits and hyphens, up to 40.`;
     if (!refused && taken.has(short)) refused = `${file.name} has the short name ${short}, which another file of this add takes.`;
     if (!refused) taken.add(short);
@@ -430,7 +431,7 @@ export function addPlan({ files, one = null, cap = null }) {
 /**
  * The page's memory of one source panel: the file chosen for Upload new version and its refusal, the description being written and its refusal, and the
  * line of the last write (the service's reply, or its refusal), and whether the last Open failed.
- * @typedef {{ upload?: { open?: boolean, file?: { name: string, size: number } | null, error?: string | null, warning?: string | null } | null,
+ * @typedef {{ upload?: { open?: boolean, file?: { name: string, size: number } | null, error?: string | null, warning?: string | null, busy?: boolean } | null,
  *   editing?: boolean, draft?: string | null, line?: string | null, openRefused?: boolean }} SourceMemory
  */
 
@@ -505,7 +506,7 @@ export function sourceModel({ id, sources, error = null, versions = null, versio
     // a file changed outside openhora is kept as the next version (`source-refresh` with no body)
     changed: type === "file" && status === "changed" && version !== null ? version + 1 : null,
     upload: upload ? { open: Boolean(upload.open), file: upload.file ? { name: upload.file.name, size: sizeWords(upload.file.size) } : null,
-      error: upload.error || null, warning: upload.warning || null } : null,
+      error: upload.error || null, warning: upload.warning || null, busy: Boolean(upload.busy) } : null,
     origin: String(found.origin || ""), newest, versions: rows, leave: out.leave, never: out.never, command: null, back,
   };
 }
@@ -600,11 +601,12 @@ function cancelledRow(r, errors) {
 
 /**
  * The reminders panel from the answer of `GET /projects/{p}/reminders` (null while it is not read) and the error of its read. `canWrite`: the page's
- * permissions allow `remind` (New reminder, Forget, Restore). Null while there is nothing to draw yet.
- * @param {{ reminders: unknown, error?: ReadError, canWrite?: boolean, memory?: RemindersMemory }} input
+ * permissions allow Forget and Restore. `canSet` (as `canWrite` when not given): they allow `remind`, and New reminder is offered; `unsettable`: the
+ * service has no read of the recipients, so no reminder can be set here and one line says so. Null while there is nothing to draw yet.
+ * @param {{ reminders: unknown, error?: ReadError, canWrite?: boolean, canSet?: boolean, unsettable?: boolean, memory?: RemindersMemory }} input
  * @returns {RemindersModel | null}
  */
-export function remindersModel({ reminders, error = null, canWrite = false, memory = {} }) {
+export function remindersModel({ reminders, error = null, canWrite = false, canSet = canWrite, unsettable = false, memory = {} }) {
   if (!isObject(reminders)) {
     if (!error) return null;
     return { state: "error", error: errorWords(error), waiting: [], notSent: [], about: [], canWrite: false };
@@ -627,7 +629,7 @@ export function remindersModel({ reminders, error = null, canWrite = false, memo
   if (typeof limits.text_characters === "number") about.push(["Text", `${limits.text_characters} characters`]);
   if (typeof limits.late_window_hours === "number") about.push(["Late window", `${limits.late_window_hours} h`]);
   return {
-    state: "ready", canWrite: Boolean(canWrite), saved: memory.saved || null,
+    state: "ready", canWrite: Boolean(canWrite), canSet: Boolean(canSet) && !unsettable, setLine: unsettable ? CANNOT_SET : null, saved: memory.saved || null,
     waiting: open.map((r) => waitingRow(r, memory.fresh ?? null, errors)),
     notSent: [...forgotten.map((r) => notSentRow(r, errors)), ...cancelled.map((r) => cancelledRow(r, errors)), ...gone.map((r) => notSentRow(r, errors))],
     about,

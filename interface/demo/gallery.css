@@ -28,6 +28,7 @@
 .wb-gal-h796 { height: 796px; }
 .wb-gal-standin { display: flex; align-items: center; justify-content: flex-end; gap: 8px; height: 56px; padding: 0 10px; box-sizing: border-box; }
 .wb-gal-w380 { width: 380px; max-width: 100%; }
+.wb-gal-ptoasts > * { position: static; }
 .wb-gal-live-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
 .wb-gal-live-head > h2 { margin: 0; font-size: 18px; }
 .wb-gal-live-stage { position: relative; display: grid; gap: 12px; min-width: 0; padding: 16px; border-radius: var(--pui-radius); background-color: var(--wb-ground); color: var(--pui-text); }
@@ -103,6 +104,7 @@
 .wb-gal-tipdown { min-width: 0; padding-bottom: 72px; }
 .wb-gal-mk { gap: 8px; }
 .wb-gal-stage { position: relative; box-sizing: border-box; flex: none; width: var(--wb-gal-w, 264px); max-width: 100%; height: var(--wb-gal-h, 264px); border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); overflow: hidden; }
+.wb-gal-bld { box-sizing: border-box; width: var(--wb-gal-w); height: var(--wb-gal-h); line-height: 0; }
 .wb-gal-area { box-sizing: border-box; width: var(--wb-gal-w); height: var(--wb-gal-h); display: grid; place-items: end center; padding: 6px; border: 1px dashed var(--pui-text-muted); border-radius: var(--pui-radius); }
 .wb-gal-stage-label { position: absolute; left: 12px; bottom: 6px; margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
 .wb-gal-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 40px; padding: 8px 12px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }
@@ -142,6 +144,11 @@
 .wb-gal-gd-dock { position: absolute; z-index: 6; top: calc(var(--wb-bar-h) + 8px); bottom: var(--wb-edge); right: var(--wb-edge); width: var(--wb-panel-narrow); }
 .wb-gal-gd-half { position: absolute; z-index: 6; left: 0; right: 0; bottom: 0; height: 380px; }
 .wb-gal-fill { height: 100%; max-height: none; }
+.wb-gal-gd-stage { position: relative; box-sizing: border-box; width: 560px; max-width: 100%; height: 360px; border-radius: var(--pui-radius); background-color: var(--pui-bg-emphasis); }
+.wb-gal-gd-pa { position: absolute; left: 40px; bottom: 40px; }
+.wb-gal-gd-sa { width: 160px; height: 44px; }
+.wb-gal-gd-pl { position: absolute; right: 40px; top: 40px; }
+.wb-gal-gd-sl { width: 140px; height: 280px; }
 .wb-gal-gd-spot { box-sizing: border-box; border-radius: var(--pui-radius); background-color: var(--wb-raised); }
 .wb-gal-gd-spot.is-marker { border: 2px dashed var(--pui-border); background-color: transparent; }
 .wb-gal-gd-p3, .wb-gal-gd-p4, .wb-gal-gd-p5, .wb-gal-gd-pm3, .wb-gal-gd-pm4, .wb-gal-gd-pm5 { position: absolute; }
@@ -277,3 +284,13 @@
 .wb-gal-pzoom { position: absolute; right: var(--wb-edge); bottom: calc(var(--wb-gal-sheet) + var(--wb-edge)); }
 .wb-gal-prow { position: absolute; right: calc(var(--wb-edge) + 106px + var(--wb-rail-gap)); top: calc(100% - var(--wb-gal-sheet) - var(--wb-edge) - var(--wb-control-h)); }
 .wb-gal-plist { left: 8px; right: 8px; top: 8px; bottom: calc(var(--wb-gal-sheet) + var(--wb-edge) + var(--wb-control-h) + var(--wb-rail-gap)); }
+/* The setup guide's pictures: each column (or the page's switch) shows the file of its own theme, not the page's colour mode. */
+:root .wb-gal-dark .wb-blk-gd-pic > .wb-blk-gd-shot.is-dark { display: block; }
+:root .wb-gal-dark .wb-blk-gd-pic > .wb-blk-gd-shot.is-light { display: none; }
+:root .wb-gal-light .wb-blk-gd-pic > .wb-blk-gd-shot.is-light { display: block; }
+:root .wb-gal-light .wb-blk-gd-pic > .wb-blk-gd-shot.is-dark { display: none; }
+
+.wb-gal-pics { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.wb-gal-pics-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wb-gal-pic { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin: 0; max-width: 100%; }
+.wb-gal-pic > p { margin: 0; font-size: 12px; color: var(--pui-text-muted); }

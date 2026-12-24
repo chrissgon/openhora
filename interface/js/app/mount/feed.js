@@ -20,6 +20,8 @@ import { build } from "../routes.js";
 import { createHostedScreen, lineTarget } from "../../screens/activity_feed.js";
 import * as feeds from "../models/feed.js";
 import * as teams from "../models/team.js";
+import { threadsOpen } from "../models/gaps.js";
+import { NEWER } from "../models/day.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -111,6 +113,7 @@ export function mount(first) {
 
   /** @param {MountContext} c */
   function teamOf(c) {
+    if (!threadsOpen(c.api)) return teams.teamModel({ answer: null, agents: agentsOf(c), state: teams.receptionState(c.chrome.rail), canSend: false, unavailable: NEWER, rail: c.chrome.rail });
     const state = held && held.project === c.route.project ? held.handle.state() : null;
     return teams.teamModel({
       answer: state && state.loaded ? /** @type {import("../models/team.js").ConversationAnswer} */ (state.value) : null, agents: agentsOf(c),
@@ -177,6 +180,7 @@ export function mount(first) {
 
   /** Hold the project's conversation while the Team column is seen, and let it go when it is not. */
   function holdConversation() {
+    if (!threadsOpen(ctx.api)) { if (held) held.handle.release(); held = null; return; }
     const project = feeds.teamSeen(memory, ctx.layout, ctx.route) ? ctx.route.project : null;
     if (held && held.project === project) return;
     if (held) held.handle.release();
@@ -186,7 +190,7 @@ export function mount(first) {
   /** Send a team message (D-10): `say` in the project's conversation, followed to its end; the text stays in the field when it did not go. @param {string} text */
   async function send(text) {
     const project = ctx.route.project;
-    if (sending || !project || !mayPost(ctx) || !String(text || "").trim()) return;
+    if (sending || !project || !mayPost(ctx) || !threadsOpen(ctx.api) || !String(text || "").trim()) return;
     sending = true;
     error = null;
     /** @type {any} */

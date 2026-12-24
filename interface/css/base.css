@@ -2,7 +2,7 @@
    rendered Markdown). What belongs to one screen is in the file of that screen. Colours, radius, spacing and
    type size come from the styling library's tokens (--pui-*), which follow prefers-color-scheme by themselves; the page adds a few derived properties (--wb-*) written
    from those tokens only: nothing here sets a colour of its own but the brand pair. The service sends the policy "default-src 'self'", so there is no inline style
-   anywhere: every rule is in a file of this folder, and a script writes only two custom properties (--wb-x, --wb-y, --wb-share) through the CSS Object Model.
+   anywhere: every rule is in a file of this folder, and a script writes only custom properties (--wb-x, --wb-y, --wb-share, and the camera's --wb-cam-x, --wb-cam-y and --wb-cam-s) through the CSS Object Model.
    Linked by index.html in this order: base, longform, blocks, then screens. A later rule wins a tie, so a rule that overrides one of the same weight stays in the same file as that rule or in a file that loads after it. */
 
 /* --- the brand typefaces (C-13, D-1): woff2 latin subsets copied into vendor/fonts/, loaded from this origin only. font-display: swap shows the text
@@ -66,10 +66,13 @@
   --wb-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --wb-font-brand: "Space Grotesk", "Inter", system-ui, sans-serif;      /* the wordmark on the token prompt, and nothing else */
   --wb-font-title: "Pixelify Sans", var(--wb-font-system);   /* titles only (design system, Type) */
+  --wb-font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif;   /* the system's colour emoji fonts, never downloaded: the chip and the emote of a figure (WP-CHAT C7) */
   --wb-list-w: 300px;                /* the left list (design system, Layout) */
   /* The closed list (design system, Colour): no Perfect UI source, so they stay as values. Nothing else in the page's stylesheets is a colour literal. */
   --wb-link: light-dark(#1A56C4, #A8C7FA);         /* openhora only: the one link colour */
   --wb-kind-doing: light-dark(#0092CD, #07B6F0);   /* openhora only: the library's default blue, kept for the world's "doing" kind */
+  --wb-select: #1D3FA0;   /* openhora only: the selection mark (the corner brackets of world-layout REQ-84) over the world's art, the same in both modes because the art does not change with the mode (WP-CHAT C1) */
+  --wb-select-halo: #FFFFFF;   /* openhora only: the 1 px halo round the selection mark, so that it reads on the world's dark surfaces too (WP-CHAT C2) */
   --wb-rail-w: calc(var(--wb-control-h) + 8px + 2 * var(--pui-border-width));   /* UB-21: the agent rail, 46 px: one 36 px avatar button, 4 px of padding on each side, the border (design system, Layout) */
   --wb-rail-gap: 8px;                /* UB-21: between the rail and its hover card, the open right-side panel, or on the phone the zoom group (design system, Layout) */
 }

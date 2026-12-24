@@ -50,7 +50,7 @@ RULES = {
     ".wb-blk-ed-tile.is-sel": "background-color: color-mix(in srgb, var(--pui-theme) 22%, transparent); outline: 2px solid var(--pui-theme); outline-offset: -2px;",  # 1143
     ".wb-blk-ed-tile.is-brush": "outline: 2px solid var(--pui-theme); outline-offset: -2px;",  # 1144
     ".wb-blk-ed-ghost": "opacity: 0.6; image-rendering: pixelated;",  # 1145
-    ".wb-blk-ed-br": "position: absolute; box-sizing: border-box; width: 10px; height: 10px; border: 0 solid var(--pui-theme);",  # 785
+    ".wb-blk-ed-br": "position: absolute; box-sizing: border-box; width: 12px; height: 12px; border: 0 solid var(--wb-select); filter: drop-shadow(1px 0 0 var(--wb-select-halo)) drop-shadow(-1px 0 0 var(--wb-select-halo)) drop-shadow(0 1px 0 var(--wb-select-halo)) drop-shadow(0 -1px 0 var(--wb-select-halo));",  # 785
     ".wb-blk-ed-dim": "position: absolute; z-index: 2; box-sizing: border-box; border-radius: var(--pui-radius); background-color: color-mix(in srgb, var(--wb-shadow-ink) 45%, transparent); pointer-events: none;",  # 1147
     ".wb-blk-ed-dialog": "box-sizing: border-box; width: var(--wb-panel-narrow); max-width: 100%; background-color: var(--wb-raised); box-shadow: var(--wb-elev); color: var(--pui-text);",  # 556
     ".wb-blk-ed-command": "box-sizing: border-box; display: flex; align-items: flex-start; gap: 8px; min-width: 0; padding: 6px 6px 6px 10px; border-radius: var(--pui-radius); background: var(--wb-sunken);",  # 452
@@ -652,7 +652,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-14"]);
 const section = main.querySelector("#ub-14");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
@@ -688,7 +688,7 @@ def test_the_gallery_draws_every_state_of_the_three_boards(tmp_path):
             assert c["caption"] == CAPTIONS[key], key
         assert cells["tab-focus"]["focus"] == ["Edit"] and cells["bar-undone"]["focus"] == ["Undo"] and cells["save-focus"]["focus"] == ["Save"]
         assert cells["item-focus"]["focus"] == ["Desk"] and cells["search-focus"]["focus"] == ["Search the catalog"] and cells["category-focus"]["focus"]
-        assert cells["entry"]["edit"] == [["Zoom out", "Zoom in", "Fit", "Edit the office"]]
+        assert cells["entry"]["edit"] == [["Zoom out", "Zoom in", "Fit the world", "Edit the office"]]
         assert "No piece matches “rocket”." in cells["search-none"]["text"] and "No picture yet" in cells["item-missing"]["text"]
         assert "Ada's seat would have no path to the door." in cells["placing-cut-off"]["text"] and "At most 64 tiles." in cells["room-size-error"]["text"]
         assert cells["world"]["tiles"] == [] and cells["world-removed"]["tiles"] == [] and cells["world-taken"]["tiles"] == ["is-bad"]
@@ -699,7 +699,7 @@ def test_the_gallery_draws_every_state_of_the_three_boards(tmp_path):
         for key in ("in-place", "in-place-placing", "in-place-taken", "in-place-selected", "in-place-painting", "in-place-leave", "in-place-saving", "in-place-refused", "in-place-card"):
             c = cells[key]
             assert c["tab"] and c["marks"] and c["dims"] >= 2 and c["inert"] == 2, key
-            assert c["edit"] == [["Zoom out", "Zoom in", "Fit"]], "while the editor is open the group holds no edit control"
+            assert c["edit"] == [["Zoom out", "Zoom in", "Fit the world"]], "while the editor is open the group holds no edit control"
             assert c["inbox"] == "Waiting for you, 4 decisions", "the inbox icon stays live"
         assert cells["in-place-leave"]["dialog"] is True and cells["in-place-leave"]["dims"] == 3 and cells["in-place-leave"]["focus"] == ["Keep editing"]
         assert "Saving the layout" in cells["in-place-saving"]["text"] and "Load the stored layout" in cells["in-place-refused"]["text"]

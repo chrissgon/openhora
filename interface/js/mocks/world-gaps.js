@@ -104,7 +104,7 @@ const BROWSE = {
     { id: "d-1", name: "Pricing research", kind: "folder", bytes: null, ago: 4000 },
     { id: "d-2", name: "plans-2026.csv", kind: "file", bytes: 2140, ago: 3000 },
     { id: "d-3", name: "support-answers.docx", kind: "file", bytes: 18320, ago: 2000 },
-    { id: "d-4", name: "launch-video.mov", kind: "file", bytes: 310000000, ago: 1000, reason: "over 25 MB: a source holds files of 25 MB at most" },
+    { id: "d-4", name: "launch-video.mov", kind: "file", bytes: 310000000, ago: 1000, reason: "over 26.2 MB: a source holds files of 26.2 MB at most" },
   ] },
   onedrive: { connected: false, items: [] },
   notion: { connected: true, items: [{ id: "n-1", name: "Launch checklist", kind: "page", bytes: null, ago: 500, address: "notion.example/launch-checklist" }] },
@@ -119,6 +119,8 @@ export async function buildGaps(ctx, P) {
     chains: extra.chains.map((c) => ({ ...c, at: iso(ctx, -c.ago) })),
     delegations: extra.delegations.map((d) => ({ ...d, in_force: true })),
     standing: clone(extra.standing),
+    steps: [],
+    driven: [],
     platform: extra.platform ? { ...extra.platform, at: iso(ctx, -extra.platform.ago) } : null,
     memories: {},
     nextMemory: 1,
@@ -191,7 +193,9 @@ function changesOf(t) {
 function stepsOf(P) {
   const out = [];
   let id = 1;
-  for (const t of P.tasks.filter((x) => x.parent_id !== null && (x.state === "running" || x.state === "done")).sort((a, b) => a.id - b.id)) {
+  // the activity driver's tasks take their steps from P.gap.steps, not from the derivation below (world-activity.js)
+  const mine = (t) => (P.gap.driven || []).includes(`task:${t.id}`);
+  for (const t of P.tasks.filter((x) => x.parent_id !== null && !mine(x) && (x.state === "running" || x.state === "done")).sort((a, b) => a.id - b.id)) {
     const docs = P.docs.filter((d) => d.agent === t.agent).map((d) => d.path);
     const target = docs[0] || "docs/workbench/state.md";
     const start = Date.parse(t.state === "running" ? t.updated_at : t.created_at);
@@ -200,6 +204,7 @@ function stepsOf(P) {
       out.push({ id: id++, at: new Date(start + (n + 1) * 60000).toISOString(), agent: t.agent, kind, target: kind === "running_check" ? "the page check" : target, task: t.id, turn: null });
     });
   }
+  for (const s of P.gap.steps || []) out.push(s);
   return out.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || a.id - b.id).map((e, n) => ({ ...e, id: n + 1 }));
 }
 

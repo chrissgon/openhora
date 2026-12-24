@@ -8,7 +8,7 @@
 // (an image of a project or the still of a recording, as a Blob; the delivered video, as {blob, name}), all through the same `send`, so the token still travels only as the bearer header. `send` is the one place a request leaves the client, and it
 // hands the request to transport.js (the page's single network call).
 //
-// THE MOCK RULE (until the service has every route; the maintainer's direction of 2026-12-19). Every function below but `tokenFile` is written
+// THE MOCK RULE (the maintainer's direction of 2026-12-19; since API-B6b the table is empty). Every function below but `tokenFile` is written
 //     return mocked("<its name>", () => send(...));
 // The real request is written out in full and stays ready. While `js/mocks/index.js` holds an entry `<its name>` in its table MOCKS, `mocked`
 // sends that same request (the bearer header, the JSON body, the refusal as an ApiError, the reload after a write: all of `send`) to the mock
@@ -19,10 +19,22 @@
 // OPENHORA_MOCKS=off (`js/mocks/index.js` `mocksOff`).
 
 import { getToken } from "./token.js";
-import { transport } from "./transport.js";
+import { transport, ANSWERS_FROM_MEMORY } from "./transport.js";
 import { mockOf } from "./mocks/index.js";
 
 const PREFIX = "/api/v1";
+
+/** Whether the service has the threads of G-32 (the team channel, each agent's own thread). Turned to true by the package that lands G-32. */
+const THREADS = false;
+
+/**
+ * Whether the page may read and send in the threads of G-32: when the service has them, or while the answers of `conversation` come from the mock
+ * world (its line in MOCKS, or the transport that answers from memory), which has them.
+ * @returns {boolean}
+ */
+export function threadsOpen() {
+  return THREADS || ANSWERS_FROM_MEMORY || mockOf("conversation") !== null;
+}
 const TOKEN_FILE = "/token-file";   // the one path outside PREFIX: it needs no token, so the page can show where the token file is before it has one
 
 // The words the service gives an error (runtime/service.py WORDS), by status, for a body that carries none.
@@ -286,9 +298,12 @@ export function routineChange(p, id, fields = {}, options = {}) {
   return mocked("routineChange", () => send("POST", `/projects/${enc(p)}/routines/${enc(id)}/change`, { body: fields, signal: options.signal }));
 }
 
-/** POST /projects/{p}/routines/{id}/approve: {sha256?}; without the hash the preview, with it the approval of exactly that content. */
-export function routineApprove(p, id, sha256, options = {}) {
-  return mocked("routineApprove", () => send("POST", `/projects/${enc(p)}/routines/${enc(id)}/approve`, { body: { sha256 }, signal: options.signal }));
+/** POST /projects/{p}/routines/{id}/approve: {sha256?, language_shown?}; without the hash the preview, with it the approval of exactly that content.
+ * `languageShown` is the routine's own language as the preview that was drawn showed it: sent only when there is one (the service refuses a routine
+ * with a language when it is missing). */
+export function routineApprove(p, id, sha256, languageShown, options = {}) {
+  const body = languageShown ? { sha256, language_shown: languageShown } : { sha256 };
+  return mocked("routineApprove", () => send("POST", `/projects/${enc(p)}/routines/${enc(id)}/approve`, { body, signal: options.signal }));
 }
 
 /** POST /projects/{p}/routines/{id}/pause. */
@@ -638,14 +653,19 @@ export function videoWatch(p, id, { signal } = {}) {
   return mocked("videoWatch", () => send("GET", `/projects/${enc(p)}/videos/${enc(id)}/watch`, { raw: true, accept: "video/mp4", signal }));
 }
 
-/** POST /projects/{p}/videos/{id}/media/find (job): without `confirm` the words and the sources a search would use, nothing sent; with it the libraries are searched. The job's result is the answer. */
-export function videoMediaFind(p, id, confirm, { signal } = {}) {
-  return mocked("videoMediaFind", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/find`, { body: { confirm: Boolean(confirm) }, signal }));
+/** POST /projects/{p}/videos/{id}/media/find (job): without a hash the words and the sources a search would use, nothing sent; with the preview's `hash` (`confirm` goes with it) the libraries are searched. The job's result is the answer. */
+export function videoMediaFind(p, id, hash, { signal, press } = {}) {
+  return mocked("videoMediaFind", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/find`, { body: hash ? { confirm: true, hash, press } : {}, signal }));
 }
 
-/** POST /projects/{p}/videos/{id}/media/fetch-picks (job): fetches the full file of each pick and has the renderer normalise it. */
-export function videoMediaFetchPicks(p, id, { signal } = {}) {
-  return mocked("videoMediaFetchPicks", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/fetch-picks`, { signal }));
+/** POST /projects/{p}/videos/{id}/media/fetch-picks (job): without a hash what would be downloaded and from where, nothing downloaded or voided; with the preview's `hash` it fetches the full file of each pick and has the renderer normalise it. */
+export function videoMediaFetchPicks(p, id, hash, { signal, press } = {}) {
+  return mocked("videoMediaFetchPicks", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/fetch-picks`, { body: hash ? { hash, press } : {}, signal }));
+}
+
+/** GET .../media: what was found and fetched for this video, read back from the stored set. It searches and downloads nothing. */
+export function videoMediaSet(p, id, { signal } = {}) {
+  return mocked("videoMediaSet", () => send("GET", `/projects/${enc(p)}/videos/${enc(id)}/media`, { signal }));
 }
 
 /** POST /projects/{p}/videos/{id}/media/approve: without `hash` the media set to read (its sha256, credits and the files that need their own approval); with the current hash, the approval. */
@@ -653,22 +673,22 @@ export function videoMediaApprove(p, id, hash, { signal } = {}) {
   return mocked("videoMediaApprove", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/approve`, { body: hash ? { hash } : {}, signal }));
 }
 
-/** POST /projects/{p}/videos/{id}/media/websearch (job): without `confirm` the words that would be sent to the web search of the model that runs it, nothing sent; with it a model searches the open web and this
+/** POST /projects/{p}/videos/{id}/media/websearch (job): without a hash the words that would be sent to the web search of the model that runs it, nothing sent; with the preview's `hash` (`confirm` goes with it) a model searches the open web and this
  *  computer downloads a preview of each picture (up to 16 MiB each) from the sites found. The job's result is the answer. */
-export function videoMediaWebsearch(p, id, confirm, { signal } = {}) {
-  return mocked("videoMediaWebsearch", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/websearch`, { body: { confirm: Boolean(confirm) }, signal }));
+export function videoMediaWebsearch(p, id, hash, { signal, press } = {}) {
+  return mocked("videoMediaWebsearch", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/websearch`, { body: hash ? { confirm: true, hash, press } : {}, signal }));
 }
 
-/** POST /projects/{p}/videos/{id}/media/scan-explain (job): without `confirm` the text the scan found in the pictures that would be sent to the model that explains it, and which model, nothing sent; with it that
+/** POST /projects/{p}/videos/{id}/media/scan-explain (job): without a hash the text the scan found in the pictures that would be sent to the model that explains it, and which model, nothing sent; with the preview's `hash` (`confirm` goes with it) that
  *  model runs and the job's result carries its explanation (text nobody checked). */
-export function videoMediaScanExplain(p, id, confirm, { signal } = {}) {
-  return mocked("videoMediaScanExplain", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/scan-explain`, { body: { confirm: Boolean(confirm) }, signal }));
+export function videoMediaScanExplain(p, id, hash, { signal, press } = {}) {
+  return mocked("videoMediaScanExplain", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/media/scan-explain`, { body: hash ? { confirm: true, hash, press } : {}, signal }));
 }
 
 /** POST /projects/{p}/videos/{id}/direct (job): a model proposes the edit of the video from its recording (the words and their intonation), the script and the identity, and what passes the checks is put into the caption
  *  review as one new revision. With `revise` (the person's own words) it revises its last proposal. The job's result is the answer: how many edits were applied and which were not. */
-export function videoDirect(p, id, revise, { signal } = {}) {
-  return mocked("videoDirect", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/direct`, { body: typeof revise === "string" && revise ? { revise } : {}, signal }));
+export function videoDirect(p, id, revise, hash, { signal, press } = {}) {
+  return mocked("videoDirect", () => send("POST", `/projects/${enc(p)}/videos/${enc(id)}/direct`, { body: { ...(typeof revise === "string" && revise ? { revise } : {}), ...(hash ? { hash, press } : {}) }, signal }));
 }
 
 /** POST /projects/{p}/videos/{id}/media/approve-asset: the approval of one file found on the web. Without `confirm` the copyright warning, the host, the page and the claim; with `confirm` (the first 12 hex
@@ -702,15 +722,15 @@ export function audioRemove(p, id, confirm, { signal } = {}) {
   return mocked("audioRemove", () => send("POST", `/projects/${enc(p)}/audio/${enc(id)}/remove`, { body: { confirm: confirm === true }, signal }));
 }
 
-/** POST /projects/{p}/audio/find (job): {kind: "music"|"sfx", query, confirm}. Without `confirm` the words and the sources a search would use, nothing sent; with it the sources are searched and the job's
+/** POST /projects/{p}/audio/find (job): {kind: "music"|"sfx", query, confirm, hash}. Without a hash the words and the sources a search would use, nothing sent; with the preview's `hash` the sources are searched and the job's
  *  result is {find, refused: [{source, code}], candidates: [{candidate, source, item, kind, title, author, licence, seconds, page}], warnings: [{source, warning}], message}. This computer's own page only. */
-export function audioFind(p, kind, query, confirm, { signal } = {}) {
-  return mocked("audioFind", () => send("POST", `/projects/${enc(p)}/audio/find`, { body: { kind, query, confirm: Boolean(confirm) }, signal }));
+export function audioFind(p, kind, query, hash, { signal, press } = {}) {
+  return mocked("audioFind", () => send("POST", `/projects/${enc(p)}/audio/find`, { body: hash ? { kind, query, confirm: true, hash, press } : { kind, query }, signal }));
 }
 
-/** POST /projects/{p}/audio/fetch (job): {find, candidate, confirm}, `find` the id the search answered. Without `confirm` the source and the most bytes a fetch would take; with it the file is fetched and a listen copy made: {fetched, listen: "<sha12>.wav", seconds, already, warnings}. */
-export function audioFetch(p, find, candidate, confirm, { signal } = {}) {
-  return mocked("audioFetch", () => send("POST", `/projects/${enc(p)}/audio/fetch`, { body: { find, candidate, confirm: Boolean(confirm) }, signal }));
+/** POST /projects/{p}/audio/fetch (job): {find, candidate, confirm, hash}, `find` the id the search answered. Without a hash the source and the most bytes a fetch would take; with the preview's `hash` the file is fetched and a listen copy made: {fetched, listen: "<sha12>.wav", seconds, already, warnings}. */
+export function audioFetch(p, find, candidate, hash, { signal, press } = {}) {
+  return mocked("audioFetch", () => send("POST", `/projects/${enc(p)}/audio/fetch`, { body: hash ? { find, candidate, confirm: true, hash, press } : { find, candidate }, signal }));
 }
 
 /** POST /projects/{p}/audio/keep: {find, candidate, item_id?, role?, confirm}. Without `confirm` what would be stored (id, licence, author, credit, description, role, takes_role_from, warning); with it the sound is kept in the library: {stored, replayed, item, credit}. */
@@ -729,9 +749,9 @@ export function audioRole(p, id, { role, clear, confirm, signal } = {}) {
   return mocked("audioRole", () => send("POST", `/projects/${enc(p)}/audio/${enc(id)}/role`, { body, signal }));
 }
 
-/** POST /projects/{p}/audio/starter (job): {confirm}. Without `confirm` the starter sounds of the sound guide and the sources that would be contacted, nothing sent; with it each sound the library does not hold is fetched and kept: {entries: [{role, kind, description, licence, source, held, status}], kept}. This computer's own page only. */
-export function audioStarter(p, confirm, { signal } = {}) {
-  return mocked("audioStarter", () => send("POST", `/projects/${enc(p)}/audio/starter`, { body: { confirm: Boolean(confirm) }, signal }));
+/** POST /projects/{p}/audio/starter (job): {confirm, hash}. Without a hash the starter sounds of the sound guide and the sources that would be contacted, nothing sent; with the preview's `hash` each sound the library does not hold is fetched and kept: {entries: [{role, kind, description, licence, source, held, status}], kept}. This computer's own page only. */
+export function audioStarter(p, hash, { signal, press } = {}) {
+  return mocked("audioStarter", () => send("POST", `/projects/${enc(p)}/audio/starter`, { body: hash ? { confirm: true, hash, press } : {}, signal }));
 }
 
 /** GET /projects/{p}/audio/listen/{file}: the listen copy of a fetched sound (`<sha12>.wav`), as a Blob to play before it is kept (this computer's own page only). */
@@ -759,14 +779,9 @@ export function say(p, text, { conversation: name, signal } = {}) {
   return mocked("say", () => send("POST", `/projects/${enc(p)}/conversation`, { body: { text, conversation: name }, signal }));
 }
 
-/** POST /projects/{p}/sync (job): {dry_run?, take?, path?}. */
-export function sync(p, { dryRun, take, path, signal } = {}) {
-  return mocked("sync", () => send("POST", `/projects/${enc(p)}/sync`, { body: { dry_run: dryRun, take, path }, signal }));
-}
-
-/** POST /projects/{p}/dispatch (job). */
-export function dispatch(p, options) {
-  return mocked("dispatch", () => send("POST", `/projects/${enc(p)}/dispatch`, options));
+/** GET /projects/{p}/jobs/press/{press}: the job that one press started, as GET /jobs/{id} shows it; 404 when the service does not know the press, which then starts nothing. */
+export function pressJob(p, press, { signal } = {}) {
+  return mocked("pressJob", () => send("GET", `/projects/${enc(p)}/jobs/press/${enc(press)}`, { signal }));
 }
 
 /** GET /jobs/{id}: a job again, with state "running", "done" or "failed". */

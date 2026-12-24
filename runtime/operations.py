@@ -47,6 +47,8 @@ do, so that the generated tables and the shells cannot differ). A row:
   job          (optional) true when the operation calls a model or a platform, so that it may take minutes: the local
                service starts it in a thread and answers at once with a job to ask for again, instead of holding the
                request open. It is the one source of "returns a job"; every row whose `model` is not False has it
+  alone        (optional, with "job") one job of a project at a time holds this word: a second one is refused until the
+               first ended. "media-set" holds it per video (the set of one video), "sounds" per project.
   queues       (optional) true when the operation, while a run of the project is in progress, records its call and
                answers `{"queued": true}` instead of refusing, and the local service routes it when the run ends
                (`say`, `route`); only for a channel that drains the queue (ops_say.QUEUING_CHANNELS: the page), every
@@ -1211,9 +1213,9 @@ OPERATIONS = (
      "help": "take a reference from a public link (--link <url>): refused unless media.references is on in runtime.json (accepted with accept-config --widen); its subtitles and details are fetched with no account and no cookie and measured; nothing of the video is fetched",
      "natural": {"class": "G", "since": 4, "order": 177, "privacy": "own", "cost": "provider", "what": "take a reference video's measures from a public link", "about": "Take a reference video's measures from a public link.", "slots": {}}},
     {"name": "reference-video", "call": "reference_video",
-     "args": ({"name": "reference", "kind": "str", "required": True, "flag": "reference"}, {"name": "confirm", "kind": "flag"}),
-     "channels": ("terminal",), "model": False, "channel_arg": True,
-     "help": "measure the frames of a reference (--reference <id>, from reference-list): without --confirm it fetches nothing and says the duration and the size bound; with --confirm the whole video is fetched, measured and deleted at once",
+     "args": ({"name": "reference", "kind": "str", "required": True, "flag": "reference"}, {"name": "confirm", "kind": "flag"}, {"name": "hash", "kind": "str"}),
+     "channels": ("terminal",), "model": False, "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "measure the frames of a reference (--reference <id>, from reference-list): without --confirm it fetches nothing and says the duration and the size bound; with --confirm --hash <the sha256 it printed> the whole video is fetched, measured and deleted at once",
      "natural": {"class": "G", "since": 4, "order": 178, "privacy": "own", "cost": "provider", "what": "measure the frames of a reference video", "about": "Measure the frames of a reference video.", "slots": {}}},
     {"name": "reference-list", "call": "reference_list", "args": (),
      "channels": ("terminal",), "model": False, "channel_arg": True,
@@ -1237,15 +1239,20 @@ OPERATIONS = (
     # V9b-3a: the licensed pictures of a video (the media set the person approves). Class G, kind internal, like every media operation: never served in words. Terminal and page; the
     # local network's socket may not search, fetch or approve (LAN_REFUSED_OPS), only read the PNGs the container made. Messaging and the MCP mode have no row.
     {"name": "video-media-find", "call": "video_media_find",
-     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}),
-     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
-     "help": "find licensed pictures for the slots of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and says which words go to which sources; with --confirm the sources are searched and the previews drawn on a sheet",
+     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}, {"name": "hash", "kind": "str"}),
+     "channels": ("terminal", "page"), "model": False, "job": True, "alone": "media-set", "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "find licensed pictures for the slots of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and says which words go to which sources; with --confirm --hash <the sha256 it printed> the sources are searched and the previews drawn on a sheet",
      "natural": {"class": "G", "since": 4, "order": 184, "privacy": "off-host", "cost": "none", "what": "find licensed pictures for a new video", "about": "Find licensed pictures for a new video.", "slots": {}}},
     {"name": "video-media-fetch-picks", "call": "video_media_fetch_picks",
-     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},),
-     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
-     "help": "fetch the full file of each picture picked for a new video (--task <id>) and have the renderer normalise it; every slot with candidates needs a pick or another choice first",
+     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "hash", "kind": "str"},),
+     "channels": ("terminal", "page"), "model": False, "job": True, "alone": "media-set", "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "fetch the full file of each picture picked for a new video (--task <id>) and have the renderer normalise it: without --hash it downloads nothing and says how many files, how large and from where; with --hash <the sha256 it printed> it does it; every slot with candidates needs a pick or another choice first",
      "natural": {"class": "G", "since": 4, "order": 185, "privacy": "off-host", "cost": "none", "what": "fetch the pictures picked for a new video", "about": "Fetch the pictures picked for a new video.", "slots": {}}},
+    {"name": "video-media-set", "call": "video_media_set",
+     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},),
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
+     "help": "what was found and fetched for a new video (--task <id>), read back from the stored set: the candidates of the last search and the fetched pictures; it searches and downloads nothing",
+     "natural": {"class": "G", "since": 4, "order": 217, "privacy": "own", "cost": "none", "what": "read what was found for a new video's pictures", "about": "Read what was found and fetched for a new video's pictures.", "slots": {}}},
     {"name": "video-media-sheet-file", "call": "video_media_sheet_file",
      "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "file", "kind": "str", "required": True, "label": "sheet-preview.png, sheet.png or asset-<sha12>.png"},),
      "channels": ("page",), "model": False, "channel_arg": True,
@@ -1269,9 +1276,9 @@ OPERATIONS = (
     # V9b-3b: the pictures of a video found on the open web, and the stronger approval of one such file. Class G, kind internal: never served in words. Terminal and page; the local network's
     # socket may not call either (LAN_REFUSED_OPS); messaging and the MCP mode have no row.
     {"name": "video-media-websearch", "call": "video_media_websearch",
-     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}),
-     "channels": ("terminal", "page"), "model": True, "job": True, "channel_arg": True,
-     "help": "search the open web for pictures for the slots of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and says which words would go to the model's web search; with --confirm a model with web search runs, and this computer downloads a preview of each picture (up to 16 MiB each) from the sites it found; no licence is checked",
+     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}, {"name": "hash", "kind": "str"}),
+     "channels": ("terminal", "page"), "model": True, "job": True, "alone": "media-set", "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "search the open web for pictures for the slots of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and says which words would go to the model's web search; with --confirm --hash <the sha256 it printed> a model with web search runs, and this computer downloads a preview of each picture (up to 16 MiB each) from the sites it found; no licence is checked",
      "natural": {"class": "G", "since": 4, "order": 189, "privacy": "off-host", "cost": "model", "what": "search the web for pictures for a new video", "about": "Search the web for pictures for a new video.", "slots": {}}},
     {"name": "video-media-approve-asset", "call": "video_media_approve_asset",
      "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "slot", "kind": "str", "required": True, "flag": "slot", "label": "slot id"},
@@ -1282,17 +1289,17 @@ OPERATIONS = (
     # P9-a3: the explanation of the text a scan found in a video's pictures, the one route by which that text goes to a model (limit L83). Class G, kind internal: never served in words. Terminal and page; the local network's
     # socket may not call it (LAN_REFUSED_OPS); messaging and the MCP mode have no row.
     {"name": "video-media-scan-explain", "call": "video_media_scan_explain",
-     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}, {"name": "render", "kind": "flag"}),
-     "channels": ("terminal", "page"), "model": True, "job": True, "channel_arg": True,
-     "help": "explain in plain words the text and QR codes the scan found in the pictures of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and prints the text that would be sent and the model that would receive it; with --confirm that model runs (it costs model money) and its explanation is kept next to the scan, as text that nobody checked; only text from pictures found on stock libraries and the web is sent, never a picture, a frame, the search words or anything of the recording; with --render it explains the text read from the finished render instead (VQ-P9b-3), only when the project's media.consent lists render-ocr and its terms were accepted, and sends only those lines and QR items",
+     "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "confirm", "kind": "flag"}, {"name": "hash", "kind": "str"}, {"name": "render", "kind": "flag"}),
+     "channels": ("terminal", "page"), "model": True, "job": True, "alone": "media-set", "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "explain in plain words the text and QR codes the scan found in the pictures of a new video that waits at the caption review (--task <id>): without --confirm it sends nothing and prints the text that would be sent and the model that would receive it; with --confirm --hash <the sha256 it printed> that model runs (it costs model money) and its explanation is kept next to the scan, as text that nobody checked; only text from pictures found on stock libraries and the web is sent, never a picture, a frame, the search words or anything of the recording; with --render it explains the text read from the finished render instead (VQ-P9b-3), only when the project's media.consent lists render-ocr and its terms were accepted, and sends only those lines and QR items",
      "natural": {"class": "G", "since": 4, "order": 191, "privacy": "off-host", "cost": "model", "what": "explain the text found in the pictures of a new video", "about": "Explain the text found in the pictures of a new video.", "slots": {}}},
     # VQ-P8e: the director's proposal for the edit of a video, the one route by which a model's proposal reaches the caption review (limit L86). Class G, kind internal: never served in words. Terminal and page;
-    # the local network's socket may not call it (LAN_REFUSED_OPS); messaging and the MCP mode have no row. There is no confirm: the consent words are the standing yes and the button says what is sent.
+    # the local network's socket may not call it (LAN_REFUSED_OPS); messaging and the MCP mode have no row. The consent words are the standing yes and the button says what is sent; the press carries the sha256 of what it says (API-B7).
     {"name": "video-direct", "call": "video_direct",
      "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"}, {"name": "revise", "kind": "str", "label": "your words for a revision"},
-              {"name": "revise_file", "kind": "file", "flag": "revise-file"}),
-     "channels": ("terminal", "page"), "model": True, "job": True, "channel_arg": True,
-     "help": "ask the director for the edit of a new video that waits at the caption review (--task <id>): it costs model money, up to 4 runs of at most 15 minutes and 1.00 USD each; the project's media.consent must list transcript and intonation (accepted); the model gets the words of the recording and when each was said, their intonation as closed words and numbers, the script, four figures of the video identity, the sound library's ids and descriptions and the font list, never a picture, a frame or any audio; what it proposes is checked by code and written into the caption review as one change you can edit or remove, nothing is approved for you; with --revise <your words> (or --revise-file) it revises its own last proposal",
+              {"name": "revise_file", "kind": "file", "flag": "revise-file"}, {"name": "hash", "kind": "str"}),
+     "channels": ("terminal", "page"), "model": True, "job": True, "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "ask the director for the edit of a new video that waits at the caption review (--task <id>): without --hash it sends nothing and says what would be sent, to whom and for how much; with --hash <the sha256 it printed> it runs: it costs model money, up to 4 runs, each at most 15 minutes and limited to 1.00 USD (a model that is not stopped at the amount can cost more); the project's media.consent must list transcript and intonation (accepted); the model gets the words of the recording and when each was said, their intonation as closed words and numbers, the script, four figures of the video identity, the sound library's ids and descriptions and the font list, never a picture, a frame or any audio; what it proposes is checked by code and written into the caption review as one change you can edit or remove, nothing is approved for you; with --revise <your words> (or --revise-file) it revises its own last proposal",
      "natural": {"class": "G", "since": 4, "order": 213, "privacy": "off-host", "cost": "model", "what": "ask the director for the edit of a new video", "about": "Ask the director for the edit of a new video.", "slots": {}}},
     # VQ-P5-2: the person's own audio library and the approval of the sounds of a video. Class G, kind internal: never served in words. `audio-import` is the terminal's alone (it reads a path); the others are
     # terminal and page; the local network's socket may call none of them but `audio-list` (LAN_REFUSED_OPS); messaging and the MCP mode have no row.
@@ -1322,15 +1329,15 @@ OPERATIONS = (
     # VQ-P5-3b: sounds found online. Class G, kind internal: never served in words. Terminal and page; the local network's socket may call none of them (LAN_REFUSED_OPS).
     {"name": "audio-find", "call": "audio_find",
      "args": ({"name": "kind", "kind": "str", "required": True, "flag": "sound-kind", "label": "music or sfx"}, {"name": "query", "kind": "str", "required": True, "label": "words of ASCII letters, at most 60"},
-              {"name": "confirm", "kind": "flag"}),
-     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
-     "help": "search the sources this project uses for a sound (--sound-kind music|sfx --query <words>): without --confirm it sends nothing and says which words go to which sources and every warning of those sources; with --confirm each source is searched once and at most six candidates c1 to c6 come back",
+              {"name": "confirm", "kind": "flag"}, {"name": "hash", "kind": "str"}),
+     "channels": ("terminal", "page"), "model": False, "job": True, "alone": "sounds", "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "search the sources this project uses for a sound (--sound-kind music|sfx --query <words>): without --confirm it sends nothing and says which words go to which sources and every warning of those sources; with --confirm --hash <the sha256 it printed> each source is searched once and at most six candidates c1 to c6 come back",
      "natural": {"class": "G", "since": 4, "order": 206, "privacy": "off-host", "cost": "none", "what": "find a sound online", "about": "Find a sound online.", "slots": {}}},
     {"name": "audio-fetch", "call": "audio_fetch",
      "args": ({"name": "find", "kind": "str", "required": True, "label": "the id of the search"}, {"name": "candidate", "kind": "str", "required": True, "label": "c1 to c6"},
-              {"name": "confirm", "kind": "flag"}),
-     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
-     "help": "download the file of one candidate of a sound search (--find <id> --candidate c1) and make a copy to listen to: without --confirm it sends nothing; with --confirm the source's file is fetched and the renderer makes the copy; nothing enters the audio library until audio-keep",
+              {"name": "confirm", "kind": "flag"}, {"name": "hash", "kind": "str"}),
+     "channels": ("terminal", "page"), "model": False, "job": True, "alone": "sounds", "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "download the file of one candidate of a sound search (--find <id> --candidate c1) and make a copy to listen to: without --confirm it sends nothing; with --confirm --hash <the sha256 it printed> the source's file is fetched and the renderer makes the copy; nothing enters the audio library until audio-keep",
      "natural": {"class": "G", "since": 4, "order": 207, "privacy": "off-host", "cost": "none", "what": "fetch a sound found online", "about": "Fetch a sound found online.", "slots": {}}},
     {"name": "audio-keep", "call": "audio_keep",
      "args": ({"name": "find", "kind": "str", "required": True, "label": "the id of the search"}, {"name": "candidate", "kind": "str", "required": True, "label": "c1 to c6"},
@@ -1348,9 +1355,9 @@ OPERATIONS = (
      "help": "give a sound of the audio library a role of the sound guide, which pre-fills the sounds of every new video (--sound <id> --role <name>, or --clear to take its role away): without --confirm it changes nothing and says which sound loses the role; a role is held by one sound",
      "natural": {"class": "G", "since": 4, "order": 211, "privacy": "own", "cost": "none", "what": "give a sound a role", "about": "Give a sound of the audio library a role.", "slots": {}}},
     {"name": "audio-starter", "call": "audio_starter",
-     "args": ({"name": "confirm", "kind": "flag"},),
-     "channels": ("terminal", "page"), "model": False, "job": True, "channel_arg": True,
-     "help": "fetch the starter set of sounds of the sound guide, all free to use with no credit: without --confirm it sends nothing and lists each sound, its licence and the sources that would be contacted; with --confirm each sound the library does not hold is downloaded, checked against the one that was chosen and kept with its role",
+     "args": ({"name": "confirm", "kind": "flag"}, {"name": "hash", "kind": "str"},),
+     "channels": ("terminal", "page"), "model": False, "job": True, "alone": "sounds", "channel_arg": True, "exit_unless": ("stale", None),
+     "help": "fetch the starter set of sounds of the sound guide, all free to use with no credit: without --confirm it sends nothing and lists each sound, its licence and the sources that would be contacted; with --confirm --hash <the sha256 it printed> each sound the library does not hold is downloaded, checked against the one that was chosen and kept with its role",
      "natural": {"class": "G", "since": 4, "order": 212, "privacy": "off-host", "cost": "none", "what": "fetch the starter sounds", "about": "Fetch the starter set of sounds.", "slots": {}}},
     {"name": "audio-listen-file", "call": "audio_listen_file",
      "args": ({"name": "file", "kind": "str", "required": True, "label": "<sha12>.wav"},),
@@ -1491,7 +1498,7 @@ GROUPS = {
     # default policy and widened only with `accept-config --widen`, which prints the retention of the fallback routes. It needs `interpret` beside it (project_config), and does nothing until the
     # newest dated entry of runtime/interpreter_enable.json names a fallback route.
     "interpret-fallback": {"operations": ("say",), "kind": "interpret-fallback"},
-    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-checklist", "video-storyboard", "video-storyboard-file", "video-look-stills", "video-look-still-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
+    "media": {"operations": ("media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-checklist", "video-storyboard", "video-storyboard-file", "video-look-stills", "video-look-still-file", "media-remove", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-set", "video-media-sheet-file", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file"), "kind": None},   # V1b2-2: a new video from the page; in no GRANTS list, in no default (the page keeps its ceiling)
     # V1d-1: a video from a messaging app (decision 14). In no default policy and in no GRANTS list: accept-config --widen turns it on.
     "media-phone": {"operations": ("video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch"), "kind": None},
 }
@@ -1518,7 +1525,7 @@ SENDERS_KEY = "senders"                            # POL-2: in the LOADED policy
 EFFECT_CHANNELS = ("terminal", "page")             # the channels an effect may be approved from (decision D8, extended)
 LAN_REFUSED_EFFECTS = ("deliver",)                 # VD18 kept by decision 14: an approval of these effect words that arrives on the LAN socket of --lan is refused (runtime/service.py)
 LAN_REFUSED = "this approval is not taken from the page opened over the local network: approve it on this computer's page or in the terminal"
-LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-look-stills", "video-look-still-file", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file")    # VQ-P5-4a: the role of a sound and the starter set are never taken over the local network; VQ-P10b (L68): a look still is a frame of the recording; VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
+LAN_REFUSED_OPS = ("media-in", "video-download", "video-still", "video-look-stills", "video-look-still-file", "video-watch", "video-media-find", "video-media-fetch-picks", "video-media-set", "video-media-approve", "video-credits", "video-render-scan", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "audio-import", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file")    # VQ-P5-4a: the role of a sound and the starter set are never taken over the local network; VQ-P10b (L68): a look still is a frame of the recording; VD18 (limit L68): recorded media and a rendered video cross the loopback socket only (runtime/service.py); V9b-3a (L75): a search that sends words off the computer, a fetch and the approval of the media set are never taken over the local network (the sheet's own PNGs may cross); V9b-3b (L78, L80): the web search and the approval of one file found on the web are the same
 LAN_REFUSED_MEDIA = "a recording or a video is not sent over the local network: open this computer's own page (http://127.0.0.1) to upload or download it"
 INSTRUCTIONS_CHANNELS = ("terminal", "page")       # the channels that write the person's standing instructions BY DEFAULT (limit L40; a later package of channel policies makes it a grant): the rows instructions-set and instructions-add list exactly these (a literal each, as the table is read by ast.literal_eval; a test compares), and no policy widens a row's channels
 PROFILE_CHANNELS = ("terminal", "page")            # the channels that write an agent's profile BY DEFAULT (limit L40, AC1; as INSTRUCTIONS_CHANNELS: the rows profile-set, profile-accept and profile-reject list exactly these, a literal each, and a test compares)

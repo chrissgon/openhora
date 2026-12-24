@@ -4,6 +4,9 @@
 
 import { world } from "../js/mocks/instance.js";
 
+/** Every answer comes from the world in memory. */
+export const ANSWERS_FROM_MEMORY = true;
+
 const TOKEN_MIN = 32;
 
 const json = (status, body) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" } });

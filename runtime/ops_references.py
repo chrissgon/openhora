@@ -11,9 +11,10 @@ is deleted right after `measure`, in a `finally`, whatever `measure` returned (l
                                                           there); finds the platform whose fetch file lists the link's host exactly; fetches the subtitles and
                                                           the details (`fetch --stage meta`), measures them (`measure`), and answers
                                                           {"reference", "platform", "duration", "subtitles", "words", "beats"}
-  reference_video(project, reference, confirm=False, channel=None)    without `confirm`: the duration and the size bound, nothing else; with it: the whole
+  reference_video(project, reference, confirm=False, hash=None, channel=None)    without `confirm`: the duration and the size bound, nothing else; with it and the
+                                                          sha256 the preview gave: the whole
                                                           video is fetched (`fetch --stage video`), measured, and deleted; answers
-                                                          {"reference", "cuts", "shot_seconds_mean", "video_deleted": True}
+                                                          {"confirmed", "reference", "cuts", "shot_seconds_mean", "video_deleted": True}
   reference_list(project, channel=None)                   id, platform, added, duration, subtitles, frames measured, days left
   reference_read(project, reference, channel=None)        the measured facts, then the third-party text under its own heading (section 4.5 of the V7 spec)
   reference_remove(project, reference, confirm=False, channel=None)   the `media-remove` pattern: a preview, then the folder removed for good; the copy
@@ -48,6 +49,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import operations  # noqa: E402
 import ops_core as core  # noqa: E402
+import ops_media_stock  # noqa: E402  (previewed: a confirm is bound to what was shown)
 import project_config  # noqa: E402
 import references  # noqa: E402
 import step_media  # noqa: E402  (the one DEFAULT_LANGUAGE of a project that names none)
@@ -257,9 +259,10 @@ def _video_bound(data_dir: str) -> int:
     return min(references.VIDEO_FILE_CAP, references.free_bytes(data_dir))
 
 
-def reference_video(project: str, reference, confirm=False, channel=None) -> dict:
+def reference_video(project: str, reference, confirm=False, hash=None, channel=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Measure the frames of a reference. Without `confirm` it fetches nothing: the duration and the size bound, which the person reads first. With it the whole
-    video is fetched, measured and deleted (in a `finally`: whatever `measure` returned). Answers {"reference", "cuts", "shot_seconds_mean", "video_deleted": True}."""
+    video is fetched, measured and deleted (in a `finally`: whatever `measure` returned). Answers {"confirmed": True, "reference", "cuts", "shot_seconds_mean", "video_deleted": True}. The
+    preview also answers `sha256`, of what would be fetched; `confirm` does it only with `hash` equal to it, and answers `stale` with the new preview otherwise."""
     ctx = core.context(project)
     _channel(ctx, "reference-video", channel)
     _need_on(ctx)
@@ -276,14 +279,16 @@ def reference_video(project: str, reference, confirm=False, channel=None) -> dic
     bound = _video_bound(data_dir)
     if bound <= 0:
         raise core.OpsError("the store of references is full: remove a reference first (reference-remove)", 1)
-    if not confirm:
-        warning = ("this fetches the whole video, measures it and deletes it at once; it is never kept, never used in a video and never leaves this "
-                   "computer; nothing is fetched until it is confirmed (--confirm)")
-        if not references.is_num(duration):
-            warning += (f"; the platform gave no length for this video, so the fetch is bounded by the size bound and its time limit; the length is measured "
-                        f"from the file after the download, and a video over {references.VIDEO_SECONDS_MAX} seconds is deleted and refused")
-        return {"reference": reference, "confirmed": False, "duration": duration, "seconds_max": references.VIDEO_SECONDS_MAX, "max_bytes": bound,
-                "warning": warning}
+    warning = ("this fetches the whole video, measures it and deletes it at once; it is never kept, never used in a video and never leaves this "
+               "computer; nothing is fetched until it is confirmed (--confirm)")
+    if not references.is_num(duration):
+        warning += (f"; the platform gave no length for this video, so the fetch is bounded by the size bound and its time limit; the length is measured "
+                    f"from the file after the download, and a video over {references.VIDEO_SECONDS_MAX} seconds is deleted and refused")
+    sends = {"reference": record["id"], "platform": record["platform"], "link": record["link"], "bytes": bound, "seconds": references.VIDEO_SECONDS_MAX}
+    held = ops_media_stock.previewed(ctx["cfg"], "reference-video", sends, {"reference": reference, "duration": duration, "seconds_max": references.VIDEO_SECONDS_MAX, "max_bytes": bound,
+                                                                            "warning": warning}, confirm, hash)
+    if held is not None:
+        return held
     rid, platform = record["id"], record["platform"]
     try:
         guard = references.operation(data_dir, rid)
@@ -323,7 +328,7 @@ def reference_video(project: str, reference, confirm=False, channel=None) -> dic
     if not deleted:
         raise core.OpsError("the video could not be deleted now; the retention removes it within an hour. Nothing else of it is kept (video_deleted: false)", 1)
     cuts = facts["cuts"]
-    return {"reference": rid, "cuts": cuts["count"], "shot_seconds_mean": (cuts["shot_seconds"] or {}).get("mean"), "video_deleted": True}
+    return {"confirmed": True, "reference": rid, "cuts": cuts["count"], "shot_seconds_mean": (cuts["shot_seconds"] or {}).get("mean"), "video_deleted": True}
 
 
 def _facts_of(data_dir: str, record: dict):

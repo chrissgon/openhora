@@ -105,7 +105,7 @@ export function planText(item) {
   return item && typeof item.body === "string" ? item.body : "";
 }
 
-export const BUSY_TEXT = "A model run is already going for this project. Nothing was started; try again when it ends.";
+export const BUSY_TEXT = "Another step is already running for this project. Nothing was started; try again when it ends.";
 
 /** The sentence a failed call shows above the control that sent it: the service's own message, with the two words the cards give their own text. */
 export function failureText(error) {

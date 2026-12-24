@@ -22,7 +22,7 @@ MODULES = ("guide-model.js", "guide.js", "tour.js")
 STATES = [
     "ub-13/tour-button", "ub-13/picture", "ub-13/link", "ub-13/tabs", "ub-13/state-pill", "ub-13/command", "ub-13/head",
     "ub-13/first-run", "ub-13/required-done", "ub-13/skipped", "ub-13/phone-first-run", "ub-13/phone-required-done",
-    "ub-13/bubble", "ub-13/bubble-last", "ub-13/spotlight", "ub-13/bubble-first", "ub-13/bubble-keyboard",
+    "ub-13/bubble", "ub-13/bubble-last", "ub-13/spotlight", "ub-13/bubble-first", "ub-13/bubble-keyboard", "ub-13/bubble-above", "ub-13/bubble-left",
     "ub-13/step-1", "ub-13/step-2", "ub-13/step-3", "ub-13/step-4", "ub-13/step-5",
     "ub-13/guide-basics", "ub-13/part-to-do", "ub-13/part-not-available", "ub-13/part-no-text", "ub-13/part-done", "ub-13/lane-off",
     "ub-13/guide-connections", "ub-13/part-no-command", "ub-13/part-not-read", "ub-13/error", "ub-13/guide-work", "ub-13/lane-answering",
@@ -48,6 +48,8 @@ def test_the_section_holds_one_line_rules_of_the_block_with_tokens_only():
     lines = [ln for ln in section.splitlines() if ln.strip()]
     assert len(lines) > 40
     for ln in lines:
+        media = re.fullmatch(r"@media \(prefers-color-scheme: dark\) \{ ([^{}]+ \{ [^{}]+ \}) \}", ln)    # the guide's system-scheme picture rules
+        ln = media.group(1) if media else ln
         assert re.fullmatch(r"[^{}]+ \{ [^{}]+ \}", ln), ln
         assert ".wb-blk" in ln.split(" {", 1)[0], ln
     assert not re.search(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(|url\(|data:", section)
@@ -61,6 +63,7 @@ def test_the_spotlight_the_bubble_and_the_part_follow_the_boards():
     assert bubble["z-index"] == "7" and bubble["width"] == "340px" and bubble["position"] == "absolute"
     assert rule(".wb-blk-tour-bubble.is-phone") == declarations("width: 358px;")
     assert rule(".wb-blk-tour-bubble.is-right")["left"] == "calc(100% + 18px)"
+    assert rule(".wb-blk-tour-target > .wb-blk-tour-bubble.is-right") == declarations("left: calc(100% + 22px);"), "the tail gap is 22 px on every side"
     assert rule(".wb-blk-tour-bubble.is-below")["top"] == "calc(100% + 18px)"
     assert rule(".wb-blk-tour-target > .wb-blk-tour-bubble.is-below") == declarations("top: calc(100% + 22px);")
     assert rule(".wb-blk-tour-bubble.is-below.is-end") == declarations("left: auto; right: -14px;")
@@ -69,7 +72,15 @@ def test_the_spotlight_the_bubble_and_the_part_follow_the_boards():
     assert rule(".wb-blk-gd-state") == declarations("min-width: 72px; justify-content: center;")
     pic = rule(".wb-blk-gd-pic")
     assert pic["aspect-ratio"] == "16 / 9" and pic["width"] == "100%"
-    assert rule(".wb-blk-gd-pic.is-missing")["border-style"] == "dashed"
+    css_text = strip_comments(CSS.read_text(encoding="utf-8"))
+    assert "border-style: dashed" not in css_text.split(".wb-blk-gd-pic {", 1)[1].split(".wb-blk-gd-sep", 1)[0], "no dashed box is left"
+    assert ".wb-blk-gd-pic.is-missing" not in css_text, "the quiet frame is a hook with no rule of its own"
+    shot = ".wb-blk-gd-pic > .wb-blk-gd-shot"
+    for sel, shown in ((f"{shot}.is-dark", "none"), (f':root[data-pui-mode="dark"] {shot}.is-dark', "block"), (f':root[data-pui-mode="dark"] {shot}.is-light', "none")):
+        assert rule(sel)["display"] == shown, sel
+    for shown, theme in (("block", "dark"), ("none", "light")):
+        line = f"@media (prefers-color-scheme: dark) {{ :root:not([data-pui-mode]) {shot}.is-{theme} {{ display: {shown}; }} }}"
+        assert line in css_text, "the two system-scheme rules stand inside @media (prefers-color-scheme: dark)"
     assert rule(".wb-blk-gd-title")["text-overflow"] == "ellipsis"
     assert rule(".wb-blk-gd-title.is-id")["font-family"] == "var(--wb-font-mono)"
     # the tabs: each a third of the bar and one control high; the command wraps, never scrolls sideways
@@ -146,7 +157,7 @@ import "@FAKE@";
 import { createGuide } from "@JS@/blocks/guide.js";
 const calls = [];
 const g = createGuide({ onClose: () => calls.push("close"), onRetry: () => calls.push("retry"), onCopy: (c, l) => calls.push(`copy:${c}:${l}`),
-  onLink: (id) => calls.push(`link:${id}`), onTour: (id) => calls.push(`tour:${id}`), agentHref: (a) => `#/agent/${a}`, pictureOf: () => null, id: "gd" });
+  onLink: (id) => calls.push(`link:${id}`), onTour: (id) => calls.push(`tour:${id}`), agentHref: (a) => `#/agent/${a}`, pictureOf: (id) => (id === "project" ? { light: "./guide/project-light.webp", dark: "./guide/project-dark.webp", width: 720, height: 405 } : null), id: "gd" });
 const lbl = (n) => n.attrs["aria-label"] || null;
 const loading = { label: lbl(g.el), busy: g.el.attrs["aria-busy"] || null, text: g.el.textContent, tabs: g.el.querySelectorAll("[role=\"tab\"]").length };
 g.set({ state: "error" });
@@ -177,7 +188,11 @@ const project = g.el.querySelector(".wb-blk-gd-part[data-part=\"project\"]");
 const projectShape = shape(project);
 project.querySelector(".wb-blk-gd-copy").click();
 const copyLabel = lbl(project.querySelector(".wb-blk-gd-copy"));
-const picture = { role: project.querySelector(".wb-blk-gd-pic").attrs.role, label: lbl(project.querySelector(".wb-blk-gd-pic")), cls: project.querySelector(".wb-blk-gd-pic").attrs.class };
+const frame = project.querySelector(".wb-blk-gd-pic");
+const shots = frame.querySelectorAll("img.wb-blk-gd-shot").map((i) => ({ cls: i.attrs.class, src: i.attrs.src, alt: i.attrs.alt, width: i.attrs.width, height: i.attrs.height, loading: i.attrs.loading, decoding: i.attrs.decoding }));
+const picture = { role: frame.attrs.role || null, label: lbl(frame), cls: frame.attrs.class, shots, listeners: frame.querySelectorAll("img").map((i) => (i.listeners.error || []).length) };
+frame.querySelectorAll("img")[0].listeners.error[0]();
+picture.missing = { cls: frame.attrs.class, hidden: frame.attrs["aria-hidden"] || null, images: frame.querySelectorAll("img").length };
 project.querySelector(".wb-blk-gd-tour").click();
 const tourLabel = lbl(project.querySelector(".wb-blk-gd-tour"));
 // the arrow keys move the focus and the choice along the tabs
@@ -235,18 +250,22 @@ def test_the_guide_draws_its_states_tabs_and_parts_in_the_boards_order(tmp_path)
     # a part to do: head, explanation, command, picture, tour button
     assert o["projectShape"] == ["wb-blk-gd-head", "wb-blk-gd-text", "wb-blk-gd-cmd", "wb-blk-gd-pic", "wb-blk-gd-tour"]
     assert o["copyLabel"] == "Copy: Accept the configuration" and o["tourLabel"] == "Tour of the part: Project"
-    assert o["picture"] == {"role": "img", "label": "Project in the interface", "cls": "wb-blk-gd-pic is-missing"}
+    pic = o["picture"]
+    assert pic["role"] is None and pic["label"] is None and pic["listeners"] == [1, 1]
+    assert pic["shots"] == [{"cls": f"wb-blk-gd-shot is-{t}", "src": f"./guide/project-{t}.webp", "alt": "Project in the interface", "width": "720", "height": "405",
+                              "loading": "lazy", "decoding": "async"} for t in ("light", "dark")]
+    assert pic["missing"] == {"cls": "wb-blk-gd-pic is-missing", "hidden": "true", "images": 0}, "a file that fails to load leaves a quiet frame"
     a = o["afterRight"]
     assert a["focus"] == "connections" and [t["selected"] for t in a["tabs"]] == ["false", "true", "false"] and a["panel"]["label"] == "Connections"
     assert a["rows"] == ["channels"]
-    assert o["channelsShape"] == ["wb-blk-gd-head", "wb-blk-gd-text", "wb-blk-gd-cmd", "wb-blk-gd-link", "wb-blk-gd-pic", "wb-blk-gd-tour"]
+    assert o["channelsShape"] == ["wb-blk-gd-head", "wb-blk-gd-text", "wb-blk-gd-cmd", "wb-blk-gd-link", "wb-blk-gd-tour"]
     assert o["work"] == {"focus": "work", "rows": ["profiles", "agent-chains", "release-checks", None], "sep": 1}
     p = o["rows"]["profiles"]
-    assert p["shape"] == ["wb-blk-gd-head", "wb-blk-gd-text", "wb-blk-gd-who", "wb-blk-gd-sentence", "wb-blk-gd-link", "wb-blk-gd-pic", "wb-blk-gd-tour"]
+    assert p["shape"] == ["wb-blk-gd-head", "wb-blk-gd-text", "wb-blk-gd-who", "wb-blk-gd-sentence", "wb-blk-gd-link", "wb-blk-gd-tour"]
     assert p["pill"] == "could not be read" and p["copies"] == 0 and p["href"] == "#/agent/clara"
     assert "1 of 2 agents have a profile. Without a profile:Clara" in p["text"] and "cannot be written safely." in p["text"]
     # not available yet: head, explanation, reason, picture last; no command, no link, no tour
-    assert o["rows"]["chains"]["shape"] == ["wb-blk-gd-head", "wb-blk-gd-text", "wb-blk-gd-sentence", "wb-blk-gd-pic"]
+    assert o["rows"]["chains"]["shape"] == ["wb-blk-gd-head", "wb-blk-gd-text", "wb-blk-gd-sentence"]
     assert o["rows"]["chains"]["text"].endswith("No messaging profile exists in this project yet.")
     # no explanation text: the id in the mono face, its commands, no picture and no tour
     assert o["rows"]["release"] == {"shape": ["wb-blk-gd-head", "wb-blk-gd-cmd"], "title": "wb-blk-gd-title is-id"}
@@ -302,9 +321,13 @@ t.parts.next.click(); t.parts.back.click(); t.parts.close.click();
 let stopped = false;
 t.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {}, stopPropagation() { stopped = true; } }));
 t.el.listeners.keydown.forEach((fn) => fn({ key: "Enter", preventDefault() {}, stopPropagation() {} }));
+t.set({ step: 2, count: 5, text: "Above.", side: "above", back: false });
+const above = view();
+t.set({ step: 1, count: 5, text: "Left.", side: "left", back: true });
+const left = view();
 const button = document.createElement("button");
 const lit = spotlight(button);
-console.log(JSON.stringify({ first, second, last, focus, calls, stopped, props: t.el.style.props,
+console.log(JSON.stringify({ first, second, last, above, left, focus, calls, stopped, props: t.el.style.props,
   lit: [lit.attrs.class, lit.children[0] === button, lit.children[1].attrs.class, lit.children[1].attrs["aria-hidden"]] }));
 """
 
@@ -322,6 +345,8 @@ def test_the_bubble_counts_the_steps_and_escape_ends_only_the_tour(tmp_path):
     assert o["props"] == {}, "the block writes no position: the screen places the bubble"
     assert o["focus"] is True, "a step that opens puts the focus on its text"
     assert o["last"]["next"] == "Finish" and o["last"]["count"] == "5 of 5" and o["last"]["cls"].endswith("is-alone")
+    assert o["above"]["cls"] == "wb-blk pui-card wb-blk-tour-bubble is-above" and o["above"]["back"] is True, "`back: false` disables Back on any step"
+    assert o["left"]["cls"] == "wb-blk pui-card wb-blk-tour-bubble is-left" and o["left"]["back"] is False, "`back: true` enables it on the first"
     assert o["calls"] == ["back", "next", "finish", "back", "close", "close"]
     assert o["stopped"] is True, "Escape ends the tour before any drawer under it"
     assert o["lit"] == ["wb-blk wb-blk-tour-target", True, "wb-blk-tour-ring", "true"]
@@ -333,7 +358,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-13"]);
 const section = main.querySelector("#ub-13");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {

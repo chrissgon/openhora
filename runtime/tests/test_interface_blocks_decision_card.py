@@ -34,11 +34,14 @@ RULES = [
     ('.wb-blk-dcd-plain', 'flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px;'),
     ('.wb-blk-dcd-sec', 'display: flex; flex-direction: column; gap: 4px; min-width: 0;'),
     ('.wb-blk-dcd-exact', 'margin: 0; font-family: var(--wb-font-mono); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--pui-text);'),
+    ('.wb-blk-dcd-hid', 'display: inline-block; unicode-bidi: isolate; direction: ltr; margin: 0 1px; padding: 0 3px; border: 1px solid var(--wb-ink-warn); border-radius: 4px; background-color: color-mix(in oklab, var(--pui-warn) 22%, transparent); color: var(--pui-text); font-family: var(--wb-font-mono); font-size: 10.5px; line-height: 1.4; white-space: nowrap;'),
+    ('.wb-blk-dcd-hid::before', 'content: attr(data-mark);'),
+    ('.wb-blk-dcd-hid > span', 'font-size: 0;'),
     ('.wb-blk-dcd-text', 'margin: 0; overflow-wrap: anywhere; white-space: pre-line;'),
     ('.wb-blk-dcd-text.is-plain', 'font-family: var(--wb-font-mono); font-size: 12.5px; white-space: pre-wrap;'),
     ('.wb-blk-dcd-md > .wb-md', 'white-space: pre-line;'),
     ('.wb-blk-dcd-rows', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;'),
-    ('.wb-blk-dcd-rows > li', 'font-size: 13px; line-height: 1.5; overflow-wrap: anywhere;'),
+    ('.wb-blk-dcd-rows > li', 'font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-rows-foot', 'overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-line', 'margin: 0; font-size: 13px; line-height: 1.5; color: var(--pui-text-muted); overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-actions', 'align-items: center; flex-wrap: wrap;'),
@@ -59,7 +62,7 @@ RULES = [
     ('.wb-blk-dcd-av-s > .wb-blk-avatar-art', 'width: 20px; height: 20px;'),
     ('.wb-blk-dcd-paths', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px;'),
     ('.wb-blk-dcd-path', 'display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 28px;'),
-    ('.wb-blk-dcd-path > code', 'flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'),
+    ('.wb-blk-dcd-path > code', 'flex: 1 1 auto; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere;'),
     ('.wb-blk-dcd-textlink', 'flex: none; font-size: 13px; color: var(--wb-link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-color: var(--wb-link);'),
     ('.wb-blk-dcd-textlink:hover', 'text-decoration-thickness: 2px;'),
     ('.wb-blk-dcd-kept', 'margin-top: 4px;'),
@@ -77,7 +80,7 @@ RULES = [
     ('.wb-blk-dcd-verdicts', 'justify-content: flex-start;'),
     ('.wb-blk-dcd-tbox', 'box-sizing: border-box; width: 100%; max-width: 100%; overflow-x: auto; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent;'),
     ('.wb-blk-dcd-table', 'width: max-content; min-width: 100%; font-size: 12px; line-height: 1.5;'),
-    ('.wb-blk-dcd-table th, .wb-blk-dcd-table td', 'box-sizing: border-box; padding: 7px 8px; white-space: nowrap; vertical-align: middle;'),
+    ('.wb-blk-dcd-table th, .wb-blk-dcd-table td', 'box-sizing: border-box; padding: 7px 8px; white-space: pre-wrap; vertical-align: middle;'),
     ('.wb-blk-dcd-num', 'text-align: end; font-variant-numeric: tabular-nums;'),
     ('.wb-blk-dcd-twho', 'display: flex; align-items: center; gap: 6px; min-width: 0;'),
     ('.wb-blk-dcd-twho > .wb-blk-name-link', 'min-width: 0; max-width: 88px;'),
@@ -123,7 +126,7 @@ STATES = [
     "ub-15/effect", "ub-15/question", "ub-15/acceptance", "ub-15/your-document", "ub-15/plan", "ub-15/route", "ub-15/route-choose", "ub-15/review", "ub-15/delivery",
     "ub-15/error-write", "ub-15/error-elsewhere", "ub-15/drop-over", "ub-15/drop-refused", "ub-15/error-stale", "ub-15/error-config", "ub-15/resolved",
     "ub-15/resolved-last", "ub-15/resolved-colleague", "ub-15/resolved-delegation", "ub-15/resolved-peers", "ub-15/withheld", "ub-15/lan", "ub-15/reopened",
-    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact",
+    "ub-15/reopen-refused", "ub-15/long-title", "ub-15/markup-title", "ub-15/long-exact", "ub-15/hidden",
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
 
@@ -166,7 +169,7 @@ def test_the_modules_draw_with_icon_files_and_reach_nothing():
     card = (BLOCKS / "decision-card.js").read_text(encoding="utf-8")
     model = (BLOCKS / "decision-card-model.js").read_text(encoding="utf-8")
     assert "<svg" not in card and "innerHTML" not in card and "innerHTML" not in model
-    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./inbox-model.js", "./decision-card-model.js"]
+    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./inbox-model.js", "./hidden-text.js", "./decision-card-model.js"]
     assert re.findall(r"""from\s+["']([^"']+)["']""", model) == ["../format.js"]
     assert not re.search(r"\bdocument\.[a-z]", model) and "../dom.js" not in model, "the model is pure"
     assert "location" not in card and "fetch" not in card
@@ -190,7 +193,7 @@ console.log(JSON.stringify({
   next: [m.nextLabel(1), m.nextLabel(4)], reopened: [m.reopenedLine("question"), m.reopenedLine("review")],
   names: [m.cardName("effect", "Bruno", "Northwind site"), m.cardName("your_document", "Clara", "Northwind site")],
   avatar: [m.avatarName({ key: "bruno", name: "Bruno", state: "waiting" }), m.avatarName({ key: "ada", name: "Ada", state: "working" }), m.avatarName({ key: "clara", name: "Clara", state: "idle" })],
-  drop: [m.dropHint(31, "25 MiB"), m.dropRefusal("25 MiB")], go: [m.goAheadLabel("Check the links"), m.waitsFor("Build the pricing page")],
+  drop: [m.dropHint(31, "26.2 MB"), m.dropRefusal("26.2 MB")], go: [m.goAheadLabel("Check the links"), m.waitsFor("Build the pricing page")],
 }));
 """
 
@@ -212,7 +215,7 @@ def test_the_buttons_and_the_words_of_the_model(tmp_path):
     assert o["reopened"] == ["Reopened by you. A new question waits for you.", "Reopened by you. A new review waits for you."]
     assert o["names"] == ["Effect from Bruno, Northwind site", "Your document from Clara, Northwind site"]
     assert o["avatar"] == ["Bruno, waiting for you", "Ada, working", "Clara, idle"]
-    assert o["drop"] == ["To task #31. At most 25 MiB.", "This file is larger than 25 MiB."]
+    assert o["drop"] == ["To task #31. At most 26.2 MB.", "This file is larger than 26.2 MB."]
     assert o["go"] == ["Go ahead on Check the links", "waits for Build the pricing page"]
 
 
@@ -233,7 +236,7 @@ const plan = (c = {}) => ({ id: 47, kind: "plan", title: "Add the pricing page",
           waits: [{ key: "check-links", task: "Check the links", waitsFor: "Build the pricing page" }],
           limits: "Up to 2 tasks at a time; each run at most 900 s, retried at most 2 times. At least 3 runs.", text: "1. Write the plan copy" }, ...c });
 const review = (c = {}) => ({ id: 49, kind: "review", title: "Review the pricing page draft", hash: "h-49", agent: ADA, projectName: "Northwind site", age: "2 h", actions: ["released", "answered"],
-  text: "The page has three plans.", review: { returned: ["site/pricing.html", "site/plans.css"], kept: ["notes/pricing-draft.md"], ending: "Done", taskId: 31, limit: "25 MiB", maxBytes: 100 }, ...c });
+  text: "The page has three plans.", review: { returned: ["site/pricing.html", "site/plans.css"], kept: ["notes/pricing-draft.md"], ending: "Done", taskId: 31, limit: "26.2 MB", maxBytes: 100 }, ...c });
 const route = (choosing) => ({ id: 48, kind: "question", title: "No flow was named for request #14", hash: "h-48", agent: RECEPTION, projectName: "Northwind site", age: "2 min", actions: [],
   text: "The reception’s reply named no flow for this request.", route: { reply: "Request #14 asks for a page.", choosing, flows: ["launch-post", "site-page"], flow: "launch-post" } });
 const calls = [];
@@ -333,7 +336,7 @@ def test_every_kind_draws_one_anatomy_with_the_boards_copy(tmp_path):
     assert o["table"]["agent"] == "Bruno" and o["table"]["check"] == "checkbox" and o["table"]["waits"] == (
         "Before it startsGo ahead on Check the linkswaits for Build the pricing pageTick Go ahead to start a task without waiting for what is listed; a task you leave unticked waits.")
     ro = o["route"]
-    assert ro["plain"] is None and ro["summaries"] == ["Show the agent's reply"]
+    assert ro["plain"] == ["Plain text", "false"] and ro["summaries"] == ["Show the agent's reply"]
     assert [(b["text"], b["cls"]) for b in ro["buttons"]] == [("Cancel the request", "pui-btn pui-outline pui-surface"), ("Choose a flow", "pui-btn pui-outline pui-theme")]
     assert ro["exact"] == [["0", "The planning agent's reply", "Request #14 asks for a page."]]
     co = o["choose"]
@@ -342,11 +345,11 @@ def test_every_kind_draws_one_anatomy_with_the_boards_copy(tmp_path):
     rv = o["review"]
     assert rv["plain"] == ["Plain text", "false"] and rv["summaries"] == ["Record a verdict"] and rv["lines"] == ["Ending: Done"]
     assert [b["text"] for b in rv["buttons"]] == ["Send back with a comment", "Release (stays a draft)"]
-    assert [lb[0] for lb in rv["labels"]] == ["Comment", "Drop a file here or click to chooseTo task #31. At most 25 MiB."]
+    assert [lb[0] for lb in rv["labels"]] == ["Comment", "Drop a file here or click to chooseTo task #31. At most 26.2 MB."]
     assert "Returned" in rv["text"] and "Kept" in rv["text"] and "Hand a file over" in rv["text"]
     assert o["paths"] == [["site/pricing.html", ["Open", "Open site/pricing.html"]], ["site/plans.css", ["Open", "Open site/plans.css"]], ["notes/pricing-draft.md", None]]
     assert o["verdicts"] == ["worked", "corrected", "failed"]
-    assert o["drop"] == {"input": ["file", "Hand a file over"], "text": "Drop a file here or click to chooseTo task #31. At most 25 MiB.", "icon": "wb-icon wb-icon-upload wb-i18"}
+    assert o["drop"] == {"input": ["file", "Hand a file over"], "text": "Drop a file here or click to chooseTo task #31. At most 26.2 MB.", "icon": "wb-icon wb-icon-upload wb-i18"}
     assert o["back"]["head"]["back"] == "Back to Bruno"
 
 
@@ -629,9 +632,29 @@ def test_the_drop_zone_hands_a_file_over_or_refuses_it(tmp_path):
     assert o["idle"] == {"cls": "wb-blk-dcd-drop", "text": "Drop a file here or click to choose", "invalid": None, "err": None}
     assert o["over"]["cls"] == "wb-blk-dcd-drop is-over" and o["over"]["text"] == "Drop to add"
     assert o["left"] == o["idle"]
-    assert o["refused"] == {"cls": "wb-blk-dcd-drop is-refused", "text": "Drop a file here or click to choose", "invalid": "true", "err": ["This file is larger than 25 MiB.", "alert", True]}
+    assert o["refused"] == {"cls": "wb-blk-dcd-drop is-refused", "text": "Drop a file here or click to choose", "invalid": "true", "err": ["This file is larger than 26.2 MB.", "alert", True]}
     assert o["taken"] == o["idle"] and o["calls"] == [["file", 49, "colours.pdf"]], "nothing over the limit is kept; a file within it goes to the screen"
     assert o["still"]["cls"] == "wb-blk-dcd-drop is-over"
+
+
+HANDED = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const c = createDecisionCard(handlers);
+const statuses = () => qa(c.el, ".wb-blk-dcd-fld").filter((g) => q(g, ".wb-blk-dcd-drop")).flatMap((g) => qa(g, "small")).filter((s) => s.attrs.role === "status").map((s) => s.textContent);
+c.set(review({ review: { ...review().review, handed: "Handed over as a.pdf." } }));
+const out = { with: statuses() };
+c.set(review());
+out.without = statuses();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_drop_zone_draws_the_handed_line_as_a_status(tmp_path):
+    o = run_node(tmp_path, HANDED.replace("@MODELS@", MODELS))
+    assert o == {"with": ["Handed over as a.pdf."], "without": []}, o
 
 
 # --- the gallery ---------------------------------------------------------------------------------------------------------------
@@ -640,7 +663,7 @@ GALLERY = r"""
 import "@FAKE@";
 import { buildGallery } from "@DEMO@/gallery.js";
 const main = document.createElement("main");
-buildGallery(main);
+buildGallery(main, ["ub-15"]);
 const section = main.querySelector("#ub-15");
 const out = { title: section.children[0].textContent, cells: {} };
 for (const mode of ["wb-gal-dark", "wb-gal-light"]) {
@@ -674,7 +697,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-15/exact-focus"]["focus"] == ["wb-blk-block"] and cells["ub-15/answer-focus"]["focus"] == ["pui-input"]
         assert cells["ub-15/actions-focus"]["focus"] == ["pui-btn"] and cells["ub-15/resolved-part"]["focus"] == ["pui-btn"]
         assert "Approving..." in cells["ub-15/in-flight"]["text"] and "Working..." in cells["ub-15/in-flight"]["text"]
-        assert "Drop to add" in cells["ub-15/drop-over"]["text"] and "This file is larger than 25 MiB." in cells["ub-15/drop-refused"]["text"]
+        assert "Drop to add" in cells["ub-15/drop-over"]["text"] and "This file is larger than 26.2 MB." in cells["ub-15/drop-refused"]["text"]
         assert "This card is out of date. Nothing was sent; it was loaded again." in cells["ub-15/error-stale"]["text"]
         assert "Reopened by you. A new question waits for you." in cells["ub-15/reopened"]["text"]
         assert "fictional-hash" not in "".join(c["text"] for c in cells.values()), "no hash is drawn"
@@ -862,7 +885,7 @@ def test_a_question_an_acceptance_and_a_review_body_render_as_markdown_and_the_e
     assert o["plain"] == {"text": body, "strong": 0, "pressed": "true"}, "Plain text shows the body exactly as it came"
     assert o["bare"] == {"text": body, "strong": 0}, "with no renderer the body is its text, line breaks and all"
     assert o["effect"] == {"strong": 0, "items": 0, "exact": "Publish **this** exactly.\n- not a list"}, "what will be sent is never rendered"
-    assert o["route"] == {"strong": ["a page"], "label": "The planning agent's reply", "toggle": 0}, "the planning agent's reply is rendered too"
+    assert o["route"] == {"strong": ["a page"], "label": "The planning agent's reply", "toggle": 1}, "the planning agent's reply is rendered too"
 
 
 ESCAPE_TYPED = r"""

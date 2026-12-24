@@ -4,6 +4,7 @@
 // never typed. A view for the place panel's shell: it draws and calls its handlers, and every word that came from data is set as text.
 
 import { h } from "../dom.js";
+import { SOURCE_MAX_BYTES, byteSize } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { section, button, command, failure, field, foot, para } from "./place-panel.js";
 import { dropZone, fileRow } from "./dropzone.js";
@@ -30,7 +31,7 @@ export const PICKERS = Object.freeze({
 export const SHORT_HELP = "Agents cite the source by this name. Lowercase letters, digits and hyphens, up to 40.";
 /** The description's help. */
 export const ABOUT_HELP = "Agents read this to decide when to open it.";
-const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
+const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSize(SOURCE_MAX_BYTES, true)}`;
 
 /**
  * `refused`: the service's whole sentence for a file it refused (the row gets the red edge and is not counted).
@@ -40,7 +41,7 @@ const TYPES = "PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to 25 MB";
  * @typedef {{
  *   place?: "computer" | "drive" | "onedrive" | "notion" | null, files?: ChosenFile[], over?: boolean,
  *   picker?: { state: "ready" | "not-connected" | "error", crumbs?: string[], query?: string, items?: PickItem[], command?: string },
- *   one?: OneSource | null, sheet?: "half" | "full" | null
+ *   one?: OneSource | null, sheet?: "half" | "full" | null, busy?: boolean
  * }} NewSourceModel
  */
 
@@ -116,7 +117,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
       const made = oneFields(model.one, prefix);
       fields = made;
       pick = [dropZone({ id: `${prefix}-file`, label: "File", hint: `${TYPES} each`, files: [{ name: files[0].name, size: files[0].size }], onFiles: handlers.onFiles, onRemove: handlers.onRemoveFile }), ...made.nodes];
-      footer = foot(null, button("Add source", addOne, { kind: "solid" }));
+      footer = foot(null, button("Add source", addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
     } else {
       const kept = files.filter((f) => !f.refused).length;
       pick = [dropZone({ id: `${prefix}-files`, label: "Files", hint: `${TYPES} each`, multiple: true, over: model.over, onFiles: handlers.onFiles })];
@@ -124,7 +125,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
         pick.push(h("ul", { class: "wb-blk-pl-uplist", "aria-label": "Chosen files" }, ...files.map((f) => h("li", { class: `wb-blk-pl-up${f.refused ? " is-refused" : ""}` },
           fileRow({ name: f.name, size: f.size }, handlers.onRemoveFile),
           f.refused ? h("small", { class: "wb-blk-pl-error", role: "alert", text: f.refused }) : shortRow(f.name, f.short || "", handlers.onEditShort)))));
-        footer = foot(kept === 1 ? "1 file" : `${kept} files`, button(addWord(kept), addOne, { kind: "solid", disabled: kept === 0 }));
+        footer = foot(kept === 1 ? "1 file" : `${kept} files`, button(addWord(kept), addOne, { kind: "solid", disabled: kept === 0, busy: model.busy ? "Adding..." : null }));
       }
     }
   } else {
@@ -166,9 +167,9 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
         const made = oneFields(model.one, prefix);
         fields = made;
         pick.push(...made.nodes);
-        footer = foot(null, button("Add source", addOne, { kind: "solid" }));
+        footer = foot(null, button("Add source", addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
       } else if (chosen > 1) {
-        footer = foot(`${chosen} selected`, button(addWord(chosen), addOne, { kind: "solid" }));
+        footer = foot(`${chosen} selected`, button(addWord(chosen), addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
       }
     }
   }
