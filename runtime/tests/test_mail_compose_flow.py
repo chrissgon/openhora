@@ -252,7 +252,7 @@ def test_a_changed_compose_prompt_turns_composing_off_and_the_interpreter_stays_
 
 def test_the_pinned_hash_in_the_enabling_file_is_the_hash_of_the_committed_prompt():
     enable = st.load("interpreter_enable")
-    every = enable.load()["entries"]
+    every = enable.load()["entries"][:-1]      # conversation-4 appended the pin of the second look: the history below is read without it (test_interpreter_enable.py says what it changes)
     p5, every = every[-1], every[:-1]
     assert {k for k in set(p5) | set(every[-1]) if p5.get(k) != every[-1].get(k)} == {"date", "prompt_sha256", "catalog_sha256", "reason", "status_line", "fallback"}, "P5: the newest entry changes only the date, the two hashes, the two texts and drops the outage path; the rest of this test reads the entries before it"
     reserve, every = every[-1], every[:-1]

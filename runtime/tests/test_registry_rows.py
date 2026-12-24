@@ -208,7 +208,7 @@ def test_the_served_catalog_is_byte_identical_at_version_4_and_the_three_before_
     version3 = catalog.generate(version=3)
     version2 = catalog.generate(version=2)
     version1 = catalog.generate(version=1)
-    entries = json.loads((RUNTIME / "interpreter_enable.json").read_text(encoding="utf-8"))["entries"]
+    entries = json.loads((RUNTIME / "interpreter_enable.json").read_text(encoding="utf-8"))["entries"][:-1]      # conversation-4 appended the pin of the second look: the history below is read without it (test_interpreter_enable.py says what it changes)
     assert sha(version3) != PINNED_HASHES["interpreter_catalog_mail_ask"], "the catalog of version 3 is no longer what MAIL-SUMMARY-FLIP served: the texts of thirteen rows were re-worded by P5"
     assert sha(as_flip_served(version3)) == PINNED_HASHES["interpreter_catalog_mail_ask"] == entries[-2]["catalog_sha256"] == entries[-6]["catalog_sha256"] != entry_catalog_sha(), "with those texts put back it is: the five entries before the newest (MAIL-SUMMARY-FLIP, CARD-MODEL-SEES, mail-card-recipient, the probe of ANY-QUESTION Q3 and RESERVE-V3) pin it; the newest (P5, the probe of this draft) pins version 4"
     assert (len(version3["ops"]), len(version3["refused"])) == (SERVED_V3, REFUSED_V3) and version3["v"] == 3

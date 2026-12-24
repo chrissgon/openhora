@@ -91,6 +91,7 @@ import phrases
 import plan_confirm
 import recurrence
 import route_pass
+import trash_look
 import turn_gate
 
 CHANNEL = "messaging"
@@ -443,7 +444,8 @@ def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extra
         elif op in ("todo-add", "todo-done"):          # CB-5: the person's own to-do list: the task is a span of the line, or a number of the list shown, or found by its words (runtime/ops_todo.py)
             opened = ops_todo.reply(project, ctx, op, decision["args"], said, CHANNEL, sender, extras)
         elif op == ops_file_trash.OP:          # R2-A: the file is found by the words of the line, by the search of `file-read`, and its card opens (runtime/ops_file_trash.py)
-            opened = ops_file_trash.reply(project, ctx, decision["args"], said, CHANNEL, sender, extras)
+            held = _second_look(ctx, decision["args"], said, sender, extras)          # conversation-4: only a clear "delete it now" goes on to the search (runtime/trash_look.py)
+            opened = held if held is not None else ops_file_trash.reply(project, ctx, decision["args"], said, CHANNEL, sender, extras)
         elif (op in MAIL_TARGET_OPS and _tag(ctx["cfg"]) in ROUTE_LANGUAGES and (decision["spans"].get("target") or decision["spans"].get("day"))
               and "message" not in decision["args"] and "messages" not in decision["args"]):          # B''-lite: a message named by its words (target, day), found by code in the index (runtime/ops_natural_mail.py)
             spans = decision["spans"]
@@ -460,6 +462,25 @@ def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extra
     when = time_["local"].replace("T", " ") if time_ else None
     reply = ops_natural.run(project, ctx, op, decision["args"], said, CHANNEL, sender, extras, when=when, routed=True)
     return _said(reply, extras)
+
+
+def _second_look(ctx: dict, args: dict, said: str, sender, extras: dict):
+    """None when the line's `file-trash` may go on, else the sentence the person gets and nothing is searched. Asked only when the search would be made: a sender with the rights and a name
+    that is in the line. Without the pin in the enabling entry no line opens a card."""
+    wanted = ops_file_trash.would_search(ctx, args, said, CHANNEL, sender)
+    if wanted is None:
+        return None          # `ops_file_trash.reply` says why, and searches nothing
+    found = interpreter_enable.trash_look_active(_tag(ctx["cfg"]))
+    got = trash_look.look(ctx, sender, found["entry"] if found else None, said, wanted)
+    if got == trash_look.NOW:
+        return None
+    if got in (trash_look.NO, trash_look.UNSURE):
+        _log_ask_again({"kind": "second_look"})
+        return phrases.text("IX_ASK_AGAIN", ctx["cfg"])
+    extras["plan_keep"] = True
+    if got in turn_gate.CLOSED:
+        extras["closed"] = True
+    return phrases.text(turn_gate.SENTENCES.get(got, "IX_DOWN"), ctx["cfg"])
 
 
 DECIDED = ("approve", "reject", "release")      # the decisions a line names by a number written in it (slice S20); `answer` and `go-ahead` have words of their own

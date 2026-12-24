@@ -71,7 +71,8 @@ assert len(ANY_QUESTION_STATUS_LINE) <= 600
 STATUS_LINE = ANY_QUESTION_STATUS_LINE.replace("the outage path or-gpt-6-luna enabled on 2026-10-28 by maintainer decision", "the outage path or-gpt-6-luna re-measured 2026-11-03, kept below rule 2")      # the newest entry (RESERVE-V3, 2026-11-03): the entry of ANY-QUESTION Q3 with the outage path re-measured
 assert STATUS_LINE != ANY_QUESTION_STATUS_LINE and len(STATUS_LINE) <= 600
 PROBE_DATE = "2026-11-03"      # the day the probe entry of ANY-QUESTION Q3 was written, and the day of the entry of RESERVE-V3 after it
-P5_DATE = "2026-11-05"      # the day the probe entry of P5 (catalog version 4 and prompt rule 3) was written: the newest entry
+LOOK_DATE = "2026-12-24"      # conversation-4: the newest entry, which adds the pin of the second look before the card of a file
+P5_DATE = "2026-11-05"      # the day the probe entry of P5 (catalog version 4 and prompt rule 3) was written
 P5_STATUS_LINE = ("enabled by maintainer decision 2026-10-21, below the gate; the e-mail text is worded and revised by the model; the catalog grew and moved to version 2 (CB-9, 2026-10-28), 3 (MAIL-SUMMARY-FLIP, 2026-10-31) and 4 (P5, 2026-11-05: agenda, service); "
                   "the prompt revised four times (BL5B, BL7-3, ANY-QUESTION 2026-11-03, P5 rule 3); enabled below bar line 3 by maintainer decision 2026-11-05, no outage path (or-gpt-6-luna failed that line); the event card shown to the model (2026-11-01); revise prompt re-pinned 2026-11-01")
 assert len(P5_STATUS_LINE) <= 600
@@ -110,8 +111,10 @@ def variant(tmp_path, name, **changes) -> Path:
 def test_the_committed_entry_names_the_decided_hashes_the_languages_and_the_date():
     doc = committed()
     assert set(doc) == {"v", "entries"} and doc["v"] == 1 and len(doc["entries"]) >= 3
-    p5 = doc["entries"][-1]
-    doc = dict(doc, entries=doc["entries"][:-1])      # P5 appended its probe entry: the assertions below read the entries before it as they were decided (RESERVE-V3 is the last of them), the P5 block at the end reads the probe
+    p5, look = doc["entries"][-2], doc["entries"][-1]
+    assert {key for key in set(p5) | set(look) if p5.get(key) != look.get(key)} == {"date", "reason", "trash_look_prompt_sha256"}, "conversation-4 adds the pin of the second look: every other pin stands"
+    assert look["date"] == LOOK_DATE and look["trash_look_prompt_sha256"] == st.load("trash_look").prompt_sha256() and len(look["reason"]) <= interpreter_enable.TEXT_MAX
+    doc = dict(doc, entries=doc["entries"][:-2])      # P5 appended its probe entry: the assertions below read the entries before it as they were decided (RESERVE-V3 is the last of them), the P5 block at the end reads the probe
     first, entry = doc["entries"][0], doc["entries"][-1]
     assert {key: first[key] for key in FIRST} == FIRST and first["date"] == "2026-10-21"      # the earlier entries stay as they were decided
     assert {key: entry[key] for key in OLD_HASHES} == OLD_HASHES      # the entry of RESERVE-V3 names the hashes it was decided on; the probe of P5 names those of this checkout
@@ -222,7 +225,7 @@ def test_the_checkout_has_the_hashes_the_entry_was_decided_on_and_it_is_in_force
     assert interpreter_evidence.hashes(interpreter_route.find(ROUTE))["protocol_sha256"] == HASHES["protocol_sha256"]
     for language in LANGUAGES:
         found = interpreter_enable.active(language)
-        assert found is not None and found["route"]["id"] == ROUTE and found["route"]["kind"] == "http" and found["entry"]["date"] == P5_DATE, language
+        assert found is not None and found["route"]["id"] == ROUTE and found["route"]["kind"] == "http" and found["entry"]["date"] == LOOK_DATE, language
     for language in ("ja", "pt-br", "en-GB", "", None):
         assert interpreter_enable.active(language) is None, language
 
@@ -301,7 +304,7 @@ def test_the_committed_entries_are_in_date_order_and_an_entry_appended_with_an_e
 def test_the_status_reads_the_same_committed_file_and_prints_the_decision_beside_the_route():
     status = status_module()
     read = status.enable_status(str(REPO), status.load_inputs())
-    assert read["present"] and read["in_force"] and read["date"] == P5_DATE and read["route"] == ROUTE and read["languages"] == LANGUAGES and read["status_line"] == P5_STATUS_LINE
+    assert read["present"] and read["in_force"] and read["date"] == LOOK_DATE and read["route"] == ROUTE and read["languages"] == LANGUAGES and read["status_line"] == P5_STATUS_LINE
     assert interpreter_enable.active("en") is not None
     assert f"  {ROUTE}: {P5_STATUS_LINE}" in status.table(status.status(str(REPO)))
 

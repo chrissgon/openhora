@@ -596,6 +596,10 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `mail_revise_prompt.txt`: Data for `mail_revise.py`: the fixed prompt of the revise call, never edited without a new dated entry in `interpreter_enable.json`
 
+`trash_look.py`: The second look before the card of a file (conversation-4, limit L63): one closed question to the model, does the line ask to delete this file now (`messages`, `read`, `look`); only "now" goes on to the search.
+
+`trash_look_prompt.txt`: Data for `trash_look.py`: the fixed prompt of that question, never edited without a new dated entry in `interpreter_enable.json`
+
 `event_card.py`: What the model is shown of the card of an event that waits (limit L63): the fixed text and its hash (`prompt_sha256`, pinned by `event_card_prompt_sha256` in `interpreter_enable.json`), the whitelist of five fields (`view`: title, place, start, end, weekday; never the account, the calendar, the notes, the reminder, the event's id or the people) and the two messages (`messages`). Pure.
 
 `event_card_prompt.txt`: Data for `event_card.py`: the fixed text added to the interpreter's prompt on a line after an event card, never edited without a new dated entry in `interpreter_enable.json`

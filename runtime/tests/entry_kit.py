@@ -687,6 +687,8 @@ class StandInModel:
 
     def complete(self, route_id, system, user, **kw):
         self.calls += 1
+        if system == st.load("trash_look").prompt_template():      # the second look before the card of a file: the scenarios' lines ask to delete now
+            return {"ok": True, "text": json.dumps({"v": 1, "delete": "now"}), "finish": "stop", "usage": {}, "latency_ms": 5, "upstream": "deepinfra"}
         line = user.rsplit("\nline: ", 1)[-1] if "\nline: " in user else ""
         self.lines.append(line)
         text = OVERRIDES.get(collapse(line)) if line else None

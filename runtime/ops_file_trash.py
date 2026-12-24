@@ -159,6 +159,16 @@ def _render(cfg: dict, got: dict, pick: bool) -> str:
     return reader._render(cfg, got, pick)
 
 
+def would_search(ctx: dict, args: dict, said: str, channel, sender):
+    """The name `reply` would search for, or None when it would search nothing or could open no card: a right is missing, or the line gives no name. Asked before the second look
+    (runtime/ops_interpret.py), so that a line that can end in no card costs no second call."""
+    cfg = ctx["cfg"]
+    if operations.refusal("file-read", "terminal" if channel in (None, "chat") else channel, cfg["channels"], sender=sender) or ops_natural_writes._admit(ctx, OP, channel, sender):
+        return None
+    wanted, _account, again = reader.line_target(cfg, args, said)
+    return None if again else wanted
+
+
 def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict) -> str:
     """The reply of `file-trash` chosen by the interpreter (runtime/ops_interpret.py `_carry_out` has already asked the policy for the operation). The name is checked to be a
     span of the line, the account word to name exactly one service and to agree with the line (runtime/ops_file_read.py `line_target`); a folder named in the line narrows the search. One
