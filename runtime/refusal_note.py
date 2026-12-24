@@ -16,6 +16,7 @@ the place of the error, so the stored text itself says whether it is that note.
   valid(said)                  whether it can be said: a key of KEYS, exactly the fields of its phrase, each a short text of one line with nothing hidden in it
   note(row, cfg, tag)          the note of a task row as a person reads it: its phrase, or the note as it is stored
   task(row, cfg, tag)          the row with that note (the same row when it has none to say)
+  whole(rows, cfg, phone)      {task id: sentence}: the notes the short answer about the state says whole (ops_say.state_reply)
   opening(why, said)           how the body of a refused pull request's review begins, in English: what is stored
   decision(item, cfg, tag)     a pending decision with that beginning said in the language, or the decision as it is
 
@@ -44,6 +45,8 @@ PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
+SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
+WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
 VALUE_MAX = 60      # characters of one value
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
@@ -99,6 +102,27 @@ def note(row: dict, cfg=None, tag=None):
 def task(row: dict, cfg=None, tag=None) -> dict:
     said = note(row, cfg, tag)
     return row if said == row.get("note") else {**row, "note": said}
+
+
+def _known(text, cfg):
+    """The key of the sentence that `text` is, whole, in the language of the open scope, else the project's; None for any other text."""
+    for key in (*POST, UNEXPECTED):
+        parts = [(re.escape(before), name) for before, name, _spec, _conversion in string.Formatter().parse(phrases.text(key, cfg))]
+        found = re.fullmatch("".join(before + (f"(?P<{name}>.+)" if name else "") for before, name in parts), text)
+        if found and (PLACE.fullmatch(found["error"]) if key == UNEXPECTED else all(_plain(v) for v in found.groupdict().values())):
+            return key
+    return None
+
+
+def whole(rows: list, cfg=None, phone: bool = False) -> dict:
+    """{task id: the sentence, without its last full stop} for the newest WHOLE_MAX failed tasks (the highest ids) whose note, as `status` said it, is a sentence of this module.
+    On a messaging app (`phone`) the note of an error nobody expected says neither its type nor its place, and where the page is."""
+    out = {}
+    for row in sorted((r for r in rows if r.get("state") == "failed" and isinstance(r.get("note"), str)), key=lambda r: -r["id"]):
+        key = _known(row["note"], cfg)
+        if key is not None and len(out) < WHOLE_MAX:
+            out[row["id"]] = (phrases.phone(SHORT, cfg) if phone and key == UNEXPECTED else row["note"]).rstrip(".")
+    return out
 
 
 def opening(why: str, said) -> str:

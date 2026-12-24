@@ -434,7 +434,7 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `person_text.py`: The limit of a text a person sends, asked before anything reads the words (INBOUND-TEXT-CAP): whether a text is too long as typed or once folded, against the project's `text_limit`, and the sentence that says so with what to do; a text is refused whole, never cut
 
-`refusal_note.py`: Why a post or a pull request was refused before its card, kept with its phrase and its values beside the English sentence, and said in the person's language by `status`, `task` and `pending` (REFUSAL-NOTE), and the note of a run that met an error nobody expected (`unexpected`, RUN-OUT); a text stored before is shown as it is
+`refusal_note.py`: Why a post or a pull request was refused before its card, kept with its phrase and its values beside the English sentence, and said in the person's language by `status`, `progress`, `task`, `pending`, the short answer about the state and the messaging card (REFUSAL-NOTE), and the note of a run that met an error nobody expected (`unexpected`, RUN-OUT); a text stored before is shown as it is
 
 `publish_payload.py`: Runs `skills/mkt-publish/scripts/payload.py` unedited and isolated on one content file in a private folder and reads what it wrote (PUBLISH-EFFECT): the one place the post's files come from, at the preview and at the approval; the check of the image's path; the token rule for "now"; the environment the publisher starts with
 

@@ -36,7 +36,8 @@ def speak(path, tag, **more):
     """Set the project's language (and more of its configuration) and accept it."""
     config = Path(path) / "docs" / "workbench" / "runtime.json"
     config.write_text(json.dumps({**json.loads(config.read_text()), "language": tag, **more}))
-    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    read = ops.config(path)
+    ops.accept_config(path, read["sha256"], widen=read["widening_sha256"])
 
 
 def write(world, **values):
@@ -48,8 +49,8 @@ def row_of(path, task):
     return ctx["store"].task_get(ctx["conn"], task)
 
 
-def status_note(path, task):
-    return next(t["note"] for r in ops.status(path)["requests"] for t in r["tasks"] if t["id"] == task)
+def status_note(path, task, channel=None):
+    return next(t["note"] for r in ops.status(path, channel=channel)["requests"] for t in r["tasks"] if t["id"] == task)
 
 
 def said(key, cfg, **fields):
@@ -71,8 +72,9 @@ def test_a_refused_post_says_why_whole_in_the_language_of_the_person(world, cfg,
     assert row["step_state"]["failure"]["said"] == NEAR and "said" not in json.dumps(out)
     assert [ops.task(world["path"], task, channel=c)["task"]["note"] for c in ("terminal", "page", "chat")] == [want] * 3
     assert status_note(world["path"], task) == want
-    for channel, sender in ((None, None), ("mcp", None), ("messaging", "telegram:830461975213")):
-        assert ops.task(world["path"], task, channel=channel, sender=sender)["task"]["note"] == row["note"]
+    assert ops.task(world["path"], task, channel="messaging", sender="telegram:830461975213")["task"]["note"] == want
+    for channel in (None, "mcp"):
+        assert ops.task(world["path"], task, channel=channel)["task"]["note"] == row["note"]
 
 
 REASONS = {"a key": (dict(text=f"The key: {KEY}"), "REFUSED_POST_SECRET"), "a mark": (dict(status="blocked"), "REFUSED_POST_BLOCKED")}
@@ -134,7 +136,7 @@ def test_a_post_the_publishing_skill_does_not_accept_has_its_phrase_and_no_comma
     assert status_note(world["path"], task) == said("REFUSED_POST_NOT_ACCEPTED", PT)
 
 
-def test_the_page_reads_a_task_in_the_language_of_its_profile_and_status_in_the_projects(world):
+def test_the_page_reads_a_task_and_the_state_in_the_language_of_its_profile(world):
     speak(world["path"], "en", policies={"mine": {"groups": ["read"], "sentence_language": "pt-BR"}}, channels={"page": "mine"})
     write(world, text=HIDDEN)
     task = add(world)
@@ -143,7 +145,10 @@ def test_the_page_reads_a_task_in_the_language_of_its_profile_and_status_in_the_
     assert (note("page"), note("terminal")) == tuple(said("HIDDEN_CHARACTERS_NEAR", cfg, words="Pay") for cfg in (PT, EN))
     with phrases.scope("pt-BR"):      # a line of the conversation: the language of the one who is answered
         assert note("chat") == note("page")
-    assert status_note(world["path"], task) == note("terminal"), "status is not told who reads: the limit the decision entry names"
+    assert [status_note(world["path"], task, channel) for channel in (None, "terminal", "page")] == [note("terminal"), note("terminal"), note("page")]
+    stuck = lambda channel: ops.progress(world["path"], channel=channel)  # noqa: E731
+    for channel in ("terminal", "page"):
+        assert stuck(channel)["progress"]["stuck"][0]["note"] == note(channel) and note(channel) in stuck(channel)["text"]
 
 
 def test_a_hidden_character_beside_a_key_says_no_word_of_the_text(world):
@@ -214,8 +219,8 @@ def test_a_refused_pull_request_says_why_in_the_language_of_the_person_and_never
         assert shown["body"] == want + stored["body"][len(lead):] and {**shown, "body": 0} == {**stored, "body": 0}
         listed = [p for p in ops.task(case["path"], stored["task_id"], channel=channel)["pending"] if p["id"] == number]
         assert listed[0]["body"] == shown["body"]
-    for channel, sender in (("mcp", None), ("messaging", "telegram:830461975213")):
-        assert ops.pending(case["path"], number, channel=channel, sender=sender)["body"] == stored["body"]
+    assert ops.pending(case["path"], number, channel="messaging", sender="telegram:830461975213")["body"] == want + stored["body"][len(lead):]
+    assert ops.pending(case["path"], number, channel="mcp")["body"] == stored["body"]
     assert "effect" not in want.lower() and "efeito" not in want.lower()
 
 
