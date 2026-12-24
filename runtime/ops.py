@@ -1169,6 +1169,8 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
         loaded, bound = ops_flows.bound(ctx, flow, params, request_id)
         tasks = _with_agents(ctx["cfg"], plan.from_flow(loaded, core.ROOT, plan.pack_skills(ctx["cfg"], core.ROOT)))
         decision = _plan_pending(ctx, core._stored(ctx, ctx["store"].task_get, request_id), tasks, None, "named", loaded["flow"], bound)
+    except plan.NotRunnable as e:
+        raise core._not_runnable(ctx["cfg"], e, channel, f"no plan can be built: {e}") from None
     except (plan.PlanError, lab.LabError, ValueError) as e:
         raise core.OpsError(f"no plan can be built: {e}", 1) from None
     opened = core._stored(ctx, ctx["store"].plan_open, request_id, title=decision["title"], body=decision["body"],

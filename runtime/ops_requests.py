@@ -220,14 +220,15 @@ def _combined(ctx: dict, request: dict, routed: list) -> dict:
     pack = plan.pack_skills(cfg, core.ROOT)
     forced = ops_sources.forced_for(ctx, request["text"])  # the sources an @mention names are in the plan whatever the router chose
     mine = ops_language.project_of(cfg)
+    exists = ops_waits._exists(cfg["project"])
     out = plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=[], forced=forced, project_language=mine,
-                       imported=_imported(cfg))
+                       imported=_imported(cfg), exists=exists)
     ops_flows.vet(ctx, out["tasks"])
     past = []
     for skill in dict.fromkeys(t["skill"] for t in out["tasks"] if t.get("skill")):
         past += core._stored(ctx, ctx["store"].task_runs_of_skill, skill)
     return plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=past, forced=forced,
-                        project_language=mine, imported=_imported(cfg)) if past else out
+                        project_language=mine, imported=_imported(cfg), exists=exists) if past else out
 
 
 def _route_run(ctx: dict, request: dict) -> dict:
@@ -239,7 +240,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
     if call["failed"]:
         return out
     read, body, finish, common = call["read"], call["body"], call["finish"], call["common"]
-    why = read.get("why")
+    why, refused = read.get("why"), None    # refused: the record of a skill that cannot be run (plan.NotRunnable)
     if read["kind"] == "route":
         decision = None
         try:
@@ -250,6 +251,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
                     decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
                 else:  # the route was valid and the plan was not: the one delivery was left out (plan.combine says why)
                     why = combined["unrouted"][0]["why"] if combined["unrouted"] else why
+                    refused = combined["unrouted"][0].get("not_runnable") if combined["unrouted"] else None
             else:
                 why = route_read["checked"]["why"]
         except (flow_files.FlowError, plan.PlanError, ValueError) as e:
@@ -273,20 +275,23 @@ def _route_run(ctx: dict, request: dict) -> dict:
                     "payload": {"ending": "question", **common}}
         ending = "question"
     else:
-        decision = _not_recognised(store, request, body, why, common)
+        decision = _not_recognised(store, request, body, why, common, refused)
         ending = "unclassified"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **finish)
     out.update(status="ok", ending=ending, kind="question", pending_id=done["pending_id"])
     return out
 
 
-def _not_recognised(store, request: dict, body: str, why, common: dict) -> dict:
+def _not_recognised(store, request: dict, body: str, why, common: dict, refused=None) -> dict:
     """The question of a reply that names no route: its body is one sentence, and the reply whole is in the payload
-    (`raw`) with the two actions the page offers (`actions`: choose a flow, cancel the request)."""
+    (`raw`) with the two actions the page offers (`actions`: choose a flow, cancel the request). refused: the record (or records) of a
+    skill that cannot be run (plan.NotRunnable); the question then says that the work cannot be done yet, and keeps the record."""
     raw = body.encode("utf-8")[:ops_say.RAW_MAX].decode("utf-8", errors="ignore")
-    return {"kind": "question", "title": phrases.en("TITLE_ROUTE_UNRECOGNISED"),
-            "body": ops_say.NOT_NAMED.format(request=request["id"]),      # stored in English; a card and the conversation say it in the language (phrases.body)
-            "payload": {"ending": "unclassified", "why": why, "raw": raw, "actions": list(ops_say.NOT_NAMED_ACTIONS), **common}}
+    return {"kind": "question", "title": phrases.en("TITLE_CANNOT_YET" if refused else "TITLE_ROUTE_UNRECOGNISED"),
+            # stored in English; a card and the conversation say it in the language (phrases.body)
+            "body": (phrases.en("BODY_CANNOT_YET") if refused else ops_say.NOT_NAMED).format(request=request["id"]),
+            "payload": {"ending": "unclassified", "why": why, "raw": raw, "actions": list(ops_say.NOT_NAMED_ACTIONS), **common,
+                        **({"not_runnable": refused} if refused else {})}}
 
 
 def _item_text(preamble: str, item: str) -> str:
@@ -335,9 +340,14 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         kind = "plan"
     else:
         replies = "\n\n".join(f"--- delivery {n}: {e['item']} ---\n{e['reply'].rstrip()}" for n, e in enumerate(routed, 1))
+        refused = [u["not_runnable"] for u in (combined or {}).get("unrouted", []) if "not_runnable" in u]
+        every = bool(refused) and len(refused) == len(combined["unrouted"])      # nothing was left out for another reason
         decision = _not_recognised(store, request, (why or "No delivery of the request was routed.") + "\n\n" + replies,
-                                   why or "no delivery was routed", {**call["common"], "router_runs": runs})
-        decision["title"] = "No delivery was routed"
+                                   why or "no delivery was routed", {**call["common"], "router_runs": runs}, refused if every else None)
+        if not every:
+            decision["title"] = "No delivery was routed"
+            if refused:
+                decision["payload"]["not_runnable"] = refused
         kind = "question"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **call["finish"])
     out.update(status="ok", ending=ending, routed=kind == "plan", kind=kind, pending_id=done["pending_id"],

@@ -326,7 +326,6 @@ _CORE_EN = (
         "ANSWERED_AS": "(answered from the sources: request {request})",
         "BODY_NOT_NAMED": "The planning agent did not say how to do request {request}",
         "NOT_NAMED_NEXT": "Cancel it with \"/cancel {request}\", choose a flow on the platform's page or with: {route}, or start again with \"/new\" and your text",
-        "NOT_NAMED_NEXT_PHONE": "Cancel it with \"/cancel {request}\", choose a flow {where}, or start again with \"/new\" and your text",
         "QUEUED_REQUEST": "I noted your request {request}. The planning agent looks at it when the current work ends.",
         "PROPOSES": "The planning agent proposes: ",
         "PLANNING_NOT_STARTED": "The planning agent may not start now: {why}. Nothing was done.",
