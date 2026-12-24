@@ -272,6 +272,24 @@ def test_a_direct_reply_is_answered_by_code_cancels_its_request_and_opens_no_dec
     assert ops.pending(path)["pending"] == []
 
 
+@pytest.mark.parametrize("language, line, answer", [
+    ("en", "What is a sprint?", "A sprint is a short, fixed stretch of work: it has one goal."),
+    ("pt-BR", "O que \u00e9 uma sprint?", "\u00c9 um per\u00edodo curto e fixo de trabalho: tem um objetivo s\u00f3.")])
+def test_the_answer_of_a_direct_turn_reaches_the_person_on_the_page_and_on_a_phone(tree, language, line, answer):
+    path = tree["project"] / "docs" / "workbench" / "runtime.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "language": language}), encoding="utf-8")
+    ops.accept_config(str(tree["project"]), ops.project_config.load(str(tree["project"]))["sha256"])
+    reply(tree, router.DIRECT_FORM.format(answer=answer) + "\n")
+    on_page = page_say(tree, line)
+    _state, blank, last = on_page["reply"].rpartition("\n\n")
+    assert blank and last.endswith(answer) and pk.said(last[: -len(answer)], "PROPOSES", {"language": language})
+    assert on_page["request_id"] is None
+    on_phone = ops.say(str(tree["project"]), line, channel="messaging", sender="telegram:830461975213")
+    assert on_phone["reply"] == answer and on_phone["request_id"] is None
+    assert [r["state"] for r in ops.status(str(tree["project"]))["requests"]] == ["cancelled", "cancelled"]
+    assert ops.pending(str(tree["project"]))["pending"] == []
+
+
 def test_a_direct_reply_to_a_line_that_answers_the_routers_question_cancels_that_request_too(tree):
     path = str(tree["project"])
     reply(tree, ASKING)

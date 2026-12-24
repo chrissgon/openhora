@@ -51,6 +51,8 @@ checked as the typed command is.
 A reply whose route line carries the shape word `direct` (`Route: none (direct)`, or a name with `(direct, ready)`) is
 the skill's answer for a one-step request that no skill is needed for: a direct turn. Code reads it as such, with the
 text of the template's `Next:` line, and the person is answered from the project's records (runtime/ops_say.py).
+ROUTE_TASK_TEXT asks, for such a request only, for the two lines of DIRECT_FORM with the answer itself on the `Next:`
+line, so that the answer reaches the person.
 
 Functions:
   read_route(reply, ignore_language=False, said=None) {"kind": "question"} | {"kind": "direct", "next"} | {"kind": "operation", "name", "args", "when"} | {"kind": "route", ...} | {"kind": "unclassified", "why"}
@@ -74,10 +76,19 @@ import natural  # noqa: E402  (the same folder: the table of natural requests, p
 import roles  # noqa: E402  (the same folder)
 
 ROUTER_SKILL = roles.load()["router"]  # runtime/roles.json
+# The two lines of a direct turn that carries its answer (#1440): sent in the task's text, and read by DIRECT_RE and
+# NEXT_RE below. The answer stands on one line, since code reads only the first line of `Next:`.
+DIRECT_FORM = "Route: none (direct)\nNext: {answer}"
 # The task's text of a router run. "I only want the route" makes the skill's stop rule for a request that asks only
-# for the route apply: it names the route and hands nothing over.
+# for the route apply: it names the route and hands nothing over. A `direct` request is the one exception, since there
+# is no work to hand over: the reply of this run is the only place where its answer can come from.
 ROUTE_TASK_TEXT = ("tell me which skill or flow would handle the request above, and whether it has what it needs. "
-                   "I only want the route: do not start it and do not do any of its work.")
+                   "I only want the route: do not start it and do not do any of its work. "
+                   "The one exception is a request whose shape is `direct`: there is no work to hand over, so answer it "
+                   "now. Write exactly these two lines and nothing else, with the whole answer on the second line, in at "
+                   "most three sentences and in the language of the request:\n"
+                   + DIRECT_FORM.format(answer="<the answer>") + "\n"
+                   "A request that changes a file, however small, is never `direct`: name the skill or flow that does it.")
 ROUTE_RE = re.compile(r"^Route: ([a-z0-9]+(?:-[a-z0-9]+)*) \((capability|flow), (ready|pending)\)$")
 # The template writes each question as `Q<n>: <question> Recommended: ...` on its own line; replies of the corpus
 # also write the first one on the `Next:` line (`Next: Q1: ...`).

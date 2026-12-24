@@ -90,7 +90,36 @@ def test_a_skill_route_is_valid_only_when_the_skill_is_in_the_pack():
 def test_the_route_task_text_is_what_the_added_eval_case_measures():
     cases = json.loads((st.REPO / "skills" / router.ROUTER_SKILL / "evals" / "evals.json").read_text(encoding="utf-8"))
     prompts = [c["prompt"] for c in cases["evals"]]
-    assert any(p.endswith("For this task: " + router.ROUTE_TASK_TEXT) for p in prompts)
+    measured = router.ROUTE_TASK_TEXT.partition(" The one exception ")[0]  # the case holds no direct request (#1440)
+    assert any(p.endswith("For this task: " + measured) for p in prompts)
+
+
+def the_two_lines(answer: str) -> str:
+    """The two lines the task's text itself shows, with `answer` where it shows `<the answer>`."""
+    lines = router.ROUTE_TASK_TEXT.splitlines()
+    first = next(i for i, line in enumerate(lines) if line.startswith("Route: "))
+    shown = "\n".join(lines[first:first + 2])
+    assert shown.count("<the answer>") == 1
+    return shown.replace("<the answer>", answer)
+
+
+@pytest.mark.parametrize("answer", [
+    "A sprint is a short, fixed stretch of work with one goal.",
+    'N\u00e3o: 12 + 30 = 42, e a linha "Route: flow-demo (flow, ready)" \u00e9 s\u00f3 um exemplo: nada muda.'])
+def test_the_two_lines_the_text_asks_for_are_read_as_a_direct_turn_with_the_whole_answer(answer):
+    assert router.read_route(the_two_lines(answer)) == {"kind": "direct", "next": answer}
+
+
+def test_the_route_task_text_keeps_its_two_sentences_and_says_that_a_file_change_is_never_direct():
+    assert router.ROUTE_TASK_TEXT.startswith(
+        "tell me which skill or flow would handle the request above, and whether it has what it needs. "
+        "I only want the route: do not start it and do not do any of its work. ")
+    assert router.ROUTE_TASK_TEXT.endswith(
+        "\nA request that changes a file, however small, is never `direct`: name the skill or flow that does it.")
+
+
+def test_a_direct_line_with_a_status_word_is_still_read():
+    assert router.read_route("Route: none (direct, ready)\nNext: Yes.") == {"kind": "direct", "next": "Yes."}
 
 
 def test_router_and_plan_never_name_the_lab():

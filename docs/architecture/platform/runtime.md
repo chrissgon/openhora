@@ -689,6 +689,7 @@ The limit's text and the stage that built it come from the contract's table; the
 
 **Plans and the router.**
 
+- The router's reply to a `direct` request is the two lines of `router.DIRECT_FORM`, sent in the task's text, with the whole answer on the `Next:` line, and code gives that line to the person: `test_router_step.py`, `test_say_queue.py`.
 - The router's reply is a route only when it holds exactly one route line; a reply that asks is a question; `Route: none`, a name in prose or two route lines are unclassified: `test_router_step.py`.
 - A route is refused when its flow has no flow file or its skill is outside the packs of the enabled agents: `test_a_flow_route_is_valid_only_when_its_flow_file_exists`; `test_a_skill_route_is_valid_only_when_the_skill_is_in_the_pack`.
 - A flow whose skills no enabled area agent's pack holds is refused with a sentence that names the narrowest pack that holds them, never `default` or `all`: `test_a_flow_outside_the_scope_names_the_pack_the_skills_and_what_to_add`; `test_the_pack_named_is_the_narrowest_one_and_never_a_catch_all_pack`.
