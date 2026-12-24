@@ -14,7 +14,7 @@ import pytest
 import phrase_kit as pk
 import standin_tree as st
 from test_ask import accept
-from test_file_trash import (ACCOUNTS, OWNER_KEY, PLAIN_KEY, PROFILES, SENDERS, SUB, WRITER_KEY, desk, effect_doc, open_cards, patches, say, started_of)  # noqa: F401  (`desk` is a fixture)
+from test_file_trash import (ACCOUNTS, OWNER_KEY, PLAIN_KEY, PROFILES, SENDERS, SUB, WRITER_KEY, desk, effect_doc, open_cards, patches, say, started_of, two_matches)  # noqa: F401  (`desk` is a fixture)
 from test_files_write import approve, fdw, world  # noqa: F401  (`world` is the fixture `desk` builds on)
 
 interpreter_route = st.load("interpreter_route")
@@ -23,6 +23,7 @@ ops_say = st.load("ops_say")
 ops_interpret = st.load("ops_interpret")
 ops_file_trash = st.load("ops_file_trash")
 turn_gate = st.load("turn_gate")
+ops_file_read = st.load("ops_file_read")
 
 DELETE = "apague o arquivo contract.pdf"      # validate: allow english-only -- the Portuguese line under test
 ASK_CAN = "can you delete files?"
@@ -160,10 +161,11 @@ def test_in_a_project_that_is_not_readable_a_delete_line_goes_to_the_planning_ag
 
 
 @pytest.mark.parametrize("line", ["remove the image from the post", "remove the document heading", "apague o arquivo contract.pdf"])      # validate: allow english-only -- the lines under test
-def test_a_line_the_model_says_is_work_opens_no_card_and_touches_no_file(desk, model, planned, line):
+@pytest.mark.parametrize("sender", [OWNER_KEY, PLAIN_KEY])
+def test_a_line_the_model_says_is_work_opens_no_card_and_touches_no_file(desk, model, planned, line, sender):
     add(desk, "Contract_ID_01", "contract.pdf")
     desk["answer"]["text"] = json.dumps({"v": 1, "kind": "route"})
-    out = say(desk, line)
+    out = say(desk, line, sender)
     assert out["reply"] == "PLANNED" and planned == [line] and len(model) == 1, "code took nothing by itself: the model read the line"
     assert desk["search"].calls == [] and untouched(desk)
 
@@ -188,3 +190,41 @@ def test_the_word_everything_opens_at_most_the_card_of_a_file_whose_name_holds_i
     doc = effect_doc(desk, started_of(desk, out))
     assert doc["target"]["id"] == "Lease_ID_01" and doc["base"]["exact"] is False, "the card names that one file and asks whether it is the one"
     assert patches(desk["gd"]) == [] and desk["gd"].files["Lease_ID_01"]["trashed"] is False and desk["gd"].files[fdw.FILE_ID]["trashed"] is False
+
+
+# --- 8. the number said after a list asks the rights again ---------------------------------------------------------------------------------------
+
+
+def listed(desk):
+    """The model names the file, two fit, and the sender has the numbered list."""
+    two_matches(desk)
+    desk["answer"]["text"] = op(file="openhora-mark.png")
+    say(desk, "delete the file openhora-mark.png")
+    assert len(ops_file_read._LISTS) == 1 and open_cards(desk) == []
+
+
+def refused_pick(desk):
+    out = say(desk, "o 2")      # validate: allow english-only -- the pick under test
+    assert "resend" not in out and untouched(desk), out["reply"]
+
+
+def test_the_right_to_the_trash_taken_between_the_list_and_the_number_opens_no_card(desk, model):
+    listed(desk)
+    accept(desk["path"], policies={**PROFILES, "owner": [g for g in PROFILES["owner"] if g != "files-trash"]}, messaging={"senders": SENDERS}, accounts=ACCOUNTS)
+    refused_pick(desk)
+
+
+def test_the_right_to_see_names_taken_between_the_list_and_the_number_opens_no_card(desk, model, monkeypatch):
+    """Only `pick` asks this one: the card's own admission reads the right to the trash and the right to have cards."""
+    listed(desk)
+    operations = st.load("operations")
+    real = operations.refusal
+    monkeypatch.setattr(operations, "refusal", lambda name, *a, **k: "error: /file-read is not enabled for this channel" if name == "file-read" else real(name, *a, **k))
+    refused_pick(desk)
+
+
+def test_a_sender_who_may_not_see_cards_gets_no_card_for_the_number(desk, model):
+    """Only the card's admission asks this one: `pick` reads the rights to the trash and to see names, not the right to have cards."""
+    listed(desk)
+    accept(desk["path"], policies={**PROFILES, "owner": [g for g in PROFILES["owner"] if g != "read"]}, messaging={"senders": SENDERS}, accounts=ACCOUNTS)
+    refused_pick(desk)

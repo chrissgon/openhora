@@ -160,7 +160,7 @@ def _render(cfg: dict, got: dict, pick: bool) -> str:
 
 
 def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict) -> str:
-    """The reply of `file-trash` chosen by the interpreter or by `line` (runtime/ops_interpret.py `_carry_out` has already asked the policy for the operation). The name is checked to be a
+    """The reply of `file-trash` chosen by the interpreter (runtime/ops_interpret.py `_carry_out` has already asked the policy for the operation). The name is checked to be a
     span of the line, the account word to name exactly one service and to agree with the line (runtime/ops_file_read.py `line_target`); a folder named in the line narrows the search. One
     file opens its card; several are listed and remembered for the sender's next line; none is one sentence. Else the fixed ask-again sentence and nothing is searched."""
     cfg = ctx["cfg"]
