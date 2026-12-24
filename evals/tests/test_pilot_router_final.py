@@ -1,9 +1,9 @@
-"""The final test of the simple router (evals/pilots/router/): the driver, the rule and the report. Offline: every run is
-stubbed, no model and no Docker. The runs go through the real ops.request and ops.route on a throwaway project.
+"""The final test of the simple router (evals/pilots/router/): the rule, the report and what the driver does without the
+product. The tests that ran the driver through the product were retired with the second test (test_pilot_router2_*): that
+run is over, and the product no longer accepts the record its driver writes.
 """
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import sys
@@ -71,39 +71,6 @@ def write(tmp_path, cases, name):
     return str(path)
 
 
-# What the driver replaces in the process that runs a job: a child of its own in a real run, this process in a test.
-REPLACED = ((fin.lab, "run_skill"), (fin.lab, "credential_missing"), (fin.lab, "stop_runs"), (fin.simple, "model_call"),
-            (fin.simple_router, "RECORD"), (fin.simple_router, "chosen"), (fin.ops_sources, "catalog_block"),
-            (fin.ops_sources, "known_ids"), (fin.ops_simple_route, "run"))
-
-
-@contextlib.contextmanager
-def process_restored():
-    """The environment and every replaced attribute are put back, so that no later test of the same worker sees them."""
-    before = [(obj, name, getattr(obj, name)) for obj, name in REPLACED]
-    env = dict(os.environ)
-    try:
-        yield
-    finally:
-        for obj, name, value in before:
-            setattr(obj, name, value)
-        for name in set(os.environ) - set(env):
-            del os.environ[name]
-        os.environ.update(env)
-
-
-@pytest.fixture(autouse=True)
-def nothing_left_behind():
-    with process_restored():
-        yield
-
-
-@pytest.fixture
-def offline(monkeypatch):
-    for name in fin.PASS_ENV:
-        monkeypatch.delenv(name, raising=False)
-
-
 # --- the count and the form -------------------------------------------------------------------------------------------
 
 def test_dry_counts_860_and_the_fallback_runs_only_s2(tmp_path, capsys):
@@ -167,58 +134,6 @@ def test_the_stand_in_is_one_question_line():
     assert line == "Q1: Which shop? Recommended: The main one"
 
 
-# --- what reaches the prompt ------------------------------------------------------------------------------------------
-
-def one_attempt(tmp_path, monkeypatch, arm, case):
-    """One run of one arm in this process; returns (attempt's result, the prompts)."""
-    case = dict(case, _file=write(tmp_path, [case], "c.jsonl"), _group="new")
-    fin.install_stub(case, arm)
-    stubbed, prompts = fin.lab.run_skill, []
-
-    def recording(skill, prompt, *args, **kwargs):
-        prompts.append(prompt)
-        return stubbed(skill, prompt, *args, **kwargs)
-
-    fin.lab.run_skill = recording       # put back by nothing_left_behind, not by monkeypatch, which would restore the stub
-    return fin.attempt((arm, "new", case["id"], 1, False), case, str(tmp_path / f"run-{arm}"), str(tmp_path)), prompts
-
-
-SETTINGS = dict(project_language="pt-BR", instructions="Prefer the code work.", earlier=EARLIER, agents="A",
-                answered={"question": "Which shop?", "recommended": "The main one", "answer": "the second one"})
-
-
-def test_the_case_settings_reach_the_prompt_of_s2(tmp_path, offline, monkeypatch):
-    got, prompts = one_attempt(tmp_path, monkeypatch, "S2", new_case(3, "answered", **SETTINGS))
-    assert got["error"] is None and got["outcome"][1] == "eng-implement"
-    prompt = prompts[-1]
-    data = json.loads(next(l for l in prompt.splitlines() if l.startswith('{"request"')))
-    assert data["request"].startswith(fin.ops_say.MEMORY_HEAD) and fin.ops_say.MEMORY_TAIL in data["request"]
-    assert data["project_language"] == "pt-BR"
-    assert data["answers"][0]["answer"] == "the second one" and "Which shop?" in data["answers"][0]["question"]
-    assert "Prefer the code work." in prompt
-    assert "- eng-implement:" in prompt and "- brand-voice:" not in prompt
-
-
-def test_the_case_settings_reach_the_prompt_of_t(tmp_path, offline, monkeypatch):
-    got, prompts = one_attempt(tmp_path, monkeypatch, "T", new_case(3, "answered", **SETTINGS))
-    assert got["error"] is None
-    prompt = prompts[-1]
-    for part in (fin.ops_say.MEMORY_HEAD, "the second one", "Which shop?", "Prefer the code work.", "pt-BR"):
-        assert part in prompt, part
-
-
-def test_agents_b_offers_brand_and_content(tmp_path, offline, monkeypatch):
-    got, prompts = one_attempt(tmp_path, monkeypatch, "S2", new_case(2, "own-list", agents="B", accept=["brand-voice"]))
-    assert got["error"] is None and got["outcome"][1] == "brand-voice"
-    assert "- brand-voice:" in prompts[-1] and "- eng-implement:" not in prompts[-1]
-
-
-def test_a_line_answered_by_todays_router_is_infrastructure(tmp_path, offline, monkeypatch):
-    monkeypatch.setattr(fin.simple_router, "chosen", lambda *a, **k: (None, "the test on record is missing"))
-    got, _ = one_attempt(tmp_path, monkeypatch, "S2", new_case(2, "own-list"))
-    assert got["outcome"] is None and "today's router answered" in got["error"]
-
-
 def test_a_tag_of_the_projects_own_language_asks_for_nothing():
     seen = {"response": "Route: eng-implement (capability, ready)\nLanguage: pt-BR"}
     assert fin.tag_of(seen, "pt-BR") is None and fin.tag_of(seen, "en") == "pt-BR"
@@ -228,52 +143,6 @@ def test_a_tag_of_the_projects_own_language_asks_for_nothing():
 
 
 STUB_DIR = PILOT / "fixtures" / "final-stub"
-
-
-def test_a_stubbed_run_in_this_process_leaves_nothing_behind(tmp_path, offline):
-    """A stubbed --cancel installs its stubs in the process that runs it: here, the pytest worker."""
-    before = [getattr(obj, name) for obj, name in REPLACED]
-    env = dict(os.environ)
-    with process_restored():
-        assert fin.main(["--cancel", "--stub", "--out", str(tmp_path / "out"), "--cases", str(STUB_DIR / "new.jsonl"),
-                         "--old", str(STUB_DIR / "old.jsonl")]) == 0
-        assert fin.lab.run_skill is not before[0]                    # there was something to put back
-    assert all(getattr(obj, name) is value for (obj, name), value in zip(REPLACED, before))
-    assert dict(os.environ) == env
-
-
-# --- the whole stub run -----------------------------------------------------------------------------------------------
-
-STUB = STUB_DIR       # 12 made-up cases, at least one of each kind, and 2 made-up old ones
-
-
-def test_stub_run_of_twelve_cases_cancel_resume_and_report(tmp_path, offline, capsys):
-    out = str(tmp_path / "out")
-    assert {json.loads(l)["kind"] for l in (STUB / "new.jsonl").read_text().splitlines()} == set(dec.NEW_COUNTS)
-    files = ["--cases", str(STUB / "new.jsonl"), "--old", str(STUB / "old.jsonl")]
-    command = ["--stub", "--out", out, *files]
-    assert fin.main([*command, "--jobs", "4"]) == 0
-    lines = [json.loads(p.read_text()) for p in Path(out, "lines").glob("*.json")]
-    timed = list(Path(out, "timed", "lines").glob("*.json"))
-    assert len(lines) == 12 * 3 + 2 + 12 + 12 and len(timed) == 1
-    assert all(l["right"] for l in lines if l["arm"] == "S2")
-    assert {l["router_sha256"] for l in lines} == {dec.ROUTER_SHA256}
-    assert all(l["rest"] == "the other part" for l in lines if l["case"] == "f-010" and l["arm"] == "S2")
-    assert fin.main(["--cancel", *command]) == 0
-    cancel = json.loads(Path(out, "cancel.json").read_text())
-    assert (cancel["state"], cancel["open_decisions"], cancel["second_call"], cancel["during_call"]) == \
-        ("cancelled", 0, False, True)
-    assert fin.main(["--cancel", *command]) == 2                   # a cancel made during a call is kept
-    capsys.readouterr()
-    assert fin.main(command) == 2                                  # a second start needs --resume
-    os.remove(Path(out, "lines", "S2-new-f-000-r2.json"))
-    capsys.readouterr()
-    assert fin.main([*command, "--resume"]) == 0
-    assert "1 runs to make" in capsys.readouterr().out
-    assert len(list(Path(out, "lines").glob("*.json"))) == len(lines)
-    text = report_final.build(out)
-    assert "cannot be judged" in text and "STUB" in text and "### S2, new cases" in text and "## 5. Hidden" in text
-    assert "- f-009 run 1" in text
 
 
 def test_a_real_start_is_refused_without_the_subscription(tmp_path, monkeypatch, capsys):
@@ -305,16 +174,6 @@ def test_freeze_refuses_a_changed_file(tmp_path, monkeypatch):
     Path(old).write_text(Path(old).read_text() + "\n")
     with pytest.raises(fin.Refusal, match="case files"):
         fin.check_frozen(new, old, frozen)
-
-
-def test_the_router_of_each_run_is_checked(monkeypatch):
-    fin.check_router(False)
-    with pytest.raises(fin.Refusal, match="second prompt"):
-        fin.check_router(True)
-    monkeypatch.setattr(fin.simple_router, "router_sha256", lambda: "0" * 64)
-    fin.check_router(True)
-    with pytest.raises(fin.Refusal, match="not the frozen one"):
-        fin.check_router(False)
 
 
 # --- what the review of 0770f92 asked ---------------------------------------------------------------------------------

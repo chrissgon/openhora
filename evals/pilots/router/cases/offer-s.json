@@ -1,0 +1,311 @@
+{
+ "commit": "a3f1de0ec6efd2ace5fdbb10baf419fb76d25b9e",
+ "sha256": "8de74eede23aeebe7ca338892422cc09dbbd10a3a803f7a2bb9d98c8a5318f4d",
+ "entries": [
+  {
+   "id": "flow-brand",
+   "shape": "flow",
+   "text": "Create a brand from nothing: strategy, name, identity, voice and guidelines"
+  },
+  {
+   "id": "flow-build-feature",
+   "shape": "flow",
+   "text": "Build a feature end to end: specification, design, tests, code, review, pull request"
+  },
+  {
+   "id": "flow-code-change",
+   "shape": "flow",
+   "text": "A change to existing code that you describe, with the check that proves it, to its pull request"
+  },
+  {
+   "id": "flow-design",
+   "shape": "flow",
+   "text": "Design the screens of the workbench's own interface (today five: the City, the Building, the Floor, the Lobby and the Control room): the specification, the UX flows, the design system and a brief for each screen. A general flow to design any product end to end is not built"
+  },
+  {
+   "id": "flow-fix-bug",
+   "shape": "flow",
+   "text": "Fix a bug end to end: cause, failing tests, fix, review, pull request"
+  },
+  {
+   "id": "flow-improve-code",
+   "shape": "flow",
+   "text": "Improve existing code end to end: impact, options, refactor, review, pull request"
+  },
+  {
+   "id": "flow-market-positioning",
+   "shape": "flow",
+   "text": "Size the market, then choose who to sell to first and how to stand out"
+  },
+  {
+   "id": "flow-new-project",
+   "shape": "flow",
+   "text": "Start a codebase from nothing: clarify the idea, specify the first feature, design it and write the backlog; each todo task of the backlog then becomes its own implement sub-task"
+  },
+  {
+   "id": "flow-short-video",
+   "shape": "flow",
+   "text": "A script and a caption for a short video post (a Reel, a TikTok, a Short): the text only, nothing recorded, edited or published"
+  },
+  {
+   "id": "flow-website",
+   "shape": "flow",
+   "text": "A website or a landing page, from the idea to its static pages"
+  },
+  {
+   "id": "biz-business-model",
+   "shape": "capability",
+   "text": "How we make money; pricing; unit economics; validate the business model"
+  },
+  {
+   "id": "biz-gtm",
+   "shape": "capability",
+   "text": "How we reach and acquire the first customers"
+  },
+  {
+   "id": "biz-icp-positioning",
+   "shape": "capability",
+   "text": "Who exactly we sell to; how we position against alternatives"
+  },
+  {
+   "id": "biz-market-analysis",
+   "shape": "capability",
+   "text": "Size the market, map competitors and alternatives"
+  },
+  {
+   "id": "brand-guidelines",
+   "shape": "capability",
+   "text": "The brand book that compiles it all"
+  },
+  {
+   "id": "brand-identity",
+   "shape": "capability",
+   "text": "Logo direction, color, typography, imagery, brand tokens"
+  },
+  {
+   "id": "brand-name",
+   "shape": "capability",
+   "text": "Find or check a name, a handle or a domain: is it free, who else uses it, is it the same everywhere"
+  },
+  {
+   "id": "brand-profile",
+   "shape": "capability",
+   "text": "The profile a personal brand stands on: who the person is, the proof, the goal, the audiences, the themes"
+  },
+  {
+   "id": "brand-strategy",
+   "shape": "capability",
+   "text": "Purpose, personality, positioning of the brand"
+  },
+  {
+   "id": "brand-video-identity",
+   "shape": "capability",
+   "text": "How my videos should look, a video style, copy the style of videos I like, cut rate, captions and hook from references"
+  },
+  {
+   "id": "brand-voice",
+   "shape": "capability",
+   "text": "How the brand speaks; tone; messaging pillars"
+  },
+  {
+   "id": "core-clarify",
+   "shape": "capability",
+   "text": "Interrogate me about a plan until we agree"
+  },
+  {
+   "id": "core-critique",
+   "shape": "capability",
+   "text": "Find what's wrong with this plan or artifact; stress-test it; a second opinion before building"
+  },
+  {
+   "id": "core-project-init",
+   "shape": "capability",
+   "text": "Set up a project for the workbench: docs layout, state, autonomy, project instructions"
+  },
+  {
+   "id": "core-research",
+   "shape": "capability",
+   "text": "Research a question with sources"
+  },
+  {
+   "id": "core-security-audit",
+   "shape": "capability",
+   "text": "Security audit of the workbench itself; vet a skill from outside before it is installed (\"is this skill safe?\")"
+  },
+  {
+   "id": "core-skill-creator",
+   "shape": "capability",
+   "text": "Create or improve a skill of the workbench"
+  },
+  {
+   "id": "design-brief",
+   "shape": "capability",
+   "text": "Brief for any visual artifact (screen, mockup, logo, presentation, animation, image) for an AI design tool"
+  },
+  {
+   "id": "design-execute",
+   "shape": "capability",
+   "text": "Run a brief in a design tool, a generator or a code prototype; review what a tool produced"
+  },
+  {
+   "id": "design-handoff",
+   "shape": "capability",
+   "text": "Spec for engineering: layout, tokens, states, breakpoints"
+  },
+  {
+   "id": "design-system",
+   "shape": "capability",
+   "text": "Tokens and components as a system"
+  },
+  {
+   "id": "design-ux-flows",
+   "shape": "capability",
+   "text": "User flows, information architecture, wireframes"
+  },
+  {
+   "id": "eng-architecture",
+   "shape": "capability",
+   "text": "Design the architecture for a feature or system; ADRs"
+  },
+  {
+   "id": "eng-code-review",
+   "shape": "capability",
+   "text": "Review a diff; security, edge cases, regressions, performance"
+  },
+  {
+   "id": "eng-codebase-map",
+   "shape": "capability",
+   "text": "Understand an existing codebase's architecture"
+  },
+  {
+   "id": "eng-docs",
+   "shape": "capability",
+   "text": "Update documentation for a change"
+  },
+  {
+   "id": "eng-impact-analysis",
+   "shape": "capability",
+   "text": "What does this change touch; dependencies; blast radius"
+  },
+  {
+   "id": "eng-implement",
+   "shape": "capability",
+   "text": "Make the tests pass; implement a fix or feature"
+  },
+  {
+   "id": "eng-integration-tests",
+   "shape": "capability",
+   "text": "Integration and end-to-end tests after implementation"
+  },
+  {
+   "id": "eng-refactor",
+   "shape": "capability",
+   "text": "Improve code without changing behaviour"
+  },
+  {
+   "id": "eng-root-cause",
+   "shape": "capability",
+   "text": "Why does this bug happen (no fixing)"
+  },
+  {
+   "id": "eng-tradeoffs",
+   "shape": "capability",
+   "text": "Choose between technical approaches"
+  },
+  {
+   "id": "eng-unit-tests",
+   "shape": "capability",
+   "text": "Write failing unit tests before code"
+  },
+  {
+   "id": "mkt-analytics",
+   "shape": "capability",
+   "text": "How last week's posts did: the figures the person sends for their posts and account, recorded, compared with the week before, with at most three recommendations for the next plan (no platform is read)"
+  },
+  {
+   "id": "mkt-content-plan",
+   "shape": "capability",
+   "text": "Content calendar"
+  },
+  {
+   "id": "mkt-engage",
+   "shape": "capability",
+   "text": "Reply to comments on the person's own posts; write an engagement policy or set up automatic replies"
+  },
+  {
+   "id": "mkt-messaging",
+   "shape": "capability",
+   "text": "What we say and to whom; messaging framework"
+  },
+  {
+   "id": "mkt-publish",
+   "shape": "capability",
+   "text": "Publish or schedule a post that is already written and illustrated"
+  },
+  {
+   "id": "mkt-social-copy",
+   "shape": "capability",
+   "text": "Write a social post (text only, nothing published)"
+  },
+  {
+   "id": "mkt-social-profile",
+   "shape": "capability",
+   "text": "Review or rewrite a social profile, network by network (bio, name, link, pinned, cover; nothing is changed on the profile)"
+  },
+  {
+   "id": "mkt-trend-scan",
+   "shape": "capability",
+   "text": "What is rising in the person's field this fortnight, from the open web, vetted against the strategy (nothing posted, no calendar)"
+  },
+  {
+   "id": "mkt-video-animations",
+   "shape": "capability",
+   "text": "Direct the edit of a recorded short video: where each card, picture, transition, zoom and sound goes, from its script, transcript and intonation (a proposal file only, nothing rendered)"
+  },
+  {
+   "id": "mkt-video-media-explain",
+   "shape": "capability",
+   "text": "Explain the text and QR codes a scan found in a short video's pictures, clips or finished render, and why each may matter, before the person approves them (it decides nothing)"
+  },
+  {
+   "id": "mkt-video-media-search",
+   "shape": "capability",
+   "text": "Find pictures or short clips on the web for a short video's cutaways from given words (nothing downloaded)"
+  },
+  {
+   "id": "mkt-vote-round",
+   "shape": "capability",
+   "text": "An audience vote closed: write the post on the winning topic and propose the next round"
+  },
+  {
+   "id": "ops-ci-pipeline",
+   "shape": "capability",
+   "text": "Set up or change the CI pipeline"
+  },
+  {
+   "id": "ops-pull-request",
+   "shape": "capability",
+   "text": "Open a pull request"
+  },
+  {
+   "id": "ops-repo-baseline",
+   "shape": "capability",
+   "text": "Secure a repository before it is published: secret scan, pinned checks, branch rules, signed commits, security policy"
+  },
+  {
+   "id": "product-backlog",
+   "shape": "capability",
+   "text": "Break work into epics, stories, tasks"
+  },
+  {
+   "id": "product-feature-spec",
+   "shape": "capability",
+   "text": "Feature-level spec with edge cases and acceptance criteria"
+  },
+  {
+   "id": "product-prd",
+   "shape": "capability",
+   "text": "Product-level requirements document"
+  }
+ ]
+}

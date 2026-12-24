@@ -199,7 +199,7 @@ NOT_RUNTIME = CORE + ("scripts/", "evals/", "adapters/")
 NOT_RUNTIME_OR_LAB = CORE + ("scripts/", "adapters/")
 
 # the router pilot's own files (evals/pilots/router/): named one by one, so that no fixture under it is matched
-ROUTER_PILOT_FILES = tuple(f"evals/pilots/router/{n}.py" for n in ("simple", "drive", "decide", "report", "drive_final"))
+ROUTER_PILOT_FILES = tuple(f"evals/pilots/router/{n}.py" for n in ("simple", "drive", "decide", "report", "drive_final", "drive_2"))
 
 # What a runtime module may reach outside runtime/: the resolver of providers, the store (a provider the runtime
 # owns), the secret resolver (rule R13: a credential is read through it), the scripts the runtime shares with the
@@ -555,7 +555,7 @@ if __name__ == "__main__":
 
 
 def test_the_router_pilot_row_names_its_files_only():
-    for name in ("simple", "drive", "decide", "report", "drive_final"):
+    for name in ("simple", "drive", "decide", "report", "drive_final", "drive_2"):
         assert allowed(f"evals/pilots/router/{name}.py", "runtime/lab.py")
     assert not allowed("evals/pilots/router/other.py", "runtime/lab.py")
     assert _row("evals/pilots/router/fixtures/dev-pt/app.py") == NOT_RUNTIME
