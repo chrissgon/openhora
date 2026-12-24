@@ -380,6 +380,18 @@ def test_the_typed_command_on_the_page_and_the_terminal_names_the_message_by_its
             ops.mail_read(world["path"], **bad)
 
 
+@pytest.mark.parametrize("message, key, precise", [("inbox3", "ACCT_MBOX_REF_MALFORMED", "is not a reference to an item"), ("inbox#0", "ACCT_MBOX_REF_ZERO", "start at 1"),
+                                                   ("created:4", "ACCT_MBOX_REF_WRONG_KIND", "--message is <source>#<n>")])
+def test_a_reference_that_names_no_message_is_a_sentence_on_the_page_and_the_precise_text_in_the_terminal(world, snaps, clock, message, key, precise):
+    boxes(world, snaps)
+    said = phrases.en(key).format(ref=message)
+    for channel, expected in (("page", said), ("terminal", precise)):
+        with pytest.raises(ops_core.OpsError) as refused:
+            ops.mail_read(world["path"], message=message, channel=channel)
+        assert expected in str(refused.value) and refused.value.code == 2
+    assert phrases.localize(said, {"language": "pt-BR"}) == phrases.TABLE["pt-BR"][key].format(ref=message)
+
+
 # --- D5: the question before the read --------------------------------------------------------------------------------------------------------------------
 
 

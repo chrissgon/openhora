@@ -15,8 +15,8 @@ SOUND = PRELUDE + r"""
 const sent = [];
 const api = {
   captionsRead: async () => ({ task: 900, mode: "review", still: null, view: { ...VIEW(), audio: {} } }),
-  audioFind: async (p, kind, query, confirm) => { sent.push([kind, query, confirm]); return { job: confirm ? "found" : "preview" }; },
-  pollJob: async (id) => ({ id, state: "done", result: id === "preview" ? { confirmed: false, kind: "music", query: "calm", message: "These words will be sent to a shelf: calm." }
+  audioFind: async (p, kind, query, confirm) => { sent.push([kind, query, Boolean(confirm)]); return { job: confirm ? "found" : "preview" }; },
+  pollJob: async (id) => ({ id, state: "done", result: id === "preview" ? { confirmed: false, sha256: "c".repeat(64), kind: "music", query: "calm", message: "These words will be sent to a shelf: calm." }
     : { confirmed: true, find: "f".repeat(12), kind: "music", query: "calm", candidates: [], refused: [], warnings: [], message: "Nothing." } }),
 };
 const review = createCaptionReview({ api, project: "proj", entry: () => null, host: () => "127.0.0.1", refresh: async () => {} });
@@ -66,9 +66,9 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_fetching_the_picks_says_what_is_downloaded_and_from_where_and_takes_a_second_press(tmp_path):
     got = run_node(tmp_path, PICKS)
-    assert got["first"] == {"sent": 0, "words": ["This downloads 2 files from shelf and loft for this video."], "confirm": True}, "the first press sends nothing"
+    assert got["first"] == {"sent": 0, "words": ["1 file, from shelf."], "confirm": True}, "the first press downloads nothing: the line is the service's"
     assert got["second"] == {"sent": 1, "words": 0, "confirm": False}
-    assert got["one"] == ["This downloads 1 file from shelf for this video."]
+    assert got["one"] == ["1 file, from shelf."]
     assert got["none"] is False, "with no pick there is nothing to download, and no button"
 
 
@@ -175,7 +175,7 @@ await review.open(900, "review"); await settle();
 out.again = shown();
 click(btn(review.el, "Propose the edit")); await settle();
 out.sent = sent.length;
-end("done", { message: "3 edits were applied." }); await settle();
+end("done", { confirmed: true, message: "3 edits were applied." }); await settle();
 out.done = { ...shown(), said: textOf(review.el).includes("3 edits were applied."), asked: [...asked] };
 // a job that fails after the dialog was closed says why
 click(btn(review.el, "Propose the edit")); await settle();

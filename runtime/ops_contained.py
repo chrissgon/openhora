@@ -127,12 +127,12 @@ def routed(ctx: dict, skill: str) -> tuple:
 
 
 def execute(ctx: dict, skill: str, meta: dict, keys, routing: dict, prompt: str, *, platforms=(), timeout=None, dest: str,
-            prepared_dir: str, max_cost, sourced=(), around=None, open_web: bool = False, recording=()) -> dict:
+            prepared_dir: str, max_cost, sourced=(), around=None, open_web: bool = False, recording=(), one_start: bool = False) -> dict:
     """The one run both callers make: the copy that holds the artifacts the skill declares (and, for `ask`, `sourced`: the copies of
     the sources code selected, [(path, relative path)] already written under `prepared_dir`; `recording`, the pairs of `ops_media_recording.bind`: a recording's transcript and
     intonation at their two closed run paths, in the copy only when the skill declares them in its inputs, VQ-P8b), then one attempt in the facade's session,
     never on the open network, within `timeout` seconds, in the claimed folder `dest`. Returns lab.run_skill's result. The caller
-    owns `prepared_dir` and removes it (`ask` still reads the copies after the run). `around` is a context manager that is entered inside
+    owns `prepared_dir` and removes it (`ask` still reads the copies after the run). `one_start` is run_skill's: the paid presses that show a price give it. `around` is a context manager that is entered inside
     the lab's session (`ask` gives the watcher that ends the run when its request is cancelled). `open_web` (slice R2-F1, the web research of
     runtime/ops_research.py) is the one other mode: the run is on the open network, the adapter's --allow-web, and NO file of the project enters the
     copy (a run that can reach the whole web sees none of the project's: not the state file, not an earlier brief); the caller has checked that the
@@ -153,7 +153,8 @@ def execute(ctx: dict, skill: str, meta: dict, keys, routing: dict, prompt: str,
     try:
         with core._LAB_GUARD, lab.session(), ops_runs._key_in_environment(routing, keys), around or contextlib.nullcontext():  # the lab's process-wide session: one at a time
             return lab.run_skill(skill, prompt, entered["files"], dest, web=bool(open_web), model=routing["model"],
-                                 timeout=timeout, retries=0, platforms=list(platforms or ()), max_cost=max_cost, prepare=prepare)
+                                 timeout=timeout, retries=0, platforms=list(platforms or ()), max_cost=max_cost, prepare=prepare,
+                                 **({"one_start": True} if one_start else {}))
     except lab.LabError as e:
         _unmark(marker)
         with contextlib.suppress(OSError):
@@ -215,12 +216,15 @@ def contained_run(project: str, skill: str, prompt: str, out_dir: str, platforms
         and timing.get(name) >= 0 else None
     cost = timing.get("cost_usd")
     cost = cost if routing["billing"] == "metered" and isinstance(cost, (int, float)) and not isinstance(cost, bool) and cost >= 0 else None
+    tokens = number_of("total_tokens")
+    if lab.reported_usage(dest).get("unknown"):  # the key proxy's count was lost: the run's own figures are not taken
+        tokens = cost = None
     try:
         os.makedirs(out_dir, exist_ok=True)
         with open(os.path.join(out_dir, "response.md"), "w", encoding="utf-8", newline="") as f:
             f.write(body)
         with open(os.path.join(out_dir, "timing.json"), "w", encoding="utf-8") as f:
-            json.dump({"total_tokens": number_of("total_tokens"), "duration_ms": number_of("duration_ms"),
+            json.dump({"total_tokens": tokens, "duration_ms": number_of("duration_ms"),
                        "exit_code": 0 if answered else 1, "cost_usd": cost}, f)
             f.write("\n")
     except OSError as e:

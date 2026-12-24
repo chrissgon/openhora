@@ -162,9 +162,12 @@ def test_a_plain_git_status_does_not_change_the_run_hash(run_dir):
     cwd = run_dir / "cwd"
     env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_SYSTEM": os.devnull}
 
+    # No background maintenance: from git 2.55 on, the maintenance a commit starts holds .git/objects/maintenance.lock after the commit
+    # has returned, and a lock that goes away between the two hashes changes the hash with no part of `git status` in it.
     def git(*args):
         subprocess.run(["git", "-c", "init.defaultBranch=main", "-c", "user.name=Test", "-c", "user.email=test@mail.example",
-                        "-c", "commit.gpgsign=false", *args], check=True, cwd=cwd, env=env, capture_output=True)
+                        "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0", *args],
+                       check=True, cwd=cwd, env=env, capture_output=True)
 
     git("init")
     git("add", "a.txt")

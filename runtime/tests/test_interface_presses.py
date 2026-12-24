@@ -128,13 +128,13 @@ const view = { revision: 1, words: [{ index: 0, text: "Aster", segment: 0, chunk
   audio: { library: { music: [{ id: "calm" }], sfx: [] }, events: {}, sfx: [], bed: { item: "calm" } } };
 const found = { confirmed: true, message: "found", slots: [{ slot: "beat7", candidates: [{ pick: "shelf:item-1", source: "shelf", licence: "cc0-1.0", title: "A shop", col: 1 }] }] };
 const results = {
-  videoMediaFind: (p, t, confirm) => (confirm ? found : { confirmed: false, message: "words" }),
-  videoMediaWebsearch: () => ({ confirmed: false, message: "web words", slots: [], skipped: [] }),
-  videoMediaFetchPicks: () => ({ assets: [], sheet: "sheet.png", provided: [], message: "fetched" }),
-  videoMediaScanExplain: () => ({ confirmed: false, message: "text", confirm: "Send this text and explain it", slots: [], left_out: [] }),
-  videoDirect: () => ({ message: "proposed" }),
-  audioFind: (p, kind, query, confirm) => (confirm ? { confirmed: true, find: "f".repeat(12), kind, candidates: [{ candidate: "c1", title: "Calm" }], refused: [], warnings: [] } : { confirmed: false, kind, message: "words" }),
-  audioFetch: (p, find, candidate, confirm) => (confirm ? { fetched: true, warnings: [] } : { fetched: false, message: "words", warnings: [] }),
+  videoMediaFind: (p, t, confirm) => (confirm ? found : { confirmed: false, sha256: "c".repeat(64), message: "words" }),
+  videoMediaWebsearch: () => ({ confirmed: false, sha256: "c".repeat(64), message: "web words", slots: [], skipped: [] }),
+  videoMediaFetchPicks: (p, t, hash) => (!hash ? { confirmed: false, sha256: "c".repeat(64), message: "1 file." } : { confirmed: true, assets: [], sheet: "sheet.png", provided: [], message: "fetched" }),
+  videoMediaScanExplain: () => ({ confirmed: false, sha256: "c".repeat(64), message: "text", confirm: "Send this text and explain it", slots: [], left_out: [] }),
+  videoDirect: () => ({ confirmed: true, message: "proposed" }),
+  audioFind: (p, kind, query, confirm) => (confirm ? { confirmed: true, find: "f".repeat(12), kind, candidates: [{ candidate: "c1", title: "Calm" }], refused: [], warnings: [] } : { confirmed: false, sha256: "c".repeat(64), kind, message: "words" }),
+  audioFetch: (p, find, candidate, confirm) => (confirm ? { confirmed: true, fetched: true, warnings: [] } : { confirmed: false, sha256: "c".repeat(64), fetched: false, message: "words", warnings: [] }),
 };
 const answers = {
   videoMediaApprove: (p, t, hash) => ({ approved: Boolean(hash), sha256: "a".repeat(64), needs_own_approval: ["beat7"], set: { assets: [{ slot: "beat7", sha256: SHA }] }, explained: { available: true, button: "Explain the text found", slots: [] } }),

@@ -63,7 +63,7 @@ CHECK_TIMEOUT = 30
 EXPLAIN_TIMEOUT = 300      # validity: a run must end
 EXPLAIN_MAX_COST_USD = 0.6      # validity: a run is bounded in money (the figure of a web search's default)
 LANGUAGES = {"en": "English", "pt-BR": "Brazilian Portuguese"}      # the language the explanations are asked in; a tag with no entry gets English
-PHRASE_FIELDS = frozenset({"slot", "model", "count"})      # S4: the only fields a sentence of this operation is built from; a line the scan read is never one of them (L82, L83)
+PHRASE_FIELDS = frozenset({"slot", "model", "count", "usd", "price"})      # S4: the only fields a sentence of this operation is built from; a line the scan read is never one of them (L82, L83)
 PHRASE_KEYS = ("VID_SCAN_EXPLAIN_BUTTON", "VID_SCAN_EXPLAIN_PREVIEW", "VID_SCAN_EXPLAIN_CONFIRM", "VID_SCAN_EXPLAIN_LEFT_OUT", "VID_SCAN_EXPLAIN_NOTHING", "VID_SCAN_EXPLAIN_FAILED",
                "VID_SCAN_EXPLAIN_BY", "VID_SCAN_EXPLAIN_SUPERVISED") + tuple(ops_media_stock.CONCERN_PHRASE.values())
 LEFT_OUT_REASONS = ("source_not_stock",)
@@ -300,9 +300,10 @@ def _render_mode_prompt(item: dict, language: str) -> str:
 # --- the operation ----------------------------------------------------------------------------------------------------------------------------
 
 
-def video_media_scan_explain(project: str, task_id, confirm=False, channel=None, render=False) -> dict:
+def video_media_scan_explain(project: str, task_id, confirm=False, channel=None, render=False, hash=None) -> dict:      # noqa: A002  (the flag is --hash)
     """Explain the text a scan found in the pictures of this video's media set. Without `confirm` it sends nothing and answers {"confirmed": False, "slots": what would be sent, "left_out", "model",
     "autonomy", "message": the sentence that says what goes to whom, "confirm": the label of the button that sends it}; with it, {"confirmed": True, "left_out", "explained": the report of the page}.
+    The answer without `confirm` also holds `sha256`, of what would be sent; `confirm` does it only with `hash` equal to it, and answers `stale` otherwise (`ops_media_stock.previewed`).
     core.OpsError for every refusal, with nothing kept. The text is shown on this computer's own page and the terminal, in fields of their own."""
     ops_media_stock._channel("video-media-scan-explain", channel)
     ctx = core.context(project)
@@ -313,7 +314,7 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
         raise core.OpsError("render is true or false", 2)
     task, rid, state = ops_media_stock._task(ctx, task_id)      # 1
     if render:
-        return _explain_render(ctx, rid, bool(confirm))
+        return _explain_render(ctx, task_id, rid, bool(confirm), hash)
     ops_media_stock._at_review(ctx, task, state)
     found = ops_media_stock._fetched_set(ctx, task_id, rid)      # 2
     try:
@@ -331,16 +332,19 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
     _scope()      # 5
     meta, keys, routing = ops_contained.routed(ctx, SKILL)      # 6
     prompt = ops_runs.task_prompt(_render_prompt(sent, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    if not confirm:      # 7
-        return {"confirmed": False, "slots": _shown(sent), "left_out": left_out, "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
-                "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"]), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
-                "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
+    sends = _sends(ctx, task_id, "media", prompt, routing)
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", sends, _announced(cfg, sent, left_out, routing), confirm, hash)      # 7
+    if held is not None:
+        return held
     try:
         identity = lab.skill_identity(SKILL)
     except lab.LabError:
         raise _fail("explain_failed", phrases.text("VID_SCAN_EXPLAIN_FAILED", cfg)) from None
     with core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
         ops_runs._recover(ctx, holding_route=True)
+        ran = ops_media_stock._paid_runs(ctx, SKILL)
+        if ran != sends["ran"]:      # a run of the same confirm ended between the check and the lock
+            return ops_media_stock.previewed(cfg, "video-media-scan-explain", dict(sends, ran=ran), _announced(cfg, sent, left_out, routing), confirm, hash)
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
         try:
@@ -354,7 +358,20 @@ def video_media_scan_explain(project: str, task_id, confirm=False, channel=None,
             shutil.rmtree(dest, ignore_errors=True)      # this folder held the lines of a picture and what a model said about them
 
 
-def _explain_render(ctx: dict, rid: str, confirm: bool) -> dict:
+def _sends(ctx: dict, task_id, mode: str, prompt: str, routing: dict) -> dict:
+    """What a press of the explanation sends, to whom and at most for how much (both modes), and how many explanations were started (a confirm is good for one)."""
+    return {"task": task_id, "mode": mode, "prompt": prompt, "model": routing["model"], "adapter": routing["adapter"], "usd": EXPLAIN_MAX_COST_USD, "seconds": EXPLAIN_TIMEOUT,
+            "ran": ops_media_stock._paid_runs(ctx, SKILL)}
+
+
+def _announced(cfg: dict, items: list, left_out: list, routing: dict) -> dict:
+    """What the answer without `confirm` shows in both modes: what would be sent, to which model, and the label of the button that sends it (`confirm`, so the flags to add are in `confirm_with`)."""
+    return {"confirmed": False, "slots": _shown(items), "left_out": left_out, "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
+            "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"], price=ops_media_stock.price_sentence(cfg, routing, "VID_PRICE_AT_MOST", EXPLAIN_MAX_COST_USD, EXPLAIN_TIMEOUT)), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
+            "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
+
+
+def _explain_render(ctx: dict, task_id, rid: str, confirm: bool, hash) -> dict:      # noqa: A002
     """The render mode: the lines of the finished render's scan, behind the `render-ocr` consent. Nothing leaves before `_render_consent` has passed; a missing, `not_checked` or empty scan is `nothing_to_explain`."""
     cfg = ctx["cfg"]
     _render_consent(ctx)
@@ -365,16 +382,19 @@ def _explain_render(ctx: dict, rid: str, confirm: bool) -> dict:
     _scope()
     meta, keys, routing = ops_contained.routed(ctx, SKILL)
     prompt = ops_runs.task_prompt(_render_mode_prompt(item, LANGUAGES.get(phrases.tag(cfg), "English")), "", [])
-    if not confirm:
-        return {"confirmed": False, "mode": "render", "slots": _shown([item]), "left_out": [], "model": routing["model"], "autonomy": routing["autonomy"], "supervised": routing["autonomy"] != "proven",
-                "message": phrases.text("VID_SCAN_EXPLAIN_PREVIEW", cfg, model=routing["model"]), "confirm": phrases.text("VID_SCAN_EXPLAIN_CONFIRM", cfg),
-                "supervised_note": phrases.text("VID_SCAN_EXPLAIN_SUPERVISED", cfg)}
+    sends = _sends(ctx, task_id, "render", prompt, routing)
+    held = ops_media_stock.previewed(cfg, "video-media-scan-explain", sends, dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
+    if held is not None:
+        return held
     try:
         identity = lab.skill_identity(SKILL)
     except lab.LabError:
         raise _fail("explain_failed", phrases.text("VID_SCAN_EXPLAIN_FAILED", cfg)) from None
     with core._route_lock(cfg):
         ops_runs._recover(ctx, holding_route=True)
+        ran = ops_media_stock._paid_runs(ctx, SKILL)
+        if ran != sends["ran"]:      # a run of the same confirm ended between the check and the lock
+            return ops_media_stock.previewed(cfg, "video-media-scan-explain", dict(sends, ran=ran), dict(_announced(cfg, [item], [], routing), mode="render"), confirm, hash)
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
         try:
@@ -404,8 +424,14 @@ def _run(ctx, rid, found, sent, left_out, meta, keys, routing, prompt, started, 
     try:
         # no file of the project enters this run: the skill's declared artifacts are emptied, so that the copy the run sees has none (the answer file is written in the run's own folder)
         result = ops_contained.execute(ctx, SKILL, dict(meta, inputs=[], outputs=[], updates=[]), keys, routing, prompt, timeout=EXPLAIN_TIMEOUT, dest=dest, prepared_dir=prepared_dir,
-                                       max_cost=EXPLAIN_MAX_COST_USD, around=ops_cancel.watch(ctx, request_id), open_web=False)
+                                       max_cost=EXPLAIN_MAX_COST_USD, around=ops_cancel.watch(ctx, request_id), open_web=False, one_start=True)
     except core.OpsError as e:
+        limit = ops_media_stock.LIMIT_PHRASES.get(getattr(e, "lab_kind", None))
+        if limit:
+            spent = e.lab_kind == "limit_spent"      # what the run spent before the limit is kept
+            finish(status="failed", failure="internal", attempts=int(spent), error="the account's limit was reached",
+                   **(ops_runs._reported_usage(lab.reported_usage(dest), routing) if spent else {}))
+            raise _fail("explain_failed", phrases.text(limit, cfg))
         fail("internal", "the explanation environment is off" if getattr(e, "lab_kind", None) == "docker" else "the run could not be made")
     except Exception as e:      # the run row never stays `running`; the error is recorded by its type only, never its text (it can hold a line of a picture)
         print(f"media text explanation: internal error {type(e).__name__}", file=sys.stderr)

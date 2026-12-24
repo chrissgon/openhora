@@ -1308,6 +1308,184 @@ def test_vacuity_a_live_file_with_a_write_permission_an_expression_in_a_run_line
         assert live_problems(planted), old
 
 
+# ---- the two gates that give the python39 shards and the live jobs a stable name (N10) ---------------------------------------------------------------------
+
+GATES = {  # job: (the check's name, what it needs, the step that judges)
+    "python39-gate": ("python39 gate", ["python39"], "Every python39 shard passed"),
+    "live-gate": ("live gate", ["changes", "live"], "Every live job this change asks for passed"),
+}
+GATE_DRAFT = {"python39-gate": "Draft: no python39 shard has run", "live-gate": "Draft: no live job has run"}
+GATED = {  # every job of checks.yml and the required (or requirable) check that fails with it: a new job is added here with its gate
+    "validate": "validate", "tests-shard": "tests", "tests": "tests", "changes": "live-gate", "live": "live-gate", "python39": "python39-gate",
+    "python39-gate": "python39-gate", "live-gate": "live-gate",
+}
+GATE_LABEL = "Another label: the run of the last push has the verdict"
+OTHER_LABEL = "github.event.action == 'labeled' && github.event.label.name != 'full-suite'"
+GATE_EVENTS = {
+    **EVENTS,
+    "another label on a draft": dict(event_name="pull_request", action="labeled", base_ref="main", labels=["docs"], label="docs", draft=True),
+    "the label full-suite on a draft": dict(event_name="pull_request", action="labeled", base_ref="main", labels=["full-suite"], label="full-suite", draft=True),
+    "another label on a pull request labelled full-suite": dict(event_name="pull_request", action="labeled", base_ref="main", labels=["full-suite", "docs"], label="docs"),
+}
+LIVE_CHECK = "every-live-job"
+LIVE_CHECK_STEP = "Every live job that was asked for passed, and no other ran"
+RESULTS = ("success", "failure", "cancelled", "skipped")
+
+
+def needs_of(block):
+    match = re.search(r"^    needs: (?:\[(.*)\]|([\w-]+))\s*$", block, re.M)
+    return [n.strip() for n in (match.group(1) or match.group(2)).split(",")] if match else []
+
+
+def step_env(block, name):
+    head = step_text(block, name).split("        run:")[0]
+    return dict(re.findall(r"^          (\w+): (.*?)\s*$", head.split("        env:\n")[1], re.M)) if "        env:\n" in head else {}
+
+
+def run_step(block, name, values):
+    """The exit code of the step's shell, as GitHub runs it (`bash -e`), with each `${{ }}` of its env replaced by its value (an unknown one fails)."""
+    env = {key: re.sub(r"\$\{\{ (.*?) \}\}", lambda m: values[m.group(1)], text) for key, text in step_env(block, name).items()}
+    return subprocess.run(["bash", "-e", "-c", step_script(block, name)], env={"PATH": os.environ["PATH"], **env}, capture_output=True, timeout=60).returncode
+
+
+def gate_name(block, **event):
+    """The check's name on that event: `${{ <condition> && '<other>' || '<name>' }}`."""
+    condition, other, name = re.search(r"^    name: \$\{\{ (.*) && '([^']+)' \|\| '([^']+)' \}\}\s*$", block, re.M).groups()
+    return other if evaluate(condition, **event) else name
+
+
+def gate_problems(checks, live):
+    """What lets one of the two gates pass when it should not, or go missing, as a list."""
+    found = []
+    for job, (name, needs, judge) in GATES.items():
+        block = job_block(checks, job)
+        if job_condition(job, checks) != "always()":
+            found.append(job + " can be skipped, which counts as passing")
+        if needs_of(block) != needs:
+            found.append("%s needs %r" % (job, needs_of(block)))
+        if squash(step_condition(job, judge, checks) or "") != squash(job_condition("python39", checks) or ""):
+            found.append(job + " does not judge exactly when its jobs run")
+        if run_step(block, GATE_DRAFT[job], {}) == 0:
+            found.append(job + " does not fail on a draft")
+        if run_step(block, GATE_LABEL, {}) != 0:
+            found.append(job + " fails on another label")
+        for event_name, event in GATE_EVENTS.items():
+            draft, other = bool(event.get("draft")), evaluate(OTHER_LABEL, **event)
+            ran = [evaluate(step_condition(job, step, checks), **event) for step in (GATE_DRAFT[job], GATE_LABEL, judge)]
+            if ran != [draft, other and not draft, not other and not draft]:
+                found.append("%s runs the wrong step on %s" % (job, event_name))
+            if (gate_name(block, **event) == name) is other:  # a run that judges nothing never takes the name
+                found.append("%s has the wrong name on %s" % (job, event_name))
+    block = job_block(live, LIVE_CHECK)
+    others = [name for name in matrix_job_names(live) if name != LIVE_CHECK]
+    if job_condition(LIVE_CHECK, live) != "always()":
+        found.append("the check of the live jobs can be skipped")
+    if re.search(r"^        if:", step_text(block, LIVE_CHECK_STEP), re.M):
+        found.append("the step that compares the live jobs can be skipped")
+    if needs_of(block) != others:
+        found.append("a live job is not in the needs of %s: %r" % (LIVE_CHECK, sorted(set(others) ^ set(needs_of(block)))))
+    env, script = step_env(block, LIVE_CHECK_STEP), step_script(block, LIVE_CHECK_STEP)
+    judged = step_env(job_block(checks, "live-gate"), GATES["live-gate"][2])
+    for name in others:
+        variable = name.upper().replace("-", "_")
+        if env.get(variable) != "${{ inputs.%s }} ${{ needs.%s.result }}" % (name, name) or 'check %s "$%s"\n' % (name, variable) not in script:
+            found.append("the live job %s is not compared with its input" % name)
+        if judged.get(variable) != "${{ needs.changes.outputs.%s }}" % name or '"$%s"' % variable not in step_script(job_block(checks, "live-gate"), GATES["live-gate"][2]):
+            found.append("live-gate does not read what changes said of %s" % name)
+    # a job, or a step of one, that may fail without failing: its result would read `success` (the steps of python39 that only print a failure
+    # again are held by failure_step_problems)
+    found += ["%s continues on an error" % job for job in ("changes", "live", *GATES) if re.search(r"^\s+continue-on-error:", job_block(checks, job), re.M)]
+    if re.search(r"^    continue-on-error:", job_block(checks, "python39"), re.M):
+        found.append("python39 continues on an error")
+    if re.search(r"^\s+continue-on-error:", live, re.M):
+        found.append("a live job continues on an error")
+    if set(matrix_job_names(checks)) != set(GATED):
+        found.append("a job of checks.yml has no gate: %r" % sorted(set(matrix_job_names(checks)) ^ set(GATED)))
+    return found
+
+
+def both_texts():
+    return (REPO / ".github" / "workflows" / "checks.yml").read_text(), LIVE.read_text()
+
+
+def test_the_two_gates_always_run_need_every_job_they_stand_for_and_judge_exactly_when_those_run():
+    assert gate_problems(*both_texts()) == []
+
+
+def test_the_python39_gate_passes_only_when_every_shard_succeeded():
+    block = job_block(both_texts()[0], "python39-gate")
+    got = {result: run_step(block, GATES["python39-gate"][2], {"needs.python39.result": result}) == 0 for result in (*RESULTS, "")}
+    assert got == {"success": True, "failure": False, "cancelled": False, "skipped": False, "": False}
+
+
+def test_each_live_job_passes_when_asked_for_and_successful_or_not_asked_for_and_skipped_and_in_no_other_case():
+    block = job_block(both_texts()[1], LIVE_CHECK)
+    for quiet in (("true", "success"), ("false", "skipped")):  # the other jobs, all asked for or none
+        for job in DOCKER_JOBS:
+            for asked in ("true", "false", ""):
+                for result in (*RESULTS, ""):
+                    values = {}
+                    for name in DOCKER_JOBS:
+                        values["inputs." + name], values["needs.%s.result" % name] = (asked, result) if name == job else quiet
+                    want = (asked, result) in (("true", "success"), ("false", "skipped"))
+                    assert (run_step(block, LIVE_CHECK_STEP, values) == 0) is want, (job, asked, result, quiet)
+
+
+def test_the_live_gate_passes_only_when_changes_and_the_live_jobs_succeeded_and_changes_answered_for_each():
+    block, judge = job_block(both_texts()[0], "live-gate"), GATES["live-gate"][2]
+
+    def passes(changes="success", live="success", **outputs):
+        said = {**{name: "false" for name in DOCKER_JOBS}, **outputs}
+        values = {"needs.changes.result": changes, "needs.live.result": live, **{"needs.changes.outputs." + k: v for k, v in said.items()}}
+        return run_step(block, judge, values) == 0
+
+    for changes in RESULTS:
+        for live in RESULTS:
+            assert passes(changes, live) is (changes == live == "success"), (changes, live)
+    for name in DOCKER_JOBS:
+        assert passes(**{name: "true"}) and not passes(**{name: ""}), name  # an empty output would start no job and look like "not asked for"
+
+
+def test_no_other_job_of_any_workflow_has_the_name_of_a_gate():
+    names = [name for name, _needs, _judge in GATES.values()]
+    for workflow in WORKFLOWS:
+        text = workflow.read_text()
+        for job in matrix_job_names(text):
+            if workflow.name == "checks.yml" and job in GATES:
+                continue
+            match = re.search(r"^    name:\s*(.*?)\s*$", job_block(text, job), re.M)
+            assert not any(name in (match.group(1) if match else job) for name in names), (workflow.name, job)
+    assert not set(names) & set(REQUIRED_CHECKS)
+
+
+def test_vacuity_a_gate_that_could_hide_a_failure_or_misses_a_job_is_caught():
+    checks, live = both_texts()
+
+    def in_job(text, job, old, new):
+        block = job_block(text, job)
+        assert old in block, (job, old)
+        return text.replace(block, block.replace(old, new, 1), 1)
+
+    for job, (name, _needs, judge) in GATES.items():
+        label = " && '%s (not run for this label)'" % name
+        for old, new in (("    if: always()\n", ""), ("    needs: ", "    needs: validate # "), ("          exit 1\n", "          exit 0\n          exit 1\n"),
+                         ('        run: echo "this label', '        run: exit 1 # "this label'),
+                         ("        env:\n", "        continue-on-error: true\n        env:\n"),
+                         ("      - name: %s\n        if: >-\n          (github.event.action != 'labeled' || " % judge, "      - name: %s\n        if: >-\n          (github.event.action != 'labeled' && " % judge),
+                         ("${{ " + OTHER_LABEL + label, "${{ github.event_name == 'push'" + label), ("    timeout-minutes: 5\n", "    timeout-minutes: 5\n    continue-on-error: true\n")):
+            assert gate_problems(in_job(checks, job, old, new), live), (job, old)
+    assert gate_problems(in_job(checks, "live-gate", "[changes, live]", "[live]"), live)
+    assert gate_problems(in_job(checks, "live-gate", ' "$GO"; do', "; do"), live)
+    assert gate_problems(in_job(checks, "python39", "    timeout-minutes: 40\n", "    timeout-minutes: 40\n    continue-on-error: true\n"), live)
+    for old, new in (("    if: always()\n", ""), ("renderer, go]", "renderer]"), ('          check go "$GO"\n', ""), ("${{ inputs.go }}", "false"),
+                     ("        env:\n", "        if: inputs.go\n        env:\n"), ("        env:\n", "        continue-on-error: true\n        env:\n")):
+        assert gate_problems(checks, in_job(live, LIVE_CHECK, old, new)), old
+    assert gate_problems(checks, in_job(live, "go", "        env:\n", "        continue-on-error: true\n        env:\n"))
+    assert gate_problems(checks + "\n  python39-extra:\n    name: extra\n", live)  # a job of checks.yml that no gate covers
+    added = live.replace("  every-live-job:\n", "  extra:\n    name: extra\n    if: inputs.extra\n    timeout-minutes: 5\n\n  every-live-job:\n", 1)
+    assert added != live and gate_problems(checks, added)  # a new live job that nobody put in `needs`
+
+
 # ---- the generated blocks: strict on a batch, on main, on a push and in the nightly run (HOT-1; SPEC-HOTSPOTS 4.4) --------------------------------------------
 
 BLOCKS_ENV = "WB_GENERATED_BLOCKS"

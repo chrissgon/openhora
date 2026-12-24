@@ -97,7 +97,7 @@ def test_the_three_commands_are_read_from_a_line_with_no_clock_and_no_model():
         assert parse(update(f"/forget{blank}3")) == {"kind": "forget", "id": 3} and parse(update(f"/reminders{blank}")) == {"kind": "reminders"}
     assert parse(update("/remind\n")) == parse(update("/remind\u00a0")) == {"kind": "natural", "op": "remind", "how": "command", "text": ""}
     assert parse(update("/approve\n12"))["kind"] == "approve"
-    assert "/remind <time> <text>" in inbound.HELP and "/reminders" in inbound.HELP and "/forget <n>" in inbound.HELP
+    assert "/remind 15:00 your text" in inbound.HELP and "/reminders" in inbound.HELP and "/forget 3" in inbound.HELP
 
 
 def test_a_line_the_bridge_cannot_read_is_asked_back_and_makes_nothing(day):

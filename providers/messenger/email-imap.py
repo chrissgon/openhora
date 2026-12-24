@@ -27,7 +27,7 @@ hidden text and invisible characters removed; HTML is never rendered, a link nev
 budgeted child, and its bytes leave the provider only through the fetch request). Quoted history is cut at the first `>` line,
 a `-- ` signature line, or an attribution or forward marker of a closed list (English, Portuguese, Spanish), so only the sender's own words
 reach the bridge. When the first line is a command (`/approve 12`), that line alone is the text, so a signature a phone adds cannot turn it
-into a typed hash. At most 8,000 characters. `reply_to` is the In-Reply-To of the message, only when it is a Message-ID this provider sent to
+into a typed hash. A text over 20,000 characters is never cut: the update has no text and its length in `text_length`. `reply_to` is the In-Reply-To of the message, only when it is a Message-ID this provider sent to
 that chat. `action` and `action_ref` are null, `private` is true. A forward is never a request (FWD): a Subject that starts with a forward prefix (Fwd, Fw, Enc, Rv, Tr, Wg, I, Vs, after any reply prefixes), a forward marker line in the body (English, Portuguese, Spanish, French, German, Italian) or an attached message (message/rfc822, message/global) makes the update carry `forwarded: true`; for a subject no text is made (`text` null) and only the files are listed; in a body, what a marker line starts is not part of the text. The bridge answers it with one sentence. Hidden text is removed when the `hidden` attribute or an inline style hides it: `display:none`, `visibility:hidden`, `mso-hide:all`,
 `opacity:0`, a zero `width`, `height`, `max-width` or `max-height` together with `overflow:hidden` (all of what is in the element), or a
 `font-size` of zero (the text written in that element, unless an element inside it sets a size of its own: a size, the `font` shorthand,
@@ -129,8 +129,7 @@ RETRY_UID = re.compile(r"[1-9][0-9]{0,9}")     # a key of the stored list of mes
 RAW_NAME_MAX = 8192                # bytes of a file name parameter read ...
 WORD_NAME_MAX = 2048               # ... and when its encoded words are decoded (that decoding is quadratic)
 CONTINUATIONS_MAX = 100            # RFC 2231 pieces of one name
-MAX_TEXT = 8000                    # characters of an update's text
-CUT_LINE = "[The message was cut at 8,000 characters.]"
+MAX_TEXT = 20000                   # characters of an update's text; a longer one is never cut: the update has no text and says its length (`text_length`)
 PER_SENDER = 30                    # updates for one sender in PER_WINDOW
 PER_WINDOW = 3600.0
 SENT_KEEP = 1000                   # Message-IDs remembered for each chat
@@ -623,7 +622,7 @@ def message_text(msg) -> str:
 def plain_block(msg) -> str:
     """The cleaned text of the plain body, before the quoted history is cut; "" when there is none. Blank means the HTML part is read."""
     plain = msg.get_body(preferencelist=("plain",))
-    return _text.clean_block(_text.part_text(plain)[:TEXT_PART_MAX], keep_blank_lines=True) if plain is not None else ""
+    return _text.clean_block(_text.part_text(plain).strip()[:TEXT_PART_MAX], keep_blank_lines=True) if plain is not None else ""
 
 
 def message_text_and_forward(msg):
@@ -632,23 +631,30 @@ def message_text_and_forward(msg):
 
     The sender's own words: text/plain, else the HTML part's text; quoted history cut, and what a forward marker starts (the history cut does not know every
     marker); controls removed; the first-line command alone;
-    at most MAX_TEXT characters. Runs in the child of text_in_child (a part of a hostile message can take minutes)."""
+    never cut (`build_update` says the length of one over MAX_TEXT). Runs in the child of text_in_child (a part of a hostile message can take minutes)."""
     text = plain_block(msg)
-    if not text.strip():
+    plain = msg.get_body(preferencelist=("plain",))
+    whole = _text.part_text(plain).strip() if plain is not None else ""
+    unread = len(whole) > TEXT_PART_MAX      # only its start is looked at: enough when the quoted history begins there
+    if not text.strip() and not unread:
         html = msg.get_body(preferencelist=("html",))
         page = _text.part_text(html) if html is not None else ""
         if len(page) > HTML_MAX:
             raise TooSlow()
         text = _text.clean_block(html_text_here(page), keep_blank_lines=True) if html is not None else ""
     text = EXTRA_INVISIBLE.sub("", CONTROLS.sub("", text))
+    if unread:
+        text = text.rpartition("\n")[0]      # the last line may be half of one, and half a line can look like a signature or a quote
     kept = strip_quoted(text)
     # a forward marker counts only where the quoted history is cut, or above the cut: a marker deep in the history of a reply (after an attribution, in an older message) is not this message's
     after = text[text.find(kept) + len(kept):].lstrip("\n") if kept and kept in text else text.lstrip("\n") if not kept else ""
     cut_line = after.split("\n", 1)[0] if after else ""
     forward = bool(FORWARD_MARKER.search(kept + "\n" + cut_line)) or any(part.get_content_type() in ATTACHED for part in msg.walk())
     marked = FORWARD_MARKER.search(kept)
-    text = command_only(kept[:marked.start()] if marked else kept).strip()
-    return (text[:MAX_TEXT].rstrip() + "\n" + CUT_LINE if len(text) > MAX_TEXT else text), forward
+    said = command_only(kept[:marked.start()] if marked else kept).strip()
+    if unread and said == text.strip():      # no history and no command ended them: the person's own words go on past what was read: the text is over MAX_TEXT, and its length is what is said of it
+        return whole, forward
+    return said, forward
 
 
 def message_parts(msg, visits: list):
@@ -870,9 +876,12 @@ def forward_update(key: str, found=()) -> dict:
 
 
 def build_update(msg, key: str, text: str, forward: bool, found: list, sent_ids):
-    """(update, None) from the text and the files of an admitted message, or (None, "empty") when there is neither."""
+    """(update, None) from the text and the files of an admitted message, or (None, "empty") when there is neither. A text over MAX_TEXT does not travel, not even in part (a
+    shortened sentence can say the opposite of the whole one): its length does, in `text_length`; a forward's text is read by nobody, so nothing is said of its length."""
+    long = len(text) if len(text) > MAX_TEXT else None
+    said = text if text and long is None else None
     if forward:
-        update = {"sender": key, "chat": key, "private": True, "text": text or None, "action": None, "action_ref": None, "reply_to": None,
+        update = {"sender": key, "chat": key, "private": True, "text": said, "action": None, "action_ref": None, "reply_to": None,
                   "forwarded": True}
         if found:
             update["attachments"] = found
@@ -883,7 +892,9 @@ def build_update(msg, key: str, text: str, forward: bool, found: list, sent_ids)
     found_id = re.search(r"<[^<>\s]+>", str(msg.get("In-Reply-To") or ""))
     if found_id and found_id.group(0) in sent_ids(key):
         reply_to = found_id.group(0)
-    update = {"sender": key, "chat": key, "private": True, "text": text or None, "action": None, "action_ref": None, "reply_to": reply_to}
+    update = {"sender": key, "chat": key, "private": True, "text": said, "action": None, "action_ref": None, "reply_to": reply_to}
+    if long is not None:
+        update["text_length"] = long
     if found:
         update["attachments"] = found
     return update, None

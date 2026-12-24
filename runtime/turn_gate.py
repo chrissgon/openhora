@@ -15,7 +15,9 @@ Every model call on the daily route a person's line can cause (the interpreter's
 
   conversation_state(ctx, sender, line, received)
                        the name of the first state of the conversation that applies to this line (the rows of the table of the conversation's specification that exist so far), and it changes
-                       nothing: no slot of the rate, no count, no record. In order: NOT_READABLE (no enabling entry in force for the project's language, or no time zone this machine can name),
+                       nothing: no slot of the rate, no count, no record. In order: OFF_PROJECT and OFF_PERSON (the setting of the project, then the sender's own `/conversation off`) and WAIT (a readable
+                       project whose owner has not accepted the terms of the route in use), the three from `closed_state`, which reads no key (a sender with `talk` alone is in WAIT too, though until package 1c nothing closes their line for it); then NOT_READABLE (no enabling entry in force for
+                       the project's language, or no time zone this machine can name),
                        LONG_PRIVATE and LONG (a `line` over the model's limit, told apart by `private_line`), NO_KEY (no key, or one that does not start with the route's prefix), DAY (the
                        project's day is spent; it goes before the minute, which would say "in a few minutes" of a limit that lasts until tomorrow), LIMIT (the sender's minute), DOWN (the
                        breaker is open), else OPEN. With no `line` (None) the two long states never apply. `received` (the line's time of receipt) is read by no state yet.
@@ -158,6 +160,7 @@ import unicodedata
 import weakref
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import line_received
 import natural  # noqa: E402  (the same folder: the decision numbers, which section 2 asks)
 import natural_time as nt  # noqa: E402  (the same folder: the folding of a line and the time engine, which the private line asks)
 from natural_time import find as time_hits  # noqa: E402  (the engine's search of the times a line holds)
@@ -180,8 +183,10 @@ _breaker = {"fails": 0, "until": 0.0}      # the primary route's: the one the en
 _MINT = object()         # only `admit` holds it: nothing else can make an Admission
 
 # the states of the conversation (`conversation_state`), in the order they apply
-NOT_READABLE, LONG_PRIVATE, LONG, NO_KEY, DAY, LIMIT, DOWN, OPEN = "not-readable", "long-private", "long", "no-key", "day", "limit", "down", "open"
-SENTENCES = {NO_KEY: "IX_NO_KEY", LIMIT: "IX_LIMIT", DAY: "IX_DAY", DOWN: "IX_DOWN"}      # the phrase a person reads for a state that says one (runtime/phrases.py); the others have their own paths
+OFF_PROJECT, OFF_PERSON, WAIT = "off-project", "off-person", "wait"      # 1b: the closed states of the conversation, on a messaging app alone
+NOT_READABLE, LONG_PRIVATE, LONG, NO_KEY, DAY, LIMIT, DOWN, NOT_TOLD, OPEN = "not-readable", "long-private", "long", "no-key", "day", "limit", "down", "not-told", "open"
+CLOSED = (OFF_PROJECT, OFF_PERSON, WAIT)      # no model reads a line in these, the planning agent's included
+SENTENCES = {OFF_PROJECT: "CONV_OFF_PROJECT", OFF_PERSON: "CONV_OFF_PERSON", WAIT: "CONV_WAIT", NO_KEY: "IX_NO_KEY", LIMIT: "IX_LIMIT", DAY: "IX_DAY", DOWN: "IX_DOWN"}      # the phrase a person reads for a state that says one (runtime/phrases.py); the others have their own paths
 
 
 class Refusal:
@@ -234,15 +239,58 @@ def _day(ctx: dict) -> tuple:
     return (ops_natural.project_key(ctx["cfg"]["project"]), ops_natural._clock().date().isoformat())
 
 
-def _readable(ctx: dict):
+def readable(cfg: dict):
     """The enabling entry in force for the project's language (`interpreter_enable.active`: its hashes match this checkout) on a machine whose time zone can be named, else None."""
     interpret = importlib.import_module("ops_interpret")
     try:
-        entry = importlib.import_module("interpreter_enable").active(interpret._tag(ctx["cfg"]))
+        entry = importlib.import_module("interpreter_enable").active(interpret._tag(cfg))
         interpret._zone(importlib.import_module("ops_natural")._clock())
     except Exception:      # noqa: BLE001 - a fault is "not readable", never the model
         return None
     return entry
+
+
+def _holds(ctx: dict, sender, group: str) -> bool:
+    return importlib.import_module("operations").holds(group, "messaging", ctx["cfg"].get("channels"), sender)
+
+
+def _setting():
+    return importlib.import_module("conversation")
+
+
+def _unaccepted(ctx: dict, entry) -> bool:
+    """A readable project whose owner has not accepted the terms of the route in use."""
+    return entry is not None and not _setting().accepted(ctx, entry["route"])
+
+
+def closed_state(ctx: dict, sender):
+    """OFF_PROJECT, OFF_PERSON or WAIT when the conversation is closed to this messaging sender, else None; a line with no sender is no messaging line and is never closed. It reads no key, counts
+    nothing and records nothing, so a caller may ask it for every line. All three are for every listed sender whose words would reach a model (`talk` or `interpret`)."""
+    if not sender:
+        return None
+    conversation = _setting()
+    off = OFF_PROJECT if not conversation.project_on(ctx["cfg"]) else OFF_PERSON if conversation.choice_off(ctx, sender) else None
+    if off:
+        return off if _covered(ctx, sender) else None
+    if not _unaccepted(ctx, readable(ctx["cfg"])):
+        return None
+    return WAIT if _covered(ctx, sender) else None
+
+
+def _covered(ctx: dict, sender) -> bool:
+    """A listed sender who holds `talk`, or `interpret` without it."""
+    return _holds(ctx, sender, "interpret") or _talks(ctx, sender)
+
+
+def told(ctx: dict, sender, entry, received) -> bool:
+    """Whether this sender had the notice of the route in use before the line was received (a messaging sender who is covered; any other line needs none)."""
+    if not sender or not _covered(ctx, sender):
+        return True
+    return _setting().told(ctx, sender, entry["route"], received)
+
+
+def _talks(ctx: dict, sender) -> bool:
+    return importlib.import_module("operations").permitted("say", "messaging", ctx["cfg"].get("channels"), None, sender)
 
 
 def _has_key(entry: dict) -> bool:
@@ -271,7 +319,10 @@ def _fallback_open(fallback_ok: bool, fallback, now: float) -> bool:
 
 def conversation_state(ctx: dict, sender, line, received) -> str:
     """The name of the first state that applies to this line (see section 1 of the module's text). It takes no slot, counts nothing and records nothing."""
-    entry = _readable(ctx)
+    closed = closed_state(ctx, sender)
+    if closed:
+        return closed
+    entry = readable(ctx["cfg"])
     if entry is None:
         return NOT_READABLE
     if line is not None and importlib.import_module("interpreter").precheck(line) is not None:
@@ -282,22 +333,29 @@ def conversation_state(ctx: dict, sender, line, received) -> str:
     fallback = entry.get("fallback") or None
     fallback_ok = _may_fall_back(ctx, sender, fallback)
     with _lock:
-        return _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now)) or OPEN
+        state = _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now))
+    return state or (OPEN if told(ctx, sender, entry, received) else NOT_TOLD)
 
 
 def admit(ctx: dict, sender, fallback=None):
     """An Admission when one more call may be made now, else a Refusal with the state that refuses it (see `conversation_state`; never a long line, which it does not take). The call is counted
     only when it may be made. With `fallback` (the entry's outage routes, section 5) a line whose primary breaker is open is also admitted when the sender holds the group `interpret-fallback`
     and a fallback route's breaker is closed."""
-    entry = _readable(ctx)
+    closed = closed_state(ctx, sender)
+    if closed:
+        return Refusal(closed)
+    entry = readable(ctx["cfg"])
     if entry is None:
         return Refusal(NOT_READABLE)
     if not _has_key(entry):
         return Refusal(NO_KEY)
     now, day = clock(), _day(ctx)
     fallback_ok = _may_fall_back(ctx, sender, fallback)
+    heard = told(ctx, sender, entry, line_received.current())      # 1c: the lock behind the two places of the bridge
     with _lock:
         state = _spent(sender, day, now, _fallback_open(fallback_ok, fallback, now))
+        if state is None and not heard:
+            state = NOT_TOLD
         if state is not None:
             return Refusal(state)
         window = _calls.setdefault(sender or "", collections.deque())

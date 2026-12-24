@@ -1,0 +1,43 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""When the messaging bridge received the line a thread is working on (package 1c, issue #1071): the one moment the bridge leaves for the operations layer, made as runtime/line_card.py is.
+
+The bridge stamps each update when the platform hands it over, holds the stamp on the thread that handles it and on every job it starts for it, and `turn_gate.admit` reads it: a line with no stamp, or
+received at or before the delivery of the notice to its sender, is one the sender has not been told about, and it goes to no model.
+
+  hold(received)   a context manager: inside it, `current()` on the calling thread is `received` (a number; anything else holds None); the earlier value comes back on exit, an exception included
+  current()        the calling thread's moment (seconds since the epoch), or None
+
+Nothing here holds a line, a name or a path. Standard library only. Runs on Python 3.9: python3 runtime/line_received.py --help
+"""
+from __future__ import annotations
+
+import contextlib
+import sys
+import threading
+
+_local = threading.local()
+
+
+def current():
+    """The moment the calling thread's line was received, or None."""
+    return getattr(_local, "received", None)
+
+
+@contextlib.contextmanager
+def hold(received):
+    """Hold `received` for the calling thread while the block runs (None unless it is a number, a bool excluded); restore the earlier value on exit."""
+    before = current()
+    _local.received = received if type(received) in (int, float) else None
+    try:
+        yield
+    finally:
+        _local.received = before
+
+
+if __name__ == "__main__":
+    print(__doc__.strip(), file=sys.stdout if sys.argv[1:] in (["--help"], ["-h"]) else sys.stderr)
+    sys.exit(0 if sys.argv[1:] in (["--help"], ["-h"]) else 2)

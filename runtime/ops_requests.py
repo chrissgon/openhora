@@ -11,7 +11,7 @@ after its brief, moved in 44-C4b); both call the pieces here as `ops_requests.<n
 shares are read as `core.<name>` (runtime/ops_core.py). What a run takes in and gives back (`task_prompt`, `_budget`, `_note`,
 `_reported_usage`, `_skill_loaded`, `_count`, `_key_in_environment`) and the use it records (`_use_start`) are read as
 `ops_runs.<name>`, the routing of the run as `ops_models.route`. The conversation reaches `_route_request` at call time,
-`importlib.import_module("ops_requests")` in `ops_say._drain_route`, because this file imports `ops_say` (the person's line the
+`ops_say._requests` in `ops_say._route_line` and `ops_say._drain_route`, because this file imports `ops_say` (the person's line the
 router is shown, the question of a reply that names no route) and `ops_say` must not import it back.
 
 `_route_request` holds the route lock and runs the router once (`_route_run`) or once per delivery (`_route_deliveries`); `_router_call`
@@ -25,6 +25,7 @@ Standard library only. Runs on Python 3.9: python3 runtime/ops_requests.py --hel
 """
 from __future__ import annotations
 
+import contextlib
 import os
 import shutil
 import sys
@@ -38,6 +39,7 @@ import ops_language
 import ops_models
 import ops_runs
 import ops_say
+import ops_simple_route
 import ops_sources
 import ops_waits
 import flow_files
@@ -46,6 +48,7 @@ import path_rule
 import phrases
 import plan
 import router
+import simple_router
 import skill_meta
 import workcopy
 
@@ -65,10 +68,11 @@ def _routable(ctx: dict, request_id: int) -> dict:
     return request
 
 
-def _route_request(ctx: dict, request_id: int) -> dict:
+def _route_request(ctx: dict, request_id: int, held: bool = False) -> dict:
     """The router's run on a request, holding the route lock (RunBusy when the router answers another request): the body
-    of route() without a flow, and what route_queued calls."""
-    with core._route_lock(ctx["cfg"]):
+    of route() without a flow, and what route_queued calls. `held`: the caller is inside `core._route_lock` of this project
+    already and stays in it until this returns (`ops_say._route_line`, which takes it before the request exists, and `ops_say._drain_route` pass it)."""
+    with contextlib.nullcontext() if held else core._route_lock(ctx["cfg"]):
         recovered = ops_runs._recover(ctx, holding_route=True)
         request = _routable(ctx, request_id)
         try:
@@ -81,11 +85,13 @@ def _route_request(ctx: dict, request_id: int) -> dict:
 
 
 def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, said: str | None = None) -> dict:
-    """One run of the router skill on a request, asked only for the route, with text as the request's words. Returns
+    """One run of the router on a request, asked only for the route, with text as the request's words: the router skill, or
+    the simple router when the project's setting and its test say so (runtime/ops_simple_route.py). Returns
     {"out", "failed"} and, for a run that did not fail, "response", "body", "finish" (the arguments of
     route_run_finish), "common" (the payload keys every decision of the run carries) and "read" (router.read_route).
     A failed run is finished here; a run that did not fail is finished by the caller, with its decision. `said` is the person's own line, given
-    for a request of one line only: a reply that names an operation (package NR-2) is believed against it, and without it such a reply is unclassified."""
+    for a request of one line only: a reply that names an operation (package NR-2) is believed against it, and without it such a reply is unclassified.
+    "rest" is what the simple router's choice leaves out of the request, "" otherwise."""
     cfg, store, skill = ctx["cfg"], ctx["store"], router.ROUTER_SKILL
     try:
         meta = skill_meta.declared(os.path.join(core.ROOT, "skills", skill))
@@ -93,7 +99,12 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         routing = ops_models.route(ctx, skill, meta, keys)
         if routing["key_missing"]:
             raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
-        identity = lab.skill_identity(skill)
+        offer, why = simple_router.chosen(cfg["router"], routing, reroute=reroute, cfg=cfg, root=core.ROOT)
+        if offer:
+            routing, identity = ops_simple_route.standing(routing)
+        else:
+            routing = {**routing, "reasons": [*routing["reasons"], why]} if why else routing
+            identity = lab.skill_identity(skill)
         with core._claim_lock(cfg):  # the budget and the run row are one step: two starts cannot pass the same cap
             budget = ops_runs._budget(ctx, plan.PLANNING, routing, keys)
             run_id = core._stored(ctx, store.route_run_start, request["id"], skill=skill, model=routing["model"],
@@ -117,26 +128,32 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     held, why = ops_instructions.for_run(cfg["project"])   # the standing instructions; a file that fails a check stops the run, before a use is recorded
     if why:
         return fail("internal", why)
-    out["use"] = ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(held))
+    if not offer:   # a run that never loads the skill is not a use of it
+        out["use"] = ops_runs._use_start(ctx, run_id, skill, routing, instructions=bool(held))
     prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, str(run_id))
     try:
-        try:
-            entered = workcopy.entering(cfg["project"], meta, web=False, cfg=cfg, settings_names=lab.settings_names(),
-                                        prepared_dir=prepared_dir)
-        except workcopy.CopyError as e:
-            return fail("internal", f"the copy could not be built: {e}")
-        out["left_out"] = entered["left_out"]
-        out["entered"] = {"kind": entered["kind"], "agents_md": entered["agents_md"], "files": len(entered["files"])}
         answered = [] if reroute else [p for p in core._stored(ctx, store.pending_list, "resolved", request["id"])
                                        if p["kind"] == "question" and p["resolution"] == "answered"]
-        prompt = ops_runs.task_prompt(text, router.ROUTE_TASK_TEXT, answered, instructions=held, language_line=ops_language.router_line(cfg, request)) \
-            + ops_sources.router_block(ctx, request["text"])
+        if offer:   # one call with no tools on the request's words: no copy of the project is made
+            call = lambda: ops_simple_route.run(ctx, request, text, offer, dest, answered=answered, instructions=held,
+                                                model=routing["model"], budget=budget)
+        else:
+            try:
+                entered = workcopy.entering(cfg["project"], meta, web=False, cfg=cfg, settings_names=lab.settings_names(),
+                                            prepared_dir=prepared_dir)
+            except workcopy.CopyError as e:
+                return fail("internal", f"the copy could not be built: {e}")
+            out["left_out"] = entered["left_out"]
+            out["entered"] = {"kind": entered["kind"], "agents_md": entered["agents_md"], "files": len(entered["files"])}
+            prompt = ops_runs.task_prompt(text, router.ROUTE_TASK_TEXT, answered, instructions=held, language_line=ops_language.router_line(cfg, request)) \
+                + ops_sources.router_block(ctx, request["text"])
+            call = lambda: lab.run_skill(skill, prompt, entered["files"], dest, web=False, model=routing["model"],
+                                         max_cost=budget)
         # Two router runs of two projects in one service process share the lab's process-wide session (lab.session ends
         # every container of the process when it closes): the whole session is held under one guard. Task runs are
         # processes of their own and never take it.
         with core._LAB_GUARD, lab.session(), ops_runs._key_in_environment(routing, keys), ops_cancel.watch(ctx, request["id"]):
-            result = lab.run_skill(skill, prompt, entered["files"], dest, web=False, model=routing["model"],
-                                   max_cost=budget)
+            result = call()
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
     except Exception as e:  # the run row never stays `running`: the error is recorded, then shown
@@ -157,8 +174,12 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     out["kept"] = [{"path": rel, "class": path_rule.classify(rel, facts), "reason": ROUTE_KEPT}
                    for rel in sorted(result["changes"]["created"] + result["changes"]["modified"])
                    if path_rule.classify(rel, facts) != "ignored"]
-    body, masked = workcopy.masked_reply(result["response"])
+    read = router.read_route(result["response"], ignore_language=bool(request.get("language")), said=said)
+    # A reply the simple router names nothing for is shown as the model wrote it, not as the lines code made of it.
+    body, masked = workcopy.masked_reply(result["raw"] if offer and read["kind"] == "unclassified" else result["response"])
     body = body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore")
+    # One of several deliveries shows its reply in the plan or in the question: of the simple router, its words, not its JSON.
+    shown = workcopy.masked_reply(result["note"])[0] if offer and read["kind"] == "unclassified" else body
     number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None
     every = ops_runs._reported_usage(lab.reported_usage(dest), routing)  # the usage of every attempt, the retried ones too (R4-C7b)
     finish = dict(status="ok", attempts=counts["attempts"],
@@ -169,7 +190,7 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     common = {"run_dir": dest, "response_file": os.path.join(result["outputs"], "response.md"), "kept": out["kept"],
               "routing": routing, "use": out["use"], "body_masked": masked}
     return {"out": out, "failed": False, "response": result["response"], "body": body, "finish": finish,
-            "common": common, "read": router.read_route(result["response"], ignore_language=bool(request.get("language")), said=said)}
+            "common": common, "read": read, "shown": shown, "rest": result.get("rest", "")}
 
 
 def _checked(ctx: dict, read: dict) -> dict:
@@ -235,6 +256,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
             decision, why = None, f"no plan can be built from the route: {e}"
         if decision is not None:
             decision["payload"] = {**decision["payload"], **common}
+            decision = ops_simple_route.with_rest(ctx["cfg"], decision, [call["rest"]])
             done = core._stored(ctx, store.route_run_finish, out["run_id"], ending="done", pending=decision, **finish)
             out.update(status="ok", ending="done", routed=True, kind="plan", pending_id=done["pending_id"])
             return out
@@ -284,7 +306,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         if call["failed"]:
             return {**call["out"], "deliveries": len(items), "runs": runs + [call["out"]["run_id"]]}
         read = call["read"]
-        entry = {"item": item, "route": None, "reply": call["body"]}
+        entry = {"item": item, "route": None, "reply": call["shown"], "rest": call["rest"]}
         if read["kind"] == "route":
             entry["route"] = _checked(ctx, read)
             ending = "done" if entry["route"]["checked"]["ok"] else "unclassified"
@@ -307,6 +329,9 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
     if combined is not None and combined["plan"] is not None:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
         decision["payload"] = {**decision["payload"], **call["common"], "router_runs": runs}
+        planned = {d["item"] for d in combined["deliveries"]}   # a delivery left out is shown whole, with no rest of it
+        left = [(n, e["rest"]) for n, e in enumerate(routed, 1) if e["item"] in planned]
+        decision = ops_simple_route.with_rest(ctx["cfg"], decision, [rest for _, rest in left], [n for n, _ in left])
         kind = "plan"
     else:
         replies = "\n\n".join(f"--- delivery {n}: {e['item']} ---\n{e['reply'].rstrip()}" for n, e in enumerate(routed, 1))

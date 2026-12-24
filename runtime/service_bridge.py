@@ -3,7 +3,8 @@
 # dependencies = []
 # ///
 """The messaging bridge as a child of the local service (runtime/service.py --messaging <platform>): one start brings up
-the page and the bridge. This module holds the child's whole life and imports the standard library only; the service
+the page and the bridge. This module holds the child's whole life and imports the standard library and two of the bridge's
+modules that import nothing else (messaging_ledger.py: the state folder; messaging_delivery.py: what was not delivered); the service
 imports it and the bridge's own command (runtime/messaging.py) is the only program it starts.
 
 What it starts. The service's own interpreter running `runtime/messaging.py --project <each project the service was given>..., --platform
@@ -21,7 +22,8 @@ a bridge that can read the secret store.
 
 Its exit, at any time. One line on the log with the code and what it means; the service keeps serving the page; nothing
 restarts the bridge (version 1). The service's answer of GET /projects has a top-level field `messaging`:
-{"platform", "state": "running" | "stopped", "exit_code": <n> | null}, or null without the option.
+{"platform", "state": "running" | "stopped", "exit_code": <n> | null}, or null without the option. While the messaging app does not deliver messages it had
+accepted, the object also has `delivery`, a list of {"code", "cause", "since", "last", "count"} (messaging_delivery.py); the key is absent otherwise.
 
 Its stop. `begin_stop` (the top of the service's `finally`, for any exit): close the child's standard input and send
 SIGTERM to the child's process group. `finish_stop` (after the service ended its own runs): wait up to `stop_wait`
@@ -50,6 +52,11 @@ import threading
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+import messaging_delivery  # noqa: E402
+import messaging_ledger  # noqa: E402
+
 BRIDGE_STOP_WAIT = 150.0
 MEANINGS = {
     0: "it stopped",
@@ -120,11 +127,13 @@ class Child:
                  + ("; the page is still served and the bridge is not restarted" if not self.stopping else ""))
 
     def state(self) -> dict:
-        """{"platform", "state", "exit_code"} for the service's GET /projects."""
+        """{"platform", "state", "exit_code"} for the service's GET /projects, with `delivery` while messages are not being delivered."""
         with self.lock:
             code = self.exit_code
         running = self.process is not None and code is None and self.process.poll() is None
-        return {"platform": self.platform, "state": "running" if running else "stopped", "exit_code": None if running else code}
+        found = {"platform": self.platform, "state": "running" if running else "stopped", "exit_code": None if running else code}
+        delivery = messaging_delivery.failing(messaging_ledger.state_dir(environment=self.environment), self.platform)
+        return {**found, "delivery": delivery} if delivery else found
 
     def begin_stop(self) -> None:
         """Close the child's standard input and send SIGTERM to its group. Does not wait."""

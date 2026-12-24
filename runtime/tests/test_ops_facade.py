@@ -136,7 +136,7 @@ def test_every_argument_of_the_seam_in_the_runtime_is_a_public_name_of_ops():
     found = {module: calls_of_the_seam(text)[0] for module, text in sources.items() if "ops_facade.function" in text}
     assert {"ops_natural", "ops_natural_writes", "ops_say", "ops_card_revise", "ops_event_revise", "ops_instructions"} <= set(found)
     literals = {c[2] for calls in found.values() for c in calls if c[2] is not None}
-    assert {"pending", "answer", "reject", "natural_write", "natural_forget", "status", "progress", "request", "route"} <= literals
+    assert {"pending", "answer", "reject", "natural_write", "natural_forget", "status", "progress", "request"} <= literals
     dynamic = {(module, c[1]) for module, calls in found.items() for c in calls if c[2] is None}
     assert dynamic == DYNAMIC_ARGUMENTS
 

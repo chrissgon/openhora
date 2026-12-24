@@ -52,16 +52,16 @@ const x = open();
 await x.review.open(3, "review"); await settle();
 click(btn(x.el, "Propose the edit")); await settle();
 out.kept = Boolean(running(keyOf("proj", 3)));
-finish(jobs, { result: { message: "done" } }); await settle();
+finish(jobs, { result: { confirmed: true, message: "done" } }); await settle();
 out.freed = Boolean(running(keyOf("proj", 3)));
-// a second download shows nothing of the first while it runs
+// a second download keeps what stands until it is done: a stale answer would have deleted nothing
 const two = { ...view, slots: [{ ...view.slots[0], pick: "shelf:item-1" }] };
 const y = open({ view: two });
 await y.review.open(4, "review"); await settle();
 const run = async () => { click(btn(y.el, "Fetch the picks")); await settle(); click(btn(y.el, "Download them")); await settle(); };
 const pictures = () => tag(y.el, "img").filter((i) => /for slot|were picked/.test(i.attrs.alt || "")).length;
 click(btn(y.el, "Find media")); await settle(); click(btn(y.el, "Send the words and search")); await settle(); finish(jobs, { result: found }); await settle();
-await run(); finish(jobs, { result: { sheet: "sheet.png", assets: [{ slot: "beat7", file: "asset-aaaaaaaaaaaa.png" }], message: "1 file." } }); await settle();
+await run(); finish(jobs, { result: { confirmed: true, sheet: "sheet.png", assets: [{ slot: "beat7", file: "asset-aaaaaaaaaaaa.png" }], message: "1 file." } }); await settle();
 click(btn(y.el, "Read the media set")); await settle();
 out.first = { pictures: pictures(), approve: off(y.el, "Approve the media") };
 await run();
@@ -77,7 +77,7 @@ def test_a_step_locks_one_video_is_let_go_at_its_end_and_draws_nothing_late(tmp_
     assert got["late"] == {"said": False, "free": False}
     assert got["kept"] is True and got["freed"] is False
     assert got["first"] == {"pictures": 2, "approve": False}, got
-    assert got["second"] == {"pictures": 0, "approve": "absent", "missing": 0}, "nothing of the earlier set stands beside a download that is running"
+    assert got["second"] == {"pictures": 2, "approve": True, "missing": 0}, "the earlier set stays, its approval off, until the download is done or has failed"
 
 
 STALE = KIT + r"""

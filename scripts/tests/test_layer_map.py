@@ -231,7 +231,8 @@ ALLOWED = (
     ("runtime/cli.py", ("runtime/ops.py",)),
     ("runtime/chat.py", ("runtime/ops.py",)),
     ("runtime/service.py", ("runtime/ops.py", "runtime/shell_kit.py", "runtime/service_bridge.py")),
-    ("runtime/service_bridge.py", ("runtime/messaging.py",)),
+    # (CLOUD-FAILED: and it reads what the bridge recorded as not delivered, through two of the bridge's modules that import nothing else of the runtime)
+    ("runtime/service_bridge.py", ("runtime/messaging.py", "runtime/messaging_ledger.py", "runtime/messaging_delivery.py")),
     ("runtime/mcp.py", ("runtime/ops.py", "runtime/shell_kit.py")),
     ("runtime/shell_kit.py", ()),
     # the messaging bridge (MSG-1): a shell over ops.py and the kit, with its own modules; the modules reach the kit and the
@@ -239,7 +240,8 @@ ALLOWED = (
     ("runtime/messaging.py", ("runtime/ops.py", "runtime/shell_kit.py", "runtime/messaging_*.py")),
     # (ATT-1b: the modules also read runtime/attachments.py, the limits, sentences and folders of the files a sender sends: pure helpers and the one fetch lock,
     # which reach the intake and the sources inside runtime/, never the operations layer; RM-1: and runtime/reminders.py, the pure words of a reminder; LR-1: and runtime/phrases.py, the table of sentences in the project's language; NR-1: and runtime/natural.py, a line in the person's own words matched to a reminder operation by code; NR-5: and runtime/natural_writes.py, the pure reading of a line that asks for a write to the person's accounts; S2: and runtime/card_words.py, the pure reading of a line that is an approve or reject word; S5: and runtime/greeting.py, the pure reading of a line that is a greeting or a help form; S10: and runtime/phone_refusal.py, the plain sentence of a refusal on a phone; S14: and runtime/phone_errors.py, the operations layer's errors told in the language, and runtime/phone_questions.py, a question cleaned as a phone shows it; S41-2: and runtime/turn_order.py, the precedence table, pure data; ANY-QUESTION: and runtime/line_card.py, the card a line is about, set on the line's thread); PB22: and runtime/week_summary.py, the closed record of a prepared week (the same kind of file, sent as one notice); PB18: and runtime/publish_notice.py, the closed record a scheduled publication leaves (read and checked, never the post), which messaging_publish.py sends as a notice
-    ("runtime/messaging_*.py", ("runtime/messaging_*.py", "runtime/shell_kit.py", "runtime/attachments.py", "runtime/reminders.py", "runtime/publish_notice.py", "runtime/week_summary.py", "runtime/phrases.py", "runtime/natural.py", "runtime/natural_time.py", "runtime/natural_writes.py", "runtime/drafts.py", "runtime/card_words.py", "runtime/command_words.py", "runtime/greeting.py", "runtime/phone_refusal.py", "runtime/phone_errors.py", "runtime/phone_questions.py", "runtime/phone_delete.py", "runtime/line_stage.py", "runtime/line_card.py", "runtime/turn_order.py", "providers/resolve.py", "scripts/redact.py")),
+    # INBOUND-TEXT-CAP: and runtime/person_text.py, the limit of a person's text (pure: lengths and a sentence of the phrase table)
+    ("runtime/messaging_*.py", ("runtime/messaging_*.py", "runtime/shell_kit.py", "runtime/attachments.py", "runtime/reminders.py", "runtime/person_text.py", "runtime/publish_notice.py", "runtime/week_summary.py", "runtime/phrases.py", "runtime/natural.py", "runtime/natural_time.py", "runtime/natural_writes.py", "runtime/drafts.py", "runtime/card_words.py", "runtime/command_words.py", "runtime/greeting.py", "runtime/phone_refusal.py", "runtime/phone_errors.py", "runtime/phone_questions.py", "runtime/phone_delete.py", "runtime/line_stage.py", "runtime/line_card.py", "runtime/line_received.py", "runtime/turn_order.py", "providers/resolve.py", "scripts/redact.py")),
     # the handlers: the resolver of providers and the shell's verbs, nothing imported from runtime/
     # a handler reaches the resolver, the terminal shell, the shared credential formats and its sibling handlers
     ("runtime/handlers/*.py", ("providers/resolve.py", "runtime/cli.py", "scripts/redact.py", "runtime/handlers/")),
@@ -414,8 +416,10 @@ def test_the_rules_the_diagram_states_hold_for_the_code_as_it_is():
             assert target in ("runtime/ops.py", "runtime/shell_kit.py"), (file, target)
         if file == "runtime/service.py":  # the same, and service_bridge.py, which starts the bridge as a child process
             assert target in ("runtime/ops.py", "runtime/shell_kit.py", "runtime/service_bridge.py"), (file, target)
-        if file == "runtime/service_bridge.py":  # it imports nothing of the runtime and names the bridge's command only
-            assert target == "runtime/messaging.py", (file, target)
+        if file == "runtime/service_bridge.py":  # it names the bridge's command and reads the bridge's own record
+            assert target in ("runtime/messaging.py", "runtime/messaging_ledger.py", "runtime/messaging_delivery.py"), (file, target)
+        if file in ("runtime/messaging_ledger.py", "runtime/messaging_delivery.py"):  # what the service's child module imports reaches nothing further
+            assert False, (file, target)
         if file == "runtime/shell_kit.py":  # the kit imports nothing of the runtime: it is handed the operations object
             assert not target.startswith("runtime/"), (file, target)
         if file.startswith("runtime/handlers/") and (file, target) not in TOLERATED:

@@ -16,6 +16,7 @@
   ],
   "eval_runner": "run-prompt.sh",
   "runtime_runner": "run-agent.sh",
+  "stops_at_cost": true,
   "text_runner": "run-text.sh",
   "text_files": [
     "run-text.sh",

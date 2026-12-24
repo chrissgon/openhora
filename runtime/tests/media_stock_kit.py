@@ -301,7 +301,7 @@ class FakeRun:
         self.calls, self.dests, self.mode, self.document, self.raw, self.link, self.cost = [], [], "ok", None, None, False, 0.04
         self.seen = []      # what each run found in its folder when it ended (to prove the folder is removed afterwards)
 
-    def __call__(self, ctx, skill, meta, keys, routing, prompt, *, platforms=(), timeout=None, dest, prepared_dir, max_cost, sourced=(), around=None, open_web=False):
+    def __call__(self, ctx, skill, meta, keys, routing, prompt, *, platforms=(), timeout=None, dest, prepared_dir, max_cost, sourced=(), around=None, open_web=False, one_start=False):
         self.calls.append({"skill": skill, "prompt": prompt, "open_web": open_web, "timeout": timeout, "max_cost": max_cost, "sourced": tuple(sourced), "platforms": tuple(platforms or ()),
                            "around": around is not None, "dest": dest})
         return self._result(dest, open_web)

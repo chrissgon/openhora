@@ -25,7 +25,10 @@ that is scheduled and has not run has written nothing to the ledger yet: the fir
 published by the scheduled job is never published again by the skill's job: the same key, the same texts, the same image, the same ledger. This module
 keeps the ledger's path in the document so that the approval covers it and the execution can tell a ledger that moved.
 
-Standard library only, plus the credential scan of runtime/workcopy.py and the error class of runtime/effects.py. Runs on Python 3.9.
+A post or a first comment with a character nobody can see (runtime/hidden_text.py) is refused by `document`, which makes the document, and not by `check`,
+which also reads a stored one: a document that waits for its approval keeps its hash and is executed as before (package HIDDEN-CHARS).
+
+Standard library only, plus the credential scan of runtime/workcopy.py, the table of runtime/hidden_text.py and the error class of runtime/effects.py. Runs on Python 3.9.
 """
 from __future__ import annotations
 
@@ -39,6 +42,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import effects  # noqa: E402  (the error class only)
+import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the command line the preview shows)
 import workcopy  # noqa: E402  (the credential formats, loaded from this checkout)
 
@@ -76,8 +80,8 @@ def sha(data) -> str:
     return hashlib.sha256(data.encode("utf-8") if isinstance(data, str) else data).hexdigest()
 
 
-def _usage(reason: str):
-    return effects.EffectError("usage", reason)
+def _usage(reason: str, said=None):
+    return effects.EffectError("usage", reason, said)
 
 
 def content_key(content) -> str:
@@ -98,7 +102,7 @@ def platform_name(value) -> str:
 
 def header_facts(text: str) -> dict:
     """What a content file says about itself, outside its fenced blocks: `blocked` (its `- Status:` line starts with the word blocked) and `checks`
-    (the value of its `- check_post.py:` line, or None when there is none or it holds a control character or is over CHECKS_MAX characters).
+    (the value of its `- check_post.py:` line, or None when there is none or it holds a control character or one nobody can see, or is over CHECKS_MAX characters).
     Both are the drafting step's own words and decide nothing but the refusal of a blocked post; the person reads the second one on the card."""
     blocked, checks, fenced = False, None, False
     for line in text.splitlines():
@@ -111,7 +115,8 @@ def header_facts(text: str) -> dict:
         if found and found.group(1).lower().startswith("blocked"):
             blocked = True
         found = CHECK_LINE.match(line)
-        if found and checks is None and found.group(1) and len(found.group(1)) <= CHECKS_MAX and not CONTROL.search(found.group(1)):
+        if found and checks is None and found.group(1) and len(found.group(1)) <= CHECKS_MAX and not CONTROL.search(found.group(1)) \
+                and not hidden_text.refused(found.group(1)):
             checks = found.group(1)
     return {"blocked": blocked, "checks": checks}
 
@@ -186,11 +191,16 @@ def _checked_text(value, what: str, limit: int) -> str:
 def document(*, task_id: int, provider: str, platform: str, content: str, slot: str, text: str, comment, image, checks, token_expires_at,
              person_urn, ledger, dry_run: dict) -> dict:
     """The effect document, checked. `image` is None or {source, name, bytes, sha256}; `dry_run` is stable_dry_run's result. EffectError usage when
-    a piece is not in its form, a limit is passed, or the text or the comment holds what looks like a credential."""
+    a piece is not in its form, a limit is passed, or the text or the comment holds what looks like a credential or a character nobody can see. The
+    last is asked here and not in `check`: it is a rule for a new document, and one that is stored is read and executed as it was approved."""
     doc = {"effect": WORD, "operation": OPERATION, "task": task_id, "provider": provider, "platform": platform, "content": content, "slot": slot,
            "text": text, "text_sha256": sha(text) if isinstance(text, str) else "", "comment": comment,
            "comment_sha256": sha(comment) if isinstance(comment, str) else None, "image": image, "checks": checks,
            "token_expires_at": token_expires_at, "person_urn": person_urn, "ledger": ledger, "dry_run": dry_run, "idempotency_key": content_key(content)}
+    texts = [value for value in (text, comment, checks) if isinstance(value, str)]
+    unseen = hidden_text.refusal(texts)      # before `check`, which refuses a control character too and does not say where to look
+    if unseen:
+        raise _usage(hidden_text.sentence(texts), unseen)
     check(doc)
     return doc
 
@@ -249,7 +259,7 @@ def check(doc) -> dict:
         raise _usage("dry_run is the provider's dry run without the ledger and what it holds now")
     why = workcopy.scan((doc["text"] + "\n" + comment).encode("utf-8"))
     if why:
-        raise _usage(f"the post or its first comment {why}: it is not published anywhere")
+        raise _usage(f"the post or its first comment {why}: it is not published anywhere", ("REFUSED_POST_SECRET", {}))
     return doc
 
 

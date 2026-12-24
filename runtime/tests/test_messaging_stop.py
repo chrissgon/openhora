@@ -174,7 +174,7 @@ def test_what_the_provider_writes_while_it_closes_is_told_at_the_next_start(proc
 
 class Session:
     def __init__(self):
-        self.inbox = deque()
+        self.inbox, self.inbox_cv, self.generation = deque(), threading.Condition(), 1
 
 
 class Chat:
@@ -286,6 +286,33 @@ def test_a_waiting_line_whose_chat_could_not_be_told_of_the_stop_is_told_at_the_
     assert world.chat.sent == [(SENDER, STOPPED)]
 
 
+@pytest.mark.parametrize("fail", [True, False])
+@pytest.mark.parametrize("place", ["read by the interpreter", "kept, and it is being started"])
+def test_a_line_the_stop_meets_on_its_way_is_told_of_now_or_at_the_next_start(world, monkeypatch, place, fail):
+    target, project = world.start(), world.projects[0]
+
+    def say(folder, text=None, **more):      # the stop begins while the operation reads the line
+        world.ops.calls.append(("say", text))
+        target.stopping.set()
+        return {"to_agent": {"pass": 1}}
+    monkeypatch.setattr(world.ops, "say", say)
+    monkeypatch.setattr(world.ops, "reads_words", lambda *_: True, raising=False)
+    world.chat.fail = fail
+    if place == "read by the interpreter":
+        target.say(project, SENDER, "a private line")
+    else:
+        assert target.keep(project, SENDER, "a private line")
+        target.stopping.set()
+        target.drain()
+    assert target.end_runs(wait=WAIT) == 0
+    target.finish()
+    assert len(world.ops.calls) == (1 if place == "read by the interpreter" else 0) and not target.waiting
+    assert world.left() == ({SENDER: NOW} if fail else {}) and world.chat.sent == ([] if fail else [(SENDER, STOPPED)])
+    world.chat.fail = False
+    world.start().tick()
+    assert world.chat.sent == [(SENDER, STOPPED)] and not world.file.exists()
+
+
 def test_neither_a_failed_read_nor_a_log_that_is_gone_ends_the_stop(world, monkeypatch):
     def gone(_):
         raise BrokenPipeError()
@@ -381,9 +408,131 @@ def test_a_disk_that_refuses_the_file_ends_the_stop_as_ever(world, monkeypatch):
     assert list((world.base / "state").iterdir()) == [] and any("could not be written" in line for line in world.log)
 
 
+@pytest.mark.parametrize("end", ["a crash", "a stop, the disk still full"])
+def test_a_list_that_cannot_be_written_again_does_not_tell_a_person_who_was_served(world, monkeypatch, end):
+    world.ops.senders, served = [SENDER, OTHER], []
+    world.stop_with(update("old"), update("b", OTHER))
+    target = world.start()
+    monkeypatch.setattr(stop_module.bridge.Bridge, "handle", lambda _, given: served.append(given["text"]))
+    with monkeypatch.context() as full:
+        full.setattr(stop_module.os, "replace", lambda *_: (_ for _ in ()).throw(OSError(28, "no")))
+        target.handle(update("old, sent again"))
+        if end != "a crash":
+            target.finish()
+    world.start().tick()
+    assert served == ["old, sent again"] and world.chat.sent.count((SENDER, STOPPED)) == 1
+
+
 def test_a_provider_that_is_polled_is_left_alone(world):
     world.chat = Chat(listen=False)
     target = world.start()
     target.close_queue()
     target.finish()
     assert world.chat.sent == [] and not world.file.exists()
+
+
+# --- a message sent while nobody listened (DISCORD-GAP): the provider marks it, with no word of it ----------------------------------------------
+
+
+def gap(sender=SENDER, **more):
+    return providers.valid_update({**update(None, sender), "missed": True, **more})
+
+
+def test_a_missed_message_is_told_of_once_and_nothing_is_served(world):
+    target = world.start()
+    target.handle(gap())
+    target.tick()
+    assert world.chat.sent == [(SENDER, STOPPED)] and world.ops.calls == [] and not world.file.exists()
+
+
+@pytest.mark.parametrize("first", ["the tick", "the missed message"])
+def test_a_chat_left_by_the_stop_that_also_wrote_in_the_gap_is_told_once(world, first):
+    world.stop_with(update("old"))
+    target = world.start()
+    for step in (target.tick, lambda: target.handle(gap()))[::1 if first == "the tick" else -1]:
+        step()
+    assert world.chat.sent == [(SENDER, STOPPED)] and not world.file.exists()
+
+
+def test_a_first_tick_however_long_does_not_make_the_sentence_come_twice(world):
+    world.stop_with(update("old"))
+    target = world.start()
+    target.tick()
+    world.now += 600
+    target.handle(gap())
+    assert world.chat.sent == [(SENDER, STOPPED)]
+    world.chat.session.generation += 1      # another gap of the same process is told of
+    target.handle(gap())
+    assert world.chat.sent == [(SENDER, STOPPED)] * 2
+
+
+@pytest.mark.parametrize("behind, told", [(update("again"), 0), (update(None, action="1:approve"), 1), (update("x", OTHER), 1), (gap(), 1)])
+def test_a_missed_message_with_a_newer_line_of_the_person_behind_it_is_not_told(world, behind, told):
+    target = world.start()
+    world.chat.session.inbox.append(behind)
+    target.handle(gap())
+    assert world.chat.sent == [(SENDER, STOPPED)] * told
+
+
+def test_a_chat_that_could_not_be_told_just_now_waits_its_hour_with_a_missed_message_too(world):
+    world.stop_with(update("old"))
+    target, world.chat.fail = world.start(), True
+    target.tick()
+    world.chat.fail = False
+    target.handle(gap())
+    assert world.chat.sent == [] and world.left() == {SENDER: NOW}
+    world.now += stop_module.RETRY
+    target.tick()
+    assert world.chat.sent == [(SENDER, STOPPED)]
+
+
+def test_a_missed_message_that_cannot_be_told_is_kept_and_tried_an_hour_later(world):
+    target, world.chat.fail = world.start(), True
+    target.handle(gap())
+    assert world.left() == {SENDER: NOW}
+    world.chat.fail = False
+    target.tick()
+    assert world.chat.sent == []
+    world.now += stop_module.RETRY
+    target.tick()
+    assert world.chat.sent == [(SENDER, STOPPED)] and not world.file.exists()
+
+
+def test_a_missed_message_of_a_stranger_or_of_a_group_tells_nobody(world):
+    target = world.start()
+    target.handle(gap(STRANGER))
+    target.handle(gap(chat="group-1"))
+    target.handle(gap(STRANGER, chat=SENDER))
+    assert world.chat.sent == [] and target.untold == {} and not world.file.exists()
+
+
+def test_a_missed_message_left_when_the_bridge_stops_is_told_at_the_next_start(world):
+    world.stop_with(gap())
+    assert world.left() == {SENDER: NOW}
+
+
+def test_a_missed_message_left_at_a_stop_is_not_told_again_when_the_sentence_was_said_on_that_connection(world):
+    world.stop_with(update("old"))
+    target = world.start()
+    target.tick()
+    world.chat.session.inbox.append(gap())
+    target.finish()
+    assert world.chat.sent == [(SENDER, STOPPED)] and world.left() == {}
+
+
+@pytest.mark.parametrize("more", [{"text": "yes"}, {"text": ""}, {"action": "1:approve"}, {"attachments": [{"ref": "a"}]}])
+def test_an_update_that_is_marked_missed_and_carries_something_is_dropped(more):
+    assert gap(**more) is None
+
+
+@pytest.mark.parametrize("mark", [False, None, 1, "true", [True]])
+def test_only_true_marks_a_missed_message(mark):
+    found = providers.valid_update({**update("hello"), "missed": mark})
+    assert "missed" not in found and found["text"] == "hello"
+
+
+def test_a_bridge_that_does_not_know_the_mark_does_nothing_with_it(world):
+    plain = st.load("messaging_bridge").Bridge(world.ops, world.projects, world.chat, ledgers.Ledger(str(world.base / "data"), "chirp"), "chirp", world.log.append)
+    plain.handle(gap())
+    plain.handle(gap(STRANGER))
+    assert world.chat.sent == [] and world.ops.calls == []

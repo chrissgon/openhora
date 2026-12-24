@@ -49,7 +49,18 @@ KINDS = tuple(turn_order.kinds())
 KIT = ek.FRAME_KIT_NAMES      # the names the golden gives the claimers the kinds took over
 PAIRS = list(zip(KINDS, KINDS[1:]))
 SEEN = {("reminder-expired", "write-draft"), ("write-draft", "plan-confirm"), ("decision-card-word", "research-run"), ("research-run", "decision-card-again")}
-DISJOINT = {("reminder-draft", "reminder-expired"), ("plan-confirm", "decision-card-word"), ("decision-card-again", "decision-card-revise")}
+DISJOINT = {("conversation-answer", "reminder-draft"), ("reminder-draft", "reminder-expired"), ("plan-confirm", "decision-card-word"), ("decision-card-again", "decision-card-revise")}
+# the id prefix of a scenario each swap of `SEEN` is known to change: the search stops at the first one, so they are replayed first and only the ORDER of the list costs (as `SEEN_ON` of test_ops_turn.py)
+SEEN_ON = {("reminder-expired", "write-draft"): "composite.expired_and_write_draft.", ("write-draft", "plan-confirm"): "composite.plan_and_write_draft.",
+           ("decision-card-word", "research-run"): "card-word.take.10", ("research-run", "decision-card-again"): "aceite-37.research."}
+PARTS = 8      # a swap that changes NO scenario has to be replayed on all of them: the list is cut in this many tests, which together replay every scenario once
+
+
+def part_of(scenarios, part) -> list:
+    """Every `PARTS`-th scenario from `part`: the parts are disjoint and hold the whole list together, and none may be empty."""
+    mine = scenarios[part::PARTS]
+    assert mine, "a part with no scenario checks nothing"
+    return mine
 
 
 def swapping(first, second):
@@ -118,7 +129,7 @@ def test_the_first_kind_that_applies_and_takes_ends_the_frame_and_is_named(monke
     called = stub_kinds(monkeypatch, {"write-draft": (True, True), "decision-card-word": (True, True)})
     bridge, turn = bridge_stub(), messaging_turn.Turn(chat="1")
     assert messaging_turn.frame(bridge, turn) is True and turn.frame_kind == "write-draft"
-    assert called == [("applies", "reminder-draft"), ("applies", "reminder-expired"), ("applies", "write-draft"), ("take", "write-draft")], "none after the one that took the line, and a kind that does not apply is not taken"
+    assert called == [("applies", "conversation-answer"), ("applies", "reminder-draft"), ("applies", "reminder-expired"), ("applies", "write-draft"), ("take", "write-draft")], "none after the one that took the line, and a kind that does not apply is not taken"
     assert bridge.remind.discarded == set(), "a new line begins with no write question dropped by it, before any kind reads it"
 
 
@@ -156,7 +167,7 @@ def test_every_kind_is_load_bearing_disabling_it_changes_a_scenario(kind, tmp_pa
 
 
 def test_the_adjacent_pairs_are_the_ones_the_tests_below_say():
-    assert PAIRS == [("reminder-draft", "reminder-expired"), ("reminder-expired", "write-draft"), ("write-draft", "plan-confirm"), ("plan-confirm", "decision-card-word"),
+    assert PAIRS == [("conversation-answer", "reminder-draft"), ("reminder-draft", "reminder-expired"), ("reminder-expired", "write-draft"), ("write-draft", "plan-confirm"), ("plan-confirm", "decision-card-word"),
                      ("decision-card-word", "research-run"), ("research-run", "decision-card-again"), ("decision-card-again", "decision-card-revise")]
     assert SEEN | DISJOINT == set(PAIRS) and not SEEN & DISJOINT
 
@@ -164,37 +175,68 @@ def test_the_adjacent_pairs_are_the_ones_the_tests_below_say():
 @pytest.mark.parametrize("first, second", sorted(SEEN))
 def test_where_both_kinds_apply_the_first_wins_and_swapping_them_changes_an_outcome(first, second, tmp_path):
     """L64 and L65. A scenario where both kinds read the line and the golden has the first take it: put in the other order, the second takes it (or the first no longer sees it) and the outcome differs.
+    The scenarios of `SEEN_ON` are replayed first; the whole list stays behind them, so a swap nothing sees walks all of it and fails.
     The examples: a stop word with a card last while a search runs; a yes with a write question open and a plan last; a yes that an expired reminder question and an open write question both read."""
     _, recorded = rp.golden()
-    both = [s for s in candidates(first, second) if {first, second} <= set(applying(s, tmp_path))]
+    scenarios, prefix = candidates(first, second), SEEN_ON[(first, second)]
+    scenarios.sort(key=lambda s: not s["id"].startswith(prefix))      # stable: the rest stays in the corpus's order
+    assert scenarios[0]["id"].startswith(prefix), f"no scenario of the list starts with {prefix!r} (renamed?): the test would be slow again"
+    both, first_wins = [], []
+    for s in scenarios:
+        if not {first, second} <= set(applying(s, tmp_path)):
+            continue
+        both.append(s["id"])
+        if KIT[first] not in recorded[s["id"]]["trace"]:
+            continue
+        first_wins.append(s["id"])
+        if to.changed(swapping(first, second), [s], tmp_path):
+            return
     assert both, f"the corpus holds lines that both {first} and {second} read"
-    first_wins = [s for s in both if KIT[first] in recorded[s["id"]]["trace"]]
     assert first_wins, f"in the golden, {KIT[first]} takes at least one line that {second} also reads"
-    assert to.changed(swapping(first, second), first_wins, tmp_path), f"swapping {first} and {second} changes no scenario: the corpus does not see this order"
+    pytest.fail(f"swapping {first} and {second} changes no scenario: the corpus does not see this order")
 
 
-def test_the_two_reminder_questions_are_disjoint_by_the_mark_and_their_swap_is_not_seen(tmp_path):
-    """The question about a reminder that is open and the one that expired are never read by both kinds: `drafted` (the question was open when the line came) keeps the expired kind and the write kind
-    away from a chat that has one, whatever `remind.answer` says. The corpus has both states at once (`reminder_and_expired`): there the first kind reads and the second does not."""
-    _, recorded = rp.golden()
+def reminder_scenarios() -> list:
     states = ("reminder_draft", "reminder_expired", "reminder_and_expired", "expired_and_write_draft", "reminder_and_write_draft")
-    scenarios = [s for s in rp.corpus() if s["channel"] == "messaging" and s["prestate"] in states]
-    assert len([s for s in scenarios if s["prestate"] == "reminder_and_expired"]) >= 5
-    reads = {s["id"]: applying(s, tmp_path) for s in scenarios}
-    assert not [sid for sid, kinds in reads.items() if {"reminder-draft", "reminder-expired"} <= set(kinds)], "no line is read by both"
-    assert len([s for s in scenarios if s["prestate"] == "reminder_and_expired" and "reminder-draft" in reads[s["id"]] and "reminder-expired" not in reads[s["id"]]]) >= 3
-    assert any(KIT["reminder-draft"] in recorded[s["id"]]["trace"] for s in scenarios if s["prestate"] == "reminder_and_expired")
+    return [s for s in rp.corpus() if s["channel"] == "messaging" and s["prestate"] in states]
+
+
+@pytest.mark.parametrize("part", range(PARTS))
+def test_the_two_reminder_questions_are_disjoint_by_the_mark_and_their_swap_is_not_seen(part, tmp_path):
+    """The question about a reminder that is open and the one that expired are never read by both kinds: `drafted` (the question was open when the line came) keeps the expired kind and the write kind
+    away from a chat that has one, whatever `remind.answer` says."""
+    scenarios = part_of(reminder_scenarios(), part)
+    assert not [s["id"] for s in scenarios if {"reminder-draft", "reminder-expired"} <= set(applying(s, tmp_path))], "no line is read by both"
     assert not to.changed(swapping("reminder-draft", "reminder-expired"), scenarios, tmp_path), "the two kinds never read the same line, so their order is no outcome"
 
 
-def test_the_card_sent_again_and_the_change_of_the_card_both_read_a_word_and_their_swap_changes_no_scenario(tmp_path):
-    """ACEITE-37. The change of the card (`decision-card-revise`) reads "sim" too, so the two kinds are not disjoint by `applies`; their `take`s are: the card sent again needs a card that is NOT the last
-    message, the change needs the card that IS the last message or the one replied to, and the card words have taken the bare word of the last card before either. On every scenario either takes,
-    putting them in each other's places changes none."""
+def test_with_both_reminder_questions_in_the_chat_the_first_kind_reads_and_the_second_does_not(tmp_path):
+    """The corpus has both states of the test above at once (`reminder_and_expired`)."""
+    _, recorded = rp.golden()
+    scenarios = [s for s in reminder_scenarios() if s["prestate"] == "reminder_and_expired"]
+    assert len(scenarios) >= 5
+    reads = [applying(s, tmp_path) for s in scenarios]
+    assert len([kinds for kinds in reads if "reminder-draft" in kinds and "reminder-expired" not in kinds]) >= 3
+    assert any(KIT["reminder-draft"] in recorded[s["id"]]["trace"] for s in scenarios)
+
+
+def again_and_revise_candidates() -> list:
     scenarios = candidates("decision-card-again", "decision-card-revise", extra=ek.ACEITE37_PRESTATES)
     assert len(scenarios) >= 10
+    return scenarios
+
+
+def test_the_card_sent_again_and_the_change_of_the_card_both_read_a_word(tmp_path):
+    """ACEITE-37. The change of the card (`decision-card-revise`) reads "sim" too, so the two kinds are not disjoint by `applies`."""
+    scenarios = sorted(again_and_revise_candidates(), key=lambda s: not s["id"].startswith("aceite-37.card."))      # the ones known to be read by both first, the whole list behind them
     assert any({"decision-card-again", "decision-card-revise"} <= set(applying(s, tmp_path)) for s in scenarios), "both kinds read the same line in the corpus"
-    assert not to.changed(swapping("decision-card-again", "decision-card-revise"), scenarios, tmp_path)
+
+
+@pytest.mark.parametrize("part", range(PARTS))
+def test_the_card_sent_again_and_the_change_of_the_card_swap_changes_no_scenario(part, tmp_path):
+    """The other half: their `take`s are disjoint. The card sent again needs a card that is NOT the last message, the change needs the card that IS the last message or the one replied to, and the card
+    words have taken the bare word of the last card before either. On every scenario either takes, putting them in each other's places changes none."""
+    assert not to.changed(swapping("decision-card-again", "decision-card-revise"), part_of(again_and_revise_candidates(), part), tmp_path)
 
 
 def plan_and_card_candidates() -> list:
@@ -208,16 +250,20 @@ def test_the_ok_of_a_plan_and_the_card_words_both_read_the_word_in_many_scenario
     """SPEC-41-2 asked for a swap of the OK of a plan and the card words that changes a scenario. It cannot: the two read the same word (a "sim" is a yes and an approve), and their `take`s are
     disjoint by their own conditions, not by their place. SLOW-1 split the one test that held this and the swap below in two (the same work, half the longest item): this half is "on every scenario
     where both read the word (at least 20 of them)"."""
-    scenarios = plan_and_card_candidates()
-    assert len([s for s in scenarios if {"plan-confirm", "decision-card-word"} <= set(applying(s, tmp_path))]) >= 20, "both read the word in many scenarios"
+    both = 0
+    for s in plan_and_card_candidates():
+        both += {"plan-confirm", "decision-card-word"} <= set(applying(s, tmp_path))
+        if both >= 20:
+            return
+    pytest.fail(f"both read the word in many scenarios: at least 20, not {both}")
 
 
-def test_the_ok_of_a_plan_and_the_card_words_swap_changes_no_scenario(tmp_path):
+@pytest.mark.parametrize("part", range(PARTS))
+def test_the_ok_of_a_plan_and_the_card_words_swap_changes_no_scenario(part, tmp_path):
     """The other half of the finding: `plan-confirm` takes only a ledger record of kind `plan-confirm`; `decision-card-word` decides only a decision card (`word_reply` and `word_cards` refuse every
     kind of `NOT_DECISION`, which holds `plan-confirm`) and, with a plan that waits and a card sent after it, answers `PLAN_TWO_OPEN` without deciding. On every scenario either takes, the swap
     changes none."""
-    scenarios = plan_and_card_candidates()
-    assert not to.changed(swapping("plan-confirm", "decision-card-word"), scenarios, tmp_path)
+    assert not to.changed(swapping("plan-confirm", "decision-card-word"), part_of(plan_and_card_candidates(), part), tmp_path)
 
 
 # --- the lines the spec names -------------------------------------------------------------------------------------------------------------------------
@@ -348,8 +394,8 @@ def test_the_envelope_scenarios_are_enough():
 
 
 def test_vacuity_without_the_memo_the_same_scenarios_read_a_message_twice(tmp_path):
-    twice = [s["id"] for s in envelope_scenarios() if s["reply_to"] is not None and (lambda r: len(r) != len(set(r)))(reads_of(s, tmp_path, memo=False))]
-    assert twice, "the test above can fail: a reply to a card read by the OK of a plan and again by the card words is two reads when each asks for itself"
+    replies = (reads_of(s, tmp_path, memo=False) for s in envelope_scenarios() if s["reply_to"] is not None)
+    assert any(len(reads) != len(set(reads)) for reads in replies), "the test above can fail: a reply to a card read by the OK of a plan and again by the card words is two reads when each asks for itself"
 
 
 # --- last_sent is read where a kind uses it -----------------------------------------------------------------------------------------------------------
@@ -470,13 +516,13 @@ def test_a_job_that_ends_late_does_not_change_the_world_the_line_meets(sid, tmp_
     after its call returns: the pre-state must wait for it (`entry_kit.slot_free`), and the outcome is the golden's."""
     real = shell_kit.Jobs._run_job
 
-    def run(self, job, call, exclusive):
+    def run(self, job, call, exclusive, key=None):
         def slow():
             try:
                 return call()
             finally:
                 time.sleep(0.5)      # the tail of a job: the result is recorded, the slot is not yet free
-        return real(self, job, slow, exclusive)
+        return real(self, job, slow, exclusive, key)
     monkeypatch.setattr(shell_kit.Jobs, "_run_job", run)
     _, recorded = rp.golden()
     scenario = next(s for s in rp.corpus() if s["id"] == sid)

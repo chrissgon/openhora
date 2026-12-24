@@ -870,6 +870,23 @@ def test_a_lost_answer_of_a_change_goes_on_to_the_writer_which_finds_it_done_and
     assert not [r for r in world["google"].requests if r["method"] == "PATCH"], "the change was not made twice"
 
 
+def test_a_title_and_a_place_typed_with_decomposed_accents_are_shown_hashed_and_sent_in_one_form(world):
+    started = create(world, title="Reunia\u0303o\u00a0geral", location="Cafe\u0301  Azul")
+    doc = effect_doc(world, started)
+    assert (doc["event"]["title"], doc["event"]["location"]) == ("Reuni\u00e3o geral", "Caf\u00e9 Azul")
+    assert pk.said(item_of(world, started)["body"], "CARD_CAL_TITLE", CFG, title="Reuni\u00e3o geral") and pk.said(item_of(world, started)["body"], "CARD_CAL_WHERE", CFG, location="Caf\u00e9 Azul")
+    approve(world, started)
+    [sent] = [b for m, _, _, b in calls(world["google"]) if m == "POST"]
+    assert (sent["summary"], sent["location"]) == ("Reuni\u00e3o geral", "Caf\u00e9 Azul")
+
+
+def test_a_change_approved_before_the_rule_whose_answer_was_lost_is_still_found_done():
+    now = {"all_day": False, "start": START, "end": END, "title": "Reunia\u0303o\u00a0geral", "location": "", "notes": "", "reminder_minutes": None}
+    event = {**calendar_document.from_service(now), "title": now["title"]}      # as such a document holds it
+    assert effect_calendar._applied({"operation": "change", "changed": ["title"], "event": event}, {"event": now}) is True
+    assert effect_calendar._applied({"operation": "change", "changed": ["title"], "event": {**event, "title": "Another"}}, {"event": now}) is False
+
+
 def test_a_lost_answer_of_a_removal_is_found_by_the_event_being_gone(world):
     made = made_event(world)
     started = ops.event_cancel(world["path"], "google", f"created:{made['pending']}")

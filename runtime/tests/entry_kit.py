@@ -35,7 +35,11 @@ import time
 from pathlib import Path
 
 import closed_heads
+import conversation
 import old_claim
+import ops_conversation
+import ops_interpret
+import turn_gate
 import standin_tree as st
 import test_calendar_write as tcw
 import test_sources_mail as tsm
@@ -107,13 +111,13 @@ KINDS = ("text", "action", "attachment")
 ACTIONS = (None, "yes", "no", "approve", "reject", "release", "invalid")      # a button of the question or a card; "invalid" is an update whose attachments are not valid
 
 # The name of every claimer, as S41-2 (bridge) and S41-3 (operations) will name the rows of `turn_order.ORDER` (the two specs list them: they are asserted equal there).
-BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "ignore", "forwarded-refusal", "reply-to-card", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
+BRIDGE_NAMES = ("drop-unlisted", "drop-invalid-attachments", "text-too-long", "ignore", "forwarded-refusal", "reply-to-card", "conversation-answer", "reminder-draft-answer", "reminder-expired-yes", "write-draft-answer",
                 "plan-confirm-word", "card-word", "research-stop", "card-again", "card-revise", "project-switch", "help-in-words", "attachment-line", "attachment-arrived", "attachment-typed",
-                "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "project-typed", "pending-typed",
+                "remind-typed", "reminder-form", "reminders-list", "forget-typed", "tap", "usage", "help-typed", "conversation-typed", "project-typed", "pending-typed",
                 "decision-typed", "reply", "say")
-BRIDGE_SAY_NAMES = ("delete-refusal-before-queue", "closed-form-without-slot", "decide-without-slot", "say-queue")
+BRIDGE_SAY_NAMES = ("conversation-closed", "delete-refusal-before-queue", "closed-form-without-slot", "conversation-notice", "decide-without-slot", "say-queue")
 OPS_NAMES = ("confirmed-plan", "command", "greeting", "plan-bare-word", "delete-file", "router-question", "state-question", "draft-answer", "event-list-number", "file-list-number",
-             "tier-1-form", "talk-refusal", "interpreter", "talk-refusal-after-interpreter", "route-pass", "typed-private-line", "planning-agent")
+             "tier-1-form", "conversation-closed-ops", "talk-refusal", "interpreter", "talk-refusal-after-interpreter", "route-pass", "typed-private-line", "planning-agent")
 CLAIMER_NAMES = BRIDGE_NAMES + BRIDGE_SAY_NAMES + OPS_NAMES
 # S41-11: the rows the interpreter replaced. Their authored scenarios stay in the base corpus (the corpus is closed: a scenario is never removed), so `entry_corpus_build.CLAIMERS` keeps an entry for
 # each, but no row of the table has the name any more: after the re-record the trace of their lines holds `interpreter`, `planning-agent` or another row, never the retired name.
@@ -124,7 +128,7 @@ NARROWED_CLAIMER_NAMES = ("reply-to-card", "reminder-form", "closed-form-without
 # S41-8: the seven claimers that answered what is open are the pending kinds of the one row `frame` of `turn_order.ORDER`. The golden names them as it was recorded, by the claimer, so the kit's
 # trace keeps those names (a kind's `take` is wrapped, below) and this table is the one place that says which kind of `turn_order.FRAME_KINDS` each name is.
 FRAME_KIT_NAMES = {"reminder-draft": "reminder-draft-answer", "reminder-expired": "reminder-expired-yes", "write-draft": "write-draft-answer", "plan-confirm": "plan-confirm-word",
-                   "decision-card-word": "card-word", "research-run": "research-stop", "decision-card-again": "card-again", "decision-card-revise": "card-revise"}
+                   "decision-card-word": "card-word", "research-run": "research-stop", "decision-card-again": "card-again", "decision-card-revise": "card-revise", "conversation-answer": "conversation-answer"}
 
 # What is hidden when two outcomes are compared: every run of digits (an id, a position, a day, an hour, a count) and every word made only of hexadecimal characters that is six or more
 # long (a hash, the random identifier of a plan or of a folder, a project's key). A different WORD is never hidden: a phrase key that changes shows as a different text. One regex,
@@ -247,7 +251,8 @@ def prestate_cb9_groups(w):
 
 
 def prestate_cb9_interpreter_off(w):
-    """No state is built: the world is the pre-state (`world_for`)."""
+    """The project is one the interpreter cannot read (as in a machine with no time zone), so that a sender without `interpret` is not read: since 1c a sender who talks is read in a readable one."""
+    w.monkeypatch.setattr(turn_gate, "readable", lambda cfg: None)
 
 
 def _cb9_asked(w, text, answer):
@@ -305,7 +310,8 @@ def vocabulary_problems(scenario):      # noqa: F811
 
 
 def prestate_owner_no_interpret(w):
-    """No state is built: the world is the pre-state (`world_for`)."""
+    """The project is one the interpreter cannot read (as in a machine with no time zone), so that a sender without `interpret` is not read: since 1c a sender who talks is read in a readable one."""
+    w.monkeypatch.setattr(turn_gate, "readable", lambda cfg: None)
 # --- end of the S41-11 block -----------------------------------------------------------------------------------------------------------------------------------------------------------------
 # --- ACEITE-37: the pre-states of a bare word on a card that is not the last message, in this one block (the base corpus and golden use none of it) ------------------------------------------------
 # Each is a world of the owner on buttons with an open card (or more) and a message sent after it, so that the card is no longer the last message: `aceite37_card_not_last` is the card, then "oi" answered
@@ -399,6 +405,72 @@ BLOCKED_STARTS = ("providers/model/", "providers/writer/")      # no provider pr
 
 
 # --- helpers ------------------------------------------------------------------------------------------------------------------------------------------
+
+
+# 1b (issue #1071): the conversation closed to the sender: turned off by the sender, or not accepted by the owner.
+CONV1B_PRESTATES = ("conversation1b_off", "conversation1b_wait", "conversation1b_off_card_last", "conversation1b_off_plan_last")
+PRESTATES = (*PRESTATES, *CONV1B_PRESTATES)
+
+
+def prestate_conversation1b_off(w):
+    ops_conversation.conversation_command(w.path, f"telegram:{SENDER_ID[w.scenario['sender']]}", "off")
+
+
+def prestate_conversation1b_wait(w):
+    w.monkeypatch.setattr(conversation, "accepted", lambda ctx, row: False)
+
+
+def prestate_conversation1b_off_card_last(w):
+    prestate_card_last(w)
+    prestate_conversation1b_off(w)
+
+
+def prestate_conversation1b_off_plan_last(w):
+    prestate_plan_last(w)
+    prestate_conversation1b_off(w)
+
+
+# --- 1c (issue #1071): the sender who was not told: a free line is held behind the notice, and the answer to the notice is read before any card. ----------------------------------------------------
+CONV1C_PRESTATES = ("conversation1c_untold", "conversation1c_notice")
+PRESTATES = (*PRESTATES, *CONV1C_PRESTATES)
+
+
+def prestate_conversation1c_untold(w):
+    w.monkeypatch.setattr(conversation, "told", lambda ctx, sender, row, received: False)
+
+
+def prestate_conversation1c_notice(w):
+    prestate_conversation1c_untold(w)
+    w.b.say("me conta como foi a semana")      # validate: allow english-only -- a fictional free line in Portuguese: it is held and the notice sent
+
+
+# --- conversation-2 (issue #1071): the states in which no model reads a line, for a brake said in words, in this one block (the base corpus and golden use none of it) ------------------------------
+# Each is a messaging line of the owner on buttons: no key, the sender's limit of the minute spent, both limits spent (the day is asked first), and a project that is not readable (no entry in
+# force) with no question open and with one of the planning agent. The service being down is the pre-state `interpreter_outage`.
+CONV2_PRESTATES = ("conversation2_no_key", "conversation2_limit", "conversation2_both_limits", "conversation2_entry_off", "conversation2_entry_off_question")
+PRESTATES = (*PRESTATES, *CONV2_PRESTATES)
+
+
+def prestate_conversation2_no_key(w):
+    w.monkeypatch.setattr(interpreter_route, "has_key", lambda route_id, root=None: False)
+
+
+def prestate_conversation2_limit(w):
+    turn_gate._calls[f"telegram:{SENDER_ID[w.scenario['sender']]}"] = turn_gate.collections.deque([turn_gate.clock()] * turn_gate.RATE_MAX)
+
+
+def prestate_conversation2_both_limits(w):
+    prestate_conversation2_limit(w)
+    turn_gate._days[turn_gate._day(ops_core.context(w.path))] = turn_gate.DAY_MAX
+
+
+def prestate_conversation2_entry_off(w):
+    w.monkeypatch.setattr(ops_interpret.interpreter_enable, "active", lambda language, path=None: None)
+
+
+def prestate_conversation2_entry_off_question(w):
+    prestate_conversation2_entry_off(w)
+    prestate_router_question(w)
 
 
 def mask(text):
@@ -849,15 +921,26 @@ def trace_claimers(monkeypatch):
     # the bridge's claimers, in the order `_handle` calls them
     wrap(monkeypatch, bridge.Bridge, "config_pending", bridge_event(0), "called", "drop-unlisted")
     wrap(monkeypatch, bridge.provider, "valid_attachments", bridge_event(0), "none", "drop-invalid-attachments")
+    too_long = messaging_turn.ROWS["text-too-long"]
+
+    def text_too_long(*args):
+        taken = too_long(*args)
+        if taken:
+            rec().event("bridge", "text-too-long")
+        return taken
+    monkeypatch.setitem(messaging_turn.ROWS, "text-too-long", text_too_long)
     wrap(monkeypatch, bridge.remind.Reminders, "answer", bridge_event(0), "truthy", "reminder-draft-answer")
     wrap(monkeypatch, bridge.remind.Reminders, "late", bridge_event(0), "truthy", "reminder-expired-yes")
     wrap(monkeypatch, bridge.Bridge, "write_answers", bridge_event(0), "truthy", "write-draft-answer")
+    wrap(monkeypatch, messaging_turn.KINDS["conversation-answer"], "take", bridge_event(0), "truthy", FRAME_KIT_NAMES["conversation-answer"])      # 1c: the answer to the notice
     for kind in ("plan-confirm", "decision-card-word", "research-run", "decision-card-again", "decision-card-revise"):      # S41-8: the call of the kind, what `plan_line`, `word_line`, `research_stop_line` and `revise_line` were
         wrap(monkeypatch, messaging_turn.KINDS[kind], "take", bridge_event(0), "truthy", FRAME_KIT_NAMES[kind])
     wrap(monkeypatch, bridge.Bridge, "project_line", bridge_event(0), "truthy", "project-switch")
     wrap(monkeypatch, bridge.Bridge, "greets", ("fact", "greets_false"), "false")      # "help" in words is the fixed help only when the line is no greeting
     wrap(monkeypatch, bridge.attach.Attachments, "line", bridge_event(0), "truthy", "attachment-line")
     wrap(monkeypatch, bridge.remind.Reminders, "natural", bridge_event(0), "truthy", "reminder-form")
+    wrap(monkeypatch, bridge.Bridge, "closed_line", ("event", "bridge-say"), "truthy", "conversation-closed")
+    wrap(monkeypatch, bridge.notice.Notices, "hold", ("event", "bridge-say"), "called", "conversation-notice")      # 1c: a free line kept behind the notice
     # the parse: an update that is nothing, or a forward, is claimed by the envelope (the typed lines the operations layer hands back never parse to either)
     original_parse = inbound.parse
 
@@ -892,14 +975,14 @@ def trace_claimers(monkeypatch):
     monkeypatch.setattr(bridge.Bridge, "reply", reply)
     original_job = bridge.Bridge.start_job
 
-    def start_job(self, project, op, call, queues=False, slot=None):
+    def start_job(self, project, op, call, queues=False, slot=None, hold=None, press=None):
         recorder = rec()
         if recorder.live:
             with recorder.lock:
                 recorder.jobs.append(op)
             if getattr(recorder.local, "in_say", 0):
                 recorder.event("bridge-say", "decide-without-slot" if slot is False else "say-queue" if op == "say" else "closed-form-without-slot")      # S41-11: named by the slot the job takes, not by the op alone
-        return original_job(self, project, op, call, queues=queues, slot=slot)
+        return original_job(self, project, op, call, queues=queues, slot=slot, hold=hold, press=press)
     monkeypatch.setattr(bridge.Bridge, "start_job", start_job)
     original_keep = bridge.Bridge.keep_or_refuse
 
@@ -921,7 +1004,7 @@ def trace_claimers(monkeypatch):
     wrap(monkeypatch, ops_file_read, "take", ops_event, "not-none", "file-list-number")
     # S41-11: `write-form-ops` is retired (`open_line` is now called by the interpreter's carry-out, which is the row `interpreter`), and `tier-1-form` and the two talk refusals are named by their own
     # rows (a function of `ops_turn.ROWS`), not by `ops_natural.run`, which the interpreter's carry-out calls too
-    for row_name in ("tier-1-form", "talk-refusal", "talk-refusal-after-interpreter", "route-pass", "typed-private-line"):
+    for row_name in ("conversation-closed-ops", "tier-1-form", "talk-refusal", "talk-refusal-after-interpreter", "route-pass", "typed-private-line"):
         monkeypatch.setitem(ops_turn.ROWS, row_name, named_row(ops_turn.ROWS[row_name], row_name))
     wrap(monkeypatch, ops_interpret, "turn", ops_event, "not-none", "interpreter")
     original_ask = plan_confirm.ask
@@ -963,7 +1046,7 @@ def infer_bridge(recorder, update) -> str:
     if kind == "natural":
         return "say"
     return {"attachment": "attachment-arrived", "add": "attachment-typed", "discard": "attachment-typed", "remind": "remind-typed", "reminders": "reminders-list",
-            "forget": "forget-typed", "action": "tap", "usage": "usage", "help": "help-typed", "project": "project-typed", "pending": "pending-typed",
+            "forget": "forget-typed", "action": "tap", "usage": "usage", "help": "help-typed", "conversation": "conversation-typed", "project": "project-typed", "pending": "pending-typed",
             "approve": "decision-typed", "reject": "decision-typed", "release": "decision-typed", "answer": "decision-typed", "reply": "reply", "text": "say"}.get(kind, "")
 
 
@@ -1061,6 +1144,9 @@ def spy_operations(monkeypatch, root):
 # --- the world ----------------------------------------------------------------------------------------------------------------------------------------
 
 
+REAL_ENABLED = ops_interpret.enabled      # read at import, before any fixture replaces it
+
+
 class World:
     """One scenario's world. `close` ends every thread and undoes what was patched."""
 
@@ -1129,6 +1215,9 @@ def open_world(scenario, tmp_path, monkeypatch) -> World:
     table = SENDER_TABLE if scenario["sender"] != "reader_interpret" else {"telegram": [*SENDER_TABLE["telegram"], {"id": VIEWER, "policy": "viewer"}]}      # the other worlds are as they were
     table, policies, more = world_for(scenario, table, PROFILES)      # TT-2: the pre-state `two_languages`; every other world is as it was
     accept(w.path, policies=policies, messaging={"senders": table}, accounts=ACCOUNTS, **more)
+    monkeypatch.setattr(conversation, "told", lambda ctx, sender, row, received: True)      # 1c: every sender of a world has had the notice
+    monkeypatch.setattr(ops_interpret, "enabled", REAL_ENABLED)      # 1c: the real rule of who is read (conftest.py narrows it for the tests written before it)
+    monkeypatch.setattr(conversation, "accepted", lambda ctx, row: True)      # 1b: every world has accepted the conversation (the recorder runs without pytest, so here and not only in conftest.py)
     monkeypatch.setattr(ops_interpret, "_zone", lambda now_: ZONE)
     w.model = StandInModel()
     w.model.use_gold = scenario["id"].startswith(("guard.", "composite.", "reply."))
@@ -1625,7 +1714,7 @@ def run_scenario(scenario, tmp_path, monkeypatch, line_hook=None) -> dict:
     w = open_world(scenario, tmp_path, monkeypatch)
     w.monkeypatch.setattr(natural, "understand", old_claim.understand)      # S41-11 PR 2b: a draft a pre-state builds has the way `trigger`, which the product no longer makes; the old reading answers it (the same function for the other ways)
     try:
-        if scenario["channel"] != "messaging" and scenario["prestate"] not in OPS_PRESTATES:
+        if scenario["channel"] != "messaging" and scenario["prestate"] not in OPS_PRESTATES and not (scenario["channel"] == "ops" and scenario["prestate"] in ("conversation1b_off", "conversation1b_wait")):
             raise ValueError(f"{scenario['id']}: no pre-state {scenario['prestate']} on a {scenario['channel']} line")
         w.model.setup = True
         if scenario["channel"] != "messaging" and scenario["prestate"] == "router_question":
@@ -1697,9 +1786,9 @@ def check_scenario(scenario):
     problems += vocabulary_problems(scenario)
     if scenario.get("channel") in OPS_CHANNELS and (scenario.get("prestate") not in OPS_PRESTATES or scenario.get("platform") != "buttons" or scenario.get("sender") != "owner"):
         problems.append("a page, terminal, mcp or chat line is the owner's, on no platform, in a pre-state of OPS_PRESTATES")
-    if scenario.get("channel") == "ops" and (scenario.get("prestate") != "none" or scenario.get("platform") != "buttons" or scenario.get("sender") not in ("owner", "reader", "asker", "reader_interpret")
+    if scenario.get("channel") == "ops" and (scenario.get("prestate") not in ("none", "conversation1b_off", "conversation1b_wait") or scenario.get("platform") != "buttons" or scenario.get("sender") not in ("owner", "reader", "asker", "reader_interpret")
                                               or scenario.get("kind") != "text" or scenario.get("reply_to") or scenario.get("forwarded")):
-        problems.append("an ops line is a listed sender's plain text, in the pre-state none")
+        problems.append("an ops line is a listed sender's plain text, in the pre-state none (or one of the conversation closed, 1b)")
     if not isinstance(scenario.get("text"), (str, type(None))):
         problems.append("text")
     if scenario.get("kind") == "action" and scenario.get("action") in (None, "invalid"):

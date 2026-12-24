@@ -175,7 +175,7 @@ def test_the_plan_card_builds_its_table_limits_hash_and_text_from_the_payload_al
     assert got["limits"] == ["Up to 3 tasks at a time; each run at most 1800 s, retried at most 2 times. At least 3 runs.", "each run at most 60 s, retried at most 1 time. At least 1 run.", "", ""]
     assert got["hash"] == ["0123456789abcdef" * 4, "", "", "stored text"], "a hash that is not 64 hex characters is not shown as one"
     assert got["stacked"] == {"head": "1  Build the page", "skill": "eng-implement", "agent": "engineering", "tail": "After - · Milestone no · Web no"}
-    assert got["failures"] == ["A model run is already going for this project. Nothing was started; try again when it ends.", "That item is not there any more.", "hash mismatch", "The request failed."]
+    assert got["failures"] == ["Another step is already running for this project. Nothing was started; try again when it ends.", "That item is not there any more.", "hash mismatch", "The request failed."]
 
 
 @needs_node

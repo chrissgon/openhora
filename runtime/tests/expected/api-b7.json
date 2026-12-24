@@ -1,0 +1,16 @@
+{
+  "package": "api-b7",
+  "add": {
+    "operations_table.NOT_OPERATIONS": [
+      "price_sentence",
+      "previewed",
+      "sends_digest"
+    ],
+    "mcp.CHANNEL_ARG": [
+      "video-media-set"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "video-media-set"
+    ]
+  }
+}

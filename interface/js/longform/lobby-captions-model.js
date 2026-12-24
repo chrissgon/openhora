@@ -406,7 +406,7 @@ export function directorView(director) {
   }
   const left = (Array.isArray(d.not_applied) ? d.not_applied : []).filter((n) => n && typeof n.op === "string")
     .map((n) => `${n.op}: ${text(n.code)}${n.field ? " " + text(n.field) : ""}`);
-  return { available: d.available === true, button: text(d.button) || "Propose the edit", sent: text(d.sent), revisable: d.revisable === true, reviseButton: text(d.revise_button) || "Ask for changes",
+  return { available: d.available === true, sha256: text(d.sha256), button: text(d.button) || "Propose the edit", sent: text(d.sent), revisable: d.revisable === true, reviseButton: text(d.revise_button) || "Ask for changes",
     note: text(d.supervised_note), items, notApplied: left };
 }
 

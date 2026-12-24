@@ -129,7 +129,7 @@ def check(args) -> dict:
             raise _bad("folder", "give a name the project lists under accounts.<account>.folders")
         out["folder"] = args["folder"]
     if operation == "create":
-        name = args.get("name")
+        name = fd.typed_name(args.get("name"))      # NFC and plain spaces, before every check of the name
         problem = fd.name_problem(name, fd.CREATE_EXTENSIONS + (fd.GDOC_WORD,))
         if problem:
             raise _bad("name", problem)
@@ -142,10 +142,11 @@ def check(args) -> dict:
         raise _bad("attachment", "give the number of a file a sender sent")
     out["attachment"] = attachment
     if args.get("name") is not None:
-        problem = fd.name_problem(args["name"], fd.SAVE_EXTENSIONS)
+        name = fd.typed_name(args["name"])
+        problem = fd.name_problem(name, fd.SAVE_EXTENSIONS)
         if problem:
             raise _bad("name", problem)
-        out["name"] = args["name"]
+        out["name"] = name
     return out
 
 
@@ -333,7 +334,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
         folder = _target(accounts, account, folder_name)
         target = {"kind": "folder", "label": folder_name, "id": folder}
         if operation == "create":
-            name = args["name"]
+            name = fd.typed_name(args["name"])
             gdoc = fd.extension_of(name) == fd.GDOC_WORD
             if gdoc:
                 name = name.rsplit(".", 1)[0]
@@ -344,7 +345,7 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
         else:
             held = _asked(_service(ctx, "held_files").meta, args["attachment"], field="attachment", next=phrases.en("ATT_NOT_HELD").format(status="gone"))
             given_name = args.get("name") is not None
-            name = args.get("name") or fd.safe_name(held["name"])          # the name a sender's file came with, made one this platform writes (a character it refuses becomes `_`)
+            name = fd.typed_name(args.get("name")) or fd.safe_name(held["name"])          # the name a sender's file came with, made one this platform writes (a character it refuses becomes `_`)
             problem = fd.name_problem(name, fd.SAVE_EXTENSIONS)
             if problem:
                 raise steps.StepFailure("bad_args", "name", "", problem[:200])

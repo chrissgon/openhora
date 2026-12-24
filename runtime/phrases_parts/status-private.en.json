@@ -1,0 +1,6 @@
+{
+  "package": "status-private",
+  "table": {
+    "STATUS_PRIVATE_LINE": "(where the work stands, with words from your accounts)"
+  }
+}

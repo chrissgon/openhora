@@ -53,6 +53,7 @@ import phrases  # noqa: E402  (the same folder: the sentences, in the project's 
 
 BARE_WORDS_MAX = 6          # a line with no trigger is asked about only when it is this short, once the time is taken out
 TEXT_MAX_WORDS = 12         # the answer to "what should I remind you of?" is short; a longer line is a new line
+MAX_WEEKS = 5               # the phrases that name a week ("next week") one line may hold: past it the day is asked, since each one makes the engine read the whole line again (issue #1070)
 PUNCT = " \t,;:-–—."
 
 
@@ -130,27 +131,90 @@ def understand(line, now, how="command", languages=None, trust=False, confirm=Fa
     says (the answer to "which day next week?" is always shown with the day it resolved to)."""
     tables = _tables(languages)
     text = line if isinstance(line, str) else ""
-    if nt.recurring(text, tables):
-        return {"ask": _draft("recurring", how, text, "")}
-    flagged, typos = nt.doubts(text, tables)
-    for start, end, meant in sorted(typos, reverse=True):          # a day word with a typo is read as the word it is one letter from; with two such words it stays in the words
-        if meant:
-            text = text[:start] + meant + text[end:]
+    dated_line = None          # the line left by the first week taken out that has a weekday beside it: the day is the one of THAT week
+    turns = 0
+    while True:          # one turn for each phrase that names a week: it is taken out and the line that is left is read again
+        if nt.recurring(text, tables):
+            return {"ask": _draft("recurring", how, text, "")}
+        flagged, typos = nt.doubts(text, tables)
+        for start, end, meant in sorted(typos, reverse=True):          # a day word with a typo is read as the word it is one letter from; with two such words it stays in the words
+            if meant:
+                text = text[:start] + meant + text[end:]
+        norm, origin = nt.normalise(text)
+        week = _week(norm, tables)
+        if not week:
+            break
+        if turns + _weeks_seen(norm, tables) > MAX_WEEKS:          # counted at every turn, with the turns before it: a phrase may form only when another one is taken out ("next next week week")
+            return _which_day(_no_week_no_day(text, tables), now, how, tables)
+        turns += 1
+        # "next week at 10", "tuesday next week": the week is named; with no day of it the day is asked, with one it is the day of THAT week, shown and confirmed
+        text = _week_out(text, week, origin)
+        days = [h for h in nt.find(text, tables)["hits"] if h["kind"] in ("date", "slash")]
+        if not days:
+            return _which_day(_few_weeks(text, MAX_WEEKS - turns, tables), now, how, tables)
+        if dated_line is None and any(h["kind"] == "date" and h["spec"]["k"] == "wd" for h in days):
+            dated_line = text
+        trust, confirm = True, False
+    read = _understood(text, now, how, tables, trust, confirm, flagged)
+    if dated_line is None or read["ask"]["need"] not in ("confirm", "kind", "text", "ready") or not read["ask"]["readings"]:
+        return read
+    reading = read["ask"]["readings"][0]
+    reading = _next_week(reading, now) if reading.get("date") else reading
+    return _next(_draft("ready", how, dated_line, read["ask"]["text"], readings=[reading], doubt=True), reading)
+
+
+def _which_day(line: str, now, how: str, tables: list) -> dict:
+    """The question "which day next week?" about `line`, which the answer is added to."""
+    parsed = nt.parse(line, now, tables)
+    return {"ask": _draft("weekday", how, line, _tidy(nt.without(line, parsed["spans"] if parsed else []), tables))}
+
+
+def _week_out(text: str, week: tuple, origin: list) -> str:
+    """`text` without the phrase `_week` found in its folded line."""
+    return " ".join((text[:origin[week[0]]] + " " + text[origin[week[1] - 1] + 1:]).split())
+
+
+def _few_weeks(text: str, most: int, tables: list) -> str:
+    """`text` as it is when at most `most` phrases that name a week come out of it, one at a time; else the line with none (`_no_week_no_day`). A line kept for an answer goes through here: with more
+    phrases than `understand` reads, the answer would be met with the same question."""
+    left = text
+    for _ in range(most + 1):
+        norm, origin = nt.normalise(left)
+        week = _week(norm, tables)
+        if not week:
+            return text
+        left = _week_out(left, week, origin)
+    return _no_week_no_day(text, tables)
+
+
+def _no_week_no_day(text: str, tables: list) -> str:
+    """`text` without its phrases that name a week and without its days: the day is the one the person is about to answer. A comma is left in the place of each, so that the words on its two sides never
+    make a new phrase."""
     norm, origin = nt.normalise(text)
-    week = _week(norm, tables)
-    if week:          # "next week at 10", "tuesday next week": the week is named; with no day of it the day is asked, with one it is the day of THAT week, shown and confirmed
-        line2 = " ".join((text[:origin[week[0]]] + " " + text[origin[week[1] - 1] + 1:]).split())
-        found2 = nt.find(line2, tables)
-        if not any(h["kind"] in ("date", "slash") for h in found2["hits"]):
-            parsed = nt.parse(line2, now, tables)
-            cuts = list(parsed["spans"]) if parsed else []
-            return {"ask": _draft("weekday", how, line2, _tidy(nt.without(line2, cuts), tables))}
-        inner = understand(line2, now, how, tables, trust=True)
-        shape = inner["ask"] if "ask" in inner else {**inner, "readings": [inner["reading"]], "how": how, "line": line2, "doubt": False, "day": None, "need": "ready"}
-        if shape["need"] in ("confirm", "kind", "text", "ready") and shape["readings"] and any(h["kind"] == "date" and h["spec"]["k"] == "wd" for h in found2["hits"]):
-            reading = _next_week(shape["readings"][0], now) if shape["readings"][0].get("date") else shape["readings"][0]
-            return _next(_draft("ready", how, line2, shape["text"], readings=[reading], doubt=True), reading)
-        return inner
+    for table in tables:
+        alt = nt._alt(table["week_phrases"])
+        if alt:
+            norm = re.sub(f"{nt._L}{alt}{nt._R}", lambda m: "W" * len(m.group()), norm)          # a folded line has no capital letter
+    text = _commas(text, [(origin[m.start()], origin[m.end() - 1] + 1) for m in re.finditer("W+", norm)])
+    while True:          # a day that was no moment beside another ("tomorrow, expires friday") is one once the other is out
+        found = nt.find(text, tables)
+        days = [h for h in found["hits"] if h["kind"] in ("date", "slash")]
+        if not days:
+            return text
+        text = _commas(text, nt._spans({"origin": found["origin"], "hits": days}))
+
+
+def _commas(text: str, spans: list) -> str:
+    """`text` with a comma in the place of each of `spans` (sorted, apart), and one comma where several stand in a row."""
+    out, at = [], 0
+    for start, end in spans:
+        out += [text[at:start], " , "]
+        at = end
+    return " ".join(re.sub(r",(?:\s*,)+", ",", "".join(out) + text[at:]).split())
+
+
+def _understood(text, now, how, tables, trust, confirm, flagged) -> dict:
+    """What `understand` answers for a line that names no week. `flagged`: whether `doubts` found a word near the time that may not be understood."""
     found = nt.find(text, tables)
     parsed = nt.parse(text, now, tables)
     cuts = list(parsed["spans"]) if parsed else []
@@ -180,6 +244,11 @@ def _week(norm: str, tables: list):
         if m and (best is None or m.start() < best[0]):
             best = (m.start(), m.end())
     return best
+
+
+def _weeks_seen(norm: str, tables: list) -> int:
+    """How many phrases that name a week stand in the folded line as it is; `understand` takes a turn for each, or more."""
+    return max(len(re.findall(f"{nt._L}{nt._alt(t['week_phrases'])}{nt._R}", norm)) if t["week_phrases"] else 0 for t in tables)
 
 
 def _next(draft: dict, reading: dict, now=None):
@@ -452,7 +521,7 @@ def _complete_week(draft: dict, said: str, now, tables: list):
     base = draft["line"]
     if any(h["kind"] == "clock" for h in found["hits"]):          # the hour of the answer replaces the one the line had
         old = nt.parse(base, now, tables)
-        base = nt.without(base, old["spans"]) if old and "spans" in old else base
+        base = _few_weeks(nt.without(base, old["spans"]), MAX_WEEKS, tables) if old and "spans" in old else base          # "next 9am week": a phrase may form where the hour was
     return understand(f"{base} {day} {left}".strip(), now, draft["how"], tables, trust=True, confirm=True)
 
 
@@ -560,7 +629,7 @@ def complete(draft, said, now, languages=None, new=None):
             return _retry(draft, said, tables, new)
         if "missing" in parsed and parsed["day"]:          # a day answers "at what time?": it replaces the day the line had, and only the hour is still asked
             old = nt.parse(draft["line"], now, tables)
-            base = nt.without(draft["line"], old["spans"]) if old and "spans" in old else draft["line"]
+            base = _few_weeks(nt.without(draft["line"], old["spans"]), MAX_WEEKS, tables) if old and "spans" in old else draft["line"]          # "next tomorrow week": a phrase may form where the day was
             return understand(base + " " + cued, now, how, tables, trust=True)
         if "when" in parsed and parsed["reading"]["dated"]:       # a day and an hour, or a length of time: they replace what the line said
             return _next(settled, parsed["reading"])

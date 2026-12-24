@@ -44,7 +44,8 @@ identities.json (business-scoped user id to phone digits, 30 days). The folder h
 
 Sources, read 2026-10-13: Meta's developer documentation for WhatsApp Business Platform (webhooks: create-webhook-endpoint,
 overview, components; messages; business-scoped user ids; error codes; pricing; template categorization) and Tailscale's
-(kb/1223 Funnel, kb/1153 HTTPS certificates, kb/1311 Serve and Funnel CLI).
+(kb/1223 Funnel, kb/1153 HTTPS certificates, kb/1311 Serve and Funnel CLI). The error codes (CAUSE_OF_CODE) and the message statuses, read again 2026-12-23:
+developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes and /documentation/business-messaging/whatsapp/webhooks/reference/messages/status.
 
 Exit codes: 0 ok (also the end of stdin or SIGTERM in listen), 1 failed, 2 usage, 3 not configured (a secret or the settings
 are missing, the token is refused, the port is taken).
@@ -52,6 +53,7 @@ are missing, the token is refused, the port is taken).
 from __future__ import annotations
 
 import argparse
+import collections
 import hashlib
 import hmac
 import http.client
@@ -118,6 +120,25 @@ DOCUMENT_LIMIT = 1_000_000
 CODE_WINDOW, CODE_RATE, CODE_RATE_2 = 131047, 130429, 131056
 CODE_TOKEN = (190, 0)                           # the token expired or is refused (0 is an authentication exception)
 NOT_LISTEN = "whatsapp-cloud works only in listen mode"
+# Meta's error codes, as its page names them, by what a person can look at (the words of the event `undelivered`, README "The listen mode"). A code that is
+# not here is `unknown` and goes out as it is. 131047, the closed window, is not here: it has its own path (Sender.late_failure).
+CAUSE_OF_CODE = {code: cause for cause, codes in {
+    "payment": (131042,),
+    "account": (368, 131031),
+    "number": (33, 131032, 131037, 131045, 133010),
+    "access": (0, 3, 10, 190, *range(200, 300), 131005),
+    "limit": (131048, 131064),
+    "rate": (4, 80007, 130429),
+    "service": (2, 131000, 131016, 131057, 133004),
+    "rate-person": (131056,),
+    "country": (130497,),
+    "person": (130403, 131021, 131026, 131030),
+    "held": (130472, 131049, 131050),
+    "template": (131063, 132000, 132001, 132005, 132007, 132012, 132015, 132016),
+    "content": (100, 131008, 131009, 131051, 131053, 135000),
+}.items() for code in codes}
+CAUSES_FOR_EVERYONE = ("payment", "account", "number", "access", "limit", "rate", "service")   # a message that arrives, to anyone, shows that such a failure is over
+EARLY_MAX = 200                                 # failed statuses of ids not known yet, held for the answer of a send still in flight; as many statuses of messages that arrived
 
 
 class GraphError(ApiError):
@@ -376,6 +397,82 @@ def check_message(message) -> dict:
 # --- sending ----------------------------------------------------------------------------------------------------------
 
 
+class Outcomes:
+    """What became of the messages this process sent, as Meta's statuses say it: the events `undelivered` and `delivered`. Neither holds a chat, a number or a
+    text; which chat a failure belongs to stays in this memory. Meta sends no `delivered` status for a message read at once, so `read` proves the same."""
+
+    def __init__(self, emit):
+        self.emit, self.lock = emit, threading.Lock()
+        self.sent = collections.OrderedDict()       # wamid -> [chat, order, whether its failure was told]: every message, the reminder template too
+        self.early = collections.OrderedDict()      # wamid -> its failed status, which came before the answer of the send
+        self.early_arrived = collections.OrderedDict()      # the same for a status that says it arrived, apart so that it pushes no failure out
+        self.order, self.when = 0, None             # a number for each send: a clock may step back
+        self.failing = {}                           # (chat, or None for everyone; code) -> the order of the last message that failed so
+        self.arrived = False                        # whether this process has said that a message arrived
+
+    def went_out(self, wamid: str, chat: str, when: float):
+        """Remember a message; the status that came before it, or None. The parts of one send (text, buttons, document) come one after the other with one
+        `when`, and share an order: a part that arrives does not show that another one's failure is over."""
+        with self.lock:
+            if when != self.when:
+                self.order, self.when = self.order + 1, when
+            self.sent[wamid] = [chat, self.order, False]
+            while len(self.sent) > SENT_MAX:
+                self.sent.popitem(last=False)
+            arrived = self.early_arrived.pop(wamid, None)
+            return self.early.pop(wamid, None) or arrived
+
+    def hold(self, wamid: str, status: dict) -> bool:
+        """Keep the status of an id this process does not know: the send may still wait for its answer. False when the id is known."""
+        with self.lock:
+            if wamid in self.sent:
+                return False
+            held = self.early if status["status"] == "failed" else self.early_arrived
+            held[wamid] = status
+            while len(held) > EARLY_MAX:
+                held.popitem(last=False)
+            return True
+
+    def failed(self, wamid: str, code) -> None:
+        cause = CAUSE_OF_CODE.get(code, "unknown")
+        with self.lock:
+            row = self.sent.get(wamid)
+            if row is None or row[2]:               # another process's, or a status Meta repeats
+                return
+            row[2] = True
+            key = (None if cause in CAUSES_FOR_EVERYONE else row[0], code)
+            self.failing[key] = max(row[1], self.failing.get(key, row[1]))
+            self.emit({"event": "undelivered", "code": code, "cause": cause})
+
+    def delivered(self, wamid: str) -> None:
+        """A message arrived: over are the failures of messages sent before it, to everyone or to the same chat. The first one of a process is always told, since
+        what failed before the start is known to the bridge and not here."""
+        with self.lock:
+            row = self.sent.get(wamid)
+            if row is None:
+                return
+            over = [key for key, order in self.failing.items() if key[0] in (None, row[0]) and order < row[1]]
+            if not over and self.arrived:
+                return
+            self.arrived = True
+            for key in over:
+                del self.failing[key]
+            still = []
+            for _, code in self.failing:
+                if code not in still:
+                    still.append(code)
+            self.emit({"event": "delivered", "still": still})
+
+
+def failure_code(errors: list):
+    """Meta's code in the `errors` of a failed status: the first whole number, or None."""
+    for error in errors:
+        code = as_dict(error).get("code")
+        if type(code) is int and 0 <= code < 10 ** 9:
+            return code
+    return None
+
+
 class Sender(meta.BaseSender):
     """The send side: the window gate, the template, the messages. `sent` remembers the ids this process sent, to match a
     late failure report (error 131047 arrives in a webhook status, usually after the API accepted the message)."""
@@ -385,12 +482,25 @@ class Sender(meta.BaseSender):
     def __init__(self, graph: Graph, store: Store, settings: dict, log, clock=time.time):
         super().__init__(store, log, clock)
         self.graph, self.settings = graph, settings
+        self.outcomes = Outcomes(lambda event: None)      # the Listener gives it the protocol's output
+        self.replay = lambda status: None                 # and the reading of a status that came before the answer of its send
+
+    def remember_sent(self, wamid: str, chat: str, when: float) -> None:
+        super().remember_sent(wamid, chat, when)
+        self.note_out(wamid, chat, when)
+
+    def note_out(self, wamid: str, chat: str, when: float) -> None:
+        early = self.outcomes.went_out(wamid, self.store.digits_for(chat) or chat, when)      # one key for a person, however the chat names them
+        if early is not None:
+            self.replay(early)
 
     def has_template(self) -> bool:
         return bool(self.settings.get("template"))
 
     def post_template(self, to: str) -> str:
-        return self.graph.post_message(template_body(to, self.settings["template"], self.settings["template_language"]))
+        sent = self.graph.post_message(template_body(to, self.settings["template"], self.settings["template_language"]))
+        self.note_out(sent, to, self.clock())       # not in `sent`: a closed window never closes on the message that opens it
+        return sent
 
     def send(self, chat: str, message: dict) -> str:
         """Send the card or text; the id of the message that carries the text. Raises Deferred when the window is closed."""
@@ -449,7 +559,9 @@ def signature_ok(app_secret: str, body: bytes, header) -> bool:
 
 class Webhook(meta.HookBase):
     """What the server does with a call: the handshake, the signature, the payload. `emit(update)` takes an update; `late`
-    takes the id of a message this process sent that Meta reports as failed for a closed window."""
+    takes the id of a message this process sent that Meta reports as failed for a closed window; every other failure, and what arrived, goes to `outcomes`."""
+
+    outcomes = None                 # whoami has none: it sends nothing
 
     # GET: the handshake
     def handshake(self, query: str):
@@ -504,13 +616,25 @@ class Webhook(meta.HookBase):
         self.store.flush()      # a failure is an OSError: the caller answers 500 and Meta retries (the retry is deduplicated in memory)
 
     def status(self, status: dict) -> None:
-        if status.get("status") != "failed":
+        wamid, state = status.get("id"), status.get("status")
+        if self.outcomes is None or not isinstance(wamid, str) or not wamid or len(wamid) > 512:
             return
-        wamid = status.get("id")
-        if not isinstance(wamid, str) or self.sent_info(wamid) is None:
-            return
-        if any(as_dict(e).get("code") == CODE_WINDOW for e in as_list(status.get("errors"))):
-            self.late(wamid)
+        if state in ("delivered", "read"):
+            if not self.outcomes.hold(wamid, {"id": wamid, "status": state}):
+                self.outcomes.delivered(wamid)
+        elif state == "failed":
+            errors = as_list(status.get("errors"))
+            window = any(as_dict(e).get("code") == CODE_WINDOW for e in errors)
+            if window and self.sent_info(wamid) is not None:
+                self.late(wamid)
+                return
+            code = CODE_WINDOW if window else failure_code(errors)
+            if self.outcomes.hold(wamid, {"id": wamid, "status": "failed", "errors": [{"code": code}]}):
+                return                                  # not a message of this process, as far as is known yet
+            if window and self.sent_info(wamid) is not None:      # the answer of its send came between the two looks
+                self.late(wamid)
+                return
+            self.outcomes.failed(wamid, code)
 
     def identity(self, message: dict):
         return self.identity_of(message.get("from"), message.get("from_user_id"))
@@ -602,8 +726,11 @@ class Listener(meta.Listener):
         return self.graph.fetch_media(ref, out_dir, max_bytes)
 
     def make_hook(self):
-        return Webhook(self.settings, self.secrets, self.store, self.emit, late=lambda wamid: self.requests.put(("late", wamid)),
+        hook = Webhook(self.settings, self.secrets, self.store, self.emit, late=lambda wamid: self.requests.put(("late", wamid)),
                        sent_info=self.sender.sent_info, note=self.note, clock=self.clock, alias=self.sender.alias_of)
+        self.sender.outcomes.emit = self.out.write
+        hook.outcomes, self.sender.replay = self.sender.outcomes, hook.status
+        return hook
 
     def startup(self) -> None:
         """The token is checked while the server already listens; `ready` is written when it works."""

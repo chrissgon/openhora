@@ -87,6 +87,8 @@ NOT_OPERATIONS = extend("operations_table.NOT_OPERATIONS", {"store_module", "con
                   # ops_ask.py and ops_contained.py (AQ-1): the owners of the runs of a request, the hint of a direct reply, and the core the contained
                   # run and ask share; ops_core.py: the attribution of those runs to an agent
                   "run_owners", "hint", "routed", "execute", "attributed", "asked_by", "with_asker",
+                  # ops_ask.py (ASK-AFTER-ROUTER): the `ask` of a caller in code that holds the router's lock (ops_natural.py); no shell reaches it
+                  "ask_held",
                   # ops_reminders.py: what the messaging bridge asks of the store to send a reminder, and the clock, beside the three operations (no sender can type them)
                   "reminders_due", "reminders_sent", "reminders_retry", "local_at", "local_of", "day_start",
                   # BL2a (D5): the bridge's entries for the sender's live "Shall I go ahead?" (ops_say.py) and the sender's stop word that ends their own search (ops_research.py `stop`, ops.py `research_stop`)
@@ -123,7 +125,7 @@ def test_the_table_is_a_pure_literal_and_its_rows_are_well_formed():
     names = [r["name"] for r in operations.OPERATIONS]
     assert len(names) == len(set(names))
     for row in operations.OPERATIONS:
-        assert set(row) <= {"name", "call", "args", "channels", "model", "help", "channel_arg", "chat_reply", "exit_unless", "job", "queues", "exclusive", "natural"}, row["name"]
+        assert set(row) <= {"name", "call", "args", "channels", "model", "help", "channel_arg", "chat_reply", "exit_unless", "job", "queues", "exclusive", "alone", "natural"}, row["name"]
         assert isinstance(row.get("natural"), dict), row["name"]      # CB-0: every row carries its registry record (runtime/tests/test_registry_rows.py checks it closed)
         assert row["help"].strip() and set(row["channels"]) <= set(CHANNELS) and row["channels"], row["name"]
         assert row["model"] in (True, False) or isinstance(row["model"], str), row["name"]

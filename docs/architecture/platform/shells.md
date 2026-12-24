@@ -81,6 +81,7 @@ Where: **repo** is this repository, **project** the target project, **data** the
 | `runtime/messaging_bridge.py`, `messaging_cards.py`, `messaging_inbound.py`, `messaging_ledger.py`, `messaging_provider.py` | repo | Python 3.9, standard library only: the logic, the card, the intent, the ledger and the provider access of the bridge; they reach each other, the kit, `providers/resolve.py` and `scripts/redact.py` | maintainers | `runtime/messaging.py` | changed by pull request | yes | no |
 | `runtime/service_bridge.py` | repo | Python 3.9, standard library only; the bridge as a child of the local service, the one file that names `runtime/messaging.py` | maintainers | `runtime/service.py` | changed by pull request | yes | no |
 | `<state>/messaging-<platform>.lock`, `<state>/messaging-<platform>.json` | the per-user state folder (never a repository, never the project's data folder) | the bridge's lock (mode 0600) and ledger (JSON, mode 0600, no project text) | `runtime/messaging_ledger.py` | the bridge | the lock lives as long as the process; the ledger grows by a card and is not pruned | no | yes |
+| `<state>/messaging-<platform>-untold.json` | the per-user state folder | the chats to tell after a stop of the bridge, a JSON object `{chat: time}` of at most 1000 chats, mode 0600, never a word of a message | `runtime/messaging_stop.py` | the bridge, at its start | a chat leaves it once told, or after 7 days; no file when no chat is left | no | yes |
 | `interface/` | repo | static files (HTML, CSS, ES modules, vendored libraries with their licence and hash), no build step; `interface/README.md` says what the folder holds, and "The pages" under Abstractions what the screens are | maintainers | the service, from this folder only | changed by pull request | yes | no |
 | `<data_dir>/service.token` | data | the token, 64 hexadecimal characters, mode 0600; the first project's data folder unless `--token-file` gives another path | `runtime/service.py` | the person (pasted once per browser session) | new at every start, removed when the service stops | no | yes |
 | `<data_dir>/uploads/<random>/<name>` | data | a file a page handed to a task, in a folder of mode 0700 | `runtime/service.py` | `ops.hand_over` | removed right after the hand-over | no | yes |
@@ -398,29 +399,30 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `video-storyboard` | `--post` | `video_storyboard` |
 | `media-remove` | `--media` `[--confirm]` | `media_remove` |
 | `reference-add` | `--link` | `reference_add` |
-| `reference-video` | `--reference` `[--confirm]` | `reference_video` |
+| `reference-video` | `--reference` `[--confirm]` `[--hash]` | `reference_video` |
 | `reference-list` | - | `reference_list` |
 | `reference-read` | `--reference` | `reference_read` |
 | `reference-remove` | `--reference` `[--confirm]` | `reference_remove` |
 | `reference-export` | `--reference` `--export-kind` | `reference_export` |
-| `video-media-find` | `--task` `[--confirm]` | `video_media_find` |
-| `video-media-fetch-picks` | `--task` | `video_media_fetch_picks` |
+| `video-media-find` | `--task` `[--confirm]` `[--hash]` | `video_media_find` |
+| `video-media-fetch-picks` | `--task` `[--hash]` | `video_media_fetch_picks` |
+| `video-media-set` | `--task` | `video_media_set` |
 | `video-media-approve` | `--task` `[--hash]` | `video_media_approve` |
 | `video-credits` | `--task` | `video_credits` |
 | `video-render-scan` | `--task` | `video_render_scan` |
-| `video-media-websearch` | `--task` `[--confirm]` | `video_media_websearch` |
+| `video-media-websearch` | `--task` `[--confirm]` `[--hash]` | `video_media_websearch` |
 | `video-media-approve-asset` | `--task` `--slot` `--sha256` `[--confirm-digits]` | `video_media_approve_asset` |
-| `video-media-scan-explain` | `--task` `[--confirm]` `[--render]` | `video_media_scan_explain` |
-| `video-direct` | `--task` `[--revise]` `[--revise-file]` | `video_direct` |
+| `video-media-scan-explain` | `--task` `[--confirm]` `[--hash]` `[--render]` | `video_media_scan_explain` |
+| `video-direct` | `--task` `[--revise]` `[--revise-file]` `[--hash]` | `video_direct` |
 | `audio-import` | `--file` `--sound-kind` `--licence` `[--sound]` `[--confirm]` `[--description]` `[--role]` | `audio_import` |
 | `audio-list` | - | `audio_list` |
 | `audio-remove` | `--sound` `[--confirm]` | `audio_remove` |
 | `video-audio-approve` | `--task` `[--hash]` | `video_audio_approve` |
-| `audio-find` | `--sound-kind` `--query` `[--confirm]` | `audio_find` |
-| `audio-fetch` | `--find` `--candidate` `[--confirm]` | `audio_fetch` |
+| `audio-find` | `--sound-kind` `--query` `[--confirm]` `[--hash]` | `audio_find` |
+| `audio-fetch` | `--find` `--candidate` `[--confirm]` `[--hash]` | `audio_fetch` |
 | `audio-keep` | `--find` `--candidate` `[--sound]` `[--confirm]` `[--role]` | `audio_keep` |
 | `audio-role` | `--sound` `[--role]` `[--clear]` `[--confirm]` | `audio_role` |
-| `audio-starter` | `[--confirm]` | `audio_starter` |
+| `audio-starter` | `[--confirm]` `[--hash]` | `audio_starter` |
 | `video-draft-approve` | `--task` `[--hash]` | `video_draft_approve` |
 <!-- /generated -->
 
@@ -587,8 +589,9 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/video-checklist` | `video-checklist` | - | none | - | - |
 | POST | `/projects/{p}/video-storyboard` | `video-storyboard` | - | `post` | - | - |
 | GET | `/projects/{p}/video-storyboard/{key}/{name}` | `video-storyboard-file` | `key` from `{key}`, `file` from `{name}` | none | - | answers bytes |
-| POST | `/projects/{p}/videos/{id}/media/find` | `video-media-find` | `task_id` from `{id}` | `confirm` | - | - |
-| POST | `/projects/{p}/videos/{id}/media/fetch-picks` | `video-media-fetch-picks` | `task_id` from `{id}` | none | - | - |
+| POST | `/projects/{p}/videos/{id}/media/find` | `video-media-find` | `task_id` from `{id}` | `confirm`, `hash` | - | - |
+| POST | `/projects/{p}/videos/{id}/media/fetch-picks` | `video-media-fetch-picks` | `task_id` from `{id}` | `hash` | - | - |
+| GET | `/projects/{p}/videos/{id}/media` | `video-media-set` | `task_id` from `{id}` | none | - | - |
 | GET | `/projects/{p}/videos/{id}/media/file/{name}` | `video-media-sheet-file` | `task_id` from `{id}`, `file` from `{name}` | none | - | answers bytes |
 | POST | `/projects/{p}/videos/{id}/media/approve` | `video-media-approve` | `task_id` from `{id}` | `hash` | - | - |
 | GET | `/projects/{p}/videos/{id}/media/credits` | `video-credits` | `task_id` from `{id}` | none | - | - |
@@ -596,20 +599,21 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/audio` | `audio-list` | - | none | - | - |
 | POST | `/projects/{p}/audio/{sound}/remove` | `audio-remove` | `item_id` from `{sound}` | `confirm` | - | - |
 | POST | `/projects/{p}/videos/{id}/audio/approve` | `video-audio-approve` | `task_id` from `{id}` | `hash` | - | - |
-| POST | `/projects/{p}/audio/find` | `audio-find` | - | `kind`, `query`, `confirm` | - | - |
-| POST | `/projects/{p}/audio/fetch` | `audio-fetch` | - | `find`, `candidate`, `confirm` | - | - |
+| POST | `/projects/{p}/audio/find` | `audio-find` | - | `kind`, `query`, `confirm`, `hash` | - | - |
+| POST | `/projects/{p}/audio/fetch` | `audio-fetch` | - | `find`, `candidate`, `confirm`, `hash` | - | - |
 | POST | `/projects/{p}/audio/keep` | `audio-keep` | - | `find`, `candidate`, `item_id`, `confirm`, `role` | - | - |
 | POST | `/projects/{p}/audio/{sound}/role` | `audio-role` | `item_id` from `{sound}` | `role`, `clear`, `confirm` | - | - |
-| POST | `/projects/{p}/audio/starter` | `audio-starter` | - | `confirm` | - | - |
+| POST | `/projects/{p}/audio/starter` | `audio-starter` | - | `confirm`, `hash` | - | - |
 | GET | `/projects/{p}/audio/listen/{listen}` | `audio-listen-file` | `file` from `{listen}` | none | - | answers bytes |
 | POST | `/projects/{p}/videos/{id}/draft/approve` | `video-draft-approve` | `task_id` from `{id}` | `hash` | - | - |
-| POST | `/projects/{p}/videos/{id}/media/websearch` | `video-media-websearch` | `task_id` from `{id}` | `confirm` | - | - |
+| POST | `/projects/{p}/videos/{id}/media/websearch` | `video-media-websearch` | `task_id` from `{id}` | `confirm`, `hash` | - | - |
 | POST | `/projects/{p}/videos/{id}/media/approve-asset` | `video-media-approve-asset` | `task_id` from `{id}` | `slot`, `sha256`, `confirm` | - | - |
-| POST | `/projects/{p}/videos/{id}/media/scan-explain` | `video-media-scan-explain` | `task_id` from `{id}` | `confirm`, `render` | - | - |
-| POST | `/projects/{p}/videos/{id}/direct` | `video-direct` | `task_id` from `{id}` | `revise` | - | - |
+| POST | `/projects/{p}/videos/{id}/media/scan-explain` | `video-media-scan-explain` | `task_id` from `{id}` | `confirm`, `render`, `hash` | - | - |
+| POST | `/projects/{p}/videos/{id}/direct` | `video-direct` | `task_id` from `{id}` | `revise`, `hash` | - | - |
 | GET | `/projects/{p}/videos/{id}/watch` | `video-watch` | `task_id` from `{id}` | none | - | answers bytes |
 | POST | `/projects/{p}/media/remove` | `media-remove` | - | `media_id`, `confirm` | - | - |
 | GET | `/jobs/{id}` | the service's own `job` | - | - | - | - |
+| GET | `/projects/{p}/jobs/press/{press}` | the service's own `press` | - | - | - | - |
 <!-- /generated -->
 
 ## Known limits and improvements

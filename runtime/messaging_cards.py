@@ -137,8 +137,7 @@ def reads_private(policy, sender, operations) -> bool:
 
 
 def private_groups(policy, sender, operations) -> frozenset:
-    """The groups of phrases.PRIVATE_GROUPS the sender holds (the groups that show a private line: `ask-mail` for the e-mail and calendar lines, `tasks-read` for the title of a task
-    the service holds now); none for no sender, no entry or a policy this function cannot read."""
+    """The groups of phrases.PRIVATE_GROUPS the sender holds (the groups that show a private line: phrases.private_group); none for no sender, no entry or a policy this function cannot read."""
     try:
         groups = operations.effective_groups(CHANNEL, policy, sender)
     except Exception:      # a policy this function cannot read shows nothing private
@@ -371,7 +370,7 @@ def attachment_card(project_name: str, row: dict, next_version: int, caps: dict,
     **Add to project** (only for a type that can become a source, when it permits `attachment-add`) and **Discard**. A platform with no buttons gets the typed lines
     (`Send /add 3`, `Send /discard 3`, or the words that save); what the policy refuses is neither drawn nor offered (the card says to act on the platform's page).
     With notices "count" the card carries nothing of the project or of the file. `row` is the held file as `attachments` reads it (its name, kind and size are the sender's own
-    words, already cleaned and cut); `accounts` the accounts ("google", "microsoft") the project lists with folders; `extra` is lines (already said) added under the question: the note that
+    words, already cleaned and cut); `accounts` the accounts ("google", "microsoft") the project lists with folders; `extra` is lines (already said) added under the question: that the file came in a forwarded message, the note that
     the text sent with the file is read only as a request to save it, or that the service the text named is not set up. Returns {"message", "content_sha256" (the one of attachments.card_sha256), "kind": "attachment", "attachment_id",
     "actionable", "words"}; the bridge records it in the ledger with the file's number in place of a decision's."""
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731

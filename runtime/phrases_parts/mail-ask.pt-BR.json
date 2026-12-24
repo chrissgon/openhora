@@ -1,8 +1,8 @@
 {
  "package": "mail-ask",
  "table": {
-  "UNDERSTOOD_MAIL_ASK": "responder sobre {which} (um modelo lê esse e-mail numa execução isolada, até US$ {cap})",
-  "UNDERSTOOD_MAIL_SUMMARY": "resumir {which}, porque mostrar o texto original não está liberado por aqui (um modelo lê esse e-mail numa execução isolada, até US$ {cap})",
+  "UNDERSTOOD_MAIL_ASK": "responder sobre {which} (um modelo lê esse e-mail, sem acesso às suas contas nem à internet, até US$ {cap})",
+  "UNDERSTOOD_MAIL_SUMMARY": "resumir {which}, porque mostrar o texto original não está liberado por aqui (um modelo lê esse e-mail, sem acesso às suas contas nem à internet, até US$ {cap})",
   "MA_WHICH_N": "o e-mail {n}",
   "MA_WHICH_WORDS": "o e-mail com “{words}”",
   "MA_WHICH_DAY": "o e-mail de “{day}”",

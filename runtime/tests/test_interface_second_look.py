@@ -18,7 +18,7 @@ import captions  # noqa: E402
 DOWNLOADED = KIT + r"""
 import { kept } from "@JS@/longform/steps-running.js";
 const two = { ...view, slots: [{ ...view.slots[0], pick: "shelf:item-1" }] };
-const got = { sheet: "sheet.png", assets: [{ slot: "beat7", file: "asset-aaaaaaaaaaaa.png" }], message: "1 file." };
+const got = { confirmed: true, sheet: "sheet.png", assets: [{ slot: "beat7", file: "asset-aaaaaaaaaaaa.png" }], message: "1 file." };
 const asked = [];
 async function downloaded(task) {
   const r = open({ view: two });
@@ -35,7 +35,8 @@ async function downloaded(task) {
 LATE = DOWNLOADED + r"""
 const r = await downloaded(1);
 let refuse;
-r.api.videoMediaFetchPicks = () => new Promise((resolve, reject) => { refuse = reject; });
+const listing = r.api.videoMediaFetchPicks;
+r.api.videoMediaFetchPicks = (p, t, hash) => (hash ? new Promise((resolve, reject) => { refuse = reject; }) : listing(p, t));
 click(btn(r.el, "Fetch the picks")); await settle(); click(btn(r.el, "Download them")); await settle();
 r.review.el.close(); await settle();
 await r.review.open(2, "review"); await settle();
@@ -43,20 +44,22 @@ r.api.videoMediaFind = async () => { throw new Error("refused here"); };
 click(btn(r.el, "Find media")); await settle();
 const before = sent.filter((c) => c[0] === "read").length;
 refuse(new Error("source_off: not this source")); await settle();
-out.late = { reads: sent.filter((c) => c[0] === "read").length - before, kept: Boolean(kept(keyOf("proj", 2)) && kept(keyOf("proj", 2)).mediaFetched) };
+out.late = { reads: sent.filter((c) => c[0] === "read").length - before, shown: tag(r.el, "img").filter((i) => /for slot|were picked/.test(i.attrs.alt || "")).length };
 console.log(JSON.stringify(out));
 """
 
 
 @needs_node
 def test_a_late_refusal_of_a_download_changes_nothing_in_another_video(tmp_path):
-    assert run_node(tmp_path, LATE)["late"] == {"reads": 0, "kept": False}
+    assert run_node(tmp_path, LATE)["late"] == {"reads": 0, "shown": 0}
 
 
 REOPENED = DOWNLOADED + r"""
 const r = await downloaded(1);
 r.review.el.close(); await settle();
 asked.length = 0;
+// the stored set as the service holds it after the download: the preview sheet is gone
+r.api.videoMediaSet = async (p, t) => ({ task: t, phase: "fetched", found: { ...found, sheet: null }, fetched: got });
 await r.review.open(1, "review"); await settle();
 out.asked = asked.map((c) => c[1]);
 console.log(JSON.stringify(out));
@@ -136,7 +139,7 @@ def test_the_review_is_said_to_be_read_again_only_when_it_was(tmp_path):
 
 SOUNDS_KEPT = KIT + r"""
 const bare = { ...view, audio: { bed: null, events: [], sfx: [], library: { music: [{ id: "bed-1" }], sfx: [] } } };
-const r = open({ view: bare, api: { audioFind: async (p, kind, words, confirm) => { const id = ++jobs; end[id] = { result: confirm ? { confirmed: true, find: "f1", kind, message: "1 sound.", candidates: [{ candidate: "c1", title: "A", source: "shelf", licence: "cc0-1.0" }] } : { confirmed: false, kind, message: "words" } }; return { job: id }; } } });
+const r = open({ view: bare, api: { audioFind: async (p, kind, words, confirm) => { const id = ++jobs; end[id] = { result: confirm ? { confirmed: true, find: "f1", kind, message: "1 sound.", candidates: [{ candidate: "c1", title: "A", source: "shelf", licence: "cc0-1.0" }] } : { confirmed: false, sha256: "c".repeat(64), kind, message: "words" } }; return { job: id }; } } });
 const x = make({ view: bare, allowed: [...allowed, "video-audio-approve", "audio-find"], director: DIRECTOR });
 Object.assign(x.api, extra(), { audioFind: r.api.audioFind });
 let show;

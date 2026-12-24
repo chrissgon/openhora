@@ -45,7 +45,8 @@ phone reads the provider again whatever the age of the snapshot, so a list never
 A source that cannot be read for a reason only the computer solves (sources-identity) is told once and by its reason, on a phone: `reason_of` turns the refusal's closed word (the folder: `foreign`, `folder`, `path`; the
 authorization: a mail or calendar read whose provider answered `not-configured`) into `folder` or `authorization`, and the reply puts one sentence for each reason after the list and its note
 (`NW_ITEMS_REFUSED_FOLDER`, `NW_ITEMS_REFUSED_AUTH`; two sources with one reason are one sentence, with both names): "trying again here will not help". Every other failure keeps the plain sentence (a retry may
-work). The sentence never holds a path, an id, a command or a provider's text (L62); the terminal and the page keep `<id>: <why>`.
+work). The sentence never holds a path, an id, a command or a provider's text (L62); the terminal keeps `<id>: <why>`. The page is told the
+sentence too (`said`, beside `why`, in the project's language, `_away`): ACCT_REF_* for a snapshot that cannot be read, and, of the two sentences above, only the folder's for a refused folder. The page does not read the provider again, so a page whose authorization ended is told the snapshot is old.
 
 It reads only what a reference reads, with the same rights: the terminal, the conversation and the page, and a messaging sender whose profile lists the group `ask-mail`
 (item_refs.may_read); the MCP mode has no row. The lines are another person's words, so the reply is private: it goes to the chat that asked, and the conversation stores a neutral
@@ -374,6 +375,11 @@ def reason_of(why, provider_kind=None):
     return None
 
 
+def _away(cfg: dict, channel) -> bool:
+    """Whether the call came from a phone or the page (a line typed there too), where a person reads a sentence of the phrase table; the terminal keeps the precise text (package 9 of the sentences)."""
+    return channel == ops_actor.MESSAGING or ops_actor.label(cfg, channel) in ("page", ops_actor.LAN_PAGE)
+
+
 def _reason_field(source_id) -> dict:
     """{"reason": word} when this line's read of the source failed for a reason only the computer solves (turn_gate.failed_reason), else {}."""
     word = turn_gate.failed_reason(source_id)
@@ -505,13 +511,13 @@ def items(project: str, kind: str | None = None, source: str | None = None, chan
             try:
                 snapshot = item_refs.read_index(ctx, row["id"], channel=channel, sender=sender, kinds=(row["type"],), clock=SNAPSHOT_CLOCK)
             except item_refs.ItemRefError as e:
-                refused.append({"source": row["id"], "why": str(e), **_reason_field(row["id"])})
+                refused.append({"source": row["id"], "why": str(e), **({"said": phrases.text(f"ACCT_REF_{e.code.upper()}", ctx["cfg"], source=row["id"])} if _away(ctx["cfg"], channel) else {}), **_reason_field(row["id"])})
                 continue
             except sources.SourcesError as e:      # the folder itself is refused: a reason only the computer solves is a row, any other fault is raised as before
                 reason = reason_of(e.code)
                 if reason is None:
                     raise
-                refused.append({"source": row["id"], "why": str(e), "reason": reason})
+                refused.append({"source": row["id"], "why": str(e), "reason": reason, **({"said": " ".join(reason_lines({reason: [row["id"]]}, ctx["cfg"]))} if _away(ctx["cfg"], channel) else {})})
                 continue
             nodate, unknown = 0, False
             if row["type"] == "mail":
@@ -779,7 +785,7 @@ def _render(out: dict, cfg: dict, limit: int, phone: bool, names=None, cut: bool
         if phone and entry.get("reason"):
             told.setdefault(entry["reason"], []).append(names.get(entry["source"], entry["source"]))
             continue
-        lines.append(t("NW_ITEMS_REFUSED_PHONE", name=names.get(entry["source"], entry["source"])) if phone else f"{entry['source']}: {entry['why']}")
+        lines.append(t("NW_ITEMS_REFUSED_PHONE", name=names.get(entry["source"], entry["source"])) if phone else entry.get("said") or f"{entry['source']}: {entry['why']}")
     if phone:
         for entry in out["sources"]:
             if entry.get("reason"):
@@ -804,7 +810,7 @@ def reply(project: str, ctx: dict, out: dict, channel, budget=None) -> str:
         return render(out, ctx["cfg"], phone=phone, names={i: e["name"] for i, e in source_names.catalog(ctx).items()} if phone else None, budget=budget if phone else None)
     cfg, kind, account = ctx["cfg"], missing["kind"], missing["account"]
     tag = "MAIL" if kind == "mail" else "CAL"
-    if channel == ops_actor.MESSAGING or ops_actor.label(cfg, channel) in ("page", ops_actor.LAN_PAGE):      # a phone and the page: what and where, never a command or a path (limit L62)
+    if _away(cfg, channel):      # a phone and the page: what and where, never a command or a path (limit L62)
         return phrases.phone(f"NW_ITEMS_ADD_{tag}" + ("_ACCOUNT" if account else ""), cfg, service=LABEL[kind].get(account, ""))
     configured = [a for a in ACCOUNTS if isinstance(((cfg.get("accounts") or {}).get(a)), dict)] or list(ACCOUNTS)
     lines = [f"{LABEL[kind][a]}: " + core._command(COMMAND[kind], project, source_id=EXAMPLES[kind][a][0], origin=EXAMPLES[kind][a][1])

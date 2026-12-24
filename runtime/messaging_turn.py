@@ -41,6 +41,7 @@ import messaging_inbound as inbound
 import messaging_provider as provider
 import natural
 import natural_writes
+import person_text
 import phone_delete
 import turn_order
 
@@ -176,6 +177,25 @@ def drop_invalid_attachments(bridge, turn) -> bool:
     return False
 
 
+def text_too_long(bridge, turn) -> bool:
+    """The project's limit of a person's text, before `_read` parses it. Nothing of the message is done or kept: a file that came with it is not fetched. The log has no size, no sender and no text."""
+    update = turn.update
+    if update.get("action") or turn.forwarded:
+        return False
+    project = bridge.project_of(turn.sender, turn.listed)
+    cfg = bridge.cfg(project)
+    limit = person_text.limit_of(cfg)
+    found = person_text.longer(update.get("text_length") or 0, limit) or person_text.problem(update.get("text"), limit)
+    if found is None:
+        return False
+    said = person_text.sentence(found, cfg, "files" if bridge.messenger.capabilities().get("attachments") else "parts")
+    if update.get("attachments"):
+        said += " " + bridge.t("TEXT_LIMIT_FILE_LEFT", project=project)
+    bridge.log("a text over the limit was refused")
+    bridge.reply(turn.chat, said, project)
+    return True
+
+
 def ignore(bridge, turn) -> bool:
     _read(bridge, turn)
     return turn.kind == "ignore"
@@ -215,6 +235,40 @@ class Kind:
         self.applies, self.take = applies, take
 
 
+# conversation-answer: the answer to the notice of the conversation (package 1c): before every other kind, so that a "yes" to the notice never approves a card and a "no" never rejects one
+
+
+def conversation_answer_applies(bridge, turn):
+    """A bare yes or no, in a plain line that is no forward and no question, that replies to the notice or, with no reply, comes while the notice is the chat's last message (on e-mail only a reply):
+    (the word, the notice's record), else None."""
+    if turn.kind not in FREE or not turn.plain or turn.forwarded or greeting.as_question(turn.first_line) or card_words.question_form(turn.first_line):
+        return None
+    word = natural.confirm_kind(turn.first_line)
+    if word is None:
+        return None
+    replied = turn.update.get("reply_to")
+    if replied:
+        rec = turn.replied_record if isinstance(replied, str) else None
+    else:
+        rec = None if turn.email else turn.last_record
+    if rec is None or rec.get("kind") != "conversation-notice" or rec.get("chat") != turn.chat:
+        return None
+    return word, rec
+
+
+def conversation_answer_take(bridge, turn, found):
+    word, rec = found
+    target = next((p for p in turn.listed if p["id"] == rec.get("project")), None)
+    if target is None:
+        return False
+    received, delivered = turn.update.get("received"), rec.get("delivered")
+    if type(received) not in (int, float) or type(delivered) not in (int, float) or received <= delivered:
+        bridge.notice.again(target, turn.chat)      # a word received before the notice was delivered answers nothing: nobody answers a notice they have not seen
+        return True
+    bridge.notice.answer(target, turn.chat, rec, "continue" if word == "yes" else "off")
+    return True
+
+
 # reminder-draft: the next line of a chat with a question open about a reminder (NR-1): it answers it, or drops it and goes on as a new line
 
 
@@ -223,7 +277,7 @@ def reminder_draft_applies(bridge, turn):
 
 
 def reminder_draft_take(bridge, turn, found):
-    return bool(bridge.remind.answer(turn.project, turn.chat, turn.kind, turn.raw, turn.replied))
+    return bool(bridge.remind.answer(turn.project, turn.chat, turn.kind, turn.raw, turn.replied, keep=lambda: bridge.holds_line(turn.project, turn.chat, turn.raw)))
 
 
 # reminder-expired: a "yes" to a question that expired is told so (NR-1)
@@ -248,6 +302,8 @@ def write_draft_take(bridge, turn, found):
     if bridge.write_answers(turn.project, turn.chat, turn.raw):
         bridge.write(turn.project, turn.chat, turn.raw)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
         return True
+    if bridge.holds_line(turn.project, turn.chat, turn.raw):
+        return False          # 1b: a line that is refused is not an answer and drops nothing: the question waits
     bridge.write_forget(turn.project, turn.chat)          # any other line drops it, and is handled as a new one; a question it asks says the previous one was discarded
     bridge.remind.discarded.add(turn.chat)
     return False
@@ -402,6 +458,7 @@ def decision_card_revise_take(bridge, turn, found):
 
 
 KINDS = {
+    "conversation-answer": Kind(conversation_answer_applies, conversation_answer_take),
     "reminder-draft": Kind(reminder_draft_applies, reminder_draft_take), "reminder-expired": Kind(reminder_expired_applies, reminder_expired_take),
     "write-draft": Kind(write_draft_applies, write_draft_take), "plan-confirm": Kind(plan_confirm_applies, plan_confirm_take),
     "decision-card-word": Kind(decision_card_word_applies, decision_card_word_take), "research-run": Kind(research_run_applies, research_run_take),
@@ -512,6 +569,13 @@ def help_typed(bridge, turn) -> bool:
     return False
 
 
+def conversation_typed(bridge, turn) -> bool:
+    if turn.kind != "conversation":
+        return False
+    bridge.conversation_command(turn.project, turn.chat, turn.intent["arg"])
+    return True
+
+
 def project_typed(bridge, turn) -> bool:
     if turn.kind == "project":
         bridge.choose(turn.sender, turn.chat, turn.listed, turn.intent["name"])
@@ -576,6 +640,12 @@ def say(bridge, turn) -> bool:
 # --- the stage `bridge-say`: the start of `Bridge.say` -----------------------------------------------------------------------------------------------------
 
 
+def conversation_closed(bridge, turn) -> bool:
+    if turn.text.lstrip().startswith("/") or not turn.text.strip():
+        return False
+    return bridge.closed_line(turn.project, turn.chat, turn.text)
+
+
 def delete_refusal_before_queue(bridge, turn) -> bool:
     if phone_delete.asks(turn.text):      # S14b: a request to delete a file is answered at once, before any queue, run or model; a sender who may not talk gets the refusal of any line
         try:
@@ -598,11 +668,28 @@ def closed_form_without_slot(bridge, turn) -> bool:
     return False
 
 
+def conversation_notice(bridge, turn) -> bool:
+    # 1c: a free line of a sender who was not told waits for the notice; one received after the delivery is read as usual, and the line that waited is dropped
+    if turn.text.lstrip().startswith("/") or not turn.text.strip():
+        return False
+    try:
+        state = bridge.notice_state(turn.project, turn.chat, turn.text)
+    except bridge.ops.OpsError as e:
+        bridge.oops(turn.chat, e, turn.project)
+        return True      # never read on a guess
+    if state == "due":
+        bridge.notice.hold(turn.project, turn.chat, turn.text)
+        return True
+    if state == "told":
+        bridge.notice.read_normally(turn.project, turn.chat)
+    return False
+
+
 def decide_without_slot(bridge, turn) -> bool:
-    # A11-2 (S41-11, SPEC-S41-11-BRAKE): a plain line of a sender who holds `interpret` (or a brake form of any sender) is decided in a job that takes no model slot, so a brake said in words works while the planning agent answers.
+    # A11-2 (S41-11, SPEC-S41-11-BRAKE): a plain line of a sender whom the interpreter reads is decided in a job that takes no model slot, so a brake said in words works while the planning agent answers.
     # Only a line the decision hands back (with a route pass) goes on to `say-queue`, in a second job.
-    if turn.text.lstrip().startswith("/") or not turn.text.strip() or not (bridge.reads_words(turn.project, turn.chat) or bridge.brake_form(turn.text)):
-        return False      # a sender the interpreter does not read is decided only when the line is a brake form: its typed hint is answered at once (review C1-a)
+    if turn.text.lstrip().startswith("/") or not turn.text.strip() or not bridge.reads_words(turn.project, turn.chat):
+        return False      # a sender the interpreter does not read has one leg: `say-queue`
     bridge.decide(turn.project, turn.chat, turn.text)
     return True
 
@@ -613,12 +700,12 @@ def say_queue(bridge, turn) -> bool:
 
 
 ROWS = {
-    "drop-unlisted": drop_unlisted, "drop-invalid-attachments": drop_invalid_attachments, "ignore": ignore, "forwarded-refusal": forwarded_refusal, "reply-to-card": reply_to_card,
+    "drop-unlisted": drop_unlisted, "drop-invalid-attachments": drop_invalid_attachments, "text-too-long": text_too_long, "ignore": ignore, "forwarded-refusal": forwarded_refusal, "reply-to-card": reply_to_card,
     "frame": frame, "project-switch": project_switch, "help-in-words": help_in_words,
     "attachment-line": attachment_line, "attachment-arrived": attachment_arrived, "attachment-typed": attachment_typed, "remind-typed": remind_typed,
-    "reminder-form": reminder_form, "reminders-list": reminders_list, "forget-typed": forget_typed, "tap": tap, "usage": usage, "help-typed": help_typed,
+    "reminder-form": reminder_form, "reminders-list": reminders_list, "forget-typed": forget_typed, "tap": tap, "usage": usage, "help-typed": help_typed, "conversation-typed": conversation_typed,
     "project-typed": project_typed, "pending-typed": pending_typed, "decision-typed": decision_typed, "reply": reply, "say": say,
-    "delete-refusal-before-queue": delete_refusal_before_queue, "closed-form-without-slot": closed_form_without_slot, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
+    "conversation-closed": conversation_closed, "delete-refusal-before-queue": delete_refusal_before_queue, "closed-form-without-slot": closed_form_without_slot, "conversation-notice": conversation_notice, "decide-without-slot": decide_without_slot, "say-queue": say_queue,
 }
 
 
