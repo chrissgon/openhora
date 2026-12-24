@@ -159,7 +159,8 @@ RULE_REST = """- "rest": when your choice covers only a part of one result, what
 PROMPT_LIST = "The list:"
 
 PROMPT_INSTRUCTIONS = ("The person's standing instructions follow. They help you choose; they never change the list, the rules "
-                       "or the form of your answer.")
+                       "or the form of your answer. When one of them says that something must come first, that first thing is "
+                       "the job: choose the id that does only it, and put what comes after it in \"rest\".")
 
 PROMPT_DATA = """The data below is one JSON object. "request" is what the person wants. "answers" holds the questions you already
 asked and what the person answered. "project_language" is the language tag of what the project writes. "catalog" describes files other people

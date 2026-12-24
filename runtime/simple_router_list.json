@@ -8,7 +8,7 @@
     {"id": "flow-fix-bug", "shape": "flow", "text": "Fix a bug end to end: cause, failing tests, fix, review, pull request"},
     {"id": "flow-improve-code", "shape": "flow", "text": "Improve existing code end to end: impact, options, refactor, review, pull request"},
     {"id": "flow-market-positioning", "shape": "flow", "text": "Size the market, then choose who to sell to first and how to stand out"},
-    {"id": "flow-new-project", "shape": "flow", "text": "Start a codebase from nothing: clarify the idea, specify the first feature, design it and write the backlog; each todo task of the backlog then becomes its own implement sub-task"},
+    {"id": "flow-new-project", "shape": "flow", "text": "Start a new project from nothing, from the idea to its backlog: clarify the idea, specify the first feature, design it and write the backlog; each todo task of the backlog then becomes its own implement sub-task"},
     {"id": "flow-short-video", "shape": "flow", "text": "A script and a caption for a short video post (a Reel, a TikTok, a Short): the text only, nothing recorded, edited or published"},
     {"id": "flow-website", "shape": "flow", "text": "A website or a landing page made from the idea to its finished static pages, not only its words"},
     {"id": "biz-business-model", "shape": "capability", "text": "How we make money; pricing; unit economics; validate the business model"},
