@@ -176,8 +176,8 @@ def test_a_nao_drops_the_plan_and_so_does_the_no_button(brig):
     assert wait_for(lambda: brig.texts().count(t(brig, "PLAN_DROPPED")) == 2) and live(brig) is None and reads(brig) == []
     brig.ask("mostra meus emails")
     brig.rig.now[0] += 601      # the plan expired; its question is still the last message
-    brig.say("n\u00e3o")      # nothing waits: the same sentence, and nothing happens
-    assert wait_for(lambda: brig.texts().count(t(brig, "PLAN_DROPPED")) == 3) and reads(brig) == []
+    brig.say("n\u00e3o")      # nothing waits: the question is closed, and nothing happens
+    assert wait_for(lambda: last_text(brig) == t(brig, "PLAN_GONE")) and reads(brig) == []
 
 
 def test_the_yes_button_runs_the_plan_once_after_600_seconds_it_is_gone_and_a_second_tap_too(brig):
@@ -208,7 +208,7 @@ def test_the_no_of_an_older_question_leaves_the_newer_plan_to_its_own_question(b
     brig.ask("mostra meus emails")
     newer = live(brig)
     brig.tap(older)
-    assert wait_for(lambda: last_text(brig) == t(brig, "PLAN_DROPPED")) and live(brig) == newer, "the sentence is the same, and the newer plan still waits"
+    assert wait_for(lambda: last_text(brig) == t(brig, "PLAN_GONE")) and live(brig) == newer, "the older question is closed, and the newer plan still waits"
     brig.tap(brig.question_actions()["no"])
     assert wait_for(lambda: live(brig) is None)
 

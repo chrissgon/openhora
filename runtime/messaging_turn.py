@@ -192,7 +192,11 @@ def text_too_long(bridge, turn) -> bool:
     if update.get("attachments"):
         said += " " + bridge.t("TEXT_LIMIT_FILE_LEFT", project=project)
     bridge.log("a text over the limit was refused")
-    bridge.reply(turn.chat, said, project)
+    moment = bridge.arrived(project, turn.chat, "") if project is not None and (update.get("text") is None or bridge.queueable(update["text"])) else None      # LINE-ONCE-2: a line for the conversation that nobody read may have been a correction: the older question ends, and the reply says so
+    try:
+        bridge.refuse(project, turn.chat, said, moment)
+    finally:
+        bridge.settled(moment)
     return True
 
 

@@ -1004,16 +1004,23 @@ class Bridge(shell_kit.Jobs):
                 sent = getattr(self.scope, "replied", None)
         if not sent:
             if not plan.get("again"):
-                self.ops.plan_drop(project["path"], self.key(chat), plan["item"])
+                self.ops.plan_drop(project["path"], self.key(chat), plan["item"], once=True)
             return
+        delivered = self.wall()
+        self.plan_tell("plan_shown", project["path"], self.key(chat), plan["item"], delivered)      # LINE-ONCE-2: a no received before this is not its answer
         try:
-            self.ledger.add({"project": project["id"], "pending_id": None, "delivered": self.wall(), "kind": "plan-confirm", "content_sha256": "", "chat": chat, "message_id": str(sent), "actions": actions,
+            self.ledger.add({"project": project["id"], "pending_id": None, "delivered": delivered, "kind": "plan-confirm", "content_sha256": "", "chat": chat, "message_id": str(sent), "actions": actions,
                              "sent_at": self.clock(), "whole": True, "approvable": False, "blocked": None, "effect_word": None,
                              "plan_item": plan["item"], "plan_sha256": plan["sha256"], "plan_op": plan["op"], **({"plan_picks": len(labels)} if labels else {})})      # the number of options only: no label and no source id in the ledger
         except OSError as e:
             self.log(f"the ledger could not be written ({e.__class__.__name__})")
             if not plan.get("again"):
-                self.ops.plan_drop(project["path"], self.key(chat), plan["item"])
+                self.ops.plan_drop(project["path"], self.key(chat), plan["item"], once=True)
+
+    def plan_tell(self, name: str, *args):
+        """A call of the operations layer about a plan; None for an operations object that has no such entry (a test's)."""
+        found = getattr(self.ops, name, None)
+        return None if found is None else found(*args)
 
     def plan_decide(self, target: dict, chat: str, rec: dict, word: str, said: str, last=None) -> None:
         """The decision on a plan's question once the OK or the refusal was read (a word under L64's rule, or a button): "no" drops the sender's plan; "yes" starts the confirmed call as a job
@@ -1027,9 +1034,8 @@ class Bridge(shell_kit.Jobs):
             live = None
         current = live is not None and live["item"] == rec.get("plan_item") and live["sha256"] == rec.get("plan_sha256")
         if word == "no":
-            if current:
-                self.ops.plan_drop(target["path"], key, live["item"])      # the plan THIS question was drawn for; a newer plan of the sender (an older question's No) is left to its own question
-            self.reply(chat, self.t("PLAN_DROPPED", project=target), target)      # whether or not one was live: the answer is the same sentence
+            dropped = current and self.ops.plan_drop(target["path"], key, live["item"])      # the plan THIS question was drawn for; a newer plan of the sender (an older question's No) is left to its own question
+            self.reply(chat, self.t("PLAN_DROPPED" if dropped else "PLAN_GONE", project=target), target)      # "I did nothing" only of a plan that waited: one that ran, or was replaced, is closed
             return
         if not current:
             self.reply(chat, self.t("PLAN_GONE", project=target), target)
@@ -1044,20 +1050,35 @@ class Bridge(shell_kit.Jobs):
             self.ask_plan(target, chat, live.get("question") or "", {**live, "again": True})      # a yes names no account: the question again, with its buttons; nothing is read
             return
         pick = {"choice": int(word[5:])} if word.startswith("pick:") else {}      # the option the person chose; `take` checks it against the plan's options
-        self.start(target, chat, rec["plan_op"], self.line(target, chat, said, None, plan_ok={"item": rec["plan_item"], "sha256": rec["plan_sha256"], **pick}, allow_as=rec["plan_op"]))
+        ok = {"item": rec["plan_item"], "sha256": rec["plan_sha256"], **pick}
+        if getattr(self.ops, "plan_accept", None) is not None:
+            token = self.ops.plan_accept(target["path"], key, ok)      # LINE-ONCE-2: from here on a newer line takes nothing from this OK
+            if token is None:      # a line, or another OK, came between the look above and now
+                self.reply(chat, self.t("PLAN_READING" if self.ops.plan_live(target["path"], key) else "PLAN_GONE", project=target), target)
+                return
+            ok["accepted"] = token
+        started = False
+        try:
+            started = self.start(target, chat, rec["plan_op"], self.line(target, chat, said, None, plan_ok=ok, allow_as=rec["plan_op"]))
+        finally:
+            if not started:
+                self.plan_tell("plan_give_back", ok)
+
+    queueable = staticmethod(queueable)      # for the rows of runtime/messaging_turn.py
 
     # --- what was open when a line arrived (LINE-ONCE-2) ---------------------------------------------------------------------------------------------
 
     def arrived(self, project: dict, chat: str, text: str):
         """The moment of a line that goes to `say`, or that a model reads for a card or a write: what was open when it ARRIVED (`ops_turn.line_arrived`). It is taken once, on the thread that handles the
-        update, and goes with the line through its legs, the queue and every try. The plan that waited is closed until the line was read. None for a project that cannot be read, and for an operations
-        object that has no such entry (a test's)."""
+        update, and goes with the line through its legs, the queue and every try. The plan that waited is closed until the line was read. None for an operations object that has no such entry (a
+        test's), and when even the closing failed: the line is answered all the same."""
         found = getattr(self.ops, "line_arrived", None)
         if found is None:
             return None
         try:
             return found(project["path"], self.key(chat), text)
-        except self.ops.OpsError:
+        except Exception as e:      # noqa: BLE001  (whatever it is, it never stops the line)
+            self.log(f"what waited when a line came could not be read ({e.__class__.__name__})")
             return None
 
     def settled(self, moment, keep: bool = False) -> None:
@@ -1892,9 +1913,9 @@ class Bridge(shell_kit.Jobs):
     def decide(self, project: dict, chat: str, text: str) -> None:
         """The first leg of a plain line of a sender whom the interpreter reads (A11-2, SPEC-S41-11-BRAKE): a job that takes no model slot, run behind the earlier lines of this chat (a plan or a draft
         changes in the order the lines came). Everything that takes the line answers from it; a line nothing takes comes back (`line` sees `to_agent`) and is queued for the agent's turn."""
+        moment = self.arrived(project, chat, text)      # before the number: a line that fails here leaves none behind for the next one to wait for
         with self.turn_lock:
             self.turn_taken[chat] = number = self.turn_taken.get(chat, 0) + 1
-        moment = self.arrived(project, chat, text)
         inner = self.line(project, chat, text, None, decide=True, moment=moment)
 
         def call():
@@ -2141,6 +2162,8 @@ class Bridge(shell_kit.Jobs):
                 raise
             finally:
                 self.settled(moment)
+                if plan_ok is not None:
+                    self.plan_tell("plan_give_back", plan_ok)      # LINE-ONCE-2: an OK that was refused before it took the plan
         return call
 
     def queued(self, project: dict, moment) -> str:
@@ -2367,10 +2390,12 @@ class Bridge(shell_kit.Jobs):
         if left:
             self.log(f"stopped with {len(left)} waiting line(s): their chats were told" + (f" ({late} message(s) not out in {QUEUE_STOP_WAIT:g} s)" if late else ""))
 
-    def start(self, project: dict, chat: str, op: str, call, moment=None) -> None:
-        """A call that may take minutes runs in a thread; a model call takes the project's slot, one at a time. `moment` is that of the line the call reads: a line that is not started ends its plan."""
+    def start(self, project: dict, chat: str, op: str, call, moment=None) -> bool:
+        """A call that may take minutes runs in a thread; a model call takes the project's slot, one at a time. `moment` is that of the line the call reads: a line that is not started ends its plan. True
+        when the job started."""
         try:
             self.start_job(project["id"], op, self.inherit(call))
+            return True
         except shell_kit.Busy:
             self.refuse(project, chat, self.t("STILL_WORKING", project=project), moment)
         except shell_kit.Stopping:
@@ -2378,6 +2403,7 @@ class Bridge(shell_kit.Jobs):
         except Exception:      # the job did not start (no thread, for one)
             self.lost(project, chat, moment)
             raise
+        return False
 
     # --- the loop --------------------------------------------------------------------------------------------
 

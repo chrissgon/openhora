@@ -116,6 +116,47 @@ def test_a_plan_changed_in_memory_is_taken_by_no_ok(project):
     assert plan_confirm.take(project, ME, yes) is None
 
 
+def test_an_ok_accepted_before_a_line_takes_the_plan_that_the_line_ended_and_one_given_after_takes_nothing(project):
+    yes = asks(project)
+    first = {**yes, "accepted": plan_confirm.accept(project, ME, yes)}
+    moment = plan_confirm.arrive(project, ME, "a line")
+    assert first["accepted"] and plan_confirm.accept(project, ME, yes) is None and plan_confirm.take(project, ME, yes) is None
+    assert plan_confirm.settle(moment) is False, "the plan is the OK's: nobody is told that it ended"
+    assert plan_confirm.accept(project, ME, yes) is None and plan_confirm.take(project, ME, {**yes, "accepted": "invented"}) is None
+    assert plan_confirm.take(project, ME, first)["id"] == yes["item"] and plan_confirm.take(project, ME, first) is None
+
+
+def test_an_ok_that_is_given_back_leaves_no_plan_that_a_line_ended_meanwhile(project):
+    yes = asks(project)
+    ok = {**yes, "accepted": plan_confirm.accept(project, ME, yes)}
+    plan_confirm.settle(plan_confirm.arrive(project, ME, "a line"))
+    plan_confirm.give_back(ok)
+    assert alive(project) is None and plan_confirm.take(project, ME, ok) is None
+
+
+def test_a_plan_asked_again_keeps_its_accepted_ok_and_the_moment_its_first_question_was_shown(project):
+    yes = asks(project)
+    plan_confirm.shown(project, ME, yes["item"], 100.0)
+    ok = {**yes, "accepted": plan_confirm.accept(project, ME, yes)}
+    assert asks(project) == yes
+    plan_confirm.shown(project, ME, yes["item"], 200.0)
+    with line_received.hold(150.0):
+        moment = ops_turn.line_arrived(project, ME, "no")
+    assert not plan_confirm.unseen(moment), "it answers the first question, which was there"
+    assert plan_confirm.take(project, ME, yes) is None and plan_confirm.take(project, ME, ok)["id"] == yes["item"]
+
+
+def test_an_accepted_ok_takes_its_plan_beside_a_newer_one_and_never_an_old_one(project, monkeypatch):
+    yes = asks(project)
+    ok = {**yes, "accepted": plan_confirm.accept(project, ME, yes)}
+    newer = asks(project, 6)
+    assert alive(project) == newer["item"] and plan_confirm.take(project, ME, ok)["state"]["args"] == {"task_id": 5} and alive(project) == newer["item"]
+    ok = {**newer, "accepted": plan_confirm.accept(project, ME, newer)}
+    now = pending_items.clock()
+    monkeypatch.setattr(pending_items, "clock", lambda: now + plan_confirm.PLAN_TTL + 1)
+    assert plan_confirm.take(project, ME, ok) is None
+
+
 @pytest.mark.parametrize("keep", [False, True])
 def test_a_line_neither_sees_nor_ends_nor_opens_a_newer_plan(project, keep):
     asks(project, 5)

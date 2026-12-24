@@ -865,6 +865,8 @@ class Recorder:
 
     def call(self, name, args):
         args = {k: v for k, v in args.items() if k != "moment"} if isinstance(args, dict) else args      # LINE-ONCE-2: what was open when the line came, in memory only; what the line does with it is in the outcome
+        if isinstance(args, dict) and isinstance(args.get("plan_ok"), dict):      # the mark that a person's OK came before a newer line, in memory only
+            args = {**args, "plan_ok": {k: v for k, v in args["plan_ok"].items() if k != "accepted"}}
         if self.live:
             with self.lock:
                 self.ops_calls.append([name, args])

@@ -388,7 +388,7 @@ def plan_live(project: str, sender):
     if item is None:
         return None
     state = item["state"]
-    return {"item": item["id"], "sha256": state["sha256"], "op": state["op"], **({"reading": True} if item.get("closed") else {}), **({"choices": [c["label"] for c in state["choices"]], "question": state["question"]} if state.get("choices") else {})}
+    return {"item": item["id"], "sha256": state["sha256"], "op": state["op"], **({"reading": True} if item.get("closed") or item.get("spent") else {}), **({"choices": [c["label"] for c in state["choices"]], "question": state["question"]} if state.get("choices") else {})}
 
 
 def plan_choice(project: str, sender, said: str):
@@ -398,10 +398,10 @@ def plan_choice(project: str, sender, said: str):
     return None if item is None else plan_confirm.choice_of(item, said)
 
 
-def plan_drop(project: str, sender, item=None) -> bool:
-    """Drop the sender's live plan (the bridge, for a "No" or the No button), only the one with the id `item` when it is given; True when it was live. Not an operation of the table."""
+def plan_drop(project: str, sender, item=None, once: bool = False) -> bool:
+    """Drop the sender's live plan (the bridge, for a "No" or the No button), only the one with the id `item` when it is given, with `once` only if it was asked once; True when it was live. Not an operation of the table."""
     core.context(project)
-    return plan_confirm.drop(project, sender, item)
+    return plan_confirm.drop(project, sender, item, once)
 
 
 def person_line(text: str) -> str:
@@ -1112,7 +1112,7 @@ def _route_line(project: str, ctx: dict, said: str, line_id, channel: str, lock:
             ops_facade.function("answer")(project, answer_to, said, actor=ops_actor.label(ctx["cfg"], channel, sender))
             made = asked
         if channel == DRAIN:      # the queued line knows the request it made, should this process die before the reply is stored (`_drop_dead`)
-            with contextlib.suppress(core.OpsError):
+            with contextlib.suppress(Exception):      # a mere note: a store that is locked never stops the line's own run
                 _mark(ctx, "line", line_id, "request", made)
         if channel == "messaging":      # the sender's bound question was answered or replaced (S4): dropped once that is recorded, so a record that fails leaves it bound; a new one is bound when the router asks again
             pending_items.drop_key(_binding_key(ctx, sender), "router")

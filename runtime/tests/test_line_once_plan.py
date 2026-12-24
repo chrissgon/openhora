@@ -8,7 +8,9 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_line_once_plan.py
 """
 from __future__ import annotations
 
+import contextlib
 import json
+import sqlite3
 import threading
 
 import pytest
@@ -319,7 +321,7 @@ def test_a_try_that_comes_without_its_moment_touches_no_plan(desk):
 def closed(world, who="owner"):  # noqa: F811
     """Whether the plan of the sender is closed; None with no plan."""
     item = plan_confirm.live(world["path"], KEY[who])
-    return None if item is None else bool(item["closed"])
+    return None if item is None else bool(item.get("closed"))
 
 
 def once_broken(monkeypatch, owner, name, fault, times=1):
@@ -477,11 +479,11 @@ def between(monkeypatch):
     """Just before the next drop, another line of the owner makes a newer plan (task 6)."""
     real, made = plan_confirm.drop, []
 
-    def drop(project, sender, item=None):
+    def drop(project, sender, item=None, once=False):
         if not made:
             made.append(1)
             plan_confirm.ask(project, ops_core.context(project), "stop-task", {"task_id": 6}, "stop task 6", sender, {})
-        return real(project, sender, item)
+        return real(project, sender, item, once)
     monkeypatch.setattr(plan_confirm, "drop", drop)
     return made
 
@@ -506,6 +508,139 @@ def test_a_question_that_cannot_be_sent_drops_its_own_plan_alone(desk, between, 
     reply = plan_confirm.ask(desk.world["path"], ctx, "stop-task", {"task_id": 5}, "stop task 5", KEY["owner"], extras)
     desk.bridge.ask_plan(desk.brig.project, OWNER, reply, extras["plan_confirm"])
     assert between and plan_confirm.live(desk.world["path"], KEY["owner"])["state"]["args"] == {"task_id": 6}
+
+
+# --- the third review --------------------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("more", [{"text": "no, not task 5 " + "a" * 18000}, {"text": None, "text_length": 60000}])
+def test_a_line_that_is_too_long_ends_the_plan_and_says_so(desk, more):
+    old = desk.ask(5)
+    desk.bridge.handle({**UPDATE, **more})
+    assert desk.plan() is None and told_ended(desk.brig.texts()) == 1
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+def test_a_command_or_a_forward_that_is_too_long_leaves_the_plan(desk):
+    desk.ask(5)
+    desk.bridge.handle({**UPDATE, "text": "/progress " + "a" * 18000})
+    desk.bridge.handle({**UPDATE, "text": "a" * 18000, "forwarded": True})
+    assert desk.plan() is not None and closed(desk.world) is False and told_ended(desk.brig.texts()) == 0
+
+
+@pytest.fixture
+def slow_ok(desk, monkeypatch):
+    """The job of an OK waits before it takes the plan, until `slow_ok["go"]` is set."""
+    real, state = desk.bridge.run_op, {"begun": threading.Event(), "go": threading.Event()}
+
+    def run_op(*a, **k):
+        if k.get("plan_ok") is not None:
+            state["begun"].set()
+            assert state["go"].wait(30)
+        return real(*a, **k)
+    monkeypatch.setattr(desk.bridge, "run_op", run_op)
+    yield state
+    state["go"].set()
+
+
+@pytest.mark.parametrize("line", [LINE, "a" * 18000, "a newer plan"])
+def test_a_yes_given_before_a_newer_line_runs_whatever_that_line_does(desk, slow_ok, line):
+    old = desk.ask(5)
+    tap(desk.bridge, OWNER, old["yes"])
+    assert slow_ok["begun"].wait(10)
+    if line == "a newer plan":
+        newer = desk.ask(6)
+    else:
+        desk.bridge.handle({**UPDATE, "text": line})
+        assert until(lambda: not closed(desk.world))
+    slow_ok["go"].set()
+    assert until(lambda: desk.ran == [5]) and desk.brig.idle() and told_ended(desk.brig.texts()) == 0
+    assert gone(desk.press(old["no"])) if line != "a newer plan" else plan_confirm.live(desk.world["path"], KEY["owner"])["state"]["args"] == {"task_id": 6}
+    if line == "a newer plan":
+        tap(desk.bridge, OWNER, newer["yes"])
+        assert until(lambda: desk.ran == [5, 6])
+
+
+@pytest.mark.parametrize("fault", ["busy", "stopping", "no thread", "refused"])
+def test_an_ok_whose_job_does_not_take_the_plan_gives_it_back(desk, monkeypatch, fault):
+    old = desk.ask(5)
+    if fault == "refused":
+        once_broken(monkeypatch, desk.bridge, "run_op", bridge.Refused("no"))
+    else:
+        once_broken(monkeypatch, desk.bridge, "start_job", {**FAULTS, "busy": shell_kit.Busy("busy")}[fault])
+    with contextlib.suppress(RuntimeError):
+        tap(desk.bridge, OWNER, old["yes"])
+    assert desk.brig.idle() and desk.ran == [] and not plan_confirm.live(desk.world["path"], KEY["owner"])["accepted"]
+    desk.brig.say(LINE, sender=OWNER)
+    assert desk.brig.idle() and desk.plan() is None, "the newer line ends it, as any plan that waits"
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+@pytest.mark.parametrize("late", [False, True])
+def test_a_no_received_before_the_question_was_shown_is_not_its_answer(desk, late):
+    """Not shown yet: the plan is kept and its question is on its way (`late`: it went out after the line was received, and another message followed it)."""
+    ctx, extras = ops_core.context(desk.world["path"]), {}
+    said = plan_confirm.ask(desk.world["path"], ctx, "stop-task", {"task_id": 5}, "stop task 5", KEY["owner"], extras)
+    received = desk.bridge.wall() - 5
+    if late:
+        desk.bridge.ask_plan(desk.brig.project, OWNER, said, extras["plan_confirm"])
+        desk.bridge.reply(OWNER, "a message in between")
+    desk.brig.say("no", sender=OWNER, received=received)
+    assert desk.brig.idle() and desk.plan() is not None and desk.brig.texts()[-1] in phrases.every("PLAN_NOT_LAST")
+    if not late:
+        desk.bridge.ask_plan(desk.brig.project, OWNER, said, extras["plan_confirm"])
+    desk.bridge.reply(OWNER, "a message in between")
+    desk.brig.say("no", sender=OWNER, received=desk.bridge.wall() + 1)
+    assert desk.brig.idle() and desk.plan() is None and desk.brig.texts()[-1] in phrases.every("PLAN_DROPPED")
+
+
+@pytest.mark.parametrize("line", [LINE, "no"])
+def test_a_locked_store_never_stops_the_line_nor_leaves_the_plan_closed(desk, monkeypatch, line):
+    old = desk.ask(5)
+    desk.bridge.reply(OWNER, "a message in between")
+    hits = once_broken(monkeypatch, ops_say, "_open_question", sqlite3.OperationalError("database is locked"))
+    desk.brig.say(line, sender=OWNER)
+    assert hits and desk.brig.idle() and desk.plan() is None and (lines(desk.world) == [LINE] if line == LINE else desk.brig.texts()[-1] in phrases.every("PLAN_DROPPED"))
+    assert gone(desk.press(old["yes"])) and desk.ran == []
+
+
+def test_a_no_to_a_question_that_could_not_be_read_says_so(desk, monkeypatch):
+    once_broken(monkeypatch, ops_say, "_open_question", sqlite3.OperationalError("database is locked"))
+    desk.brig.say("no", sender=OWNER)
+    assert desk.brig.idle() and desk.brig.texts()[-1] in phrases.every("QUESTION_UNREAD") and requests(desk.world) == []
+
+
+def test_once_the_plan_ran_every_button_of_its_questions_says_that_it_is_closed(desk):
+    first, second = desk.ask(5), desk.ask(5)
+    desk.press(second["yes"])
+    assert until(lambda: desk.ran == [5]) and desk.brig.idle()
+    for button in (first["no"], first["yes"], second["no"], second["yes"]):
+        before = len(desk.brig.texts())
+        tap(desk.bridge, OWNER, button)
+        assert until(lambda: len(desk.brig.texts()) > before) and gone(desk.brig.texts()[-1]) and desk.ran == [5]
+
+
+def test_a_first_question_that_cannot_be_sent_leaves_the_plan_that_the_second_one_shows(desk, monkeypatch):
+    path, ctx, asked = desk.world["path"], ops_core.context(desk.world["path"]), []
+    for _ in range(2):
+        extras = {}
+        asked.append((plan_confirm.ask(path, ctx, "stop-task", {"task_id": 5}, "stop task 5", KEY["owner"], extras), extras["plan_confirm"]))
+    desk.bridge.ask_plan(desk.brig.project, OWNER, *asked[1])
+    buttons = desk.brig.question_actions(OWNER)
+    once_broken(monkeypatch, desk.bridge, "deliver", messaging_provider.MessengerError("network", "invented"))
+    desk.bridge.ask_plan(desk.brig.project, OWNER, *asked[0])
+    desk.press(buttons["yes"])
+    assert until(lambda: desk.ran == [5])
+
+
+def test_the_line_of_a_plan_delivered_twice_reaches_the_planning_agent_once(desk, monkeypatch):
+    """A sender no model reads first: the second delivery asks the same question, and starts no run."""
+    runs = []
+    monkeypatch.setattr(ops_say, "_say_route", lambda *a, **k: runs.append(1))
+    desk.ask(5)
+    first = desk.plan()
+    desk.brig.say("stop task 5", sender=OWNER)
+    assert desk.brig.idle() and runs == [] and desk.plan() == first and closed(desk.world) is False
 
 
 # --- a sender the interpreter reads -----------------------------------------------------------------------------------------------------------------
@@ -676,6 +811,26 @@ def test_a_no_read_by_a_model_never_drops_the_plan_made_while_it_was_carried_out
     reading.model["text"] = json.dumps({"v": 1, "kind": "answer", "answers_item": "i1", "confirm": "no"}) if answer == "no" else json.dumps({"v": 1, "kind": "answer", "answers_item": "i1", "confirm": "no", "slot": "id", "span": "5"})
     deliver(reading, words(reading, "nao, deixa pra la entao", "no, never mind that then") if answer == "no" else words(reading, "nao, a 5", "no, 5"))      # validate: allow english-only -- the Portuguese line under test
     assert reading.idle() and between and plan_confirm.live(reading.world["path"], KEY["owner"])["state"]["args"] == {"task_id": 6}
+
+
+@pytest.mark.parametrize("answer", ["no", "same"])
+def test_a_no_read_by_a_model_that_came_before_the_question_went_out_leaves_the_plan(reading, answer):
+    first = plan_confirm.live(reading.world["path"], KEY["owner"])
+    first["shown"] = None
+    reading.gate.set()
+    reading.model["text"] = json.dumps({"v": 1, "kind": "answer", "answers_item": "i1", "confirm": "no"}) if answer == "no" else json.dumps({"v": 1, "kind": "answer", "answers_item": "i1", "confirm": "no", "slot": "id", "span": "5"})
+    deliver(reading, words(reading, "nao, deixa pra la entao", "no, never mind that then") if answer == "no" else words(reading, "nao, a 5", "no, 5"))      # validate: allow english-only -- the Portuguese line under test
+    assert reading.idle() and plan_of(reading.world, "owner") == first["id"] and reading.reads == [1]
+    assert reading.texts(OWNER)[-1] in phrases.every("PLAN_NOT_LAST")
+
+
+def test_the_second_leg_of_a_line_whose_plan_another_delivery_made_starts_no_run(reading, monkeypatch):
+    runs = []
+    monkeypatch.setattr(ops_say, "_say_route", lambda *a, **k: runs.append(1))
+    line, first = words(reading, "para a tarefa 5", "stop task 5"), plan_of(reading.world, "owner")
+    moment = dict(reading.bridge.arrived(reading.bridge.project_of(OWNER, reading.bridge.projects_for(OWNER)), OWNER, line), walked=True, answers=None)
+    out = ops.say(reading.world["path"], line, channel="messaging", sender=KEY["owner"], route_pass="invented", moment=moment)
+    assert out["plan_confirm"]["item"] == first and runs == [] and reading.reads == []
 
 
 def test_the_model_that_words_a_change_and_cannot_be_reached_says_that_nobody_read_the_line(monkeypatch):

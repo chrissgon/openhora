@@ -11,6 +11,7 @@ from __future__ import annotations
 import inspect
 import os
 import signal
+import sqlite3
 import threading
 import time
 
@@ -310,6 +311,18 @@ def test_an_entry_of_a_dead_process_waits_when_the_store_cannot_be_written_and_i
     monkeypatch.setattr(ctx["store"], "message_add", add)
     assert ops_say._take(ctx) is None and hits and len(queue(asking)) == 1 and replies(asking) == []
     assert ops_say._take(ctx) is None and queue(asking) == [] and len(replies(asking)) == 1
+
+
+def test_the_note_of_a_queued_line_that_a_locked_store_refuses_stops_nothing(asking, monkeypatch):
+    prepare(asking, "queued-line")
+    hits = []
+
+    def mark(*a, **k):
+        hits.append(1)
+        raise sqlite3.OperationalError("database is locked")
+    monkeypatch.setattr(ops_say, "_mark", mark)
+    go(asking, "queued-line")
+    assert hits and len(replies(asking)) == 1 and queue(asking) == []
 
 
 def test_an_answer_is_stored_when_the_queue_is_held_for_too_long(asking, monkeypatch):

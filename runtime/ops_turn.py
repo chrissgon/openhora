@@ -153,6 +153,9 @@ def plan_bare_word(project, ctx, said, channel, sender, extras, state):
         if kind == "yes":
             extras["plan_keep"] = True
             return _plain(phrases.text("PLAN_NOT_LAST", ctx["cfg"]))
+        if kind == "no" and plan_confirm.unseen(moment):      # LINE-ONCE-2: said before the question went out, as the yes: it is not its answer
+            extras["plan_keep"] = True
+            return _plain(phrases.text("PLAN_NOT_LAST", ctx["cfg"]))
         if kind == "no":
             plan_confirm.drop(project, sender, live["id"])
             return _plain(phrases.text("PLAN_DROPPED", ctx["cfg"]))
@@ -179,7 +182,7 @@ def router_question(project, ctx, said, channel, sender, extras, state):
         state.asked = moment["answers"]
     elif moment is not None and moment.get("question") != waits:      # the question that waits now is not the one that waited when the line came: the line is not its answer
         if moment.get("question") is not None and bare:
-            return _plain(phrases.text("QUESTION_GONE", ctx["cfg"]))      # a yes or a no alone is no request
+            return _plain(phrases.text("QUESTION_UNREAD" if moment["question"] == UNREAD else "QUESTION_GONE", ctx["cfg"]))      # a yes or a no alone is no request
         state.asked = None
     elif state.asked is not None and not bare and ops_natural.recognises(ctx, said, state.natural_channel, sender):      # a request code recognises is a new line, never the answer (LIVE-2), for the interpreter's senders too
         state.asked = None
@@ -270,6 +273,10 @@ def talk_refusal_after_interpreter(project, ctx, said, channel, sender, extras, 
 
 
 def interpreter(project, ctx, said, channel, sender, extras, state):
+    own = plan_confirm.own(project, sender, state.moment) if channel == "messaging" else None
+    if own is not None:      # LINE-ONCE-2: the line the live plan was asked for, delivered twice, read by a model or not, in any leg: read again it could undo the plan it made, or pay a second run
+        extras["interpreted"] = True
+        return _plain(plan_confirm.repeat(project, ctx, own, sender, extras))
     if not extras.get("deferred"):      # S1 (limit L63): a plain line of a sender the interpreter reads, which no list of code took (the hybrid order of 2026-10-21)
         return None
     if extras.get("route_pass") is not None and ops_interpret_take_pass(project, sender, said, extras):      # S41-11: the route leg of a line the decide leg handed back: its decision stands, the model is not asked again
@@ -277,10 +284,6 @@ def interpreter(project, ctx, said, channel, sender, extras, state):
             state.asked = None
         return None
     if channel == "messaging":
-        own = plan_confirm.own(project, sender, state.moment)
-        if own is not None:      # LINE-ONCE-2: the line the live plan was asked for, delivered twice: read again it could undo the plan it made
-            extras["interpreted"] = True
-            return _plain(plan_confirm.repeat(project, ctx, own, sender, extras))
         live_plan = plan_confirm.seen(project, sender, state.moment)      # D5: the sender's plan is a typed item of the frame (its operation and age; `last` holds the plan's own words)
         if live_plan is not None:
             extras["plan_frame"] = live_plan
@@ -381,8 +384,12 @@ def confirmed(project: str, ctx: dict, said: str, sender, can_send, plan_ok) -> 
 
 
 def line_arrived(project: str, sender, line: str) -> dict:
-    """The moment of a line of a messaging sender (`arrived`), for `say`: the bridge takes it when the line arrives, before it waits or is read. Not an operation of the table."""
-    return arrived(project, None, sender, line)
+    """The moment of a line of a messaging sender (`arrived`), for `say`: the bridge takes it when the line arrives, before it waits or is read. `unseen`: the question of the plan had not
+    gone out when the line was received (the clock of the poll, held by the thread). Not an operation of the table."""
+    moment = arrived(project, None, sender, line)
+    received = line_received.current()
+    moment["unseen"] = moment["plan"] is not None and (moment["shown"] is None or (received is not None and received <= moment["shown"]))
+    return moment
 
 
 UNREAD = "?"      # the router's question of a moment whose store could not be read: whatever waits when the line is read is not what it answers
@@ -397,7 +404,7 @@ def arrived(project: str, ctx, sender, line: str, later: bool = False) -> dict:
     try:
         ctx = ctx or ops_say.core.context(project)
         question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
-    except ops_say.core.OpsError:
+    except Exception:      # noqa: BLE001  (a locked store raises its own error: whatever it is, the line goes on, with a question it does not answer)
         question = UNREAD
     if later:
         plan_confirm.settle(moment, keep=True)

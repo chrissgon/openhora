@@ -396,7 +396,7 @@ def test_no_message_the_bridge_sends_carries_the_home_folder_whatever_it_is_and_
     lab.bridge.reply(OWNER, json.dumps({"approve": {"command": operations.command_line("routine-approve", lab.path, checkout=str(lab.tmp / "checkout"),
                                                                                        routine_id=1, sha256="a" * 64)}}), guard=True)           # the operations layer's own text, a draft routine's approve command: the net cuts it
     real_say = ops.say
-    monkeypatch.setattr(ops, "say", lambda project, text, channel=None, sender=None: {"reply": "unclassified, name a flow"})
+    monkeypatch.setattr(ops, "say", lambda project, text, channel=None, sender=None, moment=None: {"reply": "unclassified, name a flow"})
     lab.say(OWNER, "make a thing")                                                      # an unclassified route
     assert wait_for(lambda: "unclassified" in everything_sent(lab))
     lab.settle()

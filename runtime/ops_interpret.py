@@ -492,6 +492,15 @@ def _unchanged(decision: dict, state: dict, said: str) -> bool:
     return dict(decision.get("args") or {}) == dict(state["args"])
 
 
+def _refused(project: str, cfg: dict, sender, plan: dict, extras: dict) -> str:
+    """The no to the plan the line was read with, dropped by its id; a no said before its question went out is not its answer (LINE-ONCE-2), and the plan stays."""
+    if plan_confirm.unseen(extras.get("moment")):
+        extras["plan_keep"] = True
+        return phrases.text("PLAN_NOT_LAST", cfg)
+    plan_confirm.drop(project, sender, plan["id"])
+    return phrases.text("PLAN_DROPPED", cfg)
+
+
 def _question(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict) -> str:
     """The sentence for a decision `question` (ANY-QUESTION). Nothing is opened, ended, approved or run: a card is read and sent again, a read is a plan the person's own OK runs, the rest is a fixed sentence."""
     cfg = ctx["cfg"]
@@ -562,8 +571,7 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
         return _said(plan_confirm.again(plan, ctx, extras), extras)
     if kind == "answer" and plan_id is not None and decision.get("item") == plan_id:
         if decision.get("confirm") == "no":      # D5: a model's no drops the plan it was read with, by its id; a model's yes never runs it (only code's reading of the person's yes does: runtime/ops_say.py `_confirmed`)
-            plan_confirm.drop(project, sender, plan["id"])
-            return _said(phrases.text("PLAN_DROPPED", cfg), extras)
+            return _said(_refused(project, cfg, sender, plan, extras), extras)
         extras["plan_keep"] = True
         return _said(phrases.text("PLAN_NOT_LAST", cfg), extras)
     if kind == "answer":
@@ -574,8 +582,7 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
         state = (plan or {}).get("state") if plan_id is not None else None      # BL5B: the sender's own live plan, nobody else's
         if state is not None and state["op"] == decision["op"]:
             if decision.get("corrects") and _unchanged(decision, state, said):
-                plan_confirm.drop(project, sender, plan["id"])      # a correction that changes nothing is a no
-                return _said(phrases.text("PLAN_DROPPED", cfg), extras)
+                return _said(_refused(project, cfg, sender, plan, extras), extras)      # a correction that changes nothing is a no
             if decision.get("corrects") or interpreter.starts_with_no(said):
                 extras["plan_previous"] = dict(state["args"])      # a CORRECTION's inheritance (it opens with a no): the old plan's arguments, so that a corrected list keeps what the old line said and the new one does not; a new request inherits nothing (never logged, never sent anywhere)
         extras["plan_words"] = dict(decision.get("spans") or {})      # D5: the spans code checked in the line become the new plan's own words (a correction may inherit one)

@@ -17,6 +17,7 @@ the private chat is the question, or the line replies to it, and it is not forwa
   ask(..., question_done={"op": op})              (ANY-QUESTION) the plan of a question about how the person's cards ended: the sentence says so, the question is part of the plan's hash, and only the OK reads the list
   arrive / seen / settle (project, sender, ...)   (LINE-ONCE-2) a line acts only on the plan that was live when it ARRIVED: `arrive` closes that plan to every OK and returns the line's moment, `seen` is
                                                   that plan while the line reads it (never a newer one), `settle` opens it again (the line kept it) or ends it by its id
+  accept / give_back (plan_ok), shown / unseen    an OK is marked before its job starts, so that a line that comes later takes nothing from it; when the plan's question went out, and whether a line came before
   live / take / drop (project, sender)            the sender's live plan; `take` pops it only for its id AND its sha256 (the bridge's `plan_ok`), within PLAN_TTL
   frame_parts(item)                               the typed frame's `plan-confirm` item and its `last` (the plan's own words, for a correction: "no, for tomorrow")
   choice_of / args_chosen / choice_item / option_names / restate / again   the account question of a list of mail (`ask(choices=...)`): the option a closed line names, the call for an option, the frame's `choice` item and its names, the new plan for a model's reading, the question again
@@ -227,13 +228,14 @@ def _keep(key: tuple, state: dict, question: str, lines: set) -> dict:
     """Keep the plan of `state`, asked with `question`, and return its item. The very same call asked again (a line the platform delivered twice) is one plan, which both questions name and which runs
     once; it is another asking of it (`asked`), which a line that came before it neither answers nor ends. `lines`: the digests of the lines it was asked for, never a word of them."""
     item = pending_items.new_item("plan-confirm", *key, state=state)
-    item.update(asked=secrets.token_hex(8), question=question, lines=set(lines), again=False)      # `again`: the plan was asked before, so a question that cannot be sent now drops nothing
+    item.update(asked=secrets.token_hex(8), question=question, lines=set(lines), again=False, shown=None)      # `again`: the plan was asked before, so a question that cannot be sent now drops nothing
 
     def same(old):
         if _age(old) >= PLAN_TTL or old["state"]["sha256"] != state["sha256"]:
             return False
         item["lines"] |= old.get("lines", set())
         item["again"] = True
+        item["shown"] = old.get("shown")
         return True
     pending_items.put_over(item, same)
     return item
@@ -254,13 +256,13 @@ def _line_digest(line) -> str:
 
 
 def arrive(project: str, sender, line: str) -> dict:
-    """What a line of this sender finds when it arrives (LINE-ONCE-2): {"token", "plan": the id of their live plan or None, "asked": which asking of it, "line": the line's digest, "same": whether that
-    plan was asked for this very line}. The plan is closed from now on: no OK takes it, whether the line is read at once or waits, until `settle` says what the line did to it. Holds no word of
+    """What a line of this sender finds when it arrives (LINE-ONCE-2): {"token", "plan": the id of their live plan or None, "asked": which asking of it, "shown": when its question went out, or None,
+    "line": the line's digest, "same": whether that plan was asked for this very line}. The plan is closed from now on: no OK takes it, whether the line is read at once or waits, until `settle` says what the line did to it. Holds no word of
     the line. A crash loses the plan and the moment together."""
-    moment = {"token": secrets.token_hex(8), "plan": None, "asked": None, "line": _line_digest(line), "same": False}
+    moment = {"token": secrets.token_hex(8), "plan": None, "asked": None, "shown": None, "line": _line_digest(line), "same": False}
     item = pending_items.close(_key(project, sender), "plan-confirm", moment["token"])
     if item is not None and _age(item) < PLAN_TTL:
-        moment.update(plan=item["id"], asked=item["asked"], same=moment["line"] in item["lines"])
+        moment.update(plan=item["id"], asked=item["asked"], shown=item["shown"], same=moment["line"] in item["lines"])
     return moment
 
 
@@ -315,6 +317,31 @@ def line_ended(moment) -> bool:
     return tell(moment)
 
 
+def shown(project: str, sender, item: str, at: float) -> None:
+    """The bridge sent the question of the plan `item` at the moment `at` (its wall clock); the first question counts. Not an operation of the table."""
+    found = live(project, sender)
+    if found is not None and found["id"] == item and found["shown"] is None:
+        found["shown"] = at
+
+
+def unseen(moment) -> bool:
+    """Whether the line came before the question of the plan it found had gone out: a no in it was said to something else."""
+    return bool(moment and moment.get("unseen"))
+
+
+def accept(project: str, sender, plan_ok: dict):
+    """Mark the live plan `plan_ok` names for this OK, before its job starts, and return the OK's token (`take` reads it as `plan_ok["accepted"]`): a line that comes from now on takes nothing from it.
+    None when the plan is gone, or closed by a line that came first. Not an operation of the table."""
+    item, token = live(project, sender), secrets.token_hex(8)
+    return token if item is not None and item["id"] == plan_ok.get("item") and pending_items.accept(item["id"], token) else None
+
+
+def give_back(plan_ok) -> None:
+    """The OK is over: when it took nothing, its mark goes (`pending_items.give_back`). Not an operation of the table."""
+    if isinstance(plan_ok, dict) and plan_ok.get("accepted"):
+        pending_items.give_back(plan_ok["item"], plan_ok["accepted"])
+
+
 def reading(project: str, sender, plan_ok) -> bool:
     """Whether the plan `plan_ok` names is live and closed: a newer line of the sender is being read, so its OK is not taken now."""
     item = live(project, sender)
@@ -325,8 +352,10 @@ def take(project: str, sender, plan_ok):
     """Pop the sender's live plan when `plan_ok` ({"item", "sha256"}, and "choice" for a question that asks for an account) names its id AND the hash the plan's own state gives now; else None
     and nothing is popped. A plan whose state changed since the question was drawn no longer has the hash the question carries. The "choice" is the index of one of the plan's options: a question
     with options takes none other, and a plan without options takes no choice at all."""
-    item = live(project, sender)
-    if item is None or not isinstance(plan_ok, dict) or plan_ok.get("item") != item["id"]:
+    if not isinstance(plan_ok, dict):
+        return None
+    item = pending_items.accepted(_key(project, sender), plan_ok.get("item"), plan_ok.get("accepted")) or live(project, sender)
+    if item is None or plan_ok.get("item") != item["id"] or _age(item) >= PLAN_TTL:
         return None
     s = item["state"]
     choices, picked = s.get("choices"), plan_ok.get("choice")
@@ -336,12 +365,13 @@ def take(project: str, sender, plan_ok):
     given = plan_ok.get("sha256")
     if not isinstance(given, str) or not hmac.compare_digest(given, want) or not hmac.compare_digest(s["sha256"], want):
         return None
-    return pending_items.pop_open(item["id"])      # LINE-ONCE-2: a plan that a newer line of the sender closed is taken by nobody
+    return pending_items.pop_open(item["id"], plan_ok.get("accepted"))      # LINE-ONCE-2: a plan that a newer line of the sender closed is taken by no OK given after it
 
 
-def drop(project: str, sender, item=None) -> bool:
-    """Forget the sender's plan (a no); True when one was there. With `item` (an id), that plan and no other: the one the no was said to."""
-    return bool(pending_items.drop_key(_key(project, sender), "plan-confirm", item))
+def drop(project: str, sender, item=None, once: bool = False) -> bool:
+    """Forget the sender's plan (a no); True when one was there. With `item` (an id), that plan and no other: the one the no was said to. `once`: only while it was asked once (a question that could not
+    be sent does not take the plan that a second question shows)."""
+    return bool(pending_items.drop_key(_key(project, sender), "plan-confirm", item, (lambda kept: not kept.get("again")) if once else None))
 
 
 def choice_of(item: dict, said: str):
