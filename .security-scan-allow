@@ -58,6 +58,7 @@ evals/pilots/router/fixtures/dev-pt/README.md english-only -- a file of the fict
 evals/pilots/router/fixtures/dev-pt/docs/ajuda-agendamento.md english-only -- a file of the fictional Portuguese project of the router test (package R3), read only as a fixture
 evals/pilots/router/fixtures/dev-pt/docs/precos.md english-only -- a file of the fictional Portuguese project of the router test (package R3), read only as a fixture
 evals/pilots/router/fixtures/dev-pt/src/agenda.py english-only -- a file of the fictional Portuguese project of the router test (package R3), read only as a fixture
+evals/pilots/router/names-3.json english-only -- the plain names a person reads in the tap of the router's third version (V3-STEP-1), data only: each listed id named in English and pt-BR; the pt-BR half is what the person reads
 evals/tests/test_executor.py secret-assignment -- an invented value the executor test passes into a run under a variable name, to assert that only named variables travel; no credential
 interface/vendor/perfectui/LICENSE english-only -- vendored third-party licence text, unchanged, hash recorded in the folder's README; the copyright holder's name has a letter outside English
 runtime/interpreter_catalog.json english-only -- the served catalog of the interpreter, generated from the rows of runtime/operations.py: the texts the model reads name words of Portuguese example lines (with their accents) so that the line a person types is matched
