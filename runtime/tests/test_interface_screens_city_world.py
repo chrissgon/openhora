@@ -692,9 +692,12 @@ const meets = (a, b) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h &&
 const covered = labels.filter((l) => plan.buildings.some((g) => g.id !== l.id && meets({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 }, feet[g.id])));
 const clash = labels.filter((l, i) => labels.some((o, j) => j !== i && meets({ x: l.x - l.max / 2, y: l.y - 30, w: l.max, h: 30 }, { x: o.x - o.max / 2, y: o.y - 30, w: o.max, h: 30 })));
 const inView = Object.values(feet).filter((f) => f.x < cam.viewW && f.x + f.w > 0 && f.y < cam.viewH && f.y + f.h > 0).length;
-console.log(JSON.stringify({ n: labels.length, inView, covered: covered.length, clash: clash.length, caps: labels.map((l) => [l.max, feet[l.id].w]) }));
+// those with a place for the name in what the panels leave free: over the roof or under the foot (W2-146); four floors, so the roof is the footprint's top
+const y0 = cam.insets.top - 8, y1 = cam.viewH - cam.insets.bottom + 8;
+const placed = Object.values(feet).filter((f) => f.x < cam.viewW && f.x + f.w > 0 && [f.y - 30, f.y + f.h + 8].some((y) => y >= y0 && y + 30 <= y1)).length;
+console.log(JSON.stringify({ placed, n: labels.length, inView, covered: covered.length, clash: clash.length, caps: labels.map((l) => [l.max, feet[l.id].w]) }));
 """)
-    assert out["inView"] >= 3 and out["n"] == out["inView"], "225 px apart, every building in view keeps its label"
+    assert out["placed"] >= 3 and out["n"] == out["placed"], f"225 px apart, every building with a place for its name in the free area keeps it: {out}"
     assert out["covered"] == 0, "no label covers another building's facade"
     assert out["clash"] == 0, "and none covers another label, by the pill's own 30 px height"
     assert all(cap <= max(72, width) + 1 for cap, width in out["caps"]), "each width is capped by its building's width on the screen (72 at the least)"
@@ -950,6 +953,190 @@ console.log(JSON.stringify({ had: Boolean(wing), gone: !int.querySelector(".wb-b
 """)
     assert out["had"] and out["gone"], out
     assert out["asked"] == [{"preventScroll": True}], out
+
+
+# --- where a building's name stands (W2-146) --------------------------------------------------------------------------------------------------------------------
+NAMES = r"""
+import { buildingBox } from "@JS@/office/city/sizes.js";
+const H = 30;
+/** the camera put so that a point of the world stands at a point of the screen, at a level, with margins of the panels; then the frames that draw it */
+const place = async (w, { zoom, wx, wy, sx, sy, insets = null }) => {
+  const c = w.control.camera;
+  // new margins frame the home target again: the move is let end before the camera is put
+  if (insets) { w.setMeasure(() => ({ w: c.viewW, h: c.viewH, insets: { ...insets } })); await run(60, 16, 1); }
+  c.zoom = zoom; c.x = wx - (sx - c.viewW / 2) / zoom; c.y = wy - (sy - c.viewH / 2) / zoom;
+  w.reframe();
+  await run(20, 16, 2);
+};
+/** each name the page shows, as its box on the screen, and its building's picture there: the box in the city mode, the whole footprint inside */
+const rows = (w, model) => {
+  const c = w.control.camera, z = c.zoom;
+  return all(w.el, ".wb-scr-02-blabel").filter((n) => n.style.props["visibility"] !== "hidden").map((n) => {
+    const f = model.plan.buildings.find((q) => q.id === n.attrs["data-project"]), below = n.attrs.class.includes("is-below");
+    const width = parseFloat(n.style.props["max-width"]), x = parseFloat(n.style.props["--wb-x"]) - width / 2, foot = parseFloat(n.style.props["--wb-y"]);
+    const picture = w.stats().mode === "city" ? buildingBox(f, model.facades[f.id].floors) : f;
+    return { id: f.id, below, x, y: below ? foot : foot - H, w: width, h: H, top: (picture.y - c.y) * z + c.viewH / 2, bottom: (picture.y + picture.h - c.y) * z + c.viewH / 2,
+      left: (picture.x - c.x) * z + c.viewW / 2, right: (picture.x + picture.w - c.x) * z + c.viewW / 2 };
+  });
+};
+/** the view less what the panels cover, with the gap the margins hold given back above and below, and the edge kept at the sides */
+const free = (w) => { const c = w.control.camera, i = c.insets; return { x0: i.left + 6, x1: c.viewW - i.right - 6, y0: Math.max(0, i.top - 8), y1: Math.min(c.viewH, c.viewH - i.bottom + 8) }; };
+"""
+
+
+@needs_node
+def test_a_name_whose_place_is_under_the_view_is_hidden_and_never_pushed_over_its_building(tmp_path):
+    out = node(tmp_path, RIG + NAMES + r"""
+const { world, model } = await make("s3-c-world", { given: null });
+const c = world.control.camera, f = model.plan.buildings[0];
+await place(world, { zoom: 3, wx: f.x + f.w / 2, wy: f.y + f.h, sx: c.viewW / 2, sy: c.viewH + 100 });
+const top = (f.y - c.y) * c.zoom + c.viewH / 2;
+console.log(JSON.stringify({ top, mode: world.stats().mode, shown: rows(world, model).map((r) => r.id), id: f.id }));
+""")
+    assert out["mode"] == "interior" and out["top"] < 0, f"the building fills the view from above to below: {out}"
+    assert out["id"] not in out["shown"], "no name at the bottom edge, over its own rooms"
+
+
+@needs_node
+def test_in_the_city_a_name_with_no_room_over_the_roof_under_the_top_bar_goes_below_and_with_none_there_either_is_hidden(tmp_path):
+    out = node(tmp_path, RIG + NAMES + r"""
+const { world, model } = await make("s3-c-world", { given: null });
+const c = world.control.camera, f = model.plan.buildings[0], b = buildingBox(f, model.facades[f.id].floors);
+const insets = { top: 80, right: 0, bottom: 60, left: 0 };
+const mine = () => rows(world, model).filter((r) => r.id === f.id)[0] || null;
+await place(world, { zoom: 0.5, wx: b.x + b.w / 2, wy: b.y, sx: c.viewW / 2, sy: 100, insets });
+const under = { mode: world.stats().mode, name: mine() };
+const foot = (b.y + b.h - c.y) * c.zoom + c.viewH / 2;
+await place(world, { zoom: 0.5, wx: b.x + b.w / 2, wy: b.y, sx: c.viewW / 2, sy: 100, insets: { ...insets, bottom: c.viewH - foot - 10 } });
+console.log(JSON.stringify({ under, none: mine() }));
+""")
+    assert out["under"]["mode"] == "city" and out["under"]["name"] and out["under"]["name"]["below"], out
+    assert out["under"]["name"]["y"] >= out["under"]["name"]["bottom"] + 7, "8 px under the foot"
+    assert out["none"] is None, "no good place: hidden"
+
+
+@needs_node
+def test_inside_a_name_with_no_room_below_stands_over_the_whole_footprint_and_not_over_the_back_yard(tmp_path):
+    out = node(tmp_path, RIG + NAMES + r"""
+const { world, model } = await make("s3-c-world", { given: null });
+const c = world.control.camera, f = model.plan.buildings[0];
+const zoom = 1, top = 250, bottom = c.viewH - (top + f.h * zoom) - 10;
+await place(world, { zoom, wx: f.x + f.w / 2, wy: f.y, sx: c.viewW / 2, sy: top, insets: { top: 80, right: 0, bottom, left: 0 } });
+console.log(JSON.stringify({ mode: world.stats().mode, bottom, name: rows(world, model).filter((r) => r.id === f.id)[0] || null, yard: model.facades[f.id].geo.yard }));
+""")
+    assert out["mode"] == "interior" and out["bottom"] > 0 and out["yard"] > 0, out
+    assert out["name"] and not out["name"]["below"], out
+    assert out["name"]["y"] + out["name"]["h"] <= out["name"]["top"] + 1, "over the footprint's top, where the rooms start: not over the roof's line"
+
+
+@needs_node
+@pytest.mark.parametrize("layout", ["desk", "phone"])
+def test_no_shown_name_ever_meets_its_own_building_or_leaves_the_free_area(tmp_path, layout):
+    out = node(tmp_path, RIG + NAMES + r"""
+const { world, model } = await make("s3-c-world", { layout: "LAYOUT", given: null });
+const c = world.control.camera, f = model.plan.buildings[0];
+const bad = []; let shown = 0, hidden = 0;
+for (const zoom of c.levels()) for (const fx of [0.05, 0.5, 0.95]) for (const fy of [-0.3, 0, 0.3, 0.6, 1, 1.3]) {
+  await place(world, { zoom, wx: f.x + f.w / 2, wy: f.y + f.h * fy, sx: c.viewW * fx, sy: c.viewH / 2 });
+  const a = free(world), got = rows(world, model);
+  if (got.some((r) => r.id === f.id)) shown += 1; else hidden += 1;
+  for (const r of got) {
+    const own = r.x < r.right && r.left < r.x + r.w && r.y < r.bottom - 1 && r.top + 1 < r.y + r.h;
+    const out = r.x < a.x0 - 1 || r.x + r.w > a.x1 + 1 || r.y < a.y0 - 1 || r.y + r.h > a.y1 + 1;
+    if (own || out) bad.push({ zoom, fx, fy, own, out, r, a });
+  }
+}
+console.log(JSON.stringify({ bad: bad.slice(0, 4), n: bad.length, shown, hidden }));
+""".replace("LAYOUT", layout))
+    assert out["n"] == 0, out["bad"]
+    assert out["shown"] and out["hidden"], out
+
+
+@needs_node
+def test_in_a_drag_that_takes_a_names_place_out_of_the_free_area_the_name_goes_in_the_pointers_event(tmp_path):
+    out = node(tmp_path, RIG + NAMES + r"""
+const { world, model } = await make("s3-c-world", { given: null });
+const c = world.control.camera, f = model.plan.buildings[0];
+await place(world, { zoom: 3, wx: f.x + f.w / 2, wy: f.y + f.h, sx: c.viewW / 2, sy: 500, insets: { top: 80, right: 0, bottom: 60, left: 0 } });
+const mine = () => all(world.el, ".wb-scr-02-blabel").filter((n) => n.attrs["data-project"] === f.id).map((n) => n.style.props["visibility"] !== "hidden")[0] || false;
+const before = mine();
+world.control.interact(); world.control.input.panBy(0, 400);
+const inTheEvent = mine();
+await run(1, 16, 0);
+const drawn = mine();
+world.control.input.panBy(0, -400);
+await run(2, 16, 1);
+console.log(JSON.stringify({ before, inTheEvent, drawn, back: mine() }));
+""")
+    assert out == {"before": True, "inTheEvent": False, "drawn": False, "back": True}, out
+
+
+# --- choosing a project frames it, whatever the wheel does in its flight (W2-147) -------------------------------------------------------------------------------
+@needs_node
+@pytest.mark.parametrize("wait, dy", [(80, 120), (350, 120), (80, -120), (350, -120)])
+def test_a_wheel_step_in_a_flight_to_a_building_goes_on_to_the_flights_end(tmp_path, wait, dy):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const [a, f] = model.plan.buildings;
+const wheel = (deltaY) => fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY, deltaMode: 0, ctrlKey: false });
+world.flyTo({ kind: "building", id: f.id }); await still();
+const landed = c.zoom;
+/* the point of the world the flight ends with in the middle of the free area: a building's frame counts the strip under it, so it is not the box's own middle */
+const i = c.insets, end = { x: c.x + (i.left - i.right) / 2 / landed, y: c.y + (i.top - i.bottom) / 2 / landed };
+const centred = () => { const v = c.centerFor(end.x, end.y, c.zoom), want = c.clampedAt(v.x, v.y, c.zoom); return Math.hypot(c.x - want.x, c.y - want.y) * c.zoom; };
+const rows = [];
+/* one notch, and two in a burst */
+for (const times of [1, 2]) {
+  world.flyTo({ kind: "building", id: a.id }, { animate: false }); await still(); route = f.id;
+  world.flyTo({ kind: "building", id: f.id }); await run(1, WAIT, 2);
+  for (let i = 0; i < times; i++) { if (i) await run(1, 30, 2); wheel(DY); }
+  await still();
+  const levels = c.levels(), want = levels[Math.max(0, Math.min(levels.length - 1, levels.indexOf(landed) - Math.sign(DY) * times))];
+  rows.push({ times, z: c.zoom, want, off: centred(), route, focus: world.focus() });
+}
+console.log(JSON.stringify({ id: f.id, landed, rows }));
+""".replace("WAIT", str(wait)).replace("DY", str(dy)))
+    for r in out["rows"]:
+        assert r["z"] == r["want"] and r["off"] <= 1, f"that many levels from the flight's end, on the place it ends at: {r}"
+        assert r["route"] == r["focus"] == (out["id"] if r["z"] >= out["landed"] else None), f"and the route is what is shown: {r}"
+
+
+@needs_node
+def test_a_pinch_in_a_flight_takes_the_camera_and_the_route_then_says_what_is_shown(tmp_path):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const f = model.plan.buildings[1];
+route = f.id; world.flyTo({ kind: "building", id: f.id }); await run(1, 120, 2);
+const finger = (type, pointerId, clientX) => fire(world.el, type, { pointerId, clientX, clientY: 400, pointerType: "touch" });
+finger("pointerdown", 1, 500); finger("pointerdown", 2, 900);
+for (let x = 1; x <= 6; x++) { finger("pointermove", 1, 500 + x * 25); finger("pointermove", 2, 900 - x * 25); await run(1, 16, 1); }
+finger("pointerup", 1, 650); finger("pointerup", 2, 750);
+await still();
+console.log(JSON.stringify({ z: c.zoom, route, focus: world.focus() }));
+""")
+    assert out["z"] < 1 and out["route"] == out["focus"] is None, out
+
+
+def test_a_trackpad_gesture_begun_in_a_flight_keeps_its_end_when_the_flight_lands_first(tmp_path):
+    out = node(tmp_path, RIG + MARK + PRESSED.replace("LAYOUT", "desk") + r"""
+const [a, f] = model.plan.buildings;
+/* small deltas: 40 px are one step, reached after the flight has landed */
+const swipe = async (dy, events) => { for (let k = 0; k < events; k++) { fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY: dy, deltaMode: 0, ctrlKey: false }); await run(1, 100, 2); } };
+world.flyTo({ kind: "building", id: f.id }); await still();
+const landed = c.zoom;
+const i = c.insets, end = { x: c.x + (i.left - i.right) / 2 / landed, y: c.y + (i.top - i.bottom) / 2 / landed };
+const centred = () => { const v = c.centerFor(end.x, end.y, c.zoom), want = c.clampedAt(v.x, v.y, c.zoom); return Math.hypot(c.x - want.x, c.y - want.y) * c.zoom; };
+world.flyTo({ kind: "building", id: a.id }, { animate: false }); await still(); route = f.id;
+world.flyTo({ kind: "building", id: f.id }); await run(1, 80, 2);
+await swipe(9, 10); await still();
+const first = { z: c.zoom, off: centred() };
+/* a gesture of its own, long after, zooms about the pointer again */
+await run(1, 1000, 2);
+const before = centred();
+fire(world.el, "wheel", { clientX: 100, clientY: 100, deltaY: -120, deltaMode: 0, ctrlKey: false }); await still();
+console.log(JSON.stringify({ landed, levels: c.levels(), first, before, later: { z: c.zoom, off: centred() } }));
+""")
+    one_out = out["levels"][out["levels"].index(out["landed"]) - 1]
+    assert out["first"]["z"] == one_out and out["first"]["off"] <= 1, f"the gesture's step is taken on the flight's end: {out}"
+    assert out["later"]["off"] > 1, f"the next gesture zooms about the pointer: {out}"
 
 
 # --- CITY-LOOK CL-P1: the tile system (Z3 to Z7, Z10, Z11) and the CSS of the fade (Z9) -------------------------------------------------------------------------

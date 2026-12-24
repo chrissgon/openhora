@@ -264,6 +264,8 @@ export function attachInput(el, camera, h, { now }) {
     // the element's box is read once per gesture (a layout read after every camera write would force a layout for each event of a burst)
     const t = now();
     const box = !wheelBox || t - wheelAt > WHEEL_GESTURE_MS ? (wheelBox = typeof el.getBoundingClientRect === "function" ? el.getBoundingClientRect() : { left: 0, top: 0, height: 0 }) : wheelBox;
+    // what is left of a smaller burst goes with its gesture, so that a small touch much later steps nothing
+    if (t - wheelAt > WHEEL_GESTURE_MS) wheelAcc = 0;
     wheelAt = t;
     const p = { x: e.clientX - box.left, y: e.clientY - box.top };
     // the wheel does not land the move it finds (that cut every step of a burst short): the follow and the home target go, the next step retargets the move

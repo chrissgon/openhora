@@ -194,6 +194,9 @@ const out = {};
     afterNotch: steps([{ deltaY: -40 }, { deltaY: -100 }, { deltaY: -40 }]).rec.step.map((x) => x[0]),
     page: steps([{ deltaY: 1, deltaMode: 2 }]).rec.step.map((x) => x[0]),
   };
+  // what is left of a smaller burst is dropped once the gesture is over, so that a touch much later steps nothing
+  const later = (gap) => { const r = rig(); T = 9000; r.fire("wheel", { clientX: 5, clientY: 6, deltaMode: 0, ctrlKey: false, deltaY: -40 }); T += gap; r.fire("wheel", { clientX: 5, clientY: 6, deltaMode: 0, ctrlKey: false, deltaY: -20 }); return r.rec.step.map((x) => x[0]); };
+  out.z8.left = [later(300), later(50)];
   let released = 0, taken = 0;
   steps([{ deltaY: -100 }], { release: () => { released += 1; }, interact: () => { taken += 1; } });
   out.z8.release = [released, taken];
@@ -243,6 +246,7 @@ def test_attach_input_drags_pinches_wheels_and_double_taps_like_its_source(tmp_p
     assert z["remainder"] == [1, 1, 2], "70 is a step with 20 left, 90 a step with 40 left, 110 two steps"
     assert z["afterNotch"] == [1], "a notch resets the accumulation: the 40 before it and the 40 after it do not add up"
     assert z["page"] == [-1], "a page delta is the view's height in px, which is a notch: one step"
+    assert z["left"] == [[], [1]], "40 px, 300 ms, 20 px: no step; 40 px, 50 ms, 20 px: one"
     assert z["release"] == [1, 0], "the wheel releases the camera (the move it was on goes on), it does not take it"
     w = o["wheel"]
     assert w["half"] == 0 and w["step"] == [[1, 30, 40]] and w["interact"] == 2, "two wheel events of 30 make one step, and each takes the camera"

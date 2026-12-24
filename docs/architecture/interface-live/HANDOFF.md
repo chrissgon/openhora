@@ -39,7 +39,6 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 - **The rest of CW7:**
   - the language and model on a request's detail (#901);
   - the `delivery` sentence;
-  - a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area;
   - the review dialog's look;
   - the refusal of a long text, in the Team column and the agent chat;
   - hidden-character marks on pick titles;
