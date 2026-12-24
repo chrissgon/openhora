@@ -275,14 +275,23 @@ const paint = () => ({ w: 4, h: 4, data: new Uint8ClampedArray(64) });
 const w = createBuildingWorld({ layout: "desk", paint, clock: { raf, caf, now: () => T, reduced: () => false } });
 const at = (n) => [n.style.props["--wb-x"], n.style.props["--wb-y"]];
 const clone = (o) => JSON.parse(JSON.stringify(o));
+// what each canvas was last given: a figure's picture changes on its one canvas, so it is read at the context
+const painted = new Map();
+globalThis.ImageData = class { constructor(data) { this.data = data; } };
+const make = document.createElement.bind(document);
+document.createElement = (tag) => { const n = make(tag); if (tag === "canvas") n.getContext = () => new Proxy({ putImageData: (image) => painted.set(n, Buffer.from(image.data).toString("base64")) }, { get: (c, k) => c[k] || (() => ({ addColorStop: () => {} })) }); return n; };
 w.set(NORTHWIND_WORLD);
 const bruno = w.el.querySelector('[data-agent="bruno"]');
 const pos = at(bruno);
 const art = w.el.querySelector(".wb-scr-03-art");
 const other = clone(NORTHWIND_WORLD);
 other.figures.find((f) => f.id === "ada").state = "idle";
+const nodes = () => Array.from(w.el.querySelectorAll("[data-agent]"));
+const left = () => nodes().map((n) => n.dropped || 0);
+const stood = left();
 w.set(other);
-const out = { same: w.el.querySelector('[data-agent="bruno"]') === bruno, samePos: JSON.stringify(at(bruno)) === JSON.stringify(pos), sameArt: w.el.querySelector(".wb-scr-03-art") === art };
+const stayed = JSON.stringify(left()) === JSON.stringify(stood);
+const out = { stayed, same: w.el.querySelector('[data-agent="bruno"]') === bruno, samePos: JSON.stringify(at(bruno)) === JSON.stringify(pos), sameArt: w.el.querySelector(".wb-scr-03-art") === art };
 const without = clone(NORTHWIND_WORLD);
 without.figures = without.figures.filter((f) => f.id !== "bruno");
 w.set(without);
@@ -296,14 +305,15 @@ const fig = () => t.el.querySelector('[data-agent="bruno"]');
 const canvasOf = () => Array.from(fig().children).find((c) => c.tagName === "CANVAS" || c.tagName === "canvas");
 const head = () => Array.from(fig().children).find((c) => (c.getAttribute("class") || "").includes("wb-blk-wp-head")) || null;
 const canvas0 = canvasOf(), head0 = head();
-let changed = false;
-for (let i = 0; i < 40; i++) { tick(16); if (canvasOf() !== canvas0) changed = true; }
-out.canvasChanged = changed; out.headKept = head() === head0; out.hadHead = head0 !== null;
-const before = canvasOf(), el0 = fig();
+let changed = false, moved = false;
+const first = painted.get(canvas0);
+for (let i = 0; i < 40; i++) { tick(16); if (canvasOf() !== canvas0) moved = true; if (painted.get(canvas0) !== first) changed = true; }
+out.pictureChanged = changed; out.canvasKept = !moved; out.headKept = head() === head0; out.hadHead = head0 !== null;
+const before = painted.get(canvas0), el0 = fig();
 const next = clone(typing);
-const nb = next.figures.find((f) => f.id === "bruno"); nb.state = nb.state === "idle" ? "working" : "idle";
+const nb = next.figures.find((f) => f.id === "bruno"); nb.state = nb.state === "idle" ? "working" : "idle"; nb.drawn.pose = "stand"; nb.drawn.dir = "down";
 t.set(next);
-out.modelSameEl = fig() === el0; out.modelRedrawn = canvasOf() !== before;
+out.modelSameEl = fig() === el0; out.modelRedrawn = canvasOf() === canvas0 && painted.get(canvas0) !== before;
 console.log(JSON.stringify(out));
 """
 
@@ -314,7 +324,9 @@ def test_the_building_keeps_its_figure_elements_across_sets_and_a_typing_figure_
     assert out["same"] and out["samePos"], "a figure's element survives a change of another agent, at the same place"
     assert out["sameArt"], "the art element is kept while its dress, scale and camera stay"
     assert out["removed"], "a figure whose agent left leaves"
-    assert out["canvasChanged"], "a typing figure paints another frame"
+    assert out["stayed"], "no figure is taken out of the page in a redraw: a press that starts on one gets its click, and it keeps the focus"
+    assert out["pictureChanged"], "a typing figure paints another frame"
+    assert out["canvasKept"], "on the same canvas, so that a press on it gets its click"
     assert out["hadHead"], "the fixture's figure has a head, so the kept-head check is not vacuous"
     assert out["headKept"], "the label and the bubble are kept, not rebuilt"
     assert out["modelSameEl"] and out["modelRedrawn"], "a kept figure whose model changes keeps its element and is drawn again"

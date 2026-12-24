@@ -243,6 +243,14 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 - **At rest the route and what is shown agree** (W2-138), whatever was pressed during a move: "0", the fit button, "-" or "+" in a flight tell the route, the browser's Back in a flight is obeyed, and a click on a building just after "0" closed an agent's drawer is not undone. The exceptions are 6.2's: over a street the page keeps its project, and an open drawer keeps its project wherever the camera goes. A "+" in a flight goes on to where the flight ends, one level further in (W2-139).
 - **The `insets` check was not written.** The count test's constants are the live ones with the panels closed (desk 80/60/60/354, phone 128/0/8/0). With the drawer open the page gives 458 and the test holds 466, the stricter figure, so an equality check would fail with no defect.
 
+## K. CW7: four faults the maintainer saw
+
+- **The world's box cannot be scrolled** (W2-144): `overflow: clip` on the world, and no scrolling when the focus is given back; the screen's box round it is clipped too, and the list for the keyboard scrolls in its own card. `checks.py --check world-scroll`.
+- **No blink** (W2-145): the fade from the outside belongs to an interior's first showing; the 30 s clock read changes nothing, and any other change is drawn in place. `checks.py --check no-blink`.
+- **A name stands outside its building and in the free area, or is hidden** (W2-146; 6.4). With the free area's height at 1024 x 640 and on a landscape phone, the interior of a tall building may have no place for its name. In a drag a name with no place is hidden in the pointer's event.
+- **Choosing a project frames it** (W2-147): the wheel in a flight, the arrow in the city, the project already shown, and a small wheel burst that no longer adds to a later one.
+- **The list for the keyboard holds what the interior holds**, from its first showing and after every change, and a plan that changes places every mounted building again.
+
 ---
 
 # CITY-LOOK: a city of parks and squares, at the kit's scale, never seen from outside, and a zoom that keeps up (r3)
@@ -830,7 +838,7 @@ A ground tile at mip m covers 512/m world px. Cold tile counts at the lowest lev
 
 ### 6.4 Labels
 
-- City mode: above `buildingBox(f)`'s top, applied to CW5b's `drawLabels` (edge clamp; above, else below). The other-facade cull uses `buildingBox`, not footprints (review minor 10).
+- City mode: above `buildingBox(f)`'s top, else below its foot; the interior: below the footprint, else above it. The whole name fits in the free area or it is hidden, with no edge clamp ("Amendments as built" K, W2-146). The other-facade cull uses `buildingBox`, not footprints (review minor 10).
 - The labels loop indexes `model.projects` by id once per plan, so there is no `find` per building per frame (review).
 
 ### 6.5 Mounting, prefetch, Worker jobs and the decor cache

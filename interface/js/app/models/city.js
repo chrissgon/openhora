@@ -152,8 +152,10 @@ export function interiorOf({ entry, reads, setting = "important", seasons = true
   const dressed = dressWorld(made, dress);
   const world = /** @type {import("../../screens/building_view.js").BuildingWorld} */ ({ ...dressed, light: lightOf(daylight, reads.clock, fallbackClock) });
   const planKey = world.plan ? world.plan.key : "none";
-  // the reads signature: a hash of what the world was made from (the answers, the dress, the bubbles and the light), not of the world itself (m14)
-  const signature = fnv1a32(JSON.stringify([reads, dress, setting, world.light])).toString(16);
+  // the reads signature: a hash of what the world was made from (the answers, the dress, the bubbles and the light), not of the world itself (m14). Not the clock's answer, whose `now`
+  // differs at every read: what it decides is here already, the date through `dress` and the offset through the light (W2-145)
+  const { clock: _clock, ...answers } = reads;
+  const signature = fnv1a32(JSON.stringify([answers, dress, setting, world.light])).toString(16);
   return { key: `${planKey}|${signature}`, world };
 }
 

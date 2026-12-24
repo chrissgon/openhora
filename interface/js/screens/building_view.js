@@ -62,6 +62,7 @@ export { twinEntries };
  * A figure: its twin entry, and where the picture draws it (`drawn`, in art pixels for the figure's top left corner; absent when the camera does not show it). Only a figure with a
  * look is drawn, or the Reception's owl (`kind: "owl"`, drawn from the canvas art). `costume` is the renderer's costume of the day's dress (DRESS-1). The owl's
  * `oldestCard` is the id of the oldest decision of the Reception (its raised wing opens it) and its `deliveries` are the open tasks of other agents (its trips).
+ * The owl's `drawn.pose` is `type` while the Reception works (at its keyboard, behind the desk) and `sit` otherwise (on it).
  * @typedef {{ id: string, name: string, state: WorldState, room: string, decisions?: number, look?: Appearance | null, kind?: "agent" | "owl",
  *   oldestCard?: number | null, deliveries?: { task: string, to: string }[], reach?: Point,
  *   step?: { kind: string, target?: string | null } | null, costume?: string | null, roomId?: string, drawn?: FigureFrame & { at: Point, wander?: boolean, depth?: number } }} WorldFigure

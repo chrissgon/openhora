@@ -249,12 +249,16 @@ const named = (root, name) => Array.from(root.querySelectorAll("button")).filter
 const s = createScreen({ layout: "desk", backdrop });
 // the rail's avatar opened the drawer; its Close gives the focus back to it, never to the page's body
 const avatar = document.createElement("button");
+const asked = [];
+const plain = avatar.focus.bind(avatar);
+avatar.focus = (opts) => { asked.push(opts || null); plain(); };
 avatar.focus();
 s.set({ drawer: adaDrawer("Now") });
 const close = named(s.el.querySelector(".wb-scr-overlay"), "Close")[0];
 close.focus();
 close.click();
 const back = document.activeElement === avatar;
+const how = asked[asked.length - 1];
 // a re-render with the drawer open moves nothing; a drawer taken away while the focus is elsewhere leaves the focus there
 avatar.focus();
 s.set({ drawer: adaDrawer("Now") });
@@ -264,7 +268,7 @@ const stays = document.activeElement !== avatar;
 const elsewhere = document.createElement("button");
 elsewhere.focus();
 s.set({ drawer: null });
-console.log(JSON.stringify({ back, stays, kept: document.activeElement === elsewhere }));
+console.log(JSON.stringify({ how, back, stays, kept: document.activeElement === elsewhere }));
 """
 
 
@@ -274,6 +278,7 @@ def test_closing_the_drawer_on_a_computer_gives_the_focus_back_to_what_opened_it
     assert o["back"], "Close gives the focus back to the rail's avatar that opened the drawer"
     assert o["stays"], "a re-render of the open drawer does not move the focus"
     assert o["kept"], "a drawer taken away while the focus is elsewhere leaves the focus where it is"
+    assert o["how"] == {"preventScroll": True}, "the focus given back scrolls nothing: the opener can be the world's own element"
 
 
 def section() -> str:
