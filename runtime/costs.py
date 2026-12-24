@@ -92,10 +92,10 @@ def metered_usage(run_dir) -> dict | None:
     could have written that one. What the proxy could not count is not guessed: the counts are then a LOWER BOUND, and
     "unknown_responses" says how many answers (and set-aside attempts with no readable meter) are not in them; it is 0
     when the count is whole. When the run's own outputs hold no meter, the meters of the set-aside attempts alone are
-    summed: a last attempt that had a key proxy always leaves a file (evals/execution.py, settle_meter)."""
+    summed, and one more is unknown: the running attempt may have spent and left no file (a kill, a crash)."""
     if not isinstance(run_dir, str) or not run_dir or not os.path.isabs(run_dir):
         return None
-    main = os.path.join(run_dir, "outputs")
+    main, missing = os.path.join(run_dir, "outputs"), 0
     try:
         names = sorted(os.listdir(run_dir))
     except OSError:
@@ -104,11 +104,12 @@ def metered_usage(run_dir) -> dict | None:
                and not os.path.islink(os.path.join(run_dir, n)) and os.path.isdir(os.path.join(run_dir, n, "outputs"))]
     if os.path.lexists(os.path.join(main, METER)):
         folders.insert(0, main)
-    else:  # a stop between two attempts: what the earlier ones spent is counted; the last has no count, so it spent none
+    else:  # what the earlier attempts spent is counted; the running one left no count (a stop between two, a kill, a crash)
         folders = [folder for folder in folders if os.path.lexists(os.path.join(folder, METER))]
         if not folders:
             return None
-    total, unknown = {kind: 0 for kind in KINDS}, 0
+        missing = 1  # no file is not "spent none": the figure is "at least"
+    total, unknown = {kind: 0 for kind in KINDS}, missing
     for folder in folders:
         text = _text(os.path.join(folder, METER), METER_MAX)
         try:

@@ -137,7 +137,7 @@ def test_a_stop_between_two_attempts_keeps_what_the_earlier_one_spent(tmp_path):
     folder(tmp_path, "paused-1", COUNT)
     folder(tmp_path, "failed-1")  # no key proxy count of its own: nothing is added for it
     assert costs.metered_usage(str(tmp_path)) == {"input": 100, "output": 10, "cache_read": 0, "cache_write": 0,
-                                                  "unknown_responses": 0}
+                                                  "unknown_responses": 1}
     assert lab.reported_usage(str(tmp_path))["total_tokens"] == 110
 
 

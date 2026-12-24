@@ -1214,9 +1214,11 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
               "tmp": os.path.join(out, "tmp") if tmp_in_run else None}
 
     def failed(kind, reason, detail=None):
+        result["reported"] = reported_usage(dest)
+        if kind == "auth" and result["reported"].get("unknown"):
+            kind = "adapter"  # `auth` with no figure reads as "nothing was spent" (autonomy.never_reached_the_model): not proven here
         result["failure"] = {"kind": kind, "reason": reason, "detail": detail}
         result["response"] = LAB.read_text(os.path.join(out, "response.md"), RESPONSE_LIMIT)
-        result["reported"] = reported_usage(dest)
         return result
 
     # What the runtime adds to an attempt; the attempts themselves (the wait on a pause, the place of the shared
