@@ -270,7 +270,9 @@ CARD_FILE_SENT: File sent: Ana Lima (Example Calendar)
 CARD_FILE_SOURCE: Source: @notes.example
 CARD_FILE_TEXT: ----- the new text; the mark │ at the start of each line is not part of it -----\na short note\n----- end of the new text -----
 CARD_FILE_TRASH_DRIVE: Goes to the Google Drive trash (recoverable for about 30 days)
+CARD_FILE_TRASH_FOLDER: Folder: Inbox
 CARD_FILE_TRASH_MODIFIED: Last changed: Tue 20/10/2026 18:00
+CARD_FILE_TRASH_NAME: File: Ana Lima (Example Calendar)
 CARD_FILE_TRASH_ONEDRIVE: Goes to the OneDrive trash (recoverable while it is in the trash)
 CARD_FILE_TRASH_SIZE: Size: 3.5 KB
 CARD_HIDDEN_NOTE: Some of the current text of the event or the message is not shown here: the platform's page shows all of it.

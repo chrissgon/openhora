@@ -176,8 +176,8 @@ def test_the_live_lines_open_the_card_of_the_file_in_the_google_subfolder_and_no
     lines = card_lines(desk, started)
     assert not pk.said(lines[0], "CARD_FILE_FOUND", PT), "the name given is the file's whole name: the card does not ask"
     assert_card(lines[:7], PT, ("CARD_FILE_CODE_TRASH", {"read_at": effect_doc(desk, started)["read_at"].replace("T", " ").replace("Z", " UTC")}),
-                ("CARD_ACCOUNT", {"account": "google", "address": "pat@example.com"}), ("CARD_FILE_NAME", {"name": "openhora-mark.png", "service": "Google Drive"}),
-                ("CARD_FILE_FOLDER", {"folder": "Arquivos › openhora"}), ("CARD_FILE_TRASH_SIZE", {"size": f"{len(PNG)} bytes"}),
+                ("CARD_ACCOUNT", {"account": "google", "address": "pat@example.com"}), ("CARD_FILE_TRASH_NAME", {"name": "openhora-mark.png", "service": "Google Drive"}),
+                ("CARD_FILE_TRASH_FOLDER", {"folder": "Arquivos › openhora"}), ("CARD_FILE_TRASH_SIZE", {"size": f"{len(PNG)} bytes"}),
                 ("CARD_FILE_TRASH_MODIFIED", {"modified": "2026-10-10T09:00:00.000Z"}), ("CARD_FILE_TRASH_DRIVE", {}))
     doc = effect_doc(desk, started)
     assert doc["operation"] == "trash" and doc["content"] is None and doc["target"] == {"kind": "file", "label": "default", "id": fdw.FILE_ID}
@@ -215,8 +215,8 @@ def test_the_card_in_english_says_only_what_the_docs_support(desk):
     lines = card_lines(desk, started, "en")
     card_sent(out["reply"], out["resend"], EN)
     card = "\n".join(lines)
-    assert pk.said(card, "CARD_FILE_TRASH_DRIVE", EN) and pk.said(card, "CARD_FILE_FOLDER", EN, folder="Arquivos › openhora")
-    assert pk.said(card, "CARD_FILE_NAME", EN, name="openhora-mark.png", service="Google Drive")
+    assert pk.said(card, "CARD_FILE_TRASH_DRIVE", EN) and pk.said(card, "CARD_FILE_TRASH_FOLDER", EN, folder="Arquivos › openhora")
+    assert pk.said(card, "CARD_FILE_TRASH_NAME", EN, name="openhora-mark.png", service="Google Drive")
     assert not any("delete" in line.lower() for line in lines), "the card never says the file is deleted"
 
 
@@ -395,7 +395,7 @@ def test_the_same_flow_on_onedrive_opens_the_card_and_after_the_approval_one_del
     assert doc["account"] == "microsoft" and doc["target"] == {"kind": "file", "label": "default", "id": f"{fod.DRIVE}/{fod.FILE_ID}"} and doc["base"]["parent"] == fod.FOLDER_ID
     assert doc["base"]["root"] == "/Documents/openhora" and doc["base"]["path"] == "openhora" and doc["base"]["etag"] == desk["ms"].etag(item_)
     card = "\n".join(lines)
-    assert pk.said(card, "CARD_FILE_NAME", PT, name="relatorio.pdf", service="OneDrive") and pk.said(card, "CARD_FILE_FOLDER", PT, folder="openhora") and pk.said(card, "CARD_FILE_TRASH_ONEDRIVE", PT)
+    assert pk.said(card, "CARD_FILE_TRASH_NAME", PT, name="relatorio.pdf", service="OneDrive") and pk.said(card, "CARD_FILE_TRASH_FOLDER", PT, folder="openhora") and pk.said(card, "CARD_FILE_TRASH_ONEDRIVE", PT)
     assert patches(desk["ms"]) == [] and fod.FILE_ID in desk["ms"].items
     done = approve(desk, started, "messaging", OWNER_KEY)
     assert done["result"]["written"] is True and done["result"]["moved_to_trash"] is True and done["result"]["id"] == f"{fod.DRIVE}/{fod.FILE_ID}"
