@@ -205,11 +205,13 @@ def missing_input_line(response: str, facts) -> str:
 
 VERDICT_HEADING = "## Verdict"
 VERDICTS = ("approve", "approve with changes", "request changes")      # the values of the review skill's template, the sternest last
+VERDICT_NAMED = re.compile(r"(?i)^ {0,3}#{1,6}[ \t]+[*_`]*verdict[*_`: \t]*#*[ \t]*$")      # any heading named Verdict
 FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
 
 
 def _verdict_of(text: str):
-    """The verdict of one review file: the word under its one `## Verdict` line outside code fences, or None."""
+    """The verdict of one review file: the word under its `## Verdict` line, or None. Outside code fences the file holds one heading
+    named Verdict, of any level, and it is that line."""
     lines, fence, places = (text or "").splitlines(), "", []
     for index, line in enumerate(lines):
         mark = FENCE.match(line)
@@ -218,9 +220,9 @@ def _verdict_of(text: str):
                 fence = ""
         elif mark:
             fence = mark.group(1)
-        elif line.rstrip() == VERDICT_HEADING:
+        elif VERDICT_NAMED.match(line):
             places.append(index)
-    if len(places) != 1:
+    if len(places) != 1 or lines[places[0]].rstrip() != VERDICT_HEADING:
         return None
     said = next((line.strip() for line in lines[places[0] + 1:] if line.strip()), "").strip("*_`")
     word = (said[:-1].strip("*_`") if said.endswith(".") else said).lower()

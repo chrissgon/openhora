@@ -45,6 +45,10 @@ def test_only_the_templates_place_and_words_are_read():
         "# Review\n\nI would approve this.\n",                       # no heading
         "# Review\n\n**Verdict**: approve\n\napprove\n",              # another place
         page("approve") + "\n## Verdict\napprove\n",                  # two headings
+        page("approve") + "\n### Verdict\nrequest changes\n",
+        page("approve") + "\n## Verdict:\nrequest changes\n",
+        page("approve") + "\n# **VERDICT:**\nrequest changes\n",
+        "### Verdict\napprove\n",                                     # not the template's place
         page("aprovar"),                                              # translated
         page("approved"),                                             # a synonym
         page("approve, but fix the first finding"),
@@ -144,6 +148,27 @@ def test_the_sentence_is_in_the_persons_language_and_the_stored_text_in_english(
     assert made.send_card(project, made.settings(project), ops.pending(path, stored["id"]), SENDER) is True
     card = str([json.loads(line) for line in sent().splitlines()])
     assert said.strip() in card and english.strip() not in card
+
+
+def replied(tree, tmp_path, monkeypatch, line: str) -> tuple:
+    """A review that was not read, its card sent to a phone, and `line` sent back as a reply to the card."""
+    path, out, stored = reviewed(tree, "maybe")
+    speak(path, "pt-BR", policies={"mine": {"groups": ["read", "talk", "answer"]}}, channels={"messaging": "mine"},
+          messaging={"senders": {"telegram": [SENDER]}, "notices": "text", "page_url": None})
+    made, project, _sent = make_bridge({"path": path}, tmp_path, monkeypatch)
+    assert made.send_card(project, made.settings(project), ops.pending(path, stored["id"]), SENDER) is True
+    [card] = [c for c in made.ledger.data["cards"] if c["pending_id"] == stored["id"]]
+    made.handle({"kind": "reply", "sender": SENDER, "chat": SENDER, "text": line, "reply_to": card["message_id"], "private": True, "update_id": 1})
+    return path, out, stored
+
+
+@pytest.mark.parametrize("line", ["Say clearly whether you approve.", "ok", "sim", "approve", "no"])
+def test_a_reply_to_the_card_on_a_messaging_app_answers_the_review(tree, tmp_path, monkeypatch, line):
+    path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
+    item = ops.pending(path, stored["id"])
+    assert (item["status"], item["resolution"], item["answer"]) == ("resolved", "answered", line)
+    (tree["adapter"] / "review.md").write_text(page("request changes"), encoding="utf-8")
+    assert ops.dispatch(path)["released"] == [] and st.calls(tree["adapter"]) == [f"{SKILL} 1", f"{SKILL} 2"]
 
 
 def test_an_effect_card_never_carries_a_note(gate_tree, monkeypatch):  # noqa: F811

@@ -626,13 +626,14 @@ def reply(bridge, turn) -> bool:
             return True
         bridge.handovers.replied(target, turn.chat, card, turn.first_line)
         return True
-    target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and card["kind"] in ("question", "effect") else None
+    asks = bool(card) and (card["kind"] == "question" or bridge.noted_review(card))      # a review with `notes` says "answer here" (#1449)
+    target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and (asks or card["kind"] == "effect") else None
     if target is not None and not bridge.listed_in(target, turn.sender):
         bridge.log(bridge.DROPPED)
         return True
     if target is not None and bridge.video.replied(target, turn.chat, card, turn.intent["text"]):      # V1d-1: the captions of a video (the review card and the delivery card)
         return True
-    if card and card["kind"] == "question":
+    if asks:
         bridge.act(target, turn.chat, "answer", card["pending_id"], card=card, text=turn.intent["text"])
     else:
         bridge.say(turn.project, turn.chat, turn.intent["text"])

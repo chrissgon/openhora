@@ -1440,6 +1440,16 @@ class Bridge(shell_kit.Jobs):
             return False
         return self.word_act(project, chat, card, word["op"])
 
+    def noted_review(self, card: dict) -> bool:
+        """Whether the ledger's card is of a review that waits with `notes` (#1449): its first sentence offers an answer, so a reply to it answers it."""
+        target = next((p for p in self.projects if p["id"] == card["project"]), None)
+        if target is None or card.get("kind") != "review":
+            return False
+        try:
+            return bool((self.ops.pending(target["path"], pending_id=card["pending_id"]).get("payload") or {}).get("notes"))
+        except self.ops.OpsError:
+            return False
+
     def word_on_list(self, chat: str, word: dict, found: list, shown: dict) -> bool:
         """The line came while the numbered list is the last message: a position decides that card; "all" is rejected for each card of the list and never approved; anything
         else, or a list that is no longer true (a card closed or changed), sends the list again (one card left: that card again)."""

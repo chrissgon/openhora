@@ -11,6 +11,8 @@
 
 **Rejected.** Searching the whole reply for the words: a review that quotes them would be released. A new ending word: the list of endings is closed in the store.
 
-**Cost.** A review whose verdict is written in another form stops the work until the person releases it.
+**Cost.** A review whose verdict is written in another form stops the work until the person releases it. The hash of the three flows changed, so an active routine on one of them stops until the person approves it again; a plan already open keeps its stored text.
+
+**On a messaging app.** A reply to the card of a review that waits with a sentence answers it, whatever its words, a yes or a no included, under the permission of an answer to a question.
 
 **Not built: step 2.** Sending the work back to the coding step once, with the findings, is left for a later package.
