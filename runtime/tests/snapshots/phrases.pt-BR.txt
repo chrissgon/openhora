@@ -1229,6 +1229,7 @@ TODO_ITEM: 3. Quarterly review
 TODO_MORE: Há mais tarefas abertas do que as mostradas.
 TODO_NONE: Não encontrei nenhuma tarefa aberta assim.
 TODO_NOT_CONNECTED: Não consigo ler o Example Calendar: a sua conta não está conectada para tarefas. Conecte-a de novo nas configurações do projeto.
+TODO_NO_DELETE: Ainda não consigo apagar uma tarefa, então não fiz nada. Posso marcar a tarefa como feita: mande "marcar como feita" e o nome da tarefa.
 TODO_NO_LISTS: Nenhuma lista de tarefas está configurada ainda. Escolha uma nas configurações do projeto.
 TODO_NO_LIST_SHOWN: Não tenho uma lista de tarefas para apontar. Peça suas tarefas primeiro e depois diga o número.
 TODO_SEVERAL: Qual tarefa? 3 tarefas abertas combinam:

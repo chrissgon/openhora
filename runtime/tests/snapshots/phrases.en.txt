@@ -1229,6 +1229,7 @@ TODO_ITEM: 3. Quarterly review
 TODO_MORE: There are more open tasks than the ones shown.
 TODO_NONE: I found no open task like that.
 TODO_NOT_CONNECTED: I cannot read Example Calendar: your account is not connected for tasks. Connect it again in the project's settings.
+TODO_NO_DELETE: I cannot delete a task yet, so I did nothing. I can mark the task as done: send "mark as done" and the name of the task.
 TODO_NO_LISTS: No task list is set up yet. Choose one in the project's settings.
 TODO_NO_LIST_SHOWN: I have no list of tasks to point to. Ask for your tasks first, then say the number.
 TODO_SEVERAL: Which task? 3 open tasks fit:
