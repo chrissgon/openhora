@@ -3522,13 +3522,16 @@ MESSAGES_LIMIT = (50, 1, 500)  # default, min, max
 
 
 def message_add(conn: sqlite3.Connection, *, conversation: str, role: str, text: str, task_id: int | None = None,
-                run_id: int | None = None) -> dict:
+                run_id: int | None = None, cursor: tuple | None = None) -> dict:
     """Record one message of a conversation, stored as given. role is `user` or `assistant`. Returns {"id",
-    "conversation", "role", "created_at"}."""
+    "conversation", "role", "created_at"}. `cursor` is a (name, value) that cursor_set would write, written in the
+    SAME transaction: a process that dies leaves both or neither."""
     if role not in MESSAGE_ROLES:
         raise StoreError(f"role must be one of {', '.join(MESSAGE_ROLES)}", EXIT_USAGE)
     conversation = text_arg(conversation, "conversation", LABEL_MAX)
     text = text_arg(text, "text", TEXT_MAX, multiline=True)
+    if cursor is not None:
+        cursor = (text_arg(cursor[0], "name", LABEL_MAX), text_arg(cursor[1], "value", VALUE_MAX))
     now = iso(utcnow())
     with write(conn):
         if task_id is not None:
@@ -3538,6 +3541,8 @@ def message_add(conn: sqlite3.Connection, *, conversation: str, role: str, text:
         message_id = conn.execute(
             "INSERT INTO conversation_messages (conversation, role, text, task_id, run_id, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?)", (conversation, role, text, task_id, run_id, now)).lastrowid
+        if cursor is not None:
+            _cursor_write(conn, *cursor, now)
     return {"id": message_id, "conversation": conversation, "role": role, "created_at": now}
 
 
@@ -3700,6 +3705,13 @@ def cursor_peek(conn: sqlite3.Connection, name: str) -> str | None:
     return row["value"] if row else None
 
 
+def _cursor_write(conn: sqlite3.Connection, name: str, value: str, now: str) -> None:
+    """The row of a cursor, inserted or replaced, inside the caller's transaction."""
+    conn.execute("INSERT INTO cursors (name, value, updated_at) VALUES (?, ?, ?) "
+                 "ON CONFLICT (name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+                 (name, value, now))
+
+
 def cursor_set(conn: sqlite3.Connection, name: str, value: str) -> dict:
     """Insert or replace a cursor: the cursor-set verb, in process, with the same limits. Returns {"name",
     "value", "updated_at"}."""
@@ -3707,9 +3719,7 @@ def cursor_set(conn: sqlite3.Connection, name: str, value: str) -> dict:
     value = text_arg(value, "value", VALUE_MAX)
     now = iso(utcnow())
     with write(conn):
-        conn.execute("INSERT INTO cursors (name, value, updated_at) VALUES (?, ?, ?) "
-                     "ON CONFLICT (name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
-                     (name, value, now))
+        _cursor_write(conn, name, value, now)
     return {"name": name, "value": value, "updated_at": now}
 
 

@@ -954,7 +954,7 @@ _CORE_EN = (
         "PLAN_ASK": "Shall I go ahead?",
         "PLAN_STORED": "(a plan was shown and waits for an OK)",
         "PLAN_DROPPED": "All right, I did nothing.",
-        "PLAN_GONE": "That question has expired: ask again.",
+        "PLAN_GONE": "That question is already closed. If you still need it, ask again.",
         "PLAN_NOT_LAST": "To confirm, reply \"yes\" to the question that ends in \"Shall I go ahead?\", or ask again.",
         "PLAN_TWO_OPEN": "Two questions wait for your answer: a card and \"Shall I go ahead?\". Reply to the message you mean.",
         "PLAN_REPLY_HOW_EMAIL": "Reply \"yes\" to this message to confirm.",

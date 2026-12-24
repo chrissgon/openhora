@@ -437,7 +437,7 @@ def test_an_entry_queued_before_groups_were_stored_is_checked_as_a_line_or_a_rou
     ops_say._queue_write(ctx, [])                                           # the line above is dropped by hand: the drain below takes the route
     ops_say.queue_route(ctx, request)
     assert [e.get("group") for e in ops_say._queue_read(ctx)] == ["request"]
-    ops_say._retag(ctx, "route", request, "talk")
+    ops_say._mark(ctx, "route", request, "group", "talk")
     assert [e.get("group") for e in ops_say._queue_read(ctx)] == ["talk"]
     ops_say._queue_write(ctx, [{k: v for k, v in e.items() if k != "group"} for e in ops_say._queue_read(ctx)])
     out = ops.route_queued(path)                                            # page has talk but not request: refused, and the request is told

@@ -54,7 +54,7 @@ def test_vacuity_a_frame_without_the_plan_item_differs_from_the_literal(rig, mon
 
 def test_a_correction_inherits_the_question_of_a_search_from_the_plan_and_the_new_plan_quotes_it(rig, monkeypatch):
     calls = []
-    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras: calls.append((args, said)) or "SEARCH-REPLY")
+    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras, held=False: calls.append((args, said)) or "SEARCH-REPLY")
     rig.says["text"] = op("research", {"question": "weather in Lisbon tomorrow"})
     first = say(rig, OWNER, LINE)
     assert "plan_confirm" in first
@@ -72,7 +72,7 @@ def test_an_inherit_from_another_operation_asks_again_and_the_old_plan_is_droppe
     say(rig, OWNER, "mostra minha agenda")      # `last` holds op items with no words
     rig.says["text"] = op("research", {}, inherit={"question": "weather in Lisbon"})
     out = say(rig, OWNER, "no, search the weather in Lisbon")
-    assert out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) and "plan_confirm" not in out and ops.plan_live(rig.world["path"], OWNER) is None
+    assert out["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) + "\n\n" + phrases.text("PLAN_ENDED", rig.cfg) and "plan_confirm" not in out and ops.plan_live(rig.world["path"], OWNER) is None
 
 
 def test_the_models_no_to_the_plan_item_with_a_new_detail_revises_the_plan_with_none_it_drops_it_and_its_yes_keeps_it_for_the_senders_own_ok(rig):
@@ -89,7 +89,9 @@ def test_the_models_no_to_the_plan_item_with_a_new_detail_revises_the_plan_with_
     assert revised["reply"] == question(rig, "UNDERSTOOD_RESEARCH", question="weather in Lisbon", cap=cap), "a different span: a new question, nothing ran"
     assert revised["plan_confirm"]["item"] != first["plan_confirm"]["item"] and ops.plan_live(rig.world["path"], OWNER)["item"] == revised["plan_confirm"]["item"]
     rig.says["text"] = text("answer", answers_item="i1", confirm="no", slot="question", span="weather in Lisbon")
-    dropped = say(rig, OWNER, "no, weather in Lisbon")
+    again = say(rig, OWNER, "no, weather in Lisbon")
+    assert again["reply"] == revised["reply"] and ops.plan_live(rig.world["path"], OWNER)["item"] == revised["plan_confirm"]["item"], "the very line the plan was asked for, once more: the platform may have delivered it twice"
+    dropped = say(rig, OWNER, "no, the weather in Lisbon")
     assert dropped["reply"] == phrases.text("PLAN_DROPPED", rig.cfg) and ops.plan_live(rig.world["path"], OWNER) is None, "the same words: the no changed nothing"
 
 
@@ -135,7 +137,7 @@ def test_the_frame_item_holds_only_the_operation_and_the_age_and_a_plan_the_cata
 def test_a_correction_that_inherits_earlier_words_keeps_them_in_the_plans_line_and_the_question_is_not_asked_again(rig, monkeypatch):
     """The correction's own line holds none of the inherited span: only the earlier words the plan carries make the search's span check pass after the OK."""
     ran = []
-    monkeypatch.setattr(ops_research, "_research", lambda project, ctx, question, channel, sender, line=None: ran.append((question, line)) or {"reply": "SEARCH-REPLY"})
+    monkeypatch.setattr(ops_research, "_research", lambda project, ctx, question, channel, sender, line=None, held=False: ran.append((question, line)) or {"reply": "SEARCH-REPLY"})
     rig.says["text"] = op("research", {"question": "weather in Lisbon tomorrow"})
     say(rig, OWNER, LINE)
     rig.says["text"] = op("research", {}, inherit={"question": "weather in Lisbon tomorrow"})

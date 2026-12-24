@@ -75,6 +75,7 @@ import urllib.parse
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import intake  # noqa: E402
+import line_received  # noqa: E402
 import line_stage  # noqa: E402
 import natural  # noqa: E402
 import ops_actor  # noqa: E402
@@ -713,7 +714,7 @@ def _remember(ctx: dict, channel, sender, items: list, incomplete: bool = False,
     with _lock:
         for old in [k for k, v in _LISTS.items() if (now - v["at"]).total_seconds() > LIST_WINDOW_S]:
             del _LISTS[old]
-        _LISTS[_slot(ctx, channel, sender)] = {"at": now, "items": list(items), "incomplete": incomplete, "purpose": purpose, "extra": dict(extra) if isinstance(extra, dict) else None, "whole": whole is True, "seen": 0,
+        _LISTS[_slot(ctx, channel, sender)] = {"at": now, "items": list(items), "incomplete": incomplete, "purpose": purpose, "extra": dict(extra) if isinstance(extra, dict) else None, "whole": whole is True, "seen": 0, "n": line_received.tick(),
                                                "pending": event_lookup._last_pending(ctx)}
 
 
@@ -723,11 +724,11 @@ def _drop(ctx: dict, channel, sender) -> None:
 
 
 def begin_turn(ctx: dict, channel, sender) -> None:
-    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of events is, S11)."""
+    """Called by `ops_say.say` at the start of every line of a messaging sender: the list is valid only for the line right after it (as the list of events is, S11). A list made after the line came is not the one it follows, so it does not count (LINE-ONCE-2)."""
     if channel == "messaging":
         with _lock:
             found = _LISTS.get(_slot(ctx, channel, sender))
-            if found is not None:
+            if found is not None and not line_received.after(found):
                 found["seen"] += 1
 
 
@@ -752,6 +753,8 @@ def _live(ctx: dict, channel, sender):
     now = ops_natural._clock()
     with _lock:
         found = _LISTS.get(_slot(ctx, channel, sender))
+    if line_received.after(found):      # LINE-ONCE-2: made after the line came: it stays for the next one
+        return None
     if found is not None and ((now - found["at"]).total_seconds() > LIST_WINDOW_S or found["seen"] > 1 or event_lookup._last_pending(ctx) > found["pending"]):
         _drop(ctx, channel, sender)
         return None

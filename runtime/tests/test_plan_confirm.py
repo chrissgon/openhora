@@ -87,7 +87,7 @@ def test_a_models_yes_never_runs_a_plan_only_the_senders_ok_does(rig, monkeypatc
     """Guard: the model says `answer confirm yes` to the plan item of a search: one sentence asking to reply to the question, the plan still live and nothing run. A yes the model reads
     and code does not read in the line is refused by the check before anything."""
     calls = []
-    monkeypatch.setattr(ops_research, "reply", lambda *a: calls.append(a) or "SEARCH-REPLY")
+    monkeypatch.setattr(ops_research, "reply", lambda *a, **k: calls.append(a) or "SEARCH-REPLY")
     rig.says["text"] = op("research", {"question": "weather in Lisbon tomorrow"})
     first = say(rig, OWNER, "will it rain in Lisbon, weather in Lisbon tomorrow")
     assert "plan_confirm" in first
@@ -97,7 +97,7 @@ def test_a_models_yes_never_runs_a_plan_only_the_senders_ok_does(rig, monkeypatc
     assert ops.plan_live(rig.world["path"], OWNER)["item"] == first["plan_confirm"]["item"], "the plan is kept for a yes the bridge can take"
     rig.says["text"] = text("answer", answers_item="i1", confirm="yes", slot="question", span="Lisbon")
     refused = say(rig, OWNER, "ok, go on, Lisbon")      # a yes the model reads and code does not: the check refuses it
-    assert refused["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) and calls == []
+    assert refused["reply"] == phrases.text("IX_ASK_AGAIN", rig.cfg) + "\n\n" + phrases.text("PLAN_ENDED", rig.cfg) and calls == []
 
 
 # --- the plan --------------------------------------------------------------------------------------------------------------------------------
@@ -165,7 +165,7 @@ def test_a_plan_ok_is_a_messaging_argument(rig):
 def test_a_research_decision_asks_even_with_confirm_reads_off_and_runs_only_after_the_ok(rig, monkeypatch):
     """The model chose research (a stand-in route); `ops_research.reply` is not called before the OK and is called once after it."""
     calls = []
-    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras: calls.append(args) or "SEARCH-REPLY")
+    monkeypatch.setattr(ops_research, "reply", lambda project, ctx, args, said, channel, sender, extras, held=False: calls.append(args) or "SEARCH-REPLY")
     rig.says["text"] = op("research", {"question": "weather in Lisbon tomorrow"})
     line = "will it rain in Lisbon, weather in Lisbon tomorrow"
     for who in (OWNER, OFF):

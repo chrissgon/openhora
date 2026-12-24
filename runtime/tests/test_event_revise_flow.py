@@ -212,7 +212,7 @@ def test_a_failed_model_call_says_so_and_a_change_with_nothing_named_asks_what(w
     model = build(world, monkeypatch, None)
     old, sha = create(world)
     got = revise(world, old, sha, LIVE)
-    assert got == {"say": phrases.text("IX_DOWN", ops_core.context(world["path"])["cfg"]), "resend": old} and open_cards(world) == [old], "the sentence, then the card again"
+    assert got == {"say": phrases.text("IX_DOWN", ops_core.context(world["path"])["cfg"]), "resend": old, "unread": True} and open_cards(world) == [old], "the sentence, then the card again"
     ops_interpret.forget_all()
     model.text = op_text("event-change")
     got = revise(world, old, sha, "muda o evento")

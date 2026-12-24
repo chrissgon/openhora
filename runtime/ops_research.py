@@ -147,7 +147,8 @@ def _failure_word(result: dict, cap: float) -> str:
     return "RS_FAILED"
 
 
-def _research(project: str, ctx: dict, question: str, channel, sender, line=None) -> dict:
+def _research(project: str, ctx: dict, question: str, channel, sender, line=None, held: bool = False) -> dict:
+    """`held`: the caller is inside the project's router lock and stays in it until this returns (a line the router named: `ops_say._run_named`), so it is not taken again."""
     cfg, store = ctx["cfg"], ctx["store"]
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     limits = cfg["research"]
@@ -170,7 +171,7 @@ def _research(project: str, ctx: dict, question: str, channel, sender, line=None
         prompt = ops_runs.task_prompt(question, TASK_TEXT, [])      # the question and the fixed task text: no standing instructions and nothing else of the project (the run is on the open network)
     except lab.LabError:
         return _outcome(t("RS_FAILED"), "failed")
-    with core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
+    with contextlib.nullcontext() if held else core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
         ops_runs._recover(ctx, holding_route=True)
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")
@@ -291,16 +292,16 @@ def research(project: str, question: str, channel: str | None = None, sender: st
     return _research(project, ctx, _question(question), channel, sender)
 
 
-def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict) -> str:
+def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict, held: bool = False) -> str:
     """The reply of `research` chosen by the interpreter (runtime/ops_natural.py `run` has already asked the policy). The question is checked to be a span of the line, as the name of a
-    file is; else the fixed ask-again sentence and nothing runs. The conversation keeps a neutral word for the reply, and the interpreter stored the line as one."""
+    file is; else the fixed ask-again sentence and nothing runs. The conversation keeps a neutral word for the reply, and the interpreter stored the line as one. `held`: see `_research`."""
     cfg = ctx["cfg"]
     extras["stored"] = phrases.text("RS_STORED", cfg)
     wanted = args.get("question")
     if not isinstance(wanted, str) or not natural.normal(wanted) or natural.normal(wanted) not in natural.normal(said) or len(wanted.strip()) > QUESTION_MAX:
         return phrases.text("IX_ASK_AGAIN", cfg)
     try:
-        return _research(project, ctx, wanted.strip(), channel, sender, said)["reply"]
+        return _research(project, ctx, wanted.strip(), channel, sender, said, held)["reply"]
     except core.RunBusy:
         return phrases.text("RS_BUSY", cfg)
     except core.OpsError as e:
