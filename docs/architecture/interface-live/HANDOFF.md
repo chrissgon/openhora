@@ -35,7 +35,6 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 ## What remains
 
 - **CW7:** a building's name may lie under the top bar while its facade is in view (1024 x 640 at rest; a landscape phone); prefer the side of the building that lies in the free area.
-- **The forwarded notice** on the page.
 - **The help text of `pending`**, with the commands fixture.
 - **The Safari measurement**, by the maintainer at the screen (open Safari on the served measure page), before the final pull request (W2-50).
 - **The guide pictures**, regenerated last.
