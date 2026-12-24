@@ -275,7 +275,6 @@ TABLE = {
     "ANSWERED_AS": "(respondido com base nas fontes: pedido {request})",
     "BODY_NOT_NAMED": "O agente de planejamento não disse como fazer o pedido {request}",
     "NOT_NAMED_NEXT": "Cancele com \"/cancel {request}\", escolha um fluxo na página da plataforma ou com: {route}, ou comece de novo com \"/new\" e o seu texto",
-    "NOT_NAMED_NEXT_PHONE": "Cancele com \"/cancel {request}\", escolha um fluxo {where}, ou comece de novo com \"/new\" e o seu texto",
     "QUEUED_REQUEST": "Anotei o seu pedido {request}. O agente de planejamento olha para ele quando o trabalho atual terminar.",
     "PROPOSES": "O agente de planejamento propõe: ",
     "PLANNING_NOT_STARTED": "O agente de planejamento não pode começar agora: {why}. Nada foi feito.",

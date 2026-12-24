@@ -166,6 +166,8 @@ ATT_WAITING_HEAD: Acme Launch: files waiting for your answer
 ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
+BODY_CANNOT_YET: I can't do request move the review yet: openhora does not do this kind of work yet.
+BODY_KIND_NOT_YET: openhora does not do this kind of work yet.
 BODY_NOT_NAMED: The planning agent did not say how to do request move the review
 BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on the platform's page (a page opened on a phone cannot show it yet), or in this chat when this app may send videos.\nIf it is right, make the final video. To change something, change the captions: a new draft is made.\n\nAnswer "continue" to make the final video from this draft, or change the captions or media to make a new one.
 BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nNo picture was made to show where the face is.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
@@ -704,7 +706,6 @@ NOT_APPROVABLE: Pending decision 12 is a plan: approve takes a plan or an accept
 NOT_BUILT: I cannot answer from the sources yet: that part of the platform is not ready.
 NOT_FOUND: Not found in the sources read: notes.example, plan.example.
 NOT_NAMED_NEXT: Cancel it with "/cancel move the review", choose a flow on the platform's page or with: primary, or start again with "/new" and your text
-NOT_NAMED_NEXT_PHONE: Cancel it with "/cancel move the review", choose a flow on the platform's page, or start again with "/new" and your text
 NOT_OFFERED: That card did not offer an approval. Send "/pending" for the current one.
 NOT_OPEN: Pending decision 12 is pending, not open.
 NOT_OPEN_DONE: Decision #12 is not open any more. Result: pending.
@@ -1205,6 +1206,7 @@ TITLE_CAL_CANCEL_OCCURRENCE: Calendar: cancel one occurrence
 TITLE_CAL_CANCEL_SERIES: Calendar: cancel a whole series
 TITLE_CAL_CHANGE: Calendar: change an event
 TITLE_CAL_CREATE: Calendar: new event
+TITLE_CANNOT_YET: This cannot be done yet
 TITLE_FILE_CREATE: Files: new file
 TITLE_FILE_REPLACE: Files: new revision
 TITLE_FILE_SAVE: Files: save the file you sent

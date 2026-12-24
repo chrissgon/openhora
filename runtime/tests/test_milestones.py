@@ -81,7 +81,8 @@ def test_a_task_without_a_manifest_is_never_mandatory(tree):
     root = str(tree["tree"])
     (tree["tree"] / "skills" / "demo-writes" / "evals" / "runtime-manifest.json").unlink()
     assert plan.mandatory("demo-writes", root) is False and plan.mandatory("demo-asks", root) is False
-    tasks = plan.from_flow(flow_files.load("demo", root), root, PACK)
-    assert [(t["milestone"], t["mandatory_milestone"]) for t in tasks] == [(False, False), (True, False)]
-    alone = plan.from_skill("demo-writes", "Profile", root)
-    assert (alone[0]["milestone"], alone[0]["mandatory_milestone"]) == (False, False)
+    for make in (lambda: plan.from_flow(flow_files.load("demo", root), root, PACK),    # and no plan holds it (#1439)
+                 lambda: plan.from_skill("demo-writes", "Profile", root)):
+        with pytest.raises(plan.NotRunnable) as refused:
+            make()
+        assert refused.value.skill == "demo-writes"
