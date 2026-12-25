@@ -1676,7 +1676,8 @@ class Bridge(shell_kit.Jobs):
         """One line of `/pending`: a question is said in plain words (messaging_pending: what it asks, or that the request was not understood), any other decision as its kind and its title."""
         if listed["kind"] == "question" and (settings or {}).get("notices") == "text":      # what is asked is the project's text: a project whose notices carry none of it lists the question as it always did
             try:
-                said = pending_view.line(self.ops.pending(project["path"], pending_id=listed["id"]), settings)
+                item = self.ops.pending(project["path"], pending_id=listed["id"])
+                said = pending_view.line({**item, "body": self.ops.refusal_note.unnoted(item)}, settings)      # the notes on top of a run's card are not what it asks
             except self.ops.OpsError:
                 said = None
             if said:

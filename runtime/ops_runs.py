@@ -51,6 +51,7 @@ import documents
 import imported
 import lab
 import parallel
+import refusal_note
 import skill_meta
 import upkeep
 import router
@@ -148,7 +149,7 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
                       "answers are below, oldest first. Each answer is the user's decision: record it where the "
                       "skill says decisions are recorded, and do not ask it again."]
         for n, item in enumerate(answered, 1):
-            parts += ["", f"--- your reply {n} ---", (item.get("body") or "").strip(), "",
+            parts += ["", f"--- your reply {n} ---", refusal_note.unnoted(item).strip(), "",
                       f"--- the user's answer {n} ---", (item.get("answer") or "").strip()]
     return "\n".join(parts) + "\n"
 

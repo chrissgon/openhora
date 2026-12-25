@@ -17,6 +17,7 @@ A run whose card says something on top (why a review waits, or that a web run di
 key of RUN), and its body begins with the English sentences.
 
   noted(notes, body)           the body with the English sentences of `notes` before it: what is stored
+  unnoted(item)                the body without them: for a reader that takes its first line, or hands it back to a model
   valid(said)                  whether it can be said: a key of KEYS, exactly the fields of its phrase, each a short text of one line with nothing hidden in it
   note(row, cfg, tag)          the note of a task row as a person reads it: its phrase, or the note as it is stored
   task(row, cfg, tag)          the row with that note (the same row when it has none to say)
@@ -137,6 +138,14 @@ def opening(why: str, said) -> str:
 
 def noted(notes: list, body: str) -> str:
     return "".join(phrases.en(key) + "\n\n" for key, _fields_of in notes) + body
+
+
+def unnoted(item: dict) -> str:
+    """The body of a decision without the stored sentences noted() put before it: what the run itself said."""
+    payload, body = item.get("payload"), item.get("body")
+    body = body if isinstance(body, str) else ""
+    notes = payload.get("notes") if isinstance(payload, dict) else None
+    return body.removeprefix(noted(notes, "")) if isinstance(notes, list) and all(valid(n, RUN) for n in notes) else body
 
 
 def decision(item: dict, cfg=None, tag=None) -> dict:
