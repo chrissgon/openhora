@@ -1,6 +1,8 @@
 // Building the page's elements. Everything that came from the service is put in the document as text, never as markup:
 // a string child becomes a text node, setText assigns textContent, and nothing here builds markup from a string.
 
+import { syncChildren } from "./blocks/children.js";
+
 const FORBIDDEN = /^(on[a-z]+|style)$/i;
 
 /**
@@ -60,5 +62,15 @@ export function setText(node, text) {
 /** Empty a node and put the given children in it. */
 export function fill(node, ...children) {
   node.replaceChildren(...children.flat().filter((c) => c !== undefined && c !== null && c !== false).map((c) => (c instanceof Node ? c : document.createTextNode(String(c)))));
+  return node;
+}
+
+/**
+ * Brings `node`'s elements to `kept` then `rest`, and leaves in the page every one that stays (`syncChildren`): a press that starts on it still gets its click,
+ * and it keeps the keyboard focus.
+ * @param {HTMLElement} node @param {Node} kept @param {...(Node | null | false | undefined)} rest
+ */
+export function fillAfter(node, kept, ...rest) {
+  syncChildren(node, /** @type {HTMLElement[]} */ ([kept, ...rest].filter((c) => Boolean(c))));
   return node;
 }

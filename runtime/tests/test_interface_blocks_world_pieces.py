@@ -572,6 +572,60 @@ def test_a_dressed_figure_is_drawn_with_its_costume_on_every_frame(tmp_path):
     assert out["dressedFrame1"] != out["plainFrame1"], "the costume stays on when the figure changes frame"
 
 
+KEPT = r"""
+import "@FAKE@";
+import { createFigure } from "@JS@/blocks/world-figure.js";
+import { createOwl } from "@JS@/blocks/world-owl.js";
+import { lookFor } from "@JS@/office/look.js";
+const out = {};
+const watch = (name, block, models) => {
+  block.set(models[0]);
+  const canvas = block.el.children[0];
+  const was = canvas.dropped || 0;
+  block.setFrame(1); block.setFrame(0); block.mark(true); block.mark(false); block.set(models[1]); block.setFrame(1); block.rescale(2);
+  out[name] = { first: block.el.children[0] === canvas, taken: (canvas.dropped || 0) - was, canvases: block.el.children.filter((n) => (n.attrs.class || "").includes("wb-blk-art")).length, kids: block.el.children.map((n) => n.attrs.class) };
+};
+const ada = { name: "Ada", state: "working", look: lookFor("ada"), pose: "type", dir: "up", scale: 3, step: { kind: "writing", target: "a.md" } };
+watch("figure", createFigure({ paint: () => {} }), [ada, { ...ada, pose: "walk", dir: "down", marked: true }]);
+watch("owl", createOwl({ paint: () => {} }), [{ frame: "type", scale: 3 }, { frame: "raise", scale: 3 }]);
+// what stays around the picture is left in the page too: the wing's button (its focus, a press on it) and a figure's label
+const around = (name, block, model, cls) => {
+  block.set(model);
+  const find = () => block.el.children.find((n) => (n.attrs.class || "") === cls);
+  const node = find(), was = node ? node.dropped || 0 : -1;
+  block.mark(true); block.mark(false); block.mark(true); block.setFrame(1); block.rescale(2);
+  if (name === "wing") block.set(model);
+  out[name] = { there: Boolean(node) && find() === node, taken: node ? (node.dropped || 0) - was : -1 };
+};
+around("wing", createOwl({ paint: () => {} }), { frame: "raise", scale: 3 }, "wb-blk-wp-owl-wing");
+around("head", createFigure({ paint: () => {} }), ada, "wb-blk-wp-head");
+// a dimmed figure stays dim at another scale
+const dimmed = createFigure({ paint: () => {} });
+dimmed.set({ ...ada, dim: true });
+dimmed.rescale(2);
+out.dim = dimmed.el.children[0].attrs.class;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_what_stays_around_a_picture_is_never_taken_out_and_a_dimmed_figure_stays_dim_at_another_scale(tmp_path):
+    out = run_node(tmp_path, KEPT)
+    for name in ("wing", "head"):
+        assert out[name] == {"there": True, "taken": 0}, (name, out[name])
+    assert "is-dim" in out["dim"] and "is-x2" in out["dim"], out["dim"]
+
+
+@needs_node
+def test_the_picture_of_a_figure_and_of_the_owl_never_leaves_the_page(tmp_path):
+    """A canvas taken out of the page between a press and its release gets no click from the browser: each frame and model is painted on the one already there."""
+    out = run_node(tmp_path, KEPT)
+    for name in ("figure", "owl"):
+        assert out[name]["first"] and out[name]["taken"] == 0 and out[name]["canvases"] == 1, (name, out[name])
+    assert out["figure"]["kids"][1:] == ["wb-blk-wp-head", "wb-blk-wp-ring"], "what stands around the picture still follows the model"
+    assert out["owl"]["kids"][1:] == ["wb-blk-wp-owl-wing"]
+
+
 SAY = r"""
 import "@FAKE@";
 import { bubbleOf } from "@JS@/blocks/world-labels.js";

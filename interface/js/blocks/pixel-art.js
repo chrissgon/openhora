@@ -68,6 +68,19 @@ export function artCanvas(buf, scale, { paint = paintOnCanvas } = {}) {
   return canvas;
 }
 
+/**
+ * Paint another picture on a canvas made by `artCanvas`: the node stays, in the page too. A press that starts on it then ends on it and the browser sends the click,
+ * which it does not for a node taken out of the page in between (a figure's picture changes several times a second).
+ * @param {HTMLCanvasElement} canvas @param {Parameters<Paint>[1]} buf @param {number} scale @param {{ paint?: Paint }} [deps]
+ */
+export function repaintArt(canvas, buf, scale, { paint = paintOnCanvas } = {}) {
+  rescaleArt(canvas, scale);
+  // a canvas empties itself when its size is written, so only a new size is
+  if (canvas.getAttribute("width") !== String(buf.w)) canvas.setAttribute("width", String(buf.w));
+  if (canvas.getAttribute("height") !== String(buf.h)) canvas.setAttribute("height", String(buf.h));
+  paint(canvas, buf);
+}
+
 /** Show a canvas made by `artCanvas` at another scale (the camera's zoom, WP-7): its class changes, its pixels and its node stay. @param {HTMLCanvasElement} canvas @param {number} scale */
 export function rescaleArt(canvas, scale) {
   if (!SCALES.includes(scale)) throw new Error("a piece is shown at 1 to 6 times its size");
@@ -82,17 +95,33 @@ export function rescaleArt(canvas, scale) {
  * @param {{ paint?: Paint }} [deps]
  * @returns {HTMLCanvasElement}
  */
-export function figureCanvas(look, { pose, dir, frame = 0, held, seated, costume }, scale, deps = {}) {
+export function figureCanvas(look, request, scale, deps = {}) {
+  return artCanvas(figurePixels(look, request), scale, deps);
+}
+
+/**
+ * The pixels of the frame `figureCanvas` shows.
+ * @param {Appearance} look
+ * @param {FigureFrame} request
+ */
+export function figurePixels(look, { pose, dir, frame = 0, held, seated, costume }) {
   const n = POSE_FRAMES[pose];
   const f = ((Math.floor(frame) % n) + n) % n;
   // `held` and `seated` are the renderer's own optional fields (render.js reads req.held and req.seated); the contract's typedef names the four others only
   const request = /** @type {import("../office/art/character/render.js").CharacterFrameRequest} */ (/** @type {unknown} */ ({ appearance: look, dir, pose, frame: f, held, seated,
     ...(costume && COSTUMES.includes(costume) ? { costume } : {}) }));
-  return artCanvas(renderCharacter(request).buf, scale, deps);
+  return renderCharacter(request).buf;
 }
+
+/** Each canvas's context, asked once however often it is painted. @type {WeakMap<HTMLCanvasElement, CanvasRenderingContext2D | null>} */
+const contexts = new WeakMap();
 
 /** @type {Paint} */
 function paintOnCanvas(canvas, buf) {
-  const ctx = canvas.getContext ? canvas.getContext("2d") : null;
+  let ctx = contexts.get(canvas);
+  if (ctx === undefined) {
+    ctx = canvas.getContext ? canvas.getContext("2d") : null;
+    contexts.set(canvas, ctx);
+  }
   if (ctx) ctx.putImageData(new ImageData(buf.data, buf.w, buf.h), 0, 0);
 }

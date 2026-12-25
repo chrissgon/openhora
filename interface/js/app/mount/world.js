@@ -184,6 +184,12 @@ function paintOf() {
   return paint;
 }
 
+/** What a clock's answer decides of an interior: its local day, its offset and its zone. Its `now` itself moves at every read. @param {any} clock */
+const dayOf = (clock) => {
+  const at = Date.parse(clock && clock.now);
+  return Number.isFinite(at) ? `${new Date(at + (Number(clock.offset_minutes) || 0) * 60000).toISOString().slice(0, 10)}|${clock.offset_minutes}|${clock.zone}` : "";
+};
+
 /** The route as the page names it, for telling a move to another route from a draw of the same one. @param {MountContext} ctx */
 const routeKey = (ctx) => JSON.stringify(ctx.route);
 
@@ -421,7 +427,9 @@ export function mountWith(first, makeHost) {
     const one = (id, own, isAhead) => {
       const entry = next.projects.find((p) => p.id === id);
       if (!own || !entry) return;
-      const refs = [entry, ...Object.values(own), setting, seasons, daylight, light.offset];
+      // the clock is read again every 30 s: the day it names holds the entry, not the answer's object (W2-145)
+      const { clock: read, ...answers } = /** @type {Record<string, any>} */ (own);
+      const refs = [entry, ...Object.values(answers), dayOf(read), setting, seasons, daylight, light.offset];
       const before = made.get(id);
       let made1 = before;
       if (!before || before.refs.length !== refs.length || before.refs.some((r, i) => r !== refs[i])) {
@@ -584,6 +592,8 @@ export function mountWith(first, makeHost) {
       stats: () => world.stats(),
       /** fly the camera to a building, an agent or the city @param {import("../../office/camera-control.js").HomeTarget} target */
       flyTo: (target) => world.flyTo(target),
+      /** the project already shown, chosen again, is framed again: no route changes, so `sync` would move nothing (W2-147) */
+      reframe: (/** @type {string} */ id) => world.flyTo({ kind: "building", id }),
       /** the room of the route's project, by its id or name; false while there is no project or its building is not ready (the tour, 7.2) */
       showRoom: (/** @type {string} */ room) => Boolean(ctx.route.project) && world.showRoom(/** @type {string} */ (ctx.route.project), room),
       showAgent: (/** @type {string} */ agent) => Boolean(ctx.route.project) && world.showAgent(/** @type {string} */ (ctx.route.project), agent),

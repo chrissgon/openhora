@@ -455,6 +455,26 @@ def test_a_close_the_browser_makes_gives_the_focus_back_or_reopens_in_flight(tmp
     assert o["own"] == ["close", "close"], "safe without onSafe calls onClose once; the close event that follows adds nothing"
 
 
+GIVEN_BACK = r"""
+import "@FAKE@";
+import { createDialog } from "@JS@/blocks/dialog.js";
+const asked = [];
+const opener = document.createElement("button");
+const plain = opener.focus.bind(opener);
+opener.focus = (opts) => { asked.push(opts || null); plain(); };
+const d = createDialog({ title: "Erase this memory", safe: "Cancel" });
+d.open(opener); d.safe.click();
+d.open(opener); d.el.close(); (d.el.listeners.close || []).forEach((fn) => fn({}));
+console.log(JSON.stringify(asked));
+"""
+
+
+@needs_node
+def test_the_focus_a_dialog_gives_back_scrolls_nothing(tmp_path):
+    """The opener can be an element of the world: a plain `focus()` would scroll the world's box under the camera (W2-144)."""
+    assert run_node(tmp_path, GIVEN_BACK) == [{"preventScroll": True}, {"preventScroll": True}], "closed by the block and by the browser"
+
+
 @needs_node
 def test_in_flight_both_buttons_are_disabled_and_escape_does_not_close(tmp_path):
     o = run_node(tmp_path, DIALOG)
