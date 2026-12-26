@@ -192,7 +192,8 @@ def document(effect: str, cfg: dict, request: dict, payload: dict, changeset: di
 def body(doc: dict, sha256: str) -> str:
     """What the person reads before approving: the repository, base and head, the title, the body whole, each file
     with its hash, each removed path, the hash, and the command that approves."""
-    lines = ["Code opens this pull request after your approval, and nothing else:", "",
+    nothing_else = "" if doc.get("documents") else ", and nothing else"      # documents that wait change too, and are named below
+    lines = [f"Code opens this pull request after your approval{nothing_else}:", "",
              f"Repository: {doc['repo']}", f"Base ← head: {doc['base']} ← {doc['head']}",
              f"Commit: one commit, made by the code provider with your own git and signature, over {doc['project_commit']}",
              f"Title: {doc['title']}", "Body:", doc["body"].rstrip("\n"), "", "Files:"]

@@ -45,6 +45,7 @@ import workcopy  # noqa: E402
 
 FOLDER, LIST = "held", "held.json"
 RETURNED_FILE = "returned.json"      # what the host wrote into the project after a run
+COUNTED_MAX = 2000      # lines of either text up to which the card counts the lines added and removed
 UNREAD = "the documents that wait in the run folder cannot be read"
 
 
@@ -125,15 +126,23 @@ def place(ctx: dict, dest: str, run_id: int, task_id: int) -> dict:
             rel = entry["path"]
             target = _join(project, rel)
             now = workcopy._sha256(target) if os.path.isfile(target) else None
+            line = {"path": rel, "before": entry["before"], "after": entry["after"]}
+            saved = _join(os.path.join(dest, FOLDER, "before"), rel)
             if now == entry["after"]:
-                continue
-            if now != entry["before"] or not _may_write(cfg, project, rel):
+                if line in record or workcopy._sha256(saved) != entry["before"]:
+                    continue      # it was there already, or an earlier call placed and recorded it
+            elif now != entry["before"] or not _may_write(cfg, project, rel):
                 left.append(rel)
                 continue
-            with open(target, "rb") as f:
-                workcopy._write(_join(os.path.join(dest, FOLDER, "before"), rel), f.read())
-            workcopy._write(target, entry["data"])
-            record.append({"path": rel, "before": entry["before"], "after": entry["after"]})
+            else:
+                try:
+                    with open(target, "rb") as f:
+                        workcopy._write(saved, f.read())
+                    workcopy._write(target, entry["data"])
+                except OSError:      # this file alone stays as it is, and is named; the new version stays in the run folder
+                    left.append(rel)
+                    continue
+            record.append(line)      # also for a write whose record a crash lost
             record_returned(dest, run_id, task_id, record)
             placed.append({"path": rel, "class": entry["class"]})
         if placed and documents.enabled(cfg):
@@ -166,17 +175,23 @@ def check(doc: dict, payload: dict) -> dict:
 
 
 def done(ctx: dict, item: dict, doc: dict, approval_id, result: dict, actor=None) -> dict:
-    """An executed effect: what waits is placed, then the effect is done. A failure to place leaves the effect open, and
-    approving it again sends nothing twice."""
+    """An executed effect: what waits is placed, then the effect is done. The effect is out, so no failure to place keeps it
+    open (answered or rejected, it would be sent again, or said to be rejected): the result names what was not placed."""
     placed = None
     if doc.get("documents"):
         try:
             placed = place(ctx, item["payload"]["run_dir"], item["run_id"], item["task_id"])
-        except (HeldError, OSError) as e:
-            raise core.OpsError(f"the effect was executed, but the documents that wait were not placed: {e}; the effect stays "
-                                "open, and approving it again with the same hash tries again", 1) from None
+        except Exception as e:
+            placed = _not_placed(ctx, doc, e)
     out = core._stored(ctx, ctx["store"].effect_done, item["id"], approval_id, by="user", result=result, actor=actor)
     return out if placed is None else {**out, "documents": placed}
+
+
+def _not_placed(ctx: dict, doc: dict, error: Exception) -> dict:
+    """What the project holds after a placing that broke off: the paths that have the new text, and the others."""
+    project = os.path.realpath(ctx["cfg"]["project"])
+    there = [d["path"] for d in doc["documents"] if workcopy._sha256(_join(project, d["path"])) == d["sha256"]]
+    return {"placed": there, "left": [d["path"] for d in doc["documents"] if d["path"] not in there], "error": type(error).__name__}
 
 
 def into_copy(entries: list, copy: str) -> None:
@@ -193,7 +208,11 @@ def listed(project: str, entries: list, most: int) -> str:
                 old = f.read().decode("utf-8", errors="replace").splitlines()
         except OSError:
             old = []
-        codes = difflib.SequenceMatcher(None, old, entry["data"].decode("utf-8", errors="replace").splitlines(), autojunk=False).get_opcodes()
+        new = entry["data"].decode("utf-8", errors="replace").splitlines()
+        if max(len(old), len(new)) > COUNTED_MAX:      # comparing two long texts takes seconds, under the write lock
+            lines.append(f"- waiting: {hidden_text.shown_path(entry['path'])}")
+            continue
+        codes = difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
         added = sum(j2 - j1 for tag, _i1, _i2, j1, j2 in codes if tag != "equal")
         removed = sum(i2 - i1 for tag, i1, i2, _j1, _j2 in codes if tag != "equal")
         lines.append(f"- waiting: {hidden_text.shown_path(entry['path'])} (+{added} -{removed} lines)")

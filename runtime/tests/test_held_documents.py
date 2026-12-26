@@ -6,8 +6,10 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_held_documents.py
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
+import time
 from pathlib import Path
 
 import pytest
@@ -291,3 +293,208 @@ def test_the_list_of_waiting_documents_is_kept_when_the_card_is_cut(tree):
                                                    'python3 -c "print(\'long line. \' * 150000)" > "$out/response.md"'))
     _out, item = ran(path)
     assert item["payload"]["body_cut"] and item["body"].rstrip().splitlines()[-1].startswith(f"- waiting: {PLAN}")
+
+
+# --- the review of the pull request: one bad folder, a no while a release waits, an effect already sent, the sweep ---
+
+
+def broken(item) -> None:
+    (Path(item["payload"]["run_dir"]) / "held" / "files" / PLAN).write_text("not what was stored\n")
+
+
+def forged(item, text: str) -> None:
+    """held/ rewritten whole: its file and its list agree with each other, and not with the card."""
+    folder = Path(item["payload"]["run_dir"]) / "held"
+    (folder / "files" / PLAN).write_text(text)
+    stored = json.loads((folder / "held.json").read_text())
+    stored["files"][0]["after"] = hashlib.sha256(text.encode()).hexdigest()
+    (folder / "held.json").write_text(json.dumps(stored))
+
+
+def test_one_bad_held_folder_holds_its_task_and_the_round_goes_on(tree):
+    path = git_project(tree)
+    persons(tree)
+    other = tree["project"] / "docs" / "other.md"
+    other.write_text("theirs\n")
+    apart(tree)
+    code(tree, f'if [ "$1" = 1 ]; then echo run > {PLAN}; else echo run > docs/other.md; fi\n')
+    ops.request(path, "Change the app.", "apart")
+    _one, one = ran(path)
+    _two, two = ran(path)
+    broken(one)
+    ctx = ops_core.context(path)
+    snapshot = {"reviews": [{"pending": i, "task": {"id": i["task_id"]}, "agent": "a"} for i in (one, two)], "agents": {"a": {"facts": {}}}}
+    autonomy = st.load("autonomy")
+    decided = {"release": [one["id"], two["id"]]}
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(autonomy, "mode_of", lambda facts: "autonomous")
+        out = ops_round._mode_releases(ctx, [], snapshot, decided, skip=lambda task: False)
+    assert [r["pending_id"] for r in out] == [two["id"]] and other.read_text() == "run\n"
+    assert [(h["pending_id"], "cannot be read" in h["why"]) for h in decided["held"]] == [(one["id"], True)]
+    assert read(tree) == MINE and ops.pending(path, one["id"])["status"] == "open"
+
+
+@pytest.mark.parametrize("said", ["answer", "cancel"])
+def test_a_no_given_while_a_release_waits_places_nothing(tree, monkeypatch, said):
+    path = started(tree)
+    _out, item = ran(path)
+    lock, once = ops_core._write_lock, []
+
+    @contextlib.contextmanager
+    def said_first(cfg, *args, **kwargs):
+        if not once:
+            once.append(True)
+            if said == "answer":
+                ops.answer(path, item["id"], "Do not.")
+            else:
+                ops.cancel(path, ops.task(path, item["task_id"])["task"]["parent_id"])
+        with lock(cfg, *args, **kwargs):
+            yield
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ops_core, "_write_lock", said_first)
+        with pytest.raises(ops.OpsError):
+            ops.release(path, item["id"])
+    assert once and read(tree) == MINE
+
+
+def cannot_write(tree, monkeypatch) -> None:
+    workcopy = st.load("workcopy")
+    written = workcopy._write
+
+    def refused(target, data):
+        if target == str(tree["project"].resolve() / PLAN):
+            raise OSError(13, "Permission denied")
+        written(target, data)
+
+    monkeypatch.setattr(workcopy, "_write", refused)
+
+
+def test_a_file_that_cannot_be_written_is_left_and_the_card_is_released(tree, monkeypatch):
+    path = started(tree)
+    _out, item = ran(path)
+    cannot_write(tree, monkeypatch)
+    done = ops.release(path, item["id"])
+    assert done["after"]["documents"] == {"placed": [], "left": [PLAN]} and read(tree) == MINE
+
+
+@pytest.mark.parametrize("fault", ["one-file", "anything"])
+def test_a_placing_failure_never_leaves_an_executed_effect_open(tree, monkeypatch, fault):
+    case = gate(tree)
+    item = case["item"]
+    if fault == "one-file":
+        cannot_write(tree, monkeypatch)
+    else:
+        def bad(*args, **kwargs):
+            raise RuntimeError("anything")
+
+        monkeypatch.setattr(st.load("held_documents"), "place", bad)
+    done = ops.approve(case["path"], item["id"], item["payload_sha256"], channel="terminal")
+    assert done["task_state"] == "done" and done["documents"]["placed"] == [] and done["documents"]["left"] == [PLAN]
+    assert ops.pending(case["path"], item["id"])["status"] == "resolved" and read(tree) == MINE
+
+
+def test_the_documents_are_placed_before_the_effect_is_done(tree, monkeypatch):
+    case = gate(tree)
+    seen, stored = [], ops_core._stored
+
+    def watching(ctx, call, *args, **kwargs):
+        if call.__name__ == "effect_done":
+            seen.append(read(tree))
+        return stored(ctx, call, *args, **kwargs)
+
+    monkeypatch.setattr(ops_core, "_stored", watching)
+    ops.approve(case["path"], case["item"]["id"], case["item"]["payload_sha256"], channel="terminal")
+    assert seen == ["run\n"]
+
+
+def test_a_path_that_became_a_link_is_never_written_through(tree, tmp_path):
+    path = started(tree)
+    _out, item = ran(path)
+    outside = tmp_path / "outside.md"
+    outside.write_text(MINE)
+    (tree["project"] / PLAN).unlink()
+    (tree["project"] / PLAN).symlink_to(outside)
+    done = ops.release(path, item["id"])
+    assert done["after"]["documents"] == {"placed": [], "left": [PLAN]} and outside.read_text() == MINE
+
+
+def test_a_held_folder_that_is_not_the_cards_is_not_placed(tree):
+    path = started(tree)
+    _out, item = ran(path)
+    forged(item, "another\n")
+    with pytest.raises(ops.OpsError):
+        ops.release(path, item["id"])
+    assert read(tree) == MINE and ops.pending(path, item["id"])["status"] == "open"
+
+
+def test_a_held_folder_that_is_not_the_effects_sends_nothing(tree):
+    case = gate(tree)
+    item = case["item"]
+    forged(item, "another\n")
+    with pytest.raises(ops.OpsError) as refused:
+        ops.approve(case["path"], item["id"], item["payload_sha256"], channel="terminal")
+    assert "nothing was sent" in str(refused.value) and read(tree) == MINE
+
+
+def test_a_persons_edit_is_never_carried_over_by_a_run_made_again(tree):
+    path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) echo v2 > src/app.py ;;\nesac\n')
+    _out, item = ran(path)
+    persons(tree, "a newer line\n")
+    ops.answer(path, item["id"], "Say more.")
+    _out, item = ran(path)
+    assert held(item) == [] and read(tree) == "a newer line\n"
+
+
+def test_a_record_of_a_task_that_is_not_done_counts(tree):
+    path = loose(tree)
+    apart(tree)
+    code(tree, f'mkdir -p docs/business; echo "step $1" >> {PLAN}\n')
+    ops.request(path, "Change the app.", "apart")
+    ran(path)
+    _two, item = ran(path)
+    assert read(tree) == "step 1\nstep 2\n" and held(item) == []
+
+
+def test_a_text_too_long_to_compare_is_listed_without_counts(tree):
+    path = started(tree, f'seq 1 2001 > {PLAN}\n')
+    _out, item = ran(path)
+    assert item["body"].rstrip().splitlines()[-1] == f"- waiting: {PLAN}"
+
+
+def test_a_crash_between_the_write_and_its_record_is_repaired(tree, monkeypatch):
+    path = started(tree, f'echo "step $1" >> {PLAN}\n')
+    out, item = ran(path)
+    held_documents = st.load("held_documents")
+
+    def ended(*args):
+        raise RuntimeError("the process ended")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(held_documents, "record_returned", ended)
+        with pytest.raises(RuntimeError):
+            ops.release(path, item["id"])
+    assert read(tree) == MINE + "step 1\n"
+    done = ops.release(path, item["id"])
+    assert done["after"]["documents"] == {"placed": [PLAN], "left": []}
+    _out, item = ran(path)
+    assert held(item) == [] and read(tree) == MINE + "step 1\nstep 2\n"
+
+
+def test_the_pull_request_card_says_what_else_changes(tree):
+    case = gate(tree)
+    assert case["item"]["body"].startswith("Code opens this pull request after your approval:\n")
+
+
+def test_the_sweep_keeps_the_text_a_placed_document_replaced(tree):
+    upkeep = st.load("upkeep")
+    path = started(tree)
+    out, item = ran(path)
+    ops.release(path, item["id"])
+    ops.cancel(path, ops.task(path, item["task_id"])["task"]["parent_id"])
+    ctx = ops_core.context(path)
+    folder = Path(out["run_dir"])
+    result = upkeep.sweep_runs(ctx, now=time.time() + 40 * 86400, days=30)
+    assert str(folder) in [k["path"] for k in result["kept"]]
+    assert (folder / "held" / "before" / PLAN).read_text() == MINE
+    assert sorted(p.name for p in folder.iterdir()) == ["held"] and sorted(p.name for p in (folder / "held").iterdir()) == ["before"]
