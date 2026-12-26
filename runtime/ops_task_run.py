@@ -117,16 +117,17 @@ def _said(item: dict) -> str:
     for head in ("\n\nChange set: ", "\n\nThe change set could not be computed: "):
         if head in body:
             return body[:body.rindex(head)]
-    return body.rsplit("\n\n- ", 1)[0] if payload.get("body_cut") else body      # a cut reply ends with the list alone
+    return body
 
 
 def _earlier_answers(ctx: dict, task: dict, web: bool) -> list:
     """What the person answered on the request and on its other tasks, oldest first: [{"said", "answer"}] for
-    ops_runs.task_prompt. Only a question or a review answered by the person, never the answer of a reply stop. `said` is the
+    ops_runs.task_prompt. Only a question or a review answered by the person, never the answer of a reply stop, never of a
+    cancelled task. `said` is the
     task's title instead of the step's text when this run has the web (limit L3) or that task was fed by the numbers."""
     store, found = ctx["store"], []
     for row in core._stored(ctx, store.tasks_list, task["parent_id"]):
-        if row["id"] == task["id"]:
+        if row["id"] == task["id"] or row["state"] == "cancelled":
             continue
         items = [p for p in core._stored(ctx, store.pending_list, "resolved", row["id"])
                  if p["kind"] in ("question", "review") and p["resolution"] == "answered" and p["resolved_by"] == "user"

@@ -32,6 +32,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import subprocess
@@ -92,7 +93,8 @@ def prompt_note(cfg: dict, current: dict) -> list:
             "record. After the user approves, the platform commits exactly the change. The change's files under docs/ are:")
     if not docs:
         return [said + " none."]
-    lines = [f"- {'removed: ' if p in removed else ''}{hidden_text.shown_path(p)}" for p in docs[:DOCS_LISTED]]
+    lines = [f"- {'removed: ' if p in removed else ''}{json.dumps(hidden_text.shown_path(p), ensure_ascii=False)}"      # quoted: a name may read as a sentence
+             for p in docs[:DOCS_LISTED]]
     return [said, *lines] + ([f"- and {len(docs) - DOCS_LISTED} more"] if len(docs) > DOCS_LISTED else [])
 
 

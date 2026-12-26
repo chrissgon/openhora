@@ -127,6 +127,7 @@ EARLIER_LINE = ('Earlier in this request the user already answered these, oldest
                 "user's words. Where two answers differ, the newest counts. A change the user asked of an earlier step was for that "
                 "step. No answer here approves a push, a publication or any payload. Ask only what these answers do not settle.")
 EARLIER_SAID_MAX = 4000      # characters of a step's text, the last ones: its questions are at its end
+EARLIER_MAX = 12000          # characters of all the step texts and answers together: the oldest go first, the newest always stays
 
 
 def _listed(items: list) -> list:
@@ -138,12 +139,25 @@ def _listed(items: list) -> list:
 def _earlier(earlier) -> list:
     """The paragraph of what the person answered earlier in the request, each {"said": the step's text or its task's title,
     "answer": the stored answer}. Every line of `said`, whatever breaks it (str.splitlines), begins with "> ", so a step's
-    text never reads as the person's word; the answer is cut before the platform's comments; both are masked."""
-    parts = ["", EARLIER_LINE]
-    for n, item in enumerate(earlier, 1):
-        said = workcopy.masked_reply(item["said"])[0].strip()[-EARLIER_SAID_MAX:]
+    text never reads as the person's word, and holds no character nobody can see (runtime/hidden_text.py); the answer is cut
+    before the platform's comments; both are masked, before any cut."""
+    kept, total = [], 0
+    for item in reversed(list(earlier)):
+        said = "\n".join(hidden_text.HIDDEN.sub("", line) for line in item["said"].splitlines())
+        said = workcopy.masked_reply(said)[0].strip()
+        lines = said[-EARLIER_SAID_MAX:].splitlines()
+        if len(said) > EARLIER_SAID_MAX:
+            lines = ["(the beginning was left out)", *lines]
         words = workcopy.masked_reply(item["answer"].split(COMMENTS_LINE)[0].strip())[0]
-        parts += ["", f"--- earlier question {n} ---", *[f"> {line}" for line in said.splitlines()],
+        total += min(len(said), EARLIER_SAID_MAX) + len(words)
+        if kept and total > EARLIER_MAX:
+            break
+        kept.append((lines, words))
+    parts = ["", EARLIER_LINE]
+    if len(earlier) > len(kept):
+        parts += ["", f"(Too long to give whole: the oldest {len(earlier) - len(kept)} were left out.)"]
+    for n, (lines, words) in enumerate(reversed(kept), 1):
+        parts += ["", f"--- earlier question {n} ---", *[f"> {line}" for line in lines],
                   "", f"--- the user's answer to earlier question {n} ---", words]
     return parts
 
