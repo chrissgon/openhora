@@ -214,10 +214,11 @@ def _as_copied(cwd: str, rel: str, copied: dict) -> bool:
 
 
 def _by_the_projects_rules(run_dir: str, project: str, tracked, facts: dict, copied, rules, start) -> tuple:
-    """(added, left): the paths under docs/ that enter the difference whatever the copy's rules say, and those that
+    """(added, left, linked): the paths under docs/ that enter the difference whatever the copy's rules say, and those that
     stay as the base has them. Only what the run changed is asked about. The project's git decides for what it does
     not track: what it does not ignore is added when the run created it; what it ignores, and what lies beyond a link
-    of the project (git cannot be asked), is left. Added wherever they are: a file the run's start holds, and a
+    of the project (git cannot be asked), is left, and linked lists the changed ones of those, which are never
+    written either. Added wherever they are: a file the run's start holds, and a
     changed file the project tracks."""
     cwd, copied, tracked = os.path.join(run_dir, "cwd"), dict(copied or {}), set(tracked or ())
     held = set()
@@ -225,16 +226,18 @@ def _by_the_projects_rules(run_dir: str, project: str, tracked, facts: dict, cop
         path = os.path.join(cwd, *item["path"].split("/"))
         if (os.path.isfile(path) or os.path.islink(path)) and not _beyond_a_link(cwd, item["path"]):
             held.add(item["path"])
-    kinds = {rel: path_rule.classify(rel, facts) for rel in _documents_in(cwd)
+    every = _documents_in(cwd)
+    linked = [rel for rel in every if _beyond_a_link(project, rel) and not _as_copied(cwd, rel, copied)]
+    kinds = {rel: path_rule.classify(rel, facts) for rel in every
              if rel not in held and rel not in (facts.get("bound") or ())}
     documents = [rel for rel, kind in kinds.items() if kind in ("document", "machine")]
     changed = [rel for rel in documents if not _as_copied(cwd, rel, copied)]
-    mine = [rel for rel in changed if rel not in tracked and not _beyond_a_link(project, rel)]
+    mine = [rel for rel in changed if rel not in tracked and rel not in linked]
     taken = set(versioned_in(project, mine))
     if rules is not None and rules_of(project) != rules:      # after the question, so that no answer is from new rules
         raise ChangesetError("git", "the project's ignore rules changed while the run was in progress")
     added = held | (taken - set(copied)) | (set(changed) & tracked)
-    return sorted(added), sorted(set(documents) - tracked - taken)
+    return sorted(added), sorted(set(documents) - tracked - taken), sorted(linked)
 
 
 def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run=None, project=None, copied=(), rules=None,
@@ -253,7 +256,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     [{"path", "reason"}], "blocked", "sha256", "versioned"}; "versioned" lists every path of the difference that
     is versioned (in the change set or refused), so that what comes back as loose files leaves them out; "held"
     lists the other paths that are versioned by the project (tracked, or added by its rules), which never come back as
-    loose files either. Raises
+    loose files either; the changed files beyond a link of the project are among them. Raises
     ChangesetError("git") when the difference cannot be taken."""
     if not isinstance(base_commit, str) or not COMMIT.fullmatch(base_commit):
         raise ChangesetError("git", "the copy has no base commit that could be read")
@@ -263,7 +266,8 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     index = os.path.join(run_dir, INDEX)
     if os.path.lexists(index):
         os.unlink(index)
-    added_anyway, left = _by_the_projects_rules(run_dir, project, tracked, facts or {}, copied, rules, start) if project else ([], [])
+    added_anyway, left, linked = (_by_the_projects_rules(run_dir, project, tracked, facts or {}, copied, rules, start)
+                                  if project else ([], [], []))
     lists = []
     for name, paths in (("changeset.add", added_anyway), ("changeset.left", left)):
         file = os.path.join(run_dir, name)
@@ -322,8 +326,8 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
         refused.append({"path": "", "reason": "more paths than one commit of the code provider takes"})
     return {"base_commit": base_commit, "files": files, "removed": sorted(removed), "refused": refused,
             "blocked": bool(refused), "sha256": canonical_sha256(files, removed), "versioned": versioned,
-            "held": sorted((set(tracked or ()) | set(added_anyway)) - set(versioned) - set(facts.get("bound") or ())
-                           - {path_rule.STATE})}
+            "held": sorted(set(linked) | ((set(tracked or ()) | set(added_anyway)) - set(versioned) - set(facts.get("bound") or ())
+                                         - {path_rule.STATE}))}
 
 
 def store(run_dir: str, changeset: dict) -> str:

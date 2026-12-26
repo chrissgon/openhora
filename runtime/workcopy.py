@@ -72,6 +72,7 @@ SOURCES_KEPT = "the sources folder is the runtime's: nothing a run leaves is wri
 TRACKED_KEPT = "a versioned file: only a code task brings one back, as a change set"
 HELD_KEPT = "the project versions this file and the change set does not hold it"
 NAME_KEPT = "a file of this name is never brought back"
+LINKED_KEPT = "a folder on the way to this file is a link in the project: it is not written"
 SECTION_START = "<!-- workbench:start -->"
 SECTION_END = "<!-- workbench:end -->"
 REMOVED_OPENINGS = ("Recording a use, where no hook does it:", "Skill check:")
@@ -555,7 +556,8 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
     the return direction: the folder is the runtime's, even when it sits inside the project). withheld is a reason, set when
     what the run changed could not be read (its change set could not be computed): nothing is written, and every created or
     changed path that is not ignored is kept with that reason, documents and the state file included. held lists, for a
-    code run, the paths the project versions that the change set does not hold: they are kept (HELD_KEPT). A name that
+    code run, the paths the project versions that the change set does not hold, kept with HELD_KEPT, and the changed ones
+    beyond a link of the project, kept with LINKED_KEPT. A name that
     path_rule.normal changes, or a .gitignore, is kept in every run (NAME_KEPT). record, when a list, gets one
     {"path", "before", "after"} for each file written: the sha256 the run started from (None for a new file) and the one written."""
     project = os.path.realpath(project)
@@ -578,7 +580,9 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
             keep(NAME_KEPT)      # a run never plants a rule for the next one, or a name that is another path
             continue
         if rel in held:
-            keep(HELD_KEPT)
+            parts = rel.split("/")
+            linked = any(os.path.islink(os.path.join(project, *parts[:i])) for i in range(1, len(parts)))
+            keep(LINKED_KEPT if linked else HELD_KEPT)
             continue
         if sources.inside(cfg, target):   # before the class: whatever the path rule says of it, this folder is never written
             keep(SOURCES_KEPT)

@@ -295,3 +295,25 @@ def test_a_name_with_brackets_is_read_as_itself(tree):
 
     out, _item = one_run(tree, "mkdir -p docs; echo x > 'docs/[a].md'; echo y > docs/a.md\n", prepare=ignore)
     assert "docs/a.md" in in_set(out) and not project_has(tree, "docs/a.md")
+
+
+@pytest.mark.parametrize("made_by_the_run", [False, True])
+def test_a_new_file_beyond_a_link_into_the_project_is_kept_and_said_so(tree, made_by_the_run):
+    shared = tree["project"] / "shared"
+
+    def prepare(project):
+        shared.mkdir()
+        (project / "docs").mkdir(exist_ok=True)
+        if not made_by_the_run:
+            (project / "docs" / "ext").symlink_to("../shared")
+
+    link = f'ln -s ../shared "{tree["project"]}/docs/ext"; ' if made_by_the_run else ""
+    out, item = one_run(tree, link + "mkdir -p docs/ext; echo n > docs/ext/n.md; echo v2 > src/app.py\n", prepare=prepare)
+    assert in_set(out) == {"src/app.py"} and not (shared / "n.md").exists()
+    assert [(k["path"], k["reason"]) for k in item["payload"]["kept"]] == [("docs/ext/n.md", st.load("workcopy").LINKED_KEPT)]
+
+
+def test_a_start_file_behind_a_link_of_the_copy_is_let_go(tree, tmp_path):
+    made = computed(tmp_path, {"docs/s/a.md": "one\n"}, {}, "mv docs/s ../moved; ln -s ../../moved docs/s",
+                    start={"files": [{"path": "docs/s/a.md"}]})
+    assert "docs/s/a.md" not in made["held"]
