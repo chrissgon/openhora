@@ -50,7 +50,8 @@ def loads_in_order(name, title, spec):
     flow = flow_files.load(name, ROOT)
     assert flow["title"] == title and name in flow_files.names(ROOT)
     assert [(t["key"], t["skill"], t["depends_on"], t["milestone"]) for t in flow["tasks"]] == spec
-    assert all(set(t) == {"key", "skill", "title", "text", "depends_on", "milestone"} for t in flow["tasks"])
+    fields = {"key", "skill", "title", "text", "depends_on", "milestone"}      # the design alone says `web: false` (#1448)
+    assert all(set(t) == fields | ({"web"} if t["key"] == "design" else set()) and t.get("web", False) is False for t in flow["tasks"])
 
 
 def plan_equals_spec(name, spec):

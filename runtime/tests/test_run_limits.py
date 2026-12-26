@@ -27,6 +27,8 @@ project_config = st.load("project_config")
 manifest = st.load("manifest")
 path_rule = st.load("path_rule")
 documents = st.load("documents")
+flow_files = st.load("flow_files")
+plan = st.load("plan")
 
 # The numbers of the limits whose test is in this file; each has exactly one test below named test_limit_<two digits>_.
 # The other limits' tests are named in contracts/runtime.md, "The limits", and checked by the last test of this file.
@@ -203,6 +205,18 @@ def test_limit_03_a_run_with_the_web_receives_only_the_artifacts_its_skill_decla
     assert rels(entered) == ["docs/business/market.md", "docs/workbench/state.md"]
     assert all(skill_meta.matches(declared["inputs"] + declared["outputs"] + declared["updates"], rel)
                for rel in rels(entered))
+
+
+@pytest.mark.parametrize("name", ["build-feature", "new-project"])
+def test_a_run_without_the_web_receives_the_code_and_the_brief(tree, name):
+    checkout(tree["project"], {"src/app.py": "print('app')\n", "docs/workbench/briefs/idea.md": "# Brief\n"})
+    root = str(st.REPO)
+    flow = flow_files.load(name, root)
+    [design] = [t for t in plan.from_flow(flow, root, [t["skill"] for t in flow["tasks"]]) if t["key"] == "design"]
+    meta = skill_meta.declared(str(st.REPO / "skills" / design["skill"]))
+    entered = workcopy.entering(str(tree["project"]), meta, web=design["web"], cfg=project_config.load(str(tree["project"])),
+                                settings_names=lab.settings_names(), prepared_dir=str(tree["prepared"]))
+    assert {"src/app.py", "docs/workbench/briefs/idea.md"} <= set(rels(entered)) and entered["undeclared"] == 0
 
 
 def test_limit_04_a_tools_configuration_files_are_removed_at_any_depth(tree):

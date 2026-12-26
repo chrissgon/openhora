@@ -1,15 +1,16 @@
 // @ts-check
-// The Reception's owl in the world (WP-6): the maintainer's canvas owl perched on the Reception desk, its raised wing while a decision of the Reception waits
-// (the wing is a button of its own and opens the oldest one), the hop of its walk and the envelope it carries (office/carried.js draws all of them). The
+// The Reception's owl in the world (WP-6): the maintainer's canvas owl on the Reception desk or, while the Reception works, at its keyboard behind it; its raised
+// wing while a decision of the Reception waits (the wing is a button of its own and opens the oldest one), the hop of its walk and the envelope it carries
+// (office/carried.js draws all of them). The
 // owl is one target: a click on its body opens the Reception's drawer; its label is the twin list's, so nothing is drawn over it.
 
-import { fill, h } from "../dom.js";
-import { artCanvas, rescaleArt } from "./pixel-art.js";
+import { fillAfter, h } from "../dom.js";
+import { artCanvas, repaintArt, rescaleArt } from "./pixel-art.js";
 import { brackets } from "./world-marks.js";
-import { paintOwl } from "../office/carried.js";
+import { paintOwl, paintOwlAtWork, workLook } from "../office/carried.js";
 
 /**
- * @typedef {{ frame: "idle" | "raise", pose?: string, dir?: string, carrying?: "envelope" | "box" | null, scale: number, decisions?: number, marked?: boolean }} OwlModel
+ * @typedef {{ frame: "idle" | "raise" | "type", pose?: string, dir?: string, carrying?: "envelope" | "box" | null, scale: number, decisions?: number, marked?: boolean }} OwlModel
  * @typedef {import("./pixel-art.js").Paint} Paint
  */
 
@@ -26,14 +27,17 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = 
 
   /** @type {OwlModel | null} */
   let current = null;
-  /** The canvases drawn for the current model, by the hop's frame (a frame is drawn once per model). @type {Map<number, HTMLCanvasElement>} */
+  /** The one canvas of the owl's picture, from its first model on: every frame and look is painted on it. @type {HTMLCanvasElement | null} */
+  let art = null;
+  /** The pictures drawn for the current model, by what they show: the hop's frame, or the look of a beat of typing (each is drawn once per model). @type {Map<string, ReturnType<typeof paintOwl>>} */
   const frames = new Map();
 
   /** The wing's button for the current model, or null: it opens the oldest decision while the owl sits with the wing raised; a walking owl has none. @type {HTMLElement | null} */
   let wing = null;
   /** under the pointer or focused through the twin list: the brackets, with no redraw of the art (`mark`) */
   let hot = false;
-  let shown = 0;
+  /** the beats typed since the owl sat down: one per frame of the pose `type` the stage shows (no clock of its own); a read or another scale keeps the count */
+  let beat = 0;
 
   /** The wing's button for a model: the one already there while it stays (its focus is kept), a new one, or none. @param {OwlModel} model @returns {HTMLElement | null} */
   function wingOf(model) {
@@ -52,51 +56,63 @@ export function createOwl({ onOpen = () => {}, onWing = () => {}, onFocusLost = 
     return button;
   }
 
-  /** @param {OwlModel} model @param {number} frame */
-  function draw(model, frame) {
+  /** Paint a frame of the model on the owl's canvas. @param {OwlModel} model @param {number} frame @returns {HTMLCanvasElement} */
+  function picture(model, frame) {
     const walking = model.pose === "walk";
+    const types = model.frame === "type" && !walking;
     const hop = walking ? frame % 2 : 0;
-    let art = frames.get(hop);
-    if (!art) {
-      const buf = paintOwl({ raise: model.frame === "raise", walking, frame: hop, flip: model.dir === "left", carrying: model.carrying || null });
-      art = artCanvas(buf, model.scale, paint ? { paint } : {});
-      frames.set(hop, art);
+    const look = types ? workLook(beat) : null;
+    const key = look ? `${look.left ? "left" : "right"}-${look.nod}-${look.eyes}` : String(hop);
+    let buf = frames.get(key);
+    if (!buf) {
+      buf = types ? paintOwlAtWork(beat) : paintOwl({ raise: model.frame === "raise", walking, frame: hop, flip: model.dir === "left", carrying: model.carrying || null });
+      frames.set(key, buf);
     }
-    shown = frame;
-    const on = Boolean(model.marked) || hot;   // followed, pointed at or focused: the brackets, as a figure's (WP-7 review)
+    const deps = paint ? { paint } : {};
+    if (art) repaintArt(art, buf, model.scale, deps);
+    else art = artCanvas(buf, model.scale, deps);
+    return art;
+  }
+
+  /** What stands around the picture: the wing's button and the brackets (followed, pointed at or focused, as a figure's: WP-7 review). @param {OwlModel} model @param {HTMLCanvasElement} canvas */
+  function surround(model, canvas) {
+    const on = Boolean(model.marked) || hot;
     el.classList.toggle("is-marked", on);
-    fill(el, art, wing, on ? brackets() : null);
+    fillAfter(el, canvas, wing, on ? brackets() : null);
   }
 
   /** @param {object} model */
   function set(model) {
     current = /** @type {OwlModel} */ (model);
+    if (current.frame !== "type" || current.pose === "walk") beat = 0;
     frames.clear();
     const had = wing;
     const focused = Boolean(had && /** @type {any} */ (document).activeElement === had);
     wing = wingOf(current);
-    draw(current, 0);
+    surround(current, picture(current, 0));
     // the wing went while it held the focus: the focus goes to the caller's place, never to the page's body
     if (focused && !wing) onFocusLost();
   }
 
   /** @param {number} frame */
   function setFrame(frame) {
-    if (current) draw(current, frame);
+    if (!current) return;
+    if (current.frame === "type" && current.pose !== "walk") beat += 1;
+    picture(current, frame);
   }
 
   /** The brackets while the pointer is over the owl or its twin entry holds the focus; the picture is not drawn again. @param {boolean} on */
   function mark(on) {
     if (hot === on) return;
     hot = on;
-    if (current) draw(current, shown);
+    if (current && art) surround(current, art);
   }
 
-  /** The same owl at another scale, in place: its frames' class and the wing's box change; nothing is drawn or made. @param {number} scale */
+  /** The same owl at another scale, in place: its canvas's class and the wing's box change; nothing is drawn or made. @param {number} scale */
   function rescale(scale) {
     if (!current) return;
     current = { ...current, scale };
-    for (const canvas of frames.values()) rescaleArt(canvas, scale);
+    if (art) rescaleArt(art, scale);
     if (wing) wingOf(current);
   }
 

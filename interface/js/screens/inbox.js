@@ -103,7 +103,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       const icon = /** @type {HTMLElement | null} */ (desk.el.querySelector(`[aria-controls="${id}"]`));
       const back = opener && opener.isConnected && !inbox.el.contains(opener) ? opener : icon;
       opener = null;
-      if (lost && back) back.focus();
+      if (lost && back) back.focus({ preventScroll: true });   // the opener can be the world's element, which only the camera moves (W2-144)
     }
     closed();
   }

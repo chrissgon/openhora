@@ -459,8 +459,9 @@ export function createCameraControl(deps) {
         // the plan changed: the home target is framed again in its new place; with none, the camera keeps its offset within the focused footprint
         updateBounds();
         if (given || !measured) return;
-        if (homeTarget && applyHome(!homePending)) return;
+        // the camera moves with the footprint before anything is framed: with a home target the move to its new place then starts where the person already is
         if (change && change.from && change.to) { camera.x += change.to.x - change.from.x; camera.y += change.to.y - change.from.y; }
+        if (homeTarget && applyHome(!homePending)) return;
         camera.clamp();
         write();
         return;

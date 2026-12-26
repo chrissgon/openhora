@@ -9,7 +9,7 @@
 /** @typedef {import("./art/api.js").Dir} Dir */
 /** @typedef {"envelope" | "box"} Item */
 /** @typedef {{ key: string, to: string, carrying: Item }} Offer */
-/** @typedef {{ phase: "out" | "dwell" | "back", key: string, to: string, cast: Point, until: number, face: Dir }} Trip */
+/** @typedef {{ phase: "out" | "dwell" | "back", key: string, to: string, cast: Point, dest: Point, until: number, face: Dir }} Trip */
 /** @typedef {{ queue: (Offer & { age: number | null })[], trip: Trip | null, prev: number | null, prevFree: boolean }} Entry */
 
 /**
@@ -27,14 +27,15 @@ export function toward(from, to) {
 const atRest = (actor) => actor.walk === null && actor.at.x === actor.target.x && actor.at.y === actor.target.y;
 
 /**
- * @param {{ kind: "agent" | "owl", dwellMs: number, queueCap: number, maxRunning: number, waitingCap: number, ttlMs: number, faces: boolean,
+ * @param {{ kind: "agent" | "owl", dwellMs: number, queueCap: number, maxRunning: number, waitingCap: number, ttlMs: number, faces: boolean, keeps?: boolean,
  *   destOf: (walker: Actor, receiver: Actor, place: Point) => Point, anchorOf: (actor: Actor) => Point }} options
+ *   `keeps`: a read that moves the walker's own place does not end its trip; it walks on and comes back to the new place
  *   `place` is where the receiver will be: its `target`, or its `castAt` while it is on a trip of its own
  * @returns {{ offer: (walker: string, offer: Offer) => boolean, tick: (actors: Map<string, Actor>, now: number, reduced: boolean) => boolean,
  *   clear: (actors: Map<string, Actor>) => void, counts: () => { running: number, waiting: number } }}
  */
 export function createTrips(options) {
-  const { kind, dwellMs, queueCap, maxRunning, waitingCap, ttlMs, faces, destOf, anchorOf } = options;
+  const { kind, dwellMs, queueCap, maxRunning, waitingCap, ttlMs, faces, keeps = false, destOf, anchorOf } = options;
   /** @type {Map<string, Entry>} */
   const walkers = new Map();
 
@@ -112,7 +113,13 @@ export function createTrips(options) {
       entry.prev = now;
       entry.prevFree = false;
       const trip = entry.trip;
-      if (trip && (actor.castAt.x !== trip.cast.x || actor.castAt.y !== trip.cast.y)) {
+      const moved = Boolean(trip) && (actor.castAt.x !== /** @type {Trip} */ (trip).cast.x || actor.castAt.y !== /** @type {Trip} */ (trip).cast.y);
+      if (trip && moved && keeps) {
+        // a read moved the place, and the stage has sent the walker there: it goes there on its way back, and until then keeps to its errand
+        trip.cast = { ...actor.castAt };
+        if (trip.phase !== "back") actor.target = { ...trip.dest };
+        changed = true;
+      } else if (trip && moved) {
         // a read moved the place: the trip is over, and the stage has already sent the walker to the new one
         entry.trip = null;
         running -= 1;
@@ -147,7 +154,7 @@ export function createTrips(options) {
         const place = receiver.onTrip ? { ...receiver.castAt } : { ...receiver.target };
         const dest = destOf(actor, receiver, place);
         const face = toward(feet(actor, dest), feet(receiver, place));
-        entry.trip = { phase: "out", key: next.key, to: next.to, cast: { ...actor.castAt }, until: 0, face };
+        entry.trip = { phase: "out", key: next.key, to: next.to, cast: { ...actor.castAt }, dest: { ...dest }, until: 0, face };
         actor.target = dest;
         actor.carrying = next.carrying;
         actor.onTrip = true;

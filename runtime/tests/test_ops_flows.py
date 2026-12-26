@@ -510,3 +510,10 @@ def test_a_free_text_plan_keeps_the_highlight_for_a_web_task_with_sources_and_ca
     ops.source_import(world["path"], "survey", file=csv_file(world))      # a source the plan names must be one the project holds when it runs again
     shown = pending(world, ops.route(world["path"], new_request(world), flow="web-study")["pending_id"])
     assert "A task that uses the web receives sources" not in shown["body"]
+
+
+def test_a_flow_with_web_false_is_planned_never_started_at_once(world):
+    (world["tree"] / "flows" / "web-off-demo.json").write_text(json.dumps({"flow": "web-off-demo", "title": "Demo", "tasks": [
+        {"key": "look", "skill": "demo-web", "title": "Look", "text": "look.", "web": False}]}), encoding="utf-8")
+    with pytest.raises(ops_core.OpsError, match="route --request <id> --flow web-off-demo"):
+        ops.request(world["path"], "Invented request.", "web-off-demo")

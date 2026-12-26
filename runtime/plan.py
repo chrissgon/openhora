@@ -107,6 +107,7 @@ BACKLOG = "docs/product/backlog.md"
 DONE_WITHOUT = ("AGENTS.md",)
 SUBTASK_SKILL = roles.load()["subtask"]  # runtime/roles.json: the one skill a sub-task runs in this stage (a product-backlog task)
 SUBTASKS_PER_PLAN = 20
+DESIGN_SKILL = roles.load()["design"]  # runtime/roles.json: it designs from the code and the brief, which a run with the web never receives (L3)
 DELIVERIES_FLOW = "deliveries"   # the flow label of a plan of several deliveries: no flow file has this name
 RUNS_PER_TASK = 2
 ESTIMATE_FORMULA = "2 runs per task (consolidated plan, section 4)"
@@ -444,8 +445,11 @@ def from_skill(skill: str, title: str, root: str) -> list:
         facts = _task_facts(skill, root)
     except skill_meta.SkillError as e:
         raise PlanError(str(e)) from None
-    return [{"key": skill, "skill": skill, "title": title, "text": "", "depends_on": [],
-             "milestone": facts["mandatory_milestone"], **facts}]
+    task = {"key": skill, "skill": skill, "title": title, "text": "", "depends_on": [],
+            "milestone": facts["mandatory_milestone"], **facts}
+    if skill == DESIGN_SKILL and facts["web"]:
+        task["web"], task["web_off"] = False, True
+    return [task]
 
 
 def title_of(text: str, title=None) -> str:

@@ -1,6 +1,6 @@
 // @ts-check
 // The owl's trips (maintainer decision 1 of 2026-12-21): when the Reception hands work to an agent, the owl walks with an envelope to that agent, waits, and
-// walks back to its perch; one trip at a time, at most QUEUE_CAP waiting, none under reduced motion. Pure: the stage's tick calls it with the actors and the
+// walks back to its place (on the desk, or behind it at work); one trip at a time, at most QUEUE_CAP waiting, none under reduced motion. Pure: the stage's tick calls it with the actors and the
 // clock; no timer, no DOM, no clock of its own. The queue and the walk are the trip engine's (trips.js); this file says which task is new.
 
 import { createTrips } from "./trips.js";
@@ -28,6 +28,7 @@ export function createOwlTrips() {
     waitingCap: QUEUE_CAP,
     ttlMs: Infinity,
     faces: false,
+    keeps: true,   // the owl starts to work, or stops, while it is away: the envelope still arrives
     anchorOf: () => ({ x: 0, y: 0 }),
     destOf: (_walker, _receiver, place) => ({ x: place.x + BESIDE.x, y: place.y + BESIDE.y }),
   });

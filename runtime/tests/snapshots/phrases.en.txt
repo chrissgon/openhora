@@ -1148,6 +1148,7 @@ RS_STORED: (answered by a web search)
 RS_TIMEOUT: The search took too long and was stopped.
 RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
+RUN_FILES_NOT_SEEN: This task can use the internet. For safety, it did not see the other files of the project. If it says that something is missing in the project, check first.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
 RV_ALREADY: The e-mail already says that.
