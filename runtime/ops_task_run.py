@@ -301,7 +301,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                                            versioned=(made or {}).get("versioned", ()),
                                                            tracked=entered.get("tracked") or () if code is None else (),
                                                            cfg=cfg, withheld=((made or {}).get("summary") or {}).get("error"),
-                                                           held=(made or {}).get("held", ()),
+                                                           held=(made or {}).get("held", ()), linkless=code is not None,
                                                            record=record)
         _record_returned(dest, run_id, task["id"], record)
         gate_files = _tmp_files(result.get("tmp"))

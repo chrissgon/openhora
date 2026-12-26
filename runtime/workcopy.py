@@ -539,7 +539,8 @@ def _write(target: str, data: bytes) -> None:
 
 
 def returning(project: str, result: dict, base: dict, base_state, skill: str, *, cfg: dict, bound=(), versioned=(),
-              tracked=(), withheld=None, record=None, held=()) -> tuple:
+              tracked=(), withheld=None, record=None, held=(),
+              linkless=False) -> tuple:
     """(returned, kept, state_report): bring back what a completed run left, by the path rule. returned lists
     {"path", "class"} of what was written into the project; kept lists {"path", "class", "reason"} of what stays
     in the run folder only; state_report is the state file's merge report without its text ({"accepted",
@@ -556,8 +557,9 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
     the return direction: the folder is the runtime's, even when it sits inside the project). withheld is a reason, set when
     what the run changed could not be read (its change set could not be computed): nothing is written, and every created or
     changed path that is not ignored is kept with that reason, documents and the state file included. held lists, for a
-    code run, the paths the project versions that the change set does not hold, kept with HELD_KEPT, and the changed ones
-    beyond a link of the project, kept with LINKED_KEPT. A name that
+    code run, the paths the project versions that the change set does not hold: they are kept (HELD_KEPT). With linkless,
+    set for a code run, a file other than the state file with a link on the way to it is kept (LINKED_KEPT), asked right
+    before it would be written. A name that
     path_rule.normal changes, or a .gitignore, is kept in every run (NAME_KEPT). record, when a list, gets one
     {"path", "before", "after"} for each file written: the sha256 the run started from (None for a new file) and the one written."""
     project = os.path.realpath(project)
@@ -580,9 +582,7 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
             keep(NAME_KEPT)      # a run never plants a rule for the next one, or a name that is another path
             continue
         if rel in held:
-            parts = rel.split("/")
-            linked = any(os.path.islink(os.path.join(project, *parts[:i])) for i in range(1, len(parts)))
-            keep(LINKED_KEPT if linked else HELD_KEPT)
+            keep(HELD_KEPT)
             continue
         if sources.inside(cfg, target):   # before the class: whatever the path rule says of it, this folder is never written
             keep(SOURCES_KEPT)
@@ -624,6 +624,10 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
         else:
             writes.append((rel, cls, target, data, None))
     for rel, cls, target, data, report in writes:
+        parts = rel.split("/")
+        if linkless and cls != "state" and any(os.path.islink(os.path.join(project, *parts[:i])) for i in range(1, len(parts))):
+            kept.append({"path": rel, "class": cls, "reason": LINKED_KEPT})
+            continue
         _write(target, data)
         if report is not None:
             state_report = {"accepted": report["accepted"], "rejected": report["rejected"]}

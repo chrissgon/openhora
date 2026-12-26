@@ -317,3 +317,34 @@ def test_a_start_file_behind_a_link_of_the_copy_is_let_go(tree, tmp_path):
     made = computed(tmp_path, {"docs/s/a.md": "one\n"}, {}, "mv docs/s ../moved; ln -s ../../moved docs/s",
                     start={"files": [{"path": "docs/s/a.md"}]})
     assert "docs/s/a.md" not in made["held"]
+
+
+def test_a_link_that_appears_after_the_change_set_is_made_is_not_written_through(tree, monkeypatch):
+    def ignore(project):
+        with open(project / ".git" / "info" / "exclude", "a") as f:
+            f.write("docs/\n")
+        (project / "src").mkdir(exist_ok=True)
+
+    workcopy = st.load("ops_task_run").workcopy
+    returning = workcopy.returning
+
+    def linked_first(*args, **kwargs):
+        (tree["project"] / "docs").mkdir(exist_ok=True)
+        (tree["project"] / "docs" / "ext").symlink_to("../src")
+        return returning(*args, **kwargs)
+
+    monkeypatch.setattr(workcopy, "returning", linked_first)
+    _out, item = one_run(tree, "mkdir -p docs/ext; echo n > docs/ext/n.md\n", prepare=ignore)
+    assert not (tree["project"] / "src" / "n.md").exists()
+    assert [(k["path"], k["reason"]) for k in item["payload"]["kept"]] == [("docs/ext/n.md", workcopy.LINKED_KEPT)]
+
+
+def test_a_link_in_the_local_folder_is_not_written_through(tree):
+    def link(project):
+        (project / "src").mkdir(exist_ok=True)
+        (project / ".workbench-local").mkdir(exist_ok=True)
+        (project / ".workbench-local" / "x").symlink_to("../src")
+
+    _out, item = one_run(tree, "mkdir -p .workbench-local/x; echo n > .workbench-local/x/n.py\n", prepare=link)
+    assert not (tree["project"] / "src" / "n.py").exists()
+    assert [(k["path"], k["reason"]) for k in item["payload"]["kept"]] == [(".workbench-local/x/n.py", st.load("workcopy").LINKED_KEPT)]
