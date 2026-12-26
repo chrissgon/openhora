@@ -163,7 +163,7 @@ def plan_bare_word(project, ctx, said, channel, sender, extras, state):
 def router_question(project, ctx, said, channel, sender, extras, state):
     moment = state.moment
     bare = moment is not None and moment.get("draft") is None and natural.confirm_kind(said) is not None      # a yes or a no alone, from a person of whom no code had asked anything: a draft made since is not what it answers
-    waits = state.asked = ops_say._open_question(ctx, channel, sender) if _talks(state) else None      # a sender who may not talk never answers the router's question; on a phone it is the question bound to this sender (S4)
+    waits = state.asked = ops_say._open_question({**ctx, "line_id": state.line_id}, channel, sender) if _talks(state) else None      # a sender who may not talk never answers the router's question; on a phone it is the question bound to this sender (S4)
     if moment is not None and moment.get("walked"):      # LINE-ONCE-2: what the line answers was decided when it was walked: that question, or none
         if moment["answers"] is not None and waits != moment["answers"]:
             return _plain(phrases.text("QUESTION_GONE", ctx["cfg"]))

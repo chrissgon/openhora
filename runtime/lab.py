@@ -47,6 +47,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -1073,8 +1074,31 @@ def _run_tmp(root: str, runner: str) -> dict:
     return {"TMPDIR": folder}
 
 
+def _indexed_modes(root: str) -> dict:
+    """{relative path: mode} of the files git's index holds in root; {} when root is not a git checkout or git cannot say,
+    so that the disk's mode decides and no run stops for it."""
+    if not os.path.exists(os.path.join(root, ".git")):
+        return {}
+    try:
+        done = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", root, "ls-files", "-s", "-z"],
+                              capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if done.returncode != 0:
+        return {}
+    modes = {}
+    for record in done.stdout.decode("utf-8", "surrogateescape").split("\0"):
+        meta, tab, path = record.partition("\t")
+        if tab:
+            modes[path] = meta.split(" ")[0]
+    return modes
+
+
 def _copy_in(files, case_dir: str) -> None:
-    """Copy the caller's files into the fresh folder of a run: regular files only, each at its relative path."""
+    """Copy the caller's files into the fresh folder of a run: regular files only, each at its relative path. An
+    executable file enters as 755 and no other mode bit is carried: for a file git tracks, executable is what git's index
+    says (a file system can show a bit the project does not have, or lack one it has); for another, what its owner can do."""
+    indexed = {}  # root -> _indexed_modes(root), each index read once
     for src, rel in files:
         parts = rel.replace("\\", "/").split("/")
         if os.path.isabs(rel) or not rel or ".." in parts or parts[0] == ".git":
@@ -1084,6 +1108,14 @@ def _copy_in(files, case_dir: str) -> None:
         target = os.path.join(case_dir, *parts)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(src, target)
+        mode, tail = None, os.sep + os.path.join(*parts)
+        if os.path.abspath(src).endswith(tail):
+            root = os.path.abspath(src)[:-len(tail)]
+            if root not in indexed:
+                indexed[root] = _indexed_modes(root)
+            mode = indexed[root].get("/".join(parts))
+        if mode == "100755" if mode else os.stat(src).st_mode & stat.S_IXUSR:
+            os.chmod(target, 0o755)
 
 
 def _platform_names(platforms) -> list:

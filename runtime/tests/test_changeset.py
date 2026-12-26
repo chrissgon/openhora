@@ -373,3 +373,117 @@ def test_the_bounds_repeated_here_are_the_code_providers():
         size *= int(factor)
     assert changeset.LIMITS == {"paths": files, "file_bytes": size}
     assert changeset.PART.pattern == re.search(r'^PATH_SEGMENT_RE = re.compile\(r"(.+)"\)$', text, re.M).group(1)
+
+
+# --- the executable bit of a project's file (#1457) ----------------------------------------------------------------------
+
+SCRIPTS = {"bin/changed.sh": 0o755, "bin/untouched.sh": 0o755, "bin/takes.sh": 0o755, "bin/gives.sh": 0o644,
+           "bin/special.sh": 0o6755, "bin/plain.sh": 0o644, "bin/group.sh": 0o654}
+
+
+def run_on_scripts(tmp_path) -> tuple:
+    """One run of the stand-in over a project's scripts, filled into the copy by the lab facade. What the run does to
+    them is done after the base commit: (the run's outputs, the change set)."""
+    project = tmp_path / "scripts-project"
+    write(project, {rel: "echo 1\n" for rel in SCRIPTS})
+    for rel, mode in SCRIPTS.items():
+        os.chmod(project / rel, mode)
+    modes = {}
+
+    def work(copy, root):
+        cwd = Path(copy)
+        modes.update({rel: (cwd / rel).stat().st_mode & 0o7777 for rel in SCRIPTS})
+        (cwd / "bin" / "changed.sh").write_text("echo 2\n")
+        (cwd / "bin" / "special.sh").write_text("echo 2\n")
+        os.chmod(cwd / "bin" / "takes.sh", 0o644)
+        os.chmod(cwd / "bin" / "gives.sh", 0o755)
+
+    with lab.session():
+        out = lab.run_skill("demo-asks", "please\n", [(str(project / rel), rel) for rel in SCRIPTS],
+                            str(tmp_path / "data" / "run-scripts"), prepare=work)
+    assert out["status"] == "ok", out["failure"]
+    made = compute(Path(out["run_dir"]), out["base_commit"], list(SCRIPTS))
+    return modes, out, made
+
+
+def test_an_executable_file_enters_the_copy_executable_and_no_other_mode_bit_does(tree, tmp_path):
+    modes, _out, _made = run_on_scripts(tmp_path)
+    assert {rel: bool(mode & 0o100) for rel, mode in modes.items()} == {rel: bool(mode & 0o100) for rel, mode in SCRIPTS.items()}
+    assert not modes["bin/group.sh"] & 0o111      # the owner's bit decides, as for git
+    assert not [rel for rel, mode in modes.items() if mode & 0o7000]
+
+
+def test_a_script_a_run_changes_stays_executable_and_one_it_leaves_alone_is_not_changed(tree, tmp_path):
+    _modes, _out, made = run_on_scripts(tmp_path)
+    found = {f["path"]: (f["change"], f["executable"]) for f in made["files"] if f["path"].startswith("bin/")}
+    assert found == {"bin/changed.sh": ("changed", True), "bin/special.sh": ("changed", True),
+                     "bin/takes.sh": ("mode", False), "bin/gives.sh": ("mode", True)}
+
+
+def test_the_pull_request_step_sends_a_changed_script_with_mode_755(tree, tmp_path):
+    _modes, out, made = run_on_scripts(tmp_path)
+    changeset.store(out["run_dir"], made)
+    stored = dict(changeset.load(out["run_dir"]), project_commit="a" * 40)
+    pull_request = st.load("effect_pull_request")
+    doc = pull_request.document("pull_request", {"code": {"provider": "github", "repo": "demo/demo", "base": "main",
+                                                          "branch_prefix": "run/"}},
+                                {}, {"title": "Change the scripts", "body": "Invented."}, stored, {"parent_id": "r1"}, "0" * 64)
+    script, sent = tmp_path / "provider.py", []
+    script.write_text("# never started: the calls are taken below\n")
+
+    def provider(argv):
+        sent.append(argv)
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"base_commit": "a" * 40, "branch_exists": False}), "")
+
+    pull_request.execute(doc, stored["dir"], str(tmp_path / "work"), str(script), "key", provider)
+    given = [argv for argv in sent if "commit-files" in argv][-1]
+    modes = [given[i + 1] for i, word in enumerate(given) if word == "--mode"]
+    assert "bin/changed.sh=755" in modes and "bin/takes.sh=644" in modes
+
+
+@pytest.mark.parametrize("filemode, indexed, on_disk, expected", [
+    ("false", False, 0o777, False),      # a mount where every file looks executable: git's index says it is not
+    ("false", True, 0o644, True),        # a file system without modes: git's index says it is
+    ("true", True, 0o755, True),
+])
+def test_a_file_git_tracks_enters_the_copy_with_the_mode_of_the_index(tree, tmp_path, filemode, indexed, on_disk, expected):
+    project = tmp_path / "indexed-project"
+    write(project, {"tool.sh": "echo 1\n", "loose.sh": "echo 1\n"})
+    git(project, "init", "-q")
+    git(project, "config", "core.filemode", filemode)
+    git(project, "add", "tool.sh")
+    git(project, "update-index", "--chmod=" + ("+x" if indexed else "-x"), "tool.sh")
+    os.chmod(project / "tool.sh", on_disk)
+    os.chmod(project / "loose.sh", 0o755)
+    modes = {}
+
+    def work(copy, root):
+        cwd = Path(copy)
+        modes.update({rel: bool((cwd / rel).stat().st_mode & 0o100) for rel in ("tool.sh", "loose.sh")})
+        (cwd / "tool.sh").write_text("echo 2\n")
+
+    with lab.session():
+        out = lab.run_skill("demo-asks", "please\n", [(str(project / rel), rel) for rel in ("tool.sh", "loose.sh")],
+                            str(tmp_path / "data" / "run-indexed"), prepare=work)
+    assert out["status"] == "ok", out["failure"]
+    assert modes == {"tool.sh": expected, "loose.sh": True}      # a file git does not track: the disk's
+    made = compute(Path(out["run_dir"]), out["base_commit"], ["tool.sh"])
+    assert {f["path"]: f["executable"] for f in made["files"] if f["path"].endswith(".sh")} == {"tool.sh": expected}
+
+
+def test_a_project_whose_index_git_cannot_read_still_fills_the_copy_with_the_disks_modes(tree, tmp_path):
+    project = tmp_path / "broken-project"
+    write(project, {"tool.sh": "echo 1\n"})
+    git(project, "init", "-q")
+    (project / ".git" / "index").write_bytes(b"not an index")
+    os.chmod(project / "tool.sh", 0o755)
+    modes = []
+
+    def work(copy, root):
+        modes.append(bool((Path(copy) / "tool.sh").stat().st_mode & 0o100))
+
+    with lab.session():
+        out = lab.run_skill("demo-asks", "please\n", [(str(project / "tool.sh"), "tool.sh")],
+                            str(tmp_path / "data" / "run-broken"), prepare=work, web=True)
+    assert out["status"] == "ok", out["failure"]
+    assert modes == [True]

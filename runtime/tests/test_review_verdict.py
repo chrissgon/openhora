@@ -65,6 +65,26 @@ def test_only_the_templates_place_and_words_are_read():
     assert endings.review_verdict([page("request changes"), "no heading"]) is None
 
 
+def test_a_second_verdict_word_that_says_something_else_makes_the_verdict_unreadable():
+    for written in ("approve\nrequest changes", "approve\n\n**Request changes.**", "request changes\napprove",
+                    "approve\napprove with changes", "approve\n\n### Later\n\nrequest changes"):
+        assert endings.review_verdict([page(written)]) is None, written
+    for written in ("approve\nThe finding that said request changes was fixed.", "approve\nI would not request changes",
+                    "approve\n**Approve.**", "approve\n\n```\nrequest changes\n```",
+                    "approve\n\n## The choices\n\nrequest changes"):
+        assert endings.review_verdict([page(written)]) == "approve", written
+
+
+def test_a_second_verdict_word_behind_the_marks_of_a_list_a_quote_a_heading_or_a_table_is_read():
+    for later in ("- request changes", "* request changes", "+ request changes", "1. request changes", "2) request changes",
+                  "> request changes", "> - **Request changes.**", "### Request changes", "## Request changes",
+                  "| request changes |", "| Other | request changes |", "request changes:", "**Request changes**:",
+                  "**Request changes:**"):
+        assert endings.review_verdict([page("approve\n" + later)]) is None, later
+    for later in ("- approve", "> Approve:", "- the finding said request changes", "Follow-ups: none", "| file | line |"):
+        assert endings.review_verdict([page("approve\n" + later)]) == "approve", later
+
+
 def test_the_three_words_are_those_of_the_skills_template():
     text = (st.REPO / "skills" / autonomy.REVIEW_SKILL / "SKILL.md").read_text(encoding="utf-8")
     values = re.search(r"^## Verdict\n<([^>]+)>$", text, re.MULTILINE).group(1)
