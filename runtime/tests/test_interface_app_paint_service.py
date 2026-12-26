@@ -119,7 +119,8 @@ const second = svc.paint(small(2), 0);
 const r1 = await first;                 // the Worker answers it, then fires `error`
 await tick();
 const w = made[0];
-const afterError = { terminated: w.terminated, inline: svc.inline, workers: svc.workers, pending: svc.pending, warns: warns.length };
+const unpaced = createPaintService({ worker: false }).paced;
+const afterError = { unpaced, paced: svc.paced, terminated: w.terminated, inline: svc.inline, workers: svc.workers, pending: svc.pending, warns: warns.length };
 let ran = [];
 let settled = false;
 second.then(() => { settled = true; });
@@ -136,7 +137,7 @@ const third0 = svc.tick(), third1 = svc.tick();
 const r3 = await third;
 console.log(JSON.stringify({ afterError, notBeforeTick, ran, r1: r1.data.byteLength > 0, r2: r2.data.byteLength > 0, r3: r3.data.byteLength > 0, third: [third0, third1], warns, workersEver: made.length, taken: w.taken.length }));
 """)
-    assert out["afterError"] == {"terminated": True, "inline": True, "workers": 0, "pending": 1, "warns": 1}, out["afterError"]
+    assert out["afterError"] == {"unpaced": False, "paced": True, "terminated": True, "inline": True, "workers": 0, "pending": 1, "warns": 1}, out["afterError"]
     assert out["notBeforeTick"] is False, "after a failure one job runs per frame, never on its own"
     assert out["r1"] and out["r2"] and out["r3"], "the pending job is re-run inline, and the next one resolves inline"
     assert out["ran"][0] is True or out["ran"][1] is True

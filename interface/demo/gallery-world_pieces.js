@@ -738,10 +738,10 @@ function parkRow(col) {
   col.append(cell("ub-32/park-templates", "The five park templates (CITY-LOOK 3.3), each on two blocks of one plan, the second with its mirror bit set: 1152 px at 1:1, then the whole block at 1/2", h("div", { class: "wb-gal-pics-col" }, pics(...figs))));
 }
 
-/** The first side garden of a plan that a predicate takes: its plan, block and lot. */
-function gardenWhere(cols, side, test = () => true) {
+/** The first garden of a plan of 30 projects of `cols` columns that a predicate takes: its plan and lot. The predicate reads the lot and its block. */
+function gardenWhere(cols, test = (l, blk) => true) {
   const plan = planOf(30, cols);
-  const lot = plan.lots.find((l) => l.kind === "garden" && l.side === side && test(l));
+  const lot = plan.lots.find((l) => l.kind === "garden" && test(l, plan.blocks[plan.index.get(`${l.b.x},${l.b.y}`)]));
   return lot ? { plan, lot } : null;
 }
 
@@ -752,15 +752,16 @@ function gardenPic(found, label) {
 }
 
 function gardenRow(col) {
-  // west gardens hold no patio: 3 columns leave 1280 px, 8 leave 640, 9 leave 512, 11 leave 256 and 12 leave 128; an east garden of 9 columns has the patio
-  const templates = GARDEN_TEMPLATES.flatMap((template) => [3, 8].flatMap((cols) => gardenPic(gardenWhere(cols, 0, (l) => gardenTemplate(l.b, 0) === template), template)));
+  // the garden at the street takes the four templates: 6 columns leave it 768 px, 8 leave one garden of 1312 whose patio keeps 290 and the template the rest
+  const atStreet = (l, blk) => l.x + l.w === blk.x + blk.w;
+  const templates = GARDEN_TEMPLATES.flatMap((template) => [6, 8].flatMap((cols) => gardenPic(gardenWhere(cols, (l, blk) => atStreet(l, blk) && gardenTemplate(l.b, true) === template), template)));
+  // the lawns a patio leaves: 3 and 12 columns leave 320 px with the patio in it, 11 leave 576 and 10 leave a small lawn beside the patio
   const narrow = [
-    ...gardenPic(gardenWhere(9, 0), "side lawn"), ...gardenPic(gardenWhere(11, 0), "side lawn"),
-    ...gardenPic(gardenWhere(9, 1), "lawn beside the patio"), ...gardenPic(gardenWhere(12, 0), "strip"),
+    ...gardenPic(gardenWhere(3), "the patio's lawn"), ...gardenPic(gardenWhere(11), "the patio's lawn"), ...gardenPic(gardenWhere(10), "lawn beside the patio"),
   ];
   const plan = planOf(30, 3);
   const square = plan.blocks.find((b) => b.kind === "square");
-  col.append(cell("ub-32/gardens-square", "The four side gardens (CITY-LOOK 3.4) at 1280 and 640 px, the lawns of the narrow ones (512, 256, beside the patio, and the 128 px strip), and the square whole at 1/2: its two wings and the plaza",
+  col.append(cell("ub-32/gardens-square", "The four gardens (CITY-LOOK 3.4 and CC) on the garden at the street, without a patio and beside one, the lawns that hold a patio (320 and 576 px, and a small lawn beside it), and the square whole at 1/2: its two wings and the plaza",
     h("div", { class: "wb-gal-pics-col" }, pics(...templates), pics(...narrow), pics(pic(halfOf("square", groundRect(plan, ringOf(square))), 1, "the square at 1/2")))));
 }
 
@@ -776,13 +777,14 @@ function lakePic(plan, blk, label) {
 }
 
 function pondRow(col) {
-  // 12 lakes of different signatures from the garden lakes of one plan, all of one size, so the shapes compare
-  const plan = planOf(60, 3);
+  // 12 lakes of different signatures from the garden lakes of one plan, all of one size, so the shapes compare: a building of 8 columns stands alone, with a lawn
+  // wide enough for a lake at the street
+  const plan = planOf(60, 8);
   const seen = new Set();
   const small = [];
   for (const blk of plan.blocks) {
     if (small.length >= 12) break;
-    if (blk.kind !== "project" || gardenTemplate(blk.b, 0) !== "pondGarden") continue;
+    if (blk.kind !== "project") continue;
     const pond = blockDecor(plan, blk.b, null).features.find((f) => f.f === "pond");
     if (!pond || seen.has(pond.sig)) continue;
     seen.add(pond.sig);
@@ -797,7 +799,7 @@ function pondRow(col) {
 function patioRow(col) {
   const plan = cityPlan([{ id: "northwind-site", cols: 5 }]);
   const f = plan.buildings[0];
-  const east = partsOf(plan, f.b).lots.find((l) => l.kind === "garden" && l.side === 1);
+  const east = partsOf(plan, f.b).lots.find((l) => l.patio === f.id);
   const rect = { x: east.x - 60, y: f.y + f.h - 172 - 60, w: 260 + 120, h: 170 + 120 };
   const figs = [null, ...Object.keys(CITY_DRESSES)].map((id) => pic(groundRect(plan, rect, id), 1, `the patio · ${id || "plain"} · 1:1`));
   col.append(cell("ub-32/patio", "A project's patio (CITY-LOOK CL2c) with 60 px around it, at 1:1, in the plain dress and in each of the eight dresses of the calendar: a flower border at the back, two pairs of cafe tables, a lamp post on the inner side of each umbrella, a bench on the outer side and a planter border open in the middle. June adds the bonfire and the flag line, summer the towel", pics(...figs)));

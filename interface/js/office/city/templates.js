@@ -133,23 +133,23 @@ export const PARK_TEMPLATES = Object.freeze(["promenade", "lake", "garden", "gro
 export const parkTemplate = (/** @type {{ x: number, y: number }} */ b) => PARK_TEMPLATES[mod(2 * b.x + 3 * b.y + 1, 5)];
 export const GARDEN_TEMPLATES = Object.freeze(["pondGarden", "flowerGarden", "grove", "cafe"]);
 /**
- * A side garden's template (`side` 0 west, 1 east): the two of a block differ. Project rows repeat every 4 rows of blocks, and 3 * 4 is 0 modulo 4, so every second
- * group of 4 rows swaps the two sides: a project and the one 4 rows away have different gardens. One repeat within 4 rows remains: a project's lower row and the
- * next upper one, 3 rows down across the parks, may both take the grove or both the pond garden; the two lakes still differ in shape.
- * @param {{ x: number, y: number }} b @param {number} side
+ * The template of a garden of 640 px of lawn or more (CITY-LOOK CC). `last` is the garden at the street, the east edge of its block: the four templates go around
+ * it by the row of the block, the pair and the column. A garden before it in the same block takes the pond garden when the street's one is the flower garden or the
+ * cafe, else the cafe: no block holds two lakes, and no garden stands beside its own likeness.
+ * @param {{ x: number, y: number }} b @param {boolean} last
  */
-export const gardenTemplate = (b, side) => GARDEN_TEMPLATES[mod((mod(Math.floor(b.y / 4), 2) ? 1 - side : side) + 2 * b.x + 3 * b.y + 2, 4)];
+export const gardenTemplate = (b, last) => {
+  const end = mod(mod(b.y, 3) + 2 * Math.floor(b.y / 3) + b.x + 3, 4);
+  return GARDEN_TEMPLATES[last ? end : end % 2 ? 0 : 3];
+};
 
 /**
- * The walk of a garden from the sidewalk on its street side (`side` 0 west, 1 east) to `short` px before its far end, where a plaza or a bed stands, so that it
- * starts at a mouth and ends somewhere.
- * @param {number} W @param {number} side @param {number} short @returns {{ path: Four, end: number }}
+ * The walk of a garden from the sidewalk on its street side, the east (a block's gardens lie east of its buildings): from the east edge to `short` px from the west
+ * edge (`end`), where a plaza or a bed stands, so that it starts at a mouth and ends somewhere.
+ * @param {number} W @param {number} short @returns {{ path: Four, end: number }}
  */
-const walkIn = (W, side, short) => {
-  const end = side === 0 ? W - short : short;
-  return { path: side === 0 ? [0, 284, end, 24] : [end, 284, W - end, 24], end };
-};
-/** The four garden templates of a lawn W wide (640 to 1280), about the axis `c` (the middle, on the sidewalk's 96 px grid), on the block's `side`. @type {Record<string, (W: number, c: number, side: number) => Template>} */
+const walkIn = (W, short) => ({ path: [short, 284, W - short, 24], end: short });
+/** The four garden templates of a lawn W wide (640 to 1280), about the axis `c` (the middle, on the sidewalk's 96 px grid). @type {Record<string, (W: number, c: number) => Template>} */
 export const GARDENS = {
   pondGarden: (W, c) => ({
     lake: { x: c, y: 284, size: "medium" },
@@ -161,8 +161,8 @@ export const GARDENS = {
     fill: [["flowers", c - 56, 482], ["flowers", c + 56, 482], ["bush", c - 270, 330], ["bush", c + 262, 330], ["rock", c + 284, 334]],
     spots: W < 1100 ? [[c - 254, 452, 128, 72], [c + 126, 452, 128, 72]] : [[Math.round(c * 0.22), 340, 128, 84], [W - Math.round((W - c) * 0.22) - 128, 340, 128, 84]],
   }),
-  flowerGarden: (W, c, side) => {
-    const walk = walkIn(W, side, 150);
+  flowerGarden: (W, c) => {
+    const walk = walkIn(W, 150);
     const n = Math.max(1, Math.floor((Math.min(c, W - c) - 60) / 180));
     const xs = Array.from({ length: n }, (_, i) => 110 + 180 * i).flatMap((d) => [c - d, c + d]);
     return {
@@ -176,13 +176,13 @@ export const GARDENS = {
       spots: [[8, 330, 96, 84], [W - 104, 330, 96, 84]],
     };
   },
-  grove: (W, c, side) => ({
-    paths: [walkIn(W, side, 80).path, [c - 12, 296, 24, 296]],
-    rounds: [[walkIn(W, side, 80).end, 296, 52, 40]],
+  grove: (W, c) => ({
+    paths: [walkIn(W, 80).path, [c - 12, 296, 24, 296]],
+    rounds: [[walkIn(W, 80).end, 296, 52, 40]],
     stripes: [[24, 112, W - 48, 160]],
     rows: [...belts(W), [24, W - 24, 176], [60, c - 90, 248], [c + 90, W - 60, 248]],
     copses: [[c / 2 - 30, 430, c / 2 - 70, 56], [W - (W - c) / 2 + 30, 430, (W - c) / 2 - 70, 56]],
-    items: [["bench", c - 60, 274], ["bench", c + 60, 274], ["lamp", c - 26, 276], ["lamp", c + 26, 276], ["lamp", side === 0 ? 40 : 14, 276], ["lamp", side === 0 ? W - 14 : W - 40, 276], ["lamp", c - 26, 470], ["lamp", c + 26, 470]],
+    items: [["bench", c - 60, 274], ["bench", c + 60, 274], ["lamp", c - 26, 276], ["lamp", c + 26, 276], ["lamp", 14, 276], ["lamp", W - 40, 276], ["lamp", c - 26, 470], ["lamp", c + 26, 470]],
     fill: [["bush", c - 50, 400], ["bush", c + 50, 400], ["flowers", c - 40, 430], ["flowers", c + 40, 430]],
     spots: [[c - 190, 320, 128, 72], [c + 62, 320, 128, 72]],
   }),
@@ -247,19 +247,18 @@ export const SIDE_LAWN = (W, c, look) => {
   };
 };
 /**
- * The look of every `SIDE_LAWN`, by block and side (0 west, 1 east; the lawn beside a patio is the east side). Along a row the gardens are the sequence 2x + side,
- * so the two of a block, two that face each other across a street and the same side of the next block differ; down a column the two rows of a pair, a lower row and
- * the next upper one (3 rows down) and projects 4 rows apart differ too.
- * @param {{ x: number, y: number }} b @param {number} side
+ * The look of a small lawn beside a patio, by block and by the place in its row (`nth`) of the building it lies east of: the neighbours of a row differ, and so do
+ * the blocks next along a row of blocks. Project rows are 3k + 1 and 3k + 2, and `2 * y + floor(y / 3)` moves the look on by two at every step of the rows, from a row
+ * of a pair to the other and across the row of parks, or of the square, to the next pair, and by one from a pair to the one above.
+ * @param {{ x: number, y: number }} b @param {number} nth
  */
-export const lawnLook = (b, side) => mod(2 * b.x + side + b.y + Math.floor(b.y / 4), 3);
+export const lawnLook = (b, nth) => mod(b.x + nth + 2 * b.y + Math.floor(b.y / 3), 3);
 /**
- * Which of two looks the lawn of an east garden with a patio and under 640 px in all takes (9 and 10 columns: the patio stands in the lawn). Project rows repeat
- * every 4 rows of blocks, so the row's group of 4 is part of the choice. It differs from the next block's along a row, in the other row of a pair and 4 rows away.
- * Two looks cannot do all of it: a project's lower row and the next upper one, 3 rows down, always take the same one, as do projects 8 rows apart.
- * @param {{ x: number, y: number }} b
+ * Which of two looks the lawn of a garden with a patio and under 640 px in all takes (the patio stands in the lawn): neighbours of a row differ, and so do the two
+ * rows of a pair at the same place. With two looks only, one comes back two rows down, across a row of parks.
+ * @param {{ x: number, y: number }} b @param {number} nth
  */
-export const eastLawn = (b) => mod(b.x + b.y + Math.floor(b.y / 4), 2);
+export const eastLawn = (b, nth) => mod(b.x + b.y + nth, 2);
 /** The way in to a patio, from the deck's front opening to the sidewalk: 24 px wide on the opening's centre, in the patio lot's px (the lot's `y` is the block's). */
 export const PATIO_WAY = /** @type {Four} */ ([118, 493, 24, 99]);
 /**
@@ -268,11 +267,13 @@ export const PATIO_WAY = /** @type {Four} */ ([118, 493, 24, 99]);
  * @param {number} W @param {number} look @returns {Template}
  */
 export const PATIO_LAWN = (W, look) => {
+  // under 400 px a cluster east of the patio would meet its deck: a column of three trees stands against the east edge instead
+  const east = (/** @type {[number, number, number][]} */ clusters, /** @type {[string, number, number][]} */ singles) => (W >= 400 ? { clusters } : { singles });
   if (!look) {
     return {
       rows: belts(W),
       copses: [[W / 2, 180, W / 2 - 20, 52]],
-      clusters: W >= 400 ? [[(W + 260) / 2, 340, 5], [(W + 260) / 2 + 30, 440, 4]] : [[W - 56, 380, 4]],
+      ...east([[(W + 260) / 2, 340, 5], [(W + 260) / 2 + 30, 440, 4]], [["tree", W - 26, 372], ["pine", W - 26, 428], ["tree", W - 26, 484]]),
       spots: [[W / 2 - 64, 252, 128, 64]],
     };
   }
@@ -281,12 +282,10 @@ export const PATIO_LAWN = (W, look) => {
     rows: belts(W),
     copses: [[rx + 12, 190, rx, 56], [W - rx - 12, 190, rx, 56]],
     beds: [[W / 2 - 56, 244, 112, 36]],   // it ends north of June's flag line, whose picture starts at local y 294
-    clusters: W >= 400 ? [[(W + 260) / 2, 420, 5]] : [[W - 56, 450, 4]],
+    ...east([[(W + 260) / 2, 420, 5]], [["pine", W - 26, 372], ["tree", W - 26, 428], ["tree", W - 26, 484]]),
     spots: [[W / 2 - 64, 160, 128, 64]],
   };
 };
-/** A lawn under 256 px. */
-export const STRIP = (/** @type {number} */ W) => /** @type {Template} */ ({ rows: belts(W), spots: [] });
 /** What stands on the plaza lot besides the fountain, its benches and its corners. @type {Template} */
 export const PLAZA = {
   treebeds: [288, 416, 736, 864].flatMap((x) => /** @type {[number, number][]} */ ([[x, 168], [x, 432]])),

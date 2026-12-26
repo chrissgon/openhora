@@ -23,11 +23,15 @@ import { createLoop } from "../office/loop.js";
 import { buildingBox } from "../office/city/sizes.js";
 import { createLighting, LIGHT_TILE, paintLightTile } from "../office/lighting.js";
 import { isNeutral, rgbCss } from "../office/daylight.js";
-import { ASLEEP_MAX, MOUNT_CAP, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, levelsOf, mipOf, nearOf, overviewOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
+import { ASLEEP_MAX, MOUNT_CAP, OVERVIEW_SEEN, SETTLE_MS, chunksOf, fadeOf, flyPath, keep, labelMode, levelsOf, mipOf, nearOf, overviewOf, reachOf, settledOf, wantedOf, zInt } from "../office/world-lod.js";
 import { createInterior, browserClock } from "./building_view-interior.js";
 
 /** The pictures of an interior nobody is in yet are painted after the view's tiles (their places in the queue start at 0) and before the ring's (100). */
 const AHEAD_PRIORITY = 50;
+/** Behind the ring (100 and on): the overview's own tiles, asked from inside a building. */
+const IDLE_PRIORITY = 200;
+/** A tile of the view less of which than this is on the screen is asked after the others. */
+const SLIVER = 0.2;
 /** Outside these shares of its own level an interior's tabs, names and bubbles are hidden (CITY-LOOK Z12). */
 const FAR = Object.freeze({ lo: 0.6, hi: 1.6 });
 
@@ -310,9 +314,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   function frameOf(target) {
     if (!plan) return null;
     if (target.kind === "city") {
-      // the overview (CITY-LOOK 6): the first projects at the lowest level
-      const c = control.camera;
-      return overviewOf(plan, Math.max(80, c.viewH - c.insets.top - c.insets.bottom) / c.lowest());
+      // the overview (CC): the first projects at the lowest level, as many as are at least half seen
+      const c = control.camera, i = c.insets, lo = c.lowest();
+      return overviewOf(plan, { w: Math.max(80, c.viewW - i.left - i.right) / lo, h: Math.max(80, c.viewH - i.top - i.bottom) / lo });
     }
     const id = target.kind === "building" ? target.id : target.project;
     const f = footOf(id);
@@ -353,8 +357,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   const control = createCameraControl({
     now: clock.now, reduced: clock.reduced, levels: levelsOf(desk), zInt: zInt(desk), flyPath, frameOf,
-    // the city's own edge: the camera never shows what is outside it
-    bounds: () => (plan ? { ...plan.extent } : { x: 0, y: 0, w: 800, h: 600 }),
+    // the reach around the buildings, inside the city's own edge (CC): the camera never shows what is outside it, nor goes far from the buildings
+    bounds: () => (plan ? reachOf(plan, { w: control.camera.viewW, h: control.camera.viewH }, levelsOf(desk)) : { x: 0, y: 0, w: 800, h: 600 }),
     apply: (t) => {
       cam.style.setProperty("--wb-cam-x", `${t.ox}px`);
       cam.style.setProperty("--wb-cam-y", `${t.oy}px`);
@@ -594,6 +598,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         if (tiles.get(key)) showTile(key);
         loop.requestRender();
       });
+      // the upload waits for a frame, and one asked alone at rest may answer when none is due
+      loop.requestRender();
     }, () => {
       if (jobs.get(key) !== entry) return;
       jobs.delete(key);
@@ -664,6 +670,21 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   /** The level the world will rest at: the running move's end, else the placed one. */
   const endLevel = () => { const at = control.camera.anim; return at ? at.tz : p; };
 
+  /** The view a camera at the world point `(x, y)` and the level `z` shows, in world px. @param {number} x @param {number} y @param {number} z */
+  const viewAt = (x, y, z) => { const c = control.camera; return { x0: x - c.viewW / 2 / z, y0: y - c.viewH / 2 / z, x1: x + c.viewW / 2 / z, y1: y + c.viewH / 2 / z }; };
+
+  /** The view the camera will rest at: the running move's end (held to the bounds), else the present one. */
+  function restView() {
+    const c = control.camera;
+    const a = c.anim;
+    if (!a) return viewAt(c.x, c.y, c.zoom);
+    const at = c.clampedAt(a.tx, a.ty, a.tz);
+    return viewAt(at.x, at.y, a.tz);
+  }
+
+  /** How many world px² of a footprint or a tile a view shows. @param {{ x: number, y: number, w: number, h: number }} b @param {{ x0: number, y0: number, x1: number, y1: number }} v */
+  const areaIn = (b, v) => Math.max(0, Math.min(b.x + b.w, v.x1) - Math.max(b.x, v.x0)) * Math.max(0, Math.min(b.y + b.h, v.y1) - Math.max(b.y, v.y0));
+
   /** The view in world px: the whole element, and the free area. @returns {{ view: { x0: number, y0: number, x1: number, y1: number }, free: { x0: number, y0: number, x1: number, y1: number } }} */
   function views() {
     const c = control.camera;
@@ -714,7 +735,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /**
    * The ground (CITY-LOOK Z1, Z4, Z5). The mip is the placed level's, never the live zoom's. The tiles asked are the **destination**: the view of the move's clamped target (its tx, ty and tz)
-   * at the target's mip, asked once, nearest its centre first, and again whenever the target changes (the jobs outside the destination and what is attached are cancelled); in a pinch, the live
+   * at the target's mip, asked once, by rank (the tiles of the buildings at least half seen, the rest, the slivers) and then nearest its centre first, and again whenever the target changes (the jobs outside the destination and what is attached are cancelled); in a pinch, the live
    * view at the placed level's mip; at rest, the live view, and its ring one tile out once the camera has rested for SETTLE_MS. No ring is asked while moving.
    * Every tile the live view meets stays attached while the camera moves (a tile that has its picture is attached the frame its upload is in, over the previous mip's tiles kept scaled), and
    * where neither exists the lawn colour shows: no part of the view a tile covered is uncovered before rest. At rest the tiles of other mips give way to the live view's, and stay,
@@ -728,19 +749,14 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const gesture = cam.animating || cam.freeZoom;
     const ratio = dpr();
     const here = chunksOf(view, p, ratio, 0);
-    let dest = here;
-    let centre = { x: (view.x0 + view.x1) / 2, y: (view.y0 + view.y1) / 2 };
-    if (cam.anim) {
-      const a = cam.anim;
-      const at = cam.clampedAt(a.tx, a.ty, a.tz);
-      dest = chunksOf({ x0: at.x - cam.viewW / 2 / a.tz, y0: at.y - cam.viewH / 2 / a.tz, x1: at.x + cam.viewW / 2 / a.tz, y1: at.y + cam.viewH / 2 / a.tz }, a.tz, ratio, 0);
-      centre = { x: at.x, y: at.y };
-    }
+    const ahead = cam.anim ? restView() : view;
+    const dest = cam.anim ? chunksOf(ahead, cam.anim.tz, ratio, 0) : here;
+    const centre = { x: (ahead.x0 + ahead.x1) / 2, y: (ahead.y0 + ahead.y1) / 2 };
     const viewBox = { x: view.x0, y: view.y0, w: view.x1 - view.x0, h: view.y1 - view.y0 };
     /** @type {Set<string>} the keys the jobs in the air are allowed to be for */
     const allowed = new Set();
 
-    // ask: the destination's tiles that are not kept, nearest the target's centre first
+    // ask: the destination's tiles that are not kept: those that meet a building at least half in the view, then the rest, then the slivers, each nearest the target's centre first
     const wanted = [];
     for (const s of dest.tiles) {
       const key = tileKey(s.tx, s.ty, dest.m);
@@ -750,11 +766,20 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
     if (wanted.length) {
       const side = dest.side;
-      wanted.sort((q, r) => Math.hypot((q.s.tx + 0.5) * side - centre.x, (q.s.ty + 0.5) * side - centre.y) - Math.hypot((r.s.tx + 0.5) * side - centre.x, (r.s.ty + 0.5) * side - centre.y));
+      const run = plan.buildings.filter((f) => areaIn(f, ahead) >= OVERVIEW_SEEN * f.w * f.h);
+      /** @param {{ tx: number, ty: number }} s */
+      const rank = (s) => {
+        const box = { x: s.tx * side, y: s.ty * side, w: side, h: side };
+        if (run.some((f) => areaIn(f, { x0: box.x, y0: box.y, x1: box.x + side, y1: box.y + side }) > 0)) return 0;
+        return areaIn(box, ahead) < SLIVER * side * side ? 2 : 1;
+      };
+      const far = (/** @type {{ tx: number, ty: number }} */ s) => Math.hypot((s.tx + 0.5) * side - centre.x, (s.ty + 0.5) * side - centre.y);
+      wanted.sort((q, r) => rank(q.s) - rank(r.s) || far(q.s) - far(r.s));
       wanted.forEach((e, order) => askTile(e.key, e.s.tx, e.s.ty, dest.m, order));
     }
     // the ring, at rest and only after SETTLE_MS: asked and kept, never attached until the view reaches it
     let ringWait = false;
+    let ringAsked = 0;
     if (!gesture) {
       // at rest with the whole city as the home target: this view is the overview, whose tiles Z7 keeps
       const home = control.home();
@@ -786,8 +811,13 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
           let pinned = jobs.size * TILE_SIDE * TILE_SIDE * 4;
           for (const [k, c] of kept) if (allowed.has(k) || rests.has(k) || shown.has(c)) pinned += c.width * c.height * 4;
           const room = Math.floor((budget - pinned) / (TILE_SIDE * TILE_SIDE * 4));
-          outer.slice(0, Math.max(0, room)).forEach((e, order) => askTile(e.key, e.s.tx, e.s.ty, ring.m, order + 100));
+          outer.slice(0, Math.max(0, room)).forEach((e, order) => { ringAsked += 1; askTile(e.key, e.s.tx, e.s.ty, ring.m, order + 100); });
         } else ringWait = true;
+      }
+      // a pointer held down is a gesture to the painting ahead: letting it go asks for a frame
+      if (!wanted.length && !ringAsked && !held.size && p >= zInt(desk)) {
+        if (restMs >= SETTLE_MS) paintAhead(allowed);
+        else ringWait = true;   // the frames go on until the rest is long enough
       }
     }
 
@@ -839,6 +869,41 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     cancelJobs(allowed);
     for (const key of halves.keys()) if (!allowed.has(key)) halves.delete(key);
     return ringWait;
+  }
+
+  /**
+   * From inside a building, at rest and with the view and its ring in: the overview's own tiles, so that the way out finds them painted. One job at a time, behind
+   * every other: a move of the person cancels it (it is no longer allowed) and a hidden tab, which draws no frame, asks no other. Only what the budget holds beside
+   * what is pinned.
+   * @param {Set<string>} allowed the keys the jobs and the kept tiles are pinned by; the overview's join them
+   */
+  function paintAhead(allowed) {
+    const cam = control.camera;
+    const lo = cam.lowest();
+    // none where the page's own thread paints (a Worker that failed, or none to be had): nothing is painted there before it is needed
+    if (lo >= p || /** @type {{ paced?: boolean }} */ (service).paced) return;
+    const r = /** @type {Box} */ (frameOf({ kind: "city" }));
+    const to = cam.centerFor(r.x + r.w / 2, r.y + r.h / 2, lo);
+    const at = cam.clampedAt(to.x, to.y, lo);
+    const far = chunksOf(viewAt(at.x, at.y, lo), lo, dpr(), 0);
+    /** @type {{ s: { tx: number, ty: number }, key: string } | null} */
+    let next = null;
+    let flying = false;
+    for (const s of far.tiles) {
+      const key = tileKey(s.tx, s.ty, far.m);
+      allowed.add(key);
+      if (jobs.has(key)) flying = true;
+      else if (!next && !kept.has(key) && !halves.has(key) && (fails.get(key) || 0) < 2) next = { s, key };
+    }
+    if (!next || flying) return;
+    const rests = restKeys();
+    const shown = new Set([...tiles.values(), ...under.values()].map((t) => t.canvas));
+    let pinned = (jobs.size + 1) * TILE_SIDE * TILE_SIDE * 4;
+    for (const [k, c] of kept) if (allowed.has(k) || rests.has(k) || shown.has(c)) pinned += c.width * c.height * 4;
+    if (pinned > (tileBudget ?? TILE_BUDGET[desk])) return;
+    askTile(next.key, next.s.tx, next.s.ty, far.m, IDLE_PRIORITY);
+    // one made from its kept children has no job whose answer would draw the next frame
+    if (halves.has(next.key)) loop.requestRender();
   }
 
   // --- the light tiles (3.4, 6.8) ----------------------------------------------------------------------------------------------------------------------------
@@ -1013,6 +1078,8 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       m.facade.style.setProperty("background", "");
       return;
     }
+    // as a tile's key: one that failed twice is not asked again until the plan, the dress or the placed level changes
+    if ((fails.get(`facade|${key}`) || 0) >= 2) return;
     m.asked = key;
     const job = painter.facade({ ...spec, entranceX: undefined }, priority);
     const jid = /** @type {any} */ (job).id;
@@ -1042,7 +1109,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         }
       });
       loop.requestRender();
-    }, () => { if (m.asked === key) m.asked = ""; });
+    }, () => { fails.set(`facade|${key}`, (fails.get(`facade|${key}`) || 0) + 1); if (m.asked === key) m.asked = ""; });
   }
 
   /**
@@ -1083,7 +1150,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     const world = entry.world;
     if (!world.plan) return;
     const key = pictureKey(world.dress ? String(world.dress) : null, world.plan);
-    if (painter.caches.interiors.get(key) || asked.has(key)) return;
+    if (painter.caches.interiors.get(key) || asked.has(key) || (fails.get(`interior|${key}`) || 0) >= 2) return;
     asked.add(key);
     const dress = world.dress ? String(world.dress) : null;
     Promise.all([painter.interior(dress, world.plan, priority), painter.occluders(dress, world.plan, priority)]).then(([px, occ]) => {
@@ -1091,7 +1158,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       if (!px || disposed) return;
       painter.caches.interiors.set(key, { px, pieces: occ && occ.pieces ? occ.pieces : [] });
       loop.requestRender();
-    }, () => { asked.delete(key); });
+    }, () => { asked.delete(key); fails.set(`interior|${key}`, (fails.get(`interior|${key}`) || 0) + 1); });
   }
 
   /** The painter an interior is made with: the pictures the service made, kept in the cache, never painted on the main thread. */
@@ -1237,21 +1304,26 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       // the width is the name's, capped by the building's width on the screen (72 at the least) and by the clamp, and never wider than the free area; the rest is an ellipsis (CSS)
       const width = Math.min(area.x1 - area.x0, LABEL_W.max, Math.max(LABEL_W.min, Math.min(name.length * 8 + 36, f.w * z - 2 * CORNER_W)));
       const top = mode === "city";
-      // the side the mode asks for, then the other: the first where the name covers no other facade and no other name
-      /** @type {{ above: boolean, box: Box } | null} */
+      // the side the mode asks for, then the other: the first where the name covers no other facade and no other name. With no such side at its width, both again at the
+      // narrowest (CC: neighbours stand close, and a short name may stand where the whole one reaches over one)
+      /** @type {{ above: boolean, box: Box, width: number } | null} */
       let put = null;
-      for (const above of top ? [true, false] : [false, true]) {
-        const box = nameBox(f, width, above);
-        if (!box) continue;
-        if (taken.some((t) => meets(t, box))) continue;
-        if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
-        put = { above, box };
-        break;
+      const narrow = Math.min(width, LABEL_W.min);
+      for (const w of width > narrow ? [width, narrow] : [width]) {
+        for (const above of top ? [true, false] : [false, true]) {
+          const box = nameBox(f, w, above);
+          if (!box) continue;
+          if (taken.some((t) => meets(t, box))) continue;
+          if (f.id !== first && plan.buildings.some((g) => g.id !== f.id && meets(box, /** @type {Box} */ (walls.get(g.id))))) continue;
+          put = { above, box, width: w };
+          break;
+        }
+        if (put) break;
       }
       if (!put) continue;
       const { box } = put;
       taken.push(box);
-      named.at.set(f.id, { f, above: put.above, width });
+      named.at.set(f.id, { f, above: put.above, width: put.width });
       shown.add(f.id);
       let label = labelEls.get(f.id);
       if (!label || label.getAttribute("data-sig") !== name) {
@@ -1265,7 +1337,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
       }
       label.classList.toggle("is-below", !put.above);
       label.style.setProperty("visibility", "");
-      label.style.setProperty("max-width", `${width}px`);
+      label.style.setProperty("max-width", `${put.width}px`);
       placeName(label, box, put.above);
       if (label.parentNode !== labelLayer) labelLayer.append(label);
     }
@@ -1412,6 +1484,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
     // buildings: containers for those near the view, their facades asked for, their pieces placed
     const near = nearOf(mount, view);
+    const seen = restView();
     const nearSet = new Set(near);
     for (const f of mount) {
       const m = mountedOf.get(f.id);
@@ -1439,7 +1512,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
         }
         own.box.setAttribute("data-floors", String(data.floors));
       }
-      facadeOf(own, f, 0);
+      facadeOf(own, f, areaIn(f, seen) > 0 ? 0 : AHEAD_PRIORITY);
       drawTint(own, f);
     }
 
@@ -1454,7 +1527,9 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     }
     const signature = `${kept3.awake.join(",")}|${kept3.asleep.join(",")}`;
     if (signature !== lastMounted) { lastMounted = signature; if (hooks.onInteriors) hooks.onInteriors({ wanted: kept3.awake, near }); }
-    for (const [id, entry] of Object.entries(model.interiors)) askInterior(id, entry, kept3.awake.includes(id) ? 0 : AHEAD_PRIORITY);
+    // at once only when the level the camera goes to shows an interior
+    const shows = fadeOf(endLevel(), desk) > 0;
+    for (const [id, entry] of Object.entries(model.interiors)) askInterior(id, entry, shows && kept3.awake.includes(id) ? 0 : AHEAD_PRIORITY);
     let created = 0;
     for (const id of kept3.awake) {
       const entry = model.interiors[id];
@@ -1707,7 +1782,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
   }
 
   /**
-   * The zoom buttons and keys. From the overview on the desk, "+" goes to the building nearest the middle, which may be a street (W2-126). In a flight to a project, and in a move a "+"
+   * The zoom buttons and keys. From the overview, "+" goes to the building nearest the middle, which may be a street or a garden (W2-126; on the phone too, W2-157). In a flight to a project, and in a move a "+"
    * started, "+" goes on to where that move ends, one level further in. Every other step is the camera's own.
    * @param {number} steps
    */
@@ -1716,7 +1791,7 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
     // a step out ends the wish to follow an agent whose figure was not there yet
     if (steps < 0) pendingFollow = null;
     const to = steps > 0 && move && (flying || move === aim) ? endOf(move)
-      : steps > 0 && desk === "desk" && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
+      : steps > 0 && !c.animating && Math.abs(c.zoom - c.lowest()) < 1e-6 ? nearestMiddle() : null;
     if (to) onTowards(steps, to); else control.zoomStep(steps);
     if (flying !== undefined) focus = flying;
     flying = undefined;
@@ -1724,6 +1799,11 @@ export function createWorld({ layout, painter, service = { tick() {}, busy: fals
 
   /** Whether the pointer's building is the one the camera is inside (a click on its floor, off a figure or a room, opens nothing). @param {string} id */
   const inside = (id) => id === focus && a > 0.5;
+
+  /** The pointers held down on the world, pressed and not moved too. @type {Set<number>} */
+  const held = new Set();
+  el.addEventListener("pointerdown", (/** @type {PointerEvent} */ e) => { if (e.button === 0 || e.pointerType !== "mouse") { held.add(e.pointerId); loop.requestRender(); } });
+  for (const type of ["pointerup", "pointercancel", "pointerleave"]) el.addEventListener(type, (/** @type {any} */ e) => { if (held.delete(e.pointerId)) loop.requestRender(); });
 
   const detach = attachInput(el, control.input, {
     ignore: (target) => twin.el.contains(/** @type {any} */ (target)),

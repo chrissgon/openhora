@@ -35,7 +35,7 @@ The spec below is r3, as it was accepted as the build spec (W2-62). These packag
 
 ## D. CL2a is merged (plan v2, slices, decor out of the Worker)
 
-- `cityPlan` v2, `projectOrder`, `FILL`, `blocksIn`, `sliceOf`, variable lots and building `floors` are in; `blockDecor(slice, b, dress)` is pure and memoised; jobs carry slices and no decor; deep links follow an agent once its building mounts.
+- `cityPlan` v2, `projectOrder`, `FILL`, `blocksIn`, `sliceOf`, variable lots and building `floors` are in; `blockDecor(slice, b, dress)` is pure and memoised; jobs carry slices and no decor; deep links follow an agent once its building mounts. (`projectOrder` and `spanOf` went with the compact city: L.)
 - Accepted deviations (W2-68): the back hedge at +28 and every edge row aligned to +28; interim plain lawns until CL2b; no Worker buffers and a 2 MB memo; the `garden-lots` gallery row removed (spec 12 says so). Deviation 4 (weakened tests) was accepted in part: the tests were replaced as the review asked. Deviation 6 (the deep-link test rewrite) was rejected and the follow bug fixed.
 - "The two gardens of every block differ" cannot hold in CL2a (both wide gardens use the interim plain lawn). It moves to CL2b.
 - Interim misses accepted on the integration branch only: 72 MB memory and 146 jobs at the 1/16 fit, against targets of 40 MB and 60 jobs (W2-67). The targets stay as written. CL4 lands right after CL2a and re-measures both at its new lowest level (1/2, desk) before anything leaves `feat/interface-live`.
@@ -120,7 +120,7 @@ The interim lines of D are closed: the plain lawns and the garden edge hedges ar
 
 ## F. CL2c: the furnished patio
 
-The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, is a terrace (W2-93 to W2-99). It is decor only: it shows no state, no agent walks or stands on it and nothing on it can be clicked. The deck, its keep-out, the door and the sign are as they were; the way takes one tree of the south row and one hedge, and at 9 and 10 columns a flower box too. Where this section and E differ, this one is the built one.
+The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, is a terrace (W2-93 to W2-99). It is decor only: it shows no state, no agent walks or stands on it and nothing on it can be clicked. The deck, its keep-out, the door and the sign are as they were; the way takes one tree of the south row and one hedge, and at 9 and 10 columns a flower box too. Where this section and E differ, this one is the built one. **Replaced by CC (L): 3 to 12 columns.**
 
 | Piece (px from the deck's north-west corner; y is the foot) | x | foot y | Why there |
 |---|---|---|---|
@@ -139,9 +139,9 @@ The project's patio, the 260 by 170 deck east of a building of 3 to 10 columns, 
 | The way in | a path of the gardens' stone, 24 px wide, from the deck's front opening to the sidewalk (`PATIO_WAY`: deck x 118 to 142). It is not on the 96 px grid of the other mouths. Its keep-out leaves the mouth in the south hedge and tree row: only what stands on it goes, and the row is not centred again |
 | Sidewalk at the way | no slot is taken away: a street lamp, tree or bench that would stand on the path steps aside along the sidewalk to the nearer free side, the smallest step that leaves 2 px (`alternatives` of the placer, so `lightsOf` agrees) |
 | Small lawns | `SIDE_LAWN` has three looks: a walk to a round plaza with two small beds (0), a walk that ends at one long bed (1), a cross walk between two small plazas behind an orchard (2). `lawnLook(b, side)` = `mod(2bx + side + by + floor(by / 4), 3)` chooses every one, both sides alike |
-| East garden beside the patio, 6 to 8 columns | under 640 px are left beside the patio: a `SIDE_LAWN` by `lawnLook(b, 1)` |
-| East garden with the patio, 9 and 10 columns | `PATIO_LAWN` has two looks, chosen by `eastLawn(b)` = `mod(bx + by + floor(by / 4), 2)`: the copse behind the deck as before, or two groves about a clearing with a long bed behind the deck |
-| What differs | the two sides of a block, two gardens that face each other across a street, the same side of neighbouring blocks in a row, and two one above the other within 4 rows of blocks, at any widths. Two cases repeat, both 3 rows down from a project's lower row to the next upper one: `PATIO_LAWN` (two looks cannot avoid it), and the grove or the pond garden (CL2b's choice; the two lakes differ in shape). Projects 8 rows apart may be alike too, two gardens corner to corner across a crossing may be alike, and 12 and 13 columns keep their strips |
+| East garden beside the patio, 6 to 8 columns | under 640 px are left beside the patio: a `SIDE_LAWN` by `lawnLook(b, 1)` **Replaced by CC (L).** |
+| East garden with the patio, 9 and 10 columns | `PATIO_LAWN` has two looks, chosen by `eastLawn(b)` = `mod(bx + by + floor(by / 4), 2)`: the copse behind the deck as before, or two groves about a clearing with a long bed behind the deck **Replaced by CC (L).** |
+| What differs | the two sides of a block, two gardens that face each other across a street, the same side of neighbouring blocks in a row, and two one above the other within 4 rows of blocks, at any widths. Two cases repeat, both 3 rows down from a project's lower row to the next upper one: `PATIO_LAWN` (two looks cannot avoid it), and the grove or the pond garden (CL2b's choice; the two lakes differ in shape). Projects 8 rows apart may be alike too, two gardens corner to corner across a crossing may be alike, and 12 and 13 columns keep their strips **Replaced by CC (L).** |
 | Bonfire at night (CW7) | June's bonfire is a second kind of light (W2-143): `paintLightTile` takes `fires` beside `lamps` and draws each in `FIRE_WARM` (255, 160, 80), a pool of 88 x 60 about its foot and a core of 36 x 30 on the flames, from the same moment and by the same strength curve as the lamps, still, and nothing by day. `lightsOf` (`compose.js`) gives both lists from one placing, carried to the dress layer only under June and only in a block with a patio; the painter keeps them together, so `lampsReady`'s 3 ms slices cover both. In Node over 20 projects (110 blocks) under June: 45 to 47 ms for a first pass of all the blocks and 15 ms warm, a block 0.11 ms in the median and 0.30 at most warm, and 2.9 to 3.4 ms for the slowest of a first pass, which also warms the code (plain dress: 41 to 46 ms, 13 ms, 0.10, 0.24 and 2.8 to 3.4). The composition is unchanged (no new version) |
 | Cache | `COMPOSE_VERSION` 4 (3 before the patio's lamps, CW7) |
 
@@ -153,13 +153,13 @@ The city of one street, painted on the main thread, is deleted: `cityPainter` an
 
 ## H. CL4, CL-P2 and NF: the camera, the levels and the night
 
-**Levels and overview.** The city's camera rests at a level of its layout's set: 1/2 and 1 to 6 on the desk; 1/4, 1/2 and 1 to 6 on the phone. The lowest level offered is the first whose whole view fits inside the city's bounds, and the bounds are the plan's extent: the view is never outside the city (the panels' margins are left out of that clamp, since a panel lies over the city). The overview is the lowest level, centred on the plan's home, or on its first building when the free height is under 736 world px.
+**Levels and overview.** The city's camera rests at a level of its layout's set: 1/2 and 1 to 6 on the desk; 1/4, 1/2 and 1 to 6 on the phone. The lowest level offered is the first whose whole view fits inside the city's bounds, and the bounds are the plan's extent: the view is never outside the city (the panels' margins are left out of that clamp, since a panel lies over the city). The overview is the lowest level, centred on the plan's home, or on its first building when the free height is under 736 world px. **The bounds and the overview are replaced by CC (L).**
 
 **Where this differs from r3** (the numbers are the build plan's corrections):
 
 - C1: unpainted ground, the back under it and the tile boxes are `fallbacks.yard()` (grass) in every dress, not the dress's lawn, which is near white at Christmas.
 - C3: two flat layers lie inside the camera, fixed to the city's bounds: the grass and the hour's colour. The element's background alone does not cover at night.
-- C4: `checks.py --check no-outside` asserts the geometry (the view's rect inside the extent, the bounds equal to the extent) and the pixels (a magenta shadow over everything outside the extent, in the camera's layer). Neither half stands for the other: a layer drawn 30 px off passes the geometry and fails the pixels.
+- C4: `checks.py --check no-outside` asserts the geometry (the view's rect inside the extent, the bounds equal to the extent) and the pixels (a magenta shadow over everything outside the extent, in the camera's layer). Neither half stands for the other: a layer drawn 30 px off passes the geometry and fails the pixels. **Replaced by CC (L): the bounds are the reach, inside the extent.**
 - C6: a move with a known end always holds its level; the 1/4 to 4 band is for a pinch only. A level is held only while a gesture, a flight or a glide is under way: a pinch ended by a cancel, a lost capture or the window losing focus settles as a release does; a move the camera starts ends a free zoom that has not settled; at rest the placed level and the city's kept rest are levels of the set. Fingers on a pinch count as a move for the focus, the prefetch and the light.
 - C7: a held interior hides its tabs, names and bubbles outside 0.6 to 1.6 of its level.
 - C8: over a pan `plan.blocks` is never walked; its entries are read by index only to make the key or the job of a tile not seen before. One new tile key reads at most 16, 20 and 24 blocks at mips 1, 1/2 and 1/4, whatever the city's size, and a key already made reads none.
@@ -207,7 +207,7 @@ On rows with no target (base against now, ms): phone cold overview, view 1514 / 
 **Known and left.**
 
 - The zoom buttons are not disabled at the first and last level (older than CL4).
-- **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building in view nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no building in view or no project: a zoom about the screen's middle). One movement, to a level held to its end; a “+” pressed during it, or during a flight to a project, goes on to where that move ends (W2-139). The wheel, the pinch, “-”, every other level and the phone are as before.
+- **“+” from the overview on the desk goes to a building** (CW6b, the maintainer, W2-126): the “+” button and key, at the lowest level, go one level in and end with the building in view nearest the middle of the area no panel covers in that area's middle, as far as the city's edge allows (a building already there: itself; a tie: the plan's order; no building in view or no project: a zoom about the screen's middle). One movement, to a level held to its end; a “+” pressed during it, or during a flight to a project, goes on to where that move ends (W2-139). The wheel, the pinch, “-”, every other level and the phone are as before. **Replaced by CC (L): on the phone too.**
 - **Back to the city** on the phone goes to the overview after a rest at 1/2, as 6.3 says: 1/2 is the interior level there, so it is never a city rest (W2-116; the maintainer confirmed it, W2-134).
 
 ## I. CL5: the building mark
@@ -250,6 +250,21 @@ Built as section 9 says, with these differences. Where 7.3, 9, 10, 11, 14, 15 or
 - **A name stands outside its building and in the free area, or is hidden** (W2-146; 6.4). With the free area's height at 1024 x 640 and on a landscape phone, the interior of a tall building may have no place for its name. In a drag a name with no place is hidden in the pointer's event.
 - **Choosing a project frames it** (W2-147): the wheel in a flight, the arrow in the city, the project already shown, and a small wheel burst that no longer adds to a later one.
 - **The list for the keyboard holds what the interior holds**, from its first showing and after every change, and a plan that changes places every mounted building again.
+
+## L. CC: the compact city
+
+The maintainer, 2026-12-24: the city was too big and its buildings too far apart (W2-150 to W2-158). This replaces 2.2, the counts of 2.3, 6.2's "bounds are the extent exactly", 6.3 and the garden rows of E and F. The levels, the mount caps and "nothing outside the city is ever seen" stand.
+
+- **Several projects share a block** (W2-151). Project rows are the rows `by` with `mod(by, 3)` in {1, 2}, one park row between pairs; pairs have `bx >= 0` only. A row fills from its west edge, 384 px wall to wall (the patio's garden and a margin each side); the next building goes to the first pair with room, in it to the row with less built (`placesOf`).
+- **Appending moves no building** (W2-152). A removal or a change of width may move the later ones.
+- **Parcels and gardens.** A built parcel is the footprint and 32 px each side. East of it lies a lawn to the next parcel or the block's east edge, in gardens of at most 1280 px besides the patio's 290; the first holds the patio. Every building of 3 to 12 columns has one (W2-156); from 13 it has a row of its own and none.
+- **The plan.** `home` is the box of all buildings; `FILL` is 1 block east and west and 3 rows north and south; `COMPOSE_VERSION` is 5.
+- **Gardens' choices** (W2-155) go by the row of three and the place in the row; a small lawn takes `lawnLook` = `mod(b.x + nth + 2 b.y + floor(b.y / 3), 3)`.
+- **The camera's bounds are the reach** (`reachOf`, W2-153), not the extent: the box of the buildings' centres, half a view at the lowest level and 368 px around it, inside the extent. In a very tall or very wide window an outermost building stands off the middle, still in view.
+- **The overview** (`overviewOf`, W2-154) is the box of the longest run of first projects of which each is at least half seen in the free area; at least the first. `OVERVIEW_H` is gone.
+- **"+" from the overview** goes to the building nearest the middle on the phone too (W2-157).
+- **A name** with no place at its width is tried at 72 px before it is hidden (W2-158).
+- **What the camera will see is painted first**, and from inside a building the overview's tiles last, one at a time (W2-159); "Back to the city" from the overview frames it again (W2-160).
 
 ---
 
@@ -352,8 +367,8 @@ Unchanged:
 |---|---|---|
 | L1 | Every decor piece Habblaud's kit draws is drawn at the kit's size with the kit's picture. Bench and parasol are ported (`office/art/city/props.js`). | 4, 5.1 |
 | L2 | One placer per block decides every item. An item that would overlap anything already placed moves to its next listed slot, or is dropped. The rule is tested for every dress id. | 3.6 |
-| L3 | Besides the square there are **project blocks** (one project each, the building centred) and **park blocks**. Project rows come in **pairs** (rows `by` with `by mod 4 ∈ {2, 3}`), with two park rows between pairs. | 2 |
-| L4 | The plan adds park blocks around the project blocks: 1 block east and west, 4 rows north and south. | 2.3 |
+| L3 | Besides the square there are **project blocks** (one project each, the building centred) and **park blocks**. Project rows come in **pairs** (rows `by` with `by mod 4 ∈ {2, 3}`), with two park rows between pairs. | 2 **Replaced by CC (L).** |
+| L4 | The plan adds park blocks around the project blocks: 1 block east and west, 4 rows north and south. | 2.3 **Replaced by CC (L).** |
 | L5 | The camera keeps the **whole viewport** inside the extent at every zoom, pan, flight, resize and replan, and for board frames. | 6.2 |
 | L6 | Levels are desk `[1/2, 1, 2, 3, 4, 5, 6]` and phone `[1/4, 1/2, 1, …, 6]`. 1/8 and 1/16 go. The fit becomes the **overview**. | 6.1, 6.3 |
 | L7 | Parks are composed from five block templates and four garden templates. A lattice rule keeps any two blocks that share an edge on different templates. Everything else comes from the block's seed. | 3 |
@@ -362,20 +377,20 @@ Unchanged:
 | L10 | A building wears the corner brackets when pointed at, focused from the twin list, or selected, while its facade is what is shown. | 9 |
 
 **Supervisor rulings (2026-12-22), logged here as such:**
-- **W2-58 (OPEN-L2, review B1).** The maintainer answered L2 = "one project per block". His intent is the rule: at the lowest zoom, the **free area** (the frame minus the panels) shows about 2–3 buildings, and 1 in a 1-project city. Spacing and the lowest level are tuned to that, and tests bound it from below and above. Option D is dropped. Result: section 2.
+- **W2-58 (OPEN-L2, review B1).** The maintainer answered L2 = "one project per block". His intent is the rule: at the lowest zoom, the **free area** (the frame minus the panels) shows about 2–3 buildings, and 1 in a 1-project city. Spacing and the lowest level are tuned to that, and tests bound it from below and above. Option D is dropped. Result: section 2. **Superseded by CC (L; W2-150 to W2-152).**
 - **W2-59 (OPEN-L1).** The maintainer did not understand the question. It is asked again with pictures at CL3's gallery stop: A2, B and C side by side, for 1-floor and 4-floor buildings, by day and by night, in the December dress. The recommendation is A2. CL3 builds all three behind one constant. CL2 does not depend on the answer.
 - **Review MJ3.** The page-side changes for the facade options (unpainted colour, pick box; a tint mask if one is needed) belong to CL3. CL3 owns those lines of `city_view-world.js` after CW5b merges.
 - **Review MJ4.** Per-block decor in the Worker may be cached. This reverses R2-M2 explicitly, for plain decor data only, with a byte cap. The job carries the plan key and the block index.
 - **W2-60 (profiler).** The fixes split into CL-P1, first after CW5b, and CL-P2, with CL4.
 - **W2-61 (wheel, round-2 MJ-B).** One mouse notch (\|deltaY\| ≥ 100 in one event, deltaMode line or page normalised) is exactly one level step. Trackpad bursts accumulate `wheelAcc` and step one level per threshold crossed, keeping the remainder. A wheel on a building world never throws (Z8).
-- **Round-2 MJ-A.** Counts use the measured insets and the world element's real height. Feed-open and drawer-open cases are tested, and they keep a readable overview: 1 building, by the first-footprint rule (2.3, 6.3).
+- **Round-2 MJ-A.** Counts use the measured insets and the world element's real height. Feed-open and drawer-open cases are tested, and they keep a readable overview: 1 building, by the first-footprint rule (2.3, 6.3). **The first-footprint rule is replaced by CC (L).**
 - **Round-2 MJ-F.** The done-when harness is `scripts/paint_measure/`, shipped by CL-P1: an injection point after CW5b, at least 3 runs, the median, traced mode for style p95, and "before" re-measured at CL-P1's start and written into the pull request (7.2, 7.3).
 - **Round-2 MJ-I.** Checks a Node fake DOM cannot make run in the Playwright harness (`playwright==1.63.0`) as scripted checks with an exit code, named in each Done-when (7.3).
 - **Order:** CL-P1 → CL1 ∥ CL3 → CL2 (a, b) → CL4 + CL-P2 → CL5 → CW6.
 
 **Taken by recommendation (r1; already in `decisions-by-recommendation-2026-12-22.md`):**
 - **W2-55:** no playground. Habblaud has no play pieces, so crossings get benches and planters.
-- **W2-56:** mount caps of 6 on the desk and 3 on the phone. At most 2 buildings are in the free area at the lowest level, and 4 touch a 2560 × 1440 view.
+- **W2-56:** mount caps of 6 on the desk and 3 on the phone. At most 2 buildings are in the free area at the lowest level, and 4 touch a 2560 × 1440 view. **The count of buildings at the lowest level is replaced by CC (L; W2-154).**
 - **W2-57:** Halloween tombstones and Christmas snowmen stand on park lawns.
 
 **OPEN (17):** only OPEN-L1, the facade top, asked at CL3's gallery stop.
@@ -398,7 +413,7 @@ Unchanged:
 
 `spanOf` and `isWide` stay, for readers that need them (wide = cols ≥ 14).
 
-### 2.2 Where projects go (W2-58)
+### 2.2 Where projects go (W2-58) — replaced by CC (L)
 
 - **The square** is block (0, 0).
   - Its middle third (x 1152–2304) is today's plaza, with the fountain.
@@ -432,6 +447,8 @@ Unchanged:
 `garden` (kind `garden`) and `plaza` (kind `plaza`) keep their meaning for readers until CL2a moves them. `lotSeed(bx, by, part)` hashes `"lot:<bx>,<by>:<part>"`, where `part` is `w`, `e`, `built`, `0`, `1` or `2`.
 
 ### 2.3 The extent and the counts
+
+**Replaced by CC (L): the table, `home`, `FILL` and the counts.**
 
 ```
 first  = the first pair's footprints (n ≥ 2), the one footprint (n = 1), block (0, 0) (n = 0)
@@ -810,7 +827,7 @@ A ground tile at mip m covers 512/m world px. Cold tile counts at the lowest lev
 
 ### 6.2 The floor and the clamp (L5)
 
-- **Bounds** are `plan.extent` exactly.
+- **Bounds** are `plan.extent` exactly. **Replaced by CC (L): the reach.**
 - **`Camera.clamp` for a camera built with `levels`:**
   - The **whole viewport** stays inside the bounds, insets ignored.
   - If the viewport is larger than the bounds at `lo`, the clamp centres it.
@@ -826,7 +843,7 @@ A ground tile at mip m covers 512/m world px. Cold tile counts at the lowest lev
   - Every frame of a flight, pinch or wheel tween calls `clamp`, and `Camera.update` holds `zoom ≥ lo` on every frame, so a resize that raises `lo` mid-flight never interpolates below the floor (minor 9).
 - **The world element's background** is the lawn fallback (`painter.fallbacks.lawn(dress)`, as `--wb-world-lawn`). A tile not yet painted shows lawn, never `--wb-ground`. (As built this is replaced: "Amendments as built", H, C1; `fallbacks.lawn` is gone.)
 
-### 6.3 The overview (replaces the fit and W2-52)
+### 6.3 The overview (replaces the fit and W2-52) — replaced by CC (L)
 
 - `frameOf({ kind: "city" })` returns `plan.home` (2.3).
 - `homeView` places the city target at `lo`, with the **free area** centred on `home`'s centre, then clamped (FILL keeps the clamp from moving it). This is the point where the most buildings are in the frame: the measured maximum at any pan is the first pair's 2.
@@ -961,7 +978,7 @@ CL-P1 ships `scripts/paint_measure/`: the profiler's tools (`scratchpad/perf-zoo
   | `half-tile` | Z6's `drawImage` half against `halve()`: ΔE ≤ 6 per 8 × 8 block. | CL-P1 |
   | `bitmap-upload` | Z10, both paths. | CL-P1 |
   | `insets` | The live insets of 2.3 (closed panels, feed open, drawer open, phone sheet) equal the constants CL4's count test uses. | not written ("Amendments as built" J) |
-  | `no-outside` | No `--wb-ground` pixel **inside the world element's rect** (minor 13) at 9 pans of the overview, on desk 1440 × 900 and phone 375 × 760. | CL4 |
+  | `no-outside` | (CC: the bounds are the reach, inside the extent.) No `--wb-ground` pixel **inside the world element's rect** (minor 13) at 9 pans of the overview, on desk 1440 × 900 and phone 375 × 760. | CL4 |
   | `bmark-outside` | Every `.wb-blk-wp-br` of a building mark stands outside its building by the ring's gap and is drawn in `--wb-select` (I). | CL5 |
 
 ---
@@ -1094,14 +1111,14 @@ Every test asserts a property of the output, not a copy of a constant. Every gol
 |---|---|---|
 | `test_interface_office_world_lod.py`, `test_interface_office_camera_world.py`, `test_interface_screens_city_world.py`, `test_interface_app_paint_service.py`, `test_interface_blocks_world_input.py` (new if absent), `test_interface_css_world.py` (new if absent) | The Z1–Z11 tests of 7.1 (Node: call shapes and spies; pixels and layout go to the checks of 7.3). `test_paint_measure.py`: the injection exits 2 unless its anchor is found exactly once; medians and ranges are computed right. | CL-P1 |
 | `test_interface_screens_city_world.py`, `test_interface_building_view.py` (or its existing name), `test_interface_app_world.py` | The Z12–Z13 tests of 7.1. | CL-P2 |
-| `test_interface_office_city_compose.py` (new) | **The no-overlap invariant (3.6)**, for `null` and every dress id, on CL1's current layout (cols 3, 4, 5, 3, 8, 4). The 0.2 pairs are absent. The sign is at door + 60. The 6 Halloween lanterns and the 2 Christmas snowmen of a 3-column building are all placed. A planted 10th yard snowman is dropped, never overlapped. An owner meets its own keep-out (path on the approach, patio on the patio); a non-owner never does. Deterministic, with no `Math.random` or `Date`. The MIT header and `// Changes:` line are present. | CL1 |
+| `test_interface_office_city_compose.py` (new) | **The no-overlap invariant (3.6)**, for `null` and every dress id, on CL1's current layout (cols 3, 4, 5, 3, 8, 4). The 0.2 pairs are absent. The sign is at door + 60. The 6 Halloween lanterns and the 2 Christmas snowmen of a 3-column building are all placed. A planted 10th yard snowman is dropped, never overlapped. An owner meets its own keep-out (path on the approach, patio on the patio); a non-owner never does. Deterministic, with no `Math.random` or `Date`. The MIT header and `// Changes:` line are present. | CL1 **CC (L) replaces its gardens' sides.** |
 | same, CL2a | `blockDecor(slice, b)` equals its block's share of `cityDecor`, for slices of 1, 3 × 3 and the whole plan. Every item lies in its reach rect, and reach rects never meet. The invariant holds on plans of 0, 1, 3, 6, 20 and 60 projects with cols 3–14. The two gardens of every block differ. `sideLawn` ≥ 6 trees. Built parcel and patio rules. | CL2a |
 | same, CL2b | Blocks that share an edge never share a template, over a 9 × 9 grid. **No two ponds in any 5 × 5 block window share a signature**, over a 15 × 15 grid. Cluster offsets: for every pair, both mirrors and jitter ± 4, rule 2 holds. Minima: park block ≥ 60, garden ≥ 20, wing ≥ 12, sidewalk ≥ 1 per 128 px. Lawn spots are inside their template's rect and hold the dress `lawn` items. Tombstones come in 3s. | CL2b |
 | `test_interface_office_city_plan.py` | **Properties (review minor 12):** project rows ≡ 2 or 3 (mod 4); no project in block (0, 0); one building per block, centred (`f.x − block.x = 1728 − w/2`); the order's pair weights are non-decreasing; pairs come whole (blocks 2k and 2k+1 of the order share bx and a pair of rows); the order is symmetric in ± bx at equal weight; FILL margins ≥ 1 block and 4 rows around every project and the square; `home` is the first pair's bbox; `blocksIn` equals a brute-force scan for 200 random rects, on plans and on slices; `key` changes with floors. The first 16 of `projectOrder` and the extents of 2.3 are checked once, as examples. | CL2a |
 | `test_interface_office_city_world_art.py` | CL1: every piece and variant drawn by `decorPiece` has its `sizes.js` box. The tree and the lamp equal the kit's pictures byte for byte. `props.js` is pure. CL2a: a tile is continuous across a seam where a block spans it; confetti is still painted at carnival. CL2b: water pixels within 10 % of the parts' union; `featureOps` round-trips through JSON; `paintCityLow` at 1/4 matches `halve(halve(1:1))` block means; goldens of one tile per template, garden and the square, with tree counts by trunk colour. | CL1, CL2a, CL2b |
 | `test_interface_office_facade.py` (new) | Run for each `FACADE_TOP` until A4, then for the chosen one: `yardRows` and `buildingBox` as 8.2; the picture fully opaque; the door 36 × 40 at 238; window rects equal `windowRect`'s; lit bays lit. **Christmas: every unit's front face differs from the membrane by ≥ 40 in luminance**, and no membrane pixel outside drifts and caps is the snow colour. The cornice shadow ≥ 15 darker than the wall; the plinth darker. F3 and F7 kinds over 40 seeds. A2: every yard pixel is in the dress lawn op's palette; the mean seam difference against `paintGroundTile` at the footprint's top edge is ≤ 6; with the building moved by one block, the facade key changes and the seam still holds. Goldens after A4: 3, 5, 8 and 13 columns, floors 1–4, plain and Christmas. | CL3 |
 | `test_interface_screens_city_world.py` (CL3 rows) | The facade fallback is the two-stop gradient and is cleared after attach. At city level, a point in a building's yard rows (A2) does not pick it; a point in `buildingBox` does. | CL3 |
-| `test_interface_office_world_lod.py`, `test_interface_office_camera_world.py` (CL4 rows) | `levelsOf`, with no 1/8 or 1/16. Caps 6 and 3. **Never outside (L5):** for views desk 1920 × 1080, 1440 × 900, 1280 × 720 and phone 390 × 760, 360 × 640, with each layout's insets and with none, over plans of 0, 1, 3, 20 and 60 projects, the viewport's world rect lies inside `plan.extent`: at every level from `lo`; at the 4 corners, the centre and a 9 × 9 grid of attempted pans; after `panBy` ± 50 000; after `zoomAt` below `lo`; at every sampled frame of a flight between the two farthest buildings; after a resize 360 × 640 → 1920 × 1080 → back; after **a resize that raises `lo` while a home target is set**; after **a replan that shrinks the extent**; and for every board frame (review MJ7). **`lo`** is 1/2 on the desk and 1/4 on the phone for these plans; a planted 8000 × 600 view raises it; a view larger than the extent at the highest level centres. **Counts (W2-58, MJ-A), free area, the 2.3 metric, the measured insets of 2.3** (the demo and app world heights): at the overview, exactly 1 for 1 project and at least 2 for ≥ 2 projects (cols 3–14 mixes), on all five views with the panels closed; with the feed open, or the feed and the drawer open, at least 1, and the overview centres the first footprint when the free height is under 736; at any of a 32-px grid of pans at `lo`, at most 3. A camera without `levels` keeps `snapZoom(2.5) == 2` and the free-area clamp. | CL4 |
+| `test_interface_office_world_lod.py`, `test_interface_office_camera_world.py` (CL4 rows) | `levelsOf`, with no 1/8 or 1/16. Caps 6 and 3. **Never outside (L5):** for views desk 1920 × 1080, 1440 × 900, 1280 × 720 and phone 390 × 760, 360 × 640, with each layout's insets and with none, over plans of 0, 1, 3, 20 and 60 projects, the viewport's world rect lies inside `plan.extent`: at every level from `lo`; at the 4 corners, the centre and a 9 × 9 grid of attempted pans; after `panBy` ± 50 000; after `zoomAt` below `lo`; at every sampled frame of a flight between the two farthest buildings; after a resize 360 × 640 → 1920 × 1080 → back; after **a resize that raises `lo` while a home target is set**; after **a replan that shrinks the extent**; and for every board frame (review MJ7). **`lo`** is 1/2 on the desk and 1/4 on the phone for these plans; a planted 8000 × 600 view raises it; a view larger than the extent at the highest level centres. **Counts (W2-58, MJ-A), free area, the 2.3 metric, the measured insets of 2.3** (the demo and app world heights): at the overview, exactly 1 for 1 project and at least 2 for ≥ 2 projects (cols 3–14 mixes), on all five views with the panels closed; with the feed open, or the feed and the drawer open, at least 1, and the overview centres the first footprint when the free height is under 736; at any of a 32-px grid of pans at `lo`, at most 3. A camera without `levels` keeps `snapZoom(2.5) == 2` and the free-area clamp. | CL4 **CC (L) replaces the counts and the bounds.** |
 | `test_interface_screens_city_world.py` (CL2a, CL4, CL5 rows) | CL2a: no model, job or `set()` compare carries `decor`; the tile key changes when a block of the slice changes and not when one outside it does; every building's `frameOf` has h = 560 and starts at its footprint (MJ-H). CL4: the world background is the lawn colour; labels sit above `buildingBox` (CW5b's above/below rule kept); no `projects.find` in the labels loop. CL5: hovering a building at 1/2 adds exactly one `.wb-scr-02-bmark` inside `[data-project]`, with box = `buildingBox` × p within 1 px; the rule `.wb-scr-02-bmark > .wb-blk-wp-ring` sets `inset: 0` and wins over `.wb-blk-wp-ring` (B3; the rects are the `bmark-inside` check); a mouse leave removes a pointer mark but not a focus mark; at z = 1 on a ready building a room hover shows the room ring and no building mark; a not-ready building at z = 1 is marked; a twin focus marks and blur unmarks; on the phone a tap marks until the flight lands; DOM order south-after-north; the labels layer follows the camera layer. | CL2a, CL4, CL5 |
 | Edited | `test_interface_office_city.py` (ported counts, `street.js` exports), `test_interface_office_art.py` (ported list), `test_interface_app_paint_service.py` (slices, the R2-M2 pin rewritten), `test_interface_app_city.py` (no `model.decor`), `test_interface_dress_calendar.py` (hooks with `g.roof` and `g.yard`), and every CW test that named `LEVELS`, 1/16 or 1/8. | per row |
 
@@ -1135,7 +1152,7 @@ CL5 adds `s2-c-mark` (a building pointed at 1/2) and `s3-c-mark-notready` (a not
 
 - No selector changes. Selectors are scoped by `data-project` and `data-room` (CW5b), and nothing selects the mark.
 - Every guide picture that shows the city or a facade changes look. The 22 pictures are regenerated **after CL5 merges, in the batch before main**, where `--stale` fails. If CW5b's regeneration already ran, it runs again.
-- The city pictures now show the overview, which holds the first pair: **2 buildings**.
+- The city pictures now show the overview, which holds the first pair: **2 buildings**. **Replaced by CC (L): as many as are at least half seen.**
 - CL4 rewrites the captions in `scripts/guide_pictures/manifest.json` that say "every project" or "the whole city" to "the first projects of the city; drag to see the rest".
 
 ---
@@ -1148,11 +1165,11 @@ These go on top of CITY-WORLD 11. Its REQ-46 anchor for the camera is wrong too:
 - **REQ-7** (l.58).
   - The levels per layout: desk 1/2, then 1–6; phone 1/4, 1/2, then 1–6.
   - The lowest level is the lowest that keeps the whole view inside the city. **The camera never shows anything outside the city at any zoom, pan, flight or resize.**
-  - "Fit" becomes "overview": the lowest level, with the free area centred on the first projects, holding about 2 buildings.
+  - "Fit" becomes "overview": the lowest level, with the free area centred on the first projects, holding about 2 buildings. **Replaced by CC (L).**
   - The edge of 6.2: on a CSS viewport larger than 5360 × 3272, the desk's lowest level is 1.
 - **NFR-7** (l.164): every level below the interior level (desk 1/2, phone 1/4) shows the city's outside only. The 1/8 and 1/16 mentions go.
 - **REQ-55** (l.106, the city layout; review MJ10): "laid out after Habblaud's city" becomes:
-  - one project per block, the building centred;
+  - one project per block, the building centred; **Replaced by CC (L).**
   - project rows in pairs facing across a street, with park rows between;
   - the central square;
   - parks and squares all round, to the view's reach;
@@ -1349,7 +1366,7 @@ Everything else is ruled (1, including W2-58 for spacing) or taken by recommenda
 
 | Finding | Answer | Where |
 |---|---|---|
-| B1 | W2-58: row pairs, centred buildings, the free-area metric, the overview on the first pair. 2 on all five views, 1 at n = 1, at most 3 at any pan; tests with lower and upper bounds. | 2.2, 2.3, 6.3, 11 |
+| B1 | W2-58: row pairs, centred buildings, the free-area metric, the overview on the first pair. 2 on all five views, 1 at n = 1, at most 3 at any pan; tests with lower and upper bounds. | 2.2, 2.3, 6.3, 11 **The layout and the counts are replaced by CC (L).** |
 | B2 | Closed-form pond signature, unique in any 5 × 5 window; `blockDecor` pure on a slice. | 3.5, 6.5 |
 | B3 | Brackets at `inset: 0` inside the box; test that every corner lies in the container. | 9, 11 |
 | B4 | Keep-out owners; approach `door ± 20`; lanterns `door ± 35`; half-open rects; "beside, 4 px clear"; the invariant test is the done-when. | 3.4, 3.6, 15 |

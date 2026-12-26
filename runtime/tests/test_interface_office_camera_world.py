@@ -14,7 +14,7 @@ from interface_kit import needs_node, run_lobby_node as run_node
 RIG = r"""
 import { createCameraControl } from "@JS@/office/camera-control.js";
 import { Camera } from "@JS@/office/camera.js";
-import { levelsOf, overviewOf, flyPath, zInt } from "@JS@/office/world-lod.js";
+import { levelsOf, overviewOf, reachOf, flyPath, zInt } from "@JS@/office/world-lod.js";
 import { cityPlan } from "@JS@/office/city/plan.js";
 let T = 1000;
 const ZERO = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -26,7 +26,7 @@ function rig(plan = mkPlan(), over = {}) {
   const st = { reduced: false, plan, figures: new Map() };
   const frameOf = (t) => {
     // the world's own rule (city_view-world.js `frameOf`): the overview's rect for the free area at the lowest level
-    if (t.kind === "city") { const cam = c.camera; return overviewOf(st.plan, Math.max(80, cam.viewH - cam.insets.top - cam.insets.bottom) / cam.lowest()); }
+    if (t.kind === "city") { const cam = c.camera, i = cam.insets, lo = cam.lowest(); return overviewOf(st.plan, { w: Math.max(80, cam.viewW - i.left - i.right) / lo, h: Math.max(80, cam.viewH - i.top - i.bottom) / lo }); }
     if (t.kind === "building") {
       const f = st.plan.buildings.find((b) => b.id === t.id);
       if (!f) return null;
@@ -39,7 +39,7 @@ function rig(plan = mkPlan(), over = {}) {
   const c = createCameraControl({
     now: () => T, reduced: () => st.reduced, apply: (t) => rec.apply.push({ ...t }), rezoom: (l) => rec.rezoom.push(l), marked: (id) => rec.marked.push(id),
     frames: () => { rec.frames += 1; }, remeasure: () => { rec.remeasure += 1; }, figures: () => st.figures, footOf: (f) => ({ x: f.at.x, y: f.at.y }),
-    selected: () => null, levels: levelsOf("desk"), bounds: () => ({ ...st.plan.extent }),
+    selected: () => null, levels: levelsOf("desk"), bounds: () => reachOf(st.plan, { w: c.camera.viewW, h: c.camera.viewH }, over.levels ?? levelsOf("desk")),
     frameOf, zInt: 1, flyPath, ...over,
   });
   const run = (ms, step = 16) => { for (let t = 0; t < ms; t += step) { T += step; c.tick(st.figures, T); } };
@@ -566,8 +566,11 @@ for (const n of [0, 1, 3, 20, 60]) for (const [layout, w, h, insets] of VIEWS) {
   const { c, st } = g;
   const cam = c.camera;
   const check = (tag) => {
-    const e = st.plan.extent;
-    const out = Math.max(e.x - (cam.x - cam.viewW / 2 / cam.zoom), e.y - (cam.y - cam.viewH / 2 / cam.zoom), (cam.x + cam.viewW / 2 / cam.zoom) - e.x - e.w, (cam.y + cam.viewH / 2 / cam.zoom) - e.y - e.h) * cam.zoom;
+    const e = st.plan.extent, r = c.bounds();
+    /** how far, in CSS px, the view leaves a box of the world */
+    const past = (b) => Math.max(b.x - (cam.x - cam.viewW / 2 / cam.zoom), b.y - (cam.y - cam.viewH / 2 / cam.zoom), (cam.x + cam.viewW / 2 / cam.zoom) - b.x - b.w, (cam.y + cam.viewH / 2 / cam.zoom) - b.y - b.h) * cam.zoom;
+    // the reach lies inside the extent, and the view inside both
+    const out = Math.max(past(e), past(r), (e.x - r.x) * cam.zoom, (e.y - r.y) * cam.zoom, (r.x + r.w - e.x - e.w) * cam.zoom, (r.y + r.h - e.y - e.h) * cam.zoom);
     checks += 1;
     if (out > worst) worst = out;
     if (out > 1e-6 && bad.length < 8) bad.push([tag, n, layout, cam.viewW, cam.viewH, cam.zoom, out]);
@@ -621,7 +624,7 @@ console.log(JSON.stringify({ worst, checks, bad }));
 
 @needs_node
 def test_no_camera_position_shows_anything_beyond_the_citys_extent(tmp_path):
-    """CITY-LOOK 6.2: at every size, level, pan, pinch, flight, resize or change of plan the whole view stays inside `plan.extent` (in CSS px)."""
+    """CITY-LOOK 6.2 and CC: at every size, level, pan, pinch, flight, resize or change of plan the whole view stays inside the reach, and the reach inside `plan.extent`."""
     o = run_node(tmp_path, OUTSIDE.replace("@PLANTED@", "false"))
     assert o["checks"] > 20000 and o["worst"] <= 1e-6 and o["bad"] == [], f"outside the city by {o['worst']} px: {o['bad']}"
 
@@ -636,7 +639,7 @@ COUNTS = RIG + r"""
 const DESK = { top: 80, right: 60, bottom: 60, left: 354 }, PHONE = { top: 128, right: 0, bottom: 8, left: 0 };
 // the panels as the real frame measures them; the feed takes the lower half of what is left, the drawer 466 px on the right, the phone's half sheet 430 of 844
 const feed = (h) => ({ ...DESK, bottom: 16 + (h - 104) / 2 + 8 });
-const closed = [["desk", 1920, 1080, DESK], ["desk", 1440, 900, DESK], ["desk", 1280, 720, DESK], ["phone", 390, 760, PHONE], ["phone", 360, 640, PHONE]];
+const closed = [["desk", 1920, 1080, DESK], ["desk", 1440, 900, DESK], ["desk", 1280, 720, DESK], ["desk", 1024, 640, DESK], ["phone", 390, 760, PHONE], ["phone", 360, 640, PHONE]];
 const open = [];
 for (const [w, h] of [[1920, 1080], [1440, 900], [1280, 720]]) open.push(["desk", w, h, feed(h)], ["desk", w, h, { ...DESK, right: 466 }], ["desk", w, h, { ...feed(h), right: 466 }]);
 for (const [w, h] of [[390, 760], [360, 640]]) open.push(["phone", w, h, { ...PHONE, bottom: Math.round(h * 430 / 844) }]);
@@ -658,6 +661,11 @@ for (const [shut, views] of [[true, closed], [false, open]]) for (const [layout,
     return plan.buildings.filter((f) => counted(f, free)).length;
   };
   const zoom = cam.zoom, first = count();
+  // the run of first projects that the world's rule frames, and how many of them the camera really shows
+  const i = cam.insets, box = overviewOf(plan, { w: Math.max(80, w - i.left - i.right) / zoom, h: Math.max(80, h - i.top - i.bottom) / zoom });
+  const held = plan.buildings.findLastIndex((f) => f.x >= box.x && f.y >= box.y && f.x + f.w <= box.x + box.w && f.y + f.h <= box.y + box.h) + 1;
+  const free0 = { x: cam.x + (-w / 2 + i.left) / zoom, y: cam.y + (-h / 2 + i.top) / zoom, w: (w - i.left - i.right) / zoom, h: (h - i.top - i.bottom) / zoom };
+  const shown = plan.buildings.slice(0, held).filter((f) => counted(f, free0)).length;
   // the most at any pan: rows every 32 px, and across each row the places where a building's edge or centre meets the free area's centre
   let most = first;
   const e = plan.extent;
@@ -666,23 +674,32 @@ for (const [shut, views] of [[true, closed], [false, open]]) for (const [layout,
     cam.x = x; cam.y = y; cam.clamp();
     most = Math.max(most, count());
   }
-  rows.push({ shut, view: `${layout} ${w}x${h} ${JSON.stringify(insets)}`, lowest: zoom === levelsOf(layout)[0], cols, n, first, most });
+  rows.push({ shut, view: `${layout} ${w}x${h} ${JSON.stringify(insets)}`, size: `${w}x${h}`, lowest: zoom === levelsOf(layout)[0], cols, n, first, most, held, shown });
 }
 console.log(JSON.stringify(rows));
 """
 
 
+#: CC, three columns, the panels closed: how many buildings the overview shows with 1, 2, 3 and 6 projects
+SHOWN = {"1440x900": (1, 2, 3, 4), "390x760": (1, 2, 3, 4), "1920x1080": (1, 2, 3, 6), "1024x640": (1, 2, 2, 2)}
+
+
 @needs_node
-def test_the_overview_shows_two_buildings_at_the_lowest_level_and_one_with_one_project(tmp_path):
+def test_the_overview_shows_every_project_of_its_run_at_the_lowest_level(tmp_path):
+    """CC (replaces W2-56's "at most 2 buildings at the lowest level"): the overview frames as many first projects as are at least half seen. So the old counts of
+    two, and of at most three at any pan, are no rule any more: in the compact city neighbours stand 384 px apart and a large window holds many."""
     rows = run_node(tmp_path, COUNTS)
-    assert len(rows) == (5 + 11) * 7 * 5
+    assert len(rows) == (6 + 11) * 7 * 5
+    seen = set()
     for r in rows:
         assert r["lowest"] is True, f"the overview is at the layout's lowest level: {r}"
+        assert r["first"] >= 1 and r["most"] >= r["first"], f"at least one building in the free area: {r}"
         if r["shut"]:
-            assert r["first"] == min(r["n"], 2), f"the overview with the panels closed: {r}"
-        else:
-            assert r["first"] >= 1, f"the overview with the feed or the drawer open: {r}"
-        assert r["most"] <= 3, f"at most three at any pan: {r}"
+            assert r["shown"] == r["held"] >= 1, f"every project of the framed run is in the free area, with the panels closed: {r}"
+            if r["cols"] == 3 and r["size"] in SHOWN and r["n"] <= 6:
+                assert r["first"] == SHOWN[r["size"]][(1, 2, 3, 6).index(r["n"])], r
+                seen.add((r["size"], r["n"]))
+    assert len(seen) == 16, "every size and number of the table was visited"
 
 
 # --- a placed level is held only while a gesture, a flight or a glide is under way (review round 1: H2, M1, L5) ------------------------------------------------------
@@ -816,3 +833,104 @@ def test_every_move_the_camera_starts_within_a_trackpad_pinchs_settle_reaches_it
     for name, m in o.items():
         assert m["to"] is not None and m["free"] is False, f"{name}: a move under way and no free zoom left: {m}"
         assert m["at"]["zoom"] == m["to"]["zoom"] and abs(m["at"]["x"] - m["to"]["x"]) < 1 and abs(m["at"]["y"] - m["to"]["y"]) < 1, f"{name}: the pinch's settle does not cut it short: {m}"
+
+
+BACK_HOME = RIG + r"""
+const run_ = (c, st) => { for (let t = 0; t < 2400; t += 16) { T += 16; c.tick(st.figures, T); } };
+const M = { w: 1440, h: 900, insets: { ...INSETS } }, SMALL = { w: 1024, h: 640, insets: { ...INSETS } };
+const at = (c) => ({ x: Math.round(c.camera.x), y: Math.round(c.camera.y), zoom: c.camera.zoom, home: c.home() && c.home().kind });
+const out = {};
+const tour = (first) => {
+  const plan = mkPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols: 4 })));
+  const { c, st } = rig(plan);
+  c.measure(M); c.start({ kind: "city" }, null, 1); run_(c, st);
+  first(c); run_(c, st);
+  const left = at(c);
+  c.flyTo({ kind: "building", id: "p3" }); run_(c, st);
+  c.measure(SMALL); run_(c, st);       // the window changes while the person is inside
+  c.backToCity(); run_(c, st);
+  const back = at(c);
+  c.measure(M); run_(c, st);
+  const resized = at(c);
+  c.fit(); run_(c, st);
+  return { left, back, resized, fit: at(c) };
+};
+out.untouched = tour(() => {});
+out.fitted = tour((c) => c.fit());
+out.panned = tour((c) => c.input.panBy(-600, -200));
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_back_to_the_city_from_an_overview_the_person_never_left_frames_the_overview_as_the_button_does(tmp_path):
+    """L5: a rest that was the overview is a home target again: "Back to the city" ends where the fit ends and a resize frames it again. A place the person moved to is
+    given back as it was, with no home target."""
+    o = run_node(tmp_path, BACK_HOME)
+    for name in ("untouched", "fitted"):
+        r = o[name]
+        assert r["back"]["home"] == "city" and r["resized"] == r["fit"] and r["resized"] == r["left"], f"{name}: {r}"
+    r = o["panned"]
+    assert r["back"]["home"] is None and r["back"]["zoom"] == r["left"]["zoom"] and r["back"] != o["untouched"]["back"], f"panned: {r}"
+
+
+
+REMOVALS = RIG + r"""
+// M1: the camera is inside a building, the person has moved it, and an earlier project leaves the list. The steps are `world.set`'s: the replan, then the measure.
+const INS = { desk: { top: 80, right: 60, bottom: 60, left: 354 }, phone: { top: 128, right: 0, bottom: 8, left: 0 } };
+const list = (ids, cols) => ids.map((i) => ({ id: "p" + i, cols: cols(i) }));
+const out = { cases: 0, moved: [] };
+for (const [lay, w, h] of [["desk", 1440, 900], ["desk", 1920, 1080], ["phone", 390, 760]]) for (const [mix, cols] of [["threes", () => 3], ["mixed", (i) => [4, 3, 3, 5, 3, 4, 3, 3, 6][i % 9]], ["wide", () => 13]])
+  for (const n of [2, 3, 7, 14, 19, 20]) for (const drop of n > 3 ? [0, 1, 2] : [0]) for (const at of [...new Set([drop + 1, n - 2, n - 1])].filter((k) => k > drop && k < n)) {
+    const all = [...Array(n).keys()], levels = levelsOf(lay);
+    const { c, st, run } = rig(mkPlan(list(all, cols)), { levels, bounds: () => reachOf(st.plan, { w: c.camera.viewW, h: c.camera.viewH }, levels) });
+    const M = { w, h, insets: INS[lay] };
+    c.measure(M); c.start({ kind: "building", id: "p" + at }, null, 1); c.input.panBy(3, 3); run(1200);
+    const foot = () => st.plan.buildings.find((f) => f.id === "p" + at), cam = c.camera;
+    const from = foot(), off = [cam.x - from.x, cam.y - from.y];
+    st.plan = mkPlan(list(all.filter((i) => i !== drop), cols));
+    const to = foot();
+    c.replan(st.plan.extent, { from, to }); c.measure(M);
+    const d = Math.hypot(cam.x - to.x - off[0], cam.y - to.y - off[1]) * cam.zoom;
+    out.cases += 1;
+    if (d > 1) out.moved.push([lay, w, mix, n, drop, at, Math.round(d)]);
+  }
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_project_that_leaves_the_list_leaves_the_camera_over_the_same_place_of_the_building_the_person_is_in(tmp_path):
+    """M1: the camera's offset within the focused footprint is kept when the plan changes, on every layout and size, whichever earlier project goes."""
+    o = run_node(tmp_path, REMOVALS)
+    assert o["cases"] > 300, o["cases"]
+    assert o["moved"] == [], f"{len(o['moved'])} of {o['cases']} moved off their place (layout, width, cols, projects, removed, inside, px): {o['moved'][:8]}"
+
+
+KEPT_HOME = RIG + r"""
+const run_ = (c, st) => { for (let t = 0; t < 2400; t += 16) { T += 16; c.tick(st.figures, T); } };
+const M = { w: 1440, h: 900, insets: { ...INSETS } };
+const plan = mkPlan(Array.from({ length: 20 }, (_, i) => ({ id: "p" + i, cols: 4 })));
+const first = rig(plan);
+first.c.measure(M); first.c.start({ kind: "city" }, null, 1); run_(first.c, first.st);
+const rest = first.c.cityRest();
+const back = (give) => {
+  const { c, st } = rig(plan);
+  c.measure(M);
+  give(c);
+  run_(c, st);
+  c.backToCity();
+  run_(c, st);
+  return c.home() && c.home().kind;
+};
+console.log(JSON.stringify({
+  started: back((c) => c.start({ kind: "building", id: "p3" }, null, 1, { cityRest: rest })),
+  set: back((c) => { c.start({ kind: "building", id: "p3" }, null, 1); c.setCityRest(rest); }),
+}));
+"""
+
+
+@needs_node
+def test_a_rest_given_from_one_control_to_another_is_still_the_overview(tmp_path):
+    """The mount keeps the last rest through a remount and gives it to the next camera: what was the whole city's own view still is."""
+    assert run_node(tmp_path, KEPT_HOME) == {"started": "city", "set": "city"}

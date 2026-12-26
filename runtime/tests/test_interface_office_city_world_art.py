@@ -371,8 +371,8 @@ for (const [n, [tx, ty]] of [["street", [1, 1]], ["plaza", tl(plaza)], ["garden"
   out[n + "Props"] = [tile.w, tile.h, (() => { let a = 0; for (let y = 0; y < tile.h; y += 4) for (let x = 0; x < tile.w; x += 4) if (tile.alpha(x, y) > 0) a++; return a > 0.5 * (tile.w / 4) * (tile.h / 4); })()];
 }
 // CL2c: the furnished patio east of the first building, and the white of a cafe table's top among its pixels
-const patio = paintGroundTile({ tx: 4, ty: -3, slice: plan, dress: null });
-out.patio = [4, -3, fnv(patio)];
+const patio = paintGroundTile({ tx: 2, ty: -1, slice: plan, dress: null });
+out.patio = [2, -1, fnv(patio)];
 let white = 0;
 for (let y = 0; y < patio.h; y++) for (let x = 0; x < patio.w; x++) if (px(patio, x, y).slice(0, 3).join() === "244,246,248") white++;
 out.patioProps = [patio.w, patio.h, white > 0];
@@ -380,7 +380,7 @@ console.log(JSON.stringify(out));
 """)
     props = {k: out.pop(k) for k in [k for k in out if k.endswith("Props")]}
     assert out == {"f3": 892276810, "f5": 298975404, "f8": 2006672262, "f13": 145727779, "street": [1, 1, 118779121], "plaza": [2, 0, 371100976],
-                   "garden": [0, -3, 1770332484], "built": [3, -3, 3080885584], "patio": [4, -3, 3616676682]}
+                   "garden": [2, -3, 2916284605], "built": [0, -3, 800480803], "patio": [2, -1, 107169307]}
     assert all(v[0] > 0 and v[1] > 0 and v[2] is True for v in props.values()), "each golden has a tile of the tile's size that is mostly painted"
 
 
@@ -389,27 +389,29 @@ def test_the_goldens_of_the_templates_one_tile_per_park_template_a_garden_and_th
     """CL2b: a 1:1 tile of each park template, of a lake garden and of the square, each beside a property of the picture: trunk pixels of the trees, and water where a lake is."""
     out = run_node(tmp_path, HEAD + r"""
 import { blockDecor } from "@JS@/office/city/compose.js";
-import { PARK_TEMPLATES, gardenTemplate, parkTemplate } from "@JS@/office/city/templates.js";
+import { PARK_TEMPLATES, parkTemplate } from "@JS@/office/city/templates.js";
 const plan = cityPlan(Array.from({ length: 6 }, (_, i) => ({ id: "p" + i, cols: 3 })));
 const rgb = (c) => c.slice(0, 3).join();
 const trunk = rgb(px(decorPiece("tree", null, null, 4), 18, 42));
 const water = new Set(["52,112,154", "63,127,168"]); // the deep and the middle water
 const out = {};
-const add = (name, x, y) => {
+const add = (name, x, y, of = plan) => {
   const tx = Math.floor(x / 512), ty = Math.floor(y / 512);
-  const tile = paintGroundTile({ tx, ty, slice: plan, dress: null });
+  const tile = paintGroundTile({ tx, ty, slice: of, dress: null });
   let trunks = 0, blue = 0;
   for (let j = 0; j < tile.h; j++) for (let i = 0; i < tile.w; i++) { const c = rgb(px(tile, i, j)); if (c === trunk) trunks++; else if (water.has(c)) blue++; }
   out[name] = { at: [tx, ty], hash: fnv(tile), trunks: trunks > 0, water: blue > 0 };
 };
-const lakeOf = (b) => blockDecor(plan, b.b, null).features.find((f) => f.f === "pond");
+const lakeOf = (b, of = plan) => blockDecor(of, b.b, null).features.find((f) => f.f === "pond");
 for (const t of PARK_TEMPLATES) {
   const b = plan.blocks.find((q) => q.kind === "park" && parkTemplate(q.b) === t);
   const lake = lakeOf(b);
   add(t, lake ? lake.parts[0][0] : b.x + 300, lake ? lake.parts[0][1] : b.y + 150);
 }
-const beside = plan.blocks.find((q) => q.kind === "project" && gardenTemplate(q.b, 0) === "pondGarden" && lakeOf(q));
-add("pondGarden", lakeOf(beside).parts[0][0], lakeOf(beside).parts[0][1]);
+// neighbours of 3 columns leave no lawn for a lake: a building of 8 stands alone, with one beside it
+const alone = cityPlan(Array.from({ length: 6 }, (_, i) => ({ id: "p" + i, cols: 8 })));
+const beside = alone.blocks.find((q) => q.kind === "project" && lakeOf(q, alone));
+add("pondGarden", lakeOf(beside, alone).parts[0][0], lakeOf(beside, alone).parts[0][1], alone);
 const square = plan.blocks.find((q) => q.kind === "square");
 add("square", square.x + 300, square.y + 150);
 console.log(JSON.stringify(out));
@@ -417,8 +419,8 @@ console.log(JSON.stringify(out));
     assert {k: (v["trunks"], v["water"]) for k, v in out.items()} == {
         "promenade": (True, False), "lake": (True, True), "garden": (True, False), "grove": (True, False), "meadow": (True, True), "pondGarden": (True, True), "square": (True, False)}, out
     assert {k: [*v["at"], v["hash"]] for k, v in out.items()} == {
-        "promenade": [7, -9, 571651394], "lake": [-5, -9, 1536468068], "garden": [-14, -7, 2437249383], "grove": [0, -9, 277380612], "meadow": [-13, -9, 1609737420],
-        "pondGarden": [1, -1, 4089164246], "square": [0, 0, 1534701997]}
+        "promenade": [-7, -5, 4172659359], "lake": [4, -7, 2358364832], "garden": [-7, -6, 788896893], "grove": [7, -7, 1912153095], "meadow": [-3, -7, 284747501],
+        "pondGarden": [12, -1, 3205685147], "square": [0, 0, 1534701997]}
 
 
 @needs_node

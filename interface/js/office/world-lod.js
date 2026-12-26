@@ -1,23 +1,64 @@
 // @ts-check
 // The world's level of detail, as pure functions (CITY-WORLD, 3.1, 3.2, 6.1, 6.2, 7.3): the zoom levels, the mip a piece is painted at, the interior's level
 // and the crossfade, the label mode, the ground chunks in view, which interiors are mounted, when the camera has settled and what the focus is, the keeping of
-// mounted interiors, and a flight's path. New code, not ported. It reads no device pixel ratio for the interior's level (R15): the ratio only chooses mips.
+// mounted interiors, a flight's path, and where the camera goes. New code, not ported. It reads no device pixel ratio for the interior's level (R15): the ratio only chooses mips.
 // It holds no clock, no storage and no page: every input is an argument.
 
 /** The levels the camera rests at (CITY-LOOK 6): the lowest one shows two or three buildings. The view's size may raise the lowest level it can use (`Camera.lowest`). */
 const LEVELS = Object.freeze({ desk: Object.freeze([1 / 2, 1, 2, 3, 4, 5, 6]), phone: Object.freeze([1 / 4, 1 / 2, 1, 2, 3, 4, 5, 6]) });
 /** The set of levels of a layout. @param {"desk" | "phone"} layout @returns {readonly number[]} */
 export const levelsOf = (layout) => LEVELS[layout];
-/** The free height, in world px, that holds the overview's two rows of buildings: under it the first project alone is centred (CITY-LOOK 6). */
-export const OVERVIEW_H = 736;
+/** The share of its footprint that a building of the overview's run has in the free area (CC). */
+export const OVERVIEW_SEEN = 0.5;
 /**
- * The rect of the world the overview centres (CITY-LOOK 6): the plan's home, or the first project's footprint when the free area is too low for both rows.
+ * The rect of the world the overview centres (CC): the box of the longest run of first projects of which each is at least half seen when the box is centred in the free
+ * area; at least the first project's footprint, and with no project the plan's home.
  * @param {{ home: { x: number, y: number, w: number, h: number }, buildings: readonly { x: number, y: number, w: number, h: number }[] }} plan
- * @param {number} freeH the free area's height in world px at the lowest level
+ * @param {{ w: number, h: number }} free the free area's size in world px at the lowest level
  */
-export function overviewOf(plan, freeH) {
-  const first = plan.buildings[0];
-  return first && freeH < OVERVIEW_H ? { x: first.x, y: first.y, w: first.w, h: first.h } : plan.home;
+export function overviewOf(plan, free) {
+  const all = plan.buildings;
+  let best = all[0] ? { x: all[0].x, y: all[0].y, w: all[0].w, h: all[0].h } : plan.home;
+  for (let n = 2; n <= all.length; n++) {
+    const f = all[n - 1];
+    const x = Math.min(best.x, f.x), y = Math.min(best.y, f.y);
+    const box = { x, y, w: Math.max(best.x + best.w, f.x + f.w) - x, h: Math.max(best.y + best.h, f.y + f.h) - y };
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    /** the share of a building inside the free area centred on the box */
+    const seen = (/** @type {{ x: number, y: number, w: number, h: number }} */ g) => Math.max(0, Math.min(g.x + g.w, cx + free.w / 2) - Math.max(g.x, cx - free.w / 2))
+      * Math.max(0, Math.min(g.y + g.h, cy + free.h / 2) - Math.max(g.y, cy - free.h / 2)) / (g.w * g.h);
+    if (!all.slice(0, n).every((g) => seen(g) >= OVERVIEW_SEEN)) break;
+    best = box;
+  }
+  return best;
+}
+
+/** How far past half a view the camera goes beyond the centres of the outermost buildings, in world px: half a row of blocks, which covers the desk's panels. */
+export const REACH_MARGIN = 368;
+/**
+ * The camera's bounds (CC): the box of the buildings' centres (with no building, the centre of `home`), half a view at the lowest level and `REACH_MARGIN` around it, and
+ * nothing further. Never past the plan's extent; a box cut by the extent's edge to less than one view is one view wide against that edge. The lowest level is the first
+ * whose view fits the extent, so it is the same on these bounds; none fits: the extent. On the usual window sizes every building can be brought to the middle of the free
+ * area. In a very tall or very wide window the extent or the margin ends the camera first, so an outermost building stands off the middle (on a very wide one by tens of px,
+ * on a tall phone layout by hundreds), still in view.
+ * @param {{ extent: { x: number, y: number, w: number, h: number }, home: { x: number, y: number, w: number, h: number }, buildings: readonly { x: number, y: number, w: number, h: number }[] }} plan
+ * @param {{ w: number, h: number }} view the view's size in CSS px
+ * @param {readonly number[]} levels the layout's levels, lowest first
+ */
+export function reachOf(plan, view, levels) {
+  const e = plan.extent;
+  const lo = levels.find((l) => view.w / l <= e.w + 1e-6 && view.h / l <= e.h + 1e-6);
+  if (lo === undefined) return { ...e };
+  const mid = (plan.buildings.length ? plan.buildings : [plan.home]).map((f) => ({ x: f.x + f.w / 2, y: f.y + f.h / 2 }));
+  /** one axis: `half` a view, inside `a` to `b` @param {number[]} list @param {number} half @param {number} a @param {number} b */
+  const along = (list, half, a, b) => {
+    const from = Math.max(a, Math.min(...list) - half - REACH_MARGIN), to = Math.min(b, Math.max(...list) + half + REACH_MARGIN);
+    if (to - from >= 2 * half) return [from, to];
+    return from === a ? [a, a + 2 * half] : [b - 2 * half, b];
+  };
+  const [x0, x1] = along(mid.map((p) => p.x), view.w / lo / 2, e.x, e.x + e.w);
+  const [y0, y1] = along(mid.map((p) => p.y), view.h / lo / 2, e.y, e.y + e.h);
+  return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
 /** The camera has settled after it has rested this long, in ms (6.2). */

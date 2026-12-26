@@ -76,7 +76,7 @@ python3 scripts/paint_measure/checks.py --demo <dir> --check figure-press
 - Several runs at once share the cores: compare two tables only if both were taken with the same `--jobs`, in one session.
 - `checks.py` exits 0 when the check passes, 1 when it fails, 2 on a usage error. `half-tile`: a 1/2 tile composed from its four 1:1 children is within a colour difference of 6 on every
   8 by 8 block of the Worker's picture. `bitmap-upload`: an uploaded tile is not blank and equals its job's pixels by the bitmap path and, with `createImageBitmap` removed, by strips.
-  `no-outside`: on a desk of 1440 by 900 and a phone of 375 by 760, at 9 pans of the overview, the world's bounds are the plan's extent, the view's rect is inside them and, with the
+  `no-outside`: on a desk of 1440 by 900 and a phone of 375 by 760, at 9 pans of the overview, the world's bounds are the reach around the buildings, inside the plan's extent, the view's rect is inside them and, with the
   page's ground colour set to magenta, no pixel of the world is magenta.
   `night-flash`: the page's frames are run one at a time and each is read from a screenshot, over the opening, zooms, a pan, a flight and the switch of the light: no frame shows a
   day-coloured area at night, nor a dark one by day. It takes several minutes and is run by hand, as the other checks are.

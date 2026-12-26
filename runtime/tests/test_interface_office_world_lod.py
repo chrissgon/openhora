@@ -5,6 +5,8 @@ nearest first, capped at 6 on the desk and 3 on the phone) and the 1-lot margin 
 null below the interior level, pinned); the keeping of mounted interiors (least recently wanted out); and a flight's path (log2 zoom, one or three segments,
 durations between 420 and 900 ms). Offline: Node only.
 
+CC adds where the camera goes (`reachOf`): inside the plan's extent, holding the view at the lowest level, every building centrable in the free area, and little beyond.
+
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_office_world_lod.py
 """
 from __future__ import annotations
@@ -85,7 +87,7 @@ const f0 = foot[0], f3 = foot[3];
   // every footprint in view is returned by a view big enough, up to the cap
   const wide = viewOf(centreOf(f0).x, centreOf(f0).y, 9000, 9000);
   out.cap = [wantedOf(foot, wide, 1, "desk").length, wantedOf(foot, wide, 1, "phone").length, foot.length];
-  // 1920 x 1080 desk at z = 1, centred on any building: plan v2 stands one project to a block, so only the two of a pair of rows can meet it, well under the cap of 9
+  // 1920 x 1080 desk at z = 1, centred on any building: neighbours stand 384 px apart (CITY-LOOK CC), so up to four of this plan of 4 columns meet it, under the cap
   let most = 0;
   for (const f of foot) { const c = centreOf(f); most = Math.max(most, wantedOf(foot, viewOf(c.x, c.y, 1920, 1080), 1, "desk").length); }
   out.deskMost = most;
@@ -199,10 +201,10 @@ def test_the_interiors_wanted_are_in_view_nearest_first_and_capped(tmp_path):
     w = o["wanted"]
     assert w["none"] == [] and w["first"] is True and w["meet"] is True and 1 <= len(w["ids"]) <= 6, "none while the fade is 0; else the footprints that meet the free view, nearest first"
     assert o["cap"][0] == 6 and o["cap"][1] == 3 and o["cap"][2] == 12, "at most 6 on the desk and 3 on the phone, beyond them facades"
-    assert o["deskMost"] == 2, "a 1920 by 1080 view (the whole screen, not the free area) at the interior level meets at most 2 footprints of this plan (a pair of rows), under the cap of 9"
+    assert o["deskMost"] == 4, "a 1920 by 1080 view (the whole screen, not the free area) at the interior level meets at most 4 footprints of this plan (two neighbours of each row of a pair), under the cap of 6"
     assert "p0" not in o["wideWanted"] and len(o["wideWanted"]) >= 1, "a wide project is never wanted for mounting"
     r = o["phoneRow"]
-    assert r["fade"] is True and r["inView"] >= 2 and r["mounted"] == min(3, r["inView"]), "a phone mid-fade at z = 0.3 mounts what it sees up to 3 (plan v2 stands 3600 px apart, so it sees two; the cap of 3 is pinned by the wide view above, R2-M6)"
+    assert r["fade"] is True and r["inView"] >= 2 and r["mounted"] == min(3, r["inView"]), "a phone mid-fade at z = 0.3 mounts what it sees up to 3 (the cap of 3 is pinned by the wide view above, R2-M6)"
     n = o["near"]
     assert n["near"] > n["wanted"] and n["superset"] is True and n["first"] is True, "the 1-lot margin adds buildings that are prefetched and never mounted"
 
@@ -248,3 +250,108 @@ def test_a_flight_interpolates_the_zoom_in_log2_and_goes_out_across_and_in_when_
     assert o["fly4"]["segments"] == 3 and o["fly4"]["zm"] < 1, "from a building to another across the plan at 1"
     assert o["durs"] == [420, 900], "durations stay within [420, 900] ms, and both ends are reached"
     assert o["under"] == 0, "no point of a flight is under the lowest level it was given"
+
+
+# --- CC: where the camera goes ----------------------------------------------------------------------------------------------------------------------------------
+
+REACH = r"""
+import { levelsOf, reachOf, REACH_MARGIN } from "@JS@/office/world-lod.js";
+import { cityPlan } from "@JS@/office/city/plan.js";
+import { blockDecor } from "@JS@/office/city/compose.js";
+const DESK = { top: 80, right: 60, bottom: 60, left: 354 }, PHONE = { top: 128, right: 0, bottom: 8, left: 0 };
+const SIZES = [["desk", 1024, 640], ["desk", 1280, 720], ["desk", 1440, 900], ["desk", 1920, 1080], ["desk", 2560, 1440], ["phone", 390, 760], ["phone", 820, 1180], ["phone", 880, 1440], ["phone", 899, 2160]];
+const COLS = [4, 3, 3, 5, 3, 4, 3, 3, 6, 3, 4, 3];
+const list = (n, cols) => Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: cols(i), floors: 1 + i % 4 }));
+const lowest = (box, w, h, levels) => levels.find((l) => w / l <= box.w + 1e-6 && h / l <= box.h + 1e-6);
+const bad = [];
+let seen = 0;
+/** the most a size falls short of centring a building, world px */
+const most = {};
+for (const n of [0, 1, 3, 20, 60]) for (const [mix, cols] of [["threes", () => 3], ["mixed", (i) => COLS[i % COLS.length]], ["wide", () => 14]]) {
+  const plan = cityPlan(list(n, cols)), e = plan.extent;
+  for (const [layout, w, h] of SIZES) {
+    const levels = levelsOf(layout), lo = lowest(e, w, h, levels), r = reachOf(plan, { w, h }, levels), ins = layout === "desk" ? DESK : PHONE;
+    const at = `${mix} ${n} ${layout} ${w}x${h}`;
+    seen++;
+    if (!(r.x >= e.x && r.y >= e.y && r.x + r.w <= e.x + e.w && r.y + r.h <= e.y + e.h)) bad.push([at, "past the extent", r, e]);
+    if (!(r.w >= w / lo - 1e-6 && r.h >= h / lo - 1e-6)) bad.push([at, "does not hold the view", r]);
+    if (lowest(r, w, h, levels) !== lo) bad.push([at, "the lowest level changes", r]);
+    for (const f of plan.buildings) {
+      // the camera that brings the building's centre to the middle of the free area
+      const x = f.x + f.w / 2 - (ins.left - ins.right) / 2 / lo, y = f.y + f.h / 2 - (ins.top - ins.bottom) / 2 / lo;
+      const short = { west: r.x + w / lo / 2 - x, east: x - (r.x + r.w - w / lo / 2), north: r.y + h / lo / 2 - y, south: y - (r.y + r.h - h / lo / 2) };
+      const edge = { west: r.x === e.x, east: r.x + r.w === e.x + e.w, north: r.y === e.y, south: r.y + r.h === e.y + e.h };
+      // the plan's extent may end the camera first: then only there, over the first row or under the last, and the building's centre still stands in the free area
+      for (const side of Object.keys(short)) if (short[side] > 1e-6) {
+        const k = `${w}x${h} ${side}`;
+        most[k] = Math.max(most[k] ?? 0, Math.round(short[side]));
+        if (!(edge[side] && short[side] * lo < (h - ins.top - ins.bottom) / 2)) bad.push([at, "a building the camera cannot centre", f.id, side, short[side], r]);
+      }
+    }
+  }
+}
+// three projects on the usual desk: little beyond the buildings
+const small = [() => 3, (i) => [4, 3, 3][i]].map((cols) => reachOf(cityPlan(list(3, cols)), { w: 1440, h: 900 }, levelsOf("desk")));
+// there is water to see: a lake, or the square's block with its fountain
+const dry = [];
+for (const [mix, cols] of [["threes", () => 3], ["fours", () => 4], ["fives", () => 5], ["eights", () => 8], ["thirteens", () => 13], ["mixed", (i) => COLS[i % COLS.length]]]) for (let n = 1; n <= 20; n++) {
+  const plan = cityPlan(list(n, cols)), r = reachOf(plan, { w: 1440, h: 900 }, levelsOf("desk"));
+  const inside = (x, y) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h;
+  const water = plan.blocks.filter((q) => q.x < r.x + r.w && q.x + q.w > r.x && q.y < r.y + r.h && q.y + q.h > r.y)
+    .some((q) => (q.kind === "square" && inside(q.x + q.w / 2, q.y + q.h / 2)) || blockDecor(plan, q.b, null).features.some((f) => f.f === "pond" && f.parts.some(([x, y]) => inside(x, y))));
+  if (!water) dry.push([mix, n]);
+}
+console.log(JSON.stringify({ margin: REACH_MARGIN, seen, bad: bad.slice(0, 5), count: bad.length, most, small, dry }));
+"""
+
+
+@needs_node
+def test_the_camera_reaches_every_building_and_little_beyond(tmp_path):
+    """CC: the camera's bounds are the box of the buildings' centres, half a view and a margin around it, never past the plan's extent. The extent wins: where it ends
+    before a building reaches the middle of the free area (tall windows on the phone's layout, the first and the last rows), the camera stops at it, with the building in view."""
+    o = run_node(tmp_path, REACH)
+    assert o["margin"] == 368 and o["seen"] == 5 * 3 * 9, o["seen"]
+    assert o["count"] == 0, o["bad"]
+    # tall phone layouts only, at 1/4: 24, 154 and 514 CSS px over the first row, 18 and 378 under the last
+    assert o["most"] == {"820x1180 north": 96, "880x1440 north": 616, "880x1440 south": 72, "899x2160 north": 2056, "899x2160 south": 1512}, o["most"]
+    for r in o["small"]:
+        assert r["w"] <= 4800 and r["h"] <= 3300, f"three projects at 1440 x 900: {r}"
+    assert o["dry"] == [], "a lake or the square's fountain is inside the reach"
+
+
+# --- CC: what the overview frames -------------------------------------------------------------------------------------------------------------------------------
+
+OVERVIEW = r"""
+import { OVERVIEW_SEEN, overviewOf } from "@JS@/office/world-lod.js";
+import { cityPlan } from "@JS@/office/city/plan.js";
+const COLS = [4, 3, 3, 5, 3, 4, 3, 3, 6, 3, 4, 3];
+const box = (all) => { const x = Math.min(...all.map((f) => f.x)), y = Math.min(...all.map((f) => f.y)); return { x, y, w: Math.max(...all.map((f) => f.x + f.w)) - x, h: Math.max(...all.map((f) => f.y + f.h)) - y }; };
+/** the share of a building inside a free area centred on a box */
+const share = (f, b, free) => Math.max(0, Math.min(f.x + f.w, b.x + b.w / 2 + free.w / 2) - Math.max(f.x, b.x + b.w / 2 - free.w / 2))
+  * Math.max(0, Math.min(f.y + f.h, b.y + b.h / 2 + free.h / 2) - Math.max(f.y, b.y + b.h / 2 - free.h / 2)) / (f.w * f.h);
+const bad = [], lengths = new Set();
+for (const n of [1, 2, 3, 6, 20]) for (const [mix, cols] of [["threes", () => 3], ["mixed", (i) => COLS[i % COLS.length]], ["wide", () => 14]]) {
+  const plan = cityPlan(Array.from({ length: n }, (_, i) => ({ id: "p" + i, cols: cols(i), floors: 1 + i % 4 })));
+  for (const free of [{ w: 2052, h: 1520 }, { w: 3012, h: 1880 }, { w: 1560, h: 2496 }, { w: 1180, h: 640 }, { w: 3000, h: 300 }, { w: 200, h: 100 }]) {
+    const got = overviewOf(plan, free), all = plan.buildings, at = `${mix} ${n} ${free.w}x${free.h}`;
+    // the longest run with that box: a later building may stand inside the box of the earlier ones
+    const k = all.map((_, i) => i + 1).findLast((i) => JSON.stringify(box(all.slice(0, i))) === JSON.stringify(got));
+    if (k === undefined) { bad.push([at, "not the box of a run of first buildings", got]); continue; }
+    lengths.add(k);
+    if (k > 1 && !all.slice(0, k).every((f) => share(f, got, free) >= OVERVIEW_SEEN - 1e-9)) bad.push([at, "a building of the run is less than half seen", k]);
+    if (k < all.length && all.slice(0, k + 1).every((f) => share(f, box(all.slice(0, k + 1)), free) >= OVERVIEW_SEEN - 1e-9)) bad.push([at, "one more would still be half seen", k]);
+  }
+}
+const one = cityPlan([{ id: "a", cols: 3 }, { id: "b", cols: 3 }]), none = cityPlan([]);
+const first = { x: one.buildings[0].x, y: one.buildings[0].y, w: one.buildings[0].w, h: one.buildings[0].h };
+console.log(JSON.stringify({ seen: OVERVIEW_SEEN, bad, lengths: lengths.size, small: overviewOf(one, { w: 100, h: 100 }), first, none: overviewOf(none, { w: 2000, h: 1500 }), home: none.home }));
+"""
+
+
+@needs_node
+def test_the_overview_frames_the_longest_run_of_first_projects_each_at_least_half_seen(tmp_path):
+    o = run_node(tmp_path, OVERVIEW)
+    assert o["seen"] == 0.5 and o["bad"] == [], o["bad"][:6]
+    assert o["lengths"] >= 4, "runs of several lengths were visited"
+    assert o["small"] == o["first"], "a free area too small for the first building still frames it"
+    assert o["none"] == o["home"], "with no project, the plan's home"

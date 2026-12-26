@@ -1,6 +1,6 @@
 // @ts-check
 // Ported from habblaud (the repository marmottajr/habblaud on GitHub), commit faa1a01, client/src/world/city/layout.ts (`sidewalkDecor`, `lotDecor`, `plazaDecor`, `blockDecor`). MIT License, Copyright (c) 2026 Márcio Junior. // validate: allow english-only -- the copyright holder's name
-// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the side gardens (`sideLawn`, `strip`, plain lawns) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature. In CL2b the parks, gardens, wings and the square are stamped from the templates of `templates.js` (new, not ported): ground features, lakes, copses, clusters and rows. In CL2c the patio is furnished (the terrace of `templates.js`), a path leads from its opening to the sidewalk, and the small lawns have three looks, chosen by block and side.
+// Changes: per-block composition with features and a placer; park and garden templates, the square's wings, dress slots and tree rows are new; Habblaud's `blockDecor` (layout.ts:418) is a different function of the same name. In CITY-LOOK CL1 the placer, the dress slots by kind of place and the invariant are new; in CL2a `blockDecor` reads a slice of the plan (one block, its lots and buildings; memoised as plain data), the built parcel, the gardens (CC: the patio's lawn, the small lawns and the four templates) and the park blocks have perimeter tree rows and edge hedges, and a building has its shadow feature. In CL2b the parks, gardens, wings and the square are stamped from the templates of `templates.js` (new, not ported): ground features, lakes, copses, clusters and rows. In CL2c the patio is furnished (the terrace of `templates.js`), a path leads from its opening to the sidewalk, and the small lawns have three looks, chosen by block and, since CC, by the place in the row.
 // MIT License
 //
 // Copyright (c) 2026 Márcio Junior // validate: allow english-only -- the copyright holder's name
@@ -23,16 +23,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// The city's decor, composed one block at a time (CITY-LOOK 3): the sidewalks, the plaza, the park lawns, the side gardens and the built parcel of a block, each piece asked of one
+// The city's decor, composed one block at a time (CITY-LOOK 3): the sidewalks, the plaza, the park lawns, the gardens and the built parcel of a block, each piece asked of one
 // placer in a fixed order (keep-outs, structure, dress items, furniture, trees, hedges and edge beds, low fill) that keeps every piece clear of every keep-out
 // and of every piece already placed. Pure: no page, no clock, no random source (every draw is a `mulberry32` of a hashed text); the same plan and dress give the
 // same list. Units are world px (art px at 1:1); TILE is 16.
 import { TILE } from "../art/api.js";
 import { mulberry32 } from "../art/core/rng.js";
 import { fnv1a32 } from "../hash.js";
-import { COL_PX, LOT, PATIO_NEED, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
+import { BLOCK_STRIDE, COL_PX, LOT, PATIO_PART, REACH, SIDEWALK, SIGN_DX, partsOf } from "./plan.js";
 import { DRESS_ITEMS, DRESS_VARIANTS, YARD_STEP, buildingBox, sizeOf } from "./sizes.js";
-import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAMPS, PATIO_LAWN, PATIO_WAY, PLAZA, SIDE_LAWN, STRIP, TERRACE, VERGE, WALK, WING, copseLattice, eastLawn, gardenTemplate, islandOf, lakeShape, lakeSig, lawnLook, parkTemplate } from "./templates.js";
+import { CLUSTER, GARDENS, LAKE_SIZE, PARKS, PATIO_LAMPS, PATIO_LAWN, PATIO_WAY, PLAZA, SIDE_LAWN, TERRACE, VERGE, WALK, WING, copseLattice, eastLawn, gardenTemplate, islandOf, lakeShape, lakeSig, lawnLook, parkTemplate } from "./templates.js";
 
 /** @typedef {import("./plan.js").CityPlan} CityPlan */
 /** @typedef {import("./plan.js").PlanLot} PlanLot */
@@ -69,8 +69,6 @@ const BASE_H = 6;
 /** The width of a column of the placer's index. */
 const COLUMN = 64;
 const TREES = new Set(["tree", "pine"]);
-/** The part of a wide garden with the patio (260 px wide, at its west edge) that no template takes. */
-const PATIO_SIDE = 290;
 
 /** The order the placer is asked in (3.6): the layer of each request. */
 const LAYER = Object.freeze({ structure: 2, dress: 3, furniture: 4, trees: 5, hedges: 6, fill: 7 });
@@ -261,13 +259,13 @@ const asker = (out) =>
 /**
  * The sidewalks of a block (3.2): on the north and south sides a slot every 96 px from x = 48, a lamp where `k mod 4 = 2` and a street tree elsewhere, one bench a
  * side with chance 0.7 in the tree gap nearest the block's middle; on the west and east sides trees every 96 px from y = 48 and a lamp at the middle slot. A
- * side's trees are all round, or all pines when the side's seed is a multiple of 5. No slot is within 48 of a door or 24 of a path's mouth. The way in to a patio
- * (`way`, its west and east edge on the south side) takes no slot away: a piece that would stand on it steps aside, to the nearer side that is free.
+ * side's trees are all round, or all pines when the side's seed is a multiple of 5. No slot is within 48 of a door or 24 of a path's mouth. A way in to a patio
+ * (`ways`, the west and east edge of each on the south side) takes no slot away: a piece that would stand on one steps aside, to the nearer side that is free.
  * @param {ReturnType<typeof asker>} ask @param {Rect & { b: { x: number, y: number } }} blk @param {number[]} doors @param {readonly Feature[]} features the block's
  * ground features, of which the gravel paths that reach an edge of the block make its mouths @param {(kind: string) => string | null} dressed
- * @param {[number, number]} [way]
+ * @param {[number, number][]} [ways]
  */
-export function sidewalkRequests(ask, blk, doors, features, dressed, way) {
+export function sidewalkRequests(ask, blk, doors, features, dressed, ways = []) {
   const at = `${blk.b.x},${blk.b.y}`;
   const paths = features.flatMap((f) => (f.f === "paths" ? f.rects : []));
   /** The spans of the mouths on a side of the block, along it. @param {"n" | "s" | "w" | "e"} side @returns {[number, number][]} */
@@ -276,10 +274,12 @@ export function sidewalkRequests(ask, blk, doors, features, dressed, way) {
     .map(([x, y, w, h]) => (side === "n" || side === "s" ? [x, x + w] : [y, y + h]));
   const past = (/** @type {number} */ v, /** @type {[number, number][]} */ mouths) => mouths.every(([a, b]) => v < a - MOUTH_CLEAR || v > b + MOUTH_CLEAR);
   const clear = (/** @type {number} */ x) => doors.every((d) => Math.abs(x - d) >= DOOR_CLEAR && (x < d - 18 - MOUTH_CLEAR || x > d + 18 + MOUTH_CLEAR));
-  /** Where a south piece at `x` goes when the way takes its place: clear of the stone by the placer's gap, the nearer side first. @param {string} kind @param {string | null} variant @param {number} x @param {number} y */
+  /** Where a south piece at `x` goes when a way takes its place: clear of the stone by the placer's gap, the nearer side first. @param {string} kind @param {string | null} variant @param {number} x @param {number} y */
   const aside = (kind, variant, x, y) => {
-    const r = way && sizeOf(kind, variant);
-    if (!way || !r || x - r.ax - GAP >= way[1] || x - r.ax + r.w + GAP <= way[0]) return [];
+    const r = sizeOf(kind, variant);
+    // two ways are a whole building apart, so a piece meets one at most
+    const way = r && ways.find(([west, east]) => x - r.ax - GAP < east && x - r.ax + r.w + GAP > west);
+    if (!way || !r) return [];
     return [way[0] - GAP - r.w + r.ax, way[1] + GAP + r.ax].sort((p, q) => Math.abs(p - x) - Math.abs(q - x)).map((to) => ({ x: to, y }));
   };
   const across = Math.floor(blk.w / SLOT);
@@ -288,12 +288,16 @@ export function sidewalkRequests(ask, blk, doors, features, dressed, way) {
     const treeY = side === "n" ? blk.y - 4 : blk.y + blk.h + 28;
     const lampY = side === "n" ? blk.y - 6 : blk.y + blk.h + 26;
     const mouths = mouthsOf(side);
+    /** Where each tree of the side stands in the end: a tree a way displaces stands at its first aside place. @type {number[]} */
+    const trees = [];
     for (let k = 0; k < across; k++) {
       const x = blk.x + 48 + SLOT * k;
       if (!clear(x) || !past(x, mouths)) continue;
       const seed = fnv1a32(`street:${at}:${side}:${k}`);
       const [layer, kind, variant, y] = k % 4 === 2 ? [LAYER.structure, "lamp", dressed("lamp"), lampY] : [LAYER.trees, pines ? "pine" : "tree", null, treeY];
-      ask(layer, kind, variant, x, y, seed, { alternatives: side === "s" ? aside(kind, variant, x, y) : [] });
+      const alternatives = side === "s" ? aside(kind, variant, x, y) : [];
+      if (layer === LAYER.trees) trees.push(alternatives.length ? alternatives[0].x : x);
+      ask(layer, kind, variant, x, y, seed, { alternatives });
     }
     const draw = mulberry32(fnv1a32(`bench:${at}:${side}`))();
     if (draw < 0.7) {
@@ -301,7 +305,10 @@ export function sidewalkRequests(ask, blk, doors, features, dressed, way) {
       const gaps = Array.from({ length: across - 1 }, (_, k) => blk.x + SLOT * (k + 1)).filter((x) => clear(x) && past(x, mouths)).sort((p, q) => Math.abs(p - middle) - Math.abs(q - middle) || p - q);
       const y = side === "n" ? blk.y - 10 : blk.y + blk.h + 10;
       // a mouth of a path may take the middle gap: the next four are tried
-      const step = (/** @type {number} */ x) => (side === "s" ? aside("bench", null, x, y) : []);
+      // (the furniture is placed before the trees, so a bench that stepped into a tree's room would take the tree's place: such a step is not offered)
+      const bench = sizeOf("bench", null), tree = sizeOf(pines ? "pine" : "tree", null);
+      const roomy = (/** @type {{ x: number }} */ to) => !bench || !tree || trees.every((t) => to.x - bench.ax >= t - tree.ax + tree.w + GAP || to.x - bench.ax + bench.w + GAP <= t - tree.ax);
+      const step = (/** @type {number} */ x) => (side === "s" ? aside("bench", null, x, y).filter(roomy) : []);
       if (gaps.length) ask(LAYER.furniture, "bench", null, gaps[0], y, fnv1a32(`bench:${at}:${side}:seed`), { alternatives: [...step(gaps[0]), ...gaps.slice(1, 5).flatMap((x) => [{ x, y }, ...step(x)])] });
     }
   }
@@ -395,7 +402,7 @@ function spansOf(w, cuts) {
 /**
  * What a template is stamped into: the block's requests, keep-outs and features.
  * @typedef {{ ask: ReturnType<typeof asker>, group: (layer: number, list: DecorItem[], min: number) => void, keepouts: Keepout[], features: Feature[],
- *   blk: Rect & { b: { x: number, y: number } }, dressed: (kind: string) => string | null, last: number, way?: PathsFeature }} Stamping
+ *   blk: Rect & { b: { x: number, y: number } }, dressed: (kind: string) => string | null, last: number, ways: PathsFeature[] }} Stamping
  */
 /** The mouths a lot's paths make in the north and south sidewalks, as lot-local spans of x. @typedef {{ n: [number, number][], s: [number, number][] }} Mouths */
 
@@ -588,44 +595,47 @@ function patioSide(ctx, lot, a, b) {
   for (const y of [96, 544]) runOf(a, b, 72, 36).forEach((x, k) => ctx.ask(LAYER.trees, "tree", null, lot.x + x, lot.y + y, lot.seed + k * 11 + y));
 }
 
-/** The owner of the way's keep-out in a block: the patio, which the way reaches, is placed by the same name. @param {{ x: number, y: number }} b */
-const wayId = (b) => `patio:${b.x},${b.y}`;
+/** The owner of a way's keep-out: the patio of the building `id`, which the way reaches, is placed by the same name. @param {string} id */
+const wayId = (id) => `patio:${id}`;
 
 /**
- * The west edge of a block's patio, or null when it has none: a patio stands in the east garden of a building, when that garden is at least `PATIO_NEED` wide.
- * @param {{ lots: PlanLot[], buildings: PlanBuilding[] }} parts a block's lots and buildings (`partsOf`)
+ * The west edge of a patio of a block, or null when it has none: the plan names, on a garden wide enough for one, the building whose patio stands in it (`patio`).
+ * @param {{ lots: PlanLot[] }} parts a block's lots (`partsOf`) @param {string} [id] the building; without it, any patio of the block
  */
-function patioWest({ lots, buildings }) {
-  const east = lots.find((l) => l.kind === "garden" && l.side === 1);
-  return buildings.length && east && east.w >= PATIO_NEED ? east.x : null;
+function patioWest({ lots }, id) {
+  const garden = lots.find((l) => l.patio !== undefined && (id === undefined || l.patio === id));
+  return garden ? garden.x : null;
 }
 
 /**
- * A side garden (3.4). Under 256 px a strip; under 640 a lawn (behind and beside the patio when it has one); else one of the four templates, about an axis on the
- * sidewalk's 96 px grid so that its mouth falls between street trees. A wide garden with the patio keeps the patio's 290 px for it and stamps the rest. A patio's
- * lot also gets the way in (`PATIO_WAY`), a walk like a garden's: its keep-out leaves a mouth in the south hedge and tree row, and the pieces beside the mouth stay
- * where they are (a row is not centred again). The way is noted in `ctx.way`.
- * @param {Stamping} ctx @param {PlanLot} lot @param {string | null} dress @param {boolean} patio whether the patio stands at the lot's west edge
+ * A garden (3.4, CC). One under 640 px holds a patio (the plan leaves no other so narrow) and is a lawn behind and beside it; a wider one with a patio keeps the
+ * patio's `PATIO_PART` px for it and stamps the rest, as a small lawn when under 640 px are left and else as one of the four templates, about an axis on the
+ * sidewalk's 96 px grid so that its mouth falls between street trees. A patio's lot also gets the way in (`PATIO_WAY`), a walk like a garden's: its keep-out leaves
+ * a mouth in the south hedge and tree row, and the pieces beside the mouth stay where they are (a row is not centred again). The way is noted in `ctx.ways`. A lot
+ * that names a building in `patio` holds that building's patio at its west edge.
+ * @param {Stamping} ctx @param {PlanLot} lot @param {string | null} dress
  */
-function gardenRequests(ctx, lot, dress, patio) {
+function gardenRequests(ctx, lot, dress) {
   const W = lot.w;
+  const nth = /** @type {number} */ (lot.nth);
+  const patio = lot.patio !== undefined;
   /** @param {PlanLot} l */
   const axis = (l) => Math.round((l.x + l.w / 2 - ctx.blk.x) / 96) * 96 + ctx.blk.x - l.x;
-  if (W < 256) return stamp(ctx, lot, STRIP(W), dress);
-  if (patio) {
-    stampGround(ctx, lot, { paths: [PATIO_WAY], spots: [] }, wayId(lot.b));
-    ctx.way = /** @type {PathsFeature} */ (ctx.features[ctx.features.length - 1]);   // the way's ground is that one feature
+  if (lot.patio !== undefined) {
+    stampGround(ctx, lot, { paths: [PATIO_WAY], spots: [] }, wayId(lot.patio));
+    ctx.ways.push(/** @type {PathsFeature} */ (ctx.features[ctx.features.length - 1]));   // the way's ground is that one feature
   }
-  if (W < 640) return stamp(ctx, lot, patio ? PATIO_LAWN(W, eastLawn(lot.b)) : SIDE_LAWN(W, axis(lot), lawnLook(lot.b, /** @type {number} */ (lot.side))), dress);
-  const cut = patio ? PATIO_SIDE : 0;
+  if (W < 640) return stamp(ctx, lot, PATIO_LAWN(W, eastLawn(lot.b, nth)), dress);
+  const cut = patio ? PATIO_PART : 0;
   if (cut) patioSide(ctx, lot, 0, cut);
   const rest = { ...lot, x: lot.x + cut, w: W - cut };
-  // under 640 px are left beside the patio (only a patio leaves so few: 6 to 8 columns): a small lawn, its look by block and side like any other
-  stamp(ctx, rest, rest.w < 640 ? SIDE_LAWN(rest.w, axis(rest), lawnLook(lot.b, /** @type {number} */ (lot.side))) : GARDENS[gardenTemplate(lot.b, /** @type {number} */ (lot.side))](rest.w, axis(rest), /** @type {number} */ (lot.side)), dress);
+  if (rest.w < 640) return stamp(ctx, rest, SIDE_LAWN(rest.w, axis(rest), lawnLook(lot.b, nth)), dress);
+  // the garden at the street is the last of its block; every garden's walk opens on that side, the east
+  stamp(ctx, rest, GARDENS[gardenTemplate(lot.b, lot.x + lot.w === ctx.blk.x + ctx.blk.w)](rest.w, axis(rest)), dress);
 }
 
 /**
- * The built parcel (3.4): the entrance path and the sign (at the door + 60) in the front yard, the patio east of the building when the east garden is at least 320
+ * The built parcel (3.4): the entrance path and the sign (at the door + 60) in the front yard, the patio east of the building when its east garden is at least 320
  * wide, with its two lamp posts (`PATIO_LAMPS`), the dress's items by kind of place (`sizes.js`): lanterns by the door, items in the yard slots, hooks on the patio; a hedge row along the back (foot 28: the footprint's keep-out starts at 32 and a hedge's rect reaches 2 below its foot), hedges and
  * beds along the front. The building's door is 256 px from its west edge.
  * @param {ReturnType<typeof asker>} ask @param {PlanBuilding} f @param {import("./plan.js").PlanLot} parcel @param {number | null} patio the patio's west edge, or null @param {string | null} dress @param {(kind: string) => string | null} dressed
@@ -638,7 +648,7 @@ function builtRequests(ask, f, parcel, patio, dress, dressed) {
   ask(LAYER.structure, "path", null, door, bottom + 90, seed, { owner, ground: true });
   ask(LAYER.structure, "sign", dressed("sign"), door + SIGN_DX, bottom + 40, seed + 1);
   if (patio !== null) {
-    ask(LAYER.structure, "patio", null, patio + 130, bottom - 3, seed + 2, { ground: true, owner: `path:${wayId(f.b)}:0`, keepout: `patio:${f.id}` });
+    ask(LAYER.structure, "patio", null, patio + 130, bottom - 3, seed + 2, { ground: true, owner: `path:${wayId(f.id)}:0`, keepout: `patio:${f.id}` });
     // in the structure layer, so that `lightsOf` finds them and the night lights them (CW7)
     for (const [x, y] of PATIO_LAMPS) ask(LAYER.structure, "lamp", dressed("lamp"), patio + x, bottom - 172 + y, seed + x);
   }
@@ -657,7 +667,9 @@ function builtRequests(ask, f, parcel, patio, dress, dressed) {
     // the tables of one patio share a palette (`seed % 3`): one cafe, and the next project's may differ
     TERRACE.forEach(([kind, x, y], i) => ask(LAYER.furniture, kind, null, patio + x, bottom - 172 + y, kind === "table" ? seed : seed + 3 + i));
   }
-  for (let x = 18; x <= parcel.w - 18; x += 36) ask(LAYER.hedges, "hedge", null, parcel.x + x, parcel.y + 28, seed + x);
+  // at its block's west edge the run starts past the sidewalk's corner tree, which reaches 2 px into the block
+  const first = parcel.x === parcel.b.x * BLOCK_STRIDE.x ? 22 : 18;
+  for (let x = first; x <= parcel.w - 18; x += 36) ask(LAYER.hedges, "hedge", null, parcel.x + x, parcel.y + 28, seed + x);
   for (let x = f.x + 21; x <= f.x + f.w - 40; x += 38) {
     if (Math.abs(x - door) < 54) continue;
     ask(LAYER.hedges, "hedge", null, x, bottom + 30, seed + x * 3);
@@ -681,7 +693,7 @@ function yardRequests(ask, f, yard, door, bottom, seed) {
 
 /** The version of the composition: raised when a template changes, so a cache of its output is dropped (3.1). */
 // a test pins a hash of a small city's decor to this number (test_interface_office_city_compose.py)
-export const COMPOSE_VERSION = 4;
+export const COMPOSE_VERSION = 5;
 
 /** An ellipse in lot or world px: its centre and radii. @typedef {[number, number, number, number]} Ellipse */
 /**
@@ -737,8 +749,7 @@ export function requestsOf(slice, at, dress, last) {
   const ask = asker(requests);
   const features = featuresOf(here);
   /** @type {Stamping} */
-  const ctx = { ask, group: (layer, list, min) => requests.push({ layer, group: list, min }), keepouts, features, blk, dressed, last };
-  const patio = patioWest({ lots, buildings: here });
+  const ctx = { ask, group: (layer, list, min) => requests.push({ layer, group: list, min }), keepouts, features, blk, dressed, last, ways: [] };
   for (const lot of lots) {
     if (lot.kind === "plaza") {
       plazaRequests(ask, lot, dressed);
@@ -748,18 +759,17 @@ export function requestsOf(slice, at, dress, last) {
       // a seed bit mirrors the park, so two of one template differ
       const template = PARKS[parkTemplate(lot.b)];
       stamp(ctx, lot, lot.seed & 64 ? mirrored(template, lot.w) : template, id);
-    } else if (lot.kind === "garden") gardenRequests(ctx, lot, id, lot.side === 1 && patio !== null);
+    } else if (lot.kind === "garden") gardenRequests(ctx, lot, id);
     else if (lot.kind === "built") {
       const f = here.find((g) => g.id === lot.project);
-      if (f) builtRequests(ask, f, lot, patio, id, dressed);
+      if (f) builtRequests(ask, f, lot, patioWest({ lots }, f.id), id, dressed);
     }
   }
   // the sidewalks come first in the order of the requests, and are asked last, when the mouths of the paths are known
   /** @type {Request[]} */
   const streets = [];
-  // the way in to a patio is not one of the mouths: the sidewalk keeps its pieces, which step aside
-  const way = ctx.way && ctx.way.rects[0];
-  sidewalkRequests(asker(streets), blk, here.map((f) => f.x + COL_PX), features.filter((g) => g !== ctx.way), dressed, way && [way[0], way[0] + way[2]]);
+  // a way in to a patio is not one of the mouths: the sidewalk keeps its pieces, which step aside
+  sidewalkRequests(asker(streets), blk, here.map((f) => f.x + COL_PX), features.filter((g) => !ctx.ways.includes(/** @type {PathsFeature} */ (g))), dressed, ctx.ways.map(({ rects: [[x, , w]] }) => [x, x + w]));
   requests.unshift(...streets);
   return { blk, features, keepouts, requests };
 }
