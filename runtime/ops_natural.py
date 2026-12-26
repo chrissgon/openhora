@@ -177,9 +177,10 @@ def peek(ctx: dict, said: str, channel, sender, claim: bool = True) -> bool:
 
 def recognises(ctx: dict, said: str, channel, sender) -> bool:
     """Whether a plain line is a request of its own that code recognises: a decision said in words, a reminder or a write to the person's accounts (the private words of
-    `turn_gate.private_kind`: S41-9's data, no table of lines), or the answer to this sender's live draft. Such a line is NEW, never the answer to a question the router left open (package
+    `turn_gate.private_kind`: S41-9's data, no table of lines; not on a messaging app, where the model reads such a line with the question in view and code stops its `answer`, see
+    `interpreter._check_answer`), or the answer to this sender's live draft. Such a line is NEW, never the answer to a question the router left open (package
     LIVE-2); only a question about the state ("progress"), a plain sentence and a reply to the question's own message may be the answer. Reads, changes nothing."""
-    return peek(ctx, said, channel, sender, claim=False) or turn_gate.private_kind(said) is not None
+    return peek(ctx, said, channel, sender, claim=False) or (channel != "messaging" and turn_gate.private_kind(said) is not None)
 
 
 def peek_model(ctx: dict, said: str, channel, sender) -> bool:
