@@ -394,6 +394,7 @@ CMD_ATTACHMENTS: Files waiting for your answer: 3.
 CMD_CANCELLED: Request 3 cancelled.
 CMD_CANCEL_ALREADY: Request 3 was already cancelled.
 CMD_DONE: Done.
+CMD_NOT_UNDERSTOOD: I did not understand that command, so nothing was done.
 CMD_ROUTINE_PAUSED: Routine 3 paused.
 CMD_STATUS: Open requests: 2. Waiting for you: 1.
 CMD_STATUS_HELD: Task 3 is held: the file is too large.
@@ -575,7 +576,7 @@ HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
 HAND_CHANGED: I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on the platform's page, then ask again.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
-HELP: Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending — what waits for you\n/approve 12 — approve what the last card of 12 showed\n/reject 12 [note] — reject it, or dismiss a question\n/release 12 — release a delivery\n/answer 12 your text — answer a question\n/ask your question — answer a question from the project's sources\n\nFiles\n/add 3 — add a file you sent as a source\n/discard 3 — delete a file you sent\n\nReminders\n/remind 15:00 your text — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget 3 — cancel a reminder\n\nProject\n/project name — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
+HELP: Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending — what waits for you\n/approve 12 — approve what the last card of 12 showed\n/reject 12 [note] — reject it, or dismiss a question\n/release 12 — release a delivery\n/answer 12 your text — answer a question\n/ask your question — answer a question from the project's sources\n\nRequests and tasks\n/cancel 12 — cancel a request\n/stop-task 12 — stop a task that is running\n/retry 12 — run again a task that failed or was stopped\n\nFiles\n/add 3 — add a file you sent as a source\n/discard 3 — delete a file you sent\n\nReminders\n/remind 15:00 your text — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget 3 — cancel a reminder\n\nProject\n/project name — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
 HIDDEN_CHARACTERS: The text holds characters nobody can see. It was not sent for approval, as you could not check it all. Write or paste the text again, then ask again.
 HIDDEN_CHARACTERS_NEAR: The text holds characters nobody can see. Look near "move, review". It was not sent for approval, as you could not check it all. Write or paste that part again, then ask again.
 INSTRUCTIONS: Instructions found in external content:
@@ -1090,6 +1091,8 @@ REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
 REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
 REST_OF_REQUEST: the rest of this request
+RETRY_NOTHING: Number 12 cannot run again: only a task that failed or was stopped can.
+RETRY_READY: Task 12 is already ready to run.
 REVIEW_ASKS_CHANGES: The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.

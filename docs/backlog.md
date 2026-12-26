@@ -77,6 +77,10 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - ONLINE-HEALTH: A health page for who takes care of the platform (#1310, `backlog: runtime`)
 - ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
 - ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
+- PAGE-SAYS: What the service says to the page, in plain words, and the facts it does not give (#1493, `backlog: runtime`)
+- KEEP-TYPED: What was typed on the page and not sent comes back, and a late refusal is seen (#1494, `backlog: runtime`)
+- CARD-CANCEL: "cancel" as a reply to a card is about that card, not another request's question (#1495, `backlog: runtime`)
+- RUN-OUT-3: The service's log and the last places keep no words of the content in an error (#1496, `backlog: runtime`)
 
 ## Website
 
