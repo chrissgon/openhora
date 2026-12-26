@@ -58,16 +58,10 @@ Check these before writing the routing block, and again before handing over. The
 Progress:
 - [ ] Step 0: A request that starts `Handed over by <skill>:` goes to step 1. Otherwise read `docs/workbench/state.md` if it exists. When the request asks to change, fix, build or produce something, does not continue the current flow of that file, is not a request for the route only (Stop rule 4), and `gate.py` has not printed `GATE: GO` for it in this session, run `python3 <this skill's folder>/scripts/gate.py` and do what it prints until it prints `GATE: GO`. At `small`, follow its `Next:` line and stop here: load the one skill it names, or with `Skill: none` do the work yourself; this skill writes no routing block. At `standard` or `large`, go on with step 1.
 - [ ] Step 1: Read `docs/workbench/state.md` if it exists. Note: current flow, current phase, `Autonomy` `Checkpoints`, open questions, approvals. If `Current flow` is a plan (`plan: <owner> → <skill>`), read [references/plan.md](references/plan.md), section "Continuing a plan", and follow it: it continues the plan, or clears it. Otherwise, if the request continues the current flow (answers its checkpoint, says "continue", "next", or names the phase), route to that flow and go to step 6, then step 8.
-- [ ] Step 2: Classify the request's shape with the table below. Pick exactly one row.
-
-  | Shape | Signals | Route to |
-  |-------|---------|----------|
-  | direct | one step, no specialized knowledge, no side effects, and no request to produce a deliverable that a routing row gives to a skill (a question about what one is or contains is direct) | no skill; answer directly |
-  | capability | one deliverable, one area ("validate the business model", "review this diff") | one `<area>-` skill |
-  | flow, one area | several steps in one area, or a deliverable that needs earlier steps ("marketing strategy for the launch", "fix this bug end to end") | one `flow-` skill |
-  | flow, cross-area | outcome spanning areas ("build a product from scratch", "launch X") | the cross-area flow that matches in the routing table |
-  | ambiguous | two rows fit with different deliverables, or the target is unknown (which product, which repository) | Stop rule 1; use `core-clarify` only when the request is a plan that needs a full brief |
-
+- [ ] Step 2: Classify the request's shape. The first of these that applies:
+  - `direct`: one step, no specialized knowledge, no side effects, and no request to produce a deliverable that a routing row gives to a skill (a question about what one is or contains is direct): no skill; answer directly.
+  - `ambiguous`: two rows fit with different deliverables, or the target is unknown (which product, which repository): Stop rule 1; use `core-clarify` only when the request is a plan that needs a full brief.
+  - Otherwise the matched name gives the shape: a `flow-` name is a `flow` (cross-area when the outcome spans areas), any other is a `capability`.
 - [ ] Step 3: Find the area. A request to change code matches one of these rows of the routing table by its *intent*, not its words (requests arrive in any language):
 
   | Intent | Skill |
@@ -78,8 +72,8 @@ Progress:
   | Improve code without changing behaviour | eng-refactor |
   | Fix a bug end to end: cause, failing tests, fix, review, pull request | flow-fix-bug |
   | Build a feature end to end: specification, design, tests, code, review, pull request | flow-build-feature |
-  | Improve existing code end to end: impact, options, refactor, review, pull request | flow-improve-code |
-  | A change to existing code that you describe, with the check that proves it, to its pull request | flow-code-change |
+  | Improve existing code end to end while it does and shows the same as before: impact, options, refactor, review, pull request; a better screen is design work, not this | flow-improve-code |
+  | A change that you describe to what existing code does, with the check that proves it, to its pull request; not tests alone, not a rename or a clean-up, not a better screen, not a change that is already made | flow-code-change |
   | Take a ticket and implement it, by its id or link (Requirements: `integration:issue-tracker`) | flow-implement-ticket (planned) |
 
   Any other request, or one that also fits a row that is not a code row (a ticket, a review, a design, a security alert, a new codebase), reads [references/routing.md](references/routing.md) and matches a row there.
