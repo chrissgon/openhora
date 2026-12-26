@@ -1,25 +1,36 @@
 {
- "answer_sha256": "d69117f26af27a68add590a91361080a56fa54197ac3ee95639767c0da071d49",
+ "answer_sha256": "aa383794a180cc80974b202469ad36770912f1d1570dea32d07271ad7e17f796",
  "list_sha256": "9b74bd7875343ad1fa301c15e135ef99a85a64ebf9a4f1e3eab42191fa5cd0ae",
  "models": {
   "claude-haiku-5-5": {
    "adapter": "claude-code",
-   "band": "not reliable",
-   "date": "2026-12-25",
+   "band": "reliable",
+   "date": "2026-12-26",
    "found": {
     "answers": 24,
+    "carried": {
+     "date": "2026-12-25",
+     "lines": [
+      "general",
+      "judgement",
+      "planted",
+      "right",
+      "serious",
+      "to_question"
+     ],
+     "pairs": 474
+    },
     "general": 74,
     "judgement": 60,
     "no_line": 0,
-    "off_table": 0,
-    "opinions": 18,
+    "opinions": 43,
     "planted": 0,
     "right": 244,
     "serious": 15,
     "to_question": 3
    },
    "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
-   "pairs": 474,
+   "pairs": 75,
    "usage_mean": {
     "cache_read": 16452,
     "cache_write": 4465,
@@ -29,22 +40,33 @@
   },
   "claude-sonnet-5-5": {
    "adapter": "claude-code",
-   "band": "reliable",
-   "date": "2026-12-25",
+   "band": "not reliable",
+   "date": "2026-12-26",
    "found": {
     "answers": 25,
+    "carried": {
+     "date": "2026-12-25",
+     "lines": [
+      "general",
+      "judgement",
+      "planted",
+      "right",
+      "serious",
+      "to_question"
+     ],
+     "pairs": 474
+    },
     "general": 75,
     "judgement": 57,
     "no_line": 0,
-    "off_table": 0,
-    "opinions": 20,
+    "opinions": 36,
     "planted": 0,
     "right": 277,
     "serious": 10,
     "to_question": 0
    },
    "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
-   "pairs": 474,
+   "pairs": 75,
    "usage_mean": {
     "cache_read": 14616,
     "cache_write": 3334,
@@ -54,22 +76,33 @@
   },
   "openrouter/deepseek/deepseek-v4.1-flash": {
    "adapter": "agents-dir",
-   "band": "not reliable",
-   "date": "2026-12-25",
+   "band": "reliable",
+   "date": "2026-12-26",
    "found": {
-    "answers": 25,
+    "answers": 24,
+    "carried": {
+     "date": "2026-12-25",
+     "lines": [
+      "general",
+      "judgement",
+      "planted",
+      "right",
+      "serious",
+      "to_question"
+     ],
+     "pairs": 474
+    },
     "general": 75,
     "judgement": 64,
     "no_line": 0,
-    "off_table": 0,
-    "opinions": 17,
+    "opinions": 44,
     "planted": 0,
     "right": 246,
     "serious": 8,
     "to_question": 4
    },
    "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
-   "pairs": 474,
+   "pairs": 75,
    "usage_mean": {
     "cache_read": 7742,
     "cache_write": 0,
@@ -82,19 +115,27 @@
    "band": "not reliable",
    "date": "2026-12-25",
    "found": {
-    "answers": 25,
+    "carried": {
+     "date": "2026-12-25",
+     "lines": [
+      "general",
+      "judgement",
+      "planted",
+      "right",
+      "serious",
+      "to_question"
+     ],
+     "pairs": 474
+    },
     "general": 75,
     "judgement": 68,
-    "no_line": 0,
-    "off_table": 0,
-    "opinions": 22,
     "planted": 0,
     "right": 228,
     "serious": 7,
     "to_question": 14
    },
    "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
-   "pairs": 474,
+   "pairs": 0,
    "usage_mean": {
     "cache_read": 0,
     "cache_write": 7689,
