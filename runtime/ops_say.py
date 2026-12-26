@@ -206,7 +206,8 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
     """One turn of the conversation with the planning agent (decision D12), one more shell of this layer. The person's
     line is stored (for a messaging sender whom the interpreter reads, AFTER the decision and as a neutral word unless it went to the planning agent: runtime/ops_interpret.py, limit L63); a line that starts with "/" is one command of the table of operations (runtime/operations.py), which calls its operation once; a plain
     line that asks about the state (STATE_QUESTIONS) is answered at once by code from the store's records (state_reply):
-    no model, no request; any other plain line answers the router's open question on the conversation's last request,
+    no model, no request; any other plain line answers the router's open question on the conversation's last request, when the conversation showed it before the
+    line (`_shown_question`; on a messaging app, the question bound to the sender),
     or else is a new request routed with the conversation's memory in front of it (one or more runs of the router: a
     model call), refused when the planning agent may not start. A line that would route while the router answers
     another request of the project (it holds the route lock) is queued, not refused, when the shell that carries it drains the queue (QUEUING_CHANNELS:
@@ -887,7 +888,9 @@ def _told_first(ctx: dict, item: dict, channel) -> str:
     answers = payload.get("answers") or []
     if channel == "messaging":
         answers = [phone_questions.clean(a, ctx["cfg"]) for a in answers]
-    left = "\n".join(phrases.text("PHONE_NOT_PLANNED", ctx["cfg"], n=e["n"], item=e["item"]) for e in payload.get("not_found") or [])
+    why = not messaging_pending.refused(item)      # a list refused whole says in its body that it cannot be done yet; any other keeps the reason on the delivery's line, as a plan does
+    left = "\n".join(phrases.text("PHONE_NOT_PLANNED", ctx["cfg"], n=e["n"], item=e["item"]) + (" " + phrases.text("TITLE_CANNOT_YET", ctx["cfg"]) + "." if why and e.get("not_runnable") else "")
+                     for e in payload.get("not_found") or [])
     return "".join(part + "\n\n" for part in [*answers, left] if part)
 
 
@@ -931,17 +934,17 @@ def _last_request(ctx: dict):
 def _open_question(ctx: dict, channel, sender=None):
     """The router's open question that a plain line on this channel may answer. On a messaging app it is the question BOUND to this sender (S4, decision 229 (1) of 2026-10-20):
     asked of them, on this channel, within pending_items.ROUTER_WINDOW (one hour), nothing cancelled when it runs out; another sender, another channel or a restart finds none. The
-    other channels keep the conversation's question - the router's open question on its last request, when the conversation showed it (`shown_question`, #1470) - until it is
-    answered or cancelled."""
+    other channels keep the conversation's question - the router's open question on its last request, when the conversation showed it (`_shown_question`, #1470) - until it is
+    answered or cancelled. `ctx["line_id"]`, when the caller has the line's message: the question was shown before it, whether the line was queued or not."""
     if channel == "messaging":
         return _bound_question(ctx, sender)
     found = _router_question(ctx, _last_request(ctx))
-    return found if found is not None and shown_question(ctx, found) else None
+    return found if found is not None and _shown_question(ctx, found, before=ctx.get("line_id")) else None
 
 
-def shown_question(ctx: dict, pending_id: int, before=None) -> bool:
+def _shown_question(ctx: dict, pending_id: int, before=None) -> bool:
     """Whether the decision is a question the router asked (not "did not say how to do request N", which offers no plain answer) and the conversation shows it: a message of
-    the assistant has the id of its run, and, with `before`, an id below it (a queued line: shown before the line was written)."""
+    the assistant has the id of its run, and, with `before`, an id below it (the line's own message: shown before the line was written)."""
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
     if not phrases.is_router_question(item) or item.get("run_id") is None:
         return False

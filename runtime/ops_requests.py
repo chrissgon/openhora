@@ -318,7 +318,8 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         replies = "\n\n".join(f"--- delivery {n}: {e['item']} ---\n{e['reply'].rstrip()}" for n, e in enumerate(routed, 1))
         answers = [e["route"]["next"] for e in routed if (e["route"] or {}).get("kind") == "direct"]
         asks = [e for e in routed if e["route"] is None]
-        apart = {"answers": answers, "not_found": [{"n": n, "item": e["item"]} for n, e in enumerate(routed, 1)
+        cannot = {u["item"]: u["not_runnable"] for u in (combined or {}).get("unrouted", []) if "not_runnable" in u}
+        apart = {"answers": answers, "not_found": [{"n": n, "item": e["item"], **({"not_runnable": cannot[e["item"]]} if e["item"] in cannot else {})} for n, e in enumerate(routed, 1)
                                                    if e["route"] is not None and e["route"]["kind"] != "direct"]} if answers or asks else {}
         common = {**call["common"], "router_runs": runs, **apart}
         if asks:      # the questions alone, numbered over the whole list: the answers are not in the body, which a phone's card reads questions out of

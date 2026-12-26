@@ -5,7 +5,7 @@
 1. it is the open question of the conversation's last request;
 2. the router really asked something ("did not say how to do request N" takes no plain answer: it offers cancel, a flow or `/new`);
 3. the conversation shows the question;
-4. for a queued line, it was shown before the line was written.
+4. it was shown before the line was written, whether the line was queued or not.
 
 Otherwise the line is a new request and the older question stays open on its card, whose answer names it. A messaging app is not changed: there the question is bound to the person it was asked of.
 

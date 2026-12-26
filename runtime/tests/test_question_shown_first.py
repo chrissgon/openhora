@@ -13,7 +13,9 @@ from test_chat import ASKING, FLOW, reply, say, tree  # noqa: F401  (the convers
 from test_say_queue import PROSE, locked, page_say
 
 ops = st.load("ops")
+ops_core = st.load("ops_core")
 ops_say = st.load("ops_say")
+ops_turn = st.load("ops_turn")
 
 FIRST = "Which market should the invented studio go after first?"
 SECOND = "Write the profile of the invented studio."
@@ -111,6 +113,30 @@ def test_an_answer_queued_after_the_question_was_shown_is_still_its_answer(tree)
         assert page_say(tree, "The clinic project.")["queued"] is True
     assert drain(tree)["request_id"] == asked["request_id"]
     assert ops.pending(str(tree["project"]), asked["pending_id"])["answer"] == "The clinic project."
+
+
+def test_a_line_written_before_its_question_was_shown_is_new_on_a_page_that_queued_nothing(tree, monkeypatch):
+    path = str(tree["project"])
+    reply(tree, ASKING)
+    with locked(tree), monkeypatch.context() as patch:      # a question the conversation has not told yet (the noted request)
+        patch.setattr(ops_say, "route_busy", lambda ctx: False)
+        noted = page_say(tree, FIRST)["request_id"]
+    drain(tree)
+    [asked] = [p for p in ops.pending(path)["pending"] if p["task_id"] == noted and p["kind"] == "question"]
+    real = ops_turn.dispatch
+
+    def told_after_the_line(*args, **kwargs):      # another shell tells the question after the line was stored, before it is read
+        ctx = ops_core.context(path)
+        ctx["store"].message_add(ctx["conn"], conversation=ops_say.CONVERSATION, role="assistant", text="Which project?", task_id=noted,
+                                 run_id=ctx["store"].pending_get(ctx["conn"], asked["id"])["run_id"])
+        monkeypatch.setattr(ops_turn, "dispatch", real)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ops_turn, "dispatch", told_after_the_line)
+    reply(tree, FLOW)
+    reply(tree, FLOW, "router-reply-2.md")
+    assert page_say(tree, SECOND)["request_id"] != noted
+    assert open_and_unanswered(tree, noted)
 
 
 def test_the_card_still_answers_the_older_question(tree):

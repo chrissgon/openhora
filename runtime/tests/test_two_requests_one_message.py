@@ -160,6 +160,26 @@ def test_an_answer_and_a_skill_that_cannot_run_yet(world, channel):
     assert not any(pk.said(part, "PHONE_NOT_UNDERSTOOD") for part in parts)
 
 
+@pytest.mark.parametrize("channel", ["phone", "page"])
+def test_the_line_of_a_skill_that_cannot_run_keeps_its_reason_beside_a_question(world, channel):
+    allow_phone(world)
+    (world["tree"] / "skills" / "demo-writes" / "evals" / "runtime-manifest.json").unlink()
+    world["lab"].load([QUESTION, ASK, said("demo-writes")], third=[ANSWER])
+    out = say(world, channel, "For the studio:\n\n- which mug sells best\n- the market\n- the code")
+    parts = out["reply"].split("\n\n")
+    assert parts[0] == ANSWER
+    assert parts[1] == phrases.text("PHONE_NOT_PLANNED", None, n=3, item="the code") + " " + phrases.text("TITLE_CANNOT_YET") + "."
+    assert "Which country?" in out["reply"]
+
+
+def test_a_phone_reads_the_quick_answer_without_a_fence_or_a_skill_s_name(world):
+    allow_phone(world)
+    raw = "```\nUse core-orchestrator for that.\n```"
+    load(world, ORDERS[0], NONE, answers=(raw,))
+    shown = say(world, "phone", message(ORDERS[0]))["reply"]
+    assert "```" not in shown and "core-orchestrator" not in shown and "for that." in shown
+
+
 def test_the_phone_says_it_in_portuguese(world):
     allow_phone(world, language="pt-BR")
     load(world, ORDERS[0], NONE)
