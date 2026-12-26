@@ -45,9 +45,11 @@ export function requestLinks(waiting, decisionsHref, messagesHref) {
     h("a", { class: "pui-btn pui-link pui-theme wb-blk-tk-link", href: messagesHref }, icon("message-square", 16), h("span", { text: WORDS.messagesLink })));
 }
 
-/** The head's state line: the badge and the progress. @param {import("./task-detail-model.js").Request} request */
+/** The head's state line: the badge and the progress; under it, what the person chose for the request, when something was. @param {import("./task-detail-model.js").Request} request */
 export function requestState(request) {
-  return h("div", { class: "wb-blk-tk-state" }, stateBadge(request.state || ""), h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-prog", text: progressLine(request) }));
+  const line = h("div", { class: "wb-blk-tk-state" }, stateBadge(request.state || ""), h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-prog", text: progressLine(request) }));
+  if (!request.chosen) return line;
+  return h("div", { class: "wb-blk-tk-stack" }, line, h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-chosen", text: request.chosen }));
 }
 
 /**

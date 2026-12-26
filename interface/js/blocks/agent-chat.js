@@ -11,7 +11,7 @@ import { decisionRow } from "./agent-now.js";
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
 /**
  * @typedef {{ id: number, from: "person", text: string, time: string, status?: "queued" | "not sent" }
- *   | { id: number, from: "agent", text: string, time: string, clamped?: boolean, decision?: import("./agent-now.js").Decision }
+ *   | { id: number, from: "agent", text: string, time: string, clamped?: boolean, decisions?: import("./agent-now.js").Decision[] }
  *   | { id: number, from: "system", text: string }} Message
  */
 /** @typedef {{ text: string, command?: string }} Lane */
@@ -44,7 +44,7 @@ export function messageLine(message, agent, handlers) {
     whole.addEventListener("click", () => handlers.onShowReply(message.id));
     parts.push(whole);
   }
-  if (message.decision) parts.push(rowList([decisionRow(message.decision, handlers.onOpenDecision)]));
+  if (message.decisions && message.decisions.length) parts.push(rowList(message.decisions.map((d) => decisionRow(d, handlers.onOpenDecision))));
   return h("div", { class: "wb-blk-agd-msg" }, ...parts);
 }
 

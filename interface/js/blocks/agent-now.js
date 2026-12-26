@@ -9,7 +9,7 @@ import { STEP_ICONS, STATE_ICONS, TASK_TONES, stateWord, lineWord, slotsWords, t
 
 /** @typedef {import("./agent-parts.js").LookOf} LookOf */
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
-/** @typedef {{ id: number, kind: string, title: string, age: string }} Decision */
+/** @typedef {{ id: number, kind: string, title: string, age?: string, label?: string }} Decision `label`: the row's accessible name when it is more than the title */
 /** @typedef {{ id: number, title: string, age: string, mark: string, step?: { kind: string, target: string } }} Running */
 /** @typedef {{ id: number, state: string, title: string, age: string, held?: boolean }} Task */
 /** @typedef {{ agent: string, state: string, room: string, time: string, task?: { id: number, title: string }, step?: { kind: string, target: string }, with?: { agent: string, state: string } }} Entry */
@@ -18,7 +18,7 @@ import { STEP_ICONS, STATE_ICONS, TASK_TONES, stateWord, lineWord, slotsWords, t
 
 /** A Needs you row: the kind, the title, the age (design system, Drawer row). @param {Decision} item @param {(id: number) => void} onOpen */
 export function decisionRow(item, onOpen) {
-  return drawerRow({ label: item.title, badge: badge("warn", item.kind), title: item.title, age: item.age, onOpen: () => onOpen(item.id) });
+  return drawerRow({ label: item.label || item.title, badge: badge("warn", item.kind), title: item.title, age: item.age, onOpen: () => onOpen(item.id) });
 }
 
 /** Needs you: the title with its count right after it, a muted 0 and no row when nothing waits. @param {Decision[]} items @param {(id: number) => void} onOpen */

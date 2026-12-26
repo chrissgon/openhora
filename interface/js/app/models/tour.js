@@ -76,7 +76,7 @@ export const TOURS = Object.freeze(/** @type {Record<string, readonly StepDef[]>
   "channels": [
     { target: "world.reception", text: "Communication channels belong to the Reception, where the owl sits." },
     { target: "channel.details", text: "Each channel has its own panel. Details shows its platform, its state and its last activity.",
-      fallback: { target: "list.card", text: "No channel is set up yet. Once one is, the list shows it under Places." } },
+      fallback: { target: "list.card", text: "Each messaging app that is set up is listed under Places." } },
     { target: "channel.senders", text: "Senders lists, by profile, who speaks through this channel and what they may use." },
   ],
   "integrations": [

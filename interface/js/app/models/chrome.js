@@ -12,6 +12,7 @@
 // offered (`controls.canEdit` false): the layout read answers (G-27), but the page has no editor mount yet.
 
 import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
+import { channelName, openDelivery } from "./delivery.js";
 
 /**
  * @typedef {import("../../blocks/left-list-model.js").Agent} ListAgent
@@ -237,13 +238,14 @@ export function isAccepted(entry, reads) {
 /**
  * The places of a project, in the boards' order (world-layout REQ-72, agents REQ-78): Instructions, Held files, Routines, Videos, Reminders, the board of
  * each room (the Reception first, then each area by its room's name), the Archive, the Control room and each channel by its platform (the platforms
- * read, G-9; none while it is not read). No row per source (the Archive's panel lists them, REQ-72). A board whose area key, or a channel whose platform,
+ * read, G-9; while it is not read, or on a service without it, the messaging apps the service says it runs). A channel whose app is not delivering carries `warn`. No row per source (the Archive's panel lists them, REQ-72). A board whose area key, or a channel whose platform,
  * fails its route's rule gets no row, since it has no route.
  * @param {{ key: string, name: string }[]} areas the project's areas, the reception's room excluded, in their order
  * @param {PlatformsAnswer | null} [platforms] the platforms read, when it answered
+ * @param {unknown} [messaging] the `messaging` of `GET /projects`
  * @returns {Place[]}
  */
-export function placesOf(areas, platforms = null) {
+export function placesOf(areas, platforms = null, messaging = null) {
   /** @type {Place[]} */
   const places = [
     { key: "instructions", name: "Instructions", icon: "file-text" }, { key: "held-files", name: "Held files", icon: "lock" },
@@ -254,17 +256,13 @@ export function placesOf(areas, platforms = null) {
     if (OBJECT_RULES.board(area.key)) places.push({ key: `board-${area.key}`, name: `${area.name} board`, icon: "layout-dashboard" });
   }
   places.push({ key: "archive", name: "Archive", icon: "archive" }, { key: "control", name: "Control room", icon: "sliders-horizontal" });
-  for (const row of listOf(platforms && platforms.platforms)) {
-    const platform = typeof row.platform === "string" ? row.platform : "";
-    if (OBJECT_RULES.channel(platform)) places.push({ key: `channel-${platform}`, name: platformName(platform), logo: platform });
+  const running = /** @type {Array<{ platform?: unknown } | null | undefined>} */ (Array.isArray(messaging) ? messaging : [messaging]);
+  for (const row of platforms ? listOf(platforms.platforms) : running) {
+    const platform = row && typeof row.platform === "string" ? row.platform : "";
+    if (!OBJECT_RULES.channel(platform)) continue;
+    places.push({ key: `channel-${platform}`, name: channelName(platform), icon: "message-square", ...(platforms ? {} : { unread: true }), ...(openDelivery(messaging, platform).length ? { warn: true } : {}) });
   }
   return places;
-}
-
-/** A platform's word as a row names it: "telegram" → "Telegram". @param {string} platform */
-export function platformName(platform) {
-  const words = platform.replace(/[-_]+/g, " ").trim();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : platform;
 }
 
 /**
@@ -334,10 +332,10 @@ export function newestSteps(reads) {
  * A project's rows of the left list: its areas with their agents (state, decisions, the runs meter when the runs cap is in use) and its places. The agent's
  * `id` is its service name (the route's and the look's key); its `name` the row's word. A working agent's row shows its newest step (the doing-now read,
  * G-24) in place of the state word; none while that read is missing.
- * @param {ProjectEntry} entry @param {ProjectReads | undefined} reads
+ * @param {ProjectEntry} entry @param {ProjectReads | undefined} reads @param {unknown} [messaging] the service's bridges, the same for every project
  * @returns {ListProject}
  */
-export function listProjectOf(entry, reads) {
+export function listProjectOf(entry, reads, messaging = null) {
   const name = entry.name || entry.id;
   const agents = listOf(reads && reads.agents && reads.agents.agents);
   if (!reads || !reads.agents) return { id: entry.id, name };
@@ -360,7 +358,7 @@ export function listProjectOf(entry, reads) {
       return row;
     }),
   }));
-  return { id: entry.id, name, areas, places: placesOf(rooms.filter((r) => !r.reception), reads.platforms || null) };
+  return { id: entry.id, name, areas, places: placesOf(rooms.filter((r) => !r.reception), reads.platforms || null, messaging) };
 }
 
 /**
@@ -635,7 +633,8 @@ export function chromeOf({ projects, reads = {}, chosen = null, city = false, me
   const settings = { ...prefs, lan: false, disabled: false };
   /** @type {TopModel} */
   const top = { projects: switcher, selected, credentials, live, notLive, inbox, inboxOpen: Boolean(memory.inboxOpen), settings };
-  const listProjects = entries.map((p) => listProjectOf(p, reads[p.id]));
+  const messaging = projects ? /** @type {{ messaging?: unknown }} */ (projects).messaging : null;
+  const listProjects = entries.map((p) => listProjectOf(p, reads[p.id], messaging));
   /** @type {ListModel} */
   const list = {
     state: !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",

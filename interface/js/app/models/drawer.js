@@ -16,6 +16,7 @@
 
 import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format.js";
 import { PLANNING, agentStates, areaOf } from "./chrome.js";
+import { decisionIdsOf } from "./chat-decisions.js";
 
 /**
  * @typedef {import("../../blocks/agent-drawer.js").DrawerModel} DrawerModel
@@ -547,10 +548,12 @@ export function profileOf(read, states, error) {
 /**
  * The Chat tab: the agent's conversation (G-32; the planning agent's is the project conversation, D-10): the person's lines and the agent's, oldest
  * first, then the lines the page could not send. A conversation read the service lacks (404) draws the one sentence.
+ * An agent's answer that names open decisions carries their rows (chat-decisions.js).
  * @param {string} agent @param {Read<ConversationAnswer>} read @param {string[]} unsent @param {boolean} [closed] the thread is not open to the page (G-32): nothing is read
+ * @param {Decision[]} [open] every open decision of the project
  * @returns {{ messages: Message[], lane: { text: string } | null, closed?: boolean }}
  */
-export function chatOf(agent, read, unsent, closed = false) {
+export function chatOf(agent, read, unsent, closed = false, open = []) {
   if (closed) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null, closed: true };
   if (!read.value && read.error && read.error.status === 404) return { messages: [{ id: 0, from: "system", text: NOT_AVAILABLE }], lane: null };
   /** @type {Message[]} */
@@ -560,7 +563,10 @@ export function chatOf(agent, read, unsent, closed = false) {
     const time = clock(m.created_at);
     const person = m.role === "user" || m.author === "person";
     if (person) return /** @type {Message} */ (m.queued ? { id, from: "person", text, time, status: "queued" } : { id, from: "person", text, time });
-    if (m.role === "assistant" || (typeof m.author === "string" && m.author)) return /** @type {Message} */ ({ id, from: "agent", text, time });
+    if (m.role === "assistant" || (typeof m.author === "string" && m.author)) {
+      const named = decisionIdsOf(text).flatMap((n) => open.filter((d) => d.id === n));
+      return /** @type {Message} */ (named.length ? { id, from: "agent", text, time, decisions: named } : { id, from: "agent", text, time });
+    }
     return /** @type {Message} */ ({ id, from: "system", text });
   });
   unsent.forEach((text, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
@@ -614,9 +620,16 @@ export function drawerOf(input) {
   const answer = input.agents.value;
   const pendingRows = listOf(input.pending.value && input.pending.value.pending);
   const decisions = pendingRows.length || !input.status.value ? pendingRows : listOf(input.status.value.pending);
-  /** @type {Decision[]} */
-  const needs = decisions.filter((d) => ownerOf(d) === name)
-    .map((d) => ({ id: num(d.id), kind: String(d.kind || "decision"), title: String(d.title || ""), age: age(d.created_at, now) }));
+  /** @param {Record<string, any>} d @returns {Decision} */
+  const rowOf = (d) => ({ id: num(d.id), kind: String(d.kind || "decision"), title: String(d.title || ""), age: age(d.created_at, now) });
+  // in the chat the answer says the number, so the row says it too; no age there, which would redraw the chat every minute
+  /** @param {Record<string, any>} d @returns {Decision} */
+  const chatRowOf = (d) => {
+    const { id, kind, title } = rowOf(d);
+    const named = `#${id} \u00b7 ${title}`;
+    return { id, kind, title: named, label: `${kind} ${named}` };
+  };
+  const needs = decisions.filter((d) => ownerOf(d) === name).map(rowOf);
   if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
 
   const agents = listOf(answer.agents);
@@ -678,7 +691,7 @@ export function drawerOf(input) {
   const drawer = {
     state: "ready", agent: head, tab,
     now: { needs, now: nowData, tasks: taskRows, timeline },
-    chat: chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true), memory.sayNote || null, input.sayWithheld || null),
+    chat: chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true, decisions.map(chatRowOf)), memory.sayNote || null, input.sayWithheld || null),
     profile: { profile: profiled.profile, stats: statsOf(agent), memory: memoryData },
     settings: { mode: modeOf(agent, memory.settingsError, input.standing || GONE), model: modelled.model,
       autonomy: autonomyOf(agent, input.projectName || project, input.autonomy || GONE, input.holding || GONE) },

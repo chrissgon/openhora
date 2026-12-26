@@ -53,12 +53,13 @@ export function badge(tone, text, extra = "") {
 
 /**
  * A drawer row (design system, Drawer row): a button one control high with a badge, the title cut with an ellipsis, the "held" mark, the age and a chevron.
- * @param {{ label: string, badge: HTMLElement, title: string, age: string, held?: boolean, onOpen: () => void }} spec
+ * @param {{ label: string, badge: HTMLElement, title: string, age?: string, held?: boolean, onOpen: () => void }} spec
  */
 export function drawerRow({ label, badge: lead, title, age, held = false, onOpen }) {
   const row = h("button", { class: "wb-blk-agd-row wb-blk-inset-focus", type: "button", "aria-label": label },
     lead, h("span", { class: "wb-blk-row-title", title, text: title }), held ? badge("muted", "held") : null,
-    h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-age", text: age }), icon("chevron-right", 16));
+    age === undefined ? null : h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-age", text: age }),
+    icon("chevron-right", 16));
   row.addEventListener("click", () => onOpen());
   return row;
 }
