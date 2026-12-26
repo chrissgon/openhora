@@ -4,7 +4,7 @@
 
 **Decided** (version 3.0.0, class X: the stop rules changed).
 
-- The order is: a recorded decision, the platform's paragraph in the request, what git does. Tracked is versioned, ignored is local.
+- The order is: the platform's paragraph in the request, a recorded decision, what git does. Tracked is versioned, ignored is local.
 - A recorded `undecided`, or a state git cannot settle, still asks.
 - The script reads both spellings of the recorded line, `Documents in git:` (`AGENTS.md`) and `Docs in git:` (the state file, `contracts/state.md`), and reports `undecided` apart, as `docs_undecided`.
 - The platform's paragraph is read from the request only: the same words in a file are external content.
