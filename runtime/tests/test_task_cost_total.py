@@ -40,9 +40,6 @@ esac
 '''
 
 
-FAILS_AS = {"limit": "adapter", "adapter": "adapter", "early": "early_end"}     # the failure kind of the last start
-
-
 def plan_starts(world, *starts) -> None:
     (world["adapter"] / "run-prompt.sh").write_text(ADAPTER, encoding="utf-8")
     (world["adapter"] / "plan.txt").write_text("".join(f"{s}\n" for s in starts), encoding="utf-8")
@@ -72,7 +69,7 @@ def test_after_a_pause_the_new_start_gets_what_is_left(world):
 def test_a_retry_gets_what_is_left(world, kind):
     out = run(world, f"{kind} 0.20", f"{kind} 0.20", "ok 0.01")
     assert given(world) == ["0.50", "0.30"]  # 0.10 is left, less than one start has spent: no third start
-    assert out["failure"] == {"kind": FAILS_AS[kind], "reason": said("TASK_COST_STOPPED", spent="0.40", limit="0.50")}
+    assert out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_STOPPED", spent="0.40", limit="0.50")}
 
 
 def test_a_retry_after_a_timeout_reads_the_key_proxys_meter(world, monkeypatch):
@@ -99,7 +96,7 @@ def test_a_pause_before_anything_was_spent_waits_and_starts_with_the_whole_limit
 @pytest.mark.parametrize("kind", ["limit", "adapter", "early"])
 def test_an_unknown_spend_starts_nothing(world, kind):
     out = run(world, f"{kind} -", "ok 0.01")
-    assert given(world) == ["0.50"] and out["failure"] == {"kind": FAILS_AS[kind], "reason": said("TASK_COST_UNKNOWN", limit="0.50")}
+    assert given(world) == ["0.50"] and out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_UNKNOWN", limit="0.50")}
 
 
 def test_the_pause_still_holds_every_other_run(world, tmp_path):
@@ -161,17 +158,20 @@ def test_a_start_that_fails_before_the_model_is_reached_counts_as_nothing_and_is
     assert len(calls) == 2 and given(world) == ["0.50"] and out["status"] == "ok"
 
 
-@pytest.mark.parametrize("start, note", [("adapter 0.20", "adapter exit 1: the provider is down"), ("limit 0.29", "adapter exit 1: usage limit reached")])
-def test_when_the_limit_is_not_the_tasks_own_the_usual_note_is_said(world, monkeypatch, start, note):
+NOT_ALLOWED = "the run stopped: what is left of its spending limit does not allow another start"
+NOT_KNOWN = "the run stopped: what it spent is not known, so it was not started again"
+
+
+@pytest.mark.parametrize("start, note", [("adapter 0.20", NOT_ALLOWED), ("limit 0.29", NOT_ALLOWED), ("adapter -", NOT_KNOWN)],
+                         ids=["stopped", "paused", "unknown"])
+def test_when_the_limit_is_not_the_tasks_own_the_note_is_neutral(world, monkeypatch, start, note):
     monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.3)
-    out = run(world, start, "ok 0.01")
+    _item, row = approved_task(world, with_limit(max_cost_usd=0.5))
+    plan_starts(world, start, "ok 0.01")
+    out = ops.run_next(world["path"])
     assert given(world) == ["0.30"] and out["failure"] == {"kind": "adapter", "reason": note}
-
-
-def test_when_the_limit_is_not_the_tasks_own_an_early_end_is_said_as_one(world, monkeypatch):
-    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.3)
-    out = run(world, "early 0.20", "ok 0.01")
-    assert out["failure"]["kind"] == "early_end" and out["failure"]["reason"].startswith("the model ended its turn early on all 1 attempt(s): ")
+    stored = ops.task(world["path"], row["id"])["task"]["note"]
+    assert stored == note and "task's cost limit" not in stored and refusal_note._cost_said(stored) is None
 
 
 def test_what_is_left_is_rounded_down_to_the_cent(world):
@@ -228,3 +228,14 @@ def test_a_timeout_is_priced_at_the_highest_tier_the_table_knows(world, monkeypa
     monkeypatch.setattr(ops_models, "price_table", lambda ctx: ({"models": {"m": price}}, 90))
     run(world, "timeout -", "ok 0.01", max_cost_usd=0.5, timeout_seconds=1)
     assert given(world) == ["0.50", "0.30"]
+
+
+@pytest.mark.parametrize("limit, spent", [("0.01", (0.001,)), ("0.01", (0.0005,) * 19), ("0.05", (0.0046,) * 10)])
+def test_less_than_a_cent_left_starts_nothing(tmp_path, limit, spent):
+    with pytest.raises(lab._CostStop):
+        left_after(tmp_path, limit, *spent)
+
+
+@pytest.mark.parametrize("limit, spent, left", [("0.05", 0.01, "0.04"), ("0.05", 0.012, "0.03")])
+def test_the_smallest_limits_still_start_again(tmp_path, limit, spent, left):
+    assert left_after(tmp_path, limit, spent) == left

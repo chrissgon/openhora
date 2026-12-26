@@ -1205,6 +1205,12 @@ class _OneStart:
         return False
 
 
+# The failure reason of a run that was not started again, plain English like the other failures of a run: it names no limit of anyone's,
+# since the limit in force may be the day's. A task's own limit has its own sentence in place of it (ops_runs.limit_reached).
+NOT_ALLOWED = "the run stopped: what is left of its spending limit does not allow another start"
+NOT_KNOWN = "the run stopped: what it spent is not known, so it was not started again"
+
+
 class _CostStop(Exception):
     """No new start: the run's cost limit does not allow it. `said` is the run's "cost_stop"."""
 
@@ -1296,8 +1302,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
              start the lab makes by itself; the pause stays set for every other run. False, the default, waits as the lab does
     cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the limit is for
              the run, all its starts together: before every start after the first, and before the wait of a pause, the new start is given
-             what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed,
-             with the kind and the reason of the last attempt and "cost_stop": {"limit", "spent" (None when not known), "paused"}. None, the default, gives every start max_cost
+             what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed
+             ("adapter", NOT_ALLOWED or NOT_KNOWN) with "cost_stop": {"limit", "spent" (None when not known), "paused"}. None, the default, gives every start max_cost
     no_tools True makes one call with no skill, no project files and no tools: the model is given the prompt in an
              empty folder with no base commit. skill is None then, files is empty, and web, prepare, finish,
              tmp_in_run, platforms and skill_dir are not used (LabError("config") otherwise); "staged" is [] and
@@ -1398,11 +1404,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         staged, _ = _lab_call(LAB.stage_run, case_dir, eval_cfg, skill_dir, [], case, None)
         return staged
 
-    last = {}       # how the last attempt ended, for a run that a cost limit keeps from starting again
-
     def after_run(case_dir, root, why, delta, staged):
-        last.clear()
-        last["why"] = why
         hook = None
         if finish is not None:
             try:
@@ -1426,12 +1428,6 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         spec["no_tools"], hooks = True, None  # nothing to build, prepare, stage or finish
     if cost_of is not None and max_cost is not None and hooks is not None:
         hooks.before_attempt = _cost_left(dest, spec, counts, cost_of)  # asked before the wait of a pause too (evals/run_attempts.py)
-
-        def judge(info):     # it answers nothing: the lab's own classification goes on. Not asked for an attempt that met the account limit
-            response = LAB.read_text(os.path.join(info["out"], "response.md"), RESPONSE_LIMIT)
-            last["kind"], last["detail"] = failure_kind(info["why"], info["out"], eval_cfg["refusal_markers"], response, info["changed"])
-
-        hooks.judge = judge
     attempts = _lab_call(LAB.load_attempts)
     try:
         try:
@@ -1445,8 +1441,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         raise
     except _CostStop as stop:
         result["cost_stop"] = stop.said
-        kind, detail = last.get("kind") or "adapter", last.get("detail")
-        return failed(kind, _reason(kind, last.get("why"), detail, counts) or "the adapter failed", detail)
+        return failed("adapter", NOT_KNOWN if stop.said["spent"] is None else NOT_ALLOWED)
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         if LAB.STOPPING.is_set():
             return failed("stopped", "stopped before the run ended")
@@ -1466,13 +1461,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     if kind == "auth":  # never retried: every later run with that key would meet the same refusal
         return failed("auth", f"the provider refused the key ({detail}) passed in "
                               f"{LAB.credential_label(adapter, pass_env)}", detail)
-    return failed(kind, _reason(kind, why, detail, counts), detail)
-
-
-def _reason(kind: str, why, detail, counts: dict):
-    """What a failed run says of its kind: the adapter's failure, or the sentence of an early end or a refusal."""
-    return {"early_end": f"the model ended its turn early on all {counts['attempts']} attempt(s): {detail}",
-            "refused": "refused: the provider declined the request"}.get(kind, why)
+    reason = {"early_end": f"the model ended its turn early on all {counts['attempts']} attempt(s): {detail}",
+              "refused": "refused: the provider declined the request"}.get(kind, why)
+    return failed(kind, reason, detail)
 
 
 def main(argv=None) -> int:
