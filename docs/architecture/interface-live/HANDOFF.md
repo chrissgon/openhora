@@ -39,6 +39,7 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 - **A city that shrinks at the overview** first jumps to the new reach and then flies to the new place: the camera is held to its bounds on every frame of a flight, so a flight from outside them would need that rule loosened.
 - **The help text of `pending`** (#1391, point 5), with the commands fixture.
+- **The sound library's two lines** of the caption review dialog (`importLine` and `audio_starter`) still name a terminal command (W2-165).
 - **The Safari measurement**, by the maintainer at the screen (open Safari on the served measure page), not recorded here as done; it was due before the interface's pull request (W2-50).
 - **The private documents:** the amendments to the private docs repository (spec section 14 with REQ-84, plus the CITY-WORLD ones), written as local commits for the maintainer to push; never pushed from a session.
 - **The performance table** of the final measurement is in CITY-LOOK H (on `4458728f`); measure again if the interface's code changes.
