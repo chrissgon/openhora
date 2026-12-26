@@ -32,13 +32,13 @@ AGENTS = {"planning": {"pack": "planning"}, "business": {"pack": "biz"}, "produc
           "code": {"pack": "code"}}
 
 # The stand-in router answers with reply-<word>.md when <word> is in its prompt (else router-reply.md), and with
-# reroute-reply.md when the prompt says where the brief is. The brief skill writes a brief and names another path in
+# reroute-reply.md when the prompt holds the brief. The brief skill writes a brief and names another path in
 # its reply; the backlog skill writes the fixture backlog.
 BRANCHES = r'''
 if [ "$skill" = core-orchestrator ]; then
   reply="$here/router-reply.md"
   for f in "$here"/reply-*.md; do [ -f "$f" ] || continue; k=$(basename "$f" .md); k=${k#reply-}; grep -q "$k" "$prompt" && reply="$f"; done
-  if grep -q "The brief is at" "$prompt" && [ -f "$here/reroute-reply.md" ]; then reply="$here/reroute-reply.md"; fi
+  if grep -q '"brief": "' "$prompt" && [ -f "$here/reroute-reply.md" ]; then reply="$here/reroute-reply.md"; fi
   cp "$reply" "$out/response.md"
   exit 0
 fi
@@ -123,17 +123,22 @@ TWO = "We are an invented studio.\n- alpha: which market to go after\n- beta: wh
 # --- the split ------------------------------------------------------------------------------------------------------
 
 
+def data_of(prompt: str) -> dict:
+    """The data line of a prompt of the light router."""
+    return json.loads(next(line for line in prompt.split("\n") if line.startswith('{"request"')))
+
+
 def test_a_request_without_a_list_is_one_delivery(tree):
     one = "Tell me which market to go after.\n- only one listed line\nWe sell to clinics."
     assert plan.split(one) == {"preamble": "", "items": [one]}
     assert plan.split("plain") == {"preamble": "", "items": ["plain"]}
     reply(tree, FLOW)
     out = routed(tree, one)
-    assert st.calls(tree["adapter"]) == ["core-orchestrator 1"]
+    assert st.calls(tree["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2"]
     payload = ops.pending(str(tree["project"]), out["pending_id"])["payload"]
     assert [t["key"] for t in payload["tasks"]] == ["market", "profile"]  # stage 3's keys: no delivery prefix
     assert [t["agent"] for t in payload["tasks"]] == ["business", "business"]
-    assert payload["deliveries"] == [{"item": one, "route": "Route: flow-demo (flow, pending)",
+    assert payload["deliveries"] == [{"item": one, "route": "Route: flow-demo (flow, ready)",
                                       "tasks": ["market", "profile"], "reroute_after": None}]
     assert payload["unrouted"] == [] and payload["flow"] == "demo"
     assert payload["estimate"]["runs"] == 4 and "2 runs per task" in payload["estimate"]["formula"]
@@ -146,10 +151,9 @@ def test_each_listed_line_is_one_delivery_and_the_rest_is_its_context(tree):
     reply(tree, WRITES, "reply-beta.md")
     out = routed(tree, TWO)
     assert out["kind"] == "plan" and out["deliveries"] == 2 and len(out["runs"]) == 2
-    first, second = (prompt_of(tree, run) for run in out["runs"])
-    assert first.startswith("We are an invented studio.\n\nalpha: which market to go after\n") and "beta" not in first
-    assert second.startswith("We are an invented studio.\n\nbeta: who buys first\n") and "alpha" not in second
-    assert all(p.rstrip("\n").endswith("For this task: " + router.ROUTE_TASK_TEXT + "\n\n" + st.load("language").router_line(None, None).rstrip("\n")) for p in (first, second))
+    first, second = (data_of(prompt_of(tree, run))["request"] for run in out["runs"])
+    assert first == "We are an invented studio.\n\nalpha: which market to go after" and "beta" not in first
+    assert second == "We are an invented studio.\n\nbeta: who buys first" and "alpha" not in second
 
 
 def test_more_deliveries_than_the_limit_are_refused_before_any_run(tree):
@@ -194,15 +198,15 @@ def test_an_item_the_router_did_not_route_reaches_the_person_with_the_whole_repl
     out = routed(tree, TWO)
     item = ops.pending(path, out["pending_id"])
     assert out["unrouted"] == 1 and [t["key"] for t in item["payload"]["tasks"]] == ["d1-market", "d1-profile"]
-    assert item["payload"]["unrouted"] == [{"item": "beta: who buys first", "why": "no route line", "reply": PROSE}]
-    assert PROSE.rstrip("\n") in item["body"] and "Not planned 1: beta: who buys first" in item["body"]
+    assert item["payload"]["unrouted"] == [{"item": "beta: who buys first", "why": "the router names no route (unusable, unusable)", "reply": "Route: none"}]
+    assert "Route: none" in item["body"] and "Not planned 1: beta: who buys first" in item["body"]
     # Nothing routed at all: one question, with every reply whole.
     reply(tree, PROSE, "reply-alpha.md")
     none = routed(tree, TWO)
     asked = ops.pending(path, none["pending_id"])
     assert (none["kind"], asked["kind"]) == ("question", "question") and pk.said(asked["title"], "TITLE_NO_DELIVERY_ROUTED")
     pk.assert_said(asked["body"], "BODY_NOT_NAMED", request=none["request"])
-    assert asked["payload"]["raw"].count(PROSE.rstrip("\n")) == 2 and asked["payload"]["actions"] == ["choose-flow", "cancel"]
+    assert asked["payload"]["raw"].count("Route: none") == 2 and asked["payload"]["actions"] == ["choose-flow", "cancel"]
 
 
 def test_a_skill_outside_every_enabled_agent_s_pack_is_never_planned(tree):
@@ -237,13 +241,28 @@ def test_a_route_to_clarify_plans_one_brief_task_and_routes_again_after_its_rele
     approve(tree, out["pending_id"])
     released = run_and_release(tree)
     after = released["after"]["reroute"]
-    assert after["routed"] is True and st.calls(tree["adapter"])[-1] == "core-orchestrator 2"
+    assert after["routed"] is True and st.calls(tree["adapter"])[-1] == "core-orchestrator 4"
     accept = ops.pending(path, after["pending_id"])
     assert accept["kind"] == "acceptance" and accept["payload"]["what"] == "subtasks"
     assert [(t["key"], t["depends_on"]) for t in accept["payload"]["tasks"]] == [
         ("d1-market", ["brief"]), ("d1-profile", ["d1-market"])]
     added = ops.approve(path, after["pending_id"])
     assert [(t["key"], t["state"]) for t in added["added"]] == [("d1-market", "ready"), ("d1-profile", "planned")]
+
+
+def test_the_route_after_a_brief_carries_the_preamble_and_is_decided(tree, monkeypatch):
+    reply(tree, CLARIFY, "reply-alpha.md")
+    reply(tree, WRITES, "reply-beta.md")
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = routed(tree, TWO)
+    approve(tree, out["pending_id"])
+    simple_route, seen = st.load("ops_simple_route"), []
+    real = simple_route.run
+    monkeypatch.setattr(simple_route, "run", lambda *a, **k: seen.append((a[2], k["decided"], k["brief"])) or real(*a, **k))
+    run_and_release(tree)
+    [(text, decided, brief)] = seen
+    assert text == "We are an invented studio.\n\nalpha: which market to go after" and decided is True and brief.startswith("# Brief: topic")
 
 
 def test_the_brief_s_path_comes_from_the_returned_files_never_from_the_reply(tree):
@@ -254,8 +273,9 @@ def test_the_brief_s_path_comes_from_the_returned_files_never_from_the_reply(tre
     approve(tree, out["pending_id"])
     after = run_and_release(tree)["after"]["reroute"]
     prompt = prompt_of(tree, after["run_id"])
-    assert "The brief is at docs/workbench/briefs/topic.md." in prompt and "elsewhere.md" not in prompt
-    assert prompt.startswith("Make the invented studio known.\n\nThe brief is at docs/workbench/briefs/topic.md.\n")
+    data = data_of(prompt)
+    assert data["request"] == "Make the invented studio known." and "elsewhere.md" not in prompt
+    assert data["brief"] == (tree["project"] / "docs" / "workbench" / "briefs" / "topic.md").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("held", [(False, True, False), (True, False, True), (False, False, True)])
@@ -277,7 +297,7 @@ def test_the_use_of_a_second_route_says_what_its_own_prompt_held(tree, monkeypat
     again = ops.release(path, brief["pending_id"])["after"]["reroute"]
     assert again["routed"] is True
     said = [args[args.index("--instructions-present") + 1] for args in calls]
-    assert said == [str(there).lower() for there in held]
+    assert said == [str(held[1]).lower()], "the light router records no use: the brief's task alone does"
     assert ["Never name a competitor." in prompt_of(tree, run["run_id"]) for run in (first, brief, again)] == list(held)
 
 
@@ -291,9 +311,9 @@ def test_a_second_route_to_clarify_is_not_followed(tree):
     assert after["routed"] is False and "routed again once" in after["why"]
     shown = ops.pending(path, after["pending_id"])
     assert shown["kind"] == "acceptance" and shown["payload"]["what"] == "deliveries"
-    assert CLARIFY.rstrip("\n") in shown["body"]
+    assert CLARIFY.split("\n")[0] in shown["body"]
     assert [c for c in st.calls(tree["adapter"]) if c.startswith("core-orchestrator")] == [
-        "core-orchestrator 1", "core-orchestrator 2"]  # never a third run
+        "core-orchestrator 1", "core-orchestrator 2", "core-orchestrator 3", "core-orchestrator 4"]  # never a third run
     ops.approve(path, after["pending_id"])
     assert ops.run_next(path)["reason"] == "no task is ready"
 
@@ -403,3 +423,39 @@ def test_the_acceptance_card_of_a_delivery_routed_again_shows_the_task_whose_dra
     assert [t.get("draft_passes") for t in accept["payload"]["tasks"]] == [True, None]
     assert plan.passes_line(accept["payload"]["tasks"]) in accept["body"].splitlines()
     assert plan.passes_line([{"title": "x"}]) == ""
+
+
+# --- the brief's text, as the light router gets it ---------------------------------------------------------------------
+
+
+def test_a_brief_is_read_from_its_file_and_cut(tmp_path):
+    ops_round = st.load("ops_round")
+    (tmp_path / "brief.md").write_text("# Brief\n\n--- the user's answer 1 ---\n" + "x" * 9000, encoding="utf-8")
+    text, why = ops_round._brief_text(str(tmp_path), "brief.md")
+    assert why == "" and len(text) == ops_round.BRIEF_CHARS and text.startswith("# Brief")
+
+
+@pytest.mark.parametrize("fault", ["link", "linked folder", "folder", "credential", "credential past the cut", "bytes", "missing"])
+def test_a_brief_that_fails_a_check_is_not_read(tmp_path, fault):
+    ops_round = st.load("ops_round")
+    project, outside = tmp_path / "project", tmp_path / "outside"
+    project.mkdir()
+    outside.mkdir()
+    (outside / "brief.md").write_text("Invented words from elsewhere.\n", encoding="utf-8")
+    token = "ghp_" + "a1B2c3D4e5F6g7H8i9J0" * 2      # security-scan: allow secrets -- an invented token, the value under test
+    rel = "brief.md"
+    if fault == "link":
+        (project / rel).symlink_to(outside / "brief.md")
+    elif fault == "linked folder":
+        (project / "briefs").symlink_to(outside)
+        rel = "briefs/brief.md"
+    elif fault == "folder":
+        (project / rel).mkdir()
+    elif fault == "credential":
+        (project / rel).write_text(f"Use {token}\n", encoding="utf-8")
+    elif fault == "credential past the cut":
+        (project / rel).write_text("x" * 9000 + f"\nUse {token}\n", encoding="utf-8")
+    elif fault == "bytes":
+        (project / rel).write_bytes(b"\xff\xfe\x00 not text")
+    text, why = ops_round._brief_text(str(project), rel)
+    assert text == "" and why.startswith(f"the brief {rel} was not read: ")

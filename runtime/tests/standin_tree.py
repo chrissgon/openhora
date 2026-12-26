@@ -26,6 +26,7 @@ from __future__ import annotations
 import importlib
 import json
 import os
+import re
 import shutil
 import sys
 import threading
@@ -43,6 +44,13 @@ ADAPTER = r'''
 here="$(dirname "$0")"; prompt="$2"; cwd="$4"; out="$8"
 if grep -q "Reply with the single word: ok" "$prompt"; then echo probe >> "$here/probes.txt"; echo ok > "$out/response.md"; exit 0; fi
 skill=none
+# A call with no tools of the light router (the choice, or the quick answer): a test's branch answers it in route lines, as
+# the skill core-orchestrator, and as_answer turns what it wrote into what the call answers.
+case "$(head -n 1 "$prompt")" in "You choose who handles a request."*|"You answer one short question."*)
+  trap 'python3 "@AS_ANSWER@" "$out/response.md" "$prompt"' EXIT
+  skill=core-orchestrator
+  if grep -q '"answers": \[{' "$prompt"; then answered="$out/prompt-answered.txt"; { cat "$prompt"; echo; echo "the user's answer"; } > "$answered"; fi ;;
+esac
 for name in demo-asks demo-writes; do [ -d "$cwd/.h/skills/$name" ] && skill="$name"; done
 [ -d "$cwd/.h/skills/demo-code" ] && skill=demo-code
 [ -d "$cwd/.h/skills/demo-answers" ] && skill=demo-answers
@@ -50,6 +58,7 @@ for name in demo-asks demo-writes; do [ -d "$cwd/.h/skills/$name" ] && skill="$n
 [ -d "$cwd/.h/skills/demo-design" ] && skill=demo-design
 n=1; while ! mkdir "$here/call-$skill.$n" 2>/dev/null; do n=$((n + 1)); done
 echo "$skill $n" >> "$here/calls.txt"
+if [ -n "${answered:-}" ]; then prompt="$answered"; fi
 (cd "$cwd" && find . -path ./.git -prune -o -type f -print | sort) > "$out/files.txt"
 echo "{\"total_tokens\": 100, \"duration_ms\": 5, \"cost_usd\": 0.01, \"skills_loaded\": [\"$skill\"]}" > "$out/timing.json"
 if [ -f "$here/fail-times" ] && [ "$n" -le "$(cat "$here/fail-times")" ]; then
@@ -136,7 +145,63 @@ Proceed? (yes/no)
     fi ;;
   *) echo "ok" > "$out/response.md" ;;
 esac
-'''
+'''.replace("@AS_ANSWER@", str(Path(__file__).resolve()))
+
+
+ROUTE_LINE = re.compile(r"^Route: (?P<name>[a-z0-9.-]+)(?P<rest>.*)$", re.M)
+ASKED = re.compile(r"^(?:Next: )?Q[0-9]+:[ \t]*(.*?)[ \t]*Recommended:[ \t]*(.*)$", re.M)
+
+
+def as_answer(lines: str, prompt: str) -> str:
+    """What a call of the light router answers, for a reply written in route lines: the quick answer's call gives the text of
+    `Next:`; the choice gives the same choice as one JSON object. A reply with no route line and no question is left as it is,
+    which the router reads as unusable."""
+    said = lambda key: next((line[len(key):].strip() for line in lines.split("\n") if line.startswith(key)), "")
+    if prompt.startswith("You answer one short question."):
+        return said("Next:")
+    asked, route = _next_question(lines, prompt), ROUTE_LINE.search(lines)
+    if not asked and not route:
+        return lines
+    data = {"why": said("Why:"), "choice": "ask", "text": "", "recommended": "", "rest": "",
+            "sources": [s.strip() for s in said("Sources:").split(",") if s.strip() not in ("", "none")]}
+    if asked:
+        data.update(text=asked.group(1), recommended=asked.group(2))
+    elif "(direct)" in route.group("rest"):
+        data["choice"] = "question"
+    else:
+        data["choice"] = route.group("name")
+    if '"language": ""' in prompt:
+        data["language"] = said("Language:")
+    return json.dumps(data)
+
+
+def _next_question(lines: str, prompt: str):
+    """The first question of the reply that was not asked before: the light router asks one question at a time and never one
+    twice. The first one when all were asked."""
+    held = next((line for line in prompt.split("\n") if line.startswith('{"request"')), "")
+    before = " ".join(a["question"] for a in json.loads(held)["answers"]) if held else ""
+    found = list(ASKED.finditer(lines))
+    return next((m for m in found if m.group(1) not in before), found[0] if found else None)
+
+
+def offered(cfg: dict, root: str) -> list:
+    """The list of the light router in a stand-in tree: every skill and flow the tree holds."""
+    flows = [{"id": f"flow-{p.stem}", "shape": "flow", "text": "invented", "here": True}
+             for p in sorted(Path(root, "flows").glob("*.json"))]
+    return flows + [{"id": p.name, "shape": "capability", "text": "invented", "here": True}
+                    for p in sorted(Path(root, "skills").iterdir()) if p.name != "core-orchestrator"]
+
+
+def router_record(tmp_path: Path, monkeypatch) -> None:
+    """A record of the router's test in which the model "m" is reliable, as the stand-in proof has it for every skill."""
+    simple, quick = load("simple_router"), load("quick_answer")
+    entry = {"band": "reliable", "date": "2026-10-01", "adapter": "h", "image": STANDIN_IMAGE, "pairs": 450, "found": {},
+             "usage_mean": {"input": 1000, "output": 200}}
+    path = tmp_path / "router-record.json"
+    path.write_text(json.dumps({"version": 2, "router_sha256": simple.router_sha256(), "list_sha256": simple.list_sha256(),
+                                "answer_sha256": quick.answer_sha256(), "models": {"m": entry}}), encoding="utf-8")
+    monkeypatch.setattr(simple, "RECORD", str(path))
+    monkeypatch.setattr(simple, "offered", offered)
 
 
 # The project's state file, in the form of contracts/state.md; ## Decisions is last, so that a line the
@@ -356,6 +421,7 @@ def build(tmp_path: Path, monkeypatch, lab) -> dict:
     monkeypatch.setattr(runner, "EXECUTOR", "host")
     monkeypatch.setattr(runner, "RETRY_PAUSE", 0)
     set_models(monkeypatch, lab)
+    router_record(tmp_path, monkeypatch)
     # The proof of the stand-in skills (runtime/proof.py): the model "m" is reliable, with a measured usage and a price, the
     # model "fm" has no evidence, the measurement files are the recorded ones and the image is the evidence's.
     monkeypatch.setattr(lab, "standing", lambda skill: {
@@ -429,3 +495,9 @@ def calls(adapter: Path) -> list:
 def fail(adapter: Path, kind: str, times: int) -> None:
     (adapter / "fail-kind").write_text(kind + "\n")
     (adapter / "fail-times").write_text(f"{times}\n")
+
+
+if __name__ == "__main__":   # the stand-in adapter's call: <the response file> <the prompt file>
+    response, asked = Path(sys.argv[1]), Path(sys.argv[2]).read_text(encoding="utf-8")
+    if response.is_file():
+        response.write_text(as_answer(response.read_text(encoding="utf-8"), asked), encoding="utf-8")

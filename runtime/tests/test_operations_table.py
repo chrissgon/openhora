@@ -72,7 +72,7 @@ NOT_OPERATIONS = extend("operations_table.NOT_OPERATIONS", {"store_module", "con
                   # ops_file_read.py and ops_file_trash.py (R2-A): the grant asked again for a file, the reading of the line's file and account, and what the trash adds beside the operation
                   "locate", "line_target", "start_card", "pick", "would_search",
                   # ops_sources.py: what the planner and a run ask of the sources, beside the five operations
-                  "catalog_block", "router_block", "known_ids", "forced_for", "copies_for", "record_copies", "prompt_lines",
+                  "catalog_block", "known_ids", "forced_for", "copies_for", "record_copies", "prompt_lines",
                   # ops_cancel.py: what a run, the router and the board ask of a cancel, beside cancel and stop_task
                   "cancel_request", "stop_one", "watch", "stop_requested", "cancelled_run", "step_stopped", "after_sync", "lock_name", "request_cancel",
                   # ops_steps.py: the brake and what the dispatcher asks of the step tasks, beside run_step
@@ -88,7 +88,7 @@ NOT_OPERATIONS = extend("operations_table.NOT_OPERATIONS", {"store_module", "con
                   # run and ask share; ops_core.py: the attribution of those runs to an agent
                   "run_owners", "hint", "routed", "execute", "attributed", "asked_by", "with_asker",
                   # ops_ask.py (ASK-AFTER-ROUTER): the `ask` of a caller in code that holds the router's lock (ops_natural.py); no shell reaches it
-                  "ask_held",
+
                   # ops_reminders.py: what the messaging bridge asks of the store to send a reminder, and the clock, beside the three operations (no sender can type them)
                   "reminders_due", "reminders_sent", "reminders_retry", "local_at", "local_of", "day_start",
                   # BL2a (D5): the bridge's entries for the sender's live "Shall I go ahead?" (ops_say.py) and the sender's stop word that ends their own search (ops_research.py `stop`, ops.py `research_stop`)

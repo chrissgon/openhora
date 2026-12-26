@@ -40,7 +40,7 @@ Operations of stage 1 of the platform plan:
 
 Operations of stage 3:
   request(project, text)           without a flow: a request that waits for its route
-  route(project, request_id[, flow])   one run of the router skill asked only for the route (runtime/router.py),
+  route(project, request_id[, flow])   one run of the light router, which only chooses the work,
                                    or, with flow, the flow the person names; either way code builds the plan
                                    (runtime/plan.py) as a pending decision of kind `plan`; no task is created
   approve(project, pending_id[, sha256])   approve a plan (its tasks are created) or an acceptance
@@ -1054,7 +1054,7 @@ def status(project: str, channel: str | None = None, sender: str | None = None) 
 
 
 def config(project: str) -> dict:
-    """What a shell may know of a project's configuration ("router": the key's setting and whether the simple router's test on record is of this code), and the one read that never refuses an unaccepted one:
+    """What a shell may know of a project's configuration ("router": the band of each model for the router, "waiting", "changed"), and the one read that never refuses an unaccepted one:
     {"path", "sha256", "accepted", "data_dir", "messaging", "channels", "policies", "channel_profiles", "language", "grants", "widening", "widening_sha256", "warnings", and "google_folders" {name: {"path", "id" (None until accepted)}} when the file gives a Google folder as a path}. "accepted" says
     whether the file's hash is the one the person accepted last; "policies" are the profiles of the file; "language" is the key of that name (None when it is not set), which the messaging bridge reads to say its sentences in the project's language (runtime/phrases.py); "grants" are the widenings of operations.GRANTS
     the file lists ([{"channel", "group", "means"}], a sender's also "sender"); "widening" is every group a channel or a listed sender has in this file
@@ -1067,7 +1067,7 @@ def config(project: str) -> dict:
     got = lambda name: core._stored(ctx, ctx["store"].cursor_get, name)
     return {"path": cfg["path"], "sha256": cfg["sha256"], "accepted": accepted == cfg["sha256"],
             "data_dir": cfg["data_dir"], "messaging": cfg["messaging"], "channels": cfg["channels"], "policies": cfg["policies"],
-            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "text_limit": cfg["text_limit"], "router": ops_simple_route.setting_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
+            "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "text_limit": cfg["text_limit"], **ops_simple_route.router_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
             **policy_grants.view(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), cfg, accepted is not None, got(policy_widening.ACCOUNTS),
                                      got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"))}   # POL-1/POL-2: grants, widening, its hash, warnings
 
@@ -1141,10 +1141,9 @@ def _plan_pending(ctx: dict, request: dict, tasks: list, route_read, source: str
 def route(project: str, request_id: int, flow: str | None = None, channel: str | None = None, params: list | None = None) -> dict:
     """Plan a request that waits for its route. With flow, the flow the person names: its plan is opened at once,
     with no run and no route lock (it only opens a plan; an open question of the router is cancelled). Without, one run
-    of the router skill (router.ROUTER_SKILL), as it is, asked only for the route: the reply's route line is checked
-    against the flow files and the pack in scope, and a valid route becomes a plan; a reply that asks becomes a
-    question; a direct turn (route none, shape direct) opens nothing and returns kind "direct" with the router's
-    "next"; anything else opens a question with a sentence and the reply whole in its payload. While the router answers
+    of the light router (runtime/ops_simple_route.py): its route line is checked against the flow files and the pack in
+    scope, and a valid route becomes a plan; a question for the person becomes a question; a question that needs no work
+    opens nothing and returns kind "direct" with the answer in "next"; anything else opens a question with a sentence and the reply whole in its payload. While the router answers
     another request of the project (it holds the route lock; a run of a task never does) the request is queued, not refused, when `channel` is one that drains the queue
     (ops_say.QUEUING_CHANNELS, the local service): {"routed": false, "queued": true}, routed by route_queued when the
     lock is free; any other channel is refused (RunBusy) as it always was. Nothing the router's run left comes back. No task is created before the
@@ -1616,7 +1615,6 @@ from ops_reads import (  # noqa: E402,F401  (44-C2: the service's facts and the 
     _held_listed,
 )
 from ops_requests import (  # noqa: E402,F401  (44-C3: the router's run on a request; the callers in this file read them as ops_requests.<name>)
-    ROUTE_KEPT,
     _checked,
     _combined,
     _item_text,

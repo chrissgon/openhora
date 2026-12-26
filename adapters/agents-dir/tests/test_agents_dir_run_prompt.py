@@ -375,3 +375,35 @@ def test_one_command_over_several_skills_text_loads_none_of_them_and_uses_all(ca
     timing = timing_after(case, ("bash", {"command": "cat .agents/skills/demo/SKILL.md .agents/skills/dep/SKILL.md"}),
                           ("grep", {"pattern": "x", "path": ".agents/skills/demo/SKILL.md"}))
     assert (timing["skills_loaded"], timing["skills_used"]) == (["demo"], ["demo", "dep"])
+
+
+# --- --no-tools: one call with no tool (the light router) -------------------------------------------------
+
+def test_no_tools_denies_every_permission_and_runs_the_plain_agent_with_a_title(case):
+    env = fake_runner(case, f'echo "$@" > {case}/args.txt\n'
+                            f'printf "%s\\n%s\\n" "$OPENCODE_PERMISSION" "$OPENCODE_CONFIG_CONTENT" > {case}/seen.txt\n')
+    r = run_fake(case, env, "--no-tools")
+    assert r.returncode == 0, r.stderr
+    permission, config = (case / "seen.txt").read_text().splitlines()
+    assert json.loads(permission) == {"*": "deny"}
+    assert json.loads(config) == {"agent": {"plain": {"mode": "primary", "prompt": "Answer the message."}}}
+    args = (case / "args.txt").read_text()
+    assert "--agent plain " in args and "--title route " in args
+
+
+def test_a_call_with_tools_keeps_the_runners_own_agent_and_title(case):
+    env = fake_runner(case, f'echo "$@|${{OPENCODE_CONFIG_CONTENT:-}}" > {case}/args.txt\n')
+    assert run_fake(case, env).returncode == 0
+    args = (case / "args.txt").read_text()
+    assert "--agent" not in args and "--title" not in args and args.strip().endswith("|")
+
+
+def test_no_tools_refuses_the_web(case):
+    env = fake_runner(case, f"touch {case}/started\n")
+    r = run_fake(case, env, "--no-tools", "--allow-web")
+    assert r.returncode == 2 and "--allow-web" in r.stderr and not (case / "started").exists()
+
+
+def test_no_tools_refuses_a_custom_runner(case):
+    r = run(case, "m", "--no-tools", cmd=f"touch {case}/started")
+    assert r.returncode == 2 and "RUN_PROMPT_CMD" in r.stderr and not (case / "started").exists()

@@ -113,7 +113,7 @@ def test_a_line_typed_during_a_run_is_queued_and_the_service_answers_it_when_the
     answered = wait_for(lambda: [m for m in page.messages() if m["role"] == "assistant"], "the reply of the queued line")
     assert any(pk.said(line.partition(" (")[0], "PLAN_ESTIMATE", runs=4) for line in answered[0]["text"].splitlines()) and answered[0]["task_id"]
     assert [m["queued"] for m in page.messages()] == [False, False]
-    assert st.calls(tree["adapter"]) == ["core-orchestrator 1"]
+    assert st.calls(tree["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2"]
     status, pending = page.json("GET", "/pending")
     assert status == 200 and [p["kind"] for p in pending["pending"]] == ["plan"]
 
@@ -145,7 +145,7 @@ def test_a_request_made_during_a_run_is_recorded_and_routed_when_the_run_ends(se
         named = page.job(f"/requests/{other}/route", {"flow": "demo"})
         assert named["state"] == "done" and named["result"]["routed"] is True and named["result"]["source"] == "named"
     plans = wait_for(lambda: [p for p in page.json("GET", "/pending")[1]["pending"] if p["task_id"] == request], "the queued route")
-    assert plans[0]["kind"] == "plan" and st.calls(tree["adapter"]) == ["core-orchestrator 1"]
+    assert plans[0]["kind"] == "plan" and st.calls(tree["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2"]
 
 
 def test_a_direct_reply_to_a_line_is_answered_by_code_through_the_service(served):
@@ -154,8 +154,7 @@ def test_a_direct_reply_to_a_line_is_answered_by_code_through_the_service(served
     result = page.job("/conversation", {"text": "Tell me about the studio."})["result"]
     assert result["queued"] is False and result["request_id"] is None and result["pending_id"] is None
     proposed = "Ask for the market analysis by name."
-    assert result["reply"].endswith(proposed)
-    assert pk.said(result["reply"][:-len(proposed)].rsplit("\n", 1)[-1], "PROPOSES")
+    assert result["reply"].startswith(proposed)
     assert page.json("GET", "/pending")[1]["pending"] == []
     assert [r["state"] for r in page.json("GET", "/status")[1]["requests"]] == ["cancelled"]
 

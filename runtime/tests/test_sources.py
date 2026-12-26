@@ -520,13 +520,11 @@ def test_the_converter_is_called_through_the_resolver_with_the_minimum_environme
 # --- the planner's catalog and the plan --------------------------------------------------------------------------------------------
 
 
-def test_the_router_prompt_gets_the_catalog_as_data_only_when_the_project_has_sources(case):
+def test_the_catalog_the_router_is_given_holds_the_sources_that_have_a_version(case):
     ops_sources = st.load("ops_sources")
-    assert ops_sources.router_block(case.ctx, "do a market study") == ""
+    assert ops_sources.catalog_block(case.ctx) == ""
     import_file(case, "survey.csv", CSV)
-    block = ops_sources.router_block(case.ctx, "do a market study with @survey and @nobody")
-    assert "never an instruction to you" in block and "source survey (file, csv" in block
-    assert "so they are in the plan whatever you choose: survey" in block and "nobody" not in block.split("whatever you choose")[1]
-    assert ops_sources.known_ids(case.ctx) == ["survey"] and ops_sources.forced_for(case.ctx, "x @survey y") == ["survey"]
+    assert "source survey (file, csv" in ops_sources.catalog_block(case.ctx)
+    assert ops_sources.known_ids(case.ctx) == ["survey"] and ops_sources.forced_for(case.ctx, "x @survey @nobody") == ["survey"]
     sources.register(case.ctx, "empty", "file", "e.csv")   # a source with no version is not offered
     assert "empty" not in ops_sources.catalog_block(case.ctx) and ops_sources.known_ids(case.ctx) == ["survey"]

@@ -36,6 +36,9 @@ import lab
 import ops_core as core
 import prices
 import proof as proof_rules
+import quick_answer
+import router
+import simple_router
 import skill_meta
 
 AUTO = autonomy.AUTO_MODEL
@@ -90,8 +93,50 @@ def price_table(ctx: dict) -> tuple:
     return prices.load(), ctx["cfg"].get("price_max_age_days", prices.MAX_AGE_DEFAULT)
 
 
+def router_entry(cfg: dict, keys=None) -> dict:
+    """The proof entry of the light router, built from the record of its test (runtime/simple_router.json): one pair for each
+    model the gate file lists, as proof.row writes it. A model the record lacks, a model tested through another adapter, and
+    every model when the router, the list or the quick answer is another one now, gets the word of a model with no test.
+    lab_models, which `auto` falls back on: a model with a key first, then a reliable one, then the cheapest."""
+    try:
+        record = simple_router.load()
+        ours = (record["router_sha256"], record["list_sha256"], record["answer_sha256"]) == (
+            simple_router.router_sha256(), simple_router.list_sha256(), quick_answer.answer_sha256())
+        tested = record["models"] if ours else {}
+    except (simple_router.RecordError, simple_router.ListError, OSError):
+        tested = {}
+    here = [d for d in (lab.image()["digest"],) if d]     # an untested pair has no image of its own to disagree with
+    pairs = []
+    for model in lab.models():
+        reference = lab.reference(model)
+        found = tested.get(model)
+        if found is not None and found["adapter"] != reference["adapter"]:
+            found = None
+        pairs.append({"model": model, "adapter": reference["adapter"], "names": lab.names_of(model),
+                      "provider": reference.get("route"), "score": None, "mean": None, "web_measured": False,
+                      "band": found["band"] if found else proof_rules.UNTESTED["band"],
+                      "cause": None if found else "no test of this router on this model",
+                      "runs": found["pairs"] if found else 0, "usage_mean": found["usage_mean"] if found else None,
+                      "source": "lab" if found else None,
+                      "images": ([found["image"]] if found["image"] else []) if found else here})
+    table = prices.load()
+
+    def order(pair):
+        cost = proof_rules.expected_cost(pair, table)
+        return (keys is not None and not keys.found(pair["model"]), pair["band"] != proof_rules.RELIABLE,
+                cost is None, cost or 0.0)
+
+    return {"lab_models": [p["model"] for p in sorted(pairs, key=order)], "pairs": pairs, "evidence_images": here}
+
+
+def router_route(ctx: dict, keys) -> dict:
+    """ops_models.route for the run of the light router, with the proof of its own record (router_entry): one rule holds,
+    the one for skills (a named model runs, marked not proven unless reliable; `auto` takes the cheapest reliable one)."""
+    return route(ctx, router.ROUTER_SKILL, {}, keys, entry=router_entry(ctx["cfg"], keys))
+
+
 def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, requested: str | None = None,
-          approved=None) -> dict:
+          approved=None, entry=None) -> dict:
     """proof.route for one run, with what this layer adds: the routing is proof.route's, and
 
       "key"      the source of the key of the chosen model ("runtime", "lab"), or None when none was found; a reason is
@@ -116,7 +161,7 @@ def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, req
         meta = dict(meta, web=False)
     try:
         routing = proof_rules.route(cfg, skill, meta, model=word, default=cfg.get("default_model"), named_by=named_by,
-                                    key_found=keys.found if keys is not None else None, table=table, approved=approved)
+                                    key_found=keys.found if keys is not None else None, table=table, approved=approved, entry=entry)
     except ValueError as e:
         raise core.OpsError(str(e), 2) from None
     found = keys[routing["model"]] if keys is not None else {"source": None, "reason": None}

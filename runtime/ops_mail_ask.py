@@ -161,7 +161,7 @@ def _copy_text(got: dict, when: str) -> str:
     return DATA_LINE.format(when=when) + "\n\nFrom: " + got["who"] + "\nSubject: " + got["subject"] + "\nReceived: " + got["when"] + "\n\n" + got["text"]
 
 
-def _ask(project: str, ctx: dict, args: dict, said, question: str, channel, sender, pinned=None, held: bool = False) -> dict:
+def _ask(project: str, ctx: dict, args: dict, said, question: str, channel, sender, pinned=None) -> dict:
     """Steps 3 to 6 for a message named in `args` (the keys `message`, `number`, `match`, `day`, `account`) and a question already checked. `pinned` ({source id: version}, from `pin`): the snapshot the
     plan was drawn on; a message of another version is not read."""
     cfg = ctx["cfg"]
@@ -183,7 +183,7 @@ def _ask(project: str, ctx: dict, args: dict, said, question: str, channel, send
         return reader._out(t("MA_DAY_LIMIT_ONE") if made == 1 else t("MA_DAY_LIMIT", count=made), "limit")
     notes = ("\n\n" + t("MA_LONG") if outcome["text"].rstrip().endswith(snapshot_text.CUT) else "") + named._notes(outcome, cfg)
     when = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    return reader.contained(project, ctx, outcome, _copy_text(outcome, when), question, channel, sender, skill, notes, KIT, held=held)
+    return reader.contained(project, ctx, outcome, _copy_text(outcome, when), question, channel, sender, skill, notes, KIT)
 
 
 def mail_ask(project: str, question: str, message: str | None = None, number: int | None = None, match: str | None = None, day: str | None = None, account: str | None = None,
@@ -208,17 +208,17 @@ def mail_ask(project: str, question: str, message: str | None = None, number: in
     return _ask(project, ctx, {"message": message, "number": number, "match": match, "day": day, "account": account}, None, said, channel, sender)
 
 
-def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict, held: bool = False) -> str:
+def reply(project: str, ctx: dict, args: dict, said: str, channel, sender, extras: dict) -> str:
     """The reply of `mail-ask` chosen by the interpreter (runtime/ops_natural.py `run` has already asked the policy for the operation and the person's OK). The arguments are spans of the line the
     interpreter checked; the question is the person's whole line, or, when the line asked to see the text and the sender may only have it read (`summary`), the summary's own question. The conversation
-    keeps a neutral word for the reply, and the interpreter stored the line as one. `held`: the caller holds the router's lock (`ops_file_ask.contained`)."""
+    keeps a neutral word for the reply, and the interpreter stored the line as one."""
     cfg = ctx["cfg"]
     extras["stored"] = phrases.text("MA_STORED", cfg)
     if len(said) > ask_select.ASK_TEXT_MAX:
         return phrases.text("IX_ASK_AGAIN", cfg)
     pinned = args.get("pin") if isinstance(args.get("pin"), dict) else None
     try:
-        return _ask(project, ctx, args, said, _question(said, args, cfg), channel, sender, pinned, held)["reply"]
+        return _ask(project, ctx, args, said, _question(said, args, cfg), channel, sender, pinned)["reply"]
     except core.RunBusy:
         return phrases.text("MA_BUSY", cfg)
     except core.OpsError as e:

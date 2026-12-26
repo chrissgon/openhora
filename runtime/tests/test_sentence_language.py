@@ -393,11 +393,11 @@ def test_the_language_of_an_artifact_never_sees_the_key(world):
 
 
 def artifact_facts(cfg):
-    """What decides the language of a deliverable for this configuration: the order, the run's paragraph, the router's paragraph and the plan's line."""
-    return (language.effective(None, cfg["language"]), language.line(None, cfg["language"]), language.router_line(None, cfg["language"]), language.plan_line([None, None], cfg["language"]))
+    """What decides the language of a deliverable for this configuration: the order, the run's paragraph and the plan's line."""
+    return (language.effective(None, cfg["language"]), language.line(None, cfg["language"]), language.plan_line([None, None], cfg["language"]))
 
 
-ARTIFACT_FACTS = (("pt-BR", False), language.PROJECT_LINE.format(tag="pt-BR"), language.ROUTER_LINE.format(tag="pt-BR"), "Language: pt-BR")
+ARTIFACT_FACTS = (("pt-BR", False), language.PROJECT_LINE.format(tag="pt-BR"), "Language: pt-BR")
 
 
 def test_vacuity_a_language_rule_that_read_the_key_would_change_the_artifact_and_the_test_above_would_fail(monkeypatch):

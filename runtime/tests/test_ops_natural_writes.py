@@ -367,22 +367,6 @@ def test_limit_61_a_line_opens_a_write_only_as_its_card_with_every_slot_from_cod
 # chunk:ops_more
 
 
-def test_a_write_the_router_named_is_read_again_by_code_and_its_when_is_never_used(world, clock, spy):
-    policy(world)
-    ctx = ops_core.context(world["path"])
-    extras = {}
-    out = ops_natural.run_routed(world["path"], ctx, {"name": "event-create", "args": {}, "when": None}, "cria um evento viagem no google", "messaging", SENDER, extras)
-    assert spy == [] and pk.said(out, "NW_ASK_TIME", None, title="viagem"), "a time the line's words do not give is asked, never the router's"
-    refused = ops_natural.run_routed(world["path"], ctx, {"name": "event-create", "args": {}, "when": "2026-10-23 08:00"}, "cria um evento viagem no google", "messaging", SENDER, {})
-    assert spy == [] and pk.said(refused, "NAT_NOT_BELIEVED", None), "a router time the line does not hold is not believed at all"
-    again = ops_natural_writes.open_line(world["path"], ctx, "marca dentista quinta às 10h no google", "messaging", SENDER, {}, hint="event-create")
-    assert spy[-1][1]["start"] == "2026-10-22T10:00" and pk.said(again, "ACCT_CARD_SENT", None)
-    assert ops_natural_writes.open_line(world["path"], ctx, "marca dentista quinta às 10h no google", "messaging", SENDER, {}, hint="file-save") is None
-    spy.clear()
-    via_router = ops_natural.run_routed(world["path"], ctx, {"name": "event-create", "args": {}, "when": None}, "marca dentista quinta às 10h no google", "messaging", SENDER, {})
-    assert pk.said(via_router, "ACCT_CARD_SENT", None) and spy[-1][1]["title"] == "dentista"
-
-
 def test_a_line_in_words_never_uses_a_standing_approval_and_never_approves(world, clock, monkeypatch):
     called = []
     for name in ("execute_under_policy", "approve_policy", "standing", "approve"):

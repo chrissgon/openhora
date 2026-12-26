@@ -106,15 +106,6 @@ def test_the_use_says_whether_a_language_was_chosen_and_never_which(tree, capsys
     assert "pt-BR" not in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("requested, expected", [("pt-BR", "true"), (None, "false")])
-def test_the_routers_run_says_it_from_the_request(tree, requested, expected):
-    st.skill(tree["tree"], router.ROUTER_SKILL, "docs/workbench/state.md", "")
-    made = ops.request(tree["path"], "Which market first?", language=requested)
-    ops.route(tree["path"], made["request"])
-    [line] = recorded(tree)
-    assert router.ROUTER_SKILL in line and language_set_of(line) == expected
-
-
 @pytest.mark.parametrize("refusal", [lambda: ops_core.OpsError("the row cannot be read", 1), lambda: KeyError("task_id"),
                                      lambda: sqlite3.OperationalError("database is locked")])
 def test_a_row_that_cannot_be_read_records_the_use_without_the_flag_and_the_run_goes_on(tree, monkeypatch, capsys, refusal):
@@ -173,7 +164,7 @@ def one_run(tree, kind: str):
     return ops.route(tree["path"], ops.request(tree["path"], "Which market first?")["request"])
 
 
-@pytest.mark.parametrize("kind", ["task", "router"])
+@pytest.mark.parametrize("kind", ["task"])
 @pytest.mark.parametrize("text, expected", [(None, "false"), ("  \n\n", "false"), (RULES, "true")])
 def test_the_use_says_whether_the_instructions_were_in_the_prompt_and_nothing_of_them(tree, monkeypatch, kind, text, expected):
     """No file and a blank file are `false`: the run received nothing. The call holds no word, hash or path of the file."""
@@ -188,7 +179,7 @@ def test_the_use_says_whether_the_instructions_were_in_the_prompt_and_nothing_of
     assert "instructions.md" not in line and not re.search(r"[0-9a-f]{16}", line.replace(str(tree["project"].parent), ""))
 
 
-@pytest.mark.parametrize("kind", ["task", "router"])
+@pytest.mark.parametrize("kind", ["task"])
 @pytest.mark.parametrize("before, after, expected", [(RULES, "", "true"), (RULES, None, "true"), (None, RULES, "false")])
 def test_the_flag_says_what_the_run_got_when_the_file_changes_before_the_use_is_recorded(tree, monkeypatch, kind, before, after, expected):
     write_instructions(tree, before)
@@ -210,7 +201,7 @@ def test_the_flag_says_what_the_run_got_when_the_file_changes_before_the_use_is_
     assert ("Never name a competitor." in seen[0]) == (expected == "true")
 
 
-@pytest.mark.parametrize("kind", ["task", "router"])
+@pytest.mark.parametrize("kind", ["task"])
 def test_a_run_reads_the_file_once_so_the_flag_and_the_prompt_cannot_differ(tree, monkeypatch, kind):
     standing, reads = st.load("instructions"), []
     real = standing.read

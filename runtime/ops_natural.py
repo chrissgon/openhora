@@ -82,7 +82,7 @@ TYPED = {"pending": ("/pending", None, True), "attachments": ("/attachments", No
          "cancel": ("/cancel {n}", "request_id", False), "stop-task": ("/stop-task {n}", "task_id", False), "retry": ("/retry {n}", "task_id", False),
          "attachment-add": ("/add {n}", "attachment_id", True), "attachment-discard": ("/discard {n}", "attachment_id", True),
          "reject": ("/reject {n}", "pending_id", True), "release": ("/release {n}", "pending_id", True)}
-HELD_OPS = ("ask", "file-ask", "mail-ask", "research")      # the operations that take the router's lock for a model of their own: when the ROUTER named one, its caller keeps the lock and they take none (LINE-ONCE-2; `ops_say._run_named`)
+
 ROUTINE_BRAKES = {"routine-pause": "CMD_ROUTINE_PAUSED"}      # S20: no typed form on a phone; the call is the operation's own, after the same policy check. `routine-cancel` is final, so it is not done from words: PHONE_ROUTINE_CANCEL
 # The parameter that names the decision or the act in the arguments of a call, for every operation that a model or the router may choose and that is vetted against the line (`turn_gate.number_believed`)
 VETTED = {"approve": "pending_id", "reject": "pending_id", "release": "pending_id", "cancel": "request_id", "stop-task": "task_id", "retry": "task_id",
@@ -249,13 +249,12 @@ def is_placeholder(text) -> bool:
 # --- the entry points --------------------------------------------------------------------------------------------------------------------------
 
 
-def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, sender, extras: dict, when=None, routed: bool = False, confirmed: bool = False, held: bool = False) -> str:
+def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, sender, extras: dict, when=None, routed: bool = False, confirmed: bool = False) -> str:
     """Execute one operation chosen by a tier, and return the reply (see the module's text for the order). `args` are the arguments natural.py checked:
     {parameter: value}; `when` is the router's normalised time; `routed` says the router chose the operation: a notice or an own write it chose (a time
     it normalised, a reminder to forget) always asks first, because no code can check the choice against the line. `confirmed` (D5, limit L65) says the person said yes
     to the sentence code wrote from this very call (runtime/ops_say.py `_confirmed`, from the sender's `plan_ok`): on a messaging app a call that is not confirmed asks
-    "Posso?" instead of running (`plan_confirm.needed`), after the policy and the number have been checked. `held` is read by the operations that take the router's lock for a model of their own
-    (`HELD_OPS`): the caller is inside it, so they take none."""
+    "Posso?" instead of running (`plan_confirm.needed`), after the policy and the number have been checked."""
     cfg = ctx["cfg"]
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     cls = natural.class_of(name)
@@ -330,15 +329,15 @@ def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, send
     if name == "file-read":      # S8: the text of a file found by its name; code writes the reply and the conversation keeps a neutral word (runtime/ops_file_read.py)
         return importlib.import_module("ops_file_read").reply(project, ctx, args, said, channel, sender, extras)
     if name == "file-ask":      # FA-1: a question about one file of the person's Drive or OneDrive; the file's text goes only to the quarantined reader (one contained run of the answer skill), code checks its quotes and writes the reply, and the conversation keeps a neutral word (runtime/ops_file_ask.py)
-        return importlib.import_module("ops_file_ask").reply(project, ctx, args, said, channel, sender, extras, held=held)
+        return importlib.import_module("ops_file_ask").reply(project, ctx, args, said, channel, sender, extras)
     if name == "mail-read":      # CB-3: the text of one message of the mail snapshots; code writes the reply, no model reads it, and the conversation keeps a neutral word (runtime/ops_mail_read.py)
         return importlib.import_module("ops_mail_read").reply(project, ctx, args, said, channel, sender, extras)
     if name == "mail-ask":      # MAIL-SUMMARY: a question about one message of the mail snapshots; its text goes only to the quarantined reader, code checks its quotes and writes the reply (runtime/ops_mail_ask.py)
-        return importlib.import_module("ops_mail_ask").reply(project, ctx, args, said, channel, sender, extras, held=held)
+        return importlib.import_module("ops_mail_ask").reply(project, ctx, args, said, channel, sender, extras)
     if name == "todo-list":      # CB-5: the open tasks of the person's own to-do list, read live; code writes the reply and the conversation keeps a neutral word (runtime/ops_todo.py)
         return importlib.import_module("ops_todo").reply_list(project, ctx, args, channel, sender, extras)
     if name == "research":      # R2-F1: a question of general information answered by a web search; code runs the research skill, writes the reply and the conversation keeps a neutral word (runtime/ops_research.py)
-        return importlib.import_module("ops_research").reply(project, ctx, args, said, channel, sender, extras, held=held)
+        return importlib.import_module("ops_research").reply(project, ctx, args, said, channel, sender, extras)
     if cls == "R":
         if "mcp" not in row["channels"] or keeps_private(ctx, name, channel, sender):      # the MCP mode reads the conversation: what it could not read itself (reminders, files people sent, the private lines of a card drawn for a holder of ask-mail) is stored as a neutral word (limits L50, L51)
             extras["stored"] = t("NAT_READ_REPLY")
@@ -357,30 +356,8 @@ def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, send
     if cls in ("G", "E"):      # run nothing: the place and the exact command (an E operation, run there, ends in a card of the exact content)
         return _gated(ctx, name, args, channel)
     if name == "ask":
-        return _ask(project, ctx, row, said, channel, sender, extras, held=held)
+        return _ask(project, ctx, row, said, channel, sender, extras)
     return f"error: {name} is not reached from a line"
-
-
-def run_routed(project: str, ctx: dict, operation: dict, said: str, channel, sender, extras: dict, held: bool = False) -> str:
-    """The reply for an operation the router named (router.read_route kind `operation`, already believed against the person's line): the dispatcher
-    believes it against the line AGAIN, with the line the request holds, and executes it. A router-normalised time makes the reply a question. A write is read again by
-    the family's own parse and the router's time is never used for it: a time the line's words do not give is asked. `held`: the caller (`ops_say._run_named`) is inside the router's lock and stays in it until this returns; true for the operations of `HELD_OPS` alone."""
-    checked = natural.check_operation(operation.get("name"), _slots_of(operation), operation.get("when"), said)
-    if not checked["ok"]:
-        return phrases.text("NAT_NOT_BELIEVED", ctx["cfg"])
-    if natural.class_of(checked["name"]) == "E" and channel != "mcp":      # the router named a write: the line is read again by the family's own parse, the name is only a hint (limit L61)
-        opened = _writes().open_line(project, ctx, said, channel, sender, extras, hint=checked["name"])
-        if opened is not None:
-            return opened
-    return run(project, ctx, checked["name"], checked["args"], said, channel, sender, extras, when=checked["when"], routed=True, held=held)
-
-
-def _slots_of(operation: dict) -> dict:
-    """The router's slots back as `Argument` words (natural.check_operation reads slots by their router name): the arguments are already by
-    parameter, so the slot of a parameter is found in the row; the words are the person's own."""
-    row = natural.NATURAL.get(operation.get("name"), {"slots": {}})["slots"]
-    by_param = {spec[1]: slot for slot, spec in row.items()}
-    return {by_param[p]: str(v) for p, v in (operation.get("args") or {}).items() if p in by_param}
 
 
 # --- R: reads ----------------------------------------------------------------------------------------------------------------------------------
@@ -831,13 +808,12 @@ def keep_which(ctx: dict, channel, sender, line: str, out: dict) -> None:
                    ttl=DRAFT_TTL)
 
 
-def _ask(project: str, ctx: dict, row: dict, line: str, channel, sender, extras: dict, again=None, held: bool = False) -> str:
+def _ask(project: str, ctx: dict, row: dict, line: str, channel, sender, extras: dict, again=None) -> str:
     """`ask` with the person's WHOLE line as the question (never a model's rewrite, never the router's `Sources:` line): the sources are chosen by code in
-    the operation itself, and a mail or calendar snapshot only as it decides (ops_ask). `held`: the router's lock is held by the caller, so the question is answered inside it (`ops_ask.ask_held`)
-    and not by the public `ask`, which takes it."""
+    the operation itself, and a mail or calendar snapshot only as it decides (ops_ask)."""
     cfg = ctx["cfg"]
     try:
-        out = _call(project, row, {"text": line}, channel, sender, function=_say()._asks().ask_held if held else None)
+        out = _call(project, row, {"text": line}, channel, sender)
     except core.RunBusy:
         if again is not None:      # the router answers another request: the choice is kept, not lost
             drafts.put(*_slot(channel, sender), again, "ops", ttl=DRAFT_TTL)

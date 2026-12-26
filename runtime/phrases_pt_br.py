@@ -276,7 +276,6 @@ TABLE = {
     "BODY_NOT_NAMED": "O agente de planejamento não disse como fazer o pedido {request}",
     "NOT_NAMED_NEXT": "Cancele com \"/cancel {request}\", escolha um fluxo na página da plataforma ou com: {route}, ou comece de novo com \"/new\" e o seu texto",
     "QUEUED_REQUEST": "Anotei o seu pedido {request}. O agente de planejamento olha para ele quando o trabalho atual terminar.",
-    "PROPOSES": "O agente de planejamento propõe: ",
     "PLANNING_NOT_STARTED": "O agente de planejamento não pode começar agora: {why}. Nada foi feito.",
     "ROUTER_FAILED": "O agente de planejamento não conseguiu olhar o pedido: {failure}",
     "PLAN_ESTIMATE": "Estimativa: um modelo é usado {runs} vezes",

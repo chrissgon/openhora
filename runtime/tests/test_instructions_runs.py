@@ -155,18 +155,16 @@ def test_the_router_run_receives_the_block_once_after_its_task_text_and_without_
     reply(chat_tree, FLOW, "router-reply-2.md")
     path = str(chat_tree["project"])
     asked = say(chat_tree, "Which market first?")
-    assert router_prompt(chat_tree) == ops.task_prompt("Which market first?", router.ROUTE_TASK_TEXT, [], language_line=language.router_line(None, None))
+    assert HEAD not in router_prompt(chat_tree) and TAIL not in router_prompt(chat_tree)
     put(chat_tree, RULES + "\n")
     answered = say(chat_tree, "The clinic project.")
     prompt = router_prompt(chat_tree)
     block = block_in(path, prompt)
     assert answered["request_id"] == asked["request_id"] and prompt.count(HEAD) == 1 and prompt.count(TAIL) == 1
-    assert prompt.index(router.ROUTE_TASK_TEXT) < prompt.index(HEAD) < prompt.index(TAIL) < prompt.index("--- your reply 1 ---")
-    assert ("\n\n" + block + "\n\nIn an earlier run of this task") in prompt
+    assert block in prompt and prompt.index(TAIL) < prompt.index('"request"'), "the block stands with the rules, before the data"
     again = say(chat_tree, "/new Write the invented studio's profile.")
     prompt = router_prompt(chat_tree)       # a new request: the conversation's memory comes first, then the same paragraphs
-    assert again["ran"] is True and prompt.count(HEAD) == 1 and prompt.index(router.ROUTE_TASK_TEXT) < prompt.index(HEAD) < prompt.index(TAIL)
-    assert prompt.endswith("\n\n" + block_in(path, prompt) + "\n")
+    assert again["ran"] is True and prompt.count(HEAD) == 1 and block_in(path, prompt) in prompt
 
 
 def test_a_contained_run_receives_the_block_after_the_callers_prompt_and_without_a_file_the_prompt_is_unchanged(contained_tree, monkeypatch):
@@ -475,4 +473,4 @@ def test_the_router_refuses_a_broken_file_before_a_use_of_the_skill_is_recorded(
     out = say(chat_tree, "Which market first?")
     assert router_failed_with(out["reply"], "the project's instructions are too long") and uses == []
     put(chat_tree, RULES + "\n")
-    assert say(chat_tree, "Which market first?")["pending_id"] is not None and len(uses) == 1
+    assert say(chat_tree, "Which market first?")["pending_id"] is not None and uses == [], "the light router runs no skill, so it records no use"

@@ -87,12 +87,6 @@ def test_a_skill_route_is_valid_only_when_the_skill_is_in_the_pack():
     assert router.check_route({**route, "shape": "direct"}, [], ["core-critique"])["ok"] is False
 
 
-def test_the_route_task_text_is_what_the_added_eval_case_measures():
-    cases = json.loads((st.REPO / "skills" / router.ROUTER_SKILL / "evals" / "evals.json").read_text(encoding="utf-8"))
-    prompts = [c["prompt"] for c in cases["evals"]]
-    assert any(p.endswith("For this task: " + router.ROUTE_TASK_TEXT) for p in prompts)
-
-
 def test_router_and_plan_never_name_the_lab():
     for name in ("router.py", "plan.py"):
         text = (st.REPO / "runtime" / name).read_text(encoding="utf-8")
@@ -144,25 +138,6 @@ def requested(tree) -> dict:
     return out
 
 
-def test_the_router_step_is_a_run_of_the_unmodified_skill_and_returns_no_file(tree):
-    path, state = str(tree["project"]), tree["project"] / "docs" / "workbench" / "state.md"
-    before = state.read_text(encoding="utf-8")
-    request = requested(tree)
-    reply(tree, FLOW_REPLY)
-    out = ops.route(path, request["request"])
-    assert st.calls(tree["adapter"]) == ["core-orchestrator 1"]  # the one skill staged is the router
-    prompt = open(os.path.join(out["run_dir"], "prompt.md"), encoding="utf-8").read()
-    # the task paragraph, then the language paragraph every router run gets (runtime/language.py), and nothing else
-    assert prompt.rstrip("\n").endswith("For this task: " + router.ROUTE_TASK_TEXT + "\n\n" + st.load("language").router_line(None, None).rstrip("\n"))
-    assert prompt.startswith("Tell me which market to go after first.\nWe sell to clinics.\n")
-    assert state.read_text(encoding="utf-8") == before  # the line the router added did not come back
-    assert out["kept"] == [{"path": "docs/workbench/state.md", "class": "state", "reason": ops.ROUTE_KEPT}]
-    assert out["routing"]["model"] == "m" and out["entered"]["kind"] == "general"
-    run = ops_core.context(path)["store"].task_run_get(ops_core.context(path)["conn"], out["run_id"])
-    assert (run["task_id"], run["skill"], run["web"], run["status"]) == (request["request"], router.ROUTER_SKILL, 0, "ok")
-    assert ops.status(path)["requests"][0]["state"] == "requested" and ops.status(path)["requests"][0]["tasks"] == []
-
-
 def test_a_valid_route_opens_a_plan_and_approving_it_creates_the_tasks(tree):
     path = str(tree["project"])
     request = requested(tree)
@@ -172,7 +147,7 @@ def test_a_valid_route_opens_a_plan_and_approving_it_creates_the_tasks(tree):
     item = ops.pending(path, out["pending_id"])
     payload = item["payload"]
     assert item["kind"] == "plan" and payload["source"] == "router" and payload["flow"] == "demo"
-    assert payload["route"]["line"] == "Route: flow-demo (flow, pending)"
+    assert payload["route"]["line"] == "Route: flow-demo (flow, ready)"
     assert [(t["key"], t["skill"], t["milestone"]) for t in payload["tasks"]] == [("market", "demo-asks", False),
                                                                                   ("profile", "demo-writes", True)]
     # The gate file's limits, and (stage 6, WP-6.5) the sub-task limits the plan's approval covers: none here, since
@@ -193,7 +168,7 @@ def test_a_valid_route_opens_a_plan_and_approving_it_creates_the_tasks(tree):
     ran = ops.run_next(path)
     assert ran["skill"] == "demo-asks"
     prompt = open(os.path.join(ran["run_dir"], "prompt.md"), encoding="utf-8").read()
-    assert "For this task: do the market analysis." in prompt and router.ROUTE_TASK_TEXT not in prompt
+    assert "For this task: do the market analysis." in prompt
     with pytest.raises(ops.OpsError) as wrong:
         ops.approve(path, ran["pending_id"])
     assert wrong.value.code == 2
@@ -216,11 +191,11 @@ def test_an_unrecognised_reply_reaches_the_person_whole_and_naming_the_flow_bypa
     pk.assert_said(item["title"], "TITLE_ROUTE_UNRECOGNISED")
     pk.assert_said(item["body"], "BODY_NOT_NAMED", request=request["request"])
     assert item["payload"]["raw"] == PROSE_REPLY and item["payload"]["actions"] == ["choose-flow", "cancel"]
-    assert item["payload"]["why"] == "no route line"
+    assert item["payload"]["why"] == "the router names no route (unusable, unusable)"
     reply(tree, "Route: flow-missing (flow, pending)\n")
     other = ops.request(path, "Something else.")
     missing = ops.route(path, other["request"])
-    assert missing["ending"] == "unclassified" and "flows/missing.json" in ops.pending(path, missing["pending_id"])["payload"]["why"]
+    assert missing["ending"] == "unclassified" and ops.pending(path, missing["pending_id"])["payload"]["why"] == "the router names no route (unusable, unusable)"
     calls = len(st.calls(tree["adapter"]))
     named = ops.route(path, request["request"], "demo")
     assert named["routed"] is True and named["source"] == "named" and named["cancelled"] == [out["pending_id"]]
@@ -244,7 +219,7 @@ def test_a_question_of_the_router_is_answered_and_the_next_router_run_carries_th
     reply(tree, FLOW_REPLY, "router-reply-2.md")
     asked = ops.route(path, request["request"])
     assert (asked["ending"], asked["kind"]) == ("question", "question")
-    assert ops.pending(path, asked["pending_id"])["body"].startswith("Route: flow-demo")
+    assert ops.pending(path, asked["pending_id"])["body"].startswith("Q1: ")
     with pytest.raises(ops.OpsError):
         ops.route(path, request["request"])  # the question is open: answer it or name the flow
     answered = ops.answer(path, asked["pending_id"], "This one, the clinic project.")
@@ -253,9 +228,8 @@ def test_a_question_of_the_router_is_answered_and_the_next_router_run_carries_th
     again = ops.route(path, request["request"])
     assert again["kind"] == "plan"
     prompt = open(os.path.join(again["run_dir"], "prompt.md"), encoding="utf-8").read()
-    assert "--- your reply 1 ---\nRoute: flow-demo" in prompt
-    assert "--- the user's answer 1 ---\nThis one, the clinic project." in prompt
-    assert st.calls(tree["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2"]
+    assert '"answer": "This one, the clinic project."' in prompt and '"question": "Q1: ' in prompt
+    assert st.calls(tree["adapter"]) == [f"core-orchestrator {n}" for n in (1, 2, 3, 4)]
 
 
 def test_a_failed_router_run_leaves_the_request_requested(tree):

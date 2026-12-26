@@ -33,8 +33,10 @@ Standard library only. Runs on Python 3.9: python3 runtime/ops_round.py --help
 """
 from __future__ import annotations
 
+import codecs
 import contextlib
 import os
+import stat
 import sys
 
 import ops_core as core
@@ -56,6 +58,7 @@ import plan
 import project_config
 import secret_state
 import skill_meta
+import workcopy
 
 
 # --- stage 6: what follows a release: the brief's delivery routed again, the backlog's sub-tasks (moved from runtime/ops.py by 44-C4b, no change of logic) ---
@@ -83,6 +86,10 @@ def _approved_plan(ctx: dict, request_id: int):
     found = [p for p in core._stored(ctx, ctx["store"].pending_list, "resolved", request_id)
              if p["kind"] == "plan" and p["resolution"] == "approved"]
     return found[-1]["payload"] if found else None
+
+
+BRIEF_CHARS = 8000       # of a brief in the router's prompt
+BRIEF_BYTES = 64 * 1024  # what is read of it, and looked at for a credential
 
 
 def _brief_delivery(ctx: dict, task: dict):
@@ -115,8 +122,30 @@ def _after_release(ctx: dict, item: dict) -> dict:
     return out
 
 
+def _brief_text(project: str, rel: str) -> tuple:
+    """(the first BRIEF_CHARS characters of the brief, "") or ("", why it is not read): a regular file of UTF-8 inside the
+    project, reached by no link, with nothing that looks like a credential in what was read."""
+    refused = f"the brief {rel} was not read: "
+    root = os.path.realpath(project)
+    path = os.path.join(root, *rel.split("/"))
+    if os.path.realpath(path) != os.path.normpath(path):
+        return "", refused + "it is reached by a link"
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    try:
+        with os.fdopen(os.open(path, flags), "rb") as f:
+            if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
+                return "", refused + "it is not a regular file"
+            data = f.read(BRIEF_BYTES + 1)
+        text = codecs.getincrementaldecoder("utf-8-sig")().decode(data[:BRIEF_BYTES], final=len(data) <= BRIEF_BYTES)
+    except (OSError, UnicodeDecodeError):
+        return "", refused + "it cannot be read as UTF-8 text"
+    if workcopy.credential_findings(text):
+        return "", refused + "it holds what looks like a credential"
+    return text[:BRIEF_CHARS], ""
+
+
 def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, approved: dict) -> dict:
-    """Route delivery k again, once, with the line "The brief is at <path>." added. A route to a flow or a skill opens
+    """Route delivery k again, once, with the brief's text beside the item (_brief_text). A route to a flow or a skill opens
     an `acceptance` of kind subtasks with its tasks (keys d<k>-..., the first ones after the brief); a second route to
     the brief skill, a reply that asks or names no valid route, a missing brief or a failed run opens an `acceptance`
     of kind deliveries that shows the reason and the router's whole reply: the delivery reaches the person, never a
@@ -127,9 +156,11 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
     if not briefs:
         return _not_rerouted(ctx, request, k, delivery, "the brief task returned no file under " + plan.BRIEFS_DIR, "")
     parts = plan.split(request["text"])
-    text = ops_requests._item_text(parts["preamble"] if len(parts["items"]) > 1 else "", delivery["item"]) + \
-        f"\n\nThe brief is at {briefs[0]}."
-    call = ops_requests._router_call(ctx, request, text, reroute=True)
+    text = ops_requests._item_text(parts["preamble"] if len(parts["items"]) > 1 else "", delivery["item"])
+    brief, why = _brief_text(ctx["cfg"]["project"], briefs[0])
+    if why:
+        return _not_rerouted(ctx, request, k, delivery, why, "")
+    call = ops_requests._router_call(ctx, request, text, reroute=True, brief=brief)
     if call["failed"]:
         if call["out"]["status"] == "cancelled":   # the request is being cancelled: nothing is opened for it (R18)
             return {"delivery": k, "run_id": call["out"]["run_id"], "pending_id": None, "routed": False, "why": "cancelled"}

@@ -11,7 +11,6 @@ A sibling of runtime/ops.py; no shell imports this file. The shared names come f
   checked(value)               the tag a request carries, None for none; a bad tag is a refusal (code 2) before anything is recorded
   run_line(cfg, row)           the paragraph of a task run's or the router's prompt: the language of the task (or of the request,
                                for the router's run) as the row records it, else the project's key, else `en`
-  router_line(cfg, request)    the paragraph of the router's run (it may propose a language)
   of_plan(approved, request, task)   the language the sub-tasks of a backlog task take (the task's, else the request's, else the approved plan's)
   project_of(cfg)              the project's setting for a plan's line (None: not set)
 
@@ -35,11 +34,6 @@ def run_line(cfg: dict, row: dict) -> str:
     """The language paragraph for a run of the task row (or of the request row, for the router): `tasks.language` of the row, else
     the project's `language`, else `en` (language.effective). Only code gives it to a run, never a run's text."""
     return language.line((row or {}).get("language"), cfg.get("language"))
-
-
-def router_line(cfg: dict, request: dict) -> str:
-    """The language paragraph for the router's run on the request row: its own variant (language.router_line)."""
-    return language.router_line((request or {}).get("language"), cfg.get("language"))
 
 
 def of_plan(approved, request: dict, task: dict = None):

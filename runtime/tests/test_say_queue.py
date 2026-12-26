@@ -34,12 +34,6 @@ def waits_nothing(line) -> bool:
     return found is not None and found[0] == "STATE_WAITS" and pk.said(found[1]["items"], "STATE_NOTHING")
 
 
-def proposes(text, proposal) -> bool:
-    """The last paragraph of `text` (after a blank line) is the sentence of PROPOSES followed by `proposal`."""
-    _head, blank, last = text.rpartition("\n\n")
-    return bool(blank) and last.endswith(proposal) and pk.said(last[: len(last) - len(proposal)], "PROPOSES")
-
-
 def page_say(tree, line: str) -> dict:
     """A turn as the local service carries it: the channel `page`, the one shell that drains the queue."""
     return ops.say(str(tree["project"]), line, channel="page")
@@ -86,6 +80,12 @@ def test_the_queue_is_bounded_and_a_full_queue_refuses_before_it_stores(tree, mo
         assert len(conversation(tree)) == 2
 
 
+def router_request(tree) -> str:
+    """The request the light router was given last, from the data line of its prompt."""
+    prompt = (tree["adapter"] / "last-router-prompt.md").read_text(encoding="utf-8")
+    return json.loads(next(line for line in prompt.split("\n") if line.startswith('{"request"')))["request"]
+
+
 def test_the_oldest_queued_line_is_answered_when_the_lock_is_free_one_per_call_with_the_memory_before_it(tree):
     path = str(tree["project"])
     with locked(tree):
@@ -98,14 +98,13 @@ def test_the_oldest_queued_line_is_answered_when_the_lock_is_free_one_per_call_w
     assert [(m["role"], m["queued"]) for m in conversation(tree)] == [("user", False), ("user", True), ("assistant", False)]
     # the oldest first: its reply is stored (the plan), the newer line still waits
     assert "Estimate: a model is used 4 times" in [m for m in messages(tree) if m["role"] == "assistant"][0]["text"]
-    prompt = (tree["adapter"] / "last-router-prompt.md").read_text(encoding="utf-8")
-    assert prompt.startswith("Which market first?") and "Who buys first?" not in prompt  # not given the later line
+    assert router_request(tree) == "Which market first?"  # not given the later line
     # the second is answered by the next call; it carries the memory of the first exchange, which is settled or not
     done = ops.route_queued(path)
     assert (done["routed"], done["message_id"], done["queued"]) == ("line", second["message_id"], 0)
     assert [m["queued"] for m in conversation(tree)] == [False, False, False, False]
     assert ops.route_queued(path) == {"routed": None, "queued": 0}
-    assert st.calls(tree["adapter"]).count("core-orchestrator 1") == 1 and len(st.calls(tree["adapter"])) == 2
+    assert len(st.calls(tree["adapter"])) == 4
 
 
 def test_an_entry_taken_by_another_process_is_not_taken_twice_and_a_dead_one_is_dropped_with_a_word_to_the_person(tree):
@@ -233,22 +232,11 @@ def test_the_state_answer_names_what_finished_runs_waits_and_is_stuck(tree):
     store, conn = ctx["store"], ctx["conn"]
     claimed = store.task_claim(conn, ids[0]["id"])["task"]
     assert claimed["state"] == "running"
-    text = state_reply(project, proposed="Ask for the market analysis by name.")
+    text = state_reply(project)
     assert "Running now: Market." in text and "0 of 2 tasks done" in text
-    assert proposes(text, "Ask for the market analysis by name.")
 
 
 # --- the direct turn ------------------------------------------------------------------------------------------------
-
-
-def test_the_router_reads_a_direct_reply_with_its_next_line():
-    assert router.read_route(DIRECT) == {"kind": "direct", "next": "Ask for the market analysis by name."}
-    assert router.read_route("Route: none (direct)\nWhy: x\n") == {"kind": "direct", "next": ""}
-    assert router.read_route("Route: core-critique (direct, ready)\nNext: answer it.\n") == {"kind": "direct", "next": "answer it."}
-    assert router.read_route("Route: none (direct)\nNext: Q1: Which project? Recommended: this one.\n") == {"kind": "question"}
-    for other in ("Route: none (capability, pending)\nWhy: x", "Route: none\nWhy: x", "Route: none (direct)\nRoute: none (direct)",
-                  "Route: none (indirect)", "Route: none (direct) and more"):
-        assert router.read_route(other)["kind"] == "unclassified", other
 
 
 def test_a_direct_reply_is_answered_by_code_cancels_its_request_and_opens_no_decision(tree):
@@ -256,12 +244,12 @@ def test_a_direct_reply_is_answered_by_code_cancels_its_request_and_opens_no_dec
     reply(tree, DIRECT)
     out = say(tree, "Tell me something about the studio.")
     assert out["ran"] is True and out["request_id"] is None and out["pending_id"] is None and out["queued"] is False
-    assert proposes(out["reply"], "Ask for the market analysis by name.")
-    assert "Route: none" not in out["reply"] and pk.said(out["reply"], "STATE_WAITS")     # never the router's block
+    assert out["reply"].startswith("Ask for the market analysis by name.")
+    assert "Route: none" not in out["reply"]     # the answer alone, never the router's lines
     assert ops.pending(path)["pending"] == []
     [recorded] = ops.status(path)["requests"]
     assert recorded["state"] == "cancelled"                                                  # cancelled by code, in the same call
-    assert st.calls(tree["adapter"]) == ["core-orchestrator 1"]
+    assert st.calls(tree["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2", "core-orchestrator 3"]
     stored = [m for m in messages(tree) if m["role"] == "assistant"]
     assert stored[0]["text"] == out["reply"] and stored[0]["task_id"] == recorded["id"] and stored[0]["run_id"]      # stored under the request it closed (S4), so that the next line does not revive an older question
     # a direct reply to a form's route is left to the form: the request stays, the answer says what the planner proposes
@@ -385,8 +373,7 @@ def test_a_queued_line_that_can_no_longer_be_answered_is_dropped_with_a_word_to_
 def test_the_questions_about_the_state_are_not_part_of_the_routers_memory(tree):
     say(tree, "Como estamos?")
     say(tree, "Which market first?")
-    prompt = (tree["adapter"] / "last-router-prompt.md").read_text(encoding="utf-8")
-    assert prompt.startswith("Which market first?\n") and ops.MEMORY_HEAD not in prompt  # the first line of an exchange reaches the router plain
+    assert router_request(tree) == "Which market first?"  # the first line of an exchange reaches the router plain
 
 
 def test_the_terminal_verb_routes_one_queued_entry(tree, capsys):
@@ -407,7 +394,7 @@ def test_a_one_word_answer_that_looks_like_a_state_form_reaches_the_router_while
     reply(tree, FLOW, "router-reply-2.md")
     answered = say(tree, "progress")
     assert answered["request_id"] == asked["request_id"] and answered["ran"] is True and answered["pending_id"]
-    assert "--- the user's answer 1 ---\nprogress" in (tree["adapter"] / "last-router-prompt.md").read_text(encoding="utf-8")
+    assert '"answer": "progress"' in (tree["adapter"] / "last-router-prompt.md").read_text(encoding="utf-8")
     assert ops.pending(path, answered["pending_id"])["kind"] == "plan"
     # with nothing open it is a state question again
     assert say(tree, "progress")["ran"] is False

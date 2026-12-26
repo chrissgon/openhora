@@ -14,7 +14,7 @@ import pytest
 
 import phrase_kit as pk
 import standin_tree as st
-from test_chat import PACKS, router_prompt, tree as chat_tree  # noqa: F401  (the fixtures)
+from test_chat import PACKS, tree as chat_tree  # noqa: F401  (the fixtures)
 from test_router_question_phone import OWNER, POLICIES, accept
 
 lab = st.load("lab")
@@ -27,9 +27,10 @@ ops_simple = st.load("ops_simple_route")
 run_stop = st.load("run_stop")
 router = st.load("router")
 simple = st.load("simple_router")
+quick = st.load("quick_answer")
 plan = st.load("plan")
 phrases = st.load("phrases")
-skill_meta = st.load("skill_meta")
+REAL_OFFERED = simple.offered   # the stand-in tree puts its own list in place of it
 
 LINE = "Which market should the invented studio go after first?"
 ROWS = ("| Choose a market | demo-asks |\n| Choose a customer | demo-writes |\n| Market, then customer | flow-demo |\n"
@@ -48,24 +49,25 @@ def said(choice="flow-demo", text="", recommended="", sources=(), rest="", langu
 
 class Lab:
     """lab.run_skill: a call with no tools takes the next reply of its folder (the first call of a run works in the run's
-    folder, the second in failed-1000; a reply is a text, "raise", "fail", or a callable run first); any other call goes to
+    folder, the second in failed-1000, the quick answer's in failed-2000; a reply is a text, "raise", "fail", or a callable run first); any other call goes to
     the real one. It leaves the files a run leaves, which the spend is read from. Calls come from two threads."""
 
     def __init__(self, real):
         self.real, self.calls, self.metered = real, [], False
-        self.queues, self.durations, self.meet = {1: [], 2: []}, {1: 5, 2: 9}, None
+        self.queues, self.durations, self.meet = {1: [], 2: [], 3: []}, {1: 5, 2: 9, 3: 4}, None
         self.lost = set()     # the sides whose count the key proxy lost
 
-    def load(self, first, second=None):
-        """The replies of the first and the second call, in turn; the same ones for both when `second` is not given."""
-        self.queues = {1: list(first), 2: list(first if second is None else second)}
+    def load(self, first, second=None, third=()):
+        """The replies of the first and the second call, in turn; the same ones for both when `second` is not given. third:
+        the reply of the quick answer's call."""
+        self.queues = {1: list(first), 2: list(first if second is None else second), 3: list(third)}
 
     def __call__(self, skill, prompt, files, dest, **kw):
         if not kw.get("no_tools"):
             return self.real(skill, prompt, files, dest, **kw)
-        side = 2 if Path(dest).name == ops_simple.SECOND else 1
+        side = {ops_simple.SECOND: 2, ops_simple.THIRD: 3}.get(Path(dest).name, 1)
         self.calls.append({"prompt": prompt, "files": files, "skill": skill, "dest": dest, "side": side, **kw})
-        if self.meet is not None:
+        if self.meet is not None and side != 3:
             self.meet.wait()
         answer = self.queues[side].pop(0)
         if callable(answer):
@@ -97,40 +99,32 @@ class Lab:
 
 @pytest.fixture
 def world(chat_tree, monkeypatch, tmp_path):
-    """The chat tree with a routing table, a stand-in lab and the pair and a record of the test that match its routing."""
+    """The chat tree with a routing table, a stand-in lab and a record of the test in which its model is reliable."""
+    monkeypatch.setattr(simple, "offered", REAL_OFFERED)
     table = chat_tree["tree"] / "skills" / router.ROUTER_SKILL / "references" / "routing.md"
     table.parent.mkdir()
     table.write_text(ROWS, encoding="utf-8")
     path = str(chat_tree["project"])
-    meta = skill_meta.declared(str(chat_tree["tree"] / "skills" / router.ROUTER_SKILL))
-    routing = ops_models.route(ops_core.context(path), router.ROUTER_SKILL, meta, ops_core._keys())
-    monkeypatch.setattr(simple, "MODEL", routing["model"])
-    monkeypatch.setattr(simple, "ADAPTER", routing["adapter"])
     monkeypatch.setattr(simple, "RECORD", str(tmp_path / "record.json"))
     monkeypatch.setattr(plan, "resolve_pack", lambda pack, root: list(EVERY[pack]))
     monkeypatch.setattr(simple, "LIST", str(tmp_path / "list.json"))
     Path(simple.LIST).write_text(json.dumps(simple.lines_of_today(str(chat_tree["tree"]))), encoding="utf-8")
     stand = Lab(lab.run_skill)
     monkeypatch.setattr(lab, "run_skill", stand)
-    chat_tree.update(path=path, lab=stand, routing=routing)
+    model = ops_models.router_route(ops_core.context(path), ops_core._keys())["model"]
+    chat_tree.update(path=path, lab=stand, model=model)
     record(chat_tree)
     return chat_tree
 
 
 def record(world, **change) -> None:
-    tested = {"router_sha256": simple.router_sha256(), "list_sha256": simple.list_sha256(), "model": simple.MODEL, "adapter": simple.ADAPTER, "date": "2026-01-01",
-              "measurement_version": 1, "cases": 1, "runs": 3, "right": 1, "serious": 0, **change}
-    Path(simple.RECORD).write_text(json.dumps({"version": 1, "tested": tested}), encoding="utf-8")
-
-
-def setting(world, value) -> None:
-    path = world["project"] / "docs" / "workbench" / "runtime.json"
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    raw.pop("router", None)
-    if value is not None:
-        raw["router"] = value
-    path.write_text(json.dumps(raw), encoding="utf-8")
-    ops.accept_config(world["path"], ops.project_config.load(world["path"])["sha256"])
+    """A record of this code and list; change: keys of the entry of the world's model."""
+    model = world["model"]
+    entry = {"band": "reliable", "date": "2026-01-01", "adapter": lab.reference(model)["adapter"], "image": st.STANDIN_IMAGE,
+             "pairs": 450, "found": {}, "usage_mean": {"input": 100, "output": 10}, **change}
+    Path(simple.RECORD).write_text(json.dumps({"version": 2, "router_sha256": simple.router_sha256(),
+                                               "list_sha256": simple.list_sha256(), "answer_sha256": quick.answer_sha256(),
+                                               "models": {model: entry}}), encoding="utf-8")
 
 
 def request(world, text=LINE) -> int:
@@ -151,65 +145,10 @@ def item(world, pending_id) -> dict:
     return ops.pending(world["path"], pending_id)
 
 
-# --- the setting -----------------------------------------------------------------------------------------------------
-
-
-@pytest.mark.parametrize("value", ["Simple", "", None, 1, True, []])
-def test_the_key_takes_two_words_and_refuses_the_file_else(world, value):
-    path = world["project"] / "docs" / "workbench" / "runtime.json"
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    path.write_text(json.dumps({**raw, "router": value}), encoding="utf-8")
-    with pytest.raises(ops.project_config.ConfigError, match="router must be one of skill, simple"):
-        ops.project_config.load(world["path"])
-
-
-def today(world, value) -> tuple:
-    setting(world, value)
-    out = ops.route(world["path"], request(world))
-    run = row(world, out["run_id"])
-    decision = item(world, out["pending_id"])
-    kept = {key: run[key] for key in ("skill", "skill_version", "skill_sha256", "model", "adapter", "autonomy", "status")}
-    payload = {key: decision["payload"][key] for key in ("tasks", "plan_sha256", "unrouted")}
-    return router_prompt(world), kept, (decision["title"], payload), out["routing"]
-
-
-def test_with_the_setting_absent_or_skill_nothing_changes(world):
-    absent, named = today(world, None), today(world, "skill")
-    assert absent[:2] == named[:2] and absent[2] == named[2] and absent[3]["reasons"] == named[3]["reasons"]
-    assert world["lab"].calls == [] and absent[1]["skill_version"] == "0.1.0"
-
-
-def test_simple_with_the_shipped_record_is_today_s_router_with_the_reason(world, monkeypatch):
-    absent = today(world, None)
-    monkeypatch.setattr(simple, "RECORD", str(Path(simple.HERE, "simple_router.json")))
-    asked = today(world, "simple")
-    assert asked[:3] == absent[:3] and world["lab"].calls == []
-    assert asked[3]["reasons"] == [*absent[3]["reasons"], simple.NO_TEST]
-
-
-@pytest.mark.parametrize("name, reason", [("MODEL", "OTHER_MODEL"), ("ADAPTER", "OTHER_ADAPTER")])
-def test_another_model_or_adapter_is_today_s_router(world, monkeypatch, name, reason):
-    setting(world, "simple")
-    monkeypatch.setattr(simple, name, "another-one")
-    out = ops.route(world["path"], request(world))
-    assert world["lab"].calls == [] and out["kind"] == "plan"
-    assert out["routing"]["reasons"][-1] == getattr(simple, reason)
-
-
-def test_a_request_routed_again_after_its_brief_is_today_s_router(world):
-    setting(world, "simple")
-    out = route(world, said())
-    ops.approve(world["path"], out["pending_id"])
-    ctx = ops_core.context(world["path"])
-    call = st.load("ops_requests")._router_call(ctx, ctx["store"].task_get(ctx["conn"], out["request"]), LINE, reroute=True)
-    assert len(world["lab"].calls) == 2 and call["out"]["routing"]["reasons"][-1] == simple.REROUTE
-
-
 # --- what the simple router answers ------------------------------------------------------------------------------------
 
 
-def test_a_flow_becomes_a_plan_of_a_supervised_run_with_no_use_and_no_copy(world):
-    setting(world, "simple")
+def test_a_flow_becomes_a_plan_of_a_run_with_no_use_and_no_copy(world):
     out = route(world, said())
     call, other = sorted(world["lab"].calls, key=lambda c: c["side"])
     assert other["prompt"] == call["prompt"] and other["dest"] == str(Path(call["dest"], "failed-1000"))
@@ -219,22 +158,19 @@ def test_a_flow_becomes_a_plan_of_a_supervised_run_with_no_use_and_no_copy(world
     decision, run = item(world, out["pending_id"]), row(world, out["run_id"])
     assert [t["skill"] for t in decision["payload"]["tasks"]] == ["demo-asks", "demo-writes"]
     assert (run["skill"], run["skill_version"], run["skill_sha256"]) == (router.ROUTER_SKILL, "simple-3", simple.router_sha256())
-    assert run["autonomy"] == "supervised" and run["skill_loaded"] is None and run["tokens"] == 200
+    assert run["autonomy"] == "proven" and run["skill_loaded"] is None and run["tokens"] == 200
     routing = decision["payload"]["routing"]
     assert routing == out["routing"]
-    assert (routing["proven"], routing["autonomy"], routing["consent"], routing["bands"]) == (False, "supervised", False, {})
-    assert routing["reasons"][-1] == ops_simple.ANSWERS
+    assert (routing["proven"], routing["bands"][world["model"]]) == (True, "reliable")
     assert Path(out["run_dir"], "outputs", "response.md").read_text(encoding="utf-8") == said()
 
 
 def test_a_skill_becomes_a_plan_of_one_task(world):
-    setting(world, "simple")
     out = route(world, said("demo-writes"))
     assert [t["skill"] for t in item(world, out["pending_id"])["payload"]["tasks"]] == ["demo-writes"]
 
 
 def test_two_questions_to_the_person_show_the_first(world):
-    setting(world, "simple")
     out = route(world, said("ask", text="Which country?", recommended="Yours"),
                 second=[said("ask", text="Which city?", recommended="Theirs")])
     decision = item(world, out["pending_id"])
@@ -242,74 +178,137 @@ def test_two_questions_to_the_person_show_the_first(world):
 
 
 def test_none_from_both_is_the_unrecognised_question_with_the_first_reply(world):
-    setting(world, "simple")
     out = route(world, said("none"))
     payload = item(world, out["pending_id"])["payload"]
     assert out["ending"] == "unclassified" and payload["raw"] == said("none") and len(world["lab"].calls) == 2
     assert payload["why"] == "no route line"
 
 
-# --- a question is today's router's --------------------------------------------------------------------------------------
+# --- a question gets the quick answer --------------------------------------------------------------------------------
 
 SECRET = "An answer nobody should read."
+ANSWERED = "Not sure.\nI did not check your prices."
 
 
 @pytest.mark.parametrize("first, second", [("question", "question"), ("question", "demo-writes"), ("demo-writes", "question"),
                                            ("question", None)],
                          ids=["both", "first", "second", "beside-an-unusable-one"])
-def test_a_question_goes_to_today_s_router_in_a_second_run(world, first, second):
-    setting(world, "simple")
+def test_a_question_is_answered_by_a_third_call_in_the_same_run(world, first, second):
     other = "not json" if second is None else said(second, text=SECRET)
-    out = route(world, said(first, text=SECRET), second=[other])
-    assert len(world["lab"].calls) == 2 and router_prompt(world)
-    before, after = row(world, out["run_id"] - 1), row(world, out["run_id"])
-    assert (before["skill_version"], before["ending"], before["tokens"]) == ("simple-3", "done", 200)
-    assert after["skill_version"] == "0.1.0" and out["routing"]["reasons"][-1] == ops_simple.QUESTION
-    assert out["kind"] == "plan" and SECRET not in json.dumps([out, item(world, out["pending_id"])])
-    ctx = ops_core.context(world["path"])
-    assert [p["run_id"] for p in ctx["store"].pending_list(ctx["conn"], "open")] == [out["run_id"]]
+    world["lab"].load([said(first, text=SECRET)], [other], [ANSWERED])
+    out = ops.route(world["path"], request(world))
+    third = world["lab"].calls[-1]
+    assert len(world["lab"].calls) == 3 and third["prompt"].startswith(quick.PROMPT_HEAD)
+    assert third["files"] == [] and third["dest"] == str(Path(out["run_dir"], "failed-2000"))
+    assert (out["kind"], out["next"], out["pending_id"]) == ("direct", ANSWERED, None)
+    run = row(world, out["run_id"])
+    assert (run["ending"], run["tokens"], run["attempts"], run["duration_ms"]) == ("done", 300, 3, 13)
+    assert SECRET not in json.dumps(out)
 
 
-def test_a_request_cancelled_as_the_first_run_ends_stops_there(world, monkeypatch):
-    setting(world, "simple")
+@pytest.mark.parametrize("channel", ["page", "terminal", "messaging"])
+def test_the_quick_answer_alone_is_the_reply_and_the_request_is_closed(world, channel):
+    sender = None
+    if channel == "messaging":
+        accept(world["path"], policies=POLICIES, channels={"messaging": "staff"},
+               messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}]}, "notices": "text"})
+        sender = f"telegram:{OWNER}"
+    world["lab"].load([said("question")], None, ["Yes, on Fridays."])
+    out = ops.say(world["path"], LINE, channel=channel, sender=sender)
+    assert out["reply"].startswith("Yes, on Fridays.") and "Route" not in out["reply"]
+    assert [t["state"] for t in ops_core.context(world["path"])["store"].tasks_list(ops_core.context(world["path"])["conn"])
+            if t["parent_id"] is None] == ["cancelled"]
+
+
+def test_two_deliveries_one_a_question_plan_the_other_and_show_the_answer(world):
+    text = "For the studio:\n\n- the market\n- do we open on Fridays?"
+    world["lab"].load([said("demo-writes"), said("question")], None, ["Yes, on Fridays."])
+    out = ops.route(world["path"], request(world, text))
+    decision = item(world, out["pending_id"])
+    assert [t["skill"] for t in decision["payload"]["tasks"]] == ["demo-writes"] and out["unrouted"] == 1
+    assert decision["payload"]["unrouted"][0]["reply"] == "Yes, on Fridays."
+
+
+@pytest.mark.parametrize("reply, kind", [("  \n", "internal"), ("fail", "adapter"), ("raise", "internal")])
+def test_a_quick_answer_that_is_empty_or_fails_fails_the_run_with_every_spend(world, reply, kind):
+    world["lab"].load([said("question")], None, [reply])
+    out = ops.route(world["path"], request(world))
+    assert out["status"] == "failed" and out["failure"]["kind"] == kind and out["pending_id"] is None
+    assert row(world, out["run_id"])["tokens"] == (200 if reply == "raise" else 300)
+
+
+def test_a_stop_before_the_third_call_makes_none(world, monkeypatch):
+    monkeypatch.setattr(run_stop, "STOP_GRACE", 0.3)
     made = request(world)
-    store = ops_core.context(world["path"])["store"]
-    real = store.route_run_finish
-
-    def finish(conn, run_id, **kw):
-        done = real(conn, run_id, **kw)
-        ops.cancel(world["path"], made)
-        return done
-
-    monkeypatch.setattr(store, "route_run_finish", finish)
-    world["lab"].load([said("question")])
+    world["lab"].load([lambda: ops.cancel(world["path"], made) and said("question")], [said("question")], ["never"])
     out = ops.route(world["path"], made)
-    assert out["status"] == "cancelled" and out["pending_id"] is None
-    assert not (world["adapter"] / "last-router-prompt.md").exists()
+    assert out["status"] == "cancelled" and len(world["lab"].calls) == 2
+
+
+# --- which model, and what its record says ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("change, band", [({}, "reliable"), ({"band": "not reliable"}, "not reliable"),
+                                          ({"adapter": "another-one"}, "needs a test")])
+def test_only_a_reliable_record_of_this_adapter_proves_a_named_model(world, change, band):
+    record(world, **change)
+    ctx = ops_core.context(world["path"])
+    ctx["cfg"] = {**ctx["cfg"], "default_model": world["model"]}
+    routing = ops_models.router_route(ctx, ops_core._keys())
+    assert (routing["model"], routing["bands"][world["model"]]) == (world["model"], band)
+    assert routing["proven"] is (band == "reliable")
+
+
+@pytest.mark.parametrize("hashed", ["router_sha256", "list_sha256", "answer_sha256"])
+def test_a_changed_byte_of_the_router_proves_nobody(world, hashed):
+    content = json.loads(Path(simple.RECORD).read_text(encoding="utf-8"))
+    Path(simple.RECORD).write_text(json.dumps({**content, hashed: "0" * 64}), encoding="utf-8")
+    entry = ops_models.router_entry(ops_core.context(world["path"])["cfg"])
+    assert {p["band"] for p in entry["pairs"]} == {"needs a test"}
+    assert route(world, said())["routing"]["proven"] is False     # it still runs, marked not proven
+
+
+def test_auto_takes_the_cheapest_reliable_model(world, monkeypatch):
+    first, second = lab.models()[:2]
+    content = json.loads(Path(simple.RECORD).read_text(encoding="utf-8"))
+    made = lambda model, tokens: {**content["models"][world["model"]], "adapter": lab.reference(model)["adapter"],
+                                  "usage_mean": {"input": tokens}}
+    prices = {"input_usd_per_mtok": 1.0}
+    monkeypatch.setattr(ops_models.prices, "load", lambda path=None: {"models": {first: prices, second: prices}})
+    monkeypatch.setattr(ops_models, "price_table", lambda ctx: ({"models": {first: prices, second: prices}}, None))
+    for cheap in (first, second):
+        content["models"] = {model: made(model, 10 if model == cheap else 1000) for model in (first, second)}
+        Path(simple.RECORD).write_text(json.dumps(content), encoding="utf-8")
+        ctx = ops_core.context(world["path"])
+        ctx["cfg"] = {**ctx["cfg"], "default_model": "auto"}
+        assert ops_models.router_route(ctx, None)["model"] == cheap
+        assert ops_models.router_entry(ctx["cfg"])["lab_models"][0] == cheap
+
+
+def test_config_says_each_model_s_band(world, monkeypatch):
+    monkeypatch.setattr(lab, "container_tool", lambda *a, **k: pytest.fail("config asked Docker"))
+    got = ops.config(world["path"])
+    assert got["router"][world["model"]] == "reliable" and got["waiting"] == [] and got["changed"] == []
 
 
 # --- the two answers ---------------------------------------------------------------------------------------------------
 
 
 def test_the_two_calls_run_at_the_same_time(world):
-    setting(world, "simple")
     world["lab"].meet = threading.Barrier(2, timeout=20)
     assert route(world, said())["kind"] == "plan"
 
 
 @pytest.mark.parametrize("first, second", [("demo-asks", "demo-writes"), ("demo-writes", "none"), ("none", "ask")])
 def test_two_different_choices_name_no_route(world, first, second):
-    setting(world, "simple")
     reply = lambda choice: said(choice, text="Which one?", recommended="The first")
     out = route(world, reply(first), second=[reply(second)])
     payload = item(world, out["pending_id"])["payload"]
     assert out["ending"] == "unclassified" and "tasks" not in payload and len(world["lab"].calls) == 2
     assert payload["why"] == f"the router names no route ({first}, {second})"
-    assert not (world["adapter"] / "last-router-prompt.md").exists()
 
 
 def test_one_unusable_answer_is_asked_once_more_and_then_names_no_route(world):
-    setting(world, "simple")
     out = route(world, said(), second=["not json", "still not json"])
     payload = item(world, out["pending_id"])["payload"]
     assert out["ending"] == "unclassified" and len(world["lab"].calls) == 3
@@ -317,21 +316,18 @@ def test_one_unusable_answer_is_asked_once_more_and_then_names_no_route(world):
 
 
 def test_the_first_answer_gives_the_plan_its_rest(world):
-    setting(world, "simple")
     out = route(world, said("demo-writes", rest="and print it"), second=[said("demo-writes", rest="and post it")])
     decision = item(world, out["pending_id"])
     assert [u["reply"] for u in decision["payload"]["unrouted"]] == ["and print it"]
 
 
 def test_a_skill_of_both_that_cannot_run_yet_says_so(world):
-    setting(world, "simple")
     (world["tree"] / "skills" / "demo-writes" / "evals" / "runtime-manifest.json").unlink()
     out = route(world, said("demo-writes"))
     assert item(world, out["pending_id"])["title"] == phrases.en("TITLE_CANNOT_YET")
 
 
 def test_a_flow_or_skill_the_project_lacks_names_no_route(world):
-    setting(world, "simple")
     out = route(world, said("demo-code"))
     payload = item(world, out["pending_id"])["payload"]
     assert out["ending"] == "unclassified" and "tasks" not in payload
@@ -340,7 +336,6 @@ def test_a_flow_or_skill_the_project_lacks_names_no_route(world):
 
 
 def test_among_two_deliveries_the_other_is_planned(world):
-    setting(world, "simple")
     out = route(world, said("demo-writes"), said("demo-code"), text="For the studio:\n\n- the market\n- the code")
     decision = item(world, out["pending_id"])
     assert [t["skill"] for t in decision["payload"]["tasks"]] == ["demo-writes"] and out["unrouted"] == 1
@@ -351,7 +346,6 @@ def test_among_two_deliveries_the_other_is_planned(world):
 
 
 def test_the_project_s_description_is_in_the_prompt_only_when_it_has_one(world):
-    setting(world, "simple")
     route(world, said())
     (world["project"] / "README.md").write_text("# Studio\n\nThe invented studio sells mugs to other studios.\n",
                                                 encoding="utf-8")
@@ -366,24 +360,23 @@ def asked_decided(world, tmp_path, first, second=None) -> dict:
     world["lab"].load(first, second)
     offer = simple.offered(ctx["cfg"], str(world["tree"]))
     return ops_simple.run(ctx, {"id": request(world)}, LINE, offer, str(tmp_path / "run"), answered=[], instructions="",
-                          model=simple.MODEL, budget=None, decided=True)
+                          model=world["model"], budget=None, decided=True)
 
 
 def test_work_already_decided_refuses_a_question_and_asks_once_more(world, tmp_path):
     result = asked_decided(world, tmp_path, [said("question"), said("demo-writes")])
-    assert result["question"] is False and result["response"].startswith("Route: demo-writes")
+    assert result["direct"] == "" and result["response"].startswith("Route: demo-writes")
     assert simple.PROMPT_DECIDED in world["lab"].calls[0]["prompt"] and len(world["lab"].calls) == 4
     assert simple.QUESTION_REFUSED in world["lab"].calls[2]["prompt"]
 
 
 def test_work_already_decided_and_a_question_twice_is_unusable(world, tmp_path):
     result = asked_decided(world, tmp_path, [said("question"), said("question")], [said("demo-writes")])
-    assert result["question"] is False and result["response"] == "Route: none"
+    assert result["direct"] == "" and result["response"] == "Route: none"
     assert result["why"] == "the router names no route (unusable, demo-writes)"
 
 
 def test_sources_and_a_language_reach_the_plan(world, monkeypatch):
-    setting(world, "simple")
     monkeypatch.setattr(ops_sources, "catalog_block", lambda ctx: CATALOG)
     monkeypatch.setattr(ops_sources, "known_ids", lambda ctx: ["survey-results"])
     out = route(world, said("demo-writes", sources=["survey-results"], language="pt-BR"))
@@ -393,7 +386,6 @@ def test_sources_and_a_language_reach_the_plan(world, monkeypatch):
 
 
 def test_a_request_with_its_own_language_asks_for_none(world):
-    setting(world, "simple")
     world["lab"].load([said("demo-writes", ask=False)])
     made = ops.request(world["path"], LINE, language="pt-BR")["request"]
     out = ops.route(world["path"], made)
@@ -402,7 +394,6 @@ def test_a_request_with_its_own_language_asks_for_none(world):
 
 
 def test_the_standing_instructions_are_in_the_prompt_and_a_refused_file_makes_no_call(world):
-    setting(world, "simple")
     file = world["project"] / "docs" / "workbench" / "instructions.md"
     file.write_text("Prefer the customer profile.\n", encoding="utf-8")
     route(world, said())
@@ -413,7 +404,6 @@ def test_the_standing_instructions_are_in_the_prompt_and_a_refused_file_makes_no
 
 
 def test_an_answered_question_is_settled_and_a_repeated_one_is_refused_once(world):
-    setting(world, "simple")
     ask = said("ask", text="Which country?", recommended="Yours")
     out = route(world, ask)
     ops.answer(world["path"], out["pending_id"], "yes")
@@ -428,14 +418,13 @@ def test_an_answered_question_is_settled_and_a_repeated_one_is_refused_once(worl
 
 
 def metered(world, monkeypatch) -> None:
-    real = ops_models.route
-    monkeypatch.setattr(ops_models, "route", lambda *args, **kw: {**real(*args, **kw), "billing": "metered"})
+    real = ops_models.router_route
+    monkeypatch.setattr(ops_models, "router_route", lambda *args: {**real(*args), "billing": "metered"})
     world["lab"].metered = True
 
 
 @pytest.mark.parametrize("on_a_key", [False, True])
 def test_both_calls_are_counted_and_the_time_is_the_longer_one(world, monkeypatch, on_a_key):
-    setting(world, "simple")
     if on_a_key:
         metered(world, monkeypatch)
     out = route(world, said())
@@ -444,19 +433,21 @@ def test_both_calls_are_counted_and_the_time_is_the_longer_one(world, monkeypatc
     assert run["cost_usd"] == (pytest.approx(0.02) if on_a_key else None)
 
 
-@pytest.mark.parametrize("side", [1, 2])
+@pytest.mark.parametrize("side", [1, 2, 3])
 def test_a_lost_count_of_one_call_leaves_the_run_s_spend_unknown(world, monkeypatch, side):
-    setting(world, "simple")
     metered(world, monkeypatch)
     world["lab"].lost = {side}
-    out = route(world, said())
+    if side == 3:
+        world["lab"].load([said("question")], None, ["Yes, on Fridays."])
+    else:
+        world["lab"].load([said()])
+    out = ops.route(world["path"], request(world))
     run = row(world, out["run_id"])
-    assert out["kind"] == "plan" and (run["tokens"], run["cost_usd"]) == (None, None)
+    assert out["kind"] == ("direct" if side == 3 else "plan") and (run["tokens"], run["cost_usd"]) == (None, None)
 
 
 @pytest.mark.parametrize("on_a_key", [False, True])
 def test_a_retried_second_call_is_counted_and_kept_beside_the_first(world, monkeypatch, on_a_key):
-    setting(world, "simple")
     if on_a_key:
         metered(world, monkeypatch)
     out = route(world, said(), second=["not json", said()])
@@ -470,17 +461,15 @@ def test_a_retried_second_call_is_counted_and_kept_beside_the_first(world, monke
 
 
 def test_both_refused_twice_is_unrecognised_with_no_fifth_call(world):
-    setting(world, "simple")
     out = route(world, "not json", "still not json")
     payload = item(world, out["pending_id"])["payload"]
     assert out["ending"] == "unclassified" and payload["raw"] == "still not json" and len(world["lab"].calls) == 4
-    assert row(world, out["run_id"])["tokens"] == 400 and not (world["adapter"] / "last-router-prompt.md").exists()
+    assert row(world, out["run_id"])["tokens"] == 400
 
 
 @pytest.mark.parametrize("broken, kind, tokens", [("raise", "internal", 100), ("fail", "adapter", 200)])
 @pytest.mark.parametrize("on_a_key", [False, True])
 def test_a_call_that_fails_keeps_what_the_other_spent(world, monkeypatch, broken, kind, tokens, on_a_key):
-    setting(world, "simple")
     if on_a_key:
         metered(world, monkeypatch)
     out = route(world, said(), second=[broken])
@@ -492,7 +481,6 @@ def test_a_call_that_fails_keeps_what_the_other_spent(world, monkeypatch, broken
 
 
 def test_a_retry_that_raises_keeps_what_every_call_spent(world):
-    setting(world, "simple")
     out = route(world, said(), second=["not json", "raise"])
     run = row(world, out["run_id"])
     assert out["status"] == "failed" and run["tokens"] == 200 and run["attempts"] == 2
@@ -500,7 +488,6 @@ def test_a_retry_that_raises_keeps_what_every_call_spent(world):
 
 @pytest.mark.parametrize("answer", [said(), "not json"], ids=["good-answers", "refused-answers"])
 def test_a_stop_during_the_calls_cancels_with_no_further_call(world, monkeypatch, answer):
-    setting(world, "simple")
     monkeypatch.setattr(run_stop, "STOP_GRACE", 0.3)
     made = request(world)
     world["lab"].load([lambda: ops.cancel(world["path"], made) and answer], [answer])
@@ -512,9 +499,8 @@ def test_a_stop_during_the_calls_cancels_with_no_further_call(world, monkeypatch
     assert ctx["store"].pending_list(ctx["conn"], "open") == []
 
 
-@pytest.mark.parametrize("budget, cap", [(None, 0.02), (0.5, 0.02), (0.08, 0.02), (0.05, 0.01), (0.04, 0.01), (0.03, 0.0)])
+@pytest.mark.parametrize("budget, cap", [(None, 0.10), (0.5, 0.10), (0.08, 0.02), (0.05, 0.01), (0.04, 0.01), (0.03, 0.0)])
 def test_the_cap_of_each_call(world, monkeypatch, budget, cap):
-    setting(world, "simple")
     monkeypatch.setattr(ops_runs, "_budget", lambda *args, **kw: budget)
     world["lab"].load([said()])
     out = ops.route(world["path"], request(world))
@@ -530,7 +516,6 @@ def test_the_cap_of_each_call(world, monkeypatch, budget, cap):
 
 @pytest.mark.parametrize("language", [None, "pt-BR"])
 def test_what_is_left_is_shown_and_the_tasks_are_the_same(world, language):
-    setting(world, "simple")
     path = world["project"] / "docs" / "workbench" / "runtime.json"
     if language:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -551,10 +536,9 @@ def test_what_is_left_is_shown_and_the_tasks_are_the_same(world, language):
 
 @pytest.mark.parametrize("channel", ["page", "messaging"])
 def test_what_is_left_is_printed_in_the_conversation_and_on_a_phone(world, channel):
-    setting(world, "simple")
     sender = None
     if channel == "messaging":
-        accept(world["path"], router="simple", policies=POLICIES, channels={"messaging": "staff"},
+        accept(world["path"], policies=POLICIES, channels={"messaging": "staff"},
                messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}]}, "notices": "text"})
         sender = f"telegram:{OWNER}"
     world["lab"].load([said(rest="and send it to the team")])
@@ -563,14 +547,12 @@ def test_what_is_left_is_printed_in_the_conversation_and_on_a_phone(world, chann
 
 
 def test_a_credential_in_what_is_left_is_masked(world):
-    setting(world, "simple")
     secret = "AKIA" + "IOSFODNN7EXAMPL0"   # an invented key of the form the scan knows
     part = item(world, route(world, said(rest=f"store {secret}"))["pending_id"])
     assert secret not in json.dumps(part) and "<line removed" in part["payload"]["unrouted"][0]["reply"]
 
 
 def test_a_request_of_two_deliveries_where_one_has_a_rest(world):
-    setting(world, "simple")
     text = "For the studio:\n\n- the market\n- the customer"
     out = route(world, said("demo-asks"), said("demo-writes", rest="and print it"), text=text)
     decision = item(world, out["pending_id"])
@@ -583,25 +565,48 @@ def test_a_request_of_two_deliveries_where_one_has_a_rest(world):
 @pytest.mark.parametrize("answers, shown", [([said("none")], "short"), (["not json", "{still not}"], "Path: none")],   # a phone says "Path" for "Route"
                          ids=["a-none", "refused-twice"])
 def test_a_delivery_with_no_route_shows_words_on_a_phone_and_no_json(world, answers, shown):
-    setting(world, "simple")
-    accept(world["path"], router="simple", policies=POLICIES, channels={"messaging": "staff"},
+    accept(world["path"], policies=POLICIES, channels={"messaging": "staff"},
            messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}]}, "notices": "text"})
     world["lab"].load([said("demo-asks"), *answers])
     out = ops.say(world["path"], "For the studio:\n\n- the market\n- book a train", channel="messaging", sender=f"telegram:{OWNER}")
     assert f"Not planned 1: book a train.\n{shown}" in out["reply"] and "{" not in out["reply"]
 
 
-# --- config ------------------------------------------------------------------------------------------------------------
+@pytest.mark.parametrize("channel", ["messaging", "page", "terminal"])
+def test_a_list_of_questions_only_gets_every_answer(world, channel):
+    accept(world["path"], policies=POLICIES, messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}]}})
+    world["lab"].load([said("question"), said("question")], None, ["Yes, on Fridays.", "Ten people."])
+    sender = f"telegram:{OWNER}" if channel == "messaging" else None
+    out = ops.say(world["path"], "For the studio:\n\n- do we open on Fridays?\n- how many are we?", channel=channel, sender=sender)
+    assert out["reply"].startswith("Yes, on Fridays.\n\nTen people.") and out["pending_id"] is None
+    ctx = ops_core.context(world["path"])
+    assert [t["state"] for t in ctx["store"].tasks_list(ctx["conn"]) if t["parent_id"] is None] == ["cancelled"]
 
 
-def test_config_says_the_setting_and_whether_the_test_is_of_this_code_and_calls_no_docker(world, monkeypatch):
-    monkeypatch.setattr(lab, "container_tool", lambda *a, **k: pytest.fail("config asked Docker"))
-    path = world["project"] / "docs" / "workbench" / "runtime.json"
-    raw = json.loads(path.read_text(encoding="utf-8"))
-    path.write_text(json.dumps({**raw, "router": "simple"}), encoding="utf-8")   # not accepted yet
-    got = ops.config(world["path"])
-    assert got["accepted"] is False and got["router"] == {"setting": "simple", "tested": True, "waiting": [], "changed": []}
-    record(world, router_sha256="0" * 64)
-    assert ops.config(world["path"])["router"]["tested"] is False
-    Path(simple.RECORD).write_text("{", encoding="utf-8")
-    assert ops.config(world["path"])["router"]["tested"] is False
+def test_the_quick_answer_gets_the_requests_language_the_answers_and_the_instructions(world):
+    file = Path(world["path"], "docs", "workbench", "instructions.md")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("Never name a competitor.\n", encoding="utf-8")
+    made = ops.request(world["path"], LINE, language="pt-BR")["request"]
+    world["lab"].load([said("ask", text="Which country?", recommended="Yours", ask=False)])
+    asked = ops.route(world["path"], made)
+    ops.answer(world["path"], asked["pending_id"], "yes")
+    world["lab"].load([said("question", ask=False)], None, ["Sim."])
+    assert ops.route(world["path"], made)["next"] == "Sim."
+    prompt = [c for c in world["lab"].calls if c["side"] == 3][-1]["prompt"]
+    assert '"language": "pt-BR"' in prompt and '"answer": "yes"' in prompt and "Which country?" in prompt
+    assert "Never name a competitor." in prompt
+
+
+def test_a_model_with_no_key_comes_after_one_that_has_it(world):
+    class Keys:
+        def __init__(self, without):
+            self.without = without
+
+        def found(self, model):
+            return model != self.without
+
+    cfg = ops_core.context(world["path"])["cfg"]
+    assert ops_models.router_entry(cfg)["lab_models"][0] == world["model"]
+    order = ops_models.router_entry(cfg, Keys(world["model"]))["lab_models"]
+    assert order[-1] == world["model"] and len(order) > 1

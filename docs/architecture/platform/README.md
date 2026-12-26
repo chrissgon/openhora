@@ -45,7 +45,7 @@ openhora is a workbench of skills that let a model build a digital solution end 
    python3 runtime/cli.py status   --project <dir>
    ```
 
-   Without `--flow`, the request waits for its route: `route --project <dir> --request <id>` runs the router skill (a model call), and `approve --id <n> --sha256 <the plan's hash>` creates the tasks. `proof --project <dir>` shows, without a model call, which model each skill would run on and why. `run-next` again runs the next ready task; a run that asks waits for your `answer`, and the task runs again with it.
+   Without `--flow`, the request waits for its route: `route --project <dir> --request <id>` runs the light router (model calls), and `approve --id <n> --sha256 <the plan's hash>` creates the tasks. `proof --project <dir>` shows, without a model call, which model each skill would run on and why. `run-next` again runs the next ready task; a run that asks waits for your `answer`, and the task runs again with it.
 
 4. **Where the result lands.** The documents a skill writes come back into the project, under `docs/<area>/`, and the state file `docs/workbench/state.md` gets the skill's draft rows, decisions and open questions. Each run's copy, prompt and output are kept in `<data_dir>/task-runs/<run id>/`; the records (requests, tasks, runs, pending decisions, approvals) are in the store at `store_db`. A use of each skill is recorded in the project's `.workbench-local/evidence/`, and your verdict on a run is one command: `verdict --project <dir> --run <id> --word worked|corrected|failed`.
 
@@ -151,7 +151,7 @@ An arrow is "may read or call". The service, the MCP mode and the messaging brid
 The path of one request from a text to its documents and a pull request, each step with the layer and the module or command that does it. The runtime's page states each rule in full.
 
 1. **Request** (shell, then runtime). `cli.py request` (or a line typed in `chat.py`, a request sent from the local page or a tool of the MCP mode) calls `ops.request`, which records the request in the store (`request_add`). With `--flow`, the plan is the flow file's tasks at once; without it, the request waits for its route.
-2. **Route** (runtime, through the lab). `ops.route` runs the router skill once, as it is, asked only for the route; `runtime/router.py` reads the one route line `Route: <name> (...)` or the question lines, and nothing else. A reply that asks becomes a `question`; anything else reaches the person whole.
+2. **Route** (runtime, through the lab). `ops.route` runs the light router: two calls with no tools over a tested list, and a route only when both agree; `runtime/router.py` reads the route line or the question line. An ask becomes a `question`, a question that needs no work gets a quick answer, and anything else is `Route: none`.
 3. **Plan approved** (runtime). `runtime/plan.py` builds the tasks from the flow file or a one-skill route, checks each skill against the packs of the enabled area agents (a skill outside them is refused with the pack to add, `plan.scope_refusal`), and opens a `plan` pending decision with the plan's hash. No task exists until `approve --sha256 <hash>`; the router creates none (limit L19).
 4. **Task claimed** (runtime, store). `run-next`, the dispatcher's worker or the local service's own dispatch loop (every 30 seconds unless it is started with `--no-dispatch`) decides which ready tasks may start (`runtime/parallel.py`: a free slot of the task's agent and of the project, no code task of the request running, no file in use) and starts each as a process of its own (`run-task`), which claims its task under the claim lock (`task_claim`).
 5. **The copy that enters the run** (runtime). `runtime/workcopy.py` decides what enters a fresh copy (limits L1 to L6): the versioned files, the documents and the state file, the declared machine files and the task's file drop; only the declared artifacts for a task with the web; never the store, the configuration, a tool's settings or a credential.
@@ -177,7 +177,7 @@ sequenceDiagram
     P->>S: request "<text>"
     S->>O: request
     O->>St: request_add
-    O->>L: route: one run of the router skill
+    O->>L: route: one run of the light router
     L-->>O: the route line
     O->>St: plan_open (kind plan, its hash)
     P->>S: approve --sha256 <plan hash>
@@ -238,7 +238,7 @@ The names fixed for this work. Use each exactly.
 | Pending decision | What a task waits for the person to decide, of six kinds: `plan`, `question`, `review`, `effect`, `acceptance`, `your_document` |
 | File drop | The folder through which the person hands a file to one task, `<project>/.workbench-local/drop/<task id>/` |
 | Area agent | A scope: a pack of skills, a queue, two daily caps (runs per day for subscription and free credentials, dollars per day for metered ones) and an autonomy mode; no persona text and no file under `agents/` |
-| Planning agent | The area agent named `planning`, whose pack holds the router skill; it returns a route and creates no task |
+| Planning agent | The area agent named `planning`; its router returns a route and creates no task |
 | Flow file | `flows/<name>.json`: the tasks of a flow and their written dependencies, read by code; not a `flow-` skill |
 | Runtime manifest | `skills/<name>/evals/runtime-manifest.json`: what the runtime knows of a skill that its frontmatter does not declare |
 | Project configuration | `<project>/docs/workbench/runtime.json`, accepted by its hash |

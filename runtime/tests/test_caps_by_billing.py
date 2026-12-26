@@ -498,6 +498,9 @@ def test_the_planning_agent_s_router_run_is_held_by_the_billing_of_its_route(tre
     run = store.route_run_start(conn, request, skill="core-orchestrator", model="m", adapter="h", billing="metered")["run_id"]
     store.route_run_finish(conn, run, status="ok", cost_usd=0.5)
     assert ops_say._planning_may_start(ctx) == (False, "cap: usd per day")
+    # the billing asked about is the router's own route, not the router skill's
+    monkeypatch.setattr(st.load("ops_models"), "router_route", lambda c, keys: {"billing": "subscription"})
+    assert ops_say._planning_may_start(ctx) == (True, "")
 
 
 # --- the spend limit travels with a metered run --------------------------------------------------------------------------------

@@ -67,6 +67,11 @@ def router_prompt(tree) -> str:
     return (tree["adapter"] / "last-router-prompt.md").read_text(encoding="utf-8")
 
 
+def router_data(tree) -> dict:
+    """The data line of the last prompt the router was given: the request, and the answers of the person."""
+    return json.loads(next(line for line in router_prompt(tree).split("\n") if line.startswith('{"request"')))
+
+
 def say(tree, line: str) -> dict:
     return ops.say(str(tree["project"]), line)
 
@@ -90,11 +95,11 @@ def test_a_line_after_the_router_s_question_is_its_answer(tree):
     reply(tree, ASKING)
     reply(tree, FLOW, "router-reply-2.md")
     asked = say(tree, "Which market first?")
-    assert asked["reply"].startswith(ASKING.rstrip("\n")) and asked["reply"].endswith(ops.ASK_NEXT)
+    assert asked["reply"].startswith("Q1: ") and asked["reply"].endswith(ops.ASK_NEXT)
     answered = say(tree, "The clinic project.")
     assert answered["request_id"] == asked["request_id"]
     assert ops.pending(str(tree["project"]), answered["pending_id"])["kind"] == "plan"
-    assert "--- the user's answer 1 ---\nThe clinic project." in router_prompt(tree)
+    assert "The clinic project." in json.dumps(router_data(tree)["answers"])
 
 
 def test_new_starts_another_request_whatever_is_open(tree):
@@ -124,11 +129,11 @@ def test_an_unknown_command_gets_the_help_and_runs_nothing(tree):
 
 def test_the_first_line_of_an_exchange_reaches_the_router_without_memory(tree):
     say(tree, "Which market first?")
-    assert router_prompt(tree).startswith("Which market first?\n") and ops.MEMORY_HEAD not in router_prompt(tree)
+    assert router_data(tree)["request"] == "Which market first?" and ops.MEMORY_HEAD not in router_prompt(tree)
     out = say(tree, "Which market first?")
     say(tree, f"/approve {out['pending_id']}")
     say(tree, "Write the profile next.")  # the earlier request is planned: a new exchange
-    assert router_prompt(tree).startswith("Write the profile next.\n")
+    assert router_data(tree)["request"] == "Write the profile next."
 
 
 def test_the_memory_is_the_last_turns_cut_to_its_budget_oldest_dropped_first(tree):
@@ -146,9 +151,9 @@ def test_the_memory_is_the_last_turns_cut_to_its_budget_oldest_dropped_first(tre
     reply(tree, ASKING)
     say(tree, "Which market first?")
     say(tree, "/new And who buys first?")
-    prompt = router_prompt(tree)
-    assert prompt.startswith(ops.MEMORY_HEAD + "\nuser: Which market first?\nassistant: Route: flow-demo")
-    assert f"\n\n{ops.MEMORY_TAIL}\nAnd who buys first?\n" in prompt
+    prompt = router_data(tree)["request"]
+    assert prompt.startswith(ops.MEMORY_HEAD + "\nuser: Which market first?\nassistant: Q1: ")
+    assert f"\n\n{ops.MEMORY_TAIL}\nAnd who buys first?" in prompt
 
 
 def test_a_reply_of_the_model_is_never_read_as_a_command(tree):
@@ -167,7 +172,7 @@ def test_the_planning_agent_at_its_cap_runs_nothing_and_says_why(tree, monkeypat
     say(tree, "Which market first?")
     out = say(tree, "/new Who buys first?")
     assert out["ran"] is False and "cap: runs per day" in out["reply"] and out["request_id"] is None
-    assert st.calls(tree["adapter"]) == ["core-orchestrator 1"]
+    assert st.calls(tree["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2"]
     configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "stopped", "max_runs_per_day": 10}})
     assert "stopped" in say(tree, "Who buys first?")["reply"]
 
@@ -190,3 +195,27 @@ def test_both_sides_of_the_conversation_are_kept_in_the_store(tree):
     assert [(m["role"], m["task_id"]) for m in rows] == [("user", None), ("assistant", out["request_id"]),
                                                         ("user", None), ("assistant", None)]
     assert rows[0]["text"] == "Which market first?" and rows[1]["text"] == out["reply"] and rows[1]["run_id"]
+
+
+def test_a_reply_code_gave_and_closed_does_not_reset_the_routers_memory_nor_enter_it(tree):
+    """Review of #515: the reply to a line whose request code cancelled (here the quick answer) is stored under that request (S4), and the router's memory is what it was: the earlier line is
+    still in it, the reply is not."""
+    reply(tree, "Route: none (direct)\nNext: nothing yet.\n")
+    say(tree, "I want to build a cafe app with a menu")
+    reply(tree, FLOW)
+    say(tree, "start with the menu screen")
+    request = router_data(tree)["request"]
+    assert request.startswith(ops.MEMORY_HEAD) and "user: I want to build a cafe app with a menu" in request, request
+    assert "assistant:" not in request.split(ops.MEMORY_TAIL)[0], "the reply code gave is not part of the memory"
+
+
+def test_vacuity_a_reply_that_settles_the_exchange_drops_the_earlier_line_from_the_memory(tree, monkeypatch):
+    """The planted fault: the mark that says code closed the request is not read, so the reply is a settled mark again (the first version of S4)."""
+    ops_say = st.load("ops_say")
+    monkeypatch.setattr(ops_say, "CODE_CLOSED", "conversation:not-read:{id}")
+    reply(tree, "Route: none (direct)\nNext: nothing yet.\n")
+    say(tree, "I want to build a cafe app with a menu")
+    monkeypatch.setattr(ops_say, "CODE_CLOSED", "conversation:code-closed:{id}")
+    reply(tree, FLOW)
+    say(tree, "start with the menu screen")
+    assert "cafe app" not in router_prompt(tree)
