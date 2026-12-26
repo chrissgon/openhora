@@ -69,7 +69,7 @@ def newer(draft, said=None) -> bool:
     """Whether the line the calling thread reads is no answer to the question of a write draft, which it then neither answers nor drops (DRAFT-ONCE). `draft` holds when its question was made
     ("kept"), when its send ended well ("shown"), that it failed ("failed") and the lines it took ("said"). In order:
       a stop word answers the draft that goes on from the one open when it came, whatever the times;
-      no line answers a question made after it came (by the count), or one whose send failed;
+      else no line answers a question made after it came (by the count), or one whose send failed;
       a line received at or before "kept" does not answer, one received after "shown" does;
       between the two (the send was still ending) it answers, unless it repeats a line the draft already took: that is a second delivery.
     A time later than now is ignored (the clock was set back). False when no moment is held for the line."""

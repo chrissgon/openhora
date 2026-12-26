@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -225,6 +226,8 @@ def test_the_locks_of_the_senders_are_not_kept():
     for n in range(200):
         with drafts.turn("messaging", f"telegram:{n}"), drafts.turn("messaging", f"telegram:{n}"):
             pass
+    with drafts.turn("messaging", "1"), drafts.turn("page", "1"):
+        assert len(drafts._TURNS) == 2, "a lock per channel and sender"
     assert drafts._TURNS == {}
 
 
@@ -326,6 +329,7 @@ def test_the_one_rule():
     assert not newer(now, kept=ahead, shown=ahead) and newer(now, "2", shown=ahead) and not newer(now - 1, kept=ahead, shown=None), "a clock set back"
     with line_received.line(0, ["ask"]):
         assert not newer(now - 11) and not newer(now - 11, failed=True), "a stop word for the request the draft continues"
+    assert newer(now - 11), "the stop word's lines are held for its block only"
     for other in (["another"], ["ask", "3"], ["ask", "2", "more"]):
         with line_received.line(0, other):
             assert newer(now - 11), other
@@ -390,3 +394,85 @@ def test_the_question_asked_again_is_the_last_message_a_list_mark_follows(desk, 
     monkeypatch.setattr(desk.bridge, "list_waits", lambda listed, chat: True)
     desk.together((OWNER, "2"), (OWNER, "2"))
     assert len(desk.new(n)) == 2 and desk.bridge.list_message[OWNER] == desk.bridge.last_sent[OWNER]
+
+
+def refused(desk, monkeypatch, which, how="failed"):
+    """The send of one question of a new event fails ("account": the first; "title": the next): the number of messages so far, and the function that mends the send."""
+    n = len(desk.texts(OWNER))
+    real = desk.bridge.messenger.send
+
+    def send(chat, message):
+        if message["text"].startswith("Which account?" if which == "account" else TITLE):
+            raise providers.MessengerError(how, "invented")
+        return real(chat, message)
+    if which == "title":
+        n = desk.asked()
+    monkeypatch.setattr(desk.bridge.messenger, "send", send)
+    desk.say(OWNER, ASK if which == "account" else "2", received=desk.bridge.wall())
+    assert desk.live()["failed"]
+    return n, lambda: monkeypatch.setattr(desk.bridge.messenger, "send", real)
+
+
+@pytest.mark.parametrize("which", ["account", "title"])
+@pytest.mark.parametrize("word", ["cancela", "no"])
+@pytest.mark.parametrize("mended", [True, False])
+def test_a_stop_word_after_a_failed_send_cancels_at_once(desk, monkeypatch, which, word, mended):
+    n, mend = refused(desk, monkeypatch, which)
+    if mended:
+        mend()
+    desk.say(OWNER, word, received=desk.bridge.wall())
+    assert desk.live() is None and desk.new(n)[-1] == phrases.text("NW_CANCELLED", {"language": "en"}), desk.new(n)
+
+
+def test_a_line_that_is_refused_takes_no_question_that_never_went_out(desk, monkeypatch):
+    n, mend = refused(desk, monkeypatch, "title")
+    mend()
+    monkeypatch.setattr(desk.bridge, "holds_line", lambda project, chat, text: True)
+    desk.say(OWNER, "what did the team do yesterday?", received=desk.bridge.wall())      # no answer to it: only the never-sent rule could take the line
+    assert desk.live()["need"] == "title" and desk.live()["failed"], "neither asked again nor answered"
+    assert cards(desk.new(n)) == [] and not [t for t in desk.new(n) if t.startswith(TITLE)]
+
+
+def test_a_reply_to_a_card_that_asks_is_not_taken_by_a_question_that_never_went_out(monkeypatch):
+    turns, wrote = st.load("messaging_turn"), []
+    monkeypatch.setattr(turns, "_asks_answer", lambda bridge, card: True)
+    stand = SimpleNamespace(write_unsent=lambda chat: True, holds_line=lambda *a: False, write=lambda *a, **k: wrote.append(a), write_forget=lambda *a: False)
+    turn = SimpleNamespace(kind="reply", intent={"reply_to": "1"}, record=lambda ref: {}, project={}, chat="1", raw="yes please")
+    assert turns.write_draft_take(stand, turn, True) is False and wrote == []
+
+
+def test_the_next_question_has_its_own_moment(desk):
+    n = desk.asked()
+    at = desk.bridge.wall()
+    desk.update(OWNER, "2", received=at)
+    desk.settle()
+    desk.update(OWNER, "Dentista", received=at)
+    desk.settle()
+    assert cards(desk.new(n)) == [] and desk.live()["need"] == "title", "received before the title question was made"
+
+
+def test_a_question_kept_again_has_not_failed(desk):
+    desk.asked()
+    st.load("ops_natural_writes")._keep("messaging", f"telegram:{OWNER}", dict(desk.live(), failed=True, shown=1.0))
+    assert not desk.live()["failed"] and desk.live()["shown"] is None
+
+
+@pytest.mark.parametrize("change,line", [({}, "Dentista Lee"), ({"failed": True}, "Consultation Lee")])
+def test_a_line_that_was_or_may_have_been_an_answer_is_not_stored(desk, change, line):
+    desk.asked()
+    draft, ctx = desk.live(), ops_core.context(desk.path)
+    draft["said"].append("Dentista Lee")
+    draft.update(change)
+    received = draft["kept"] - 1 if not change else draft["kept"] + 1
+    with line_received.hold(received):
+        assert ops_natural.stored_line(ctx, line, "messaging", f"telegram:{OWNER}") == phrases.text("NW_PRIVATE_LINE", ctx["cfg"])
+
+
+def test_a_question_that_never_went_out_takes_no_line_on_the_way_to_the_conversation(desk, monkeypatch):
+    refused(desk, monkeypatch, "title")[1]()
+    sender = f"telegram:{OWNER}"
+    state = SimpleNamespace(asked=None, natural_channel="messaging")
+    moment = ops.line_arrived(desk.path, sender, "Dentista")
+    assert moment["draft"] is not None, "the moment holds it, for a stop word"
+    reply = st.load("ops_turn").draft_answer(desk.path, ops_core.context(desk.path), "Dentista", "messaging", sender, {"moment": moment}, state)
+    assert reply is None and desk.live()["need"] == "title" and desk.live()["failed"]

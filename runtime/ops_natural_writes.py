@@ -89,7 +89,7 @@ def live(channel, sender):
 
 def _keep(channel, sender, state: dict) -> None:
     """Keep the draft whose question is asked now, asked again included, with its place in the count and the moment it was made (DRAFT-ONCE, #1430)."""
-    drafts.put(*_slot(channel, sender), dict(state, n=line_received.tick(), kept=time.time(), shown=None), "write", ttl=DRAFT_TTL)
+    drafts.put(*_slot(channel, sender), dict(state, n=line_received.tick(), kept=time.time(), shown=None, failed=False), "write", ttl=DRAFT_TTL)
 
 
 def forget(channel, sender) -> None:
@@ -710,7 +710,7 @@ def answer(project: str, ctx: dict, state: dict, said: str, channel, sender, ext
 
 
 def natural_write(project: str, line: str, *, channel: str = "messaging", sender=None, seed=None) -> dict:
-    """The messaging bridge's entry (ops.natural_write; not a row of the table): the sender's live write draft is tried first (not one asked after the line came: DRAFT-ONCE), then the line as a new write, then the seed
+    """The messaging bridge's entry (ops.natural_write; not a row of the table): the sender's live write draft is tried first (not one the line cannot answer, `line_received.newer`: a write request in the line still replaces it), then the line as a new write, then the seed
     (a reminder question answered "event", the loose verb's question, the caption of a file). Returns {"reply": the sentence | None, "resend": the decision whose card the
     bridge sends, "asked": true when a question was kept}. `reply` None: the line is no write form and answers nothing: the caller handles it as any plain line."""
     with turn_gate.turn():      # S41-6: the line's refresh budget (limits L52 and L53); an inner reuse inside a line, an entry of its own when the entry is called directly
@@ -721,7 +721,7 @@ def natural_write(project: str, line: str, *, channel: str = "messaging", sender
         draft = live(channel, sender)
         reply = None
         if draft is not None and seed is None and line_received.newer(draft, said):
-            draft = None      # DRAFT-ONCE: asked after the line came: not answered; only a question the line itself asks replaces it
+            draft = None      # DRAFT-ONCE: not an answer to it; a write request in the line replaces it, as any does
         if draft is not None and seed is None:
             reply = answer(project, ctx, draft, said, channel, sender, extras)
             if reply is None:

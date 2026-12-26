@@ -197,6 +197,8 @@ def draft_answer(project, ctx, said, channel, sender, extras, state):
     moment = extras.get("moment") or {}
     if draft is None or ("draft" in moment and moment["draft"] is not draft):      # LINE-ONCE-2: a question asked after the line came is not answered or dropped by it
         return None
+    if draft.get("failed") and natural.confirm_kind(said) != "no":
+        return None      # DRAFT-ONCE: a question that never went out takes no answer; the moment holds it for a stop word
     owner = ops_natural._owner(draft)
     answers = ops_natural._writes().answers(ctx, draft, said) if owner == "write" and channel != "mcp" else owner != "write" and ops_natural._answers(ctx, draft, said, owner) is not None
     if not answers and channel == "messaging" and ops_conversation.holds(ctx, sender, said):
@@ -389,7 +391,7 @@ def arrived(project: str, ctx, sender, line: str, later: bool = False) -> dict:
     in memory: a store that cannot be read now (`UNREAD`) never leaves an old question open beside the line."""
     moment = plan_confirm.arrive(project, sender, line)
     draft = ops_natural._live(ops_natural._slot("messaging", sender))
-    if draft is not None and line_received.newer(draft, line):
+    if draft is not None and not draft.get("failed") and line_received.newer(draft, line):
         draft = None      # DRAFT-ONCE: a write's question the line does not answer (`line_received.newer`) is not one it drops either
     try:
         ctx = ctx or ops_say.core.context(project)
