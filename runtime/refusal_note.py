@@ -93,9 +93,12 @@ def _unexpected_place(stored) -> str:
     return found if PLACE.fullmatch(found) else ""
 
 
-def note(row: dict, cfg=None, tag=None):
+def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
     if row.get("state") == "failed" and _unexpected_place(stored):
+        if phone:
+            with phrases.scope(tag or phrases.current_scope()):
+                return phrases.phone(SHORT, cfg)
         return _text((UNEXPECTED, {"error": _unexpected_place(stored)}), cfg, tag)
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
@@ -106,8 +109,8 @@ def note(row: dict, cfg=None, tag=None):
     return _text(record["said"], cfg, tag)
 
 
-def task(row: dict, cfg=None, tag=None) -> dict:
-    said = note(row, cfg, tag)
+def task(row: dict, cfg=None, tag=None, phone: bool = False) -> dict:
+    said = note(row, cfg, tag, phone)
     return row if said == row.get("note") else {**row, "note": said}
 
 

@@ -14,7 +14,7 @@ import pytest
 import standin_tree as st
 from test_effects import gate_project, shown_gate, tree  # noqa: F401  (a fixture)
 from test_refusal_note import HIDDEN, ops, phrases, refusal_note, speak
-from test_refusal_note_phone import SENDER, make_bridge
+from test_refusal_note_phone import PLACE, SENDER, make_bridge
 
 drafts, ops_natural = st.load("drafts"), st.load("ops_natural")
 AGAIN = "Write that part again, shorter"
@@ -87,3 +87,15 @@ def test_a_reply_to_the_card_is_not_the_answer_to_the_open_question_of_a_write(d
                                                    "fields": {"when": "x"}}, "write", ttl=600)
     assert d.bridge.write_open(d.project, SENDER)
     assert d.reply("Shorter")["answer"] == "Shorter" and drafts.get("messaging", f"telegram:{SENDER}", "write"), "the question still waits"
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_progress_on_a_phone_leaves_out_the_type_and_the_place_of_an_error(desk, monkeypatch, language):
+    d = desk(language)
+    context = st.load("ops_core").context(d.path)
+    context["conn"].execute("update tasks set state = 'failed', note = ? where id = ?", (refusal_note.unexpected(PLACE), ops.pending(d.path, d.number)["task_id"]))
+    context["conn"].commit()
+    monkeypatch.setattr(d.bridge, "say", d.say)
+    d.send("/progress")
+    assert PLACE not in d.texts()[-1] and phrases.phone("RUN_UNEXPECTED_SHORT", {"language": language}) in d.texts()[-1]
+    assert PLACE in ops.progress(d.path)["text"], "the terminal and the page still show it"
