@@ -172,3 +172,62 @@ console.log(JSON.stringify({ second, back: search().value, searched: [...new Set
 """)
     assert out["second"] == "", out
     assert out["back"] == "words of the first" and out["searched"] == [f"{PID}|words of the first"], out
+
+
+@needs_node
+def test_a_day_picked_in_one_projects_feed_is_not_the_others_and_comes_back(tmp_path):
+    feed = r"""
+api.feedDay = async (...args) => { calls.push(["feedDay", ...args]); return { day: (args[1] || {}).day || "2026-10-01", lines: [], counts: {} }; };
+api.clock = async () => ({ today: "2026-10-01", now: "2026-10-01T12:00:00Z", offset_minutes: 0 });
+"""
+    out = node(tmp_path, apart(f"#/p/{PID}", feed) + r"""
+all('[role="tab"]').filter((t) => t.textContent.startsWith("Feed"))[0].click(); await settle();
+const day = () => all("select").filter((i) => i.attrs["aria-label"] === "Day")[0];
+day().value = "2026-09-30"; (day().listeners.change || []).forEach((fn) => fn({ target: day() })); await settle();
+await go(routes.buildingHash(B));
+const second = day().value;
+await go(routes.buildingHash(A));
+console.log(JSON.stringify({ second, back: day().value, asked: [...new Set(sent("feedDay").map((c) => `${c[1]}|${(c[2] || {}).day || ""}`))] }));
+""")
+    assert out["second"] == "" and out["back"] == "2026-09-30", out
+    assert out["asked"] == [f"{PID}|", f"{PID}|2026-09-30", f"{OTHER}|"], out
+
+
+@needs_node
+def test_a_search_still_waiting_for_the_typing_to_pause_is_dropped_when_the_project_changes(tmp_path):
+    feed = r"""
+api.feedDay = async () => ({ day: "2026-10-01", lines: [], counts: {} });
+api.feedSearch = async () => ({ days: [], results: [] });
+const waiting = new Set();      // the pause's timers neither run nor cleared
+const realSet = globalThis.setTimeout, realClear = globalThis.clearTimeout;
+globalThis.setTimeout = (fn, ms, ...rest) => {
+  if (!(ms > 100)) return realSet(fn, ms, ...rest);
+  const id = realSet(() => { waiting.delete(id); fn(); }, ms, ...rest);
+  waiting.add(id);
+  return id;
+};
+globalThis.clearTimeout = (id) => { waiting.delete(id); realClear(id); };
+"""
+    out = node(tmp_path, apart(f"#/p/{PID}", feed) + r"""
+all('[role="tab"]').filter((t) => t.textContent.startsWith("Feed"))[0].click(); await settle();
+const search = () => all("input").filter((i) => i.attrs["aria-label"] === "Search the feed")[0];
+const before = waiting.size;
+type(search(), "words of the first");
+const typed = waiting.size - before;
+await go(routes.buildingHash(B));
+console.log(JSON.stringify({ typed, left: waiting.size - before }));
+""")
+    assert out == {"typed": 1, "left": 0}, out
+
+
+@needs_node
+def test_a_redraw_of_the_same_project_keeps_the_overlay_and_what_is_typed_in_it(tmp_path):
+    out = node(tmp_path, apart(f"#/p/{PID}/agent/planning") + r"""
+await tab("Chat");
+const field = composer();
+type(field, "Half a line");
+await go(agentRoute(A, PLANNING));
+console.log(JSON.stringify({ same: composer() === field, text: composer().value }));
+""")
+    assert out == {"same": True, "text": "Half a line"}, out
+
