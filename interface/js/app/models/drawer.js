@@ -570,7 +570,8 @@ export function chatOf(agent, read, unsent, closed = false, open = []) {
     return /** @type {Message} */ ({ id, from: "system", text });
   });
   unsent.forEach((text, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
-  return { messages, lane: null };
+  // `unread`: an empty list that is not yet the conversation's
+  return { messages, lane: null, ...(read.value ? {} : { unread: true }) };
 }
 
 /** What the chat says when a line typed to the planning agent is a decision command: decisions are taken on their card (decisions REQ-24), never by a typed line. */
@@ -630,6 +631,8 @@ export function drawerOf(input) {
     return { id, kind, title: named, label: `${kind} ${named}` };
   };
   const needs = decisions.filter((d) => ownerOf(d) === name).map(rowOf);
+  // a project not accepted gives no agents: nothing to load
+  if (input.accepted === false) return { drawer: { state: "not-accepted", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
   if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
 
   const agents = listOf(answer.agents);
@@ -643,7 +646,7 @@ export function drawerOf(input) {
   }
 
   const status = input.status.value;
-  const states = agentStates({ agents: answer, status, pending: input.pending.value }, input.accepted !== false);
+  const states = agentStates({ agents: answer, status, pending: input.pending.value }, true);
   const state = states.get(name) || "idle";
   const stopped = agent.mode === "stopped";
   /** @type {AgentHead} */

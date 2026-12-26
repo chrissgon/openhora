@@ -727,3 +727,27 @@ def test_the_reception_avatar_draws_the_owl_where_the_avatar_block_is_used_and_a
     assert o["human"][:2] == ["CANVAS", "wb-blk-avatar-art wb-blk-bust"], "a human's look is unchanged"
     assert o["size"] == [20, 20, 20] and o["opaque"] is True, "20 x 20 art pixels, shown at the bust's 30 px by its stylesheet (1.5x, pixelated)"
     assert o["painted"] == [20, 20, 20, 20] or o["painted"] == ["20", "20", 20, 20]
+
+
+TEAM_QUIET = r"""
+import "@FAKE@";
+import { createTeam } from "@JS@/blocks/team.js";
+const team = createTeam({ agentHref: () => "#", onSend() {}, onErase() {}, onDraft() {} });
+const look = () => ({ text: team.el.textContent, empty: team.el.querySelectorAll(".wb-blk-feed-empty").length });
+team.set({ items: [], canSend: false, unavailable: "The team channel is not available." });
+const off = look();
+team.set({ items: [], canSend: false });
+console.log(JSON.stringify({ off, withheld: look() }));
+"""
+
+
+@needs_node
+def test_a_team_channel_that_is_not_available_invites_nobody_to_write(tmp_path):
+    off = run_node(tmp_path, TEAM_QUIET)["off"]
+    assert off["empty"] == 0 and off["text"].count("The team channel is not available.") == 1 and "Write to the team" not in off["text"]
+
+
+@needs_node
+def test_a_team_that_may_not_send_is_not_told_to_write(tmp_path):
+    out = run_node(tmp_path, TEAM_QUIET)["withheld"]
+    assert "No message yet." in out["text"] and "Write to the team" not in out["text"]

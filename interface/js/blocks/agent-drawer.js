@@ -12,14 +12,15 @@ import { avatar, section, rowList } from "./agent-parts.js";
 import { note } from "./dialog.js";
 import { TABS, stateWord, drawerName, tabForKey } from "./agent-model.js";
 import { nowTab, decisionRow } from "./agent-now.js";
+import { WAITS_ACCEPTANCE } from "./left-list-model.js";
 import { chatSection, laneLines, createComposer } from "./agent-chat.js";
 import { profileTab, createFieldKeeper } from "./agent-profile.js";
 import { settingsTab } from "./agent-settings.js";
 
 /**
  * @typedef {{ name: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
- * @typedef {{ state: "loading" | "ready", agent: AgentHead, tab?: string,
- *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean },
+ * @typedef {{ state: "loading" | "ready" | "not-accepted", agent: AgentHead, tab?: string,
+ *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean },
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0] }} DrawerModel
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
  *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string }} DrawerHandlers
@@ -42,7 +43,7 @@ export function outsideWords(name, open) {
 /** What the open tab's body is drawn from. @param {DrawerModel} model @param {string} tab */
 function tabData(model, tab) {
   if (tab === "Now") return model.now;
-  if (tab === "Chat") return model.chat ? model.chat.messages : null;
+  if (tab === "Chat") return model.chat ? [model.chat.messages, model.chat.unread === true] : null;
   if (tab === "Profile") return model.profile;
   return model.settings;
 }
@@ -102,6 +103,7 @@ export function createAgentDrawer(handlers) {
     const agent = model.agent;
     const tab = TABS.includes(model.tab || "") ? /** @type {string} */ (model.tab) : TABS[0];
     const loading = model.state === "loading";
+    const refused = model.state === "not-accepted";
     const inConfig = agent.inConfig !== false;
     current = tab;
     stopped = Boolean(agent.stopped);
@@ -113,18 +115,18 @@ export function createAgentDrawer(handlers) {
     const nameEl = h("h2", { class: "wb-blk-t-title wb-blk-agd-name", title: loading ? null : agent.name, text: agent.name });
     /** @type {HTMLElement} */
     let who;
-    if (loading) who = h("div", { class: "wb-blk-agd-who" }, nameEl);
+    if (loading || refused) who = h("div", { class: "wb-blk-agd-who" }, nameEl);
     else {
       const word = inConfig ? h("span", { class: `wb-blk-t-small wb-blk-agd-sw is-${agent.state}`, text: stateWord(agent.state) }) : h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "not in the configuration" });
       who = h("div", { class: "wb-blk-agd-who" },
         h("div", { class: "wb-blk-agd-nameline" }, nameEl, h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-dot", "aria-hidden": "true", text: "·" }), word),
         h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-role", title: agent.role, text: agent.role }));
     }
-    const mark = loading ? "loading" : inConfig ? agent.state : undefined;
+    const mark = loading ? "loading" : inConfig && !refused ? agent.state : undefined;
     const id = h("div", { class: "wb-blk-agd-id" }, avatar({ name: agent.name, state: mark, look }), who, close);
     /** @type {HTMLElement[]} */
     const rows = [id];
-    if (!loading && inConfig) {
+    if (!loading && !refused && inConfig) {
       follow.setAttribute("aria-label", `Follow ${agent.name}`);
       pause.setAttribute("aria-label", `${stopped ? "Resume" : "Pause"} ${agent.name}`);
       pause.replaceChildren(icon(stopped ? "play" : "pause", 16), h("span", { text: stopped ? "Resume" : "Pause" }));
@@ -142,21 +144,24 @@ export function createAgentDrawer(handlers) {
       t.setAttribute("tabindex", on ? "0" : "-1");
     });
 
-    const view = loading ? "loading" : `${agent.name} ${tab}`;
+    const view = loading ? "loading" : refused ? "not-accepted" : `${agent.name} ${tab}`;
     if (view !== shown) { body.scrollTop = 0; shown = view; }
     if (keeperFor !== agent.name) { keeper = createFieldKeeper(); keeperFor = agent.name; }
     // the body is drawn again only when what it shows changed (`key`): a poll that changes the head alone keeps the body as it is
-    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", loading ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
+    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", loading || refused ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
     const redraw = key !== drawn;
     drawn = key;
-    body.classList.toggle("is-chat", !loading && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));
-    if (loading) { body.removeAttribute("role"); body.removeAttribute("aria-label"); } else { body.setAttribute("role", "tabpanel"); body.setAttribute("aria-label", tab); }
+    body.classList.toggle("is-chat", !loading && !refused && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));
+    if (loading || refused) { body.removeAttribute("role"); body.removeAttribute("aria-label"); } else { body.setAttribute("role", "tabpanel"); body.setAttribute("aria-label", tab); }
     /** @type {HTMLElement[]} */
     const content = [];
     /** @type {HTMLElement[]} */
     const parts = [head];
     if (loading) {
       if (redraw) content.push(loadingLine(`Loading ${agent.name}...`));
+      parts.push(body);
+    } else if (refused) {
+      if (redraw) content.push(note("warn", WAITS_ACCEPTANCE));
       parts.push(body);
     } else if (!inConfig) {
       // agents EDGE-5: no state, Follow or Pause; Needs you still lists the open decision so that it can be reached
@@ -169,7 +174,7 @@ export function createAgentDrawer(handlers) {
     } else {
       if (redraw) {
         if (tab === "Now" && model.now) content.push(...nowTab(model.now, handlers));
-        if (tab === "Chat" && model.chat) content.push(chatSection(model.chat.messages, agent, handlers));
+        if (tab === "Chat" && model.chat) content.push(chatSection(model.chat.messages, agent, handlers, model.chat.unread));
         if (tab === "Profile" && model.profile) content.push(...profileTab(model.profile, agent, handlers, keeper));
         if (tab === "Settings" && model.settings) content.push(...settingsTab(model.settings, handlers));
       }

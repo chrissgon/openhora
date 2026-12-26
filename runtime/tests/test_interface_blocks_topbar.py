@@ -127,7 +127,10 @@ console.log(JSON.stringify({
   m: [pick(meterOf(main(1.87, 4))), pick(meterOf(team({}))), pick(meterOf(main(3.40, 4))), pick(meterOf(main(4.00, 4))),
       pick(meterOf(team({ usdRecorded: 0.12, runs: 0, limit: 0 }))), pick(meterOf(team({ usdRecorded: 2.41, limit: null }))), pick(meterOf(main(2.37, 4, 0.50)))],
   s: [s([main(1.87, 4), team({})]), s([main(3.40, 4), team({ usdRecorded: 0.22 })]), s([main(4.00, 4), team({ usdRecorded: 0.12, runs: 0, limit: 0 })]),
-      s([team({ usdRecorded: 2.41, limit: null })]), s([])],
+      s([team({ usdRecorded: 2.41, limit: null })])],
+  day: [null, { read: false }, { usdRecorded: 0, runs: 0, read: true }, { usdRecorded: 1.42, runs: 3, read: true }, { usdRecorded: 1.42, runs: 3, read: true, every: true },
+    { usdRecorded: 1.42, runs: 3, read: true, unpriced: true }, { usdRecorded: 0, runs: 10, read: true, unpriced: true }, { usdRecorded: 0, runs: 1, read: true }]
+    .map((d) => { const r = spendOf([], d); return [r.total, r.words, r.label, r.line, r.tone, r.icon, r.worst]; }),
   worstNull: spendOf([]).worst,
   live: [liveOf({ usdPerMin: 0.04, tokPerMin: 18000 }, 2), liveOf({ usdPerMin: 0.04, tokPerMin: 18000 }, 1), liveOf({ usdPerMin: 0.04, tokPerMin: 18000 }, 0), liveOf({ usdPerMin: 0.04, tokPerMin: 900 }, 0), liveOf(null, 2)],
 }));
@@ -152,9 +155,19 @@ def test_the_spend_figures(tmp_path):
         {"total": "$3.62", "tone": "warn", "icon": "triangle-alert", "label": "Spend today $3.62; main-key at 85%"},
         {"total": "$4.12", "tone": "error", "icon": "circle-alert", "label": "Spend today $4.12; main-key at 100%"},
         {"total": "$2.41", "tone": "unknown", "icon": "circle-help", "label": "Spend today $2.41; team-plan, limit unknown"},
-        {"total": "$0.00", "tone": "unknown", "icon": "circle-help", "label": "Spend today $0.00"},
     ]
     assert out["worstNull"] is None
+    unknown = ["not known", "Spend not known", "Spend not known", "What was spent today is not known yet."]
+    none = ["unknown", "circle-help", None]
+    assert out["day"] == [row + none for row in (
+        unknown, unknown,
+        ["$0.00", "$0.00 today", "Spend today $0.00", "Nothing ran today."],
+        ["$1.42", "$1.42 today", "Spend today $1.42", "In this project."],
+        ["$1.42", "$1.42 today", "Spend today $1.42", "In every project."],
+        ["at least $1.42", "at least $1.42 today", "Spend today at least $1.42", "Some of today's work has no cost recorded, so the real figure can be higher."],
+        ["10 runs", "10 runs today", "10 runs today", "Work ran today and no cost was recorded for it."],
+        ["1 run", "1 run today", "1 run today", "Work ran today and no cost was recorded for it."],
+    )]
     live = out["live"]
     assert live[0] == {"rate": "$0.04/min", "tokens": "18k tok/min", "label": "Live: 0.04 dollars per minute, 18 thousand tokens per minute", "notLive": "2 running runs not counted live"}
     assert live[1]["notLive"] == "1 running run not counted live" and live[2]["notLive"] == ""
@@ -198,7 +211,12 @@ sp.close();
 const closed = { hidden: pop.hidden, expanded: sp.button.attrs["aria-expanded"] };
 let threw = false;
 try { createSpend({ meterHref: () => "/x" }).set(sets.ok, null, 0); } catch (e) { threw = true; }
-console.log(JSON.stringify({ buttons, opened, closed, rowInfo, threw }));
+const plain = createSpend({ meterHref: () => "#" });
+plain.set([], null, 0, { usdRecorded: 1.42, runs: 3, read: true, unpriced: true });
+plain.open();
+const none = { text: plain.button.textContent, label: plain.button.attrs["aria-label"], cls: plain.button.attrs.class, bar: plain.button.querySelectorAll(".wb-blk-spend-bar").length,
+  name: plain.popover.attrs["aria-label"], pop: plain.popover.textContent, meters: plain.popover.querySelectorAll(".wb-blk-meter-row").length };
+console.log(JSON.stringify({ buttons, opened, closed, rowInfo, threw, none }));
 """
 
 
@@ -216,6 +234,9 @@ def test_the_spend_button(tmp_path):
     assert b["error"]["fills"] == [["wb-blk-fill wb-blk-tone-error", "100%"]]
     assert b["reserved"]["fills"] == [["wb-blk-fill wb-blk-tone-reserved", "72%"], ["wb-blk-fill wb-blk-tone-ok", "59%"]]
     assert b["unknown"]["barCls"] == "wb-blk-spend-bar is-unknown" and b["unknown"]["fills"] == []
+    none = run_node(tmp_path, SPEND)["none"]
+    assert none["text"] == "at least $1.42 today" and none["label"] == "Spend today at least $1.42" and none["bar"] == 0
+    assert none["cls"] == "pui-btn pui-soft pui-muted wb-blk-spend-btn"
 
 
 @needs_node
@@ -232,6 +253,9 @@ def test_the_spend_popover(tmp_path):
     assert "unknown" in rows[3]["text"] and "is-unknown" in rows[3]["track"] and rows[3]["subLines"] == 0
     assert o["liveLabel"] == "Live: 0.04 dollars per minute, 18 thousand tokens per minute" and "$0.04/min" in o["liveText"] and "18k tok/min" in o["liveText"]
     assert o["notLive"] == "2 running runs not counted live"
+    none = out["none"]
+    assert none["name"] == "Spend today" and none["meters"] == 0
+    assert none["pop"] == "Spend todayat least $1.42Some of today's work has no cost recorded, so the real figure can be higher."
     assert out["closed"] == {"hidden": True, "expanded": "false"}
     assert out["threw"] is True
 

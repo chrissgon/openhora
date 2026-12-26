@@ -19,7 +19,7 @@
 import { h } from "../dom.js";
 import { createCameraControl } from "../office/camera-control.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
-import { WORLD_WORDS, emptyCard } from "../blocks/world-marks.js";
+import { WORLD_WORDS, inviteCard } from "../blocks/world-marks.js";
 import { createWorldTwin } from "../blocks/world-twin.js";
 import { canvasFallback, noProjectCard } from "../blocks/world-states.js";
 import { note } from "../blocks/dialog.js";
@@ -277,6 +277,7 @@ export const BUILDING_WORDS = Object.freeze({
  * @typedef {Parameters<ReturnType<typeof import("../blocks/phone-shell.js").createPhoneShell>["set"]>[0]} PhoneModel
  * @typedef {{ top: TopModel, list: ListModel, follow: FollowModel, rail: RailModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel,
  *   phone: PhoneModel, world?: BuildingWorld, open?: "projects" | "spend" | null, state?: BuildingState, place?: "city" | "building",
+ *   invite?: { text: string, link: { label: string, href: string, onOpen?: () => void } } | null,
  *   city?: { projects: { id: string, name: string, agents?: number, waiting?: boolean }[], startCommand?: string } }} BuildingModel
  * The world base (CITY-WORLD 7.5) gives `place`: `"city"` away from a project (the follow bar and the rail are away, the list's back control is off, and the states are the
  * city's: `empty` is no project at all, with the service's start line, `no-canvas` the twin list of the projects, in `city`), `"building"` at one. With a place the world is
@@ -472,14 +473,16 @@ function drawStates(frame, handlers) {
       else if (!listed) fullTwin.set({ title: world ? world.project : "", entries: world ? twinEntries(world) : [] });
     }
     const command = city && state === "empty" ? (model.city && model.city.startCommand) || "" : "";
-    const sign = `${withBuilding ? "both" : listed ? "city" : "building"}|${state}|${command}`;
+    // the building's next step (`invite`), in the same place; the empty state has its sentence with or without one
+    const invite = !city && (state === "ready" || state === "empty") ? model.invite || (state === "empty" ? { text: BUILDING_WORDS.noAreaAgent } : null) : null;
+    const sign = `${withBuilding ? "both" : listed ? "city" : "building"}|${state}|${command}|${invite ? `${invite.text}|${model.invite ? model.invite.link.href : ""}` : ""}`;
     if (sign === placed) return;
     placed = sign;
     if (state === "empty" && city) {
       if (!card || card.command !== command) card = { command, el: noProjectCard({ command, ...clip }) };
       place.replaceChildren(card.el);
-    } else if (state === "empty") {
-      place.replaceChildren(h("div", { role: "status" }, emptyCard(BUILDING_WORDS.noAreaAgent, { width: 220 })));
+    } else if (invite) {
+      place.replaceChildren(inviteCard(invite));
     } else if (state === "no-canvas") {
       if (withBuilding) {
         // made again each time: the city's twin moves between this and the city's fallback
@@ -495,7 +498,7 @@ function drawStates(frame, handlers) {
     } else {
       place.replaceChildren();
     }
-    place.hidden = state !== "empty" && state !== "no-canvas";
+    place.hidden = state !== "empty" && state !== "no-canvas" && !invite;
   }
 
   /** @param {BuildingModel} model */

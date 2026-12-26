@@ -395,7 +395,7 @@ export function mount(first) {
     const pending = ctx.reads.pending(p);
     const entry = ctx.projects.find((e) => e.id === p);
     const out = drawerOf({
-      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted", now: new Date(),
+      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
       agents: stateOf(handles.agents), status: stateOf(handles.status), profile: stateOf(handles.profile), conversation: stateOf(handles.conversation),
       timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
@@ -424,7 +424,7 @@ export function mount(first) {
 
   return {
     update,
-    /** The tour shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. @param {string} name @param {"Profile" | "Settings"} tab */
+    /** The tour shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. @param {string} name @param {"Chat" | "Profile" | "Settings"} tab */
     showTab(name, tab) {
       hold();
       if (!name || agent() !== name) return false;

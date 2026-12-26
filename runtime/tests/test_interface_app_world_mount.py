@@ -391,13 +391,50 @@ city.update(put("#/city"));
 document.createElement = create;
 console.log(JSON.stringify({ empty, blank: { state: blank.el.attrs["data-state"], place: text(blank.el, ".wb-scr-03-state") }, city: text(city.el, ".wb-scr-03-state") }));
 """, pre="STATES[`${A}|agents`] = answered(REC);".replace("REC", reception))
-    assert out["empty"]["screen"] == "empty" and "This project has no area agents in its configuration." in out["empty"]["state"], "the focused building with no area agent: its sentence"
+    assert out["empty"]["screen"] == "empty" and "This project has no other agents yet. You can already add files and instructions." in out["empty"]["state"], \
+        "the focused building with no area agent: its sentence and the next step"
+    assert "See how to start" in out["empty"]["state"]
     place = out["blank"]["place"]
     assert out["blank"]["state"] == "no-canvas" and "Every agent is listed below." in place, "the canvas refused at a building route"
     for agent in AGENTS["agents"]:
         assert ("Reception" if agent["name"] == "planning" else agent["name"]) in place, f"the focused building's twin lists {agent['name']}"
     assert "Other projects" in place and place.index("Other projects") > place.index("ada") and "Second shop" in place, "then the other projects under their own heading (7.5)"
     assert out["city"] is not None and "Every project is listed below." in out["city"] and "Other projects" not in out["city"], "at the city route the project list alone"
+
+
+@needs_node
+def test_a_project_with_agents_and_no_request_invites_to_write_to_reception(tmp_path):
+    quiet = json.dumps({"requests": [], "pending": [], "held": []})
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(1500);
+const seen = () => ({ text: text(m.el, ".wb-scr-03-state"), hidden: m.el.querySelector(".wb-scr-03-state").hidden });
+const unread = seen();
+STATES[`${A}|status`] = answered(QUIET); STATES[`${A}|pending`] = answered({ pending: [] });
+await tick(500);
+const invited = seen();
+const link = m.el.querySelector(".wb-scr-03-state a");
+const href = link && link.attrs.href;
+STATES[`${A}|status`] = answered(Object.assign({}, QUIET, { requests: [{ id: 1, title: "x", state: "done", tasks: [] }] }));
+await tick(500);
+const asked = seen();
+STATES[`${A}|status`] = answered(QUIET); STATES[`${A}|pending`] = answered({ pending: [{ id: 4, kind: "question" }] });
+await tick(500);
+console.log(JSON.stringify({ unread, invited, href, asked, decided: seen() }));
+""".replace("QUIET", quiet), pre="STATES[`${A}|status`] = { value: null, error: null, loaded: false };")
+    assert out["unread"]["hidden"] is True, "the status not read: nothing said"
+    assert out["invited"] == {"text": "Nothing was asked here yet. Write to Reception what you need.Write to Reception", "hidden": False}
+    assert out["href"] == f"#/p/{PID}/agent/planning"
+    assert out["asked"]["hidden"] is True and out["decided"]["hidden"] is True
+
+
+@needs_node
+def test_a_project_with_no_agents_says_so_and_offers_how_to_start(tmp_path):
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(1500);
+const link = m.el.querySelector(".wb-scr-03-state a");
+console.log(JSON.stringify({ text: text(m.el, ".wb-scr-03-state"), href: link && link.attrs.href }));
+""", pre="STATES[`${A}|agents`] = answered({ agents: [] });")
+    assert out["text"] == "This project has no agents yet. You can already add files and instructions.See how to start" and out["href"] == f"#/p/{PID}/guide"
 
 
 @needs_node

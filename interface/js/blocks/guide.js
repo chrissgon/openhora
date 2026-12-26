@@ -11,7 +11,7 @@ import { syncChildren } from "./children.js";
 import { loadingLine } from "./spinner.js";
 import { bust } from "./bust.js";
 import { STATE_WORDS } from "./cells.js";
-import { STATES, LANE, guideTabs, openTab, tabName, partName, titleOf, hasText, hasTour, profileLine, guideName } from "./guide-model.js";
+import { STATES, LANE, guideTabs, openTab, tabName, partName, titleOf, hasText, hasTour, profileLine, guideName, startOf } from "./guide-model.js";
 
 let counter = 0;
 
@@ -220,7 +220,7 @@ export function createGuide(handlers) {
     h("span", { class: "wb-blk-gd-grip-bar" })) : null;
   if (grip) grip.addEventListener("click", () => { if (handlers.onGrip) handlers.onGrip(); });
 
-  /** @type {{ state: "ready" | "loading" | "error", parts: Part[], lane?: Lane | null }} */
+  /** @type {{ state: "ready" | "loading" | "error" | "start", parts: Part[], lane?: Lane | null, reception?: boolean | null, waiting?: number }} */
   let model = { state: "loading", parts: [] };
   let selected = "basics";
 
@@ -239,6 +239,14 @@ export function createGuide(handlers) {
       retry.addEventListener("click", () => handlers.onRetry());
       syncChildren(el, [...top, h("div", { class: "pui-card-content wb-blk-gd-body" },
         h("p", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The read failed." })), retry)]);
+      return;
+    }
+    if (state === "start") {
+      const start = startOf(model);
+      syncChildren(el, [...top, h("div", { class: "pui-card-content wb-blk-gd-body" }, h("p", { class: "wb-blk-gd-sentence", text: start.lead }),
+        ...start.steps.map((step) => h("div", { class: "wb-blk-gd-step" },
+          h("p", { class: "wb-blk-gd-sentence" }, h("strong", { text: step.title }), ` ${step.text}`),
+          ...step.links.map(([id, label]) => panelLink(label, () => handlers.onLink(id))))))]);
       return;
     }
     const tabs = guideTabs(parts);
@@ -264,10 +272,11 @@ export function createGuide(handlers) {
   /**
    * Draw the guide. The open tab is chosen again at each `set`: the tab of `at` (the part a tour started from) when given, else the first tab with a part not
    * done, else Basics; `tab` names one directly.
-   * @param {{ state: "ready" | "loading" | "error", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string }} next
+   * @param {{ state: "ready" | "loading" | "error" | "start", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string, reception?: boolean | null,
+   *   waiting?: number }} next
    */
   function set(next) {
-    model = { state: next.state, parts: next.parts || [], lane: next.lane };
+    model = { state: next.state, parts: next.parts || [], lane: next.lane, reception: next.reception, waiting: next.waiting };
     if (next.state === "ready") selected = next.tab || openTab(guideTabs(model.parts), next.at);
     render();
   }

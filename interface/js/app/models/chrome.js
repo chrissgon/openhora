@@ -34,7 +34,8 @@ import { channelName, openDelivery } from "./delivery.js";
  * @typedef {Parameters<ReturnType<typeof import("../../blocks/agent-rail.js").createAgentRail>["set"]>[0]} RailModel
  * @typedef {Parameters<ReturnType<typeof import("../../blocks/toasts.js").createToasts>["set"]>[0]} ToastsModel
  * @typedef {Parameters<ReturnType<typeof import("../../blocks/phone-shell.js").createPhoneShell>["set"]>[0]} PhoneModel
- * @typedef {{ usdRecorded: number, usdReserved: number, runs: number, read: boolean }} SpendToday
+ * @typedef {{ usdRecorded: number, usdReserved: number, runs: number, read: boolean, unpriced: boolean }} SpendToday
+ * @typedef {SpendToday & { every: boolean }} SpendDay the day the spend button says without a credential: the chosen project's, or every project's
  * @typedef {{ top: TopModel, list: ListModel, follow: FollowModel, rail: RailModel, toasts: ToastsModel, controls: { canEdit: boolean }, phone: PhoneModel,
  *   spend: SpendToday }} ChromeModel
  */
@@ -54,8 +55,8 @@ import { channelName, openDelivery } from "./delivery.js";
  *   caps_in_use?: { runs?: boolean, spend?: boolean }, max_parallel?: number }} AgentRow
  * @typedef {{ agents?: AgentRow[] }} AgentsAnswer
  * @typedef {{ pending?: PendingRow[] }} PendingAnswer
- * @typedef {{ agent?: string | null, usd_recorded?: number, usd_reserved?: number, runs_total_today?: number }} CapRow
- * @typedef {{ caps?: CapRow[] }} CostsAnswer
+ * @typedef {{ agent?: string | null, usd_recorded?: number, usd_reserved?: number, runs_total_today?: number, runs_today?: number, runs_without_cost?: number }} CapRow
+ * @typedef {{ caps?: CapRow[], rows?: unknown[] }} CostsAnswer
  * @typedef {{ agent?: string, state?: string }} StateRow
  * @typedef {{ agents?: StateRow[] }} AgentStatesAnswer
  * @typedef {{ id?: number, at?: string, agent?: string, kind?: string, target?: string | null }} StepEvent
@@ -393,30 +394,37 @@ export function inboxOf(projects, reads) {
 }
 
 /**
- * The day's spend over every accepted project, from each agent's figures of today (the `costs` read's caps when made, else the `agents` read): what was
- * recorded, what is reserved for runs whose cost is not recorded yet, and the runs. v1 has no meter per credential (G-20): this is the sum the top bar's
- * button would show, given to the shell beside the empty list of credentials. `read` is false while an accepted project's figures are not read.
- * @param {ProjectsAnswer | null} projects @param {Record<string, ProjectReads>} reads
+ * The day's spend over every accepted project (`only`: that project alone), from each agent's figures of today (the `costs` read's caps when made, else
+ * the `agents` read): what was recorded, what is reserved for runs whose cost is not recorded yet, and the runs. `unpriced`: some run has no cost in that
+ * amount (a run that counts against a cap of runs, or one with no cost recorded). `read` is false while the figures of a project are not had: not read, a
+ * row without them (the service leaves them out when it cannot compute the day), or no accepted project to read.
+ * @param {ProjectsAnswer | null} projects @param {Record<string, ProjectReads>} reads @param {string | null} [only]
  * @returns {SpendToday}
  */
-export function spendOf(projects, reads) {
+export function spendOf(projects, reads, only) {
   let usdRecorded = 0;
   let usdReserved = 0;
   let runs = 0;
+  let unpriced = false;
   let read = Boolean(projects);
-  for (const entry of listOf(projects && projects.projects)) {
+  const listed = listOf(projects && projects.projects);
+  const counted = listed.filter((entry) => (only === undefined || entry.id === only) && isAccepted(entry, reads[entry.id]));
+  if (!counted.length && (listed.length || only !== undefined)) read = false;
+  for (const entry of counted) {
     const own = reads[entry.id];
-    if (!isAccepted(entry, own)) continue;
+    const costs = own && own.costs && Array.isArray(own.costs.caps) ? own.costs : null;
     /** @type {CapRow[] | null} */
-    const rows = own && own.costs && Array.isArray(own.costs.caps) ? own.costs.caps : own && own.agents ? listOf(own.agents.agents) : null;
-    if (!rows) { read = false; continue; }
+    const rows = costs ? costs.caps || [] : own && own.agents ? listOf(own.agents.agents) : null;
+    if (!rows || (costs && !rows.length && listOf(costs.rows).length)) { read = false; continue; }
     for (const row of rows) {
+      if (typeof row.runs_total_today !== "number") read = false;
+      if (num(row.runs_today) > 0 || num(row.runs_without_cost) > 0) unpriced = true;
       usdRecorded += num(row.usd_recorded);
       usdReserved += num(row.usd_reserved);
       runs += num(row.runs_total_today);
     }
   }
-  return { usdRecorded: Math.round(usdRecorded * 100) / 100, usdReserved: Math.round(usdReserved * 100) / 100, runs, read };
+  return { usdRecorded: Math.round(usdRecorded * 100) / 100, usdReserved: Math.round(usdReserved * 100) / 100, runs, read, unpriced };
 }
 
 /**
@@ -631,15 +639,17 @@ export function chromeOf({ projects, reads = {}, chosen = null, city = false, me
   const { live, notLive } = entry && accepted ? liveOf(own) : { live: null, notLive: 0 };
   /** @type {SettingsValues} */
   const settings = { ...prefs, lan: false, disabled: false };
+  /** @type {SpendDay} */
+  const day = { ...(city ? spendOf(projects, reads) : spendOf(projects, reads, selected)), every: city };
   /** @type {TopModel} */
-  const top = { projects: switcher, selected, credentials, live, notLive, inbox, inboxOpen: Boolean(memory.inboxOpen), settings };
+  const top = { projects: switcher, selected, day, credentials, live, notLive, inbox, inboxOpen: Boolean(memory.inboxOpen), settings };
   const messaging = projects ? /** @type {{ messaging?: unknown }} */ (projects).messaging : null;
   const listProjects = entries.map((p) => listProjectOf(p, reads[p.id], messaging));
   /** @type {ListModel} */
   const list = {
-    state: !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
+    state: entry && !accepted ? "not-accepted" : !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
     query: memory.query || "", stateFilters: [...(memory.stateFilters || [])], projectFilters: [...(memory.projectFilters || [])],
-    projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry ? countersOf(own, accepted) : null,
+    projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry && accepted ? countersOf(own, accepted) : null,
     selected: memory.selected ? shownName(memory.selected) : null,
   };
   const follow = entry ? followOf(own, memory.follow, accepted) : followOf(undefined, null);
@@ -648,7 +658,7 @@ export function chromeOf({ projects, reads = {}, chosen = null, city = false, me
   const toasts = toastsOf(projects, reads, memory);
   /** @type {PhoneModel} */
   // away from a project (the city, the inbox) the phone's bar says "City" and names no project, whoever draws the shell last (the settings layer draws it too)
-  const phone = { projects: switcher, selected: city ? null : selected, inbox, credentials, live, notLive, inboxOpen: Boolean(memory.inboxOpen), ...(city ? { title: CITY_TITLE } : {}) };
+  const phone = { projects: switcher, selected: city ? null : selected, day, inbox, credentials, live, notLive, inboxOpen: Boolean(memory.inboxOpen), ...(city ? { title: CITY_TITLE } : {}) };
   return { top, list, follow, rail, toasts, controls: { canEdit: false }, phone, spend: spendOf(projects, reads) };
 }
 

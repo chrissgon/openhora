@@ -38,11 +38,23 @@ export function marker() {
  * The empty state's card in a room (a library card): one sentence, at most `width` px wide (the boards' widths: 160 for a room, 180, 200 and 220 for the
  * longer sentences of the Reception, the Archive and the building with no area agent).
  * @param {string} text
- * @param {{ width?: 160 | 180 | 200 | 220 }} [opts]
+ * @param {{ width?: 160 | 180 | 200 | 220, link?: { label: string, href: string, onOpen?: () => void } }} [opts] `link`: the one next step; `onOpen` takes
+ *   its press instead of the address
  * @returns {HTMLElement}
  */
-export function emptyCard(text, { width = 160 } = {}) {
-  return h("div", { class: width === 160 ? "pui-card wb-blk-wp-empty" : `pui-card wb-blk-wp-empty is-w${width}` }, h("p", { text }));
+export function emptyCard(text, { width = 160, link } = {}) {
+  let next = null;
+  if (link) {
+    next = h("a", { class: "pui-btn pui-link pui-theme wb-blk-wp-next", href: link.href, text: link.label });
+    const onOpen = link.onOpen;
+    if (onOpen) next.addEventListener("click", (/** @type {Event} */ event) => { event.preventDefault(); onOpen(); });
+  }
+  return h("div", { class: width === 160 ? "pui-card wb-blk-wp-empty" : `pui-card wb-blk-wp-empty is-w${width}` }, h("p", { text }), next);
+}
+
+/** The card of a building's next step, announced when it comes. @param {{ text: string, link?: { label: string, href: string, onOpen?: () => void } | null }} invite */
+export function inviteCard(invite) {
+  return h("div", { role: "status" }, emptyCard(invite.text, { width: 220, ...(invite.link ? { link: invite.link } : {}) }));
 }
 
 /** The caption that stands where a piece the art lacks would be drawn: a piece is never drawn by hand. @param {string} text @returns {HTMLElement} */

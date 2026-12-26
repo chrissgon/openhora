@@ -260,3 +260,19 @@ console.log(JSON.stringify({
     assert out["noRead"] == {"mode": "night", "offset": 540}, "with no clock read, the browser's offset"
     assert out["noOffset"] == {"mode": "night", "offset": 540}, "a read that answered with no offset falls back to the browser's, field by field"
     assert out["keys"] == [True], "a change of the preference changes the light"
+
+
+@needs_node
+def test_the_next_step_card_is_away_while_the_list_covers_the_world(tmp_path):
+    out = phone_stage(tmp_path, f"#/p/{PID}", r"""
+await tick(3000);
+const place = () => m.el.querySelector(".wb-scr-02-state");
+const seen = () => [place().hidden, place().textContent];
+const open = seen();
+m.showList(true); m.update(put(current));
+const listed = seen();
+m.showList(false); m.update(put(current));
+console.log(JSON.stringify({ open, listed, back: seen() }));
+""", pre="STATES[`${A}|agents`] = answered({ agents: [] });")
+    assert out["open"][0] is False and out["open"][1].startswith("This project has no agents yet.")
+    assert out["listed"][0] is True and out["back"] == out["open"]

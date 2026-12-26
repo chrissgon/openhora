@@ -32,6 +32,7 @@ export const TEAM_WORDS = Object.freeze({
   title: "Team",
   erase: "Erase the team channel",
   empty: "No message yet. Write to the team and mention agents with @.",
+  quiet: "No message yet.",
   placeholder: "Write to the team",
   send: "Send",
   you: "You: ",
@@ -141,11 +142,12 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
 
   /** @param {TeamModel} model */
   function set({ items, error = null, draft, canSend = true, unavailable = null }) {
+    // nobody is invited to write where writing is not offered: a channel not available says so once, at the foot
     const content = !items.length && !error
-      ? h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: TEAM_WORDS.empty }))
+      ? typeof unavailable === "string" ? null : h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: canSend ? TEAM_WORDS.empty : TEAM_WORDS.quiet }))
       : h("ul", { class: "pui-list wb-blk-team-chat", "aria-label": "Team channel" }, ...items.map((item) => row(item, { agentHref, agentLook })));
     // the body stays and only its content is rebuilt: a focused link in it keeps the focus at the same place, and the head and the composer are never moved
-    keepFocus(body, () => body.replaceChildren(content));
+    keepFocus(body, () => body.replaceChildren(...(content ? [content] : [])));
     if (draft !== undefined && field.value !== draft) field.value = draft;
     sync();
     if (!error) alert = null;

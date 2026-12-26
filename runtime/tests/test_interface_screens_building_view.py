@@ -404,8 +404,8 @@ def test_the_phones_next_project_draws_its_shell_too(tmp_path):
 
 # --- the building's states (flows.md SCREEN-3 "States"; world-layout REQ-14, EDGE-14, EDGE-22, EDGE-37) ---------------------------------------------
 
-NOT_ACCEPTED = "Accept it in the terminal: copy the command and run it there."
-NOT_ACCEPTED_TITLE = "Configuration not accepted"
+NOT_ACCEPTED = "The person who looks after the platform accepts them. Copy gives the command."
+NOT_ACCEPTED_TITLE = "Settings not accepted yet"
 UNREACHABLE_TITLE = "Service unreachable"
 UNREACHABLE = "The service could not be reached. Is it still running?"
 UNKNOWN = "The service has no such project."

@@ -5,6 +5,7 @@ import { dollars } from "../format.js";
 
 /**
  * @typedef {{ name: string, unit: "usd" | "runs", usdRecorded: number, usdReserved: number, runs: number, limit: number | null }} Credential
+ * @typedef {{ usdRecorded?: number, runs?: number, read: boolean, unpriced?: boolean, every?: boolean }} Day what the service holds of today without a credential
  * @typedef {{ name: string, tone: "ok" | "warn" | "error" | "unknown", pct: number | null, recordedPct: number | null, reservedPct: number | null, value: string, sub: string, subError: string, label: string }} Meter
  */
 
@@ -56,23 +57,43 @@ export function meterOf(c) {
 const ICON_BY_TONE = { ok: "circle-dollar-sign", warn: "triangle-alert", error: "circle-alert", unknown: "circle-help" };
 
 /**
- * The spend button: the total, the tint of the most critical credential, its icon and its accessible name.
- * @param {Credential[]} credentials
- * @returns {{ total: string, tone: Meter["tone"], icon: string, label: string, worst: Meter | null }}
+ * What the button says without a credential, from the day's figures: never a sum of money the service did not record.
+ * @param {Day | null | undefined} day
+ * @returns {{ total: string, words: string, label: string, line: string }}
  */
-export function spendOf(credentials) {
+function dayOf(day) {
+  if (!day || !day.read) return { total: "not known", words: "Spend not known", label: "Spend not known", line: "What was spent today is not known yet." };
+  const usd = day.usdRecorded || 0;
+  const runs = day.runs || 0;
+  if (usd > 0) {
+    const total = day.unpriced ? `at least ${dollars(usd)}` : dollars(usd);
+    const line = day.unpriced ? "Some of today's work has no cost recorded, so the real figure can be higher." : day.every ? "In every project." : "In this project.";
+    return { total, words: `${total} today`, label: `Spend today ${total}`, line };
+  }
+  if (runs > 0) {
+    const total = `${runs} ${runs === 1 ? "run" : "runs"}`;
+    return { total, words: `${total} today`, label: `${total} today`, line: "Work ran today and no cost was recorded for it." };
+  }
+  return { total: dollars(0), words: `${dollars(0)} today`, label: `Spend today ${dollars(0)}`, line: "Nothing ran today." };
+}
+
+/**
+ * The spend button: the total, the tint of the most critical credential, its icon and its accessible name. With no credential it says the day's figures
+ * (`day`), with no tint and no bar, and `line` explains them.
+ * @param {Credential[]} credentials @param {Day | null} [day]
+ * @returns {{ total: string, words: string, tone: Meter["tone"], icon: string, label: string, line: string, worst: Meter | null }}
+ */
+export function spendOf(credentials, day = null) {
+  if (!credentials.length) return { ...dayOf(day), tone: "unknown", icon: ICON_BY_TONE.unknown, worst: null };
   const total = dollars(credentials.reduce((sum, c) => sum + c.usdRecorded + c.usdReserved, 0));
-  /** @type {Meter | null} */
-  let worst = credentials.length ? meterOf(credentials[0]) : null;
+  let worst = meterOf(credentials[0]);
   let best = -1;
   for (const c of credentials) {
     const share = shareOf(c);
     if (share !== null && share > best) { best = share; worst = meterOf(c); }
   }
-  const tone = worst ? worst.tone : "unknown";
-  let label = `Spend today ${total}`;
-  if (worst) label = typeof worst.pct === "number" ? `Spend today ${total}; ${worst.name} at ${worst.pct}%` : `Spend today ${total}; ${worst.name}, limit unknown`;
-  return { total, tone, icon: ICON_BY_TONE[tone], label, worst };
+  const label = typeof worst.pct === "number" ? `Spend today ${total}; ${worst.name} at ${worst.pct}%` : `Spend today ${total}; ${worst.name}, limit unknown`;
+  return { total, words: `${total} today`, tone: worst.tone, icon: ICON_BY_TONE[worst.tone], label, line: "", worst };
 }
 
 /**

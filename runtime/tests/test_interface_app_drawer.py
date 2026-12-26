@@ -847,3 +847,45 @@ out.writes = since(at).filter((c) => WRITES.includes(c[0]));
     named = f"#1 \u00b7 {first['title']}"
     assert open_one == [[f"{first['kind']}{named}", f"{first['kind']} {named}"]], "the row shows the decision's number, with its kind in its name, and no age"
     assert o["gone"] == [f"#/p/{PID}/card/1"] and o["writes"] == [], "the press opens the card and decides nothing"
+
+
+@needs_node
+def test_the_drawer_of_a_project_not_accepted_says_so_and_never_loads(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { drawerOf } from "@JS@/app/models/drawer.js";
+import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
+const none = { value: null, error: null, loaded: false };
+const built = drawerOf({ project: "3f9a1c07d2b4", agent: "planning", accepted: false, now: new Date(), agents: none, status: none, pending: none, memory: {} });
+const drawer = createAgentDrawer({ href: () => "#" });
+drawer.set(built.drawer);
+console.log(JSON.stringify({ state: built.drawer.state, text: drawer.el.textContent, busy: drawer.el.attrs["aria-busy"] || null }));
+""")
+    assert out["state"] == "not-accepted" and out["busy"] is None and "Loading" not in out["text"]
+    assert "This project's settings changed and wait to be accepted. Until then its agents do not work." in out["text"]
+
+
+@needs_node
+def test_receptions_empty_chat_says_what_to_write(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { chatSection } from "@JS@/blocks/agent-chat.js";
+console.log(JSON.stringify({ reception: chatSection([], { name: "Reception", reception: true }, {}).textContent, other: chatSection([], { name: "Ada" }, {}).textContent }));
+""")
+    assert out["reception"].endswith("Nothing was asked here yet. Write to Reception what you need.")
+    assert out["other"].endswith("No message with Ada yet.")
+
+
+@needs_node
+def test_receptions_invitation_comes_when_the_conversation_answers_empty(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
+const drawer = createAgentDrawer({ href: () => "#" });
+const model = (chat) => ({ state: "ready", agent: { name: "planning", role: "Reception", state: "idle", reception: true }, tab: "Chat", chat });
+drawer.set(model({ messages: [], lane: null, unread: true }));
+const before = drawer.el.textContent;
+drawer.set(model({ messages: [], lane: null }));
+console.log(JSON.stringify({ before, after: drawer.el.textContent }));
+""")
+    assert "Nothing was asked here yet." not in out["before"] and "Nothing was asked here yet. Write to Reception what you need." in out["after"]

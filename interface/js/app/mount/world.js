@@ -16,12 +16,14 @@ import { createScreen as createBuildingScreen } from "../../screens/building_vie
 import { createStore, createWorld } from "../../screens/city_view-world.js";
 import { modalOpen } from "../../blocks/world-input.js";
 import { agentLook, roomHash } from "../world.js";
-import { agentHash, buildingHash, cardHash, cityFormOf, focusHash } from "../routes.js";
+import { agentHash, build, buildingHash, cardHash, cityFormOf, focusHash } from "../routes.js";
+import { openChat } from "../open-chat.js";
 import { worldPainter } from "../city-art.js";
 import { createPaintService } from "../paint-service.js";
 import { paintPlan, lightOf } from "../dress.js";
 import { agentReadsOf, cityOf, interiorOf } from "../models/city.js";
-import { hasAreaAgent } from "../models/building.js";
+import { hasAreaAgent, inviteOf } from "../models/building.js";
+import { inviteCard } from "../../blocks/world-marks.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -132,6 +134,16 @@ export function settingOf(ctx) {
 }
 
 /**
+ * A building's next step as its card takes it: the sentence and the one link; the link to Reception opens its chat.
+ * @param {MountContext} ctx @param {NonNullable<ReturnType<typeof inviteOf>>} invite
+ */
+function linkOf(ctx, invite) {
+  const project = /** @type {string} */ (ctx.route.project);
+  const href = invite.to === "chat" ? agentHash(project, "planning") : build({ name: "guide", project });
+  return { text: invite.text, link: { label: invite.link, href, onOpen: () => { if (invite.to === "chat") openChat(ctx, href); else ctx.go(href); } } };
+}
+
+/**
  * The world's handlers over the newest context: each opens a route of the route's project.
  * With `fixed` (an interior of the world) they open the routes of that project, whatever the route says (M16).
  * @param {() => MountContext} now @param {string | null} [fixed]
@@ -200,7 +212,8 @@ const routeKey = (ctx) => JSON.stringify(ctx.route);
  *   screen: (el: HTMLElement, handlers: any, look: any) => { el: HTMLElement, frame: any, set: (model: any) => void },
  *   handlers?: Record<string, unknown>, key?: () => string, update?: (next: MountContext) => void, extra?: Record<string, unknown>,
  *   draw: (given: { screen: any, next: MountContext, model: CityModel, state: BuildingState, place: "city" | "building", route: MountContext["route"],
- *     footprint: Record<string, ProjectReads>, refusedAt: string | null, own: { world: any } | null, el: HTMLElement }) => void,
+ *     footprint: Record<string, ProjectReads>, refusedAt: string | null, own: { world: any } | null, el: HTMLElement,
+ *     invite: ReturnType<typeof linkOf> | null }) => void,
  * }} Host
  * @typedef {{ world: () => ReturnType<typeof createWorld>, ctx: () => MountContext }} HostLink
  */
@@ -209,11 +222,11 @@ const routeKey = (ctx) => JSON.stringify(ctx.route);
 function deskHost(_first, _link) {
   return {
     screen: (el, handlers, look) => createBuildingScreen({ layout: "desk", backdrop: () => el, handlers, agentLook: look }),
-    draw({ screen, next, model, state, place, refusedAt, own }) {
+    draw({ screen, next, model, state, place, refusedAt, own, invite }) {
       const chrome = next.chrome;
       screen.set(/** @type {BuildingModel} */ ({
         top: chrome.top, list: chrome.list, follow: chrome.follow, rail: chrome.rail, toasts: place === "city" ? { ...chrome.toasts, items: [] } : chrome.toasts, controls: chrome.controls, panel: next.panel, phone: chrome.phone,
-        state, place, ...(own ? { world: own.world } : {}),
+        state, place, invite, ...(own ? { world: own.world } : {}),
         city: { projects: refusedAt ? model.projects.filter((p) => p.id !== refusedAt) : model.projects, ...(model.startCommand ? { startCommand: model.startCommand } : {}) },
       }));
     },
@@ -521,10 +534,15 @@ export function mountWith(first, makeHost) {
     });
     const place = route.project ? "building" : "city";
     const state = stateOf(next, model.state, footprint);
+    // the next step of the focused building, when its state leaves room for it (never over the city, which speaks of no project)
+    const focused = route.project ? held.get(route.project) : null;
+    const step = route.project && (state === "ready" || state === "empty")
+      ? inviteOf({ ...footprint[route.project], ...(focused ? focused.answers(next) : {}) }) : null;
+    const invite = step ? linkOf(next, step) : null;
     // what decides a draw: the model without the plan and the worlds themselves (their keys stand for them, m14)
     const round = JSON.stringify({
       ...model, plan: model.plan ? model.plan.key : null, interiors: null,
-      place, state, follow: next.chrome.follow, rail: next.chrome.rail, host: host.key ? host.key() : "",
+      place, state, invite, follow: next.chrome.follow, rail: next.chrome.rail, host: host.key ? host.key() : "",
     });
     const key = `${round}|${Object.entries(model.interiors || {}).map(([id, e]) => `${id}:${e.key}|${e.ahead ? 1 : 0}`).join(",")}`;
     if (key !== drawn) {
@@ -542,7 +560,7 @@ export function mountWith(first, makeHost) {
       const refusedEntry = refusedAt ? next.projects.find((p) => p.id === refusedAt) : null;
       const own = refusedAt && refusedEntry ? interiorOf({ entry: refusedEntry, reads: footprint[refusedAt] || null,
         setting: settingOf(next), seasons: next.prefs.values().seasons !== false, daylight: next.prefs.values().daylight, fallbackClock: browserClock() }) : null;
-      host.draw({ screen, next, model, state, place, route, footprint, refusedAt, own, el: cityEl });
+      host.draw({ screen, next, model, state, place, route, footprint, refusedAt, own, invite, el: cityEl });
       // measured again only when what stands round the world changed: an interior that came (asked for in the world's own frame) moves no panel (Z13)
       if (round !== drawnRound) { drawnRound = round; world.reframe(); }
     }

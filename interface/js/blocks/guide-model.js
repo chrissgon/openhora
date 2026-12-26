@@ -112,8 +112,9 @@ export function tabName(tab) {
   return tab.notDone > 0 ? `${tab.label}, ${tab.notDone} not done` : tab.label;
 }
 
-/** The drawer's accessible name in each state; the phone's sheet says it stands at half. @param {"ready" | "loading" | "error"} state @param {boolean} sheet */
+/** The drawer's accessible name in each state; the phone's sheet says it stands at half. @param {"ready" | "loading" | "error" | "start"} state @param {boolean} sheet */
 export function guideName(state, sheet) {
+  if (state === "start") return "Setup guide";
   if (state === "loading") return "Setup guide, loading";
   if (state === "error") return "Setup guide, the read failed";
   return sheet ? "Setup guide, half" : "Setup guide";
@@ -122,4 +123,20 @@ export function guideName(state, sheet) {
 /** "Tour, step 2 of 5". @param {number} step @param {number} count */
 export function stepName(step, count) {
   return `Tour, step ${step} of ${count}`;
+}
+
+/**
+ * How to start, on a service that has no setup read: the lead and three steps, each with the places it links to. `reception` false: there is nobody to ask,
+ * and no chat is offered; null: what the project has is not known, so the first step is left out.
+ * @param {{ reception?: boolean | null, waiting?: number }} held
+ * @returns {{ lead: string, steps: { title: string, text: string, links: [string, string][] }[] }}
+ */
+export function startOf({ reception = null, waiting = 0 }) {
+  /** @type {{ title: string, text: string, links: [string, string][] }[]} */
+  const steps = [];
+  if (reception === true) steps.push({ title: "Say what you need.", text: "Write it to Reception in your own words. It answers, or makes a plan for you to approve.", links: [["chat", "Write to Reception"]] });
+  if (reception === false) steps.push({ title: "There is no one to ask yet.", text: "This project has no agents. The person who looks after the platform adds them.", links: [] });
+  steps.push({ title: "Decide what waits for you.", text: "Plans and questions wait in the inbox until you answer.", links: [["inbox", waiting > 0 ? `Open the inbox (${waiting})` : "Open the inbox"]] });
+  steps.push({ title: "Give the agents something to read.", text: "Add a file to the Archive, or write the project's instructions.", links: [["archive", "Open the Archive"], ["instructions", "Open the instructions"]] });
+  return { lead: "openhora is an office: each project is a building and its agents work in it.", steps };
 }

@@ -51,7 +51,7 @@ const NAMES = """ + json.dumps(NAMES) + r""";
 const agents = NAMES.map((name, i) => ({ name, hasProfile: i !== 1 }));
 console.log(JSON.stringify({
   missing: guideOf(null), at: guideOf(null, "sources"), loading: guideOf({ value: null, error: null, loaded: false }),
-  failed: guideOf({ value: null, error: { status: 404, word: "not_found", message: "", next: null }, loaded: true }),
+  failed: guideOf({ value: null, error: { status: 500, word: "internal", message: "", next: null }, loaded: true }),
   links: LINKS, sources: linkHash(PID, "sources"), phone: linkHash(PID, "phone-pairing"), integrations: linkHash(PID, "integrations"),
   profiles: linkHash(PID, "profiles", agents), allHave: linkHash(PID, "profiles", NAMES.map((name) => ({ name, hasProfile: true }))),
   noAgent: linkHash(PID, "profiles", []), channels: linkHash(PID, "channels"), unknown: linkHash(PID, "agent-chains"), badProject: linkHash("nope", "sources"),
@@ -59,7 +59,7 @@ console.log(JSON.stringify({
 """)
     assert out["missing"] == {"state": "error", "at": None} and out["at"] == {"state": "error", "at": "sources"}, \
         "no setup read registered: the guide's error state, never parts of its own"
-    assert out["loading"]["state"] == "loading" and out["failed"]["state"] == "error", "an older service's 404 is the read failing: Try again, no part"
+    assert out["loading"]["state"] == "loading" and out["failed"]["state"] == "error", "a read that failed: Try again, no part"
     assert out["links"] == ["profiles", "sources", "phone-pairing", "integrations"]
     assert out["sources"] == f"#/p/{PID}/object/archive/sources", "the sources' link opens the Archive's panel (REQ-36)"
     assert out["phone"] == out["integrations"] == f"#/p/{PID}/control/connections", "the Phones section and the integrations, on Connections"
@@ -147,18 +147,67 @@ console.log(JSON.stringify({ loading, label: el.attrs["aria-label"], text: el.te
     assert any(c[0] == "go" for c in out["calls"]), "a part's link opens its panel"
 
 
+# A service with no setup route (the read answers 404): how to start, from what the page holds, and no read to try again.
+START = r"""
+const lacking = { use(key, fn, ...args) { const st = { value: null, error: { status: 404, word: "not_found", message: "no such route, project or file", next: null }, loaded: true };
+    return { state: () => st, ready: Promise.resolve(true), release() {} }; },
+  pending: () => ({ value: { pending: [{ id: 1 }, { id: 2 }, { id: 3 }] }, error: null, loaded: true }) };
+const listed = (agents) => ({ top: {}, list: { projects: [{ id: PID, name: "Shop", areas: agents }] } });
+const reception = [{ name: "Reception", agents: [{ name: "Reception", id: "planning", reception: true }] }];
+const went = [], tabs = [];
+const draw1 = (areas) => {
+  const ctx = () => ctxOf({ reads: lacking, api: { setup: async () => ({}) }, chrome: listed(areas), go: (h) => went.push(h), showTab: (a, t) => { tabs.push([a, t]); return true; } });
+  const guide = guidePart.mount(ctx()); guide.update(ctx());
+  const el = frame.overlay.children[0];
+  const links = walk(el).filter((n) => n.cls().includes("wb-blk-gd-link"));
+  const seen = { label: el.attrs["aria-label"], text: el.textContent, tabs: walk(el).filter((n) => n.attrs.role === "tab").length, links: links.map((n) => n.textContent),
+    alerts: walk(el).filter((n) => n.attrs.role === "alert").length };
+  for (const link of links) link.click();
+  return [seen, guide];
+};
+"""
+
+
 @needs_node
-def test_an_older_service_that_lacks_the_setup_read_draws_the_error_state(tmp_path):
-    out = node(tmp_path, mount_prelude(f"#/p/{WORLD}/guide") + MOCKED + r"""
-const lacking = { use(key, fn, ...args) { const st = { value: null, error: { status: 404, word: "not_found", message: "", next: null }, loaded: true };
-  return { state: () => st, ready: Promise.resolve(true), release() {} }; } };
+def test_a_service_with_no_setup_read_shows_how_to_start_and_no_try_again(tmp_path):
+    out = node(tmp_path, mount_prelude(f"#/p/{PID}/guide") + START + r"""
 draw();
-const guide = guidePart.mount(ctxOf({ reads: lacking, api: realApi }));
-guide.update(ctxOf({ reads: lacking, api: realApi }));
-const el = frame.overlay.children[0];
-console.log(JSON.stringify({ label: el.attrs["aria-label"], text: el.textContent, tabs: walk(el).filter((n) => n.attrs.role === "tab").length }));
+const [seen, guide] = draw1(reception);
+await Promise.resolve();
+guide.dispose();
+console.log(JSON.stringify({ seen, went, tabs }));
 """)
-    assert out["label"] == "Setup guide, the read failed" and "Try again" in out["text"] and out["tabs"] == 0
+    seen = out["seen"]
+    assert seen["label"] == "Setup guide" and seen["tabs"] == 0 and seen["alerts"] == 0 and "Try again" not in seen["text"] and "failed" not in seen["text"]
+    for words in ("openhora is an office: each project is a building and its agents work in it.", "Say what you need.",
+                  "Write it to Reception in your own words. It answers, or makes a plan for you to approve.", "Decide what waits for you.",
+                  "Plans and questions wait in the inbox until you answer.", "Give the agents something to read.",
+                  "Add a file to the Archive, or write the project's instructions."):
+        assert words in seen["text"], words
+    assert seen["links"] == ["Write to Reception", "Open the inbox (3)", "Open the Archive", "Open the instructions"]
+    assert out["went"] == [f"#/p/{PID}/agent/planning", f"#/p/{PID}/inbox", f"#/p/{PID}/object/archive/sources", f"#/p/{PID}/object/instructions/project"]
+    assert out["tabs"] == [["planning", "Chat"]], "the first link opens Reception's chat"
+
+
+@needs_node
+def test_a_project_with_no_reception_is_told_so_and_offered_no_chat(tmp_path):
+    out = node(tmp_path, mount_prelude(f"#/p/{PID}/guide") + START + r"""
+draw();
+const [seen] = draw1([]);
+console.log(JSON.stringify(seen));
+""")
+    assert "There is no one to ask yet. This project has no agents. The person who looks after the platform adds them." in out["text"]
+    assert "Say what you need." not in out["text"] and out["links"] == ["Open the inbox (3)", "Open the Archive", "Open the instructions"]
+
+
+@needs_node
+def test_a_read_that_failed_still_offers_try_again(tmp_path):
+    out = node(tmp_path, r"""
+import { guideOf } from "@JS@/app/models/guide.js";
+const failed = (status) => guideOf({ value: null, error: { status, word: "x", message: "", next: null }, loaded: true }, null, undefined, { reception: true, waiting: 0 });
+console.log(JSON.stringify([failed(500).state, failed(0).state, failed(404).state]));
+""")
+    assert out == ["error", "error", "start"]
 
 
 @needs_node

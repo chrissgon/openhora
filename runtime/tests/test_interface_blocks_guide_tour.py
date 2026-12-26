@@ -405,3 +405,14 @@ def test_the_gallery_module_is_fictional_and_only_adds_its_lines():
     assert "https://" not in text and "http://" not in text and "@" not in text
     gallery = (INTERFACE / "demo" / "gallery.js").read_text(encoding="utf-8")
     assert gallery.count("gallery-guide_tour.js") == 1 and gallery.count('{ id: "ub-13", title: "UB-13 · Guide and tour", draw: ub13 }') == 1
+
+
+@needs_node
+def test_the_start_text_links_open_places_that_exist(tmp_path):
+    out = run_node(tmp_path, r"""
+import { linkHash } from "@JS@/app/models/guide.js";
+import { parse, canonical } from "@JS@/app/routes.js";
+const PID = "3f9a1c07d2b4";
+console.log(JSON.stringify(["chat", "inbox", "archive", "instructions"].map((id) => { const h = linkHash(PID, id); return [h, canonical(h) === h, parse(h).name]; })));
+""")
+    assert [(same, name) for _, same, name in out] == [(True, "agent"), (True, "inbox"), (True, "object"), (True, "object")], out

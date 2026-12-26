@@ -48,11 +48,11 @@ export function messageLine(message, agent, handlers) {
   return h("div", { class: "wb-blk-agd-msg" }, ...parts);
 }
 
-/** The Chat tab's one section: the messages newest last, or the empty line. @param {Message[]} messages @param {{ name: string, state?: string }} agent @param {ChatHandlers} handlers */
-export function chatSection(messages, agent, handlers) {
+/** The Chat tab's one section: the messages newest last, or the empty line. @param {Message[]} messages @param {{ name: string, state?: string, reception?: boolean }} agent @param {ChatHandlers} handlers @param {boolean} [unread] */
+export function chatSection(messages, agent, handlers, unread = false) {
   const content = messages.length
     ? h("ul", { class: "pui-list wb-blk-agd-chat" }, ...messages.map((m) => h("li", { class: m.from === "person" ? "pui-list-item wb-blk-agd-li is-person" : "pui-list-item wb-blk-agd-li" }, messageLine(m, agent, handlers))))
-    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: `No message with ${agent.name} yet.` }));
+    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: agent.reception && !unread ? "Nothing was asked here yet. Write to Reception what you need." : `No message with ${agent.name} yet.` }));
   return section("Chat", [content], { heading: false });
 }
 

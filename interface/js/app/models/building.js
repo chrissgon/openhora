@@ -12,7 +12,7 @@
 // the service unreachable or of a project not accepted stands over the world last read. Its rooms are the default layout's (the art's fixed rooms, whatever
 // the stored layout, G-27, holds); its dress is the calendar's (`app/dress.js`) on the clock's day: the runtime's (G-6), else the browser's (`fallbackClock`).
 
-import { areasOf } from "./chrome.js";
+import { PLANNING, areasOf } from "./chrome.js";
 import { worldOf } from "../world.js";
 import { dressFor, dressWorld, lightOf } from "../dress.js";
 
@@ -71,4 +71,23 @@ export function buildingOf({ entry, reads = null, service, canvas, setting = "im
   };
   if (world) model.world = world;
   return model;
+}
+
+/**
+ * The first step a person can take in a project, said in its building: with no agent, nothing can be asked, and the way to start is the guide; with a
+ * Reception and nothing ever asked (no request, no open decision, both read), writing to it; with a Reception alone otherwise, the guide. Null: nothing to
+ * say (or not known yet).
+ * @param {ProjectReads | null | undefined} reads
+ * @returns {{ text: string, link: string, to: "guide" | "chat" } | null}
+ */
+export function inviteOf(reads) {
+  const agents = reads && reads.agents && Array.isArray(reads.agents.agents) ? reads.agents.agents : null;
+  if (!agents) return null;
+  if (!agents.length) return { text: "This project has no agents yet. You can already add files and instructions.", link: "See how to start", to: "guide" };
+  const status = reads && reads.status;
+  const pending = reads && reads.pending && Array.isArray(reads.pending.pending) ? reads.pending.pending : status && status.pending;
+  const quiet = status && Array.isArray(status.requests) && !status.requests.length && Array.isArray(pending) && !pending.length;
+  if (quiet && agents.some((a) => a.name === PLANNING)) return { text: "Nothing was asked here yet. Write to Reception what you need.", link: "Write to Reception", to: "chat" };
+  if (hasAreaAgent(reads)) return null;
+  return { text: "This project has no other agents yet. You can already add files and instructions.", link: "See how to start", to: "guide" };
 }
