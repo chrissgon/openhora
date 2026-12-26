@@ -1,5 +1,7 @@
 # Running a plan (step 9)
 
+Follow this when `SKILL.md` step 9 sends you here. With a `Plan:` line, on any route, ask nothing about it and never leave it out (no `Deviation:` line replaces a plan): start it in this turn, following its stops (under every-phase, or with no mode set, it ends after the owner's document with the review question and the `Next:` line).
+
 No step of a plan, and no reply of it, waits for the record of a skill use that the project's instruction file asks for: when no workbench root is known (the state file has no `Workbench root:` line and `WORKBENCH_ROOT` is not set), skip that record and never ask for the root; a missing record lowers nothing.
 
 A route with a `Plan:` line (Stop rule 4 aside) runs in these steps:
@@ -17,3 +19,7 @@ Under `milestones` or `end`, a question the owner asked about what it wrote (a d
 ## Continuing a plan (step 1)
 
 If `Current flow` is a plan (`plan: <owner> → <skill>`) and the request answers its questions, says continue, or names its phase, continue the plan from its `Current phase` and write no new routing block: when the phase is the owner, from item 2 above; when it is the routed skill, first check that the owner's document for the routed skill exists (`<path>`, the input of the routed skill's row in `references/needs.md`, e.g. `docs/brand/voice.md`). If it does not, the plan failed: clear it (`Current flow` and `Current phase` to `none`), invoke nothing, write none of the work, and reply that <the routed skill's work, e.g. the post> is not written because `<path>` is missing, that `<owner>` writes it, and to run it first. That reply ends the turn: the message answered the cleared plan and is no new request, so do not run `gate.py` for it and do not plan the work again. If it exists, write the step-2 note and invoke the routed skill (item 4's first bullet above), whatever the mode; when it is done, finish with item 5 (`Current flow` and `Current phase` set to `none`). When the routed skill's output already exists for this request, clear the plan (item 5 above) and say so. When the request does not continue the plan, clear it too (`Current flow` and `Current phase` to `none`) and add one line to the reply, `Not done: <the plan's requested work>, because the plan was left.`, then route the new request.
+
+## Checks of a plan
+
+- A `Plan:` line names one installed owner from references/needs.md and the routed skill, never an owner's owner, and the route stays the requested skill; Next announces it and asks nothing.
