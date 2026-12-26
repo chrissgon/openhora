@@ -116,9 +116,11 @@ export const READ_FAMILIES = Object.freeze({
 /**
  * A mount's hold on one read. `value` and `state()` give the cached answer; `ready` resolves when the first read after the registration is done (true
  * when it answered or settled on a state the screens draw); `reload()` reads it again now, alone (its own trigger: a search, a section opening);
- * `release()` lets it go, and a read nobody holds is never read again.
+ * `release()` lets it go, and a read nobody holds is never read again. `fresh()` asks it anew even while one is on its way (also after `release()`), and
+ * `since(mark())` says whether the answer held is of a read that started after that mark.
  * @typedef {{ readonly id: string, readonly project: string | null, readonly read: string, readonly value: unknown, state(): ReadState,
- *   ready: Promise<boolean>, reload(): Promise<boolean>, release(): void }} ReadHandle
+ *   ready: Promise<boolean>, reload(): Promise<boolean>,
+ *   mark(): number, since(mark: number): boolean, fresh(): Promise<boolean>, release(): void }} ReadHandle
  */
 
 /**
@@ -142,7 +144,7 @@ export const READ_FAMILIES = Object.freeze({
  * One registered read (internal).
  * @typedef {{ id: string, project: string | null, read: string, fn: ReadFunction, args: unknown[], users: number, pinned: boolean, value: unknown,
  *   error: ReadError | null, loaded: boolean, asked: number, applied: number, alone: Promise<boolean> | null,
- *   flight: { promise: Promise<"ok" | "settled" | "failed">, seq: number } | null, at: string | null }} Entry
+ *   flight: { promise: Promise<"ok" | "settled" | "failed">, seq: number } | null, at: string | null, started: number }} Entry
  */
 
 /** A project's `/versions` entry as this module compares it (internal). @typedef {{ version?: unknown, error?: unknown, families?: unknown, day?: unknown }} VersionEntry */
@@ -239,6 +241,9 @@ const settled = (error) => error.status >= 400 && error.status < 500 && error.st
 /** @param {unknown} a @param {unknown} b */
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 
+// the order of the reads and of the marks asked between them; one for the page, so that a mark kept past a cache still compares
+let seq = 0;
+
 /**
  * The read cache of one page. `options.api` is the client (the real one by default); `options.families` turns the read-family path on (default
  * `FAMILIES`).
@@ -262,7 +267,6 @@ export function createReads(options = {}) {
   /** Set by `defer()`: registrations wait for the next reload to read them. */
   let deferred = false;
   /** Counts the reads asked and the signals a reload read, in order: a read asked after a reload read its signal is as new as that reload. */
-  let seq = 0;
   /** @type {Set<(changed: string[]) => void>} */
   const listeners = new Set();
   /** @type {Map<string, { job: Job, project: string | null, controller: AbortController }>} */
@@ -307,7 +311,7 @@ export function createReads(options = {}) {
     }
     /** @type {Entry} */
     const entry = { id, project, read, fn, args, users: 0, pinned: false, value: undefined, error: null, loaded: false, asked: 0, applied: 0, alone: null,
-      flight: null, at: null };
+      flight: null, at: null, started: 0 };
     entries.set(id, entry);
     return entry;
   }
@@ -346,15 +350,16 @@ export function createReads(options = {}) {
    * @returns {Promise<"ok" | "settled" | "failed">}
    */
   function load(entry, changed) {
-    const promise = loadOnce(entry, changed);
-    const flight = { promise, seq: ++seq };
+    const started = ++seq;
+    const promise = loadOnce(entry, changed, started);
+    const flight = { promise, seq: started };
     entry.flight = flight;
     promise.then(() => { if (entry.flight === flight) entry.flight = null; });
     return promise;
   }
 
-  /** @param {Entry} entry @param {string[]} changed @returns {Promise<"ok" | "settled" | "failed">} */
-  async function loadOnce(entry, changed) {
+  /** @param {Entry} entry @param {string[]} changed @param {number} started @returns {Promise<"ok" | "settled" | "failed">} */
+  async function loadOnce(entry, changed, started) {
     const mine = generation;
     const asked = ++entry.asked;
     const at = markOf(entry.project);   // the signal known when the read was asked: a write after it moves the signal, and the answer is not current then
@@ -370,6 +375,7 @@ export function createReads(options = {}) {
     const outcome = !error ? "ok" : (settled(error) ? "settled" : "failed");
     if (mine !== generation || asked < entry.applied || (entries.get(entry.id) !== entry && parked.get(entry.id) !== entry)) return outcome;
     entry.applied = asked;
+    entry.started = started;
     entry.at = at;
     const before = { value: entry.value, error: entry.error, loaded: entry.loaded };
     entry.loaded = true;
@@ -605,6 +611,13 @@ export function createReads(options = {}) {
         state: () => ({ value: entry.value, error: entry.error, loaded: entry.loaded }),
         ready,
         reload: () => (released ? Promise.resolve(false) : loadNow(entry)),
+        mark: () => ++seq,
+        since: (mark) => entry.loaded && !entry.error && entry.started > mark,
+        fresh() {
+          /** @type {string[]} */
+          const changed = [];
+          return load(entry, changed).then((outcome) => { notify(changed); return outcome !== "failed"; });
+        },
         release() {
           if (released) return;
           released = true;

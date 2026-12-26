@@ -14,7 +14,8 @@ mode (runtime/mcp.py). One source for the pieces both used to carry as copies, a
 
 It holds no rule about the work (which words a decision takes, what a state leads to, which channel may approve an
 effect are the operations layer's and the store's), no request rule of a shell (the service's Host, Origin and token
-checks, the MCP mode's channel) and reads no project file. It imports nothing of the runtime: the operations object a
+checks, the MCP mode's channel) and reads no project file. It imports nothing of the runtime but one leaf,
+error_place.py, whose two names the shells that write a log read from here (`trail`, `quiet`): the operations object a
 shell works with (the module ops, or a stand-in) is given to it, and the layer map lets a shell import ops.py and this
 module only. Standard library only. Runs on Python 3.9.
 """
@@ -26,7 +27,8 @@ import os
 import sys
 import threading
 import time
-import traceback
+
+from error_place import quiet, trail  # noqa: F401  (a leaf; the shells read both from here)
 
 JOBS_KEPT = 200                                           # finished jobs kept in memory
 STOP_WAIT = 120.0                                         # seconds the shutdown waits for the threads of the jobs
@@ -203,16 +205,19 @@ class Jobs:
             result = call()
         except BaseException as e:  # a job never takes the shell down and never ends holding its slot: however it ends, the failure is the job's
             state = "failed"
-            if isinstance(e, self.ops.OpsError):
-                status, word = status_of(e)
-                if type(e).__name__ == "RunBusy":      # the router is answering another request (a line refused inside its job, as one from the LAN page is): the page's busy notice, as for the 409 of the post
-                    word = "busy"
-                error = {"error": word, "message": str(e) if word != "internal" else INTERNAL, "status": status}
-                if word != "internal" and getattr(e, "next", None):
-                    error["next"] = e.next
-            else:
-                self.log(f"job {job['job']} ({job['op']}) failed:\n" + traceback.format_exc())
-                error = {"error": "internal", "message": INTERNAL, "status": 500}
+            error = {"error": "internal", "message": INTERNAL, "status": 500}
+            try:
+                if isinstance(e, self.ops.OpsError):
+                    status, word = status_of(e)
+                    if type(e).__name__ == "RunBusy":      # the router is answering another request (a line refused inside its job, as one from the LAN page is): the page's busy notice, as for the 409 of the post
+                        word = "busy"
+                    error = {"error": word, "message": str(e) if word != "internal" else INTERNAL, "status": status}
+                    if word != "internal" and getattr(e, "next", None):
+                        error["next"] = e.next
+                else:
+                    self.log(f"job {job['job']} ({job['op']}) failed: {trail(e)}")
+            except BaseException:  # whatever saying it or the log do, the job ends below
+                pass
         with self.lock:
             job.update(state=state, result=result, error=error, ended_at=now())
             if exclusive and self.exclusive.get(job["project"]) == f"job {job['job']}":
@@ -237,8 +242,8 @@ class Jobs:
         while True:
             try:
                 self.ops.stop_runs()
-            except Exception:
-                self.log("stop_runs failed:\n" + traceback.format_exc())
+            except Exception as e:
+                self.log(f"stop_runs failed: {trail(e)}")
             with self.lock:
                 alive = [t for t in list(threads) + self.threads
                          if t.is_alive() and t is not threading.current_thread()]

@@ -124,6 +124,8 @@ document.createElementNS = (ns, tag) => new FakeNode(tag);
 document.activeElement = null;
 globalThis.document = document;
 globalThis.window = { matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), location: { hash: "#/" } };
+// a wait of a minute or more (a send given up, mount/drawer.js) does not hold a finished run open
+{ const real = globalThis.setTimeout; globalThis.setTimeout = (fn, ms, ...rest) => { const t = real(fn, ms, ...rest); if (ms >= 60000 && t && t.unref) t.unref(); return t; }; }
 export async function settle() { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); }
 export function find(root, selector) { return root.querySelector(selector); }
 export function all(root, selector) { return root.querySelectorAll(selector); }

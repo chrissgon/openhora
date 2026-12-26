@@ -24,6 +24,7 @@ from test_interface_blocks import INTERFACE, needs_node, run_node
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 PLANNING = "planning"
 ops_natural = st.load("ops_natural")
+typed_command = st.load("typed_command")
 phrases = st.load("phrases")
 
 MODES = ["stopped", "supervised", "milestones", "autonomous", "autonomous-with-policy"]
@@ -230,7 +231,8 @@ def test_the_parts_of_the_routes_the_service_lacks_draw_their_answers(tmp_path):
     assert [i["id"] for i in live] == [7, 6] and live[0]["source"] == "task #2" and live[0]["writer"] == {"agent": OTHER} and live[0]["external"] is True
     assert live[1]["source"] == "a chat summary" and live[1]["writer"] == {"word": "review"} and "external" not in live[1]
     assert [i["tomb"] for i in memory["items"] if "tomb" in i] == ["A memory erased 30 min ago"]
-    assert memory["filter"] is True and memory["editing"] == {"text": g["memories"]["items"][0]["text"], "error": "refused"}
+    edited = g["memories"]["items"][0]
+    assert memory["filter"] is True and memory["editing"] == {"text": edited["text"], "base": edited["sha256"], "error": "refused"}
     assert out["memories"] == [{"id": m["id"], "sha256": m["sha256"], "text": m["text"]} for m in g["memories"]["items"] if m["state"] == "live"], \
         "what Memory drew, with each item's hash: the edit and the erase send these"
     assert out["chatMemories"] == 1, "one memory was made from the agent's own chat"
@@ -736,6 +738,17 @@ def test_a_typed_decision_is_refused_as_the_service_parser_reads_it(tmp_path):
 
 
 @needs_node
+def test_every_blank_the_service_reads_after_a_command_is_one_the_page_refuses_a_decision_over(tmp_path):
+    """#1435: the service reads a command word ended by any blank of `typed_command.BLANK`; the page must call each of them a blank too, or it would send as a sentence a
+    line the service runs as a decision. The list is built from the pattern itself, so the two cannot drift apart."""
+    blanks = [c for c in map(chr, range(0x110000)) if typed_command.BLANK.fullmatch(c)]
+    assert {"\n", "\u00a0", "\u2028"} <= set(blanks), "the list holds the blanks of the issue"
+    lines = [f"/APPROVE{blank}12" for blank in blanks]
+    script = 'import { typedDecision } from "@JS@/app/models/drawer.js";\n' + f"console.log(JSON.stringify({{ out: {json.dumps(lines)}.map(typedDecision) }}));\n"
+    assert run_node(tmp_path, script)["out"] == ["approve"] * len(lines)
+
+
+@needs_node
 def test_a_say_refused_at_the_post_says_the_services_sentence_and_puts_the_line_back(tmp_path):
     """m2: the POST itself is refused (HTTP 409 or 412): the sentence is said under the chat and the line is drawn as not sent."""
     refused = "Say is turned off for this project."
@@ -969,8 +982,8 @@ out.states = Array.from(drawer().querySelectorAll(".wb-blk-agd-msg-state")).map(
 out.presses = calls.filter((c) => c[0] === "say").length;
 """, agent=PLANNING, plant=plant, answers=answers)
     assert out["presses"] == 2
-    assert out["text"].count("Please check the pricing page.") == 2, "the line on its way, and the one that was refused"
-    assert "not answered" not in out["states"] and "not sent" in out["states"], out["states"]
+    assert out["text"].count("Please check the pricing page.") == 1, "the line on its way alone: the same words taken are the refused line sent again (W2-182)"
+    assert "not answered" not in out["states"] and "not sent" not in out["states"], out["states"]
 
 
 @needs_node

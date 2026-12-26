@@ -8,6 +8,7 @@ FAKE_OPERATION=stub it records the document it was handed and answers what a tes
 credential.
 """
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -50,6 +51,8 @@ import json, os, sys
 with open(os.environ["FAKE_CALLS"] + ".parser", "a") as f:
     f.write(json.dumps(sys.argv[1:]) + "\n")
 m = json.loads(sys.stdin.read())
+if os.environ.get("FAKE_PARSER_BREAK"):
+    raise RuntimeError("line one\n" + os.environ["FAKE_PARSER_BREAK"] + " owes us")
 c = m.get("fake_comment")
 if c and os.environ.get("FAKE_PARSER_GENERIC"):
     # Only the parser's generic names, as it prints them once the runtime's stored names leave its output.
@@ -103,6 +106,8 @@ if sys.argv[1:2] != ["contained-run"]:
     print("error: the stand-in takes only contained-run and execute-under-policy", file=sys.stderr)
     sys.exit(2)
 args = sys.argv[2:]
+if os.environ.get("FAKE_RUN_BREAK"):
+    raise RuntimeError("line one\n" + os.environ["FAKE_RUN_BREAK"] + " owes us")
 out = args[args.index("--out") + 1]
 os.makedirs(out, exist_ok=True)
 shutil.copy(os.environ["FAKE_RESPONSE"], os.path.join(out, "response.md"))
@@ -532,13 +537,167 @@ def test_an_unexpected_error_fails_the_event_and_the_run_and_the_tick_goes_on(en
     assert code == 0, err
     assert [h["status"] for h in out["handled"]] == ["failed", "failed"]
     assert all("UnicodeDecodeError" in h["note"] for h in out["handled"])
-    assert "Traceback" in err  # the traceback stays on stderr, for whoever reads the tick's log
+    assert "internal error: UnicodeDecodeError at " in err and "Traceback" not in err  # stderr names the type and the place
     code, status, _ = rt(env, "status")
     assert [r["status"] for r in status["runs"]] == ["failed", "failed"]
     assert all("UnicodeDecodeError" in r["error"] for r in status["runs"])
     code, again, _ = rt(env, "tick")
     assert again["handled"] == []  # the events ended "failed": none is left claimed for a later tick
     assert publisher_calls(env) == []
+
+
+MARK = "Zanzibar"                    # planted in an error's message: it must be in no note, no row of the store and no output
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def social_module():
+    return load("social_under_test", RUNTIME)
+
+
+def chained(*args, **kwargs):
+    try:
+        raise KeyError(f"{MARK} cause")
+    except KeyError as cause:
+        raise RuntimeError(f"the invoice of {MARK}") from cause
+
+
+def deep(n):
+    if n:
+        return deep(n - 1)
+    raise KeyError(MARK)
+
+
+def test_an_error_nobody_expected_is_said_as_the_runtime_says_a_place(tmp_path):
+    social, leaf = social_module(), load("error_place_under_test", REPO / "runtime" / "error_place.py")
+    for breaks in (chained, lambda: open(f"/nowhere/{MARK}/x"), lambda: deep(12)):      # deep: the last calls, not the first
+        try:
+            breaks()
+        except (RuntimeError, OSError, KeyError) as e:
+            assert social.one_line(e) == leaf.place(e) and " at test_social_handler.py:" in social.one_line(e) and MARK not in social.one_line(e)
+    assert social.one_line(social.Fail("the store is busy")) == "Fail: the store is busy"      # the handler's own words stay
+
+    class BadErrno(OSError):
+        @property
+        def errno(self):
+            raise RuntimeError(MARK)
+
+    for error in (OSError([MARK], "x"), BadErrno(2, MARK), type(f"{MARK} owes\nus", (Exception,), {})(), type("Z" * 40000, (Exception,), {})()):
+        assert social.one_line(error) == leaf.place(error) and MARK not in social.one_line(error) and len(social.one_line(error)) < 100
+
+
+BROKEN_CHILD = """
+import sys, traceback
+
+def send():
+    try:
+        raise KeyError("Zanzibar cause")
+    except KeyError as cause:
+        raise RuntimeError('line one\\nZanzibar owes us\\n  File "/x/Zanzibar", line 3, in Zanzibar') from cause
+
+print("reading the ledger", file=sys.stderr)
+if sys.argv[1] == "dies":
+    send()
+try:
+    send()
+except RuntimeError:
+    traceback.print_exc()
+print("403 for Zanzibar, printed by the program after its traceback", file=sys.stderr)
+sys.exit(1)
+"""
+
+
+@pytest.mark.parametrize("how", ("dies", "goes on"))
+def test_a_broken_childs_traceback_is_its_files_and_lines_and_nothing_after_it(tmp_path, how):
+    """A chained traceback names the calls of both errors. What the program prints after a traceback is dropped with it: nothing says where the message
+    under a traceback ends, so no line after the first one can be told from it."""
+    child = tmp_path / "child.py"
+    child.write_text(BROKEN_CHILD)
+    code, _, err = social_module().run([sys.executable, str(child), how])
+    assert code == 1
+    assert re.fullmatch(r"reading the ledger\nunexpected error KeyError at child\.py:\d+, then RuntimeError at child\.py:\d+ > child\.py:\d+", err), err
+    assert MARK not in err and "403" not in err
+
+
+def test_a_childs_own_words_stay_and_a_traceback_with_no_file_names_none():
+    said = social_module().without_message
+    assert said("403 not enough permissions\n") == "403 not enough permissions\n"
+    top = "Traceback (most recent call last):\n"
+    assert said(top + "  File \"<string>\", line 1, in <module>\nKeyError: 'Zanzibar'\n") == "unexpected error KeyError"
+    assert said(top + "  File \"/a/b.py\", line 2, in f\n    f()\n    ^^^\nKeyboardInterrupt\n") == "unexpected error KeyboardInterrupt at b.py:2"
+
+
+def test_a_childs_broken_traceback_keeps_its_type_and_reads_no_file_from_the_message():
+    said, top = social_module().without_message, "Traceback (most recent call last):\n"
+    frame = '  File "/a/b.py", line 2, in f\n    f()\n'
+    message = 'json.decoder.JSONDecodeError: Zanzibar\n  File "/x/Zanzibar.py", line 3, in Zanzibar\nZanzibar: owes\n'
+    assert said(top + frame + message) == "unexpected error json.decoder.JSONDecodeError at b.py:2"
+    for odd in ("Zanzibar owes us: x", "a.<locals>.Zanzibar: x", "Z" * 70 + ": x"):      # no plain class name: none is said
+        assert said(top + frame + odd + "\n") == "unexpected error at b.py:2"
+    group = ("  + Exception Group " + top + '  |   File "/a/b.py", line 4, in <module>\n  |     f()\n  | ExceptionGroup: Zanzibar (1 sub-exception)\n'
+             "  +-+---------------- 1 ----------------\n    | KeyError: 'Zanzibar'\n    +------------------------------------\n")
+    assert said(group) == "unexpected error ExceptionGroup at b.py:4"
+    meanwhile = "\nDuring handling of the above exception, another exception occurred:\n\n"
+    assert said(top + frame + "KeyError: 'Zanzibar'\n" + meanwhile + top + frame + "ValueError: Zanzibar\n") == "unexpected error KeyError at b.py:2, then ValueError at b.py:2"
+    drawn = ("  + Exception Group " + top + '  |   File "/a/b.py", line 4, in <module>\n  | ExceptionGroup: Zanzibar (1 sub-exception)\n'
+             "  +-+---------------- 1 ----------------\n    | KeyError: 'Zanzibar'\n    +------------------------------------\n")
+    cause = "\nThe above exception was the direct cause of the following exception:\n\n"
+    assert said(top + frame + "KeyError: 'Zanzibar'\n" + cause + drawn) == "unexpected error KeyError at b.py:2, then ExceptionGroup at b.py:4"      # a group raised from another error
+    assert said(drawn + cause + top + frame + "RuntimeError: Zanzibar\n") == "unexpected error ExceptionGroup at b.py:4, then RuntimeError at b.py:2"
+    seven = cause.join(top + f"E{n}: Zanzibar\n" for n in range(1, 8))
+    assert said(seven) == "unexpected error E3, then E4, then E5, then E6, then E7"      # the last five of a chain, with the error that broke
+    long = top + "".join(f'  File "/a/b.py", line {n}, in f\n' for n in range(1, 13)) + "KeyError: 'Zanzibar'\n"
+    assert said(long) == "unexpected error KeyError at " + " > ".join(f"b.py:{n}" for n in range(5, 13))      # the last eight calls
+
+
+def test_an_unexpected_error_in_an_event_is_type_and_place_in_the_note_the_run_and_the_log(env, monkeypatch, capsys):
+    social = social_module()
+    monkeypatch.setattr(social, "task_text", chained)      # raises while the run's row is open
+    set_case(env, [message(1)], decision())
+    ensure_operation(env)
+    assert social.main(["tick", "--project", str(env["proj"])]) == 0
+    out, err = capsys.readouterr()
+    [handled] = json.loads(out)["handled"]
+    assert handled["status"] == "failed" and handled["note"].startswith("RuntimeError at "), handled
+    assert f"internal error: {handled['note']}" in err.splitlines() and "test_social_handler.py:" in handled["note"]
+    _, status, _ = rt(env, "status")
+    assert status["runs"][0]["error"].startswith("RuntimeError at social.py:") and "test_social_handler.py:" in status["runs"][0]["error"]      # fewer calls: it is caught lower
+    assert MARK not in out + err + json.dumps(status)
+
+
+def test_a_run_and_a_parser_that_break_leave_no_message_in_the_store(env, monkeypatch):
+    monkeypatch.setenv("FAKE_RUN_BREAK", MARK)
+    set_case(env, [message(1)], decision())
+    code, out, err = rt(env, "tick")
+    assert code == 0, err
+    _, status, _ = rt(env, "status")
+    assert re.fullmatch(r"unexpected error RuntimeError at cli\.py:\d+", status["runs"][0]["error"]), status["runs"][0]["error"]
+    assert MARK not in json.dumps([out, status]) + err
+    monkeypatch.setenv("FAKE_PARSER_BREAK", MARK)
+    set_case(env, [message(2)], decision())
+    code, out, err = rt(env, "tick")
+    assert code == 0, err
+    [handled] = out["handled"]
+    assert re.fullmatch(r"parser exited 1: unexpected error RuntimeError at parse_notification\.py:\d+", handled["note"]), handled
+    assert MARK not in json.dumps(out) + err
+
+
+def test_a_tick_that_breaks_outside_an_event_is_one_line_and_exit_1(env, monkeypatch, capsys):
+    social = social_module()
+    monkeypatch.setattr(social, "cap_reached", chained)
+    ensure_operation(env)
+    assert social.main(["tick", "--project", str(env["proj"])]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and MARK not in err
+    assert re.fullmatch(r"internal error: RuntimeError at [\w.-]+:\d+( > [\w.-]+:\d+)*\n", err), err
+    monkeypatch.setattr(social, "today_spend", chained)      # a verb a person types still raises, as Python does
+    with pytest.raises(RuntimeError):
+        social.main(["status", "--project", str(env["proj"])])
 
 
 def test_a_malformed_mailbox_message_does_not_stop_the_tick(env, tmp_path):
@@ -553,7 +712,8 @@ def test_a_malformed_mailbox_message_does_not_stop_the_tick(env, tmp_path):
              decision(reply="Thanks, Rita. Let me know how it goes."))
     code, out, err = rt(env, "tick")
     assert code == 0, err
-    assert out["mailbox"]["status"] == "failed" and "AttributeError" in out["mailbox"]["note"]
+    assert out["mailbox"]["status"] == "failed", out
+    assert re.fullmatch(r"mailbox: AttributeError at [\w.-]+:\d+( > [\w.-]+:\d+)*", out["mailbox"]["note"]), out["mailbox"]["note"]      # no message
     assert out["handled"][0]["status"] == "done" and len(publisher_calls(env)) == 1
 
 

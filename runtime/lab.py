@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import contextlib
 import costs
+import error_place
 import glob
 import hashlib
 import importlib.util
@@ -86,12 +87,11 @@ WORDED = ("ChangesetError", "DepsError", "ExecutorError")
 
 
 def _said(error: Exception) -> str:
-    """An error as a LabError quotes it: a reason the lab or the platform worded, whole; any other by its type and place (ops_core.place),
+    """An error as a LabError quotes it: a reason the lab or the platform worded, whole; any other by its type and place (error_place.place),
     never its message, which can quote a file or the request (RUN-OUT-2)."""
     if isinstance(error, LabError) or type(error).__name__ in WORDED:
         return f"{type(error).__name__}: {error}"
-    import ops_core      # here and not above: ops_core imports this file
-    return ops_core.place(error)
+    return error_place.place(error)
 
 
 _LOAD_LOCK = threading.RLock()  # one load of the kit at a time: the service answers requests on threads

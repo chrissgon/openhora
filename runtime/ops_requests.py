@@ -149,6 +149,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         read = {"kind": "direct", "next": result["direct"]}
     else:
         read = router.read_route(result["response"], ignore_language=bool(request.get("language")))
+    if result.get("level") and read["kind"] == "route":   # the size of the change, read from the request (#1450)
+        read = {**read, **result["level"]}
     if result.get("why"):   # which answers of the router led to no route, for the decision's record
         read = {**read, "why": result["why"]}
     # A reply the router names nothing for is shown as the model wrote it, not as the lines code made of it.

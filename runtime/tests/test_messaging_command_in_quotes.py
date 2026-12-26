@@ -21,8 +21,9 @@ phrases = st.load("phrases")
 
 PAIRS = [('"', '"'), ("\u201c", "\u201d"), ("\u00ab", "\u00bb"), ("'", "'"), ("\u2018", "\u2019")]
 ARGUMENTS = {"/conversation": " off", "/approve": " 2", "/reject": " 2 not now", "/release": " 2", "/answer": " 2 yes do it", "/ask": " when is it", "/add": " 3", "/discard": " 3",
-             "/remind": " 15:00 call Ana", "/reminders": "", "/forget": " 3", "/pending": "", "/project": " northwind-shop", "/help": ""}
-COMMANDS = sorted(set(re.findall(r"^(/[a-z]+)", phrases.en("HELP"), re.M)))
+             "/remind": " 15:00 call Ana", "/reminders": "", "/forget": " 3", "/pending": "", "/project": " northwind-shop", "/help": "",
+             "/cancel": " 12", "/stop-task": " 12", "/retry": " 12"}
+COMMANDS = sorted(set(re.findall(r"^(/[a-z-]+)", phrases.en("HELP"), re.M)))
 SIGNATURE = "\n-- \nAna Souza"
 
 

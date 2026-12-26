@@ -619,3 +619,32 @@ def test_the_day_keeps_a_cost_under_half_a_cent_and_says_when_a_project_is_left_
     refused["projects"][1]["config"] = {**refused["projects"][1]["config"], "accepted": False}
     city = run(tmp_path, body, P=refused, READS=two, CHOSEN=PID, PREFS=PREFS)
     assert city["top"]["day"]["left"] is True and city["phone"]["day"]["left"] is True and city["top"]["day"]["every"] is True
+
+
+def test_a_late_refusal_names_its_text_and_project_and_leads_to_its_place(tmp_path):
+    out = run(tmp_path, """
+const projects = { projects: [{ id: PID, name: "First project" }] };
+const late = (place, id = "", order = 1) => C.lateNoticeOf({ key: `k-${place}`, place, project: PID, id, order }, projects);
+out.none = C.lateNoticeOf(null, projects);
+out.chat = late("chat", "planning");
+out.profile = late("profile", "ada", 2);
+out.memory = late("memory", "ada");
+out.instructions = late("instructions");
+out.description = late("description", "prices");
+out.routine = late("routine");
+out.unnamed = C.lateNoticeOf({ key: "k", place: "routine", project: "gone", id: "", order: 1 }, null).sentence;
+""", PID=PID)
+    assert out["none"] is None
+    chat = out["chat"]
+    assert (chat["key"], chat["kind"], chat["of"], chat["agent"], chat["tab"]) == ("late\n1", "late", "k-chat", "planning", "Chat")
+    assert chat["title"] == "Your message did not go through" and chat["sentence"] == "It was for Reception, in First project. Open it to read why."
+    assert chat["hash"] == f"#/p/{PID}/agent/planning"
+    said = {name: out[name]["sentence"] for name in ("profile", "memory", "instructions", "description", "routine")}
+    assert said == {name: f"It is {what}, in First project. Open it to read why." for name, what in
+                    (("profile", "the profile of Ada"), ("memory", "a memory of Ada"), ("instructions", "the instructions"),
+                     ("description", "the description of prices"), ("routine", "the new routine"))}
+    assert {out[name]["title"] for name in said} == {"Your text was not saved"} and out["profile"]["key"] == "late\n2"
+    assert [out[name]["tab"] for name in said] == ["Profile", "Profile", None, None, None]
+    assert [out[name]["hash"] for name in said] == [f"#/p/{PID}/agent/ada", f"#/p/{PID}/agent/ada", f"#/p/{PID}/object/instructions/project",
+                                                    f"#/p/{PID}/object/source/prices", f"#/p/{PID}/object/routines/project"]
+    assert out["unnamed"] == "It is the new routine, in gone. Open it to read why."
