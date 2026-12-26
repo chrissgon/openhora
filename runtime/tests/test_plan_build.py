@@ -58,6 +58,15 @@ def test_a_plan_of_one_skill_has_an_empty_task_text_and_its_prompt_is_the_plain_
     assert "For this task" not in ops.task_prompt(REQUEST["text"], "  ", [{"body": "Which?", "answer": "This."}])
 
 
+def test_a_plan_of_the_design_skill_runs_without_the_web():
+    tasks = plan.from_skill("eng-architecture", "The design", ROOT)
+    assert (tasks[0]["web"], tasks[0]["web_off"]) == (False, True)
+    body = plan.build(REQUEST, tasks, None, "named", LIMITS, [])["body"]
+    assert "Runs without the web although its skill requires it: The design." in body
+    other = plan.from_skill("biz-market-analysis", "The market", ROOT)[0]
+    assert other["web"] is True and "web_off" not in other
+
+
 def test_the_plan_hash_changes_with_any_task_and_approve_refuses_another_hash():
     tasks = market_plan()
     first = plan.build(REQUEST, tasks, None, "named", LIMITS, [], flow="market-positioning")

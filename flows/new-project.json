@@ -28,7 +28,8 @@
       "depends_on": [
         "spec"
       ],
-      "milestone": false
+      "milestone": false,
+      "web": false
     },
     {
       "key": "backlog",

@@ -24,7 +24,7 @@ REPO = st.REPO
 
 def test_every_role_names_a_skill_that_exists_and_the_packs_resolve():
     data = roles.load()
-    for key in ("router", "brief", "subtask", "review"):
+    for key in ("router", "brief", "subtask", "review", "design"):
         assert (REPO / "skills" / data[key] / "SKILL.md").is_file(), key
     assert data["packs_in_use"] and all((REPO / "packs" / f"{p}.txt").is_file() for p in data["packs_in_use"])
     in_use = manifest.skills_in_use(str(REPO))
@@ -36,6 +36,7 @@ def test_each_module_reads_its_constant_from_the_file():
     data = json.loads((REPO / "runtime" / "roles.json").read_text(encoding="utf-8"))
     assert router.ROUTER_SKILL == data["router"]
     assert plan.BRIEF_SKILL == data["brief"] and plan.SUBTASK_SKILL == data["subtask"]
+    assert plan.DESIGN_SKILL == data["design"]
     assert workcopy.CODE_AREAS == tuple(data["code_areas"])
     assert manifest.PACKS_IN_USE == tuple(data["packs_in_use"])
 

@@ -18,7 +18,8 @@
       "depends_on": [
         "spec"
       ],
-      "milestone": true
+      "milestone": true,
+      "web": false
     },
     {
       "key": "tests",
