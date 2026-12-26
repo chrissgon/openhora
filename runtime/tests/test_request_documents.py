@@ -1,0 +1,176 @@
+"""A document this request wrote does not stop its code step (issue #1452). Offline: the helpers of test_changeset.py
+and test_effects.py and the stand-in skills; every name is invented.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_request_documents.py
+"""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+
+import standin_tree as st
+from test_changeset import code, git, git_project, tree  # noqa: F401  (tree is a fixture)
+from test_effects import CODE, answers
+
+ops = st.load("ops")
+phrases = st.load("phrases")
+
+SPEC = "docs/business/icp.md"
+MARKET = "docs/business/market.md"
+# What the document step writes at its n-th run: one more line each time.
+WRITES = 'printf "# Spec\\n\\nstep %s\\n" "$1" > docs/business/icp.md\n'
+
+
+def flow(tree, *skills, name="doc-code") -> str:
+    """A flow of one task for each skill, each depending on the one before."""
+    tasks = [{"key": f"t{i}", "skill": s, "title": f"Step {i}", "text": "do it.", **({"depends_on": [f"t{i - 1}"]} if i else {})}
+             for i, s in enumerate(skills)]
+    (tree["tree"] / "flows" / f"{name}.json").write_text(json.dumps({"flow": name, "title": "Doc and code", "tasks": tasks}))
+    return name
+
+
+def project(tree, *skills, files=None) -> str:
+    """A repository with a committed specification, a document step that rewrites it, and a request for `skills`."""
+    path = git_project(tree, files or {"src/app.py": "v1\n", SPEC: "# Spec\n\ncommitted\n", MARKET: "# Market\n"})
+    (tree["adapter"] / "writes.sh").write_text(WRITES)
+    code(tree, "echo v2 > src/app.py\n")
+    ops.request(path, "Update the spec, then change the app.", flow(tree, *skills))
+    return path
+
+
+def step(path, release=True) -> dict:
+    out = ops.run_next(path)
+    assert out["status"] == "ok", out["failure"]
+    if release:
+        ops.release(path, out["pending_id"])
+    return out
+
+
+def refused(path) -> str:
+    out = ops.run_next(path)
+    assert out["status"] == "failed" and out["task_state"] == "failed", out
+    reason = out["failure"]["reason"]
+    assert reason.startswith("commit or stash the changes to tracked files first: a change set is made against a commit"), reason
+    return reason
+
+
+def test_a_committed_document_updated_by_this_request_does_not_stop_its_code_step(tree):
+    path = project(tree, "demo-writes", "demo-code")
+    first = step(path)
+    record = json.loads((Path(first["run_dir"]) / "returned.json").read_text())
+    assert [f["path"] for f in record["files"]] == [SPEC] and record["run"] == first["run_id"] and record["task"] == first["ran"]
+    assert set(ops.pending(path, first["pending_id"])["payload"]["returned"][0]) == {"path", "class"}
+    out = step(path, release=False)
+    assert (tree["project"] / SPEC).read_text() == "# Spec\n\nstep 1\n"
+    assert ops.pending(path, out["pending_id"])["payload"]["changeset"]["files"] == 1
+    assert json.loads((Path(out["run_dir"]) / "returned.json").read_text())["files"] == []      # written also when empty
+
+
+def test_two_document_steps_on_one_file_are_followed_back_to_the_commit(tree):
+    path = project(tree, "demo-writes", "demo-writes", "demo-code")
+    step(path)
+    step(path)
+    assert (tree["project"] / SPEC).read_text() == "# Spec\n\nstep 2\n"
+    step(path, release=False)
+
+
+@pytest.mark.parametrize("how", ["edited-after", "edited-before-the-run", "staged", "mode"])
+def test_a_document_the_person_touched_stops_the_code_step(tree, how):
+    path = project(tree, "demo-writes", "demo-code")
+    spec = tree["project"] / SPEC
+    if how == "edited-before-the-run":
+        spec.write_text("# Spec\n\nthe person's unsaved line\n")
+    step(path)
+    if how == "edited-after":
+        spec.write_text(spec.read_text() + "the person's line\n")
+    elif how == "staged":
+        git(tree["project"], "add", SPEC)
+    elif how == "mode":
+        os.chmod(spec, 0o755)
+    refused(path)
+
+
+def test_a_document_of_another_request_or_of_an_unreleased_task_stops_it(tree):
+    path = project(tree, "demo-writes", "demo-code")
+    step(path, release=False)      # waiting: not done
+    ops.request(path, "Change the app.", "code-demo")
+    refused(path)
+
+
+def test_a_document_of_a_task_of_this_request_that_is_not_released_stops_it(tree):
+    path = git_project(tree, {"src/app.py": "v1\n", SPEC: "# Spec\n\ncommitted\n"})
+    (tree["adapter"] / "writes.sh").write_text(WRITES)
+    (tree["tree"] / "flows" / "apart.json").write_text(json.dumps({"flow": "apart", "title": "Apart", "tasks": [
+        {"key": "doc", "skill": "demo-writes", "title": "Doc", "text": "do it."},
+        {"key": "code", "skill": "demo-code", "title": "Code", "text": "do it."}]}))
+    ops.request(path, "Update the spec and change the app.", "apart")
+    step(path, release=False)      # waiting: not done
+    refused(path)
+
+
+def test_a_record_that_is_gone_or_unreadable_stops_it(tree):
+    path = project(tree, "demo-writes", "demo-code")
+    first = step(path)
+    (Path(first["run_dir"]) / "returned.json").write_text("{")
+    refused(path)
+
+
+def test_a_document_of_the_change_set_that_the_code_step_wrote_goes_on(tree):
+    path = project(tree, "demo-writes", "demo-code", "demo-code")
+    code(tree, 'echo "by code $1" >> docs/business/icp.md\n')
+    step(path)
+    step(path)
+    step(path, release=False)
+
+
+def test_a_document_rewritten_after_the_change_set_stops_the_next_code_step(tree):
+    path = project(tree, "demo-code", "demo-writes", "demo-code")
+    code(tree, 'echo "by code $1" >> docs/business/icp.md\n')
+    for _ in range(2):
+        step(path)
+    refused(path)
+
+
+def test_the_refusal_names_the_files(tree):
+    files = {f"src/f{i}.py": "v1\n" for i in range(7)}
+    path = git_project(tree, files)
+    for rel in files:
+        (tree["project"] / rel).write_text("edited\n")
+    ops.request(path, "Change the app.", "code-demo")
+    reason = refused(path)
+    assert reason.endswith(": " + ", ".join(f"src/f{i}.py" for i in range(5)) + " and 2 more"), reason
+
+
+def test_a_name_with_a_line_break_adds_no_line_to_the_refusal(tree):
+    path = git_project(tree, {"src/a\nb.py": "v1\n"})
+    (tree["project"] / "src" / "a\nb.py").write_text("edited\n")
+    ops.request(path, "Change the app.", "code-demo")
+    reason = refused(path)
+    assert "\n" not in reason and "src/a\\nb.py" in reason, reason
+
+
+@pytest.mark.parametrize("code_edits_it", [False, True])
+def test_the_pull_request_says_which_documents_stay_in_the_project(tree, code_edits_it):
+    path = git_project(tree, {"src/app.py": "v1\n", SPEC: "# Spec\n\ncommitted\n"})
+    config = tree["project"] / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "code": CODE}))
+    git(tree["project"], "commit", "-q", "-a", "-m", "configure the code provider")
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    answers(tree, base_commit=git(tree["project"], "rev-parse", "HEAD").strip(), branch_exists=False)
+    (tree["adapter"] / "writes.sh").write_text(WRITES)
+    code(tree, "echo v2 > src/app.py\n" + (f"echo by-code >> {SPEC}\n" if code_edits_it else ""))
+    ops.request(path, "Update the spec and carry it.", flow(tree, "demo-writes", "demo-code", "demo-gate"), title="Carry it")
+    step(path)
+    step(path)
+    item = ops.pending(path, step(path, release=False)["pending_id"])
+    document = json.loads(Path(item["payload"]["effect_file"]).read_text())
+    assert item["kind"] == "effect"
+    if code_edits_it:
+        assert "left_in_project" not in document and SPEC in {f["path"] for f in document["files"]}
+        assert phrases.en("PR_DOCUMENTS_STAY") not in item["body"]
+    else:
+        assert document["left_in_project"] == [SPEC]
+        assert f"{phrases.en('PR_DOCUMENTS_STAY')}\n- {SPEC}\n" in item["body"]

@@ -536,7 +536,7 @@ def _write(target: str, data: bytes) -> None:
 
 
 def returning(project: str, result: dict, base: dict, base_state, skill: str, *, cfg: dict, bound=(), versioned=(),
-              tracked=(), withheld=None) -> tuple:
+              tracked=(), withheld=None, record=None) -> tuple:
     """(returned, kept, state_report): bring back what a completed run left, by the path rule. returned lists
     {"path", "class"} of what was written into the project; kept lists {"path", "class", "reason"} of what stays
     in the run folder only; state_report is the state file's merge report without its text ({"accepted",
@@ -552,7 +552,8 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
     so that no caller can leave the check out ({} for a caller that has no sources folder): a returned path that is, or is inside, the sources folder is kept with the reason SOURCES_KEPT and never written (limit L26,
     the return direction: the folder is the runtime's, even when it sits inside the project). withheld is a reason, set when
     what the run changed could not be read (its change set could not be computed): nothing is written, and every created or
-    changed path that is not ignored is kept with that reason, documents and the state file included."""
+    changed path that is not ignored is kept with that reason, documents and the state file included. record, when a list, gets one
+    {"path", "before", "after"} for each file written: the sha256 the run started from (None for a new file) and the one written."""
     project = os.path.realpath(project)
     cwd, changes = result["cwd"], result["changes"]
     facts = {"staged": list(result["staged"]) + [path_rule.DROP_DIR, path_rule.SOURCES_DIR, path_rule.RECORDING_DIR], "bound": list(bound),
@@ -613,6 +614,8 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
         if report is not None:
             state_report = {"accepted": report["accepted"], "rejected": report["rejected"]}
         returned.append({"path": rel, "class": cls})
+        if record is not None:
+            record.append({"path": rel, "before": base.get(rel), "after": hashlib.sha256(data).hexdigest()})
     for rel in sorted(changes["deleted"]):
         cls = path_rule.classify(rel, facts)
         if cls not in ("ignored", "versioned"):

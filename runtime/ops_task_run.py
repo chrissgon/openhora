@@ -30,10 +30,13 @@ Standard library only. Runs on Python 3.9: python3 runtime/ops_task_run.py --hel
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import traceback
 
 import ops_core as core
@@ -280,10 +283,13 @@ def _run_body(ctx: dict, started: dict) -> dict:
     with core._write_lock(cfg, wait=None):  # held from the check of the stop request to the finish: the stop request is written under it (L41)
         if ops_cancel.stop_requested(ctx, task["id"]):   # a stopped run returns nothing
             return fail("stopped", "stopped before it returned anything", counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
+        record = []
         returned, kept, state_report = workcopy.returning(cfg["project"], result, base, base_state, skill, bound=bound,
                                                            versioned=(made or {}).get("versioned", ()),
                                                            tracked=entered.get("tracked") or () if code is None else (),
-                                                           cfg=cfg, withheld=((made or {}).get("summary") or {}).get("error"))
+                                                           cfg=cfg, withheld=((made or {}).get("summary") or {}).get("error"),
+                                                           record=record)
+        _record_returned(dest, run_id, task["id"], record)
         gate_files = _tmp_files(result.get("tmp"))
         ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
@@ -441,6 +447,10 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
     if moved:
         doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
+    held = {f["path"] for f in chosen["files"]} | set(chosen["removed"])
+    stay = sorted(set((code or {}).get("left") or []) - held)
+    if stay:      # the documents of the request that are not part of what is sent
+        doc = {**doc, "left_in_project": stay}
     path, digest = effects.write(dest, doc)
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),
                "changeset_dir": chosen["dir"], "payload_file": gate_found["payload_file"],
@@ -507,27 +517,129 @@ def _request_run_dirs(ctx: dict, request_id: int) -> list:
     return [r["run_dir"] for r in sorted(runs, key=lambda r: r["id"], reverse=True)]
 
 
+RETURNED_FILE = "returned.json"
+NAMED_MAX = 5
+UNCOMMITTED = "commit or stash the changes to tracked files first: a change set is made against a commit"
+
+
+def _record_returned(dest: str, run_id: int, task_id: int, files: list) -> None:
+    """Keep <run_dir>/returned.json, what the host wrote into the project after this run (also when nothing). A record
+    that cannot be written is left out: the next code step then refuses the files it cannot account for."""
+    try:
+        handle, temporary = tempfile.mkstemp(dir=dest, prefix=RETURNED_FILE, suffix=".tmp")
+        with os.fdopen(handle, "w", encoding="utf-8") as f:
+            json.dump({"run": run_id, "task": task_id, "files": files}, f)
+        os.replace(temporary, os.path.join(dest, RETURNED_FILE))
+    except OSError as e:
+        print(f"the record of what came back was not kept: {e.strerror}", file=sys.stderr)
+
+
+def _records(ctx: dict, request_id: int) -> dict:
+    """{path: [(run id, its task is done, before, after)]} of what this request's completed runs wrote into the project,
+    newest first. A run without a readable record gives none."""
+    found = {}
+    for t in core._stored(ctx, ctx["store"].tasks_list, request_id):
+        if t["parent_id"] is None:
+            continue
+        for r in core._stored(ctx, ctx["store"].task_runs_list, t["id"]):
+            if r["status"] != "ok" or not r["run_dir"]:
+                continue
+            try:
+                with open(os.path.join(r["run_dir"], RETURNED_FILE), encoding="utf-8") as f:
+                    for item in json.load(f)["files"]:
+                        found.setdefault(item["path"], []).append((r["id"], t["state"] == "done", item["before"], item["after"]))
+            except (OSError, ValueError, KeyError, TypeError):
+                continue
+    for records in found.values():
+        records.sort(key=lambda record: record[0], reverse=True)
+    return found
+
+
+def _changed_tracked(project: str) -> list:
+    """[(path, HEAD object or None)] of the tracked files with uncommitted changes, the state file left out. The object
+    is given only for a plain change of content: not staged, deleted, renamed, or made executable."""
+    done = _git(project, "status", "--porcelain=v2", "-z", "--untracked-files=no")      # a name that is not UTF-8 raises ValueError
+    if done.returncode != 0:
+        raise subprocess.SubprocessError(done.stderr.strip()[:300])
+    entries = iter(done.stdout.split("\0"))
+    changed = []
+    for entry in entries:
+        if not entry:
+            continue
+        kind = entry[0]
+        if kind == "1":
+            _, status, sub, in_head, in_index, in_tree, head_object, _index_object, path = entry.split(" ", 8)
+            plain = status == ".M" and sub == "N..." and in_head == in_index == in_tree and in_head in ("100644", "100755")
+        else:      # a rename or a copy ("2", its old name is the next field) or a conflict ("u")
+            path, plain, head_object = entry.split(" ", 9 if kind == "2" else 10)[-1], False, None
+            if kind == "2":
+                next(entries, None)
+        if path != path_rule.STATE or kind == "2":
+            changed.append((path, head_object if plain else None))
+    return changed
+
+
+def _written_by_request(project: str, path: str, head_object: str, records: list, current) -> bool:
+    """Whether every change of `path` since HEAD was written by this request, in tasks that are done. The records are
+    followed back from the file's present bytes, each step the newest one not yet used, until the bytes at HEAD: the last
+    hash alone would take an unsaved edit the person made before a run wrote over it."""
+    if current is not None:
+        held = [f["path"] for f in current.get("files") or []] + list(current.get("removed") or [])
+        newest = records[0][0] if records else 0
+        if any(changeset.touches(path, other) for other in held) and not newest <= current.get("run", 0):
+            return False      # written again after the set was made: the set's older version would cover it
+    data = _project_bytes(project, path)
+    done = subprocess.run(["git", "--no-replace-objects", "-C", project, "cat-file", "blob", head_object],
+                          capture_output=True, timeout=120, check=False)
+    if data is None or done.returncode != 0:
+        return False
+    have, committed = hashlib.sha256(data).hexdigest(), hashlib.sha256(done.stdout).hexdigest()
+    for _run, finished, before, after in records:
+        if not finished or after != have:
+            return False
+        have = before
+        if have == committed:
+            return True
+    return False
+
+
+def _named(paths: list) -> str:
+    """The first paths by name, with line breaks and hidden characters escaped, and how many more there are."""
+    shown = [p if p.isprintable() else p.encode("unicode_escape").decode("ascii") for p in sorted(paths)[:NAMED_MAX]]
+    return ", ".join(shown) + (f" and {len(paths) - NAMED_MAX} more" if len(paths) > NAMED_MAX else "")
+
+
 def _code_state(ctx: dict, task: dict) -> dict:
-    """What a run whose copy holds versioned files starts from: {"project_commit", "current"}, or {"refused": why}.
-    A change set is made against one commit of the project (choice K4): the run is refused while the project's
-    tracked files have uncommitted changes, and when the request's current change set no longer fits the project
-    (_stopped_by). The state file is left out of that check: it never travels in a change set (the path rule's class
-    `state`), and code writes into it (an answer, an approval row) between the runs of a request."""
+    """What a run whose copy holds versioned files starts from: {"project_commit", "current"} with "left" when some
+    files were let through, or {"refused": why}. A change set is made against one commit of the project (choice K4): the run is refused while the
+    project's tracked files have uncommitted changes, and when the request's current change set no longer fits the
+    project (_stopped_by). Two files are left out of that check: the state file, which never travels in a change set
+    (the path rule's class `state`) and which code writes into between the runs of a request, and a file this request's
+    own finished runs wrote and nobody touched since (_written_by_request)."""
     project = ctx["cfg"]["project"]
     try:
-        dirty = _git(project, "status", "--porcelain", "-z", "--untracked-files=no")
         head = _git(project, "rev-parse", "HEAD")
-    except (OSError, subprocess.SubprocessError) as e:
-        return {"refused": f"git could not be run in the project: {type(e).__name__}"}
-    if dirty.returncode != 0 or head.returncode != 0:
-        return {"refused": f"git failed in the project: {(dirty.stderr or head.stderr).strip()[:300]}"}
-    if [entry for entry in dirty.stdout.split("\0") if entry and entry[3:] != path_rule.STATE]:
-        return {"refused": "commit or stash the changes to tracked files first: a change set is made against a commit"}
+        dirty = _changed_tracked(project) if head.returncode == 0 else []
+    except (OSError, subprocess.SubprocessError, ValueError) as e:
+        return {"refused": f"git failed in the project: {str(e)[:300] or type(e).__name__}"}
+    if head.returncode != 0:
+        return {"refused": f"git failed in the project: {head.stderr.strip()[:300]}"}
     commit = head.stdout.strip()
     try:
         current = changeset.current(_request_run_dirs(ctx, task["parent_id"]))
     except changeset.ChangesetError as e:
         return {"refused": f"the request's change set: {e.reason}"}
+    left = []
+    if dirty:
+        records = _records(ctx, task["parent_id"])
+        try:
+            left = [path for path, blob in dirty
+                    if blob and _written_by_request(project, path, blob, records.get(path, []), current)]
+        except (OSError, subprocess.SubprocessError) as e:
+            return {"refused": f"git could not be run in the project: {type(e).__name__}"}
+        others = [path for path, _blob in dirty if path not in left]
+        if others:
+            return {"refused": f"{UNCOMMITTED}: {_named(others)}"}
     if current is not None:
         try:
             stopped = _stopped_by(project, current, commit)
@@ -536,7 +648,7 @@ def _code_state(ctx: dict, task: dict) -> dict:
         if stopped:
             return {"refused": f"the request's change set was made against the commit {current.get('project_commit')} and the "
                                f"project is at {commit}{stopped}: cancel the request, or put the project back on that commit"}
-    return {"project_commit": commit, "current": current}
+    return {"project_commit": commit, "current": current, **({"left": left} if left else {})}
 
 
 def _stopped_by(project: str, current: dict, commit: str):
