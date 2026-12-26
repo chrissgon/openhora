@@ -429,6 +429,8 @@ def test_the_intents_of_a_line():
     assert parse({**base, "text": "/reject 3 too big"}) == {"kind": "reject", "id": 3, "note": "too big"}
     assert parse({**base, "text": "/answer 4"})["kind"] == "usage" and parse({**base, "text": "/release x"})["kind"] == "usage"
     assert parse({**base, "text": "/cancel 2"}) == {"kind": "text", "text": "/cancel 2"}
+    assert parse({**base, "text": "/cancel@b 2"}) == {"kind": "text", "text": "/cancel 2"}      # #1435: what follows reads the plain form
+    assert parse({**base, "text": "/home/ana@b/notes.txt"}) == {"kind": "text", "text": "/home/ana@b/notes.txt"}
     assert parse({**base, "text": "hello", "reply_to": "9"}) == {"kind": "reply", "reply_to": "9", "text": "hello"}
     assert parse({**base, "text": None, "action": "7:approve"}) == {"kind": "action", "action": "7:approve"}
     assert parse({**base, "text": "  "})["kind"] == "ignore"

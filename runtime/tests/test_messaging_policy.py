@@ -20,6 +20,7 @@ ops = st.load("ops")
 ops_core = st.load("ops_core")
 operations = st.load("operations")
 project_config = st.load("project_config")
+phrases = st.load("phrases")
 
 ON_MESSAGING = extend("messaging_policy.ON_MESSAGING", ["status", "progress", "pending", "task", "agents", "costs", "skills", "artifacts", "artifact", "say", "answer",
                 "release", "approve", "reject", "retry", "cancel", "stop-task", "ask", "sources", "instructions", "routines", "routine-create", "routine-change", "routine-pause",
@@ -174,7 +175,8 @@ def test_a_typed_approve_with_the_policy_on_needs_the_hash_and_a_command_the_tab
     assert "as the whole line" in reply and ops.pending(path, accept_id)["status"] == "open"
     sha = ops.config(path)["sha256"]
     reply = ops.say(path, "/set-mode autonomous", channel="messaging", sender="telegram:830461975213")["reply"]
-    assert reply.startswith(operations.HELP_HEAD) and ops.config(path)["sha256"] == sha  # no such command here: the help
+    cfg = ops_core.context(path)["cfg"]
+    assert reply == phrases.text("CMD_NOT_UNDERSTOOD", cfg) + "\n\n" + phrases.text("HELP", cfg) and ops.config(path)["sha256"] == sha  # no such command here: the help
     reply = ops.say(path, f"/approve {plan_id} {digest}", channel="messaging", sender="telegram:830461975213")["reply"]
     assert "as the whole line" in reply and ops.pending(path, plan_id)["status"] == "open"
 

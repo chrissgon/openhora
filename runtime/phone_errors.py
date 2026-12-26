@@ -8,8 +8,8 @@
 The operations layer raises its errors in English, precisely (`pending decision 14 is a question: reject takes a plan, an acceptance or an effect`): useful on the page,
 in the terminal and in the conversation, nonsense in a Portuguese chat. `said(text, cfg, failure)` is the net under the places that hand such a text to a phone:
 
-  * the project's language is English, or has no table: the text is returned as it was (an English phone keeps the precise text, as before), except a decision that is already settled
-    and a refusal of SEARCHED, which are told plainly;
+  * the project's language is English, or has no table: the text is returned as it was (an English phone keeps the precise text, as before), except a decision that is already settled,
+    a retry of a task that has nothing to retry and a refusal of SEARCHED, which are told plainly;
   * a text the table of the language says by a template (a decision that does not exist, one that is not open, one of another kind than the command takes) is the
     template's sentence, with the number and the decision's kind as words of the language;
   * any other text that comes from the operations layer (`failure` is true, or the text starts with `error: `) is the one plain sentence PHONE_FAILED, unless it already
@@ -47,7 +47,11 @@ TEMPLATES = (
      "NOT_REJECTABLE", ("number", "kind")),
     (re.compile(r"question " + NUMBER + r" was not dismissed: its request still has other decisions open"), "QUESTION_HAS_COMPANY", ("number",)),
     (re.compile(re.escape("use the card's button, or /approve <id> as the whole line")), "PHONE_USE_CARD", ()),
+    # A retry with nothing to retry (#1435): `ready` first, which has its own sentence; any other state that is not `failed` or `blocked` has the second.
+    (re.compile(r"task " + NUMBER + r" is ready: only a failed or a blocked task is retried"), "RETRY_READY", ("number",)),
+    (re.compile(r"task " + NUMBER + r" is [a-z-]+: only a failed or a blocked task is retried"), "RETRY_NOTHING", ("number",)),
 )
+PLAIN_IN_ENGLISH = ("NOT_OPEN_DONE", "RETRY_READY", "RETRY_NOTHING")      # the templates an English phone is told by too, whose fields are said as they are
 
 
 WITNESS_LETTERS = 4      # a template with fields is a witness that a text was said in the language only when its own text, outside the fields, holds this many letters
@@ -89,15 +93,18 @@ def said(text, cfg=None, failure: bool = False):
     `error: ` is one too."""
     if not isinstance(text, str):
         return text
-    if english(cfg):      # an English phone keeps the precise text, except for a decision that is already settled and a refusal of SEARCHED, which are told plainly
+    if english(cfg):      # an English phone keeps the precise text, except for the templates of PLAIN_IN_ENGLISH and a refusal of SEARCHED, which are told plainly
         if not (failure or text.startswith(PREFIX)):
             return text
         body = text[len(PREFIX):] if text.startswith(PREFIX) else text
         for pattern, key in SEARCHED:
             if pattern.search(body):
                 return phrases.text(key, cfg)
-        found = TEMPLATES[1][0].fullmatch(body)
-        return phrases.text("NOT_OPEN_DONE", cfg, number=found.group("number"), status=found.group("status")) if found else text
+        for pattern, key, _groups in TEMPLATES:
+            found = pattern.fullmatch(body) if key in PLAIN_IN_ENGLISH else None
+            if found:
+                return phrases.text(key, cfg, **found.groupdict())
+        return text
     prefixed = text.startswith(PREFIX)
     if not (prefixed or failure):
         return text

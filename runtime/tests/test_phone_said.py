@@ -100,3 +100,21 @@ def test_vacuity_with_the_threshold_at_zero_the_leak_is_back(real_table, monkeyp
     for english in LEAKS:
         assert phone_errors.spoken(english, PT), english
         assert phone_errors.safe(english, PT) == english
+
+
+# #1435: the operations layer refuses a retry of a task that neither failed nor is blocked in English; a phone is told in plain words, an English one too.
+REFUSED_RETRY = "task 7 is {}: only a failed or a blocked task is retried"
+
+
+@pytest.mark.parametrize("cfg", (EN, PT))
+def test_a_retry_with_nothing_to_retry_is_said_plainly_in_either_language(real_table, cfg):
+    for text in (REFUSED_RETRY.format("ready"), "error: " + REFUSED_RETRY.format("ready")):
+        assert phone_errors.said(text, cfg, failure=True) == phrases.text("RETRY_READY", cfg, number="7"), text
+    for state in ("requested", "planned", "running", "waiting", "done", "cancelled"):
+        assert phone_errors.said(REFUSED_RETRY.format(state), cfg, failure=True) == phrases.text("RETRY_NOTHING", cfg, number="7"), state
+
+
+def test_an_english_phone_keeps_every_other_error_and_a_settled_decision_is_still_said_plainly(real_table):
+    for text in ("no pending decision 7", "task 7 is executing; nothing was stopped", "pending decision 7 is waiting, not open", "no task 7"):
+        assert phone_errors.said(text, EN, failure=True) == text
+    assert phone_errors.said("pending decision 7 is approved, not open", EN, failure=True) == phrases.text("NOT_OPEN_DONE", EN, number="7", status="approved")

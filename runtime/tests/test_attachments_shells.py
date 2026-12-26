@@ -138,7 +138,9 @@ def test_a_typed_command_never_adds_or_discards_a_held_file_from_the_page_or_fro
     for channel, sender in (("page", None), ("messaging", f"telegram:{other}"), ("messaging", SENDER)):
         for word in ("attachment-add", "attachment-discard"):
             reply = ops_say._say_command(case.path, st.load("ops_core").context(case.path), f"/{word} {held}", channel, 1, sender)[0]
-            assert reply.startswith("Commands, one per line"), (channel, word)       # the help: the line is not a command of the conversation
+            phrases, cfg = st.load("phrases"), st.load("ops_core").context(case.path)["cfg"]      # the help: the line is not a command of the conversation; a phone gets its own (#1435)
+            phone = phrases.text("CMD_NOT_UNDERSTOOD", cfg) + "\n\n" + phrases.text("HELP", cfg)
+            assert reply == (phone if channel == "messaging" else st.load("operations").chat_help()), (channel, word)
     assert case.rows()[0]["status"] == "held" and (case.data / "attachments" / "held" / "1" / "original").is_file()
     said = ops.say(case.path, f"/attachment-add {held}", channel="messaging", sender=f"telegram:{other}")
     assert case.rows()[0]["status"] == "held" and "Added" not in json.dumps(said)
