@@ -17,6 +17,9 @@
 // The block's handlers carry names, never hashes: a held file's id and a routine's name, which the mount looks up in the answers it drew. A refusal is
 // the service's sentence, drawn where the block has room for it: under the instructions' field, after a held file's line, after a routine's state.
 // A write the page may not send (the project's `permissions`) is not sent; the line says so. Pause and Cancel are brakes and are always sent.
+//
+// Instructions typed and not saved are kept in the page's store (`unsent.js`) with the sha256 they were typed over, so they come back after the panel
+// closed, the project changed or the token was asked again; "Save mine instead" sends the sha256 of the newer text the panel drew.
 
 import { h } from "../../dom.js";
 import { failureText } from "../../cards/plan-rows.js";
@@ -25,6 +28,8 @@ import { createDialog, leadLine } from "../../blocks/dialog.js";
 import { wordSelect, formLine, formButtons } from "../../blocks/routine-form.js";
 import { createScreen } from "../../screens/long_form_panel.js";
 import { createVideos } from "../../longform/lobby-videos.js";
+import { createUnsent } from "../unsent.js";
+import { sameText } from "../../blocks/unsaved.js";
 import { createCaptionReview } from "../../longform/lobby-captions.js";
 import { cardHash, inboxHash } from "../routes.js";
 import * as model from "../models/longform.js";
@@ -182,9 +187,15 @@ export function mount(first) {
   let generation = 0;          // moves with each form or project shown: an answer that comes back after it moved draws nothing
 
   // the instructions: the answer whose text the field was filled from (kept while the person types), the text sent while it is saved or after a
-  // refusal, and the refusal's sentence
+  // refusal (or that was kept when the panel opened), the hash kept with it, and the refusal's sentence
   const ins = { answer: /** @type {InstructionsAnswer | null} */ (null), typed: false, sent: /** @type {string | null} */ (null),
-    refused: /** @type {string | null} */ (null), saving: false };
+    base: /** @type {string | null} */ (null), refused: /** @type {string | null} */ (null), saving: false };
+  /** The store a context built by hand does not give (a test). */
+  const spare = createUnsent();
+  const store = () => ctx.unsent || spare;
+  /** The store knows the places this mount shows by this. */
+  const shower = {};
+  const instructionsKey = () => store().key(project, "instructions");
   // the held files: the sentence after each file's line, by its id
   const held = { notes: /** @type {Record<string, string>} */ ({}), busy: false };
   /** @type {ReturnType<typeof createDialog> | null} */
@@ -222,6 +233,13 @@ export function mount(first) {
     onClose: () => panelClosed(),
     onRetry: () => { for (const handle of handles.values()) handle.reload(); },
     onSave: (text) => { save(text); },
+    onSaveMine: (text, base) => { save(text, base); },
+    onDiscardText: () => {
+      store().drop(instructionsKey());
+      Object.assign(ins, { answer: null, typed: false, sent: null, base: null, refused: null });
+      draw();
+      screen?.panel.el.querySelector("textarea")?.focus();
+    },
     onDiscard: (id) => { askDiscard(id); },
     onAdd: (id) => { decide("add", id); },
     onCancel: (name) => { brake("cancel", name); },
@@ -264,11 +282,13 @@ export function mount(first) {
     dropDiscard();
     generation += 1;
     releaseAll();
+    store().show(shower, [], null);
     if (form === "videos" && (next !== "videos" || project !== id)) stopVideos();      // another project's videos: the review open over them closes
     project = id;
     form = next;
     drawn = null;
-    Object.assign(ins, { answer: null, typed: false, sent: null, refused: null, saving: false });
+    const kept = next === "instructions" ? store().get(store().key(id, "instructions")) : null;
+    Object.assign(ins, { answer: null, typed: false, sent: kept?.text ?? null, base: kept?.base ?? null, refused: kept?.refused ?? null, saving: false });
     Object.assign(held, { notes: {}, busy: false });
     Object.assign(rt, { notes: {}, busy: false });
     const api = ctx.api;
@@ -309,52 +329,105 @@ export function mount(first) {
 
   // --- the instructions ---------------------------------------------------------------------------------------------------------------------
 
+  /** The answer of the instructions read now, or null. */
+  function savedInstructions() {
+    const value = stateOf("main")?.value;
+    return isObject(value) ? /** @type {InstructionsAnswer} */ (value) : null;
+  }
+
+  /** What the store keeps for the instructions changed under this panel: a refusal arrived. */
+  function heard() {
+    ins.refused = store().get(instructionsKey())?.refused ?? ins.refused;
+    ins.saving = false;
+    draw();
+  }
+
   function drawInstructions() {
     const state = stateOf("main");
     if (!state || !state.loaded) return;
     if (model.notMocked(state)) { put({ kind: "instructions", model: { state: "error", error: model.NOT_MOCKED.instructions, text: "" } }); return; }
+    const key = instructionsKey();
+    store().show(shower, [key], heard);
+    const current = savedInstructions();
     // while the person has typed nothing and no Save is pending or refused, the field shows the newest answer, and that answer is the base of a Save
-    if (!ins.typed && ins.sent === null && isObject(state.value)) ins.answer = /** @type {InstructionsAnswer} */ (state.value);
+    if (!ins.typed && (ins.sent === null || ins.answer === null)) ins.answer = current;
+    // text typed on while its save was out stands on what was saved: once that is read, its hash is the one the next save sends
+    const after = store().get(key)?.after;
+    if (current && typeof after === "string" && sameText(after, String(current.text || ""))) {
+      ins.base = model.instructionsBase(current);
+      store().put(key, { base: ins.base, after: null });
+    }
     const shown = model.instructionsModel({ state, answer: ins.answer, text: ins.sent, refused: ins.refused });
-    if (put({ kind: "instructions", model: shown }) && screen) {
+    const compared = current ? { saved: String(current.text || ""), savedBase: model.instructionsBase(current), began: ins.answer ? String(ins.answer.text || "") : null,
+      guard: ins.base ?? model.instructionsBase(ins.answer) } : {};
+    if (put({ kind: "instructions", model: { ...shown, ...compared } }) && screen) {
       // a key typed in the field keeps the answer it was filled from as the base, whatever a later read brings (the screen keeps the person's text)
       const area = screen.panel.el.querySelector("textarea");
-      if (area) area.addEventListener("input", () => { ins.typed = true; });
+      if (area) area.addEventListener("input", () => typed(area.value));
     }
   }
 
-  /** @param {string} text */
-  async function save(text) {
-    if (ins.saving || !project) return;
+  /** What is typed goes to the store with the hash it is typed over; the saved text typed again is nothing to keep. @param {string} text */
+  function typed(text) {
+    const key = instructionsKey();
+    const current = savedInstructions();
+    if (current && sameText(text, String(current.text || ""))) {
+      const said = store().get(key)?.refused;
+      store().drop(key);
+      Object.assign(ins, { answer: current, typed: true, sent: null, base: null });
+      if (said) { ins.refused = null; draw(); }
+      return;
+    }
+    ins.typed = true;
+    store().put(key, { text, base: ins.base ?? model.instructionsBase(ins.answer), after: null });
+  }
+
+  /** @param {string} text @param {string} [over] the hash of the newer text "Save mine instead" was pressed under */
+  async function save(text, over) {
+    if (!project) return;
+    ins.sent = text;
+    if (ins.saving) return;
     const p = project;
     const mine = generation;
-    const base = model.instructionsBase(ins.answer);      // the sha256 given with the text drawn, never one read now
+    const key = instructionsKey();
+    const kept = store();
+    const base = model.instructionsBase(ins.answer);      // the sha256 of the answer that filled the field, never one read now
+    const own = ins.base ?? base;     // the one kept with the typed text, when it is kept
+    const sent = over ?? own;         // "Save mine instead": the one of the newer text drawn
     ins.typed = false;
-    ins.sent = text;
+    ins.base = own;
     if (!ctx.can("instructions-set")) {
       ins.refused = NOT_HERE.instructions;
+      kept.put(key, { text, base: own });
       draw();
       return;
     }
     ins.refused = null;
     ins.saving = true;
+    kept.put(key, { text, base: own, refused: null, late: null, after: null });
+    const trip = kept.begin(key);
     draw();
-    let refused = null;
     try {
-      await ctx.api.instructionsSet(p, text, base);
+      await ctx.api.instructionsSet(p, text, sent);
+      const now = kept.get(key)?.text;
+      trip.taken(typeof now === "string" && now !== text ? { after: text } : {});     // typed on meanwhile: it is built on what was sent
       const main = handles.get("main");
       if (main) await main.reload();
+      if (mine !== generation) return;
+      // what the store still keeps (text typed on meanwhile) with the hash the draw above may already have moved
+      const left = kept.get(key);
+      Object.assign(ins, { saving: false, sent: left?.text ?? null, base: left?.base ?? null, answer: null });
+      draw();
     } catch (e) {
-      refused = failureText(e);
+      const unauthorized = isObject(e) && e.status === 401;
+      const words = failureText(e);
+      if (unauthorized) trip.unknown();
+      else trip.refused(words, typeof kept.get(key)?.text === "string" ? {} : { text, base: own });
+      if (mine !== generation) return;
+      ins.saving = false;
+      if (!unauthorized) ins.refused = words;      // the text stays in the field with the reason; its base stays the one it was drawn from
+      draw();
     }
-    if (mine !== generation) return;
-    ins.saving = false;
-    if (refused) ins.refused = refused;      // the text stays in the field with the reason; its base stays the one it was drawn from
-    else {
-      ins.sent = null;
-      ins.answer = null;
-    }
-    draw();
   }
 
   // --- the held files -----------------------------------------------------------------------------------------------------------------------
@@ -624,6 +697,7 @@ export function mount(first) {
       if (pendingClose !== null) clearTimeout(pendingClose);
       pendingClose = null;
       generation += 1;
+      store().show(shower, [], null);
       releaseAll();
       stopVideos();
       if (captions) captions.el.remove();

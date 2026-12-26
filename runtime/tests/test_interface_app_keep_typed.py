@@ -600,3 +600,143 @@ await again();
 console.log(JSON.stringify({ erased, later: Boolean(memoryField()) }));
 """, extra=SAVED)
     assert out == {"erased": False, "later": False}, out
+
+
+# --- the instructions ------------------------------------------------------------------------------------------------------------------------------
+
+
+KEPT_INSTRUCTIONS = SAVED + r"""
+const RULES = { [A]: { text: "Instructions of the first", sha256: "a".repeat(64) }, [B]: { text: "Instructions of the second", sha256: "b".repeat(64) } };
+api.instructions = async (p) => ({ path: "i.md", present: true, characters: 10, cap: 4000, problem: null, ...RULES[p] });
+api.instructionsSet = async (p, text, base) => {
+  calls.push(["instructionsSet", p, text, base]);
+  if (base !== RULES[p].sha256) throw new ApiError(409, "refused", "The instructions changed since you read them.");
+  RULES[p] = { text: cleaned(text), sha256: next() };
+  writeHook({ method: "POST" });
+  return { written: true };
+};
+const rules = async (p = A) => { await go(routes.objectHash(p, "instructions", "project")); };
+const press_on = async (w) => { all("button").filter((b) => b.textContent === w).pop().click(); await settle(); };
+const there = (w) => all("button").some((b) => b.textContent === w);
+const words = (w) => root.textContent.includes(w);
+const field = () => value(area());
+"""
+INSTRUCTIONS = f"#/p/{PID}/object/instructions/project"
+
+
+@needs_node
+def test_instructions_typed_come_back_after_a_close_a_project_change_the_token_and_the_width(tmp_path):
+    out = drive(tmp_path, INSTRUCTIONS, r"""
+const rest = { mark: words("Not saved yet."), discard: there("Discard changes") };
+type(area(), "Typed for the first");
+const typed = { mark: words("Not saved yet."), discard: there("Discard changes"), described: Boolean(area().attrs["aria-describedby"]) };
+const same = area();
+await again();
+const kept = area() === same;
+await gone(); await rules();
+const closed = field();
+await rules(B);
+const other = { text: field(), mark: words("Not saved yet.") };
+await rules();
+const back = field();
+await token2();
+const asked = field();
+await width(true);
+const phone = field();
+await width(false);
+await press_on("Save");
+console.log(JSON.stringify({ rest, typed, kept, closed, other, back, asked, phone, saved: sent("instructionsSet").map((c) => [c[1], c[2], c[3] === "a".repeat(64)]),
+  after: { mark: words("Not saved yet."), text: field().trim() } }));
+""", extra=KEPT_INSTRUCTIONS)
+    assert out["rest"] == {"mark": False, "discard": False} and out["typed"] == {"mark": True, "discard": True, "described": True} and out["kept"], out
+    for name in ("closed", "back", "asked", "phone"):
+        assert out[name] == "Typed for the first", (name, out)
+    assert out["other"] == {"text": "Instructions of the second", "mark": False}, out
+    assert out["saved"] == [[PID, "Typed for the first", True]] and out["after"] == {"mark": False, "text": "Typed for the first"}, out
+
+
+@needs_node
+def test_instructions_saved_discarded_typed_back_or_forgotten_keep_nothing(tmp_path):
+    out = drive(tmp_path, INSTRUCTIONS, r"""
+const moved = async (w) => { await gone(); RULES[A] = { text: w, sha256: "c".repeat(64) }; await rules(); await again(); return field(); };
+type(area(), "Half"); type(area(), "Instructions of the first\n");
+const back = await moved("Changed elsewhere");
+type(area(), "Half again");
+await press_on("Discard changes");
+const discarded = { text: field(), mark: words("Not saved yet.") };
+await gone(); await rules();
+type(area(), "Reopened and discarded"); await gone(); await rules();
+await press_on("Discard changes");
+const reopened = { text: field(), focus: document.activeElement === area() };
+const after = await moved("Changed once more");
+type(area(), "Saved by me"); await press_on("Save"); await again();
+const saved = await moved("Changed a third time");
+type(area(), "Secret words");
+all("button").find((b) => b.textContent === "Forget the token").click(); await settle();
+app.stop(); app.start(); await settle();
+console.log(JSON.stringify({ back, discarded, reopened, after, saved, forgot: field() }));
+""", extra=KEPT_INSTRUCTIONS)
+    assert out == {"back": "Changed elsewhere", "discarded": {"text": "Changed elsewhere", "mark": False},
+                   "reopened": {"text": "Changed elsewhere", "focus": True}, "after": "Changed once more", "saved": "Changed a third time",
+                   "forgot": "Changed a third time"}, out
+
+
+@needs_node
+def test_instructions_reopened_over_a_changed_text_show_both_and_keep_the_guard(tmp_path):
+    out = drive(tmp_path, INSTRUCTIONS, r"""
+type(area(), "My words");
+await gone();
+RULES[A] = { text: "Written elsewhere", sha256: "c".repeat(64) };
+await rules(); await again();
+const first = { field: field(), note: words(CHANGED), newer: newer_all(), mine: there("Save mine instead") };
+await press_on("Save"); await again();
+const refusedSave = { base: sent("instructionsSet").pop()[3][0], field: field(), why: words("changed since you read them"), note: words(CHANGED), file: RULES[A].text };
+RULES[A] = { text: "Written elsewhere again", sha256: "d".repeat(64) };
+await again();
+const moved = newer_all();
+await press_on("Save mine instead"); await again();
+console.log(JSON.stringify({ first, refusedSave, moved, sent: sent("instructionsSet").pop().slice(2).map((v) => v.slice(0, 8)), file: RULES[A].text, note: words(CHANGED), why: words("changed since you read them") }));
+""", extra=KEPT_INSTRUCTIONS + r"""
+const newer_all = () => all(".wb-blk-block").filter((n) => String(n.attrs["aria-label"] || "").startsWith("The new version")).map((n) => n.textContent);
+""")
+    assert out["first"] == {"field": "My words", "note": True, "newer": ["Written elsewhere"], "mine": True}, out
+    assert out["refusedSave"] == {"base": "a", "field": "My words", "why": True, "note": True, "file": "Written elsewhere"}, out
+    assert out["moved"] == ["Written elsewhere again"] and out["sent"] == ["My words", "d" * 8], out
+    assert out["file"] == "My words\n" and not out["note"] and not out["why"], out
+
+
+@needs_node
+def test_instructions_typed_on_while_saved_stay_and_are_built_on_what_was_saved(tmp_path):
+    out = drive(tmp_path, INSTRUCTIONS, r"""
+type(area(), "The first words");
+all("button").filter((b) => b.textContent === "Save").pop().click();
+type(area(), "The first words and more");
+await settle(); await again();
+const state = { text: field(), changed: words(CHANGED), mark: words("Not saved yet.") };
+await gone(); await rules();
+const back = field();
+await press_on("Save"); await again();
+console.log(JSON.stringify({ state, back, file: RULES[A].text }));
+""", extra=KEPT_INSTRUCTIONS)
+    assert out == {"state": {"text": "The first words and more", "changed": False, "mark": True}, "back": "The first words and more",
+                   "file": "The first words and more\n"}, out
+
+
+@needs_node
+def test_instructions_refused_after_a_close_are_said_there_and_a_refused_token_is_not(tmp_path):
+    out = drive(tmp_path, INSTRUCTIONS, r"""
+type(area(), "My words");
+api.instructionsSet = async () => { auth(); throw new ApiError(401, "refused", "no token"); };
+await press_on("Save");
+app.stop(); app.start(); await settle();
+const asked = { field: field(), why: words("no token") };
+let end;
+api.instructionsSet = () => new Promise((resolve, reject) => { end = reject; });
+await press_on("Save");
+await gone(); await rules(B);
+end(new ApiError(409, "refused", "REFUSAL OF THE FIRST")); await settle();
+const other = words("REFUSAL OF THE FIRST");
+await rules();
+console.log(JSON.stringify({ asked, other, back: { field: field(), why: words("REFUSAL OF THE FIRST") } }));
+""", extra=KEPT_INSTRUCTIONS)
+    assert out == {"asked": {"field": "My words", "why": False}, "other": False, "back": {"field": "My words", "why": True}}, out
