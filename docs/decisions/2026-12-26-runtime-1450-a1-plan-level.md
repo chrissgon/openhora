@@ -10,4 +10,4 @@
 
 **The interpreter.** The task asked for class D. While `plan-level` is a terminal command only, the table's own rule is that such an operation is class G, never run from a line, so it is G; the change that adds the page to its channels makes it D. `since` is 5, one above the served catalog: a row of a served version enters the catalog, whose hash every enabling entry pins. So the catalog and its hash do not move. The record check of the registry test now allows 5.
 
-**Open.** The new sentences (English and Brazilian Portuguese) wait for the maintainer; the change does not merge before.
+**Sentences.** The new sentences (English and Brazilian Portuguese) were approved by the maintainer on 2026-12-26, as they are.

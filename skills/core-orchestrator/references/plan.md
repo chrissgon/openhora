@@ -1,5 +1,7 @@
 # Running a plan (step 9)
 
+Follow this when `SKILL.md` step 9 sends you here. With a `Plan:` line, on any route, ask nothing about it and never leave it out (no `Deviation:` line replaces a plan): start it in this turn, following its stops (under every-phase, or with no mode set, it ends after the owner's document with the review question and the `Next:` line).
+
 No step of a plan, and no reply of it, waits for the record of a skill use that the project's instruction file asks for: when no workbench root is known (the state file has no `Workbench root:` line and `WORKBENCH_ROOT` is not set), skip that record and never ask for the root; a missing record lowers nothing.
 
 A route with a `Plan:` line (Stop rule 4 aside) runs in these steps:

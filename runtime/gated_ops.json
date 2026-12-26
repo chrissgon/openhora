@@ -95,5 +95,6 @@
  {"op": "video-checklist", "kind": "internal", "group": "media", "why": "the recording checklist, fixed advice in the project's language, read by the page and the terminal; not served in words"},
  {"op": "video-look-stills", "kind": "internal", "group": "media", "why": "draws stills of a recording; never served in words"},
  {"op": "video-look-still-file", "kind": "internal", "group": "media", "why": "hands out a look still of a recording; never served in words"},
- {"op": "video-media-set", "kind": "internal", "group": "media", "why": "reads back what was found and fetched for a new video from the stored set; searches and downloads nothing; not served in words"}
+ {"op": "video-media-set", "kind": "internal", "group": "media", "why": "reads back what was found and fetched for a new video from the stored set; searches and downloads nothing; not served in words"},
+ {"op": "plan-level", "kind": "internal", "group": "request", "why": "changes the steps of a plan before the person approves it; terminal only until the page has a route; not served in words"}
 ]}
