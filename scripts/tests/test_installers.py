@@ -535,21 +535,23 @@ def test_plugin_build_links_providers_and_install_prints_the_root(wb_providers, 
     assert json.loads(dry.stdout.splitlines()[-1])["workbench_root"] == str(link)
 
 
-def assert_copy_refused(r: subprocess.CompletedProcess) -> None:
+def assert_nothing_to_copy(r: subprocess.CompletedProcess) -> None:
+    """One line that names both ways out, exit 1, nothing installed."""
     assert r.returncode == 1, r.stdout
+    assert len(lines(r)) == 1, r.stderr
+    assert "git lists none" in r.stderr and "without --copy" in r.stderr and "git clone" in r.stderr
     out = json.loads(r.stdout)
-    assert out["providers"] == "skipped" and "providers" in out["skipped"]
-    assert "does not list providers/resolve.py" in r.stderr
+    assert out["installed"] == 0 and out["workbench_root"] is None
 
 
-def test_a_copy_from_a_folder_without_its_own_git_inside_another_repository_is_refused(wb_providers, tmp_path):
-    """git lists nothing there and exits 0: an empty providers folder must not pass as installed."""
+def test_a_copy_from_a_folder_without_its_own_git_inside_another_repository_changes_nothing(wb_providers, tmp_path):
+    """git lists nothing there and exits 0: an empty install must not pass as installed."""
     outer = tmp_path / "outer"
     subprocess.run(["git", "init", "-q", str(outer)], check=True)
     inner = outer / "vendor"
     shutil.copytree(wb_providers, inner, ignore=shutil.ignore_patterns(".git"))
-    assert_copy_refused(agents_dir(inner, tmp_path, "--copy"))
-    assert not (tmp_path / "proj/.agents/providers").exists()
+    assert_nothing_to_copy(agents_dir(inner, tmp_path, "--copy"))
+    assert not (tmp_path / "proj").exists()
 
 
 def test_a_copy_lists_the_files_of_the_checkout_whatever_git_dir_says(wb_providers, tmp_path):
@@ -562,12 +564,22 @@ def test_a_copy_lists_the_files_of_the_checkout_whatever_git_dir_says(wb_provide
 
 
 @pytest.mark.parametrize("first", [[], ["--copy"]])
-def test_a_copy_that_fails_leaves_the_earlier_providers(wb_providers, tmp_path, first):
+def test_a_copy_with_nothing_to_copy_leaves_the_earlier_install(wb_providers, tmp_path, first):
     assert agents_dir(wb_providers, tmp_path, *first).returncode == 0
-    prov = tmp_path / "proj" / ".agents" / "providers"
+    root = tmp_path / "proj" / ".agents"
+    before = sorted(str(p.relative_to(root)) for p in root.rglob("*"))
     shutil.rmtree(wb_providers / ".git")
-    assert_copy_refused(agents_dir(wb_providers, tmp_path, "--copy"))
-    assert (prov / MARK).is_file() and (prov / "resolve.py").is_file() and (prov / "store/sqlite.py").is_file()
+    r = agents_dir(wb_providers, tmp_path, "--copy")
+    assert r.returncode == 1 and len([l for l in lines(r) if not l.startswith("WORKBENCH_ROOT=")]) == 1, r.stderr
+    assert f"WORKBENCH_ROOT={root}" in lines(r)
+    assert sorted(str(p.relative_to(root)) for p in root.rglob("*")) == before
+
+
+def test_a_copy_where_git_lists_no_resolver_skips_the_providers(wb_providers, tmp_path):
+    subprocess.run(["git", "-C", str(wb_providers), "rm", "-q", "--cached", "providers/resolve.py"], check=True)
+    r = agents_dir(wb_providers, tmp_path, "--copy")
+    assert r.returncode == 1 and json.loads(r.stdout)["providers"] == "skipped", r.stderr
+    assert "does not list providers/resolve.py" in r.stderr
 
 
 # ---- a run that stops midway, files left out, and what is printed then ----
@@ -630,8 +642,10 @@ def test_a_temporary_name_that_is_not_ours_is_left_alone(wb_providers, tmp_path)
     theirs = root / ".openhora-tmp.new.providers.1"
     theirs.mkdir(parents=True)
     (theirs / "mine.txt").write_text("mine\n", encoding="utf-8")
-    assert agents_dir(wb_providers, tmp_path).returncode == 0
-    assert entries(theirs) == ["mine.txt"]
+    r = agents_dir(wb_providers, tmp_path)
+    assert r.returncode == 0 and entries(theirs) == ["mine.txt"]
+    assert [l for l in lines(r) if str(theirs) in l] == [l for l in lines(r) if l.startswith("Left in place: ")] != []
+    assert len([l for l in lines(r) if str(theirs) in l]) == 1
 
 
 @pytest.mark.parametrize("gone", ["providers/resolve.py", "providers/store/sqlite.py", "providers"])
@@ -715,7 +729,7 @@ def test_a_cp_that_fails_fails_the_run_and_keeps_the_earlier_providers(wb_provid
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "cp").write_text(
-        f'#!{BASH}\n[[ "${{@: -1}}" == *providers*sqlite.py ]] && exit 1\nexec {shutil.which("cp")} "$@"\n',
+        f'#!{BASH}\n[[ "$*" == *providers/store/sqlite.py* ]] && exit 1\nexec {shutil.which("cp")} "$@"\n',
         encoding="utf-8")
     (bin_dir / "cp").chmod(0o755)
     r = run(wb_providers / "adapters/agents-dir/install.sh", "--project", str(tmp_path / "proj"), "--copy",
@@ -749,3 +763,26 @@ def test_the_plugin_dry_run_prints_the_link_and_not_the_build(wb_providers, tmp_
     link = tmp_path / "cc" / "skills" / LINK
     assert f"WORKBENCH_ROOT={link}" in lines(r)
     assert json.loads(r.stdout.splitlines()[-1])["workbench_root"] == str(link)
+
+
+def test_a_copy_runs_git_cp_and_mkdir_per_folder_and_not_per_file(wb_providers, tmp_path):
+    """A process per file made a copy of the real checkout take half a minute."""
+    refs = wb_providers / "skills/eng-alpha/references"
+    refs.mkdir()
+    for n in range(60):
+        (refs / f"note {n}.md").write_text(f"{n}\n", encoding="utf-8")
+    track(wb_providers, "skills")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    log = tmp_path / "calls"
+    for tool in ("git", "cp", "mkdir"):
+        (bin_dir / tool).write_text(f'#!{BASH}\necho {tool} >> "{log}"\nexec {shutil.which(tool)} "$@"\n',
+                                    encoding="utf-8")
+        (bin_dir / tool).chmod(0o755)
+    r = run(wb_providers / "adapters/agents-dir/install.sh", "--project", str(tmp_path / "proj"), "--copy",
+            home=tmp_path / "home", PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    assert r.returncode == 0, r.stderr
+    calls = log.read_text(encoding="utf-8").split()
+    assert calls.count("git") == 1 and calls.count("cp") < 20 and calls.count("mkdir") < 30, calls
+    installed = tmp_path / "proj/.agents/skills/eng-alpha/references"
+    assert len(entries(installed)) == 60 and (installed / "note 7.md").read_text(encoding="utf-8") == "7\n"

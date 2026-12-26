@@ -18,7 +18,8 @@
 # tests folders. A providers folder this installer did not make is left alone and reported. A checkout
 # that lacks providers/resolve.py, or a file git tracks there, installs no providers (exit 1).
 # --copy takes only the files git tracks, of the skills and the shared references too (an untracked
-# file is never copied: it can hold a secret), so it needs a git clone of the workbench.
+# file is never copied: it can hold a secret), so it needs a git clone of the workbench. Where git
+# lists no file (a ZIP, say), it changes nothing and exits 1: run it without --copy, or from a clone.
 # A folder is built under a temporary name (.openhora-tmp.*) and renamed, so that a run that stops
 # midway leaves nothing this installer would not recognise; the next run removes what was left.
 # The shared references go beside the skills, in <target>/../shared/references, so that a skill's
@@ -42,7 +43,7 @@ while [[ $# -gt 0 ]]; do
     --copy) COPY=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
-    --help|-h) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,31p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Error: unknown option '$1'. See --help." >&2; exit 2 ;;
   esac
 done
@@ -107,15 +108,16 @@ ours() {
   [[ -d "$1" ]] && marked "$1"
 }
 # The temporary sibling of a folder: where it is built ($2 new), and where it goes to be removed (old).
-beside() { echo "$(dirname "$1")/$TMPNAME.$2.$(basename "$1").$$"; }
+beside() { echo "${1%/*}/$TMPNAME.$2.${1##*/}.$$"; }
 # Remove a folder of ours that has a temporary name, the marker last: a run that stops here leaves it
 # marked, or empty, and the next run removes it.
 drop() {
-  local e
+  local e inside=()
   for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-    [[ ( -e "$e" || -L "$e" ) && "$(basename "$e")" != "$MARK" ]] || continue
-    rm -rf -- "${e:?}"
+    [[ ( -e "$e" || -L "$e" ) && "${e##*/}" != "$MARK" ]] || continue
+    inside+=("${e:?}")
   done
+  if [[ ${#inside[@]} -gt 0 ]]; then rm -rf -- "${inside[@]}"; fi  # security-scan: allow rm-unguarded -- the list is not empty here and each entry is checked with :? when added
   rm -f -- "$1/$MARK"
   rmdir -- "$1"
 }
@@ -130,7 +132,9 @@ clean_leftovers() {
   local d
   for d in "$1/$TMPNAME".*; do
     [[ -d "$d" && ! -L "$d" ]] || continue
-    if marked "$d"; then drop "$d"; else rmdir -- "$d" 2>/dev/null || true; fi
+    if marked "$d"; then drop "$d"; continue; fi
+    rmdir -- "$d" 2>/dev/null ||
+      echo "Left in place: $d is not empty and holds no marker of this installer; remove it yourself if you do not need it." >&2
   done
 }
 # An empty, marked folder under the temporary name of $1; printed.
@@ -149,40 +153,60 @@ selects() {
   for n in ${names[@]+"${names[@]}"}; do [[ "$n" == "$1" ]] && return 0; done
   return 1
 }
-# The files git tracks, read before anything is removed. GIT_DIR and its like are unset, so that git
-# reads the repository the checkout is in. Empty where there is no git, or where git lists nothing
-# (a folder with no git of its own inside another repository).
+# The files git tracks, read once, before anything is removed. GIT_DIR and its like are unset, so
+# that git reads the repository the checkout is in. Empty where there is no git, or where git lists
+# nothing (a folder with no git of its own inside another repository). git's own words are shown only
+# where the checkout has a .git, since then something is wrong with it.
 TRACKED=""
 if [[ $UNINSTALL -eq 0 ]]; then
   list() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$ROOT" ls-files -z -- skills shared/references providers | tr '\0' '\n'; }
-  if [[ $COPY -eq 1 ]]; then TRACKED="$(list)" || TRACKED=""; else TRACKED="$(list 2>/dev/null)" || TRACKED=""; fi
+  if [[ $COPY -eq 1 && -e "$ROOT/.git" ]]; then TRACKED="$(list)" || TRACKED=""; else TRACKED="$(list 2>/dev/null)" || TRACKED=""; fi
 fi
-tracks() { [[ $'\n'"$TRACKED"$'\n' == *$'\n'"$1"$'\n'* ]]; }
-# The tracked files of the folder $1; with $2, without those in a folder of that name.
+if [[ $UNINSTALL -eq 0 && $COPY -eq 1 && -z "$TRACKED" ]]; then
+  echo "Nothing was installed or changed: --copy copies only the files git tracks, and git lists none in $ROOT. Run it again without --copy (links, which work from a ZIP), or install from a git clone of the workbench." >&2
+  if marked "$PROVIDERS" && ! foreign_folder "$PROVIDERS"; then say_root done; fi
+  emit "target=$TARGET" "$root_field" "pack=$PACK" "installed:=0" "skipped@=" "uninstall:=0"
+  exit 1
+fi
+tracks() { grep -qxF -- "$1" <<< "$TRACKED"; }
+# The tracked files of the folder $1; with $2, without those in a folder of that name. The names of
+# the folders asked for hold no character that grep reads as a pattern.
 listed() {
-  local f
-  while IFS= read -r f; do
-    [[ "$f" == "$1"/* ]] || continue
-    [[ -n "${2:-}" && "/$f" == *"/$2/"* ]] && continue
-    printf '%s\n' "$f"
-  done <<< "$TRACKED"
+  if [[ -n "${2:-}" ]]; then
+    { grep -- "^$1/" <<< "$TRACKED" || true; } | { grep -v -- "/$2/" || true; }
+  else
+    grep -- "^$1/" <<< "$TRACKED" || true
+  fi
 }
-# The first of them that is not on disk.
+# The first file of the list $1 that is not on disk.
 first_missing() {
   local f
   while IFS= read -r f; do
     [[ -z "$f" || -e "$ROOT/$f" || -L "$ROOT/$f" ]] || { printf '%s\n' "$f"; return 0; }
-  done <<< "$(listed "$@")"
+  done <<< "$1"
 }
-# Copy them into $3, without the folders named $2.
+# Copy the files of the list $2, all below the folder $1, into $3: the folders made in one call, then
+# one cp for each run of files of the same folder.
 copy_listed() {
-  local f rel
+  local f rel dir at="" batch=() dirs=() seen=$'\n'
+  while IFS= read -r f; do
+    rel="${f#"$1"/}"
+    [[ "$rel" == */* ]] || continue
+    dir="${rel%/*}"
+    [[ "$seen" == *$'\n'"$dir"$'\n'* ]] && continue
+    seen+="$dir"$'\n'
+    dirs+=("$3/$dir")
+  done <<< "$2"
+  mkdir -p -- "$3" ${dirs[@]+"${dirs[@]}"}
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     rel="${f#"$1"/}"
-    mkdir -p -- "$3/$(dirname "$rel")"
-    cp -P "$ROOT/$f" "$3/$rel"
-  done <<< "$(listed "$1" "$2")"
+    if [[ "$rel" == */* ]]; then dir="$3/${rel%/*}"; else dir="$3"; fi
+    if [[ "$dir" != "$at" && ${#batch[@]} -gt 0 ]]; then cp -P "${batch[@]}" "$at/"; batch=(); fi
+    at="$dir"
+    batch+=("$ROOT/$f")
+  done <<< "$2"
+  if [[ ${#batch[@]} -gt 0 ]]; then cp -P "${batch[@]}" "$at/"; fi
 }
 NOT_TRACKED="and --copy copies only the files git tracks. Install from a git clone of the workbench, or without --copy."
 done_count=0 skipped=()
@@ -211,10 +235,11 @@ for n in ${names[@]+"${names[@]}"}; do
   [[ $UNINSTALL -eq 1 ]] && continue
   if [[ $COPY -eq 1 ]]; then
     why=""
-    if ! tracks "skills/$n/SKILL.md"; then
+    files="$(listed "skills/$n")"
+    if [[ $'\n'"$files"$'\n' != *$'\n'"skills/$n/SKILL.md"$'\n'* ]]; then
       why="git does not list skills/$n/SKILL.md among the files it tracks in $ROOT, $NOT_TRACKED"
     else
-      missing="$(first_missing "skills/$n")"
+      missing="$(first_missing "$files")"
       [[ -z "$missing" ]] || why="$ROOT/$missing is missing, though git tracks it. Restore it and run again."
     fi
     if [[ -n "$why" ]]; then
@@ -223,7 +248,7 @@ for n in ${names[@]+"${names[@]}"}; do
       continue
     fi
     tmp="$(build_beside "$dest")"
-    copy_listed "skills/$n" "" "$tmp"
+    copy_listed "skills/$n" "$files" "$tmp"
     remove_ours "$dest"
     mv -- "$tmp" "$dest"
   else
@@ -245,10 +270,11 @@ elif [[ $UNINSTALL -eq 1 ]]; then
 else
   why=""
   if [[ $COPY -eq 1 ]]; then
-    if [[ -z "$(listed shared/references)" ]]; then
+    files="$(listed shared/references)"
+    if [[ -z "$files" ]]; then
       why="git does not list shared/references among the files it tracks in $ROOT, $NOT_TRACKED"
     else
-      missing="$(first_missing shared/references)"
+      missing="$(first_missing "$files")"
       [[ -z "$missing" ]] || why="$ROOT/$missing is missing, though git tracks it. Restore it and run again."
     fi
   fi
@@ -258,7 +284,7 @@ else
     shared_state="skipped"
   else
     tmp="$(build_beside "$SHARED")"
-    if [[ $COPY -eq 1 ]]; then copy_listed shared/references "" "$tmp/references"; else ln -s "$ROOT/shared/references" "$tmp/references"; fi
+    if [[ $COPY -eq 1 ]]; then copy_listed shared/references "$files" "$tmp/references"; else ln -s "$ROOT/shared/references" "$tmp/references"; fi
     [[ -d "$SHARED" ]] && remove_folder "$SHARED"
     mv -- "$tmp" "$SHARED"
     shared_state="installed"
@@ -284,7 +310,7 @@ else
   elif [[ $COPY -eq 1 ]] && ! tracks providers/resolve.py; then
     why="git does not list providers/resolve.py among the files it tracks in $ROOT, $NOT_TRACKED"
   else
-    missing="$(first_missing providers tests)"
+    missing="$(first_missing "$(listed providers tests)")"
     [[ -z "$missing" ]] || why="$ROOT/$missing is missing, though git tracks it. Restore it and run again."
   fi
   if [[ -n "$why" ]]; then
@@ -294,7 +320,7 @@ else
   else
     tmp="$(build_beside "$PROVIDERS")"
     if [[ $COPY -eq 1 ]]; then
-      copy_listed providers tests "$tmp"
+      copy_listed providers "$(listed providers tests)" "$tmp"
     else
       for e in "$ROOT/providers"/* "$ROOT/providers"/.[!.]*; do
         [[ -e "$e" || -L "$e" ]] || continue
