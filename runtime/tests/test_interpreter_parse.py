@@ -472,5 +472,6 @@ def test_a_failure_inside_the_shape_check_is_a_refusal_not_an_exception(monkeypa
 def test_vacuity_a_validator_that_decides_the_time_from_the_span_alone_is_caught_by_the_fuzz(monkeypatch):
     real = interp._classify
     monkeypatch.setattr(interp, "_classify", lambda span, line, now_local: real(span, span, now_local))          # the fault of the review: the model chooses the span
+    monkeypatch.setattr(interp, "_hour_shown", lambda span, naive: True)          # the hour rule would catch the planted fault first: off, so that the fuzz is seen to catch it
     accepted, refused, decided, wrong, cases = run_fuzz(interp.parse, interp.check, 6000, 20261020)
     assert wrong > 0 and any("model's own time" in str(c) or "outside the next" in str(c) for c in cases), cases[:2]

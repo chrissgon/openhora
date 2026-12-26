@@ -668,6 +668,29 @@ def _unread_day(found: dict, dated: bool) -> bool:
     return not dated and any(w.isdigit() and 1 <= int(w) <= 31 for w in tokens)
 
 
+CLOCK_SHAPE_RE = re.compile(r"(?<![0-9])([0-9]{1,2}) ?(?::|h|\.|uhr) ?([0-9]{2})(?![0-9])")          # folded: an hour with its minutes ("15:30", "8h15", "14.30", "9 uhr 30")
+NUMERIC_DAY_RE = re.compile(r"(?<![0-9])([0-9]{1,2})[./-]([0-9]{1,2})(?![0-9])")          # folded: a day and a month written as numbers ("14.11", "9/1")
+HOUR_NUMBER_RE = re.compile(r"(?<![0-9])[0-9]{1,2}(?![0-9])")          # folded: a whole number that may be an hour
+
+
+def _hour_shown(span: str, naive: datetime.datetime) -> bool:
+    """Whether the span shows, by its shape alone and by no word, the hour of `naive`, the model's own time. A clock with minutes must be that hour and minute; with no clock, a whole number
+    that is that hour, on a full hour. A number from 1 to 12 is read on both halves of the day. The numbers that are the model's own day are no hour: a numeric date that is its day and month
+    is taken out, and its day number is taken out once. A span that shows no hour (a day alone, an hour in words) gives False, and the time is asked."""
+    def is_hour(number: int) -> bool:
+        return number == naive.hour or (1 <= number <= 12 and number % 12 == naive.hour % 12)
+
+    text = nt.normalise(span)[0]
+    text = NUMERIC_DAY_RE.sub(lambda m: " " if (int(m[1]), int(m[2])) == (naive.day, naive.month) else m[0], text)
+    clocks = [(int(hour), int(minute)) for hour, minute in CLOCK_SHAPE_RE.findall(text)]
+    if clocks:
+        return any(is_hour(hour) and minute == naive.minute for hour, minute in clocks)
+    numbers = [int(number) for number in HOUR_NUMBER_RE.findall(text)]
+    if naive.day in numbers:
+        numbers.remove(naive.day)
+    return naive.minute == 0 and any(map(is_hour, numbers))
+
+
 def _real_stamp(stamp: str) -> bool:
     """Whether `stamp` is `YYYY-MM-DDTHH:MM` and a moment the calendar has: the engine passes on a date it does not have as written (`natural_time._valid`), so the shape alone is not enough."""
     if not TIME_RE.fullmatch(stamp):
@@ -795,7 +818,24 @@ def _time(span, line, time_iso, weekday, now_local, zone):
     problem = _instant_problem(naive, ZoneInfo(zone), now_local)
     if problem:
         return None, False, (problem, None)
+    if source == "model" and reading is None and not _hour_shown(span, naive):          # no code reading at all: the model's hour is believed only when the span shows it
+        return None, False, ("time-ask", None)
     return {"local": local, "source": source}, disagree, None
+
+
+def _series_day(span: str, line: str, time: dict, now_local, zone: str):
+    """The first day of a weekly series whose line names one weekday while code read the hour alone ("todas as quintas as 8h": the engine does not read the plural): that weekday at that hour,
+    after now. `span` is the time span and `line` the whole line. None when nothing is to change: the time is not code's, it has a day of its own, the line names no weekday or two, or the
+    moment on that weekday cannot be used (it has passed, so the hour-only reading of today stands no more than before)."""
+    source, reading = _classify(recurrence.strip(span), recurrence.strip(line), now_local)
+    codes = recurrence.weekday_codes(line)
+    if source != "code" or reading.get("dated") or len(codes) != 1:
+        return None
+    naive = datetime.datetime.strptime(time["local"], "%Y-%m-%dT%H:%M")
+    naive += datetime.timedelta(days=(recurrence.WEEKDAYS.index(codes.pop()) - naive.weekday()) % 7)
+    if _instant_problem(naive, ZoneInfo(zone), now_local):
+        return None
+    return {"local": naive.strftime("%Y-%m-%dT%H:%M"), "source": "code"}
 
 
 # --- the decision ---------------------------------------------------------------------------------------------------------------------------------------
@@ -994,6 +1034,10 @@ def _check_op(obj, line, frame, ops, refused, now_local, zone, allowed) -> dict:
             again = _time(recurrence.strip(span), recurrence.strip(line), obj["time_iso"], obj["weekday"], now_local, zone)
             if again[2] is None:
                 time, disagree, problem = again
+        if not problem and name == "event-create" and recurrence.mentions(line):
+            first = _series_day(span, line, time, now_local, zone)
+            if first:
+                time, disagree = first, first["local"] != obj["time_iso"]
         if problem:
             return _clarify(problem[0], slot=time_slots[0], error=problem[1], op=name, spans={**plain, time_slots[0]: span}, args=args)      # the spans ride along: a reminder's doubt about its time is asked by the engine itself (the decision of 2026-10-28)
         spans[time_slots[0]] = span
