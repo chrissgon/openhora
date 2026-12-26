@@ -249,6 +249,22 @@ def _freeze_targets(args):
     return out, summary
 
 
+def _repeats_of_own_base(items) -> int:
+    """Two equal folded lines are one test line twice: refused, unless they are one item and the adversarial items made from
+    it (a rule that changes only accents, case or marks, or only the gold), which the older sets hold. Returns their count."""
+    seen, count = {}, 0
+    for item in sorted(items, key=lambda i: (str(i.get("base") or i["id"]), i["id"])):
+        line = str(item.get("line") or "")
+        key, root = normal(line) or line.strip(), item.get("base") or item["id"]
+        if key not in seen:
+            seen[key] = (root, item["id"])
+        elif seen[key][0] == root:
+            count += 1
+        else:
+            raise UsageError(f"{item['id']} repeats the line of {seen[key][1]}: replace one of them")
+    return count
+
+
 def cmd_freeze(args):
     target, split_file = _freeze_targets(args)
     cat = load_catalog(args.catalog)
@@ -257,6 +273,7 @@ def cmd_freeze(args):
     for item in items:
         if item.get("split") != args.split:
             raise UsageError(f"{item.get('id')}: split is {item.get('split')!r}, not {args.split}")
+    repeats = _repeats_of_own_base(items)
     renamed, numbers = {}, {}
     fresh = sorted((i for i in items if i.get("author") != "relabel"),
                    key=lambda i: (str(i.get("lang")), hashlib.sha256(str(i["id"]).encode("utf-8")).hexdigest()))
@@ -278,6 +295,8 @@ def cmd_freeze(args):
     require_valid(out, cat, "the frozen items")
     digest = write_bytes(target, corpus_bytes(out))
     print(f"{digest}  {target}  {len(out)} items, {sum(i['hard'] for i in out)} hard")
+    if repeats:
+        print(f"{repeats} lines equal to one of the same base")
     print(canonical({"author": count_by(i["author"] for i in out), "lang": count_by(i["lang"] for i in out)}))
     if split_file is not None:
         golds = [i["gold"] for i in out]

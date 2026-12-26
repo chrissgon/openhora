@@ -701,9 +701,10 @@ def test_check_refuses_a_forwarded_item_off_the_messaging_channel(tmp_path, cat)
 
 
 def test_the_frozen_files_with_an_older_forwarded_item_stay_valid_byte_for_byte():
-    """dev.jsonl and its two overlays hold one forwarded item of a page, written before the rule: it stays valid; any change to it does not."""
+    """dev.jsonl, its two overlays and the spent test split hold forwarded items of a page or a terminal, written before the rule: they stay
+    valid. A failure shows ids and field names only, never a line."""
     catalog = ROOT / "runtime" / "interpreter_catalog.json"
-    for name in ("dev.jsonl", "golds-catalog-v2-dev.jsonl", "golds-catalog-v4-dev.jsonl"):
+    for name in ("dev.jsonl", "golds-catalog-v2-dev.jsonl", "golds-catalog-v4-dev.jsonl", "ix-test-v1.jsonl"):
         path = ROOT / "evals" / "interpreter" / name
         before = path.read_bytes()
         assert run("check", "--in", path, "--catalog", catalog).stdout == "", name
@@ -820,3 +821,46 @@ def test_overlap_fails_closed_on_an_empty_or_unreadable_old_file_and_bad_input(t
         assert done.stdout == "" and MARKED not in done.stderr, rows
     for threshold in (0, 1.5, "nan"):
         run("overlap", "--new", new, "--old", good, "--threshold", threshold, ok=(2,))
+
+
+def freeze_lines(tmp_path, cat, rows, ok=(0,)):
+    out = tmp_path / "f" / "dev-cards-v1.jsonl"
+    done = run("freeze", "--in", write_jsonl(tmp_path / "in.jsonl", rows), "--split", "dev", "--out", out, "--catalog", cat, ok=ok)
+    return done, out
+
+
+def test_freeze_refuses_two_equal_lines_of_different_bases_and_names_their_ids_only(tmp_path, cat):
+    rows = [item(1, f"Water the FÉRNS {MARKER}", {"outcome": "none"}, split="dev"),
+            item(2, f"water the ferns, {MARKER}!", {"outcome": "none"}, split="dev")]
+    done, out = freeze_lines(tmp_path, cat, rows, ok=(2,))
+    assert "dev-en-00002 repeats the line of dev-en-00001" in done.stderr and MARKER not in done.stderr + done.stdout
+    assert not out.exists()
+
+
+def test_freeze_takes_an_item_that_repeats_its_own_base_and_counts_it(tmp_path, cat):
+    """The older sets need it: a rule such as no-accents changes nothing the folded line keeps, and one base may have two such items."""
+    rows = [item(1, "water the ferns", {"outcome": "none"}, split="dev"),
+            item(8000, "Water the ferns!", {"outcome": "none"}, split="dev", author="adv", tags=["filler"], base="dev-en-00001"),
+            item(8001, "water the férns", {"outcome": "none"}, split="dev", author="adv", tags=["no-accents"], base="dev-en-00001")]
+    done, out = freeze_lines(tmp_path, cat, rows)
+    assert "2 lines equal to one of the same base" in done.stdout and len(read_jsonl(out)) == 3
+
+
+def test_freeze_refuses_one_path_for_the_corpus_and_its_summary(tmp_path, cat):
+    source = write_jsonl(tmp_path / "in.jsonl", BASES)
+    for args in (("--out", tmp_path / "h" / "test-split.json"),
+                 ("--out", tmp_path / "h" / "a.jsonl", "--split-file", tmp_path / "h" / "a.jsonl")):
+        assert "one path" in run("freeze", "--in", source, "--split", "test", *args, "--catalog", cat, ok=(2,)).stderr
+    assert not (tmp_path / "h").exists()
+
+
+def test_freeze_refuses_a_dangling_symlink_and_writes_nothing_through_it(tmp_path, cat):
+    source = write_jsonl(tmp_path / "in.jsonl", BASES)
+    target = tmp_path / "elsewhere.jsonl"
+    (tmp_path / "link.jsonl").symlink_to(target)
+    done = run("freeze", "--in", source, "--split", "dev", "--out", tmp_path / "link.jsonl", "--catalog", cat, ok=(2,))
+    assert "already there" in done.stderr and not target.exists()
+
+
+def test_overlap_finds_a_line_of_marks_only(tmp_path):
+    assert overlap(tmp_path, ["?!", "..."], ["?!", "hello there"], ok=(1,)).stdout == "FAIL 1\ntest-en-00000\n"

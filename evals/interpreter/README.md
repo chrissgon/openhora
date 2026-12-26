@@ -107,14 +107,16 @@ does it; a session that labels or resolves never sees the author's files.
    `author-lines-<split>.jsonl` (items without `gold` and `also`; `check --lines` holds them) and, in a separate file
    the labeller never sees, `author-intent-<split>.jsonl` (`id`, `gold`, `also`). Fictional names only; nothing from a
    real person's messages.
-2. Code builds the generated and adversarial items (seed `20261021` for test, `20261022` for dev), with id ranges kept
+2. Code builds the generated and adversarial items, with id ranges kept
    apart by `--start` (for example gen from 0, opus from 4000, adversarial from 8000; `freeze` renumbers). Vary
    `--clock` from batch to batch (weekdays, hours, a date near a clock change), so the corpus is not read at one moment;
    `generate` refuses a weekday value that names the clock's own weekday (the platform reads it as today or asks, so no
-   gold can say "next week"): such a batch takes another clock.
+   gold can say "next week"): such a batch takes another clock. **Each `generate` batch takes its own seed**: two batches
+   with one seed draw the same lines, and `freeze` refuses two equal lines (an item and the adversarial items made from
+   it excepted).
    ```
    python3 scripts/interpreter_corpus.py generate --templates templates-test.json --values values-test.json --lang pt-BR --count 40 --seed 20261021 --split test --clock 2026-10-22T14:00 --out gen-test-pt-br-1.jsonl
-   python3 scripts/interpreter_corpus.py generate --templates templates-test.json --values values-test.json --lang pt-BR --count 40 --seed 20261021 --split test --clock 2026-11-02T08:30 --start 40 --out gen-test-pt-br-2.jsonl
+   python3 scripts/interpreter_corpus.py generate --templates templates-test.json --values values-test.json --lang pt-BR --count 40 --seed 20261027 --split test --clock 2026-11-02T08:30 --start 40 --out gen-test-pt-br-2.jsonl
    python3 scripts/interpreter_corpus.py adversarial --rules adversarial.json --in gen-test.jsonl --seed 20261021 --start 8000 --out adv-test.jsonl
    ```
    Their items carry their gold, so they are intent files as they are.
@@ -179,6 +181,16 @@ a split of 800: 160 generated, 120 written by hand, 120 adversarial.
 | total | 140 | 105 | 62 | 31 | 31 | 31 | 400 |
 
 `freeze` prints the counts by author and language, to check the mix.
+
+The operation mix is that of a split of 800, halved. By outcome of the gold:
+
+| `op` | `route` | `clarify` | `answer` | `refuse` | `forwarded` | `none` | total |
+|---|---|---|---|---|---|---|---|
+| 243 | 37 | 38 | 31 | 24 | 15 | 12 | 400 |
+
+Among the `op` golds, the operations of `ix-test-v1` keep their shares (`counts.op` of `test-split.json`), and the ones
+the catalog added since take their place among them, each at least once: `file-read`, `research`, `file-trash`,
+`mail-read`, `mail-ask`, `agenda`, `todo-list`, `todo-add`, `todo-done`, `file-ask`. The gold `question` is in the mix too.
 
 The similarity rule: both sides folded as `natural.normal` does; each cell of a Markdown table row of the real file is a
 line of its own; a line loses list markers and numbering, heading and quote markers, emphasis and quote marks, and a
