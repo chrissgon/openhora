@@ -72,13 +72,13 @@ export function createTopBar(handlers) {
   }, { signal: listening.signal });
 
   /**
-   * @param {{ projects: { id: string, name: string }[], selected: string | null, credentials: import("./spend-model.js").Credential[],
+   * @param {{ projects: { id: string, name: string }[], selected: string | null, day?: import("./spend-model.js").Day | null, credentials: import("./spend-model.js").Credential[],
    *   live: { usdPerMin: number, tokPerMin: number } | null, notLive: number, inbox: { state: "ready" | "loading", count: number }, inboxOpen: boolean,
    *   settings: import("./settings.js").SettingsValues }} model
    */
   function set(model) {
     switcher.set(model.projects, model.selected);
-    spend.set(model.credentials, model.live, model.notLive);
+    spend.set(model.credentials, model.live, model.notLive, model.day);
     inbox.set(model.inbox);
     inbox.setExpanded(model.inboxOpen);
     settings.set(model.settings);

@@ -28,7 +28,7 @@ def source(*names):
 def test_the_label_the_edit_modes_and_the_line_of_the_draft(tmp_path):
     got = run_node(tmp_path, MODEL)
     assert got["label"] == "draft: smaller and faster than the final video; changes are asked here"
-    assert "127.0.0.1" in got["lan"]
+    assert got["lan"] == "The draft is watched and approved only on the page opened where the platform runs."
     assert got["edit"] == [True, True, True, False, False]
     assert got["line"] == ["8 s, 3.1 MB", "", "", "12.3 s"]
 
@@ -108,7 +108,7 @@ state.named = null;
 state.refuse = null;
 const lan = makeDraft({ host: "192.168.1.20" });
 await lan.review.open(900, "draft"); await settle();
-out.lan = { notice: textOf(lan.el).includes("watched and approved on this computer's own page"), calls: lan.calls.filter((c) => c[0] === "watch" || c[0] === "approve").length,
+out.lan = { notice: textOf(lan.el).includes("watched and approved only on the page opened where the platform runs"), calls: lan.calls.filter((c) => c[0] === "watch" || c[0] === "approve").length,
   video: tag(lan.el, "video").length, button: labels(lan.el).includes("Render it") };
 
 // not at the draft: no draft section

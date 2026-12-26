@@ -5,8 +5,7 @@
 // no network, no storage.
 
 export const LOOPBACK_HOSTS = Object.freeze(["127.0.0.1", "localhost", "[::1]", "::1"]);
-export const LAN_MEDIA = "A recording, its still and the video are sent only through this computer's own page (127.0.0.1).";
-export const LAN_APPROVE = "Approve the delivery on this computer's own page (127.0.0.1): a video is never approved over the local network.";
+export const LAN_MEDIA = "Recordings, stills and videos are added, seen and downloaded only on the page opened where the platform runs.";
 
 /** True only when `host` is exactly one of the loopback names; "", null, undefined and anything else are false. */
 export function onLoopback(host) {

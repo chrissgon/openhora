@@ -5,7 +5,7 @@ import * as format from "../format.js";
 
 /**
  * @typedef {{ label: string, name: string, text: string, actions: [string, string][] }} Content
- * @typedef {{ id: number, project: string, projectName: string, kind: string, title: string, agent: string, createdAt: string, content?: Content }} InboxItem
+ * @typedef {{ id: number, project: string, projectName: string, kind: string, title: string, agent: string, createdAt: string, content?: Content, request?: string }} InboxItem
  * @typedef {{ project: string, projectName: string, items: InboxItem[] }} InboxGroup
  */
 
@@ -63,7 +63,7 @@ export function expandedOf(groups, id) {
 
 /** @param {InboxItem} item @param {Date} now @returns {string} */
 export function rowName(item, now) {
-  return `${kindLower(item.kind)}, ${item.title}, ${item.projectName}, ${format.ageWords(item.createdAt, now)}`;
+  return `${kindLower(item.kind)}, ${item.title}, ${item.request ? `${item.request}, ` : ""}${item.projectName}, ${format.ageWords(item.createdAt, now)}`;
 }
 
 /** @param {InboxItem} item @returns {string} */

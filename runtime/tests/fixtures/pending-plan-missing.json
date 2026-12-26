@@ -1,0 +1,101 @@
+{
+ "acted_by": null,
+ "actions": [
+  "approved",
+  "rejected"
+ ],
+ "agent": null,
+ "answer": null,
+ "body": "Plan for request 1: Study the prices of similar sites.\nSource: the flow you named; flow file flows/demo.json\nLanguage: en\n\n| # | Task | Skill | After | Milestone | Web |\n|---|---|---|---|---|---|\n| 1 | Market | biz-market-analysis | - | no | no |\n| 2 | Profile | mkt-social-copy | 1 | yes | no |\n\nUp to 3 tasks at a time; each run at most 60 s, retried at most 2 times. At least 2 runs.\nPast runs of these skills here: biz-market-analysis 0; mkt-social-copy 0.\nPlan hash: 042896dc1966b8a6214e5383aba5b8b931cfa049d17aafa37eb8a77c859b95da",
+ "created_at": "2026-10-01T09:00:00Z",
+ "id": 1,
+ "kind": "plan",
+ "payload": {
+  "cycles": [],
+  "estimate": {
+   "past": [
+    {
+     "mean_duration_ms": null,
+     "runs": 0,
+     "skill": "biz-market-analysis"
+    },
+    {
+     "mean_duration_ms": null,
+     "runs": 0,
+     "skill": "mkt-social-copy"
+    }
+   ],
+   "runs_at_least": 2,
+   "tasks": 2
+  },
+  "flow": "demo",
+  "limits": {
+   "max_running": 3,
+   "retries": 2,
+   "timeout_seconds": 60
+  },
+  "missing": [
+   {
+    "owner": "brand-profile",
+    "path": "docs/brand/profile.md",
+    "sentence": "mkt-social-copy needs docs/brand/profile.md, which no step of this plan writes.",
+    "skill": "mkt-social-copy",
+    "task_key": "profile"
+   },
+   {
+    "owner": "brand-profile",
+    "path": "docs/brand/profile.md",
+    "sentence": "mkt-social-copy needs docs/brand/profile.md, which no step of this plan writes.",
+    "skill": "mkt-social-copy",
+    "task_key": "profile"
+   },
+   {
+    "owner": null,
+    "path": "docs/business/idea.md",
+    "sentence": "biz-market-analysis needs docs/business/idea.md, which no step of this plan writes.",
+    "skill": "biz-market-analysis",
+    "task_key": "market"
+   }
+  ],
+  "plan_sha256": "042896dc1966b8a6214e5383aba5b8b931cfa049d17aafa37eb8a77c859b95da",
+  "project_language": "en",
+  "route": null,
+  "source": "named",
+  "tasks": [
+   {
+    "agent": "planning",
+    "depends_on": [],
+    "key": "market",
+    "mandatory_milestone": false,
+    "milestone": false,
+    "skill": "biz-market-analysis",
+    "text": "do the market analysis.",
+    "title": "Market",
+    "web": false
+   },
+   {
+    "agent": "bruno",
+    "depends_on": [
+     "market"
+    ],
+    "key": "profile",
+    "mandatory_milestone": false,
+    "milestone": true,
+    "skill": "mkt-social-copy",
+    "text": "choose the profile.",
+    "title": "Profile",
+    "web": false
+   }
+  ],
+  "waits": []
+ },
+ "payload_sha256": null,
+ "plan_networked": false,
+ "resolution": null,
+ "resolved_at": null,
+ "resolved_by": null,
+ "run_id": null,
+ "status": "open",
+ "task_id": 1,
+ "title": "Plan: rainy-day (2 tasks)"
+}
