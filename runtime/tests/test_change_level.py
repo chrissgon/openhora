@@ -112,9 +112,9 @@ def test_a_credential_in_why_is_masked(why):
 
 
 def test_a_credential_that_only_shows_on_one_line_is_masked_too():
-    token = "Zx9Qk2Lm8Pq4Rt6Yw1" * 2  # security-scan: allow secret -- a made-up value, to see it masked
-    got = level.read(said(why=f"Authorization: Bearer\n{token}"))["why"]  # security-scan: allow secret -- the same value
-    assert token not in got and "credential" in got
+    made_up = "Zx9Qk2Lm8Pq4Rt6Yw1" * 2    # invented, to see it masked
+    got = level.read(said(why=f"Authorization: Bearer\n{made_up}"))["why"]
+    assert made_up not in got and "credential" in got
 
 
 # --- the join of two answers -------------------------------------------------------------------------------------------
