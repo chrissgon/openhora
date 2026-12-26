@@ -52,6 +52,7 @@ import changeset
 import deps as deps_sets  # the name ops.py gives it: its operation `deps` would hide the module; the bodies read it so
 import documents
 import drop
+import hidden_text  # noqa: E402  (a path as a person reads it)
 import effects
 import endings
 import imported
@@ -747,7 +748,7 @@ LISTED_MAX = 50      # lines of the refused and missing files on a card
 
 def _shown(left: list) -> list:
     """The missing files as a payload or a document names them: the path escaped or hidden, and the word."""
-    return [{"path": workcopy.shown_path(item["path"]), "state": item["state"]} for item in left]
+    return [{"path": hidden_text.shown_path(item["path"]), "state": item["state"]} for item in left]
 
 
 def _left_out(absent: dict, made: dict, start) -> list:
@@ -787,14 +788,14 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
-               "blocked": made["blocked"], "kept": made.get("kept", False), "refused": [{**item, "path": workcopy.shown_path(item["path"])} for item in made["refused"]],
+               "blocked": made["blocked"], "kept": made.get("kept", False), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
                **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
-    lines += [f"- {item['change']}: {workcopy.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
-    lines += [f"- removed: {workcopy.shown_path(rel)}" for rel in made["removed"]]
-    listed = [f"- refused: {workcopy.shown_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
-    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {workcopy.shown_path(item['path'])}" for item in left]
+    lines += [f"- {item['change']}: {hidden_text.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
+    lines += [f"- removed: {hidden_text.shown_path(rel)}" for rel in made["removed"]]
+    listed = [f"- refused: {hidden_text.shown_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
+    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.shown_path(item['path'])}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"]}

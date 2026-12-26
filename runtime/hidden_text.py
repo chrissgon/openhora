@@ -212,6 +212,18 @@ def sentence(texts):
     return said and phrases.en(said[0]).format(**said[1])
 
 
+def shown_path(path: str) -> str:
+    """A path as a person or a model reads it: it is data, so line breaks and hidden characters are escaped, and one
+    that holds what looks like a credential is not printed."""
+    if not path:
+        return path
+    if workcopy.credential_findings(path):
+        return "(a path that looks like it holds a credential)"
+    if not path.isprintable() or refused(path):
+        return path.encode("unicode_escape").decode("ascii")
+    return path
+
+
 if __name__ == "__main__":
     print(__doc__.strip(), file=sys.stdout if sys.argv[1:] in (["--help"], ["-h"]) else sys.stderr)
     sys.exit(0 if sys.argv[1:] in (["--help"], ["-h"]) else 2)
