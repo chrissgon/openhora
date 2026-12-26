@@ -14,11 +14,13 @@ import phrase_kit as pk
 import standin_tree as st
 from closed_heads import closed_heads  # noqa: F401
 from test_ask import accept
+from test_calendar_write import world as calendar_world  # noqa: F401
+from test_cancel_running import make_request, running
 from test_commands_in_words import OTHER, OWNER, BARE, PROFILES2, SENDERS2, docs, op, rig, world  # noqa: F401
 from test_file_read import drives  # noqa: F401
 from test_messaging import PLAN_HASH, SENDER, decision, world as bridge_world  # noqa: F401
 from test_messaging_brake_leg import deliver, hold_agent, until
-from test_messaging_brake_typed import COMMANDS, UNLISTED, operations_recorded, said, texts
+from test_messaging_brake_typed import COMMANDS, UNLISTED, operations_recorded, real, said, state_of, texts  # noqa: F401
 
 ops = st.load("ops")
 operations = st.load("operations")
@@ -337,3 +339,44 @@ def test_a_typed_approve_in_a_form_is_bound_to_the_card_and_its_hash_as_the_plai
     for plain, number, digest in ((right, 1, PLAN_HASH), (wrong, 1, "0" * 64), (effect, 7, "e" * 64)):
         for line in approve_forms(number, digest):
             assert outcome(line) == plain, line
+
+
+# --- 7: a retry of a task that has nothing to retry ----------------------------------------------------------------------------------------------------------
+
+# The sentence holds for a task of any such state, for a request's number and while a stop is still ending the run: it says who can run again, never what happened to this one.
+CANNOT_RUN = {"en": "Number {} cannot run again: only a task that failed or was stopped can.",
+              "pt-BR": "O número {} não pode rodar de novo: só uma tarefa que falhou ou foi parada pode."}      # validate: allow english-only -- the Portuguese sentence under test
+
+
+def test_a_second_retry_says_the_task_is_already_ready_and_any_other_state_says_there_is_nothing_to_run(rig, real):
+    _, ids = make_request(real)
+    task = ids["a"]
+    cfg = {"language": rig.language}
+    running(real, task)
+    real["store"].task_stop(real["conn"], task, by="user")
+    real["store"].task_stopped(real["conn"], task)
+    assert answers(rig, f"/retry {task}") == [phrases.text("CMD_TASK_RETRY", cfg, n=task)]
+    assert answers(rig, f"/retry {task}") == [phrases.text("RETRY_READY", cfg, number=task)]
+
+    def put(state):
+        real["conn"].execute("UPDATE tasks SET state = ? WHERE id = ?", (state, task))
+        real["conn"].commit()
+    for state in ("requested", "planned", "running", "waiting", "done", "cancelled"):
+        put(state)
+        assert answers(rig, f"/retry {task}") == [phrases.text("RETRY_NOTHING", cfg, number=task)], state
+        assert state_of(real, task) == state
+    for state in ("failed", "blocked"):
+        put(state)
+        assert answers(rig, f"/RETRY {task}") == [phrases.text("CMD_TASK_RETRY", cfg, n=task)], state
+
+
+def test_a_retry_of_a_requests_number_or_of_a_task_still_stopping_says_it_cannot_run(rig, real):
+    request, ids = make_request(real)
+    task = ids["a"]
+    cfg = {"language": rig.language}
+    running(real, task)
+    real["store"].task_stop(real["conn"], task, by="user")      # asked for, and the run has not ended yet
+    for number in (task, request):
+        before = state_of(real, number)
+        assert answers(rig, f"/retry {number}") == [CANNOT_RUN[rig.language].format(number)]
+        assert state_of(real, number) == before

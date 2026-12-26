@@ -1,6 +1,8 @@
 {
   "package": "issue-1435",
   "table": {
-    "CMD_NOT_UNDERSTOOD": "I did not understand that command, so nothing was done."
+    "CMD_NOT_UNDERSTOOD": "I did not understand that command, so nothing was done.",
+    "RETRY_READY": "Task {number} is already ready to run.",
+    "RETRY_NOTHING": "Number {number} cannot run again: only a task that failed or was stopped can."
   }
 }
