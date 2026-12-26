@@ -101,9 +101,11 @@ const NAME_HINT = "Lowercase words joined by hyphens, for example weekly-report.
 /**
  * The form "New routine" opens: the fields of a routine, sent as typed (the service checks the flow, the schedule and the model). One element for the
  * life of the mount, so that what the person typed stays when the list is drawn again.
- * @param {(fields: Record<string, unknown>) => Promise<string | null>} onCreate answers the sentence to show (a refusal), or null when it was created
+ * @param {(fields: Record<string, unknown>) => Promise<string | null | undefined>} onCreate answers the sentence to show (a refusal), null when it was
+ *   created, or undefined when the form shows another project by then
+ * @param {(values: Record<string, string> | null) => void} onType what the nine fields hold after a key; null when they are all as at first
  */
-function newRoutineForm(onCreate) {
+function newRoutineForm(onCreate, onType) {
   made += 1;
   const id = (/** @type {string} */ name) => `wb-app-lf-${made}-${name}`;
   const input = (/** @type {string} */ value = "") => h("input", { class: "pui-input", type: "text", autocomplete: "off", value });
@@ -120,6 +122,30 @@ function newRoutineForm(onCreate) {
   const said = h("div", { role: "status" });
   let busy = false;
   let shown = "";
+  /** The nine fields by name, and what each holds at first (the flow: the first offered). */
+  const all = { name, flow, every, at, weekday, minutes, model: modelField, providers, params };
+  const FIRST = /** @type {Record<string, string>} */ ({ name: "", flow: "", every: "day", at: "08:00", weekday: "1", minutes: "60", model: "", providers: "", params: "" });
+  /** @type {string} the flow to choose once the flows are read */
+  let wanted = "";
+  const read = () => Object.fromEntries(Object.entries(all).map(([key, el]) => [key, el.value || (key === "flow" ? wanted : "")]));
+  const atFirst = (/** @type {Record<string, string>} */ values) => Object.entries(values).every(([key, v]) =>
+    key === "flow" ? !v || v === (flow.querySelector("option")?.getAttribute("value") ?? "") : v === FIRST[key]);
+  function typed() {
+    wanted = flow.value || wanted;
+    const values = read();
+    onType(atFirst(values) ? null : values);
+  }
+  /** @param {Record<string, string> | null | undefined} values */
+  function write(values) {
+    for (const [key, el] of Object.entries(all)) {
+      if (key === "flow") continue;
+      el.value = values?.[key] ?? FIRST[key];
+    }
+    wanted = values?.flow || "";
+    const first = flow.querySelector("option")?.getAttribute("value") ?? "";
+    flow.value = wanted || first;
+  }
+  for (const el of Object.values(all)) { el.addEventListener("input", typed); el.addEventListener("change", typed); }
   const send = button("Create the routine (a draft)", async () => {
     if (busy) return;
     if (!NAME_RULE.test(name.value.trim())) { said.replaceChildren(note("error", NAME_HINT)); return; }   // nothing is sent for a name the service would refuse
@@ -129,10 +155,7 @@ function newRoutineForm(onCreate) {
       minutes: minutes.value, model: modelField.value, providers: providers.value, params: params.value }));
     busy = false;
     if (refused) said.replaceChildren(note("error", refused));
-    else {
-      name.value = "";
-      said.replaceChildren(formLine(CREATED));
-    }
+    else if (refused === null) said.replaceChildren(formLine(CREATED));
   }, { kind: "solid" });
   const fields = h("div", {},
     field({ label: "Name", control: name, help: NAME_HINT, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
@@ -149,6 +172,16 @@ function newRoutineForm(onCreate) {
   const el = h("div", {}, fields, terminal, said);
   return {
     el,
+    values: read,
+    /** The fields show what is kept (or what they hold at first), and the refusal kept with it. @param {Record<string, string> | null | undefined} values
+     * @param {string | null | undefined} refused */
+    give(values, refused) {
+      write(values);
+      said.replaceChildren(...(refused ? [note("error", refused)] : []));
+    },
+    /** A refusal that arrived while the form is shown. @param {string} refused */
+    refused(refused) { said.replaceChildren(note("error", refused)); },
+    clear() { write(null); },
     /**
      * The flows it offers (the answer of `flows`) and whether the page may create a routine.
      * @param {Array<{ flow: string, title: string }>} offered
@@ -160,9 +193,9 @@ function newRoutineForm(onCreate) {
       const signature = JSON.stringify(offered);
       if (signature === shown) return;
       shown = signature;
-      const chosen = flow.value;
+      const chosen = wanted || flow.value;
       flow.replaceChildren(...offered.map((f) => h("option", { value: f.flow, text: f.title })));
-      if (offered.some((f) => f.flow === chosen)) flow.value = chosen;
+      flow.value = offered.some((f) => f.flow === chosen) ? chosen : offered[0]?.flow ?? "";
     },
   };
 }
@@ -214,18 +247,41 @@ export function mount(first) {
   /** @param {string} key */
   const stateOf = (key) => { const handle = handles.get(key); return handle ? handle.state() : null; };
 
+  const routineKey = () => store().key(project, "routine");
+  /** A refusal of the new routine arrived while the form is shown. */
+  function heardRoutine() {
+    const refused = store().get(routineKey())?.refused;
+    if (refused) newRoutine.refused(refused);
+  }
+
   const newRoutine = newRoutineForm(async (fields) => {
     const p = project;
-    if (!p) return null;
+    if (!p) return undefined;
     if (!ctx.can("routine-create")) return NOT_HERE.create;
+    const kept = store();
+    const key = routineKey();
+    const values = newRoutine.values();
+    const mine = generation;
+    kept.put(key, { values, refused: null, late: null });
+    const trip = kept.begin(key);
     try {
       await ctx.api.routineCreate(p, fields);
     } catch (e) {
-      return failureText(e);
+      const words = failureText(e);
+      if (isObject(e) && e.status === 401) trip.unknown();
+      else trip.refused(words, kept.get(key)?.values ? {} : { values });
+      return mine === generation ? words : undefined;
     }
+    trip.taken();
     const main = handles.get("main");
     if (main && p === project) await main.reload();
+    if (mine !== generation) return undefined;
+    if (!kept.get(key)?.values) newRoutine.clear();     // what was typed since stays
     return null;
+  }, (values) => {
+    if (!project) return;
+    if (values) store().put(routineKey(), { values });
+    else store().drop(routineKey());
   });
 
   /** @type {LongFormScreenHandlers} */
@@ -290,6 +346,10 @@ export function mount(first) {
     const kept = next === "instructions" ? store().get(store().key(id, "instructions")) : null;
     Object.assign(ins, { answer: null, typed: false, sent: kept?.text ?? null, base: kept?.base ?? null, refused: kept?.refused ?? null, saving: false });
     Object.assign(held, { notes: {}, busy: false });
+    if (next === "routines") {
+      const routine = store().get(store().key(id, "routine"));
+      newRoutine.give(routine?.values, routine?.refused);
+    }
     Object.assign(rt, { notes: {}, busy: false });
     const api = ctx.api;
     if (next === "instructions") handles.set("main", use("instructions", api.instructions, id));
@@ -520,6 +580,7 @@ export function mount(first) {
     }
     const flows = stateOf("flows");
     newRoutine.set(model.routineFlows(flows ? flows.value : null), ctx.can("routine-create"));
+    store().show(shower, [routineKey()], heardRoutine);
     const inPreview = () => screen?.panel.el.querySelector("[data-part=routine-preview]") || null;
     const held = Boolean(inPreview()?.contains(document.activeElement));      // asked before the drawing, which gives the focus to a new button
     put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);

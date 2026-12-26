@@ -861,3 +861,140 @@ const field = () => value(area());
     assert there["tab"] == "Profile" and there["why"] and there["field"] == "My profile words", out
     assert len(there["next"]) == 1 and "It is the instructions, in " in there["next"][0]["words"], out
     assert out["rules"]["why"] and out["rules"]["field"] == "My rules" and out["rules"]["notices"] == 0 and "/object/instructions/" in out["rules"]["hash"], out
+
+
+# --- a source's description and New routine --------------------------------------------------------------------------------------------------------
+
+
+OTHERS = SAVED + r"""
+const DESC = { [A]: "Description of the first", [B]: "Description of the second" };
+api.sources = async (p) => ({ sources: [{ id: "prices", type: "file", status: "ok", description: DESC[p], origin: "p.md", version: 1, versions: 1 }], caps: {} });
+api.sourceVersions = async () => ({ versions: [] });
+api.whatLeaves = async () => ({ sources: {} });
+api.sourceDescribe = async (p, id, text) => { calls.push(["sourceDescribe", p, id, text]); DESC[p] = text.trim() || null; writeHook({ method: "POST" }); return {}; };
+api.routines = async () => ({ routines: [] });
+api.flows = async () => ({ flows: [{ flow: "weekly-report", title: "Weekly report" }, { flow: "survey", title: "Survey" }] });
+api.routineCreate = async (p, fields) => { calls.push(["routineCreate", p, fields]); writeHook({ method: "POST" }); return {}; };
+const source = async (p = A) => { await go(routes.objectHash(p, "source", "prices")); };
+const routines_ = async (p = A) => { await go(routes.objectHash(p, "routines", "project")); };
+const press_on = async (w) => { all("button").filter((b) => b.textContent === w).pop().click(); await settle(); };
+const there = (w) => all("button").some((b) => b.textContent === w);
+const words = (w) => root.textContent.includes(w);
+const desc = () => all("textarea").find((n) => n.attrs.id && n.attrs.id.endsWith("-desc"));
+const pencil = async () => { all("button").find((b) => b.attrs["aria-label"] === "Edit description").click(); await settle(); };
+const opened = () => Boolean(desc()) && !one(".wb-blk-pl-edit").hidden;
+const inputs = () => all(".wb-blk-pl-panel input, .wb-blk-pl-panel select").length ? all(".wb-blk-pl-panel input, .wb-blk-pl-panel select") : all("input, select");
+const named = (end) => all("input").concat(all("select")).find((n) => String(n.attrs.id || "").endsWith(`-${end}`));
+const NINE = ["name", "flow", "every", "at", "weekday", "minutes", "model", "providers", "params"];
+const nine = () => NINE.map((n) => named(n).value);
+const fill = (values) => NINE.forEach((n, i) => { if (values[i] === null) return; const el = named(n); el.value = values[i];
+  (el.listeners.input || []).forEach((f) => f({ target: el })); (el.listeners.change || []).forEach((f) => f({ target: el })); });
+const FIRST = ["", "weekly-report", "day", "08:00", "1", "60", "", "", ""];
+const MINE = ["mine", "survey", "week", "09:30", "2", "30", "example-model", "one,two", "a=1,b=2"];
+"""
+SOURCE = f"#/p/{PID}/object/source/prices"
+ROUTINES_ROUTE = f"#/p/{PID}/object/routines/project"
+CREATE_WORDS = "Create the routine (a draft)"
+
+
+@needs_node
+def test_a_description_typed_comes_back_after_a_close_a_project_change_and_the_token(tmp_path):
+    out = drive(tmp_path, SOURCE, r"""
+await pencil();
+type(desc(), "Typed for the first");
+const mark = words("Not saved yet.");
+await again();
+await gone(); await source();
+const closed = { text: value(desc()), open: opened() };
+await source(B);
+const other = { text: value(desc()), open: opened(), mark: words("Not saved yet.") };
+await source();
+const back = value(desc());
+await token2();
+const asked = value(desc());
+all("button", one(".wb-blk-pl-edit")).find((b) => b.textContent === "Cancel").click(); await settle();
+await gone(); await source();
+const cancelled = { text: value(desc()), open: opened() };
+await pencil(); type(desc(), "Saved by me"); await press_on("Save"); await again();
+console.log(JSON.stringify({ mark, closed, other, back, asked, cancelled, sent: sent("sourceDescribe"), saved: { open: opened(), line: words("Description saved.") } }));
+""", extra=OTHERS)
+    assert out["mark"] and out["closed"] == {"text": "Typed for the first", "open": True}, out
+    assert out["other"] == {"text": "Description of the second", "open": False, "mark": False}, out
+    assert out["back"] == "Typed for the first" and out["asked"] == "Typed for the first", out
+    assert out["cancelled"] == {"text": "Description of the first", "open": False}, out
+    assert out["sent"] == [["sourceDescribe", PID, "prices", "Saved by me"]] and out["saved"] == {"open": False, "line": True}, out
+
+
+@needs_node
+def test_a_description_changed_meanwhile_is_not_written_over_without_being_asked(tmp_path):
+    out = drive(tmp_path, SOURCE, r"""
+await pencil(); type(desc(), "My words");
+await gone();
+DESC[A] = "Written elsewhere";
+await source(); await again();
+const first = { text: value(desc()), newer: words("Written elsewhere"), mine: there("Save mine instead") };
+await press_on("Save"); await again();
+const held = { sent: sent("sourceDescribe").length, line: words("The description changed after you started writing. Read the new version below."), text: value(desc()) };
+await press_on("Save mine instead"); await again();
+console.log(JSON.stringify({ first, refused: held, sent: sent("sourceDescribe").map((c) => c[3]), line: words("The description changed after") }));
+""", extra=OTHERS)
+    assert out["first"] == {"text": "My words", "newer": True, "mine": True}, out
+    assert out["refused"] == {"sent": 0, "line": True, "text": "My words"}, out
+    assert out["sent"] == ["My words"] and not out["line"], out
+
+
+@needs_node
+def test_new_routine_comes_back_after_a_close_a_project_change_and_the_token(tmp_path):
+    out = drive(tmp_path, ROUTINES_ROUTE, r"""
+const first = nine();
+fill(MINE);
+await gone(); await routines_();
+const closed = nine();
+await routines_(B);
+const other = nine();
+await routines_();
+const back = nine();
+await token2();
+const asked = nine();
+await press_on(CREATE);
+await again();
+const created = { fields: nine(), said: words("Created as a draft"), sent: sent("routineCreate").map((c) => [c[1], c[2].name]) };
+await gone(); await routines_();
+console.log(JSON.stringify({ first, closed, other, back, asked, created, after: nine() }));
+""", extra=OTHERS + f'const CREATE = "{CREATE_WORDS}";\n')
+    assert out["first"] == ["", "weekly-report", "day", "08:00", "1", "60", "", "", ""], out
+    mine = ["mine", "survey", "week", "09:30", "2", "30", "example-model", "one,two", "a=1,b=2"]
+    for name in ("closed", "back", "asked"):
+        assert out[name] == mine, (name, out)
+    assert out["other"] == out["first"], out
+    assert out["created"] == {"fields": out["first"], "said": True, "sent": [[PID, "mine"]]} and out["after"] == out["first"], out
+
+
+@needs_node
+def test_a_late_refusal_of_a_routine_and_a_description_is_said_and_stays_at_its_place(tmp_path):
+    out = drive(tmp_path, ROUTINES_ROUTE, r"""
+let endRoutine, endDesc;
+api.routineCreate = () => new Promise((resolve, reject) => { endRoutine = reject; });
+api.sourceDescribe = () => new Promise((resolve, reject) => { endDesc = reject; });
+fill(MINE); await press_on(CREATE);
+await source(); await pencil(); type(desc(), "My words"); await press_on("Save");
+await gone(); await routines_(B);
+endRoutine(new ApiError(409, "refused", "REFUSAL OF THE ROUTINE")); await settle();
+const onOther = { why: words("REFUSAL OF THE ROUTINE"), fields: nine()[0] };
+endDesc(new ApiError(409, "refused", "REFUSAL OF THE DESCRIPTION")); await settle();
+const first = noticed();
+await act("Open");
+const routine = { why: words("REFUSAL OF THE ROUTINE"), fields: nine() };
+const second = noticed();
+await act("Open");
+console.log(JSON.stringify({ onOther, first, routine, second, source: { why: words("REFUSAL OF THE DESCRIPTION"), text: value(desc()), notices: noticed().length } }));
+""", extra=OTHERS + f'const CREATE = "{CREATE_WORDS}";\n' + r"""
+const notices = () => all(".wb-blk-toast-term").filter((n) => /was not saved/.test(n.textContent));
+const noticed = () => notices().map((n) => n.textContent);
+const act = async (w) => { all("button", notices()[0]).filter((b) => b.textContent === w).pop().click(); await settle(); await settle(); };
+""")
+    assert out["onOther"] == {"why": False, "fields": ""}, out
+    assert len(out["first"]) == 1 and "It is the new routine, in " in out["first"][0], out
+    assert out["routine"]["why"] and out["routine"]["fields"][0] == "mine", out
+    assert len(out["second"]) == 1 and "It is the description of prices, in " in out["second"][0], out
+    assert out["source"] == {"why": True, "text": "My words", "notices": 0}, out
