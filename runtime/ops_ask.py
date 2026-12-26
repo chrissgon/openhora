@@ -225,26 +225,20 @@ def ask(project: str, text: str, channel: str | None = None, sender: str | None 
     return _with_hint(project, text, _ask(project, text, channel, sender))
 
 
-def ask_held(project: str, text: str, channel: str | None = None, sender: str | None = None) -> dict:
-    """`ask` for a caller that is inside the project's router lock (`core._route_lock`) and stays in it until this returns: `ops_natural._ask`, for a line the router
-    named as an `ask` (ASK-AFTER-ROUTER). The lock is not taken here. Not an operation of the table and not exposed by ops.py: a shell calls `ask`, which takes it."""
-    return _with_hint(project, text, _ask(project, text, channel, sender, held=True))
-
-
 def _with_hint(project: str, text: str, out: dict) -> dict:
     if turn_gate.private_kind(text) == "reminder" and isinstance(out.get("reply"), str):      # S41-11: the private words of S41-9 say it, not the claimers of the tables
         out = dict(out, reply=out["reply"] + "\n\n" + phrases.text("NAT_ASK_REMIND_HINT", core._config_of(project)))
     return out
 
 
-def _ask(project: str, text: str, channel: str | None = None, sender: str | None = None, held: bool = False) -> dict:
+def _ask(project: str, text: str, channel: str | None = None, sender: str | None = None) -> dict:
     """Answer one question from the project's sources (see the module's text). `channel` is the shell that carries it (the terminal, the
     page, a messaging app, or `chat`, with the carrying channel recorded by ops_actor.carried_by when a typed line made the call);
     `sender` is the messaging sender (`<platform>:<id>`) who asked. Returns {"reply": the text for the person, "ran": whether a model
     ran, "answer": found | partial | not-found | unchecked | None, "refusal": the word of ask_select or "not-built" or "not-started"
     or "source" or "failed" or "cancelled" or "withheld" when nothing was answered, "request_id", "run_id", "sources": [{"source", "version"}], "flags"}. Raises
     OpsError for what is not an answer: a refused channel (1), an empty or long question (2), a configuration that names an answer
-    skill no enabled agent owns (2), RunBusy while the router answers another request. `held`: the caller holds the router's lock (`ask_held`)."""
+    skill no enabled agent owns (2), RunBusy while the router answers another request."""
     ctx = core.context(project)
     cfg = ctx["cfg"]
     _check_policy(ctx, channel, sender)
@@ -280,7 +274,7 @@ def _ask(project: str, text: str, channel: str | None = None, sender: str | None
     actor = ops_actor.label(cfg, channel, sender)
     attended = actor in (None, "terminal", "chat")    # a version the person changed by hand goes only to an ask typed where the person is
     meta, keys, routing = ops_contained.routed(ctx, skill)
-    with contextlib.nullcontext() if held else core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
+    with core._route_lock(cfg):      # RunBusy: one conversation model call per project at a time
         ops_runs._recover(ctx, holding_route=True)     # ends the run a dead ask left and cancels its question
         number, dest = ops_contained._contained_folder(cfg)
         prepared_dir = os.path.join(cfg["data_dir"], core.PREPARED_DIR, f"contained-{number}")

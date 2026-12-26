@@ -25,17 +25,6 @@ def in_parts(text, cfg, *specs) -> bool:
     return any(pk.said(text[:cut], key, cfg, **fields) and in_parts(text[cut:], cfg, *specs[1:]) for cut in range(1, len(text) + 1))
 
 
-def proposes(text, cfg, proposal) -> bool:
-    """The last paragraph of `text` (after a blank line) is the sentence of PROPOSES followed by `proposal`."""
-    _head, blank, last = text.rpartition("\n\n")
-    return bool(blank) and last.endswith(proposal) and pk.said(last[: len(last) - len(proposal)], "PROPOSES", cfg)
-
-
-def proposes_line(line, cfg, proposal) -> bool:
-    """`line` is the sentence of PROPOSES followed by `proposal`."""
-    return line.endswith(proposal) and pk.said(line[: len(line) - len(proposal)], "PROPOSES", cfg)
-
-
 def ends_with_hint(text, cfg) -> bool:
     """The last paragraph of `text` (after a blank line) is the hint to send /ask."""
     _head, blank, last = text.rpartition("\n\n")
@@ -148,8 +137,6 @@ def test_the_state_of_a_project_with_work_open_names_every_part_in_portuguese(tw
         assert len(lines) == len(expected(cfg)), lines
         for line, (key, fields) in zip(lines, expected(cfg)):
             pk.assert_said(line, key, cfg, **fields)
-    assert proposes(ops_say.state_reply(two["path"], "Say hello.", PT_CFG), PT_CFG, "Say hello.")
-    assert proposes(ops_say.state_reply(two["path"], "Say hello.", {}), {}, "Say hello.")
     many = [{"id": n, "title": f"T{n}", "state": "done"} for n in range(20, 28)]
     state["requests"] = [{"id": 4, "title": "Big", "state": "planned", "tasks": many}]
     for cfg in ({}, PT_CFG):
@@ -161,8 +148,7 @@ def test_a_direct_turn_ends_with_the_hint_in_the_language(two, monkeypatch):
     direct_router(two, monkeypatch)
     speak(two, "pt-BR")
     said = ops.say(two["path"], "thanks, nothing else", channel="terminal")["reply"]
-    assert pk.said(said.split("\n")[0], "STATE_NONE_OPEN", PT_CFG) and ends_with_hint(said, PT_CFG)
-    assert any(proposes_line(line, PT_CFG, "nothing to do.") for line in said.split("\n")) and not any(proposes_line(line, None, "nothing to do.") for line in said.split("\n"))
+    assert said.split("\n")[0] == "nothing to do." and ends_with_hint(said, PT_CFG)
     speak(two, None)
     assert ends_with_hint(ops.say(two["path"], "thanks again", channel="terminal")["reply"], None)
 

@@ -2,7 +2,7 @@
 # Eval contract for tools that read .agents/skills. Default runner: OpenCode (`opencode run`).
 #
 # Usage: run-prompt.sh --prompt-file <f> --cwd <dir> --model <id> --out <dir>
-#                      [--allow-web] [--max-cost-usd <amount>]
+#                      [--allow-web] [--max-cost-usd <amount>] [--no-tools]
 #
 # Writes <out>/response.md, the assistant's last message (the reply the grader is given), <out>/timing.json
 # (the tokens and the cost the runner's step events report; "skills_loaded", the skills of the case folder
@@ -43,10 +43,13 @@
 # Stopping this script (TERM, INT, HUP) stops the runner and everything it started.
 # Connectors and MCP servers: the throwaway HOME below hides the user's configuration and
 # project configuration is refused, so none load; RUN_PROMPT_KEEP_HOME=1 loses that guarantee.
+# --no-tools is one call with no tool at all: every permission is denied, the runner answers as the agent "plain",
+# whose prompt replaces the runner's coding prompt, and the session has a title, so no second call makes one. It takes
+# neither --allow-web nor RUN_PROMPT_CMD (a custom command's tools cannot be taken away from here). No cost cap.
 # Exit codes: 0 the run ended normally; 1 it did not (the runner failed, whatever code it gave); 2 a usage
 # error of this script.
 set -euo pipefail
-PROMPT="" CWD="" MODEL="" OUT="" WEB=0 CAPPED=0 STRUCTURED=0
+PROMPT="" CWD="" MODEL="" OUT="" WEB=0 CAPPED=0 STRUCTURED=0 NO_TOOLS=0
 # A flag that takes a value and is given last, or followed by another flag, is a usage error (exit 2).
 need() { [[ $# -ge 2 && -n "$2" && "$2" != --* ]] || { echo "Error: $1 needs a value. See --help." >&2; exit 2; }; }
 while [[ $# -gt 0 ]]; do
@@ -56,15 +59,18 @@ while [[ $# -gt 0 ]]; do
     --model) need "$@"; MODEL="$2"; shift 2 ;;
     --out) need "$@"; OUT="$2"; shift 2 ;;
     --allow-web) WEB=1; shift ;;
+    --no-tools) NO_TOOLS=1; shift ;;
     --max-cost-usd)
       need "$@"
       [[ "$2" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "Error: --max-cost-usd needs a number, e.g. 0.50." >&2; exit 2; }
       CAPPED=1; shift 2 ;;
-    --help|-h) sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,50p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Error: unknown option '$1'. See --help." >&2; exit 2 ;;
   esac
 done
 [[ -f "$PROMPT" && -d "$CWD" && -n "$MODEL" && -n "$OUT" ]] || { echo "Error: --prompt-file, --cwd, --model and --out are required. See --help." >&2; exit 2; }
+[[ $NO_TOOLS -eq 0 || $WEB -eq 0 ]] || { echo "Error: --no-tools and --allow-web do not go together: a call with no tools has no web tools." >&2; exit 2; }
+[[ $NO_TOOLS -eq 0 || -z "${RUN_PROMPT_CMD:-}" ]] || { echo "Error: --no-tools does not work with RUN_PROMPT_CMD: a custom command keeps its tools." >&2; exit 2; }
 [[ "${WB_EVAL_CONTAINER:-}" == "1" ]] || { echo "Error: this adapter approves every tool a model asks for, so it runs only inside the container that evals/eval_run.py starts." >&2; exit 2; }
 mkdir -p "$OUT"
 [[ $CAPPED -eq 1 ]] && echo "note: --max-cost-usd is not enforced by this runner (opencode has no spend limit); eval_run.py --timeout and a credit limit on the provider key are the caps." >&2
@@ -80,7 +86,11 @@ elif command -v opencode >/dev/null; then
   read -r -a ARGS <<< "${OPENCODE_EVAL_ARGS:---pure --auto}"
   RUN=(opencode run ${ARGS[@]+"${ARGS[@]}"} --format json -m "$MODEL" "$(cat "$PROMPT")")
   STRUCTURED=1
-  if [[ $WEB -eq 1 ]]; then export OPENCODE_ENABLE_EXA=1; else export OPENCODE_PERMISSION='{"webfetch": "deny"}'; fi
+  if [[ $NO_TOOLS -eq 1 ]]; then
+    RUN=(opencode run ${ARGS[@]+"${ARGS[@]}"} --agent plain --title route --format json -m "$MODEL" "$(cat "$PROMPT")")
+    export OPENCODE_PERMISSION='{"*": "deny"}'
+    export OPENCODE_CONFIG_CONTENT='{"agent":{"plain":{"mode":"primary","prompt":"Answer the message."}}}'
+  elif [[ $WEB -eq 1 ]]; then export OPENCODE_ENABLE_EXA=1; else export OPENCODE_PERMISSION='{"webfetch": "deny"}'; fi
 else
   echo "Error: no runner. Install opencode or set RUN_PROMPT_CMD (see --help)." >&2; exit 1
 fi

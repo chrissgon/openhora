@@ -13,8 +13,8 @@ and the router's run on a request (`_route_request`, runtime/ops_requests.py, 44
 
 A line typed while the router is answering another request of the project is not refused: it is stored with its reply
 pending (the queue below) and `route_queued` answers it when the route lock is free (a run of a task never holds it);
-a plain line that asks about the state is answered at once, by code, from the store's records; a reply of the router that is a direct turn (route `none`,
-shape `direct`) is answered the same way, with the router's `Next` line; a reply that names no route opens a
+a plain line that asks about the state is answered at once, by code, from the store's records; a quick answer of the router (a question that needs no work) is the
+reply; a reply that names no route opens a
 question with a sentence and two actions. The reasons and the shapes are in contracts/runtime.md, "The conversation".
 
 Standard library only. Runs on Python 3.9.
@@ -52,8 +52,6 @@ import phrases
 import plan
 import plan_confirm
 import route_pass as line_passes
-import router
-import skill_meta
 import turn_gate
 import event_lookup
 import line_card
@@ -79,7 +77,7 @@ def _requests():
 
 
 def _asks():
-    """runtime/ops_ask.py, found at call time (it imports this file): the hint, the owners of the runs, and `ask_held`, which ops_natural.py reaches through here."""
+    """runtime/ops_ask.py, found at call time (it imports this file): the hint and the owners of the runs."""
     return importlib.import_module("ops_ask")
 
 
@@ -105,7 +103,6 @@ QUEUING_CHANNELS = ("page",)  # the shells that drain the queue: only the local 
 QUEUE_GROUPS = {"talk": "say", "request": "route"}  # the groups an entry stores, and the operation each stands for
 DRAIN = "queue"               # the channel the drain acts as: a line it took that meets the router taken is refused and keeps its place (`route_queued`)
 QUEUED_REQUEST = phrases.en("QUEUED_REQUEST")
-PROPOSES = phrases.en("PROPOSES")
 RUN_BUSY = "the planning agent is answering another request of this project"
 
 # The queue: lines of the person and requests that wait for the planning agent while the router holds the project's
@@ -573,12 +570,11 @@ def _names(rows: list, cfg=None) -> str:
     return shown + (phrases.text("NAMES_MORE", cfg, n=len(titles) - LISTED) if len(titles) > LISTED else "")
 
 
-def state_reply(project: str, proposed: str | None = None, cfg: dict | None = None, channel: str | None = None) -> str:
+def state_reply(project: str, cfg: dict | None = None, channel: str | None = None) -> str:
     """Where the project stands, in prose, written by code from `status` and `progress` (the store's records): for each
     open request what finished, what runs, what waits for the person, what is ready or held, and what is stuck, then
     what waits for the person across the project. No model is called and nothing is estimated: every number and name
-    is a value of the two reads. `proposed`, the router's `Next` line of a direct turn, closes it as what the planning
-    agent proposes. The sentences are the phrase table's, in the project's language (`cfg`, read from the project when not given). A note is cut at TITLE_CUT, except the ones `refusal_note.whole` returns for this `channel`."""
+    is a value of the two reads. The sentences are the phrase table's, in the project's language (`cfg`, read from the project when not given). A note is cut at TITLE_CUT, except the ones `refusal_note.whole` returns for this `channel`."""
     cfg = cfg if cfg is not None else core._config_of(project)
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     state, progress = ops_facade.function("status")(project), ops_facade.function("progress")(project)["progress"]
@@ -607,8 +603,6 @@ def state_reply(project: str, proposed: str | None = None, cfg: dict | None = No
         lines.append(t("STATE_NONE_OPEN") + (t("STATE_FINISHED", n=finished) if finished else ""))
     waiting = [t("STATE_WAIT_ITEM", kind=phrases.kind_word(w["kind"], cfg), title=_title(w["title"], cfg), id=w["pending_id"]) for w in progress["waiting_for_you"]]
     lines.append(t("STATE_WAITS", items="; ".join(waiting) if waiting else t("STATE_NOTHING")))
-    if proposed:
-        lines += ["", t("PROPOSES") + proposed]
     return "\n".join(lines)
 
 
@@ -876,33 +870,11 @@ def _drain_line(project: str, ctx: dict, message_id: int) -> dict:
 
 
 def _drain_route(project: str, ctx: dict, request_id: int) -> dict:
-    extras, reply = {}, None
-    with contextlib.ExitStack() as lock:      # ASK-AFTER-ROUTER: an `ask` the router names is answered before the router is let go, as for a line (`_say_route`)
-        lock.enter_context(core._route_lock(ctx["cfg"]))
-        done = _requests()._route_request(ctx, request_id, held=True)
-        held = _names_held(done)
-        if not held:
-            lock.close()
-        if done.get("kind") == "operation":      # the router named an operation of the table (NR-2): not dropped, and not left on "Route it": it is answered as a line would be
-            reply = _run_named(project, ctx, request_id, done["operation"], DRAIN, None, extras, held)
-    if done.get("kind") == "operation":
-        _say_and_unqueue(ctx, "route", request_id, text=extras.get("stored") or reply or phrases.text("NO_REPLY", ctx["cfg"]), task_id=request_id, run_id=extras.get("run_id", done.get("run_id")))
-        return {"routed": "route", "request_id": request_id, "pending_id": None, "ran": True, "operation": done["operation"]["name"]}
+    done = _requests()._route_request(ctx, request_id)
+    if done.get("kind") == "direct":      # a quick answer: the request is closed by code and the answer is told in the conversation, under it
+        _close_by_code(ctx, request_id, "code:direct")
+        _say_and_unqueue(ctx, "route", request_id, text=done["next"], task_id=request_id, run_id=done.get("run_id"))
     return {"routed": "route", "request_id": request_id, "pending_id": done.get("pending_id"), "ran": True}
-
-
-def _names_held(routed: dict) -> bool:
-    """Whether the router named an operation that runs a model under the router's own lock (`ops_natural.HELD_OPS`): a line or a queued request answers it with the lock still held (ASK-AFTER-ROUTER,
-    LINE-ONCE-2). Every other operation takes the locks it needs itself."""
-    return routed.get("kind") == "operation" and routed["operation"].get("name") in ops_natural.HELD_OPS
-
-
-def _run_named(project: str, ctx: dict, request_id: int, operation: dict, channel: str, sender, extras: dict, held: bool) -> str:
-    """The reply for an operation the router only named (NR-2): the request is cancelled by code, and the dispatcher believes the operation against the line the request holds, checks the policy as the
-    typed command is, and executes it. `held`: the caller is inside the router's lock and stays in it until this returns, so an operation of `HELD_OPS` goes on in it and takes none."""
-    line = person_line(core._stored(ctx, ctx["store"].task_get, request_id)["text"])
-    _close_by_code(ctx, request_id, "code:operation")
-    return ops_natural.run_routed(project, ctx, operation, line, _natural_channel(channel), sender, extras, held=held)
 
 
 def _plan_line(task: dict, cfg, channel) -> str:
@@ -1070,8 +1042,7 @@ def _planning_may_start(ctx: dict) -> tuple:
     router's route uses, with the day's runs of the router counted against it)."""
     cfg, store = ctx["cfg"], ctx["store"]
     agents = cfg["area_agents"]
-    meta = skill_meta.declared(os.path.join(core.ROOT, "skills", router.ROUTER_SKILL))
-    billing = ops_models.route(ctx, router.ROUTER_SKILL, meta, core._keys())["billing"]
+    billing = ops_models.router_route(ctx, core._keys())["billing"]
     now = datetime.datetime.now(datetime.timezone.utc)
     standing_rows = core._stored(ctx, store.approvals_list, status="active", scope="standing")
     runs = autonomy.with_billing(core.attributed(core._stored(ctx, store.runs_since, ops_runs._midnight_utc()),
@@ -1099,8 +1070,7 @@ def _route_line(project: str, ctx: dict, said: str, line_id, channel: str, lock:
     """(request id, what `route` answers) of a plain line. The router's lock is taken BEFORE anything of the line is recorded and held until the router's run ends, so a
     line that is refused (RunBusy) leaves no request, no answer and the sender's bound question as it was: whoever says it again, the bridge or the person, makes one request
     (ONE-LINE-ONE-REQUEST). A shell that queues is not refused: its request is recorded once and waits, unless the queue is full, which is asked before the record. A line the
-    drain took is refused like any other, and `route_queued` keeps it in its place. The lock is entered in `lock`, the caller's: it is held when this returns, so that an `ask` the router named is
-    answered inside it, and the caller lets it go (ASK-AFTER-ROUTER). A line that is queued enters none."""
+    drain took is refused like any other, and `route_queued` keeps it in its place. The lock is entered in `lock`, the caller's, and the caller lets it go. A line that is queued enters none."""
     queues = channel in QUEUING_CHANNELS
     asked = core._stored(ctx, ctx["store"].pending_get, answer_to)["task_id"] if answer_to is not None else None
     text = _with_memory(ctx, said, line_id) if answer_to is None else None      # read before the lock, which is then held for the record and the run alone
@@ -1142,7 +1112,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
     """A plain line: the answer to the router's question (then the router runs again), or a new request with the
     memory in front of it (the messages before the line). Either way the router runs only when the planning agent may
     start, and nothing is recorded before the router is this line's (`_route_line`). A reply of the router that is a direct turn cancels the request by code and is answered from the store's
-    records, with the router's `Next` line; one that names no route opens the question of an unrecognised route."""
+    records, or, for the light router's question, with its quick answer alone; one that names no route opens the question of an unrecognised route."""
     ok, why = _planning_may_start(ctx)
     if not ok:
         return phrases.text("PLANNING_NOT_STARTED", ctx["cfg"], why=why), None, None, False, None
@@ -1150,22 +1120,14 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
     line_stage.publish("plan")      # S19: the planning agent is about to work
     with contextlib.ExitStack() as lock:      # the router's, entered by `_route_line`; let go when the block ends, whatever ends it
         request_id, routed = _route_line(project, ctx, said, line_id, channel, lock, answer_to, after, sender)
-        held = _names_held(routed)
-        if not held:
-            lock.close()
-        if routed.get("kind") == "operation":
-            reply = _run_named(project, ctx, request_id, routed["operation"], channel, sender, extras, held)      # ASK-AFTER-ROUTER: no other shell gets in between the router and the `ask` it named
-            extras["task_id"] = request_id      # an `ask` reply too: it is shown by its run (limit L50) and, the request being closed by code, it is no part of the router's memory
-            return reply, None, None, True, extras.get("run_id", routed.get("run_id"))
     if routed.get("queued"):  # a run began after the check, or older entries wait: the request waits for its turn
         return phrases.text("QUEUED_REQUEST", ctx["cfg"], request=request_id), request_id, None, False, None
     if routed.get("kind") == "direct":
         _close_by_code(ctx, request_id, "code:direct")
         extras["task_id"] = request_id      # the reply is stored under the request it closed, so that the next line is not taken for the answer to an older question (S4)
-        if channel == "messaging" and routed.get("next"):      # a phone is told the answer alone: the digest of the state is for the person who asked for the state (S14)
-            return phone_questions.clean(routed["next"], ctx["cfg"]) + _asks().hint(ctx, channel, sender), None, None, True, routed.get("run_id")
-        may = channel != "messaging" or operations.permitted("status", channel, ctx["cfg"]["channels"], None, sender)      # as in `_confirmed`: the state is told to who may read it
-        told = state_reply(project, routed.get("next"), ctx["cfg"], channel) if may else phone_refusal.sentence(ctx["cfg"])
+        told = routed["next"]      # the answer alone, on every channel: the person asked a question, not for the state
+        if channel == "messaging":
+            told = phone_questions.clean(told, ctx["cfg"])
         return told + _asks().hint(ctx, channel, sender), None, None, True, routed.get("run_id")
     item = core._stored(ctx, ctx["store"].pending_get, routed["pending_id"]) if routed.get("pending_id") else None
     if item is None:

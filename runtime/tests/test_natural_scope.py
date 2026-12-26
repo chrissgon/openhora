@@ -18,8 +18,7 @@ from closed_heads import closed_heads, tier1_forms  # noqa: F401  (S41-11: the c
 from test_ask import accept, add_source
 from test_messaging_ask import wait_for
 from test_messaging_natural_ops import rig  # noqa: F401
-from test_ops_natural import KEY, OPERATION, OWNER, PROFILES, READER, SENDERS, docs, phone, router_says, say, stored, with_senders, world  # noqa: F401
-from test_say_operation import reminders
+from test_ops_natural import KEY, OWNER, PROFILES, READER, SENDERS, docs, phone, router_says, say, stored, with_senders, world  # noqa: F401
 
 ops = st.load("ops")
 ops_ask = st.load("ops_ask")
@@ -28,7 +27,7 @@ ops_natural = st.load("ops_natural")
 drafts = st.load("drafts")
 operations = st.load("operations")
 
-QUESTION = "Q1: Which market do you mean?\n"
+QUESTION = "Q1: Which market do you mean? Recommended: the first one.\n"
 
 
 pytestmark = pytest.mark.usefixtures("tier1_forms")      # S41-11: every closed form claims a line in this file, as it did
@@ -48,7 +47,7 @@ def test_a_sender_without_talk_answers_no_router_question_and_causes_no_router_r
     rig.bridge.handle(rig.update(OWNER, "Which market first?"))
     assert wait_for(lambda: len(rig.sent()) >= 1) and settled(rig)
     ran = list(st.calls(rig.world["adapter"]))
-    assert ran == ["core-orchestrator 1"]
+    assert ran == ["core-orchestrator 1", "core-orchestrator 2"]
     rig.bridge.handle(rig.update(READER, "quais arquivos voce tem?"))      # a form of a read: code takes it, though the router asked the owner something
     assert wait_for(lambda: len(rig.sent()) >= 2) and settled(rig)
     assert rig.sent()[1]["chat"] == READER and rig.sent()[1]["message"]["text"].startswith("- lease-contract")
@@ -83,19 +82,6 @@ def test_the_bridge_asks_a_non_talk_group_only_for_a_line_code_will_certainly_ta
 # --- B2 -------------------------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_words_of_a_reminder_listed_by_a_natural_read_are_not_in_the_conversation_the_mcp_mode_reads(world):
-    accept(world["path"], policies={**PROFILES, "owner": PROFILES["owner"] + ["confirm-reads-off"]}, messaging={"senders": SENDERS})      # D5 is tested in test_plan_confirm*.py and test_messaging_plan_confirm.py: this test is about what the read keeps
-    ops.remind(world["path"], "in 2h", "secret dentist words", to=KEY["owner"], channel="terminal")
-    router_says(world, OPERATION.format(name="reminders"))
-    out = phone(world, "owner", "what did I ask you to remind me of?")
-    assert "secret dentist words" in out["reply"], "the asking channel gets the real reply"
-    for channel in ("mcp", "page"):
-        shown = [m["text"] for m in ops.conversation(world["path"], channel=channel)["messages"]]
-        assert not any("secret dentist words" in t for t in shown), channel
-    replies = [m["text"] for m in stored(world) if m["role"] == "assistant"]
-    assert len(replies) == 1 and pk.said(replies[0], "NAT_READ_REPLY", None)
-
-
 def test_a_read_the_mcp_mode_may_make_itself_is_stored_as_it_was_said(docs):
     out = say(docs, "what files do you have?")
     shown = [m["text"] for m in ops.conversation(docs["path"], channel="mcp")["messages"] if m["role"] == "assistant"]
@@ -105,20 +91,6 @@ def test_a_read_the_mcp_mode_may_make_itself_is_stored_as_it_was_said(docs):
 
 
 # --- M1 -------------------------------------------------------------------------------------------------------------------------------------
-
-
-def test_a_reminder_the_router_chose_to_forget_is_never_forgotten_at_once(world):
-    with_senders(world)
-    ops.remind(world["path"], "in 2h", "dentist", to=KEY["owner"], channel="terminal")
-    [made] = reminders(world)
-    router_says(world, OPERATION.format(name="reminder-forget") + f"Argument id: {made['id']}\n")
-    asked = phone(world, "owner", f"how is task {made['id']} going?")
-    assert pk.said(asked["reply"], "NT_ASK_FORGET_TEXT", None, id=made["id"], text="dentist")
-    assert [r["status"] for r in reminders(world)] == ["open"], "nothing was cancelled by the router's word"
-    assert pk.said(phone(world, "owner", "no")["reply"], "NT_KEPT", None) and [r["status"] for r in reminders(world)] == ["open"]
-    phone(world, "owner", f"how is task {made['id']} going?")
-    done = phone(world, "owner", "yes")
-    assert done["ran"] is False and [r["status"] for r in reminders(world)] == ["cancelled"]
 
 
 # --- M2 -------------------------------------------------------------------------------------------------------------------------------------

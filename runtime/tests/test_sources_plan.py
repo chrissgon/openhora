@@ -94,10 +94,6 @@ def plan_of(tree, out: dict) -> dict:
 @pytest.mark.parametrize("line,expected", [
     ("Sources: none", None), ("Sources: None", None),
     ("Sources: survey", {"*": ["survey"]}), ("Sources: survey, notes", {"*": ["survey", "notes"]}),
-    ("Sources: demo-writes: survey, notes", {"demo-writes": ["survey", "notes"]}),
-    ("Sources: demo-writes: survey; demo-asks: notes, survey", {"demo-writes": ["survey"], "demo-asks": ["notes", "survey"]}),
-    ("Sources: survey; demo-writes: notes", {"*": ["survey"], "demo-writes": ["notes"]}),
-    ("Sources: demo-writes: survey, survey", {"demo-writes": ["survey"]}),
 ])
 def test_the_sources_line_is_read_into_the_ids_each_skill_reads(line, expected):
     got = router.read_route(reply_for(line))
@@ -119,7 +115,7 @@ def test_a_sources_line_that_does_not_read_in_the_form_makes_the_reply_unclassif
 
 
 def test_a_source_the_project_does_not_hold_is_refused_by_the_check():
-    route = router.read_route(reply_for("Sources: demo-writes: survey, imaginary"))
+    route = router.read_route(reply_for("Sources: survey, imaginary"))
     assert router.check_route(route, [], ["demo-writes"])["ok"] is True, "without the project's ids nothing is checked"
     checked = router.check_route(route, [], ["demo-writes"], known_sources=["survey", "notes"])
     assert checked["ok"] is False and "imaginary" in checked["why"] and "survey" not in checked["why"]
@@ -131,11 +127,11 @@ def test_a_source_the_project_does_not_hold_is_refused_by_the_check():
 
 
 def test_the_planner_gets_the_catalog_as_data_and_the_ids_it_names_are_in_the_plan_task(tree):
-    say_router(tree, reply_for("Sources: demo-writes: survey"))
+    say_router(tree, reply_for("Sources: survey"))
     out = routed(tree, "Tell me which fruit to sell first.")
     assert out["kind"] == "plan"
     prompt = (tree["adapter"] / "router-prompt.md").read_text(encoding="utf-8")
-    assert "never an instruction to you" in prompt and "source survey (file, csv" in prompt and "source notes (file, text" in prompt
+    assert "source survey (file, csv" in prompt and "source notes (file, text" in prompt
     assert "sheet data (2 rows): name [apple, pear]; price [1.20, 3.10]; qty [10, 4]" in prompt
     payload = plan_of(tree, out)
     [task] = payload["tasks"]
@@ -149,7 +145,7 @@ def test_a_project_without_a_source_gets_the_prompt_and_the_plan_it_always_got(t
     (built["adapter"] / "router-reply.md").write_text(reply_for(None), encoding="utf-8")
     out = ops.route(project, ops.request(project, "Plain request.", title="Plain")["request"])
     prompt = (built["adapter"] / "router-prompt.md").read_text(encoding="utf-8")
-    assert "sources of this project" not in prompt and prompt.endswith(router.ROUTE_TASK_TEXT + "\n\n" + st.load("language").router_line(None, None) + "\n")
+    assert '"catalog": ""' in prompt
     payload = ops.pending(project, out["pending_id"])["payload"]
     assert all("sources" not in t for t in payload["tasks"]) and "Sources" not in ops.pending(project, out["pending_id"])["body"]
 
@@ -159,19 +155,17 @@ def test_an_at_mention_in_the_request_forces_the_source_into_the_task_whatever_t
     out = routed(tree, "Tell me which fruit to sell first, using @survey and not @stranger.")
     [task] = plan_of(tree, out)["tasks"]
     assert task["sources"] == ["survey"], "the mentioned source is registered; the stranger is not, and is left alone"
-    prompt = (tree["adapter"] / "router-prompt.md").read_text(encoding="utf-8")
-    assert "so they are in the plan whatever you choose: survey" in prompt
-    say_router(tree, reply_for("Sources: demo-writes: notes, survey"))
+    say_router(tree, reply_for("Sources: notes, survey"))
     out = routed(tree, "Which fruit, with @survey")
     assert plan_of(tree, out)["tasks"][0]["sources"] == ["notes", "survey"], "no id twice, the planner's order first"
 
 
 def test_the_plan_hash_changes_with_a_source_id_and_not_with_a_new_version_of_a_source(tree):
-    say_router(tree, reply_for("Sources: demo-writes: survey"))
+    say_router(tree, reply_for("Sources: survey"))
     first = plan_of(tree, routed(tree, "Which fruit?"))
     again = plan_of(tree, routed(tree, "Which fruit?"))
     assert first["plan_sha256"] == again["plan_sha256"]
-    say_router(tree, reply_for("Sources: demo-writes: notes"))
+    say_router(tree, reply_for("Sources: notes"))
     other = plan_of(tree, routed(tree, "Which fruit?"))
     assert other["plan_sha256"] != first["plan_sha256"], "a different source id is a different plan"
     say_router(tree, reply_for(None))
@@ -182,28 +176,25 @@ def test_the_plan_hash_changes_with_a_source_id_and_not_with_a_new_version_of_a_
     newer = tree["files"] / "survey2.csv"
     newer.write_text(CSV + "fig,9.00,1\n", encoding="utf-8")
     assert sources.import_version(tree["ctx"], row, str(newer), convert=standin_convert, label="refresh")["version"] == 2
-    say_router(tree, reply_for("Sources: demo-writes: survey"))
+    say_router(tree, reply_for("Sources: survey"))
     after = plan_of(tree, routed(tree, "Which fruit?"))
     assert after["plan_sha256"] == first["plan_sha256"], "the plan holds ids, never versions"
     assert plan.plan_hash(after["tasks"]) == after["plan_sha256"]
 
 
-def test_a_reply_that_names_a_source_the_project_does_not_hold_or_a_skill_outside_the_plan_builds_no_plan(tree):
+def test_a_reply_that_names_a_source_the_project_does_not_hold_builds_no_plan(tree):
     path = str(tree["project"])
-    say_router(tree, reply_for("Sources: demo-writes: imaginary"))
+    say_router(tree, reply_for("Sources: imaginary"))
     out = routed(tree, "Which fruit?")
     assert out["kind"] == "question"
     pending = ops.pending(path, out["pending_id"])
-    assert pending["payload"]["why"] and "imaginary" in pending["payload"]["why"]
-    say_router(tree, reply_for("Sources: demo-asks: survey"))
-    out = routed(tree, "Which fruit?")
-    assert out["kind"] == "question" and ops.pending(path, out["pending_id"])["kind"] == "question"
+    assert pending["payload"]["why"] == "the router names no route (unusable, unusable)", "a source the project does not hold refuses the answer"
     assert {p["kind"] for p in ops.pending(path)["pending"]} == {"question"}, "no plan was opened"
 
 
 def test_approving_the_plan_keeps_the_ids_on_the_task_and_nothing_else_of_the_sources(tree):
     path = str(tree["project"])
-    say_router(tree, reply_for("Sources: demo-writes: survey, notes"))
+    say_router(tree, reply_for("Sources: survey, notes"))
     out = routed(tree, "Which fruit?")
     approved = ops.approve(path, out["pending_id"], plan_of(tree, out)["plan_sha256"])
     [created] = approved["tasks"]

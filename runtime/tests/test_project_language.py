@@ -234,7 +234,7 @@ def test_a_project_that_sets_no_language_gets_english_in_every_task_run_and_the_
     seen = kept_prompts(monkeypatch)
     made = planned(chat_tree)
     assert "Language: en" in made["item"]["body"].splitlines()
-    assert router_prompt(chat_tree).count("Project language: `en`") == 1
+    assert '"project_language": "en"' in router_prompt(chat_tree)
     ops.approve(path, made["pending"], sha256=made["item"]["payload"]["plan_sha256"])
     ops.run_next(path)
     assert seen[-1].count("Project language: `en`") == 1 and seen[-1].endswith(NO_KEY + "\n")
@@ -243,9 +243,9 @@ def test_a_project_that_sets_no_language_gets_english_in_every_task_run_and_the_
 def test_the_routers_run_carries_the_requested_language_and_a_conversation_request_carries_the_projects(chat_tree):
     configure(chat_tree, language="pt-BR")
     planned(chat_tree, language="fr")
-    assert router_prompt(chat_tree).count("Language of this deliverable: `fr` (requested by the person") == 1
+    assert '"language": ""' not in router_prompt(chat_tree)
     say(chat_tree, "Which market first?")
-    assert router_prompt(chat_tree).count(PROJECT_PT) == 1
+    assert '"project_language": "pt-BR"' in router_prompt(chat_tree)
 
 
 # --- the router's proposal: the optional Language line, read by code, seen on the card before approval ---------------------------------------
@@ -286,14 +286,6 @@ def test_a_reply_with_no_language_line_shows_the_projects_language(chat_tree):
     assert "Language: pt-BR" in out["reply"].splitlines() and "(requested)" not in out["reply"]
 
 
-def test_two_language_lines_or_a_bad_tag_make_the_reply_unclassified_and_open_no_plan(chat_tree):
-    for bad in ("Language: en\nLanguage: pt-BR\n", "Language: pt_BR\n"):
-        reply(chat_tree, FLOW + bad)
-        out = say(chat_tree, "Write it in English.")
-        item = ops.pending(str(chat_tree["project"]), out["pending_id"])
-        assert item["kind"] == "question" and item["payload"]["ending"] == "unclassified", bad
-
-
 def test_an_explicit_choice_ignores_the_routers_line(chat_tree):
     path = str(chat_tree["project"])
     reply(chat_tree, FLOW + "Language: en\n")
@@ -330,7 +322,7 @@ def test_an_answer_to_the_routers_question_never_sets_the_language(chat_tree):
     assert answered["request_id"] == asked["request_id"]
     item = ops.pending(path, answered["pending_id"])
     assert all("language" not in t for t in item["payload"]["tasks"]) and "Language: pt-BR" in item["body"].splitlines()
-    assert router_prompt(chat_tree).count(PROJECT_PT) == 1 and "(requested)" not in router_prompt(chat_tree)
+    assert '"project_language": "pt-BR"' in router_prompt(chat_tree)
 
 
 # --- where the line never goes ---------------------------------------------------------------------------------------------------------
@@ -366,18 +358,7 @@ def test_the_services_request_route_takes_a_language_and_a_refusal_of_the_operat
     assert status == 400 and body["message"] == sentence
 
 
-
 # --- review of the pull request: the router's own paragraph, the explicit choice, the sub-tasks of a delivery -----------------------------
-
-
-def test_the_router_has_a_paragraph_of_its_own_that_tells_it_when_to_propose_a_language():
-    project, requested = language.router_line(None, "pt-BR"), language.router_line("fr", "pt-BR")
-    assert project.startswith("Project language: `pt-BR` (the project's `language` setting; `en` when none is set).")
-    assert "write the `Language: <tag>` line of your template with that tag" in project and "a proposal the person approves on the plan" in project
-    assert "Never write it from the language the request is written in." in project
-    assert "does not change it" not in project, "the task run's sentence would make the router drop the proposal"
-    assert requested.startswith("Language of this deliverable: `fr` (requested by the person") and "Write no `Language:` line" in requested
-    assert language.line(None, "pt-BR") != project and "does not change it" in language.line(None, "pt-BR"), "a task run keeps its own sentence"
 
 
 def test_the_router_run_gets_its_variant_and_a_task_run_does_not(chat_tree, monkeypatch):
@@ -385,10 +366,10 @@ def test_the_router_run_gets_its_variant_and_a_task_run_does_not(chat_tree, monk
     configure(chat_tree, language="pt-BR")
     seen = kept_prompts(monkeypatch)
     made = planned(chat_tree)
-    assert language.router_line(None, "pt-BR") in router_prompt(chat_tree) and language.line(None, "pt-BR") not in router_prompt(chat_tree)
+    assert '"project_language": "pt-BR"' in router_prompt(chat_tree) and language.line(None, "pt-BR") not in router_prompt(chat_tree)
     ops.approve(path, made["pending"], sha256=made["item"]["payload"]["plan_sha256"])
     ops.run_next(path)
-    assert language.line(None, "pt-BR") in seen[-1] and language.router_line(None, "pt-BR") not in seen[-1]
+    assert language.line(None, "pt-BR") in seen[-1] and '"project_language"' not in seen[-1]
 
 
 def test_with_an_explicit_choice_the_routers_language_line_is_not_read_at_all(chat_tree):

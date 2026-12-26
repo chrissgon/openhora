@@ -17,7 +17,7 @@ import pytest
 import phone_said as ps
 import phrase_kit as pk
 import standin_tree as st
-from test_ops_natural import KEY, OWNER, OPERATION, READER, router_says, with_senders, world  # noqa: F401  (the real-operations world fixture)
+from test_ops_natural import KEY, OWNER, READER, router_says, with_senders, world  # noqa: F401  (the real-operations world fixture)
 
 guard = st.load("messaging_guard")
 phrases = st.load("phrases")
@@ -176,13 +176,6 @@ def test_the_terminal_the_page_and_the_conversation_keep_the_exact_command(world
     assert "python3" in ops_natural._gated(ctx, "accept-config", {}, "chat")
     assert ops_natural._command(ctx, "set-model", {}, "terminal", "messaging") is None, "a phone is never given the terminal's command"
     assert ops_natural._command(ctx, "cancel", {"request_id": 4}, "messaging", "messaging") == "/cancel 4", "a slash line a messaging app has is not a terminal command"
-
-
-def test_a_routed_reminder_to_bring_back_and_a_go_ahead_by_words_name_the_place_not_a_command(world):
-    with_senders(world)
-    router_says(world, OPERATION.format(name="reminder-restore") + "Argument id: 3\n")
-    reply = ops.say(world["path"], "what about number 3 then", channel="messaging", sender=KEY["owner"])["reply"]
-    assert reply == phrases.phone("PHONE_RESTORE", ops_core.context(world["path"])["cfg"]) and guard.find(reply) == []
 
 
 def test_limit_62_a_phone_is_never_given_a_command_or_a_path(world):

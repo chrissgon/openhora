@@ -645,14 +645,6 @@ def test_a_line_that_meets_a_run_in_progress_gets_the_research_busy_sentence(res
     assert_answer(ops_research.reply(research["path"], ctx, {"question": LINE_1}, LINE_1, "messaging", ASKER_KEY, {}))      # vacuity: the lock released, the same line runs
 
 
-def test_a_caller_that_holds_the_router_is_answered_inside_it(research):
-    """LINE-ONCE-2: the router named the search, and its caller keeps the lock: taking it again would be refused by the first."""
-    ctx = ops_core.context(research["path"])
-    with ops_core._route_lock(ctx["cfg"]):
-        assert_answer(ops_research.reply(research["path"], ctx, {"question": LINE_1}, LINE_1, "messaging", ASKER_KEY, {}, held=True))
-    assert len(research["run"].calls) == 1
-
-
 def test_only_research_runs_count_for_the_day(research, monkeypatch):
     """A task of a flow or of an agent that runs the same skill is not a research run: only a run on a request counts."""
     set_limits(research, max_per_day=1)
@@ -698,8 +690,8 @@ def test_vacuity_a_reply_stored_as_it_was_written_would_be_seen_by_the_scan(rese
     """The planted fault: the reply keeps no neutral word. The scan of the conversation then finds the answer, so it can find it."""
     real = ops_research.reply
 
-    def keeps(project, ctx, args, said, channel, sender, extras, held=False):
-        out = real(project, ctx, args, said, channel, sender, extras, held=held)
+    def keeps(project, ctx, args, said, channel, sender, extras):
+        out = real(project, ctx, args, said, channel, sender, extras)
         extras["stored"] = out
         return out
     monkeypatch.setattr(ops_research, "reply", keeps)
