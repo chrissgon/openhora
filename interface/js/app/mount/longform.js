@@ -17,6 +17,9 @@
 // The block's handlers carry names, never hashes: a held file's id and a routine's name, which the mount looks up in the answers it drew. A refusal is
 // the service's sentence, drawn where the block has room for it: under the instructions' field, after a held file's line, after a routine's state.
 // A write the page may not send (the project's `permissions`) is not sent; the line says so. Pause and Cancel are brakes and are always sent.
+//
+// Instructions typed and not saved are kept in the page's store (`unsent.js`) with the sha256 they were typed over, so they come back after the panel
+// closed, the project changed or the token was asked again; "Save mine instead" sends the sha256 of the newer text the panel drew.
 
 import { h } from "../../dom.js";
 import { failureText } from "../../cards/plan-rows.js";
@@ -25,6 +28,8 @@ import { createDialog, leadLine } from "../../blocks/dialog.js";
 import { wordSelect, formLine, formButtons } from "../../blocks/routine-form.js";
 import { createScreen } from "../../screens/long_form_panel.js";
 import { createVideos } from "../../longform/lobby-videos.js";
+import { createUnsent } from "../unsent.js";
+import { sameText } from "../../blocks/unsaved.js";
 import { createCaptionReview } from "../../longform/lobby-captions.js";
 import { cardHash, inboxHash } from "../routes.js";
 import * as model from "../models/longform.js";
@@ -96,9 +101,11 @@ const NAME_HINT = "Lowercase words joined by hyphens, for example weekly-report.
 /**
  * The form "New routine" opens: the fields of a routine, sent as typed (the service checks the flow, the schedule and the model). One element for the
  * life of the mount, so that what the person typed stays when the list is drawn again.
- * @param {(fields: Record<string, unknown>) => Promise<string | null>} onCreate answers the sentence to show (a refusal), or null when it was created
+ * @param {(fields: Record<string, unknown>) => Promise<string | null | undefined>} onCreate answers the sentence to show (a refusal), null when it was
+ *   created, or undefined when the form shows another project by then
+ * @param {(values: Record<string, string> | null) => void} onType what the nine fields hold after a key; null when they are all as at first
  */
-function newRoutineForm(onCreate) {
+function newRoutineForm(onCreate, onType) {
   made += 1;
   const id = (/** @type {string} */ name) => `wb-app-lf-${made}-${name}`;
   const input = (/** @type {string} */ value = "") => h("input", { class: "pui-input", type: "text", autocomplete: "off", value });
@@ -115,6 +122,30 @@ function newRoutineForm(onCreate) {
   const said = h("div", { role: "status" });
   let busy = false;
   let shown = "";
+  /** The nine fields by name, and what each holds at first (the flow: the first offered). */
+  const all = { name, flow, every, at, weekday, minutes, model: modelField, providers, params };
+  const FIRST = /** @type {Record<string, string>} */ ({ name: "", flow: "", every: "day", at: "08:00", weekday: "1", minutes: "60", model: "", providers: "", params: "" });
+  /** @type {string} the flow to choose once the flows are read */
+  let wanted = "";
+  const read = () => Object.fromEntries(Object.entries(all).map(([key, el]) => [key, el.value || (key === "flow" ? wanted : "")]));
+  const atFirst = (/** @type {Record<string, string>} */ values) => Object.entries(values).every(([key, v]) =>
+    key === "flow" ? !v || v === (flow.querySelector("option")?.getAttribute("value") ?? "") : v === FIRST[key]);
+  function typed() {
+    wanted = flow.value || wanted;
+    const values = read();
+    onType(atFirst(values) ? null : values);
+  }
+  /** @param {Record<string, string> | null | undefined} values */
+  function write(values) {
+    for (const [key, el] of Object.entries(all)) {
+      if (key === "flow") continue;
+      el.value = values?.[key] ?? FIRST[key];
+    }
+    wanted = values?.flow || "";
+    const first = flow.querySelector("option")?.getAttribute("value") ?? "";
+    flow.value = wanted || first;
+  }
+  for (const el of Object.values(all)) { el.addEventListener("input", typed); el.addEventListener("change", typed); }
   const send = button("Create the routine (a draft)", async () => {
     if (busy) return;
     if (!NAME_RULE.test(name.value.trim())) { said.replaceChildren(note("error", NAME_HINT)); return; }   // nothing is sent for a name the service would refuse
@@ -124,10 +155,7 @@ function newRoutineForm(onCreate) {
       minutes: minutes.value, model: modelField.value, providers: providers.value, params: params.value }));
     busy = false;
     if (refused) said.replaceChildren(note("error", refused));
-    else {
-      name.value = "";
-      said.replaceChildren(formLine(CREATED));
-    }
+    else if (refused === null) said.replaceChildren(formLine(CREATED));
   }, { kind: "solid" });
   const fields = h("div", {},
     field({ label: "Name", control: name, help: NAME_HINT, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
@@ -144,6 +172,19 @@ function newRoutineForm(onCreate) {
   const el = h("div", {}, fields, terminal, said);
   return {
     el,
+    values: read,
+    /** The fields show what is kept (or what they hold at first), and the refusal kept with it. @param {Record<string, string> | null | undefined} values
+     * @param {string | null | undefined} refused */
+    give(values, refused) {
+      write(values);
+      said.replaceChildren(...(refused ? [note("error", refused)] : []));
+    },
+    /** A refusal that arrived while the form is shown. @param {string} refused */
+    refused(refused) { said.replaceChildren(note("error", refused)); },
+    clear() { write(null); },
+    says: () => said.children.length > 0,
+    reveal() { said.scrollIntoView?.({ block: "nearest" }); },
+    created() { said.replaceChildren(formLine(CREATED)); },
     /**
      * The flows it offers (the answer of `flows`) and whether the page may create a routine.
      * @param {Array<{ flow: string, title: string }>} offered
@@ -155,9 +196,9 @@ function newRoutineForm(onCreate) {
       const signature = JSON.stringify(offered);
       if (signature === shown) return;
       shown = signature;
-      const chosen = flow.value;
+      const chosen = wanted || flow.value;
       flow.replaceChildren(...offered.map((f) => h("option", { value: f.flow, text: f.title })));
-      if (offered.some((f) => f.flow === chosen)) flow.value = chosen;
+      flow.value = offered.some((f) => f.flow === chosen) ? chosen : offered[0]?.flow ?? "";
     },
   };
 }
@@ -182,16 +223,23 @@ export function mount(first) {
   let generation = 0;          // moves with each form or project shown: an answer that comes back after it moved draws nothing
 
   // the instructions: the answer whose text the field was filled from (kept while the person types), the text sent while it is saved or after a
-  // refusal, and the refusal's sentence
+  // refusal (or that was kept when the panel opened), the hash kept with it, and the refusal's sentence
   const ins = { answer: /** @type {InstructionsAnswer | null} */ (null), typed: false, sent: /** @type {string | null} */ (null),
-    refused: /** @type {string | null} */ (null), saving: false };
+    base: /** @type {string | null} */ (null), refused: /** @type {string | null} */ (null), saving: false };
+  /** The store a context built by hand does not give (a test). */
+  const spare = createUnsent();
+  const store = () => ctx.unsent || spare;
+  /** The store knows the places this mount shows by this. */
+  const shower = {};
+  const instructionsKey = () => store().key(project, "instructions");
   // the held files: the sentence after each file's line, by its id
   const held = { notes: /** @type {Record<string, string>} */ ({}), busy: false };
   /** @type {ReturnType<typeof createDialog> | null} */
   let discarding = null;   // the dialog that asks before a held file is discarded
   // the routines: the sentence after each routine's state, by its name; the preview open and what it drew
   const rt = { notes: /** @type {Record<string, string>} */ ({}), busy: false, preview: /** @type {ReadHandle | null} */ (null),
-    drawn: /** @type {DrawnPreview | null} */ (null), seen: /** @type {DrawnPreview | null} */ (null) };
+    drawn: /** @type {DrawnPreview | null} */ (null), seen: /** @type {DrawnPreview | null} */ (null),
+    say: false, unfold: /** @type {boolean | null} */ (null) };
 
   /** @type {ReturnType<typeof createVideos> | null} */
   let videos = null;
@@ -203,18 +251,75 @@ export function mount(first) {
   /** @param {string} key */
   const stateOf = (key) => { const handle = handles.get(key); return handle ? handle.state() : null; };
 
+  const routineKey = () => store().key(project, "routine");
+  /** A refusal of the new routine arrived, or its creation is still to be said, while the form is shown. */
+  function heardRoutine() {
+    const entry = store().get(routineKey());
+    if (entry?.created) {
+      if (!entry.values) newRoutine.clear();     // what was typed since stays
+      newRoutine.created();
+      rt.say = true;
+      store().put(routineKey(), { created: null });
+    } else if (entry?.refused) {
+      newRoutine.refused(entry.refused);
+      rt.say = true;
+    }
+  }
+
+  /** @type {WeakSet<Element>} */
+  const bound = new WeakSet();
+  /** The disclosure of "New routine": open as the person left it, or when something is kept or said in it; what is newly said comes into view. */
+  function reveal() {
+    const details = /** @type {HTMLDetailsElement | null} */ (screen?.panel.el.querySelector("details[data-part=new-routine]") || null);
+    if (!details) return;
+    if (!bound.has(details)) {
+      bound.add(details);
+      details.querySelector("summary")?.addEventListener("click", () => { rt.unfold = !details.open; });
+      details.open = rt.unfold ?? (Boolean(store().get(routineKey())?.values) || newRoutine.says());
+    }
+    if (rt.say && newRoutine.says()) {
+      rt.say = false;
+      details.open = true;
+      newRoutine.reveal();
+      // the list read now may add rows above the form and push the sentence out of view: it is brought back once, after that read is drawn
+      handles.get("main")?.reload().then(() => setTimeout(() => { if (newRoutine.says()) newRoutine.reveal(); }));
+    }
+  }
+  /** What the store says of the routine changed while the form is shown. */
+  function toldRoutine() {
+    heardRoutine();
+    reveal();
+  }
+
   const newRoutine = newRoutineForm(async (fields) => {
     const p = project;
-    if (!p) return null;
+    if (!p) return undefined;
     if (!ctx.can("routine-create")) return NOT_HERE.create;
+    const kept = store();
+    const key = routineKey();
+    const values = newRoutine.values();
+    const mine = generation;
+    kept.put(key, { values, refused: null, late: null });
+    const trip = kept.begin(key);
     try {
       await ctx.api.routineCreate(p, fields);
     } catch (e) {
-      return failureText(e);
+      const words = failureText(e);
+      if (isObject(e) && e.status === 401) trip.unknown();
+      else trip.refused(words, kept.get(key)?.values ? {} : { values });
+      return mine === generation ? words : undefined;
     }
     const main = handles.get("main");
     if (main && p === project) await main.reload();
+    // created while the form was away: the form that shows it next says so, so that nobody makes it twice
+    trip.taken(mine === generation ? {} : { created: true });
+    if (mine !== generation) { kept.tell(key); return undefined; }
+    if (!kept.get(key)?.values) newRoutine.clear();     // what was typed since stays
     return null;
+  }, (values) => {
+    if (!project) return;
+    if (values) store().put(routineKey(), { values });
+    else store().drop(routineKey());
   });
 
   /** @type {LongFormScreenHandlers} */
@@ -222,6 +327,13 @@ export function mount(first) {
     onClose: () => panelClosed(),
     onRetry: () => { for (const handle of handles.values()) handle.reload(); },
     onSave: (text) => { save(text); },
+    onSaveMine: (text, base) => { save(text, base); },
+    onDiscardText: () => {
+      store().drop(instructionsKey());
+      Object.assign(ins, { answer: null, typed: false, sent: null, base: null, refused: null });
+      draw();
+      screen?.panel.el.querySelector("textarea")?.focus();
+    },
     onDiscard: (id) => { askDiscard(id); },
     onAdd: (id) => { decide("add", id); },
     onCancel: (name) => { brake("cancel", name); },
@@ -264,12 +376,20 @@ export function mount(first) {
     dropDiscard();
     generation += 1;
     releaseAll();
+    store().show(shower, [], null);
     if (form === "videos" && (next !== "videos" || project !== id)) stopVideos();      // another project's videos: the review open over them closes
     project = id;
     form = next;
     drawn = null;
-    Object.assign(ins, { answer: null, typed: false, sent: null, refused: null, saving: false });
+    const kept = next === "instructions" ? store().get(store().key(id, "instructions")) : null;
+    Object.assign(ins, { answer: null, typed: false, sent: kept?.text ?? null, base: kept?.base ?? null, refused: kept?.refused ?? null, saving: false });
     Object.assign(held, { notes: {}, busy: false });
+    if (next === "routines") {
+      const routine = store().get(store().key(id, "routine"));
+      newRoutine.give(routine?.values, routine?.refused);
+      Object.assign(rt, { unfold: null, say: Boolean(routine?.refused) });
+      heardRoutine();
+    }
     Object.assign(rt, { notes: {}, busy: false });
     const api = ctx.api;
     if (next === "instructions") handles.set("main", use("instructions", api.instructions, id));
@@ -309,52 +429,115 @@ export function mount(first) {
 
   // --- the instructions ---------------------------------------------------------------------------------------------------------------------
 
+  /** The answer of the instructions read now, or null. */
+  function savedInstructions() {
+    const value = stateOf("main")?.value;
+    return isObject(value) ? /** @type {InstructionsAnswer} */ (value) : null;
+  }
+
+  /** What the store keeps for the instructions changed under this panel: a refusal arrived. */
+  function heard() {
+    ins.refused = store().get(instructionsKey())?.refused ?? ins.refused;
+    ins.saving = false;
+    draw();
+  }
+
   function drawInstructions() {
     const state = stateOf("main");
     if (!state || !state.loaded) return;
     if (model.notMocked(state)) { put({ kind: "instructions", model: { state: "error", error: model.NOT_MOCKED.instructions, text: "" } }); return; }
+    const key = instructionsKey();
+    store().show(shower, [key], heard);
+    const read = savedInstructions();
+    const main = handles.get("main");
+    const { ahead, dropped, rebased, ended } = read ? store().settle(key, String(read.text || ""), model.instructionsBase(read), sameText, (wait) => main?.since?.(wait) ?? true)
+      : { ahead: null, dropped: false, rebased: false, ended: false };
+    const current = read && ahead ? { ...read, text: ahead.text, sha256: ahead.hash } : read;
+    // a Save that is read as written after all leaves nothing pending, nor its refusal
+    if (dropped) Object.assign(ins, { typed: false, sent: null, base: null, refused: null, answer: null });
     // while the person has typed nothing and no Save is pending or refused, the field shows the newest answer, and that answer is the base of a Save
-    if (!ins.typed && ins.sent === null && isObject(state.value)) ins.answer = /** @type {InstructionsAnswer} */ (state.value);
+    if (!ins.typed && (ins.sent === null || ins.answer === null)) ins.answer = current;
+    // text typed on while its save was out stands on what was saved: once that is read, its hash is the one the next save sends
+    const left = ended ? store().get(key) : null;
+    if (typeof left?.text === "string") ins.base = left.base ?? ins.base;
+    if (rebased) ins.refused = null;
     const shown = model.instructionsModel({ state, answer: ins.answer, text: ins.sent, refused: ins.refused });
-    if (put({ kind: "instructions", model: shown }) && screen) {
+    const compared = current ? { saved: String(current.text || ""), savedBase: model.instructionsBase(current), began: ins.answer ? String(ins.answer.text || "") : null,
+      guard: ins.base ?? model.instructionsBase(ins.answer) } : {};
+    if (put({ kind: "instructions", model: { ...shown, ...compared } }) && screen) {
       // a key typed in the field keeps the answer it was filled from as the base, whatever a later read brings (the screen keeps the person's text)
       const area = screen.panel.el.querySelector("textarea");
-      if (area) area.addEventListener("input", () => { ins.typed = true; });
+      if (area) area.addEventListener("input", () => typed(area.value));
     }
   }
 
-  /** @param {string} text */
-  async function save(text) {
-    if (ins.saving || !project) return;
+  /** What is typed goes to the store with the hash it is typed over; the saved text typed again is nothing to keep. @param {string} text */
+  function typed(text) {
+    const key = instructionsKey();
+    const current = savedInstructions();
+    if (current && sameText(text, String(current.text || ""))) {
+      const said = store().get(key)?.refused;
+      store().put(key, { text: null, base: null, refused: null, late: null });
+      Object.assign(ins, { answer: current, typed: true, sent: null, base: null });
+      if (said) { ins.refused = null; draw(); }
+      return;
+    }
+    ins.typed = true;
+    store().put(key, { text, base: ins.base ?? model.instructionsBase(ins.answer) });
+  }
+
+  /** @param {string} text @param {string} [over] the hash of the newer text "Save mine instead" was pressed under */
+  async function save(text, over) {
+    if (!project) return;
+    ins.sent = text;
+    if (ins.saving) return;
     const p = project;
     const mine = generation;
-    const base = model.instructionsBase(ins.answer);      // the sha256 given with the text drawn, never one read now
+    const key = instructionsKey();
+    const kept = store();
+    const base = model.instructionsBase(ins.answer);      // the sha256 of the answer that filled the field, never one read now
+    const own = ins.base ?? base;     // the one kept with the typed text, when it is kept
+    const sent = over ?? own;         // "Save mine instead": the one of the newer text drawn
     ins.typed = false;
-    ins.sent = text;
+    ins.base = own;
     if (!ctx.can("instructions-set")) {
       ins.refused = NOT_HERE.instructions;
+      kept.put(key, { text, base: own });
       draw();
       return;
     }
     ins.refused = null;
     ins.saving = true;
+    const from = model.instructionsBase(savedInstructions());
+    const readNow = handles.get("main");
+    kept.put(key, { text, base: own, from, refused: null, late: null });
+    const trip = kept.begin(key);
     draw();
-    let refused = null;
     try {
-      await ctx.api.instructionsSet(p, text, base);
-      const main = handles.get("main");
-      if (main) await main.reload();
+      const got = /** @type {{ sha256?: unknown } | null | undefined} */ (await ctx.api.instructionsSet(p, text, sent));
+      // until a read that starts from here comes, the text written stands for the saved one
+      trip.taken({ after: text, from, wait: readNow?.mark?.() ?? 0, written: typeof got?.sha256 === "string" ? got.sha256 : null });
+      if (mine !== generation) return;
+      // the field is free for the next press at once, which sends what this answer gave; what the store still keeps (text typed on meanwhile) comes
+      // back with its hash
+      const left = kept.get(key);
+      Object.assign(ins, { saving: false, sent: left?.text ?? null, base: left?.base ?? null, answer: null });
+      draw();
+      await readNow?.fresh?.();
+      if (mine === generation && !ins.saving) draw();
     } catch (e) {
-      refused = failureText(e);
+      const unauthorized = isObject(e) && e.status === 401;
+      const words = failureText(e);
+      // a refusal of a text the person discarded meanwhile, or that is read as saved after all, says nothing
+      const rebased = isObject(e) && e.status === 409 && kept.get(key)?.base !== own;     // by the read after an earlier Save, meanwhile
+      const unsaid = unauthorized || rebased || typeof kept.get(key)?.text !== "string";
+      if (unsaid) trip.unknown();
+      else trip.refused(words);
+      if (mine !== generation) return;
+      ins.saving = false;
+      if (!unsaid) ins.refused = words;      // the text stays in the field with the reason; its base stays the one it was drawn from
+      draw();
     }
-    if (mine !== generation) return;
-    ins.saving = false;
-    if (refused) ins.refused = refused;      // the text stays in the field with the reason; its base stays the one it was drawn from
-    else {
-      ins.sent = null;
-      ins.answer = null;
-    }
-    draw();
   }
 
   // --- the held files -----------------------------------------------------------------------------------------------------------------------
@@ -447,9 +630,11 @@ export function mount(first) {
     }
     const flows = stateOf("flows");
     newRoutine.set(model.routineFlows(flows ? flows.value : null), ctx.can("routine-create"));
+    store().show(shower, [routineKey()], toldRoutine);
     const inPreview = () => screen?.panel.el.querySelector("[data-part=routine-preview]") || null;
     const held = Boolean(inPreview()?.contains(document.activeElement));      // asked before the drawing, which gives the focus to a new button
     put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);
+    reveal();
     rt.drawn = next;      // what the preview shows now: the approval and the consent send its hashes
     rt.seen = next || rt.seen;
     // other content is never one key press from its approval: the focus goes to the line that says it changed, or the line comes into view
@@ -624,6 +809,7 @@ export function mount(first) {
       if (pendingClose !== null) clearTimeout(pendingClose);
       pendingClose = null;
       generation += 1;
+      store().show(shower, [], null);
       releaseAll();
       stopVideos();
       if (captions) captions.el.remove();

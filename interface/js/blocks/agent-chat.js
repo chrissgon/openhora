@@ -16,7 +16,10 @@ import { loadingLine } from "./spinner.js";
  *   | { id: number, from: "system", text: string }} Message
  */
 /** @typedef {{ text: string, command?: string }} Lane */
-/** @typedef {{ onShowReply: (id: number) => void, onOpenDecision: (id: number) => void, href: HrefOf, lookOf?: LookOf }} ChatHandlers */
+/**
+ * `onDiscardLine`, when given, draws "Discard" on a line that was not sent.
+ * @typedef {{ onShowReply: (id: number) => void, onOpenDecision: (id: number) => void, onDiscardLine?: (id: number) => void, href: HrefOf, lookOf?: LookOf }} ChatHandlers
+ */
 
 /** The lines a composer grows to before it scrolls inside. */
 export const COMPOSER_MAX_ROWS = 6;
@@ -31,8 +34,11 @@ export function messageLine(message, agent, handlers) {
     const failed = message.status === "not sent" || message.status === "not answered";
     const status = message.status ? h("span", { class: failed ? "wb-blk-agd-msg-state is-error" : "wb-blk-agd-msg-state" },
       icon(failed ? "circle-alert" : "clock", 12), h("span", { text: message.status })) : null;
+    const drop = message.status === "not sent" ? handlers.onDiscardLine : undefined;
+    const discard = drop ? h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn", type: "button", "aria-label": "Discard this message", text: "Discard" }) : null;
+    if (discard && drop) discard.addEventListener("click", () => drop(message.id));
     return h("div", { class: "wb-blk-agd-msg is-person", role: "group", "aria-label": "You" }, h("span", { class: "wb-blk-agd-sr", text: "You:" }),
-      h("p", { class: "wb-blk-agd-msg-text", text: message.text }), h("div", { class: "wb-blk-agd-msg-foot" }, status, h("span", { text: message.time })));
+      h("p", { class: "wb-blk-agd-msg-text", text: message.text }), h("div", { class: "wb-blk-agd-msg-foot" }, status, discard, h("span", { text: message.time })));
   }
   const look = handlers.lookOf ? handlers.lookOf(agent.name) : undefined;
   /** @type {(HTMLElement | null)[]} */
@@ -91,10 +97,11 @@ function setRows(field, lines) {
 /**
  * The composer: one rounded sunken field holding the text input "Message to <agent>" and, at its bottom right, the icon-only Send, disabled while the field is empty.
  * Enter sends and Shift+Enter starts a new line (assumed until agents OPEN-22 is answered). `rows` draws the field at a height at once (the gallery's still pictures).
- * @param {{ name: string, onSend: (text: string) => void, text?: string, rows?: number }} spec
- * @returns {{ el: HTMLElement, field: HTMLTextAreaElement, send: HTMLButtonElement, clear: () => void }}
+ * `onInput` hears the text as it is typed; `fill` puts a text in the field.
+ * @param {{ name: string, onSend: (text: string) => void, onInput?: (text: string) => void, text?: string, rows?: number }} spec
+ * @returns {{ el: HTMLElement, field: HTMLTextAreaElement, send: HTMLButtonElement, fill: (text: string) => void, clear: () => void }}
  */
-export function createComposer({ name, onSend, text = "", rows }) {
+export function createComposer({ name, onSend, onInput, text = "", rows }) {
   const field = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-agd-composer-text", "aria-label": `Message to ${name}`, placeholder: `Message ${name}`, rows: "1", text }));
   if (text) field.value = text;
   const send = /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-send", type: "button", "aria-label": "Send", title: "Send" }, icon("send", 16)));
@@ -104,7 +111,7 @@ export function createComposer({ name, onSend, text = "", rows }) {
     if (!value.trim()) return;
     onSend(value);
   };
-  field.addEventListener("input", () => { sync(); growField(field); });
+  field.addEventListener("input", () => { sync(); growField(field); if (onInput) onInput(field.value); });
   field.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
     if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
     event.preventDefault();
@@ -114,7 +121,16 @@ export function createComposer({ name, onSend, text = "", rows }) {
   if (rows) setRows(field, rows);
   sync();
   const el = h("div", { class: "wb-blk-agd-composer", role: "group", "aria-label": `Write to ${name}` }, field, send);
-  return { el, field, send, clear: () => { field.value = ""; sync(); setRows(field, 1); } };
+  const clear = () => { field.value = ""; sync(); setRows(field, 1); };
+  const fill = (/** @type {string} */ next) => {
+    if (!next) { clear(); return; }
+    field.value = next;
+    sync();
+    // the field's height is read once it is on the page
+    if (field.isConnected) growField(field);
+    else queueMicrotask(() => growField(field));
+  };
+  return { el, field, send, fill, clear };
 }
 
 /** The lane's one line above the composer, with its ready command when it has one. @param {Lane} lane @param {(text: string) => boolean | Promise<boolean>} onCopy */

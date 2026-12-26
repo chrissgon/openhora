@@ -116,10 +116,10 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       if (now) setMemory({ ...now, editing: undefined });
       if (own.onCancelMemory) own.onCancelMemory();
     },
-    onSaveMemory(text) {
+    onSaveMemory(text, base) {
       const now = memory();
       if (now) setMemory({ ...now, editing: undefined });
-      if (own.onSaveMemory) own.onSaveMemory(text);
+      if (own.onSaveMemory) own.onSaveMemory(text, base);
     },
     onEraseChat() {
       set({ ...model, dialog: { kind: "chat", memories: model.chatMemories || 0 } });

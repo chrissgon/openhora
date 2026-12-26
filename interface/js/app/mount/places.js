@@ -33,6 +33,7 @@ import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
 import { keepFieldEscape } from "./detail.js";
+import { createUnsent } from "../unsent.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -109,6 +110,11 @@ export function mount(first) {
   let escaping = false;
   let pending = false;
   let handled = false;
+  /** The store a context built by hand does not give (a test). */
+  const spare = createUnsent();
+  const store = () => ctx.unsent || spare;
+  /** The store knows the places this mount shows by this. */
+  const shower = {};
 
   // --- the reads ---------------------------------------------------------------------------------------------------------------------------
 
@@ -523,6 +529,41 @@ export function mount(first) {
     let last = "";
 
     const id = () => String(ctx.route.objectId || "");
+    const descKey = () => store().key(project, "description", id());
+    /** The description as the read gives it now. */
+    function described() {
+      const found = M.sourcesOf(stateOf(R.sources()).value).find((s) => s.id === id());
+      return found && found.description ? String(found.description) : "";
+    }
+    /** A refusal of the description arrived while the panel is shown. */
+    function heard() { last = ""; draw(); }
+
+    /** The description is sent; it is kept until the service takes it. @param {string} text */
+    function describe(text) {
+      if (!project || busy) return;
+      const p = project;
+      const kept = store();
+      const key = descKey();
+      const began = kept.get(key)?.base ?? described();
+      memory = { ...memory, editing: true, heldBack: false, line: null };
+      const from = described().trim();
+      kept.put(key, { text, base: began, from, refused: null, late: null });
+      let discarded = false;
+      const trip = kept.begin(key);
+      write(async () => {
+        try {
+          await ctx.api.sourceDescribe(p, id(), text);
+        } catch (e) {
+          // a refusal of a text the person cancelled meanwhile, or that is read as saved after all, says nothing
+          discarded = typeof kept.get(key)?.text !== "string";
+          if (discarded || (isObject(e) && e.status === 401)) trip.unknown();
+          else trip.refused(refusal(e));
+          throw e;
+        }
+        trip.taken({ after: text, from });
+      }, () => ({ line: text.trim() ? "Description saved." : "Description cleared." }),
+      (sentence) => (discarded ? memory : { ...memory, editing: true, line: sentence }));
+    }
     /** The newest version of the source as the read gives it: its file name and number. */
     function newest() {
       const found = M.sourcesOf(stateOf(R.sources()).value).find((s) => s.id === id());
@@ -552,6 +593,7 @@ export function mount(first) {
       busy = false;
       if (disposed || at !== id()) return;
       memory = next;
+      last = "";     // the editor closes or stays by the answer, also when the answer's words are those of the one before
       draw();
     }
 
@@ -585,13 +627,27 @@ export function mount(first) {
       onCheck: () => refresh(),
       onKeep: () => refresh(),
       onSaveDescription: (/** @type {string} */ text) => {
-        if (!project) return;
-        const p = project;
-        memory = { ...memory, editing: true, draft: text };
-        write(() => ctx.api.sourceDescribe(p, id(), text),
-          () => ({ line: text.trim() ? "Description saved." : "Description cleared." }),
-          (sentence) => ({ ...memory, editing: true, draft: text, line: sentence }));
+        const began = store().get(descKey())?.base;
+        // a description changed meanwhile is not written over: nothing is sent, and the newer one is shown
+        if (typeof began === "string" && began.trim() !== described().trim()) {
+          store().put(descKey(), { text });
+          memory = { ...memory, editing: true, heldBack: true };
+          last = "";
+          draw();
+          return;
+        }
+        describe(text);
       },
+      onSaveMineDescription: (/** @type {string} */ text) => {
+        store().put(descKey(), { base: described() });
+        describe(text);
+      },
+      onTypeDescription: (/** @type {string} */ text, /** @type {string} */ began) => {
+        memory.editing = true;     // the editor stays open when the typed text is the saved one again
+        if (text.trim() === described().trim()) store().put(descKey(), { text: null, base: null, refused: null, late: null });
+        else store().put(descKey(), { text, base: store().get(descKey())?.base ?? began });
+      },
+      onCancelDescription: () => { store().drop(descKey()); memory = { ...memory, editing: false, heldBack: false }; },
       // Open: the newest version's original file; a version's Open: that version's (G-29)
       onOpen: () => { const v = M.versionsOf(stateOf(R.versions(id())).value).find((x) => x.kept !== false); if (v) openVersion(v); },
       onOpenVersion: (/** @type {string} */ name) => {
@@ -669,18 +725,27 @@ export function mount(first) {
         const state = stateOf(R.sources());
         const versions = stateOf(R.versions(id()));
         const leaves = stateOf(R.leaves());
+        const key_ = descKey();
+        store().show(shower, [key_], heard);
+        // a description has no hash: the text read, trimmed, is what a Save was sent over
+        const { dropped } = store().settle(key_, described(), described().trim(), (a, b) => a.trim() === b.trim(), (_, from) => described().trim() !== from);
+        if (dropped) memory = { ...memory, line: null };
+        const entry = store().get(key_);
+        const written = typeof entry?.text === "string" ? { draft: entry.text, began: entry.base ?? null } : {};
+        const shownMemory = { ...memory, ...written, editing: Boolean(memory.editing || written.draft !== undefined), line: memory.line || entry?.refused || null };
         const model = M.sourceModel({ id: id(), sources: state.value, error: state.error, versions: versions.value, versionsError: versions.error,
           leaves: leaves.value, leavesError: leaves.error, canWrite: ctx.can("source-describe") && ctx.can("source-import") && ctx.can("source-refresh"),
-          canRemove: ctx.can("source-remove"), back: from, memory });
+          canRemove: ctx.can("source-remove"), back: from, memory: shownMemory });
         if (!model) return;
-        const key = JSON.stringify(model);
+        // what is typed is not in the key: a key press never draws the panel again
+        const key = JSON.stringify({ ...model, description: model.saved ?? model.description, saved: undefined, began: undefined, editing: undefined });
         if (key === last && shows(f, screen.panel.el)) return;
         last = key;
         screen.set({ source: model });
       });
     }
 
-    return { kind: "source", draw, close() { screen.set({ source: null }); } };
+    return { kind: "source", draw, close() { store().show(shower, [], null); screen.set({ source: null }); } };
   }
 
   // --- the reminders panel (SCREEN-17) -----------------------------------------------------------------------------------------------------

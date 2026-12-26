@@ -2,7 +2,8 @@
 // The agent drawer (UB-08, SCREEN-4): the 380 px right drawer for one agent. The head (avatar, name and state, role, Close; Follow and Pause, or Resume
 // while the mode is stopped; the reception's three links) stays above the tab bar (Now, Chat, Profile, Settings); the open tab's sections scroll inside the
 // body; the Chat tab alone has the composer at its foot. Before the first read: the name, the spinner and one line, no tab bar. It draws and calls its
-// handlers: it sends nothing, reads nothing and holds nothing but the drafts (the composer's, the Profile text's, the Memory editor's).
+// handlers: it sends nothing, reads nothing and holds nothing but the drafts (the composer's, the Profile text's, the Memory editor's). Where the caller
+// keeps what was typed (`textOf`, `onText`), the fields show what it keeps and tell it what is typed.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
@@ -23,7 +24,9 @@ import { settingsTab } from "./agent-settings.js";
  *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean, failed?: boolean, sending?: boolean },
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0] }} DrawerModel
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
- *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string }} DrawerHandlers
+ *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string,
+ *     textOf?: (place: "chat" | "profile" | "memory") => ({ text?: string | null, base?: string | null } | null),
+ *     onText?: (place: "chat" | "profile" | "memory", text: string, base?: string | null) => void }} DrawerHandlers
  */
 
 /** The reception's head links, on one line (wrapping whole), each with its icon (agents REQ-87): [word, icon, href kind, full name]. */
@@ -50,7 +53,7 @@ function tabData(model, tab) {
 
 /** @param {DrawerHandlers} handlers */
 export function createAgentDrawer(handlers) {
-  const { onClose, onFollow, onPause, onResume, onTab, onSend, href, lookOf, id } = handlers;
+  const { onClose, onFollow, onPause, onResume, onTab, onSend, textOf, onText, href, lookOf, id } = handlers;
   const el = h("section", { class: "pui-card wb-blk wb-blk-agd", role: "region", ...(id ? { id } : {}) });
   // Escape closes the drawer, but not one that a control inside already used, one that ends an input method's composition, or one from a dialog inside
   el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
@@ -153,6 +156,10 @@ export function createAgentDrawer(handlers) {
     drawn = key;
     body.classList.toggle("is-chat", !loading && !refused && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));
     if (loading || refused) { body.removeAttribute("role"); body.removeAttribute("aria-label"); } else { body.setAttribute("role", "tabpanel"); body.setAttribute("aria-label", tab); }
+    // a kept text field the person is typing in goes back into the new body: it takes the focus and its selection again. Read before the content is
+    // built: building it takes the field out of the page, which drops the focus
+    const active = /** @type {HTMLTextAreaElement | null} */ (document.activeElement);
+    const typing = active && active.tagName === "TEXTAREA" && body.contains(active) ? { field: active, from: active.selectionStart, to: active.selectionEnd } : null;
     /** @type {HTMLElement[]} */
     const content = [];
     /** @type {HTMLElement[]} */
@@ -181,16 +188,16 @@ export function createAgentDrawer(handlers) {
       parts.push(bar, body);
       if (tab === "Chat") {
         const closed = Boolean(model.chat && model.chat.closed);
-        if (!closed && (!composer || composerFor !== agent.name)) { composer = createComposer({ name: agent.name, onSend }); composerFor = agent.name; }
+        if (!closed && (!composer || composerFor !== agent.name)) {
+          composer = createComposer({ name: agent.name, onSend, onInput: onText ? (text) => onText("chat", text) : undefined });
+          composerFor = agent.name;
+        }
         const lane = model.chat ? model.chat.lane : null;
         syncChildren(foot, [...(lane ? laneLines(lane, handlers.onCopy) : []), ...(closed || !composer ? [] : [composer.el])]);   // the composer and its draft stay in place
         parts.push(foot);
       }
     }
     if (!redraw) { keepFocus(el, () => syncChildren(el, parts)); return; }
-    // a kept text field the person is typing in goes back into the new body: it takes the focus and its selection again
-    const active = /** @type {HTMLTextAreaElement | null} */ (document.activeElement);
-    const typing = active && active.tagName === "TEXTAREA" && body.contains(active) ? { field: active, from: active.selectionStart, to: active.selectionEnd } : null;
     // the Ended disclosure keeps the state the person gave it while the view stays the same
     const ended = /** @type {HTMLDetailsElement | null} */ (body.querySelector(".wb-blk-agd-ended"));
     const endedOpen = ended && view === endedView ? ended.open : null;
@@ -203,5 +210,14 @@ export function createAgentDrawer(handlers) {
       if (typeof typing.field.setSelectionRange === "function") typing.field.setSelectionRange(typing.from, typing.to);
     }
   }
-  return { el, set, tabs, composer: () => composer };
+  /** The message field shows what is kept for it: written only when it differs, so that what is being typed is never touched. */
+  function mirror() {
+    if (!textOf || !composer) return;
+    const want = textOf("chat")?.text || "";
+    if (composer.field.value !== want) composer.fill(want);
+  }
+
+  /** @param {DrawerModel} model */
+  const show = (model) => { set(model); mirror(); };
+  return { el, set: show, tabs, composer: () => composer };
 }
