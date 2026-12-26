@@ -12,7 +12,7 @@ export const CHANNEL_TONES = Object.freeze({ running: "success", stopped: "error
  * @typedef {{ profile: string, senders: number, groups: Array<[string, string]> }} SenderRow
  * @typedef {{ group: string, profile: string, meaning: string }} WideningItem
  * @typedef {{
- *   state: "ready" | "error", platform: string, error?: string | null,
+ *   state: "ready" | "error" | "older", platform: string, title?: string, error?: string | null, line?: string,
  *   channel?: "running" | "stopped" | "paused" | "not started" | "not started by this service",
  *   lastActivity?: string, pausedSince?: string | null, noticeMode?: string, publicAddress?: string, reason?: string | null,
  *   command?: { label: string, text: string }, copied?: boolean,
@@ -27,10 +27,11 @@ export const CHANNEL_TONES = Object.freeze({ running: "success", stopped: "error
  * @returns {import("./place-panel.js").PanelView}
  */
 export function channelView(model, { onCopy, onRetry, onOpenHolders, onOpenConnections }) {
-  const name = `${model.platform} channel`;
-  const base = { title: model.platform, name, back: model.back, sheet: model.sheet };
+  const title = model.title || model.platform;
+  const base = { title, name: `${title} channel`, back: model.back, sheet: model.sheet };
   const notes = (model.undelivered || []).map((text) => note("warn", text));      // no alert role: it is not news at each redraw
   if (model.state === "error") return { ...base, body: [...notes, failure(model.error, onRetry)] };
+  if (model.state === "older") return { ...base, body: [...notes, para(model.line || "")] };      // the app runs: nothing failed, so nothing to try again
 
   const word = model.channel || "not started";
   const rows = /** @type {Array<[string, string | HTMLElement]>} */ ([["Platform", model.platform], ["State", badge(word, CHANNEL_TONES[word])]]);

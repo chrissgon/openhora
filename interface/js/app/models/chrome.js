@@ -12,7 +12,7 @@
 // offered (`controls.canEdit` false): the layout read answers (G-27), but the page has no editor mount yet.
 
 import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
-import { openDelivery } from "./delivery.js";
+import { channelName, openDelivery } from "./delivery.js";
 
 /**
  * @typedef {import("../../blocks/left-list-model.js").Agent} ListAgent
@@ -260,15 +260,9 @@ export function placesOf(areas, platforms = null, messaging = null) {
   for (const row of platforms ? listOf(platforms.platforms) : running) {
     const platform = row && typeof row.platform === "string" ? row.platform : "";
     if (!OBJECT_RULES.channel(platform)) continue;
-    places.push({ key: `channel-${platform}`, name: platformName(platform), logo: platform, ...(openDelivery(messaging, platform).length ? { warn: true } : {}) });
+    places.push({ key: `channel-${platform}`, name: channelName(platform), icon: "message-square", ...(openDelivery(messaging, platform).length ? { warn: true } : {}) });
   }
   return places;
-}
-
-/** A platform's word as a row names it: "telegram" → "Telegram". @param {string} platform */
-export function platformName(platform) {
-  const words = platform.replace(/[-_]+/g, " ").trim();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : platform;
 }
 
 /**

@@ -258,8 +258,11 @@ const two = ["Telegram is not delivering messages.", "A message was not delivere
 const drawn = (changes) => { const b = document.createElement("div"); b.append(...channelView({ ...base, ...changes }, h).body.filter(Boolean)); return b; };
 const noted = (b) => b.querySelectorAll(".wb-blk-note").map((n) => [n.attrs.class, n.attrs.role || null, n.textContent]);
 const ready = drawn({ undelivered: two });
-const older = drawn({ state: "error", error: "This needs a newer openhora service.", undelivered: two });
-const undelivered = { ready: noted(ready.children[0]), first: ready.children[0].children[1].attrs.class, older: noted(older), olderOrder: older.children.map((c) => c.attrs.class) };
+const older = drawn({ state: "error", error: "Telegram is not connected.", undelivered: two });
+const partial = drawn({ state: "older", title: "WhatsApp cloud", line: "Telegram is connected.", undelivered: two });
+const titled = channelView({ ...base, platform: "whatsapp-cloud", title: "WhatsApp cloud" }, h);
+const undelivered = { ready: noted(ready.children[0]), first: ready.children[0].children[1].attrs.class, older: noted(older), olderOrder: older.children.map((c) => c.attrs.class),
+  partial: [partial.children.map((c) => c.attrs.class), partial.textContent, partial.querySelectorAll("button").length], titled: [titled.title, titled.name] };
 console.log(JSON.stringify({ title: v.title, name: v.name, sections, links: links.map((l) => l.textContent), calls, tones,
   note: byName(box, "Commands").querySelector(".wb-blk-pl-note").textContent,
   caption: table.querySelector("caption").textContent, heads: table.querySelectorAll("th").map((t) => t.textContent),
@@ -293,6 +296,9 @@ def test_the_channel_panel_sections_words_and_states(tmp_path):
     assert got["ready"] == warn and got["first"] == "wb-blk-note pui-soft pui-warn", "the notes come first in Details, with no alert role"
     assert got["older"][:2] == warn and got["older"][2][1] == "alert", "and above the failure on a service without the read"
     assert got["olderOrder"] == ["wb-blk-note pui-soft pui-warn"] * 2 + ["wb-blk-tfail"]
+    classes, text, buttons = got["partial"]
+    assert classes == ["wb-blk-note pui-soft pui-warn"] * 2 + ["wb-blk-pl-para"] and text.endswith("Telegram is connected.") and buttons == 0, "a neutral line: no failure, no Try again"
+    assert got["titled"] == ["WhatsApp cloud", "WhatsApp cloud channel"], "the title is the name the Places row wears"
 
 
 # --- the Archive and New source ---------------------------------------------------------------------------------------------------

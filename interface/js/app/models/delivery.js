@@ -40,6 +40,13 @@ export function appName(platform) {
   return word === "whatsapp" ? "WhatsApp" : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
 }
 
+/** A channel's name as the Places row and its panel's title wear it: "whatsapp-cloud" → "WhatsApp cloud". @param {string} platform */
+export function channelName(platform) {
+  const words = platform.replace(/[-_]+/g, " ").trim();
+  if (!words) return platform;
+  return words.startsWith("whatsapp") ? `WhatsApp${words.slice("whatsapp".length)}` : words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 /**
  * The sentence of one row. `when` is its `since` as the page writes a time; the service's times are UTC, and the sentence says so.
  * @param {string} platform @param {{ code?: unknown, cause?: unknown, count: number }} entry @param {string} when

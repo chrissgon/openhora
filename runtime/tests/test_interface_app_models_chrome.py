@@ -218,7 +218,7 @@ def test_the_places_are_the_world_objects_and_each_opens_its_route(tmp_path):
     keys = [p["key"] for p in project["places"]]
     boards = ["board-reception"] + [f"board-{k}" for k in area_order(AGENTS)[1:]]
     assert keys == ["instructions", "held-files", "routines", "videos", "reminders", *boards, "archive", "control"]
-    assert not any("logo" in p for p in project["places"]), "no channel row until the platforms read (G-9)"
+    assert not any(p["key"].startswith("channel-") for p in project["places"]), "no channel row until the platforms read (G-9)"
     parsed = run(tmp_path, "out.routes = KEYS.map((k) => R.parse(C.placeHash(PID, k))); out.unknown = C.placeHash(PID, 'nowhere');", KEYS=keys, PID=PID)
     assert parsed["unknown"] is None
     for key, route in zip(keys, parsed["routes"]):
@@ -536,7 +536,7 @@ def test_a_service_without_the_platforms_read_lists_the_messaging_apps_it_runs(t
         out = chrome(tmp_path, projects={**PROJECTS, "messaging": messaging}, project_reads=project_reads)["list"]
         return [p for p in next(p for p in out["projects"] if p["id"] == PID)["places"] if p["key"].startswith("channel-")]
 
-    assert channels(bridge) == [{"key": "channel-telegram", "name": "Telegram", "logo": "telegram"}], "one object, delivering: no mark"
+    assert channels(bridge) == [{"key": "channel-telegram", "name": "Telegram", "icon": "message-square"}], "one object, delivering: no mark"
     both = channels([bridge, failing])
     assert [(p["key"], p.get("warn")) for p in both] == [("channel-telegram", None), ("channel-whatsapp-cloud", True)]
     assert channels(None) == [] and channels([{"platform": "no such route/", "state": "running"}]) == []
