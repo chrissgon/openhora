@@ -330,6 +330,22 @@
    "revise_prompt_sha256": "1455965ee825253719b91785b41b4c9f2b2cf6fd5b302fd0a65675dedb0e8b45",
    "event_card_prompt_sha256": "fcdec0eb3b2a7f71edf024bba8fc467f0d7baf8418af464629b22f4f03022641",
    "act_look_prompt_sha256": "93a6adbf6f8e93fdb67446f5d26c0d6931c960640d39c8479a94f11f10e95d49"
+  },
+  {
+   "basis": "maintainer-decision",
+   "date": "2026-12-26",
+   "route": "or-deepseek-v4.1-flash",
+   "route_sha256": "1365ea7c385a28f38103f9b2d3b959faee6012691ed6ef50478a560d1014c9fd",
+   "prompt_sha256": "dbb1b9ebb3c88a848985618c69ab75764e0561d7148435ee813a3bbf6464fd31",
+   "catalog_sha256": "0dcff2be5ee9a08502b8b607dc5d12e0971e604d09f30017eca67815555d1857",
+   "protocol_sha256": "2a6f7f1919ba6c1d9a202dd63cf5995578b5fb254f7175cbb27c9798ed01e504",
+   "languages": ["pt-BR", "en", "es", "fr", "de", "it"],
+   "reason": "Interpreter revision (#1465, #1445): four prompt clauses, the state question read by the model on a messaging app, a day inside the line's words kept. Below the go gate, not proven: no large proof on new lines yet, #968 open. 544 older lines, both texts the same day: right 471 to 490, wrong write cards 12 to 7. The blind set met every bar of #1465 and failed #1445's by 1 line of 28 (#1506). A few lines are worse. Maintainer's decision of 2026-12-26: the text enters main now, the large proof later.",
+   "status_line": "enabled by maintainer decision 2026-10-21, below the gate; the e-mail text is worded and revised by the model; the catalog grew and moved to version 2 (CB-9, 2026-10-28), 3 (MAIL-SUMMARY-FLIP, 2026-10-31) and 4 (P5, 2026-11-05: agenda, service); the prompt revised four times (BL5B, BL7-3, ANY-QUESTION 2026-11-03, P5 rule 3); enabled below bar line 3 by maintainer decision 2026-11-05, no outage path (or-gpt-6-luna failed that line); the event card shown to the model (2026-11-01); revise prompt re-pinned 2026-11-01; prompt revised 2026-12-26 (below the go gate, #968 open)",
+   "compose_prompt_sha256": "6a88d634cb97ad21b1d29b6d11c3ef263798b0d9ede02953986400df191e3f98",
+   "revise_prompt_sha256": "1455965ee825253719b91785b41b4c9f2b2cf6fd5b302fd0a65675dedb0e8b45",
+   "event_card_prompt_sha256": "fcdec0eb3b2a7f71edf024bba8fc467f0d7baf8418af464629b22f4f03022641",
+   "act_look_prompt_sha256": "93a6adbf6f8e93fdb67446f5d26c0d6931c960640d39c8479a94f11f10e95d49"
   }
  ]
 }

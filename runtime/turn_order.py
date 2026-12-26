@@ -13,7 +13,7 @@ THE STAGES. `bridge` is the messaging bridge's handling of one update (`Bridge._
 `frame` (a line that answers something that is open: a question, a word that decides a card, a plan or a search; the pending kinds it dispatches over are `FRAME_KINDS`, S41-8), and one row for each
 kind of line the parse returns. `bridge-say` is the start of
 `Bridge.say`: the claims made before a free line is queued, and the queueing itself (the last row of every stage always takes the line). `ops` is the operations layer's turn
-(`ops_say.say` and the queue's drain, through `ops_turn.dispatch`): the OK of a plan, a typed command, the lines code answers (a greeting, a question about the state, the
+(`ops_say.say` and the queue's drain, through `ops_turn.dispatch`): the OK of a plan, a typed command, the lines code answers (a greeting, on the page and the terminal a question about the state, the
 answer to a draft, a number after a list, a write form, a tier-1 form), the router's open question, the interpreter and the planning agent. A row of this stage names, in `channels`, the shells whose
 lines it can take as the code reads them today (`SHELLS`); the dispatcher skips the row for another shell. The page, the terminal, the MCP mode and the conversation's own shell pass through
 this stage like the messaging bridge, and the row `interpreter` is a row of the messaging shell only (L63(1): the interpreter reads a messaging line only).
@@ -37,6 +37,7 @@ SHELLS = ("messaging", "page", "terminal", "mcp", "chat", "queue")      # the sh
 EVERY_SHELL = SHELLS
 NOT_MCP = ("messaging", "page", "terminal", "chat", "queue")
 MESSAGING = ("messaging",)
+NOT_MESSAGING = ("page", "terminal", "mcp", "chat", "queue")
 
 
 def _rows(stage: str, rows: tuple) -> tuple:
@@ -88,7 +89,7 @@ ORDER = _rows("bridge", (
     ("plan-bare-word", "A bare yes or no with a live plan, which the bridge did not take as the answer to the plan's question, never runs the plan: yes is told it is not the last message, no drops the plan (L65).", MESSAGING),
     # the frame
     ("router-question", "The router's open question bound to the sender (on a phone, the sender's own) is the frame of a line that is no request code recognises (LIVE-2, S4). It takes no line where it stands: it sets the frame, and the line it binds is taken at the end of the order by `planning-agent`, which the trace names `router-question` for that line.", EVERY_SHELL),
-    ("state-question", "A question about the state, with no router question open, is answered by code from the store's records, or by the plan's question on a messaging app (L65).", EVERY_SHELL),
+    ("state-question", "A question about the state, with no router question open, is answered by code from the store's records, on every shell but a messaging app, where the interpreter reads it (L63).", NOT_MESSAGING),
     # the forms of code
     ("draft-answer", "The line that answers the sender's live draft (a question about a reminder, about a write to the person's accounts, or the choice of a file); any other line drops the draft and goes on (NR-1, NR-5).", EVERY_SHELL),
     ("event-list-number", "A number said right after a list of events means that entry (S11).", MESSAGING),

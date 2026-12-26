@@ -4,7 +4,10 @@ The bug (found by replaying the dev pilot, no model call): `dev-es-00005`, "el j
 15:00 of the clock's own day (a card on the wrong day), because Spanish has no time table and the old branch let such a line through as `code` whenever any table word stood outside the time.
 Now an hour only, with words no table holds and no trigger word of a table beside the hour, is `ask` (`time-ask`), whatever the other words are. Checked with the test's own literal lines and
 expectations: the dev item itself (read from the dev file), invented lines in es/fr/de/it with a weekday word, an hour and a table word elsewhere, and the pt/en lines that code still reads (an
-hour with its trigger word, a day word, a lone hour). The dev item `dev-fr-00018` keeps its conservative clarify. Vacuity: the old branch, restored in a copy of `_classify`, fails the same oracle.
+hour with its trigger word, a day word, a lone hour). The dev item `dev-fr-00018` keeps its conservative clarify.
+
+DAY-IN-SPAN narrows that rule: when the span itself holds the day word ("el jueves a las 15:00") and the rest of the line holds none, the model's date is used and shown on the card, which waits
+for the person's yes. A span that is an hour alone ("a las 15:00") is still asked. Vacuity: the old branch, restored in a copy of `_classify`, fails the same oracle.
 Offline, no model; invented names.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interpreter_time_guard.py
@@ -26,12 +29,19 @@ MADRID = "Europe/Madrid"
 NOW_MADRID = kit.now_at("2026-10-27 09:15", MADRID)          # Tuesday
 
 # (line, span, who decides): the test's own oracle, written by hand from the raw lines.
-ASK = [
+DAY_IN_SPAN = [          # the span names the day: the model's date, shown on the card (DAY-IN-SPAN)
     ("apunta cena con Marta el viernes a las 20:30 en el calendario Casa", "el viernes a las 20:30"),
     ("note dîner avec Marta vendredi à 20:30 dans le calendar Maison", "vendredi à 20:30"),
     ("remind Marta Abendessen am Freitag um 20:30", "am Freitag um 20:30"),
     ("segna cena con Marta venerdì alle 20:30 nel calendario Casa", "venerdì alle 20:30"),
     ("agenda cena con Marta el miércoles a las 21:00 en el calendario Casa", "miércoles a las 21:00"),
+]
+ASK = [          # the same lines with a span that is the hour alone: the day is outside it, so it is asked
+    (DAY_IN_SPAN[0][0], "a las 20:30"),
+    (DAY_IN_SPAN[1][0], "à 20:30"),
+    (DAY_IN_SPAN[2][0], "um 20:30"),
+    (DAY_IN_SPAN[3][0], "alle 20:30"),
+    (DAY_IN_SPAN[4][0], "a las 21:00"),
 ]
 CODE = [
     ("remind me at 3pm to call Dana", "at 3pm"),
@@ -61,28 +71,37 @@ def wrong_asks(classify):
     return bad
 
 
-def test_the_dev_item_with_an_hour_and_a_weekday_is_asked_and_never_a_card_on_the_clocks_day():
+def test_the_dev_item_with_an_hour_and_a_weekday_takes_the_models_date_and_never_codes_own_day():
     item = dev_item("dev-es-00005")
     assert item["line"] == "agéndame comida con Javier el jueves a las 15:00 en el calendario Gimnasio"
     span = item["gold"]["slots"]["time"][0]
     assert span == "el jueves a las 15:00"
-    assert interp.time_source(span, NOW_MADRID, MADRID, item["line"]) == "ask"
+    assert interp.time_source(span, NOW_MADRID, MADRID, item["line"]) == "model"          # DAY-IN-SPAN: the span names the day
     obj = {"v": 1, "kind": "op", "op": "event-create", "slots": {"title": "comida con Javier", "calendar": "Gimnasio", "time": span},
            "time_iso": item["gold"]["time"][0], "weekday": "thu"}          # the model's answer: the gold (2026-10-29, Thursday)
     got = interp.check(obj, item["line"], None, kit.CATALOG, NOW_MADRID, MADRID, kit.ALL_OPS)
-    assert got["kind"] == "clarify" and got["why"] == "time-ask" and got["error"] is None, got
-    # The clock's own day (Tuesday 2026-10-27) is never taken: not even with the model's other, wrong day.
-    wrong = dict(obj, time_iso="2026-10-27T15:00", weekday="tue")
-    got = interp.check(wrong, item["line"], None, kit.CATALOG, NOW_MADRID, MADRID, kit.ALL_OPS)
+    assert got["time"] == {"local": "2026-10-29T15:00", "source": "model"}, got
+    # The limit, written down: a wrong day that agrees with the model's own weekday is on the card (no table reads "jueves"); the person's yes is what stands between it and the calendar.
+    got = interp.check(dict(obj, time_iso="2026-10-27T15:00", weekday="tue"), item["line"], None, kit.CATALOG, NOW_MADRID, MADRID, kit.ALL_OPS)
+    assert got["time"] == {"local": "2026-10-27T15:00", "source": "model"}, got
+    # With a span that is the hour alone, the clock's own day is never taken: asked, whatever day the model gives.
+    hour_only = dict(obj, slots=dict(obj["slots"], time="a las 15:00"), time_iso="2026-10-27T15:00", weekday="tue")
+    got = interp.check(hour_only, item["line"], None, kit.CATALOG, NOW_MADRID, MADRID, kit.ALL_OPS)
     assert got["kind"] == "clarify" and got["why"] == "time-ask", got
 
 
-def test_lines_in_es_fr_de_it_with_a_weekday_an_hour_and_a_table_word_elsewhere_are_asked():
-    for line, span in ASK:
-        assert interp.time_source(span, NOW_MADRID, MADRID, line) == "ask", line
-        obj = {"v": 1, "kind": "op", "op": "remind", "slots": {"text": "Marta", "when": span}, "time_iso": "2026-10-30T20:30", "weekday": "fri"}
-        got = interp.check(obj, line, None, kit.CATALOG, NOW_MADRID, MADRID, kit.ALL_OPS)
-        assert got["kind"] == "clarify" and got["why"] == "time-ask", (line, got)
+def test_lines_in_es_fr_de_it_are_the_models_when_the_span_names_the_day_and_asked_when_it_is_an_hour_alone():
+    for rows, source in ((DAY_IN_SPAN, "model"), (ASK, "ask")):
+        for line, span in rows:
+            assert interp.time_source(span, NOW_MADRID, MADRID, line) == source, line
+            minute = "21:00" if "21:00" in span else "20:30"
+            day, weekday = ("2026-10-28", "wed") if "rcoles" in line else ("2026-10-30", "fri")
+            obj = {"v": 1, "kind": "op", "op": "remind", "slots": {"text": "Marta", "when": span}, "time_iso": f"{day}T{minute}", "weekday": weekday}
+            got = interp.check(obj, line, None, kit.CATALOG, NOW_MADRID, MADRID, kit.ALL_OPS)
+            if source == "ask":
+                assert got["kind"] == "clarify" and got["why"] == "time-ask", (line, got)
+            else:
+                assert got["time"] == {"local": f"{day}T{minute}", "source": "model"}, (line, got)
 
 
 def test_portuguese_and_english_lines_code_reads_are_still_code():
@@ -253,9 +272,10 @@ def test_the_accepted_false_asks_are_written_down():
     assert {line: got for line, got in sources(ACCEPTED_FALSE_ASKS).items() if got != "ask"} == {}          # a question where a name or a common word looks like a day: accepted (decisions.md)
 
 
-def test_the_dev_item_moved_into_a_question_by_the_guard_and_the_pt_en_dev_lines_are_untouched():
+def test_the_dev_item_whose_span_names_the_day_is_the_models_and_the_pt_en_dev_lines_are_untouched():
     item = dev_item("dev-es-00016")
-    assert interp.time_source("el jueves a las 15:00", NOW_MADRID, MADRID, item["line"]) == "ask"
+    assert interp.time_source("el jueves a las 15:00", NOW_MADRID, MADRID, item["line"]) == "model"          # DAY-IN-SPAN: it was "ask"
+    assert interp.time_source("a las 15:00", NOW_MADRID, MADRID, item["line"]) == "ask"
     for row in DEV.read_text(encoding="utf-8").splitlines():
         row = json.loads(row)
         if row["lang"] not in ("pt-BR", "pt", "en") or row["author"] != "gen":

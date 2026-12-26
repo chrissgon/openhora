@@ -72,10 +72,13 @@ STATUS_LINE = ANY_QUESTION_STATUS_LINE.replace("the outage path or-gpt-6-luna en
 assert STATUS_LINE != ANY_QUESTION_STATUS_LINE and len(STATUS_LINE) <= 600
 PROBE_DATE = "2026-11-03"      # the day the probe entry of ANY-QUESTION Q3 was written, and the day of the entry of RESERVE-V3 after it
 LOOK_DATE = "2026-12-24"      # conversation-4: the newest entry, which adds the pin of the second look before the card of a file
+REVISION_DATE = "2026-12-26"      # the newest entry: the revised prompt, entered below the go gate by the maintainer's decision
 P5_DATE = "2026-11-05"      # the day the probe entry of P5 (catalog version 4 and prompt rule 3) was written
 P5_STATUS_LINE = ("enabled by maintainer decision 2026-10-21, below the gate; the e-mail text is worded and revised by the model; the catalog grew and moved to version 2 (CB-9, 2026-10-28), 3 (MAIL-SUMMARY-FLIP, 2026-10-31) and 4 (P5, 2026-11-05: agenda, service); "
                   "the prompt revised four times (BL5B, BL7-3, ANY-QUESTION 2026-11-03, P5 rule 3); enabled below bar line 3 by maintainer decision 2026-11-05, no outage path (or-gpt-6-luna failed that line); the event card shown to the model (2026-11-01); revise prompt re-pinned 2026-11-01")
 assert len(P5_STATUS_LINE) <= 600
+REVISION_STATUS_LINE = P5_STATUS_LINE + "; prompt revised 2026-12-26 (below the go gate, #968 open)"      # the newest entry
+assert len(REVISION_STATUS_LINE) <= 600
 MAIL_CARD_RECIPIENT_REASON = "The e-mail revise prompt (rule 3) gained a sentence: a question about who receives the e-mail asks for no change, even when it writes an address, and a polite request with a question mark is still a request. Two earlier paid proofs failed. Measured on this PR's head 8430a9ae, RESULT-MAIL-CARD-RECIPIENT-2026-11-01: 3 of 12 rows of the bar not met, one call of 102 in group D changed the recipient; enabled below the bar by the maintainer's decision of 2026-11-01. Only revise_prompt_sha256 changes."      # the newest entry (package mail-card-recipient): the text decided after the third proof; the test below fixes it
 EVENT_CARD_PIN = PINNED_HASHES["event_card_prompt"]
 LUNA_ROUTE_SHA256 = PINNED_HASHES["route_or_gpt_6_luna"]
@@ -111,10 +114,14 @@ def variant(tmp_path, name, **changes) -> Path:
 def test_the_committed_entry_names_the_decided_hashes_the_languages_and_the_date():
     doc = committed()
     assert set(doc) == {"v", "entries"} and doc["v"] == 1 and len(doc["entries"]) >= 3
-    p5, look = doc["entries"][-2], doc["entries"][-1]
+    p5, look, revision = doc["entries"][-3:]
+    assert {key for key in set(look) | set(revision) if look.get(key) != revision.get(key)} == {"date", "prompt_sha256", "reason", "status_line"}, "the interpreter revision re-pins the prompt: every other pin stands"
+    assert revision["date"] == REVISION_DATE and revision["prompt_sha256"] == PINNED_HASHES["interpreter_prompt"] != look["prompt_sha256"] == PINNED_HASHES["interpreter_prompt_24a8"]
+    assert revision["basis"] == "maintainer-decision" and revision["status_line"] == REVISION_STATUS_LINE and len(revision["reason"]) <= interpreter_enable.TEXT_MAX
+    assert "not proven" in revision["reason"] and "no large proof" in revision["reason"] and "#968 open" in revision["reason"] and "Below the go gate" in revision["reason"], "the entry says what it is"
     assert {key for key in set(p5) | set(look) if p5.get(key) != look.get(key)} == {"date", "reason", "act_look_prompt_sha256"}, "conversation-4 adds the pin of the second look: every other pin stands"
     assert look["date"] == LOOK_DATE and look["act_look_prompt_sha256"] == st.load("act_look").prompt_sha256() and len(look["reason"]) <= interpreter_enable.TEXT_MAX
-    doc = dict(doc, entries=doc["entries"][:-2])      # P5 appended its probe entry: the assertions below read the entries before it as they were decided (RESERVE-V3 is the last of them), the P5 block at the end reads the probe
+    doc = dict(doc, entries=doc["entries"][:-3])      # P5 appended its probe entry: the assertions below read the entries before it as they were decided (RESERVE-V3 is the last of them), the P5 block at the end reads the probe
     first, entry = doc["entries"][0], doc["entries"][-1]
     assert {key: first[key] for key in FIRST} == FIRST and first["date"] == "2026-10-21"      # the earlier entries stay as they were decided
     assert {key: entry[key] for key in OLD_HASHES} == OLD_HASHES      # the entry of RESERVE-V3 names the hashes it was decided on; the probe of P5 names those of this checkout
@@ -197,8 +204,8 @@ def test_the_committed_entry_names_the_decided_hashes_the_languages_and_the_date
     assert "or-gpt-6-luna" in entry["reason"] and "rules 1 and 4 met" in entry["reason"] and "12.7" in entry["reason"] and "11.9" in entry["reason"] and "at most 10" in entry["reason"] and "no effect without confirmation" in entry["reason"]
     # P5: the newest entry copies every key and value of the entry of RESERVE-V3 (route, protocol, languages, compose, revise and event card pins) and changes only the date, the prompt hash, the catalog hash, the reason and the status line, and drops the outage path
     assert {key for key in set(p5) | set(entry) if p5.get(key) != entry.get(key)} == {"date", "prompt_sha256", "catalog_sha256", "reason", "status_line", "fallback"}, "the entry of P5 changes the date, the two hashes, the two texts and the outage path (dropped), and nothing else"
-    assert {key: p5[key] for key in HASHES} == HASHES and p5["date"] == P5_DATE and p5["date"] >= entry["date"] and p5["basis"] == "maintainer-decision" and p5["route"] == ROUTE and p5["languages"] == LANGUAGES
-    assert p5["prompt_sha256"] == PINNED_HASHES["interpreter_prompt"] != entry["prompt_sha256"] == PINNED_HASHES["interpreter_prompt_9e63"], "the probe names the prompt with the second exception of rule 3; the entry before it names the one of ANY-QUESTION Q3"
+    assert {key: p5[key] for key in HASHES} == dict(HASHES, prompt_sha256=PINNED_HASHES["interpreter_prompt_24a8"]) and p5["date"] == P5_DATE and p5["date"] >= entry["date"] and p5["basis"] == "maintainer-decision" and p5["route"] == ROUTE and p5["languages"] == LANGUAGES
+    assert p5["prompt_sha256"] == PINNED_HASHES["interpreter_prompt_24a8"] != entry["prompt_sha256"] == PINNED_HASHES["interpreter_prompt_9e63"], "the probe names the prompt with the second exception of rule 3; the entry before it names the one of ANY-QUESTION Q3"
     assert p5["catalog_sha256"] == PINNED_HASHES["interpreter_catalog_v4"] != entry["catalog_sha256"] == PINNED_HASHES["interpreter_catalog_mail_ask"], "the probe names the catalog of version 4; the entry before it names version 3"
     assert "fallback" not in p5 and interpreter_enable.fallbacks(p5) == [] and p5["event_card_prompt_sha256"] == EVENT_CARD_PIN and p5["compose_prompt_sha256"] == entry["compose_prompt_sha256"] and p5["revise_prompt_sha256"] == entry["revise_prompt_sha256"], "catalog 4 has no outage path (Luna failed bar line 3 in both rounds; the maintainer's decision of 2026-11-05) and every other pin stands as decided"
     assert p5["status_line"] == P5_STATUS_LINE and len(p5["reason"]) <= interpreter_enable.TEXT_MAX and len(p5["status_line"]) <= interpreter_enable.TEXT_MAX
@@ -225,7 +232,7 @@ def test_the_checkout_has_the_hashes_the_entry_was_decided_on_and_it_is_in_force
     assert interpreter_evidence.hashes(interpreter_route.find(ROUTE))["protocol_sha256"] == HASHES["protocol_sha256"]
     for language in LANGUAGES:
         found = interpreter_enable.active(language)
-        assert found is not None and found["route"]["id"] == ROUTE and found["route"]["kind"] == "http" and found["entry"]["date"] == LOOK_DATE, language
+        assert found is not None and found["route"]["id"] == ROUTE and found["route"]["kind"] == "http" and found["entry"]["date"] == REVISION_DATE, language
     for language in ("ja", "pt-br", "en-GB", "", None):
         assert interpreter_enable.active(language) is None, language
 
@@ -304,9 +311,9 @@ def test_the_committed_entries_are_in_date_order_and_an_entry_appended_with_an_e
 def test_the_status_reads_the_same_committed_file_and_prints_the_decision_beside_the_route():
     status = status_module()
     read = status.enable_status(str(REPO), status.load_inputs())
-    assert read["present"] and read["in_force"] and read["date"] == LOOK_DATE and read["route"] == ROUTE and read["languages"] == LANGUAGES and read["status_line"] == P5_STATUS_LINE
+    assert read["present"] and read["in_force"] and read["date"] == REVISION_DATE and read["route"] == ROUTE and read["languages"] == LANGUAGES and read["status_line"] == REVISION_STATUS_LINE
     assert interpreter_enable.active("en") is not None
-    assert f"  {ROUTE}: {P5_STATUS_LINE}" in status.table(status.status(str(REPO)))
+    assert f"  {ROUTE}: {REVISION_STATUS_LINE}" in status.table(status.status(str(REPO)))
 
 
 def test_the_status_says_the_interpreter_is_off_when_the_file_is_gone(tmp_path):

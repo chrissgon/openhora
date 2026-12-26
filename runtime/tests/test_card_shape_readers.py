@@ -22,7 +22,6 @@ def only_the_card_words(monkeypatch):
     """The other reasons `_recognised` has to say yes are made false, so that only the card words decide."""
     monkeypatch.setattr(ops_card_revise.ops_natural, "peek", lambda *args, **kwargs: False)
     monkeypatch.setattr(ops_card_revise.turn_gate, "new_request", lambda line: None)
-    monkeypatch.setattr(ops_card_revise.ops_say, "state_question", lambda line: False)
     monkeypatch.setattr(ops_card_revise.greeting, "is_greeting", lambda line, helps=False: False)
 
 
