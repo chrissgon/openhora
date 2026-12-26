@@ -173,8 +173,8 @@ def test_a_reply_to_the_card_on_a_messaging_app_answers_the_review(tree, tmp_pat
 
 
 @pytest.mark.parametrize("line", [
-    "release", "Release it anyway.", "cancel", "cancel the request", "release 2",
-    "liberar", "Liberar assim mesmo!", "cancelar", "cancelar o pedido", "libera o 2"])
+    "release", "Release it anyway.", "cancel", "cancel the request", "cancel request 1", "release 2",
+    "liberar", "Liberar assim mesmo!", "cancelar", "cancelar o pedido", "cancela", "libera o 2"])
 def test_a_reply_that_says_another_choice_of_the_card_is_no_answer(tree, tmp_path, monkeypatch, line):
     said = []
     monkeypatch.setattr(st.load("messaging_bridge").Bridge, "say", lambda self, project, chat, text: said.append(text))

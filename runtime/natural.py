@@ -980,9 +980,13 @@ def decision(line: str, languages=None):
 
 
 def other_choice(line: str) -> bool:
-    """Whether a reply on the card of a review that asks for an answer says another of its choices (#1449): a decision said with its number (`decision`), or, whole, one of the
-    words the card itself says, in any language of the table: the Release button, the release and cancel clauses of the review's sentence, and the verb of the cancel one. Pure."""
-    if decision(line) is not None:
+    """Whether a reply on the card of a review that asks for an answer says another of its choices (#1449): a decision said with its number (`decision`), a cancel the language tables know (`match`'s
+    form, or a whole line of their `cancel` words), or, whole, one of the words the card itself says, in any language of the table: the Release button, the release and cancel clauses of the
+    review's sentence, and the verb of the cancel one. Pure."""
+    if decision(line) is not None or (match(line) or {}).get("op") == "cancel":
+        return True
+    cancels, rest = _only(line, _tables(None), kinds=("cancel",))
+    if cancels and not rest:
         return True
     choices = set()
     for label, sentence in zip(phrases.every("LABEL_RELEASE"), phrases.every("REVIEW_ASKS_CHANGES")):

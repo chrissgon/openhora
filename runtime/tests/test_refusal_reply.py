@@ -68,7 +68,33 @@ def test_a_reply_in_a_group_does_nothing(desk):
 
 def test_a_line_that_is_no_reply_and_a_reply_with_another_choice_answer_nothing(desk):
     d = desk()
-    assert d.send(AGAIN)["status"] == "open" and d.reply("cancel")["status"] == "open" and d.said == [AGAIN, "cancel"]
+    assert d.send(AGAIN)["status"] == "open" and d.said == [AGAIN]
+    lines = ["cancel", "cancel request 1", "cancela o pedido 1", "cancela", "cancel\n\n-- \nAna"]
+    assert [d.reply(line)["status"] for line in lines] == ["open"] * len(lines) and d.said == [AGAIN, *lines]
+
+
+def test_an_answer_above_a_signature_is_stored_whole(desk):
+    d = desk()
+    text = f"{AGAIN}\n\n-- \nAna"
+    assert (d.reply(text)["answer"], d.said) == (text, [])
+
+
+def open_question(d):
+    drafts.put("messaging", f"telegram:{SENDER}", {"kind": "write", "op": "event-create", "family": "calendar", "project": ops_natural.project_key(d.path), "slots": {"start": "2026-10-22T10:00"},
+                                                   "origins": {}, "need": "title", "slot": "title", "options": [], "multi": False, "said": ["x"], "retries": 0, "sentence_key": "NW_ASK_TITLE",
+                                                   "fields": {"when": "x"}}, "write", ttl=600)
+    assert d.bridge.write_open(d.project, SENDER)
+
+
+def question_open():
+    return drafts.get("messaging", f"telegram:{SENDER}", "write")
+
+
+@pytest.mark.parametrize("line", ["cancel", "release"])
+def test_another_choice_on_the_card_is_never_offered_to_the_open_question(desk, line):
+    d = desk()
+    open_question(d)
+    assert (d.reply(line)["status"], d.said, question_open()) == ("open", [line], None), "the question is dropped as by any other line"
 
 
 def test_only_a_review_whose_sentence_says_answer_here_asks_for_an_answer():
@@ -78,15 +104,23 @@ def test_only_a_review_whose_sentence_says_answer_here_asks_for_an_answer():
         says = "answer here" in phrases.text(key, {"language": "en"}, **fields).lower()
         assert refusal_note.asks(review(said=[key, fields])) is says, key
     assert not refusal_note.asks(review(why="stored before the phrases"))
+    said = ["REFUSED_PR_TEXT_FORM", {}]
+    assert refusal_note.asks(review(said=said)) and not refusal_note.asks(review(said=said, opened=True))
+    assert not any(refusal_note.asks(review(said=bad)) for bad in (None, [], ["X", {}], ["REFUSED_PR_TEXT_FORM", {"a": "b"}], ["HIDDEN_CHARACTERS", {}]))
 
 
 def test_a_reply_to_the_card_is_not_the_answer_to_the_open_question_of_a_write(desk):
     d = desk()
-    drafts.put("messaging", f"telegram:{SENDER}", {"kind": "write", "op": "event-create", "family": "calendar", "project": ops_natural.project_key(d.path), "slots": {"start": "2026-10-22T10:00"},
-                                                   "origins": {}, "need": "title", "slot": "title", "options": [], "multi": False, "said": ["x"], "retries": 0, "sentence_key": "NW_ASK_TITLE",
-                                                   "fields": {"when": "x"}}, "write", ttl=600)
-    assert d.bridge.write_open(d.project, SENDER)
-    assert d.reply("Shorter")["answer"] == "Shorter" and drafts.get("messaging", f"telegram:{SENDER}", "write"), "the question still waits"
+    open_question(d)
+    assert d.reply("Shorter")["answer"] == "Shorter" and question_open(), "the question still waits"
+
+
+def test_a_reply_to_a_question_card_is_not_the_answer_to_the_open_question_of_a_write(desk):
+    d = desk()
+    d.bridge.ledger.add({"project": d.project["id"], "pending_id": d.number, "kind": "question", "content_sha256": "", "chat": SENDER, "message_id": "asked", "actions": {}, "sent_at": 0,
+                         "whole": True, "approvable": False})      # the record a question sent as a reply leaves
+    open_question(d)
+    assert d.send("cancel", reply_to="asked")["answer"] == "cancel" and question_open() and d.said == []
 
 
 @pytest.mark.parametrize("language", ["en", "pt-BR"])
@@ -98,4 +132,10 @@ def test_progress_on_a_phone_leaves_out_the_type_and_the_place_of_an_error(desk,
     monkeypatch.setattr(d.bridge, "say", d.say)
     d.send("/progress")
     assert PLACE not in d.texts()[-1] and phrases.phone("RUN_UNEXPECTED_SHORT", {"language": language}) in d.texts()[-1]
-    assert PLACE in ops.progress(d.path)["text"], "the terminal and the page still show it"
+    assert all(PLACE in ops.progress(d.path, channel=channel)["text"] for channel in (None, "page")), "the terminal and the page still show it"
+
+
+def test_the_note_on_a_phone_is_in_the_language_of_the_person():
+    row = {"state": "failed", "note": refusal_note.unexpected(PLACE)}
+    said = refusal_note.task(row, {"language": "en"}, "pt-BR", phone=True)["note"]
+    assert said == phrases.phone("RUN_UNEXPECTED_SHORT", {"language": "pt-BR"}) != phrases.phone("RUN_UNEXPECTED_SHORT", {"language": "en"})

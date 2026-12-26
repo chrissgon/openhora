@@ -304,7 +304,8 @@ def write_draft_applies(bridge, turn):
 
 
 def write_draft_take(bridge, turn, found):
-    if bridge.write_answers(turn.project, turn.chat, turn.raw):
+    card = turn.record(turn.intent["reply_to"]) if turn.kind == "reply" else None
+    if not _asks_answer(bridge, card) and bridge.write_answers(turn.project, turn.chat, turn.raw):      # a reply to a card that asks for an answer is never offered to this question
         bridge.write(turn.project, turn.chat, turn.raw)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
         return True
     if bridge.holds_line(turn.project, turn.chat, turn.raw):
@@ -617,9 +618,16 @@ def decision_typed(bridge, turn) -> bool:
     return True
 
 
+def _asks_answer(bridge, card) -> bool:
+    """Whether the ledger's record `card` (or None) is of a card that asks for an answer: a question, or a review that says "answer here"."""
+    return bool(card) and (card["kind"] == "question" or bridge.noted_review(card))
+
+
 def _answers_card(bridge, card, text: str) -> bool:
-    """Whether `text`, sent as a reply to the message of `card` (a ledger record or None), answers its decision: a question, or a review that says "answer here" unless the text says another of its choices."""
-    return bool(card) and (card["kind"] == "question" or (bridge.noted_review(card) and not natural.other_choice(text)))
+    """Whether `text`, sent as a reply to the message of `card`, answers its decision: the card asks for an answer and, for a review, the first line of the text is no other of its choices (a mail
+    signature may follow it)."""
+    first = (text.strip().splitlines() or [text])[0]
+    return _asks_answer(bridge, card) and (card["kind"] == "question" or not natural.other_choice(first))
 
 
 def reply(bridge, turn) -> bool:
