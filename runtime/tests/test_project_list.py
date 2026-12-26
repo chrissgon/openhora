@@ -84,3 +84,16 @@ def test_only_a_route_names_the_machines_image(tree, monkeypatch):  # noqa: F811
     except ops_core.OpsError:
         pass
     assert asked, "a route still compares the image"
+
+
+def test_a_change_signal_of_a_store_that_cannot_be_opened_is_a_refusal_and_hides_no_other(five):
+    store = store_of(five)
+    for file in store.parent.glob("tasks.sqlite*"):
+        file.unlink()
+    store.mkdir()
+    with pytest.raises(ops.OpsError) as refused:
+        ops_reads.version(five.projects[2]["path"])
+    assert "unable to open" not in str(refused.value)
+    status, _, body = call(five, "GET", "/api/v1/versions")
+    found = {p["name"]: body["versions"][p["id"]] for p in five.projects}
+    assert status == 200 and set(found[BROKEN]) == {"error"} and all("version" in found[n] for n in NAMES if n != BROKEN)
