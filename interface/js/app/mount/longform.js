@@ -531,11 +531,12 @@ export function mount(first) {
       // a refusal of a text the person discarded meanwhile, or that is read as saved after all, says nothing
       const rebased = isObject(e) && e.status === 409 && kept.get(key)?.base !== own;     // by the read after an earlier Save, meanwhile
       const unsaid = unauthorized || rebased || typeof kept.get(key)?.text !== "string";
+      // the text stays in the field with the reason; its base stays the one it was drawn from. Set before the trip ends: its redraw may find the saved
+      // text read already (the reload after the write does not wait for the list of projects), and then takes the reason away again
+      if (mine === generation) Object.assign(ins, { saving: false, refused: unsaid ? ins.refused : words });
       if (unsaid) trip.unknown();
       else trip.refused(words);
       if (mine !== generation) return;
-      ins.saving = false;
-      if (!unsaid) ins.refused = words;      // the text stays in the field with the reason; its base stays the one it was drawn from
       draw();
     }
   }

@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_list_he
 from __future__ import annotations
 
 import test_interface_app_card as cards
+import test_interface_app_keep_typed as typed
 import test_interface_app_reads as cache
 from test_interface_app_reads import needs_node
 
@@ -165,3 +166,44 @@ console.log(JSON.stringify({ answered, later: shown() }));
 """)
     assert out["answered"] == {"chip": "Plan approved", "approve": False}
     assert out["later"] == {"chip": "", "approve": True}
+
+
+# the list answers once, then never: a Save and the reads after it go on (with the saved texts of KEEP-TYPED, #1494)
+SAVE_HELD = r"""
+let held = false, listed = 0;
+const list = api.projects;
+api.projects = (...args) => { if (held) { listed += 1; return new Promise(() => {}); } return list(...args); };
+"""
+
+
+@needs_node
+def test_two_saves_of_a_profile_with_the_list_held_back_are_drawn_and_a_later_change_still_arrives(tmp_path):
+    out = typed.drive(tmp_path, typed.PROFILE, r"""
+await tab("Profile");
+held = true;
+const saved = async (words) => { type(profile(), words); await press("Save"); await again(); return { text: value(profile()).trim(), mark: said("Not saved yet.") }; };
+const first = await saved("First save");
+const second = await saved("Second save");
+FILE[A] = { text: "Changed elsewhere", sha256: "c".repeat(64) };
+await again();
+console.log(JSON.stringify({ listed, first, second, later: value(profile()), bases: sent("profileSet").map((c) => c[4]), refused: said("changed since you read it") }));
+""", extra=typed.SAVED + SAVE_HELD)
+    assert out["listed"] == 1, out
+    assert out["first"] == {"text": "First save", "mark": False} and out["second"] == {"text": "Second save", "mark": False}, out
+    assert out["bases"] == ["a" * 64, "5" * 64] and out["later"] == "Changed elsewhere" and not out["refused"], out
+
+
+@needs_node
+def test_two_saves_of_the_instructions_with_the_list_held_back_are_drawn_and_a_later_change_still_arrives(tmp_path):
+    out = typed.drive(tmp_path, typed.INSTRUCTIONS, r"""
+held = true;
+const saved = async (words_) => { type(area(), words_); await press_on("Save"); await again(); return { text: field().trim(), mark: words("Not saved yet.") }; };
+const first = await saved("First save");
+const second = await saved("Second save");
+RULES[A] = { text: "Changed elsewhere", sha256: "c".repeat(64) };
+await again();
+console.log(JSON.stringify({ listed, first, second, later: field(), bases: sent("instructionsSet").map((c) => c[3]) }));
+""", extra=typed.KEPT_INSTRUCTIONS + SAVE_HELD)
+    assert out["listed"] == 1, out
+    assert out["first"] == {"text": "First save", "mark": False} and out["second"] == {"text": "Second save", "mark": False}, out
+    assert out["bases"] == ["a" * 64, "5" * 64] and out["later"] == "Changed elsewhere", out
