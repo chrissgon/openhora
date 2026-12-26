@@ -15,6 +15,7 @@ the line that holds the repetition (the slot `repeat` of the line catalog, from 
   read(text, start_weekday)       {"freq": "daily"} or {"freq": "weekly", "byday": "MO".."SU"} for a text that holds exactly one supported repetition, or None: an unsupported one ("a cada
                                   2 dias", "todo mes", "todo dia 16"), an end ("ate dezembro", "until", "3 vezes"), two weekdays, a weekday that is not the start's (`start_weekday` is
                                   datetime.weekday() of the first occurrence, 0 = Monday), or nothing. A weekly repetition is on the weekday of the start, never another
+  weekday_codes(text)             the weekdays the text names, as codes of `WEEKDAYS`
   words(text)                     {"series": bool, "occurrence": bool}: whether the line holds a word that says the whole series ("todas", "a serie", "the whole series", or any repetition phrase)
                                   or one occurrence ("so", "so essa vez", "da proxima", "dessa semana", "only", "this time")
   which(text, specific_day)       "series", "occurrence" or "ask" for a cancel (limit L61, never a guess): series words and no occurrence word and no specific day; an occurrence word or a
@@ -148,6 +149,11 @@ def mentions(text) -> bool:
         return bool(nt.recurring(text if isinstance(text, str) else ""))
     except Exception:      # noqa: BLE001 - an engine that cannot read the line says nothing; the closed lists above stand alone
         return False
+
+
+def weekday_codes(text) -> set:
+    """The codes of `WEEKDAYS` that the weekday phrases of the text name ("quintas" is TH); an empty set when it names none."""
+    return {code for _start, _end, code, _plural in _weekdays(_tokens(text))}
 
 
 def read(text, start_weekday):

@@ -8,6 +8,7 @@ Written 2026-12-22 for a cloud session and kept up to date by each package. The 
 
 | Commit | What |
 |---|---|
+| `interface/live-fixes` (cut from `main`) | LIVE-FIX (#1298): the faults found by a run on the real service: the decision card says when a plan will stop and keeps its place, the spend button says what it does not know, a new project gets a first step, plain words in place of technical ones, times in the person's zone (W2-166 to W2-172) |
 | `feat/interface-small-finishes` (cut from `main`) | CW7B: a request's detail shows the language and model chosen for it, a channel says what the app did not deliver, the caption review dialog wears the page's look, a refused line says why in the Team column and the agent chat, a hidden character is marked in pick titles, and a chat answer about a decision opens its card (W2-161 to W2-165) |
 | `4458728f` | API-B7: a press that sends, spends or downloads is bound to what was shown, a lost start is asked for by a press id, the stored media set is read back, and the terminal's `video-direct` shows the price before a confirm (W2-B7-1 to W2-B7-6); `main` as of this merge is in |
 | `a17a43bb` | CW6c: two closes in one moment no longer ask for two Backs, and a close never leaves the page from its first entry (W2-140) |
@@ -39,6 +40,8 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 - **A city that shrinks at the overview** first jumps to the new reach and then flies to the new place: the camera is held to its bounds on every frame of a flight, so a flight from outside them would need that rule loosened.
 - **The help text of `pending`** (#1391, point 5), with the commands fixture.
+- **Sentences that still name a terminal or the computer**, listed with their reason in `test_no_sentence_of_the_page_sends_a_person_to_a_terminal_but_the_listed_ones`: what only the person who looks after the platform does (#1308), the token (#1303), the video lines of the local network.
+- **A request's own text** is not shown: no read gives it (the runtime's).
 - **The sound library's two lines** of the caption review dialog (`importLine` and `audio_starter`) still name a terminal command (W2-165).
 - **The Safari measurement**, by the maintainer at the screen (open Safari on the served measure page), not recorded here as done; it was due before the interface's pull request (W2-50).
 - **The private documents:** the amendments to the private docs repository (spec section 14 with REQ-84, plus the CITY-WORLD ones), written as local commits for the maintainer to push; never pushed from a session.

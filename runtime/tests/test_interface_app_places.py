@@ -20,6 +20,7 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 import standin_tree as st
 from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
@@ -81,6 +82,12 @@ BROWSE = {"provider": "google-drive", "folder": None, "items": [
     {"id": "d-3", "name": "launch.mov", "kind": "file", "bytes": 310000000, "date": "2026-10-10T11:00:00Z", "reason": "over 26.2 MB"}]}
 FOLDER = {"provider": "google-drive", "folder": "d-1", "items": [{"id": "d-5", "name": "Survey.csv", "kind": "file", "bytes": 300, "date": "2026-10-08T10:00:00Z", "reason": None}]}
 MISSING = {"status": 404, "word": "not_found", "message": "not_found"}
+
+
+@pytest.fixture(autouse=True)
+def utc(monkeypatch):
+    """A time is read in the person's zone: the tests that read one are pinned to UTC, so the machine's zone changes nothing."""
+    monkeypatch.setenv("TZ", "UTC")
 
 
 def day_words(stamp: str) -> str:
@@ -184,7 +191,7 @@ def test_the_reminders_panel_lists_the_waiting_and_the_not_sent_with_the_clock_a
     assert [w["id"] for w in r["waiting"]] == [x["id"] for x in REMINDERS["open"]]
     for row, rem in zip(r["waiting"], REMINDERS["open"]):
         assert row["when"] == f"{rem['due']} · {rem['zone']}" and row["text"] == rem["text"]
-        assert row["meta"] == f"#{rem['id']} · {rem['status']} · for {rem['for']} · made by {rem['created_by']}"
+        assert row["meta"] == f"#{rem['id']} · {rem['status']} · for {rem['for']} · " + ("made on this page" if rem["created_by"] == "page" else f"made by {rem['created_by']}")
     assert [n["id"] for n in r["notSent"]] == [x["id"] for x in REMINDERS["not_sent"]]
     for row, rem in zip(r["notSent"], REMINDERS["not_sent"]):
         assert row["text"] == f"#{rem['id']} · {rem['text']}" and row["meta"].startswith(f"{rem['status']}: {rem['why']}")
@@ -271,7 +278,8 @@ console.log(JSON.stringify({ causes: Object.keys(CAUSES), when: stampWords(CASES
 
 
 @needs_node
-def test_a_channel_says_what_was_not_delivered_with_and_without_the_platforms_read(tmp_path):
+def test_a_channel_says_what_was_not_delivered_with_and_without_the_platforms_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("TZ", "America/Sao_Paulo")      # the sentence says UTC, whatever the person's zone
     row = {"code": 131042, "cause": "payment", "since": "2026-09-03T14:05:00Z", "last": "2026-09-03T15:00:00Z", "count": 3}
     bridge = {"platform": PLATFORM, "state": "running", "exit_code": None}
     lists = [None, {**bridge, "delivery": [row]}, [{"platform": "other", "state": "running", "exit_code": None}, {**bridge, "delivery": [row, {**row, "code": None, "cause": "person"}]}],
@@ -990,3 +998,25 @@ out.empty = { reached: empty.reached, nav: t.nav.slice() };
         "a typed field keeps Escape: the panel stays with the text and the route stays"
     assert out["empty"]["reached"] is True and out["answer"] is False and out["empty"]["nav"] == [], \
         "an empty field lets Escape close the panel, and its close is the shell's (this mount's escape answers false)"
+
+
+ZONED = r"""
+import { dayWords, stampWords } from "@JS@/app/models/places.js";
+console.log(JSON.stringify({ day: dayWords("2026-10-11T01:30:00Z"), stamp: stampWords("2026-10-11T01:30:00Z"),
+  plain: [dayWords("2026-10-11"), stampWords("2026-10-11")], none: [dayWords("soon"), stampWords(null)] }));
+"""
+
+
+@needs_node
+def test_a_sources_time_is_in_the_persons_zone(tmp_path, monkeypatch):
+    monkeypatch.setenv("TZ", "America/Sao_Paulo")
+    out = run_node(tmp_path, ZONED)
+    assert [out["day"], out["stamp"]] == ["10 Oct", "10 Oct 2026 22:30"]
+
+
+@needs_node
+def test_a_date_with_no_time_is_never_moved(tmp_path, monkeypatch):
+    for zone in ("America/Sao_Paulo", "Pacific/Kiritimati"):
+        monkeypatch.setenv("TZ", zone)
+        out = run_node(tmp_path, ZONED)
+        assert out["plain"] == ["11 Oct", "11 Oct 2026"] and out["none"] == ["", ""]

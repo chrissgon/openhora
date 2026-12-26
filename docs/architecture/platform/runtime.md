@@ -186,6 +186,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/ops_ask.py` | The answer from sources (package AQ-1): `ask`, one question answered from the converted text of the sources that code selected. |
 | `runtime/ops_attachments.py` | The operations over the files a listed sender sent through a messaging app (package ATT-1): list what is held, hold a file the bridge fetched, add a held file as a version of a source, discard it. |
 | `runtime/ops_audio.py` | The operations of a project's audio library and of the sounds of a video (package VQ-P5-2): `audio-import`, `audio-list`, `audio-remove` and `video-audio-approve`. |
+| `runtime/ops_board.py` | The releases a person makes from the task board (#1480). |
 | `runtime/ops_calendar.py` | The operations over the person's own calendar (package W1): create an event, change one, remove one. |
 | `runtime/ops_cancel.py` | Cancel a request, or stop a task, at any moment (R18, limit L41): the two operations `cancel` and `stop-task`, and what the runs and the shells ask of them. |
 | `runtime/ops_card_revise.py` | Change a waiting card by words (slice S13): the calls the messaging bridge makes, and nothing that sends or writes. |

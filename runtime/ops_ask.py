@@ -44,7 +44,6 @@ import contextlib
 import os
 import shutil
 import sys
-import traceback
 
 import ops_core as core
 import ask_reply
@@ -327,8 +326,8 @@ def _answer(ctx, said, skill, meta, keys, routing, agent, actor, attended, picke
         done = core._stored(ctx, store.answer_run_finish, run_id, run_dir=dest, **fields)
         return _outcome(phrases.text("ASK_CANCELLED", cfg), refusal="cancelled", ran=True, **base) if done["cancelled"] else None
 
-    def fail(kind: str, reason: str, counts=None, image=None, reported=None, no_env=False) -> dict:
-        said = phrases.text("ASK_NO_ENV", cfg) if no_env else phrases.text("ASK_FAILED", cfg, kind=kind, reason=ops_runs._note(reason))
+    def fail(kind: str, reason: str, counts=None, image=None, reported=None, no_env=False, shown: str = "") -> dict:
+        said = phrases.text("ASK_NO_ENV", cfg) if no_env else phrases.text("ASK_FAILED", cfg, kind=kind, reason=ops_runs._note(shown or reason))
         return finish(status="failed", failure=kind, attempts=(counts or {}).get("attempts", 0), image_digest=image,
                       error=ops_runs._note(reason), **ops_runs._reported_usage(reported, routing)) or \
             _outcome(said, refusal="failed", ran=True, **base)
@@ -343,9 +342,9 @@ def _answer(ctx, said, skill, meta, keys, routing, agent, actor, attended, picke
         if getattr(e, "lab_kind", None) == "docker":      # Docker is not running (or not installed): the same plain sentence as a web research
             return fail("internal", "the reading environment is off", no_env=True)      # `internal`, attempts 0: no model was reached
         return fail("internal", str(e))
-    except Exception as e:                            # the run row never stays `running`: the error is recorded, then shown
-        traceback.print_exc()
-        return fail("internal", f"{type(e).__name__}: {e}")
+    except Exception as e:                            # the run row never stays `running`: its type and place are recorded and shown, never its message (RUN-OUT-2)
+        print(f"internal error: {core.place(e)}", file=sys.stderr)
+        return fail("internal", core.place(e), shown=type(e).__name__)      # the reply names the type alone: the run's row has the place
     counts, timing = result["counts"], result["timing"]
     if result["status"] != "ok":
         failure = result["failure"]
