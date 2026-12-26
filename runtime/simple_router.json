@@ -40,7 +40,7 @@
   },
   "claude-sonnet-5-5": {
    "adapter": "claude-code",
-   "band": "not reliable",
+   "band": "reliable",
    "date": "2026-12-26",
    "found": {
     "answers": 25,
@@ -55,6 +55,18 @@
       "to_question"
      ],
      "pairs": 474
+    },
+    "decided": {
+     "by": "maintainer",
+     "by_the_limits": "not reliable",
+     "date": "2026-12-26",
+     "missed": {
+      "opinions": {
+       "got": 36,
+       "limit": 40,
+       "of": 50
+      }
+     }
     },
     "general": 75,
     "judgement": 57,

@@ -49,6 +49,19 @@ def problems(record: dict) -> list:
     return found
 
 
+def test_a_band_kept_by_a_decision_says_what_was_missed():
+    """A band that the figures do not give names the person's decision and the missed figure beside it."""
+    kept = {m: e for m, e in SHIPPED["models"].items() if "decided" in e["found"]}
+    assert set(kept) == {"claude-sonnet-5-5"}
+    for entry in kept.values():
+        decided = entry["found"]["decided"]
+        assert set(decided) == {"date", "by", "by_the_limits", "missed"} and decided["date"] >= entry["date"]
+        assert (decided["by"], decided["by_the_limits"], entry["band"]) == ("maintainer", "not reliable", "reliable")
+        assert decided["missed"]
+        for name, figure in decided["missed"].items():
+            assert entry["found"][name] == figure["got"] < figure["limit"] <= figure["of"]
+
+
 def carried_form() -> dict:
     """A record of the carried form with no new figure in it: a new text, and only the old lines that do not depend on it."""
     record = copy.deepcopy(OLD)
