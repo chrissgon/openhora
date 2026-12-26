@@ -27,7 +27,7 @@ approved. The bridge decides which card a line may be about (runtime/messaging_b
 
 A line is a change of a card only when ALL of these hold: the channel is a messaging app and the sender is one the interpreter reads (`talk`, or `interpret` without `talk`) with the newest entry of
 runtime/interpreter_enable.json in force (a mail card also needs the entry to pin this checkout's revise prompt, an event card the entry to pin this checkout's event card text); the sender may prepare the same kind of card and may reject one; the
-line is one line of at most INSTRUCTION_MAX characters, not a command, not an approve or reject word, not a greeting or a question about the state, and, for a mail card, not a
+line is one line of at most INSTRUCTION_MAX characters, not a command, not an approve or reject word, not a greeting, and, for a mail card, not a
 request code recognises (a tier-1 form, a write in words, the answer to the sender's draft; for an event card the write form of a change of an event is the change itself, and a reminder, a bare time or a write said in words reaches the model that sees the card, which decides; only a typed command stays code's); the card
 is an OPEN effect decision whose content hash is the `sha256` the bridge gives (the hash of the card the person saw).
 
@@ -74,7 +74,6 @@ import ops_facade  # noqa: E402
 import ops_grants  # noqa: E402
 import ops_interpret  # noqa: E402
 import ops_natural  # noqa: E402
-import ops_say  # noqa: E402
 import phrases  # noqa: E402
 import turn_gate  # noqa: E402
 
@@ -124,7 +123,7 @@ CODE_OWNED = ("bare", "reminder", "write")      # what `turn_gate.new_request` s
 def _recognised(ctx: dict, line: str, sender, event: bool = False) -> bool:
     """Whether code takes the line as something of its own (see the module's text): then it is not a change of a card. On the card of an event that waits the model sees the card and decides what the
     person asked (the maintainer's rule of 2026-10-30), so a line that `turn_gate.new_request` reads as a reminder, a bare time or a write said in words ("tomar remedio as 22h", "vai ate as 17h",
-    "cria tambem consulta sexta 15h") reaches it too; only a typed command stays code's: a card word, a decision said in words, a closed form, a question about the state, a greeting. A line that is not
+    "cria tambem consulta sexta 15h") reaches it too; only a typed command stays code's: a card word, a decision said in words, a closed form, a greeting. A line that is not
     a change of the card passes on to the path it would have taken (`ops_event_revise.revise`); a reminder in words is read by the interpreter on the daily route for a sender whom the interpreter reads
     (L51 as amended on 2026-10-28), so the prompt of the card call goes to the same route."""
     # S41-11: the write families' claim (`natural_writes.candidate`) is gone from this test: a line the gate reads as a write by one of its steps ("Mude o titulo do evento para X") must stay the change of
@@ -132,16 +131,16 @@ def _recognised(ctx: dict, line: str, sender, event: bool = False) -> bool:
     # old claim named it), which holds the reminders' and the closed forms' words; the interpreter's own word for a new request is not read here.
     new = turn_gate.new_request(line)
     return (card_words.card_shape(line) is not None or ops_natural.peek(ctx, line, CHANNEL, sender, claim=False) or (new is not None and not (event and new in CODE_OWNED))
-            or ops_say.state_question(line) or greeting.is_greeting(line, helps=True))
+            or greeting.is_greeting(line, helps=True))
 
 
 def reaches_event_card(ctx: dict, text: str, sender) -> bool:
-    """Whether a plain line sent after the card of an event can reach the model that sees the card: the checks of `_taken` that read only the line (a card word, a question about the state, a greeting, and
+    """Whether a plain line sent after the card of an event can reach the model that sees the card: the checks of `_taken` that read only the line (a card word, a greeting, and
     something code takes as its own that is not the change itself). The measurement uses it to keep out a line the product never sends to a prompt; the test of the dev set holds it equal to `card_revise_check`."""
     if not isinstance(text, str) or text.lstrip().startswith("/"):
         return False
     line = mail_revise.clean(text)
-    if line is None or card_words.card_shape(line) is not None or ops_say.state_question(line) or greeting.is_greeting(line, helps=True):
+    if line is None or card_words.card_shape(line) is not None or greeting.is_greeting(line, helps=True):
         return False
     return not _recognised(ctx, line, sender, event=True) or _is_event_change(line)
 
@@ -190,7 +189,7 @@ def _taken(ctx: dict, pending_id, sha256, text, channel, sender):
     if channel != CHANNEL or not isinstance(text, str) or text.lstrip().startswith("/") or not isinstance(sha256, str):
         return None
     line = mail_revise.clean(text)
-    if line is None or card_words.card_shape(line) is not None or ops_say.state_question(line) or greeting.is_greeting(line, helps=True):
+    if line is None or card_words.card_shape(line) is not None or greeting.is_greeting(line, helps=True):
         return None
     try:
         item = core._stored(ctx, ctx["store"].pending_get, pending_id)

@@ -193,7 +193,7 @@ def understood(ctx: dict, name: str, args: dict, said: str) -> str:
 NUMBER_OF = {"pending": ("pending_id", "UNDERSTOOD_PENDING_ONE"), "routines": ("routine_id", "UNDERSTOOD_ROUTINE_ONE")}      # the reads that take an optional number
 
 
-def ask(project: str, ctx: dict, name: str, args: dict, said: str, sender, extras: dict, *, when=None, routed: bool = False, words=None, state_question: bool = False, choices=None, named=None, question_done=None) -> str:
+def ask(project: str, ctx: dict, name: str, args: dict, said: str, sender, extras: dict, *, when=None, routed: bool = False, words=None, choices=None, named=None, question_done=None) -> str:
     """Keep the plan of this call for this sender (replacing their live plan) and return the question: "I understood: <what>. Shall I go ahead?". `extras["plan_confirm"]` is
     {item, sha256, op} for the bridge's question; `extras["stored"]` is what the conversation keeps instead of the question (a neutral word). With `choices` (the account question of a list
     of mail, from `ops_items.account_choices`: [{value, label, words}], the last one `ALL_VALUE`) the question is "I understood: <what>. Which account? <names> or all." in place of "Shall
@@ -208,7 +208,7 @@ def ask(project: str, ctx: dict, name: str, args: dict, said: str, sender, extra
     # the plan's line is the person's line followed by those earlier words of theirs that the line does not hold. Nothing else is added to it, and the hash binds it.
     carried = [value for value in spans.values() if natural.normal(value) not in natural.normal(said)]
     bound = said + "".join(" " + value for value in carried)
-    state = {"op": name, "args": kept, "when": when, "routed": bool(routed), "said": bound, "words": spans, "state_question": bool(state_question), "sha256": None}
+    state = {"op": name, "args": kept, "when": when, "routed": bool(routed), "said": bound, "words": spans, "sha256": None}
     if question_done is not None:
         state["question_done"] = question_done
     head = phrases.text("PLAN_HEAD", cfg, what=phrases.text("UNDERSTOOD_DONE", cfg) if question_done is not None else understood(ctx, name, args, said) + (" " + named if named else ""))

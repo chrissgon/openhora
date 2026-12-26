@@ -374,7 +374,7 @@ def test_target_is_another_reads_the_cards_title_and_the_title_before_a_change()
 
 CHANGES_AS_SAID = ["as 17h por favor", "17h obrigado", "melhor as 17h", "passa pra 17h", "coloca as 17h", "vai ate as 17h", "termina as 14h", "starts at 5pm", "5pm please", "it ends at 5pm"]      # validate: allow english-only -- the lines under test
 OTHERS_THAT_CODE_READ = ["tomar remedio as 22h", "pagar o boleto as 9h", "call Ana at 5pm", "me lembra de ligar para a Ana amanha as 9h", "cria tambem consulta sexta 15h"]      # validate: allow english-only -- the lines under test
-TYPED = ["aprovo", "sim", "/pending", "oi", "o que esta pendente?"]      # validate: allow english-only -- the lines under test
+TYPED = ["aprovo", "sim", "/pending", "oi"]      # validate: allow english-only -- the lines under test
 
 
 def test_while_an_event_card_waits_a_reminder_a_bare_time_and_a_write_said_in_words_reach_the_model_and_a_typed_command_does_not(world, monkeypatch):
@@ -389,6 +389,7 @@ def test_while_an_event_card_waits_a_reminder_a_bare_time_and_a_write_said_in_wo
         assert check(world, old, sha, line) == "event", line
     for line in TYPED:
         assert check(world, old, sha, line) is None, ("a typed command stays code's", line)
+    assert check(world, old, sha, "o que esta pendente?") == "event", "a question about the state reaches the card's model (conversation package 3)"      # validate: allow english-only -- the line under test
     assert model.calls == [], "the check calls no model"
 
 
