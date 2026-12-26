@@ -173,6 +173,8 @@ def body(doc: dict, sha256: str) -> str:
              f"Repository: {doc['repo']}", f"Base ← head: {doc['base']} ← {doc['head']}",
              f"Commit: one commit, made by the code provider with your own git and signature, over {doc['project_commit']}",
              f"Title: {doc['title']}", "Body:", doc["body"].rstrip("\n"), "", "Files:"]
+    if doc.get("project_moved"):      # said above the title, and part of the document the hash covers
+        lines.insert(lines.index(f"Title: {doc['title']}"), phrases.en("RUN_PROJECT_MOVED"))
     lines += [f"- {f['path']}" + (" (executable)" if f["executable"] else "") + f" sha256 {f['sha256']}" for f in doc["files"]]
     if doc["removed"]:
         lines += ["Removed:"] + [f"- {rel}" for rel in doc["removed"]]
@@ -203,8 +205,9 @@ def verify(doc: dict, changeset: dict, facts: dict, protected) -> dict:
 def execute(doc: dict, changeset_dir: str, work_dir: str, provider: str, key_prefix: str, run=None) -> dict:
     """Run the code provider's verbs, as runtime/handlers/social_vote.py starts the same verb (the interpreter the script's header asks for, then the verb): the
     runtime passes no credential, the provider reads its own. In order: write the commit message, the title and the
-    body into work_dir (a private folder); a dry run of commit-files, whose base commit must be the document's
-    project_commit and whose branch must not exist yet (unless the key already committed); commit-files, one commit
+    body into work_dir (a private folder); a dry run of commit-files from the document's project_commit, which must
+    still be in the base branch's history with no path of the change touched since (the provider checks it again in
+    the confirmed call, before its push), and whose branch must not exist yet (unless the key already committed); commit-files, one commit
     of exactly the change set's files, modes and removals; then, only when it succeeded, open-pr. Each verb has its
     own idempotency key (<key_prefix>-commit, <key_prefix>-pr): approving again after a failure replays what was
     done. Returns {"commit", "pushed", "pull_request": {"number", "url"}, "replayed"}. Raises EffectError."""
@@ -215,7 +218,7 @@ def execute(doc: dict, changeset_dir: str, work_dir: str, provider: str, key_pre
         with open(files[name], "w", encoding="utf-8") as f:
             f.write(text)
     commit = ["commit-files", "--repo", doc["repo"], "--branch", doc["head"], "--from-branch", doc["base"],
-              "--message-file", files["message.txt"]]
+              "--from-commit", doc["project_commit"], "--message-file", files["message.txt"]]
     for item in doc["files"]:
         commit += ["--file", f"{item['path']}={os.path.join(changeset_dir, 'files', *item['path'].split('/'))}",
                    "--mode", f"{item['path']}={'755' if item['executable'] else '644'}"]
@@ -226,9 +229,14 @@ def execute(doc: dict, changeset_dir: str, work_dir: str, provider: str, key_pre
     commit += ["--idempotency-key", f"{key_prefix}-commit"]
     seen = effects.provider_call(provider, commit + ["--dry-run"], run)
     if seen.get("existing_status") != "committed":
-        if seen.get("base_commit") != doc["project_commit"]:
-            raise EffectError("deviation", "the base branch moved since the change was made: it is at "
-                                           f"{seen.get('base_commit')}, the change was made against {doc['project_commit']}")
+        # A key the provider did not print refuses: nothing is taken as fine by its absence.
+        if seen.get("base_commit") != doc["project_commit"] or seen.get("on_base") is not True:
+            raise EffectError("deviation", "the base branch moved since the change was made: the change was made against "
+                                           f"{doc['project_commit']}, which is not in the history of {doc['base']}")
+        if seen.get("moved_paths") != []:
+            named = ", ".join(str(p) for p in seen.get("moved_paths") or []) or "the code provider did not say which"
+            raise EffectError("deviation", "the base branch moved since the change was made, over files of the change: "
+                                           f"{named}")
         if seen.get("branch_exists"):
             raise EffectError("deviation", f"the branch {doc['head']} already exists on the remote and is not this request's")
     made = effects.provider_call(provider, commit + ["--confirmed"], run)

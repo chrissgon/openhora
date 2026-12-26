@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -52,6 +53,22 @@ def node_module(tmp_path: Path, body: str, mocks: bool = True) -> dict:
 def test_the_sentences_the_page_matches_are_the_services_own():
     assert service.WORDS["not_found"] == NO_ROUTE
     assert service.WORDS["method"] == REAL405["message"]
+
+
+@needs_node
+def test_the_two_not_there_sentences_are_the_runtimes(tmp_path):
+    store = (st.REPO / "providers" / "store" / "sqlite.py").read_text(encoding="utf-8")
+    said = {re.sub(r"\{\w+\}", "7", m) for m in re.findall(r'raise StoreError\(f"(no (?:task|pending decision) \{\w+\})"\)', store)}
+    assert said == {"no task 7", "no pending decision 7"}, "the store's two sentences, as the service answers them with 409"
+    out = node_module(tmp_path, r"""
+import { notHeld } from "@JS@/app/models/gaps.js";
+const out = { said: """ + json.dumps(sorted(said)) + r""".map((message) => notHeld({ status: 409, word: "refused", message })),
+  other: [notHeld({ status: 409, word: "refused", message: "no task 7 is ready" }), notHeld({ status: 409, word: "busy", message: "another run holds the project" }),
+    notHeld(""" + json.dumps(REAL404) + r"""), notHeld(""" + json.dumps(REAL405) + r"""), notHeld({ status: 500, word: "internal", message: "no task 7" }), notHeld(null)],
+  project: notHeld(""" + json.dumps(PROJ404) + r""") };
+""")
+    assert out["said"] == [True, True] and out["project"] is True
+    assert out["other"] == [False] * 6
 
 
 @needs_node

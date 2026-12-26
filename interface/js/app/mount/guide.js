@@ -17,6 +17,7 @@ import { pictureOf } from "../models/guide-pictures.js";
 import { stepsOf } from "../models/tour.js";
 import { startTour } from "./tour.js";
 import { keepFieldEscape } from "./detail.js";
+import { openChat } from "../open-chat.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -87,7 +88,8 @@ export function mount(first) {
       onCopy: (/** @type {string} */ command) => { copy(command); },
       onLink: (/** @type {string} */ id) => {
         const hash = linkHash(project(), id, agentsOf(id));
-        if (hash) ctx.go(hash);
+        if (!hash) return;
+        if (id === "chat") openChat(ctx, hash); else ctx.go(hash);
       },
       onTour,
       pictureOf: (/** @type {string} */ id) => pictureOf(id),
@@ -97,6 +99,20 @@ export function mount(first) {
       agentLook: (/** @type {string} */ agent) => (ctx.agentLook ? ctx.agentLook(agent) : undefined),
     },
   };
+
+  /** What the page already holds for how to start: whether the project has a Reception, and its open decisions. */
+  function heldOf() {
+    const id = project();
+    const listed = ((ctx.chrome && ctx.chrome.list && ctx.chrome.list.projects) || []).find((p) => p.id === id);
+    const entry = (ctx.projects || []).find((p) => p.id === id);
+    const pending = ctx.reads && typeof ctx.reads.pending === "function" ? ctx.reads.pending(id) : null;
+    const rows = pending && pending.value ? /** @type {{ pending?: unknown[] }} */ (pending.value).pending : null;
+    const waiting = Array.isArray(rows) ? rows.length : (entry && entry.open_pending) || 0;
+    const refused = (entry && entry.config && entry.config.accepted === false) || ctx.service.state === "not-accepted";
+    /** @type {boolean | null | undefined} */
+    const reception = listed && listed.areas ? listed.areas.some((a) => a.agents.some((r) => r.reception)) : refused ? null : undefined;
+    return { reception, waiting, say: ctx.can("say") };
+  }
 
   /** The agents the profile part lists, from the guide's data. @param {string} id */
   function agentsOf(id) {
@@ -118,7 +134,7 @@ export function mount(first) {
   function draw() {
     if (!screen || !frame || closing || touring) return;
     hold();
-    data = guideOf(handle ? handle.state() : null, at);
+    data = guideOf(handle ? handle.state() : null, at, undefined, heldOf());
     const key = JSON.stringify(data);
     if (key === drawn && !focus && shows(frame, screen.guide.el)) return;
     drawn = key;
