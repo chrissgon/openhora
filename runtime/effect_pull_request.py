@@ -178,6 +178,11 @@ def body(doc: dict, sha256: str) -> str:
     lines += [f"- {f['path']}" + (" (executable)" if f["executable"] else "") + f" sha256 {f['sha256']}" for f in doc["files"]]
     if doc["removed"]:
         lines += ["Removed:"] + [f"- {rel}" for rel in doc["removed"]]
+    if doc.get("left_out"):
+        lines += ["", phrases.en("RUN_FILES_LEFT_OUT")]
+        lines += [f"- {changesets.CARD_WORDS[item['state']]}: {hidden_text.shown_path(item['path'])}" for item in doc["left_out"][:50]]
+        if len(doc["left_out"]) > 50:
+            lines.append(f"- and {len(doc['left_out']) - 50} more")
     if doc.get("left_in_project"):
         lines += ["", phrases.en("PR_DOCUMENTS_STAY")]
         lines += [f"- {rel}" if rel.isprintable() else f"- {rel.encode('unicode_escape').decode('ascii')}"

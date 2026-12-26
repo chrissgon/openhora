@@ -151,7 +151,8 @@ def test_a_question_and_an_unclassified_reply_are_never_released_by_a_mode():
                     review("draft_with_questions"), review("gate"), {"kind": "effect", "payload": {}},
                     {"kind": "plan", "payload": {}}, {"kind": "acceptance", "payload": {}},
                     review(why="no file changed, a declared output is already there, and the reply asks nothing"),
-                    review(changeset={"blocked": True})):
+                    review(changeset={"blocked": True}),
+                    review(changeset={"blocked": False, "left_out": [{"path": "a"}]})):
         assert autonomy.review_action(task, pending, f, True, False) == "hold", pending
 
 

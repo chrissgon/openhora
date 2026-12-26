@@ -52,6 +52,7 @@ import changeset
 import deps as deps_sets  # the name ops.py gives it: its operation `deps` would hide the module; the bodies read it so
 import documents
 import drop
+import hidden_text  # noqa: E402  (a path as a person reads it)
 import effects
 import endings
 import imported
@@ -212,20 +213,25 @@ def _run_body(ctx: dict, started: dict) -> dict:
         earlier = [r for r in core._stored(ctx, store.task_runs_list, task["id"]) if r["id"] != run_id]
         edited = [rel for rel in documents.imported_since(cfg, earlier[-1]["started_at"] if earlier else None)
                   if rel in entered_rels and skill_meta.matches(meta["inputs"], rel)]
-        prompt = ops_runs.task_prompt(request_text, task["text"], answered,
-                             handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
-                             sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
-                             instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
-                             unseen=entered["undeclared"])
-        code = None
+        code, gate = None, known.get("gate")
         if entered.get("tracked") and ops_runs.code_task(meta):
-            code = _code_state(ctx, task)
+            code = _code_state(ctx, task, resume=not gate)
             if code.get("refused"):
                 return fail("internal", code["refused"])
             if code["project_commit"] != listed_at:
                 return fail("internal", "the project moved to another commit while the run was being prepared: run the task again")
         current = (code or {}).get("current")
-        gate = known.get("gate")
+        # what an earlier try of this work holds that the copy does not: what was named before, and the last refused try
+        absent = {}
+        if code is not None:
+            absent = changeset.missing(code.get("carried", []), code.get("tried"), current, entered["base"])
+            code["absent"] = absent
+        prompt = ops_runs.task_prompt(request_text, task["text"], answered,
+                             handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
+                             sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
+                             instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
+                             unseen=entered["undeclared"],
+                             start=current, tried=(code or {}).get("tried"), absent=absent)
         # the module of the gate's effect kind; None when the word or the skill names none
         kind = _effect_kind(gate, meta["requires"])
         if kind is not None:
@@ -322,6 +328,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
+        summary = (made or {}).get("summary") or {}
+        if not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
+            # whether the next run of this task goes on from the good files
+            notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
+        if not gate and summary.get("left_out"):
+            notes.append(["RUN_FILES_LEFT_OUT", {}])
         if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)
             notes.append(["RUN_PROJECT_MOVED", {}])
         if entered["undeclared"] and ending != "gate":      # never on a gate run: an approval card's text is what is approved
@@ -333,6 +345,11 @@ def _run_body(ctx: dict, started: dict) -> dict:
         if mandatory:
             body = body.rstrip("\n") + "\n\n" + MANDATORY_LINE
         cut = len(body.encode("utf-8")) > store.BODY_MAX
+        listed = (made or {}).get("listed")
+        if cut and listed:      # the reply is cut, never the list of the files that are not there
+            tail = "\n\n" + listed + ("\n\n" + MANDATORY_LINE if mandatory else "")
+            room = store.BODY_MAX - len(tail.encode("utf-8"))
+            body = body.encode("utf-8")[:room].decode("utf-8", errors="ignore") + tail
         # A run that wrote nothing and asks opens a question, which is answered. A run that wrote a declared output
         # opens a review, a draft with open questions included: its body is the whole reply, so the person reads the
         # questions and either releases the draft as it stands (its open questions stay in it, its row stays a
@@ -447,6 +464,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
     if moved:
         doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
+    if chosen.get("left_out_earlier"):      # what an earlier try did and this pull request does not carry
+        doc = {**doc, "left_out": _shown(chosen["left_out_earlier"])}
     stay = _left_in_project(ctx, task, chosen)
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
@@ -632,7 +651,7 @@ def _named(paths: list) -> str:
     return ", ".join(shown) + (f" and {len(paths) - NAMED_MAX} more" if len(paths) > NAMED_MAX else "")
 
 
-def _code_state(ctx: dict, task: dict) -> dict:
+def _code_state(ctx: dict, task: dict, resume: bool = False) -> dict:
     """What a run whose copy holds versioned files starts from: {"project_commit", "current"}, or {"refused": why}. A change set is made against one commit of the project (choice K4): the run is refused while the
     project's tracked files have uncommitted changes, and when the request's current change set no longer fits the
     project (_stopped_by). Two files are left out of that check: the state file, which never travels in a change set
@@ -648,7 +667,16 @@ def _code_state(ctx: dict, task: dict) -> dict:
         return {"refused": f"git failed in the project: {head.stderr.strip()[:300]}"}
     commit = head.stdout.strip()
     try:
-        current = changeset.current(_request_run_dirs(ctx, task["parent_id"]))
+        dirs = _request_run_dirs(ctx, task["parent_id"])
+        # resume: the task's own refused set, whole (never for a task with a gate)
+        start = changeset.kept(dirs, task["id"]) if resume else None
+        if start is not None and _stopped_by(project, start, commit):      # against its own commit: the person's text wins
+            start = None
+        current = start or changeset.current(dirs)
+        tried = changeset.newest(dirs, task["id"]) if resume else None
+        carried = (changeset.newest(dirs) or {}).get("left_out_earlier") or []
+    except (OSError, subprocess.SubprocessError) as e:
+        return {"refused": f"git could not be run in the project: {type(e).__name__}"}
     except changeset.ChangesetError as e:
         return {"refused": f"the request's change set: {e.reason}"}
     if dirty:
@@ -669,7 +697,7 @@ def _code_state(ctx: dict, task: dict) -> dict:
         if stopped:
             return {"refused": f"the request's change set was made against the commit {current.get('project_commit')} and the "
                                f"project is at {commit}{stopped}: cancel the request, or put the project back on that commit"}
-    return {"project_commit": commit, "current": current}
+    return {"project_commit": commit, "current": current, **({"tried": tried} if tried else {}), **({"carried": carried} if carried else {})}
 
 
 def _stopped_by(project: str, current: dict, commit: str):
@@ -715,6 +743,22 @@ def _reader(cfg: dict, current):
 
 
 EMPTY_CHANGESET = changeset.canonical_sha256([], [])
+LISTED_MAX = 50      # lines of the refused and missing files on a card
+
+
+def _shown(left: list) -> list:
+    """The missing files as a payload or a document names them: the path escaped or hidden, and the word."""
+    return [{"path": hidden_text.shown_path(item["path"]), "state": item["state"]} for item in left]
+
+
+def _left_out(absent: dict, made: dict, start) -> list:
+    """[{"path", "state", "had"}] of what the run was told is missing and did not itself write or remove. A path refused again
+    has its own line."""
+    given = {f["path"]: f["sha256"] for f in (start or {}).get("files") or []}
+    done = {f["path"] for f in made["files"] if f["sha256"] != given.get(f["path"])}
+    done |= set(made["removed"]) - set((start or {}).get("removed") or [])
+    done |= {r["path"] for r in made["refused"]}
+    return [{"path": path, **item} for path, item in sorted(absent.items()) if path not in done]
 
 
 def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, entered: dict, code: dict, bound) -> dict:
@@ -729,7 +773,12 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     try:
         made = changeset.compute(dest, result.get("base_commit"), entered["tracked"], facts, checks,
                                  protected=sources.protected_paths(ctx["cfg"]))
-        if made["refused"] or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
+        left = _left_out(code.get("absent") or {}, made, current)
+        if made["refused"]:
+            changeset.good_part(made, current)
+        tried_blocked = bool((code.get("tried") or current or {}).get("blocked"))      # a newer set must take its place
+        if made["refused"] or tried_blocked or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
+            made.update({"left_out_earlier": left} if left else {})
             made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"],
                         started_from={rel: entered["base"].get(rel) for rel in [f["path"] for f in made["files"]] + list(made["removed"])})
             file = changeset.store(dest, made)
@@ -739,13 +788,17 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
-               "blocked": made["blocked"], "refused": made["refused"]}
+               "blocked": made["blocked"], "kept": made.get("kept", False), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
+               **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
-    lines += [f"- {item['change']}: {item['path']}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
-    lines += [f"- removed: {rel}" for rel in made["removed"]]
-    lines += [f"- refused: {item['path'] or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
-    return {"summary": summary, "text": "\n".join(lines), "versioned": made["versioned"]}
+    lines += [f"- {item['change']}: {hidden_text.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
+    lines += [f"- removed: {hidden_text.shown_path(rel)}" for rel in made["removed"]]
+    listed = [f"- refused: {hidden_text.shown_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
+    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.shown_path(item['path'])}" for item in left]
+    if len(listed) > LISTED_MAX:
+        listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
+    return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"]}
 
 
 def _project_bytes(project: str, rel: str):

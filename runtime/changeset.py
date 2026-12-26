@@ -17,7 +17,8 @@ A path is refused, and the whole change set blocked, when it is not a regular fi
 the code provider does not take, is over the provider's size limit, holds a credential format (L14), carries a
 tool's settings (L4) or matches a protected path of the project (protected_paths of its configuration, the list the
 person accepted by its hash; matches()). A protected path still enters a copy: only the way back is closed. A
-blocked change set is stored so the person can read it, and is never applied to a later task and never committed.
+blocked change set is stored so the person can read it, and is never committed. Its good files are what the same task
+starts from again when the set is "kept" (good_part()); nothing else applies a blocked set.
 
 <run_dir>/changeset/changeset.json holds the change set, and <run_dir>/changeset/files/<path> each created or
 changed file's bytes. Its "sha256" is the hash of the canonical form of its files and removed paths.
@@ -42,6 +43,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import hidden_text  # noqa: E402  (the same folder: a path as a person reads it)
 import lab  # noqa: E402  (the same folder: run_command, the one way a command runs in the container)
 import path_rule  # noqa: E402  (the same folder)
 
@@ -51,6 +53,7 @@ LIMITS = {"paths": 50, "file_bytes": 5242880}
 # A part of a path the code provider takes (its PATH_SEGMENT_RE), and the longest path it takes (PATH_MAX_CHARS).
 PART = re.compile(r"^[A-Za-z0-9_.][A-Za-z0-9_.-]*$")
 PATH_MAX = 1024
+TOO_BIG = "over the code provider's size limit"
 MODES = {"100644": False, "100755": True}
 FOLDER = "changeset"
 JSON_FILE = "changeset.json"
@@ -196,14 +199,14 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
         if reason is None and not gone:
             size = os.path.getsize(os.path.join(cwd, *path.split("/")))
             if size > LIMITS["file_bytes"]:
-                reason = "over the code provider's size limit"
+                reason = TOO_BIG
             else:
                 with open(os.path.join(cwd, *path.split("/")), "rb") as f:
                     data = f.read(LIMITS["file_bytes"] + 1)
                 if checks["scan"](data):
                     reason = "credential format"
         if reason is not None:
-            refused.append({"path": path, "reason": reason})
+            refused.append({"path": path, "reason": reason, **({"gone": True} if gone else {})})
         elif gone:
             removed.append(path)
         else:
@@ -224,7 +227,8 @@ def store(run_dir: str, changeset: dict) -> str:
         shutil.rmtree(folder) if os.path.isdir(folder) and not os.path.islink(folder) else os.unlink(folder)
     os.makedirs(os.path.join(folder, "files"), mode=0o700)
     for item in changeset["files"]:
-        source = os.path.join(run_dir, "cwd", *item["path"].split("/"))
+        folder_of = os.path.join(item["from"], "files") if "from" in item else os.path.join(run_dir, "cwd")      # good_part()
+        source = os.path.join(folder_of, *item["path"].split("/"))
         target = os.path.join(folder, "files", *item["path"].split("/"))
         with open(source, "rb") as f:
             data = f.read(LIMITS["file_bytes"] + 1)
@@ -235,6 +239,7 @@ def store(run_dir: str, changeset: dict) -> str:
             f.write(data)
     path = os.path.join(folder, JSON_FILE)
     with open(path, "w", encoding="utf-8") as f:
+        changeset = {**changeset, "files": [{k: v for k, v in item.items() if k != "from"} for item in changeset["files"]]}
         json.dump(changeset, f, indent=1, sort_keys=True, ensure_ascii=True)
         f.write("\n")
     return path
@@ -271,7 +276,7 @@ def held_back(summary):
     if "error" in made:
         return made["error"]
     if made.get("blocked"):
-        refused = "; ".join(f"{r['path'] or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
+        refused = "; ".join(f"{hidden_text.shown_path(r['path']) or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
         return f"its change set is blocked ({refused})"
     return None
 
@@ -288,6 +293,104 @@ def current(run_dirs):
         if found is not None and not found.get("blocked"):
             return found
     return None
+
+
+def _sets(run_dirs):
+    """The stored change sets of run folders given newest first. A folder that is gone is an error, as in current()."""
+    for run_dir in run_dirs:
+        if not os.path.isdir(run_dir):
+            raise ChangesetError("missing", f"the run folder {run_dir} of this request is gone, and the change set it held with it: "
+                                            "cancel the request if it is still open, and start a new request for the work")
+        found = load(run_dir)
+        if found is not None:
+            yield found
+
+
+def newest(run_dirs, task_id=None):
+    """The newest stored set of the request, or of one of its tasks, blocked or not; None when there is none."""
+    return next((s for s in _sets(run_dirs) if task_id is None or s.get("task") == task_id), None)
+
+
+def kept(run_dirs, task_id: int):
+    """The blocked set this task starts from, whole, or None: its newest kept one, with no unblocked set and no set of
+    another task stored after it."""
+    for found in _sets(run_dirs):
+        if found.get("task") != task_id or not found.get("blocked"):
+            return None
+        if found.get("kept"):
+            return found
+    return None
+
+
+def good_part(made: dict, start) -> None:
+    """Turn the set of a run with refused files into its good part, in place: a refused path that the run's start holds
+    as a file gets the start's version. "kept" says whether the next run of the task may start from it: it adds a file
+    version or a removal to its start, holds every file and removal of its start, no path is a folder of another, and
+    a file was refused for more than its size."""
+    start = start or {}
+    had = {f["path"]: f for f in start.get("files") or []}
+    removed_before = set(start.get("removed") or [])
+    have = {f["path"] for f in made["files"]}
+    made["files"] += [{**had[r["path"]], "from": start["dir"]} for r in made["refused"] if r["path"] in had and r["path"] not in have]
+    made["files"].sort(key=lambda f: f["path"])
+    made["sha256"] = canonical_sha256(made["files"], made["removed"])
+    now = {(f["path"], f["sha256"], f["executable"]) for f in made["files"]}
+    paths, gone = {f["path"] for f in made["files"]}, set(made["removed"])
+    added = now - {(f["path"], f["sha256"], f["executable"]) for f in had.values()} or gone - removed_before
+    # What the try undid of its own start: neither the set nor its removals show it, so it is kept to be named.
+    made["undone"] = {"files": sorted(set(had) - paths - gone), "removals": sorted(removed_before - gone - paths)}
+    fits = not any("/".join(p.split("/")[:n]) in paths for p in paths for n in range(1, p.count("/") + 1))
+    made["kept"] = bool(added and set(had) <= paths and removed_before <= gone and fits
+                        and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"]))
+
+
+# The words of missing() as a card says them to the person, who has no copy; a run's prompt keeps the words.
+CARD_WORDS = {"not in your copy": "not in this work", "older in your copy": "older here", "back in your copy": "back again"}
+
+
+def missing(carried: list, tried, start, copy: dict) -> dict:
+    """{path: {"state", "had"}} of what the work of earlier tries holds that the next copy does not have as it was.
+    carried is the list named before, each with the hash the copy had then ("had"): it is checked again, so that no word
+    of it is false. tried is the newest set of the task, read when it is blocked: its files, removals, refused paths and
+    what it undid of its own start. start is the set the next copy gets, or None; copy is {rel: sha256} before it."""
+    start = start or {}
+    given = {f["path"]: f["sha256"] for f in start.get("files") or []}
+    have = {rel: sha for rel, sha in copy.items() if rel not in set(start.get("removed") or [])}
+    have.update(given)
+    def inside(path):      # a file there, or anything under it
+        return path in have or any(rel.startswith(path + "/") for rel in have)
+
+    words = {}
+    for item in carried:
+        path, was = item["path"], item.get("had")
+        if not inside(path):
+            words[path] = "not in your copy"
+        elif have.get(path) == was:
+            words[path] = item["state"]
+        elif path in given:
+            words[path] = "older in your copy"
+        # else the project's own text took its place since: the person's, and nothing is missing
+    if tried and tried.get("blocked"):
+        undone = tried.get("undone") or {}
+        for item in tried.get("files") or []:
+            if have.get(item["path"]) != item["sha256"]:
+                words[item["path"]] = "older in your copy" if item["path"] in have else "not in your copy"
+        for path in list(tried.get("removed") or []) + list(undone.get("files") or []):
+            if path in have:
+                words[path] = "back in your copy"
+        for path in undone.get("removals") or []:
+            if path not in have:
+                words[path] = "not in your copy"
+        for item in tried.get("refused") or []:
+            path = item["path"]
+            if not path:
+                continue
+            if item.get("gone"):
+                if inside(path):
+                    words[path] = "back in your copy"
+            else:
+                words[path] = "older in your copy" if inside(path) else "not in your copy"
+    return {path: {"state": word, "had": have.get(path)} for path, word in words.items()}
 
 
 def _inside(copy_dir: str, rel: str) -> str:
@@ -309,6 +412,14 @@ def apply(changeset: dict, copy_dir: str) -> None:
         target = _inside(copy_dir, rel)
         if os.path.islink(target) or os.path.isfile(target):
             os.unlink(target)
+    for rel in changeset.get("removed") or []:      # a folder the removals left empty may be a file of the set
+        parts = rel.split("/")[:-1]
+        while parts:
+            folder = os.path.join(copy_dir, *parts)
+            if os.path.islink(folder) or not os.path.isdir(folder) or os.listdir(folder):
+                break
+            os.rmdir(folder)
+            parts.pop()
     for item in changeset.get("files") or []:
         target = _inside(copy_dir, item["path"])
         if os.path.islink(target) or os.path.isdir(target):
