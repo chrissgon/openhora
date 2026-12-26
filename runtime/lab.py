@@ -47,6 +47,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -1074,7 +1075,8 @@ def _run_tmp(root: str, runner: str) -> dict:
 
 
 def _copy_in(files, case_dir: str) -> None:
-    """Copy the caller's files into the fresh folder of a run: regular files only, each at its relative path."""
+    """Copy the caller's files into the fresh folder of a run: regular files only, each at its relative path. A file its
+    owner can execute enters as 755; no other mode bit of it is carried."""
     for src, rel in files:
         parts = rel.replace("\\", "/").split("/")
         if os.path.isabs(rel) or not rel or ".." in parts or parts[0] == ".git":
@@ -1084,6 +1086,8 @@ def _copy_in(files, case_dir: str) -> None:
         target = os.path.join(case_dir, *parts)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(src, target)
+        if os.stat(src).st_mode & stat.S_IXUSR:
+            os.chmod(target, 0o755)
 
 
 def _platform_names(platforms) -> list:
