@@ -18,11 +18,12 @@
 // a title and a rendered body take the sentence with no marks (a rendered body's says that "Plain text" shows them). The text is unchanged, the card warns
 // and never blocks, and a draw that fails leaves an empty card, so nothing can be answered from it. A field of the card that holds typed text keeps Escape (decisions REQ-19): the card neither goes back nor closes then.
 
-import { h } from "../dom.js";
+import { fill, h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { loadingLine, spinner } from "./spinner.js";
 import { bust } from "./bust.js";
-import { keepFocus } from "./children.js";
+import { keepFocus, syncChildren } from "./children.js";
+import { scrollIn } from "./scroll-in.js";
 import { kindLower } from "./inbox-model.js";
 import { findHidden, withMarks } from "./hidden-text.js";
 import {
@@ -36,7 +37,8 @@ import {
  *   `credits`, `sounds` (with `soundsSha256`) and `scan`: the lines read on this computer's own page for a delivery (never over the local network)
  * @typedef {{ n: string, title: string, skill: string, agent: CardAgent | null, after: string, milestone: string, web: string }} PlanRow
  * @typedef {{ key: string, task: string, waitsFor: string }} PlanWait
- * @typedef {{ rows: PlanRow[], waits: PlanWait[], limits: string, text: string }} PlanContent
+ * @typedef {{ rows: PlanRow[], waits: PlanWait[], limits: string, text: string, missing?: { task: string, file: string }[], cycles?: boolean }} PlanContent
+ *   `missing`: the files a task needs that do not exist; `cycles`: some tasks wait for each other
  * @typedef {{ reply: string, choosing: boolean, flows: string[], flow?: string }} RouteContent
  * @typedef {{ returned: string[], kept: string[], ending: string, taskId: number, limit: string, maxBytes: number, drop?: "idle" | "over" | "refused", handed?: string | null }} ReviewContent
  * @typedef {{ how: "agent" | "delegation" | "peers", agent?: CardAgent, delegation?: string }} ResolvedBy
@@ -46,17 +48,19 @@ import {
  *   id: number, kind: string, title: string, hash: string, agent: CardAgent, projectName: string, age: string, actions: string[],
  *   back?: string | null, text?: string, effect?: EffectContent, plan?: PlanContent, route?: RouteContent,
  *   review?: ReviewContent, busy?: string | null, failure?: Failure | null, withheld?: string[], lan?: boolean, plain?: boolean,
- *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string }, loading?: boolean,
+ *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string }, loading?: boolean, request?: string,
  * }} CardModel
  * @typedef {{ hash: string, note?: string, answer?: string, comment?: string, goAhead?: string[], flow?: string }} AnswerPayload
  * @typedef {{
  *   onClose: () => void, onBack: () => void, onAnswer: (id: number, word: string, payload: AnswerPayload) => void, onStale: (id: number) => void,
- *   agentHref: (agent: string) => string, onPlain?: (on: boolean) => void, onCopy?: (text: string) => void, onOpenPath?: (path: string) => void,
+ *   agentHref: (agent: string) => string, onTyped?: (field: "answer" | "note" | "comment", text: string, hash: string) => void, onPlain?: (on: boolean) => void, onCopy?: (text: string) => void, onOpenPath?: (path: string) => void,
  *   onChooseFlow?: (id: number) => void, onHandFile?: (id: number, file: File) => void, onVerdict?: (id: number, word: string) => void,
  *   onNext?: () => void, onReopen?: (id: number) => void,
  *   agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined, bare?: boolean,
  *   markdown?: (text: string) => HTMLElement,
  * }} CardHandlers
+ * `onTyped`: each change of a typed field, with the hash in the card's markup, so that the page can give the text back after the token is asked again
+ * (`typed` of a model, given once). `request`: the line that names the request the decision is for.
  * `bare`: the card stands inside another panel that names its project and closes it (the inbox's expanded decision, board s29): its head draws no
  * project and no Close. `markdown`: the page's renderer of a body (`js/markdown.js` renderMarkdown); without it a body is drawn as text with its
  * line breaks kept.
@@ -78,6 +82,11 @@ export function createDecisionCard(handlers) {
   const el = h("section", { class: "wb-blk pui-card wb-blk-drawer wb-blk-dcd", role: "region" });
   /** @type {CardModel | null} */
   let model = null;
+  const body = h("div", { class: "pui-card-content wb-blk-dcd-body" });
+  /** @type {number | null} the decision the body holds */
+  let drawnId = null;
+  /** @type {HTMLElement | null} the alert this drawing drew for the first time */
+  let alertNode = null;
   /** What the person typed: it stays through a redraw and a failure (REQ-25). */
   const typed = { answer: "", note: "", comment: "", flow: "" };
   /** @type {Set<string>} the plan's waiting tasks ticked "Go ahead" */
@@ -220,7 +229,8 @@ export function createDecisionCard(handlers) {
     const title = h("h3", { class: "wb-blk-dcd-title", text: m.title });
     const plain = PLAIN_KINDS.includes(m.kind) ? plainToggle(Boolean(m.plain)) : null;
     const row = h("div", { class: "wb-blk-dcd-title-row" }, withTip("title", title, m.title, "wb-blk-dcd-tiphost", ""), plain);
-    return [row, hidden("The title", false, [m.title])];
+    const request = m.request ? withTip("request", h("p", { class: "wb-blk-dcd-request", text: m.request }), m.request, "wb-blk-dcd-reqhost", "") : null;
+    return [row, hidden("The title", false, [m.title]), request, m.request ? hidden("The request's name", false, [m.request]) : null];
   }
 
   /** @param {boolean} on */
@@ -273,7 +283,10 @@ export function createDecisionCard(handlers) {
     const input = /** @type {HTMLInputElement} */ (control);
     input.value = typed[key];
     input.disabled = busy;
-    control.addEventListener("input", () => { typed[key] = input.value; });
+    control.addEventListener("input", () => {
+      typed[key] = input.value;
+      if (handlers.onTyped) handlers.onTyped(key, input.value, el.getAttribute("data-hash") || "");
+    });
     if (key === "answer") {
       control.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => {
         if ((event.ctrlKey || event.metaKey) && event.key === "Enter") { event.preventDefault(); press("answered"); }
@@ -298,6 +311,7 @@ export function createDecisionCard(handlers) {
     if (!failure) return [];
     const role = fresh(`failure\n${failure.text}\n${failure.command || ""}`) ? "alert" : null;
     const note = h("div", { class: "wb-blk-note pui-soft pui-error", role }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: failure.text }));
+    if (role) alertNode = note;
     if (!failure.command) return [note];
     const command = failure.command;
     const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-dcd-copy", type: "button", "aria-label": COPY.copyAccept, text: COPY.copy });
@@ -369,20 +383,33 @@ export function createDecisionCard(handlers) {
       ...failureOf(failure), ...wordButtons(m)];
   }
 
+  /** What stops the plan before its end, said beside its buttons. @param {PlanContent} plan */
+  function stopsNote(plan) {
+    const missing = plan.missing || [];
+    if (!missing.length && !plan.cycles) return null;
+    return h("div", { class: "wb-blk-note pui-soft pui-warn wb-blk-dcd-stops", role: "note" }, icon("circle-alert", 16),
+      h("span", { class: "wb-blk-note-text" },
+        missing.length ? h("span", { text: COPY.stops }) : null,
+        ...missing.map((row) => h("span", { text: `${row.task}: ${row.file}` })),
+        plan.cycles ? h("span", { text: COPY.cycles }) : null));
+  }
+
   /** @param {CardModel} m @param {Failure | null} failure */
   function planBody(m, failure) {
     const plan = /** @type {PlanContent} */ (m.plan);
     const busy = Boolean(m.busy);
-    const cell = (/** @type {PlanRow} */ row, /** @type {string} */ key) => {
-      if (key === "agent") return h("td", {}, row.agent ? h("span", { class: "wb-blk-dcd-twho" }, avatar(row.agent), nameLink(row.agent, " wb-blk-t-name")) : "-");
-      if (key === "n") return h("td", { class: "wb-blk-dcd-num", text: row.n });
-      if (key === "skill") return withMarks(h("td", { class: "wb-blk-t-code" }), row.skill);
-      return withMarks(h("td"), /** @type {Record<string, string>} */ (/** @type {unknown} */ (row))[key]);
+    const cell = (/** @type {PlanRow} */ row, /** @type {string} */ key, /** @type {string} */ label) => {
+      const attrs = { role: "cell", "data-label": label };
+      if (key === "agent") return h("td", attrs, row.agent ? h("span", { class: "wb-blk-dcd-twho" }, avatar(row.agent), nameLink(row.agent, " wb-blk-t-name")) : "-");
+      if (key === "n") return h("td", { ...attrs, class: "wb-blk-dcd-num", text: row.n });
+      if (key === "skill") return withMarks(h("td", { ...attrs, class: "wb-blk-t-code" }), row.skill);
+      return withMarks(h("td", attrs), /** @type {Record<string, string>} */ (/** @type {unknown} */ (row))[key]);
     };
+    // the roles are written out: a narrow card draws the rows as blocks (`blocks.css`), and a table drawn as blocks loses the roles it had
     const table = h("div", { class: "wb-blk-dcd-tbox", tabindex: "0", role: "region", "aria-label": COPY.planTasks },
-      h("table", { class: "pui-table wb-blk-dcd-table" },
-        h("thead", {}, h("tr", {}, ...PLAN_COLUMNS.map(([key, label]) => h("th", { scope: "col", class: key === "n" ? "wb-blk-dcd-num" : null, text: label })))),
-        h("tbody", {}, ...plan.rows.map((row) => h("tr", {}, ...PLAN_COLUMNS.map(([key]) => cell(row, key)))))));
+      h("table", { class: "pui-table wb-blk-dcd-table", role: "table" },
+        h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, ...PLAN_COLUMNS.map(([key, label]) => h("th", { scope: "col", role: "columnheader", class: key === "n" ? "wb-blk-dcd-num" : null, text: label })))),
+        h("tbody", { role: "rowgroup" }, ...plan.rows.map((row) => h("tr", { role: "row" }, ...PLAN_COLUMNS.map(([key, label]) => cell(row, key, label)))))));
     let waits = null;
     if (plan.waits.length) {
       const headId = `${uid}-waits`;
@@ -399,10 +426,11 @@ export function createDecisionCard(handlers) {
         })),
         h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-wnote", text: COPY.waitsNote }));
     }
-    const cells = [...plan.rows.flatMap((row) => [row.title, row.skill, row.after, row.milestone, row.web]), ...plan.waits.flatMap((w) => [w.task, w.waitsFor]), plan.limits];
+    const cells = [...plan.rows.flatMap((row) => [row.title, row.skill, row.after, row.milestone, row.web]), ...plan.waits.flatMap((w) => [w.task, w.waitsFor]),
+      ...(plan.missing || []).flatMap((row) => [row.task, row.file]), plan.limits];
     return [titleRow(m), hidden("The plan's tasks", true, cells), table, waits, lineOf(plan.limits), hidden("The plan as text", false, [plan.text]),
       disclosure(COPY.planText, withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact" }), plan.text)),
-      typedField("note", busy), ...failureOf(failure), ...wordButtons(m)];
+      stopsNote(plan), typedField("note", busy), ...failureOf(failure), ...wordButtons(m)];
   }
 
   /** @param {CardModel} m @param {Failure | null} failure */
@@ -555,19 +583,25 @@ export function createDecisionCard(handlers) {
     if (!failure) alerted = "";
     refusedAlert = drop === "refused" ? !refusedShown : false;
     refusedShown = drop === "refused";
+    alertNode = null;
     try {
       const parts = m.resolved ? resolvedBody(m, m.resolved, failure) : openBody(m, failure);
-      const body = h("div", { class: "pui-card-content wb-blk-dcd-body" }, ...parts);
-      keepFocus(el, () => el.replaceChildren(head(m), body));
+      // the body is made once, since it is what scrolls: a redraw of the same decision stays where the person is in it
+      const at = drawnId === m.id ? body.scrollTop || 0 : 0;
+      drawnId = m.id;
+      keepFocus(el, () => { fill(body, ...parts); syncChildren(el, [head(m), body]); });
+      body.scrollTop = at;
       el.setAttribute("data-hash", m.hash);   // bound to the card in its markup, never shown (REQ-20)
     } catch (error) {
       // the drawn decision is no longer the one the card holds: leave nothing to press
       model = null;
       latest = null;
+      drawnId = null;
       el.replaceChildren();
       throw error;
     }
     applyCut();
+    if (alertNode) scrollIn(alertNode);   // a new refusal is not left under the fold
   }
 
   /**

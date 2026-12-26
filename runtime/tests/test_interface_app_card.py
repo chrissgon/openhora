@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
@@ -567,3 +568,119 @@ console.log(JSON.stringify({
 }));
 """)
     assert out == {"same": None, "changed": "Handed over as a.pdf.", "web": "Note: n.", "none": None}, out
+
+
+# --- the plan that will stop, the request a decision is for, a decision that is not there, and typed text (LIVE-FIX, issue 1298) --------------------------
+
+MISSING = json.loads((Path(__file__).parent / "fixtures" / "pending-plan-missing.json").read_text(encoding="utf-8"))
+STATUS = fixture("status")
+
+
+@needs_node
+def test_a_plan_says_which_task_will_stop_for_a_file_that_does_not_exist(tmp_path):
+    titles = {t["key"]: t["title"] for t in MISSING["payload"]["tasks"]}
+    cyc = copy.deepcopy(ITEMS["plan"])
+    cyc["payload"]["cycles"] = [{"task_key": "market", "sentence": "s"}]
+    out = node(tmp_path, MODEL + r"""
+const MISSING = """ + json.dumps(MISSING) + r""";
+const CYC = """ + json.dumps(cyc) + r""";
+const plan = (v) => m.cardOf(v, options).plan;
+console.log(JSON.stringify({ rows: plan(MISSING).missing, cycles: plan(MISSING).cycles, none: plan(ITEMS.plan).missing, noCycles: plan(ITEMS.plan).cycles, cyc: plan(CYC).cycles }));
+""")
+    assert out["rows"] == [{"task": titles["profile"], "file": "profile.md"}, {"task": titles["market"], "file": "idea.md"}], \
+        "the task by its title and the file by its name, one row for each task and file"
+    assert out["none"] == [] and out["noCycles"] is False and out["cycles"] is False and out["cyc"] is True
+
+
+@needs_node
+def test_the_request_of_a_decision_is_found_by_the_request_or_by_its_task(tmp_path):
+    request = STATUS["requests"][0]
+    task = request["tasks"][-1]["id"]
+    out = node(tmp_path, r"""
+import { requestNameOf, requestLineOf } from "@JS@/app/models/request-name.js";
+const STATUS = """ + json.dumps(STATUS) + r""";
+const R = """ + str(request["id"]) + r""";
+console.log(JSON.stringify({ byRequest: requestNameOf(STATUS, R), byTask: requestNameOf(STATUS, """ + str(task) + r"""), none: requestNameOf(STATUS, 999), noStatus: requestNameOf(null, R),
+  noTask: requestNameOf(STATUS, null), untitled: requestNameOf({ requests: [{ id: 1, title: "", tasks: [] }] }, 1), line: requestLineOf(STATUS, R), noLine: requestLineOf(STATUS, 999) }));
+""")
+    name = {"id": request["id"], "title": request["title"]}
+    assert out["byRequest"] == name and out["byTask"] == name
+    assert out["none"] is None and out["noStatus"] is None and out["noTask"] is None and out["untitled"] is None, "not found is never a guess"
+    assert out["line"] == f"For request #{request['id']}: {request['title']}" and out["noLine"] is None
+
+
+@needs_node
+def test_a_decision_the_service_answers_409_for_also_falls_back_to_the_building(tmp_path):
+    missing = max(int(k) for k in items_of(*KINDS)[PID]) + 1
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{missing}", failing={"pendingItem": [409, "refused", f"no pending decision {missing}"]}) + r"""
+app.start();
+await settle();
+console.log(JSON.stringify({ hash: win.location.hash, card: Boolean(card()) }));
+""")
+    assert out == {"hash": f"#/p/{PID}", "card": False}
+
+
+@needs_node
+def test_a_typed_note_comes_back_on_the_same_card_after_the_token_is_asked_again(tmp_path):
+    plan = ITEMS["plan"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{plan['id']}") + r"""
+app.start();
+await settle();
+type(one(".wb-blk-dcd input"), "too wide");
+auth();
+await settle();
+const gate = { card: Boolean(card()), text: root.textContent.includes("too wide") };
+app.stop(); app.start();
+await settle();
+console.log(JSON.stringify({ gate, note: one(".wb-blk-dcd input").value }));
+""")
+    assert out["gate"] == {"card": False, "text": False}, "the gate takes the page away, and with it the card"
+    assert out["note"] == "too wide", "the same card gets the typed text back"
+
+
+@needs_node
+def test_a_typed_note_never_reaches_another_decision_or_a_changed_one(tmp_path):
+    plan = ITEMS["plan"]
+    acceptance = ITEMS["acceptance"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{plan['id']}") + r"""
+app.start();
+await settle();
+type(one(".wb-blk-dcd input"), "too wide");
+auth();
+await settle();
+ITEMS[""" + json.dumps(PID) + r"""][""" + json.dumps(str(plan["id"])) + r"""].payload.plan_sha256 = "f".repeat(64);
+app.stop(); app.start();
+await settle();
+const changed = one(".wb-blk-dcd input").value;
+app.go(routes.cardHash(""" + json.dumps(PID) + r""", """ + str(acceptance["id"]) + r"""));
+await settle();
+console.log(JSON.stringify({ changed, other: one(".wb-blk-dcd textarea") ? one(".wb-blk-dcd textarea").value : one(".wb-blk-dcd input") ? one(".wb-blk-dcd input").value : "" }));
+""")
+    assert out == {"changed": "", "other": ""}
+
+
+@needs_node
+def test_a_minute_that_passes_does_not_put_an_older_text_back(tmp_path):
+    q = ITEMS["question"]
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import { createDecision } from "@JS@/app/mount/card.js";
+const ITEM = """ + json.dumps(q) + r""";
+const kept = new Map();
+const ctx = () => ({ reads: { use: () => ({ state: () => ({ value: ITEM, error: null, loaded: true }), release() {}, reload: async () => {} }), can: () => true, pending: () => null, project: () => null },
+  api: { pendingItem: () => {} }, address: "127.0.0.1:1", chrome: null, typed: kept });
+const extra = { projectName: "P", left: 0 };
+const first = createDecision({ redraw() {}, onNext() {} });
+first.aim(ctx(), "p", ITEM.id);
+first.model(extra);
+first.handlers.onTyped("answer", "Brazil");
+first.dispose();
+const again = createDecision({ redraw() {}, onNext() {} });
+again.aim(ctx(), "p", ITEM.id);
+const one = again.model(extra).typed;
+again.handlers.onTyped("answer", "Brazil and Chile");
+const two = again.model({ ...extra, now: new Date(Date.now() + 60000) }).typed;
+console.log(JSON.stringify({ one, two: two === undefined ? null : two, kept: [...kept.values()] }));
+""")
+    assert out["one"] == {"answer": "Brazil"} and out["two"] is None, "typed text is given back once, never over what the person types next"
+    assert out["kept"] == [{"answer": "Brazil and Chile"}]

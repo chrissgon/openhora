@@ -67,6 +67,8 @@ export const COPY = Object.freeze({
   waitsNote: "Tick Go ahead to start a task without waiting for what is listed; a task you leave unticked waits.",
   planTasks: "Plan tasks",
   planText: "Plan as text",
+  stops: "If you approve this plan as it is, it stops before the end. A file it needs does not exist yet:",
+  cycles: "Some tasks wait for each other, so their order was left open.",
   reply: "Show the agent's reply",
   replyName: "The planning agent's reply",
   flow: "Flow",

@@ -12,7 +12,7 @@ from __future__ import annotations
 import copy
 import json
 
-from test_interface_app_card import ENTRY, ITEMS, KINDS, PENDING, PID, PROJECTS, app_prelude, items_of, node, other_id
+from test_interface_app_card import ENTRY, ITEMS, KINDS, PENDING, PID, PROJECTS, app_prelude, fixture, items_of, node, other_id
 from test_interface_blocks import needs_node
 
 OTHER_PID = other_id(PID)
@@ -169,3 +169,49 @@ await settle();
 console.log(JSON.stringify({ text, again: reads("pending") > before }));
 """)
     assert "The decisions could not be read." in out["text"] and out["again"]
+
+
+# --- the request a decision is for (LIVE-FIX, issue 1298) --------------------------------------------------------------------------------------
+
+STATUS = fixture("status")
+
+
+def two_plans() -> tuple:
+    """Two plans of one flow, told apart only by their requests: a pending list, the decisions and the status that holds the two requests."""
+    plan = copy.deepcopy(ITEMS["plan"])
+    rows, items, requests = [], {}, []
+    for n, title in ((8, "A caption for a rainy day"), (9, "A caption for the opening week")):
+        rows.append({**copy.deepcopy(PENDING["pending"][0]), "id": n, "task_id": n + 20, "title": "Plan: caption (2 tasks)"})
+        items[str(n)] = {**plan, "id": n, "task_id": n + 20, "title": "Plan: caption (2 tasks)"}
+        requests.append({"id": n + 20, "title": title, "tasks": []})
+    return {"pending": rows}, {PID: items}, {**STATUS, "requests": requests}
+
+
+def with_status(prelude: str, status: dict) -> str:
+    return prelude + "ANSWERS.status = " + json.dumps(status) + ";\n"
+
+
+@needs_node
+def test_two_plans_of_one_flow_are_told_apart_by_their_requests(tmp_path):
+    pending, items, status = two_plans()
+    out = node(tmp_path, with_status(app_prelude(f"#/p/{PID}/inbox", pending={PID: pending}, items=items), status) + r"""
+app.start();
+await settle();
+const rows = all(".wb-blk-inbox-row");
+console.log(JSON.stringify({ rows: rows.map((r) => [r.textContent, r.attrs["aria-label"]]), card: one(".wb-blk-dcd").textContent }));
+""")
+    assert len(out["rows"]) == 1, "the first is expanded as its card"
+    text, name = out["rows"][0]
+    assert "For request #29: A caption for the opening week" in text and "For request #29: A caption for the opening week" in name
+    assert "For request #28: A caption for a rainy day" in out["card"]
+
+
+@needs_node
+def test_a_row_whose_status_is_not_read_names_no_request(tmp_path):
+    pending, items, _ = two_plans()
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/inbox", pending={PID: pending}, items=items, failing={"status": [500, "internal", "m", None]}) + r"""
+app.start();
+await settle();
+console.log(JSON.stringify({ rows: all(".wb-blk-inbox-row").map((r) => r.textContent), card: one(".wb-blk-dcd").textContent }));
+""")
+    assert out["rows"] and all("For request" not in t for t in out["rows"]) and "For request" not in out["card"]
