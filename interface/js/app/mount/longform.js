@@ -281,6 +281,8 @@ export function mount(first) {
       rt.say = false;
       details.open = true;
       newRoutine.reveal();
+      // the list read now may add rows above the form and push the sentence out of view: it is brought back once, after that read is drawn
+      handles.get("main")?.reload().then(() => setTimeout(() => { if (newRoutine.says()) newRoutine.reveal(); }));
     }
   }
   /** What the store says of the routine changed while the form is shown. */
@@ -515,13 +517,14 @@ export function mount(first) {
       const got = /** @type {{ sha256?: unknown } | null | undefined} */ (await ctx.api.instructionsSet(p, text, sent));
       // until a read that starts from here comes, the text written stands for the saved one
       trip.taken({ after: text, from, wait: readNow?.mark?.() ?? 0, written: typeof got?.sha256 === "string" ? got.sha256 : null });
-      if (mine === generation) draw();
-      await readNow?.fresh?.();
       if (mine !== generation) return;
-      // what the store still keeps (text typed on meanwhile) with the hash the draw above may already have moved
+      // the field is free for the next press at once, which sends what this answer gave; what the store still keeps (text typed on meanwhile) comes
+      // back with its hash
       const left = kept.get(key);
       Object.assign(ins, { saving: false, sent: left?.text ?? null, base: left?.base ?? null, answer: null });
       draw();
+      await readNow?.fresh?.();
+      if (mine === generation && !ins.saving) draw();
     } catch (e) {
       const unauthorized = isObject(e) && e.status === 401;
       const words = failureText(e);

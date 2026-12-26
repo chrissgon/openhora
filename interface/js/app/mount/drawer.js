@@ -244,7 +244,7 @@ export function mount(first) {
     write(async () => {
       const got = /** @type {{ sha256?: unknown } | null | undefined} */ (await send());
       // until a read that starts from here comes, the text written stands for the saved one
-      trip.taken({ after: text, from, wait: read?.mark?.() ?? 0, written: typeof got?.sha256 === "string" ? got.sha256 : null });
+      trip.taken({ after: text, from, wait: read?.mark?.() ?? 0, written: typeof got?.sha256 === "string" ? got.sha256 : null, ...(of.item ? { was: of.item } : {}) });
       read?.fresh?.().then(() => draw());
     }, (words, error) => {
       // says nothing: a refusal of a text the person discarded meanwhile or that is read as saved after all, and a "changed since you read it" of a
@@ -267,7 +267,8 @@ export function mount(first) {
       const { ahead } = store().settle(keyOf("profile"), read.text, profileBase(read), sameText, (wait) => held?.since?.(wait) ?? true);
       if (ahead) profile = { ...profile, value: { ...read, text: ahead.text, sha256: ahead.hash, present: ahead.hash !== "none" } };
     }
-    const id = store().get(keyOf("memory"))?.item;
+    const edited = store().get(keyOf("memory"));
+    const id = edited?.item ?? edited?.was;     // a memory saved and closed, until it is read
     const list = /** @type {{ items?: any[] } | null | undefined} */ (memories.value);
     const item = list && Array.isArray(list.items) ? list.items.find((m) => m && m.id === id) : null;
     if (item) {
@@ -452,7 +453,11 @@ export function mount(first) {
         onFilter: (on) => { memory.filter = on; draw(); },
         onEditMemory: (id) => {
           const key = keyOf("memory");
-          if (store().get(key)?.item !== id) { store().drop(key); store().put(key, { item: id }); }
+          {
+            const entry = store().get(key);
+            if ((entry?.item ?? entry?.was) !== id) store().drop(key);
+            store().put(key, { item: id });
+          }
           memory.memoryError = null;
           draw();
         },

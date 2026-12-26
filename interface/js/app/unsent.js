@@ -13,12 +13,12 @@ export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "m
  * @typedef {typeof PLACES[number]} Place
  * @typedef {{ text: string, after: number, until?: number, refused?: boolean }} Line a chat line the service did not take (`models/drawer.js`)
  * @typedef {{
- *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null, from?: string | null, wait?: number | null, written?: string | null,
+ *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null, from?: string | null, wait?: number | null, written?: string | null, was?: number | null,
  *   unanswered?: { text: string, after: number } | null, created?: boolean | null,
  *   refused?: string | null, late?: number | null, lines?: Line[] | null, note?: string | null, posting?: boolean, onWay?: boolean
  * }} Entry `text`; `base`, the hash (or, for a description, the text) given with what the person began from; `item`, the memory in edit; `values`, the
  *   routine form's; `after`, the text a Save wrote, until it is read; `from`, what the last Save was sent over; `wait`, the mark a read must start after to
- *   end the wait, and `written`, the hash the Save answered with; `unanswered`, the chat line given up with no answer; `created`, a routine
+ *   end the wait, and `written`, the hash the Save answered with; `was`, the memory item of a Save that is not read yet; `unanswered`, the chat line given up with no answer; `created`, a routine
  *   created while its form was away; `refused`, the service's sentence; `late`, its order while nobody saw
  *   it; for the chat also its lines, the sentence under them and whether a line is being posted or answered
  * @typedef {{ taken: (patch?: Entry) => void, refused: (words: string, patch?: Entry) => void, unknown: (patch?: Entry) => void }} Trip
@@ -88,11 +88,11 @@ export function createUnsent({ changed = () => {} } = {}) {
         // a text put back to what it was typed over still reads as changed, also when the answer carried no hash
         const before = entry.base === hash ? "unread" : entry.base ?? null;
         const base = !typed ? null : held ? hash : entry.written ?? before;
-        put(key, { after: null, from: null, wait: null, written: null, base, ...(rebased ? { refused: null, late: null } : {}) });
+        put(key, { after: null, from: null, wait: null, written: null, was: null, base, ...(rebased ? { refused: null, late: null } : {}) });
         turned(key);
         entry = entries.get(key);
       }
-      const ahead = typeof entry?.after === "string" ? { text: entry.after, hash: String(entry.from) } : null;
+      const ahead = typeof entry?.after === "string" ? { text: entry.after, hash: String(entry.written ?? entry.from) } : null;
       const unwritten = !ahead && entry?.from === hash;
       const dropped = !unwritten && typeof entry?.text === "string" && same(entry.text, ahead ? ahead.text : saved);
       if (dropped) put(key, { text: null, base: null, from: ahead ? ahead.hash : null, refused: null, late: null });
@@ -126,8 +126,10 @@ export function createUnsent({ changed = () => {} } = {}) {
         taken: (patch = {}) => end(() => {
           const now = entries.get(key) || {};
           const same = now.text === sent.text && JSON.stringify(now.values) === sent.values;
-          const cleared = same ? { text: null, base: null, item: null, values: null, after: null, from: null, wait: null, written: null } : {};
-          put(key, { ...cleared, refused: null, late: null, ...patch });
+          const cleared = same ? { text: null, base: null, item: null, values: null, after: null, from: null, wait: null, written: null, was: null } : {};
+          // typed on since the press: what is typed is built on what that Save wrote
+          const built = !same && typeof now.text === "string" && patch.written ? { base: patch.written } : {};
+          put(key, { ...cleared, refused: null, late: null, ...patch, ...built });
           if (typeof patch.after === "string") turned(key);
         }),
         refused: (words, patch = {}) => end(() => {
