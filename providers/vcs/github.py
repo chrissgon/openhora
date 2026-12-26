@@ -162,6 +162,12 @@ verbs:
                  a new file is 644 and an existing file keeps its mode)
                  --from-branch <base> (when --branch does not exist on the remote, it is
                  started from <base>; without it a missing branch is an error)
+                 --from-commit <sha> (only with --from-branch: --branch, which must not
+                 exist, starts at <sha> and not at the newest commit of <base>. Refused
+                 unless <sha> is in the history of <base> and no path changed since then
+                 touches a path of the call (equal, or a folder of the other, in any
+                 case of letters). The base is then cloned with its history; the dry run
+                 adds base_tip, on_base and moved_paths, and base_commit is <sha>)
                  --allow <glob> (repeat; every repo path, deleted ones too, must
                  match one; '*' never crosses '/', and '*', '?' and '[...]' never match a
                  leading '.' of a part: name a dotfile with a part that starts with '.')
@@ -1318,19 +1324,24 @@ def remote_has_branch(repo: str, branch: str, remote: str, cwd: Path) -> bool:
 
 
 @contextlib.contextmanager
-def private_clone(repo: str, branch: str, remote: str, from_branch: str | None = None):
+def private_clone(repo: str, branch: str, remote: str, from_branch: str | None = None,
+                  from_commit: str | None = None):
     """Yield (scratch folder, working tree, whether branch existed) of a fresh shallow clone of branch; both
     folders are removed afterwards. With from_branch, a branch the remote lacks is started from from_branch:
-    the clone is of from_branch and the branch is created in it before anything is written."""
+    the clone is of from_branch and the branch is created in it before anything is written.
+    With from_commit, the clone is of from_branch with its whole history and no checkout: the caller reads it
+    (base_state) and starts the branch at that commit itself (start_at)."""
     root = work_root()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     scratch = Path(tempfile.mkdtemp(prefix="clone-", dir=root))  # 0700
     try:
         work = scratch / "repo"
         exists = True if from_branch is None else remote_has_branch(repo, branch, remote, scratch)
-        source = branch if exists else from_branch
-        flag = "--branch" if exists else "--from-branch"
-        code, _, err = run_git(["clone", "--quiet", "--depth", "1", "--branch", source, "--single-branch",
+        source = branch if exists and not from_commit else from_branch
+        flag = "--branch" if source == branch else "--from-branch"
+        # A server without filters ignores the filter and sends everything: the answers are the same.
+        shape = ["--filter=blob:none", "--no-checkout"] if from_commit else ["--depth", "1"]
+        code, _, err = run_git(["clone", "--quiet", *shape, "--branch", source, "--single-branch",
                                 "--no-tags", "--", remote, str(work)], scratch, git_timeout(GIT_CLONE_TIMEOUT_SECONDS))
         if code != 0:
             raise ssh_failure(err) or ProviderError(f"git clone of {repo} branch {source} failed: {one_line(err, 300)}")
@@ -1341,12 +1352,41 @@ def private_clone(repo: str, branch: str, remote: str, from_branch: str | None =
             raise ProviderError(f"{flag} {source} is not a branch of {repo} (a tag of that name exists); "
                                 "commit-files commits to an existing branch only. Nothing was written",
                                 EXIT_USAGE)
-        if not exists:  # the new branch starts at the base's head; no checkout, so no hook runs
+        if not exists and not from_commit:  # the new branch starts at the base's head; no checkout, so no hook runs
             git_ok(["update-ref", f"refs/heads/{branch}", "HEAD"], work, "update-ref")
             git_ok(["symbolic-ref", "HEAD", f"refs/heads/{branch}"], work, "symbolic-ref")
         yield scratch, work, exists
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+def touches(one: str, other: str) -> bool:
+    """Whether two repository paths touch: equal, or one is a folder of the other, whatever the case of their
+    letters. The runtime's rule for the next task (runtime/changeset.py, touches) gives the same answers."""
+    a, b = one.casefold(), other.casefold()
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
+def base_state(work: Path, from_commit: str, paths: list[str]) -> dict:
+    """What the base branch, cloned in work, says about a change made on from_commit: {"base_tip", "on_base",
+    "moved_paths"}. on_base is True only when from_commit is the tip or an ancestor of it, and False when git
+    cannot tell; moved_paths are the paths of the change that a path changed since from_commit touches."""
+    timeout = git_timeout(GIT_CLONE_TIMEOUT_SECONDS)  # a partial clone may ask the server for what it lacks
+    tip = git_ok(["rev-parse", "HEAD"], work, "rev-parse").decode().strip()
+    code, _, _ = run_git(["merge-base", "--is-ancestor", from_commit, tip], work, timeout)
+    if code != 0:
+        return {"base_tip": tip, "on_base": False, "moved_paths": []}
+    raw = git_ok(["diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", from_commit, tip, "--"], work, "diff", timeout)
+    moved = [p for p in raw.decode("utf-8", "surrogateescape").split("\0") if p]
+    return {"base_tip": tip, "on_base": True,
+            "moved_paths": sorted(p for p in paths if any(touches(p, other) for other in moved))}
+
+
+def start_at(work: Path, branch: str, commit: str) -> None:
+    """Make branch at commit and check it out, in a clone made with no checkout."""
+    git_ok(["update-ref", f"refs/heads/{branch}", commit], work, "update-ref")
+    git_ok(["symbolic-ref", "HEAD", f"refs/heads/{branch}"], work, "symbolic-ref")
+    git_ok(["reset", "--quiet", "--hard", "HEAD"], work, "reset", git_timeout(GIT_CLONE_TIMEOUT_SECONDS))
 
 
 def write_files(work: Path, files: list[dict]) -> None:
@@ -1576,6 +1616,9 @@ def validate_commit_args(args) -> dict:
             raise ProviderError(f"--mode {repo_path}: the mode must be one of {', '.join(MODES)}", EXIT_USAGE)
         modes[repo_path] = mode
     from_branch = check_ref(args.from_branch, "--from-branch") if args.from_branch is not None else None
+    from_commit = args.from_commit
+    if from_commit is not None and (from_branch is None or not COMMIT_SHA_RE.match(from_commit)):
+        raise ProviderError("--from-commit is a full commit id, and is given only with --from-branch", EXIT_USAGE)
     if not args.message_file:
         raise ProviderError("commit-files needs --message-file <f>: the commit message", EXIT_USAGE)
     message_path = Path(args.message_file).expanduser()
@@ -1594,7 +1637,8 @@ def validate_commit_args(args) -> dict:
         raise ProviderError("commit-files needs --idempotency-key <k>: one key per change set, reused on retries",
                             EXIT_USAGE)
     return {"repo": repo, "branch": branch, "files": files, "message": message, "message_text": text,
-            "message_sha256": sha256_hex(message), "deletes": deletes, "modes": modes, "from_branch": from_branch}
+            "message_sha256": sha256_hex(message), "deletes": deletes, "modes": modes, "from_branch": from_branch,
+            "from_commit": from_commit}
 
 
 def commit_target(spec: dict) -> dict:
@@ -1608,6 +1652,8 @@ def commit_target(spec: dict) -> dict:
         target["modes"] = [{"path": p, "mode": m} for p, m in sorted(spec["modes"].items())]
     if spec["from_branch"]:
         target["from_branch"] = spec["from_branch"]
+    if spec["from_commit"]:
+        target["from_commit"] = spec["from_commit"]
     return target
 
 
@@ -1631,11 +1677,18 @@ def prepare(scratch: Path, work: Path, spec: dict) -> tuple[str, bool, Path]:
 
 
 def dry_run_commit(spec: dict, remote: str, key: str) -> dict:
-    with private_clone(spec["repo"], spec["branch"], remote, spec["from_branch"]) as (scratch, work, exists):
-        base, changed, _ = prepare(scratch, work, spec)
-        diff_args = ["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"]
-        stat = git_ok([*diff_args, "--stat", "--"], work, "diff").decode("utf-8", "replace")
-        text = git_ok([*diff_args, "--"], work, "diff")
+    start, state = spec["from_commit"], {}
+    with private_clone(spec["repo"], spec["branch"], remote, spec["from_branch"], start) as (scratch, work, exists):
+        base, changed, stat, text = start, False, "", b""
+        if start:
+            state = base_state(work, start, [f["path"] for f in spec["files"]] + spec["deletes"])
+        if not start or state["on_base"]:
+            if start:
+                start_at(work, spec["branch"], start)
+            base, changed, _ = prepare(scratch, work, spec)
+            diff_args = ["diff", "--cached", "--no-color", "--no-ext-diff", "--no-textconv"]
+            stat = git_ok([*diff_args, "--stat", "--"], work, "diff").decode("utf-8", "replace")
+            text = git_ok([*diff_args, "--"], work, "diff")
     existing = ledger_read()["entries"].get(key)
     return {
         "dry_run": True, "repo": spec["repo"], "branch": spec["branch"], "remote": remote, "base_commit": base,
@@ -1645,13 +1698,24 @@ def dry_run_commit(spec: dict, remote: str, key: str) -> dict:
         "diff_truncated": len(text) > DIFF_MAX_BYTES, "idempotency_key": key,
         "existing_status": existing.get("status") if existing else None,
         "deletes": sorted(spec["deletes"]), "modes": [{"path": p, "mode": m} for p, m in sorted(spec["modes"].items())],
-        "from_branch": spec["from_branch"], "branch_exists": exists,
+        "from_branch": spec["from_branch"], "branch_exists": exists, **state,
     }
 
 
 def commit_once(spec: dict, remote: str, progress: dict) -> dict:
     paths = [f["path"] for f in spec["files"]] + spec["deletes"]
-    with private_clone(spec["repo"], spec["branch"], remote, spec["from_branch"]) as (scratch, work, _):
+    start = spec["from_commit"]
+    with private_clone(spec["repo"], spec["branch"], remote, spec["from_branch"], start) as (scratch, work, exists):
+        if start:  # checked again here, on this clone, before the push: what the dry run saw may be old
+            if exists:
+                raise NotPushed(f"the branch {spec['branch']} already exists on the remote; nothing was pushed")
+            state = base_state(work, start, paths)
+            if not state["on_base"]:
+                raise NotPushed(f"{start} is not in the history of {spec['from_branch']}; nothing was pushed")
+            if state["moved_paths"]:
+                raise NotPushed(f"{spec['from_branch']} changed these paths since {start}: "
+                                f"{one_line(', '.join(state['moved_paths']), 600)}; nothing was pushed")
+            start_at(work, spec["branch"], start)
         base, changed, message_file = prepare(scratch, work, spec)
         if not changed:
             check_blobs(work, spec["files"], f"{spec['branch']} as it is", spec["modes"], spec["deletes"])
@@ -1708,7 +1772,9 @@ def cmd_commit_files(args) -> int:
         if existing.get("kind") != "commit":
             used = "a pull request" if existing.get("kind") == "pull-request" else "an alert dismissal"
             raise ProviderError(f"idempotency key {key!r} was used for {used}; use a new key", EXIT_USAGE)
-        if any(existing.get(k) != target.get(k) for k in COMMIT_TARGET_KEYS):
+        # An entry recorded before --from-commit existed holds no from_commit, and still replays.
+        keys = COMMIT_TARGET_KEYS + (("from_commit",) if "from_commit" in existing else ())
+        if any(existing.get(k) != target.get(k) for k in keys):
             raise ProviderError(f"idempotency key {key!r} was used for another change set (repository, branch, "
                                 "files, deletions, modes, base or message); use a new key for this one", EXIT_USAGE)
         if existing.get("status") == "committed":
@@ -1800,6 +1866,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="commit-files: the mode of a --file path in the commit; repeat for several")
     parser.add_argument("--from-branch", metavar="BASE",
                         help="commit-files: when --branch does not exist on the remote, start it from this branch")
+    parser.add_argument("--from-commit", metavar="SHA",
+                        help="commit-files, with --from-branch: start --branch at this commit of the base, refused "
+                        "when the base no longer allows it")
     parser.add_argument("--allow", action="append", metavar="GLOB",
                         help="commit-files: a pattern every repo path must match; repeat for several")
     parser.add_argument("--head", help="open-pr: the branch whose changes the pull request proposes")

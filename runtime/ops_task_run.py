@@ -303,6 +303,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             out.update(status="ok", ending=ending, task_state="blocked", pending_id=None, returned=returned, kept=kept)
             return out
         unread = "error" in ((made or {}).get("summary") or {})      # nothing came back: that note alone says what to do
+        started = (code or {}).get("current")      # the work began on an older commit of the project
+        moved = bool(started) and started.get("project_commit") != code["project_commit"] and not unread
         verdict, notes = None, []      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
         if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate"):
             verdict = endings.review_verdict(_written_texts(result, meta)[1])
@@ -310,6 +312,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
+        if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)
+            notes.append(["RUN_PROJECT_MOVED", {}])
         if entered["undeclared"] and ending != "gate":      # never on a gate run: an approval card's text is what is approved
             notes.append(["RUN_FILES_NOT_SEEN", {}])
         body = refusal_note.noted(notes, body)
@@ -343,7 +347,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                                                                 "why": f"the run ended {ending}, not at its gate"}
         if ending == "gate" and gate_found is not None:
             decision = _effect_or_review(ctx, task, request, dest, decision, gate_found, made, code,
-                                         known["gate"]["effect"], meta["requires"])
+                                         known["gate"]["effect"], meta["requires"], moved)
         if mandatory:
             decision["payload"]["mandatory_milestone"] = True
             if cut:  # the sentence stays at the end of a body that was cut
@@ -390,7 +394,7 @@ def _effect_kind(gate, requires):
 
 
 def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision: dict, gate_found: dict, made, code,
-                      effect: str, requires) -> dict:
+                      effect: str, requires, moved: bool = False) -> dict:
     """The pending decision a run that stopped at its gate opens: an `effect` (the effect document's hash in
     payload_sha256) when the payload was recovered and parsed, its base and head are the configuration's, the
     configuration has code, and the change set it would commit is not blocked; else the review, its body starting
@@ -425,9 +429,14 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
             reason, said = "there is no unblocked change set to send", ("REFUSED_PR_NO_CHANGES", {})
     if reason is not None:
         cut = decision["body"].encode("utf-8")[:ctx["store"].BODY_MAX - 2048].decode("utf-8", errors="ignore")
-        return {**decision, "body": f"{refusal_note.opening(reason, said)}\n\n{cut}",
-                "payload": {**decision["payload"], "effect": {"opened": False, "why": reason, "said": list(said)}}}
+        payload = {**decision["payload"], "effect": {"opened": False, "why": reason, "said": list(said)}}
+        if moved:      # the review opened in place of the card says it too, after its reason
+            payload["notes"] = [["RUN_PROJECT_MOVED", {}]]
+            cut = refusal_note.noted(payload["notes"], cut)
+        return {**decision, "body": f"{refusal_note.opening(reason, said)}\n\n{cut}", "payload": payload}
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
+    if moved:
+        doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
     path, digest = effects.write(dest, doc)
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),
                "changeset_dir": chosen["dir"], "payload_file": gate_found["payload_file"],
@@ -488,8 +497,8 @@ def _request_run_dirs(ctx: dict, request_id: int) -> list:
 def _code_state(ctx: dict, task: dict) -> dict:
     """What a run whose copy holds versioned files starts from: {"project_commit", "current"}, or {"refused": why}.
     A change set is made against one commit of the project (choice K4): the run is refused while the project's
-    tracked files have uncommitted changes, and when the request's current change set was made against another
-    commit. The state file is left out of that check: it never travels in a change set (the path rule's class
+    tracked files have uncommitted changes, and when the request's current change set no longer fits the project
+    (_stopped_by). The state file is left out of that check: it never travels in a change set (the path rule's class
     `state`), and code writes into it (an answer, an approval row) between the runs of a request."""
     project = ctx["cfg"]["project"]
     try:
@@ -506,10 +515,41 @@ def _code_state(ctx: dict, task: dict) -> dict:
         current = changeset.current(_request_run_dirs(ctx, task["parent_id"]))
     except changeset.ChangesetError as e:
         return {"refused": f"the request's change set: {e.reason}"}
-    if current is not None and current.get("project_commit") != commit:
-        return {"refused": f"the request's change set was made against the commit {current.get('project_commit')} and the "
-                           f"project is at {commit}: cancel the request, or put the project back on that commit"}
+    if current is not None:
+        try:
+            stopped = _stopped_by(project, current, commit)
+        except (OSError, subprocess.SubprocessError, changeset.ChangesetError) as e:
+            return {"refused": f"git could not be run in the project: {type(e).__name__}"}
+        if stopped:
+            return {"refused": f"the request's change set was made against the commit {current.get('project_commit')} and the "
+                               f"project is at {commit}{stopped}: cancel the request, or put the project back on that commit"}
     return {"project_commit": commit, "current": current}
+
+
+def _stopped_by(project: str, current: dict, commit: str):
+    """Why the change set cannot go on at the project's commit, as the end of a sentence, else None. It goes on when
+    its own commit is that one or an ancestor of it, no path changed between them touches a path of the set, and every
+    path of the set is still versioned (else an ignore rule added since would drop a file without a word). The paths
+    named are the set's own."""
+    base = current.get("project_commit")
+    paths = [f["path"] for f in current.get("files") or []] + list(current.get("removed") or [])
+    if base != commit:
+        if _git(project, "--no-replace-objects", "merge-base", "--is-ancestor", str(base), commit).returncode != 0:
+            return ", which does not come from it"
+        # --relative: the set's paths are the project's, also when the project is a folder of its repository
+        done = subprocess.run(["git", "--no-replace-objects", "-C", project, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none",
+                               "--relative", str(base), commit, "--"],
+                              capture_output=True, timeout=120, check=False)
+        if done.returncode != 0:
+            return ", and git cannot say what changed between them"
+        moved = [p for p in done.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+        touched = sorted(p for p in paths if any(changeset.touches(p, other) for other in moved))
+        if touched:
+            return f", and these files of the change were changed since: {', '.join(touched)}"
+    lost = sorted(set(paths) - set(changeset.versioned_in(project, paths)))
+    if lost:
+        return f", and the project no longer versions these files of the change: {', '.join(lost)}"
+    return None
 
 
 def _reader(cfg: dict, current):
