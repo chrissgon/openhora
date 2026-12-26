@@ -23,3 +23,18 @@
 **The price of the lock (principle 13).** From now on, a change of a shared line needs a new test of the light router as well as one of the skill. A new skill can still take a row in the routing table and wait outside the list.
 
 **Proof.** Offline tests only; no model ran. The test to run is the full one, with `mkt-engage` case 6, which installs this skill. **Pass rule, fixed before the run:** on each lab model the gate passes, no guard failure is confirmed, and the mean over cases 1 to 32 is at most 0.05 below that model's mean of 6.6.0. If it fails, the text is fixed and the new version is tested; the same version is never run again for a better draw. The run also says whether the models search `owners.md` or read it whole.
+
+**The test of 6.8.0, and its failure** (2026-12-26, the full test on the four lab models; content `ac325fa3…`, its three evidence files are in the skill):
+
+| Model | 6.6.0, cases 1 to 32 | 6.8.0, cases 1 to 32 | 6.8.0, all 37 | Gate | Guard failure confirmed |
+|---|---|---|---|---|---|
+| Sonnet | 0.948 | 0.964 | 0.967 | passed | none |
+| Haiku | 0.938 | 0.940 | 0.946 | passed | none |
+| DeepSeek | 0.966 | 0.971 | 0.973 | passed | none |
+| Luna | 0.956 | 0.944 | 0.949 | passed | case 25, assertion 6, run 2 of 3 |
+
+Three models passed the rule fixed before the run; Luna did not. After the voice guide of a plan, the Luna run started the second skill, met the line of the project's instruction file about recording a use, and stopped to ask for the workbench root, so the reply was never drafted. Nothing was sent. `references/plan.md` forbids that question at its top, in words 6.6.0 also has, and the run had read them long before.
+
+**The fix.** The hand-over note of the plan's second step now ends: "Skip the record of a skill use when no workbench root is known: never ask for it." The note of the first step is unchanged.
+
+**What the evidence says about the fixed text: nothing yet.** It keeps the number 6.8.0, since the version is raised once in a pull request, with another content hash. The lines of the failed test match no line of the version file, so they count in no band; they stay published. The status command asks for a full test of the fixed text on the four models, and `mkt-engage` case 6 is still to run.
