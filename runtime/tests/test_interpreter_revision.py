@@ -47,7 +47,7 @@ def norm(said: str) -> str:
     (12, "The same question about customers, sales, prices or competitors is route."),
     (13, "Name an op that changes something only when the line asks for that change now."),
     (13, "A line that says not to do it, to keep the thing, or only tells what the person will do or has done asks for no change."),
-    (13, "With no open item that needs text, an event named with its day and hour is still event-create."),
+    (13, "With no open item that needs text, a line that only gives a thing with its day and hour, and names no act, is clarify (event-create, remind)."),
 ])
 def test_the_rule_holds_its_new_clause(number, clause):
     assert clause in rule(number)

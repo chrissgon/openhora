@@ -7,7 +7,7 @@
 | 4 | With an open item that needs text, a thing with a day or an hour that asks for no act is its answer; a line that asks for an act is a new request | #1445: an answer with a time opened a card or a reminder question |
 | 8 | Changing or taking out a part of a document is `route`; `file-replace` is only for the whole new content | #1445: a card that replaces the whole file |
 | 12 | A question about how the work or the project is going is `status`; the same about customers, sales, prices or competitors is `route` | #1465: "how are we doing?" was read as a question about something else |
-| 13 | An op that changes something is named only when the line asks for that change now | #1445: a card from a line that only mentions a thing |
+| 13 | An op that changes something is named only when the line asks for that change now; with no open item that needs text, a thing with its day and hour that names no act is `clarify` (guide rule L3) | #1445: a card from a line that only mentions a thing |
 
 **What changes for the person.** On a messaging app no list of words reads a question about the project's state: the model names `status` and the person gets "Shall I go ahead?" and then the same answer. The page, the terminal, the MCP mode and the conversation's own shell keep code's lists. No new sentence.
 
