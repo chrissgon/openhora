@@ -96,3 +96,17 @@ def test_a_change_signal_of_a_store_that_cannot_be_opened_is_a_refusal_and_hides
     status, _, body = call(five, "GET", "/api/v1/versions")
     found = {p["name"]: body["versions"][p["id"]] for p in five.projects}
     assert status == 200 and set(found[BROKEN]) == {"error"} and all("version" in found[n] for n in NAMES if n != BROKEN)
+
+
+# --- part B: the light read of the settings ---------------------------------------------------------------------------------------------------------
+
+
+def test_the_light_read_of_the_settings_says_what_config_says_of_them_and_asks_nothing_about_the_models(five, monkeypatch):
+    path = five.projects[2]["path"]
+    full = ops.config(path)
+    monkeypatch.setattr(ops_models, "router_entry", lambda *a, **k: pytest.fail("the router's bands were read"))
+    assert ops_reads.settings(path) == {"sha256": full["sha256"], "accepted": True, "channels": full["channels"]}
+    with (Path(path) / "docs" / "workbench" / "runtime.json").open("ab") as file:
+        file.write(b" ")
+    again = ops_reads.settings(path)
+    assert again["accepted"] is False and again["sha256"] != full["sha256"], "read now, an unaccepted file included"

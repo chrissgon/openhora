@@ -198,7 +198,7 @@ def _widening(cfg: dict, store, conn, accepted):
 def context(project: str, *, check_config: bool = True) -> dict:
     """What every operation starts from: {"cfg", "store", "conn"}. The store is created or migrated here
     (idempotent), so the first operation on a project needs no separate setup step. With check_config (every
-    operation but accept_config, config and service_check; version passes False only to make a store that does not
+    operation but accept_config, config, service_check and the list of projects' ops_reads.settings; version passes False only to make a store that does not
     exist yet, and checks the hash itself on every call), the configuration's hash must be the one the person
     accepted last."""
     cfg = _config_of(project)
