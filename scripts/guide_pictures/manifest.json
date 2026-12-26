@@ -1,5 +1,5 @@
 {
-  "fingerprint": "f4d5d3a2cb6fa723b3ac1a4273f677dc7774d02d04a96c13a44880d88b0fe8e7",
+  "fingerprint": "49a7896b6facba8e7b0f6bdd9ab2cb7784cc1cbf82b6c825e81b2f52f35a77bc",
   "playwright": "1.63.0",
   "browser": "chromium 159.0.8154.112",
   "platform": "linux 6.18.44-fc-v5705",
@@ -239,8 +239,8 @@
       "id": "profiles",
       "theme": "dark",
       "file": "interface/guide/profiles-dark.webp",
-      "sha256": "90fd8b5b315a14828a46ee736e198dec1a86a0bd00c48d059d03bd2bef092994",
-      "bytes": 24242,
+      "sha256": "daea9febd1040151b45d514ea82f70b370485403e69295e3f1f1690547b04f87",
+      "bytes": 24282,
       "width": 720,
       "height": 405,
       "quality": 0.82,

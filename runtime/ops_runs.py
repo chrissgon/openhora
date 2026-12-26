@@ -48,6 +48,7 @@ import ops_waits
 import autonomy
 import dispatcher
 import documents
+import hidden_text  # noqa: E402  (a path as a person reads it)
 import imported
 import lab
 import parallel
@@ -157,13 +158,13 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
         parts += ["", UNSEEN_PARAGRAPH.format(n=unseen)]
     held = start or {}
     if held.get("blocked"):
-        parts += ["", RESUMED_LINE, *_listed([workcopy.shown_path(f["path"]) for f in held.get("files") or []]
-                                             + [f"removed: {workcopy.shown_path(rel)}" for rel in held.get("removed") or []])]
+        parts += ["", RESUMED_LINE, *_listed([hidden_text.shown_path(f["path"]) for f in held.get("files") or []]
+                                             + [f"removed: {hidden_text.shown_path(rel)}" for rel in held.get("removed") or []])]
     refused = [r for r in (tried or {}).get("refused") or [] if (tried or {}).get("blocked")]
     if refused:
-        parts += ["", REFUSED_LINE, *_listed([f"{workcopy.shown_path(r['path']) or '(the whole set)'}: {r['reason']}" for r in refused])]
+        parts += ["", REFUSED_LINE, *_listed([f"{hidden_text.shown_path(r['path']) or '(the whole set)'}: {r['reason']}" for r in refused])]
     if absent:
-        parts += ["", LEFT_LINE, *_listed([f"{item['state']}: {workcopy.shown_path(path)}" for path, item in sorted(absent.items())])]
+        parts += ["", LEFT_LINE, *_listed([f"{item['state']}: {hidden_text.shown_path(path)}" for path, item in sorted(absent.items())])]
     if held.get("blocked") or absent:
         parts += ["", REMOVED_LINE]
     if handed:

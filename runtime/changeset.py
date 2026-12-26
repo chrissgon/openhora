@@ -43,6 +43,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import hidden_text  # noqa: E402  (the same folder: a path as a person reads it)
 import lab  # noqa: E402  (the same folder: run_command, the one way a command runs in the container)
 import path_rule  # noqa: E402  (the same folder)
 
@@ -349,8 +350,7 @@ def held_back(summary):
     if "error" in made:
         return made["error"]
     if made.get("blocked"):
-        import workcopy      # here: workcopy is the heavier module, and only this sentence needs it
-        refused = "; ".join(f"{workcopy.shown_path(r['path']) or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
+        refused = "; ".join(f"{hidden_text.shown_path(r['path']) or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
         return f"its change set is blocked ({refused})"
     return None
 

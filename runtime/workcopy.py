@@ -57,7 +57,6 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
-import hidden_text  # noqa: E402
 import lab  # noqa: E402  (the same folder)
 import load_once  # noqa: E402
 import path_rule  # noqa: E402
@@ -632,18 +631,6 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
         if cls not in ("ignored", "versioned"):
             kept.append({"path": rel, "class": cls, "reason": "the run deleted it; the project's file is left as it is"})
     return returned, kept, state_report
-
-
-def shown_path(path: str) -> str:
-    """A path as a person or a model reads it: it is data, so line breaks and hidden characters are escaped, and one
-    that holds what looks like a credential is not printed."""
-    if not path:
-        return path
-    if credential_findings(path):
-        return "(a path that looks like it holds a credential)"
-    if not path.isprintable() or hidden_text.refused(path):
-        return path.encode("unicode_escape").decode("ascii")
-    return path
 
 
 def masked_reply(text: str) -> tuple:

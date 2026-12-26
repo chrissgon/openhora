@@ -42,7 +42,6 @@ import effects  # noqa: E402
 import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the table of operations: the one place that spells the terminal's command)
 import phrases  # noqa: E402
-import workcopy  # noqa: E402
 
 PROVIDER_CLASS = "integration:vcs"
 GATE = True  # a skill's confirmation gate can name its word (runtime/effects.py)
@@ -181,7 +180,7 @@ def body(doc: dict, sha256: str) -> str:
         lines += ["Removed:"] + [f"- {rel}" for rel in doc["removed"]]
     if doc.get("left_out"):
         lines += ["", phrases.en("RUN_FILES_LEFT_OUT")]
-        lines += [f"- {changesets.CARD_WORDS[item['state']]}: {workcopy.shown_path(item['path'])}" for item in doc["left_out"][:50]]
+        lines += [f"- {changesets.CARD_WORDS[item['state']]}: {hidden_text.shown_path(item['path'])}" for item in doc["left_out"][:50]]
         if len(doc["left_out"]) > 50:
             lines.append(f"- and {len(doc['left_out']) - 50} more")
     if doc.get("left_in_project"):

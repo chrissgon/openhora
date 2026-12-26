@@ -18,7 +18,7 @@ from test_effects import CODE, answers
 ops = st.load("ops")
 phrases = st.load("phrases")
 refusal_note = st.load("refusal_note")
-workcopy = st.load("workcopy")
+hidden_text = st.load("hidden_text")
 
 
 
@@ -309,8 +309,8 @@ def test_a_path_with_a_line_break_cannot_add_a_line_to_the_prompt(tree):
 
 
 def test_a_path_that_looks_like_a_credential_is_not_printed():
-    assert token() not in workcopy.shown_path(f"src/{token()}.txt")
-    assert workcopy.shown_path("src/a\u200bb") == "src/a\\u200bb"
+    assert token() not in hidden_text.shown_path(f"src/{token()}.txt")
+    assert hidden_text.shown_path("src/a\u200bb") == "src/a\\u200bb"
 
 
 def test_a_task_with_a_gate_never_starts_from_its_own_blocked_set(tree):
