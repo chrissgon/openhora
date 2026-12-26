@@ -566,21 +566,24 @@ def _records(ctx: dict, request_id: int) -> dict:
 
 
 def _left_in_project(ctx: dict, task: dict, chosen: dict) -> list:
-    """The documents this request's runs wrote that are not part of the change set and are not as HEAD has them (changed,
-    or not versioned): what a pull request leaves in the project."""
+    """The files this request's runs wrote that are not part of the change set and are not as HEAD has them: what a pull
+    request leaves in the project. A file HEAD does not have is named only when it is a document; the state file never is."""
     project = ctx["cfg"]["project"]
     held = {f["path"] for f in chosen["files"]} | set(chosen["removed"])
     stay = []
     for path in sorted(set(_records(ctx, task["parent_id"])) - held):
         data = _project_bytes(project, path)
-        if data is None or path_rule.classify(path) != "document":
+        if data is None or path == path_rule.STATE:
             continue
         try:
             done = subprocess.run(["git", "--no-replace-objects", "-C", project, "cat-file", "blob", f"HEAD:{path}"],
                                   capture_output=True, timeout=120, check=False)
         except (OSError, subprocess.SubprocessError):
             done = None
-        if done is None or done.returncode != 0 or done.stdout != data:      # any doubt: it is named
+        missing = done is None or done.returncode != 0
+        if missing and path_rule.classify(path) != "document":
+            continue      # a lint file beside a new document, say
+        if missing or done.stdout != data:      # any doubt: it is named
             stay.append(path)
     return stay
 
