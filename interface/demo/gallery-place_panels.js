@@ -4,6 +4,7 @@
 import { h } from "../js/dom.js";
 import { createPlacePanel, section, kv, badge, command, leaves, failure, emptyBlock } from "../js/blocks/place-panel.js";
 import { channelView } from "../js/blocks/place-channel.js";
+import { deliveryWords } from "../js/app/models/delivery.js";
 import { archiveView } from "../js/blocks/place-archive.js";
 import { newSourceView } from "../js/blocks/place-new-source.js";
 import { sourceView } from "../js/blocks/place-source.js";
@@ -37,6 +38,8 @@ const CAPTIONS = {
   "ub-18/channel-not-by-service": "Not started by this service (EDGE-54): a bridge started by hand is not seen; the sentence says so and that the start command exits with code 4 while that bridge holds the platform",
   "ub-18/channel-empty": "Empty: no sender is listed, so the senders table gives way to the sentence; the bridge skips this channel. The interpreter does not read it",
   "ub-18/channel-error": "Error: the channel read failed; the failure notice with the service's message and Try again",
+  "ub-18/channel-undelivered": "Not delivering: the app says it did not deliver some messages; a warning note for each failure comes first in Details",
+  "ub-18/channel-undelivered-older-service": "Not delivering, on a service without the channel read: the warning notes stand above the one neutral line",
   "ub-18/archive-default": "Default (SCREEN-13): the head holds the title, New source and Close; under it Sources with its count, a Search sources field, every source with its status and last activity; a row opens the source panel with “Back to Archive”",
   "ub-18/archive-empty": "Empty: no source yet; the sentence points to New source in the head, the terminal command stays under it, and New source is still offered (EDGE-2)",
   "ub-18/archive-no-new-source": "New source hidden: the page's permissions withhold sources, so New source is not drawn; the list stays, and a row still opens its source panel. Keyboard focus on a row",
@@ -150,6 +153,10 @@ const TELEGRAM = {
   state: "ready", platform: "Telegram", channel: "running", lastActivity: "10:00 today", noticeMode: "text", publicAddress: "not needed",
   command: START, leave: LEAVE, never: NEVER, senders: SENDERS, widening: WIDENING, interpreter: true,
 };
+const UNDELIVERED = [
+  deliveryWords("whatsapp-cloud", { code: 131042, cause: "payment", count: 3 }, "3 Sep 2026 14:05"),
+  deliveryWords("whatsapp-cloud", { code: 131026, cause: "person", count: 1 }, "3 Sep 2026 15:20"),
+];
 const channel = (changes, focus) => panel(channelView({ ...TELEGRAM, ...changes }, {}), focus);
 const linkNamed = (word) => (el) => Array.from(el.querySelectorAll(".wb-blk-pl-link")).find((b) => b.textContent === word);
 
@@ -334,6 +341,9 @@ const DRAW = {
     reason: "A bridge started by hand is not shown here. The start command exits with code 4 while that bridge holds the platform." }),
   "ub-18/channel-empty": () => channel({ platform: "WhatsApp", senders: [], widening: [], interpreter: false, command: MEND }),
   "ub-18/channel-error": () => channel({ state: "error", error: "The read failed: the service did not answer in time." }),
+  "ub-18/channel-undelivered": () => channel({ platform: "WhatsApp", undelivered: UNDELIVERED }),
+  "ub-18/channel-undelivered-older-service": () => channel({ platform: "WhatsApp", state: "older",
+    line: "WhatsApp is connected. The rest of this panel needs a newer version of openhora.", undelivered: UNDELIVERED }),
 
   "ub-18/archive-default": () => archive({}),
   "ub-18/archive-empty": () => archive({ sources: [] }),

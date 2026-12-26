@@ -84,7 +84,7 @@ def test_the_model_selects_words_and_builds_only_the_closed_edits(tmp_path):
 
 PRELUDE = r"""
 import { byClass, click, textOf, find } from "@FAKE@";
-import { createCaptionReview, STALE_TEXT, NO_REVIEW, GATE_LINE, READ_ONLY_LINE, TERMINAL_LINE } from "@JS@/longform/lobby-captions.js";
+import { createCaptionReview, STALE_TEXT, NO_REVIEW, GATE_LINE, READ_ONLY_LINE, FIXED_LINE } from "@JS@/longform/lobby-captions.js";
 import { LAN_MEDIA } from "@JS@/cards/deliver.js";
 const proto = Object.getPrototypeOf(document.createElement("dialog"));
 proto.showModal = function () { this.open = true; };
@@ -138,6 +138,8 @@ function make(options = {}) {
     videoLookStills: async (p, t) => { calls.push(["looks", p, t]); if (o.drawn) o.view.looks.stills = structuredClone(o.drawn); return { job: "jl" }; },
     videoLookStillFile: async (p, t, name) => { calls.push(["look-file", p, t, name]); return new Blob(["png"], { type: "image/png" }); },
     videoCatalogue: async (p) => { calls.push(["catalogue", p]); return structuredClone(CATALOGUE); },
+    videoMediaSet: async () => structuredClone(o.set || {}),
+    audioFind: async () => ({ job: "js" }),
     pending: async () => ({ pending: structuredClone(o.pendings) }),
     answer: async (p, id, text) => { calls.push(["answer", p, id, text]); return {}; },
     videoRun: async (p, t) => { calls.push(["run", p, t]); return { job: "j1" }; },
@@ -162,7 +164,7 @@ out.rows = rows;
 out.classes = { left: (word(r.el, "aside").attrs.class), estimated: word(r.el, "in").attrs.class, edited: word(r.el, "shop").attrs.title };
 out.counts = textOf(byClass(r.el, "wb-cr-counts")[0]);
 out.title = textOf(tag(r.el, "h3")[0]);
-out.terminal = textOf(r.el).includes(TERMINAL_LINE);
+out.terminal = textOf(r.el).includes(FIXED_LINE);
 out.openAfter = [r.el.open, r.calls[0]];
 
 // edit one word: exactly one edit, the revision the page read, then a new read
@@ -389,8 +391,8 @@ const after = make({ director: { ...director, revisable: true, supervised_note: 
   items: { a1: { mark: "spoken", why: HOSTILE } }, not_applied: [{ op: "animation", code: "figure_not_spoken", field: "params.text" }] } });
 await after.review.open(900, "review"); await settle();
 out.after = { mark: byClass(after.el, "wb-cr-director-mark").map(textOf), why: byClass(after.el, "wb-cr-director-why").map(textOf), left: byClass(after.el, "wb-cr-director-left").map(textOf),
-  note: byClass(after.el, "wb-cr-director-note").map(textOf), imgs: tag(after.el, "img").length, revise: labels(after.el).includes("Ask for changes"), field: tag(after.el, "input").filter((n) => n.attrs.class === "wb-cr-director-field").length };
-const field = tag(after.el, "input").find((n) => n.attrs.class === "wb-cr-director-field");
+  note: byClass(after.el, "wb-cr-director-note").map(textOf), imgs: tag(after.el, "img").length, revise: labels(after.el).includes("Ask for changes"), field: tag(after.el, "input").filter((n) => n.attrs.class.split(" ").includes("wb-cr-director-field")).length };
+const field = tag(after.el, "input").find((n) => n.attrs.class.split(" ").includes("wb-cr-director-field"));
 type(field, "  make the card earlier  "); click(btn(after.el, "Ask for changes")); await settle();
 out.revision = after.calls.filter((c) => c[0] === "direct");
 // not offered: the service says no, a gate, no policy, the local network
@@ -813,3 +815,111 @@ def test_a_cutaway_has_a_follow_the_look_switch_that_sends_true_and_then_false_a
     assert got["sent"] == [[{"op": "slot_grade", "slot": "beat7", "follow": True}], [{"op": "slot_grade", "slot": "beat7", "follow": False}]]
     assert got["bare"] == "No look on these words"
 
+
+LOOK_OF_FIELDS = PRELUDE + r"""
+const director = { available: true, revisable: true, button: "Propose the edit", revise_button: "Ask for changes", sent: "s", items: {}, mark_labels: {}, not_applied: [] };
+CATALOGUE.blocks.push({ name: "oh:split", kind: "layout", params: { photo: { type: "image", required: true }, side: { type: "choice", values: ["left", "right"] } },
+  samples: [{}], use_when: "A picture beside the speaker.", engines: ["ffmpeg"], addable: true, why: null });
+const view = { ...VIEW(), slots: [{ slot: "beat7", type: "image", description: "a shop", choice: "stock", search: "shop front", want: "image" }],
+  audio: { library: { music: [{ id: "tune-1" }], sfx: [{ id: "pop-1" }] } } };
+const r = make({ view, director, allowed: [...ALL, "video-media-find", "video-audio-approve", "audio-find"] });
+await r.review.open(900, "review"); await settle();
+click(word(r.el, "Aster")); await settle();
+click(btn(r.el, "Add an animation")); await settle();
+click(btn(crow(r.el, "oh:split"), "Use this")); await settle();
+const drawn = [...r.el.walk()].filter((n) => n.tagName === "SELECT" || n.tagName === "INPUT")
+  .map((n) => ({ tag: n.tagName, type: n.attrs.type || "", cls: (n.attrs.class || "").split(" "), name: n.attrs["aria-label"] || "", max: n.attrs.maxlength || null,
+    label: n.parent && n.parent.attrs.class ? n.parent.attrs.class.split(" ") : [] }));
+console.log(JSON.stringify({ drawn }));
+"""
+
+
+@needs_node
+def test_the_dialogs_fields_lists_and_checkbox_wear_the_pages_own_look(tmp_path):
+    drawn = run_node(tmp_path, LOOK_OF_FIELDS)["drawn"]
+    lists = [d for d in drawn if d["tag"] == "SELECT"]
+    fields = [d for d in drawn if d["tag"] == "INPUT" and d["type"] in ("text", "number", "")]
+    boxes = [d for d in drawn if d["type"] == "checkbox"]
+    assert {d["name"] for d in lists} >= {"Kind for beat7", "Music under the speech", "Looking for"} and len(lists) >= 5, "the lists of the dialog are drawn"
+    assert {d["name"] for d in fields} >= {"Search words for beat7", "What to change", "Words to search music online", "Words to search sound effects online"}
+    for d in lists + fields:
+        assert "pui-input" in d["cls"] and "wb-field-input" in d["cls"] and "wb-cr-field" in d["cls"], d
+    assert [("pui-checkbox" in d["cls"], "wb-cr-check" in d["label"]) for d in boxes] == [(True, True)], "the switch and its words stand on one line"
+    assert [d["max"] for d in fields if d["name"].startswith("Words to search")] == ["60", "60"], "the service takes 60 letters and refuses more"
+
+
+PLAIN = PRELUDE + r"""
+const fixed = async (extra) => {
+  const r = make({ view: { ...VIEW(), ...extra } });
+  await r.review.open(900, "review"); await settle();
+  const section = byClass(r.el, "wb-cr-sec").find((s) => textOf(s).startsWith(TITLE_OF));
+  return section ? byClass(section, "wb-cr-note").map(textOf) : null;
+};
+const TITLE_OF = "Set when the video was made";
+console.log(JSON.stringify({ set: await fixed({ theme: "identity", cover_offset_ms: 1200 }), unset: await fixed({ face_box: null, cover_offset_ms: null, theme: null }), line: FIXED_LINE }));
+"""
+
+
+@needs_node
+def test_what_the_page_cannot_change_is_said_in_plain_words(tmp_path):
+    got = run_node(tmp_path, PLAIN)
+    assert got["line"] == "The face area, the cover and the theme cannot be changed on this page yet."
+    assert got["set"] == ["Face area: set", "Cover: 1.2 s into the video", "Theme: identity", got["line"]]
+    assert got["unset"] == ["Face area: not set", "Cover: not set", "Theme: not set", got["line"]]
+    for line in got["set"] + got["unset"]:
+        assert not any(word in line.lower() for word in ("terminal", "captions-edit", "{", " ms", "command")), line
+
+
+
+PAGE_MARKS = PRELUDE + r"""
+const page = "https://example.org/a\u200bb";
+const view = { ...VIEW(), slots: [{ slot: "beat7", type: "image", description: "a shop", choice: "stock", search: "shop front", want: "image" }],
+  audio: { library: { music: [{ id: "tune-1" }], sfx: [{ id: "pop-1" }] } } };
+const r = make({ view, allowed: [...ALL, "video-media-find", "video-media-set", "video-audio-approve", "audio-find"],
+  set: { found: { slots: [{ slot: "beat7", candidates: [{ pick: "p1", col: 1, licence: "unverified", page_host: "example.org", page }] }] } },
+  runResult: { confirmed: true, kind: "music", find: "f1", candidates: [{ candidate: "c1", title: "Tune", page }] } });
+await r.review.open(900, "review"); await settle();
+type(tag(r.el, "input").find((n) => n.attrs["aria-label"] === "Words to search music online"), "calm piano");
+click(btn(r.el, "Find music")); await settle();
+const out_ = byClass(r.el, "wb-cr-page").map((n) => [textOf(n).startsWith("Page: https://example.org/a"), byClass(n, "wb-blk-dcd-hid").length]);
+console.log(JSON.stringify(out_));
+"""
+
+
+@needs_node
+def test_a_hidden_character_in_the_address_of_a_candidates_page_is_marked(tmp_path):
+    assert run_node(tmp_path, PAGE_MARKS) == [[True, 1], [True, 1]], "the picture's page and the sound's page"
+
+
+SLOT_LIST = PRELUDE + r"""
+const view = { ...VIEW(), slots: [{ slot: "beat7", type: "image", beat: 7, description: "a shop", choice: "stock", search: "shop front", want: "image" }] };
+const sections = async (options) => {
+  const r = make({ view, ...options });
+  await r.review.open(900, "review"); await settle();
+  return byClass(r.el, "wb-cr-sec").map((s) => [textOf(byClass(s, "wb-cr-head")[0]), byClass(s, "wb-cr-note").map(textOf).filter((t) => t.startsWith("Slot ")), byClass(s, "wb-cr-media-slot").length])
+    .filter(([title]) => ["Pictures", "Picture slots", "Set when the video was made"].includes(title));
+};
+const allowed = [...ALL, "video-media-find"];
+const other = { ...view.slots[0], slot: "add1", type: "image|clip", beat: null, description: "" };
+console.log(JSON.stringify({ here: await sections({ allowed }), lan: await sections({ allowed, host: "192.168.0.7" }),
+  gate: await sections({ allowed, mode: "gate" }), unallowed: await sections({ allowed: ALL }), odd: await sections({ allowed, host: "192.168.0.7", view: { ...view, slots: [other] } }) }));
+"""
+
+
+@needs_node
+def test_the_slots_are_listed_once_and_never_under_what_cannot_be_changed(tmp_path):
+    got = run_node(tmp_path, SLOT_LIST)
+    assert got["here"] == [["Pictures", [], 1], ["Set when the video was made", [], 0]], "Pictures already lists them"
+    listed = ["Picture slots", ["Slot beat7: image, beat 7, a shop"], 0]
+    assert got["lan"] == [["Pictures", [], 0], listed, ["Set when the video was made", [], 0]]
+    assert got["gate"] == got["unallowed"] == [listed, ["Set when the video was made", [], 0]], "no Pictures section, so the slots are listed"
+    assert got["odd"][1] == ["Picture slots", ["Slot add1: image or clip"], 0], "no beat, no words for one; either kind in words"
+
+
+def test_the_switch_and_its_words_stay_on_one_line_and_reach_44_px_on_the_narrow_band():
+    css = (INTERFACE / "css" / "longform.css").read_text(encoding="utf-8")
+    flex = ".wb-cr-check { display: flex; align-items: center; gap: 8px; }"
+    assert flex in css and css.index(flex) > css.index(".wb-cr-label { display: grid;"), "the switch's flex comes after the label's grid, so it wins"
+    narrow = "".join(re.findall(r"@media \(max-width: 899px\) \{\n(.*?)\n\}", css, re.S))
+    assert ".wb-cr-field, .wb-cr-check { min-height: 44px; }" in narrow
+    assert not re.search(r"\.wb-cr-(check|label)\b[^{]*\{[^}]*display", narrow), "the narrow band does not undo the line"
