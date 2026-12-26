@@ -49,7 +49,7 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
-ASKING = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ")      # why the card of a run waits for the person: these ask for an answer (messaging_bridge.noted_review)
+ASKING = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
 RUN = ASKING + ("RUN_FILES_NOT_SEEN",)      # every note on top of a run's card; the last one only tells
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
@@ -138,6 +138,18 @@ def opening(why: str, said) -> str:
 
 def noted(notes: list, body: str) -> str:
     return "".join(phrases.en(key) + "\n\n" for key, _fields_of in notes) + body
+
+
+def asks(item: dict) -> bool:
+    """Whether the card of this decision says "answer here", so that a reply to it is its answer: a review with a note of ASKING (#1449), or the review of a refused pull request with a stored reason
+    of PULL_REQUEST other than NO_KIND, the one that asks for nothing (#1437). False for a review stored with no phrase."""
+    payload = item.get("payload") if item.get("kind") == "review" else None
+    if not isinstance(payload, dict):
+        return False
+    if any(n[0] in ASKING for n in payload.get("notes") or ()):
+        return True
+    record = payload.get("effect")
+    return isinstance(record, dict) and record.get("opened") is False and valid(record.get("said"), PULL_REQUEST) and record["said"][0] != NO_KIND
 
 
 def unnoted(item: dict) -> str:

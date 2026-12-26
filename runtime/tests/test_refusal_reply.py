@@ -1,0 +1,89 @@
+"""A reply to the card of a refused pull request answers its review (REFUSAL-REPLY; #1437), over the real messaging bridge, operations layer and store. Stand-in messenger and code provider; offline,
+invented names.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_refusal_reply.py
+"""
+from __future__ import annotations
+
+import json
+import string
+import types
+
+import pytest
+
+import standin_tree as st
+from test_effects import gate_project, shown_gate, tree  # noqa: F401  (a fixture)
+from test_refusal_note import HIDDEN, ops, phrases, refusal_note, speak
+from test_refusal_note_phone import SENDER, make_bridge
+
+drafts, ops_natural = st.load("drafts"), st.load("ops_natural")
+AGAIN = "Write that part again, shorter"
+ALL = ("read", "talk", "answer", "release", "reject-cancel")
+
+
+@pytest.fixture
+def desk(tree, tmp_path, monkeypatch):  # noqa: F811
+    """`desk(...)` is a project with a refused pull request whose card was sent: `.reply(text)` sends a reply to it, `.said` is what reached the conversation, `.texts()` what was sent since."""
+    def make(language="en", groups=ALL):
+        case = gate_project(tree, gate=shown_gate(tree, HIDDEN))
+        speak(case["path"], language, policies={"mine": {"groups": list(groups)}}, channels={"messaging": "mine"},
+              messaging={"senders": {"telegram": [SENDER]}, "notices": "text", "page_url": None})
+        made, project, sent = make_bridge(case, tmp_path, monkeypatch)
+        number = case["item"]["id"]
+        assert made.send_card(project, made.settings(project), ops.pending(case["path"], number), SENDER) is True
+        card = [c for c in made.ledger.data["cards"] if c["pending_id"] == number][-1]
+        before, said, say = len(sent().splitlines()), [], made.say
+        monkeypatch.setattr(made, "say", lambda project, chat, text: said.append(text))
+
+        def send(text, reply_to=None, chat=SENDER, private=True):
+            made.handle({"update_id": 1, "sender": SENDER, "chat": chat, "private": private, "text": text, "action": None, "action_ref": None, "reply_to": reply_to})
+            for thread in list(made.threads):
+                thread.join(30)
+            return ops.pending(case["path"], number)
+        return types.SimpleNamespace(bridge=made, project=project, path=case["path"], number=number, said=said, say=say, send=send,
+                                     reply=lambda text, **more: send(text, reply_to=card["message_id"], **more),
+                                     texts=lambda: [json.loads(row)["message"]["text"] for row in sent().splitlines()[before:]])
+    drafts.clear()
+    yield make
+    drafts.clear()
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_a_reply_to_the_card_of_a_refused_pull_request_answers_it_once(desk, language):
+    d = desk(language)
+    item = d.reply(AGAIN)
+    assert (item["status"], item["answer"], d.said, len(d.texts())) == ("resolved", AGAIN, [], 1)
+    assert d.reply("Another text")["answer"] == AGAIN and d.said == [] and f"#{d.number}" in d.texts()[-1], "a second reply changes nothing and is told so"
+
+
+def test_a_sender_who_may_not_answer_changes_nothing_and_is_told(desk):
+    d = desk(groups=("read", "talk"))
+    assert d.reply(AGAIN)["status"] == "open" and d.said == [] and len(d.texts()) == 1
+
+
+def test_a_reply_in_a_group_does_nothing(desk):
+    d = desk()
+    assert d.reply(AGAIN, chat="-100777", private=False)["status"] == "open" and d.said == [] and d.texts() == []
+
+
+def test_a_line_that_is_no_reply_and_a_reply_with_another_choice_answer_nothing(desk):
+    d = desk()
+    assert d.send(AGAIN)["status"] == "open" and d.reply("cancel")["status"] == "open" and d.said == [AGAIN, "cancel"]
+
+
+def test_only_a_review_whose_sentence_says_answer_here_asks_for_an_answer():
+    review = lambda **effect: {"kind": "review", "payload": {"effect": {"opened": False, **effect}}}  # noqa: E731
+    for key in refusal_note.PULL_REQUEST:
+        fields = {name: "x" for _b, name, _s, _c in string.Formatter().parse(phrases.text(key, {"language": "en"})) if name}
+        says = "answer here" in phrases.text(key, {"language": "en"}, **fields).lower()
+        assert refusal_note.asks(review(said=[key, fields])) is says, key
+    assert not refusal_note.asks(review(why="stored before the phrases"))
+
+
+def test_a_reply_to_the_card_is_not_the_answer_to_the_open_question_of_a_write(desk):
+    d = desk()
+    drafts.put("messaging", f"telegram:{SENDER}", {"kind": "write", "op": "event-create", "family": "calendar", "project": ops_natural.project_key(d.path), "slots": {"start": "2026-10-22T10:00"},
+                                                   "origins": {}, "need": "title", "slot": "title", "options": [], "multi": False, "said": ["x"], "retries": 0, "sentence_key": "NW_ASK_TITLE",
+                                                   "fields": {"when": "x"}}, "write", ttl=600)
+    assert d.bridge.write_open(d.project, SENDER)
+    assert d.reply("Shorter")["answer"] == "Shorter" and drafts.get("messaging", f"telegram:{SENDER}", "write"), "the question still waits"

@@ -298,7 +298,9 @@ def reminder_expired_take(bridge, turn, found):
 
 
 def write_draft_applies(bridge, turn):
-    return _open_frame(turn) and not turn.drafted and turn.kind in FREE and not turn.raw.lstrip().startswith("/") and bridge.write_open(turn.project, turn.chat)
+    if not (_open_frame(turn) and not turn.drafted and turn.kind in FREE and not turn.raw.lstrip().startswith("/") and bridge.write_open(turn.project, turn.chat)):
+        return False
+    return not (turn.kind == "reply" and _answers_card(bridge, turn.record(turn.intent["reply_to"]), turn.intent["text"]))      # a reply that answers a card leaves this question waiting (#1437)
 
 
 def write_draft_take(bridge, turn, found):
@@ -615,6 +617,11 @@ def decision_typed(bridge, turn) -> bool:
     return True
 
 
+def _answers_card(bridge, card, text: str) -> bool:
+    """Whether `text`, sent as a reply to the message of `card` (a ledger record or None), answers its decision: a question, or a review that says "answer here" unless the text says another of its choices."""
+    return bool(card) and (card["kind"] == "question" or (bridge.noted_review(card) and not natural.other_choice(text)))
+
+
 def reply(bridge, turn) -> bool:
     if turn.kind != "reply":
         return False
@@ -626,7 +633,7 @@ def reply(bridge, turn) -> bool:
             return True
         bridge.handovers.replied(target, turn.chat, card, turn.first_line)
         return True
-    asks = bool(card) and (card["kind"] == "question" or (bridge.noted_review(card) and not natural.other_choice(turn.intent["text"])))      # a review with `notes` says "answer here" (#1449)
+    asks = _answers_card(bridge, card, turn.intent["text"])
     target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and (asks or card["kind"] == "effect") else None
     if target is not None and not bridge.listed_in(target, turn.sender):
         bridge.log(bridge.DROPPED)
