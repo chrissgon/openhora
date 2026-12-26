@@ -18,6 +18,7 @@ from test_simple_route_runs import (LINE, Lab, item, lab, metered, ops, ops_core
 
 change_level = st.load("change_level")
 FOLDERS = {"failed-3000": 4, "failed-4000": 5}
+FAILED, SET_ASIDE = "FAILED:", "ASIDE:"    # before an answer: the call fails all the same; it leaves a set-aside attempt
 
 
 def sized(size="small", security=False, why="one screen only") -> str:
@@ -37,6 +38,13 @@ class SizedLab(Lab):
             answer = answer()
         if answer == "raise":
             raise lab.LabError("docker", "Docker is not running")
+        failed = answer == "fail" or answer.startswith(FAILED)
+        answer = answer[len(FAILED):] if answer.startswith(FAILED) else answer
+        if answer.startswith(SET_ASIDE):     # an attempt the lab set aside inside the call's folder
+            answer = answer[len(SET_ASIDE):]
+            aside = Path(dest, "failed-1", "outputs")
+            aside.mkdir(parents=True)
+            (aside / "timing.json").write_text(json.dumps({"total_tokens": 7}), encoding="utf-8")
         out = Path(dest, "outputs")
         out.mkdir(parents=True, exist_ok=True)
         (out / "response.md").write_text(answer, encoding="utf-8")
@@ -48,7 +56,7 @@ class SizedLab(Lab):
         result = {"status": "ok", "failure": None, "response": answer, "changes": {"created": [], "modified": [], "deleted": []},
                   "staged": [], "run_dir": dest, "outputs": str(out), "counts": counts, "image_digest": st.STANDIN_IMAGE,
                   "timing": {"total_tokens": 10, "cost_usd": 0.001, "duration_ms": 3}}
-        if answer == "fail":
+        if failed:
             result.update(status="failed", failure={"kind": "timeout", "reason": "too slow", "detail": None})
         return result
 
@@ -129,14 +137,14 @@ def test_two_calls_with_no_tools_run_with_the_same_model_and_cap(world):
     assert one["prompt"] == two["prompt"] == change_level.build_prompt(LINE, [])
     for call in (one, two):
         assert call["no_tools"] and call["files"] == [] and call["skill"] is None
-        assert (call["model"], call["max_cost"], call["timeout"]) == (
-            router_call["model"], router_call["max_cost"], router_call["timeout"])
+        assert (call["model"], call["max_cost"]) == (router_call["model"], router_call["max_cost"])
+        assert (call["timeout"], call["retries"], call["one_start"]) == (120, 0, True)
     assert len(world["lab"].calls) == 4
     payload = decision["payload"]
     assert keys(payload) == ["a"]
     assert payload["levels"] == [{"delivery": 1, "item": LINE, "level": "small", "reason": "", "by": "read",
                                   "security": False, "offers": ["small", "standard", "large"], "why": "one screen only"}]
-    assert level_line(decision) == "Level: Small: make the change, then the pull request. one screen only"
+    assert level_line(decision) == 'Level: Small: make the change, then the pull request. "one screen only"'
     run = row(world, out["run_id"])
     assert (run["tokens"], run["attempts"], run["duration_ms"]) == (220, 4, 12)
 
@@ -144,7 +152,7 @@ def test_two_calls_with_no_tools_run_with_the_same_model_and_cap(world):
 def test_the_higher_size_wins(world):
     _, decision = planned(world, sized("small"), sized("standard", why="two files"))
     assert keys(decision["payload"]) == ["a", "b"]
-    assert level_line(decision) == "Level: Standard: fewer steps, with no separate review. two files"
+    assert level_line(decision) == "Level: Standard: fewer steps, with no separate review. \"two files\""
 
 
 def test_a_small_quick_change_of_the_login_that_one_calls_security_is_large(world):
@@ -155,7 +163,7 @@ def test_a_small_quick_change_of_the_login_that_one_calls_security_is_large(worl
     assert (entry["level"], entry["reason"], entry["security"], entry["offers"]) == (
         "large", "LEVEL_SECURITY", True, ["standard", "large"])
     assert level_line(decision) == ("Level: Large: every step, with a review. This change touches security, so it cannot be "
-                                    "small. it changes the login")
+                                    'small. "it changes the login"')
     with pytest.raises(ops_core.OpsError, match="touches security"):
         ops.plan_level(world["path"], out["pending_id"], decision["payload"]["plan_sha256"], "small")
     changed = ops.plan_level(world["path"], out["pending_id"], decision["payload"]["plan_sha256"], "standard")
@@ -265,3 +273,100 @@ def test_why_reaches_the_card_as_one_clean_line(world):
     out, decision = planned(world, sized(why=why))
     assert TOKEN not in json.dumps(decision) and "\u202e" not in decision["body"]
     assert [line for line in decision["body"].split("\n") if line.startswith("Not planned")] == []
+
+
+# --- after the review ---------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("where", ["flow_files.at_level", "ops_simple._move_up", "change_level.read", "change_level.join",
+                                   "change_level.build_prompt", "ops_simple.size_on"])
+def test_whatever_fails_in_the_size_part_keeps_the_route_and_the_spend(world, monkeypatch, where, tmp_path):
+    ctx = ops_core.context(world["path"])
+    offer = simple.offered(ctx["cfg"], str(world["tree"]))
+    world["lab"].load([said()])
+    world["lab"].size(sized())
+    module, name = where.split(".")
+    module = {"flow_files": ops_simple.flow_files, "ops_simple": ops_simple, "change_level": ops_simple.change_level}[module]
+    real = getattr(module, name)
+
+    def broken(*args, **kw):
+        if where == "ops_simple._move_up" and not world["lab"].asked():     # the router's own calls end as before
+            return real(*args, **kw)
+        raise OSError("broken")
+
+    monkeypatch.setattr(module, name, broken)
+    result = ops_simple.run(ctx, {"id": request(world)}, LINE, offer, str(tmp_path / "run"), answered=[], instructions="",
+                            model=world["model"], budget=None)
+    assert result["status"] == "ok" and result["response"].startswith("Route: flow-demo") and not result.get("level")
+    spent = 200 + 10 * len(world["lab"].asked())
+    assert result["timing"]["total_tokens"] == spent
+
+
+def test_a_flow_the_project_lacks_reads_no_size(world, tmp_path):
+    ctx = ops_core.context(world["path"])
+    offer = [dict(e, here=False) if e["id"] == "flow-demo" else e for e in simple.offered(ctx["cfg"], str(world["tree"]))]
+    world["lab"].load([said()])
+    world["lab"].size(sized())
+    ops_simple.run(ctx, {"id": request(world)}, LINE, offer, str(tmp_path / "run"), answered=[], instructions="",
+                   model=world["model"], budget=None)
+    assert world["lab"].asked() == []
+
+
+def test_what_a_size_call_set_aside_is_counted(world):
+    out, _ = planned(world, sized(), SET_ASIDE + sized())
+    assert row(world, out["run_id"])["tokens"] == 227
+    assert (Path(out["run_dir"]) / "failed-1" / "outputs").is_dir()
+
+
+def test_the_text_of_a_failed_size_call_is_not_read(world):
+    _, decision = planned(world, sized(), FAILED + sized())
+    [entry] = decision["payload"]["levels"]
+    assert (entry["level"], entry["reason"], entry["security"]) == ("large", "LEVEL_NOT_READ", None)
+
+
+def test_the_answered_questions_go_to_the_size_calls(world):
+    world["lab"].size(sized())
+    out = route(world, said("ask", text="Which page?", recommended="The first"))
+    ops.answer(world["path"], out["pending_id"], "the invented login page")
+    world["lab"].load([said()])
+    ops.route(world["path"], out["request"])
+    assert '"answer": "the invented login page"' in world["lab"].asked()[0]["prompt"]
+
+
+def test_a_reply_that_is_no_route_holds_no_size(world, monkeypatch):
+    real, seen = ops_simple.run, []
+
+    def with_size(*args, **kw):
+        result = real(*args, **kw)
+        seen.append(result)
+        if len(seen) == 2:     # the second delivery names no route
+            result = {**result, "response": "Route: none", "level": change_level.join(
+                {"level": "small", "security": False, "why": "w"}, {"level": "small", "security": False, "why": "w"})}
+        return result
+
+    monkeypatch.setattr(ops_simple, "run", with_size)
+    world["lab"].sizes = {4: [sized(), sized()], 5: [sized(), sized()]}
+    out = route(world, said(), said(), text="For the studio:\n\n- the invented login\n- the invented footer")
+    kept = item(world, out["pending_id"])["payload"]["routed"]
+    assert kept[0]["route"]["level_by"] == "read" and not {"level", "level_by", "security"} & set(kept[1]["route"])
+
+
+def test_a_read_size_with_security_is_never_below_large_in_the_plan():
+    flow = ops_simple.flow_files.load("build-feature", str(st.REPO))
+    route_read = {"checked": {"flow": "build-feature"}, "level": "standard", "security": True, "level_by": "read"}
+    assert plan.level_of(route_read, flow, str(st.REPO))["level"] == "large"
+
+
+@pytest.mark.parametrize("why, shown", [
+    ("Size not known: every step.", '"Size not known: every step."'),
+    ('a "quoted" \u201cword\u201d \u00abhere\u00bb \uff02', "\"a 'quoted' 'word' 'here' '\""),
+])
+def test_why_is_shown_between_quotation_marks(why, shown):
+    entry = {"level": "small", "reason": "", "offers": ["small", "large"], "why": why}
+    assert plan.level_line(entry) == "Small: make the change, then the pull request. " + shown
+
+
+@pytest.mark.parametrize("content", ['{"on": false, "on": true}', '{"on": true, "on": true}', "[" * 200000])
+def test_a_switch_that_cannot_be_trusted_is_off(world, content):
+    world["switch"].write_text(content, encoding="utf-8")
+    assert ops_simple.size_on() is False

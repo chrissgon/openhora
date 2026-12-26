@@ -59,6 +59,7 @@ SIZES = ("failed-3000", "failed-4000")    # where the two calls that read the si
 SWITCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "change_level.json")    # {"on": true}; absent: off
 NO_ANSWER = "the quick answer is empty"
 TIMEOUT_SECONDS = 600
+SIZE_TIMEOUT_SECONDS = 120   # of a call that reads the size: the route lock is held, and a size is never worth a long wait
 NO_BUDGET = "no call was made: the run's budget leaves less than one cent for each of the four calls"
 NOTHING = "Route: none"
 NO_ROUTE = "the router names no route"    # the words of router.read_route for a route of none, before the choices
@@ -79,8 +80,8 @@ def size_on() -> bool:
     """Whether the size of a change is read from the request: SWITCH holds exactly {"on": true}."""
     try:
         with open(SWITCH, encoding="utf-8") as f:
-            found = json.load(f)
-    except (OSError, ValueError):
+            found = json.load(f, object_pairs_hook=change_level.once)    # a key twice is not read
+    except (OSError, ValueError, RecursionError):
         return False
     return isinstance(found, dict) and set(found) == {"on"} and found["on"] is True
 
@@ -129,14 +130,15 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
         return simple_router.parse(result["response"], offer, known, answers=answers, project_language=project_language,
                                    ask_language=ask_language, decided=decided)
 
-    def together(asks: list) -> list:
-        """The results of the calls of asks, [(folder, prompt)], made at the same time."""
-        results = [None] * len(asks)
+    def together(asks: list, results=None, **control) -> list:
+        """The results of the calls of asks, [(folder, prompt)], made at the same time, put in `results` as they end.
+        control: what replaces the timeout of a call, and what else lab.run_skill takes."""
+        results = [None] * len(asks) if results is None else results
 
         def one(at, folder, prompt):
             try:
                 results[at] = lab.run_skill(None, prompt, [], folder, no_tools=True, model=model, max_cost=cap,
-                                            timeout=TIMEOUT_SECONDS)
+                                            **{"timeout": TIMEOUT_SECONDS, **control})
             except Exception as e:
                 reason = f"{e.kind}: {e.reason}" if isinstance(e, lab.LabError) else core.place(e)      # never the message, which can quote the request (RUN-OUT-2)
                 results[at] = _failed("internal", reason, attempts=getattr(e, "attempts", 0))
@@ -196,14 +198,26 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
     if first is None or second is None or first["choice"] != second["choice"]:
         choices = ", ".join(UNUSABLE if a is None else a["choice"] for a in (first, second))
         return _lined(out, results[0]["response"], None, offer, why=f"{NO_ROUTE} ({choices})")
-    if decided or len(rounds) > 1 or not (size_on() and _has_sizes(first["choice"], offer)):
-        return _lined(out, results[0]["response"], first, offer)
-    # One asked once more reads no size: a run keeps CALLS calls. A failed call reads nothing and never fails the route.
-    words_of_size = change_level.build_prompt(text, answers)
-    sized = together([(os.path.join(dest, name), words_of_size) for name in SIZES])
-    out = _total([*rounds, sized], results, dest)
-    read_sizes = [change_level.read(r["response"]) if r["status"] == "ok" else None for r in sized]
-    return {**_lined(out, results[0]["response"], first, offer), "level": change_level.join(*read_sizes)}
+    lined = _lined(out, results[0]["response"], first, offer)
+    # One asked once more reads no size: a run keeps CALLS calls.
+    if decided or len(rounds) > 1:
+        return lined
+    sized, level = [None] * len(SIZES), None
+    try:    # whatever fails here, the route stays, with no size (so every step), and what was spent is counted
+        if not (size_on() and _has_sizes(first["choice"], offer)):
+            return lined
+        words_of_size = change_level.build_prompt(text, answers)
+        # One start and no retry: a paused account or a slow call is an unusable answer, never a wait.
+        together([(os.path.join(dest, name), words_of_size) for name in SIZES], sized,
+                 timeout=SIZE_TIMEOUT_SECONDS, retries=0, one_start=True)
+        level = change_level.join(*(change_level.read(r["response"]) if r["status"] == "ok" else None for r in sized))
+    except Exception as e:
+        print(f"the size of the change was not read: {core.place(e)}", file=sys.stderr)
+    made = [r for r in sized if r is not None]
+    if not made:
+        return lined
+    out = _total([*rounds, made], results, dest)
+    return {**_lined(out, results[0]["response"], first, offer), **({} if level is None else {"level": level})}
 
 
 def _move_up(dest: str) -> None:

@@ -502,13 +502,17 @@ def plan_hash(tasks: list) -> str:
     return hashlib.sha256(json.dumps(tasks, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+_QUOTES = dict.fromkeys(map(ord, '"\u00ab\u00bb\u201c\u201d\u201e\u201f\u2033\u301d\u301e\u301f\uff02'), "'")
+
+
 def level_line(entry: dict, say=phrases.en) -> str:
     """The sentence of one entry of a plan's `levels`: the size, when there is a choice of it, and why. A size nobody read
     is said once, by its reason alone. A size read from the request may have no reason and ends with `why`, the model's own
-    words. `say` gives a phrase in the reader's language (the stored body is English)."""
+    words, between quotation marks and with none inside, so that nobody takes them for the platform's. `say` gives a phrase in the reader's language (the stored body is English)."""
     size = [say("LEVEL_" + entry["level"].upper())] if entry.get("offers") and entry["reason"] != "LEVEL_NOT_READ" else []
     reason = [say(entry["reason"])] if entry["reason"] else []
-    return " ".join(size + reason + ([entry["why"]] if entry.get("why") else []))
+    why = ['"' + entry["why"].translate(_QUOTES) + '"'] if entry.get("why") else []
+    return " ".join(size + reason + why)
 
 
 def level_lines(payload: dict, say=phrases.en) -> list:
