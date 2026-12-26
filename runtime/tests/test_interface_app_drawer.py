@@ -24,6 +24,7 @@ from test_interface_blocks import INTERFACE, needs_node, run_node
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 PLANNING = "planning"
 ops_natural = st.load("ops_natural")
+typed_command = st.load("typed_command")
 phrases = st.load("phrases")
 
 MODES = ["stopped", "supervised", "milestones", "autonomous", "autonomous-with-policy"]
@@ -733,6 +734,17 @@ def test_a_typed_decision_is_refused_as_the_service_parser_reads_it(tmp_path):
     for text in ["\uff0fapprove 12", "\u200b/approve 12"]:
         o = drive(tmp_path, CHAT.replace("Please check the pricing page.", json.dumps(text)[1:-1]), agent=PLANNING)
         assert o["sent"] == [["say", PID, text]], f"not a command to the service, so sent: {text!r}"
+
+
+@needs_node
+def test_every_blank_the_service_reads_after_a_command_is_one_the_page_refuses_a_decision_over(tmp_path):
+    """#1435: the service reads a command word ended by any blank of `typed_command.BLANK`; the page must call each of them a blank too, or it would send as a sentence a
+    line the service runs as a decision. The list is built from the pattern itself, so the two cannot drift apart."""
+    blanks = [c for c in map(chr, range(0x110000)) if typed_command.BLANK.fullmatch(c)]
+    assert {"\n", "\u00a0", "\u2028"} <= set(blanks), "the list holds the blanks of the issue"
+    lines = [f"/APPROVE{blank}12" for blank in blanks]
+    script = 'import { typedDecision } from "@JS@/app/models/drawer.js";\n' + f"console.log(JSON.stringify({{ out: {json.dumps(lines)}.map(typedDecision) }}));\n"
+    assert run_node(tmp_path, script)["out"] == ["approve"] * len(lines)
 
 
 @needs_node
