@@ -21,9 +21,12 @@ import * as format from "../format.js";
  * @typedef {import("./toasts-model.js").TerminalNotice} TerminalNotice
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf  called with the agent's id, unchanged
  * @typedef {{ onAnswer: (item: ToastItem) => void, onClose: (item: ToastItem) => void, agentHref: (agent: string, project: string) => string, agentLook?: LookOf,
- *   onCloseNotice?: (notice: TerminalNotice) => void, onRetry?: () => void, copy?: import("./copy.js").Copier, later?: import("./copy.js").Later,
- *   focusAfter?: () => HTMLElement | null }} ToastHandlers  the last five are the terminal toast's: closing it, Try again, the clipboard and timer of Copy, and where the focus goes when it leaves with no decision toast left
+ *   onCloseNotice?: (notice: TerminalNotice) => void, onOpenNotice?: (notice: TerminalNotice) => void, onRetry?: () => void, copy?: import("./copy.js").Copier, later?: import("./copy.js").Later,
+ *   focusAfter?: () => HTMLElement | null }} ToastHandlers  the last six are the terminal toast's: closing it, Open (a late refusal), Try again, the clipboard and timer of Copy, and where the focus goes when it leaves with no decision toast left
  */
+
+/** The control of a late refusal's notice that leads to its place. */
+export const OPEN_WORD = "Open";
 
 /**
  * A button of a toast: Close is the library's outline button, Answer the solid theme one, at the right end.
@@ -64,7 +67,7 @@ export function decisionToast(item, { onAnswer, onClose, agentHref, agentLook })
  * @param {ToastHandlers} handlers
  * @returns {HTMLElement}
  */
-export function terminalToast(notice, { onCloseNotice, onRetry, copy, later }) {
+export function terminalToast(notice, { onCloseNotice, onOpenNotice, onRetry, copy, later }) {
   const title = noticeTitle(notice);
   const sentence = noticeSentence(notice);
   const dismiss = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: NOTICE_WORDS.dismiss });
@@ -73,7 +76,11 @@ export function terminalToast(notice, { onCloseNotice, onRetry, copy, later }) {
   const buttons = [dismiss];
   /** @type {HTMLElement | null} */
   let status = null;
-  if (notice.kind === "not-accepted") {
+  if (notice.kind === "late") {
+    const open = h("button", { class: "pui-btn pui-solid pui-theme", type: "button", text: OPEN_WORD });
+    open.addEventListener("click", () => { if (onOpenNotice) onOpenNotice(notice); });
+    buttons.push(open);
+  } else if (notice.kind === "not-accepted") {
     const field = createCopyButton({ command: notice.command, label: NOTICE_WORDS.copy, ...(copy ? { copy } : {}), ...(later ? { later } : {}) });
     buttons.push(field.button);
     status = field.status;

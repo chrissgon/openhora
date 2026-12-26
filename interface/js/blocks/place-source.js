@@ -9,6 +9,7 @@ import { SOURCE_MAX_BYTES, byteSize } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { section, kv, badge, button, command, leaves, failure, note, para, field } from "./place-panel.js";
 import { dropZone } from "./dropzone.js";
+import { createUnsaved } from "./unsaved.js";
 import { SOURCE_TONES } from "./place-archive.js";
 
 /** How many versions are shown before "Show all <n>". */
@@ -21,7 +22,7 @@ const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSi
  * @typedef {{ open?: boolean, file?: import("./dropzone.js").DropFile | null, warning?: string | null, error?: string | null, over?: boolean, busy?: boolean }} Upload
  * @typedef {{
  *   state: "ready" | "error", error?: string | null, id: string, status?: string, stale?: boolean, type?: string, versionsCount?: number, updated?: string | null,
- *   description?: string | null, canWrite?: boolean, canRemove?: boolean, canOpen?: boolean, lastChecked?: string | null, staleLine?: string | null,
+ *   description?: string | null, saved?: string | null, began?: string | null, heldBack?: boolean, canWrite?: boolean, canRemove?: boolean, canOpen?: boolean, lastChecked?: string | null, staleLine?: string | null,
  *   changed?: number | null, openRefused?: boolean, editing?: boolean, upload?: Upload | null, origin?: string, newest?: Newest | null, versions?: VersionRow[],
  *   leave?: string[], never?: string[], command?: { label: string, text: string } | null, back?: string | null, sheet?: "half" | "full" | null
  * }} SourceModel
@@ -37,10 +38,14 @@ export function summaryLine(model) {
   return `${model.type} · ${n} ${n === 1 ? "version" : "versions"} · updated ${model.updated}`;
 }
 
+/** Said when Save is pressed over a description that changed after the person started writing: nothing is sent. */
+export const CHANGED_DESCRIPTION = "The description changed after you started writing. Read the new version below.";
+
 /**
  * @param {SourceModel} model
  * @param {{ onOpen?: () => void, onOpenVersion?: (name: string) => void, onUpload?: (files: FileList | File[]) => void, onUploadSend?: () => void,
  *   onUploadCancel?: () => void, onRemoveUpload?: (name: string) => void, onCheck?: () => void, onKeep?: () => void, onSaveDescription?: (text: string) => void,
+ *   onSaveMineDescription?: (text: string) => void, onTypeDescription?: (text: string, began: string) => void, onCancelDescription?: () => void,
  *   onRemove?: () => void, onCopy?: (text: string) => unknown, onRetry?: () => void }} handlers
  * @param {string} [prefix] the start of the ids of the view's fields, unique in the page
  * @returns {import("./place-panel.js").PanelView}
@@ -53,16 +58,30 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
 
   // the summary: the status (and stale), the muted line, the description with its pencil, the row of actions
   const badges = h("span", { class: "wb-blk-pl-badges" }, badge(model.status || "", SOURCE_TONES[model.status || ""] || "muted"), model.stale ? badge("stale", "muted") : null);
-  const descText = model.description
-    ? h("p", { class: "wb-blk-pl-desc-t", text: model.description })
+  // the description the service holds; `model.description` is what was typed when something is
+  const saved = typeof model.saved === "string" ? model.saved : model.description || "";
+  const descText = saved
+    ? h("p", { class: "wb-blk-pl-desc-t", text: saved })
     : h("p", { class: "wb-blk-pl-desc-t wb-blk-t-muted", text: "No description yet." });
   const desc = h("div", { class: "wb-blk-pl-desc" }, descText);
-  const area = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "2", text: model.description || "" });
+  const began = typeof model.began === "string" ? model.began : saved;
+  const first = typeof model.saved === "string" ? model.description || "" : saved;
+  const area = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "2", text: first }));
+  area.value = first;
+  const row = h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
+    button("Save", () => { if (handlers.onSaveDescription) handlers.onSaveDescription(area.value); }, { kind: "solid" }),
+    button("Cancel", () => { edit(false); if (pencil) pencil.focus(); if (handlers.onCancelDescription) handlers.onCancelDescription(); }));
+  const unsaved = createUnsaved({
+    area, row, label: "The new version of the description",
+    written: () => area.value.trim() !== began.trim() && area.value.trim() !== saved.trim(),
+    changed: () => began.trim() !== saved.trim(), newer: () => saved || "No description yet.",
+    saveMine: () => { if (handlers.onSaveMineDescription) handlers.onSaveMineDescription(area.value); },
+  });
+  area.addEventListener("input", () => { if (handlers.onTypeDescription) handlers.onTypeDescription(area.value, began); unsaved.sync(); });
   const editor = h("div", { class: "wb-blk-pl-edit" },
+    model.heldBack && began.trim() !== saved.trim() ? note("error", CHANGED_DESCRIPTION) : null,
     field({ label: "Description", control: area, help: "Agents read this to decide when to open it. An empty text clears it.", id: `${prefix}-desc` }),
-    h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
-      button("Save", () => { if (handlers.onSaveDescription) handlers.onSaveDescription(/** @type {HTMLTextAreaElement} */ (area).value); }, { kind: "solid" }),
-      button("Cancel", () => { edit(false); if (pencil) pencil.focus(); })));
+    row, unsaved.after);
   /** @param {boolean} open */
   const edit = (open) => { desc.hidden = open; editor.hidden = !open; };
   // the pencil and the editor's Cancel each hide themselves: the focus goes to the text, and back to the pencil

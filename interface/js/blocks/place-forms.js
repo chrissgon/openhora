@@ -7,34 +7,63 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { section, kv, button, failure, emptyBlock, note, field } from "./place-panel.js";
 import { dropZone } from "./dropzone.js";
+import { createUnsaved, sameText } from "./unsaved.js";
 import { RECORDING_MAX_BYTES, byteSize } from "../format.js";
 
 /** The longest text the instructions take. */
 export const INSTRUCTIONS_MAX = 4000;
 
 /**
- * @typedef {{ state: "ready" | "error", error?: string | null, text: string, refused?: string | null, sheet?: "half" | "full" | null }} InstructionsModel
+ * `saved` and `savedBase` are the saved text read now and its hash (absent where it is not read), `began` the saved text the field was filled from, and
+ * `guard` the hash a Save sends.
+ * @typedef {{ state: "ready" | "error", error?: string | null, text: string, refused?: string | null, saved?: string | null, savedBase?: string | null,
+ *   began?: string | null, guard?: string | null, sheet?: "half" | "full" | null }} InstructionsModel
  */
 
 /**
- * The project's standing instructions: the text, its count against 4,000 and Save.
+ * The project's standing instructions: the text, its count against 4,000 and Save; while the text is another than the saved one, "Not saved yet." and
+ * "Discard changes", and over a text changed meanwhile the newer one and "Save mine instead".
  * @param {InstructionsModel} model
- * @param {{ onSave?: (text: string) => void, onRetry?: () => void }} handlers
+ * @param {{ onSave?: (text: string) => void, onSaveMine?: (text: string, base: string) => void, onDiscardText?: () => void, onRetry?: () => void }} handlers
  * @param {string} [prefix]
  * @returns {import("./place-panel.js").PanelView}
  */
-export function instructionsView(model, { onSave, onRetry }, prefix = "wb-blk-ins") {
+export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onRetry }, prefix = "wb-blk-ins") {
   const base = { title: "Instructions", name: "Instructions", sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   const area = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "8", maxlength: String(INSTRUCTIONS_MAX), text: model.text });
   const counted = (/** @type {string} */ t) => `${t.length} of ${INSTRUCTIONS_MAX} characters`;
   const made = field({ label: "Standing instructions of the project", control: area, error: model.refused || null, count: counted(model.text), id: `${prefix}-text` });
   const count = /** @type {HTMLElement} */ (made.querySelector(".wb-blk-pl-count"));
-  area.addEventListener("input", () => { count.textContent = counted(/** @type {HTMLTextAreaElement} */ (area).value); });
+  const written = /** @type {HTMLTextAreaElement} */ (area);
+  written.value = model.text;
+  area.addEventListener("input", () => { count.textContent = counted(written.value); });
+  const row = h("div", { class: "wb-blk-actions wb-blk-pl-btns is-end" }, button("Save", () => { if (onSave) onSave(written.value); }, { kind: "solid" }));
+  /** @type {HTMLElement | null} */
+  let after = null;
+  const saved = model.saved;
+  if (typeof saved === "string") {
+    const began = typeof model.began === "string" ? model.began : saved;
+    const parts = createUnsaved({
+      area: written, row, label: "The new version of the instructions",
+      written: () => !sameText(written.value, began) && !sameText(written.value, saved),
+      changed: () => Boolean(model.savedBase) && model.guard !== model.savedBase, newer: () => saved,
+      saveMine: () => { if (onSaveMine) onSaveMine(written.value, String(model.savedBase)); },
+      discard: () => {
+        written.value = saved;
+        count.textContent = counted(saved);
+        parts.sync();
+        if (onDiscardText) onDiscardText();
+      },
+    });
+    area.addEventListener("input", () => parts.sync());
+    after = parts.after;
+  }
   return { ...base, body: [
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "Every model run of this project receives this text. It never replaces a skill's stop rules, a confirmation gate or an approval." }),
     made,
-    h("div", { class: "wb-blk-actions wb-blk-pl-btns is-end" }, button("Save", () => { if (onSave) onSave(/** @type {HTMLTextAreaElement} */ (area).value); }, { kind: "solid" })),
+    row,
+    ...(after ? [after] : []),
   ] };
 }
 
@@ -87,7 +116,7 @@ export function routinesView(model, handlers) {
   const base = { title: "Routines", name: "Routines", sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const canWrite = Boolean(model.canWrite);
-  const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
+  const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new", "data-part": "new-routine" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
   if (!model.routines.length) {
     return { ...base, body: [emptyBlock("No routine yet. A routine starts a flow on a schedule, after you approve its exact content."), newRoutine] };
   }

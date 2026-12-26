@@ -22,8 +22,9 @@ import * as layers from "./layers.js";
 import * as realPrefs from "./prefs.js";
 import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
+import { createUnsent } from "./unsent.js";
 import { agentLook } from "./world.js";
-import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
+import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, lateNoticeOf, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
 import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
@@ -223,6 +224,8 @@ export function createApp(env) {
   let draws = 0;
   // what was typed on a decision's card (`mount/card.js`): kept past `closeApp`, so that the token asked again takes nothing away; in memory only
   const typed = /** @type {Map<string, Record<string, string>>} */ (new Map());
+  // what was typed elsewhere and not sent or saved (KEEP-TYPED), kept the same way
+  const unsent = createUnsent({ changed: () => schedule() });
 
   // the chrome's memory for the session (never stored): the list's tab, search, filters and whether it is open, the request followed, the decisions open
   // when the page first read them (they raise no toast) and the toasts the person closed
@@ -384,7 +387,7 @@ export function createApp(env) {
       onSettingsChange: (key, value) => setPref(key, value),
       onHelp: () => { const p = project(); if (p) go(routes.guideHash(p)); },
       pairHref: "#",
-      onForgetToken: () => { typed.clear(); token.clearToken(); showGate(null); },
+      onForgetToken: () => { typed.clear(); unsent.forget(); token.clearToken(); showGate(null); },
     },
     list: {
       onBack: () => go(routes.cityHash()),
@@ -415,7 +418,15 @@ export function createApp(env) {
     toasts: {
       onAnswer: (item) => go(routes.cardHash(item.project, item.id)),
       onClose: (item) => { memory.closed.add(decisionKey(item.project, item.id)); schedule(); },
-      onCloseNotice: (notice) => { memory.closedNotices.add(notice.key); schedule(); },
+      // a late refusal dismissed stays at its place with its reason; only its notice goes
+      onCloseNotice: (notice) => { if (notice.kind === "late") unsent.seen(notice.of); else memory.closedNotices.add(notice.key); schedule(); },
+      onOpenNotice: (notice) => {
+        if (notice.kind !== "late") return;
+        const { hash, agent, tab } = notice;
+        go(hash);
+        // as `open-chat.js`: the shell draws in a microtask queued by `go`, before this one
+        if (agent && tab) Promise.resolve().then(() => { if (overlay && overlay.mounted.showTab) overlay.mounted.showTab(agent, tab, true); });
+      },
       onRetry: () => { if (reads) reads.reload("retry"); },
       agentHref: (agent, id) => routes.agentHash(id, agent),
     },
@@ -662,14 +673,17 @@ export function createApp(env) {
     });
     // the terminal toast: the service's state as a notice in the toasts stack, unless the person closed it (a closed one is forgotten when its state ends)
     memory.closedNotices = keptNotices(memory.closedNotices, { service, projects: answer, reads: own });
-    chrome = { ...chrome, toasts: { ...chrome.toasts, notice: terminalNoticeOf(service, { project: route.project, layout, address: win.location.host || "", closed: memory.closedNotices }) } };
+    // the service's own state comes first in the stack's one place for a notice; a late refusal waits for it
+    const notice = terminalNoticeOf(service, { project: route.project, layout, address: win.location.host || "", closed: memory.closedNotices })
+      || lateNoticeOf(unsent.late(), answer);
+    chrome = { ...chrome, toasts: { ...chrome.toasts, notice } };
     const feed = parts.feed;
     const panel = feed && feed.panel ? feed.panel() : NO_PANEL;
     /** @param {MountContext["frame"]} frame @returns {MountContext} */
     const ctxOf = (frame) => ({
       route, layout, reads: /** @type {NonNullable<typeof reads>} */ (reads), api, prefs, service, chrome: /** @type {ChromeModel} */ (chrome), panel,
       projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
-      go, replace, close, reload: () => { if (reads) reads.reload("retry"); }, typed,
+      go, replace, close, reload: () => { if (reads) reads.reload("retry"); }, typed, unsent,
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
       follow: (project, agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(project, agent); },
       // the tour's hooks (onboarding REQ-35): they only show what is already there
@@ -806,7 +820,7 @@ export function createApp(env) {
     const first = {
       route, layout, reads: cache, api, prefs, service: { state: "loading", command: null, message: null },
       chrome: chromeOf({ projects: null, prefs: prefs.values() }), panel: NO_PANEL, projects: [], address: win.location.host || "", frame: null,
-      handlers, agentLook, go, replace, close, reload: () => { cache.reload("retry"); }, can: () => false, typed,
+      handlers, agentLook, go, replace, close, reload: () => { cache.reload("retry"); }, can: () => false, typed, unsent,
     };
     for (const name of /** @type {PartKey[]} */ (Object.keys(partMounts))) parts[name] = partMounts[name](first);
     draw();
