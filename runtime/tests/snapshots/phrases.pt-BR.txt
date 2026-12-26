@@ -1150,6 +1150,7 @@ RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de no
 RUN_FILES_NOT_SEEN: Esta tarefa pode usar a internet. Por segurança, ela não viu os outros arquivos do projeto. Se ela disser que falta algo no projeto, confira antes.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.
+RUN_WORK_NOT_READ: Não foi possível ler tudo o que este trabalho mudou, então nada foi colocado no projeto. Responda aqui para ele ser feito de novo, ou cancele o pedido.
 RV_ALREADY: O e-mail já está assim.
 RV_DECIDED: Esse pedido de aprovação já tinha sido decidido antes de eu conseguir ajustá-lo, então nada foi alterado.
 RV_DONE_EVENT: Pronto: aqui está o evento com o seu ajuste. O pedido de aprovação anterior não vale mais: aprove ou rejeite este.

@@ -12,6 +12,8 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
+from test_changeset import git
+from test_changeset_unread import break_difference
 from test_effects import gate_project, shown_gate, tree as gate_tree  # noqa: F401  (a fixture)
 from test_refusal_note import speak
 from test_refusal_note_phone import make_bridge
@@ -201,6 +203,34 @@ def test_a_reply_that_says_another_choice_of_the_card_is_no_answer(tree, tmp_pat
     monkeypatch.setattr(st.load("messaging_bridge").Bridge, "say", lambda self, project, chat, text: said.append(text))
     path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
     assert said == [line] and ops.pending(path, stored["id"])["status"] == "open" and st.calls(tree["adapter"]) == [f"{SKILL} 1"]
+
+
+def unread(tree, monkeypatch) -> None:
+    """The project becomes a repository, so the review makes a change set, and taking the difference fails."""
+    project = tree["project"]
+    (project / ".gitignore").write_text(".workbench-local/\n", encoding="utf-8")
+    for args in (["init", "-q"], ["add", "-A"], ["commit", "-q", "-m", "start"]):
+        git(project, *args)
+    ops.accept_config(str(project), ops.project_config.load(str(project))["sha256"])
+    break_difference(monkeypatch, "timeout")
+
+
+@pytest.mark.parametrize("verdict", ["request changes", "maybe"])
+def test_a_review_whose_changes_could_not_be_read_says_only_that(tree, monkeypatch, verdict):
+    unread(tree, monkeypatch)
+    _path, out, item = reviewed(tree, verdict)
+    assert out["released"] == [] and "error" in item["payload"]["changeset"]
+    assert item["payload"]["notes"] == [["RUN_WORK_NOT_READ", {}]]
+    assert phrases.en("REVIEW_ASKS_CHANGES") not in item["body"] and phrases.en("REVIEW_NOT_READ") not in item["body"]
+
+
+@pytest.mark.parametrize("line", ["Do it again.", "sim"])
+def test_a_reply_to_the_card_of_unread_work_on_a_messaging_app_answers_it(tree, tmp_path, monkeypatch, line):
+    unread(tree, monkeypatch)
+    path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
+    item = ops.pending(path, stored["id"])
+    assert stored["payload"]["notes"] == [["RUN_WORK_NOT_READ", {}]]
+    assert (item["status"], item["resolution"], item["answer"]) == ("resolved", "answered", line)
 
 
 def test_an_effect_card_never_carries_a_note(gate_tree, monkeypatch):  # noqa: F811

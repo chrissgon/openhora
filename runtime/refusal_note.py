@@ -49,7 +49,7 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
-ASKING = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
+ASKING = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ", "RUN_WORK_NOT_READ")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
 RUN = ASKING + ("RUN_FILES_NOT_SEEN",)      # every note on top of a run's card; the last one only tells
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
@@ -161,17 +161,29 @@ def unnoted(item: dict) -> str:
     payload, body = item.get("payload"), item.get("body")
     body = body if isinstance(body, str) else ""
     notes = payload.get("notes") if isinstance(payload, dict) else None
-    return body.removeprefix(noted(notes, "")) if isinstance(notes, list) and all(valid(n, RUN) for n in notes) else body
+    if not isinstance(notes, list) or not all(valid(n, RUN) for n in notes):
+        return body
+    before = _refused_opening(payload)      # a refused pull request's review begins with its reason; the notes follow it
+    start = before if before and body.startswith(before) else ""
+    return start + body[len(start):].removeprefix(noted(notes, ""))
+
+
+def _refused_opening(payload: dict) -> str:
+    """The stored beginning of the review opened in place of a pull request's card, or "" for any other payload."""
+    record = payload.get("effect")
+    if not isinstance(record, dict) or record.get("opened") is not False or not isinstance(record.get("why"), str) \
+            or not valid(record.get("said"), PULL_REQUEST):
+        return ""
+    return opening(record["why"], record["said"]) + "\n\n"
 
 
 def decision(item: dict, cfg=None, tag=None) -> dict:
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
-    if item.get("kind") in ("review", "question") and isinstance(body, str) and isinstance(notes, list) and notes and all(valid(n, RUN) for n in notes):
-        stored = noted(notes, "")
-        if not body.startswith(stored):
-            return item
-        return {**item, "body": "".join(_text(n, cfg, tag) + "\n\n" for n in notes) + body[len(stored):]}
+    with_notes = item.get("kind") in ("review", "question") and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
+    said_notes = "".join(_text(n, cfg, tag) + "\n\n" for n in notes) if with_notes else ""
+    if with_notes and body.startswith(noted(notes, "")):
+        return {**item, "body": said_notes + body[len(noted(notes, "")):]}
     record = payload.get("effect") if isinstance(payload, dict) else None
     if item.get("kind") != "review" or not isinstance(body, str) or not isinstance(record, dict) or record.get("opened") is not False \
             or not isinstance(record.get("why"), str) or not valid(record.get("said"), PULL_REQUEST):
@@ -182,7 +194,10 @@ def decision(item: dict, cfg=None, tag=None) -> dict:
     said = _text(record["said"], cfg, tag)
     if record["said"][0] != NO_KIND:
         said = _text(("REFUSED_PR_NOT_OPENED", {}), cfg, tag) + " " + said
-    return {**item, "body": said + body[len(stored):]}
+    rest = body[len(stored):]
+    if with_notes and rest.startswith("\n\n" + noted(notes, "")):
+        rest = "\n\n" + said_notes + rest[len(noted(notes, "")) + 2:]
+    return {**item, "body": said + rest}
 
 
 if __name__ == "__main__":

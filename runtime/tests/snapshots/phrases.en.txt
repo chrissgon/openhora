@@ -1150,6 +1150,7 @@ RUN_BUSY: The planning agent is answering another request. Send it again in a mo
 RUN_FILES_NOT_SEEN: This task can use the internet. For safety, it did not see the other files of the project. If it says that something is missing in the project, check first.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
+RUN_WORK_NOT_READ: It was not possible to read everything this work changed, so nothing was put in the project. Answer here to have it done again, or cancel the request.
 RV_ALREADY: The e-mail already says that.
 RV_DECIDED: That card was already decided before I could change it, so nothing was changed.
 RV_DONE_EVENT: Done: here is the event with your change. The previous card no longer works; approve or reject this one.

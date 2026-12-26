@@ -48,6 +48,7 @@ import ops_runs
 import ops_steps
 import ops_waits
 import autonomy
+import changeset
 import dispatcher
 import flow_files
 import imported
@@ -67,11 +68,9 @@ import workcopy
 def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
     """pending_resolve(released) and then _after_release, for the person (by "user") and for a mode ("mode:<mode>")."""
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
-    made = (item.get("payload") or {}).get("changeset") or {}
-    if item["kind"] == "review" and made.get("blocked"):
-        refused = "; ".join(f"{r['path'] or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
-        raise core.OpsError(f"pending decision {pending_id}: its change set is blocked ({refused}): answer with what to change, "
-                       "or cancel the request", 1)
+    held = changeset.held_back((item.get("payload") or {}).get("changeset")) if item["kind"] == "review" else None
+    if held:
+        raise core.OpsError(f"pending decision {pending_id}: {held}: answer with what to change, or cancel the request", 1)
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
     lock = core._route_lock(ctx["cfg"]) if item["kind"] == "review" and _brief_delivery(ctx, task) else contextlib.nullcontext()
     with lock:
