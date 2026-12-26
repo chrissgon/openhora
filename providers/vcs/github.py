@@ -1665,7 +1665,7 @@ def prepare(scratch: Path, work: Path, spec: dict) -> tuple[str, bool, Path]:
     write_files(work, spec["files"])
     paths = [f["path"] for f in spec["files"]]
     if paths:
-        git_ok(["add", "--", *paths], work, "add")
+        git_ok(["add", "--force", "--", *paths], work, "add")      # a rule the commit itself writes may ignore one of them
     for path, mode in sorted(spec["modes"].items()):
         git_ok(["update-index", "--chmod=" + ("+x" if mode == "755" else "-x"), "--", path], work, "update-index")
     code, _, err = run_git(["diff", "--cached", "--quiet", "--"], work, git_timeout(GIT_LOCAL_TIMEOUT_SECONDS))

@@ -398,7 +398,8 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     2. its run's ending is not `done` (a draft with questions, unless its task carries `draft_passes` (PB23, a flow key); an
        unclassified reply; a gate): hold;
     3. a `done` whose reason says no file changed: hold;
-    4. its change set is blocked, or could not be computed (nothing of the run entered the project): hold;
+    4. its change set is blocked, or could not be computed (nothing of the run entered the project), or an earlier try's
+       work is left out of it: hold;
     4b. its task's skill is the review skill (REVIEW_SKILL) and its recorded verdict (payload "verdict", from
        endings.review_verdict) is not in PASSING: hold, in every mode, whatever the proof or the consent. A review
        opened before the verdict was recorded has none, so it is held;
@@ -420,7 +421,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     if str(payload.get("why") or "").startswith(NO_CHANGE):
         return "hold"
     made = payload.get("changeset") or {}
-    if made.get("blocked") or "error" in made:
+    if made.get("blocked") or "error" in made or made.get("left_out"):      # what an earlier try lost is for a person to check
         return "hold"
     if task.get("skill") == REVIEW_SKILL and payload.get("verdict") not in PASSING:
         return "hold"
