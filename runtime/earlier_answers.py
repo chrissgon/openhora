@@ -6,6 +6,8 @@
 """What a run is told of the answers the person already gave earlier in its request (#1451).
 
   paragraph(earlier)   the lines of the run's prompt, from [{"said": a step's text or its task's title, "answer": the stored answer}], oldest first
+  from_run(text)       a text a run or another person wrote, with no hidden character and no credential
+  quoted(lines)        those lines, each marked "> "; the task's own block of runtime/ops_runs.py uses both too (#1504)
   COMMENTS_LINE        the line of a stored answer under which the platform's comments stand (runtime/ops.py answer writes it)
 
 runtime/ops_task_run.py reads the decisions from the store; this file says which of their text a model reads, and how.
@@ -30,6 +32,17 @@ EARLIER_SAID_MAX = 4000      # characters of a step's text, the last ones: its q
 EARLIER_MAX = 12000          # characters of all the step texts and answers together: the oldest go first, the newest always stays
 
 
+def from_run(text: str) -> str:
+    """A text the person did not write, as a prompt may hold it: no character nobody can see (runtime/hidden_text.py), whatever
+    breaks a line (str.splitlines) read as a line end, credentials masked."""
+    return workcopy.masked_reply("\n".join(hidden_text.HIDDEN.sub("", line) for line in text.splitlines()))[0].strip()
+
+
+def quoted(lines) -> list:
+    """Each line marked as not the person's word."""
+    return [f"> {line}" for line in lines]
+
+
 def paragraph(earlier) -> list:
     """The paragraph of what the person answered earlier in the request, each {"said": the step's text or its task's title,
     "answer": the stored answer}. Every line of `said`, whatever breaks it (str.splitlines), begins with "> ", so a step's
@@ -37,8 +50,7 @@ def paragraph(earlier) -> list:
     before the platform's comments; both are masked, before any cut."""
     kept, total = [], 0
     for item in reversed(list(earlier)):
-        said = "\n".join(hidden_text.HIDDEN.sub("", line) for line in item["said"].splitlines())
-        said = workcopy.masked_reply(said)[0].strip()
+        said = from_run(item["said"])
         lines = said[-EARLIER_SAID_MAX:].splitlines()
         if len(said) > EARLIER_SAID_MAX:
             lines = ["(the beginning was left out)", *lines]
@@ -51,7 +63,7 @@ def paragraph(earlier) -> list:
     if len(earlier) > len(kept):
         parts += ["", f"(Too long to give whole: the oldest {len(earlier) - len(kept)} were left out.)"]
     for n, (lines, words) in enumerate(reversed(kept), 1):
-        parts += ["", f"--- earlier question {n} ---", *[f"> {line}" for line in lines],
+        parts += ["", f"--- earlier question {n} ---", *quoted(lines),
                   "", f"--- the user's answer to earlier question {n} ---", words]
     return parts
 

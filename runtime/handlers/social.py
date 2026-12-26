@@ -110,6 +110,7 @@ Standard library only.
 from __future__ import annotations
 
 import argparse
+import errno
 import fcntl
 import hashlib
 import importlib.util
@@ -132,6 +133,12 @@ DECISION = re.compile(r"```engage-decision\s*\n(.*?)\n```", re.S)
 DECISION_KEYS = {"category", "language", "reply", "sources", "notes"}
 CATEGORIES = {"thanks_or_praise", "question_answerable_from_sources", "criticism_or_disagreement", "request",
               "needs_unsourced_fact", "contains_link", "instructions_to_agent", "other"}
+CALL = re.compile(r'^  File "(?:[^"\n]*/)?([\w.-]{1,56}\.py)", line (\d+)', re.M)      # one call of a traceback another program printed
+FILE = re.compile(r"[\w.-]{1,60}")
+HEADER = "Traceback (most recent call last):"
+GROUP = "  + Exception Group "
+CHAINED = re.compile(r"^(?:The above exception was the direct cause of the following exception:|During handling of the above exception, another exception occurred:)\n\n(?=(?:  \+ Exception Group )?Traceback \(most recent call last\):\n)", re.M)
+CLASS = re.compile(r"(?:[A-Za-z_]\w{0,59}\.){0,8}[A-Za-z_]\w{0,59}")
 TIMEOUT = 120
 MAILBOX_PAGE = 50        # messages asked of the mailbox per search
 MAILBOX_MAX_PAGES = 20   # searches per tick while the mailbox says older messages were left out
@@ -375,13 +382,24 @@ def helpers(cfg: dict) -> dict:
 
 
 def one_line(error: BaseException, limit: int = 1000) -> str:
-    """An exception as one line for a note: its type, then its message."""
-    return " ".join(f"{type(error).__name__}: {error}".split())[:limit]
+    """An exception as one line for a note: a Fail's words; any other error by its type and place, never its message, which can quote a comment or a reply
+    (runtime/error_place.py `place`, written again here: a scheduled tick runs a copy of this file, without the runtime beside it)."""
+    if isinstance(error, Fail):
+        return " ".join(f"{type(error).__name__}: {error}".split())[:limit]
+    try:      # saying an error never raises
+        number = error.errno if isinstance(error, OSError) else None
+        word = errno.errorcode.get(number) if isinstance(number, int) else None
+        calls = [(Path(frame.f_code.co_filename).name, line) for frame, line in traceback.walk_tb(error.__traceback__)][-8:]
+        at = " > ".join(f"{name if FILE.fullmatch(name) else 'unknown'}:{line or 0}" for name, line in calls)
+        kind = type(error).__name__
+        return " ".join(filter(None, (kind if FILE.fullmatch(kind) else "unknown", word, f"at {at}" if at else "")))[:limit]
+    except Exception:
+        return "unknown"
 
 
 def unexpected(error: Exception) -> str:
-    """An error that is not the runtime's own (Fail): the traceback goes to stderr, one line goes on record."""
-    traceback.print_exc()
+    """An error that is not the runtime's own (Fail): the same line goes to stderr and on record."""
+    log(f"internal error: {one_line(error)}")
     return one_line(error)
 
 
@@ -394,6 +412,33 @@ def end_failed_run(store, run_id, run_dir: Path, error: BaseException) -> None:
         log(f"could not end run {run_id}: {e}")
 
 
+def said_of(traced: str) -> str:
+    """One traceback from the end of its header line: the class its exception line names, when that is a plain one, and the files and lines of its calls.
+    Nothing is read past the first line that is not indented, which is that exception line: what follows is its message."""
+    calls, kind = [], ""
+    for line in traced.split("\n")[1:]:
+        if line and not line[0].isspace():
+            kind = line.partition(":")[0]
+            break
+        calls += CALL.findall(line)
+    at = " > ".join(f"{name}:{number}" for name, number in calls[-8:])
+    return " ".join(filter(None, (kind if CLASS.fullmatch(kind) else "", f"at {at}" if at else "")))
+
+
+def without_message(err: str) -> str:
+    """What a program this one started printed on standard error. When it printed a traceback, the traceback becomes its class and the files and lines it
+    names, never the messages, and so does each one chained to it, in the order Python printed them. What came before stays; everything else after the
+    first header goes, what the program printed afterwards included, since nothing says where the message under a traceback ends."""
+    before, broke, traced = err.partition(HEADER)
+    if not broke:
+        return err
+    parts = CHAINED.split(traced)
+    chain = [(before, parts[0])] + [part.partition(HEADER)[::2] for part in parts[1:]]      # (what leads to each header, what follows it)
+    said = ", then ".join(filter(None, (said_of(re.sub(r"^  \| ?", "", text, flags=re.M) if lead.endswith(GROUP) else text)      # a group is drawn behind a bar
+                                        for lead, text in chain[-5:])))
+    return before.removesuffix(GROUP) + "unexpected error" + (f" {said}" if said else "")
+
+
 def run(cmd: list, stdin: str | None = None, cwd: Path | None = None, timeout: int = TIMEOUT) -> tuple[int, str, str]:
     try:
         r = subprocess.run(cmd, input=stdin, capture_output=True, text=True, cwd=cwd, timeout=timeout)
@@ -401,7 +446,7 @@ def run(cmd: list, stdin: str | None = None, cwd: Path | None = None, timeout: i
         return 124, "", f"timeout after {timeout} s: {Path(str(cmd[1] if len(cmd) > 1 else cmd[0])).name}"
     except OSError as e:
         return 127, "", str(e)
-    return r.returncode, r.stdout, r.stderr
+    return r.returncode, r.stdout, without_message(r.stderr)
 
 
 def run_json(cmd: list, **kw) -> dict:
@@ -1128,6 +1173,11 @@ def main(argv=None) -> int:
     except Fail as e:
         log(f"error: {e}")
         return e.code
+    except Exception as e:
+        if a.verb != "tick":      # typed by the person, in their own terminal: the whole error, as Python prints it
+            raise
+        unexpected(e)
+        return 1
     json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
     print()
     return 0

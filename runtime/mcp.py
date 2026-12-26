@@ -24,8 +24,8 @@ Usage:
 The client starts this process and speaks to it on its standard input and output: one JSON-RPC 2.0 message per line,
 UTF-8, no line break inside a message (the protocol's stdio transport). Nothing but those messages is ever written to
 standard output; the log goes to standard error and holds the method, the tool, the outcome and the duration of a call,
-no argument and no result, and, when an operation fails in a way it did not expect (an internal failure), that failure's
-traceback, which may name a path or quote the failing value; it holds no secret of the shell, which has none. There is no token: the client that started the process is the only reader of its
+no argument and no result (a method it does not know is "?", as an unknown tool is), and, when an operation fails in a way it did not expect (an internal failure), that failure's
+type and place (file and line) and those of the error behind it, never its message, which can quote a request, a file or an answer (runtime/error_place.py); it holds no secret of the shell, which has none. There is no token: the client that started the process is the only reader of its
 pipes. The process runs no background loop (`poll`, `dispatch`): the local service does, when the person starts it.
 
 What a client gets. The methods `initialize`, `ping`, `tools/list` and `tools/call`; the notifications it sends
@@ -65,7 +65,7 @@ A refusal of the operations layer (409 "refused", 412 "not_configured", "busy") 
 the sentence as its text content, as the protocol's tool-execution error. The protocol's error object is for the rest: its
 message is the text and `data` is {"error": <word>, "status": <n>}, the words and statuses of the local service: 400
 "usage" (code 2 of the operations layer, also an argument that does not fit the tool, with the code -32602), 404
-"not_found", 500 "internal" (-32603; the traceback on standard error only). A message that is not JSON is -32700, one that
+"not_found", 500 "internal" (-32603; its type and place on standard error). A message that is not JSON is -32700, one that
 is not a request is -32600 (a batch is accepted, though the 2025-06-18 version dropped batches), an unknown method -32601,
 an unknown tool or a bad argument -32602, a request before `initialize` -32002.
 
@@ -84,7 +84,6 @@ import signal
 import sys
 import threading
 import time
-import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -99,6 +98,7 @@ PROTOCOLS = ("2025-06-18", "2025-03-26", "2024-11-05")  # newest first; the clie
 LINE_LIMIT = 1024 * 1024                                # bytes of one message (the service's body limit)
 GRACE = 1.0                                             # seconds a started job is waited for before the job is returned
 OWN_TOOLS = ("projects", "job")
+METHODS = ("initialize", "ping", "tools/list", "tools/call", "notifications/initialized", "notifications/cancelled")      # what the log names
 INSTRUCTIONS = (
     "Tools of the openhora task runtime. Read the project with status, pending, task, progress and the others; "
     "request, route, say, answer and release change the work. A tool that returns a job is polled with the tool job. "
@@ -465,16 +465,16 @@ def handle(server: Server, message):
     except Fail as e:
         outcome = f"error {e.code}" + (f" {e.word} {e.status}" if e.word else "")
         answer = None if ident is NO_ID else _reply(ident, error=e.error())
-    except Exception:  # whatever else: the traceback stays on standard error, the answer names nothing
-        server.log("internal error:\n" + traceback.format_exc())
+    except Exception as e:  # whatever else: its type and place go to the log, the answer names nothing
+        server.log(f"internal error: {shell_kit.trail(e)}")
         outcome = "error internal"
         answer = None if ident is NO_ID else _reply(ident, error={"code": INTERNAL_ERROR, "message": WORDS["internal"],
                                                                   "data": {"error": "internal", "status": 500}})
-    shown = method
+    shown = method if method in METHODS else "?"      # a client may send any text as a method
     if method == "tools/call" and isinstance(message.get("params"), dict):
         called = message["params"].get("name")
         shown += " " + (called if isinstance(called, str) and called in _names(server) else "?")
-    server.log(f"{shown[:80]} {outcome} {int((time.monotonic() - started) * 1000)}ms")
+    server.log(f"{shown} {outcome} {int((time.monotonic() - started) * 1000)}ms")
     return answer
 
 
@@ -607,4 +607,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    shell_kit.quiet(shell_kit.default_log)
     sys.exit(main())

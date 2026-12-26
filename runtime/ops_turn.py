@@ -120,6 +120,8 @@ def command(project, ctx, said, channel, sender, extras, state):
         return None
     out = ops_say._say_command(project, ctx, said, channel, state.line_id, sender)
     parsed = operations.parse_chat(said)
+    if parsed is None and channel == "messaging":
+        extras["plan_lost"] = True      # a line that is not understood ends a waiting plan, as any line does: the reply says so (#1435)
     if parsed is not None and ops_natural.keeps_private(ctx, parsed[0], channel, sender):      # the card's private lines were drawn for this sender: the conversation keeps a word
         extras["stored"] = phrases.text("NAT_READ_REPLY", ctx["cfg"])
     return (*out, None)

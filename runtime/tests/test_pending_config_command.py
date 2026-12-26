@@ -122,7 +122,7 @@ def run_loop(world, answer, op="route_queued", rounds=2):
         seen["n"] += 1
         if seen["n"] >= rounds:
             done.set()
-        raise answer
+        raise answer.with_traceback(None)      # one instance again and again: its traceback would grow, and with it the line
 
     world.fake.answers[op] = call
     stop = threading.Event()
@@ -149,16 +149,19 @@ def test_any_other_long_error_is_still_cut_so_that_nothing_of_a_line_or_a_secret
     run_loop(world, ops.OpsError(secret + " run: " + COMMAND, 3, next=COMMAND))      # any other error that carries a command (a plain OpsError, even with `next`): cut
     texts = [line for line in world.lines if line.startswith(f"route_queued of {world.projects[0]['id']}:")]
     assert len(texts) == 3 and all("END-OF-TEXT" not in line and len(line) < 400 for line in texts), texts
+    assert texts[1].split(": ", 1)[1].startswith("RuntimeError at ") and "the line the person typed" not in texts[1], texts[1]
+    assert texts[2].endswith(f"OpsError: {ops_core.NOT_CONFIGURED}"), texts[2]      # a refusal of the configuration can quote an address
 
 
 def test_vacuity_a_log_cut_at_300_characters_loses_the_end_of_the_command():
     cut = ("OpsError: " + WHOLE)[:300]
     assert "--widen" not in cut and not cut.endswith(COMMAND), "the oracle sees the plant: a cut line cannot be run"
-    assert service.fault_text(ops_core.NotAccepted(WHOLE, 3, next=COMMAND)) == WHOLE
+    assert service.fault_text(ops_core.NotAccepted(WHOLE, 3, next=COMMAND)) == "NotAccepted: " + WHOLE
 
 
 def test_the_refusal_with_a_long_widening_list_is_still_kept_to_the_end_of_the_command(world):
     long = WHOLE.replace(". Read the file", ".\n" + "\n".join(f"  messaging:group-{n}: it gives a lot away" for n in range(60)) + "\nRead the file")
     assert len(long) > 1500
     assert service.fault_text(ops_core.NotAccepted(long, 3, next=COMMAND)).endswith(COMMAND.replace("\n", " "))
-    assert len(service.fault_text(ops.OpsError(long, 3, next=COMMAND))) == 300
+    assert len(service.fault_text(ops.OpsError(long, 1, next=COMMAND))) == len("OpsError: ") + 300
+    assert service.fault_text(ops.OpsError(long, 3, next=COMMAND)) == "OpsError: " + ops_core.NOT_CONFIGURED

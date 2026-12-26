@@ -2,8 +2,7 @@
   "package": "run-out",
   "add": {
     "operations_table.NOT_OPERATIONS": [
-      "for_file",
-      "place"
+      "for_file"
     ]
   }
 }

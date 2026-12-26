@@ -394,6 +394,7 @@ CMD_ATTACHMENTS: Arquivos esperando sua resposta: 3.
 CMD_CANCELLED: Pedido 3 cancelado.
 CMD_CANCEL_ALREADY: O pedido 3 já estava cancelado.
 CMD_DONE: Pronto.
+CMD_NOT_UNDERSTOOD: Não entendi esse comando, então nada foi feito.
 CMD_ROUTINE_PAUSED: Rotina 3 pausada.
 CMD_STATUS: Pedidos abertos: 2. Esperando você: 1.
 CMD_STATUS_HELD: A tarefa 3 está retida: the file is too large.
@@ -575,7 +576,7 @@ HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
 HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
-HELP: Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending — o que espera por você\n/approve 12 — aprova o que o último pedido de aprovação de 12 mostrou\n/reject 12 [nota] — rejeita, ou dispensa uma pergunta\n/release 12 — libera uma entrega\n/answer 12 seu texto — responde a uma pergunta\n/ask sua pergunta — responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add 3 — adiciona como fonte um arquivo que você enviou\n/discard 3 — apaga um arquivo que você enviou\n\nLembretes\n/remind 15:00 seu texto — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget 3 — cancela um lembrete\n\nProjeto\n/project nome — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
+HELP: Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending — o que espera por você\n/approve 12 — aprova o que o último pedido de aprovação de 12 mostrou\n/reject 12 [nota] — rejeita, ou dispensa uma pergunta\n/release 12 — libera uma entrega\n/answer 12 seu texto — responde a uma pergunta\n/ask sua pergunta — responde a uma pergunta com as fontes do projeto\n\nPedidos e tarefas\n/cancel 12 — cancela um pedido\n/stop-task 12 — interrompe uma tarefa que está rodando\n/retry 12 — roda de novo uma tarefa que falhou ou foi parada\n\nArquivos\n/add 3 — adiciona como fonte um arquivo que você enviou\n/discard 3 — apaga um arquivo que você enviou\n\nLembretes\n/remind 15:00 seu texto — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget 3 — cancela um lembrete\n\nProjeto\n/project nome — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
 HIDDEN_CHARACTERS: O texto tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole o texto de novo e peça outra vez.
 HIDDEN_CHARACTERS_NEAR: O texto tem caracteres que ninguém consegue ver. Procure perto de "move, review". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole essa parte de novo e peça outra vez.
 INSTRUCTIONS: Instruções encontradas em conteúdo externo:
@@ -616,6 +617,15 @@ LABEL_REJECT: Rejeitar
 LABEL_RELEASE: Liberar
 LABEL_SAVE_GOOGLE: Salvar no Google Drive
 LABEL_SAVE_MICROSOFT: Salvar no OneDrive
+LEVEL_CHANGE: Mudar o tamanho
+LEVEL_LARGE: Grande: todos os passos, com uma revisão.
+LEVEL_NAMED: Você escolheu este trabalho, então ele tem todos os passos.
+LEVEL_NOT_READ: Tamanho não conhecido: todos os passos.
+LEVEL_NO_SMALL: Não é pequena: pode mexer com segurança.
+LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
+LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
+LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
+LEVEL_YOURS: Você escolheu o tamanho.
 LP_AND: e
 LP_DAY_OR_POSITION: Isso pode ser o dia (6) ou 2 da lista (7). Diga o número.
 LP_LAST_NOT_SHOWN: A lista tem mais itens do que mostrei; diga o número.
@@ -969,6 +979,7 @@ PLAN_NOT_LAST: Para confirmar, responda "sim" à pergunta que termina em "Posso?
 PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou responda a ela, ou peça de novo.
 PLAN_NOT_PLANNED: Não planejado 3: the first item. O que o agente de planejamento disse:
 PLAN_READING: Estou lendo primeiro a sua mensagem mais nova, então não fiz nada com esta resposta. Se a minha pergunta ainda valer, responda de novo.
+PLAN_REPLACED: Este plano foi trocado. Veja o novo.
 PLAN_REPLY_HOW_ACCOUNT: Responda com o nome da conta.
 PLAN_REPLY_HOW_EMAIL: Responda "sim" a esta mensagem para confirmar.
 PLAN_STEP: etapa 2
@@ -1090,6 +1101,8 @@ REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
 REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
 REST_OF_REQUEST: o resto deste pedido
+RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode.
+RETRY_READY: A tarefa 12 já está pronta para rodar.
 REVIEW_ASKS_CHANGES: A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
