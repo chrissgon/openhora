@@ -616,6 +616,15 @@ LABEL_REJECT: Reject
 LABEL_RELEASE: Release
 LABEL_SAVE_GOOGLE: Save to Google Drive
 LABEL_SAVE_MICROSOFT: Save to OneDrive
+LEVEL_CHANGE: Change the size
+LEVEL_LARGE: Large: every step, with a review.
+LEVEL_NAMED: You chose this work, so it has every step.
+LEVEL_NOT_READ: Size not known: every step.
+LEVEL_NO_SMALL: Not small: it may touch security.
+LEVEL_SECURITY: This change touches security, so it cannot be small.
+LEVEL_SMALL: Small: make the change, then the pull request.
+LEVEL_STANDARD: Standard: fewer steps, with no separate review.
+LEVEL_YOURS: You chose this size.
 LP_AND: and
 LP_DAY_OR_POSITION: That can be the day (6) or 2 of the list (7). Say its number.
 LP_LAST_NOT_SHOWN: The list has more than I showed; say its number.
@@ -969,6 +978,7 @@ PLAN_NOT_LAST: To confirm, reply "yes" to the question that ends in "Shall I go 
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.
 PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
 PLAN_READING: I am reading your newer message first, so I did nothing with this answer. If my question still stands, answer it again.
+PLAN_REPLACED: This plan was replaced. Look at the new one.
 PLAN_REPLY_HOW_ACCOUNT: Reply with the name of the account.
 PLAN_REPLY_HOW_EMAIL: Reply "yes" to this message to confirm.
 PLAN_STEP: step 2

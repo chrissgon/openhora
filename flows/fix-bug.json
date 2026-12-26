@@ -25,6 +25,9 @@
       "skill": "eng-implement",
       "title": "Fix the bug",
       "text": "the failing tests are written (the Failing tests section of the plan docs/engineering/plans/<task>.md). Make them pass and keep everything the plan says a fix must preserve; change no test. Run the plan's check first and quote the failing line, make the smallest change that passes it, run the project's fast checks and quote the passing lines. Add the Change section to the plan. When the plan's reach shows shared code, a public interface, or more than one reasonable fix, stop before changing code and tell the person that an impact analysis or a comparison of options comes first. Propose the commit and do not make it.",
+      "text_at": {
+        "small": "Level: small. Name the cause first (file and line). Make the change this request describes; first write a test that fails without it. Propose the commit, do not make it."
+      },
       "depends_on": [
         "tests"
       ],
@@ -45,6 +48,10 @@
       "skill": "ops-pull-request",
       "title": "Prepare the pull request",
       "text": "the fix is on the current branch, reviewed. Prepare its pull request into the base branch, one for each repository with changes, and stop at the confirmation gate: show the payload and ask. Push nothing yourself.",
+      "text_at": {
+        "small": "The change is on the current branch. It had no separate review: say so. Prepare its pull request into the base branch, one for each repository with changes, and stop at the confirmation gate: show the payload and ask. Push nothing yourself.",
+        "standard": "The change is on the current branch. It had no separate review: say so. Prepare its pull request into the base branch, one for each repository with changes, and stop at the confirmation gate: show the payload and ask. Push nothing yourself."
+      },
       "depends_on": [
         "review"
       ],

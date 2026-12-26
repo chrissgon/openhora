@@ -3050,6 +3050,31 @@ def plan_open(conn: sqlite3.Connection, request_id: int, *, title: str, body: st
     return {"pending_id": pending_id, "request_id": request_id, "cancelled": cancelled}
 
 
+def plan_replace(conn: sqlite3.Connection, pending_id: int, *, sha256: str, title: str, body: str, payload: dict,
+                 by: str, actor: str | None = None) -> dict:
+    """Replace an open `plan` by another of the same request, all or nothing: the old decision is cancelled, never edited,
+    and a new one is opened with its own id. Refused unless the old one is open, its request is `requested` and it states
+    the plan hash `sha256`, so of two changes, or a change and an approval, one wins.
+    Returns {"pending_id", "request_id", "replaced"}."""
+    by = text_arg(by, "by", LABEL_MAX)
+    actor = text_arg(actor, "actor", ACTOR_MAX, required=False)
+    item = _pending_item({"kind": "plan", "title": title, "body": body, "payload": payload})
+    now = iso(utcnow())
+    with write(conn):
+        old = _open_of_kind(conn, pending_id, "plan")
+        request = _request(conn, old["task_id"])
+        if request["state"] != "requested":
+            raise StoreError(f"request {request['id']} is {request['state']}: its plan is not replaced now")
+        if (old["payload"] or {}).get("plan_sha256") != sha256:
+            raise StoreError(f"pending decision {pending_id} does not have the plan hash {sha256}: nothing was replaced")
+        conn.execute("UPDATE pending_decisions SET status = 'cancelled', resolved_at = ?, resolved_by = ?, actor = ? "
+                     "WHERE id = ?", (now, by, actor, pending_id))
+        new = conn.execute(
+            "INSERT INTO pending_decisions (task_id, kind, title, body, payload, payload_sha256, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)", (request["id"], *item, now)).lastrowid
+    return {"pending_id": new, "request_id": request["id"], "replaced": pending_id}
+
+
 def plan_approve(conn: sqlite3.Connection, pending_id: int, *, by: str, waits: list | None = None,
                  go_ahead=(), actor: str | None = None) -> dict:
     """Approve a `plan`: the tasks of its payload["tasks"] are created as request_add creates a plan's tasks, the

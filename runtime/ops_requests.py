@@ -206,6 +206,21 @@ def _combined(ctx: dict, request: dict, routed: list) -> dict:
                         project_language=mine, imported=_imported(cfg), exists=exists) if past else out
 
 
+def with_routes(decision: dict, routed: list) -> dict:
+    """The plan decision with the routes it was built from (payload `routed`), when a delivery of it has a choice of level:
+    `plan-level` (runtime/ops_plan_level.py) plans them again. What a route holds of the model's own words (`rest`, a quick
+    answer's `next`) is stored masked, as the plan shows it."""
+    if not any(v["offers"] for v in decision["payload"].get("levels") or []):
+        return decision
+    kept = []
+    for entry in routed:
+        route = entry.get("route")
+        if route and isinstance(route.get("next"), str):
+            route = dict(route, next=workcopy.masked_reply(route["next"])[0])
+        kept.append(dict(entry, route=route, rest=workcopy.masked_reply(entry.get("rest", ""))[0]))
+    return {**decision, "payload": {**decision["payload"], "routed": kept}}
+
+
 def _route_run(ctx: dict, request: dict) -> dict:
     """One run of the router on a request of one delivery (stage 3's behaviour): a valid route becomes a plan (through
     plan.combine), a reply that asks a question, anything else a question that names the flow command."""
@@ -224,6 +239,8 @@ def _route_run(ctx: dict, request: dict) -> dict:
                 combined = _combined(ctx, request, [{"item": request["text"], "route": route_read, "reply": body}])
                 if combined["plan"] is not None:
                     decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
+                    decision = with_routes(decision, [{"item": request["text"], "route": route_read, "reply": body,
+                                                               "rest": call["rest"]}])
                 else:  # the route was valid and the plan was not: the one delivery was left out (plan.combine says why)
                     why = combined["unrouted"][0]["why"] if combined["unrouted"] else why
                     refused = combined["unrouted"][0].get("not_runnable") if combined["unrouted"] else None
@@ -311,6 +328,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         combined, why = None, f"no plan can be built from the routes: {plan.why(e, core.place)}"
     if combined is not None and combined["plan"] is not None:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
+        decision = with_routes(decision, routed)
         decision["payload"] = {**decision["payload"], **call["common"], "router_runs": runs}
         planned = {d["item"] for d in combined["deliveries"]}   # a delivery left out is shown whole, with no rest of it
         left = [(n, e["rest"]) for n, e in enumerate(routed, 1) if e["item"] in planned]
