@@ -17,11 +17,11 @@ Read these before you match a row:
 
 | Intent | Skill |
 |--------|-------|
-| Is this idea worth pursuing; who has the problem; is there a market | biz-validate-idea (planned) |
+| A verdict on whether an idea is worth pursuing, before anything is built | biz-validate-idea (planned) |
 | Size the market, map competitors and alternatives | biz-market-analysis |
 | Who exactly we sell to; how we position against alternatives | biz-icp-positioning |
 | How we make money; pricing; unit economics; validate the business model | biz-business-model |
-| How we reach and acquire the first customers | biz-gtm |
+| How to launch and get the first customers: the launch plan (go-to-market), which channels to use, where to find buyers | biz-gtm |
 | The whole plan in one document; investor narrative | biz-business-plan (planned) |
 | Validate or build a business end to end | flow-business-plan (planned) |
 | Size the market, then choose who to sell to first and how to stand out | flow-market-positioning |
@@ -42,9 +42,9 @@ Read these before you match a row:
 | Intent | Skill |
 |--------|-------|
 | Purpose, personality, positioning of the brand | brand-strategy |
-| Logo direction, color, typography, imagery, brand tokens | brand-identity |
+| A brand's look: colours, typefaces, recurring visual elements, formats and tokens, shown on a first cover or banner | brand-identity |
 | How my videos should look, a video style, copy the style of videos I like, cut rate, captions and hook from references | brand-video-identity |
-| How the brand speaks; tone; messaging pillars | brand-voice |
+| How a person or brand writes and sounds: a tone-of-voice guide taken from their own texts | brand-voice |
 | The brand book that compiles it all | brand-guidelines |
 | Find or check a name, a handle or a domain: is it free, who else uses it, is it the same everywhere | brand-name |
 | The profile a personal brand stands on: who the person is, the proof, the goal, the audiences, the themes | brand-profile |
@@ -56,7 +56,7 @@ Read these before you match a row:
 |--------|-------|
 | Plan or synthesize research with users | design-user-research (planned) |
 | User flows, information architecture, wireframes | design-ux-flows |
-| Tokens and components as a system | design-system |
+| A design system for an app or site: palette, colours, fonts, theme, design tokens, light and dark modes, components | design-system |
 | Brief for any visual artifact (screen, mockup, logo, presentation, animation, image) for an AI design tool | design-brief |
 | Spec for engineering: layout, tokens, states, breakpoints | design-handoff |
 | Does the implementation match the design | design-implementation-validation (planned) |
@@ -70,7 +70,7 @@ Read these before you match a row:
 |--------|-------|
 | Understand an existing codebase's architecture | eng-codebase-map |
 | Design the architecture for a feature or system; ADRs | eng-architecture |
-| Choose between technical approaches | eng-tradeoffs |
+| Choose between technical approaches to a change in the code | eng-tradeoffs |
 | What does this change touch; dependencies; blast radius | eng-impact-analysis |
 | Why does this bug happen (no fixing) | eng-root-cause |
 | Write failing unit tests before code | eng-unit-tests |
@@ -102,8 +102,8 @@ Read these before you match a row:
 
 | Intent | Skill |
 |--------|-------|
-| What we say and to whom; messaging framework | mkt-messaging |
-| Plan a launch | mkt-launch-plan (planned) |
+| What we say and to whom; the words of a landing page or a site (headline, sections, call to action); a value proposition, taglines | mkt-messaging |
+| The dated sequence of launch posts and messages (teaser, launch day, follow-ups), for a launch already planned | mkt-launch-plan (planned) |
 | Content calendar | mkt-content-plan |
 | What is rising in the person's field this fortnight, from the open web, vetted against the strategy (nothing posted, no calendar) | mkt-trend-scan |
 | Write a social post (text only, nothing published) | mkt-social-copy |
@@ -115,7 +115,7 @@ Read these before you match a row:
 | Publish or schedule a post that is already written and illustrated | mkt-publish |
 | Reply to comments on the person's own posts; write an engagement policy or set up automatic replies | mkt-engage |
 | An audience vote closed: write the post on the winning topic and propose the next round | mkt-vote-round |
-| Landing page structure and copy | mkt-landing-page (planned) |
+| Versions of a landing page to test against each other, for a page whose words are already written | mkt-landing-page (planned) |
 | SEO plan | mkt-seo (planned) |
 | Email campaign or sequence | mkt-email (planned) |
 | How last week's posts did: the figures the person sends for their posts and account, recorded, compared with the week before, with at most three recommendations for the next plan (no platform is read) | mkt-analytics |
@@ -141,7 +141,7 @@ Read these before you match a row:
 | Create or update the project's instruction file | core-agents-md |
 | Interrogate me about a plan until we agree | core-clarify |
 | Research a question with sources | core-research |
-| Find what's wrong with this plan or artifact; stress-test it; a second opinion before building | core-critique |
+| Find what's wrong with this plan or artifact (not a code diff); stress-test it; a second opinion before building | core-critique |
 | Create or improve a skill of the workbench | core-skill-creator |
 | Security audit of the workbench itself; vet a skill from outside before it is installed ("is this skill safe?") | core-security-audit |
 
@@ -156,5 +156,5 @@ Read these before you match a row:
 | Intent | Skill |
 |--------|-------|
 | Build a digital product from scratch, business through launch | flow-new-product (planned) |
-| A website or a landing page, from the idea to its static pages | flow-website |
+| A website or a landing page made from the idea to its finished static pages, not only its words | flow-website |
 | Where are we; what's next | read state, summarize, propose the next phase (no skill) |
