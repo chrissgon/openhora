@@ -12,7 +12,7 @@ import { createScreen } from "../../screens/phone_layout.js";
 import { twinEntries } from "../../screens/building_view.js";
 import { createWorldTwin } from "../../blocks/world-twin.js";
 import { canvasFallback, noProjectCard } from "../../blocks/world-states.js";
-import { WORLD_WORDS } from "../../blocks/world-marks.js";
+import { inviteCard, WORLD_WORDS } from "../../blocks/world-marks.js";
 import { controlHash } from "../routes.js";
 import { phoneOf } from "../models/phone.js";
 import { mountWith, worldHandlers } from "./world.js";
@@ -69,7 +69,7 @@ function phoneHost(first, link) {
       const key = routeKey(next);
       if (key !== at) { at = key; view = "default"; }
     },
-    draw({ screen, next, model, state, place: where, refusedAt, own }) {
+    draw({ screen, next, model, state, place: where, refusedAt, own, invite }) {
       const made = phoneOf({ place: where, service: next.service, view, chrome: next.chrome, panel: next.panel });
       screen.set(made.model);
       if (screen.frame && made.dim !== drawnDim) { drawnDim = made.dim; screen.frame.shell.setDim(made.dim); }
@@ -81,12 +81,15 @@ function phoneHost(first, link) {
         if (own) roomTwin.set({ title: own.world.project, entries: twinEntries(own.world) });
       }
       const command = city && state === "empty" ? model.startCommand || "" : "";
-      const sign = `${state}|${command}|${refusedAt && own ? "both" : "city"}`;
+      const step = !city && view === "default" && (state === "ready" || state === "empty") && invite ? invite : null;
+      const sign = `${state}|${command}|${refusedAt && own ? "both" : "city"}|${step ? `${step.text}|${step.link ? step.link.href : ""}` : ""}`;
       if (sign !== placed) {
         placed = sign;
         if (state === "empty" && city) {
           if (!card || card.command !== command) card = { command, el: noProjectCard({ command, ...(handlersOf.copy ? { copy: handlersOf.copy } : {}), ...(handlersOf.later ? { later: handlersOf.later } : {}) }) };
           place.replaceChildren(card.el);
+        } else if (step) {
+          place.replaceChildren(inviteCard(step));
         } else if (state === "no-canvas") {
           if (refusedAt && own) {
             const both = canvasFallback("office", roomTwin.el);
@@ -98,7 +101,7 @@ function phoneHost(first, link) {
         } else {
           place.replaceChildren();
         }
-        place.hidden = state !== "empty" && state !== "no-canvas";
+        place.hidden = !(state === "no-canvas" || (state === "empty" && city) || step);
       }
     },
     extra: {

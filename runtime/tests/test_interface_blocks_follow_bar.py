@@ -129,8 +129,8 @@ def test_the_words_are_the_boards(tmp_path):
     o = run_node(tmp_path, WORDS.replace("@STEPS@", STEPS_JS))
     assert o["chip"] == ["Request 12, 5 steps. Show the steps", "Request 12, 2 open, 7 steps. Show the steps", "Request 12, no steps yet. Show the steps",
                          "Request 12, 3 open, 1 step. Show the steps"]
-    assert o["count"] == ["2 of 5 steps done", "2 of 6 steps done", "0 of 0 steps done", "2 of 6 steps done"]
-    assert o["counts"] == ["0 of 0 steps done", "0 of 1 step done", "0 of 2 steps done", "1 of 1 step done"], "one step is singular"
+    assert o["count"] == ["2 of 5 steps done", "2 of 6 steps done", "No steps yet", "2 of 6 steps done"]
+    assert o["counts"] == ["No steps yet", "0 of 1 step done", "0 of 2 steps done", "1 of 1 step done"], "one step is singular"
     assert o["rooms"] == [{"rooms": ["Engineering"], "more": 0}, {"rooms": ["Engineering", "Marketing", "Design"], "more": 2}, {"rooms": [], "more": 0}]
     assert o["room"] == {"text": "now in Engineering", "name": "now in Engineering, move the camera there"}
     assert o["more"] == "+2 more"
@@ -272,7 +272,7 @@ def test_the_steps_menu_its_words_and_its_keys(tmp_path):
     assert o["escapeClosed"] is False, "with the menu closed, Escape goes on to the page"
     assert o["chipAgain"] is True, "the chip again closes it"
     assert o["pressed"] == {"calls": [["Design the pricing cards", 1]], "hidden": True, "focusOnChip": True}
-    assert o["empty"]["kids"] == [["P", "wb-blk-t-small wb-blk-t-muted wb-blk-steps-head", "0 of 0 steps done"], ["P", "wb-blk-steps-empty wb-blk-t-muted", "Request 12 has no steps yet."]]
+    assert o["empty"]["kids"] == [["P", "wb-blk-t-small wb-blk-t-muted wb-blk-steps-head", "No steps yet"], ["P", "wb-blk-steps-empty wb-blk-t-muted", "Request 12 has no steps yet."]]
     assert o["empty"]["chip"] == "Request 12, no steps yet. Show the steps" and o["empty"]["focusOnChip"] is True
 
 
@@ -445,8 +445,8 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert cells["ub-07/menu-failed"]["menu"]["steps"] == [w[0] for w in STEP_WORDS]
         assert cells["ub-07/menu-focus-step"]["focus"] == [STEP_WORDS[2][0]]
         assert cells["ub-07/menu-long-step"]["menu"]["steps"][2] == "Build the pricing page with the comparison table, the yearly discount and the team plan, Ada, Engineering, running"
-        assert cells["ub-07/menu-empty"]["bar"] == ["#12", "Add the pricing page", "0 of 0 steps done"]
-        assert cells["ub-07/menu-empty"]["menu"]["text"] == "0 of 0 steps doneRequest 12 has no steps yet."
+        assert cells["ub-07/menu-empty"]["bar"] == ["#12", "Add the pricing page", "No steps yet"]
+        assert cells["ub-07/menu-empty"]["menu"]["text"] == "No steps yetRequest 12 has no steps yet."
         assert cells["ub-07/part-chip"]["parts"] == [["pui-btn pui-surface pui-outline wb-blk-req-chip"]]
         assert cells["ub-07/part-chip-steps"]["parts"] == [["wb-blk-req-select"]]
         assert cells["ub-07/part-room"]["parts"] == [["pui-chip pui-soft pui-theme wb-blk-chip-btn"]]

@@ -21,8 +21,7 @@ service = st.load("service")
 JS = INTERFACE / "js"
 DEMO = INTERFACE / "demo"
 
-LAN_MEDIA = "A recording, its still and the video are sent only through this computer's own page (127.0.0.1)."
-LAN_APPROVE = "Approve the delivery on this computer's own page (127.0.0.1): a video is never approved over the local network."
+LAN_MEDIA = "Recordings, stills and videos are added, seen and downloaded only on the page opened where the platform runs."
 
 
 # --- the client ----------------------------------------------------------------------------------------------------------------------------
@@ -132,7 +131,7 @@ out.hostNone = d.hostNow();
 out.hostOf = [d.hostOf({ host: () => "localhost" }), d.hostOf({ host: () => null }), d.hostOf(null)];
 out.deliver = [d.isDeliver({ kind: "effect", effect_word: "deliver" }), d.isDeliver({ kind: "effect", effect_word: "publish" }), d.isDeliver({ kind: "plan", effect_word: "deliver" }), d.isDeliver(null)];
 out.rows = [d.deliverRows("a\n\nb\n"), d.deliverRows(null)];
-out.consts = [d.LAN_MEDIA, d.LAN_APPROVE, m.MAX_BYTES, m.LIST_MAX];
+out.consts = [d.LAN_MEDIA, m.MAX_BYTES, m.LIST_MAX];
 console.log(JSON.stringify(out));
 """
 
@@ -151,7 +150,7 @@ def test_the_model_names_each_state_the_posts_the_size_limit_and_the_loopback_ho
     assert [k for k, v in got["loop"].items() if v] == ["127.0.0.1", "localhost", "[::1]", "::1"]
     assert got["hostNone"] == "" and got["hostOf"] == ["localhost", "", ""]
     assert got["deliver"] == [True, False, False, False] and got["rows"] == [["a", "b"], []]
-    assert got["consts"] == [LAN_MEDIA, LAN_APPROVE, 1073741824, 10]
+    assert got["consts"] == [LAN_MEDIA, 1073741824, 10]
 
 
 # --- the section ---------------------------------------------------------------------------------------------------------------------------
@@ -289,7 +288,7 @@ host = "192.168.1.20";
 const lan = make();
 lan.update(DETAIL, true, 1); await settle();
 out.lan = { inputs: tag(lan.el, "input").length, lines: byClass(lan.el, "wb-vd-lan").map(textOf), upload: tag(lan.el, "button").map(textOf).includes("Upload and start"), done: buttonsOf(itemOf(lan, "d1000000aaaaaaaa")),
-  doneLine: textOf(itemOf(lan, "d1000000aaaaaaaa")).includes("through this computer's own page"), failed: buttonsOf(itemOf(lan, "c6000000aaaaaaaa")), select: tag(lan.el, "select").length };
+  doneLine: textOf(itemOf(lan, "d1000000aaaaaaaa")).includes("only on the page opened where the platform runs"), failed: buttonsOf(itemOf(lan, "c6000000aaaaaaaa")), select: tag(lan.el, "select").length };
 click(labelled(itemOf(lan, "c6000000aaaaaaaa"), "Start")); await settle();
 out.lan.startNeedsPost = textOf(byClass(lan.el, "wb-vd-note")[0]);
 host = "127.0.0.1";

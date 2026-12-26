@@ -99,12 +99,12 @@ export function createPhoneShell(handlers) {
 
   /**
    * `live` and `notLive` are not drawn here: they are the figures the meters (`createPhoneMeters`) draw under their rows when the spend row opens them.
-   * @param {{ projects: { id: string, name: string }[], selected: string | null, inbox: { state: "ready" | "loading", count: number }, credentials: import("./spend-model.js").Credential[], listOpen?: boolean, settingsOpen?: boolean,
+   * @param {{ projects: { id: string, name: string }[], selected: string | null, day?: import("./spend-model.js").Day | null, inbox: { state: "ready" | "loading", count: number }, credentials: import("./spend-model.js").Credential[], listOpen?: boolean, settingsOpen?: boolean,
    *   inboxOpen?: boolean, title?: string, live?: { usdPerMin: number, tokPerMin: number } | null, notLive?: number }} model
    */
   function set(model) {
     bar.set(model);
-    spend.set(model.credentials);
+    spend.set(model.credentials, model.day);
   }
 
   /** The page's last reading is dimmed while the service cannot be reached or the project is not accepted; the terminal toast says why. @param {boolean} dim */

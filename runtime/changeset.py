@@ -106,6 +106,13 @@ def provider_takes(path: str) -> bool:
         part not in (".", "..") and part.lower() != ".git" and PART.fullmatch(part) for part in path.split("/"))
 
 
+def touches(one: str, other: str) -> bool:
+    """Whether two paths of a repository touch: equal, or one is a folder of the other, whatever the case of their
+    letters. The code provider's rule (providers/vcs/github.py, touches) gives the same answers."""
+    a, b = one.casefold(), other.casefold()
+    return a == b or a.startswith(b + "/") or b.startswith(a + "/")
+
+
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

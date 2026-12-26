@@ -55,7 +55,7 @@ import { PLANNING, shownName } from "./chrome.js";
  * was handed over (`handed`).
  * @typedef {{ projectName: string, now: Date, lan?: boolean, can?: (op: string, kind?: string) => boolean, stateOf?: (agent: string) => string | undefined,
  *   back?: string | null, left?: number, busy?: string | null, failure?: Failure | null, flows?: string[] | null, choosing?: boolean, plain?: boolean,
- *   done?: string | null, reopened?: boolean, credits?: unknown, scan?: unknown, handed?: string | null }} CardOptions
+ *   done?: string | null, reopened?: boolean, credits?: unknown, scan?: unknown, handed?: string | null, request?: string | null }} CardOptions
  */
 
 /**
@@ -221,6 +221,24 @@ export function planWaits(payload) {
 }
 
 /**
+ * The files a task of the plan needs and that do not exist (`payload.missing`): one row for each task and file, the task by its title and the file by
+ * its name.
+ * @param {Record<string, any>} payload
+ * @returns {{ task: string, file: string }[]}
+ */
+export function planMissing(payload) {
+  const titles = new Map(listOf(payload.tasks).filter(isObject).map((t) => [t.key, text(t.title) || t.key]));
+  /** @type {Map<string, { task: string, file: string }>} */
+  const rows = new Map();
+  for (const m of listOf(payload.missing)) {
+    if (!isObject(m) || !text(m.task_key) || !text(m.path)) continue;
+    const file = text(m.path).split("/").filter(Boolean).pop() || text(m.path);
+    rows.set(`${m.task_key}\n${m.path}`, { task: titles.get(m.task_key) || m.task_key, file });
+  }
+  return [...rows.values()];
+}
+
+/**
  * A plan's content: the table from `payload.tasks`, the waits, the limits line with the plan's language line at its end (the language is part of what
  * the plan's hash covers, `cards/plan-rows.js` languageLine; the plan's section 4 row 5, R3-10), and the stored text whole.
  * @param {PendingItem} item @param {(agent: string) => CardAgentState} stateOf @param {boolean} goAhead whether the policy lets the person tick Go ahead
@@ -233,7 +251,8 @@ export function planOf(item, stateOf, goAhead) {
     agent: row.agent && row.agent !== "-" ? { key: row.agent, name: shownName(row.agent), state: stateOf(row.agent) } : null,
   }));
   const limits = [limitsLine(item), languageLine(item)].filter(Boolean).join(" ");
-  return { rows, waits: goAhead ? planWaits(payloadOf(item)) : [], limits, text: planText(item) };
+  const payload = payloadOf(item);
+  return { rows, waits: goAhead ? planWaits(payload) : [], missing: planMissing(payload), cycles: listOf(payload.cycles).length > 0, limits, text: planText(item) };
 }
 
 /**
@@ -327,6 +346,7 @@ export function cardOf(item, options) {
     withheld: withheldOf(item, actions, can), lan: Boolean(options.lan), plain: Boolean(options.plain), back: options.back || null,
     busy: options.busy || null, failure: options.failure || null,
   };
+  if (options.request) model.request = options.request;
   if (kind === "effect") {
     /** @type {EffectContent} */
     const effect = { variant: text(item.effect_word) === "deliver" ? "deliver" : "publish", text: text(item.body) };

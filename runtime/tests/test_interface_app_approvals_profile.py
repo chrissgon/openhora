@@ -104,7 +104,7 @@ def test_a_planted_mount_that_reads_the_profile_at_the_click_fails_the_guard(tmp
 def test_a_policy_without_the_profile_writes_sends_nothing_and_says_so(tmp_path):
     out = run(tmp_path, cannot=["profile-set", "profile-accept", "profile-reject"])
     assert out["after"] == {"Save": [], "Accept": [], "Reject": []}
-    assert "Turned off for the page: profile-reject. Use the terminal." in out["final"], "the refusal of the last one is said in the section"
+    assert "The project's settings do not allow this on the page: profile-reject." in out["final"], "the refusal of the last one is said in the section"
 
 
 

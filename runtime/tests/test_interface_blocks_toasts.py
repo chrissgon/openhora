@@ -52,8 +52,8 @@ CAPTIONS = {
     "ub-06/terminal-copied": "Copy pressed: “Copied” with the check for 2 seconds",
     "ub-06/part-terminal": "Terminal toast",
 }
-NOT_ACCEPTED_WORDS = "Accept it in the terminal: copy the command and run it there."
-NOT_ACCEPTED_TITLE = "Configuration not accepted"
+NOT_ACCEPTED_WORDS = "The person who looks after the platform accepts them. Copy gives the command."
+NOT_ACCEPTED_TITLE = "Settings not accepted yet"
 UNREACHABLE_TITLE = "Service unreachable"
 UNREACHABLE_WORDS = "The service could not be reached. Is it still running?"
 # The boards' sentences, in the order of the stack.

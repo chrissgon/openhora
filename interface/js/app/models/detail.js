@@ -17,6 +17,7 @@ import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { heldBlock, onlyItsTurn } from "./board.js";
 import { clock, runningFor } from "../../format.js";
 import { requestLanguageWords, requestModelWords } from "../../models.js";
+import { notHeld } from "./gaps.js";
 
 /**
  * @typedef {import("../../screens/task_detail.js").TaskDetailModel} TaskDetailModel
@@ -100,16 +101,21 @@ export function heldOf(status, id) {
   return held && !onlyItsTurn(held) ? heldBlock(held) : null;
 }
 
+/** @typedef {{ status?: number, message?: string }} ReadError */
+
+/** Whether the service refused the read because the project's settings are not accepted. @param {ReadError | null | undefined} error */
+const waits = (error) => Boolean(error && error.status === 412);
+
 /**
- * A task's detail. `answer` is the task read (null while not read), `error` its error; `permitted` whether the page may `retry`; `retry` the state of a
+ * A task's detail. `answer` is the task read (null while not read), `error` its error (412: the project's settings wait to be accepted); `permitted` whether the page may `retry`; `retry` the state of a
  * Retry the page sent for this task.
- * @param {{ id: number, answer: TaskAnswer | null, error?: { message?: string } | null, status?: StatusAnswer | null, permitted: boolean, retry?: RetryState | null,
+ * @param {{ id: number, answer: TaskAnswer | null, error?: ReadError | null, status?: StatusAnswer | null, permitted: boolean, retry?: RetryState | null,
  *   now: Date }} input
  * @returns {TaskView | null}
  */
 export function taskView({ id, answer, error = null, status = null, permitted, retry = null, now }) {
   const row = answer && answer.task ? answer.task : null;
-  if (!row) return error ? { kind: "task", state: "error", task: { id: String(id) } } : null;
+  if (!row) return error ? { kind: "task", state: waits(error) ? "not-accepted" : notHeld(error) ? "absent" : "error", task: { id: String(id) } } : null;
   /** @type {RetryOffer} */
   const offer = { permitted, status: retry ? retry.status : "idle", ...(retry && retry.refusal ? { refusal: retry.refusal } : {}) };
   return {
@@ -131,13 +137,13 @@ const markWord = (word) => (word === "waiting" ? "waiting for you" : word || "id
  * A request's detail from `status` (its row and tasks, the decisions open on it) and `agents` (rooms and states). Null while `status` is not read; the
  * error state when the read failed or does not hold the request.
  * `liveStates` is the live state read (G-21) when it answered.
- * @param {{ id: number, status: StatusAnswer | null, agents?: AgentsAnswer | null, error?: { message?: string } | null, accepted?: boolean,
+ * @param {{ id: number, status: StatusAnswer | null, agents?: AgentsAnswer | null, error?: ReadError | null, accepted?: boolean,
  *   liveStates?: import("./chrome.js").AgentStatesAnswer | null }} input
  * @returns {RequestView | null}
  */
 export function requestView({ id, status, agents = null, error = null, accepted = true, liveStates = null }) {
   const request = listOf(status && status.requests).find((r) => r.id === id) || null;
-  if (!request) return status || error ? { kind: "request", state: "error", request: { number: id } } : null;
+  if (!request) return status || error ? { kind: "request", state: waits(error) ? "not-accepted" : status || notHeld(error) ? "absent" : "error", request: { number: id } } : null;
   const rows = /** @type {ChromeAgentRow[]} */ (listOf(agents && agents.agents));
   /** @type {import("./chrome.js").ProjectReads} */
   const reads = /** @type {import("./chrome.js").ProjectReads} */ (/** @type {unknown} */ ({ status, agents, agentStates: liveStates }));

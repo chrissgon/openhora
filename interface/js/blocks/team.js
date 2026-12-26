@@ -24,7 +24,7 @@ import { feedAvatar } from "./feed-avatar.js";
 
 /**
  * @typedef {"not-sent" | "too-long" | "queue-full" | "refused" | { said: string }} TeamError  a word of the block, or the service's own sentence
- * @typedef {{ items: TeamItem[], error?: TeamError | null, draft?: string, canSend?: boolean, unavailable?: string | null }} TeamModel
+ * @typedef {{ items: TeamItem[], error?: TeamError | null, draft?: string, canSend?: boolean, unavailable?: string | null, project?: string }} TeamModel
  */
 
 /** The words of the channel, the boards' copy. */
@@ -32,6 +32,7 @@ export const TEAM_WORDS = Object.freeze({
   title: "Team",
   erase: "Erase the team channel",
   empty: "No message yet. Write to the team and mention agents with @.",
+  quiet: "No message yet.",
   placeholder: "Write to the team",
   send: "Send",
   you: "You: ",
@@ -139,13 +140,27 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
     if (field.scrollHeight > field.clientHeight) field.classList.add("is-max");
   }
 
+  // what is typed is one project's: the field keeps each project's own text while the page lasts
+  /** @type {Map<string, string>} */
+  const typed = new Map();
+  /** @type {string | null} the project the field's text belongs to */
+  let of = null;
+
   /** @param {TeamModel} model */
-  function set({ items, error = null, draft, canSend = true, unavailable = null }) {
+  function set({ items, error = null, draft, canSend = true, unavailable = null, project }) {
+    if (project !== undefined && project !== of) {
+      if (of !== null) {
+        typed.set(of, String(field.value || ""));
+        field.value = typed.get(project) || "";
+      }
+      of = project;
+    }
+    // nobody is invited to write where writing is not offered: a channel not available says so once, at the foot
     const content = !items.length && !error
-      ? h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: TEAM_WORDS.empty }))
+      ? typeof unavailable === "string" ? null : h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: canSend ? TEAM_WORDS.empty : TEAM_WORDS.quiet }))
       : h("ul", { class: "pui-list wb-blk-team-chat", "aria-label": "Team channel" }, ...items.map((item) => row(item, { agentHref, agentLook })));
     // the body stays and only its content is rebuilt: a focused link in it keeps the focus at the same place, and the head and the composer are never moved
-    keepFocus(body, () => body.replaceChildren(content));
+    keepFocus(body, () => body.replaceChildren(...(content ? [content] : [])));
     if (draft !== undefined && field.value !== draft) field.value = draft;
     sync();
     if (!error) alert = null;

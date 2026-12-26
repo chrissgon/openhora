@@ -29,7 +29,7 @@ export function needsSection(items, onOpen) {
 /** The state line: the square, the state word in its colour, then for how long. @param {string} state @param {string} since */
 export function stateLine(state, since) {
   return h("p", { class: "wb-blk-agd-line" }, h("span", { class: `wb-blk-agd-status is-${state}`, "aria-hidden": "true" }),
-    h("span", { class: "wb-blk-agd-line-text" }, h("strong", { class: `wb-blk-agd-sw is-${state}`, text: lineWord(state) }), ` for ${since}`));
+    h("span", { class: "wb-blk-agd-line-text" }, h("strong", { class: `wb-blk-agd-sw is-${state}`, text: lineWord(state) }), since ? ` for ${since}` : null));
 }
 
 /** The step a task does now: its icon in the doing colour, the kind, the target cut with an ellipsis. @param {{ kind: string, target: string }} step */
@@ -85,7 +85,7 @@ export function taskRow(task, onOpen) {
 
 /** Tasks. @param {Task[]} tasks @param {(id: number) => void} onOpen */
 export function tasksSection(tasks, onOpen) {
-  return section("Tasks", [rowList(tasks.map((task) => taskRow(task, onOpen)))]);
+  return section("Tasks", [tasks.length ? rowList(tasks.map((task) => taskRow(task, onOpen))) : h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: "No task yet." })]);
 }
 
 /** One timeline entry (design system, Timeline, the entry look). @param {Entry} entry @param {{ href: HrefOf, lookOf?: LookOf }} handlers */

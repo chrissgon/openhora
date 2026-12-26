@@ -65,6 +65,8 @@ export function mount(first) {
   /** @type {Set<string>} the decisions read ahead since the inbox opened */
   const ahead = new Set();
 
+  /** @type {Map<string, import("../reads.js").ReadHandle>} the status of each project with an open decision, for the request its row names */
+  const statuses = new Map();
   const decision = createDecision({ redraw: () => draw(), onNext: () => next() });
   // the expanded decision stands inside the drawer, which names its project and closes it: its head has neither (board s29)
   const card = createDecisionCard({ ...decision.handlers, agentLook: first.agentLook, onClose: () => close(), onBack: () => {}, bare: true });
@@ -121,6 +123,21 @@ export function mount(first) {
     draw();
   }
 
+  /** Hold the status of the projects with an open decision, and of no other. @param {InboxRow[]} rows */
+  function holdStatuses(rows) {
+    const fn = ctx.api.status;
+    const wanted = new Set(typeof fn === "function" ? rows.map((row) => row.project) : []);
+    for (const [project, handle] of statuses) {
+      if (wanted.has(project)) continue;
+      handle.release();
+      statuses.delete(project);
+    }
+    for (const project of wanted) if (!statuses.has(project)) statuses.set(project, ctx.reads.use({ project, read: "status" }, fn, project));
+  }
+
+  /** A project's status as last read, or null. @param {string} project */
+  const statusOf = (project) => { const handle = statuses.get(project); return handle ? handle.state().value : null; };
+
   function draw() {
     const chosen = ctx.route.project;
     const { read, kept } = rowsNow();
@@ -137,7 +154,8 @@ export function mount(first) {
     const shape = model ? JSON.stringify(model) : "";
     if (model && shape !== cardShape) card.set(model);
     cardShape = shape;
-    const built = inboxModelOf(read, { chosen, now: new Date(), expanded: key });
+    if (read.state === "ready") holdStatuses(read.rows);
+    const built = inboxModelOf(read, { chosen, now: new Date(), expanded: key, statusOf });
     keys = built.keys;
     last = built.model;
     screen.set({ inbox: built.model });
@@ -173,6 +191,7 @@ export function mount(first) {
     update,
     dispose() {
       decision.dispose();
+      holdStatuses([]);
       hosted = false;
       if (last) screen.set({ inbox: last, open: false });
     },

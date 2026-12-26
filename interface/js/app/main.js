@@ -212,7 +212,7 @@ export function createApp(env) {
       console.error(error);
     }
   };
-  /** @type {{ key: OverlayKey, under: Mounted, mounted: Mounted } | null} */
+  /** @type {{ key: OverlayKey, project: string | null, under: Mounted, mounted: Mounted } | null} an overlay is one project's: another project gets a new one */
   let overlay = null;
   /** @type {Partial<Record<PartKey, Mounted>>} */
   let parts = {};
@@ -221,6 +221,8 @@ export function createApp(env) {
   let scheduled = false;
   let started = false;
   let draws = 0;
+  // what was typed on a decision's card (`mount/card.js`): kept past `closeApp`, so that the token asked again takes nothing away; in memory only
+  const typed = /** @type {Map<string, Record<string, string>>} */ (new Map());
 
   // the chrome's memory for the session (never stored): the list's tab, search, filters and whether it is open, the request followed, the decisions open
   // when the page first read them (they raise no toast) and the toasts the person closed
@@ -382,7 +384,7 @@ export function createApp(env) {
       onSettingsChange: (key, value) => setPref(key, value),
       onHelp: () => { const p = project(); if (p) go(routes.guideHash(p)); },
       pairHref: "#",
-      onForgetToken: () => { token.clearToken(); showGate(null); },
+      onForgetToken: () => { typed.clear(); token.clearToken(); showGate(null); },
     },
     list: {
       onBack: () => go(routes.cityHash()),
@@ -667,7 +669,7 @@ export function createApp(env) {
     const ctxOf = (frame) => ({
       route, layout, reads: /** @type {NonNullable<typeof reads>} */ (reads), api, prefs, service, chrome: /** @type {ChromeModel} */ (chrome), panel,
       projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
-      go, replace, close, reload: () => { if (reads) reads.reload("retry"); },
+      go, replace, close, reload: () => { if (reads) reads.reload("retry"); }, typed,
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
       follow: (project, agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(project, agent); },
       // the tour's hooks (onboarding REQ-35): they only show what is already there
@@ -685,7 +687,7 @@ export function createApp(env) {
         schedule();
         return true;
       },
-      showTab: (agent, tab) => Boolean(overlay && overlay.mounted.showTab && overlay.mounted.showTab(agent, tab)),
+      showTab: (agent, tab, write) => Boolean(overlay && overlay.mounted.showTab && overlay.mounted.showTab(agent, tab, write)),
     });
 
     const key = baseKey(route, layout);
@@ -703,11 +705,11 @@ export function createApp(env) {
     if (route !== drawn) return;
 
     const wanted = overlayKey(route);
-    if (overlay && (overlay.key !== wanted || overlay.under !== base.mounted)) {
+    if (overlay && (overlay.key !== wanted || overlay.project !== route.project || overlay.under !== base.mounted)) {
       dispose(overlay.mounted);
       overlay = null;
     }
-    if (wanted && !overlay) overlay = { key: wanted, under: base.mounted, mounted: overlays[wanted](ctx) };
+    if (wanted && !overlay) overlay = { key: wanted, project: route.project, under: base.mounted, mounted: overlays[wanted](ctx) };
     if (overlay) overlay.mounted.update(ctx);
     for (const part of Object.values(parts)) if (part) part.update(ctx);
     // after the overlay and the parts are updated: a drawer opened or closed this draw is measured in the same draw (WP-7, review M3)
@@ -804,7 +806,7 @@ export function createApp(env) {
     const first = {
       route, layout, reads: cache, api, prefs, service: { state: "loading", command: null, message: null },
       chrome: chromeOf({ projects: null, prefs: prefs.values() }), panel: NO_PANEL, projects: [], address: win.location.host || "", frame: null,
-      handlers, agentLook, go, replace, close, reload: () => { cache.reload("retry"); }, can: () => false,
+      handlers, agentLook, go, replace, close, reload: () => { cache.reload("retry"); }, can: () => false, typed,
     };
     for (const name of /** @type {PartKey[]} */ (Object.keys(partMounts))) parts[name] = partMounts[name](first);
     draw();

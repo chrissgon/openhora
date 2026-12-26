@@ -278,7 +278,7 @@ def test_the_feed_states_carry_the_boards_copy(tmp_path):
     assert o["olderDays"] == ["Today", "Yesterday", "Mon 24 Nov"]
     na = o["notAccepted"]["kids"]
     assert [k["cls"] for k in na] == ["wb-blk-group-label", "pui-list wb-blk-feed-list is-dim", "wb-blk-note pui-soft pui-error", "wb-blk-feed-cmd"]
-    assert na[2]["role"] == "alert" and na[2]["text"] == "This project's configuration is not accepted yet. Accept it in the terminal."
+    assert na[2]["role"] == "alert" and na[2]["text"] == "This project's settings wait to be accepted. Until then its agents do not work."
     assert na[3]["text"] == "openhora accept-config --project northwind-siteCopy"
     assert [k["cls"] for k in o["filteredSome"]["kids"]] == ["wb-blk-note pui-soft pui-muted", "wb-blk-group-label", "pui-list wb-blk-feed-list"]
     assert o["calls"] == [["retry"], ["back"], ["copy", "openhora accept-config --project northwind-site"]]
@@ -727,3 +727,46 @@ def test_the_reception_avatar_draws_the_owl_where_the_avatar_block_is_used_and_a
     assert o["human"][:2] == ["CANVAS", "wb-blk-avatar-art wb-blk-bust"], "a human's look is unchanged"
     assert o["size"] == [20, 20, 20] and o["opaque"] is True, "20 x 20 art pixels, shown at the bust's 30 px by its stylesheet (1.5x, pixelated)"
     assert o["painted"] == [20, 20, 20, 20] or o["painted"] == ["20", "20", 20, 20]
+
+
+TEAM_QUIET = r"""
+import "@FAKE@";
+import { createTeam } from "@JS@/blocks/team.js";
+const team = createTeam({ agentHref: () => "#", onSend() {}, onErase() {}, onDraft() {} });
+const look = () => ({ text: team.el.textContent, empty: team.el.querySelectorAll(".wb-blk-feed-empty").length });
+team.set({ items: [], canSend: false, unavailable: "The team channel is not available." });
+const off = look();
+team.set({ items: [], canSend: false });
+console.log(JSON.stringify({ off, withheld: look() }));
+"""
+
+
+@needs_node
+def test_a_team_channel_that_is_not_available_invites_nobody_to_write(tmp_path):
+    off = run_node(tmp_path, TEAM_QUIET)["off"]
+    assert off["empty"] == 0 and off["text"].count("The team channel is not available.") == 1 and "Write to the team" not in off["text"]
+
+
+@needs_node
+def test_a_team_that_may_not_send_is_not_told_to_write(tmp_path):
+    out = run_node(tmp_path, TEAM_QUIET)["withheld"]
+    assert "No message yet." in out["text"] and "Write to the team" not in out["text"]
+
+
+@needs_node
+def test_a_sentence_both_columns_would_say_is_said_once(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { createFeed } from "@JS@/blocks/feed.js";
+const f = createFeed({ onTab() {}, onJumpNew() {}, onHandle() {}, onDay() {}, onSearch() {}, onOpenLine() {}, onBackToToday() {}, onRetry() {}, onCopy() {}, onErase() {}, onSend() {}, agentHref: () => "#" });
+const newer = "This needs a newer openhora service.";
+const set = (tab, unavailable) => f.set({ view: "open", tab, newCount: 0, feed: { state: "error", days: [], day: "", lines: [], error: newer }, team: { items: [], canSend: false, unavailable } });
+const times = () => f.el.textContent.split(newer).length - 1;
+const cols = () => f.el.querySelector(".wb-blk-feed-cols");
+const out = {};
+for (const tab of ["team", "feed"]) { set(tab, newer); out[tab] = [times(), cols().children.length, cols().attrs.class]; }
+set("team", null); out.back = [cols().children.length, cols().attrs.class];
+console.log(JSON.stringify(out));
+""")
+    assert out["team"] == out["feed"] == [1, 1, "wb-blk-feed-cols is-one"], out
+    assert out["back"] == [3, "wb-blk-feed-cols"]

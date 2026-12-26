@@ -80,7 +80,7 @@ def test_the_computer_frame_is_the_source_panel_in_the_right_drawer_over_the_bui
     p = out["panel"]
     assert p["region"] == "Source brand-guide" and p["title"] == "brand-guide" and p["back"] == "Back to Archive"
     assert not p["grip"], "a drawer has no grip"
-    assert p["sections"] == ["Summary", "Details", "Versions", "What leaves this machine", "Commands", "Remove from Archive"]
+    assert p["sections"] == ["Summary", "Details", "Versions", "What leaves the platform", "Commands", "Remove from Archive"]
     assert p["summary"] == ["ok", "file · 4 versions · updated 28 Nov"], "the status, then type · versions · the date of the newest"
     assert p["desc"] == "The brand guide: logo, colours and voice."
     assert p["acts"] == ["Open", "Upload new version"]
@@ -137,7 +137,7 @@ def test_the_phone_frame_is_the_same_panel_in_the_bottom_sheet_at_half(tmp_path)
     assert not out["full"], "at half the world stays live"
     p = out["panel"]
     assert p["title"] == "brand-guide" and p["back"] == "Back to Archive" and not p["grip"]
-    assert p["sections"] == ["Summary", "Details", "Versions", "What leaves this machine", "Commands", "Remove from Archive"]
+    assert p["sections"] == ["Summary", "Details", "Versions", "What leaves the platform", "Commands", "Remove from Archive"]
     assert p["summary"] == ["ok", "file · 4 versions · updated 28 Nov"] and p["acts"] == ["Open", "Upload new version"]
     assert [v for v, shown in p["versions"] if shown] == ["v4 · guide.pdf · 28 Nov 10:00", "v3 · guide.pdf · 21 Nov 09:30", "v2 · guide.pdf · 14 Nov 16:45"]
     assert out["overlayHidden"], "nothing over the whole column"

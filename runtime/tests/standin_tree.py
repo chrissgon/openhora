@@ -226,7 +226,8 @@ MANIFEST = {"harness": "h", "login_billing": "subscription", "secrets": [
 
 # A stand-in code provider (class integration:vcs, implementation "github"): it records each call in calls.jsonl
 # beside it, with the sha256 of every --file it is handed, and answers as providers/vcs/github.py prints, from
-# answers.json beside it ({"base_commit", "branch_exists", "fail": {"<verb>": [exit code, last line]}}). A key it
+# answers.json beside it ({"base_commit", "branch_exists", "fail": {"<verb>": [exit code, last line]}}, and for a call
+# with --from-commit "base_tip", "on_base", "moved_paths" and "drop", the keys its dry run leaves out). A key it
 # committed or opened replays. No network, no git, no push.
 VCS = r'''import hashlib, json, os, sys
 here = os.path.dirname(os.path.abspath(__file__))
@@ -249,8 +250,12 @@ if failing and "--dry-run" not in argv:
     print(failing[1], file=sys.stderr)
     sys.exit(failing[0])
 if verb == "commit-files" and "--dry-run" in argv:
-    print(json.dumps({"dry_run": True, "existing_status": "committed" if key in state else None,
-                      "base_commit": answers.get("base_commit"), "branch_exists": bool(answers.get("branch_exists"))}))
+    said = {"dry_run": True, "existing_status": "committed" if key in state else None,
+            "base_commit": answers.get("base_commit"), "branch_exists": bool(answers.get("branch_exists"))}
+    if "--from-commit" in argv:
+        said.update(base_tip=answers.get("base_tip", answers.get("base_commit")), on_base=answers.get("on_base", True),
+                    moved_paths=answers.get("moved_paths", []))
+    print(json.dumps({k: v for k, v in said.items() if k not in (answers.get("drop") or [])}))
 elif verb == "commit-files":
     replayed = key in state
     state[key] = "c" * 40

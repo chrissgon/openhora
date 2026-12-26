@@ -224,7 +224,7 @@ def test_the_parts_command_copy_leaves_failure_section(tmp_path):
     assert o["refused"] == "Copy", "a copy that failed does not say Copied"
     assert o["held"] == "Copy: the held task"
     assert o["label"] == "Start" and o["code"] == "openhora serve --project northwind-site --messaging telegram"
-    assert o["leaves"] == ["What leaves this machine", ["Leaves", "Never leaves"], ["A", "B", "C"]]
+    assert o["leaves"] == ["What leaves the platform", ["Leaves", "Never leaves"], ["A", "B", "C"]]
     assert o["fail"] == ["alert", "The read failed.Try again", "The read failed: the service did not answer in time.Try again", "Try again"]
     assert o["sect"] == ["SECTION", "Sources", "Sources4", "pui-badge pui-soft pui-theme pui-rounded-full", "What the section holds, in one muted line.",
                          ["Platform", "State"], "Telegram"]
@@ -278,7 +278,7 @@ console.log(JSON.stringify({ title: v.title, name: v.name, sections, links: link
 def test_the_channel_panel_sections_words_and_states(tmp_path):
     o = run_node(tmp_path, CHANNEL)
     assert o["title"] == "Telegram" and o["name"] == "Telegram channel"
-    assert o["sections"] == ["Details", "Commands", "What leaves this machine", "Senders", "Widening", "Interpreter"]
+    assert o["sections"] == ["Details", "Commands", "What leaves the platform", "Senders", "Widening", "Interpreter"]
     assert o["links"] == ["Open the holders table", "Open the control room's Connections tab"] and o["calls"][:2] == ["holders", "connections"]
     assert o["tones"] == [f"pui-badge pui-soft pui-{t}" for t in ("success", "error", "warn", "muted", "muted")]
     assert o["note"] == "Run it when the channel stops; nothing restarts a bridge by itself."
@@ -287,7 +287,7 @@ def test_the_channel_panel_sections_words_and_states(tmp_path):
     assert o["group"] == "release: lets a held task go" and o["widening"] == "approve-effect-send for the profile ownerapproves an effect that sends"
     assert o["accepted"] == ["It is accepted in the terminal."]
     assert o["line"] == "The interpreter reads this channel's lines."
-    assert o["emptySections"] == ["Details", "Commands", "What leaves this machine", "Senders", "Interpreter"]
+    assert o["emptySections"] == ["Details", "Commands", "What leaves the platform", "Senders", "Interpreter"]
     assert o["emptyText"] == "No sender is listed, so the bridge skips this channel."
     assert o["emptyLine"] == "The interpreter does not read this channel's lines."
     assert o["err"] == "The read failed.Try again" and o["calls"][-1] == "retry"
@@ -455,9 +455,9 @@ def test_new_source_places_files_pickers_and_the_foot(tmp_path):
     assert o["drive"] == ["Location", "My Drive/Marketing", "Marketing", "Search in Drive", "Open the folder Campaigns",
                           [["brand-guide.pdf", True, False], ["pricing-notes.docx", True, False], ["launch-video.mp4", False, True]],
                           2, "2 selectedAdd 2 sources", "launch-video.mp4Not supported: video24 Nov"]
-    assert o["off"][0].startswith("Connect your Google account to pick files from Drive. It is done once, in the terminal.Connect Google Drive") and o["off"][1] is None
+    assert o["off"][0].startswith("The platform is not connected to your Google account yet. The person who looks after it connects it once.Connect Google Drive") and o["off"][1] is None
     assert o["fail"] == "Google Drive could not be read. Try again.Try again"
-    assert o["notion"] == "Share the pages you want with openhora's read-only integration in Notion, then save its token in the terminal."
+    assert o["notion"] == "Share the pages with openhora in Notion. The person who looks after the platform then connects it once."
     assert o["calls"] == ["drive", "back", "edit brand-guide.pdf", {"short": "launch-plan", "description": "The launch plan."}]
 
 
@@ -568,7 +568,7 @@ console.log(JSON.stringify({ title: v.title, name: v.name, sections: b.children.
 def test_the_source_panel_summary_actions_versions_and_writes(tmp_path):
     o = run_node(tmp_path, SOURCE)
     assert o["title"] == "brand-guide" and o["name"] == "Source brand-guide"
-    assert o["sections"] == ["Summary", "Details", "Versions", "What leaves this machine", "Commands", "Remove from Archive"]
+    assert o["sections"] == ["Summary", "Details", "Versions", "What leaves the platform", "Commands", "Remove from Archive"]
     assert o["line"] == "okfile · 4 versions · updated 28 Nov"
     assert o["summary"] == ["notion · no versions yet", "drive · 1 version · updated 20 Nov"]
     assert o["acts"] == [["Open", "wb-icon wb-icon-external-link wb-i16"], ["Upload new version", "wb-icon wb-icon-upload wb-i16"]]
@@ -583,7 +583,7 @@ def test_the_source_panel_summary_actions_versions_and_writes(tmp_path):
     assert o["details"] == "DetailsTypefileOrigindocs/brand/guide.pdfNewest versionNameguide.pdfFile typepdfSize2.1 MBDate28 Nov 2026 10:00Warningsnone"
     assert o["removeLine"] == "Remove from ArchiveAgents stop reading it. Its files stay, and you can bring it back from Removed in the Archive."
     assert o["notion"] == [["Open", "Check for updates"], True]
-    assert o["withheld"] == [["Open"], None, None, None, ["Summary", "Details", "Versions", "What leaves this machine", "Commands"]]
+    assert o["withheld"] == [["Open"], None, None, None, ["Summary", "Details", "Versions", "What leaves the platform", "Commands"]]
     assert o["changed"] == ["The file changed outside openhora.Keep as version 5", "brand-guide could not be opened. Try again.", "alert",
                             "refresh it (source-refresh) or start the task yourself", ["ok", "stale"]]
     assert o["empty"] == [["Check for updates"], True, "VersionsNo versions yet.", "oknotion · no versions yet"]

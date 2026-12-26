@@ -85,7 +85,8 @@ import * as world from "./world.js";
  *   go: (hash: string) => void, replace: (hash: string) => void, close: (to?: string) => void, reload: () => void, can: (op: string, kind?: string) => boolean,
  *   follow?: (project: string, agent: string) => void, clock?: import("../../screens/building_view.js").Clock,
  *   showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, setListOpen?: (open: boolean) => boolean,
- *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean,
+ *   showTab?: (agent: string, tab: "Chat" | "Profile" | "Settings", write?: boolean) => boolean,
+ *   typed?: Map<string, Record<string, string>>,
  * }} MountContext
  */
 
@@ -98,7 +99,7 @@ import * as world from "./world.js";
  *   camera?: { follow: (project: string, agent: string) => void, key: (e: KeyboardEvent, target: unknown) => unknown, holds: (node: unknown) => boolean, remeasure: () => void, reframe?: (project: string) => void,
  *     showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, stats?: () => Record<string, unknown>,
  *     flyTo?: (target: import("../../office/camera-control.js").HomeTarget) => void },
- *   showTab?: (agent: string, tab: "Profile" | "Settings") => boolean, showList?: (open: boolean) => boolean,
+ *   showTab?: (agent: string, tab: "Chat" | "Profile" | "Settings", write?: boolean) => boolean, showList?: (open: boolean) => boolean,
  * }} Mounted
  * @typedef {Parameters<typeof import("../../blocks/feed.js").createFeed>[0]} FeedHandlers
  * @typedef {(ctx: MountContext) => Mounted} Mount

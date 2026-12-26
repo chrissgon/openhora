@@ -183,3 +183,6 @@ export function listKeyOf(event) {
   if (event.key === "[") return "toggle";
   return null;
 }
+
+/** What the list and an agent's drawer say of a project whose settings wait to be accepted: its agents are not given, so there is nothing to load. */
+export const WAITS_ACCEPTANCE = "This project's settings wait to be accepted. Until then its agents do not work.";

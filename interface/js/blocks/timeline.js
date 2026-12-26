@@ -66,7 +66,7 @@ export function stepsTimeline({ label, steps }) {
 
 /** The line over the steps: "<done> of <total> steps done". @param {number} done @param {number} total */
 export function stepsHead(done, total) {
-  return h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-steps-head", text: `${done} of ${total} steps done` });
+  return h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-steps-head", text: total ? `${done} of ${total} steps done` : "No steps yet" });
 }
 
 /** The steps menu with no step: its head line and the sentence. @param {string} request the request's number, as "12" */

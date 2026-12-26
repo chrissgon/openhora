@@ -157,9 +157,10 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
         const left = group.items.filter((item) => item !== expanded);
         if (!left.length) return;
         parts.push(h("ul", { class: "pui-list wb-blk-rows" }, ...left.map((item) => {
+          const title = h("span", { class: "wb-blk-row-title", title: item.title, text: item.title });
           const row = h("button", { class: "wb-blk-inbox-row wb-blk-inset-focus", type: "button", "aria-label": rowName(item, now) },
             h("span", { class: "pui-badge pui-soft pui-warn", text: kindLower(item.kind) }),
-            h("span", { class: "wb-blk-row-title", title: item.title, text: item.title }),
+            item.request ? h("span", { class: "wb-blk-inbox-main" }, title, h("span", { class: "wb-blk-row-title wb-blk-t-small wb-blk-t-muted", title: item.request, text: item.request })) : title,
             h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: format.age(item.createdAt, now) }), icon("chevron-right", 16));
           row.addEventListener("click", () => onOpenItem(item.id));
           return h("li", { class: "pui-list-item wb-blk-row-item" }, row);

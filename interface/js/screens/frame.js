@@ -380,7 +380,7 @@ export function createPhoneFrame({ backdrop, parts = {}, handlers = {}, agentLoo
   function setPhone(model) {
     phoneModel = model;
     shell.set({ ...model, listOpen: opened === "list" });
-    if (meters) meters.set(model.credentials, model.live || null, model.notLive || 0);
+    if (meters) meters.set(model.credentials, model.live || null, model.notLive || 0, model.day || null);
   }
 
   /**

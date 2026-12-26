@@ -10,9 +10,10 @@ Usage: python3 scripts/interpreter_corpus.py <verb> [options]   (each verb takes
   view         the labeller's view: opaque ids, shuffled, no gold, author, tags or template key
   diff         where the labels disagree with the author's intent (`<id> <path>` per disagreement)
   resolve      the final gold of every item from intent, labels and the resolver's decisions
-  freeze       final ids, `hard`, the canonical file and its sha256 (for test, also test-split.json)
+  freeze       final ids, `hard`, the canonical file and its sha256 (for test, also test-split.json), never over a file
   relabel      the dev relabelling of the three corpora of runtime/tests (mechanical)
   similarity   PASS or FAIL of the 0.80 similarity rule against a file of real lines (never printed)
+  overlap      PASS, or FAIL and the ids of the new lines that repeat a line of older corpora (never printed)
   sample       a Markdown table of N items of one language for the maintainer's review
   hashes       the sha256 of every frozen file, the catalog and the three interface files
   widen-golds  the span golds of a corpus widened by rule W1 (SPEC-BLITE-5A), as a new corpus on stdout
@@ -21,7 +22,7 @@ Usage: python3 scripts/interpreter_corpus.py <verb> [options]   (each verb takes
 Items are one canonical JSON object per line, sorted by id (canonical = json.dumps(ensure_ascii=False,
 sort_keys=True, separators=(",", ":"))). The catalog is read as data (runtime/interpreter_catalog.json by
 default); nothing of runtime/ is imported. Data goes to stdout, diagnostics to stderr; no message carries the text
-of a line. Exit codes: 0 ok, 1 a problem found (check, diff, similarity FAIL), 2 a usage or input error.
+of a line. Exit codes: 0 ok, 1 a problem found (check, diff, similarity or overlap FAIL), 2 a usage or input error.
 Standard library only; Python 3.9.
 """
 from __future__ import annotations
@@ -226,13 +227,53 @@ def cmd_resolve(args):
 
 # ------------------------------------------------------------------------------------------------------------- freeze
 
+SPLIT_NAME_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*-v[0-9]+$")
+
+
+def _freeze_targets(args):
+    """(corpus file, split summary file or None). Every refusal comes before the first write."""
+    named = args.name is not None or args.dir is not None
+    if named == (args.out is not None) or named and (args.name is None or args.dir is None):
+        raise UsageError("freeze takes --out FILE, or --name NAME with --dir FOLDER")
+    if named and not SPLIT_NAME_RE.match(args.name):
+        raise UsageError("--name is a split name such as ix-test-v2: lower case words joined by -, ending in -v<number>")
+    out = Path(args.dir) / f"{args.name}.jsonl" if named else Path(args.out)
+    summary = None
+    if args.split == "test":
+        summary = Path(args.split_file) if args.split_file else out.with_name("test-split.json")
+        if summary.resolve() == out.resolve():
+            raise UsageError("the corpus file and the split file are one path")
+    for path in (out, summary):
+        if path is not None and (path.exists() or path.is_symlink()):
+            raise UsageError(f"{path} is already there: a frozen file is never written over (move the older one first)")
+    return out, summary
+
+
+def _repeats_of_own_base(items) -> int:
+    """Two equal folded lines are one test line twice: refused, unless they are one item and the adversarial items made from
+    it (a rule that changes only accents, case or marks, or only the gold), which the older sets hold. Returns their count."""
+    seen, count = {}, 0
+    for item in sorted(items, key=lambda i: (str(i.get("base") or i["id"]), i["id"])):
+        line = str(item.get("line") or "")
+        key, root = normal(line) or line.strip(), item.get("base") or item["id"]
+        if key not in seen:
+            seen[key] = (root, item["id"])
+        elif seen[key][0] == root:
+            count += 1
+        else:
+            raise UsageError(f"{item['id']} repeats the line of {seen[key][1]}: replace one of them")
+    return count
+
+
 def cmd_freeze(args):
+    target, split_file = _freeze_targets(args)
     cat = load_catalog(args.catalog)
     items = read_many(args.in_)
     by_id(items, "the input files")
     for item in items:
         if item.get("split") != args.split:
             raise UsageError(f"{item.get('id')}: split is {item.get('split')!r}, not {args.split}")
+    repeats = _repeats_of_own_base(items)
     renamed, numbers = {}, {}
     fresh = sorted((i for i in items if i.get("author") != "relabel"),
                    key=lambda i: (str(i.get("lang")), hashlib.sha256(str(i["id"]).encode("utf-8")).hexdigest()))
@@ -252,20 +293,21 @@ def cmd_freeze(args):
         out.append(new)
     by_id(out, "the frozen items")
     require_valid(out, cat, "the frozen items")
-    data = corpus_bytes(out)
-    digest = write_bytes(args.out, data)
-    print(f"{digest}  {args.out}  {len(out)} items, {sum(i['hard'] for i in out)} hard")
-    if args.split == "test":
+    digest = write_bytes(target, corpus_bytes(out))
+    print(f"{digest}  {target}  {len(out)} items, {sum(i['hard'] for i in out)} hard")
+    if repeats:
+        print(f"{repeats} lines equal to one of the same base")
+    print(canonical({"author": count_by(i["author"] for i in out), "lang": count_by(i["lang"] for i in out)}))
+    if split_file is not None:
         golds = [i["gold"] for i in out]
-        summary = {"v": 1, "file": Path(args.out).name, "sha256": digest, "items": len(out),
+        summary = {"v": 1, "file": target.name, "sha256": digest, "items": len(out),
                    "counts": {"lang": count_by(i["lang"] for i in out), "author": count_by(i["author"] for i in out),
                               "outcome": count_by(g["outcome"] for g in golds),
                               "op": count_by(g["op"] for g in golds if g["outcome"] == "op" and g.get("op")),
                               "tags": count_by(t for i in out for t in i["tags"])},
                    "frozen": args.date or datetime.date.today().isoformat()}
-        target = Path(args.split_file) if args.split_file else Path(args.out).with_name("test-split.json")
-        write_bytes(target, (json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8"))
-        print(f"{sha256_bytes(target.read_bytes())}  {target}")
+        data = (json.dumps(summary, ensure_ascii=False, indent=1, sort_keys=True) + "\n").encode("utf-8")
+        print(f"{write_bytes(split_file, data)}  {split_file}")
 
 
 # ------------------------------------------------------------------------------------------------------------ relabel
@@ -402,6 +444,52 @@ def cmd_similarity(args):
         for key in flagged:
             print(key)
     return 1
+
+
+# ------------------------------------------------------------------------------------------------------------ overlap
+
+PLAIN_ID_RE = re.compile(r"^[a-z0-9]{1,12}(?:-[a-z0-9]{1,12}){0,5}$")  # an id that is printed can never be a line
+
+
+def _lines_of(path) -> list:
+    rows = read_jsonl(path)
+    if not rows:
+        raise UsageError(f"{path}: no line in the file: is it the right file?")
+    if not all(isinstance(r.get("line"), str) and r["line"].strip() for r in rows):
+        raise UsageError(f"{path}: a row has no line")
+    return rows
+
+
+def _word_order(folded: str) -> str:
+    return " ".join(sorted(folded.split()))
+
+
+def cmd_overlap(args):
+    """Fail closed: every file holds at least one line, every row has one. Two lines are compared folded (case, accents,
+    marks) as they stand and with their words sorted, so another word order is still the same line."""
+    if not 0 < args.threshold <= 1:
+        raise UsageError("--threshold is a number in (0, 1]")
+    new = []
+    for path in args.new:
+        new.extend(_lines_of(path))
+    if not all(isinstance(r.get("id"), str) and PLAIN_ID_RE.match(r["id"]) for r in new):
+        raise UsageError("a row of a --new file has no id of lower case letters, digits and -")
+    by_id(new, "the --new files")
+    old = []
+    for path in args.old:
+        old.extend(normal(r["line"]) or r["line"].strip() for r in _lines_of(path))
+    old = sorted(set(old))
+    folded = [{"id": r["id"], "line": normal(r["line"]) or r["line"].strip()} for r in new]
+    flagged = set(similar_ids(folded, old, args.threshold))
+    flagged.update(similar_ids([{"id": r["id"], "line": _word_order(r["line"])} for r in folded],
+                               sorted({_word_order(x) for x in old}), args.threshold))
+    exact = set(old)
+    flagged.update(r["id"] for r in folded if r["line"] in exact)  # a line of marks only folds to no word
+    print(f"{len(new)} new lines compared with {len(old)} old lines", file=sys.stderr)
+    print(f"FAIL {len(flagged)}" if flagged else "PASS")
+    for key in sorted(flagged):
+        print(key)
+    return 1 if flagged else 0
 
 
 def frame_words(frame) -> str:
@@ -657,8 +745,10 @@ def parser() -> argparse.ArgumentParser:
     p = verb("freeze", "Final ids, hard, the canonical file and its sha256; for test also test-split.json.")
     p.add_argument("--in", dest="in_", required=True, nargs="+")
     p.add_argument("--split", required=True, choices=("dev", "test"))
-    p.add_argument("--out", required=True)
-    p.add_argument("--split-file", help="where test-split.json goes (default: beside --out)")
+    p.add_argument("--out", help="the corpus file (or --name with --dir)")
+    p.add_argument("--name", help="the split's name, for example ix-test-v2 or dev-cards-v1: the file is <--dir>/<name>.jsonl")
+    p.add_argument("--dir", help="the folder of --name")
+    p.add_argument("--split-file", help="where test-split.json goes (default: beside the corpus file)")
     p.add_argument("--date", help="the frozen date (default today)")
     catalog(p)
     p.set_defaults(run=cmd_freeze)
@@ -678,6 +768,12 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--ids", action="store_true")
     catalog(p)
     p.set_defaults(run=cmd_similarity)
+
+    p = verb("overlap", "PASS (exit 0), or FAIL <count> and the ids of --new lines that repeat an --old line (exit 1).")
+    p.add_argument("--new", required=True, nargs="+", action="extend", help="the new corpus files (rows with id and line)")
+    p.add_argument("--old", required=True, nargs="+", action="extend", help="the older corpus files (rows with line); never printed")
+    p.add_argument("--threshold", type=float, default=SIMILARITY_THRESHOLD)
+    p.set_defaults(run=cmd_overlap)
 
     p = verb("sample", "A Markdown table of --n items of --lang (id, line, open items, gold, a blank ok? column).")
     p.add_argument("--corpus", required=True, action="append")
