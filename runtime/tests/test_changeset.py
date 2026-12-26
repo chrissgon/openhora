@@ -378,7 +378,7 @@ def test_the_bounds_repeated_here_are_the_code_providers():
 # --- the executable bit of a project's file (#1457) ----------------------------------------------------------------------
 
 SCRIPTS = {"bin/changed.sh": 0o755, "bin/untouched.sh": 0o755, "bin/takes.sh": 0o755, "bin/gives.sh": 0o644,
-           "bin/special.sh": 0o6755, "bin/plain.sh": 0o644}
+           "bin/special.sh": 0o6755, "bin/plain.sh": 0o644, "bin/group.sh": 0o654}
 
 
 def run_on_scripts(tmp_path) -> tuple:
@@ -409,6 +409,7 @@ def run_on_scripts(tmp_path) -> tuple:
 def test_an_executable_file_enters_the_copy_executable_and_no_other_mode_bit_does(tree, tmp_path):
     modes, _out, _made = run_on_scripts(tmp_path)
     assert {rel: bool(mode & 0o100) for rel, mode in modes.items()} == {rel: bool(mode & 0o100) for rel, mode in SCRIPTS.items()}
+    assert not modes["bin/group.sh"] & 0o111      # the owner's bit decides, as for git
     assert not [rel for rel, mode in modes.items() if mode & 0o7000]
 
 
@@ -438,3 +439,33 @@ def test_the_pull_request_step_sends_a_changed_script_with_mode_755(tree, tmp_pa
     given = [argv for argv in sent if "commit-files" in argv][-1]
     modes = [given[i + 1] for i, word in enumerate(given) if word == "--mode"]
     assert "bin/changed.sh=755" in modes and "bin/takes.sh=644" in modes
+
+
+@pytest.mark.parametrize("filemode, indexed, on_disk, expected", [
+    ("false", False, 0o777, False),      # a mount where every file looks executable: git's index says it is not
+    ("false", True, 0o644, True),        # a file system without modes: git's index says it is
+    ("true", True, 0o755, True),
+])
+def test_a_file_git_tracks_enters_the_copy_with_the_mode_of_the_index(tree, tmp_path, filemode, indexed, on_disk, expected):
+    project = tmp_path / "indexed-project"
+    write(project, {"tool.sh": "echo 1\n", "loose.sh": "echo 1\n"})
+    git(project, "init", "-q")
+    git(project, "config", "core.filemode", filemode)
+    git(project, "add", "tool.sh")
+    git(project, "update-index", "--chmod=" + ("+x" if indexed else "-x"), "tool.sh")
+    os.chmod(project / "tool.sh", on_disk)
+    os.chmod(project / "loose.sh", 0o755)
+    modes = {}
+
+    def work(copy, root):
+        cwd = Path(copy)
+        modes.update({rel: bool((cwd / rel).stat().st_mode & 0o100) for rel in ("tool.sh", "loose.sh")})
+        (cwd / "tool.sh").write_text("echo 2\n")
+
+    with lab.session():
+        out = lab.run_skill("demo-asks", "please\n", [(str(project / rel), rel) for rel in ("tool.sh", "loose.sh")],
+                            str(tmp_path / "data" / "run-indexed"), prepare=work)
+    assert out["status"] == "ok", out["failure"]
+    assert modes == {"tool.sh": expected, "loose.sh": True}      # a file git does not track: the disk's
+    made = compute(Path(out["run_dir"]), out["base_commit"], ["tool.sh"])
+    assert {f["path"]: f["executable"] for f in made["files"] if f["path"].endswith(".sh")} == {"tool.sh": expected}
