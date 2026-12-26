@@ -27,12 +27,15 @@ export const CANNOT_SET = "New reminders cannot be set here yet.";
 /** The sentence of a Restore the service answered with nothing to bring back (`reminder-restore`: only one cancelled in the last 10 minutes comes back). */
 export const NOTHING_BACK = "Nothing to bring back: only a reminder forgotten in the last 10 minutes comes back.";
 
-/** What a messaging bridge's exit code means (runtime/service.py, `--messaging`: "4 another bridge serves the platform, 3 ..., 2 usage"). */
+/** What follows the app's name for each exit code of a messaging app, in the page's words (runtime/service.py, `--messaging`: "4 another bridge serves the platform, 3 ..., 2 usage"). */
 export const EXIT_MEANINGS = Object.freeze(/** @type {Record<string, string>} */ ({
-  2: "a usage error",
-  3: "the messenger is not configured, or another program reads the bot",
-  4: "another bridge serves the platform",
+  2: "is not connected: it could not start with its current settings.",
+  3: "is not connected: it is not set up, or another program reads its messages.",
+  4: "is answered by another copy of openhora.",
 }));
+
+/** The one sentence of a channel panel a service without the platforms read cannot fill. */
+export const REST_NEEDS_NEWER = "The rest of this panel needs a newer version of openhora.";
 
 /** The months' short names, for the dates of the sources. */
 const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]);
@@ -74,6 +77,7 @@ const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "
 
 import { byteSize } from "../../format.js";
 import { routeMissing } from "./gaps.js";
+import { channelName, deliveryWords, openDelivery } from "./delivery.js";
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -164,16 +168,26 @@ export function bridgeOf(messaging, platform) {
 }
 
 /**
- * The sentence of a bridge's state: running, stopped with its exit code and what it means, or not started by this service.
- * @param {string} platform
- * @param {ReturnType<typeof bridgeOf>} bridge
+ * The `undelivered` sentences of a channel's model, from the project list: no key when the app delivers, or when the list was not read.
+ * @param {unknown} projects @param {string} platform @returns {{ undelivered?: string[] }}
  */
-export function bridgeWords(platform, bridge) {
-  if (!bridge) return `This service started no ${platform} bridge.`;
-  if (bridge.state === "running") return `The ${platform} bridge runs under this service.`;
-  if (bridge.exit_code === null) return `The ${platform} bridge of this service stopped.`;
+function undeliveredOf(projects, platform) {
+  const rows = isObject(projects) ? openDelivery(projects.messaging, platform) : [];
+  return rows.length ? { undelivered: rows.map((e) => deliveryWords(platform, e, stampWords(e.since) || e.since)) } : {};
+}
+
+/**
+ * The first sentence of a channel panel on a service without the platforms read, from what the project list says of the app.
+ * @param {string} platform
+ * @param {{ state: string, exit_code: number | null } | null} bridge
+ */
+export function appStateWords(platform, bridge) {
+  const app = channelName(platform);
+  if (!bridge) return `openhora did not start ${app} here, so this page cannot say whether it is connected.`;
+  if (bridge.state === "running") return `${app} is connected.`;
+  if (bridge.exit_code === null) return `${app} is not connected: it stopped.`;
   const meaning = EXIT_MEANINGS[String(bridge.exit_code)];
-  return `The ${platform} bridge of this service stopped with exit code ${bridge.exit_code}${meaning ? `: ${meaning}` : ""}.`;
+  return `${app} ${meaning || `is not connected: it stopped with exit code ${bridge.exit_code}.`}`;      // the number only when its meaning is not known
 }
 
 /** The state words of a channel the block draws, from the platforms read's closed `state` (`not-started` reads "not started"). */
@@ -210,25 +224,35 @@ function leavesOf(table, key, error) {
  * The channel panel of `platform`. With the platforms read (G-9) it draws the platform's row: its state, last activity, notice mode, public address,
  * the command that starts or mends it, its senders and widening (`config-read`, G-1), what leaves (`what-leaves`, G-10) and whether the interpreter
  * reads it (`interpreted`, G-40, while `interpreter-status` says the interpreter is in force, G-14). A service that lacks the platforms read (404 with no
- * sentence) falls back to the bridge's state of `GET /projects` (`messaging`) with NEEDS_NEWER. Null while there is nothing to draw yet (a read not
+ * sentence) falls back to the bridge's state of `GET /projects` (`messaging`) with REST_NEEDS_NEWER: a neutral line when
+ * the app runs, else a failure. Null while there is nothing to draw yet (a read not
  * answered and not failed).
  * @param {{ platform: string, projects: unknown, error?: ReadError, platforms?: unknown, platformsError?: ReadError, config?: unknown, configError?: ReadError,
  *   leaves?: unknown, leavesError?: ReadError, interpreter?: unknown, interpreterError?: ReadError }} input
  * @returns {ChannelModel | null}
  */
-export function channelModel({ platform, projects, error = null, platforms = null, platformsError = null, config = null, configError = null, leaves = null,
+export function channelModel(input) {
+  const model = channelRead(input);
+  return model && { ...model, title: channelName(input.platform) };
+}
+
+/** `channelModel` without the panel's title. @param {Parameters<typeof channelModel>[0]} input @returns {ChannelModel | null} */
+function channelRead({ platform, projects, error = null, platforms = null, platformsError = null, config = null, configError = null, leaves = null,
   leavesError = null, interpreter = null, interpreterError = null }) {
   if (isMissing(platformsError)) {
     // an older service: the bridge's state of the project list, and the one sentence for the rest
     if (!isObject(projects)) return error ? { state: "error", platform, error: errorWords(error) } : null;
-    return { state: "error", platform, error: `${bridgeWords(platform, bridgeOf(projects.messaging, platform))} ${NEEDS_NEWER}` };
+    const bridge = bridgeOf(projects.messaging, platform);
+    const line = `${appStateWords(platform, bridge)} ${REST_NEEDS_NEWER}`;
+    const kept = undeliveredOf(projects, platform);
+    return bridge && bridge.state === "running" ? { state: "older", platform, line, ...kept } : { state: "error", platform, error: line, ...kept };
   }
-  if (platformsError) return { state: "error", platform, error: errorWords(platformsError) };
+  if (platformsError) return { state: "error", platform, error: errorWords(platformsError), ...undeliveredOf(projects, platform) };
   if (!isObject(platforms) || !settled(config, configError) || !settled(leaves, leavesError) || !settled(interpreter, interpreterError)) return null;
-  if (configError) return { state: "error", platform, error: errorWords(configError) };
+  if (configError) return { state: "error", platform, error: errorWords(configError), ...undeliveredOf(projects, platform) };
   const list = Array.isArray(platforms.platforms) ? platforms.platforms : [];
   const row = list.find((r) => isObject(r) && r.platform === platform);
-  if (!isObject(row)) return { state: "error", platform, error: `The configuration of this project sets up no ${platform} channel.` };
+  if (!isObject(row)) return { state: "error", platform, error: `The configuration of this project sets up no ${channelName(platform)} channel.`, ...undeliveredOf(projects, platform) };
   const state = CHANNEL_STATES[String(row.state)] || "not started";
   const code = typeof row.exit_code === "number" ? row.exit_code : null;
   const reason = state === "paused" && row.paused_reason ? `Paused: ${row.paused_reason}.`
@@ -252,7 +276,7 @@ export function channelModel({ platform, projects, error = null, platforms = nul
     state: "ready", platform, channel: state, lastActivity: stampWords(/** @type {string} */ (row.last_activity_at)) || "None yet",
     pausedSince: state === "paused" ? stampWords(/** @type {string} */ (row.paused_since)) || null : null,
     noticeMode: String(row.notice || ""), publicAddress: row.public_https ? "Yes" : "No", reason,
-    leave: out.leave, never: out.never, senders, widening, interpreter: Boolean(row.interpreted) && inForce,
+    leave: out.leave, never: out.never, senders, widening, interpreter: Boolean(row.interpreted) && inForce, ...undeliveredOf(projects, platform),
   };
   const cmd = commandOf(state === "running" || state === "paused" ? row.mend : row.start);
   if (cmd) model.command = cmd;

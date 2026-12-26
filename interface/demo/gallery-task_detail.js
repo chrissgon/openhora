@@ -213,6 +213,8 @@ function requests(col) {
   col.append(
     cell("request", "Request detail, the default (the request \"#12 · Add the pricing page\", opened from a team-channel request line or a feed line): the head holds the title whole and the state badge with \"2 of 5 steps done · now in Engineering\"; the body holds \"Steps\" with its count and one row for each task, then the link \"Decisions of this request\" with the count waiting for you (opens the decision, s5) and \"Messages between agents\" (opens the chain, s9). Route #/p/northwind-site/request/12",
       request({}, true)),
+    cell("request-chosen", "Request detail with what was chosen for it: under the state line, one muted line names the model and the language; only what was chosen is named",
+      request({ state: "ready", request: { ...REQUEST, chosen: "Model: auto \u00b7 Language: en" } })),
     cell("request-head-back", "Head, opened from another drawer content (here the team channel's request line): \"Back to Team\" on the first line, with Close at the right, then the title whole and the state line",
       headAlone("Request head", backHead.el)),
     cell("steps", "Steps alone: the rows by state, each the step's number (a check mark once done), the task's title whole, and under it the agent (the avatar with its state mark, the name) and the task's state word, \"done\", \"running\", \"ready\" or \"waiting for you\"; a row is one link that opens the task's detail (SCREEN-8, a task's own half)",

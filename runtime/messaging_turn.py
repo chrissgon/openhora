@@ -298,17 +298,21 @@ def reminder_expired_take(bridge, turn, found):
 
 
 def write_draft_applies(bridge, turn):
-    return _open_frame(turn) and not turn.drafted and turn.kind in FREE and not turn.raw.lstrip().startswith("/") and bridge.write_open(turn.project, turn.chat)
+    if not (_open_frame(turn) and not turn.drafted and turn.kind in FREE and not turn.raw.lstrip().startswith("/") and bridge.write_open(turn.project, turn.chat)):
+        return False
+    return not (turn.kind == "reply" and _answers_card(bridge, turn.record(turn.intent["reply_to"]), turn.intent["text"]))      # a reply that answers a card leaves this question waiting (#1437)
 
 
 def write_draft_take(bridge, turn, found):
-    if bridge.write_answers(turn.project, turn.chat, turn.raw):
-        bridge.write(turn.project, turn.chat, turn.raw)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
+    card = turn.record(turn.intent["reply_to"]) if turn.kind == "reply" else None
+    unsent = bridge.write_unsent(turn.chat) and not bridge.holds_line(turn.project, turn.chat, turn.raw)      # a question that never went out takes the line and is asked again (DRAFT-ONCE)
+    if not _asks_answer(bridge, card) and (unsent or bridge.write_answers(turn.project, turn.chat, turn.raw)):      # a reply to a card that asks for an answer is never offered to this question
+        bridge.write(turn.project, turn.chat, turn.raw, answers=True)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
         return True
     if bridge.holds_line(turn.project, turn.chat, turn.raw):
         return False          # 1b: a line that is refused is not an answer and drops nothing: the question waits
-    bridge.write_forget(turn.project, turn.chat)          # any other line drops it, and is handled as a new one; a question it asks says the previous one was discarded
-    bridge.remind.discarded.add(turn.chat)
+    if bridge.write_forget(turn.project, turn.chat):          # any other line drops it, and is handled as a new one; a question it asks says the previous one was discarded
+        bridge.remind.discarded.add(turn.chat)
     return False
 
 
@@ -615,6 +619,17 @@ def decision_typed(bridge, turn) -> bool:
     return True
 
 
+def _asks_answer(bridge, card) -> bool:
+    """Whether the ledger's record `card` (or None) is of a card that asks for an answer: a question, or a review that says "answer here"."""
+    return bool(card) and (card["kind"] == "question" or bridge.noted_review(card))
+
+
+def _answers_card(bridge, card, text: str) -> bool:
+    """Whether `text`, sent as a reply to the message of `card`, answers its decision: the card asks for an answer and, for a review, the text does not say another of its choices, on its one line or on
+    a first line that only a mail signature or a quote follows (`card_words.reply_line`)."""
+    return _asks_answer(bridge, card) and (card["kind"] == "question" or not natural.other_choice(card_words.reply_line(text)))
+
+
 def reply(bridge, turn) -> bool:
     if turn.kind != "reply":
         return False
@@ -626,7 +641,7 @@ def reply(bridge, turn) -> bool:
             return True
         bridge.handovers.replied(target, turn.chat, card, turn.first_line)
         return True
-    asks = bool(card) and (card["kind"] == "question" or (bridge.noted_review(card) and not natural.other_choice(turn.intent["text"])))      # a review with `notes` says "answer here" (#1449)
+    asks = _answers_card(bridge, card, turn.intent["text"])
     target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and (asks or card["kind"] == "effect") else None
     if target is not None and not bridge.listed_in(target, turn.sender):
         bridge.log(bridge.DROPPED)

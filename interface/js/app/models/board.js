@@ -22,7 +22,7 @@ import { PLANNING, RECEPTION, TURN_REASONS, areaOf, shownName } from "./chrome.j
  * @typedef {{ name: string, pack?: string | null }} AgentRow
  * @typedef {{ agents?: AgentRow[] }} AgentsAnswer
  * @typedef {{ id: number, title?: string | null, agent?: string | null, state?: string, key?: string | null }} TaskRow
- * @typedef {{ id: number, title?: string | null, state?: string, tasks?: TaskRow[] }} RequestRow
+ * @typedef {{ id: number, title?: string | null, state?: string, tasks?: TaskRow[], model?: string | null, language?: string | null }} RequestRow
  * @typedef {{ id: number, kind?: string, title?: string | null, task_id?: number | null, agent?: string | null }} PendingRow
  * @typedef {{ name?: string, command?: string | null }} HeldCommandRow
  * @typedef {{ task_id?: number, agent?: string | null, reason?: string, next?: string | null, commands?: HeldCommandRow[] }} HeldRow

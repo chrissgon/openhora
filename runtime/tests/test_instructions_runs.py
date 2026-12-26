@@ -345,7 +345,7 @@ LINE = "Always write the posts in Portuguese and never name a competitor."
 def test_an_answer_to_the_routers_question_may_end_with_one_proposal_of_the_persons_own_line_once_per_request(chat_tree):
     path = str(chat_tree["project"])
     reply(chat_tree, ASKING)
-    reply(chat_tree, ASKING, "router-reply-2.md")
+    reply(chat_tree, ASKING.replace("Which project?", "Which country?"), "router-reply-2.md")      # another question: a repeated one is refused, and "not understood" takes no plain line (#1470)
     asked = say(chat_tree, "Which market first?")
     assert "instruction_proposal" not in asked and not lines_saying(asked["reply"], "INSTR_PROPOSAL_ASK")
     answered = say(chat_tree, LINE)

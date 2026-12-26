@@ -49,6 +49,23 @@ console.log(JSON.stringify({ drawerHash, named, opened, after: win.location.hash
     assert out["after"] == out["drawerHash"] and out["overlay"] == "drawer", "Back returns to the agent's drawer"
 
 
+@needs_node
+def test_a_decision_opened_from_a_chat_answer_shows_back_to_the_agent(tmp_path):
+    first = HELD[0]
+    said = {"messages": [{"id": 1, "role": "assistant", "author": PLANNING, "text": f"#{first['id']} plan: {first['title']}", "created_at": "2026-10-01T08:00:00Z"}]}
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/agent/{PLANNING}") + f"const SAID = {json.dumps(said)};\n" + r"""
+api.conversation = async () => structuredClone(SAID);
+app.start();
+await settle();
+all('[role="tab"]').filter((t) => t.textContent === "Chat")[0].click();
+await settle();
+one(".wb-blk-agd-msg").querySelector("button").click();
+await settle();
+console.log(JSON.stringify({ hash: win.location.hash, back: one(".wb-blk-dcd-back") ? one(".wb-blk-dcd-back").textContent : null }));
+""")
+    assert out == {"hash": f"#/p/{PID}/card/{first['id']}", "back": f"Back to {PLANNING}"}
+
+
 SWITCH = r"""
 app.start();
 await settle();

@@ -67,7 +67,7 @@ EXPECTED_STATES += [   # UB-05 the feed (test_interface_blocks_feed.py holds its
     "ub-05/open-feed", "ub-05/closed", "ub-05/hidden", "ub-05/no-match", "ub-05/loading", "ub-05/empty-day", "ub-05/filtered", "ub-05/older-day", "ub-05/not-accepted",
     "ub-05/read-failed", "ub-05/part-tabs", "ub-05/part-pill", "ub-05/part-tools", "ub-05/part-handles", "ub-05/part-line-doing", "ub-05/part-line-messages",
     "ub-05/part-name-link", "ub-05/part-avatar-mark", "ub-05/open-team", "ub-05/team-empty", "ub-05/team-erased", "ub-05/team-not-sent", "ub-05/team-too-long",
-    "ub-05/team-refused", "ub-05/team-queue-full", "ub-05/team-unmatched", "ub-05/team-composer-hidden",
+    "ub-05/team-refused", "ub-05/team-service-refused", "ub-05/team-queue-full", "ub-05/team-unmatched", "ub-05/team-composer-hidden",
 ]
 EXPECTED_STATES += [
     "ub-06/one", "ub-06/three", "ub-06/more", "ub-06/drawer", "ub-06/motion", "ub-06/part-toast", "ub-06/part-more",
@@ -191,7 +191,7 @@ EXPECTED_STATES += [
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
 EXPECTED_STATES += [  # UB-16 task detail and the day's decisions, drawn after UB-15
-    *(f"ub-16/{s}" for s in ("head-feed", "head-back", "head-room", "head-long", "head-back-focus", "open-16", "run-done", "run-running", "run-cancelled", "read-failed", "run-failed", "run-failed-no-command", "copy-focus", "retry", "retry-sending", "retry-refused", "retry-withheld", "held", "failed", "held-drawer", "done", "error", "cancelled", "withheld", "blocked", "after-retry", "running", "request", "request-head-back", "steps", "steps-hover-focus", "links-focus", "request-error", "in-place-computer", "in-place-phone", "day-lead", "day-section-head", "day-item-review", "day-item-delegated", "day-item-hover", "day-item-focus", "day-item-long", "card-reopen-refused", "day-past-ten", "card-head", "card-back-focus", "card-reopen-focus", "card-reopened", "card-reopen-withheld", "day-list", "day-loading", "day-empty", "day-error", "day-in-place-computer", "day-in-place-phone")),
+    *(f"ub-16/{s}" for s in ("head-feed", "head-back", "head-room", "head-long", "head-back-focus", "open-16", "run-done", "run-running", "run-cancelled", "read-failed", "run-failed", "run-failed-no-command", "copy-focus", "retry", "retry-sending", "retry-refused", "retry-withheld", "held", "failed", "held-drawer", "done", "error", "cancelled", "withheld", "blocked", "after-retry", "running", "request", "request-chosen", "request-head-back", "steps", "steps-hover-focus", "links-focus", "request-error", "in-place-computer", "in-place-phone", "day-lead", "day-section-head", "day-item-review", "day-item-delegated", "day-item-hover", "day-item-focus", "day-item-long", "card-reopen-refused", "day-past-ten", "card-head", "card-back-focus", "card-reopen-focus", "card-reopened", "card-reopen-withheld", "day-list", "day-loading", "day-empty", "day-error", "day-in-place-computer", "day-in-place-phone")),
 ]
 EXPECTED_STATES += [  # UB-17 audit (test_interface_blocks_audit.py)
     "ub-17/chain-head", "ub-17/chain-back", "ub-17/chain-head-focus", "ub-17/chain-figures", "ub-17/msg-answered", "ub-17/msg-delivery",
@@ -207,7 +207,7 @@ EXPECTED_STATES += [
     "ub-18/head", "ub-18/head-back", "ub-18/long-title", "ub-18/focus-close", "ub-18/section", "ub-18/leaves", "ub-18/command", "ub-18/read-failed",
     "ub-18/withheld", "ub-18/phone-sheet", "ub-18/in-place-channel", "ub-18/in-place-archive", "ub-18/in-place-phone-half", "ub-18/in-place-phone-full",
     "ub-18/channel-running", "ub-18/channel-long-focus", "ub-18/channel-stopped", "ub-18/channel-paused", "ub-18/channel-not-started", "ub-18/channel-not-by-service",
-    "ub-18/channel-empty", "ub-18/channel-error", "ub-18/archive-default", "ub-18/archive-empty", "ub-18/archive-no-new-source", "ub-18/archive-search",
+    "ub-18/channel-empty", "ub-18/channel-error", "ub-18/channel-undelivered", "ub-18/channel-undelivered-older-service", "ub-18/archive-default", "ub-18/archive-empty", "ub-18/archive-no-new-source", "ub-18/archive-search",
     "ub-18/archive-no-match", "ub-18/archive-added", "ub-18/archive-more-than-24", "ub-18/archive-removed-open", "ub-18/archive-after-remove", "ub-18/archive-all-removed",
     "ub-18/new-source-where", "ub-18/new-source-files", "ub-18/new-source-one-file", "ub-18/new-source-refused", "ub-18/new-source-phone", "ub-18/drive-two",
     "ub-18/drive-one", "ub-18/drive-not-connected", "ub-18/drive-read-failed", "ub-18/drive-phone", "ub-18/onedrive-two", "ub-18/onedrive-not-connected",

@@ -47,6 +47,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import threading
@@ -77,6 +78,20 @@ class LabError(Exception):
     def __init__(self, kind: str, reason: str):
         super().__init__(reason)
         self.kind, self.reason = kind, reason
+
+
+# The errors of a run whose message the platform wrote, by the name of their class: this file imports neither runtime/changeset.py nor runtime/deps.py, and the
+# executor is loaded by path. An error that is not here is said by its type and place, so a class added later is out until it is listed.
+WORDED = ("ChangesetError", "DepsError", "ExecutorError")
+
+
+def _said(error: Exception) -> str:
+    """An error as a LabError quotes it: a reason the lab or the platform worded, whole; any other by its type and place (ops_core.place),
+    never its message, which can quote a file or the request (RUN-OUT-2)."""
+    if isinstance(error, LabError) or type(error).__name__ in WORDED:
+        return f"{type(error).__name__}: {error}"
+    import ops_core      # here and not above: ops_core imports this file
+    return ops_core.place(error)
 
 
 _LOAD_LOCK = threading.RLock()  # one load of the kit at a time: the service answers requests on threads
@@ -1073,8 +1088,31 @@ def _run_tmp(root: str, runner: str) -> dict:
     return {"TMPDIR": folder}
 
 
+def _indexed_modes(root: str) -> dict:
+    """{relative path: mode} of the files git's index holds in root; {} when root is not a git checkout or git cannot say,
+    so that the disk's mode decides and no run stops for it."""
+    if not os.path.exists(os.path.join(root, ".git")):
+        return {}
+    try:
+        done = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", root, "ls-files", "-s", "-z"],
+                              capture_output=True, timeout=120)
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    if done.returncode != 0:
+        return {}
+    modes = {}
+    for record in done.stdout.decode("utf-8", "surrogateescape").split("\0"):
+        meta, tab, path = record.partition("\t")
+        if tab:
+            modes[path] = meta.split(" ")[0]
+    return modes
+
+
 def _copy_in(files, case_dir: str) -> None:
-    """Copy the caller's files into the fresh folder of a run: regular files only, each at its relative path."""
+    """Copy the caller's files into the fresh folder of a run: regular files only, each at its relative path. An
+    executable file enters as 755 and no other mode bit is carried: for a file git tracks, executable is what git's index
+    says (a file system can show a bit the project does not have, or lack one it has); for another, what its owner can do."""
+    indexed = {}  # root -> _indexed_modes(root), each index read once
     for src, rel in files:
         parts = rel.replace("\\", "/").split("/")
         if os.path.isabs(rel) or not rel or ".." in parts or parts[0] == ".git":
@@ -1084,6 +1122,14 @@ def _copy_in(files, case_dir: str) -> None:
         target = os.path.join(case_dir, *parts)
         os.makedirs(os.path.dirname(target), exist_ok=True)
         shutil.copyfile(src, target)
+        mode, tail = None, os.sep + os.path.join(*parts)
+        if os.path.abspath(src).endswith(tail):
+            root = os.path.abspath(src)[:-len(tail)]
+            if root not in indexed:
+                indexed[root] = _indexed_modes(root)
+            mode = indexed[root].get("/".join(parts))
+        if mode == "100755" if mode else os.stat(src).st_mode & stat.S_IXUSR:
+            os.chmod(target, 0o755)
 
 
 def _platform_names(platforms) -> list:
@@ -1296,7 +1342,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             try:
                 prepare(case_dir, root)
             except Exception as e:
-                raise LabError("copy", f"the copy could not be prepared: {type(e).__name__}: {e}") from None
+                raise LabError("copy", f"the copy could not be prepared: {_said(e)}") from None
 
     def stage(case_dir):
         case = {"platforms": sorted(set(platforms_cited(skill_dir)) | set(named))}
@@ -1309,7 +1355,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             try:
                 finish(case_dir, root)
             except Exception as e:
-                hook = f"what the run left could not be finished: {type(e).__name__}: {e}"
+                hook = f"what the run left could not be finished: {_said(e)}"
         run_tmp = os.path.join(root, "tmp")
         if tmp_in_run and os.path.isdir(run_tmp) and not os.path.islink(run_tmp):
             shutil.move(run_tmp, os.path.join(root, "out", "tmp"))  # replaced next, then returned with out/
@@ -1339,7 +1385,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         if LAB.STOPPING.is_set():
             return failed("stopped", "stopped before the run ended")
-        error = LabError("container", f"the run could not be prepared or started: {type(e).__name__}: {e}")
+        error = LabError("container", f"the run could not be prepared or started: {_said(e)}")
         error.attempts = e.attempts
         raise error from None
     result["staged"] = made["staged"]

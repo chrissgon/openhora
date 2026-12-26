@@ -38,7 +38,7 @@ export function listRow(item) {
 function requestRow(P, request) {
   const live = P.routing && P.routing.request === request.id ? fill(F["status-routing"].requests.find((r) => r.routing).routing, { run_id: P.routing.run_id, skill: P.routing.skill, started_at: P.routing.started_at }) : null;
   return fill(REQUEST, {
-    id: request.id, flow: request.flow, state: request.state, model: request.model || null, title: request.title, on_board: false, open_comments: 0,
+    id: request.id, flow: request.flow, state: request.state, model: request.model || null, language: request.language || null, title: request.title, on_board: false, open_comments: 0,
     tasks: childrenOf(P, request.id).map((t) => fill(TASK_ROW, { id: t.id, key: t.key, title: t.title, agent: t.agent, skill: t.skill, state: t.state, note: t.note, on_board: false, open_comments: 0, holds_slot: holdsSlot(t), waiting_for: [] })),
     after: request.after, routing: request.state === "cancelled" ? null : live,
   });

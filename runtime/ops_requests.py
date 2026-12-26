@@ -27,8 +27,8 @@ from __future__ import annotations
 
 import contextlib
 import os
+import re
 import sys
-import traceback
 
 import ops_core as core
 import ops_cancel
@@ -120,7 +120,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     try:
         offer = simple_router.offered(cfg, core.ROOT)
     except Exception as e:  # no list: a broken file, flow or routing table
-        return fail("internal", f"{simple_router.NO_LIST}: {e}")
+        worded = isinstance(e, (simple_router.ListError, flow_files.FlowError, plan.PlanError))
+        return fail("internal", f"{simple_router.NO_LIST}: {e if worded else core.place(e)}")
     try:
         answered = [] if reroute else [p for p in core._stored(ctx, store.pending_list, "resolved", request["id"])
                                        if p["kind"] == "question" and p["resolution"] == "answered"]
@@ -132,9 +133,11 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                                           model=routing["model"], budget=budget, decided=reroute, brief=brief)
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
-    except Exception as e:  # the run row never stays `running`: the error is recorded, then shown
-        traceback.print_exc()
-        return fail("internal", f"{type(e).__name__}: {e}", getattr(e, "attempts", 0))
+    except core.OpsError as e:  # a refusal the platform words, the store's say: whole, as a question says it (ops_ask)
+        return fail("internal", str(e), getattr(e, "attempts", 0))
+    except Exception as e:  # the run row never stays `running`: its type and place are recorded and shown, never its message (RUN-OUT-2)
+        print(f"internal error: {core.place(e)}", file=sys.stderr)
+        return fail("internal", core.place(e), getattr(e, "attempts", 0))
     counts, timing = result["counts"], result["timing"]
     if result["status"] != "ok":
         failure = result["failure"]
@@ -227,7 +230,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
             else:
                 why = route_read["checked"]["why"]
         except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-            decision, why = None, f"no plan can be built from the route: {e}"
+            decision, why = None, f"no plan can be built from the route: {plan.why(e, core.place)}"
         if decision is not None:
             decision["payload"] = {**decision["payload"], **common}
             decision = ops_simple_route.with_rest(ctx["cfg"], decision, [call["rest"]])
@@ -270,7 +273,9 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
     """A request that lists several deliveries (decision P3): one router run per item, each with the text
     "<preamble>\n\n<item>"; then one plan of every routed delivery, a delivery starting after an earlier one only when it reads what that one writes (plan.combine),
     opened with the last run. An item whose reply asks, names no valid route or cannot be planned goes to the plan's
-    "unrouted" with the whole reply. When no item was routed, the last run opens one question with every reply."""
+    "unrouted" with the whole reply. When no item was routed, the last run opens one question: the router's, with the questions alone, when an item asked one, else the
+    one of a reply that names no route. Either keeps in its payload what the person reads before it (#1474): "answers", the quick answers, and "not_found", the items
+    neither answered nor asked about."""
     store = ctx["store"]
     routed, runs, last = [], [], None
     items = parts["items"]
@@ -303,7 +308,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         combined = _combined(ctx, request, routed)
         why = None
     except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-        combined, why = None, f"no plan can be built from the routes: {e}"
+        combined, why = None, f"no plan can be built from the routes: {plan.why(e, core.place)}"
     if combined is not None and combined["plan"] is not None:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
         decision["payload"] = {**decision["payload"], **call["common"], "router_runs": runs}
@@ -313,14 +318,26 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         kind = "plan"
     else:
         replies = "\n\n".join(f"--- delivery {n}: {e['item']} ---\n{e['reply'].rstrip()}" for n, e in enumerate(routed, 1))
-        refused = [u["not_runnable"] for u in (combined or {}).get("unrouted", []) if "not_runnable" in u]
-        every = bool(refused) and len(refused) == len(combined["unrouted"])      # nothing was left out for another reason
-        decision = _not_recognised(store, request, (why or "No delivery of the request was routed.") + "\n\n" + replies,
-                                   why or "no delivery was routed", {**call["common"], "router_runs": runs}, refused if every else None)
-        if not every:
-            decision["title"] = "No delivery was routed"
-            if refused:
-                decision["payload"]["not_runnable"] = refused
+        answers = [e["route"]["next"] for e in routed if (e["route"] or {}).get("kind") == "direct"]
+        asks = [e for e in routed if e["route"] is None]
+        cannot = {u["item"]: u["not_runnable"] for u in (combined or {}).get("unrouted", []) if "not_runnable" in u}
+        apart = {"answers": answers, "not_found": [{"n": n, "item": e["item"], **({"not_runnable": cannot[e["item"]]} if e["item"] in cannot else {})} for n, e in enumerate(routed, 1)
+                                                   if e["route"] is not None and e["route"]["kind"] != "direct"]} if answers or asks else {}
+        common = {**call["common"], "router_runs": runs, **apart}
+        if asks:      # the questions alone, numbered over the whole list: the answers are not in the body, which a phone's card reads questions out of
+            questions = [q for e in asks for q in phrases.question_lines(e["reply"]) or [e["reply"].strip()]]
+            body = "\n".join(re.sub(r"^Q[0-9]+:", f"Q{n}:", q) for n, q in enumerate(questions, 1))
+            decision = {"kind": "question", "title": phrases.en("TITLE_ROUTER_ASKS"), "body": body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore"),
+                        "payload": {"ending": "question", **common}}
+        else:
+            refused = [u["not_runnable"] for u in (combined or {}).get("unrouted", []) if "not_runnable" in u]
+            every = bool(refused) and len(refused) == len(combined["unrouted"]) - len(answers)      # nothing but a quick answer was left out for another reason
+            decision = _not_recognised(store, request, (why or "No delivery of the request was routed.") + "\n\n" + replies,
+                                       why or "no delivery was routed", common, refused if every else None)
+            if not every:
+                decision["title"] = "No delivery was routed"
+                if refused:
+                    decision["payload"]["not_runnable"] = refused
         kind = "question"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **call["finish"])
     out.update(status="ok", ending=ending, routed=kind == "plan", kind=kind, pending_id=done["pending_id"],
