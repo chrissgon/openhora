@@ -1989,14 +1989,18 @@ class Bridge(shell_kit.Jobs):
         moment = self.arrived(project, chat, text)
         self.start(project, chat, op, self.line(project, chat, text, None, moment=moment), moment, slot)
 
+    def say_unread(self, project: dict, chat: str, text: str) -> bool:
+        """Start a line that starts with `/` and is not understood, at once and with no model slot (#1435): `/new` with no text must not wait in the queue. False for any other line."""
+        if not not_understood(self.ops.operations, text):
+            return False
+        self.start_line(project, chat, "say", text, slot=False)
+        return True
+
     def say_queue(self, project: dict, chat: str, text: str, route_pass=None, moment=None) -> None:
         """The last row of the stage `bridge-say`: the line is started, or kept in the queue of the project (BQ-1), as `say` always did once nothing before it took the line. A command is never kept: it is
         started as a job labelled `say`, or, for a command of `SLOT_FREE_COMMANDS`, with that command's name, whose row takes no model slot; it runs `say` either way. `route_pass` is the pass the
         decide leg handed back with the line (S41-11): the route leg carries it, so that the interpreter is not asked a second time; `moment` is the one that leg had.
-        A line that starts with `/` and is not understood is started first of all, with no model slot (#1435): `/new` with no text must not wait in the queue."""
-        if not_understood(self.ops.operations, text):
-            self.start_line(project, chat, "say", text, slot=False)
-            return
+        A line that starts with `/` and is not understood never comes here: the row before takes it (`say_unread`)."""
         if not queueable(text):
             self.start_line(project, chat, slot_free(self.ops.operations, text) or "say", text)
             return

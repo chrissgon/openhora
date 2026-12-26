@@ -708,6 +708,8 @@ def _plan_word(bridge, turn) -> bool:
 def decide_without_slot(bridge, turn) -> bool:
     # A11-2 (S41-11, SPEC-S41-11-BRAKE): a plain line of a sender whom the interpreter reads is decided in a job that takes no model slot, so a brake said in words works while the planning agent answers.
     # Only a line the decision hands back (with a route pass) goes on to `say-queue`, in a second job.
+    if bridge.say_unread(turn.project, turn.chat, turn.text):      # #1435: a command not understood takes no slot either, and no model reads it
+        return True
     if turn.text.lstrip().startswith("/") or not turn.text.strip() or not (bridge.reads_words(turn.project, turn.chat) or _plan_word(bridge, turn)):
         return False      # a sender the interpreter does not read has one leg, `say-queue`, but for a word that code reads against their plan
     bridge.decide(turn.project, turn.chat, turn.text)
