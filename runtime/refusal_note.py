@@ -149,7 +149,8 @@ def asks(item: dict) -> bool:
     payload = item.get("payload") if item.get("kind") == "review" else None
     if not isinstance(payload, dict):
         return False
-    if any(n[0] in ASKING for n in payload.get("notes") or ()):
+    notes = payload.get("notes")
+    if isinstance(notes, list) and any(valid(n, RUN) and n[0] in ASKING for n in notes):
         return True
     record = payload.get("effect")
     return isinstance(record, dict) and record.get("opened") is False and valid(record.get("said"), PULL_REQUEST) and record["said"][0] != NO_KIND

@@ -107,6 +107,7 @@ def test_only_a_review_whose_sentence_says_answer_here_asks_for_an_answer():
     said = ["REFUSED_PR_TEXT_FORM", {}]
     assert refusal_note.asks(review(said=said)) and not refusal_note.asks(review(said=said, opened=True))
     assert not any(refusal_note.asks(review(said=bad)) for bad in (None, [], ["X", {}], ["REFUSED_PR_TEXT_FORM", {"a": "b"}], ["HIDDEN_CHARACTERS", {}]))
+    assert not any(refusal_note.asks({"kind": "review", "payload": {"notes": bad}}) for bad in (5, [5], [[]], [None], "REVIEW_NOT_READ"))
 
 
 def test_a_reply_to_the_card_is_not_the_answer_to_the_open_question_of_a_write(desk):
