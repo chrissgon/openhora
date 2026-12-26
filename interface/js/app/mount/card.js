@@ -18,7 +18,7 @@
 import { createScreen } from "../../screens/decision_card.js";
 import { agentHash, cardHash } from "../routes.js";
 import { onLoopback } from "../../cards/deliver.js";
-import { cardOf, failureOf, handedLine, hashOf, isJobRequest, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
+import { cardOf, failureOf, handedLine, hashOf, isJobRequest, isOpen, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
 import { plainFileName } from "../models/upload-name.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
@@ -118,6 +118,8 @@ export function createDecision({ redraw, onNext }) {
   let statusHandle = null;
   /** Whether what the person typed on this decision before was given back: once after each aim, never over what is typed next. */
   let restored = false;
+  /** The read after an answer failed, so what was drawn from the answer is not confirmed: the next read that answers judges it. */
+  let unconfirmed = false;
   /** Each aim at a decision, and the dispose, start a new generation: an answer that comes back for an earlier one draws nothing. */
   let generation = 0;
   const state = {
@@ -167,6 +169,7 @@ export function createDecision({ redraw, onNext }) {
     id = d;
     state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false; state.handed = null;
     restored = false;
+    unconfirmed = false;
     if (p && d !== null && typeof next.api.status === "function") statusHandle = next.reads.use({ project: p, read: "status" }, next.api.status, p);
     // a client without the read (a stand-in of a test) draws no card, as a decision not read yet
     if (p && d !== null && typeof next.api.pendingItem === "function") handle = next.reads.use({ project: p, read: "pending-item" }, next.api.pendingItem, p, d);
@@ -240,6 +243,7 @@ export function createDecision({ redraw, onNext }) {
     const listed = flows();
     const flowsFailed = flowsHandle ? flowsHandle.state().error : null;
     const reading = state.choosing && listed === null && !flowsFailed;
+    if (unconfirmed && !error()) judge(it);
     const lan = !onLoopback(hostOf(c.address));
     localReads(c, p, it, lan);
     const before = typedBefore(it);
@@ -274,10 +278,23 @@ export function createDecision({ redraw, onNext }) {
     return api.cancel(p, request.task);
   }
 
-  /** Read the decision again (the card after an answer, a failure or an out-of-date click), then draw. @param {number} mine */
+  /** What was read wins over what the answer of a write said: a decision read as still open is drawn open. @param {PendingItem} it */
+  function judge(it) {
+    unconfirmed = false;
+    if (isOpen(it)) state.done = null;
+  }
+
+  /**
+   * Read the decision again (the card after an answer, a failure or an out-of-date click), then draw. A read that fails leaves the answer standing,
+   * until a later one answers. @param {number} mine
+   */
   async function reread(mine) {
     if (handle) await handle.reload();
-    if (mine === generation) redraw();
+    if (mine !== generation) return;
+    const it = item();
+    if (error()) unconfirmed = Boolean(state.done);
+    else if (it) judge(it);
+    redraw();
   }
 
   /**
@@ -307,7 +324,7 @@ export function createDecision({ redraw, onNext }) {
       const result = await send(c, p, it, found.request);
       let last = isObject(result) ? result : null;
       if (isJobRequest(found.request) && last && last.job !== undefined && last.job !== null) {
-        last = await c.reads.follow({ ...last, job: String(last.job), project: p });
+        last = await c.reads.follow({ ...last, job: String(last.job), project: p }, { wait: false });     // what the job answered is drawn, not the reload after it
       } else if (last) {
         last = { state: "done", result: last };
       }

@@ -1,11 +1,12 @@
 """Tests that the page does not wait for the list of projects (PAGE-SPEED, #1510): with `GET /projects` held back or failing after it was read once, the
-other reads are drawn and the reloads go on one after the other. The real modules
+other reads are drawn, the reloads go on one after the other, and a decision that was taken is drawn from the answer of its own write. The real modules
 over a stand-in client; no browser, no service, no model.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_list_held.py
 """
 from __future__ import annotations
 
+import test_interface_app_card as cards
 import test_interface_app_reads as cache
 from test_interface_app_reads import needs_node
 
@@ -71,3 +72,96 @@ console.log(JSON.stringify({ refused, lost, early, again: asked(s, from)["/proje
     assert out["refused"] == {"names": [cache.P], "failure": None, "can": True}
     assert out["lost"] == {"names": [cache.P], "failure": 0}
     assert out["early"] == 0 and out["again"] >= 1 and out["healed"] is None
+
+
+def held_page(decision: int) -> str:
+    """The shell on a decision's card, read once; from then on the list never answers, and `gate` holds the decision's own read while it is set
+    (`broken`: it fails)."""
+    page = cards.app_prelude(f"#/p/{cards.PID}/card/{decision}")
+    for name, line in (("projects", 'if (name === "projects" && held) { listed += 1; await new Promise(() => {}); }'),):
+        page = page.replace("calls.push([name, ...args]); refuse(name);", f"calls.push([name, ...args]); {line} refuse(name);", 1)
+    page = page.replace("api.pendingItem = async (p, id) => {", "api.pendingItem = async (p, id) => {\n  if (gate) await gate;\n  if (broken) throw new ApiError(500, \"internal\", \"internal error\");", 1)
+    return "let held = false, listed = 0, gate = null, broken = false;\n" + page + r"""
+app.start();
+await settle();
+held = true;
+const shown = () => ({ chip: one(".wb-blk-dcd-chip") ? one(".wb-blk-dcd-chip").textContent : "", approve: Boolean(word("approved")) });
+"""
+
+
+@needs_node
+def test_an_approval_is_drawn_from_its_own_answer_with_the_list_held_back(tmp_path):
+    out = cards.node(tmp_path, held_page(cards.ITEMS["plan"]["id"]) + r"""
+const before = reads("pending");
+word("approved").click();
+await settle();
+console.log(JSON.stringify({ listed, ...shown(), pendingAgain: reads("pending") > before }));
+""")
+    assert out == {"listed": 1, "chip": "Plan approved", "approve": False, "pendingAgain": True}
+
+
+@needs_node
+def test_the_answer_stands_until_the_decision_is_read_again_and_what_is_read_wins(tmp_path):
+    plan = cards.ITEMS["plan"]["id"]
+    out = cards.node(tmp_path, held_page(plan) + r"""
+let release; gate = new Promise((resolve) => { release = resolve; });
+word("approved").click();
+await settle();
+const answered = shown();
+Object.assign(ITEMS[""" + f'"{cards.PID}"]["{plan}"]' + r""", { status: "open", resolution: null });
+release();
+await settle();
+console.log(JSON.stringify({ answered, read: shown() }));
+""")
+    assert out["answered"] == {"chip": "Plan approved", "approve": False}
+    assert out["read"] == {"chip": "", "approve": True}, "a decision the service holds as open is drawn open"
+
+
+@needs_node
+def test_an_answer_that_is_refused_lost_slow_or_a_failed_job_never_draws_an_approval(tmp_path):
+    job = 'api.approve = async (p) => ({ job: 1, op: "approve", project: p, state: "running", result: null, error: null });\n'
+    cases = {
+        "refused": 'api.approve = async () => { throw new ApiError(409, "refused", "The plan changed."); };',
+        "lost": 'api.approve = async () => { throw new ApiError(0, "internal", "fetch failed"); };',
+        "slow": "api.approve = () => new Promise(() => {});",
+        "slow job": job + "api.pollJob = () => new Promise(() => {});",
+        "failed job": job + 'api.pollJob = async (id) => ({ job: id, state: "failed", error: { message: "The plan was not approved." } });',
+    }
+    for name, stand_in in cases.items():
+        out = cards.node(tmp_path, held_page(cards.ITEMS["plan"]["id"]) + stand_in + r"""
+word("approved").click();
+await settle();
+console.log(JSON.stringify(shown()));
+""")
+        assert out["chip"] == "", f"{name}: {out}"
+
+
+@needs_node
+def test_a_decision_answered_elsewhere_is_drawn_as_read(tmp_path):
+    plan = cards.ITEMS["plan"]["id"]
+    out = cards.node(tmp_path, held_page(plan) + r"""
+api.approve = async (p, id) => { Object.assign(ITEMS[p][String(id)], { status: "resolved", resolution: "rejected" }); throw new ApiError(409, "refused", "Already decided."); };
+word("approved").click();
+await settle();
+console.log(JSON.stringify(shown()));
+""")
+    assert out == {"chip": "Plan rejected", "approve": False}
+
+
+@needs_node
+def test_a_later_read_that_shows_the_decision_open_wins_when_the_first_one_failed(tmp_path):
+    plan = cards.ITEMS["plan"]["id"]
+    out = cards.node(tmp_path, held_page(plan) + r"""
+const approve = api.approve;
+api.approve = async (...args) => { broken = true; return approve(...args); };
+word("approved").click();
+await settle();
+const answered = shown();
+broken = false;
+Object.assign(ITEMS[""" + f'"{cards.PID}"]["{plan}"]' + r""", { status: "open", resolution: null });
+writeHook({ method: "POST" });
+await settle();
+console.log(JSON.stringify({ answered, later: shown() }));
+""")
+    assert out["answered"] == {"chip": "Plan approved", "approve": False}
+    assert out["later"] == {"chip": "", "approve": True}

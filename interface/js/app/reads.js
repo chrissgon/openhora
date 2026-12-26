@@ -701,11 +701,12 @@ export function createReads(options = {}) {
 
     /**
      * Follow a job a write answered with (202) to its end with `api.pollJob`, then reload once: its own writes are read after it ends. Resolves with
-     * its last state; a job already done or failed is not asked again. The same job followed twice is polled once.
-     * @param {Job} job @param {{ every?: number, onUpdate?: (job: Job) => void }} [options]
+     * its last state; a job already done or failed is not asked again. The same job followed twice is polled once. `wait: false` gives the last state
+     * before that reload ends: for a caller that draws what the job answered.
+     * @param {Job} job @param {{ every?: number, onUpdate?: (job: Job) => void, wait?: boolean }} [options]
      * @returns {Promise<Job>}
      */
-    async follow(job, { every = 1000, onUpdate } = {}) {
+    async follow(job, { every = 1000, onUpdate, wait = true } = {}) {
       if (!isObject(job) || typeof job.job !== "string" || !job.job) throw new TypeError("This is not a job of the service.");
       const id = job.job;
       const mine = generation;
@@ -726,7 +727,8 @@ export function createReads(options = {}) {
       } finally {
         if (running.get(id) === held) running.delete(id);
         notify([`job:${id}`]);
-        if (mine === generation) await reload("job");
+        const after = mine === generation ? reload("job") : null;
+        if (wait) await after;
       }
     },
 
