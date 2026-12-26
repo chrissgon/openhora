@@ -235,6 +235,7 @@ ALLOWED = (
     ("runtime/service_bridge.py", ("runtime/messaging.py", "runtime/messaging_ledger.py", "runtime/messaging_delivery.py")),
     ("runtime/mcp.py", ("runtime/ops.py", "runtime/shell_kit.py")),
     ("runtime/shell_kit.py", ()),
+    ("runtime/error_place.py", ()),
     # the messaging bridge (MSG-1): a shell over ops.py and the kit, with its own modules; the modules reach the kit and the
     # resolver of providers (the one function that runs a messenger provider's verb), never ops.py
     ("runtime/messaging.py", ("runtime/ops.py", "runtime/shell_kit.py", "runtime/messaging_*.py")),
