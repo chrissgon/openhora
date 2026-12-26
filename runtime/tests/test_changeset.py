@@ -433,7 +433,7 @@ def test_the_pull_request_step_sends_a_changed_script_with_mode_755(tree, tmp_pa
 
     def provider(argv):
         sent.append(argv)
-        return subprocess.CompletedProcess(argv, 0, json.dumps({"base_commit": "a" * 40, "branch_exists": False}), "")
+        return subprocess.CompletedProcess(argv, 0, json.dumps({"base_commit": "a" * 40, "branch_exists": False, "on_base": True, "moved_paths": []}), "")
 
     pull_request.execute(doc, stored["dir"], str(tmp_path / "work"), str(script), "key", provider)
     given = [argv for argv in sent if "commit-files" in argv][-1]

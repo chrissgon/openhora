@@ -138,6 +138,36 @@ def test_a_server_without_filters_gives_the_same_answer(remote, made, filters):
 
 
 @needs_tools
+def test_a_submodule_added_where_the_change_has_a_file_stops_it_whatever_git_is_set_to_show(remote, made):
+    env = remote.provider_env()
+    with open(remote.gitconfig, "a", encoding="utf-8") as f:
+        f.write("[diff]\n\tignoreSubmodules = all\n")
+    (remote.mover / "src" / "new.py").mkdir()
+    git(env, remote.mover, "update-index", "--add", "--cacheinfo", f"160000,{made['base']},src/new.py")
+    git(env, remote.mover, "commit", "-q", "-m", "a submodule")
+    git(env, remote.mover, "push", "-q", "origin", "HEAD:refs/heads/main")
+    assert answered(remote, made, "--dry-run")["moved_paths"] == ["src/new.py"]
+
+
+@needs_tools
+def test_a_resolved_key_keeps_the_commit_it_started_from(remote, made):
+    env = remote.provider_env()
+    tmp = made["tmp"]
+    entry = {"kind": "commit", "repo": REPO, "branch": BRANCH, "from_branch": "main", "from_commit": made["base"], "deletes": ["src/old.py"],
+             "files": [{"path": "src/app.py", "sha256": sha256(tmp / "app.py")}, {"path": "src/new.py", "sha256": sha256(tmp / "new.py")}],
+             "message_sha256": sha256(tmp / "message.txt"), "status": "pending", "started_at": "2026-12-26T00:00:00Z"}
+    path = Path(env["VCS_GITHUB_LEDGER"])
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({"version": 1, "entries": {"k1": entry}}))
+    proc = run(["resolve", "--idempotency-key", "k1", "--commit", "c" * 40, "--confirmed"], env)
+    assert proc.returncode == 0, proc.stderr
+    assert ledger(env)["k1"]["from_commit"] == made["base"]
+    assert answered(remote, made, "--confirmed")["replayed"] is True
+    other = run(args(made, "--confirmed", base="e" * 40), env)
+    assert other.returncode == 2 and "new key" in other.stderr
+
+
+@needs_tools
 def test_a_branch_that_already_exists_is_never_committed_to(remote, made):
     git(remote.env, remote.bare, "branch", BRANCH, "refs/heads/main")
     before = refs(remote)

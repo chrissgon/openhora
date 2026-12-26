@@ -7,7 +7,8 @@
 - The pull request is opened from the commit the change was made on. The content is exactly what was approved, and the code host shows whether it still fits.
 - That commit stays good while it is in the history of the project (next task) or of the base branch (approval) and no path changed since touches a path of the change, in any case of letters. When git cannot tell, it is refused.
 - The provider checks both rules again in the confirmed call, before the push, and code refuses an answer that lacks a key.
-- The next task also wants every path of the set still versioned.
+- When a `.gitignore` changed since, the next task also wants every path of the set still versioned. Asked every time, it would stop good work: a file the change itself stops ignoring, or one an ignore line of the person's own matches.
+- A commit made while a run is being prepared refuses the run: the copy would be listed from one commit and its change set recorded against another.
 - The person is told when the project moved, on the next task's review and, only when it applies, on the pull request's card.
 
 **Rejected.** Carrying the change onto the newest commit: what is pushed would sit on code that was not in the work, so the tests of the work would say nothing of it.

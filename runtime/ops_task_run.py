@@ -188,6 +188,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             sourced = ops_sources.copies_for(ctx, task if reply is None else {**task, "sources": list(dict.fromkeys([*(task.get("sources") or []), *reply["sources"]]))}, prepared_dir, started.get("unattended", True))
         except ops_sources.SourcesRefused as e:
             return fail("internal", str(e))
+        # Read before the files are listed: a commit made in between is never taken for the one the copy was made from.
+        listed_at = _head(cfg["project"]) if ops_runs.code_task(meta) else None
         try:
             entered = workcopy.entering(cfg["project"], meta, web=routing["web"], cfg=cfg,
                                         settings_names=lab.settings_names(), prepared_dir=prepared_dir, handed=handed,
@@ -217,6 +219,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             code = _code_state(ctx, task)
             if code.get("refused"):
                 return fail("internal", code["refused"])
+            if code["project_commit"] != listed_at:
+                return fail("internal", "the project moved to another commit while the run was being prepared: run the task again")
         current = (code or {}).get("current")
         gate = known.get("gate")
         # the module of the gate's effect kind; None when the word or the skill names none
@@ -485,6 +489,15 @@ def _git(project: str, *args) -> "subprocess.CompletedProcess":
     return subprocess.run(["git", "-C", project, *args], capture_output=True, text=True, timeout=120, check=False)
 
 
+def _head(project: str):
+    """The commit the project is at, or None when git cannot say."""
+    try:
+        done = _git(project, "rev-parse", "HEAD")
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout.strip() if done.returncode == 0 else None
+
+
 def _request_run_dirs(ctx: dict, request_id: int) -> list:
     """The run folders of the completed runs of a request's tasks, newest first."""
     runs = []
@@ -528,27 +541,28 @@ def _code_state(ctx: dict, task: dict) -> dict:
 
 def _stopped_by(project: str, current: dict, commit: str):
     """Why the change set cannot go on at the project's commit, as the end of a sentence, else None. It goes on when
-    its own commit is that one or an ancestor of it, no path changed between them touches a path of the set, and every
-    path of the set is still versioned (else an ignore rule added since would drop a file without a word). The paths
-    named are the set's own."""
+    its own commit is that one or an ancestor of it and no path changed between them touches a path of the set. When
+    one of those paths is a .gitignore, every path of the set is also still versioned (else an ignore rule added since
+    would drop a file without a word): only then, since a file the change itself stops ignoring is not versioned in
+    the project yet. The paths named are the set's own."""
     base = current.get("project_commit")
     paths = [f["path"] for f in current.get("files") or []] + list(current.get("removed") or [])
-    if base != commit:
-        if _git(project, "--no-replace-objects", "merge-base", "--is-ancestor", str(base), commit).returncode != 0:
-            return ", which does not come from it"
-        # --relative: the set's paths are the project's, also when the project is a folder of its repository
-        done = subprocess.run(["git", "--no-replace-objects", "-C", project, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none",
-                               "--relative", str(base), commit, "--"],
-                              capture_output=True, timeout=120, check=False)
-        if done.returncode != 0:
-            return ", and git cannot say what changed between them"
-        moved = [p for p in done.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
-        touched = sorted(p for p in paths if any(changeset.touches(p, other) for other in moved))
-        if touched:
-            return f", and these files of the change were changed since: {', '.join(touched)}"
-    lost = sorted(set(paths) - set(changeset.versioned_in(project, paths)))
-    if lost:
-        return f", and the project no longer versions these files of the change: {', '.join(lost)}"
+    if base == commit:
+        return None
+    if _git(project, "--no-replace-objects", "merge-base", "--is-ancestor", str(base), commit).returncode != 0:
+        return ", which does not come from it"
+    done = subprocess.run(["git", "--no-replace-objects", "-C", project, "diff", "--name-only", "-z", "--no-renames", "--ignore-submodules=none",
+                           str(base), commit, "--"], capture_output=True, timeout=120, check=False)
+    if done.returncode != 0:
+        return ", and git cannot say what changed between them"
+    moved = [p for p in done.stdout.decode("utf-8", "surrogateescape").split("\0") if p]
+    touched = sorted(p for p in paths if any(changeset.touches(p, other) for other in moved))
+    if touched:
+        return f", and these files of the change were changed since: {', '.join(touched)}"
+    if any(p.rsplit("/", 1)[-1].casefold() == ".gitignore" for p in moved):
+        lost = sorted(set(paths) - set(changeset.versioned_in(project, paths)))
+        if lost:
+            return f", and the project no longer versions these files of the change: {', '.join(lost)}"
     return None
 
 

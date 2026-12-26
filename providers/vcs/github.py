@@ -1030,7 +1030,7 @@ def cmd_resolve(args) -> int:
             return EXIT_OK
         if held == "commit":
             if args.commit:
-                recorded = {k: entry[k] for k in COMMIT_TARGET_KEYS if k in entry}
+                recorded = {k: entry[k] for k in (*COMMIT_TARGET_KEYS, "from_commit") if k in entry}
                 data["entries"][key] = {**recorded, "status": "committed", "commit": args.commit, "pushed": True,
                                         "recorded_at": now_iso(), "resolved": True}
             else:

@@ -15,9 +15,12 @@ import pytest
 import standin_tree as st
 from older_base_table import PAIRS, ROWS, commit
 from test_changeset import changeset, code, git, git_project, tree  # noqa: F401  (tree is a fixture)
-from test_effects import CODE, answers, provider_calls
+from test_effects import CODE, answers, provider_calls, shown_gate
 
 ops = st.load("ops")
+ops_core = st.load("ops_core")
+refusal_note = st.load("refusal_note")
+workcopy = st.load("workcopy")
 phrases = st.load("phrases")
 
 CHANGE = "echo v2 > src/app.py\nrm src/old.py\necho ours > src/new.py\n"
@@ -84,7 +87,7 @@ def test_a_task_on_the_same_commit_says_nothing_of_it(tree):
     assert out["status"] == "ok" and "notes" not in ops.pending(path, out["pending_id"])["payload"]
 
 
-def gate_after(tree, operations=None) -> dict:
+def gate_after(tree, operations=None, gate=None) -> dict:
     """A pull request's card, with one later commit of `operations` between the code task and the gate's task."""
     project = tree["project"]
     (project / "src").mkdir()
@@ -104,6 +107,8 @@ def gate_after(tree, operations=None) -> dict:
     ops.release(path, ops.run_next(path)["pending_id"])
     if operations:
         commit(git, project, operations)
+    if gate is not None:
+        (tree["adapter"] / "gate.sh").write_text(gate(tree))
     out = ops.run_next(path)
     return {"path": path, "base": base, "item": ops.pending(path, out["pending_id"])}
 
@@ -164,6 +169,92 @@ def test_a_new_ignore_rule_over_a_file_of_the_change_stops_the_approval(tree):
     with pytest.raises(ops.OpsError, match="src/app.py"):
         ops.approve(case["path"], item["id"], item["payload_sha256"], channel="terminal")
     assert provider_calls(tree) == []
+
+
+def test_a_review_opened_in_place_of_the_card_says_the_project_moved_too(tree):
+    case = gate_after(tree, [("write", "other.txt", "unrelated\n")], gate=lambda t: shown_gate(t, "T\u200bitle"))
+    item = case["item"]
+    assert item["kind"] == "review" and item["payload"]["effect"]["opened"] is False
+    assert item["payload"]["notes"] == [["RUN_PROJECT_MOVED", {}]]
+    assert phrases.en("RUN_PROJECT_MOVED") in item["body"]
+    said = refusal_note.decision(item, {}, "pt-BR")["body"]
+    assert phrases.text("RUN_PROJECT_MOVED", {"language": "pt-BR"}) in said and phrases.en("RUN_PROJECT_MOVED") not in said
+
+
+def a_new_file_an_ignore_rule_matches(tree, script: str) -> tuple:
+    path = git_project(tree)
+    commit(git, tree["project"], [("write", ".gitignore", ".workbench-local/\ndist/*\n")])
+    code(tree, script)
+    ops.request(path, "Change the app.", "code-demo")
+    ops.release(path, ops.run_next(path)["pending_id"])
+    return path, ops.run_next(path)
+
+
+def test_a_file_the_change_itself_stops_ignoring_does_not_stop_the_next_task(tree):
+    _path, out = a_new_file_an_ignore_rule_matches(tree, 'case "$1" in\n 1) echo "!dist/keep.txt" >> .gitignore; mkdir -p dist; echo k > dist/keep.txt ;;\n'
+                                                        ' 2) echo seen > seen.txt ;;\nesac\n')
+    assert out["status"] == "ok", out["failure"]
+    assert "dist/keep.txt" in {f["path"] for f in changeset.load(out["run_dir"])["files"]}
+
+
+def test_an_ignore_line_of_the_persons_own_with_no_commit_does_not_stop_the_next_task(tree):
+    path = git_project(tree)
+    code(tree, TWO)
+    ops.request(path, "Change the app.", "code-demo")
+    ops.release(path, ops.run_next(path)["pending_id"])
+    with open(tree["project"] / ".git" / "info" / "exclude", "a", encoding="utf-8") as f:
+        f.write("src/new.py\n")
+    out = ops.run_next(path)
+    assert out["status"] == "ok", out["failure"]
+    assert "src/new.py" in {f["path"] for f in changeset.load(out["run_dir"])["files"]}
+
+
+@pytest.mark.parametrize("tasks_before", [0, 1])
+def test_a_commit_made_while_the_run_is_prepared_refuses_it(tree, monkeypatch, tasks_before):
+    path = git_project(tree)
+    code(tree, TWO)
+    ops.request(path, "Change the app.", "code-demo")
+    if tasks_before:
+        ops.release(path, ops.run_next(path)["pending_id"])
+    entering = workcopy.entering
+
+    def then_the_person_commits(*args, **kwargs):
+        entered = entering(*args, **kwargs)
+        commit(git, tree["project"], [("write", "src/seen.txt", "the person's file\n")])
+        return entered
+
+    monkeypatch.setattr(workcopy, "entering", then_the_person_commits)
+    calls = len(st.calls(tree["adapter"]))
+    out = ops.run_next(path)
+    assert out["status"] == "failed" and "moved to another commit while the run was being prepared" in out["failure"]["reason"]
+    assert len(st.calls(tree["adapter"])) == calls
+    monkeypatch.setattr(workcopy, "entering", entering)
+
+
+def test_a_submodule_added_where_the_change_has_a_file_stops_it_whatever_git_is_set_to_show(tree):
+    path, base = after_one_task(tree)
+    project = tree["project"]
+    git(project, "config", "diff.ignoreSubmodules", "all")
+    (project / "src" / "new.py").mkdir()
+    git(project, "update-index", "--add", "--cacheinfo", f"160000,{base},src/new.py")
+    git(project, "commit", "-q", "-m", "a submodule")
+    out = ops.run_next(path)
+    assert out["status"] == "failed" and "src/new.py" in out["failure"]["reason"], out["failure"]
+
+
+@pytest.mark.parametrize("replaced", ["parents", "tree"])
+def test_a_replaced_object_never_makes_an_older_commit_look_good(tree, replaced):
+    path, base = after_one_task(tree)
+    project = tree["project"]
+    if replaced == "parents":      # another history, which a graft says comes from the change's commit
+        git(project, "commit", "-q", "--amend", "-m", "written again")
+        git(project, "replace", "--graft", "HEAD", base)
+    else:      # a later commit over a file of the change, and the change's commit read as if it already held it
+        commit(git, project, [("write", "src/app.py", "theirs\n")])
+        standing_in = git(project, "commit-tree", "HEAD^{tree}", "-m", "stands in").strip()
+        git(project, "replace", base, standing_in)
+    out = ops.run_next(path)
+    assert out["status"] == "failed" and f"made against the commit {base}" in out["failure"]["reason"], out["failure"]
 
 
 def provider_rule():
