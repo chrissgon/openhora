@@ -623,6 +623,7 @@ export function drawerOf(input) {
   /** @param {Record<string, any>} d @returns {Decision} */
   const rowOf = (d) => ({ id: num(d.id), kind: String(d.kind || "decision"), title: String(d.title || ""), age: age(d.created_at, now) });
   // in the chat the answer says the number, so the row says it too; no age there, which would redraw the chat every minute
+  /** @param {Record<string, any>} d @returns {Decision} */
   const chatRowOf = (d) => {
     const { id, kind, title } = rowOf(d);
     const named = `#${id} \u00b7 ${title}`;

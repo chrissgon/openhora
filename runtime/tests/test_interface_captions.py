@@ -138,6 +138,8 @@ function make(options = {}) {
     videoLookStills: async (p, t) => { calls.push(["looks", p, t]); if (o.drawn) o.view.looks.stills = structuredClone(o.drawn); return { job: "jl" }; },
     videoLookStillFile: async (p, t, name) => { calls.push(["look-file", p, t, name]); return new Blob(["png"], { type: "image/png" }); },
     videoCatalogue: async (p) => { calls.push(["catalogue", p]); return structuredClone(CATALOGUE); },
+    videoMediaSet: async () => structuredClone(o.set || {}),
+    audioFind: async () => ({ job: "js" }),
     pending: async () => ({ pending: structuredClone(o.pendings) }),
     answer: async (p, id, text) => { calls.push(["answer", p, id, text]); return {}; },
     videoRun: async (p, t) => { calls.push(["run", p, t]); return { job: "j1" }; },
@@ -867,3 +869,52 @@ def test_what_the_page_cannot_change_is_said_in_plain_words(tmp_path):
     for line in got["set"] + got["unset"]:
         assert not any(word in line.lower() for word in ("terminal", "captions-edit", "{", " ms", "command")), line
 
+
+
+PAGE_MARKS = PRELUDE + r"""
+const page = "https://example.org/a\u200bb";
+const view = { ...VIEW(), slots: [{ slot: "beat7", type: "image", description: "a shop", choice: "stock", search: "shop front", want: "image" }],
+  audio: { library: { music: [{ id: "tune-1" }], sfx: [{ id: "pop-1" }] } } };
+const r = make({ view, allowed: [...ALL, "video-media-find", "video-media-set", "video-audio-approve", "audio-find"],
+  set: { found: { slots: [{ slot: "beat7", candidates: [{ pick: "p1", col: 1, licence: "unverified", page_host: "example.org", page }] }] } },
+  runResult: { confirmed: true, kind: "music", find: "f1", candidates: [{ candidate: "c1", title: "Tune", page }] } });
+await r.review.open(900, "review"); await settle();
+type(tag(r.el, "input").find((n) => n.attrs["aria-label"] === "Words to search music online"), "calm piano");
+click(btn(r.el, "Find music")); await settle();
+const out_ = byClass(r.el, "wb-cr-page").map((n) => [textOf(n).startsWith("Page: https://example.org/a"), byClass(n, "wb-blk-dcd-hid").length]);
+console.log(JSON.stringify(out_));
+"""
+
+
+@needs_node
+def test_a_hidden_character_in_the_address_of_a_candidates_page_is_marked(tmp_path):
+    assert run_node(tmp_path, PAGE_MARKS) == [[True, 1], [True, 1]], "the picture's page and the sound's page"
+
+
+SLOT_LIST = PRELUDE + r"""
+const view = { ...VIEW(), slots: [{ slot: "beat7", type: "image", beat: 7, description: "a shop", choice: "stock", search: "shop front", want: "image" }] };
+const sections = async (options) => {
+  const r = make({ view, ...options });
+  await r.review.open(900, "review"); await settle();
+  return byClass(r.el, "wb-cr-sec").map((s) => [textOf(byClass(s, "wb-cr-head")[0]), byClass(s, "wb-cr-note").map(textOf).filter((t) => t.startsWith("Slot ")), byClass(s, "wb-cr-media-slot").length])
+    .filter(([title]) => ["Pictures", "Picture slots", "Set when the video was made"].includes(title));
+};
+const allowed = [...ALL, "video-media-find"];
+console.log(JSON.stringify({ here: await sections({ allowed }), lan: await sections({ allowed, host: "192.168.0.7" }) }));
+"""
+
+
+@needs_node
+def test_the_slots_are_listed_once_and_never_under_what_cannot_be_changed(tmp_path):
+    got = run_node(tmp_path, SLOT_LIST)
+    assert got["here"] == [["Pictures", [], 1], ["Set when the video was made", [], 0]], "Pictures already lists them"
+    assert got["lan"] == [["Pictures", [], 0], ["Picture slots", ["Slot beat7: image, beat 7, a shop"], 0], ["Set when the video was made", [], 0]]
+
+
+def test_the_switch_and_its_words_stay_on_one_line_and_reach_44_px_on_the_narrow_band():
+    css = (INTERFACE / "css" / "longform.css").read_text(encoding="utf-8")
+    flex = ".wb-cr-check { display: flex; align-items: center; gap: 8px; }"
+    assert flex in css and css.index(flex) > css.index(".wb-cr-label { display: grid;"), "the switch's flex comes after the label's grid, so it wins"
+    narrow = "".join(re.findall(r"@media \(max-width: 899px\) \{\n(.*?)\n\}", css, re.S))
+    assert ".wb-cr-field, .wb-cr-check { min-height: 44px; }" in narrow
+    assert not re.search(r"\.wb-cr-(check|label)\b[^{]*\{[^}]*display", narrow), "the narrow band does not undo the line"

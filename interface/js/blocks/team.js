@@ -49,7 +49,9 @@ export const TEAM_WORDS = Object.freeze({
 
 /** The note's sentence for a send that did not go through. @param {TeamError} error */
 function errorText(error) {
-  return typeof error === "string" ? TEAM_WORDS.errors[error] : `${error.said} ${TEAM_WORDS.kept}`;
+  if (typeof error === "string") return TEAM_WORDS.errors[error];
+  const said = error.said.trim();
+  return `${said}${/[.!?\u2026]$/.test(said) ? "" : "."} ${TEAM_WORDS.kept}`;
 }
 
 /** The most lines the field grows to before it scrolls inside (design system, Chat row and composer). */

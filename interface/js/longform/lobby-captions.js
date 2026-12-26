@@ -1028,7 +1028,7 @@ export function createCaptionReview(env) {
         const lines = web ? webLines(c) : [];
         const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, withMarks(h("p", { class: "wb-cr-line" }), `Picture ${c.col}: ${web ? lines[0] : candidateText(c)}${c.title ? `, "${c.title}"` : ""}`));
         for (const line of lines.slice(1)) li.append(withMarks(h("p", { class: "wb-steps-note wb-cr-note wb-cr-web" }), line));      // what the page claims: text from the web, never a link and never checked
-        if (c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // the page address is text, never a link and never an image from another host
+        if (c.page) li.append(withMarks(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page" }), `Page: ${c.page}`));      // the page address is text, never a link and never an image from another host
         li.append(h("div", { class: "wb-cr-actions" }, button(s.pick === c.pick ? "Picked" : "Pick this", () => sendEdit(slotAssetEdit(s.slot, c.pick)), { disabled: s.pick === c.pick })));
         ul.append(li);
       }
@@ -1159,7 +1159,7 @@ export function createCaptionReview(env) {
         const ul = h("ul", { class: "wb-cr-list", "aria-label": `Sounds found for ${label}` });
         for (const c of list) {
           const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, withMarks(h("p", { class: "wb-cr-line" }), soundCandidateLine(c)));
-          if (typeof c.page === "string" && c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // text, never a link
+          if (typeof c.page === "string" && c.page) li.append(withMarks(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page" }), `Page: ${c.page}`));      // text, never a link
           li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate), { key: `listen-${c.candidate}` })));
           if (soundStep && soundStep.candidate === c.candidate) {
             const f = soundStep.fetch || {};
@@ -1690,13 +1690,19 @@ export function createCaptionReview(env) {
     return parts.length ? section("Still", ...parts) : null;
   }
 
-  function fixedSection(view) {
+  /** The slots, only where Pictures does not list them (not on the local network, or with no search of pictures here): they are changed there, so they are not among what cannot be. */
+  function slotsSection(view) {
     const slots = Array.isArray(view.slots) ? view.slots : [];
+    if (!slots.length || (mediaMay("video-media-find") && loopback())) return null;
+    return section("Picture slots",
+      ...slots.map((s) => h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${s.slot}: ${s.type}, beat ${s.beat}${s.description ? `, ${s.description}` : ""}` })));
+  }
+
+  function fixedSection(view) {
     return section("Set when the video was made",
       h("p", { class: "wb-steps-note wb-cr-note", text: `Face area: ${view.face_box ? "set" : "not set"}` }),
       h("p", { class: "wb-steps-note wb-cr-note", text: `Cover: ${Number.isFinite(view.cover_offset_ms) ? `${view.cover_offset_ms / 1000} s into the video` : "not set"}` }),
       h("p", { class: "wb-steps-note wb-cr-note", text: `Theme: ${typeof view.theme === "string" ? view.theme : "not set"}` }),
-      ...slots.map((s) => h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${s.slot}: ${s.type}, beat ${s.beat}${s.description ? `, ${s.description}` : ""}` })),
       h("p", { class: "wb-steps-note wb-cr-note", text: FIXED_LINE }));
   }
 
@@ -1741,7 +1747,7 @@ export function createCaptionReview(env) {
       const still = stillSection();
       const at = busy ? STEP_PARTS[stepOp] : undefined;
       for (const [name, piece] of [["draft", draftSection()], ["still", still], ["words", wordsSection(view)], ["retakes", retakesSection(view)], ["beats", beatsSection(view)],
-        ["animations", animationsSection(view)], ["looks", looksSection(view)], ["media", mediaSection(view)], ["sound", soundSection(view)], ["fixed", fixedSection(view)]]) {
+        ["animations", animationsSection(view)], ["looks", looksSection(view)], ["media", mediaSection(view)], ["slots", slotsSection(view)], ["sound", soundSection(view)], ["fixed", fixedSection(view)]]) {
         if (!piece) continue;
         if (name === at) {
           piece.setAttribute("aria-busy", "true");

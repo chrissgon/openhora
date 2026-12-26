@@ -360,6 +360,7 @@ t.set({ items: [], error: { said: "Another sentence." }, draft: "x" });
 out.saidChanged = [q(".wb-blk-team-foot .wb-blk-note") !== saidNode, foot()[0][2]];
 t.set({ items: [], error: "refused", draft: "x" });
 out.refusedSend = foot()[0][2];
+out.ends = ["no room left", "Which one?", "Stop!", "Wait\u2026", "Done. "].map((said) => { t.set({ items: [], error: { said }, draft: "x" }); return foot()[0][2]; });
 t.set({ items: TEAM.erased });
 out.erased = q(".wb-blk-team-chat").children.map((li) => [A(li.children[0], "class"), li.textContent]);
 t.set({ items: TEAM.refused });
@@ -401,6 +402,7 @@ def test_the_team_channel_rows_notes_and_composer(tmp_path):
     assert o["saidKept"] is True, "one alert over two redraws of an equal sentence, though the value is a new object"
     assert o["saidChanged"] == [True, "Another sentence. Your text is kept below."]
     assert o["refusedSend"] == "Not sent. Your text is kept below.", "a refusal with no sentence"
+    assert [e.removesuffix(" Your text is kept below.") for e in o["ends"]] == ["no room left.", "Which one?", "Stop!", "Wait\u2026", "Done."], "the service's sentence ends before the next one"
     assert o["erased"] == [["wb-blk-tmsg-tomb wb-blk-t-small wb-blk-t-muted", "erased on 23 Nov by Dana"]] * 3 + [["wb-blk-tmsg-system wb-blk-t-small wb-blk-t-muted", "10:30 · the team channel was erased"]]
     assert o["refused"] == "I did not start a request for this message: the reception may not start one now."
     assert o["unmatched"] == [0, "@Dora add the Pro plan to the pricing page.", "I found no agent named Dora in this project, so I made no plan. The mention stayed as plain text."]

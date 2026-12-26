@@ -231,4 +231,3 @@ def test_a_hidden_character_in_the_title_of_a_candidate_or_of_a_found_sound_is_d
     for name, lines in got.items():
         assert [(line["marks"], line["translate"]) for line in lines] == [(1, "no")], (name, lines)
         assert lines[0]["held"] == ["\u202e"], "the character itself is kept, inside its mark"
-
