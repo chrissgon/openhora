@@ -205,7 +205,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
                 if checks["scan"](data):
                     reason = "credential format"
         if reason is not None:
-            refused.append({"path": path, "reason": reason})
+            refused.append({"path": path, "reason": reason, **({"gone": True} if gone else {})})
         elif gone:
             removed.append(path)
         else:
@@ -329,37 +329,62 @@ def good_part(made: dict, start) -> None:
     a file was refused for more than its size."""
     start = start or {}
     had = {f["path"]: f for f in start.get("files") or []}
+    removed_before = set(start.get("removed") or [])
     have = {f["path"] for f in made["files"]}
     made["files"] += [{**had[r["path"]], "from": start["dir"]} for r in made["refused"] if r["path"] in had and r["path"] not in have]
     made["files"].sort(key=lambda f: f["path"])
     made["sha256"] = canonical_sha256(made["files"], made["removed"])
     now = {(f["path"], f["sha256"], f["executable"]) for f in made["files"]}
-    paths, gone, gone_before = {f["path"] for f in made["files"]}, set(made["removed"]), set(start.get("removed") or [])
-    added = now - {(f["path"], f["sha256"], f["executable"]) for f in had.values()} or gone - gone_before
+    paths, gone = {f["path"] for f in made["files"]}, set(made["removed"])
+    added = now - {(f["path"], f["sha256"], f["executable"]) for f in had.values()} or gone - removed_before
+    # What the try undid of its own start: neither the set nor its removals show it, so it is kept to be named.
+    made["undone"] = {"files": sorted(set(had) - paths - gone), "removals": sorted(removed_before - gone - paths)}
     fits = not any("/".join(p.split("/")[:n]) in paths for p in paths for n in range(1, p.count("/") + 1))
-    made["kept"] = bool(added and set(had) <= paths and gone_before <= gone and fits
+    made["kept"] = bool(added and set(had) <= paths and removed_before <= gone and fits
                         and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"]))
 
 
-def missing(tried, start, copy: dict) -> dict:
-    """{path: word} of what the blocked set of an earlier try (tried) holds, removed or was refused and the next copy
-    does not have as it was. start is the set that copy gets, or None; copy is {rel: sha256} of the copy before it."""
-    if not tried or not tried.get("blocked"):
-        return {}
+def missing(carried: list, tried, start, copy: dict) -> dict:
+    """{path: {"state", "had"}} of what the work of earlier tries holds that the next copy does not have as it was.
+    carried is the list named before, each with the hash the copy had then ("had"): it is checked again, so that no word
+    of it is false. tried is the newest set of the task, read when it is blocked: its files, removals, refused paths and
+    what it undid of its own start. start is the set the next copy gets, or None; copy is {rel: sha256} before it."""
     start = start or {}
+    given = {f["path"]: f["sha256"] for f in start.get("files") or []}
     have = {rel: sha for rel, sha in copy.items() if rel not in set(start.get("removed") or [])}
-    have.update((f["path"], f["sha256"]) for f in start.get("files") or [])
-    out = {}
-    for item in tried.get("files") or []:
-        if have.get(item["path"]) != item["sha256"]:
-            out[item["path"]] = "older in your copy" if item["path"] in have else "not in your copy"
-    for path in tried.get("removed") or []:
-        if path in have:
-            out[path] = "back in your copy"
-    for path in [r["path"] for r in tried.get("refused") or [] if r["path"]]:
-        inside = path in have or any(rel.startswith(path + "/") for rel in have)
-        out[path] = "older in your copy" if inside else "not in your copy"
-    return out
+    have.update(given)
+    words = {}
+    for item in carried:
+        path, was = item["path"], item.get("had")
+        if have.get(path) == was:
+            words[path] = item["state"]
+        elif path in given:
+            words[path] = "older in your copy"
+        elif path not in have:
+            words[path] = "not in your copy"
+        # else the project's own text took its place since: the person's, and nothing is missing
+    if tried and tried.get("blocked"):
+        undone = tried.get("undone") or {}
+        for item in tried.get("files") or []:
+            if have.get(item["path"]) != item["sha256"]:
+                words[item["path"]] = "older in your copy" if item["path"] in have else "not in your copy"
+        for path in list(tried.get("removed") or []) + list(undone.get("files") or []):
+            if path in have:
+                words[path] = "back in your copy"
+        for path in undone.get("removals") or []:
+            if path not in have:
+                words[path] = "not in your copy"
+        for item in tried.get("refused") or []:
+            path = item["path"]
+            if not path:
+                continue
+            inside = path in have or any(rel.startswith(path + "/") for rel in have)
+            if item.get("gone"):
+                if inside:
+                    words[path] = "back in your copy"
+            else:
+                words[path] = "older in your copy" if inside else "not in your copy"
+    return {path: {"state": word, "had": have.get(path)} for path, word in words.items()}
 
 
 def _inside(copy_dir: str, rel: str) -> str:
@@ -381,6 +406,14 @@ def apply(changeset: dict, copy_dir: str) -> None:
         target = _inside(copy_dir, rel)
         if os.path.islink(target) or os.path.isfile(target):
             os.unlink(target)
+    for rel in changeset.get("removed") or []:      # a folder the removals left empty may be a file of the set
+        parts = rel.split("/")[:-1]
+        while parts:
+            folder = os.path.join(copy_dir, *parts)
+            if os.path.islink(folder) or not os.path.isdir(folder) or os.listdir(folder):
+                break
+            os.rmdir(folder)
+            parts.pop()
     for item in changeset.get("files") or []:
         target = _inside(copy_dir, item["path"])
         if os.path.islink(target) or os.path.isdir(target):

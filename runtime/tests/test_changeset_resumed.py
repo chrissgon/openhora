@@ -20,7 +20,6 @@ phrases = st.load("phrases")
 refusal_note = st.load("refusal_note")
 workcopy = st.load("workcopy")
 
-LOOK = 'ls src > seen-$1.txt\n'
 
 
 def bad(kind: str) -> tuple:
@@ -48,10 +47,6 @@ def start(tree, script: str, files=None, protected=()) -> str:
     code(tree, script)
     ops.request(path, "Change the app.", "code-demo")
     return path
-
-
-def case(first: str, second: str) -> str:
-    return f'case "$1" in\n 1) {first} ;;\n 2) {second} ;;\n 3) echo third > src/third.txt ;;\nesac\n'
 
 
 def keep_prompts(tree) -> None:
@@ -115,7 +110,7 @@ def test_one_refused_new_file_among_good_ones_is_kept_out_and_the_good_ones_go_o
     assert holds(second) == {"src/one.txt", "src/two.txt", "seen.txt"} and not changeset.load(second["run_dir"])["blocked"]
     assert LEFT in item["payload"]["notes"] and f"- not in your copy: {refused}" in item["body"]
     prompt = (tree["adapter"] / "prompt-2").read_text()
-    assert f"- {refused}: {reason}" in prompt and "- src/one.txt\n" in prompt and f"- not in your copy: {refused}" in prompt
+    assert "of an earlier try of this task" in prompt and f"- {refused}: {reason}" in prompt and "- src/one.txt\n" in prompt and f"- not in your copy: {refused}" in prompt
     if kind == "credential":
         assert [p for p in Path(second["run_dir"]).rglob("*") if p.is_file() and token().encode() in p.read_bytes()] == []
         assert token() not in prompt
@@ -400,3 +395,86 @@ def test_a_good_part_whose_paths_do_not_fit_together_is_not_kept():
             "refused": [{"path": "src/n", "reason": "protected path"}]}
     changeset.good_part(made, {"files": [held], "removed": [], "dir": "/nowhere"})
     assert made["kept"] is False
+
+
+# --- what a try undid, and words that stay true ------------------------------------------------------------------
+
+@pytest.mark.parametrize("first, undo, rel, word", [
+    ("echo r > src/r.txt", "rm src/r.txt", "src/r.txt", "back"),                      # a released file deleted
+    ("rm src/app.py; echo n > src/n.txt", "echo v1 > src/app.py", "src/app.py", "not"),      # a released removal undone
+    ("echo v2 > src/app.py", "echo v1 > src/app.py", "src/app.py", "back")])          # a released edit reverted
+def test_what_a_try_undid_of_its_own_start_is_named(tree, first, undo, rel, word):
+    path = start(tree, tries(first, f"{undo}; {SPACE}"))
+    out, _item = run(path)
+    second, _item = release(path, out)
+    _third, item = answer(path, second)
+    assert f"- {word if word != 'not' else 'not'}{' in your copy'}: {rel}" in item["body"]
+
+
+def test_a_project_folder_that_becomes_a_file_does_not_stick_the_request(tree):
+    path = start(tree, tries(f"rm -r lib; echo now > lib; {SPACE}", last="cat lib > seen.txt"), files={"lib/x.py": "x\n", "src/app.py": "v1\n"})
+    first, item = run(path)
+    assert item["payload"]["notes"] == [REFUSED]
+    second, _item = answer(path, first)
+    assert copy_of(second, "seen.txt") == "now\n"
+
+
+def test_apply_removes_only_the_folders_its_own_removals_left_empty(tmp_path):
+    (tmp_path / "copy" / "a" / "b").mkdir(parents=True)
+    (tmp_path / "copy" / "a" / "b" / "gone").write_text("x")
+    (tmp_path / "copy" / "a" / "stays").write_text("x")
+    (tmp_path / "copy" / "empty").mkdir()
+    changeset.apply({"removed": ["a/b/gone"], "files": [], "dir": str(tmp_path)}, str(tmp_path / "copy"))
+    assert not (tmp_path / "copy" / "a" / "b").exists() and (tmp_path / "copy" / "a" / "stays").is_file()
+    assert (tmp_path / "copy" / "empty").is_dir()
+
+
+def test_a_carried_word_is_checked_again_after_the_persons_commit(tree):
+    path = start(tree, tries(f"echo mine > src/conf.txt; echo k > src/k.txt; {SPACE}", 'echo x > "src/c d.txt"'))
+    out, _item = run(path)
+    out, _item = answer(path, out)
+    commit(tree, "src/conf.txt", "the person's\n")
+    out, item = answer(path, out)
+    assert "in your copy: src/conf.txt" in item["body"]      # the kept set is dropped: its text is not the person's
+    out, item = answer(path, out)
+    assert "- not in your copy: src/conf.txt" not in item["body"] and "- not in your copy: src/k.txt" in item["body"]
+
+
+@pytest.mark.parametrize("carried, copy, start_files, said", [
+    ({"state": "not in your copy", "had": None}, {}, [], "not in your copy"),
+    ({"state": "not in your copy", "had": None}, {"p": "the-persons"}, [], None),
+    ({"state": "not in your copy", "had": None}, {}, [{"path": "p", "sha256": "1"}], "older in your copy"),
+    ({"state": "back in your copy", "had": "1"}, {}, [], "not in your copy")])
+def test_a_carried_word_follows_what_the_copy_has(carried, copy, start_files, said):
+    got = changeset.missing([{"path": "p", **carried}], None, {"files": start_files, "removed": []}, copy)
+    assert got.get("p", {}).get("state") == said
+
+
+def test_a_refused_deletion_is_back_in_the_copy(tree):
+    path = start(tree, tries("rm src/locked.txt; echo one > src/one.txt"), files={"src/locked.txt": "l\n"},
+                 protected=["src/locked.txt"])
+    first, _item = run(path)
+    _second, item = answer(path, first)
+    assert "- back in your copy: src/locked.txt" in item["body"]
+
+
+def test_a_path_refused_again_has_only_its_own_line(tree):
+    path = start(tree, tries(f"echo one > src/one.txt; {SPACE}", f"echo two > src/two.txt; {SPACE}"))
+    first, _item = run(path)
+    _second, item = answer(path, first)
+    assert "- refused: src/a b.txt: " in item["body"] and "in your copy: src/a b.txt" not in item["body"]
+
+
+def test_the_pull_request_card_names_at_most_fifty_missing_files(tree):
+    path = git_project(tree)
+    config = tree["project"] / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "code": CODE}))
+    git(tree["project"], "commit", "-q", "-a", "-m", "configure the code provider")
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    answers(tree, base_commit=git(tree["project"], "rev-parse", "HEAD").strip(), branch_exists=False)
+    code(tree, 'case "$1" in\n 1) echo one > src/one.txt; for i in $(seq 1 60); do : > "src/a b $i"; done ;;\n 2) true ;;\nesac\n')
+    ops.request(path, "Carry it.", "gate-demo", title="Carry it")
+    first, _item = run(path)
+    second, _item = answer(path, first)
+    _gate, card = release(path, second)
+    assert card["body"].count("- not in your copy: ") == 50 and "- and 10 more" in card["body"]

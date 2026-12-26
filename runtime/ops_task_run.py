@@ -223,7 +223,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         # what an earlier try of this work holds that the copy does not: what was named before, and the last refused try
         absent = {}
         if code is not None:
-            absent = {**code.get("carried", {}), **changeset.missing(code.get("tried"), current, entered["base"])}
+            absent = changeset.missing(code.get("carried", []), code.get("tried"), current, entered["base"])
             code["absent"] = absent
         prompt = ops_runs.task_prompt(request_text, task["text"], answered,
                              handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
@@ -464,7 +464,7 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     if moved:
         doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
     if chosen.get("left_out_earlier"):      # what an earlier try did and this pull request does not carry
-        doc = {**doc, "left_out": [{**item, "path": workcopy.shown_path(item["path"])} for item in chosen["left_out_earlier"]]}
+        doc = {**doc, "left_out": _shown(chosen["left_out_earlier"])}
     stay = _left_in_project(ctx, task, chosen)
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
@@ -673,7 +673,7 @@ def _code_state(ctx: dict, task: dict, resume: bool = False) -> dict:
             start = None
         current = start or changeset.current(dirs)
         tried = changeset.newest(dirs, task["id"]) if resume else None
-        carried = {i["path"]: i["state"] for i in (changeset.newest(dirs) or {}).get("left_out_earlier") or []}
+        carried = (changeset.newest(dirs) or {}).get("left_out_earlier") or []
     except (OSError, subprocess.SubprocessError) as e:
         return {"refused": f"git could not be run in the project: {type(e).__name__}"}
     except changeset.ChangesetError as e:
@@ -745,14 +745,19 @@ EMPTY_CHANGESET = changeset.canonical_sha256([], [])
 LISTED_MAX = 50      # lines of the refused and missing files on a card
 
 
+def _shown(left: list) -> list:
+    """The missing files as a payload or a document names them: the path escaped or hidden, and the word."""
+    return [{"path": workcopy.shown_path(item["path"]), "state": item["state"]} for item in left]
+
+
 def _left_out(absent: dict, made: dict, start) -> list:
-    """[{"path", "state"}] of what the run was told is missing and did not itself write or remove. A path refused again
+    """[{"path", "state", "had"}] of what the run was told is missing and did not itself write or remove. A path refused again
     has its own line."""
     given = {f["path"]: f["sha256"] for f in (start or {}).get("files") or []}
     done = {f["path"] for f in made["files"] if f["sha256"] != given.get(f["path"])}
     done |= set(made["removed"]) - set((start or {}).get("removed") or [])
     done |= {r["path"] for r in made["refused"]}
-    return [{"path": path, "state": state} for path, state in sorted(absent.items()) if path not in done]
+    return [{"path": path, **item} for path, item in sorted(absent.items()) if path not in done]
 
 
 def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, entered: dict, code: dict, bound) -> dict:
@@ -783,7 +788,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
                "blocked": made["blocked"], "kept": made.get("kept", False), "refused": [{**item, "path": workcopy.shown_path(item["path"])} for item in made["refused"]],
-               **({"left_out": [{**item, "path": workcopy.shown_path(item["path"])} for item in left]} if left else {})}
+               **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
     lines += [f"- {item['change']}: {workcopy.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]

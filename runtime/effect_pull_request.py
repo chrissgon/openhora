@@ -41,7 +41,7 @@ import changeset as changesets  # noqa: E402  (the same folder)
 import effects  # noqa: E402
 import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the table of operations: the one place that spells the terminal's command)
-import phrases
+import phrases  # noqa: E402
 import workcopy  # noqa: E402
 
 PROVIDER_CLASS = "integration:vcs"

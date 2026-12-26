@@ -112,7 +112,7 @@ def _note(value) -> str:
     return core.CONTROL.sub(" ", str(value or "")).strip()[:NOTE_LIMIT] or "no reason given"
 
 
-RESUMED_LINE = "Your copy holds these files of the last try of this task:"
+RESUMED_LINE = "Your copy holds these files of an earlier try of this task:"
 REFUSED_LINE = "These were refused the last time, each with the reason:"
 REMOVED_LINE = "A file that was removed can still be read from the last commit of your copy (git show HEAD:<path>)."
 
@@ -141,7 +141,9 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
     instructions is the person's standing-instructions block (runtime/instructions.py), right after the task's paragraph,
     before the handed files; "" leaves the prompt as it was. Only code gives it, never a run's text. language_line is the paragraph
     that says which language the artifacts are written in (runtime/language.py), right after the task's paragraph and before the
-    instructions; the call sites of a task run and of the router's run always give it, "" leaves it out. unseen is how many
+    instructions; the call sites of a task run and of the router's run always give it, "" leaves it out. start is the change set the copy was made with, named when it is a blocked one; tried is the newest set of the task,
+    whose refused paths are named when it is blocked; absent is {path: {"state"}}, what earlier tries hold that the copy
+    does not. unseen is how many
     files of the project a run with the web did not receive (workcopy, "undeclared"): above 0, one paragraph after the
     instructions says so. resumed is the change set the run starts from: when it is a blocked one (changeset.resumed), one
     paragraph says what is in the copy and what was refused."""
@@ -162,7 +164,7 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
     if refused:
         parts += ["", REFUSED_LINE, *_listed([f"{workcopy.shown_path(r['path']) or '(the whole set)'}: {r['reason']}" for r in refused])]
     if absent:
-        parts += ["", LEFT_LINE, *_listed([f"{state}: {workcopy.shown_path(path)}" for path, state in sorted(absent.items())])]
+        parts += ["", LEFT_LINE, *_listed([f"{item['state']}: {workcopy.shown_path(path)}" for path, item in sorted(absent.items())])]
     if held.get("blocked") or absent:
         parts += ["", REMOVED_LINE]
     if handed:
