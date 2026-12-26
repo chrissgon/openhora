@@ -29,7 +29,6 @@ import contextlib
 import os
 import re
 import sys
-import traceback
 
 import ops_core as core
 import ops_cancel
@@ -121,7 +120,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
     try:
         offer = simple_router.offered(cfg, core.ROOT)
     except Exception as e:  # no list: a broken file, flow or routing table
-        return fail("internal", f"{simple_router.NO_LIST}: {e}")
+        worded = isinstance(e, (simple_router.ListError, flow_files.FlowError, plan.PlanError))
+        return fail("internal", f"{simple_router.NO_LIST}: {e if worded else core.place(e)}")
     try:
         answered = [] if reroute else [p for p in core._stored(ctx, store.pending_list, "resolved", request["id"])
                                        if p["kind"] == "question" and p["resolution"] == "answered"]
@@ -133,9 +133,11 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                                           model=routing["model"], budget=budget, decided=reroute, brief=brief)
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
-    except Exception as e:  # the run row never stays `running`: the error is recorded, then shown
-        traceback.print_exc()
-        return fail("internal", f"{type(e).__name__}: {e}", getattr(e, "attempts", 0))
+    except core.OpsError as e:  # a refusal the platform words, the store's say: whole, as a question says it (ops_ask)
+        return fail("internal", str(e), getattr(e, "attempts", 0))
+    except Exception as e:  # the run row never stays `running`: its type and place are recorded and shown, never its message (RUN-OUT-2)
+        print(f"internal error: {core.place(e)}", file=sys.stderr)
+        return fail("internal", core.place(e), getattr(e, "attempts", 0))
     counts, timing = result["counts"], result["timing"]
     if result["status"] != "ok":
         failure = result["failure"]
@@ -245,7 +247,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
             else:
                 why = route_read["checked"]["why"]
         except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-            decision, why = None, f"no plan can be built from the route: {e}"
+            decision, why = None, f"no plan can be built from the route: {plan.why(e, core.place)}"
         if decision is not None:
             decision["payload"] = {**decision["payload"], **common}
             decision = ops_simple_route.with_rest(ctx["cfg"], decision, [call["rest"]])
@@ -323,7 +325,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         combined = _combined(ctx, request, routed)
         why = None
     except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-        combined, why = None, f"no plan can be built from the routes: {e}"
+        combined, why = None, f"no plan can be built from the routes: {plan.why(e, core.place)}"
     if combined is not None and combined["plan"] is not None:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
         decision = with_routes(decision, routed)

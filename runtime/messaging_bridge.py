@@ -161,6 +161,7 @@ import traceback
 
 import card_words
 import command_words
+import drafts
 import greeting
 import line_card
 import line_received
@@ -633,6 +634,15 @@ class Bridge(shell_kit.Jobs):
         self.log(f"a message carried {' and '.join(kinds)} of this machine; it was cut before it was sent")
 
     def reply(self, chat: str, text: str, project=None, guard=False, attachment=None):
+        """`send_reply`, and what became of it for the question of a write that the text holds (DRAFT-ONCE): when it went out, or that it did not."""
+        done = None
+        try:
+            done = self.send_reply(chat, text, project, guard, attachment)
+            return done
+        finally:
+            drafts.sent(CHANNEL, self.key(chat), text, done is True, self.wall())
+
+    def send_reply(self, chat: str, text: str, project=None, guard=False, attachment=None):
         """Send a reply. True when every piece went out, False when a send failed (logged), None when the platform deferred it
         (it cannot take a message yet: not an error, not logged, and the caller may try again). `project` names the language of the line that says there is
         no reply. `attachment` (S18) is the file the reply carries ({"name", "kind", "data"}): it goes with the last piece, from one temporary file removed when the send ends."""
@@ -2019,29 +2029,57 @@ class Bridge(shell_kit.Jobs):
         except self.ops.OpsError:
             return False
 
-    def write_forget(self, project: dict, chat: str) -> None:
-        found = getattr(self.ops, "natural_forget", None)
-        if found is not None:
-            found(project["path"], self.key(chat))
+    def write_forget(self, project: dict, chat: str) -> bool:
+        """Drop the chat's open question about a write; True when it was dropped. One asked after the line came stays (DRAFT-ONCE)."""
+        draft, found = drafts.get(CHANNEL, self.key(chat), "write"), getattr(self.ops, "natural_forget", None)
+        if found is None or (draft is not None and line_received.newer(draft)):
+            return False
+        found(project["path"], self.key(chat))
+        return True
 
-    def write(self, project: dict, chat: str, text: str, seed=None) -> None:
+    def write(self, project: dict, chat: str, text: str, seed=None, answers: bool = False) -> None:
         """A line that asks for a write to the person's own accounts, or the answer to a question about one (package NR-5): handled by code in a job of its own, with no model,
-        no route lock and no place in the router's queue, and not stored in the conversation. The card of the exact content is what it opens."""
+        no route lock and no place in the router's queue, and not stored in the conversation. The card of the exact content is what it opens. `answers`: the line answered the question
+        that waited when it came, so it is never read as a new line (DRAFT-ONCE)."""
         moment = self.arrived(project, chat, text)
-        self.start(project, chat, "event-create", lambda: self.write_now(project, chat, text, seed, moment), moment)          # the job is labelled with a row that calls no model, so it takes no model slot
+        self.start(project, chat, "event-create", lambda: self.write_now(project, chat, text, seed, moment, answers), moment)          # the job is labelled with a row that calls no model, so it takes no model slot
 
-    def write_now(self, project: dict, chat: str, text: str, seed=None, moment=None) -> bool:
+    def write_now(self, project: dict, chat: str, text: str, seed=None, moment=None, answers: bool = False) -> bool:
         """The body of `write`, for a caller that is already in a job (the caption of a file that was just held, a button of its card). True when the card of the write
         was sent to the chat. A plan that waited stays when the line was a write, and ends when the line could not be read or went on to the conversation."""
+        opened = (moment or {}).get("draft")
+        stops = opened.get("said") if opened and natural.confirm_kind(text) == "no" else None
         try:
-            return self._write_now(project, chat, text, seed, moment)
+            with line_received.line((moment or {}).get("n"), stops), drafts.turn(CHANNEL, self.key(chat)) if answers else contextlib.nullcontext():
+                return self._write_now(project, chat, text, seed, moment, answers)
         except Exception:
             self.lost(project, chat, moment)
             raise
         finally:
             self.settled(moment)
 
-    def _write_now(self, project: dict, chat: str, text: str, seed, moment) -> bool:
+    def write_unsent(self, chat: str) -> bool:
+        """Whether the send of the chat's open question about a write failed: the next line gets the question again (DRAFT-ONCE)."""
+        draft = drafts.get(CHANNEL, self.key(chat), "write")
+        return bool(draft and draft.get("failed"))
+
+    def question_passed(self, project: dict, chat: str, moment) -> bool:
+        """A line that is no answer to the question that waits, or whose question is gone (DRAFT-ONCE): the one that waits is asked again, else one sentence, which leaves a card that went out the last message."""
+        self.settled(moment, keep=True)
+        draft = drafts.get(CHANNEL, self.key(chat), "write")
+        if draft is None:
+            self.keep_cards(chat, self.t("PLAN_GONE", project=project), project)
+        else:
+            drafts.again(CHANNEL, self.key(chat), line_received.tick(), time.time())      # one that never went out is made anew: a line that already waited does not answer it
+            self.reply(chat, draft["question"], project)
+            self.note_list(project, chat)
+        return False
+
+    def _write_now(self, project: dict, chat: str, text: str, seed, moment, answers: bool = False) -> bool:
+        if answers:
+            draft = drafts.get(CHANNEL, self.key(chat), "write")
+            if draft is None or line_received.newer(draft, text):
+                return self.question_passed(project, chat, moment)
         needed = None
         try:
             needed = seed["op"] if seed else self.needs(text, project, chat)
@@ -2063,6 +2101,8 @@ class Bridge(shell_kit.Jobs):
         if result.get("silent"):          # the line opens nothing and says nothing (a caption never asks a question): the caller sends the file's card
             return False
         said = result.get("reply")
+        if said is None and answers:          # the question went while the line was read
+            return self.question_passed(project, chat, moment)
         if said is None:          # no write and no answer: a plain line, as it always was
             self.line(project, chat, text, None, moment=moment)()
             return False

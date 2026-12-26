@@ -10,13 +10,14 @@
 
 import { inboxGroups } from "../../blocks/inbox-model.js";
 import { isAccepted } from "./chrome.js";
+import { requestLineOf } from "./request-name.js";
 
 /**
  * @typedef {import("../../blocks/inbox-model.js").InboxItem} InboxItem
  * @typedef {import("./chrome.js").ProjectEntry} ProjectEntry
  * @typedef {import("../reads.js").ReadState} ReadState
  * @typedef {{ project: string, id: number }} DecisionKey a decision across projects
- * @typedef {{ project: string, projectName: string, id: number, kind: string, title: string, agent: string, createdAt: string }} InboxRow
+ * @typedef {{ project: string, projectName: string, id: number, kind: string, title: string, agent: string, createdAt: string, taskId?: number | null }} InboxRow
  *   one open decision as the inbox lists it, with its own project's id
  * @typedef {{ state: "ready" | "loading" | "error", rows: InboxRow[] }} InboxRows
  * @typedef {{ state: "ready" | "loading" | "error", items: InboxItem[], chosen: string | null, now: Date, expandedId?: number | null }} InboxBlockModel
@@ -60,7 +61,7 @@ export function inboxRowsOf(projects, pendingOf, { failed = false } = {}) {
     for (const d of value) {
       if (!isObject(d) || typeof d.id !== "number") continue;
       rows.push({ project: entry.id, projectName, id: d.id, kind: text(d.kind), title: text(d.title), agent: text(d.agent) || "planning",
-        createdAt: text(d.created_at) });
+        createdAt: text(d.created_at), taskId: typeof d.task_id === "number" ? d.task_id : null });
     }
   }
   return { state: error ? "error" : loading ? "loading" : "ready", rows };
@@ -80,10 +81,11 @@ export function orderOf(rows, chosen) {
 
 /**
  * The block's model: the rows numbered for the drawing, the decision each number stands for, and the expanded one's number (null when none is).
- * @param {InboxRows} read @param {{ chosen: string | null, now: Date, expanded: DecisionKey | null }} options
+ * @param {InboxRows} read @param {{ chosen: string | null, now: Date, expanded: DecisionKey | null, statusOf?: (project: string) => unknown }} options
+ *   `statusOf`: a project's status as read, or null; a row whose request it holds names it
  * @returns {{ model: InboxBlockModel, keys: Map<number, DecisionKey> }}
  */
-export function inboxModelOf(read, { chosen, now, expanded }) {
+export function inboxModelOf(read, { chosen, now, expanded, statusOf = () => null }) {
   /** @type {Map<number, DecisionKey>} */
   const keys = new Map();
   /** @type {InboxItem[]} */
@@ -94,7 +96,9 @@ export function inboxModelOf(read, { chosen, now, expanded }) {
       const id = i + 1;
       keys.set(id, { project: row.project, id: row.id });
       if (sameKey(expanded, row)) expandedId = id;
-      items.push({ id, project: row.project, projectName: row.projectName, kind: row.kind, title: row.title, agent: row.agent, createdAt: row.createdAt });
+      const request = requestLineOf(statusOf(row.project), row.taskId);
+      items.push({ id, project: row.project, projectName: row.projectName, kind: row.kind, title: row.title, agent: row.agent, createdAt: row.createdAt,
+        ...(request ? { request } : {}) });
     });
   }
   return { model: { state: read.state, items, chosen, now, expandedId }, keys };

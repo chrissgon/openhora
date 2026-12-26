@@ -239,7 +239,7 @@ def code(tree, script: str) -> None:
     (tree["adapter"] / "code.sh").write_text(script)
 
 
-def test_the_next_code_task_of_a_request_starts_from_the_newest_unblocked_change_set(tree):
+def test_after_a_blocked_run_the_same_task_goes_on_from_its_good_files(tree):
     path = git_project(tree)
     code(tree, 'case "$1" in\n 1) echo v2 > src/app.py ;;\n 2) cat src/app.py > seen-2.txt; echo "KEY=' + token()
                + '" > leak.txt ;;\n 3) cat src/app.py > seen-3.txt; [ -f leak.txt ] && echo leak >> seen-3.txt; echo v3 >> src/app.py ;;\nesac\n')
@@ -255,9 +255,9 @@ def test_the_next_code_task_of_a_request_starts_from_the_newest_unblocked_change
         ops.release(path, second["pending_id"])
     ops.answer(path, second["pending_id"], "Do not write the key.")
     third = ops.run_next(path)
-    assert (Path(third["run_dir"]) / "cwd" / "seen-3.txt").read_text() == "v2\n"  # not from the blocked set
+    assert (Path(third["run_dir"]) / "cwd" / "seen-3.txt").read_text() == "v2\n"  # and the refused file is not there
     final = changeset.load(third["run_dir"])
-    assert {f["path"] for f in final["files"]} == {"src/app.py", "seen-3.txt"}  # nothing of the blocked set
+    assert {f["path"] for f in final["files"]} == {"src/app.py", "seen-2.txt", "seen-3.txt"}  # the good file, not the refused
     assert (Path(final["dir"]) / "files" / "src" / "app.py").read_text() == "v2\nv3\n"
 
 
@@ -327,7 +327,8 @@ def test_a_code_task_on_the_same_project_is_refused_with_the_clean_tree_message(
     ops.request(path, "Change the app.", "code-demo")
     out = ops.run_next(path)
     assert out["skill"] == "demo-code" and out["status"] == "failed" and out["failure"]["kind"] == "internal"
-    assert out["failure"]["reason"] == "commit or stash the changes to tracked files first: a change set is made against a commit"
+    assert out["failure"]["reason"].startswith("commit or stash the changes to tracked files first: a change set is made against a commit: ")
+    assert ".gitignore" in out["failure"]["reason"]
     assert st.calls(tree["adapter"]) == [] and out["task_state"] == "failed"
 
 

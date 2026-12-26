@@ -166,6 +166,9 @@ ATT_WAITING_HEAD: Acme Launch: arquivos esperando pela sua resposta
 ATT_WAITING_LINE: arquivo #42 Ana Lima: /add 42 ou /discard 42
 A_MESSAGING_APP: um aplicativo de mensagens
 BIDI_LEFT_OUT: Uma linha com controles de direção de texto foi retirada.
+BOARD_CHANGED_SINCE: Este trabalho mudou depois que o quadro o mostrou. Leia de novo e, se estiver bom, marque como pronto outra vez.
+BOARD_NOT_RELEASED: Não foi possível aceitar este trabalho pelo quadro. Abra-o na plataforma para ver o motivo e responda por lá.
+BOARD_RELEASE_WAITS: Aceito pelo quadro. O openhora ainda vai planejar os próximos passos.
 BODY_CANNOT_YET: Ainda não consigo fazer o pedido move the review: o openhora ainda não faz esse tipo de trabalho.
 BODY_KIND_NOT_YET: O openhora ainda não faz esse tipo de trabalho.
 BODY_NOT_NAMED: O agente de planejamento não disse como fazer o pedido move the review
@@ -1014,6 +1017,7 @@ PROFILE_TEMPLATE: # Ana Lima\n\n## Papel\nUma frase: o que este agente faz pelo 
 PROJECT_NONE: Esse projeto não existe. Projetos: Acme Launch, Beta Site.
 PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site.
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
+PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte deste pull request e continuam no projeto:
 PUB_NEXT_ACCOUNT_CHANGED: Próximo passo: a conta conectada não é a conta para a qual você aprovou o post, então nada foi publicado. Veja qual conta está conectada e inicie a tarefa de novo.
 PUB_NEXT_ALREADY_PUBLISHED: Próximo passo: nenhum. O registro da plataforma diz que este post já foi publicado.
 PUB_NEXT_NOT_CONFIGURED: Próximo passo: conecte a conta que publica, ou conecte de novo se a conexão acabou, nas configurações do projeto. Depois inicie a tarefa de novo.
@@ -1157,7 +1161,10 @@ RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
+RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
 RUN_FILES_NOT_SEEN: Esta tarefa pode usar a internet. Por segurança, ela não viu os outros arquivos do projeto. Se ela disser que falta algo no projeto, confira antes.
+RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. O que pode ir está guardado: responda aqui e o trabalho continua a partir daí.
+RUN_FILES_REFUSED_AGAIN: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Responda aqui e o trabalho será feito de novo.
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.

@@ -17,7 +17,8 @@ A path is refused, and the whole change set blocked, when it is not a regular fi
 the code provider does not take, is over the provider's size limit, holds a credential format (L14), carries a
 tool's settings (L4) or matches a protected path of the project (protected_paths of its configuration, the list the
 person accepted by its hash; matches()). A protected path still enters a copy: only the way back is closed. A
-blocked change set is stored so the person can read it, and is never applied to a later task and never committed.
+blocked change set is stored so the person can read it, and is never committed. Its good files are what the same task
+starts from again when the set is "kept" (good_part()); nothing else applies a blocked set.
 
 <run_dir>/changeset/changeset.json holds the change set, and <run_dir>/changeset/files/<path> each created or
 changed file's bytes. Its "sha256" is the hash of the canonical form of its files and removed paths.
@@ -42,6 +43,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import hidden_text  # noqa: E402  (the same folder: a path as a person reads it)
 import lab  # noqa: E402  (the same folder: run_command, the one way a command runs in the container)
 import path_rule  # noqa: E402  (the same folder)
 
@@ -51,6 +53,7 @@ LIMITS = {"paths": 50, "file_bytes": 5242880}
 # A part of a path the code provider takes (its PATH_SEGMENT_RE), and the longest path it takes (PATH_MAX_CHARS).
 PART = re.compile(r"^[A-Za-z0-9_.][A-Za-z0-9_.-]*$")
 PATH_MAX = 1024
+TOO_BIG = "over the code provider's size limit"
 MODES = {"100644": False, "100755": True}
 FOLDER = "changeset"
 JSON_FILE = "changeset.json"
@@ -58,12 +61,20 @@ INDEX = "changeset.index"  # the scratch index, in the run folder, beside cwd/
 GIT_TIMEOUT = 300
 # The difference of a copy from its base commit: a scratch index built from the base commit, the whole working tree
 # staged into it under the copy's ignore rules, and one raw record per path that differs. $1 is the base commit, $2
-# the scratch index relative to the working folder; hooks and the file monitor are off, replaced objects ignored.
+# the scratch index relative to the working folder; hooks and the file monitor are off, replaced objects ignored. $3
+# and $4 are files of paths (NUL after each), or "-": the paths added whatever the copy's rules say, and the paths
+# left as the base has them (the project's rules decide under docs/, never the rules a run wrote). A repository that
+# works on another folder, or checks out only part of it, is not read.
 SCRIPT = """set -eu
 export GIT_INDEX_FILE="$PWD/$2"
-git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false read-tree "$1"
-git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A .
-git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --cached --raw -z --no-renames --no-abbrev "$1" --
+g() { git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false --literal-pathspecs "$@"; }
+[ "$(g rev-parse --show-toplevel)" = "$(pwd -P)" ] || { echo "the copy's repository works on another folder" >&2; exit 1; }
+[ "$(g config --bool core.sparseCheckout || echo false)" = false ] || { echo "the copy checks out only part of its files" >&2; exit 1; }
+g read-tree "$1"
+g add -A .
+[ "$3" = - ] || g add -f --pathspec-from-file="$3" --pathspec-file-nul
+[ "$4" = - ] || g reset -q "$1" --pathspec-from-file="$4" --pathspec-file-nul
+g diff --cached --raw -z --no-renames --no-abbrev "$1" --
 """
 COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 # The form a pull-request skill was measured in: its branch with one commit on top of the base, and no remote. $1 the
@@ -73,7 +84,7 @@ AS_BRANCH = """set -eu
 base="$1"; head="$2"; message="$3"; shift 3
 git -c core.hooksPath=/dev/null branch -m "$base"
 git -c core.hooksPath=/dev/null checkout -q -b "$head"
-git -c core.hooksPath=/dev/null add -A -- "$@"
+git -c core.hooksPath=/dev/null add -f -A -- "$@"      # a rule of the change itself may ignore one of its files
 git -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --no-verify -m "$message"
 """
 BRANCH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
@@ -144,18 +155,105 @@ def _records(raw: bytes) -> list:
     return out
 
 
-def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run=None) -> dict:
+def rules_of(project: str) -> dict:
+    """{file: sha256 or None} of the files that hold the project's ignore rules: its root .gitignore, every
+    .gitignore under docs/, its info/exclude and the person's global excludes file. Runs git on the host."""
+    def asked(*args):
+        done = subprocess.run(["git", "-C", project, *args], capture_output=True, timeout=120)
+        return done.returncode, done.stdout.decode("utf-8", "surrogateescape").strip()
+
+    code, exclude = asked("rev-parse", "--git-path", "info/exclude")
+    if code != 0:
+        raise ChangesetError("git", "git cannot name the project's exclude file")
+    code, everywhere = asked("config", "--path", "core.excludesFile")
+    if code != 0:
+        everywhere = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "git", "ignore")
+    files = [os.path.join(project, ".gitignore"), os.path.join(project, exclude), os.path.join(project, everywhere)]
+    for folder, folders, names in os.walk(os.path.join(project, path_rule.DOCS_DIR.rstrip("/"))):
+        folders[:] = [n for n in folders if n not in path_rule.DROPPED_DIRS]
+        files += [os.path.join(folder, n) for n in names if n == ".gitignore"]
+    out = {}
+    for file in files:
+        out[file] = None
+        if os.path.isfile(file):
+            with open(file, "rb") as f:
+                out[file] = _sha(f.read())
+    return out
+
+
+def _documents_in(cwd: str) -> list:
+    """Every file and link under docs/ of a copy; none when docs is itself a link, which is never followed. A
+    repository inside it hides its files from git: not read."""
+    top = os.path.join(cwd, path_rule.DOCS_DIR.rstrip("/"))
+    out = []
+    if os.path.islink(top):
+        return out
+    for folder, folders, names in os.walk(top):
+        if ".git" in folders or ".git" in names:
+            raise ChangesetError("git", "the copy has a repository inside docs/")
+        links = [n for n in folders if os.path.islink(os.path.join(folder, n))]
+        out += [os.path.relpath(os.path.join(folder, n), cwd).replace(os.sep, "/") for n in names + links]
+    return out
+
+
+def _beyond_a_link(root: str, rel: str) -> bool:
+    parts = rel.split("/")
+    return any(os.path.islink(os.path.join(root, *parts[:i])) for i in range(1, len(parts)))
+
+
+def _as_copied(cwd: str, rel: str, copied: dict) -> bool:
+    """True when the run left the file as the copy was made. Only a regular file is read."""
+    path = os.path.join(cwd, *rel.split("/"))
+    if rel not in copied or os.path.islink(path) or not os.path.isfile(path):
+        return False
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest() == copied[rel]
+
+
+def _by_the_projects_rules(run_dir: str, project: str, tracked, facts: dict, copied, rules, start) -> tuple:
+    """(added, left): the paths under docs/ that enter the difference whatever the copy's rules say, and those that
+    stay as the base has them. Only what the run changed is asked about. The project's git decides for what it does
+    not track: what it does not ignore is added when the run created it; what it ignores, and what lies beyond a link
+    of the project (git cannot be asked), is left. Added wherever they are: a file the run's start holds, and a
+    changed file the project tracks."""
+    cwd, copied, tracked = os.path.join(run_dir, "cwd"), dict(copied or {}), set(tracked or ())
+    held = set()
+    for item in (start or {}).get("files") or []:
+        path = os.path.join(cwd, *item["path"].split("/"))
+        if (os.path.isfile(path) or os.path.islink(path)) and not _beyond_a_link(cwd, item["path"]):
+            held.add(item["path"])
+    kinds = {rel: path_rule.classify(rel, facts) for rel in _documents_in(cwd)
+             if rel not in held and rel not in (facts.get("bound") or ())}
+    documents = [rel for rel, kind in kinds.items() if kind in ("document", "machine")]
+    changed = [rel for rel in documents if not _as_copied(cwd, rel, copied)]
+    mine = [rel for rel in changed if rel not in tracked and not _beyond_a_link(project, rel)]
+    taken = set(versioned_in(project, mine))
+    if rules is not None and rules_of(project) != rules:      # after the question, so that no answer is from new rules
+        raise ChangesetError("git", "the project's ignore rules changed while the run was in progress")
+    added = held | (taken - set(copied)) | (set(changed) & tracked)
+    return sorted(added), sorted(set(documents) - tracked - taken)
+
+
+def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run=None, project=None, copied=(), rules=None,
+            start=None) -> dict:
     """The change set a run left: the difference between the copy's base commit and its working tree
     (<run_dir>/cwd), each path classified (path_rule.classify) and checked. Not stored. tracked lists the relative
     paths of the project's git that entered the copy; facts is the path rule's facts ("staged", "bound"), to which
     "versioned" is added here: tracked plus every path the difference reports as added. checks is {"readable",
     "scan", "settings"}: lab.readable(cwd, rel), the credential scan workcopy.scan(data) (a reason or None) and
     lab.carries_settings(rel). protected is the project's protected_paths, as accepted: a created, changed or removed
-    path that matches one is refused. run defaults to lab.run_command.
+    path that matches one is refused. run defaults to lab.run_command. With project (the person's folder), its ignore
+    rules decide what is versioned under docs/ (_by_the_projects_rules); copied lists the paths the copy was made
+    with, rules is rules_of(project) from before the run, and start the change set applied to the copy.
 
     Returns {"base_commit", "files": [{"path", "change", "sha256", "bytes", "executable"}], "removed", "refused":
     [{"path", "reason"}], "blocked", "sha256", "versioned"}; "versioned" lists every path of the difference that
-    is versioned (in the change set or refused), so that what comes back as loose files leaves them out. Raises
+    is versioned (in the change set or refused), so that what comes back as loose files leaves them out; "held"
+    lists the other paths that are versioned by the project (tracked, or added by its rules), which never come back as
+    loose files either. Raises
     ChangesetError("git") when the difference cannot be taken."""
     if not isinstance(base_commit, str) or not COMMIT.fullmatch(base_commit):
         raise ChangesetError("git", "the copy has no base commit that could be read")
@@ -165,8 +263,18 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     index = os.path.join(run_dir, INDEX)
     if os.path.lexists(index):
         os.unlink(index)
-    # security-scan: allow shell-string -- SCRIPT is a constant of this module, run in the run's container with no network; its arguments are a checked commit id and a fixed file name
-    done = (run or lab.run_command)(["bash", "-c", SCRIPT, "changeset", base_commit, os.path.join("..", INDEX)], run_dir,
+    added_anyway, left = _by_the_projects_rules(run_dir, project, tracked, facts or {}, copied, rules, start) if project else ([], [])
+    lists = []
+    for name, paths in (("changeset.add", added_anyway), ("changeset.left", left)):
+        file = os.path.join(run_dir, name)
+        if os.path.lexists(file):
+            os.unlink(file)
+        if paths:
+            with open(file, "wb") as f:
+                f.write(b"".join(p.encode("utf-8", "surrogateescape") + b"\0" for p in paths))
+        lists.append(os.path.join("..", name) if paths else "-")
+    # security-scan: allow shell-string -- SCRIPT is a constant of this module, run in the run's container with no network; its arguments are a checked commit id and fixed file names
+    done = (run or lab.run_command)(["bash", "-c", SCRIPT, "changeset", base_commit, os.path.join("..", INDEX), *lists], run_dir,
                            cwd=cwd, network="none", timeout=GIT_TIMEOUT)
     if os.path.lexists(index):
         os.unlink(index)
@@ -196,24 +304,26 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
         if reason is None and not gone:
             size = os.path.getsize(os.path.join(cwd, *path.split("/")))
             if size > LIMITS["file_bytes"]:
-                reason = "over the code provider's size limit"
+                reason = TOO_BIG
             else:
                 with open(os.path.join(cwd, *path.split("/")), "rb") as f:
                     data = f.read(LIMITS["file_bytes"] + 1)
                 if checks["scan"](data):
                     reason = "credential format"
         if reason is not None:
-            refused.append({"path": path, "reason": reason})
+            refused.append({"path": path, "reason": reason, **({"gone": True} if gone else {})})
         elif gone:
             removed.append(path)
         else:
-            change = "created" if status == "A" else ("mode" if old_blob == new_blob and old_mode != new_mode else "changed")
+            change = "created" if status == "A" and path not in (tracked or ()) else ("mode" if old_blob == new_blob and old_mode != new_mode else "changed")
             files.append({"path": path, "change": change, "sha256": _sha(data), "bytes": len(data),
                           "executable": MODES[new_mode]})
     if len(files) + len(removed) > LIMITS["paths"]:
         refused.append({"path": "", "reason": "more paths than one commit of the code provider takes"})
     return {"base_commit": base_commit, "files": files, "removed": sorted(removed), "refused": refused,
-            "blocked": bool(refused), "sha256": canonical_sha256(files, removed), "versioned": versioned}
+            "blocked": bool(refused), "sha256": canonical_sha256(files, removed), "versioned": versioned,
+            "held": sorted((set(tracked or ()) | set(added_anyway)) - set(versioned) - set(facts.get("bound") or ())
+                           - {path_rule.STATE})}
 
 
 def store(run_dir: str, changeset: dict) -> str:
@@ -224,7 +334,8 @@ def store(run_dir: str, changeset: dict) -> str:
         shutil.rmtree(folder) if os.path.isdir(folder) and not os.path.islink(folder) else os.unlink(folder)
     os.makedirs(os.path.join(folder, "files"), mode=0o700)
     for item in changeset["files"]:
-        source = os.path.join(run_dir, "cwd", *item["path"].split("/"))
+        folder_of = os.path.join(item["from"], "files") if "from" in item else os.path.join(run_dir, "cwd")      # good_part()
+        source = os.path.join(folder_of, *item["path"].split("/"))
         target = os.path.join(folder, "files", *item["path"].split("/"))
         with open(source, "rb") as f:
             data = f.read(LIMITS["file_bytes"] + 1)
@@ -235,6 +346,7 @@ def store(run_dir: str, changeset: dict) -> str:
             f.write(data)
     path = os.path.join(folder, JSON_FILE)
     with open(path, "w", encoding="utf-8") as f:
+        changeset = {**changeset, "files": [{k: v for k, v in item.items() if k != "from"} for item in changeset["files"]]}
         json.dump(changeset, f, indent=1, sort_keys=True, ensure_ascii=True)
         f.write("\n")
     return path
@@ -271,7 +383,7 @@ def held_back(summary):
     if "error" in made:
         return made["error"]
     if made.get("blocked"):
-        refused = "; ".join(f"{r['path'] or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
+        refused = "; ".join(f"{hidden_text.shown_path(r['path']) or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
         return f"its change set is blocked ({refused})"
     return None
 
@@ -288,6 +400,104 @@ def current(run_dirs):
         if found is not None and not found.get("blocked"):
             return found
     return None
+
+
+def _sets(run_dirs):
+    """The stored change sets of run folders given newest first. A folder that is gone is an error, as in current()."""
+    for run_dir in run_dirs:
+        if not os.path.isdir(run_dir):
+            raise ChangesetError("missing", f"the run folder {run_dir} of this request is gone, and the change set it held with it: "
+                                            "cancel the request if it is still open, and start a new request for the work")
+        found = load(run_dir)
+        if found is not None:
+            yield found
+
+
+def newest(run_dirs, task_id=None):
+    """The newest stored set of the request, or of one of its tasks, blocked or not; None when there is none."""
+    return next((s for s in _sets(run_dirs) if task_id is None or s.get("task") == task_id), None)
+
+
+def kept(run_dirs, task_id: int):
+    """The blocked set this task starts from, whole, or None: its newest kept one, with no unblocked set and no set of
+    another task stored after it."""
+    for found in _sets(run_dirs):
+        if found.get("task") != task_id or not found.get("blocked"):
+            return None
+        if found.get("kept"):
+            return found
+    return None
+
+
+def good_part(made: dict, start) -> None:
+    """Turn the set of a run with refused files into its good part, in place: a refused path that the run's start holds
+    as a file gets the start's version. "kept" says whether the next run of the task may start from it: it adds a file
+    version or a removal to its start, holds every file and removal of its start, no path is a folder of another, and
+    a file was refused for more than its size."""
+    start = start or {}
+    had = {f["path"]: f for f in start.get("files") or []}
+    removed_before = set(start.get("removed") or [])
+    have = {f["path"] for f in made["files"]}
+    made["files"] += [{**had[r["path"]], "from": start["dir"]} for r in made["refused"] if r["path"] in had and r["path"] not in have]
+    made["files"].sort(key=lambda f: f["path"])
+    made["sha256"] = canonical_sha256(made["files"], made["removed"])
+    now = {(f["path"], f["sha256"], f["executable"]) for f in made["files"]}
+    paths, gone = {f["path"] for f in made["files"]}, set(made["removed"])
+    added = now - {(f["path"], f["sha256"], f["executable"]) for f in had.values()} or gone - removed_before
+    # What the try undid of its own start: neither the set nor its removals show it, so it is kept to be named.
+    made["undone"] = {"files": sorted(set(had) - paths - gone), "removals": sorted(removed_before - gone - paths)}
+    fits = not any("/".join(p.split("/")[:n]) in paths for p in paths for n in range(1, p.count("/") + 1))
+    made["kept"] = bool(added and set(had) <= paths and removed_before <= gone and fits
+                        and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"]))
+
+
+# The words of missing() as a card says them to the person, who has no copy; a run's prompt keeps the words.
+CARD_WORDS = {"not in your copy": "not in this work", "older in your copy": "older here", "back in your copy": "back again"}
+
+
+def missing(carried: list, tried, start, copy: dict) -> dict:
+    """{path: {"state", "had"}} of what the work of earlier tries holds that the next copy does not have as it was.
+    carried is the list named before, each with the hash the copy had then ("had"): it is checked again, so that no word
+    of it is false. tried is the newest set of the task, read when it is blocked: its files, removals, refused paths and
+    what it undid of its own start. start is the set the next copy gets, or None; copy is {rel: sha256} before it."""
+    start = start or {}
+    given = {f["path"]: f["sha256"] for f in start.get("files") or []}
+    have = {rel: sha for rel, sha in copy.items() if rel not in set(start.get("removed") or [])}
+    have.update(given)
+    def inside(path):      # a file there, or anything under it
+        return path in have or any(rel.startswith(path + "/") for rel in have)
+
+    words = {}
+    for item in carried:
+        path, was = item["path"], item.get("had")
+        if not inside(path):
+            words[path] = "not in your copy"
+        elif have.get(path) == was:
+            words[path] = item["state"]
+        elif path in given:
+            words[path] = "older in your copy"
+        # else the project's own text took its place since: the person's, and nothing is missing
+    if tried and tried.get("blocked"):
+        undone = tried.get("undone") or {}
+        for item in tried.get("files") or []:
+            if have.get(item["path"]) != item["sha256"]:
+                words[item["path"]] = "older in your copy" if item["path"] in have else "not in your copy"
+        for path in list(tried.get("removed") or []) + list(undone.get("files") or []):
+            if path in have:
+                words[path] = "back in your copy"
+        for path in undone.get("removals") or []:
+            if path not in have:
+                words[path] = "not in your copy"
+        for item in tried.get("refused") or []:
+            path = item["path"]
+            if not path:
+                continue
+            if item.get("gone"):
+                if inside(path):
+                    words[path] = "back in your copy"
+            else:
+                words[path] = "older in your copy" if inside(path) else "not in your copy"
+    return {path: {"state": word, "had": have.get(path)} for path, word in words.items()}
 
 
 def _inside(copy_dir: str, rel: str) -> str:
@@ -309,6 +519,14 @@ def apply(changeset: dict, copy_dir: str) -> None:
         target = _inside(copy_dir, rel)
         if os.path.islink(target) or os.path.isfile(target):
             os.unlink(target)
+    for rel in changeset.get("removed") or []:      # a folder the removals left empty may be a file of the set
+        parts = rel.split("/")[:-1]
+        while parts:
+            folder = os.path.join(copy_dir, *parts)
+            if os.path.islink(folder) or not os.path.isdir(folder) or os.listdir(folder):
+                break
+            os.rmdir(folder)
+            parts.pop()
     for item in changeset.get("files") or []:
         target = _inside(copy_dir, item["path"])
         if os.path.islink(target) or os.path.isdir(target):
@@ -351,7 +569,7 @@ def versioned_in(project: str, paths) -> list:
     rest = [p for p in paths if p not in known]
     ignored = set()
     if rest:
-        found = subprocess.run(["git", "-C", project, "check-ignore", "-z", "--stdin"], input="\0".join(rest).encode() + b"\0",
+        found = subprocess.run(["git", "-C", project, "check-ignore", "-z", "--stdin"], input="\0".join(rest).encode("utf-8", "surrogateescape") + b"\0",
                                capture_output=True, timeout=120)
         if found.returncode not in (0, 1):
             raise ChangesetError("git", f"git check-ignore failed in the project: {found.stderr.decode('utf-8', 'replace').strip()}")

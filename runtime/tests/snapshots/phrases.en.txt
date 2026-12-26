@@ -166,6 +166,9 @@ ATT_WAITING_HEAD: Acme Launch: files waiting for your answer
 ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
+BOARD_CHANGED_SINCE: This work changed since the board showed it. Read it again and, if it is good, set it to done once more.
+BOARD_NOT_RELEASED: This work could not be accepted from the board. Open it on the platform to see why, and answer it there.
+BOARD_RELEASE_WAITS: Accepted on the board. openhora still has to plan the next steps.
 BODY_CANNOT_YET: I can't do request move the review yet: openhora does not do this kind of work yet.
 BODY_KIND_NOT_YET: openhora does not do this kind of work yet.
 BODY_NOT_NAMED: The planning agent did not say how to do request move the review
@@ -1014,6 +1017,7 @@ PROFILE_TEMPLATE: # Ana Lima\n\n## Role\nOne sentence: what this agent does for 
 PROJECT_NONE: No such project. Projects: Acme Launch, Beta Site.
 PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
+PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PUB_NEXT_ACCOUNT_CHANGED: Next: the connected account is not the one you approved the post for, so nothing was published. Check which account is connected, then start the task again.
 PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The platform's record says this post was already published.
 PUB_NEXT_NOT_CONFIGURED: Next: connect the account that publishes, or connect it again if its connection ended, in the project's settings. Then start the task again.
@@ -1157,7 +1161,10 @@ RS_STORED: (answered by a web search)
 RS_TIMEOUT: The search took too long and was stopped.
 RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
+RUN_FILES_LEFT_OUT: Some files from an earlier try are not in this work, or went back to how they were before. They are listed at the end. Check that nothing here depends on what was left out.
 RUN_FILES_NOT_SEEN: This task can use the internet. For safety, it did not see the other files of the project. If it says that something is missing in the project, check first.
+RUN_FILES_REFUSED: Some files cannot go with this work. The list at the end says why. What can go is kept: answer here and the work goes on from there.
+RUN_FILES_REFUSED_AGAIN: Some files cannot go with this work. The list at the end says why. Answer here and the work is done again.
 RUN_PROJECT_MOVED: The project changed after this work began. None of the files of this work were touched, but check that it still fits.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
