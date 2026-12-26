@@ -1,0 +1,293 @@
+"""A code run never writes over a text this request did not write: the new version waits in the run folder and enters
+when the card is released or approved (issue #1486). Offline: the helpers of test_changeset.py and test_effects.py and the
+stand-in skills; every name is invented.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_held_documents.py
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+import standin_tree as st
+from test_changeset import changeset, code, git, git_project, tree  # noqa: F401  (tree is a fixture)
+from test_effects import CODE, answers
+
+ops = st.load("ops")
+ops_core = st.load("ops_core")
+ops_round = st.load("ops_round")
+phrases = st.load("phrases")
+
+PLAN = "docs/business/plan.md"
+MINE = "the person's text\n"
+RUN = "mkdir -p docs/business; echo run > docs/business/plan.md\n"
+
+
+def persons(tree, text: str = MINE, ignored: bool = False) -> None:
+    """A document of the person, not committed."""
+    target = tree["project"] / PLAN
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text)
+    if ignored:
+        with open(tree["project"] / ".git" / "info" / "exclude", "a") as f:
+            f.write(PLAN + "\n")
+
+
+def read(tree) -> str:
+    return (tree["project"] / PLAN).read_text()
+
+
+def ran(path) -> tuple:
+    out = ops.run_next(path)
+    assert out["status"] == "ok", out["failure"]
+    return out, ops.pending(path, out["pending_id"])
+
+
+def started(tree, script: str = RUN, **how) -> str:
+    """A project with the person's document and a request of two code steps, the code step running `script`."""
+    path = git_project(tree)
+    persons(tree, **how)
+    code(tree, script)
+    ops.request(path, "Change the app.", "code-demo")
+    return path
+
+
+def loose(tree) -> str:
+    """A project whose git ignores the plan: a code step's new version of it is a loose file, never part of the change set."""
+    path = git_project(tree)
+    with open(tree["project"] / ".git" / "info" / "exclude", "a") as f:
+        f.write(PLAN + "\n")
+    return path
+
+
+def held(item) -> list:
+    return [h["path"] for h in item["payload"].get("held") or []]
+
+
+def apart(tree) -> None:
+    """A flow of two code steps that do not wait for each other."""
+    (tree["tree"] / "flows" / "apart.json").write_text(json.dumps({"flow": "apart", "title": "Apart", "tasks": [
+        {"key": "one", "skill": "demo-code", "title": "One", "text": "do it."},
+        {"key": "two", "skill": "demo-code", "title": "Two", "text": "do it."}]}))
+
+
+@pytest.mark.parametrize("how", ["untracked", "ignored", "web"])
+def test_a_persons_document_waits_for_the_yes(tree, monkeypatch, how):
+    if how == "web":
+        lab = st.load("lab")
+        standing = lab.standing
+        monkeypatch.setattr(lab, "standing", lambda skill: {**(found := standing(skill)), "models": {"m": {**found["models"]["m"], "web_measured": True}}})
+        md = tree["tree"] / "skills" / "demo-code" / "SKILL.md"
+        md.write_text(md.read_text().replace("requires: []", "requires: [search:web]")
+                      .replace("inputs: [docs/workbench/state.md]", f"inputs: [docs/workbench/state.md, {PLAN}]")
+                      .replace("outputs: []", f"outputs: [{PLAN}]"))
+    path = started(tree, ignored=how == "ignored")
+    out, item = ran(path)
+    assert item["payload"]["routing"]["web"] == (how == "web")
+    assert read(tree) == MINE
+    assert held(item) == [PLAN] and PLAN not in [r["path"] for r in item["payload"]["returned"]]
+    assert (Path(out["run_dir"]) / "held" / "files" / PLAN).read_text() == "run\n"
+    assert phrases.en("RUN_DOCUMENTS_WAIT") in item["body"] and item["body"].rstrip().splitlines()[-1].startswith(f"- waiting: {PLAN}")
+
+
+def test_release_places_it_and_the_next_step_reads_it(tree):
+    path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) cat {PLAN} > src/seen.txt ;;\nesac\n')
+    out, item = ran(path)
+    done = ops.release(path, item["id"])
+    assert done["after"]["documents"] == {"placed": [PLAN], "left": []}
+    assert read(tree) == "run\n"
+    assert (Path(out["run_dir"]) / "held" / "before" / PLAN).read_text() == MINE
+    record = json.loads((Path(out["run_dir"]) / "returned.json").read_text())["files"]
+    assert [(r["path"], r["after"]) for r in record] == [(PLAN, hashlib.sha256(b"run\n").hexdigest())]
+    second, _item = ran(path)
+    made = changeset.load(second["run_dir"])
+    assert (Path(made["dir"]) / "files" / "src" / "seen.txt").read_text() == "run\n"
+
+
+def test_the_requests_own_document_is_updated_at_once(tree):
+    path = loose(tree)
+    code(tree, f'mkdir -p docs/business; echo "step $1" >> {PLAN}\n')
+    ops.request(path, "Change the app.", "code-demo")
+    _out, item = ran(path)
+    assert read(tree) == "step 1\n" and held(item) == []
+    ops.release(path, item["id"])
+    _out, item = ran(path)
+    assert read(tree) == "step 1\nstep 2\n" and held(item) == []
+    assert phrases.en("RUN_DOCUMENTS_WAIT") not in item["body"]
+
+
+def test_a_persons_edit_between_two_steps_waits(tree):
+    path = loose(tree)
+    code(tree, f'mkdir -p docs/business; echo "step $1" >> {PLAN}\n')
+    ops.request(path, "Change the app.", "code-demo")
+    _out, item = ran(path)
+    ops.release(path, item["id"])
+    persons(tree)
+    _out, item = ran(path)
+    assert read(tree) == MINE and held(item) == [PLAN]
+
+
+@pytest.mark.parametrize("how", ["edit", "delete"])
+def test_an_edit_or_a_delete_while_the_card_is_open_stays_the_persons(tree, how):
+    path = started(tree)
+    _out, item = ran(path)
+    if how == "edit":
+        persons(tree, "a newer line\n")
+    else:
+        (tree["project"] / PLAN).unlink()
+    done = ops.release(path, item["id"])
+    assert done["after"]["documents"] == {"placed": [], "left": [PLAN]}
+    assert read(tree) == "a newer line\n" if how == "edit" else not (tree["project"] / PLAN).exists()
+
+
+@pytest.mark.parametrize("second", ["goes-on", "leaves-it-alone"])
+def test_a_run_after_an_answer_goes_on_from_the_waiting_text(tree, second):
+    more = f"echo two >> {PLAN}" if second == "goes-on" else "echo v2 > src/app.py"
+    path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) {more} ;;\nesac\n')
+    _out, item = ran(path)
+    ops.answer(path, item["id"], "Say more.")
+    out, item = ran(path)
+    wanted = "run\ntwo\n" if second == "goes-on" else "run\n"
+    assert read(tree) == MINE and held(item) == [PLAN]
+    assert (Path(out["run_dir"]) / "held" / "files" / PLAN).read_text() == wanted
+    ops.release(path, item["id"])
+    assert read(tree) == wanted
+
+
+def test_a_run_that_puts_the_persons_text_back_holds_nothing_and_does_not_claim_it(tree):
+    path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) printf "the person\'s text\\n" > {PLAN} ;;\nesac\n')
+    _out, item = ran(path)
+    ops.answer(path, item["id"], "Leave the plan as it was.")
+    out, item = ran(path)
+    assert read(tree) == MINE and held(item) == []
+    assert json.loads((Path(out["run_dir"]) / "returned.json").read_text())["files"] == []
+
+
+def gate(tree) -> dict:
+    """The change step, released, then a pull request step that also rewrites the person's document."""
+    project = tree["project"]
+    config = project / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "code": CODE}))
+    path = git_project(tree)
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    answers(tree, base_commit=git(project, "rev-parse", "HEAD").strip(), branch_exists=False)
+    persons(tree)
+    code(tree, "echo v2 > src/app.py\n")
+    (tree["adapter"] / "gate.sh").write_text(
+        RUN + 'd=$(mktemp -d "$TMPDIR/tmp.XXXXXXXX")\n'
+        "printf 'Repository: example-org/web\\nBase ← head: main ← wb/request-1\\nTitle: T\\nBody:\\nB\\n' > \"$d/payload.md\"\n"
+        'sha=$( (sha256sum "$d/payload.md" 2>/dev/null || shasum -a 256 "$d/payload.md") | cut -d" " -f1)\n'
+        "printf 'Nothing was pushed or created yet.\\n\\nPayload file: `%s/payload.md`, sha256 `%s`\\n"
+        "Temporary folder: %s\\n\\nProceed? (yes/no)\\n' \"$d\" \"$sha\" \"$TMPDIR\" > \"$1/response.md\"\n")
+    ops.request(path, "Change the app.", "gate-demo", title="Change")
+    _out, item = ran(path)
+    ops.release(path, item["id"])
+    _out, item = ran(path)
+    return {"path": path, "item": item}
+
+
+@pytest.mark.parametrize("said", ["approve", "reject"])
+def test_the_pull_request_card_names_it_and_places_it_only_when_approved(tree, said):
+    case = gate(tree)
+    item = case["item"]
+    assert item["kind"] == "effect" and read(tree) == MINE
+    doc = json.loads(Path(item["payload"]["effect_file"]).read_text())
+    assert doc["documents"] == [{"path": PLAN, "sha256": hashlib.sha256(b"run\n").hexdigest()}]
+    assert f"{phrases.en('PR_DOCUMENTS_WAIT')}\n- {PLAN}\n" in item["body"]
+    assert PLAN not in doc.get("left_in_project", [])
+    if said == "approve":
+        done = ops.approve(case["path"], item["id"], item["payload_sha256"], channel="terminal")
+        assert done["documents"] == {"placed": [PLAN], "left": []} and read(tree) == "run\n"
+    else:
+        ops.reject(case["path"], item["id"])
+        assert read(tree) == MINE
+
+
+def test_a_waiting_text_changed_after_the_card_sends_nothing(tree):
+    case = gate(tree)
+    item = case["item"]
+    (Path(item["payload"]["run_dir"]) / "held" / "files" / PLAN).write_text("another\n")
+    with pytest.raises(ops.OpsError) as refused:
+        ops.approve(case["path"], item["id"], item["payload_sha256"], channel="terminal")
+    assert "nothing was sent" in str(refused.value) and read(tree) == MINE
+    assert ops.pending(case["path"], item["id"])["status"] == "open"
+
+
+@pytest.mark.parametrize("by", ["board", "mode:autonomous"])
+def test_board_and_mode_releases_place_it(tree, by):
+    path = started(tree)
+    _out, item = ran(path)
+    done = ops_round._release(ops_core.context(path), item["id"], by=by)
+    assert done["after"]["documents"]["placed"] == [PLAN] and read(tree) == "run\n"
+
+
+def test_a_crash_before_the_release_is_stored_is_repaired_by_a_second_release(tree, monkeypatch):
+    path = started(tree, f'echo "step $1" >> {PLAN}\n')
+    out, item = ran(path)
+    assert read(tree) == MINE
+    stored = ops_core._stored
+
+    def crashing(ctx, call, *args, **kwargs):
+        if call.__name__ == "pending_resolve":
+            raise RuntimeError("the process ended")
+        return stored(ctx, call, *args, **kwargs)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ops_core, "_stored", crashing)
+        with pytest.raises(RuntimeError):
+            ops.release(path, item["id"])
+    assert read(tree) == MINE + "step 1\n" and ops.pending(path, item["id"])["status"] == "open"
+    ops.release(path, item["id"])
+    assert len(json.loads((Path(out["run_dir"]) / "returned.json").read_text())["files"]) == 1
+    _out, item = ran(path)      # the text placed is the request's own now
+    assert read(tree) == MINE + "step 1\nstep 2\n" and held(item) == []
+
+
+def test_a_run_with_no_record_holds(tree):
+    path = loose(tree)
+    code(tree, f'mkdir -p docs/business; echo "step $1" >> {PLAN}\n')
+    ops.request(path, "Change the app.", "code-demo")
+    out, item = ran(path)
+    ops.release(path, item["id"])
+    (Path(out["run_dir"]) / "returned.json").unlink()
+    _out, item = ran(path)
+    assert read(tree) == "step 1\n" and held(item) == [PLAN]
+
+
+def test_two_cards_on_one_document_never_lose_the_first(tree):
+    path = git_project(tree)
+    persons(tree)
+    apart(tree)
+    code(tree, f'echo "by run $1" > {PLAN}\n')
+    ops.request(path, "Change the app.", "apart")
+    _first, one = ran(path)
+    second, two = ran(path)
+    assert held(one) == held(two) == [PLAN]
+    assert ops.release(path, one["id"])["after"]["documents"]["placed"] == [PLAN]
+    assert ops.release(path, two["id"])["after"]["documents"]["left"] == [PLAN]
+    assert read(tree) == "by run 1\n"
+    assert (Path(second["run_dir"]) / "held" / "files" / PLAN).read_text() == "by run 2\n"
+
+
+def test_a_waiting_text_that_cannot_be_kept_fails_the_run(tree, monkeypatch):
+    path = started(tree)
+
+    def full(dest, waiting):
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(st.load("held_documents"), "keep", full)
+    out = ops.run_next(path)
+    assert out["status"] == "failed" and "could not be kept" in out["failure"]["reason"]
+    assert read(tree) == MINE
+
+
+def test_the_list_of_waiting_documents_is_kept_when_the_card_is_cut(tree):
+    path = started(tree)
+    adapter = tree["adapter"] / "run-prompt.sh"
+    adapter.write_text(adapter.read_text().replace('echo "Changed the files the request names." > "$out/response.md"',
+                                                   'python3 -c "print(\'long line. \' * 150000)" > "$out/response.md"'))
+    _out, item = ran(path)
+    assert item["payload"]["body_cut"] and item["body"].rstrip().splitlines()[-1].startswith(f"- waiting: {PLAN}")

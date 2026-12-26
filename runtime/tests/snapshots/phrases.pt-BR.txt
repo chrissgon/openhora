@@ -418,6 +418,7 @@ CONV_USAGE: Uso: /conversation, /conversation on ou /conversation off
 CONV_WAIT: A conversa ainda não está ligada: o dono do projeto precisa aceitar antes as configurações do projeto. Os botões e os comandos funcionam: /help.
 CONV_WIDENING: Conversa no aplicativo de mensagens: o que as pessoas listadas neste projeto escrevem em frases vai para <company>. Se houver um pedido de aprovação esperando, o texto dele pode ir junto. <kept>
 CUT: (continua na página)
+DOCUMENTS_YOURS_STAYED: Estes documentos mudaram depois que este trabalho ficou pronto, então ficaram como estão agora: <paths>
 DOCUMENT_LINE: O arquivo com o texto inteiro não chegou, então este pedido de aprovação não pode ser aprovado aqui. Aprove na página da plataforma, ou envie "/pending" para tentar o arquivo de novo.
 DOCUMENT_NOTE: O texto inteiro desta decisão, como arquivo. O pedido de aprovação, com os botões, chega depois deste arquivo.
 DONE_HEAD: O que pedi para você aprovar nos últimos 7 dias:
@@ -1018,6 +1019,7 @@ PROJECT_NONE: Esse projeto não existe. Projetos: Acme Launch, Beta Site.
 PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site.
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
 PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte deste pull request e continuam no projeto:
+PR_DOCUMENTS_WAIT: Estes documentos não fazem parte deste pull request. Eles só mudam no projeto quando você aprovar:
 PUB_NEXT_ACCOUNT_CHANGED: Próximo passo: a conta conectada não é a conta para a qual você aprovou o post, então nada foi publicado. Veja qual conta está conectada e inicie a tarefa de novo.
 PUB_NEXT_ALREADY_PUBLISHED: Próximo passo: nenhum. O registro da plataforma diz que este post já foi publicado.
 PUB_NEXT_NOT_CONFIGURED: Próximo passo: conecte a conta que publica, ou conecte de novo se a conexão acabou, nas configurações do projeto. Depois inicie a tarefa de novo.
@@ -1161,6 +1163,7 @@ RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
+RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
 RUN_FILES_NOT_SEEN: Esta tarefa pode usar a internet. Por segurança, ela não viu os outros arquivos do projeto. Se ela disser que falta algo no projeto, confira antes.
 RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. O que pode ir está guardado: responda aqui e o trabalho continua a partir daí.

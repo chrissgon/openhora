@@ -279,13 +279,15 @@ def test_the_persons_global_excludes_file_counts(tree, tmp_path, monkeypatch, ch
         assert project_has(tree, "docs/a.md") and "docs/a.md" not in in_set(out)
 
 
-def test_a_changed_document_git_does_not_track_comes_back_as_before(tree):
+def test_a_changed_document_git_does_not_track_comes_back_at_the_release(tree):
     def untracked(project):
         (project / "docs").mkdir(exist_ok=True)
         (project / "docs" / "mine.md").write_text("one\n")
 
-    out, _item = one_run(tree, "echo two > docs/mine.md\n", prepare=untracked)
-    assert (tree["project"] / "docs" / "mine.md").read_text() == "two\n" and "docs/mine.md" not in in_set(out)
+    out, item = one_run(tree, "echo two > docs/mine.md\n", prepare=untracked)
+    assert (tree["project"] / "docs" / "mine.md").read_text() == "one\n" and "docs/mine.md" not in in_set(out)
+    ops.release(str(tree["project"]), item["id"])
+    assert (tree["project"] / "docs" / "mine.md").read_text() == "two\n"
 
 
 def test_a_name_with_brackets_is_read_as_itself(tree):

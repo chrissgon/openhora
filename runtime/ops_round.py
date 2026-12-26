@@ -53,6 +53,7 @@ import board
 import changeset
 import dispatcher
 import flow_files
+import held_documents
 import imported
 import lab
 import language as language_rules  # the name ops.py gives it; the bodies read it so
@@ -81,8 +82,14 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
             routing = ops_models.router_route(ctx, keys)
             if routing["key_missing"]:
                 raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
-        out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
+        waits = (item.get("payload") or {}).get("held") if item["kind"] == "review" and item["status"] == "open" else None
+        with core._write_lock(ctx["cfg"]) if waits else contextlib.nullcontext():
+            # placed before the decision is stored, so that the next step never starts on the old text (#1486)
+            placed = held_documents.release(ctx, item) if waits else None
+            out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
         after = _after_release(ctx, item)
+        if placed is not None:
+            after = {**after, "documents": placed}
     return {**out, "after": after} if after else out
 
 

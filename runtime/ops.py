@@ -239,6 +239,7 @@ import documents  # noqa: E402
 import drop  # noqa: E402
 import earlier_answers  # noqa: E402
 import effects  # noqa: E402
+import held_documents  # noqa: E402  (the documents that wait for the yes)
 import endings  # noqa: E402
 import flow_files  # noqa: E402
 import isolated  # noqa: E402
@@ -437,14 +438,14 @@ def _execute_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
                 raise effects.EffectError("deviation", "the change set is no longer in its run folder")
             paths = [f["path"] for f in made["files"]] + list(made["removed"])
             facts = {"versioned": changeset.versioned_in(cfg["project"], paths)}
-            doc = kind.verify(effects.read_document(payload["effect_file"], sha256), made, facts, sources.protected_paths(cfg))
+            doc = held_documents.check(kind.verify(effects.read_document(payload["effect_file"], sha256), made, facts, sources.protected_paths(cfg)), payload)
             key_prefix = f"wb-{hashlib.sha256(cfg['store_db'].encode('utf-8')).hexdigest()[:12]}-p{pending_id}"
             result = kind.execute(doc, made["dir"], os.path.join(cfg["data_dir"], core.EFFECTS_DIR, str(pending_id)),
                                   _provider_path(cfg, kind.PROVIDER_CLASS), key_prefix)
         except (effects.EffectError, changeset.ChangesetError) as e:
             raise core.OpsError(f"nothing was sent: {e.reason}; the effect stays open, and approving it again with the same "
                            f"hash tries again", 3 if getattr(e, "kind", "") == "not-configured" else 1) from None
-        done = core._stored(ctx, store.effect_done, pending_id, approval["id"], by="user", result=result, actor=actor)
+        done = held_documents.done(ctx, item, doc, approval["id"], result, actor)      # places what waits (#1486), then effect_done
     row = effects.approval_row(core._stored(ctx, store.approval_get, approval["id"]), doc)
     return {**done, "approval_id": approval["id"], "commit": result["commit"], "pull_request": result["pull_request"],
             "replayed": result["replayed"], "state": _write_approval_row(cfg, row)}
