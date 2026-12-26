@@ -150,7 +150,7 @@ export const READ_FAMILIES = Object.freeze({
 /** The timers and the visibility the watcher is given (the page's, or a test's clock). @typedef {{ hidden: () => boolean, setTimer: (fn: () => void, ms: number) => unknown,
  *   clearTimer: (id: unknown) => void, now: () => number, every?: number, safety?: number, retry?: number }} WatchOptions */
 
-/** The watcher `watch.js` builds. @typedef {{ start(): Promise<void>, stop(): void, visibilityChanged(): void, reloaded(key?: string | null): void }} Watcher */
+/** The watcher `watch.js` builds. @typedef {{ start(): Promise<void>, stop(): void, visibilityChanged(): void, reloaded(key?: string | null): void, missed(): void }} Watcher */
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -269,6 +269,8 @@ export function createReads(options = {}) {
   const running = new Map();
   /** @type {ReadError | null} */
   let failure = null;
+  /** @type {ReadError | null} the last reload's own part of it, without the project list's */
+  let lost = null;
   /** @type {Watcher | null} */
   let watcher = null;
   let generation = 0;
@@ -402,6 +404,37 @@ export function createReads(options = {}) {
     return list.filter(isObject);
   }
 
+  /** The list's last read failed in a way that a later read may mend. */
+  const listMissed = () => Boolean(projectsEntry.error && !settled(projectsEntry.error));
+
+  /**
+   * Say what could not be reached: a read of the last reload, else the project list. @param {string[]} changed
+   */
+  function sayFailure(changed) {
+    const listLost = listMissed() && /** @type {ReadError} */ (projectsEntry.error).status === 0 ? projectsEntry.error : null;
+    const next = lost || listLost;
+    if (!same(failure, next)) changed.push("failure");
+    failure = next;
+  }
+
+  /**
+   * Read the project list again beside the reloads, one read at a time: once it was read, no reload waits for it. A project it lists as accepted for the
+   * first time gets its `pending` read here. A list that fails keeps the last one, and the watcher reads everything again after its retry time.
+   */
+  const listAgain = coalesce(async () => {
+    const mine = generation;
+    /** @type {string[]} */
+    const changed = [];
+    await load(projectsEntry, changed);
+    if (mine !== generation) return false;
+    syncPending();
+    for (const entry of entries.values()) if (entry.read === "pending" && entry.pinned && !entry.loaded && !entry.flight) loadNow(entry);
+    sayFailure(changed);
+    notify(changed);
+    if (listMissed() && watcher) watcher.missed();
+    return !listMissed();
+  });
+
   /** Keep one `pending` read for every project listed as accepted, and drop the others' that no mount holds. */
   function syncPending() {
     const wanted = new Set();
@@ -419,8 +452,9 @@ export function createReads(options = {}) {
   }
 
   /**
-   * One reload: the signal first (what is written after it is read by the next reload), then the project list, then every other read the reason asks
-   * for, all at once and each once, each answer told to the listeners as it comes. Returns false when it failed (the watcher reads again after 10 s).
+   * One reload: the signal first (what is written after it is read by the next reload), then every read the reason asks for, all at once and each once,
+   * each answer told to the listeners as it comes. The project list comes before the others only until it was read once: later it is read beside the
+   * reload, which does not wait for it (`listAgain`). Returns false when it failed (the watcher reads again after 10 s).
    * @param {string} [reason]
    * @returns {Promise<boolean>}
    */
@@ -433,9 +467,8 @@ export function createReads(options = {}) {
       answer = await api.versions();
     } catch (e) {
       if (mine !== generation) return false;
-      const error = errorOf(e);
-      if (!same(failure, error)) changed.push("failure");
-      failure = error;
+      lost = errorOf(e);
+      sayFailure(changed);
       flush();
       notify(changed);
       if (watcher && mine === generation) watcher.reloaded(null);
@@ -455,6 +488,7 @@ export function createReads(options = {}) {
     /** @param {Entry} entry */
     const wanted = (entry) => {
       if (!entry.loaded) return true;
+      if (entry === projectsEntry && listMissed()) return true;
       const never = READ_FAMILIES[entry.read] === NEVER;
       if (never) return safety;
       if (!change) return true;
@@ -470,9 +504,10 @@ export function createReads(options = {}) {
       else if (!clean.has(entry.project)) clean.set(entry.project, true);
     };
 
-    // 1. the project list (the pending reads follow it), then 2. every other read the reason asks for
+    // 1. the project list the first time (the pending reads follow it), beside the reload later, then 2. every other read the reason asks for
     const cross = [...entries.values()].filter((entry) => entry.project === null);
-    const first = cross.filter((entry) => entry === projectsEntry && wanted(entry));
+    const first = cross.filter((entry) => entry === projectsEntry && !entry.loaded);
+    if (!first.length && wanted(projectsEntry)) listAgain(reason);
     // each answer is told as it comes (a slow read does not hold back the screens of the fast ones); the reload's own state is told at its end
     /** @param {Entry} entry @returns {Promise<"ok" | "settled" | "failed">} */
     const told = (entry) => {
@@ -492,15 +527,14 @@ export function createReads(options = {}) {
     rest.forEach((entry, i) => record(entry, outcomes[i]));
 
     // what the reload read at becomes the baseline, project by project, unless one of the project's reads failed (the next reload reads it again)
-    const ok = ![...clean.values()].includes(false);   // the project list's own failure is the entry of no project (null)
+    const ok = ![...clean.values()].includes(false) && !listMissed();
     for (const id of [...baseline.keys()]) if (!now.has(id)) baseline.delete(id);
     for (const [id, entry] of now) if (clean.get(id) !== false) baseline.set(id, entry);
-    let lost = null;
-    for (const entry of [...first, ...rest]) {
+    lost = null;
+    for (const entry of rest) {
       if (entry.error && entry.error.status === 0 && clean.get(entry.project) === false) lost = entry.error;
     }
-    if (!same(failure, lost)) changed.push("failure");
-    failure = lost;
+    sayFailure(changed);
     reloads += 1;
     notify(changed);
     if (watcher && mine === generation) watcher.reloaded(ok ? key : null);      // a reload that failed rebases nothing
