@@ -271,7 +271,8 @@ def held_back(summary):
     if "error" in made:
         return made["error"]
     if made.get("blocked"):
-        refused = "; ".join(f"{r['path'] or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
+        import workcopy      # here: workcopy is the heavier module, and only this sentence needs it
+        refused = "; ".join(f"{workcopy.shown_path(r['path']) or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
         return f"its change set is blocked ({refused})"
     return None
 
@@ -288,6 +289,45 @@ def current(run_dirs):
         if found is not None and not found.get("blocked"):
             return found
     return None
+
+
+def resumed(run_dirs, task_id: int):
+    """What a task starts from when the newest change set of its request (run_dirs newest first) is its own blocked one,
+    else None: that set's good files and removals, and for each refused path the version of the newest unblocked set
+    before it (none there: the project's own file stays). It keeps "blocked" and its "refused" list, so nothing can send
+    it. A file taken from the older set has its folder in "dir". A run folder that is gone is an error, as in current()."""
+    sets = []
+    for run_dir in run_dirs:
+        if not os.path.isdir(run_dir):
+            raise ChangesetError("missing", f"the run folder {run_dir} of this request is gone, and the change set it held with it: "
+                                            "cancel the request if it is still open, and start a new request for the work")
+        found = load(run_dir)
+        if found is None:
+            continue
+        sets.append(found)
+        if not found.get("blocked") or found.get("task") != task_id:
+            break      # the first unblocked set decides; another task's blocked one is never resumed
+    if not sets or not sets[0].get("blocked") or sets[0].get("task") != task_id:
+        return None
+    newest = sets[0]
+    before = next((s for s in sets[1:] if not s.get("blocked")), None)
+    if before is None:      # the walk stopped at another task's blocked set: the newest unblocked one still decides
+        before = current(run_dirs)
+    files, removed = list(newest.get("files") or []), list(newest.get("removed") or [])
+    started = dict(newest.get("started_from") or {})
+    good = [f["path"] for f in files]
+    for path in [r["path"] for r in newest.get("refused") or [] if r["path"]]:
+        if before is None or any(touches(path, other) for other in good):
+            continue
+        item = next((f for f in before.get("files") or [] if f["path"] == path), None)
+        if item is not None:
+            files.append({**item, "dir": item.get("dir", before["dir"])})
+        elif path in (before.get("removed") or []):
+            removed.append(path)
+        else:
+            continue
+        started[path] = (before.get("started_from") or {}).get(path)
+    return {**newest, "files": sorted(files, key=lambda f: f["path"]), "removed": sorted(set(removed)), "started_from": started}
 
 
 def _inside(copy_dir: str, rel: str) -> str:
@@ -314,7 +354,7 @@ def apply(changeset: dict, copy_dir: str) -> None:
         if os.path.islink(target) or os.path.isdir(target):
             raise ChangesetError("tampered", f"{item['path']} is a link or a folder in the copy")
         os.makedirs(os.path.dirname(target), exist_ok=True)
-        shutil.copyfile(os.path.join(changeset["dir"], "files", *item["path"].split("/")), target)
+        shutil.copyfile(os.path.join(item.get("dir", changeset["dir"]), "files", *item["path"].split("/")), target)
         os.chmod(target, 0o755 if item["executable"] else 0o644)
 
 

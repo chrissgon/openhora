@@ -49,8 +49,8 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
-ASKING = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ", "RUN_WORK_NOT_READ")      # why the card of a run waits for the person: these ask for an answer (messaging_bridge.noted_review)
-RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN")      # every note on top of a run's card; the last two only tell
+ASKING = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED")      # why the card of a run waits for the person: these ask for an answer (messaging_bridge.noted_review)
+RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_LEFT_OUT")      # every note on top of a run's card; the last three only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
