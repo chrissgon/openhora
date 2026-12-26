@@ -447,8 +447,7 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
     if moved:
         doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
-    held = {f["path"] for f in chosen["files"]} | set(chosen["removed"])
-    stay = sorted(set((code or {}).get("left") or []) - held)
+    stay = _left_in_project(ctx, task, chosen)
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
     path, digest = effects.write(dest, doc)
@@ -496,7 +495,8 @@ def _gate_payload(result: dict, dest: str, tmp_files, kind) -> dict:
 
 def _git(project: str, *args) -> "subprocess.CompletedProcess":
     """git in the project (the person's own repository, run by the host); never in a copy a run touched."""
-    return subprocess.run(["git", "-C", project, *args], capture_output=True, text=True, timeout=120, check=False)
+    return subprocess.run(["git", "-C", project, *args], capture_output=True, text=True, errors="surrogateescape", timeout=120,
+                          check=False)      # a name that is not UTF-8 stays itself
 
 
 def _head(project: str):
@@ -555,6 +555,26 @@ def _records(ctx: dict, request_id: int) -> dict:
     return found
 
 
+def _left_in_project(ctx: dict, task: dict, chosen: dict) -> list:
+    """The documents this request's runs wrote that are not part of the change set and are not as HEAD has them (changed,
+    or not versioned): what a pull request leaves in the project."""
+    project = ctx["cfg"]["project"]
+    held = {f["path"] for f in chosen["files"]} | set(chosen["removed"])
+    stay = []
+    for path in sorted(set(_records(ctx, task["parent_id"])) - held):
+        data = _project_bytes(project, path)
+        if data is None or path_rule.classify(path) != "document":
+            continue
+        try:
+            done = subprocess.run(["git", "--no-replace-objects", "-C", project, "cat-file", "blob", f"HEAD:{path}"],
+                                  capture_output=True, timeout=120, check=False)
+        except (OSError, subprocess.SubprocessError):
+            done = None
+        if done is None or done.returncode != 0 or done.stdout != data:      # any doubt: it is named
+            stay.append(path)
+    return stay
+
+
 def _changed_tracked(project: str) -> list:
     """[(path, HEAD object or None)] of the tracked files with uncommitted changes, the state file left out. The object
     is given only for a plain change of content: not staged, deleted, renamed, or made executable."""
@@ -564,7 +584,7 @@ def _changed_tracked(project: str) -> list:
     entries = iter(done.stdout.split("\0"))
     changed = []
     for entry in entries:
-        if not entry:
+        if not entry or entry.startswith("#"):      # a header, `# stash 1` among them
             continue
         kind = entry[0]
         if kind == "1":
@@ -583,17 +603,17 @@ def _written_by_request(project: str, path: str, head_object: str, records: list
     """Whether every change of `path` since HEAD was written by this request, in tasks that are done. The records are
     followed back from the file's present bytes, each step the newest one not yet used, until the bytes at HEAD: the last
     hash alone would take an unsaved edit the person made before a run wrote over it."""
+    data = _project_bytes(project, path)
+    have = None if data is None else hashlib.sha256(data).hexdigest()
     if current is not None:
         held = [f["path"] for f in current.get("files") or []] + list(current.get("removed") or [])
-        newest = records[0][0] if records else 0
-        if any(changeset.touches(path, other) for other in held) and not newest <= current.get("run", 0):
-            return False      # written again after the set was made: the set's older version would cover it
-    data = _project_bytes(project, path)
+        if any(changeset.touches(path, other) for other in held) and (have is None or (current.get("started_from") or {}).get(path) != have):
+            return False      # not what the set's run started from: its version of the file would cover what is there now
     done = subprocess.run(["git", "--no-replace-objects", "-C", project, "cat-file", "blob", head_object],
                           capture_output=True, timeout=120, check=False)
     if data is None or done.returncode != 0:
         return False
-    have, committed = hashlib.sha256(data).hexdigest(), hashlib.sha256(done.stdout).hexdigest()
+    committed = hashlib.sha256(done.stdout).hexdigest()
     for _run, finished, before, after in records:
         if not finished or after != have:
             return False
@@ -610,8 +630,7 @@ def _named(paths: list) -> str:
 
 
 def _code_state(ctx: dict, task: dict) -> dict:
-    """What a run whose copy holds versioned files starts from: {"project_commit", "current"} with "left" when some
-    files were let through, or {"refused": why}. A change set is made against one commit of the project (choice K4): the run is refused while the
+    """What a run whose copy holds versioned files starts from: {"project_commit", "current"}, or {"refused": why}. A change set is made against one commit of the project (choice K4): the run is refused while the
     project's tracked files have uncommitted changes, and when the request's current change set no longer fits the
     project (_stopped_by). Two files are left out of that check: the state file, which never travels in a change set
     (the path rule's class `state`) and which code writes into between the runs of a request, and a file this request's
@@ -629,7 +648,6 @@ def _code_state(ctx: dict, task: dict) -> dict:
         current = changeset.current(_request_run_dirs(ctx, task["parent_id"]))
     except changeset.ChangesetError as e:
         return {"refused": f"the request's change set: {e.reason}"}
-    left = []
     if dirty:
         records = _records(ctx, task["parent_id"])
         try:
@@ -648,7 +666,7 @@ def _code_state(ctx: dict, task: dict) -> dict:
         if stopped:
             return {"refused": f"the request's change set was made against the commit {current.get('project_commit')} and the "
                                f"project is at {commit}{stopped}: cancel the request, or put the project back on that commit"}
-    return {"project_commit": commit, "current": current, **({"left": left} if left else {})}
+    return {"project_commit": commit, "current": current}
 
 
 def _stopped_by(project: str, current: dict, commit: str):
@@ -709,7 +727,8 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         made = changeset.compute(dest, result.get("base_commit"), entered["tracked"], facts, checks,
                                  protected=sources.protected_paths(ctx["cfg"]))
         if made["refused"] or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
-            made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"])
+            made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"],
+                        started_from={rel: entered["base"].get(rel) for rel in [f["path"] for f in made["files"]] + list(made["removed"])})
             file = changeset.store(dest, made)
     except (changeset.ChangesetError, lab.LabError, OSError, ValueError) as e:      # ValueError: git printed a name that is not UTF-8
         shutil.rmtree(os.path.join(dest, changeset.FOLDER), ignore_errors=True)      # never a half-written change set

@@ -5,8 +5,8 @@
 **Decided.**
 
 - The host records, after each completed run, what it wrote: the bytes before and after, by hash.
-- A changed file is let through only when its records, followed back from its present bytes, reach the bytes at HEAD, all from finished tasks of the same request, and none is newer than the change set that holds the file. Any doubt refuses.
-- The document does not join the pull request; the card names it.
+- A changed file is let through only when its records, followed back from its present bytes, reach the bytes at HEAD, all from finished tasks of the same request; and a file the current change set holds is as the set's run found it (by hash, not by the order the runs started in). Any doubt refuses.
+- The document does not join the pull request; the card names every document the request wrote that stays out, the new ones too.
 
 **Rejected.** Comparing only with the last hash the runtime wrote: an unsaved edit the person made before the document step ran is inside that text, and would pass.
 
