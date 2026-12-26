@@ -20,7 +20,10 @@ def test_the_router_text_stays_under_its_word_ceiling():
     # description says how to find gate.py, since a file-pattern search skips the hidden skills folder (3268 words).
     # 6.7.0 (2026-12-17): step 9 lets Stop rule 2 alone reach the card of a code route, so a large change still
     # shows its plan (3279 words).
-    assert len(text.split()) <= 3280
+    # 6.8.0 (2026-12-26): the shape table became three lines, and the plan check, step 9's Plan: clause and the
+    # Plan: line's checks moved to the references read in their case; step 2 carries the rule of one deliverable and several steps,
+    # which a code request reads nowhere else (3131 words).
+    assert len(text.split()) <= 3131
 
 
 def test_the_router_description_stays_under_its_character_ceiling():
