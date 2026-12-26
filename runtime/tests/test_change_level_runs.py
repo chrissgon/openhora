@@ -133,9 +133,16 @@ def test_the_switch_is_on_only_for_a_model_of_its_list(world):
     assert ops_simple.size_on("another-model-2") is False and ops_simple.size_on("another") is False
 
 
-def test_the_switch_is_off_in_the_repository():
-    assert not (st.REPO / "runtime" / "change_level.json").exists()
-    assert ops_simple.SWITCH.endswith("change_level.json")
+def test_the_switch_of_the_repository_names_only_models_whose_test_is_published():
+    path = st.REPO / "runtime" / "change_level.json"
+    assert Path(ops_simple.SWITCH).name == path.name
+    found = json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=change_level.once)
+    assert set(found) == {"on", "models"} and found["on"] is True
+    models = found["models"]
+    assert models and len(models) == len(set(models)) and set(models) <= set(lab.models())
+    published = (st.REPO / "docs" / "decisions" / "2026-12-26-runtime-1450-a3-level-reading-on.md").read_text(encoding="utf-8")
+    for model in models:
+        assert f"`{model}`" in published and ops_simple.size_on(model), model
 
 
 # --- what is read --------------------------------------------------------------------------------------------------------
