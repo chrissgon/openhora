@@ -22,6 +22,7 @@ other thing of that name: a SKILL.md a person runs in a tool). Its form:
       "milestone": true | false,      absent means false
       "sources": ["<source id>", ...],   optional: the sources the task receives (the flow pins the id, never a version)
       "web": false,                   optional, only false: run a skill that requires the web without it
+      "text_at": {"small": "<text>", "standard": "<text>"},   optional: the task's text at that level (see "Levels")
       "max_cost_usd": 0.5,            optional: the task's own spend limit in dollars (a number from 0.01 up to 1000)
       "timeout_seconds": 600,         optional: the task's own time limit in seconds (a whole number from 1 up to 86400)
       "draft_passes": true},          optional, skill tasks only: a run that ends as a draft with questions passes to the next task like a done one (PB23)
@@ -55,9 +56,12 @@ with its placeholders unfilled: the hash a routine's approval covers (the templa
 Levels. `by_level` gives, for each level of a change (LEVELS, smallest first), the keys of the tasks a session runs at
 that level, each once and in the order of the file; a level holds every task of the level below it, and the largest
 holds every task. A session reads it through skills/core-orchestrator/references/levels.md, which a test
-(runtime/tests/test_flow_files_levels.py) keeps equal to it. The runtime does not read it: normalise() leaves it out of
-the loaded form, so plans, template_sha256() and to_file() do not change with it (a project flow written back by
-to_file() loses it).
+(runtime/tests/test_flow_files_levels.py) keeps equal to it. The runtime reads it through at_level(), for the plan of a
+router's route to a flow of the workbench: the tasks of the level, plus every task whose skill has a confirmation gate, a
+dependency on a task left out becoming that task's own dependencies. A task that is kept at `small` or `standard` takes
+its `text_at` of that level, when it has one. normalise() leaves `by_level` and `text_at` out of the loaded form, so a
+flow planned whole (a flow the person named, a routine, the largest level), template_sha256() and to_file() do not change
+with them (a project flow written back by to_file() loses them).
 
 No other key is read today. Reserved for later stages of the platform plan: a top-level "include" (a flow that includes
 another) and a task with "writer": "user" in place of "skill" (a document the person writes).
@@ -87,13 +91,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import imported  # noqa: E402  (the same folder: the names a project lists as imported skills; it imports nothing of this file)
+import skill_meta  # noqa: E402  (the same folder: a skill's declared side effects; it imports nothing of this file)
 
 ROOT = os.path.dirname(HERE)
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 TOP_KEYS = {"flow", "title", "params", "tasks", "by_level"}
 LEVELS = ("small", "standard", "large")   # the levels of a change, smallest first (skills/core-orchestrator/references/levels.md)
-SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web", "max_cost_usd", "timeout_seconds", "draft_passes"}
-STEP_TASK_KEYS = {"key", "step", "args", "title", "text", "depends_on", "milestone"}
+TEXT_LEVELS = LEVELS[:-1]                 # the levels a task may word for itself: the largest runs the text as written
+SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web", "max_cost_usd", "timeout_seconds", "draft_passes", "text_at"}
+STEP_TASK_KEYS = {"key", "step", "args", "title", "text", "depends_on", "milestone", "text_at"}
 TASK_KEYS = SKILL_TASK_KEYS | STEP_TASK_KEYS
 MAX_COST_RANGE = (0.01, 1000)      # dollars: a skill task's own spend limit (the adapter is given it to the cent, so under a cent is no limit)
 MAX_TIMEOUT_RANGE = (1, 86400)     # seconds: a skill task's own time limit, a whole number
@@ -175,6 +181,8 @@ def _task_strings(task: dict):
         yield from _strings(task["sources"])
     if isinstance(task.get("args"), dict):
         yield from _strings(task["args"])
+    if isinstance(task.get("text_at"), dict):
+        yield from _strings(task["text_at"])
 
 
 def _param_problems(params, out: list) -> dict:
@@ -236,6 +244,42 @@ def _level_problems(masks, keys: list) -> list:
         if level == LEVELS[-1] and steps != keys:
             out.append(f"{where} must list every task of the file: the largest level is the whole flow")
         below = steps
+    return out
+
+
+def gated_skills(tasks: list, root: str = ROOT) -> set:
+    """The skills of these tasks that have a confirmation gate (a skill that declares a side effect has one): a task of one
+    runs at every level. A skill that cannot be read counts as one, so that no level drops it silently: the plan that holds
+    it refuses it."""
+    out = set()
+    for name in {t.get("skill") for t in tasks if isinstance(t, dict) and isinstance(t.get("skill"), str)}:
+        try:
+            if skill_meta.declared(os.path.join(root, "skills", name))["side_effects"]:
+                out.add(name)
+        except skill_meta.SkillError:
+            out.add(name)
+    return out
+
+
+def _text_problems(data: dict, root: str) -> list:
+    """Why the `text_at` of a flow's tasks is not well formed; [] when none is wrong."""
+    tasks = [t for t in data["tasks"] if isinstance(t, dict) and "text_at" in t]
+    masks = data.get("by_level")
+    if not tasks:
+        return []
+    if not isinstance(masks, dict) or _level_problems(masks, [t.get("key") for t in data["tasks"] if isinstance(t, dict)]):
+        return ["a task has \"text_at\", so the flow needs a well formed \"by_level\""]
+    gated, out = gated_skills(tasks, root), []
+    for task in tasks:
+        where, texts = f"task {task.get('key')!r}", task["text_at"]
+        if not isinstance(texts, dict) or not texts or not all(isinstance(v, str) and v.strip() for v in texts.values()):
+            out.append(f"{where}: \"text_at\" must be an object of text by level")
+            continue
+        for level in texts:
+            if level not in TEXT_LEVELS:
+                out.append(f"{where}: \"text_at\" takes the levels {' and '.join(TEXT_LEVELS)}, not {level!r}")
+            elif task.get("key") not in masks[level] and task.get("skill") not in gated:
+                out.append(f"{where}: \"text_at\" words the level {level!r}, which does not run this task")
     return out
 
 
@@ -317,6 +361,7 @@ def problems(data, name: str, root: str = ROOT, imported=()) -> list:
             seen.append(key)
     if "by_level" in data:
         out += _level_problems(data["by_level"], seen)
+    out += _text_problems(data, root)
     used = placeholders({"tasks": [t for t in tasks if isinstance(t, dict)]})
     for token in sorted(used):
         base, dotted = (token[:-len(".sha256")], True) if token.endswith(".sha256") else (token, False)
@@ -540,6 +585,43 @@ def load(name: str, root: str = ROOT, project=None) -> dict:
         raise FlowError(f"no flow file flows/{name}.json (flows there: {', '.join(names(root)) or 'none'})")
     listed = _imported_names(project) if origin == "project" else ()   # a workbench flow never accepts a skill from outside
     return {**normalise(data, name, root, where, listed), "origin": origin}
+
+
+def levels_of(name: str, root: str = ROOT):
+    """The flow's file as read when it is a flow of the workbench that has `by_level`, else None."""
+    if not isinstance(name, str) or not NAME.fullmatch(name):
+        return None
+    try:
+        with open(os.path.join(root, "flows", name + ".json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) and "by_level" in data else None
+
+
+def at_level(name: str, level: str, gated, root: str = ROOT) -> dict:
+    """A flow of the workbench in the loaded form, at one level of a change (see "Levels"): the tasks of `by_level` and those
+    of a skill in `gated`, each dependency on a task left out replaced by that task's own, and the texts of the level. A flow
+    with no `by_level` is load(), whatever the level."""
+    flow = load(name, root)
+    data = levels_of(name, root)
+    if data is None:
+        return flow
+    keys = set(data["by_level"][level])
+    texts = {t["key"]: t.get("text_at") or {} for t in data["tasks"]}
+    reach, tasks = {}, []   # reach: what a dependency on a task left out stands for
+    for task in flow["tasks"]:
+        depends = []
+        for key in task["depends_on"]:
+            depends += [k for k in reach.get(key, [key]) if k not in depends]
+        if task["key"] not in keys and task.get("skill") not in gated:
+            reach[task["key"]] = depends
+            continue
+        one = dict(task, depends_on=depends)
+        if level in texts[task["key"]]:
+            one["text"] = texts[task["key"]][level].strip()
+        tasks.append(one)
+    return dict(flow, tasks=tasks)
 
 
 def to_file(flow: dict) -> dict:
