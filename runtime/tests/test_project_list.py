@@ -75,15 +75,14 @@ def test_the_list_of_five_projects_starts_no_program_and_asks_for_no_image(five)
 def test_only_a_route_names_the_machines_image(tree, monkeypatch):  # noqa: F811
     path = str(tree["project"])
     ops.accept_config(path, ops.project_config.load(path)["sha256"])
-    asked = []
-    monkeypatch.setattr(lab, "image", lambda: asked.append(1) or {"digest": "sha256:" + "0" * 64})
+    digest = "sha256:" + "0" * 64
+    asked, entries = [], []
+    monkeypatch.setattr(lab, "image", lambda: asked.append(1) or {"digest": digest})
     ops.config(path)
     assert asked == [], "the bands of `config` need no image"
-    try:
-        ops_models.router_route(ops_core.context(path), ops_core._keys())
-    except ops_core.OpsError:
-        pass
-    assert asked, "a route still compares the image"
+    monkeypatch.setattr(ops_models, "route", lambda *a, entry=None, **k: entries.append(entry))
+    ops_models.router_route(ops_core.context(path), ops_core._keys())
+    assert entries[0]["evidence_images"] == [digest], "a route still compares the image"
 
 
 def test_a_change_signal_of_a_store_that_cannot_be_opened_is_a_refusal_and_hides_no_other(five):

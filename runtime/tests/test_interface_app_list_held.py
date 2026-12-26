@@ -129,7 +129,9 @@ def test_an_answer_that_is_refused_lost_slow_or_a_failed_job_never_draws_an_appr
         "failed job": job + 'api.pollJob = async (id) => ({ job: id, state: "failed", error: { message: "The plan was not approved." } });',
     }
     for name, stand_in in cases.items():
+        # the read that follows the answer is held too: what is drawn is what the answer alone said
         out = cards.node(tmp_path, held_page(cards.ITEMS["plan"]["id"]) + stand_in + r"""
+gate = new Promise(() => {});
 word("approved").click();
 await settle();
 console.log(JSON.stringify(shown()));
