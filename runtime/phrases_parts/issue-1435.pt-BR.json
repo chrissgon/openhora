@@ -1,0 +1,9 @@
+{
+  "package": "issue-1435",
+  "table": {
+    "CMD_NOT_UNDERSTOOD": "Não entendi esse comando, então nada foi feito.",
+    "RETRY_READY": "A tarefa {number} já está pronta para rodar.",
+    "RETRY_NOTHING": "O número {number} não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode."
+  },
+  "same_as_english": []
+}

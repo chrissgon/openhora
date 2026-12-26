@@ -139,7 +139,7 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `messaging_guard.py`: What a phone never reads (LIVE-2, limit L62): the finder of a shell command of this platform and of a path of this machine, and the net under the bridge's one send point that cuts them, adds one sentence and records an event
 
-`phone_errors.py`: What a phone is told when the operations layer fails in a project that does not speak English (S14, limit L62): `said(text, cfg, failure)` turns an `error: ` text or an `OpsError`'s text into the template's sentence (a decision that does not exist, one already settled, one of another kind) or the one plain sentence `PHONE_FAILED`; English keeps the precise text, except for "already settled". The net is under `Bridge.reply` and `Bridge.oops`.
+`phone_errors.py`: What a phone is told when the operations layer fails in a project that does not speak English (S14, limit L62): `said(text, cfg, failure)` turns an `error: ` text or an `OpsError`'s text into the template's sentence (a decision that does not exist, one already settled, one of another kind) or the one plain sentence `PHONE_FAILED`; English keeps the precise text, except for "already settled" and a retry of a task that has nothing to retry (#1435), which either language is told plainly. The net is under `Bridge.reply` and `Bridge.oops`.
 
 `messaging_pending.py`: The line a question gets in `/pending` (S14): `#<id> question from the assistant: <what is asked, cut at 80 characters>`, `#<id> request not understood` for a request the router could not read, and the one line that says how to dismiss (`/reject <n>`); the card of such a question says the same in its title.
 
@@ -185,7 +185,9 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `messaging_preview.py`: `send(bridge, project, item, chat, settings)` (V1d-2): sends the preview of a deliver decision as a video of its own before its card, and answers `sent`, `failed` or None (deferred); the bridge builds the card with no approval unless it is `sent`. It asks the operations layer for the file through `bridge.ops` and holds nothing of it.
 
-`messaging_inbound.py`: An update of a messenger provider as an intent (a tap, `/approve`, a reply, free text, a forwarded message that is never a request); pure
+`messaging_inbound.py`: An update of a messenger provider as an intent (a tap, `/approve`, a reply, free text, a forwarded message that is never a request); pure; the command word of a typed line is read by `typed_command.py`, and the line goes on without the bot's name (#1435)
+
+`typed_command.py`: The command word of a typed line, read in one place (#1435): `split(line)` gives the name in lower case and the rest, ended by any blank the page's `\s` knows; `unaddressed(text)`, which only the messaging bridge calls, takes the `@name` off the command word and puts a space where the operations layer would read one (a control character, U+0085). Used by `operations.parse_chat`, `messaging_inbound.parse` and `messaging_bridge.queueable`; pure.
 
 `turn_order.py`: The order in which a line is claimed, as data (S41-2; PLAN-BRAIN section 4 step 1): `ORDER`, a tuple of rows `{name, stage, what}` in the order they take a line (stage `bridge`: 25 rows of the bridge's handling of an update, the envelope, the one row `frame` and one row for each kind of line; stage `bridge-say`: 3 rows at the start of `Bridge.say`; stage `ops`, S41-3: 15 rows of the operations layer's turn, each with the shells it applies to, `channels`), `FRAME_KINDS` (S41-8: the seven pending kinds the row `frame` dispatches over, in their order; `kinds()`), `RETIRED` (a row that left, with what replaced it: L63(3), read by `test_ops_turn.py` in the contract's row), `names(stage)` and `channels(name)`. Pure, standard library only, no claimer's code; `python3 runtime/turn_order.py` lists the rows
 
@@ -333,7 +335,7 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ask_document.py`: The pure text of the week's numbers question of `ask-and-wait` (PB24): the seven-day window, the posts inside it, the question's lines (said through the phrase table) and the request text the analysis receives.
 
-`earlier_answers.py`: What a run is told of the answers the person already gave earlier in its request (#1451): the person's words cut before the platform's comments, a step's text quoted line by line, both masked, within a limit that is said; it also holds the line under which an answer keeps those comments
+`earlier_answers.py`: What a run is told of the answers the person already gave earlier in its request (#1451): the person's words cut before the platform's comments, a step's text quoted line by line, both masked, within a limit that is said; it also holds the line under which an answer keeps those comments; its quoting is also the one of a task's own earlier replies and of the comments in an answer (#1504)
 
 `ops_reply.py`: What a skill task receives from the `reply` stop of the step task it depends on (PB24): the question and the answer as its request text, and the sources the answering sender added since the first question (at most 5).
 

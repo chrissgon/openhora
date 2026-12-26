@@ -190,6 +190,7 @@ import phone_errors
 import phone_refusal
 import phrases
 import shell_kit
+import typed_command
 
 CHANNEL = "messaging"
 CARDS_PER_TICK = 10
@@ -309,11 +310,10 @@ def queueable(text) -> bool:
     """Whether a line may wait for the project: a plain line, or the slash command `new` or `ask` (with or without `@bot`). Any other command is an
     act of the table (`/approve`, `/progress`...) and is never kept: a busy project refuses it, except a command of `SLOT_FREE_COMMANDS`, which takes no
     slot (`slot_free`). A brake kept behind the run it should stop is of no use."""
-    text = (text or "").strip()
+    text = typed_command.unaddressed(text or "")
     if not text.startswith("/"):
         return bool(text)
-    word = text[1:].split(None, 1)
-    return bool(word) and word[0].split("@", 1)[0].lower() in QUEUE_COMMANDS
+    return typed_command.split(text)[0] in QUEUE_COMMANDS
 
 
 # The typed commands that stop work, or undo a stop (#1414): each calls no model, so its job takes no model slot and it runs while the planning agent answers.
@@ -325,6 +325,13 @@ def slot_free(operations, text):
     wrong number is not one), else None. The name only labels the job."""
     parsed = operations.parse_chat((text or "").strip())
     return parsed[0] if parsed and parsed[0] in SLOT_FREE_COMMANDS else None
+
+
+def not_understood(operations, text) -> bool:
+    """Whether the line starts with `/` and is no command of the conversation with its arguments (#1435). Such a line is never kept and takes no model slot: its row
+    calls no model, so the help it gets (runtime/ops_say.py) is sent at once, also while the planning agent answers."""
+    text = (text or "").strip()
+    return text.startswith("/") and operations.parse_chat(text) is None
 
 
 def reason_of(error) -> str:
@@ -1977,15 +1984,23 @@ class Bridge(shell_kit.Jobs):
             self.lost(project, chat, moment)
             raise
 
-    def start_line(self, project: dict, chat: str, op: str, text: str) -> None:
-        """Start a line that never waits in the queue, as a job labelled `op`."""
+    def start_line(self, project: dict, chat: str, op: str, text: str, slot=None) -> None:
+        """Start a line that never waits in the queue, as a job labelled `op`; `slot=False` takes no model slot, whatever the row of `op` says."""
         moment = self.arrived(project, chat, text)
-        self.start(project, chat, op, self.line(project, chat, text, None, moment=moment), moment)
+        self.start(project, chat, op, self.line(project, chat, text, None, moment=moment), moment, slot)
+
+    def say_unread(self, project: dict, chat: str, text: str) -> bool:
+        """Start a line that starts with `/` and is not understood, at once and with no model slot (#1435): `/new` with no text must not wait in the queue. False for any other line."""
+        if not not_understood(self.ops.operations, text):
+            return False
+        self.start_line(project, chat, "say", text, slot=False)
+        return True
 
     def say_queue(self, project: dict, chat: str, text: str, route_pass=None, moment=None) -> None:
         """The last row of the stage `bridge-say`: the line is started, or kept in the queue of the project (BQ-1), as `say` always did once nothing before it took the line. A command is never kept: it is
         started as a job labelled `say`, or, for a command of `SLOT_FREE_COMMANDS`, with that command's name, whose row takes no model slot; it runs `say` either way. `route_pass` is the pass the
-        decide leg handed back with the line (S41-11): the route leg carries it, so that the interpreter is not asked a second time; `moment` is the one that leg had."""
+        decide leg handed back with the line (S41-11): the route leg carries it, so that the interpreter is not asked a second time; `moment` is the one that leg had.
+        A line that starts with `/` and is not understood never comes here: the row before takes it (`say_unread`)."""
         if not queueable(text):
             self.start_line(project, chat, slot_free(self.ops.operations, text) or "say", text)
             return
@@ -2459,11 +2474,11 @@ class Bridge(shell_kit.Jobs):
         if left:
             self.log(f"stopped with {len(left)} waiting line(s): their chats were told" + (f" ({late} message(s) not out in {QUEUE_STOP_WAIT:g} s)" if late else ""))
 
-    def start(self, project: dict, chat: str, op: str, call, moment=None) -> bool:
+    def start(self, project: dict, chat: str, op: str, call, moment=None, slot=None) -> bool:
         """A call that may take minutes runs in a thread; a model call takes the project's slot, one at a time. `moment` is that of the line the call reads: a line that is not started ends its plan. True
         when the job started."""
         try:
-            self.start_job(project["id"], op, self.inherit(call))
+            self.start_job(project["id"], op, self.inherit(call), slot=slot)
             return True
         except shell_kit.Busy:
             self.refuse(project, chat, self.t("STILL_WORKING", project=project), moment)
