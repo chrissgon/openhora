@@ -469,3 +469,21 @@ def test_a_file_git_tracks_enters_the_copy_with_the_mode_of_the_index(tree, tmp_
     assert modes == {"tool.sh": expected, "loose.sh": True}      # a file git does not track: the disk's
     made = compute(Path(out["run_dir"]), out["base_commit"], ["tool.sh"])
     assert {f["path"]: f["executable"] for f in made["files"] if f["path"].endswith(".sh")} == {"tool.sh": expected}
+
+
+def test_a_project_whose_index_git_cannot_read_still_fills_the_copy_with_the_disks_modes(tree, tmp_path):
+    project = tmp_path / "broken-project"
+    write(project, {"tool.sh": "echo 1\n"})
+    git(project, "init", "-q")
+    (project / ".git" / "index").write_bytes(b"not an index")
+    os.chmod(project / "tool.sh", 0o755)
+    modes = []
+
+    def work(copy, root):
+        modes.append(bool((Path(copy) / "tool.sh").stat().st_mode & 0o100))
+
+    with lab.session():
+        out = lab.run_skill("demo-asks", "please\n", [(str(project / "tool.sh"), "tool.sh")],
+                            str(tmp_path / "data" / "run-broken"), prepare=work, web=True)
+    assert out["status"] == "ok", out["failure"]
+    assert modes == [True]

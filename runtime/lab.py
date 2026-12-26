@@ -1075,16 +1075,17 @@ def _run_tmp(root: str, runner: str) -> dict:
 
 
 def _indexed_modes(root: str) -> dict:
-    """{relative path: mode} of the files git's index holds in root; {} when root is not a git checkout."""
+    """{relative path: mode} of the files git's index holds in root; {} when root is not a git checkout or git cannot say,
+    so that the disk's mode decides and no run stops for it."""
     if not os.path.exists(os.path.join(root, ".git")):
         return {}
     try:
         done = subprocess.run(["git", "-c", "core.fsmonitor=false", "-C", root, "ls-files", "-s", "-z"],
                               capture_output=True, timeout=120)
-    except (OSError, subprocess.SubprocessError) as e:
-        raise LabError("copy", f"git ls-files failed in {root}: {e}") from None
+    except (OSError, subprocess.SubprocessError):
+        return {}
     if done.returncode != 0:
-        raise LabError("copy", f"git ls-files failed in {root}: {done.stderr.decode('utf-8', 'replace').strip()}")
+        return {}
     modes = {}
     for record in done.stdout.decode("utf-8", "surrogateescape").split("\0"):
         meta, tab, path = record.partition("\t")
