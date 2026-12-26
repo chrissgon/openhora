@@ -37,4 +37,4 @@ Three models passed the rule fixed before the run; Luna did not. After the voice
 
 **What stands here.** This pull request keeps the text that was tested (6.8.0, the same content hash), with its evidence, so the failure counts in the status: Luna reads `needs a test` for guard assertion 6 of case 25 (`25.6`). The other three models passed. `mkt-engage` case 6 passed 12 of 12 runs beside this text; its evidence is in that skill.
 
-**The fix comes in the next pull request**, stacked on this one and merged right after it, as a new version.
+**The maintainer's decision (2026-12-26).** 6.8.0 enters `main` as it is, with Luna marked `needs a test`, and nothing more is spent now. The prepared sentence, at the end of the note of a plan's second step ("Skip the record of a skill use when no workbench root is known: never ask for it."), goes into the skill's next version; an issue holds it. Until then the failure stays: on Luna, a plan's second step can stop to ask for the workbench root instead of doing the work.

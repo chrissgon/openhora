@@ -70,6 +70,9 @@ CODE_AREAS = tuple(roles.load()["code_areas"])  # runtime/roles.json
 # change set).
 SOURCES_KEPT = "the sources folder is the runtime's: nothing a run leaves is written there"
 TRACKED_KEPT = "a versioned file: only a code task brings one back, as a change set"
+HELD_KEPT = "the project versions this file and the change set does not hold it"
+NAME_KEPT = "a file of this name is never brought back"
+LINKED_KEPT = "a folder on the way to this file is a link in the project: it is not written"
 SECTION_START = "<!-- workbench:start -->"
 SECTION_END = "<!-- workbench:end -->"
 REMOVED_OPENINGS = ("Recording a use, where no hook does it:", "Skill check:")
@@ -536,7 +539,8 @@ def _write(target: str, data: bytes) -> None:
 
 
 def returning(project: str, result: dict, base: dict, base_state, skill: str, *, cfg: dict, bound=(), versioned=(),
-              tracked=(), withheld=None) -> tuple:
+              tracked=(), withheld=None, record=None, held=(),
+              linkless=False) -> tuple:
     """(returned, kept, state_report): bring back what a completed run left, by the path rule. returned lists
     {"path", "class"} of what was written into the project; kept lists {"path", "class", "reason"} of what stays
     in the run folder only; state_report is the state file's merge report without its text ({"accepted",
@@ -552,13 +556,18 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
     so that no caller can leave the check out ({} for a caller that has no sources folder): a returned path that is, or is inside, the sources folder is kept with the reason SOURCES_KEPT and never written (limit L26,
     the return direction: the folder is the runtime's, even when it sits inside the project). withheld is a reason, set when
     what the run changed could not be read (its change set could not be computed): nothing is written, and every created or
-    changed path that is not ignored is kept with that reason, documents and the state file included."""
+    changed path that is not ignored is kept with that reason, documents and the state file included. held lists, for a
+    code run, the paths the project versions that the change set does not hold: they are kept (HELD_KEPT). With linkless,
+    set for a code run, a file other than the state file with a link on the way to it is kept (LINKED_KEPT), asked right
+    before it would be written. A name that
+    path_rule.normal changes, or a .gitignore, is kept in every run (NAME_KEPT). record, when a list, gets one
+    {"path", "before", "after"} for each file written: the sha256 the run started from (None for a new file) and the one written."""
     project = os.path.realpath(project)
     cwd, changes = result["cwd"], result["changes"]
     facts = {"staged": list(result["staged"]) + [path_rule.DROP_DIR, path_rule.SOURCES_DIR, path_rule.RECORDING_DIR], "bound": list(bound),
              "versioned": list(versioned)}
     returned, kept, state_report = [], [], None
-    tracked = set(tracked)
+    tracked, held = set(tracked), set(held)
     writes = []   # (rel, cls, target, bytes, report): every path is checked before any is written, so a return is whole or it is not made
     for rel in sorted(changes["created"] + changes["modified"]):
         cls = path_rule.classify(rel, facts)
@@ -569,6 +578,12 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
             keep(withheld)
             continue
         target = os.path.join(project, *rel.split("/"))
+        if path_rule.normal(rel) != rel or path_rule.fold(rel.rsplit("/", 1)[-1]) == ".gitignore":
+            keep(NAME_KEPT)      # a run never plants a rule for the next one, or a name that is another path
+            continue
+        if rel in held:
+            keep(HELD_KEPT)
+            continue
         if sources.inside(cfg, target):   # before the class: whatever the path rule says of it, this folder is never written
             keep(SOURCES_KEPT)
             continue
@@ -609,10 +624,16 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
         else:
             writes.append((rel, cls, target, data, None))
     for rel, cls, target, data, report in writes:
+        parts = rel.split("/")
+        if linkless and cls != "state" and any(os.path.islink(os.path.join(project, *parts[:i])) for i in range(1, len(parts))):
+            kept.append({"path": rel, "class": cls, "reason": LINKED_KEPT})
+            continue
         _write(target, data)
         if report is not None:
             state_report = {"accepted": report["accepted"], "rejected": report["rejected"]}
         returned.append({"path": rel, "class": cls})
+        if record is not None:
+            record.append({"path": rel, "before": base.get(rel), "after": hashlib.sha256(data).hexdigest()})
     for rel in sorted(changes["deleted"]):
         cls = path_rule.classify(rel, facts)
         if cls not in ("ignored", "versioned"):
