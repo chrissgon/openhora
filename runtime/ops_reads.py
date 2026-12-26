@@ -145,18 +145,18 @@ CONFIGURED_PROVIDER = {"integration:vcs": "code", "integration:issue-tracker": "
 
 
 def _releases_refused(ctx: dict, rows: list) -> list:
-    """The reviews a mode did not release for want of the router's key (ops_round._mode_releases), while each is still open, in
+    """The reviews a mode did not release for want of the router's key (ops_round._mode_releases) in the last round, while each is still open, in
     the shape of a held task with "pending_id"."""
     store = ctx["store"]
     tasks = {t["id"]: t for t in rows}
     project, out = ctx["cfg"]["project"], []
+    skipped = json.loads(core._stored(ctx, store.cursor_peek, core.RELEASE_REFUSED) or "{}")
     for item in core._stored(ctx, store.pending_list, "open"):
         task = tasks.get(item["task_id"])
         if item["kind"] != "review" or task is None:
             continue
-        raw = core._stored(ctx, store.cursor_peek, core.RELEASE_REFUSED + str(item["id"]))
-        if raw:
-            missing = json.loads(raw)
+        missing = skipped.get(str(item["id"]))
+        if missing is not None:
             out.append({"task_id": task["id"], "agent": task.get("agent"), "pending_id": item["id"], "reason": "credential",
                         "at": item.get("created_at"), "next": held_next(project, "credential", missing),
                         "commands": held_commands(project, "credential", missing)})

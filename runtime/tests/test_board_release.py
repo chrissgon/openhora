@@ -258,6 +258,26 @@ def test_a_missing_key_stops_a_mode_s_release_and_the_round_goes_on(tree, monkey
     assert not [h for h in ops.status(tree["path"])["held"] if h.get("pending_id")]
 
 
+def test_the_entry_of_a_skipped_release_goes_with_its_cause_and_equal_rounds_write_nothing(tree, monkeypatch):
+    made = delivered(tree)
+    dispatcher = st.load("dispatcher")
+    real, releasing = dispatcher.decide, [made["pending"]]
+    monkeypatch.setattr(dispatcher, "decide", lambda snapshot, *args: {**real(snapshot, *args), "release": list(releasing)})
+    restore = without_key(monkeypatch)
+    store = ops_core.context(tree["path"])["store"]
+    write, written = store.cursor_set, []
+    monkeypatch.setattr(store, "cursor_set", lambda conn, name, value: written.append(name) or write(conn, name, value))
+    ops.dispatch(tree["path"])
+    ops.dispatch(tree["path"])
+    assert [n for n in written if n.startswith("release:refused")] == ["release:refused"]
+    ops.poll(tree["path"])   # the short job releases no brief: it says nothing about them
+    assert [h["pending_id"] for h in ops.status(tree["path"])["held"]] == [made["pending"]]
+    releasing.clear()        # the mode no longer releases it
+    restore()
+    ops.dispatch(tree["path"])
+    assert ops.status(tree["path"])["held"] == [] and status_of(tree, made["pending"]) == "open"
+
+
 def test_an_item_written_with_no_stored_review_gets_one_and_its_first_done_releases(tree):
     made = delivered(tree, BACKLOG)
     ctx = ops_core.context(tree["path"])

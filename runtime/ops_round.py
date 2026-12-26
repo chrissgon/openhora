@@ -359,7 +359,7 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
     delivery a mode released in it (part 0, F.3). Returns [{"pending_id", "task_id", "by", ...}]."""
     reviews = {r["pending"]["id"]: r for r in snapshot["reviews"]}
     agents = snapshot["agents"]
-    out = []
+    out, refused = [], {}
     for pending_id in decided["release"]:
         review = reviews[pending_id]
         if skip is not None and skip(review["task"]):
@@ -370,8 +370,7 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
         except core.OpsError as e:
             if e.code != 3:   # no key for the router: the review stays open, and the round goes on
                 raise
-            names = lab.credential_missing(lab.resolve_model(ops_models.router_route(ctx, core._keys())["model"]))
-            core._stored(ctx, ctx["store"].cursor_set, core.RELEASE_REFUSED + str(pending_id), json.dumps(list(names)))
+            refused[str(pending_id)] = list(lab.credential_missing(lab.resolve_model(ops_models.router_route(ctx, core._keys())["model"])))
             decided.setdefault("held", []).append({"task_id": review["task"]["id"], "pending_id": pending_id, "why": "credential"})
             continue
         out.append({"pending_id": pending_id, "task_id": review["task"]["id"], "by": by,
@@ -379,7 +378,17 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
         released.append(pending_id)
         for request_id in done.get("completed") or []:
             out[-1]["acceptance"] = _deliveries_acceptance(ctx, request_id)
+    if skip is None:   # a round of dispatch: what it could not release replaces what the last one could not
+        _record_refused(ctx, refused)
     return out
+
+
+def _record_refused(ctx: dict, refused: dict) -> None:
+    """Keep {pending id: the missing variables} as the cursor RELEASE_REFUSED, written only when it differs: a write raises the store's
+    change counter, and open pages reload."""
+    value = json.dumps(refused, sort_keys=True, separators=(",", ":"))
+    if value != (core._stored(ctx, ctx["store"].cursor_peek, core.RELEASE_REFUSED) or "{}"):
+        core._stored(ctx, ctx["store"].cursor_set, core.RELEASE_REFUSED, value)
 
 
 def _deliveries_acceptance(ctx: dict, request_id: int):
