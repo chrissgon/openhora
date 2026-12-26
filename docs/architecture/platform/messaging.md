@@ -253,7 +253,7 @@ Channels with a policy (`POLICY_CHANNELS`): `page`, `mcp`, `messaging`. Never na
 | `talk` | `say` | - | `page`, `mcp`, `messaging` | `messaging` | writes a line to the planning agent (a new request, or the answer to its question) |
 | `answer` | `answer` | - | `page`, `mcp`, `messaging` | `messaging` | answers a question a task asked |
 | `release` | `release` | - | `page`, `mcp`, `messaging` | - | releases a delivery (it stays a draft) |
-| `request` | `request`, `route` | - | `page`, `mcp` | - | makes a request and has it routed |
+| `request` | `request`, `route`, `plan-level` | - | `page`, `mcp` | - | makes a request and has it routed |
 | `approve-plans` | `approve` | `plan` | `page`, `mcp`, `messaging` | - | approves a plan, with its hash: the tasks start to run |
 | `approve-acceptances` | `approve` | `acceptance` | `page`, `mcp`, `messaging` | - | accepts what a request delivered or proposed: more work follows |
 | `approve-effects` | `approve` | `effect` | `page` | - | approves any effect with its hash (the page alone) |

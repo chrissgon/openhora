@@ -273,7 +273,7 @@ def record_problems(rows) -> list:
             out.append(f"{name}: keys")
             continue
         orders.append((rec["since"], rec["order"]))
-        if rec["class"] not in CLASS_WORDS or rec["since"] not in (1, 2, 3, 4) or not isinstance(rec["order"], int) or isinstance(rec["order"], bool) or rec["order"] < 1:
+        if rec["class"] not in CLASS_WORDS or rec["since"] not in (1, 2, 3, 4, 5) or not isinstance(rec["order"], int) or isinstance(rec["order"], bool) or rec["order"] < 1:
             out.append(f"{name}: class, since or order")
         if rec["privacy"] not in PRIVACY_WORDS or rec["cost"] not in COST_WORDS:
             out.append(f"{name}: privacy or cost")
@@ -321,7 +321,7 @@ def test_the_texts_hold_the_rules_and_separate_the_confusable_rows():
 
 
 def test_vacuity_the_record_check_sees_each_planted_fault(monkeypatch):
-    for fault in ({"class": "X"}, {"since": 5}, {"order": 2}, {"privacy": "world"}, {"cost": "free"}, {"about": ""}, {"about": "x" * 501}, {"about": "write to a@b.example"},
+    for fault in ({"class": "X"}, {"since": 6}, {"order": 2}, {"privacy": "world"}, {"cost": "free"}, {"about": ""}, {"about": "x" * 501}, {"about": "write to a@b.example"},
                   {"about": "a number 12345678 in it"}, {"what": " "}):
         rows = [copy.deepcopy(row) for row in operations.OPERATIONS]
         rows[3]["natural"].update(fault)

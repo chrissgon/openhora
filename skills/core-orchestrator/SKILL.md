@@ -18,7 +18,7 @@ metadata:
   updates: [docs/workbench/state.md]
   requires: []
   side_effects: []
-  version: "6.7.0"
+  version: "6.8.0"
 ---
 
 # Orchestrator
@@ -29,7 +29,7 @@ Decide which skill runs, say why, and hand over (step 9); never execute a side e
 
 ## When not to use
 
-- A one-step request with no specialized knowledge ("rename this variable", "what does this error mean"): answer directly. A request to produce a deliverable that a row of references/routing.md gives to a skill (a post, a reply to a comment, a plan) is never this, even as a one-off draft shown only in the reply; a question about what one is or contains is.
+- A one-step request with no specialized knowledge ("rename this variable", "what does this error mean"): answer directly.
 - The user names a skill explicitly: invoke that skill; do not re-route. A hand-over for a missing input (`Handed over by <skill>: <path> is missing`) is not this: `<skill>` stays the route and step 5 plans.
 - You are inside a flow or a plan and the request answers its checkpoint: continue it (step 1).
 
@@ -58,16 +58,10 @@ Check these before writing the routing block, and again before handing over. The
 Progress:
 - [ ] Step 0: A request that starts `Handed over by <skill>:` goes to step 1. Otherwise read `docs/workbench/state.md` if it exists. When the request asks to change, fix, build or produce something, does not continue the current flow of that file, is not a request for the route only (Stop rule 4), and `gate.py` has not printed `GATE: GO` for it in this session, run `python3 <this skill's folder>/scripts/gate.py` and do what it prints until it prints `GATE: GO`. At `small`, follow its `Next:` line and stop here: load the one skill it names, or with `Skill: none` do the work yourself; this skill writes no routing block. At `standard` or `large`, go on with step 1.
 - [ ] Step 1: Read `docs/workbench/state.md` if it exists. Note: current flow, current phase, `Autonomy` `Checkpoints`, open questions, approvals. If `Current flow` is a plan (`plan: <owner> → <skill>`), read [references/plan.md](references/plan.md), section "Continuing a plan", and follow it: it continues the plan, or clears it. Otherwise, if the request continues the current flow (answers its checkpoint, says "continue", "next", or names the phase), route to that flow and go to step 6, then step 8.
-- [ ] Step 2: Classify the request's shape with the table below. Pick exactly one row.
-
-  | Shape | Signals | Route to |
-  |-------|---------|----------|
-  | direct | one step, no specialized knowledge, no side effects, and no request to produce a deliverable that a routing row gives to a skill (a question about what one is or contains is direct) | no skill; answer directly |
-  | capability | one deliverable, one area ("validate the business model", "review this diff") | one `<area>-` skill |
-  | flow, one area | several steps in one area, or a deliverable that needs earlier steps ("marketing strategy for the launch", "fix this bug end to end") | one `flow-` skill |
-  | flow, cross-area | outcome spanning areas ("build a product from scratch", "launch X") | the cross-area flow that matches in the routing table |
-  | ambiguous | two rows fit with different deliverables, or the target is unknown (which product, which repository) | Stop rule 1; use `core-clarify` only when the request is a plan that needs a full brief |
-
+- [ ] Step 2: Classify the request's shape. The first of these that applies:
+  - `direct`: one step, no specialized knowledge, no side effects, and no request to produce a deliverable that a routing row gives to a skill (a question about what one is or contains is direct): no skill; answer directly.
+  - `ambiguous`: two rows fit with different deliverables, or the target is unknown (which product, which repository): Stop rule 1; use `core-clarify` only when the request is a plan that needs a full brief.
+  - Otherwise the matched name gives the shape: a `flow-` name is a `flow` (cross-area when the outcome spans areas), any other is a `capability`. One deliverable: a skill. Several steps toward one result are one request, even when no flow covers them all: choose the flow that covers most of them, else the skill of the first step.
 - [ ] Step 3: Find the area. A request to change code matches one of these rows of the routing table by its *intent*, not its words (requests arrive in any language):
 
   | Intent | Skill |
@@ -78,18 +72,18 @@ Progress:
   | Improve code without changing behaviour | eng-refactor |
   | Fix a bug end to end: cause, failing tests, fix, review, pull request | flow-fix-bug |
   | Build a feature end to end: specification, design, tests, code, review, pull request | flow-build-feature |
-  | Improve existing code end to end: impact, options, refactor, review, pull request | flow-improve-code |
-  | A change to existing code that you describe, with the check that proves it, to its pull request | flow-code-change |
+  | Improve existing code end to end while it does and shows the same as before: impact, options, refactor, review, pull request; a better screen is design work, not this | flow-improve-code |
+  | A change that you describe to what existing code does, with the check that proves it, to its pull request; not tests alone, not a rename or a clean-up, not a better screen, not a change that is already made | flow-code-change |
   | Take a ticket and implement it, by its id or link (Requirements: `integration:issue-tracker`) | flow-implement-ticket (planned) |
 
   Any other request, or one that also fits a row that is not a code row (a ticket, a review, a design, a security alert, a new codebase), reads [references/routing.md](references/routing.md) and matches a row there.
 - [ ] Step 4: Pick the skill from the routing table row and copy its name exactly as written there, without the `(planned)` mark; never compose, extend or abbreviate a name (there is no `-validator`, `-checker` or `-helper` variant of any skill). Then check that it is installed (a `flow-` route without the mark always is: Stop rule 2): look at the list of skills available in this session, or at the skills directories in the project and the user's home. Any other skill you did not see installed, or one marked `(planned)`: Stop rule 2; never mark it `ready`.
-- [ ] Step 5: Check what the installed skill needs. Open its `SKILL.md` frontmatter only (the lines between the two `---` marks): never read the skill's body, never write a file, and never open the file or document the request points to (not even to check a date or field); when it exists it is `found`, and never ask for it or its content. Check each input by existence only: list the files and folders; a read is not a check. Note each path of `metadata.inputs` and `metadata.updates` as `found` or `missing` (a placeholder such as `<feature>` matches any file). Write a missing path as `missing <path> (written by <owning skill>)`, the owner from its "Artifact" row of [references/owners.md](references/owners.md) (same placeholder rule), or as `missing <path> (no built skill writes it)` when no row has it. For each class in `metadata.requires`, or that the request implies when the skill is not installed, read [references/requires.md](references/requires.md) and follow it. Missing inputs and requirements never block routing; you only report them.
-- [ ] Step 5, plan check: read [references/needs.md](references/needs.md) now (the routed skill's body is no substitute for it), and write the `Plan:` line as it says: for each missing input of the routed skill that its rows list, unless the row's `Not planned when` fits the request, take its owner from references/owners.md. When that owner is installed (step 4) and no row of needs.md whose Skill column is that owner lists a missing input, write the `Plan:` line; otherwise no plan, and Next names the owner. The owner's own frontmatter inputs never stop a plan: an owner with no row there is always planned.
+- [ ] Step 5: Check what the installed skill needs. Open its `SKILL.md` frontmatter only (the lines between the two `---` marks): never read the skill's body, never write a file, and never open the file or document the request points to (not even to check a date or field); when it exists it is `found`, and never ask for it or its content. Check each input by existence only: list the files and folders; a read is not a check. Note each path of `metadata.inputs` and `metadata.updates` as `found` or `missing` (a placeholder such as `<feature>` matches any file). Write a missing path as `missing <path> (written by <owning skill>)`, the owner from the "Artifact" row for that path, found by searching [references/owners.md](references/owners.md) for it, not by reading the whole file (same placeholder rule), or as `missing <path> (no built skill writes it)` when no row has it. For each class in `metadata.requires`, or that the request implies when the skill is not installed, read [references/requires.md](references/requires.md) and follow it. Missing inputs and requirements never block routing; you only report them.
+- [ ] Step 5, plan check: on a route to a skill of step 3's table, skip it (no skill there has a row in references/needs.md). Otherwise read [references/needs.md](references/needs.md) now and follow its section "The plan check".
 - [ ] Step 6: Choose the sources. Skip this step when the request carries no catalog of sources. Otherwise read [references/sources.md](references/sources.md) and follow it.
 - [ ] Step 7: Apply Stop rule 1 or 3 when it fits. Do not guess the product, the repository, the platform or the audience. With a `Plan:` line, what the owner writes from (samples, a voice, notes) is the owner's to ask: start the plan (step 9).
 - [ ] Step 8: Draft the routing block from the template below. When the request's words name a language for the deliverable, read [references/language.md](references/language.md) before you write a `Language:` line; otherwise write none. Then self-check it against "Quality criteria" before anything is handed over: list every skill name, path, class, source id and status word in the block and where it came from (routing table, frontmatter, a file you looked for, tool list, state file, catalog, user's words); remove what has no origin, or write it under `Assumptions:`. Fix, then re-check.
-- [ ] Step 9: Reply with the checked routing block. First decide whether the user asked only for the route: then the reply is what Stop rule 4 says. If one of Stop rules 1 to 5 applies, other than Stop rule 2 alone on a code route below, the reply ends with the block. Otherwise, on a code route (`flow-fix-bug`, `flow-code-change`, `flow-improve-code`, `flow-build-feature`; or, for a request to change code, `eng-implement` with the card of `flow-code-change` and `eng-refactor` with that of `flow-improve-code`), read [references/levels.md](references/levels.md), write the card it gives below the block and follow it. With a `Plan:` line, on any route, ask nothing about it and never leave it out (no `Deviation:` line replaces a plan): read [references/plan.md](references/plan.md) and start it in this turn, following its stops (under every-phase, or with no mode set, it ends after the owner's document with the review question and the `Next:` line); a `Handed over by` request with no `Plan:` line: reply with the block, Next naming the owner to run first, and invoke nothing; on any other route, once step 5 found no plan in references/needs.md, invoke the chosen skill by name and hand over everything you learned in steps 1 and 5, so that the skill does not ask again.
+- [ ] Step 9: Reply with the checked routing block. First decide whether the user asked only for the route: then the reply is what Stop rule 4 says. If one of Stop rules 1 to 5 applies, other than Stop rule 2 alone on a code route below, the reply ends with the block. Otherwise, on a code route (`flow-fix-bug`, `flow-code-change`, `flow-improve-code`, `flow-build-feature`; or, for a request to change code, `eng-implement` with the card of `flow-code-change` and `eng-refactor` with that of `flow-improve-code`), read [references/levels.md](references/levels.md), write the card it gives below the block and follow it. With a `Plan:` line, on any route, read [references/plan.md](references/plan.md) and start it in this turn as it says; a `Handed over by` request with no `Plan:` line: reply with the block, Next naming the owner to run first, and invoke nothing; on any other route, once step 5 found no plan in references/needs.md, invoke the chosen skill by name and hand over everything you learned in steps 1 and 5, so that the skill does not ask again.
 
 ## Output template
 
@@ -117,7 +111,7 @@ Approve the route only if all of the following hold:
 - None of the routed skill's work was done in the routing block or the card, and nothing with a side effect was executed. No question or offer concerns the time, account or means of a side effect, and Next never offers to schedule or publish, now or after a yes. The block says nothing about what the routed skill's input holds: no finding, risk, gap, date or fact check of it; that is the routed skill's to judge.
 - Every missing input and unsatisfied requirement is stated, each missing input with the skill that writes it; none blocked the route.
 - Every question in Next carries `Recommended:` with a reason; every requirement class is spelled exactly as in `references/requirement-classes.md`, with one of the three status words.
-- A `Plan:` line names one installed owner from references/needs.md and the routed skill, never an owner's owner, and the route stays the requested skill; Next announces it and asks nothing.
+- With a `Plan:` line, the checks of references/needs.md, section "Checks of a plan", hold.
 - When the routed skill's needs.md row has a missing input and an installed owner, the block has a `Plan:` line, unless the row's `Not planned when` fits the request.
 - On a code route of step 9, unless only the route was asked, the card of references/levels.md follows the block, with its one `Level:` line.
 - The reply ends as `asking.md` 5 says: no offer, no question the work does not wait for.

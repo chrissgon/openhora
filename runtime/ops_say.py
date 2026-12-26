@@ -1006,8 +1006,7 @@ def _say_command(project: str, ctx: dict, said: str, channel: str, line_id: int,
     the operation is called as `chat` (or `messaging`), which refuses an effect too."""
     parsed = operations.parse_chat(said)
     if parsed is None or parsed[0] == "help":
-        unread = phrases.text("CMD_NOT_UNDERSTOOD", ctx["cfg"]) + "\n\n" if parsed is None else ""      # a phone: its own list, never the terminal's, after this sentence (#1435)
-        return (unread + phrases.text("HELP", ctx["cfg"]) if channel == "messaging" else operations.chat_help()), None, None, False, None
+        return ("\n\n".join(phrases.text(key, ctx["cfg"]) for key in ("CMD_NOT_UNDERSTOOD", "HELP")[parsed is not None:]) if channel == "messaging" else operations.chat_help()), None, None, False, None     # a phone: its own list, never the terminal's, after the sentence for a line not understood (#1435)
     name, found = parsed
     if name == "new":
         after, found = operations.split_new(found)
@@ -1180,6 +1179,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         payload = item["payload"]
         lines = [item["title"]]
         lines += [_plan_line(t, ctx["cfg"], channel) for t in payload.get("tasks") or []]
+        lines += plan.level_lines(payload, lambda key: phrases.text(key, ctx["cfg"]))     # the size of the change and why
         lines.append(language_rules.payload_line(payload))     # the language the plan writes in, before the person approves
         estimate = payload.get("estimate") or {}
         lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), ""]      # the formula stays in the payload: it names a document of the workbench
