@@ -567,12 +567,12 @@ def test_prepare_runs_after_the_base_commit_and_finish_before_the_folders_return
     assert not (tmp_path / "data" / "run-1" / "failed-1" / "cwd" / "placed.txt").exists()
 
     def broken(copy, root):
-        raise OSError("disk full")
+        raise OSError(28, "disk full", "/data/Zanzibar.md")
 
     for hooks in ({"prepare": broken}, {"finish": broken}):
         with pytest.raises(lab.LabError) as e:
             run(tree, tmp_path, **hooks)
-        assert e.value.kind == "copy" and "disk full" in e.value.reason
+        assert e.value.kind == "copy" and "OSError ENOSPC at " in e.value.reason and "Zanzibar" not in e.value.reason      # RUN-OUT-2
 
 
 def test_the_base_commit_of_the_copy_is_returned(tree, tmp_path):

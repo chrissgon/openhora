@@ -257,7 +257,7 @@ export function canEdit(mode) {
 
 // ---- the draft of the edit (package VQ-P11-2) -------------------------------------------------------------------------------------------------------------------------------
 export const DRAFT_LABEL = "draft: smaller and faster than the final video; changes are asked here";
-export const DRAFT_LAN = "The draft is watched and approved on this computer's own page (127.0.0.1) only.";
+export const DRAFT_LAN = "The draft is watched and approved only on the page opened where the platform runs.";
 export const DRAFT_AGAIN_LINE = "The captions changed: the old draft was deleted. Make a new draft to look at it again.";
 
 export const DRAFT_STALE_LINE = "A newer draft was made: the draft you were looking at is not the current one. The new draft is shown; look at it, then render it.";

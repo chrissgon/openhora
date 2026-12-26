@@ -65,19 +65,21 @@ export function createSpend({ meterHref }) {
    * @param {import("./spend-model.js").Credential[]} credentials
    * @param {{ usdPerMin: number, tokPerMin: number } | null} live
    * @param {number} notLive
+   * @param {import("./spend-model.js").Day | null} [day] the day's figures, which the button says without a credential
    */
-  function set(credentials, live, notLive) {
-    const spend = spendOf(credentials);
+  function set(credentials, live, notLive, day = null) {
+    const spend = spendOf(credentials, day);
     const worst = spend.worst;
     button.setAttribute("class", `pui-btn pui-soft ${TONE_CLASS[spend.tone]} wb-blk-spend-btn`);
     button.setAttribute("aria-label", spend.label);
     button.setAttribute("title", spend.label);
     const bar = h("span", { class: spend.tone === "unknown" ? "wb-blk-spend-bar is-unknown" : "wb-blk-spend-bar", "aria-hidden": "true" }, ...(worst ? fills(worst) : []));
-    button.replaceChildren(icon(spend.icon, 16), `${spend.total} today`, bar, icon("chevron-down", 16));
+    button.replaceChildren(...[icon(spend.icon, 16), spend.words, credentials.length ? bar : null, icon("chevron-down", 16)].filter((n) => n !== null));
+    pop.setAttribute("aria-label", credentials.length ? "Spend today by credential" : "Spend today");
     const rows = credentials.map((c) => meterRow(meterOf(c), c.unit, meterHref(c.name)));
     const liveFigures = liveOf(live, notLive);
     const children = [h("div", { class: "wb-blk-pop-head" }, h("span", { class: "wb-blk-t-section", text: "Spend today" }), h("span", { class: "wb-blk-t-fig", text: spend.total })),
-      h("div", { class: "wb-blk-meters" }, ...rows)];
+      credentials.length ? h("div", { class: "wb-blk-meters" }, ...rows) : h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-spend-line", text: spend.line })];
     if (liveFigures) {
       children.push(h("div", { class: "wb-blk-live-row" },
         h("span", { class: "wb-blk-live", "aria-label": liveFigures.label }, h("span", { class: "wb-blk-t-name", text: liveFigures.rate }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: liveFigures.tokens })),

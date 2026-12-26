@@ -304,27 +304,31 @@ def watch(ctx: dict, request_id: int):
     return run_stop.watch(ctx, request_id)
 
 
-def after_sync(ctx: dict, out: dict) -> dict:
-    """What `sync` does after it let the write lock go: the requests a person cancelled on the board (board.pull with defer, "cancel_later")
-    are cancelled now, each as anywhere else, and the board is written again so that the cancelled state reaches it. A cancel that is refused
-    (an effect of the request executes) is listed under the board's "refused". Returns out."""
+def after_sync(ctx: dict, out: dict, release) -> dict:
+    """What `sync` does after it let the write lock go, for what a person did on the board (board.pull with defer). The requests cancelled
+    there ("cancel_later") are cancelled, each as anywhere else; then `release(ctx, shown, task_id, pending_id)` (runtime/ops_board.py)
+    takes each review set to done ("release_later", read in the pull); then the board is written again. A refused cancel is listed under the
+    board's "refused" and the others go on. Returns out."""
     shown = out.get("board")
     later = shown.pop("cancel_later", []) if isinstance(shown, dict) else []
-    if not later:
+    releases = shown.pop("release_later", []) if isinstance(shown, dict) else []
+    if not later and not releases:
         return out
     board = importlib.import_module("board")
     for request_id in later:
         try:
             cancel_request(ctx, request_id, by="board", channel="board")
         except core.OpsError as e:
-            shown["refused"].append({"task": request_id, "state": "cancelled", "reason": str(e)})
+            shown.setdefault("refused", []).append({"task": request_id, "state": "cancelled", "reason": str(e)})
+    for task_id, pending_id in releases:
+        release(ctx, shown, task_id, pending_id)
     try:
         with core._write_lock(ctx["cfg"]):
             again = board.push(ctx)
-        shown["pushed"] = sorted({*shown["pushed"], *again["pushed"]})
-        shown["failed"] += again["failed"]
+        shown["pushed"] = sorted({*shown.get("pushed", []), *again["pushed"]})
+        shown.setdefault("failed", []).extend(again["failed"])
     except board.BoardError as e:
-        shown["failed"].append({"task": later[0], "reason": str(e)})
+        shown.setdefault("failed", []).append({"task": later[0] if later else releases[0][0], "reason": str(e)})
     return out
 
 

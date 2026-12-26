@@ -11,7 +11,7 @@ import { syncChildren, keepFocus } from "./children.js";
 import { loadingLine } from "./spinner.js";
 import { bust } from "./bust.js";
 import {
-  STATE_FILTERS, COUNTERS, TABS, counterName, activityOf, rowName, avatarName, listView, otherTabWords, emptySentence,
+  STATE_FILTERS, COUNTERS, TABS, counterName, activityOf, rowName, avatarName, listView, otherTabWords, emptySentence, WAITS_ACCEPTANCE,
 } from "./left-list-model.js";
 
 /**
@@ -22,7 +22,7 @@ import {
  * @typedef {import("./left-list-model.js").Counters} Counters
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook  called with the agent's id, unchanged
  * @typedef {{
- *   state?: "ready" | "loading", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
+ *   state?: "ready" | "loading" | "not-accepted", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
  *   projects: Project[], chosen?: string | null, group?: string | null, counters?: Counters | null, selected?: string | null, back?: boolean,
  * }} ListModel
  * `group`: the project whose group is open in the accordion (agents REQ-58): none given, the chosen project's; null, no group.
@@ -312,6 +312,7 @@ export function createLeftList(handlers, layout = {}) {
   function bodyParts(model) {
     const tab = model.tab || "rooms";
     if (model.state === "loading") return [loadingLine("Loading the agents...")];
+    if (model.state === "not-accepted") return [h("p", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: WAITS_ACCEPTANCE }))];
     const view = listView({ tab, query: model.query, stateFilters: model.stateFilters, projectFilters: model.projectFilters, projects: model.projects, chosen: model.chosen, group: model.group });
     // the empty state when the search or a state filter leaves the open project nothing (a match in a collapsed project does not count); a project that
     // holds nothing with nothing narrowed keeps its header and the others, so another can be chosen
