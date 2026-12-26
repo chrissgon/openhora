@@ -696,7 +696,7 @@ out.composer = drawer().querySelector(".wb-blk-agd-composer") !== null;
 out.text = body().textContent;
 out.sent = writes();
 """, agent=PLANNING, cannot=["say"])
-    assert o["composer"] is False and "Turned off for the page: say. Use the terminal." in o["text"] and o["sent"] == []
+    assert o["composer"] is False and "The project's settings do not allow this on the page: say." in o["text"] and o["sent"] == []
 
 
 @needs_node
@@ -889,3 +889,42 @@ drawer.set(model({ messages: [], lane: null }));
 console.log(JSON.stringify({ before, after: drawer.el.textContent }));
 """)
     assert "Nothing was asked here yet." not in out["before"] and "Nothing was asked here yet. Write to Reception what you need." in out["after"]
+
+
+SAID_TWICE = r"""
+import { chatOf } from "@JS@/app/models/drawer.js";
+const read = (messages) => ({ value: { conversation: "project", messages } });
+const person = (id, text) => ({ id, role: "user", text });
+const seen = (chat) => chat.messages.map((m) => [m.from, m.text, m.status || null]);
+"""
+
+
+@needs_node
+def test_a_line_the_service_kept_and_could_not_answer_is_drawn_once(tmp_path):
+    out = run_node(tmp_path, SAID_TWICE + r"""
+const kept = chatOf("planning", read([person(4, "Check the page.")]), [{ text: "  Check the page. ", after: 3 }]);
+const answered = chatOf("planning", read([person(4, "Check the page."), { id: 5, role: "assistant", text: "Done." }]), [{ text: "Check the page.", after: 3 }]);
+const two = chatOf("planning", read([person(4, "Check the page.")]), [{ text: "Check the page.", after: 3 }, { text: "Check the page.", after: 3 }]);
+console.log(JSON.stringify({ kept: seen(kept), answered: seen(answered), two: seen(two) }));
+""")
+    assert out["kept"] == [["person", "Check the page.", "not answered"]]
+    assert out["answered"] == [["person", "Check the page.", None], ["agent", "Done.", None], ["person", "Check the page.", "not sent"]], "an answered line is another one"
+    assert out["two"] == [["person", "Check the page.", "not answered"], ["person", "Check the page.", "not sent"]], "each stored line answers for one"
+
+
+@needs_node
+def test_an_older_line_with_the_same_words_does_not_hide_a_line_not_sent(tmp_path):
+    out = run_node(tmp_path, SAID_TWICE + r"""
+console.log(JSON.stringify(seen(chatOf("planning", read([person(4, "Check the page.")]), [{ text: "Check the page.", after: 4 }]))));
+""")
+    assert out == [["person", "Check the page.", None], ["person", "Check the page.", "not sent"]]
+
+
+@needs_node
+def test_a_state_with_no_known_start_is_the_word_alone(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { stateLine } from "@JS@/blocks/agent-now.js";
+console.log(JSON.stringify([stateLine("working", "").textContent, stateLine("working", "3 min").textContent]));
+""")
+    assert out == ["Working", "Working for 3 min"]

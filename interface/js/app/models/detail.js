@@ -17,6 +17,7 @@ import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { heldBlock, onlyItsTurn } from "./board.js";
 import { clock, runningFor } from "../../format.js";
 import { requestLanguageWords, requestModelWords } from "../../models.js";
+import { notHeld } from "./gaps.js";
 
 /**
  * @typedef {import("../../screens/task_detail.js").TaskDetailModel} TaskDetailModel
@@ -109,7 +110,7 @@ export function heldOf(status, id) {
  */
 export function taskView({ id, answer, error = null, status = null, permitted, retry = null, now }) {
   const row = answer && answer.task ? answer.task : null;
-  if (!row) return error ? { kind: "task", state: "error", task: { id: String(id) } } : null;
+  if (!row) return error ? { kind: "task", state: notHeld(error) ? "absent" : "error", task: { id: String(id) } } : null;
   /** @type {RetryOffer} */
   const offer = { permitted, status: retry ? retry.status : "idle", ...(retry && retry.refusal ? { refusal: retry.refusal } : {}) };
   return {
@@ -137,7 +138,7 @@ const markWord = (word) => (word === "waiting" ? "waiting for you" : word || "id
  */
 export function requestView({ id, status, agents = null, error = null, accepted = true, liveStates = null }) {
   const request = listOf(status && status.requests).find((r) => r.id === id) || null;
-  if (!request) return status || error ? { kind: "request", state: "error", request: { number: id } } : null;
+  if (!request) return status || error ? { kind: "request", state: status || notHeld(error) ? "absent" : "error", request: { number: id } } : null;
   const rows = /** @type {ChromeAgentRow[]} */ (listOf(agents && agents.agents));
   /** @type {import("./chrome.js").ProjectReads} */
   const reads = /** @type {import("./chrome.js").ProjectReads} */ (/** @type {unknown} */ ({ status, agents, agentStates: liveStates }));

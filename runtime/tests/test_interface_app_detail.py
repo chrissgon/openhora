@@ -211,7 +211,7 @@ console.log(JSON.stringify({ views: STATUS.requests.map((r) => requestView({ id:
         assert [s["state"] for s in got["steps"]] == [("waiting for you" if t["state"] == "waiting" else t["state"]) for t in tasks]
         running = next((t for t in tasks if t["state"] == "running"), None)
         assert got.get("room") == (area_name(running["agent"] or PLANNING) if running else None), "now in the room of its running step"
-    assert out["missing"] == {"kind": "request", "state": "error", "request": {"number": 999999999}}, "a request status does not hold: the error state"
+    assert out["missing"] == {"kind": "request", "state": "absent", "request": {"number": 999999999}}, "a request status does not hold: said as absent"
     assert out["unread"] is None, "nothing drawn before status answered"
 
 
@@ -346,22 +346,42 @@ const el = frame.overlay.children[0];
 console.log(JSON.stringify({ button: Boolean(el.querySelector(".wb-blk-tk-retry")), line: el.querySelector(".wb-blk-tk-withheld") ? el.querySelector(".wb-blk-tk-withheld").textContent : null,
   writes: writes() }));
 """)
-    assert out["button"] is False and out["line"] == "Turned off for the page: retry. Use the terminal." and out["writes"] == []
+    assert out["button"] is False and out["line"] == "The project's settings do not allow this on the page: retry." and out["writes"] == []
+
+
+ABSENT = r"""
+import { mount } from "@JS@/app/mount/detail.js";
+const frame = createDesktopFrame({ backdrop });
+const at = `#/p/${PID}/@WHAT@/424242`;
+const m = mount(context(at, { frame }));
+m.update(context(at, { frame }));
+await settle();
+m.update(context(at, { frame }));
+const el = frame.overlay.children[0];
+const note = el.querySelector(".wb-blk-note-text");
+console.log(JSON.stringify({ region: el.attrs["aria-label"], text: el.textContent, note: note ? note.textContent : null, alert: el.querySelector(".pui-error") !== null }));
+"""
 
 
 @needs_node
-def test_a_task_the_service_does_not_hold_draws_the_error_state_named_by_the_routes_id(tmp_path):
-    out = node(tmp_path, prelude(failing={"task": [404, "not_found", "No such task."]}) + r"""
-import { mount } from "@JS@/app/mount/detail.js";
-const frame = createDesktopFrame({ backdrop });
-const m = mount(context(`#/p/${PID}/task/424242`, { frame }));
-m.update(context(`#/p/${PID}/task/424242`, { frame }));
-await settle();
-m.update(context(`#/p/${PID}/task/424242`, { frame }));
-const el = frame.overlay.children[0];
-console.log(JSON.stringify({ region: el.attrs["aria-label"], note: el.querySelector(".wb-blk-note-text").textContent }));
-""")
-    assert out == {"region": "Task 424242, the read failed", "note": "The read failed."}
+def test_a_task_that_does_not_exist_is_said_as_such(tmp_path):
+    for status, word, sentence in ((409, "refused", "no task 424242"), (404, "not_found", "No such task.")):
+        out = node(tmp_path, prelude(failing={"task": [status, word, sentence]}) + ABSENT.replace("@WHAT@", "task"))
+        assert "There is no task #424242 in this project." in out["text"] and "read failed" not in out["text"] + out["region"] and out["alert"] is False, out
+
+
+@needs_node
+def test_a_read_that_failed_is_not_said_as_absent(tmp_path):
+    out = node(tmp_path, prelude(failing={"task": [500, "internal", "boom"]}) + ABSENT.replace("@WHAT@", "task"))
+    assert out["region"] == "Task 424242, the read failed" and out["note"] == "The read failed." and "no task" not in out["text"]
+
+
+@needs_node
+def test_a_request_the_status_does_not_hold_is_said_as_such(tmp_path):
+    out = node(tmp_path, prelude() + ABSENT.replace("@WHAT@", "request"))
+    assert "There is no request #424242 in this project." in out["text"] and "read failed" not in out["text"] + out["region"] and out["alert"] is False, out
+    out = node(tmp_path, prelude(failing={"status": [500, "internal", "boom"]}) + ABSENT.replace("@WHAT@", "request"))
+    assert out["note"] == "The read failed." and "no request" not in out["text"]
 
 
 @needs_node

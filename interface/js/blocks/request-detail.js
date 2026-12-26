@@ -8,7 +8,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { arrowNav } from "../frame/arrows.js";
 import { syncChildren, keepFocus } from "./children.js";
-import { panel, createHead, title, stateBadge, section, errorNote, avatar } from "./task-detail-parts.js";
+import { panel, createHead, title, stateBadge, section, errorNote, absentNote, avatar } from "./task-detail-parts.js";
 import { WORDS, requestRegionName, requestTitle, progressLine, stepsName, stepName, stepWordClass, waitingName } from "./task-detail-model.js";
 
 /**
@@ -64,7 +64,7 @@ export function createRequestDetail({ onClose, onBack = () => {}, stepHref, deci
   el.append(head.el, body);
 
   /**
-   * @param {{ state: "ready" | "error", request: import("./task-detail-model.js").Request, back?: string | null }} model
+   * @param {{ state: "ready" | "error" | "absent", request: import("./task-detail-model.js").Request, back?: string | null }} model
    */
   function set({ state, request, back = null }) {
     hasBack = Boolean(back);
@@ -74,7 +74,7 @@ export function createRequestDetail({ onClose, onBack = () => {}, stepHref, deci
     const wanted = named
       ? [section(WORDS.steps, (request.steps || []).length, stepList(request, stepHref, lookOf)),
         h("section", { class: "wb-blk-tk-sect", "aria-label": "Links" }, requestLinks(request.waiting || 0, decisionsHref, messagesHref))]
-      : [errorNote(WORDS.readFailed)];
+      : [state === "absent" ? absentNote(`There is no request #${request.number} in this project.`) : errorNote(WORDS.readFailed)];
     keepFocus(body, () => syncChildren(body, wanted));
   }
   return { el, set, grip };

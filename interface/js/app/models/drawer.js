@@ -94,7 +94,8 @@ import { decisionIdsOf } from "./chat-decisions.js";
  * words; the messages to the planning agent that could not be sent and the sentence said under them (why the last line was not sent).
  * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
  * (the screen's own spec of it, so that a redraw keeps it standing).
- * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: string[], sayNote?: string | null,
+ * @typedef {{ text: string, after: number }} Unsent a line the service did not take, and the newest line of the conversation when it was pressed
+ * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: Unsent[], sayNote?: string | null,
  *   editing?: { id: number, error?: string | null } | null, filter?: boolean, dialog?: import("../../screens/agent_drawer.js").EraseDialog | null,
  *   memoryError?: string | null }} DrawerMemory
  */
@@ -151,9 +152,6 @@ export const MODE_LINES = Object.freeze(/** @type {Record<string, string>} */ ({
 
 /** The Model section's row of the agent's default (the block's own row id), which the service calls `default`. */
 export const DEFAULT_ROW = "default, auto";
-
-/** The words of a state the service does not give yet (G-21: how long the agent has been in its state). */
-export const SINCE_UNKNOWN = "a time the service does not give yet";
 
 /** The holders of agent-chains while the chain-holding read (G-34) is not read: the table the link opens names them. */
 export const HOLDERS = "Those listed in the holders table";
@@ -549,7 +547,7 @@ export function profileOf(read, states, error) {
  * The Chat tab: the agent's conversation (G-32; the planning agent's is the project conversation, D-10): the person's lines and the agent's, oldest
  * first, then the lines the page could not send. A conversation read the service lacks (404) draws the one sentence.
  * An agent's answer that names open decisions carries their rows (chat-decisions.js).
- * @param {string} agent @param {Read<ConversationAnswer>} read @param {string[]} unsent @param {boolean} [closed] the thread is not open to the page (G-32): nothing is read
+ * @param {string} agent @param {Read<ConversationAnswer>} read @param {Unsent[]} unsent @param {boolean} [closed] the thread is not open to the page (G-32): nothing is read
  * @param {Decision[]} [open] every open decision of the project
  * @returns {{ messages: Message[], lane: { text: string } | null, closed?: boolean }}
  */
@@ -569,7 +567,18 @@ export function chatOf(agent, read, unsent, closed = false, open = []) {
     }
     return /** @type {Message} */ ({ id, from: "system", text });
   });
-  unsent.forEach((text, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
+  // the service stores a line before it fails to answer it: a stored line with the same words, written after the press and with no answer under it, is that
+  // line and is drawn once; each stored line answers for one
+  const taken = new Set();
+  const left = unsent.filter((line) => {
+    const at = messages.findIndex((m, i) => m.from === "person" && !taken.has(m.id) && m.id > line.after && m.text.trim() === line.text.trim()
+      && !(messages[i + 1] && messages[i + 1].from === "agent"));
+    if (at < 0) return true;
+    taken.add(messages[at].id);
+    messages[at] = /** @type {Message} */ ({ ...messages[at], status: "not answered" });
+    return false;
+  });
+  left.forEach(({ text }, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
   // `unread`: an empty list that is not yet the conversation's
   return { messages, lane: null, ...(read.value ? {} : { unread: true }) };
 }
@@ -661,7 +670,7 @@ export function drawerOf(input) {
   // how long: the oldest open decision of a waiting agent; else the live state read (G-21) when it says the same state word as the drawer
   const live = input.states && input.states.value ? listOf(input.states.value.agents).find((a) => a && a.agent === name) : undefined;
   const liveSince = live && live.state === state ? age(live.since, now) : "";
-  const since = state === "waiting" && oldest ? age(oldest, now) || SINCE_UNKNOWN : liveSince || SINCE_UNKNOWN;
+  const since = state === "waiting" && oldest ? age(oldest, now) : liveSince;
   /** @type {Running[]} */
   const running = tasks.filter((t) => t.state === "running").map((t) => ({ id: num(t.id), title: String(t.title || ""), age: "", mark: "running" }));
   /** @type {NowData} */

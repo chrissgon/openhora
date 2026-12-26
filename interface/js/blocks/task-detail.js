@@ -8,7 +8,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, keepFocus } from "./children.js";
 import { spinner } from "./spinner.js";
-import { panel, createHead, title, stateBadge, section, commandBox, errorNote, withheldLine } from "./task-detail-parts.js";
+import { panel, createHead, title, stateBadge, section, commandBox, errorNote, absentNote, withheldLine } from "./task-detail-parts.js";
 import { WORDS, costWord, retryOffered, retryName, copyName, runName, taskRegionName } from "./task-detail-model.js";
 
 /**
@@ -113,7 +113,7 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
   el.append(head.el, body);
 
   /**
-   * @param {{ state: "ready" | "error", task: import("./task-detail-model.js").Task, back?: string | null,
+   * @param {{ state: "ready" | "error" | "absent", task: import("./task-detail-model.js").Task, back?: string | null,
    *   retry?: { permitted: boolean, status?: "idle" | "sending" | "refused", refusal?: string } }} model
    * `back`: the opener's name when the detail was opened from another drawer content ("Ada", "Engineering"), else null.
    * `retry.permitted`: the page's permissions allow `retry`; without it the withheld line stands where Retry would be.
@@ -128,7 +128,9 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
 
     /** @type {HTMLElement[]} */
     const wanted = [];
-    if (state === "error") {
+    if (state === "absent") {
+      wanted.push(absentNote(`There is no task #${task.id} in this project.`));
+    } else if (state === "error") {
       wanted.push(errorNote(WORDS.readFailed));
     } else {
       if (retryOffered(task.state)) {

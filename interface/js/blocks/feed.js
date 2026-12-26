@@ -30,7 +30,7 @@ export const FEED_WORDS = Object.freeze({
   emptyDay: "Nothing happened on this day.",
   backToToday: "Back to today",
   older: "Doing-now lines are kept for today and yesterday.",
-  notAccepted: "This project's configuration is not accepted yet. Accept it in the terminal.",
+  notAccepted: "This project's settings changed and wait to be accepted.",
   copy: "Copy",
   readFailed: "The feed could not be read.",
   tryAgain: "Try again",

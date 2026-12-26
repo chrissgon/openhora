@@ -278,7 +278,7 @@ def test_the_feed_states_carry_the_boards_copy(tmp_path):
     assert o["olderDays"] == ["Today", "Yesterday", "Mon 24 Nov"]
     na = o["notAccepted"]["kids"]
     assert [k["cls"] for k in na] == ["wb-blk-group-label", "pui-list wb-blk-feed-list is-dim", "wb-blk-note pui-soft pui-error", "wb-blk-feed-cmd"]
-    assert na[2]["role"] == "alert" and na[2]["text"] == "This project's configuration is not accepted yet. Accept it in the terminal."
+    assert na[2]["role"] == "alert" and na[2]["text"] == "This project's settings changed and wait to be accepted."
     assert na[3]["text"] == "openhora accept-config --project northwind-siteCopy"
     assert [k["cls"] for k in o["filteredSome"]["kids"]] == ["wb-blk-note pui-soft pui-muted", "wb-blk-group-label", "pui-list wb-blk-feed-list"]
     assert o["calls"] == [["retry"], ["back"], ["copy", "openhora accept-config --project northwind-site"]]

@@ -118,6 +118,11 @@ export function errorNote(text) {
   return h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text }));
 }
 
+/** What stands in the place of a task or a request the project does not have: a plain line, not an alert. @param {string} text */
+export function absentNote(text) {
+  return h("p", { class: "wb-blk-t-muted wb-blk-tk-absent", text });
+}
+
 /** The muted line that stands where a withheld control would be. @param {string} text */
 export function withheldLine(text) {
   return h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-withheld", role: "note", text });

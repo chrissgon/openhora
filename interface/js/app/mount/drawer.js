@@ -115,6 +115,8 @@ export function mount(first) {
   let drawnProfile = null;
   /** @type {AgentRow | null} the agent row of the last draw */
   let drawnAgent = null;
+  /** The newest line of the conversation drawn: a line pressed now is stored after it. */
+  let newestLine = 0;
   /** @type {DrawnMemory[]} the memory items the last draw drew, with their hashes */
   let drawnMemories = [];
   /** How many memories were made from the agent's chat, by the last draw. */
@@ -169,9 +171,9 @@ export function mount(first) {
 
   /**
    * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones; the job's sentence is said under the chat.
-   * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {string} text
+   * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {{ text: string, after: number }} line
    */
-  async function follow(job, key, text) {
+  async function follow(job, key, line) {
     /** @type {import("../reads.js").Job | null} */
     let last = null;
     try {
@@ -181,7 +183,7 @@ export function mount(first) {
     }
     if (!last || last.state !== "failed" || held !== key) return;
     const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
-    memory.unsent = [...(memory.unsent || []), text];
+    memory.unsent = [...(memory.unsent || []), line];
     memory.sayNote = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
     draw();
   }
@@ -294,12 +296,13 @@ export function mount(first) {
           const p = project();
           const name = agent();
           const composer = screen.drawer.composer();
+          const line = { text, after: newestLine };
           write(async () => {
             const job = name === PLANNING ? await ctx.api.say(p, text) : await ctx.api.say(p, text, { conversation: chatKey(name) });
             if (composer) composer.clear();
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
-            if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, text);
-          }, (t) => { memory.unsent = [...(memory.unsent || []), text]; memory.sayNote = t; if (composer) composer.clear(); });
+            if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, line);
+          }, (t) => { memory.unsent = [...(memory.unsent || []), line]; memory.sayNote = t; if (composer) composer.clear(); });
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
         onFilter: (on) => { memory.filter = on; draw(); },
@@ -404,6 +407,8 @@ export function mount(first) {
       memory, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
       sayWithheld: ctx.can("say") ? null : lineText(["say"]),
     });
+    const said = /** @type {{ messages?: { id?: unknown }[] } | null} */ (stateOf(handles.conversation).value);
+    newestLine = (said && Array.isArray(said.messages) ? said.messages : []).reduce((most, m) => Math.max(most, Number(m.id) || 0), 0);
     drawnConsent = out.consent;
     drawnProfile = out.profile;
     drawnMemories = out.memories;

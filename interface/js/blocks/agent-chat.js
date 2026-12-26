@@ -10,7 +10,7 @@ import { decisionRow } from "./agent-now.js";
 /** @typedef {import("./agent-parts.js").LookOf} LookOf */
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
 /**
- * @typedef {{ id: number, from: "person", text: string, time: string, status?: "queued" | "not sent" }
+ * @typedef {{ id: number, from: "person", text: string, time: string, status?: "queued" | "not sent" | "not answered" }
  *   | { id: number, from: "agent", text: string, time: string, clamped?: boolean, decisions?: import("./agent-now.js").Decision[] }
  *   | { id: number, from: "system", text: string }} Message
  */
@@ -27,8 +27,9 @@ export const COMPOSER_MAX_ROWS = 6;
 export function messageLine(message, agent, handlers) {
   if (message.from === "system") return h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-msg-system", text: message.text });
   if (message.from === "person") {
-    const status = message.status ? h("span", { class: message.status === "not sent" ? "wb-blk-agd-msg-state is-error" : "wb-blk-agd-msg-state" },
-      icon(message.status === "not sent" ? "circle-alert" : "clock", 12), h("span", { text: message.status })) : null;
+    const failed = message.status === "not sent" || message.status === "not answered";
+    const status = message.status ? h("span", { class: failed ? "wb-blk-agd-msg-state is-error" : "wb-blk-agd-msg-state" },
+      icon(failed ? "circle-alert" : "clock", 12), h("span", { text: message.status })) : null;
     return h("div", { class: "wb-blk-agd-msg is-person", role: "group", "aria-label": "You" }, h("span", { class: "wb-blk-agd-sr", text: "You:" }),
       h("p", { class: "wb-blk-agd-msg-text", text: message.text }), h("div", { class: "wb-blk-agd-msg-foot" }, status, h("span", { text: message.time })));
   }

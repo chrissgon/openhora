@@ -155,7 +155,7 @@ export function laneBlock(lane, onCopy) {
   if (lane.state === "not-measured" && lane.cause) el.append(h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-gd-sentence", text: lane.cause }));
   el.append(
     h("dl", { class: "wb-blk-gd-kv" }, h("dt", { text: "Route" }), h("dd", { text: lane.route }), h("dt", { text: "Model" }), h("dd", { text: lane.model })),
-    h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-gd-sentence", text: "What leaves this machine, kind by kind:" }),
+    h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-gd-sentence", text: "What leaves the platform, kind by kind:" }),
     h("ul", { class: "wb-blk-gd-list wb-blk-t-small" }, ...lane.leaves.map((item) => h("li", { text: item }))),
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-gd-sentence", text: lane.retention }),
     commandField(lane.command, onCopy));

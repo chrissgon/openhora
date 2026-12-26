@@ -226,8 +226,8 @@ def test_the_buttons_and_the_words_of_the_model(tmp_path):
     assert o["question"] == [["answered", "Send answer", "Sending...", True]]
     assert o["unknown"] == o["effect"] and o["kind"] == [] and o["none"] == []
     assert o["withheld"] == [["rejected", "Reject", "Rejecting...", False]] and o["lan"] == o["withheld"]
-    assert o["lines"] == ["Turned off for the page: approve. Use the terminal.", "Turned off for the page: approve, reject. Use the terminal.",
-                          "Turned off for the page: approve. Use the terminal.", ""]
+    assert o["lines"] == ["The project's settings do not allow this on the page: approve.", "The project's settings do not allow this on the page: approve, reject.",
+                          "The project's settings do not allow this on the page: approve.", ""]
     assert o["jobs"] == [True, False, True, False, True]
     assert o["results"] == ["Effect approved", "Question answered", "Review released", "Request routed", "Request cancelled"]
     assert o["next"] == ["Next decision (1 left)", "Next decision (4 left)"]
@@ -385,9 +385,9 @@ out.flight = { buttons: btns(el), working: q(el, ".wb-blk-dcd-working") ? [q(el,
   spin: q(el, "[aria-busy] .wb-blk-spin").attrs.class, note: q(el, "input").disabled };
 el = draw(effect({ busy: "rejected" }));
 out.reject = { buttons: btns(el), working: Boolean(q(el, ".wb-blk-dcd-working")) };
-el = draw(effect({ failure: { text: "The service had an internal error. The details are in its terminal." } }));
+el = draw(effect({ failure: { text: "Something went wrong and the result is not known. Load the page again to see whether it was taken." } }));
 out.failure = { notes: notes(el), order: order(el), buttons: btns(el), icon: q(el, ".wb-blk-note .wb-icon").attrs.class };
-el = draw(effect({ failure: { text: "Not sent: the project's configuration is not accepted yet. Accept it in the terminal.", command: "openhora accept-config --project northwind-site" } }));
+el = draw(effect({ failure: { text: "Not sent: this project's settings changed and wait to be accepted.", command: "openhora accept-config --project northwind-site" } }));
 q(el, ".wb-blk-dcd-copy").click();
 out.config = { notes: notes(el), order: order(el), code: q(el, ".wb-blk-dcd-command code").textContent, copy: [q(el, ".wb-blk-dcd-copy").textContent, q(el, ".wb-blk-dcd-copy").attrs["aria-label"]] };
 el = draw(effect({ withheld: ["approved"] }));
@@ -438,17 +438,17 @@ def test_every_state_of_the_boards(tmp_path):
     assert f["working"] == ["Working...", "status"] and f["spin"] == "wb-blk-spin wb-blk-spin-12" and f["note"] is True
     assert [b["text"] for b in o["reject"]["buttons"]] == ["Rejecting...", "Approve this content"] and o["reject"]["working"] is False
     # the failure line above the buttons, which are enabled again (REQ-25); the configuration's refusal with its command and Copy (REQ-56)
-    assert o["failure"]["notes"] == [["alert", "The service had an internal error. The details are in its terminal."]]
+    assert o["failure"]["notes"] == [["alert", "Something went wrong and the result is not known. Load the page again to see whether it was taken."]]
     assert o["failure"]["order"][-2:] == ["wb-blk-note pui-soft pui-error", "wb-blk-actions wb-blk-dcd-actions"] and not any(b["disabled"] for b in o["failure"]["buttons"])
     assert o["failure"]["icon"] == "wb-icon wb-icon-circle-alert wb-i16"
     c = o["config"]
-    assert c["notes"] == [["alert", "Not sent: the project's configuration is not accepted yet. Accept it in the terminal."]]
+    assert c["notes"] == [["alert", "Not sent: this project's settings changed and wait to be accepted."]]
     assert c["order"][-3:] == ["wb-blk-note pui-soft pui-error", "wb-blk-dcd-command", "wb-blk-actions wb-blk-dcd-actions"]
     assert c["code"] == "openhora accept-config --project northwind-site" and c["copy"] == ["Copy", "Copy: Accept the configuration"]
     # the policy line under the remaining controls (REQ-23); the LAN page's sentence in the content's flow, with Reject left (only for a delivery)
-    assert o["withheld"]["buttons"] == ["Reject"] and o["withheld"]["line"] == ["Turned off for the page: approve. Use the terminal.", "note"]
+    assert o["withheld"]["buttons"] == ["Reject"] and o["withheld"]["line"] == ["The project's settings do not allow this on the page: approve.", "note"]
     assert o["withheld"]["order"][-2:] == ["wb-blk-actions wb-blk-dcd-actions", "wb-blk-dcd-withheld"]
-    assert o["lan"] == {"buttons": ["Reject"], "lines": ["Approve the delivery on this computer's own page (127.0.0.1): a video is never approved over the local network."], "withheld": False}
+    assert o["lan"] == {"buttons": ["Reject"], "lines": ["A video is approved only on the page opened where the platform runs, never from another device."], "withheld": False}
     assert o["lanPublish"] == ["Reject", "Approve this content"]
     # resolved: the sunken line, the success chip, the muted title, then "Next decision (n left)" with the arrow-right icon (REQ-26, REQ-57)
     r = o["resolved"]
@@ -507,7 +507,7 @@ const keys = (el, k, extra) => (el.listeners.keydown || []).forEach((fn) => fn({
 keys(area, "Enter", {});
 keys(area, "Enter", { ctrlKey: true });
 keys(q(c.el, "textarea"), "Enter", { metaKey: true });
-c.set(question({ failure: { text: "The service had an internal error. The details are in its terminal." } }));
+c.set(question({ failure: { text: "Something went wrong and the result is not known. Load the page again to see whether it was taken." } }));
 out.kept = q(c.el, "textarea").value;
 c.set(question({ id: 45 }));
 out.fresh = q(c.el, "textarea").value;
@@ -761,7 +761,7 @@ c.set({ ...route(false), id: 52 });
 out.closed = q(c.el, "details").open;
 // a failure drawn again by a redraw is not announced again; a new one is
 c = createDecisionCard(handlers);
-const fail = { text: "The service had an internal error. The details are in its terminal." };
+const fail = { text: "Something went wrong and the result is not known. Load the page again to see whether it was taken." };
 c.set(question({ failure: fail }));
 const roles = [q(c.el, ".wb-blk-note").attrs.role || null];
 c.set(question({ failure: fail }));

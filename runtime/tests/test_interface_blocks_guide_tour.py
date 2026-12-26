@@ -272,7 +272,7 @@ def test_the_guide_draws_its_states_tabs_and_parts_in_the_boards_order(tmp_path)
     lane = o["rows"]["lane"]
     assert lane["label"] == "Quick conversation" and lane["items"] == 3 and lane["copy"] == "Copy: Read what leaves this machine, then turn it on again"
     assert lane["text"].startswith("Quick conversationoffThe quick conversation is off for this project.Routeprovider-oneModelexample-model-a")
-    assert "What leaves this machine, kind by kind:" in lane["text"] and "The route keeps requests for 30 days." in lane["text"]
+    assert "What leaves the platform, kind by kind:" in lane["text"] and "The route keeps requests for 30 days." in lane["text"]
     assert o["wrapped"] == "work", "Home goes to the first tab and Left wraps to the last"
     assert o["calls"] == ["retry", "copy:openhora accept-config --project northwind-site:Accept the configuration", "tour:project", "link:channels", "close", "close", "grip"]
     assert o["focused"] is True and o["ended"] == {"panel": "Connections", "focus": "pui-btn pui-outline pui-surface wb-blk-gd-tour", "part": "channels"}

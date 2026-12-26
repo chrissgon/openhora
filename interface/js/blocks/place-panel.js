@@ -214,7 +214,7 @@ export function command(label, text, { onCopy, copied = false, name } = {}) {
  */
 export function leaves(leave, never) {
   const list = (/** @type {string[]} */ items) => h("ul", { class: "wb-blk-pl-bullets" }, ...items.map((t) => h("li", { text: t })));
-  return section("What leaves this machine", {},
+  return section("What leaves the platform", {},
     h("p", { class: "wb-blk-pl-sub", text: "Leaves" }), list(leave),
     h("p", { class: "wb-blk-pl-sub", text: "Never leaves" }), list(never));
 }

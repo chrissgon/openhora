@@ -265,9 +265,9 @@ console.log(JSON.stringify({
     assert out["comment"] == {"request": {"call": "answer", "text": "shorter"}} and out["release"] == {"request": {"call": "release"}}
     assert out["route"] == {"request": {"call": "route", "task": ITEMS["question"]["task_id"], "flow": "demo"}}
     assert out["cancel"] == {"request": {"call": "cancel", "task": ITEMS["question"]["task_id"]}} and out["unknown"] is None
-    assert out["withheld"] == {"refusal": "Turned off for the page: answer. Use the terminal."}
+    assert out["withheld"] == {"refusal": "The project's settings do not allow this on the page: answer."}
     f412, busy, refused, lost = out["failures"]
-    assert f412["command"] == "openhora accept-config" and f412["word"] == "approved" and "not accepted" in f412["text"]
+    assert f412["command"] == "openhora accept-config" and f412["word"] == "approved" and "wait to be accepted" in f412["text"]
     assert busy["text"].startswith("A model run is already going") and refused["text"] == "the decision is resolved" and "could not be reached" in lost["text"]
     assert out["job"][0] == {"text": "the run failed", "word": "approved"} and out["job"][1]["text"] == "The router could not run: no flow."
 
@@ -336,7 +336,7 @@ console.log(JSON.stringify({ writes: writes(), note: one(".wb-blk-dcd .wb-blk-no
   command: one(".wb-blk-dcd-command-code") ? one(".wb-blk-dcd-command-code").textContent : "", enabled: !word("accepted").disabled }));
 """)
     assert out["writes"] == [["approve", PID, a["id"]]], "an acceptance's approval sends no sha256"
-    assert "not accepted" in out["note"] and out["command"] == "openhora accept-config --sha256 0" and out["enabled"], \
+    assert "wait to be accepted" in out["note"] and out["command"] == "openhora accept-config --sha256 0" and out["enabled"], \
         "the 412 is said above the buttons with the accept command to copy, and the buttons stay enabled"
 
 
@@ -407,7 +407,7 @@ app.start();
 await settle();
 console.log(JSON.stringify({ words: all("[data-word]", card()).map((b) => b.attrs["data-word"]), text: card().textContent }));
 """)
-    assert out["words"] == ["rejected"] and "never approved over the local network" in out["text"]
+    assert out["words"] == ["rejected"] and "never from another device" in out["text"]
 
 
 # --- a delivery's lines on this computer's own page, the bodies as Markdown, Escape over a typed field (review SEC-2, DEL-1, DEL-2, B2) ------------------

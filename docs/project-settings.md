@@ -1,8 +1,8 @@
 # Project settings: where each thing is done today
 
-When the platform says "do it in the project's settings", this page says how. The settings are one file of the project and a few commands. Checked against the code on 2026-12-23.
+When the platform says "do it in the project's settings", this page says how. The settings are one file of the project and a few commands. Checked against the code on 2026-12-26.
 
-**Today the platform's page shows example data, not your project, so it does none of these yet.**
+**The platform's page shows your project. For most of the settings below it can only show what is set, or nothing.**
 
 ## Before you start
 
@@ -26,14 +26,14 @@ When the platform says "do it in the project's settings", this page says how. Th
 
 | What you want | Where it is done | What the platform's page does today |
 |---|---|---|
-| 1. Accept the settings | command | example data only |
-| 2. People and permissions | settings file | example data only |
-| 3. A wider permission | command | example data only |
-| 4. Limits | settings file | example data only |
-| 5. Connect an account | command | example data only |
-| 6. Folders, calendars, task lists | settings file | example data only |
-| 7. Add a mailbox or a calendar | command | example data only |
-| 8. The part that reads sources | command | example data only |
+| 1. Accept the settings | command | says that they wait, and gives the command to copy |
+| 2. People and permissions | settings file | not yet |
+| 3. A wider permission | command | makes a permission narrower; for a wider one it gives the command |
+| 4. Limits | settings file | shows the limits and today's use; does not change them |
+| 5. Connect an account | command | shows what is connected; does not connect |
+| 6. Folders, calendars, task lists | settings file | not yet |
+| 7. Add a mailbox or a calendar | command | not yet |
+| 8. The part that reads sources | command | not yet |
 
 ## 1. Accept the settings
 

@@ -62,9 +62,9 @@ export const WORDS = Object.freeze({
   heldBadge: "held",
   retry: "Retry",
   retrying: "Retrying...",
-  retryWithheld: "Turned off for the page: retry. Use the terminal.",
+  retryWithheld: "The project's settings do not allow this on the page: retry.",
   reopen: "Reopen",
-  reopenWithheld: "Turned off for the page: reopen. Use the terminal.",
+  reopenWithheld: "The project's settings do not allow this on the page: reopen.",
   readFailed: "The read failed.",
   failure: "Failure",
   ending: "Ending",
@@ -101,19 +101,19 @@ export const gripName = (size) => `${WORDS.panelSize}, ${size}`;
 
 /**
  * The task drawer's name: "Task t-0415, failed", "Task t-0416, ready, held", "Task t-0415, the read failed"; on the phone's sheet ", half" follows.
- * @param {"ready" | "error"} state @param {Task} task @param {string | null} [size]
+ * @param {"ready" | "error" | "absent"} state @param {Task} task @param {string | null} [size]
  */
 export function taskRegionName(state, task, size) {
-  const base = state === "error" ? `Task ${task.id}, the read failed` : `Task ${task.id}, ${task.state || ""}${task.held ? ", held" : ""}`;
+  const base = state === "error" ? `Task ${task.id}, the read failed` : state === "absent" ? `Task ${task.id}` : `Task ${task.id}, ${task.state || ""}${task.held ? ", held" : ""}`;
   return size ? `${base}, ${size}` : base;
 }
 
 /** "Run #88, failed". @param {Run} run */
 export const runName = (run) => `Run #${run.number}, ${run.state}`;
 
-/** The request drawer's name: "Request #12, running"; when the read failed, "Request #12". @param {"ready" | "error"} state @param {Request} request */
+/** The request drawer's name: "Request #12, running"; when the read failed, "Request #12". @param {"ready" | "error" | "absent"} state @param {Request} request */
 export function requestRegionName(state, request) {
-  return state === "error" ? `Request #${request.number}` : `Request #${request.number}, ${request.state || ""}`;
+  return state !== "ready" ? `Request #${request.number}` : `Request #${request.number}, ${request.state || ""}`;
 }
 
 /** The request's title as its head writes it: "#12 · Add the pricing page"; with no title, "Request #12". @param {Request} request */
@@ -123,7 +123,7 @@ export function requestTitle(request) {
 
 /** "2 of 5 steps done · now in Engineering"; with no room, the first part alone. @param {Request} request */
 export function progressLine(request) {
-  const first = `${request.done || 0} of ${request.total || 0} steps done`;
+  const first = request.total ? `${request.done || 0} of ${request.total} steps done` : "No steps yet";
   return request.room ? `${first} · now in ${request.room}` : first;
 }
 
