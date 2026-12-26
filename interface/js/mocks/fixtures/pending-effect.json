@@ -12,6 +12,7 @@
       "blocked": false,
       "file": null,
       "files": 1,
+      "kept": false,
       "refused": [],
       "removed": 0,
       "sha256": "8c09b37123eb0d9dcec63788149e576b1614ed481ad002512d0a47a09cbf59fc"
