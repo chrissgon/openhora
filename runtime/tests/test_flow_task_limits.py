@@ -100,7 +100,7 @@ def test_the_plan_carries_shows_and_hashes_the_limits_and_the_store_keeps_them(w
     item, row = approved_task(world)
     task = item["payload"]["tasks"][0]
     assert task["max_cost_usd"] == 0.5 and task["timeout_seconds"] == 600
-    assert "Limits of a task: Scan: at most $0.5 a run, at most 600 s a run." in item["body"]
+    assert "Limits of a task: Scan: at most $0.5 a run, new tries included, at most 600 s a run." in item["body"]
     assert row["max_cost_usd"] == 0.5 and row["timeout_seconds"] == 600
     other = copy.deepcopy(item["payload"]["tasks"])
     other[0]["timeout_seconds"] = 601
@@ -169,7 +169,7 @@ def test_a_run_that_crosses_the_spend_limit_stops_with_it_named(world, monkeypat
     approved_task(world)
     stub_run(monkeypatch, failure="adapter", reported={"cost_usd": 0.5})
     out = ops.run_next(world["path"])
-    assert out["status"] == "failed" and "the task's cost limit was reached: max_cost_usd 0.5" in out["failure"]["reason"]
+    assert out["status"] == "failed" and "used about 0.50 of 0.50 dollars" in out["failure"]["reason"]
 
 
 def test_a_run_that_failed_under_both_limits_keeps_the_reason_it_had(world, monkeypatch):

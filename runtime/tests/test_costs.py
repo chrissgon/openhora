@@ -262,3 +262,28 @@ def test_an_attempt_set_aside_with_a_request_under_way_flags_the_run(tmp_path, u
     rows = costs.summary([{"started_at": "2026-10-01T12:00:00Z", "agent": "x", "model": "m", "adapter": "h", "cost_usd": None,
                            "tokens": None, "run_dir": run}], table(m=PRICE))
     assert rows[0]["lower_bound_runs"] == 1
+
+
+def test_attempt_cost_takes_the_larger_and_never_guesses(tmp_path):
+    def folder(name, reported=None, counted=None):
+        outputs = tmp_path / name / "outputs"
+        outputs.mkdir(parents=True)
+        if reported is not None:
+            (outputs / "timing.json").write_text(json.dumps({"cost_usd": reported}), encoding="utf-8")
+        if counted is not None:
+            (outputs / "meter.json").write_text(json.dumps(counted), encoding="utf-8")
+        return str(tmp_path / name)
+
+    counted = meter(input=100000, output=0, cache_read=0, cache_write=0)  # 0.30 at PRICE
+    assert costs.attempt_cost(folder("reported", reported=0.2), PRICE) == 0.2
+    assert costs.attempt_cost(folder("counted", counted=counted), PRICE) == pytest.approx(0.3)  # a killed adapter leaves no timing.json
+    assert costs.attempt_cost(folder("more-counted", reported=0.2, counted=counted), PRICE) == pytest.approx(0.3)
+    assert costs.attempt_cost(folder("more-reported", reported=0.4, counted=counted), PRICE) == 0.4
+    zeros = meter(input=0, output=0, cache_read=0, cache_write=0)
+    assert costs.attempt_cost(folder("zeros", counted=zeros), None) == 0
+    assert costs.attempt_cost(folder("neither"), PRICE) is None
+    assert costs.attempt_cost(folder("lower-bound", reported=0.4, counted=meter(unknown=1)), PRICE) is None
+    assert costs.attempt_cost(folder("lost", reported=0.4, counted={"lost": True}), PRICE) is None
+    assert costs.attempt_cost(folder("no-price", reported=0.4, counted=counted), None) is None
+    for name, odd in (("true", True), ("negative", -1), ("text", "0.2"), ("nan", float("nan"))):
+        assert costs.attempt_cost(folder(name, reported=odd), PRICE) is None

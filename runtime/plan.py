@@ -597,7 +597,7 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
     limited = [t for t in tasks if t.get("max_cost_usd") is not None or t.get("timeout_seconds") is not None]
     if limited:   # a task's own spend and time limits (R24): a run that reaches one stops, with the limit named
         lines += ["", "Limits of a task: " + "; ".join(
-            f"{t['title']}: " + ", ".join(x for x in (f"at most ${t['max_cost_usd']} a run" if t.get("max_cost_usd") is not None else "",
+            f"{t['title']}: " + ", ".join(x for x in (f"at most ${t['max_cost_usd']} a run, new tries included" if t.get("max_cost_usd") is not None else "",
                                                    f"at most {t['timeout_seconds']} s a run" if t.get("timeout_seconds") is not None else "") if x)
             for t in limited) + "."]
     if passes_line(tasks):

@@ -1,0 +1,139 @@
+"""Tests of a task's cost limit over every start of its run (issue 1458): after a pause of the account or a retry, the new start gets only what
+is left of the limit, and no start is made when what is left is too little or the spend is not known. The run is the lab's own
+(evals/run_attempts.py) with a stand-in adapter that records the amount each start was given and spends what a plan file says. Offline (no
+model, no container). Invented names only.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_task_cost_total.py
+"""
+from __future__ import annotations
+
+import pytest
+
+import standin_tree as st
+from test_flow_task_limits import approved_task, with_limit
+from test_ops_flows import world  # noqa: F401  (the fixture of the flows' tests)
+
+lab = st.load("lab")
+ops = st.load("ops")
+ops_core = st.load("ops_core")
+ops_models = st.load("ops_models")
+ops_runs = st.load("ops_runs")
+phrases = st.load("phrases")
+refusal_note = st.load("refusal_note")
+
+# One line of plan.txt for each start, "<kind> <cost>": the cost the adapter reports, "-" for a start that leaves no timing.json.
+ADAPTER = r'''
+here="$(dirname "$0")"; prompt="$2"; out="$8"
+if grep -q "Reply with the single word: ok" "$prompt"; then echo probe >> "$here/probes.txt"; echo ok > "$out/response.md"; exit 0; fi
+max=none
+while [ $# -gt 0 ]; do [ "$1" = "--max-cost-usd" ] && max="$2"; shift; done
+echo "$max" >> "$here/limits.txt"
+set -- $(sed -n "$(($(wc -l < "$here/limits.txt")))p" "$here/plan.txt")
+[ "$2" = "-" ] || echo "{\"total_tokens\": 100, \"duration_ms\": 5, \"cost_usd\": $2}" > "$out/timing.json"
+case "$1" in
+  limit) echo "usage limit reached" >&2; exit 1 ;;
+  adapter) echo "the provider is down" >&2; exit 1 ;;
+  early) echo "Let me just read the template first." > "$out/response.md"; exit 0 ;;
+  timeout) sleep 30 ;;
+  *) echo "Done." > "$out/response.md" ;;
+esac
+'''
+
+
+def plan_starts(world, *starts) -> None:
+    (world["adapter"] / "run-prompt.sh").write_text(ADAPTER, encoding="utf-8")
+    (world["adapter"] / "plan.txt").write_text("".join(f"{s}\n" for s in starts), encoding="utf-8")
+
+
+def given(world) -> list:
+    """The --max-cost-usd each start received, in order."""
+    return (world["adapter"] / "limits.txt").read_text().split()
+
+
+def run(world, *starts, **limits):
+    approved_task(world, with_limit(**(limits or {"max_cost_usd": 0.5})))
+    plan_starts(world, *starts)
+    return ops.run_next(world["path"])
+
+
+def said(key, **fields) -> str:
+    return phrases.en(key).format(**fields)
+
+
+def test_after_a_pause_the_new_start_gets_what_is_left(world):
+    out = run(world, "limit 0.20", "ok 0.01")
+    assert given(world) == ["0.50", "0.30"] and out["status"] == "ok"
+
+
+@pytest.mark.parametrize("kind", ["early", "adapter"])
+def test_a_retry_gets_what_is_left(world, kind):
+    out = run(world, f"{kind} 0.20", f"{kind} 0.20", "ok 0.01")
+    assert given(world) == ["0.50", "0.30"]  # 0.10 is left, less than one start has spent: no third start
+    assert out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_STOPPED", spent="0.40", limit="0.50")}
+
+
+def test_a_retry_after_a_timeout_reads_the_key_proxys_meter(world, monkeypatch):
+    kit = lab.load()
+    meter = {"input": 100000, "output": 0, "cache_read": 0, "cache_write": 0, "unknown_responses": 0}
+    monkeypatch.setattr(kit, "write_meter", lambda out_dir, box: kit.place_meter(out_dir, meter))  # no key proxy on this machine
+    price = {"input_usd_per_mtok": 2.0, "output_usd_per_mtok": 2.0, "cache_read_usd_per_mtok": 2.0, "cache_write_usd_per_mtok": 2.0}
+    monkeypatch.setattr(ops_models, "price_table", lambda ctx: ({"models": {"m": price}}, 90))
+    out = run(world, "timeout -", "ok 0.01", max_cost_usd=0.5, timeout_seconds=1)
+    assert given(world) == ["0.50", "0.30"] and out["status"] == "ok"
+
+
+def test_a_pause_with_too_little_left_ends_at_once_and_says_what_was_spent(world):
+    out = run(world, "limit 0.49", "ok 0.01")
+    assert given(world) == ["0.50"] and not (world["adapter"] / "probes.txt").exists()  # it did not wait for the account
+    assert out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_PAUSED", spent="0.49", limit="0.50")}
+
+
+def test_a_pause_before_anything_was_spent_waits_and_starts_with_the_whole_limit(world):
+    out = run(world, "limit 0", "ok 0.01")
+    assert given(world) == ["0.50", "0.50"] and (world["adapter"] / "probes.txt").exists() and out["status"] == "ok"
+
+
+@pytest.mark.parametrize("kind", ["limit", "adapter", "early"])
+def test_an_unknown_spend_starts_nothing(world, kind):
+    out = run(world, f"{kind} -", "ok 0.01")
+    assert given(world) == ["0.50"] and out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_UNKNOWN", limit="0.50")}
+
+
+def test_the_pause_still_holds_every_other_run(world, tmp_path):
+    run(world, "limit 0.49", "ok 0.01")
+    assert list((tmp_path / "locks").glob("pause-*.json"))
+    with lab.session():
+        other = lab.run_skill("demo-asks", "please\n", [], str(tmp_path / "data" / "other"))
+    assert other["status"] == "ok" and (world["adapter"] / "probes.txt").exists()  # it waited until the account answered
+
+
+def test_a_task_without_a_limit_is_given_the_same_amounts_as_before(world, monkeypatch):
+    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.5)
+    out = run(world, "limit 0.49", "adapter 0.49", "ok 0.01", timeout_seconds=60)
+    assert given(world) == ["0.50", "0.50", "0.50"] and out["status"] == "ok"
+
+
+def test_the_days_smaller_budget_is_the_limit_the_starts_share(world, monkeypatch):
+    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.3)
+    run(world, "adapter 0.10", "adapter 0.10", "ok 0.01")
+    assert given(world) == ["0.30", "0.20", "0.10"]
+
+
+@pytest.mark.parametrize("key, fields", [("TASK_COST_STOPPED", {"spent": "0.40", "limit": "0.50"}),
+                                         ("TASK_COST_PAUSED", {"spent": "0.49", "limit": "0.50"}),
+                                         ("TASK_COST_UNKNOWN", {"limit": "0.50"})])
+def test_the_note_is_said_in_the_persons_language(key, fields):
+    stored = said(key, **fields)
+    row = {"id": 1, "state": "failed", "note": stored}
+    with phrases.scope("pt-BR"):
+        portuguese = phrases.text(key, **fields)
+    assert portuguese != stored and refusal_note.note(row, tag="pt-BR") == portuguese
+    with phrases.scope("pt-BR"):
+        assert refusal_note.whole([{**row, "note": portuguese}]) == {1: portuguese.rstrip(".")}
+    for other in (stored.replace("0.50", "much"), stored + " And more."):  # not exactly the sentence: shown as it is
+        assert refusal_note.note({**row, "note": other}, tag="pt-BR") == other
+
+
+def test_the_plan_says_new_tries_included(world):
+    item, _row = approved_task(world)
+    assert "Limits of a task: Scan: at most $0.5 a run, new tries included, at most 600 s a run." in item["body"]

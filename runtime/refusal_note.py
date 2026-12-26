@@ -13,6 +13,7 @@ The note of a skill's run that met an error nobody expected (RUN-OUT, #1411) is 
 the place of the error, so the stored text itself says whether it is that note.
 
   unexpected(error)            that note, in English: what is stored; `error` is what ops_core.place makes
+  cost_stopped(key, limit, spent)  the note of a task stopped by its cost limit (a key of COST), in English: said the same way
 A run whose card says something on top (why a review waits, or that a web run did not see the project's other files) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {}], a
 key of RUN), and its body begins with the English sentences.
 
@@ -56,6 +57,8 @@ SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without 
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
 VALUE_MAX = 60      # characters of one value
+COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
+MONEY = re.compile(r"\d+\.\d\d")
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
 
@@ -93,8 +96,37 @@ def _unexpected_place(stored) -> str:
     return found if PLACE.fullmatch(found) else ""
 
 
+def cost_stopped(key: str, limit: float, spent=None) -> str:
+    """The note stored for a task stopped by its cost limit, in English. TASK_COST_UNKNOWN says no amount spent."""
+    return phrases.en(key).format(limit=f"{limit:.2f}", spent=f"{spent or 0:.2f}")
+
+
+def _values(template: str, text: str):
+    """The values with which `template` makes exactly `text`, or None; a field written twice has one value."""
+    pattern, seen = "", set()
+    for before, name, _spec, _conversion in string.Formatter().parse(template):
+        pattern += re.escape(before)
+        if name:
+            pattern += f"(?P={name})" if name in seen else f"(?P<{name}>.+?)"
+            seen.add(name)
+    found = re.fullmatch(pattern, text)
+    return None if found is None else found.groupdict()
+
+
+def _cost_said(stored):
+    """(key, fields) of a stored note that is exactly what `cost_stopped` makes, else None."""
+    for key in COST if isinstance(stored, str) else ():
+        fields = _values(phrases.en(key), stored)
+        if fields is not None and all(MONEY.fullmatch(v) for v in fields.values()):
+            return key, fields
+    return None
+
+
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
+    cost = _cost_said(stored) if row.get("state") == "failed" else None
+    if cost:
+        return _text(cost, cfg, tag)
     if row.get("state") == "failed" and _unexpected_place(stored):
         if phone:
             with phrases.scope(tag or phrases.current_scope()):
@@ -116,6 +148,10 @@ def task(row: dict, cfg=None, tag=None, phone: bool = False) -> dict:
 
 def _known(text, cfg):
     """The key of the sentence that `text` is, whole, in the language of the open scope, else the project's; None for any other text."""
+    for key in COST:
+        fields = _values(phrases.text(key, cfg), text)
+        if fields is not None and all(MONEY.fullmatch(v) for v in fields.values()):
+            return key
     for key in (*POST, UNEXPECTED):
         parts = [(re.escape(before), name) for before, name, _spec, _conversion in string.Formatter().parse(phrases.text(key, cfg))]
         found = re.fullmatch("".join(before + (f"(?P<{name}>.+)" if name else "") for before, name in parts), text)

@@ -1208,6 +1208,9 @@ STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
 TAP_REPLACED: This card was replaced by a newer one, so nothing was done. Use the newer card.
+TASK_COST_PAUSED: The limit of the account that runs the model was reached in the middle of this task. It used about <spent> of <limit> dollars, and what is left is too little to do the work again. Nothing was kept. If you start it again later, it can use up to <limit> dollars more.
+TASK_COST_STOPPED: This task stopped so as not to go over its cost limit. It used about <spent> of <limit> dollars and did not finish. Nothing was kept. If you start it again, it can use up to <limit> dollars more.
+TASK_COST_UNKNOWN: This task stopped in the middle, and it was not possible to know how much of its <limit> dollars it used. So as not to go over the limit, it did not start again by itself. Nothing was kept. If you start it again, it can use up to <limit> dollars more.
 TEXT_LIMIT_FILE_LEFT: The file that came with it was not kept.
 TEXT_LIMIT_POINT: ,
 TEXT_LIMIT_WAY_FILES: Send it in shorter parts, or as a file.

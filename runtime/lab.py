@@ -44,6 +44,7 @@ import hashlib
 import importlib.util
 import json
 import load_once
+import math
 import os
 import re
 import shutil
@@ -1204,11 +1205,53 @@ class _OneStart:
         return False
 
 
+class _CostStop(Exception):
+    """No new start: the run's cost limit does not allow it. `said` is the run's "cost_stop"."""
+
+    def __init__(self, limit: float, spent, paused: bool):
+        super().__init__("the run's cost limit does not allow another start")
+        self.said = {"limit": limit, "spent": spent, "paused": paused}
+
+
+LEAST_NEW_START_USD = 0.05  # less than this left starts nothing again
+
+
+def _cost_left(dest: str, spec: dict, counts: dict, cost_of):
+    """The before_attempt hook of a run whose cost limit is for all its starts together. spent is the sum over the attempts set aside;
+    the new start is given what is left, rounded down to the cent (spec["max_cost"]). Nothing spent leaves the whole limit. No start
+    when an attempt's spend is not known, or when less is left than the most one attempt spent, or than LEAST_NEW_START_USD: the work
+    begins again from zero. It gives the same answer when asked twice for the same start."""
+    limit = float(spec["max_cost"])
+    seen = {"attempts": 0, "pauses": 0, "paused": False}      # "paused": the last attempt set aside ended on the account limit
+
+    def before_attempt():
+        if counts["pauses"] > seen["pauses"]:
+            seen["paused"] = True
+        elif counts["attempts"] > seen["attempts"]:
+            seen["paused"] = False
+        seen.update(attempts=counts["attempts"], pauses=counts["pauses"])
+        names = os.listdir(dest) if os.path.isdir(dest) else []
+        costs_of = [cost_of(os.path.join(dest, name)) for name in names if name.startswith(costs.ATTEMPT_PREFIXES)]
+        if not costs_of:
+            return  # the first start
+        if None in costs_of:
+            raise _CostStop(limit, None, seen["paused"])
+        spent = sum(costs_of)
+        if round(spent, 6) <= 0:
+            return
+        left = math.floor(round((limit - spent) * 100, 6)) / 100
+        if left < max(round(max(costs_of), 6), LEAST_NEW_START_USD):
+            raise _CostStop(limit, spent, seen["paused"])
+        spec["max_cost"] = f"{left:.2f}"
+
+    return before_attempt
+
+
 def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = False,
               model: str | None = None, adapter: str | None = None, pass_env=None,
               timeout: int | None = None, retries: int | None = None, prepare=None, finish=None,
               tmp_in_run: bool = False, platforms=None, max_cost=None, skill_dir: str | None = None,
-              one_start: bool = False, no_tools: bool = False) -> dict:
+              one_start: bool = False, no_tools: bool = False, cost_of=None) -> dict:
     """Run one skill once on one task text, in the eval container, on a fresh copy.
 
     skill    a folder name under skills/ of this checkout: it is staged where the adapter's tool finds skills,
@@ -1249,6 +1292,10 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     one_start  True for a press that shows the person the most it can cost: the model is started at most once. A paused account is
              LabError("limit_before") at once, and a limit met by the run is LabError("limit_spent") in place of the wait and the new
              start the lab makes by itself; the pause stays set for every other run. False, the default, waits as the lab does
+    cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the limit is for
+             the run, all its starts together: before every start after the first, and before the wait of a pause, the new start is given
+             what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed
+             ("adapter") with "cost_stop": {"limit", "spent" (None when not known), "paused"}. None, the default, gives every start max_cost
     no_tools True makes one call with no skill, no project files and no tools: the model is given the prompt in an
              empty folder with no base commit. skill is None then, files is empty, and web, prepare, finish,
              tmp_in_run, platforms and skill_dir are not used (LabError("config") otherwise); "staged" is [] and
@@ -1371,6 +1418,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     hooks = types.SimpleNamespace(build=build, after_base=after_base, stage=stage, after_run=after_run)
     if no_tools:
         spec["no_tools"], hooks = True, None  # nothing to build, prepare, stage or finish
+    if cost_of is not None and max_cost is not None and hooks is not None:
+        hooks.before_attempt = _cost_left(dest, spec, counts, cost_of)  # asked before the wait of a pause too (evals/run_attempts.py)
     attempts = _lab_call(LAB.load_attempts)
     try:
         try:
@@ -1382,6 +1431,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             raise
     except LabError:
         raise
+    except _CostStop as stop:
+        result["cost_stop"] = stop.said
+        return failed("adapter", "the task's cost limit does not allow another start")
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         if LAB.STOPPING.is_set():
             return failed("stopped", "stopped before the run ended")

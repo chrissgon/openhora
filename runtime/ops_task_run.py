@@ -49,6 +49,7 @@ import ops_runs
 import ops_sources
 import autonomy
 import changeset
+import costs
 import deps as deps_sets  # the name ops.py gives it: its operation `deps` would hide the module; the bodies read it so
 import documents
 import drop
@@ -60,6 +61,7 @@ import lab
 import manifest
 import path_rule
 import plan
+import prices as price_table
 import refusal_note
 import skill_meta
 import sources
@@ -295,10 +297,14 @@ def _run_body(ctx: dict, started: dict) -> dict:
         finish = (lambda copy, _root: [deps_sets.remove(copy, r["produces"]) for r in installed]) if installed else None
         if current is None and not installed and not gate:
             prepare = None
+        total = {}      # a task's own cost limit is for every start of the run together (R24); the day's smaller budget, when in force, too
+        if task.get("max_cost_usd") is not None:
+            price = price_table.price_of(ops_models.price_table(ctx)[0], lab.names_of(routing["model"]))
+            total["cost_of"] = lambda folder: costs.attempt_cost(folder, price)
         with lab.session(), ops_runs._key_in_environment(routing, keys):
             result = lab.run_skill(skill, prompt, files, dest, web=routing["web"], model=routing["model"],
                                    prepare=prepare, finish=finish, tmp_in_run=bool(gate),
-                                   max_cost=limits["max_cost"], skill_dir=copy,
+                                   max_cost=limits["max_cost"], skill_dir=copy, **total,
                                    **({} if limits["timeout"] is None else {"timeout": limits["timeout"]}))
         # The copy is removed below, so what it says of the skill's endings is read now: an imported skill's manifest is its own.
         ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None

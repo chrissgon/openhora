@@ -15,6 +15,7 @@ has no price, has no recomputed cost; it is `unknown`, and the summary counts it
   usage_of(run_dir)               the token counts of one run by kind, or None: the key proxy's count when the run has one
   metered_usage(run_dir)          the key proxy's count alone (the run could not change it), a lower bound when it
                                   names answers it could not count ("unknown_responses" above 0), or None
+  attempt_cost(folder, price)  what one attempt a run set aside spent, in dollars, or None when it is not known
   recompute(usage, price)         the cost in dollars of one usage at one price (None when a kind used has no price)
   summary(runs, table, since)     rows by day, agent, model and adapter
 
@@ -26,6 +27,7 @@ from __future__ import annotations
 
 import datetime
 import json
+import math
 import os
 import sys
 
@@ -128,6 +130,31 @@ def metered_usage(run_dir) -> dict | None:
         if (_count(in_flight) or 0) > 0 or meter.get("failed") is True:  # a request still under way, or a file the proxy could not write
             unknown += 1  # the final state is not the whole count: a lower bound, flagged like an answer it could not read
     return {**total, "unknown_responses": unknown}
+
+
+def attempt_cost(folder, price):
+    """What one attempt spent, in dollars: folder is the set-aside folder of the attempt (failed-<n>/, early-end-<n>/ or paused-<n>/,
+    absolute). The larger of the adapter's own `cost_usd` (outputs/timing.json) and the key proxy's count (metered_usage) at `price`
+    (an entry of the price table, or None). None when the folder has neither, or when the count is a lower bound (answers the proxy
+    could not count) or cannot be priced: never a guess. A count of no token is 0, with or without a price."""
+    counted = None
+    metered = metered_usage(folder)
+    if metered is not None:
+        if metered["unknown_responses"]:
+            return None
+        counted = recompute(metered, price) if any(metered[kind] for kind in KINDS) else 0.0
+        if counted is None:
+            return None
+    text = _text(os.path.join(folder, "outputs", "timing.json"), RAW_MAX)
+    try:
+        timing = json.loads(text) if text is not None else None
+    except ValueError:
+        timing = None
+    reported = timing.get("cost_usd") if isinstance(timing, dict) else None
+    if isinstance(reported, bool) or not isinstance(reported, (int, float)) or not math.isfinite(reported) or reported < 0:
+        reported = None
+    known = [value for value in (counted, reported) if value is not None]
+    return max(known) if known else None
 
 
 def _text(path: str, limit: int):
