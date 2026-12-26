@@ -15,7 +15,8 @@ and reads the quick answer. This file makes the calls, compares the two answers 
                         route) and `direct` (the quick answer, or ""). With the switch of the size on (size_on), a route
                         to a flow with a choice of size also makes the two calls of runtime/change_level.py, and the
                         result has `level`: what they add to the route
-  size_on()             whether the size of a change is read from the request: the file SWITCH, off when absent
+  size_on(model)        whether the size of a change is read from the request when model answers the route: the file
+                        SWITCH lists the model; off when absent
   call_cap(budget)      the spend limit of each call
   with_rest(cfg, ...)   a plan that covers only a part of the request says what is left
   router_view(cfg)      what `config` shows of the router: each model's band, the ids that wait for a test and the ids whose
@@ -56,7 +57,7 @@ SECOND = "failed-1000"      # where the second call of a run works: a folder who
 SET_ASIDE = ("failed-", "early-end-", "paused-")   # what an attempt of a call leaves in the call's folder
 THIRD = "failed-2000"       # where the quick answer's call works, for the same reason
 SIZES = ("failed-3000", "failed-4000")    # where the two calls that read the size work
-SWITCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "change_level.json")    # {"on": true}; absent: off
+SWITCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "change_level.json")    # {"on": true, "models": [...]}; absent: off
 NO_ANSWER = "the quick answer is empty"
 TIMEOUT_SECONDS = 600
 SIZE_TIMEOUT_SECONDS = 120   # of a call that reads the size: the route lock is held, and a size is never worth a long wait
@@ -76,14 +77,18 @@ def call_cap(budget) -> float:
     return math.floor(cents / CALLS) / 100
 
 
-def size_on() -> bool:
-    """Whether the size of a change is read from the request: SWITCH holds exactly {"on": true}."""
+def size_on(model: str) -> bool:
+    """Whether the size of a change is read from the request: SWITCH holds exactly {"on": true, "models": [names]}, a
+    list that is not empty of model ids as the gate file lists them, and model (the one that answers the route) is in it."""
     try:
         with open(SWITCH, encoding="utf-8") as f:
             found = json.load(f, object_pairs_hook=change_level.once)    # a key twice is not read
     except (OSError, ValueError, RecursionError):
         return False
-    return isinstance(found, dict) and set(found) == {"on"} and found["on"] is True
+    if not isinstance(found, dict) or set(found) != {"on", "models"} or found["on"] is not True:
+        return False
+    models = found["models"]
+    return isinstance(models, list) and all(isinstance(m, str) and m for m in models) and model in models
 
 
 def _has_sizes(choice: str, offer: list) -> bool:
@@ -204,7 +209,7 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
         return lined
     sized, level = [None] * len(SIZES), None
     try:    # whatever fails here, the route stays, with no size (so every step), and what was spent is counted
-        if not (size_on() and _has_sizes(first["choice"], offer)):
+        if not (size_on(model) and _has_sizes(first["choice"], offer)):
             return lined
         words_of_size = change_level.build_prompt(text, answers)
         # One start and no retry: a paused account or a slow call is an unusable answer, never a wait.

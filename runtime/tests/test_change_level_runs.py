@@ -80,7 +80,7 @@ def world(routed_world, monkeypatch, tmp_path):
     stand.size()
     monkeypatch.setattr(lab, "run_skill", stand)
     switch = tmp_path / "switch.json"
-    switch.write_text('{"on": true}', encoding="utf-8")
+    switch.write_text(json.dumps({"on": True, "models": [routed_world["model"]]}), encoding="utf-8")
     monkeypatch.setattr(ops_simple, "SWITCH", str(switch))
     routed_world.update(lab=stand, switch=switch)
     return routed_world
@@ -103,12 +103,17 @@ def level_line(decision) -> str:
 # --- the switch ----------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("content", [None, '{"on": false}', '{"on": "true"}', "true", "not json", '{"on": true, "x": 1}'])
+@pytest.mark.parametrize("content", [
+    None, '{"on": false}', '{"on": "true"}', "true", "not json", '{"on": true}', '{"on": true, "x": 1}',
+    '{"on": true, "models": []}', '{"on": true, "models": ["another-model"]}', '{"on": false, "models": ["MODEL"]}',
+    '{"on": 1, "models": ["MODEL"]}', '{"on": true, "models": "MODEL"}', '{"on": true, "models": {"MODEL": 1}}',
+    '{"on": true, "models": ["MODEL", 1]}', '{"on": true, "models": ["MODEL", ""]}',
+    '{"on": true, "models": ["MODEL"], "x": 1}'])
 def test_off_is_the_plan_the_hash_and_the_calls_of_a1(world, content):
     if content is None:
         world["switch"].unlink()
     else:
-        world["switch"].write_text(content, encoding="utf-8")
+        world["switch"].write_text(content.replace("MODEL", world["model"]), encoding="utf-8")
     out, decision = planned(world, sized())
     assert [c["side"] for c in sorted(world["lab"].calls, key=lambda c: c["side"])] == [1, 2]
     payload = decision["payload"]
@@ -120,6 +125,12 @@ def test_off_is_the_plan_the_hash_and_the_calls_of_a1(world, content):
     assert not {"level", "security", "level_by", "level_why"} & set(payload["route"])
     run = row(world, out["run_id"])
     assert (run["tokens"], run["attempts"], run["duration_ms"]) == (200, 2, 9)
+
+
+def test_the_switch_is_on_only_for_a_model_of_its_list(world):
+    world["switch"].write_text(json.dumps({"on": True, "models": ["another-model", world["model"]]}), encoding="utf-8")
+    assert ops_simple.size_on(world["model"]) is True
+    assert ops_simple.size_on("another-model-2") is False and ops_simple.size_on("another") is False
 
 
 def test_the_switch_is_off_in_the_repository():
@@ -147,6 +158,12 @@ def test_two_calls_with_no_tools_run_with_the_same_model_and_cap(world):
     assert level_line(decision) == 'Level: Small: make the change, then the pull request. "one screen only"'
     run = row(world, out["run_id"])
     assert (run["tokens"], run["attempts"], run["duration_ms"]) == (220, 4, 12)
+
+
+def test_an_answer_written_twice_is_read(world):
+    twice = sized(why="uma tela") + "\n\nWait, the request is in English.\n\n" + sized()
+    _, decision = planned(world, twice)
+    assert keys(decision["payload"]) == ["a"] and decision["payload"]["levels"][0]["why"] == "one screen only"
 
 
 def test_the_higher_size_wins(world):
@@ -366,7 +383,8 @@ def test_why_is_shown_between_quotation_marks(why, shown):
     assert plan.level_line(entry) == "Small: make the change, then the pull request. " + shown
 
 
-@pytest.mark.parametrize("content", ['{"on": false, "on": true}', '{"on": true, "on": true}', "[" * 200000])
+@pytest.mark.parametrize("content", [
+    '{"on": false, "on": true, "models": ["m"]}', '{"on": true, "models": [], "models": ["m"]}', "[" * 200000])
 def test_a_switch_that_cannot_be_trusted_is_off(world, content):
     world["switch"].write_text(content, encoding="utf-8")
-    assert ops_simple.size_on() is False
+    assert ops_simple.size_on("m") is False
