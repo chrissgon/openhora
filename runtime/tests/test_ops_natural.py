@@ -441,3 +441,13 @@ def test_the_reminders_asked_in_words_are_said_in_portuguese_when_the_project_is
     lines = ops_natural._reminders(LISTED, ops_core.context(world["path"])["cfg"]).split("\n")
     assert lines[1:4] == ["#1 hoje, dom 18/10, às 15:00: Call the florist", "#2 amanhã, seg 19/10, às 13:00", "#4 sex 04/12 às 09:30: Renew the card"]  # validate: allow english-only -- the day words of a time are the value under test
     assert "2026-" not in "\n".join(lines)
+
+
+def test_limit_54_an_argument_the_line_does_not_bear_out_is_never_passed_to_an_operation():
+    """The living path is the interpreter's: it believes a slot only through `natural.check_operation` against the line (runtime/interpreter.py)."""
+    interpreter = st.load("interpreter")
+    for op, slots, line in (("reminder-forget", {"id": "9"}, "forget reminder 3"), ("artifact", {"path": "docs/secret.md"}, "show docs/plan.md"),
+                            ("remind", {"text": "renew the library card"}, "remind me to water the ferns")):
+        assert natural.check_operation(op, slots, None, line)["ok"] is False, op
+        args, error = interpreter._check_slots(op, slots, line)
+        assert args is None and error, op

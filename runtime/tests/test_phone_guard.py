@@ -17,7 +17,7 @@ import pytest
 import phone_said as ps
 import phrase_kit as pk
 import standin_tree as st
-from test_ops_natural import KEY, OWNER, OPERATION, READER, router_says, with_senders, world  # noqa: F401  (the real-operations world fixture)
+from test_ops_natural import KEY, OWNER, READER, router_says, with_senders, world  # noqa: F401  (the real-operations world fixture)
 
 guard = st.load("messaging_guard")
 phrases = st.load("phrases")

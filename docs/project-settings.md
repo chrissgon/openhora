@@ -322,6 +322,6 @@ The check code of a file is its SHA-256. To compare it yourself, run `sha256sum 
 
 The router reads a request and only chooses who does it. It makes two short calls with no tools at the same time and proposes a plan only when both agree. When they differ, you are told that the request was not understood. A question that needs no work gets a short answer from a third call. The text it sends to the model includes up to 600 characters of the first paragraph of your `README.md`.
 
-There is no key to set. The model is `default_model`, else `auto`. The router's test says which models are reliable; today no test is on record, so every run of it is supervised.
+There is no key to set: a `runtime.json` that still has `router` is refused, so delete the key. The model is `default_model`, else `auto`. The router's test says which models are reliable: of the four lab models, `claude-sonnet-5-5` alone (test of 2026-12-25). A run on any other model is supervised.
 
 The read operation `config` shows each model's standing, the flows and skills that wait for a test (`waiting`) and those whose line in the list file differs from the one in the routing table (`changed`).

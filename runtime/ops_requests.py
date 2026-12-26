@@ -285,7 +285,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
             ending = "done" if entry["route"]["checked"]["ok"] else "unclassified"
         else:
             entry["route"] = None if read["kind"] == "question" else read
-            ending = "question" if read["kind"] == "question" else "unclassified"
+            ending = {"question": "question", "direct": "done"}.get(read["kind"], "unclassified")
         routed.append(entry)
         runs.append(call["out"]["run_id"])
         if k < len(items):
@@ -294,6 +294,11 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
             last = (call, ending)
     call, ending = last
     out = call["out"]
+    if all((entry["route"] or {}).get("kind") == "direct" for entry in routed):   # every delivery was a question: the answers are the outcome, none is lost
+        core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, **call["finish"])
+        out.update(status="ok", ending="done", routed=False, kind="direct", next="\n\n".join(e["route"]["next"] for e in routed),
+                   deliveries=len(items), runs=runs)
+        return out
     try:
         combined = _combined(ctx, request, routed)
         why = None

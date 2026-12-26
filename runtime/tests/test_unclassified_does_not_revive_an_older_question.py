@@ -81,6 +81,13 @@ def test_b_ending_without_a_route_does_not_make_c_the_answer_to_qa(world, ending
     assert sequence(world, ending) == []
 
 
+def test_b_drained_from_the_pages_queue_with_a_quick_answer_is_told_and_does_not_make_c_the_answer_to_qa(world):
+    assert sequence(world, "direct", how="drain-route") == []
+    ctx = ops_core.context(world["path"])
+    [told] = [m for m in ctx["store"].messages_list(ctx["conn"], ops_say.CONVERSATION, limit=500) if m["role"] == "assistant" and m["text"] == "nothing to do."]
+    assert states(world)[told["task_id"]][0] == "cancelled" and line_of(states(world)[told["task_id"]][1]) == LINE_B and told["run_id"] is not None
+
+
 def test_the_reply_to_b_is_stored_under_the_request_of_b(world):
     """The assistant message of B holds B's request: the router-less ending is `unclassified`, and a line drained from the queue ends `direct` the same way."""
     with_senders(world)

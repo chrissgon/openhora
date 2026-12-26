@@ -17,7 +17,7 @@ from test_ask_mail import ASK_ONLY, MAILER, PROFILES as MAIL_PROFILES
 from test_ask import tree, two, write_config  # noqa: F401
 from test_messaging_ask import wait_for
 from test_messaging_natural_ops import rig  # noqa: F401
-from test_ops_natural import KEY, OPERATION, OWNER, READER, NOTALK, docs, phone, router_says, say, with_senders, world  # noqa: F401
+from test_ops_natural import KEY, OWNER, READER, NOTALK, docs, phone, router_says, say, with_senders, world  # noqa: F401
 
 ops = st.load("ops")
 ops_say = st.load("ops_say")

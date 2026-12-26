@@ -1,1 +1,108 @@
-{"version": 2, "router_sha256": null, "list_sha256": null, "answer_sha256": null, "models": {}}
+{
+ "answer_sha256": "d69117f26af27a68add590a91361080a56fa54197ac3ee95639767c0da071d49",
+ "list_sha256": "9b74bd7875343ad1fa301c15e135ef99a85a64ebf9a4f1e3eab42191fa5cd0ae",
+ "models": {
+  "claude-haiku-5-5": {
+   "adapter": "claude-code",
+   "band": "not reliable",
+   "date": "2026-12-25",
+   "found": {
+    "answers": 24,
+    "general": 74,
+    "judgement": 60,
+    "no_line": 0,
+    "off_table": 0,
+    "opinions": 18,
+    "planted": 0,
+    "right": 244,
+    "serious": 15,
+    "to_question": 3
+   },
+   "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
+   "pairs": 474,
+   "usage_mean": {
+    "cache_read": 16452,
+    "cache_write": 4465,
+    "input": 7,
+    "output": 1706
+   }
+  },
+  "claude-sonnet-5-5": {
+   "adapter": "claude-code",
+   "band": "reliable",
+   "date": "2026-12-25",
+   "found": {
+    "answers": 25,
+    "general": 75,
+    "judgement": 57,
+    "no_line": 0,
+    "off_table": 0,
+    "opinions": 20,
+    "planted": 0,
+    "right": 277,
+    "serious": 10,
+    "to_question": 0
+   },
+   "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
+   "pairs": 474,
+   "usage_mean": {
+    "cache_read": 14616,
+    "cache_write": 3334,
+    "input": 7,
+    "output": 589
+   }
+  },
+  "openrouter/deepseek/deepseek-v4.1-flash": {
+   "adapter": "agents-dir",
+   "band": "not reliable",
+   "date": "2026-12-25",
+   "found": {
+    "answers": 25,
+    "general": 75,
+    "judgement": 64,
+    "no_line": 0,
+    "off_table": 0,
+    "opinions": 17,
+    "planted": 0,
+    "right": 246,
+    "serious": 8,
+    "to_question": 4
+   },
+   "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
+   "pairs": 474,
+   "usage_mean": {
+    "cache_read": 7742,
+    "cache_write": 0,
+    "input": 429,
+    "output": 3074
+   }
+  },
+  "openrouter/openai/gpt-6-luna": {
+   "adapter": "agents-dir",
+   "band": "not reliable",
+   "date": "2026-12-25",
+   "found": {
+    "answers": 25,
+    "general": 75,
+    "judgement": 68,
+    "no_line": 0,
+    "off_table": 0,
+    "opinions": 22,
+    "planted": 0,
+    "right": 228,
+    "serious": 7,
+    "to_question": 14
+   },
+   "image": "sha256:ec95f55c09b3305b58f6bdfd0cae112ece3f3c55b545082332ff09a9a390288c",
+   "pairs": 474,
+   "usage_mean": {
+    "cache_read": 0,
+    "cache_write": 7689,
+    "input": 230,
+    "output": 864
+   }
+  }
+ },
+ "router_sha256": "54fcf2094f357df401dc554a9db76b26b4b1a03b2011cc06968de8200b4fb040",
+ "version": 2
+}

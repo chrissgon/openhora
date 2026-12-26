@@ -155,11 +155,11 @@ request   records what you want. With --flow, plans it from the flow file flows/
           --language <tag> (two lower-case letters, optionally a hyphen and two upper-case letters: en, pt-BR) is your choice of the
           language its deliverables are written in; the plan shows it ("Language: en (requested)") and its hash covers it. Without
           it the project's `language` setting decides (en when none is set); a language asked for in a message or an answer does not.
-route     plans a request that waits for its route. Without --flow: one run of the router skill, as it is, asked
-          only for the route (it calls a model, like run-next; nothing it writes comes back); a route it gives
+route     plans a request that waits for its route. Without --flow: one run of the router, which only chooses the
+          work (it calls a model, like run-next; nothing it writes comes back); a route it gives
           becomes a plan for you to approve, a question it asks is answered with answer (then route again), and
           a reply with no recognised route opens a question with one sentence and the reply whole in its payload, a
-          direct turn (route none, shape direct) opens nothing and prints kind "direct" with the router's next line.
+          question that needs no work opens nothing and prints kind "direct" with the answer.
           With --flow: the plan of that flow file (the workbench's, or the project's in docs/workbench/flows/), no run and no
           route lock; --param name=value, repeated, fills the flow's parameters (a file parameter names a file stage-file
           handed over for the request), and {today} and {week} are filled from the clock of this machine, in its time zone,

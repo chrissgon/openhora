@@ -570,3 +570,43 @@ def test_a_delivery_with_no_route_shows_words_on_a_phone_and_no_json(world, answ
     world["lab"].load([said("demo-asks"), *answers])
     out = ops.say(world["path"], "For the studio:\n\n- the market\n- book a train", channel="messaging", sender=f"telegram:{OWNER}")
     assert f"Not planned 1: book a train.\n{shown}" in out["reply"] and "{" not in out["reply"]
+
+
+@pytest.mark.parametrize("channel", ["messaging", "page", "terminal"])
+def test_a_list_of_questions_only_gets_every_answer(world, channel):
+    accept(world["path"], policies=POLICIES, messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}]}})
+    world["lab"].load([said("question"), said("question")], None, ["Yes, on Fridays.", "Ten people."])
+    sender = f"telegram:{OWNER}" if channel == "messaging" else None
+    out = ops.say(world["path"], "For the studio:\n\n- do we open on Fridays?\n- how many are we?", channel=channel, sender=sender)
+    assert out["reply"].startswith("Yes, on Fridays.\n\nTen people.") and out["pending_id"] is None
+    ctx = ops_core.context(world["path"])
+    assert [t["state"] for t in ctx["store"].tasks_list(ctx["conn"]) if t["parent_id"] is None] == ["cancelled"]
+
+
+def test_the_quick_answer_gets_the_requests_language_the_answers_and_the_instructions(world):
+    file = Path(world["path"], "docs", "workbench", "instructions.md")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text("Never name a competitor.\n", encoding="utf-8")
+    made = ops.request(world["path"], LINE, language="pt-BR")["request"]
+    world["lab"].load([said("ask", text="Which country?", recommended="Yours", ask=False)])
+    asked = ops.route(world["path"], made)
+    ops.answer(world["path"], asked["pending_id"], "yes")
+    world["lab"].load([said("question", ask=False)], None, ["Sim."])
+    assert ops.route(world["path"], made)["next"] == "Sim."
+    prompt = [c for c in world["lab"].calls if c["side"] == 3][-1]["prompt"]
+    assert '"language": "pt-BR"' in prompt and '"answer": "yes"' in prompt and "Which country?" in prompt
+    assert "Never name a competitor." in prompt
+
+
+def test_a_model_with_no_key_comes_after_one_that_has_it(world):
+    class Keys:
+        def __init__(self, without):
+            self.without = without
+
+        def found(self, model):
+            return model != self.without
+
+    cfg = ops_core.context(world["path"])["cfg"]
+    assert ops_models.router_entry(cfg)["lab_models"][0] == world["model"]
+    order = ops_models.router_entry(cfg, Keys(world["model"]))["lab_models"]
+    assert order[-1] == world["model"] and len(order) > 1

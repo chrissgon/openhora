@@ -34,12 +34,6 @@ def waits_nothing(line) -> bool:
     return found is not None and found[0] == "STATE_WAITS" and pk.said(found[1]["items"], "STATE_NOTHING")
 
 
-def proposes(text, proposal) -> bool:
-    """The last paragraph of `text` (after a blank line) is the sentence of PROPOSES followed by `proposal`."""
-    _head, blank, last = text.rpartition("\n\n")
-    return bool(blank) and last.endswith(proposal) and pk.said(last[: len(last) - len(proposal)], "PROPOSES")
-
-
 def page_say(tree, line: str) -> dict:
     """A turn as the local service carries it: the channel `page`, the one shell that drains the queue."""
     return ops.say(str(tree["project"]), line, channel="page")
@@ -238,9 +232,8 @@ def test_the_state_answer_names_what_finished_runs_waits_and_is_stuck(tree):
     store, conn = ctx["store"], ctx["conn"]
     claimed = store.task_claim(conn, ids[0]["id"])["task"]
     assert claimed["state"] == "running"
-    text = state_reply(project, proposed="Ask for the market analysis by name.")
+    text = state_reply(project)
     assert "Running now: Market." in text and "0 of 2 tasks done" in text
-    assert proposes(text, "Ask for the market analysis by name.")
 
 
 # --- the direct turn ------------------------------------------------------------------------------------------------

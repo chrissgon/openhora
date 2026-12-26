@@ -10,7 +10,7 @@ Usage:
   python3 runtime/chat.py --project <dir> [--json]
 
 Reads standard input line by line until its end; an empty line is skipped. Each line is one turn (ops.say): a command
-(/help lists them), the answer to the planning agent's question, or a new request, which runs the router skill on a
+(/help lists them), the answer to the planning agent's question, or a new request, which runs the router on a
 model (like run-next) and shows the plan it builds; approve it with /approve <id>. A reply of the model is shown,
 never executed. Prints each reply and a blank line; with --json, each turn's result as one JSON object on one line.
 On a terminal it writes "> " to standard error before each line. An error is printed on standard error and the

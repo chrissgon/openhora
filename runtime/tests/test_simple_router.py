@@ -16,6 +16,7 @@ import flow_files  # noqa: E402
 import instructions  # noqa: E402
 import plan  # noqa: E402
 import router  # noqa: E402
+import quick_answer  # noqa: E402
 import simple_router as sr  # noqa: E402
 
 CATALOG = "\n".join([
@@ -650,3 +651,13 @@ def test_only_the_first_16_kib_of_a_regular_utf8_readme_are_read(tmp_path):
 def test_a_refused_description_is_empty(tmp_path, text):
     assert instructions.check(text) is not None
     assert described(tmp_path, text) == ""
+
+
+def test_the_shipped_record_is_of_this_code_and_of_the_four_lab_models_with_one_reliable():
+    """The record in the repository holds only while the router, the list and the quick answer are the bytes that were tested."""
+    record = sr.load()
+    assert (record["router_sha256"], record["list_sha256"], record["answer_sha256"]) == (
+        sr.router_sha256(), sr.list_sha256(), quick_answer.answer_sha256())
+    lab_models = json.loads((ROOT / "evals" / "eval-gate.json").read_text(encoding="utf-8"))["lab_models"]
+    assert set(record["models"]) == set(lab_models)
+    assert any(entry["band"] == "reliable" for entry in record["models"].values())

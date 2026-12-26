@@ -250,6 +250,21 @@ def test_a_route_to_clarify_plans_one_brief_task_and_routes_again_after_its_rele
     assert [(t["key"], t["state"]) for t in added["added"]] == [("d1-market", "ready"), ("d1-profile", "planned")]
 
 
+def test_the_route_after_a_brief_carries_the_preamble_and_is_decided(tree, monkeypatch):
+    reply(tree, CLARIFY, "reply-alpha.md")
+    reply(tree, WRITES, "reply-beta.md")
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = routed(tree, TWO)
+    approve(tree, out["pending_id"])
+    simple_route, seen = st.load("ops_simple_route"), []
+    real = simple_route.run
+    monkeypatch.setattr(simple_route, "run", lambda *a, **k: seen.append((a[2], k["decided"], k["brief"])) or real(*a, **k))
+    run_and_release(tree)
+    [(text, decided, brief)] = seen
+    assert text == "We are an invented studio.\n\nalpha: which market to go after" and decided is True and brief.startswith("# Brief: topic")
+
+
 def test_the_brief_s_path_comes_from_the_returned_files_never_from_the_reply(tree):
     reply(tree, CLARIFY)
     reply(tree, FLOW, "reroute-reply.md")
