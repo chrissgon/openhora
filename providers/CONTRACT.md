@@ -58,7 +58,7 @@ The candidates are the implementations shipped in the class's folder; for `publi
 
 Otherwise nothing resolves (exit 3, naming the variable to set): "no native provider", and the skill degrades as described in its body. A name from the environment is accepted only when it is a candidate; it is never used as a path. A caller with its own configuration (the runtime's `runtime.json`) may pass an implementation name explicitly, which wins over the environment and must be a candidate too.
 
-The workbench root, where `providers/` is, comes from the environment variable `WORKBENCH_ROOT` (the absolute path of the checkout a project uses); unset, it is the checkout `resolve.py` itself is in. A skill runs `python3 <workbench root>/providers/resolve.py --class <class>` and asks the user for the path when the variable is not set.
+The workbench root, where `providers/` is, comes from the environment variable `WORKBENCH_ROOT` (the absolute path of the checkout a project uses, or the root an installer printed); unset, it is the checkout `resolve.py` itself is in. A skill runs `python3 <workbench root>/providers/resolve.py --class <class>` and asks the user for the path when the variable is not set.
 
 A new class is added to `contracts/environment.md` and to the list in `resolve.py` in the same change (a test compares them); a platform default is added to `PLATFORM_DEFAULTS` there. A new platform of `publisher:<platform>` adds no class: it adds a name to the `PLATFORMS` line of the implementation that serves it, or a new implementation.
 

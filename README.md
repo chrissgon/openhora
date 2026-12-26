@@ -96,7 +96,7 @@ Each adapter documents its own install in its `README.md`. Without `--pack`, the
 - **Claude Code**: `bash adapters/claude-code/install.sh [--pack <name>]` builds a plugin and links it where Claude Code loads it.
 - **Codex, Cursor, Cline, OpenCode, OpenClaw and any tool that reads `~/.agents/skills/`**: `bash adapters/agents-dir/install.sh [--pack <name>] [--project <dir>]`.
 
-Both installers put `shared/references/` beside the skills and take `--uninstall`. The `api` adapter installs nothing: it implements the tool-free `run-agent.sh` contract (`contracts/runtime.md`), which no runtime of the core calls today.
+Both installers put `shared/references/` and `providers/` beside the skills, print `WORKBENCH_ROOT=<path>` on stderr (the folder to set as `WORKBENCH_ROOT`; they set it nowhere) and take `--uninstall`. That installed root serves the providers only, with no `scripts/`: recording a use needs the checkout's path in the `Workbench root:` line of the project's state file. The `api` adapter installs nothing: it implements the tool-free `run-agent.sh` contract (`contracts/runtime.md`), which no runtime of the core calls today.
 
 Which requirement classes the environment satisfies: `python3 scripts/doctor.py`.
 
