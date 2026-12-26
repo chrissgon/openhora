@@ -660,7 +660,7 @@ SAID = "the flow has no such source: register it first"
 
 
 @pytest.mark.parametrize("made, kept", [
-    (lambda: ValueError("Zanzibar invoice"), "it cannot be planned now (ValueError): ValueError at "),
+    (lambda: ValueError("Zanzibar invoice"), "it cannot be planned now: ValueError at "),      # the place names the type: it is not said twice
     (lambda: plan.PlanRefusal(SAID), SAID), (lambda: plan.PlanError(SAID), SAID), (lambda: flow_files.FlowError(SAID), SAID),
     (lambda: flow_files.ClockError(SAID), SAID), (lambda: skill_meta.SkillError(SAID), SAID), (lambda: lab.LabError("config", SAID), SAID),
     (lambda: ops_core.OpsError(SAID, 1), SAID), (lambda: ops_core.OpsError(SAID, 3), ops_core.NOT_CONFIGURED)],
@@ -675,6 +675,22 @@ def test_a_routine_that_cannot_be_planned_asks_only_in_the_platforms_words(world
     [fired] = tick(world, clock.to(minutes=61))
     assert fired["status"] == "asked" and kept in fired["reason"]
     assert "Zanzibar" not in str(fired) + "\n".join(ctx_of(world)["conn"].iterdump())
+
+
+def test_a_routine_that_stops_tells_the_person_why_and_the_tick_returns_the_closed_sentence(world, clock, monkeypatch):
+    """The question and the fire row keep a refusal whole ("no key was found" is what the person needs); what the tick returns is printed by the
+    dispatcher into a kept file, so a refusal of the configuration is one fixed sentence there."""
+    routine_id = make(world, name="first")["id"]
+    approve(world, routine_id)
+
+    def refuse(*_args, **_kwargs):
+        raise ops_core.OpsError(SAID, 3)
+    monkeypatch.setattr(flow_files, "bind", refuse)
+    [fired] = tick(world, clock.to(minutes=61))
+    assert fired["reason"] == f"it cannot be planned now (OpsError): {ops_core.NOT_CONFIGURED}"
+    [asked] = [p for p in ctx_of(world)["store"].pending_list(ctx_of(world)["conn"], "open") if p["kind"] == "question"]
+    assert SAID in asked["body"] and ops_core.NOT_CONFIGURED not in asked["body"]
+    assert fires(world, routine_id)[0]["reason"] == f"it cannot be planned now (OpsError): {SAID}"
 
 
 def test_an_unknown_step_kind_is_refused_by_the_limit_and_by_the_routine(world, clock):
