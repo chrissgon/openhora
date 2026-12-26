@@ -8,7 +8,7 @@ shell imports this file.
 
 `done` on a board item is read by board.pull, which releases nothing. After `sync` let the write lock go (after_pull), a release with no run
 of a model is made at once, as on the platform. One that is followed by a run of the router (a brief) is kept in the store, the review open,
-and `dispatch` or `run-next` makes it (with_kept): the short job calls `sync` too, is stopped after 5 minutes and calls no model, and a release stopped
+and `dispatch` or `run-next` makes it (ops_round._make_kept): the short job calls `sync` too, is stopped after 5 minutes and calls no model, and a release stopped
 between the review and the router loses the next steps for good.
 
 Standard library only. Runs on Python 3.9: python3 runtime/ops_board.py --help
@@ -57,37 +57,23 @@ def _release(ctx: dict, shown: dict, task_id: int, pending_id: int) -> None:
         shown.setdefault("released", []).append(done)
 
 
-def _make_kept(ctx: dict) -> list:
-    """The releases that wait for a run of the router. An entry counts only while its review is open, so a cancel, an answer or a newer
-    review drops it, and so does a move of its item (board.pull). A refusal, a missing router key among them (ops_round._release), releases
-    nothing, the item says board.NOT_RELEASED and the entry is dropped; a busy router keeps it for the next call. Returns [{"pending_id", "task_id", "by", "after"}] of those made."""
-    if not board.enabled(ctx["cfg"]):
-        return []
-    store = ctx["store"]
-    made = []
-    for item in core._stored(ctx, store.pending_list, "open"):
-        note = board.release_note(item["id"])
-        if item["kind"] != "review" or core._stored(ctx, store.cursor_peek, note) != board.RELEASE_WAITS:
-            continue
-        try:
-            done = ops_round._release(ctx, item["id"], by="board")
-        except core.RunBusy:
-            continue
-        except core.OpsError:
-            core._stored(ctx, store.cursor_set, note, board.NOT_RELEASED)
-            continue
-        made.append({"pending_id": item["id"], "task_id": item["task_id"], "by": "board",
-                     **({"after": done["after"]} if done.get("after") else {})})
-    return made
-
-
 def with_kept(project: str, round_of) -> dict:
-    """`dispatch` and `run-next`: the kept releases first, so that what they make ready may start, then round_of(), whose "released"
-    lists them too."""
-    made = _make_kept(core.context(project))
+    """`run-next`: the kept releases first, so that what they make ready may be the task it picks, then round_of(), whose "released" lists
+    them too."""
+    made = ops_round._make_kept(core.context(project))
     out = round_of()
     if made:
         out["released"] = made + out.get("released", [])
+    return out
+
+
+def after_no_agents(project: str, out: dict) -> dict:
+    """`dispatch`: a round with area agents makes the kept releases itself, on its own connection (ops_round._mode_releases). A round that
+    ended for the lack of an area agent has no such step (no "released"), so they are made here."""
+    if "released" not in out:
+        made = ops_round._make_kept(core.context(project))
+        if made:
+            out["released"] = made
     return out
 
 

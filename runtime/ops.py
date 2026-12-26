@@ -1342,7 +1342,7 @@ def dispatch(project: str, budget_seconds=None, wait: bool | None = None, channe
     checked: a round that cannot start for either stops, and no task fails for it. The ready tasks the round held, each
     with its reason (dispatcher.held_of), are kept for `status` (HELD_CURSOR). One round of a project at a time
     (DispatchBusy)."""
-    return ops_board.with_kept(project, lambda: ops_runs.dispatch(project, budget_seconds=budget_seconds, wait=(channel != "page") if wait is None else wait))
+    return ops_board.after_no_agents(project, ops_runs.dispatch(project, budget_seconds=budget_seconds, wait=(channel != "page") if wait is None else wait))
 
 
 reap = ops_runs.reap  # an assignment, not a def: it is no operation (the local service reaps its children on every tick)

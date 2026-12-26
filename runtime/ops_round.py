@@ -49,6 +49,7 @@ import ops_runs
 import ops_steps
 import ops_waits
 import autonomy
+import board
 import changeset
 import dispatcher
 import flow_files
@@ -360,7 +361,12 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
     reviews = {r["pending"]["id"]: r for r in snapshot["reviews"]}
     agents = snapshot["agents"]
     out, refused = [], {}
+    if skip is None:   # a round of dispatch first makes what the board kept, on the round's own connection
+        out = _make_kept(ctx)
+    kept = {r["pending_id"] for r in out}
     for pending_id in decided["release"]:
+        if pending_id in kept:
+            continue
         review = reviews[pending_id]
         if skip is not None and skip(review["task"]):
             continue
@@ -381,6 +387,31 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
     if skip is None:   # a round of dispatch: what it could not release replaces what the last one could not
         _record_refused(ctx, refused)
     return out
+
+
+def _make_kept(ctx: dict) -> list:
+    """The releases that wait for a run of the router. An entry counts only while its review is open, so a cancel, an answer or a newer
+    review drops it, and so does a move of its item (board.pull). A refusal, a missing router key among them (_release), releases
+    nothing, the item says board.NOT_RELEASED and the entry is dropped; a busy router keeps it for the next call. Returns
+    [{"pending_id", "task_id", "by", "after"}] of those made."""
+    if not board.enabled(ctx["cfg"]):
+        return []
+    store = ctx["store"]
+    made = []
+    for item in core._stored(ctx, store.pending_list, "open"):
+        note = board.release_note(item["id"])
+        if item["kind"] != "review" or core._stored(ctx, store.cursor_peek, note) != board.RELEASE_WAITS:
+            continue
+        try:
+            done = _release(ctx, item["id"], by="board")
+        except core.RunBusy:
+            continue
+        except core.OpsError:
+            core._stored(ctx, store.cursor_set, note, board.NOT_RELEASED)
+            continue
+        made.append({"pending_id": item["id"], "task_id": item["task_id"], "by": "board",
+                     **({"after": done["after"]} if done.get("after") else {})})
+    return made
 
 
 def _record_refused(ctx: dict, refused: dict) -> None:
