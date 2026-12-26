@@ -9,6 +9,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import threading
 import time
 from pathlib import Path
 
@@ -16,7 +17,7 @@ import pytest
 
 import standin_tree as st
 from test_changeset import changeset, code, git, git_project, tree  # noqa: F401  (tree is a fixture)
-from test_effects import CODE, answers
+from test_effects import CODE, answers, provider_calls
 
 ops = st.load("ops")
 ops_core = st.load("ops_core")
@@ -370,14 +371,6 @@ def cannot_write(tree, monkeypatch) -> None:
     monkeypatch.setattr(workcopy, "_write", refused)
 
 
-def test_a_file_that_cannot_be_written_is_left_and_the_card_is_released(tree, monkeypatch):
-    path = started(tree)
-    _out, item = ran(path)
-    cannot_write(tree, monkeypatch)
-    done = ops.release(path, item["id"])
-    assert done["after"]["documents"] == {"placed": [], "left": [PLAN]} and read(tree) == MINE
-
-
 @pytest.mark.parametrize("fault", ["one-file", "anything"])
 def test_a_placing_failure_never_leaves_an_executed_effect_open(tree, monkeypatch, fault):
     case = gate(tree)
@@ -498,3 +491,117 @@ def test_the_sweep_keeps_the_text_a_placed_document_replaced(tree):
     assert str(folder) in [k["path"] for k in result["kept"]]
     assert (folder / "held" / "before" / PLAN).read_text() == MINE
     assert sorted(p.name for p in folder.iterdir()) == ["held"] and sorted(p.name for p in (folder / "held").iterdir()) == ["before"]
+
+
+# --- the second round of the review: a no while the yes runs, the result kept, a card that cannot be written, a long compare ---
+
+
+class Said:
+    """A no given from another thread while the yes runs. It must wait for the yes to end, and is then refused."""
+
+    def __init__(self, call):
+        self.done, self.error, self.blocked = False, None, None
+
+        def said():
+            try:
+                call()
+                self.done = True
+            except Exception as e:      # read by the test
+                self.error = e
+
+        self.thread = threading.Thread(target=said, daemon=True)
+
+    def now(self):
+        self.thread.start()
+        self.thread.join(1.0)
+        self.blocked = self.thread.is_alive()
+
+    def refused(self):
+        self.thread.join(30)
+        assert self.blocked and not self.done and "not open" in str(self.error), (self.blocked, self.done, self.error)
+
+
+def once_before(monkeypatch, module, name, said):
+    real, seen = getattr(module, name), []
+
+    def first(*args, **kwargs):
+        if not seen:
+            seen.append(True)
+            said.now()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(module, name, first)
+
+
+def test_an_answer_given_while_a_release_places_is_refused(tree, monkeypatch):
+    path = started(tree)
+    _out, item = ran(path)
+    said = Said(lambda: ops.answer(path, item["id"], "Do not."))
+    once_before(monkeypatch, st.load("held_documents"), "record_returned", said)
+    ops.release(path, item["id"])
+    said.refused()
+    assert read(tree) == "run\n" and ops.pending(path, item["id"])["resolution"] == "released"
+
+
+@pytest.mark.parametrize("during", ["execute", "placing"])
+@pytest.mark.parametrize("no", ["answer", "reject"])
+def test_a_no_given_while_a_pull_request_is_approved_is_refused(tree, monkeypatch, no, during):
+    case = gate(tree)
+    path, item = case["path"], case["item"]
+    said = Said(lambda: ops.answer(path, item["id"], "Do not.") if no == "answer" else ops.reject(path, item["id"]))
+    if during == "execute":
+        once_before(monkeypatch, st.load("effect_pull_request"), "execute", said)
+    else:
+        once_before(monkeypatch, st.load("held_documents"), "record_returned", said)
+    done = ops.approve(path, item["id"], item["payload_sha256"], channel="terminal")
+    said.refused()
+    assert done["documents"]["placed"] == [PLAN] and ops.pending(path, item["id"])["resolution"] == "approved"
+
+
+def test_a_reject_given_before_the_approval_takes_the_lock_sends_nothing(tree, monkeypatch):
+    case = gate(tree)
+    path, item = case["path"], case["item"]
+    lock, once = ops_core._write_lock, []
+
+    @contextlib.contextmanager
+    def rejected_first(cfg, *args, **kwargs):
+        if not once:
+            once.append(True)
+            ops.reject(path, item["id"])
+        with lock(cfg, *args, **kwargs):
+            yield
+
+    with monkeypatch.context() as patch:
+        patch.setattr(ops_core, "_write_lock", rejected_first)
+        with pytest.raises(ops.OpsError) as refused:
+            ops.approve(path, item["id"], item["payload_sha256"], channel="terminal")
+    assert "nothing was sent" in str(refused.value) and provider_calls(tree) == [] and read(tree) == MINE
+
+
+@pytest.mark.parametrize("fault", [False, True])
+def test_the_effects_result_keeps_what_was_placed(tree, monkeypatch, fault):
+    case = gate(tree)
+    if fault:
+        cannot_write(tree, monkeypatch)
+    ops.approve(case["path"], case["item"]["id"], case["item"]["payload_sha256"], channel="terminal")
+    kept = ops.pending(case["path"], case["item"]["id"])["payload"]["result"]["documents"]
+    assert kept == {"placed": [] if fault else [PLAN], "left": [PLAN] if fault else []}
+
+
+def test_a_file_that_cannot_be_written_keeps_the_review_card_open(tree, monkeypatch):
+    path = started(tree)
+    _out, item = ran(path)
+    with monkeypatch.context() as patch:
+        cannot_write(tree, patch)
+        with pytest.raises(ops.OpsError) as refused:
+            ops.release(path, item["id"])
+    assert "Permission denied" in str(refused.value) and ops.pending(path, item["id"])["status"] == "open" and read(tree) == MINE
+    assert ops.release(path, item["id"])["after"]["documents"] == {"placed": [PLAN], "left": []}
+
+
+def test_two_long_repetitive_texts_are_counted_quickly(tmp_path):
+    (tmp_path / "a.md").write_text("x\ny\n" * 1000)
+    entry = {"path": "a.md", "data": ("y\nx\nx\n" * 666).encode()}
+    started_at = time.monotonic()
+    line = st.load("held_documents").listed(str(tmp_path), [entry], 50)
+    assert line.startswith("- waiting: a.md (+") and time.monotonic() - started_at < 5

@@ -25,6 +25,7 @@ Standard library only. Runs on Python 3.9: python3 runtime/held_documents.py --h
 from __future__ import annotations
 
 import difflib
+import functools
 import hashlib
 import json
 import os
@@ -112,7 +113,9 @@ def _may_write(cfg: dict, project: str, rel: str) -> bool:
                 or workcopy._cannot_be_written(target, ()) or any(os.path.islink(os.path.join(project, *parts[:i])) for i in range(1, len(parts))))
 
 
-def place(ctx: dict, dest: str, run_id: int, task_id: int) -> dict:
+def place(ctx: dict, dest: str, run_id: int, task_id: int, refuse: bool = False) -> dict:
+    """With `refuse`, for a review card, a file that cannot be written raises its OSError instead of going to `left`: the
+    card stays open, so that the next step never starts on the old text. What was placed before it stays placed."""
     cfg = ctx["cfg"]
     project = os.path.realpath(cfg["project"])
     placed, left = [], []
@@ -122,31 +125,35 @@ def place(ctx: dict, dest: str, run_id: int, task_id: int) -> dict:
                 record = list(json.load(f)["files"])
         except (OSError, ValueError, KeyError, TypeError):
             record = []
-        for entry in load(dest):
-            rel = entry["path"]
-            target = _join(project, rel)
-            now = workcopy._sha256(target) if os.path.isfile(target) else None
-            line = {"path": rel, "before": entry["before"], "after": entry["after"]}
-            saved = _join(os.path.join(dest, FOLDER, "before"), rel)
-            if now == entry["after"]:
-                if line in record or workcopy._sha256(saved) != entry["before"]:
-                    continue      # it was there already, or an earlier call placed and recorded it
-            elif now != entry["before"] or not _may_write(cfg, project, rel):
-                left.append(rel)
-                continue
-            else:
-                try:
-                    with open(target, "rb") as f:
-                        workcopy._write(saved, f.read())
-                    workcopy._write(target, entry["data"])
-                except OSError:      # this file alone stays as it is, and is named; the new version stays in the run folder
+        try:
+            for entry in load(dest):
+                rel = entry["path"]
+                target = _join(project, rel)
+                now = workcopy._sha256(target) if os.path.isfile(target) else None
+                line = {"path": rel, "before": entry["before"], "after": entry["after"]}
+                saved = _join(os.path.join(dest, FOLDER, "before"), rel)
+                if now == entry["after"]:
+                    if line in record or workcopy._sha256(saved) != entry["before"]:
+                        continue      # it was there already, or an earlier call placed and recorded it
+                elif now != entry["before"] or not _may_write(cfg, project, rel):
                     left.append(rel)
                     continue
-            record.append(line)      # also for a write whose record a crash lost
-            record_returned(dest, run_id, task_id, record)
-            placed.append({"path": rel, "class": entry["class"]})
-        if placed and documents.enabled(cfg):
-            ops_runs._push_after_run(ctx, {"returned": placed})
+                else:
+                    try:
+                        with open(target, "rb") as f:
+                            workcopy._write(saved, f.read())
+                        workcopy._write(target, entry["data"])
+                    except OSError:      # this file alone stays as it is, and is named; the new version stays in the run folder
+                        if refuse:
+                            raise
+                        left.append(rel)
+                        continue
+                record.append(line)      # also for a write whose record a crash lost
+                record_returned(dest, run_id, task_id, record)
+                placed.append({"path": rel, "class": entry["class"]})
+        finally:      # also when a later file stopped it: what was placed is pushed
+            if placed and documents.enabled(cfg):
+                ops_runs._push_after_run(ctx, {"returned": placed})
     return {"placed": [p["path"] for p in placed], "left": left}
 
 
@@ -156,15 +163,19 @@ def release(ctx: dict, item: dict) -> dict:
     try:
         if named(load(payload.get("run_dir") or "")) != payload.get("held"):
             raise HeldError(f"{UNREAD}: they are not the ones the card names")
-        return place(ctx, payload["run_dir"], item["run_id"], item["task_id"])
+        return place(ctx, payload["run_dir"], item["run_id"], item["task_id"], refuse=True)
     except (HeldError, OSError) as e:
         raise core.OpsError(f"pending decision {item['id']} is not released: {e}; answer it to run the task again, or cancel "
                             "the request", 1) from None
 
 
-def check(doc: dict, payload: dict) -> dict:
-    """The effect's document, when it names exactly what waits in the run folder. EffectError("deviation") else."""
+def check(ctx: dict, item: dict, doc: dict) -> dict:
+    """The effect's document, when its decision is still open and it names exactly what waits in the run folder.
+    Asked under the write lock, which a no takes too (resolving). EffectError("deviation") else."""
     if doc.get("documents"):
+        payload = item.get("payload") or {}
+        if core._stored(ctx, ctx["store"].pending_get, item["id"])["status"] != "open":
+            raise effects.EffectError("deviation", f"pending decision {item['id']} is no longer open")
         try:
             waiting = [{"path": e["path"], "sha256": e["after"]} for e in load(payload.get("run_dir") or "")]
         except HeldError as e:
@@ -172,6 +183,21 @@ def check(doc: dict, payload: dict) -> dict:
         if waiting != doc["documents"]:
             raise effects.EffectError("deviation", "the documents that wait are not the ones the effect names")
     return doc
+
+
+def resolving(ctx: dict, item: dict):
+    """The store's pending_resolve for an answer or a rejection of `item`. When documents wait on it, it takes the write
+    lock: a no given while they are placed, or while their effect is executed, waits and is then refused."""
+    stored = ctx["store"].pending_resolve
+    if not (item.get("payload") or {}).get("held"):
+        return stored
+
+    @functools.wraps(stored)
+    def under_the_lock(*args, **kwargs):
+        with core._write_lock(ctx["cfg"]):
+            return stored(*args, **kwargs)
+
+    return under_the_lock
 
 
 def done(ctx: dict, item: dict, doc: dict, approval_id, result: dict, actor=None) -> dict:
@@ -183,6 +209,8 @@ def done(ctx: dict, item: dict, doc: dict, approval_id, result: dict, actor=None
             placed = place(ctx, item["payload"]["run_dir"], item["run_id"], item["task_id"])
         except Exception as e:
             placed = _not_placed(ctx, doc, e)
+    if placed is not None:
+        result = {**result, "documents": placed}      # kept with the decision, not only answered
     out = core._stored(ctx, ctx["store"].effect_done, item["id"], approval_id, by="user", result=result, actor=actor)
     return out if placed is None else {**out, "documents": placed}
 
@@ -212,7 +240,7 @@ def listed(project: str, entries: list, most: int) -> str:
         if max(len(old), len(new)) > COUNTED_MAX:      # comparing two long texts takes seconds, under the write lock
             lines.append(f"- waiting: {hidden_text.shown_path(entry['path'])}")
             continue
-        codes = difflib.SequenceMatcher(None, old, new, autojunk=False).get_opcodes()
+        codes = difflib.SequenceMatcher(None, old, new).get_opcodes()      # autojunk: repetitive lines take half a minute without it
         added = sum(j2 - j1 for tag, _i1, _i2, j1, j2 in codes if tag != "equal")
         removed = sum(i2 - i1 for tag, i1, i2, _j1, _j2 in codes if tag != "equal")
         lines.append(f"- waiting: {hidden_text.shown_path(entry['path'])} (+{added} -{removed} lines)")

@@ -438,7 +438,7 @@ def _execute_effect(ctx: dict, item: dict, sha256, actor=None) -> dict:
                 raise effects.EffectError("deviation", "the change set is no longer in its run folder")
             paths = [f["path"] for f in made["files"]] + list(made["removed"])
             facts = {"versioned": changeset.versioned_in(cfg["project"], paths)}
-            doc = held_documents.check(kind.verify(effects.read_document(payload["effect_file"], sha256), made, facts, sources.protected_paths(cfg)), payload)
+            doc = held_documents.check(ctx, item, kind.verify(effects.read_document(payload["effect_file"], sha256), made, facts, sources.protected_paths(cfg)))
             key_prefix = f"wb-{hashlib.sha256(cfg['store_db'].encode('utf-8')).hexdigest()[:12]}-p{pending_id}"
             result = kind.execute(doc, made["dir"], os.path.join(cfg["data_dir"], core.EFFECTS_DIR, str(pending_id)),
                                   _provider_path(cfg, kind.PROVIDER_CLASS), key_prefix)
@@ -607,7 +607,7 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
             said = "\n".join([said, "", COMMENTS_LINE, *lines])
             used = [c["id"] for c in saved]
     with ops_step_effects.resolution_guard(ctx, core._stored(ctx, ctx["store"].pending_get, pending_id)):    # not while its write runs
-        out = core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="answered", by="user", answer=said,
+        out = core._stored(ctx, held_documents.resolving(ctx, before), pending_id, resolution="answered", by="user", answer=said,
                            actor=actor or ops_actor.label(ctx["cfg"], channel, sender))
     if used:
         core._stored(ctx, ctx["store"].comments_use, used, pending_id=pending_id)
@@ -1320,7 +1320,7 @@ def reject(project: str, pending_id: int, note: str | None = None, channel: str 
     if item["kind"] == "effect":
         said = core._text(note, "the note") if note is not None else None
         with ops_step_effects.resolution_guard(ctx, item):    # refused while the write of an output runs: it would end with no record
-            out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="rejected",
+            out = ops_waits.settled(ctx, core._stored(ctx, held_documents.resolving(ctx, item), pending_id, resolution="rejected",
                                                       by="user", answer=said, actor=actor))
         withdrawn = publish_withdraw.task(ctx, item["task_id"])      # PB18: a job this task's approval may have set is cancelled (the rejection is recorded)
         return {**out, "withdrawn": withdrawn} if withdrawn and isinstance(out, dict) else out
