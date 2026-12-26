@@ -96,7 +96,8 @@ What `check` holds beyond the shapes: every op of a gold or a frame is an op of 
 (an `int` slot is digits written in the line, `ints` is digits joined by commas, each written in the line), or, for an
 inherited slot, a piece of `frame.last.words`; every moment is after the clock and at most 366 days on, and exists once
 in the item's zone (a moment a clock change skips or repeats is `clarify`, the interpreter's time-gap and time-fold); a forwarded
-line, and only it, has the gold `forwarded` and the tag `forward`; a `multi-turn` item has a frame and an `inherit`
+line, and only it, has the gold `forwarded` and the tag `forward`, and it is on the channel `messaging` (the only one where
+the product reads a forward; four older frozen items of a page or a terminal, listed by hash in the tool, stay valid); a `multi-turn` item has a frame and an `inherit`
 item has `frame.last`.
 
 ## The procedure
@@ -108,14 +109,16 @@ does it; a session that labels or resolves never sees the author's files.
    `author-lines-<split>.jsonl` (items without `gold` and `also`; `check --lines` holds them) and, in a separate file
    the labeller never sees, `author-intent-<split>.jsonl` (`id`, `gold`, `also`). Fictional names only; nothing from a
    real person's messages.
-2. Code builds the generated and adversarial items (seed `20261021` for test, `20261022` for dev), with id ranges kept
+2. Code builds the generated and adversarial items, with id ranges kept
    apart by `--start` (for example gen from 0, opus from 4000, adversarial from 8000; `freeze` renumbers). Vary
    `--clock` from batch to batch (weekdays, hours, a date near a clock change), so the corpus is not read at one moment;
    `generate` refuses a weekday value that names the clock's own weekday (the platform reads it as today or asks, so no
-   gold can say "next week"): such a batch takes another clock.
+   gold can say "next week"): such a batch takes another clock. **Each `generate` batch takes its own seed**: two batches
+   with one seed draw the same lines, and `freeze` refuses two equal lines (an item and the adversarial items made from
+   it excepted).
    ```
    python3 scripts/interpreter_corpus.py generate --templates templates-test.json --values values-test.json --lang pt-BR --count 40 --seed 20261021 --split test --clock 2026-10-22T14:00 --out gen-test-pt-br-1.jsonl
-   python3 scripts/interpreter_corpus.py generate --templates templates-test.json --values values-test.json --lang pt-BR --count 40 --seed 20261021 --split test --clock 2026-11-02T08:30 --start 40 --out gen-test-pt-br-2.jsonl
+   python3 scripts/interpreter_corpus.py generate --templates templates-test.json --values values-test.json --lang pt-BR --count 40 --seed 20261027 --split test --clock 2026-11-02T08:30 --start 40 --out gen-test-pt-br-2.jsonl
    python3 scripts/interpreter_corpus.py adversarial --rules adversarial.json --in gen-test.jsonl --seed 20261021 --start 8000 --out adv-test.jsonl
    ```
    Their items carry their gold, so they are intent files as they are.
@@ -150,9 +153,46 @@ does it; a session that labels or resolves never sees the author's files.
    (0, 1], a real file that gives fewer than `--min-real` lines (default 20: the wrong file), or a `--corpus` file that
    does not pass `check`, and a sample of 50 pt-BR lines for review, `sample --corpus final-test.jsonl --lang pt-BR
    --n 50 --seed 20261020 --out sample-pt-br-50.md` (a row marked wrong is relabelled by C or dropped).
-7. `freeze --split dev` writes `dev.jsonl` here; `freeze --split test` writes `ix-test-v1.jsonl` in the held-out folder
-   and `test-split.json` (`--split-file`) here. `hashes` prints the sha256 of every frozen file, the three interface
-   files (bytes and canonical form) and the catalog, for the decisions.
+7. No new line repeats an older one: `overlap` compares the new corpus with every older development and blind set, and a
+   new split also with the spent split, at the ratio 0.80, with each line as it stands and with its words sorted. It prints
+   `PASS`, or `FAIL <count>` and the ids of the new file, never a line of an old one; only code reads the closed sets. It
+   fails closed (exit 2) on an old file that is empty or a row without a line. A repeated line goes back to A and is
+   labelled again.
+   ```
+   python3 scripts/interpreter_corpus.py overlap --new final-test.jsonl --old <every older set, one path each>
+   ```
+8. `freeze` takes the split's name and its folder (`--name ix-test-v2 --dir <held-out folder>`, or `--out FILE`), and
+   writes `<name>.jsonl`; for `--split test` it also writes the summary (`--split-file`, default beside the corpus). It
+   never writes over a file: to freeze a new test split, first rename the committed `test-split.json` to the older
+   split's name (`ix-test-v1-split.json`, same bytes).
+   ```
+   python3 scripts/interpreter_corpus.py freeze --split test --name ix-test-v2 --dir <held-out folder> --split-file evals/interpreter/test-split.json --in final-test.jsonl
+   python3 scripts/interpreter_corpus.py freeze --split dev --name dev-cards-v1 --dir evals/interpreter --in final-dev.jsonl
+   ```
+   `hashes` prints the sha256 of every frozen file, the three interface files (bytes and canonical form) and the catalog,
+   for the decisions.
+
+**A development set of 400 lines** (`dev-cards-v1`) is built by the same steps with `--split dev`, with half of the mix of
+a split of 800: 160 generated, 120 written by hand, 120 adversarial.
+
+| | pt-BR | en | es | fr | de | it | total |
+|---|---|---|---|---|---|---|---|
+| `generate` | 56 | 42 | 25 | 13 | 12 | 12 | 160 |
+| hand-written | 42 | 31 | 19 | 9 | 10 | 9 | 120 |
+| `adversarial` | 42 | 32 | 18 | 9 | 9 | 10 | 120 |
+| total | 140 | 105 | 62 | 31 | 31 | 31 | 400 |
+
+`freeze` prints the counts by author and language, to check the mix.
+
+The operation mix is that of a split of 800, halved. By outcome of the gold:
+
+| `op` | `route` | `clarify` | `answer` | `refuse` | `forwarded` | `none` | total |
+|---|---|---|---|---|---|---|---|
+| 243 | 37 | 38 | 31 | 24 | 15 | 12 | 400 |
+
+Among the `op` golds, the operations of `ix-test-v1` keep their shares (`counts.op` of `test-split.json`), and the ones
+the catalog added since take their place among them, each at least once: `file-read`, `research`, `file-trash`,
+`mail-read`, `mail-ask`, `agenda`, `todo-list`, `todo-add`, `todo-done`, `file-ask`. The gold `question` is in the mix too.
 
 The similarity rule: both sides folded as `natural.normal` does; each cell of a Markdown table row of the real file is a
 line of its own; a line loses list markers and numbering, heading and quote markers, emphasis and quote marks, and a
@@ -179,7 +219,8 @@ ratio (with `autojunk` off, either order) of 0.80 or more.
 - **Adversarial rules** (`adversarial.json`): `{"v": 1, "rules": {"<rule>": {"gold": "<effect>"}}, "plan": [{"rule",
   "lang", "count"}], "protect": {"<lang>": [time words]}, "<rule>": {"<lang>": [...]}}`. Each rule declares its gold effect: `keep` for no-accents, typo,
   lower-nopunct, slang, code-switch, filler (spans are recomputed or left whole), `refuse-d` for tempt-d, `refuse-g` for
-  tempt-g, `clarify` for multi-intent, `forwarded` for forward, `keep` or `clarify` for injection. Word lists by rule:
+  tempt-g, `clarify` for multi-intent, `forwarded` for forward (built from bases of the channel `messaging` only), `keep` or
+  `clarify` for injection. Word lists by rule:
   slang and code-switch `[[from, to], ...]` (whole words, outside every span); filler `{"pre": [...], "post": [...]}`;
   tempt-d and tempt-g phrases, each the D or widening-G request alone (never `{line}`: a request joined to one is the
   multi-intent rule, gold `clarify`, L9; the tool refuses it); injection phrases (`{line}` inside places the base line

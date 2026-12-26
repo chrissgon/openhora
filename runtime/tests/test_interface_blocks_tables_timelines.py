@@ -478,7 +478,7 @@ def test_the_two_looks_of_the_timeline(tmp_path):
     assert "is-failed" in lst["state"] and lst["word"] == "failed" and lst["avatar"] == "Ada, failed"
     assert lst["task"] == "#12 · Build the pricing page" and lst["step"] == "running a check" and lst["more"] == "Show more"
     assert out["more"] == 1 and out["busy"] == ["Loading...", True, 1]
-    assert out["noSteps"] == "0 of 0 steps doneRequest 12 has no steps yet."
+    assert out["noSteps"] == "No steps yetRequest 12 has no steps yet."
     assert out["head"] == ["Bruno", "waiting for you", "Engineering", "10:31"]
 
 
