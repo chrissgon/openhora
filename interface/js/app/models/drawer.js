@@ -622,6 +622,12 @@ export function drawerOf(input) {
   const decisions = pendingRows.length || !input.status.value ? pendingRows : listOf(input.status.value.pending);
   /** @param {Record<string, any>} d @returns {Decision} */
   const rowOf = (d) => ({ id: num(d.id), kind: String(d.kind || "decision"), title: String(d.title || ""), age: age(d.created_at, now) });
+  // in the chat the answer says the number, so the row says it too; no age there, which would redraw the chat every minute
+  const chatRowOf = (d) => {
+    const { id, kind, title } = rowOf(d);
+    const named = `#${id} \u00b7 ${title}`;
+    return { id, kind, title: named, label: `${kind} ${named}` };
+  };
   const needs = decisions.filter((d) => ownerOf(d) === name).map(rowOf);
   if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
 
@@ -684,7 +690,7 @@ export function drawerOf(input) {
   const drawer = {
     state: "ready", agent: head, tab,
     now: { needs, now: nowData, tasks: taskRows, timeline },
-    chat: chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true, decisions.map(rowOf)), memory.sayNote || null, input.sayWithheld || null),
+    chat: chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true, decisions.map(chatRowOf)), memory.sayNote || null, input.sayWithheld || null),
     profile: { profile: profiled.profile, stats: statsOf(agent), memory: memoryData },
     settings: { mode: modeOf(agent, memory.settingsError, input.standing || GONE), model: modelled.model,
       autonomy: autonomyOf(agent, input.projectName || project, input.autonomy || GONE, input.holding || GONE) },

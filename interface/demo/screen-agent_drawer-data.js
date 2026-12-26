@@ -11,6 +11,7 @@ export const ADA = Object.freeze({ name: "Ada", role: "engineering", state: "wor
 
 /** @type {Decision} */
 const PLANS = { id: 1, kind: "question", title: "Which plans go on the pricing page?", age: "3 min" };
+const CHAT_PLANS = { id: 1, kind: "question", title: `#1 \u00b7 ${PLANS.title}`, label: `question #1 \u00b7 ${PLANS.title}` };      // the row under a chat answer: its number, no age
 
 const BUILD = { id: 12, title: "Build the pricing page" };
 
@@ -60,7 +61,7 @@ const MESSAGES = [
   { id: 3, from: "person", text: "And keep the price list to one line per plan.", time: "10:42", status: "queued" },
   { id: 4, from: "agent", time: "10:43", clamped: true,
     text: "The pricing page now has the three plans and one clear price list. I wrote the plans table first, then the comparison, and I am checking the copy of each plan against the brand guide before I add the frequently asked questions at the foot of the page. I will tell you when it is ready to read." },
-  { id: 5, from: "agent", text: "I need your answer to this before I finish the pricing page.", time: "10:43", decisions: [PLANS] },
+  { id: 5, from: "agent", text: "I need your answer to this before I finish the pricing page.", time: "10:43", decisions: [CHAT_PLANS] },
   { id: 6, from: "person", time: "10:44", status: "not sent",
     text: "Thanks. Please also check the Atlas docs link, then move the plans table above the questions and put the annual discount note under it." },
   { id: 7, from: "system", text: "(answered from the sources: request 12)" },

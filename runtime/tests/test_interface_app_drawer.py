@@ -829,18 +829,21 @@ ANSWER_CHAT = {"messages": [
 
 @needs_node
 def test_an_answer_about_an_open_decision_carries_its_row_and_a_closed_one_carries_none(tmp_path):
+    # the decision belongs to another agent than the one whose chat is read: every open decision of the project can be named
+    theirs = {"pending": [{**r, "agent": OTHER} if r["id"] == 1 else r for r in PENDING["pending"]]}
     o = drive(tmp_path, r"""
 await tab("Chat");
-const rows = () => Array.from(drawer().querySelectorAll(".wb-blk-agd-msg")).map((m) => m.querySelectorAll("button").map((b) => b.textContent));
+const rows = () => Array.from(drawer().querySelectorAll(".wb-blk-agd-msg")).map((m) => m.querySelectorAll("button").map((b) => [b.textContent, b.getAttribute("aria-label")]));
 out.rows = rows();
 const at = mark();
 drawer().querySelectorAll(".wb-blk-agd-msg").map((m) => m.querySelector("button")).filter(Boolean)[0].click();
 await settle();
 out.gone = gone.slice();
 out.writes = since(at).filter((c) => WRITES.includes(c[0]));
-""", answers=data(conversation=ANSWER_CHAT))
+""", answers=data(conversation=ANSWER_CHAT, pending=theirs))
     first = next(r for r in PENDING["pending"] if r["id"] == 1)
     person, open_one, closed_one = o["rows"]
     assert person == [] and closed_one == [], "the person's line and a closed decision draw no row"
-    assert len(open_one) == 1 and first["title"] in open_one[0], "an open decision of any agent is drawn as its row"
+    named = f"#1 \u00b7 {first['title']}"
+    assert open_one == [[f"{first['kind']}{named}", f"{first['kind']} {named}"]], "the row shows the decision's number, with its kind in its name, and no age"
     assert o["gone"] == [f"#/p/{PID}/card/1"] and o["writes"] == [], "the press opens the card and decides nothing"
