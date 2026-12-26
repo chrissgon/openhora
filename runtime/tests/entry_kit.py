@@ -692,6 +692,8 @@ class StandInModel:
         line = user.rsplit("\nline: ", 1)[-1] if "\nline: " in user else ""
         self.lines.append(line)
         text = OVERRIDES.get(collapse(line)) if line else None
+        if line in STATE_LINES and "\nframe: null\n" not in user:
+            text = None      # IX-REVISION: the state answer is for a line with nothing open; with a router question open the stand-in answers as before
         text = EXT_OVERRIDES.get(collapse(line)) if line and text is None else text      # HOT-1: the model texts of the packages' scenarios, after the base ones
         text = (gold_answers().get(collapse(line)) if self.setup or self.use_gold else None) if line and text is None else text
         text = cover_answers().get(collapse(line)) if line and text is None and not self.setup else text      # S41-11 (A11-5): the fixed lines of a pre-state get their gold, the lines under test the recorded answers: the reviewed answers source of the cover set, before the older recorded files
@@ -742,6 +744,9 @@ ROUTER_ANSWERS = ("um evento", "an event, 13:00, the Linden clinic", "sim, um ev
 OVERRIDES.update({collapse(line): json.dumps({"v": 1, "kind": "answer", "answers_item": "i1"}) for line in ROUTER_ANSWERS})
 OVERRIDES.update({collapse(RESEARCH_LINE): op_text("research", {"question": RESEARCH_LINE}), collapse(FILE_LIST_LINE): op_text("file-read", {"file": WANTED}),
                   collapse(EVENT_LIST_LINE): op_text("event-cancel")})
+# IX-REVISION: on a messaging app a question about the state is read by the model, so the lines of the `state-question` scenarios are answered as the model answers them.
+STATE_LINES = ("how are we doing?", "como estamos?", "status", "o que falta?", "what waits for me?")
+OVERRIDES.update({collapse(line): op_text("status") for line in STATE_LINES})
 OVERRIDES.update({collapse("troca o título para Dentista"): op_text("event-change", {"title": "Dentista"}),      # validate: allow english-only -- the lines under test (card-model-sees: the model sees the card, decision 2026-10-30; re-recorded with the maintainer's approval of 2026-11-01)
                   collapse("adia para sexta"): op_text("event-change", {"time": "sexta"}, time_iso="2026-10-23T10:00", weekday="fri")})      # the replay clock is Sunday 2026-10-18, so the Friday is 23/10
 

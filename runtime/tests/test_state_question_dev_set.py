@@ -104,9 +104,13 @@ def test_every_card_line_reaches_the_model_on_its_card(world, monkeypatch):
 
 
 def test_no_line_is_in_another_set():
-    mine = [" ".join(r["line"].lower().split()) for r in items() + cards()]
+    """The other sets include closed ones: a failure names this set's ids only, never a line's text (pytest prints what an assert compares)."""
+    rows = items() + cards()
     others = {" ".join(json.loads(raw).get("line", "").lower().split()) for path in sorted(FOLDER.glob("*.jsonl")) if path not in (SET, CARD_SET) for raw in path.read_text(encoding="utf-8").splitlines() if raw.strip()}
-    assert len(set(mine)) == 54 and not set(mine) & others, set(mine) & others
+    shared = [row["id"] for row in rows if " ".join(row["line"].lower().split()) in others]
+    del others
+    lines = len({" ".join(row["line"].lower().split()) for row in rows})
+    assert lines == 54 and shared == [], (lines, shared)
 
 
 @pytest.mark.parametrize("plant", ["drop", "kind", "private-c", "plain-e", "frame", "card"])

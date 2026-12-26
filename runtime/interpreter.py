@@ -73,6 +73,10 @@ with open(DAY_WORDS_FILE, encoding="utf-8") as _handle:          # words that na
     _LANGUAGES = json.load(_handle)["languages"]
 DAY_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for _kind in ("weekdays", "months", "relative") for phrase in _lang.get(_kind, [])]
 UNIT_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for phrase in _lang.get("units", [])]
+MONTH_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for phrase in _lang.get("months", [])]
+PART_OF_DAY_RE = re.compile(r"(?<![a-z0-9])(?:la manana|las mananas|esta manana|am morgen|jeden morgen)(?![a-z0-9])")      # folded: a morning written with the word of "tomorrow" (es, de); fr and it have no such pair
+DAY_ARTICLES = ("el", "le", "il", "l", "den", "der", "am")          # folded: an article before a day of the month ("el 30", "le 1er", "am 30")
+DAY_NUMBER_RE = re.compile(r"(?:0?[1-9]|[12][0-9]|3[01])(?:er)?")
 _DOTTED = sorted({word for _lang in _LANGUAGES.values() for word in _lang.get("dotted", [])})
 DOTTED_RE = re.compile(r"(?<![a-z0-9])(?:" + "|".join(_DOTTED) + r")\.") if _DOTTED else None          # "Do." and "Fr." (German): only with the period, a bare "do" or "fr" is a word
 DATE_SHAPE_RE = re.compile(r"(?<![0-9])[0-9]{1,2}[./-][0-9]{1,2}(?![0-9])")          # "29/10", "29.10.", "29-10": a day written as numbers
@@ -669,11 +673,29 @@ def _unread_day(found: dict, dated: bool) -> bool:
 
 
 def _day_in_span(piece: str, seen: str) -> bool:
-    """Whether the time span itself holds a day word of `interpreter_day_words.json` and the rest of the line holds none: the day is named, in a language code has no table for."""
-    def named(text):
-        tokens = re.findall(r"[a-z0-9]+", nt.normalise(text)[0])
-        return any(tokens[i:i + len(phrase)] == list(phrase) for phrase in DAY_PHRASES for i in range(len(tokens)))
-    return bool(piece) and named(piece) and not named(seen.replace(piece, " ", 1))
+    """Whether the time span names one day with a word of `interpreter_day_words.json` and nothing else in the line may name a day or a length of days: the day is named, in a language code has
+    no table for. A part of the day is no day ("de la mañana"). False, so that the time is asked: two different days or months in the span, a day word in the rest of the line, a length of days
+    ("en dos semanas") or an article before a day of the month ("el 30") anywhere in the line."""
+    def words(text):
+        return re.findall(r"[a-z0-9]+", text)
+
+    def held(tokens, phrases):          # the different phrases the words hold, the longest first, so that "pasado manana" is one day and not also "manana"
+        found, i = set(), 0
+        while i < len(tokens):
+            at = max((p for p in phrases if tuple(tokens[i:i + len(p)]) == p), key=len, default=None)
+            found |= {at} if at else set()
+            i += len(at) if at else 1
+        return found
+
+    if not piece:
+        return False
+    line = words(nt.normalise(seen)[0])
+    if held(line, UNIT_PHRASES) or any(a in DAY_ARTICLES and DAY_NUMBER_RE.fullmatch(b) for a, b in zip(line, line[1:])):
+        return False
+    own = words(PART_OF_DAY_RE.sub(" ", nt.normalise(piece)[0]))
+    days, months = held(own, [p for p in DAY_PHRASES if p not in MONTH_PHRASES]), held(own, [p for p in DAY_PHRASES if p in MONTH_PHRASES])
+    rest = words(nt.normalise(seen.replace(piece, " ", 1))[0])
+    return bool(days or months) and len(days) <= 1 and len(months) <= 1 and not held(rest, DAY_PHRASES)
 
 
 CLOCK_SHAPE_RE = re.compile(r"(?<![0-9])([0-9]{1,2}) ?(?::|h|\.|uhr) ?([0-9]{2})(?![0-9])")          # folded: an hour with its minutes ("15:30", "8h15", "14.30", "9 uhr 30")
