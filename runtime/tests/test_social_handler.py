@@ -642,6 +642,15 @@ def test_a_childs_broken_traceback_keeps_its_type_and_reads_no_file_from_the_mes
     group = ("  + Exception Group " + top + '  |   File "/a/b.py", line 4, in <module>\n  |     f()\n  | ExceptionGroup: Zanzibar (1 sub-exception)\n'
              "  +-+---------------- 1 ----------------\n    | KeyError: 'Zanzibar'\n    +------------------------------------\n")
     assert said(group) == "unexpected error ExceptionGroup at b.py:4"
+    meanwhile = "\nDuring handling of the above exception, another exception occurred:\n\n"
+    assert said(top + frame + "KeyError: 'Zanzibar'\n" + meanwhile + top + frame + "ValueError: Zanzibar\n") == "unexpected error KeyError at b.py:2, then ValueError at b.py:2"
+    drawn = ("  + Exception Group " + top + '  |   File "/a/b.py", line 4, in <module>\n  | ExceptionGroup: Zanzibar (1 sub-exception)\n'
+             "  +-+---------------- 1 ----------------\n    | KeyError: 'Zanzibar'\n    +------------------------------------\n")
+    cause = "\nThe above exception was the direct cause of the following exception:\n\n"
+    assert said(top + frame + "KeyError: 'Zanzibar'\n" + cause + drawn) == "unexpected error KeyError at b.py:2, then ExceptionGroup at b.py:4"      # a group raised from another error
+    assert said(drawn + cause + top + frame + "RuntimeError: Zanzibar\n") == "unexpected error ExceptionGroup at b.py:4, then RuntimeError at b.py:2"
+    seven = cause.join(top + f"E{n}: Zanzibar\n" for n in range(1, 8))
+    assert said(seven) == "unexpected error E3, then E4, then E5, then E6, then E7"      # the last five of a chain, with the error that broke
     long = top + "".join(f'  File "/a/b.py", line {n}, in f\n' for n in range(1, 13)) + "KeyError: 'Zanzibar'\n"
     assert said(long) == "unexpected error KeyError at " + " > ".join(f"b.py:{n}" for n in range(5, 13))      # the last eight calls
 

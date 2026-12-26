@@ -137,7 +137,7 @@ CALL = re.compile(r'^  File "(?:[^"\n]*/)?([\w.-]{1,56}\.py)", line (\d+)', re.M
 FILE = re.compile(r"[\w.-]{1,60}")
 HEADER = "Traceback (most recent call last):"
 GROUP = "  + Exception Group "
-CHAINED = re.compile(r"^(?:The above exception was the direct cause of the following exception:|During handling of the above exception, another exception occurred:)\n\n(?=Traceback \(most recent call last\):\n)", re.M)
+CHAINED = re.compile(r"^(?:The above exception was the direct cause of the following exception:|During handling of the above exception, another exception occurred:)\n\n(?=(?:  \+ Exception Group )?Traceback \(most recent call last\):\n)", re.M)
 CLASS = re.compile(r"(?:[A-Za-z_]\w{0,59}\.){0,8}[A-Za-z_]\w{0,59}")
 TIMEOUT = 120
 MAILBOX_PAGE = 50        # messages asked of the mailbox per search
@@ -432,11 +432,11 @@ def without_message(err: str) -> str:
     before, broke, traced = err.partition(HEADER)
     if not broke:
         return err
-    if before.endswith(GROUP):      # an exception group draws its traceback behind a bar
-        before, traced = before[:-len(GROUP)], re.sub(r"^  \| ?", "", traced, flags=re.M)
-    chain = [traced] + [part.partition(HEADER)[2] for part in CHAINED.split(traced)[1:]]
-    said = ", then ".join(filter(None, map(said_of, chain[-5:])))
-    return before + "unexpected error" + (f" {said}" if said else "")
+    parts = CHAINED.split(traced)
+    chain = [(before, parts[0])] + [part.partition(HEADER)[::2] for part in parts[1:]]      # (what leads to each header, what follows it)
+    said = ", then ".join(filter(None, (said_of(re.sub(r"^  \| ?", "", text, flags=re.M) if lead.endswith(GROUP) else text)      # a group is drawn behind a bar
+                                        for lead, text in chain[-5:])))
+    return before.removesuffix(GROUP) + "unexpected error" + (f" {said}" if said else "")
 
 
 def run(cmd: list, stdin: str | None = None, cwd: Path | None = None, timeout: int = TIMEOUT) -> tuple[int, str, str]:

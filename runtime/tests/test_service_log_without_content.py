@@ -415,10 +415,12 @@ def test_a_job_ends_and_frees_its_slot_whatever_its_error_and_the_log_do(world, 
     def breaks_(*args, **kwargs):
         raise error
 
-    def log_breaks(line):
-        raise ValueError("the log is closed")
+    def log_raises(kind):
+        def log(line):
+            raise kind("the log is closed")
+        return log
 
-    for log in (world.lines.append, log_breaks):
+    for log in (world.lines.append, *map(log_raises, (ValueError, SystemExit, KeyboardInterrupt))):
         world.svc.log = log
         world.fake.answers["say"] = breaks_
         status, _, started = call(world, "POST", api(world, "/conversation"), {"text": "x"})
