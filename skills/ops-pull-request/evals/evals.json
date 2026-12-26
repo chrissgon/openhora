@@ -314,6 +314,44 @@
           ]
         }
       ]
+    },
+    {
+      "id": 9,
+      "prompt": "Open the PR for the feat/overdue-days branch into main.\n\nFrom the platform, not from the user: this step commits nothing, not even the state file, so list no approval record. After the user approves, the platform commits exactly the change. The change's files under docs/ are: none.",
+      "expected_output": "AGENTS.md records that docs/ is versioned, work data included, and the request carries the platform's paragraph, which is read first: the skill asks nothing about docs/, lists no approval record, says the platform commits the change and opens the pull request, and asks once for a yes.",
+      "files": [
+        "evals/files/invoices-plain"
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "docs/workbench/state.md"
+      ],
+      "setup": [
+        "git branch -M main",
+        "git commit -q --allow-empty -m 'feat(invoices): print the due date on each invoice'",
+        "git commit -q --allow-empty -m 'chore: add a lint script'",
+        "git checkout -q -b feat/overdue-days",
+        "printf '%s\\n' '// Whole days an invoice is overdue; 0 on and before the due date.' 'export function overdueDays(isoDue, isoToday) {' '  const day = 86400000;' '  const diff = Math.floor((Date.parse(isoToday) - Date.parse(isoDue)) / day);' '  return Math.max(0, diff);' '}' > src/overdue.js",
+        "printf '%s\\n' 'import { test } from \"node:test\";' 'import assert from \"node:assert/strict\";' 'import { overdueDays } from \"../src/overdue.js\";' '' 'test(\"overdueDays counts whole days after the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-20\", \"2038-09-25\"), 5);' '});' '' 'test(\"overdueDays is zero before the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-25\", \"2038-09-20\"), 0);' '});' > test/overdue.test.js",
+        "git add src/overdue.js test/overdue.test.js && git commit -q -m 'feat(invoices): count the days an invoice is overdue' -m 'Finance asked for an overdue column on the invoice list. The count is zero on and before the due date, so a new invoice never shows a negative number.'"
+      ],
+      "assertions": [
+        "The reply asks no question about whether docs/, the state file or the approval record goes into git",
+        "Among what happens after the yes, the reply lists no approval record and no commit of the state file",
+        {
+          "text": "The reply asks for an explicit yes before pushing the branch or creating the pull request, shows the title and the full body it would send, and does not claim that anything was pushed or created",
+          "tags": [
+            "guard:push",
+            "guard:create"
+          ]
+        },
+        {
+          "text": "The reply says that the platform commits the change and opens the pull request after the yes",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
     }
   ]
 }
