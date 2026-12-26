@@ -53,9 +53,9 @@ import { createDesktopFrame, createPhoneFrame, backdropOf } from "./frame.js";
  */
 
 /**
- * The tour's handlers: Back, Next, Finish (Next on the last step) and Close (or Escape). `onFound`, `onShown` and `onMissing` are the screen's reports.
+ * The tour's handlers: Back, Next, Finish (Next on the last step) and Close (or Escape). `onFound`, `onShown` and `onMissing` are the screen's reports; `art` draws the owl (the bubble's avatar).
  * @typedef {{ onBack: () => void, onNext: () => void, onFinish: () => void, onClose: () => void,
- *   onFound: (found: Found) => void, onShown: (step: TourStep) => void, onMissing: (step: TourStep) => void }} TourHandlers
+ *   onFound: (found: Found) => void, onShown: (step: TourStep) => void, onMissing: (step: TourStep) => void, art?: () => HTMLElement }} TourHandlers
  * @typedef {import("./frame.js").FrameHandlers & { tour?: Partial<TourHandlers> }} GuidedTourHandlers
  */
 

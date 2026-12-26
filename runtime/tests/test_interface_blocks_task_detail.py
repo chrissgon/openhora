@@ -27,6 +27,8 @@ RULES = [
     ('.wb-blk-tk-state > .pui-badge', 'flex: none;'),
     ('.wb-blk-tk-badge', 'min-width: 72px; justify-content: center;'),
     ('.wb-blk-tk-prog', 'min-width: 0; overflow-wrap: anywhere;'),
+    ('.wb-blk-tk-stack', 'display: grid; gap: 4px; min-width: 0;'),
+    ('.wb-blk-tk-chosen', 'margin: 0; overflow-wrap: anywhere;'),
     ('.wb-blk-tk-body', 'display: flex; flex-direction: column; gap: 0; flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px; scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent;'),
     ('.wb-blk-tk-body > *', 'min-width: 0;'),
     ('.wb-blk-tk-sect', 'display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px 0; border-top: 1px solid var(--pui-border);'),
@@ -154,6 +156,7 @@ CAPTIONS = [
     "After Retry: the next read gives the task as ready; Retry is gone and the failed runs stay in place (activity REQ-62)",
     "Running: the run in progress, its duration so far and its cost unknown; no Retry",
     'Request detail, the default (the request "#12 · Add the pricing page", opened from a team-channel request line or a feed line): the head holds the title whole and the state badge with "2 of 5 steps done · now in Engineering"; the body holds "Steps" with its count and one row for each task, then the link "Decisions of this request" with the count waiting for you (opens the decision, s5) and "Messages between agents" (opens the chain, s9). Route #/p/northwind-site/request/12',
+    "Request detail with what was chosen for it: under the state line, one muted line names the model and the language; only what was chosen is named",
     'Head, opened from another drawer content (here the team channel\'s request line): "Back to Team" on the first line, with Close at the right, then the title whole and the state line',
     'Steps alone: the rows by state, each the step\'s number (a check mark once done), the task\'s title whole, and under it the agent (the avatar with its state mark, the name) and the task\'s state word, "done", "running", "ready" or "waiting for you"; a row is one link that opens the task\'s detail (SCREEN-8, a task\'s own half)',
     "Step, hover: the sunken fill; keyboard focus: the ring inside the row (offset -2 px); the arrow keys move through the rows and Enter opens the task's detail",
@@ -420,6 +423,13 @@ d.set({ state: "error", request: { number: 12 } });
 out.error = { name: d.el.attrs["aria-label"], title: d.el.querySelector(".wb-blk-tk-title").textContent, note: d.el.querySelector(".wb-blk-note-text").textContent, state: d.el.querySelector(".wb-blk-tk-state") };
 d.set({ state: "ready", request: { ...request, waiting: 0 } });
 out.none = d.el.querySelectorAll(".wb-blk-tk-link .pui-badge").length;
+const chosenOf = () => d.el.querySelectorAll(".wb-blk-tk-chosen").map((x) => [x.tagName, x.attrs.class, x.textContent]);
+out.notChosen = chosenOf();
+d.set({ state: "ready", request: { ...request, chosen: "Model: auto \u00b7 Language: en" } });
+out.chosen = chosenOf();
+out.stack = d.el.querySelector(".wb-blk-tk-stack").children.map((c) => c.attrs.class);
+d.set({ state: "ready", request });
+out.gone = chosenOf();
 out.calls = calls;
 console.log(JSON.stringify(out));
 """
@@ -449,6 +459,9 @@ def test_the_request_detail_its_steps_and_links(tmp_path):
     assert o["back"] == "Back to Team"
     assert o["error"] == {"name": "Request #12", "title": "Request #12", "note": "The read failed.", "state": None}
     assert o["none"] == 0, "no count when nothing waits"
+    assert o["notChosen"] == [] and o["gone"] == [], "no line when neither a model nor a language was chosen"
+    assert o["chosen"] == [["P", "wb-blk-t-small wb-blk-t-muted wb-blk-tk-chosen", "Model: auto \u00b7 Language: en"]], "one small muted line"
+    assert o["stack"] == ["wb-blk-tk-state", "wb-blk-t-small wb-blk-t-muted wb-blk-tk-chosen"], "under the state line"
     assert o["calls"] == ["close", "back"]
 
 
@@ -596,7 +609,7 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_gallery_draws_every_state_of_the_two_boards(tmp_path):
     states = [s for s in EXPECTED_STATES if s.startswith("ub-16/")]
-    assert len(states) == len(CAPTIONS) == 55
+    assert len(states) == len(CAPTIONS) == 56
     o = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
     assert o["title"] == "UB-16 · Task detail and the day's decisions"
     for mode in ("wb-gal-dark", "wb-gal-light"):

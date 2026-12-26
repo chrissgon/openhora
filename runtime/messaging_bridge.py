@@ -1441,13 +1441,12 @@ class Bridge(shell_kit.Jobs):
         return self.word_act(project, chat, card, word["op"])
 
     def noted_review(self, card: dict) -> bool:
-        """Whether the ledger's card is of a review that waits with a note that asks for an answer (ops.refusal_note.ASKING, #1449): its first sentence offers one, so a reply to it answers it."""
+        """Whether the ledger's card is of a review that says "answer here" (ops.refusal_note.asks), so that a reply to it answers it."""
         target = next((p for p in self.projects if p["id"] == card["project"]), None)
         if target is None or card.get("kind") != "review":
             return False
         try:
-            notes = (self.ops.pending(target["path"], pending_id=card["pending_id"]).get("payload") or {}).get("notes")
-            return any(n[0] in self.ops.refusal_note.ASKING for n in notes or ())
+            return self.ops.refusal_note.asks(self.ops.pending(target["path"], pending_id=card["pending_id"]))
         except self.ops.OpsError:
             return False
 

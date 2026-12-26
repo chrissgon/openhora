@@ -1101,7 +1101,7 @@ def progress(project: str, since: str | None = None, channel: str | None = None,
     except ValueError as e:
         raise core.OpsError(str(e), 2) from None
     tag = ops_grants.tag_of(ctx, channel, sender)
-    tasks = [refusal_note.task(row, ctx["cfg"], tag) for row in ops_grants.noted(ctx, core._stored(ctx, ctx["store"].tasks_list), channel, sender)]
+    tasks = [refusal_note.task(row, ctx["cfg"], tag, phone=channel == "messaging") for row in ops_grants.noted(ctx, core._stored(ctx, ctx["store"].tasks_list), channel, sender)]
     runs = [run for task in tasks for run in core._stored(ctx, ctx["store"].task_runs_list, task["id"])]
     pending_rows = [ops_actor.shown(row) for row in core._stored(ctx, ctx["store"].pending_list, "all")]   # who acted, by profile and platform: never the sender's id
     executed = core._stored(ctx, ctx["store"].approvals_list, status="executed")

@@ -70,3 +70,8 @@ export function modelOptions(models, defaultModel, recommended = null) {
 export function requestModelWords(model) {
   return typeof model === "string" && model ? `Model: ${model}` : "";
 }
+
+/** The words a request line shows for the language the person chose, by its tag; "" when none was chosen. */
+export function requestLanguageWords(language) {
+  return typeof language === "string" && language ? `Language: ${language}` : "";
+}
