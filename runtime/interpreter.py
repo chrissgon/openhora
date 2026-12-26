@@ -73,6 +73,10 @@ with open(DAY_WORDS_FILE, encoding="utf-8") as _handle:          # words that na
     _LANGUAGES = json.load(_handle)["languages"]
 DAY_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for _kind in ("weekdays", "months", "relative") for phrase in _lang.get(_kind, [])]
 UNIT_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for phrase in _lang.get("units", [])]
+MONTH_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for phrase in _lang.get("months", [])]
+PART_OF_DAY_RE = re.compile(r"(?<![a-z0-9])(?:la manana|las mananas|esta manana|am morgen|jeden morgen)(?![a-z0-9])")      # folded: a morning written with the word of "tomorrow" (es, de); fr and it have no such pair
+DAY_ARTICLES = ("el", "del", "le", "du", "il", "l", "den", "der", "am", "zum")          # folded: an article before a day of the month ("el 30", "le 1er", "am 30"); before a month it is that date's own
+DAY_NUMBER_RE = re.compile(r"(?:0?[1-9]|[12][0-9]|3[01])(?:er)?")
 _DOTTED = sorted({word for _lang in _LANGUAGES.values() for word in _lang.get("dotted", [])})
 DOTTED_RE = re.compile(r"(?<![a-z0-9])(?:" + "|".join(_DOTTED) + r")\.") if _DOTTED else None          # "Do." and "Fr." (German): only with the period, a bare "do" or "fr" is a word
 DATE_SHAPE_RE = re.compile(r"(?<![0-9])[0-9]{1,2}[./-][0-9]{1,2}(?![0-9])")          # "29/10", "29.10.", "29-10": a day written as numbers
@@ -668,6 +672,37 @@ def _unread_day(found: dict, dated: bool) -> bool:
     return not dated and any(w.isdigit() and 1 <= int(w) <= 31 for w in tokens)
 
 
+def _day_in_span(piece: str, seen: str) -> bool:
+    """Whether the time span names one day with a word of `interpreter_day_words.json` and nothing else in the line may name a day or a length of days: the day is named, in a language code has
+    no table for. A part of the day is no day ("de la mañana"). False, so that the time is asked: two different days or months in the span, a day word in the rest of the line, a length of days
+    ("en dos semanas") or an article before a day number with no month after it ("el 30") anywhere in the line."""
+    def words(text):
+        return re.findall(r"[a-z0-9]+", text)
+
+    def held(tokens, phrases):          # the different phrases the words hold, the longest first, so that "pasado manana" is one day and not also "manana"
+        found, i = set(), 0
+        while i < len(tokens):
+            at = max((p for p in phrases if tuple(tokens[i:i + len(p)]) == p), key=len, default=None)
+            found |= {at} if at else set()
+            i += len(at) if at else 1
+        return found
+
+    if not piece:
+        return False
+    line = words(nt.normalise(seen)[0])
+    def bare_day(i):          # "el 30" is a second day; "el 30 de octubre" is the date itself
+        after = line[i + 2:]
+        after = after[1:] if after[:1] in (["de"], ["di"], ["du"]) else after
+        return line[i] in DAY_ARTICLES and DAY_NUMBER_RE.fullmatch(line[i + 1]) and not any(tuple(after[:len(m)]) == m for m in MONTH_PHRASES)
+
+    if held(line, UNIT_PHRASES) or any(bare_day(i) for i in range(len(line) - 1)):
+        return False
+    own = words(PART_OF_DAY_RE.sub(" ", nt.normalise(piece)[0]))
+    days, months = held(own, [p for p in DAY_PHRASES if p not in MONTH_PHRASES]), held(own, [p for p in DAY_PHRASES if p in MONTH_PHRASES])
+    rest = words(nt.normalise(seen.replace(piece, " ", 1))[0])
+    return bool(days or months) and len(days) <= 1 and len(months) <= 1 and not held(rest, DAY_PHRASES)
+
+
 CLOCK_SHAPE_RE = re.compile(r"(?<![0-9])([0-9]{1,2}) ?(?::|h|\.|uhr) ?([0-9]{2})(?![0-9])")          # folded: an hour with its minutes ("15:30", "8h15", "14.30", "9 uhr 30")
 NUMERIC_DAY_RE = re.compile(r"(?<![0-9])([0-9]{1,2})[./-]([0-9]{1,2})(?![0-9])")          # folded: a day and a month written as numbers ("14.11", "9/1")
 HOUR_NUMBER_RE = re.compile(r"(?<![0-9])[0-9]{1,2}(?![0-9])")          # folded: a whole number that may be an hour
@@ -720,7 +755,7 @@ def _classify(span: str, line: str, now_local):
     tables, hits = found["tables"], found["hits"]
     flagged = nt.doubt(seen)
     if not hits:
-        return ("ask", None) if flagged or _known(seen, tables) else ("model", None)
+        return ("ask", None) if flagged or (_known(seen, tables) and not _day_in_span(piece, seen)) else ("model", None)
     if flagged or not _cover(seen, piece, found) or nt.leftover_doubt(found, None, tables, unknown=False):
         return "ask", None          # a time phrase outside the span, or a date word the engine did not read: asked, as the NR-1 guard shows and confirms
     parsed, whole = nt.parse(piece, now_local), nt.parse(seen, now_local)
@@ -733,6 +768,8 @@ def _classify(span: str, line: str, now_local):
     if not reading.get("dated") and nt.leftover_doubt(found, None, tables, unknown=True):
         if not _known_outside(found):
             return "model", reading          # code read an hour only, the line holds words no table has and none that a table does (a language without tables): the model's date, the code's hour
+        if _day_in_span(piece, seen):
+            return "model", reading
         if _hour_without_day_is_asked(hits) and not _connector_beside_hour(found):
             return "ask", None          # an hour with no day, no trigger word of a table beside it and words no table has ("el jueves a las 15:00 en el calendario"): code never takes the clock's own day for a day the line may name
     if _unread_day(found, bool(reading.get("dated"))):
@@ -1321,7 +1358,9 @@ def _check_answer(obj, line, frame, ops, now_local, zone, allowed) -> dict:
     given = set(obj) - {"v", "kind", "answers_item"}
     out = {"kind": "answer", "error": None, "item": item["id"], "need": need}
     if need == "text":
-        return out if not given else _invalid("E_SHAPE")
+        if given:
+            return _invalid("E_SHAPE")
+        return _clarify("private-route") if turn_gate.private_line(line) else out      # a private line never reaches the planning agent as the answer to its question (L63)
     if need == "option":
         if given != {"option"} or obj["option"] > item["options"]:
             return _invalid("E_SHAPE")

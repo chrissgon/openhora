@@ -62,7 +62,8 @@ def test_every_row_of_the_stage_has_code_and_every_code_a_row_in_the_kits_order(
 
 def test_the_channels_of_the_rows_are_the_shells_the_code_reads():
     expected = {"confirmed-plan": {"messaging"}, "plan-bare-word": {"messaging"}, "event-list-number": {"messaging"}, "file-list-number": {"messaging"},
-                "conversation-closed-ops": {"messaging"}, "interpreter": {"messaging"}, "talk-refusal-after-interpreter": {"messaging"}, "route-pass": {"messaging"}, "typed-private-line": {"messaging"}}
+                "conversation-closed-ops": {"messaging"}, "interpreter": {"messaging"}, "talk-refusal-after-interpreter": {"messaging"}, "route-pass": {"messaging"}, "typed-private-line": {"messaging"},
+                "state-question": set(turn_order.SHELLS) - {"messaging"}}
     for name in OPS:
         assert set(turn_order.channels(name)) == expected.get(name, set(turn_order.SHELLS)), name
     assert set(turn_order.SHELLS) == {"messaging", "page", "terminal", "mcp", "chat", "queue"}
@@ -134,8 +135,8 @@ def test_the_first_row_that_takes_the_line_ends_the_dispatch_and_the_trace_names
     seen = []
     monkeypatch.setattr(ops_turn, "TRACE", lambda name, state: seen.append(name))
     called = stub_rows(monkeypatch, {"state-question": ("reply", None, None, False, None, None), FINAL: ("planner", None, None, False, None, None)})
-    assert ops_turn.dispatch("p", {}, "line", "messaging", 1)[0] == "reply"
-    assert called == list(OPS[1:OPS.index("state-question") + 1]), "the rows run in the table's order, `confirmed-plan` apart, and none after the one that took the line"
+    assert ops_turn.dispatch("p", {}, "line", "page", 1)[0] == "reply"
+    assert called == [n for n in OPS[1:OPS.index("state-question") + 1] if "page" in turn_order.channels(n)], "the rows run in the table's order, `confirmed-plan` apart, and none after the one that took the line"
     assert seen == ["state-question"]
 
 
