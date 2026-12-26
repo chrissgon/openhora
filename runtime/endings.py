@@ -208,6 +208,7 @@ VERDICTS = ("approve", "approve with changes", "request changes")      # the val
 VERDICT_NAMED = re.compile(r"(?i)^ {0,3}#{1,6}[ \t]+[*_`]*verdict[*_`: \t]*#*[ \t]*$")      # any heading named Verdict
 FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
 SECTION_END = re.compile(r"^ {0,3}#{1,2}([ \t]|$)")
+LINE_MARKS = re.compile(r"^(?:[ \t]*(?:(?:[-*+]|\d{1,9}[.)]|#{1,6})(?=[ \t])|>))*")      # list, quote and heading marks
 
 
 def _verdict_word(line: str) -> str:
@@ -216,10 +217,18 @@ def _verdict_word(line: str) -> str:
     return (said[:-1].strip("*_`") if said.endswith(".") else said).lower()
 
 
+def _later_words(line: str) -> list:
+    """What a later line of the verdict's section may say: the line, or each cell of a table's row, without its list, quote
+    and heading marks and a closing colon."""
+    said = LINE_MARKS.sub("", line).strip()
+    parts = said.split("|") if said.startswith("|") else [said]
+    return [_verdict_word(part.strip().rstrip(":").strip("*_`").rstrip(":")) for part in parts]
+
+
 def _verdict_of(text: str):
     """The verdict of one review file: the word under its `## Verdict` line, or None. Outside code fences the file holds one heading
-    named Verdict, of any level, and it is that line; and no later line of its section (up to the next heading of level 1 or 2) is
-    another verdict word."""
+    named Verdict, of any level, and it is that line; and no later line of its section, the next heading of level 1 or 2 included, is
+    another verdict word, also behind a list, quote or heading mark, in a table or before a colon."""
     lines, fence, places, outside = (text or "").splitlines(), "", [], []
     for index, line in enumerate(lines):
         mark = FENCE.match(line)
@@ -241,11 +250,10 @@ def _verdict_of(text: str):
     for index in outside:
         if index <= first:
             continue
+        if any(later in VERDICTS and later != word for later in _later_words(lines[index])):
+            return None
         if SECTION_END.match(lines[index]):
             break
-        later = _verdict_word(lines[index])
-        if later in VERDICTS and later != word:
-            return None
     return word
 
 
