@@ -257,3 +257,25 @@ def test_the_pull_request_says_which_documents_stay_in_the_project(tree, code_ed
     assert (SPEC in {f["path"] for f in document["files"]}) is code_edits_it
     lines = "".join(f"- {name}\n" for name in stay).replace("a\nb.md", "a\\nb.md")
     assert f"{phrases.en('PR_DOCUMENTS_STAY')}\n{lines}" in item["body"]
+
+
+def test_the_card_names_a_tracked_file_that_is_no_document_and_nothing_that_is_as_committed(tree):
+    tokens, lint, market = "docs/design/tokens.json", "docs/business/new.lint.json", MARKET
+    path = git_project(tree, {"src/app.py": "v1\n", tokens: "{}\n", market: "# Market\n"})
+    config = tree["project"] / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "code": CODE}))
+    git(tree["project"], "commit", "-q", "-a", "-m", "configure the code provider")
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    answers(tree, base_commit=git(tree["project"], "rev-parse", "HEAD").strip(), branch_exists=False)
+    # The first run changes the market document, the second puts the committed text back.
+    writes(tree, '''if [ "$1" = 1 ]; then printf "# Changed\\n" > docs/business/market.md
+  mkdir -p docs/design; printf '{"a": 1}\\n' > docs/design/tokens.json; echo '{}' > docs/business/new.lint.json
+else printf "# Market\\n" > docs/business/market.md; fi
+''')
+    code(tree, "echo v2 > src/app.py\n")
+    ops.request(path, "Update the tokens and carry it.", flow(tree, "demo-writes", "demo-writes", "demo-code", "demo-gate"), title="Carry it")
+    for _ in range(3):
+        step(path)
+    assert (tree["project"] / lint).is_file() and (tree["project"] / market).read_text() == "# Market\n"
+    item = ops.pending(path, step(path, release=False)["pending_id"])
+    assert json.loads(Path(item["payload"]["effect_file"]).read_text())["left_in_project"] == [tokens]
