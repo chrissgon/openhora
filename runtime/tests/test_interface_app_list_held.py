@@ -77,12 +77,12 @@ console.log(JSON.stringify({ refused, lost, early, again: asked(s, from)["/proje
 
 def held_page(decision: int) -> str:
     """The shell on a decision's card, read once; from then on the list never answers, and `gate` holds the decision's own read while it is set
-    (`broken`: it fails)."""
+    (`broken`: it fails; `script(p, id)` may answer one read by itself)."""
     page = cards.app_prelude(f"#/p/{cards.PID}/card/{decision}")
     for name, line in (("projects", 'if (name === "projects" && held) { listed += 1; await new Promise(() => {}); }'),):
         page = page.replace("calls.push([name, ...args]); refuse(name);", f"calls.push([name, ...args]); {line} refuse(name);", 1)
-    page = page.replace("api.pendingItem = async (p, id) => {", "api.pendingItem = async (p, id) => {\n  if (gate) await gate;\n  if (broken) throw new ApiError(500, \"internal\", \"internal error\");", 1)
-    return "let held = false, listed = 0, gate = null, broken = false;\n" + page + r"""
+    page = page.replace("api.pendingItem = async (p, id) => {", "api.pendingItem = async (p, id) => {\n  const scripted = script && script(p, id);\n  if (scripted) return scripted;\n  if (gate) await gate;\n  if (broken) throw new ApiError(500, \"internal\", \"internal error\");", 1)
+    return "let held = false, listed = 0, gate = null, broken = false, script = null;\n" + page + r"""
 app.start();
 await settle();
 held = true;
@@ -168,6 +168,148 @@ console.log(JSON.stringify({ answered, later: shown() }));
 """)
     assert out["answered"] == {"chip": "Plan approved", "approve": False}
     assert out["later"] == {"chip": "", "approve": True}
+
+
+# the service's list fails from the first request on, as the page starts: the watcher's clock is the test's
+FIRST = r"""
+const project = (id) => ({ id, name: id, config: { accepted: true }, permissions: { channel: "page", allowed: [] } });
+const s = service();
+s.versions = { [P]: { version: 1 } };
+s.projects = [project(P)];
+const kept = globalThis.fetch;
+let answer = 500;
+globalThis.fetch = async (url, options) => {
+  if (!url.endsWith("/projects") || !answer) return kept(url, options);
+  s.log.push("/projects");
+  if (answer === "hang") return new Promise(() => {});
+  return { ok: false, status: 500, json: async () => ({ error: "internal", message: "internal error" }), headers: { get: () => null } };
+};
+let at = 0; const due = [];
+const tick = () => new Promise((f) => setTimeout(f, 20));
+const pass = async (ms) => { const end = at + ms; for (;;) { const next = due.filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0]; if (!next) break; due.splice(due.indexOf(next), 1); at = next.at; next.fn(); await tick(); } at = end; };
+const r = reads.createReads({ api });
+const watcher = r.watch({ hidden: () => false, now: () => at, setTimer: (fn, ms) => { const t = { fn, at: at + ms }; due.push(t); return t; }, clearTimer: (t) => { due.splice(due.indexOf(t), 1); } });
+await watcher.start();
+await r.reload("start");
+let from = s.log.length;
+const lists = () => asked(s, from)["/projects"] || 0;
+"""
+
+
+@needs_node
+def test_a_first_list_that_fails_is_read_again_after_ten_seconds_until_it_comes(tmp_path):
+    out = cache.run_node(tmp_path, FIRST + r"""
+await pass(8000); const early = lists();
+await pass(4000); const second = lists();
+await pass(10000); const third = lists();
+answer = null;
+await pass(11000);
+const came = r.projects().map((p) => p.id);
+console.log(JSON.stringify({ early, second, third, came, pending: Boolean(r.pending(P)?.loaded) }));
+""")
+    assert out["early"] == 0 and out["second"] == 1 and out["third"] == 2, out
+    assert out["came"] == [cache.P] and out["pending"], out
+
+
+@needs_node
+def test_the_retry_of_a_first_list_is_one_request_at_a_time_and_ends_with_the_page(tmp_path):
+    out = cache.run_node(tmp_path, FIRST + r"""
+answer = "hang";
+await pass(45000); const hung = lists();
+r.stop();
+from = s.log.length; await pass(45000);
+console.log(JSON.stringify({ hung, stopped: lists(), left: due.length }));
+""")
+    assert out == {"hung": 1, "stopped": 0, "left": 0}
+
+
+@needs_node
+def test_a_list_lost_after_its_reload_ended_is_said_to_the_listeners(tmp_path):
+    out = cache.run_node(tmp_path, HELD + r"""
+const told = []; r.subscribe((ids) => told.push(...ids));
+let lose; gate = new Promise((resolve, reject) => { lose = () => reject(new TypeError("fetch failed")); });
+await r.reload("write");
+const before = r.failure(); told.length = 0;
+lose(); await new Promise((f) => setTimeout(f, 20));
+console.log(JSON.stringify({ before, status: r.failure()?.status, told: told.includes("failure") }));
+""")
+    assert out == {"before": None, "status": 0, "told": True}
+
+
+@needs_node
+def test_a_list_that_answers_after_stop_asks_nothing(tmp_path):
+    out = cache.run_node(tmp_path, HELD + r"""
+const held = globalThis.fetch;
+let askedQ = 0; const answerQ = [];
+globalThis.fetch = async (url, options) => { if (url.includes(`/projects/${Q}/pending`)) { askedQ += 1; await new Promise((resolve) => { answerQ.push(resolve); }); } return held(url, options); };
+s.projects = [project(P), project(Q)];
+await r.reload("write"); await until(() => askedQ);         // the list names a second project, whose decisions are on their way
+hold();
+r.reload("write"); await new Promise((f) => setTimeout(f, 20));   // and the next list is
+r.stop();
+answerQ.splice(0).forEach((answer) => answer()); await new Promise((f) => setTimeout(f, 20));
+const before = askedQ;
+free(); await new Promise((f) => setTimeout(f, 50));
+console.log(JSON.stringify({ before, after: askedQ }));
+""")
+    assert out["before"] >= 1 and out["after"] == out["before"], out
+
+
+# one read of the open decision, asked before the answer and released after it
+OLDER = r"""
+let old;
+const holdOne = () => { script = (p, id) => { script = null; const was = clone(ITEMS[p][String(id)]); return new Promise((resolve) => { old = () => resolve(was); }); }; };
+"""
+
+
+@needs_node
+def test_a_read_asked_before_the_answer_does_not_undo_it(tmp_path):
+    plan = cards.ITEMS["plan"]["id"]
+    out = cards.node(tmp_path, held_page(plan) + OLDER + r"""
+const P = """ + f'"{cards.PID}"' + r""", item = ITEMS[P][""" + f'"{plan}"' + r"""];
+win.location.hash = `#/p/${P}`; await settle();
+ANSWERS.versions.versions[P].version += 1; writeHook({ method: "POST" }); await settle();
+holdOne();
+win.location.hash = `#/p/${P}/card/""" + str(plan) + r"""`; await settle();
+const reopened = shown();
+let late; gate = new Promise((resolve) => { late = resolve; });                  // the reads asked from here on are slow
+word("approved").click();
+await settle();
+const answered = shown();
+old();
+await settle();
+const older = shown();
+Object.assign(item, { resolution: "rejected" });
+gate = null; late();
+await settle();
+console.log(JSON.stringify({ reopened, answered, older, next: shown() }));
+""")
+    assert out["reopened"] == {"chip": "", "approve": True}, out
+    assert out["answered"] == {"chip": "Plan approved", "approve": False} and out["older"] == out["answered"], out
+    assert out["next"] == {"chip": "Plan rejected", "approve": False}, "the next read wins"
+
+
+@needs_node
+def test_a_read_left_unconfirmed_on_one_decision_does_not_judge_another(tmp_path):
+    plan, work = cards.ITEMS["plan"]["id"], cards.ITEMS["acceptance"]["id"]
+    out = cards.node(tmp_path, held_page(plan) + OLDER + r"""
+const P = """ + f'"{cards.PID}"' + r""";
+const go = async (id) => { win.location.hash = `#/p/${P}/card/${id}`; await settle(); };
+await go(""" + str(work) + r""");
+broken = true; writeHook({ method: "POST" }); await settle(); broken = false;     // the second decision: its last answer beside an error
+await go(""" + str(plan) + r""");
+const approve = api.approve;
+api.approve = async (...args) => { broken = true; return approve(...args); };
+word("approved").click(); await settle();                                        // the first: answered, and its read after it failed
+api.approve = approve; broken = false;
+holdOne();
+await go(""" + str(work) + r""");
+gate = new Promise(() => {});                                                     // no read asked from here on answers
+word("accepted").click(); await settle();
+old(); await settle();
+console.log(JSON.stringify({ chip: shown().chip, accept: Boolean(word("accepted")) }));
+""")
+    assert out["chip"] != "" and not out["accept"], out
 
 
 # the list answers once, then never: a Save and the reads after it go on (with the saved texts of KEEP-TYPED, #1494)

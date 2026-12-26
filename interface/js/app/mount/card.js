@@ -289,7 +289,7 @@ export function createDecision({ redraw, onNext }) {
    * until a later one answers. @param {number} mine
    */
   async function reread(mine) {
-    if (handle) await handle.reload();
+    if (handle) await handle.fresh();     // a read asked after the answer: one already on its way was asked before the write and would undo it
     if (mine !== generation) return;
     const it = item();
     if (error()) unconfirmed = Boolean(state.done);

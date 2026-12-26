@@ -562,7 +562,7 @@ export function mount(first) {
         }
         trip.taken({ after: text, from });
       }, () => ({ line: text.trim() ? "Description saved." : "Description cleared." }),
-      (sentence) => (discarded ? memory : { ...memory, editing: true, line: sentence }));
+      (sentence) => (discarded || typeof kept.get(key)?.text !== "string" ? memory : { ...memory, editing: true, line: sentence }));      // read as saved meanwhile: no refusal
     }
     /** The newest version of the source as the read gives it: its file name and number. */
     function newest() {

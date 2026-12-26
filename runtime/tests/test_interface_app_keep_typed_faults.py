@@ -190,6 +190,15 @@ console.log(JSON.stringify({ why: words("ANSWER LOST"), mark: words("Not saved y
     assert out == {"why": False, "mark": False, "saved": "My words"}, out
 
 
+@needs_node
+def test_a_description_read_as_saved_before_its_lost_answer_arrives_keeps_no_refusal(tmp_path):
+    out = drive(tmp_path, SOURCE, r"""
+await pencil(); type(desc(), "My words"); await press_on("Save"); await again(); await again();
+console.log(JSON.stringify({ why: words("ANSWER LOST"), mark: words("Not saved yet."), saved: DESC[A] }));
+""", extra=OTHERS + LOST)
+    assert out == {"why": False, "mark": False, "saved": "My words"}, out
+
+
 # --- discarded while the save is on its way -----------------------------------------------------------------------------------------------------
 
 

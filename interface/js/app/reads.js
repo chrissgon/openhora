@@ -544,6 +544,7 @@ export function createReads(options = {}) {
     reloads += 1;
     notify(changed);
     if (watcher && mine === generation) watcher.reloaded(ok ? key : null);      // a reload that failed rebases nothing
+    if (first.length && listMissed() && watcher) watcher.missed();   // the first list too is read again after the retry time, not at the safety net
     return ok;
   }
 
