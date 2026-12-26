@@ -35,6 +35,6 @@
 
 Three models passed the rule fixed before the run; Luna did not. After the voice guide of a plan, the Luna run started the second skill, met the line of the project's instruction file about recording a use, and stopped to ask for the workbench root, so the reply was never drafted. Nothing was sent. `references/plan.md` forbids that question at its top, in words 6.6.0 also has, and the run had read them long before.
 
-**The fix.** The hand-over note of the plan's second step now ends: "Skip the record of a skill use when no workbench root is known: never ask for it." The note of the first step is unchanged.
+**What stands here.** This pull request keeps the text that was tested (6.8.0, the same content hash), with its evidence, so the failure counts in the status: Luna reads `needs a test` for guard assertion 6 of case 25 (`25.6`). The other three models passed. `mkt-engage` case 6 passed 12 of 12 runs beside this text; its evidence is in that skill.
 
-**What the evidence says about the fixed text: nothing yet.** It keeps the number 6.8.0, since the version is raised once in a pull request, with another content hash. The lines of the failed test match no line of the version file, so they count in no band; they stay published. The status command asks for a full test of the fixed text on the four models. `mkt-engage` case 6 ran beside the failed text (12 of 12 runs passed, its evidence is in that skill); the status command asks for it again beside the fixed text.
+**The fix comes in the next pull request**, stacked on this one and merged right after it, as a new version.
