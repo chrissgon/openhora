@@ -84,7 +84,38 @@ def test_an_hour_the_span_shows_is_believed(line, span, time_iso, weekday):
 def test_an_hour_from_1_to_12_is_read_on_both_halves_of_the_day():
     # "a las 5 de la tarde" as 17:00. The whole line is asked today for another reason ("tarde" is also a Portuguese word), so the rule is read here alone.
     for hour, shown in ((17, True), (5, True), (6, False)):
-        assert interp._hour_shown("a las 5 de la tarde", datetime.datetime(2026, 10, 21, hour, 0)) is shown, hour
+        assert interp._hour_shown("a las 5 de la tarde", datetime.datetime(2026, 10, 21, hour, 0), kit.NOW) is shown, hour
+
+
+RELATIVE = [          # (line, span, text, time_iso): a span of time from now (Tuesday 2026-10-20 09:00), shown by its number alone
+    ("erinnere mich in 2 Stunden an Ana", "in 2 Stunden", "an Ana", "2026-10-20T11:00"),
+    ("ricordami tra 3 ore di chiamare Ana", "tra 3 ore", "di chiamare Ana", "2026-10-20T12:00"),
+    ("erinnere mich in 90 Minuten an Ana", "in 90 Minuten", "an Ana", "2026-10-20T10:30"),
+]
+
+
+def reminder(line, span, text, time_iso, now=None):
+    obj = {"v": 1, "kind": "op", "op": "remind", "slots": {"text": text, "when": span}, "time_iso": time_iso, "weekday": "tue"}
+    return interp.check(obj, line, None, kit.CATALOG, now or kit.NOW, kit.ZONE, kit.ALL_OPS)
+
+
+@pytest.mark.parametrize("line,span,text,time_iso", RELATIVE, ids=[r[1] for r in RELATIVE])
+def test_a_time_from_now_is_believed_when_the_span_holds_its_number(line, span, text, time_iso):
+    believed(reminder(line, span, text, time_iso), time_iso)
+    believed(reminder(line, span, text, time_iso, kit.NOW.replace(second=40)), time_iso)          # the model is shown the minute, the clock has seconds
+
+
+def test_a_time_from_now_that_is_not_the_number_of_the_span_is_asked():
+    line, span, text = RELATIVE[0][:3]
+    for time_iso in ("2026-10-20T12:00", "2026-10-20T11:02"):
+        got = reminder(line, span, text, time_iso)
+        assert got["kind"] == "clarify" and got["why"] == "time-ask", (time_iso, got)
+
+
+@pytest.mark.parametrize("number,hours,minutes,shown", [(23, 23, 0, True), (24, 24, 0, False), (120, 0, 120, True), (121, 0, 121, False), (0, 0, 0, False)])
+def test_a_time_from_now_is_read_only_under_a_day_in_hours_and_two_hours_in_minutes(number, hours, minutes, shown):
+    naive = datetime.datetime(2026, 10, 20, 9, 0) + datetime.timedelta(hours=hours, minutes=minutes)
+    assert interp._from_now(number, naive, kit.NOW) is shown
 
 
 def test_an_hour_the_span_does_not_show_is_asked():
@@ -93,7 +124,7 @@ def test_an_hour_the_span_does_not_show_is_asked():
 
 
 def test_vacuity_without_the_hour_rule_the_made_up_hour_is_believed(monkeypatch):
-    monkeypatch.setattr(interp, "_hour_shown", lambda span, naive: True)
+    monkeypatch.setattr(interp, "_hour_shown", lambda span, naive, now_local: True)
     believed(check("Zahnarzt am 9. Januar", "am 9. Januar", "2027-01-09T09:00", "sat", "Zahnarzt"), "2027-01-09T09:00")
 
 

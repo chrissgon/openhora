@@ -671,17 +671,26 @@ def _unread_day(found: dict, dated: bool) -> bool:
 CLOCK_SHAPE_RE = re.compile(r"(?<![0-9])([0-9]{1,2}) ?(?::|h|\.|uhr) ?([0-9]{2})(?![0-9])")          # folded: an hour with its minutes ("15:30", "8h15", "14.30", "9 uhr 30")
 NUMERIC_DAY_RE = re.compile(r"(?<![0-9])([0-9]{1,2})[./-]([0-9]{1,2})(?![0-9])")          # folded: a day and a month written as numbers ("14.11", "9/1")
 HOUR_NUMBER_RE = re.compile(r"(?<![0-9])[0-9]{1,2}(?![0-9])")          # folded: a whole number that may be an hour
+SPAN_NUMBER_RE = re.compile(r"(?<![0-9])[0-9]{1,3}(?![0-9])")          # folded: a whole number that may be a count of hours or minutes
 
 
-def _hour_shown(span: str, naive: datetime.datetime) -> bool:
+def _from_now(number: int, naive: datetime.datetime, now_local) -> bool:
+    """Whether `naive` is now plus `number` hours (under 24) or now plus `number` minutes (up to 120), within one minute for the seconds of the clock."""
+    after = (naive.replace(tzinfo=now_local.tzinfo).astimezone(datetime.timezone.utc) - now_local.astimezone(datetime.timezone.utc)).total_seconds()
+    return any(0 < number <= most and abs(after - number * seconds) <= 60 for most, seconds in ((23, 3600), (120, 60)))
+
+
+def _hour_shown(span: str, naive: datetime.datetime, now_local) -> bool:
     """Whether the span shows, by its shape alone and by no word, the hour of `naive`, the model's own time. A clock with minutes must be that hour and minute; with no clock, a whole number
-    that is that hour, on a full hour. A number from 1 to 12 is read on both halves of the day. The numbers that are the model's own day are no hour: a numeric date that is its day and month
+    that is that hour, on a full hour. A whole number also shows the time when it is how long after now the time is (`_from_now`). A number from 1 to 12 is read on both halves of the day. The numbers that are the model's own day are no hour: a numeric date that is its day and month
     is taken out, and its day number is taken out once. A span that shows no hour (a day alone, an hour in words) gives False, and the time is asked."""
     def is_hour(number: int) -> bool:
         return number == naive.hour or (1 <= number <= 12 and number % 12 == naive.hour % 12)
 
     text = nt.normalise(span)[0]
     text = NUMERIC_DAY_RE.sub(lambda m: " " if (int(m[1]), int(m[2])) == (naive.day, naive.month) else m[0], text)
+    if any(_from_now(int(number), naive, now_local) for number in SPAN_NUMBER_RE.findall(text)):
+        return True
     clocks = [(int(hour), int(minute)) for hour, minute in CLOCK_SHAPE_RE.findall(text)]
     if clocks:
         return any(is_hour(hour) and minute == naive.minute for hour, minute in clocks)
@@ -818,7 +827,7 @@ def _time(span, line, time_iso, weekday, now_local, zone):
     problem = _instant_problem(naive, ZoneInfo(zone), now_local)
     if problem:
         return None, False, (problem, None)
-    if source == "model" and reading is None and not _hour_shown(span, naive):          # no code reading at all: the model's hour is believed only when the span shows it
+    if source == "model" and reading is None and not _hour_shown(span, naive, now_local):          # no code reading at all: the model's hour is believed only when the span shows it
         return None, False, ("time-ask", None)
     return {"local": local, "source": source}, disagree, None
 
