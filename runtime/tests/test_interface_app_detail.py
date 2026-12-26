@@ -215,6 +215,21 @@ console.log(JSON.stringify({ views: STATUS.requests.map((r) => requestView({ id:
     assert out["unread"] is None, "nothing drawn before status answered"
 
 
+@needs_node
+def test_a_requests_detail_carries_the_model_and_the_language_chosen_for_it(tmp_path):
+    row = {k: v for k, v in STATUS["requests"][0].items() if k not in ("model", "language")}
+    cases = [{"model": "auto", "language": "en"}, {"model": "auto", "language": None}, {"model": None, "language": "pt-BR"},
+             {"model": None, "language": None}, {}]
+    status = {**STATUS, "requests": [{**row, "id": i + 1, **case} for i, case in enumerate(cases)]}
+    out = node(tmp_path, r"""
+import { requestView } from "@JS@/app/models/detail.js";
+const STATUS = """ + json.dumps(status) + r""";
+console.log(JSON.stringify(STATUS.requests.map((r) => requestView({ id: r.id, status: STATUS }).request)));
+""")
+    assert [r.get("chosen") for r in out] == ["Model: auto \u00b7 Language: en", "Model: auto", "Language: pt-BR", None, None]
+    assert all("chosen" not in r for r in out[3:]), "no key when neither was chosen"
+
+
 # --- the mount ------------------------------------------------------------------------------------------------------------------------------------
 
 

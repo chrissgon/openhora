@@ -18,6 +18,7 @@ const LONG_NAME = "ada-for-the-northwind-site-pricing-and-plans-pages";
 const D_PLANS = { id: 1, kind: "question", title: "Which plans go on the pricing page?", age: "3 min" };
 const D_GUIDES = { id: 2, kind: "plan", title: "Move the guides to the new layout", age: "25 min" };
 const D_POST = { id: 3, kind: "effect", title: "Post the pricing launch on Telegram", age: "1 h" };
+const CHAT_POST = { id: 3, kind: "effect", title: `#3 \u00b7 ${D_POST.title}`, label: `effect #3 \u00b7 ${D_POST.title}` };      // the row under a chat answer: its number, no age
 const D_LONG = { id: 4, kind: "question", title: "Which of the three plans should the pricing page show first, and should the annual discount be written on the page?", age: "3 min" };
 const D_BANNER = { id: 5, kind: "question", title: "Which banner goes on the guides?", age: "1 h" };
 
@@ -73,7 +74,7 @@ const MESSAGES = [
   { id: 3, from: "person", text: "And keep the price list to one line per plan.", time: "10:42", status: "queued" },
   { id: 4, from: "agent", time: "10:43", clamped: true,
     text: "The pricing page now has the three plans and one clear price list. I wrote the plans table first, then the comparison, and I am checking the copy of each plan against the brand guide before I add the frequently asked questions at the foot of the page. I will tell you when it is ready to read." },
-  { id: 5, from: "agent", text: "This one needs your answer before I post it.", time: "10:43", decision: D_POST },
+  { id: 5, from: "agent", text: "This one needs your answer before I post it.", time: "10:43", decisions: [CHAT_POST] },
   { id: 6, from: "person", time: "10:44", status: "not sent",
     text: "Thanks. Please also check the Atlas docs link, then move the plans table above the questions and put the annual discount note under it." },
   { id: 7, from: "system", text: "(answered from the sources: request 12)" },

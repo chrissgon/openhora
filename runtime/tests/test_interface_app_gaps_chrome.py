@@ -73,7 +73,7 @@ for (const [key, gaps] of [["with", ALL], ["without", []]]) {{
   out[key] = {{
     ada: rows(harbor, "{H}").areas.flatMap((a) => a.agents).find((a) => a.id === "ada"),
     railAda: harbor.rail.agents.find((a) => a.id === "ada"),
-    places: rows(north, "{P}").places.map((p) => [p.key, p.name, p.logo || null]),
+    places: rows(north, "{P}").places.map((p) => [p.key, p.name, p.icon || null]),
     channelHash: chrome.placeHash("{P}", "channel-telegram"),
     credentials: north.top.credentials, live: harbor.top.live, phoneLive: harbor.phone.live, areas: rows(north, "{P}").areas.map((a) => a.name),
     canEdit: north.controls.canEdit,
@@ -88,7 +88,7 @@ out.northCreds = (await api.credentials("{P}")).credentials.map((c) => c.referen
     assert w["ada"]["activity"] == "running a check the page check" and w["railAda"]["step"] == {"word": "running a check", "target": "the page check"}
     assert "activity" not in wo["ada"] and wo["railAda"].get("step") is None, "no doing-now read: no step line (v1)"
     # G-9: the channel row, last, by its platform, opening the channel's panel
-    assert w["places"][-1] == ["channel-telegram", "Telegram", "telegram"] and w["channelHash"] == f"#/p/{P}/object/channel/telegram"
+    assert w["places"][-1] == ["channel-telegram", "Telegram", "message-square"] and w["channelHash"] == f"#/p/{P}/object/channel/telegram"
     assert not any(k.startswith("channel-") for k, _n, _l in wo["places"]), "no platforms read: no channel row (v1)"
     # G-20 and G-19: the meters by credential and the live figure, on the top bar and the phone alike
     assert [c["name"] for c in w["credentials"]] == got["northCreds"] and {c["unit"] for c in w["credentials"]} == {"runs", "usd"}

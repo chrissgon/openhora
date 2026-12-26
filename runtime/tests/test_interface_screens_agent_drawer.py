@@ -102,7 +102,7 @@ def test_the_four_frames_of_the_boards(tmp_path):
                   "And keep the price list to one line per plan.", "Show the whole reply", "I need your answer to this before I finish the pricing page.",
                   "Which plans go on the pricing page?", "not sent", "Thanks. Please also check the Atlas docs link", "(answered from the sources: request 12)"):
         assert words in cc["text"], words
-    assert cc["rows"] == ["Which plans go on the pricing page?"], "the decision the agent attached is its drawer row"
+    assert cc["rows"] == ["question #1 \u00b7 Which plans go on the pricing page?"], "the decision the agent attached is its drawer row, named with its kind and number"
 
     p = o["p"]
     assert p["root"] == "wb-scr-04 is-phone" and "is-sheet-full" not in p["shell"]

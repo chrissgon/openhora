@@ -3,7 +3,7 @@
 // A view for the place panel's shell: it draws and calls its handlers, and every word that came from data is set as text.
 
 import { h } from "../dom.js";
-import { section, kv, badge, command, leaves, failure, emptyBlock, para, line, linkButton } from "./place-panel.js";
+import { section, kv, badge, command, leaves, failure, emptyBlock, note, para, line, linkButton } from "./place-panel.js";
 
 /** The tone of each state word of a channel. @type {Readonly<Record<string, import("./place-panel.js").Tone>>} */
 export const CHANNEL_TONES = Object.freeze({ running: "success", stopped: "error", paused: "warn", "not started": "muted", "not started by this service": "muted" });
@@ -12,11 +12,11 @@ export const CHANNEL_TONES = Object.freeze({ running: "success", stopped: "error
  * @typedef {{ profile: string, senders: number, groups: Array<[string, string]> }} SenderRow
  * @typedef {{ group: string, profile: string, meaning: string }} WideningItem
  * @typedef {{
- *   state: "ready" | "error", platform: string, error?: string | null,
+ *   state: "ready" | "error" | "older", platform: string, title?: string, error?: string | null, line?: string,
  *   channel?: "running" | "stopped" | "paused" | "not started" | "not started by this service",
  *   lastActivity?: string, pausedSince?: string | null, noticeMode?: string, publicAddress?: string, reason?: string | null,
  *   command?: { label: string, text: string }, copied?: boolean,
- *   leave?: string[], never?: string[], senders?: SenderRow[], widening?: WideningItem[], interpreter?: boolean,
+ *   leave?: string[], never?: string[], senders?: SenderRow[], widening?: WideningItem[], interpreter?: boolean, undelivered?: string[],
  *   back?: string | null, sheet?: "half" | "full" | null
  * }} ChannelModel
  */
@@ -27,16 +27,18 @@ export const CHANNEL_TONES = Object.freeze({ running: "success", stopped: "error
  * @returns {import("./place-panel.js").PanelView}
  */
 export function channelView(model, { onCopy, onRetry, onOpenHolders, onOpenConnections }) {
-  const name = `${model.platform} channel`;
-  const base = { title: model.platform, name, back: model.back, sheet: model.sheet };
-  if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
+  const title = model.title || model.platform;
+  const base = { title, name: `${title} channel`, back: model.back, sheet: model.sheet };
+  const notes = (model.undelivered || []).map((text) => note("warn", text));      // no alert role: it is not news at each redraw
+  if (model.state === "error") return { ...base, body: [...notes, failure(model.error, onRetry)] };
+  if (model.state === "older") return { ...base, body: [...notes, para(model.line || "")] };      // the app runs: nothing failed, so nothing to try again
 
   const word = model.channel || "not started";
   const rows = /** @type {Array<[string, string | HTMLElement]>} */ ([["Platform", model.platform], ["State", badge(word, CHANNEL_TONES[word])]]);
   rows.push(["Last activity", model.lastActivity || ""]);
   if (model.pausedSince) rows.push(["Paused since", model.pausedSince]);
   rows.push(["Notice mode", model.noticeMode || ""], ["Public HTTPS address", model.publicAddress || ""]);
-  const details = section("Details", {}, kv(rows), model.reason ? para(model.reason) : null);
+  const details = section("Details", {}, ...notes, kv(rows), model.reason ? para(model.reason) : null);
 
   const commands = model.command ? section("Commands", { note: "Run it when the channel stops; nothing restarts a bridge by itself." },
     command(model.command.label, model.command.text, { onCopy, copied: model.copied })) : null;

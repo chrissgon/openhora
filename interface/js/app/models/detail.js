@@ -16,6 +16,7 @@
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { heldBlock, onlyItsTurn } from "./board.js";
 import { clock, runningFor } from "../../format.js";
+import { requestLanguageWords, requestModelWords } from "../../models.js";
 
 /**
  * @typedef {import("../../screens/task_detail.js").TaskDetailModel} TaskDetailModel
@@ -151,11 +152,12 @@ export function requestView({ id, status, agents = null, error = null, accepted 
   }));
   const runningTask = tasks.find((t) => t.state === "running");
   const room = runningTask ? areaOf(rows.find((a) => a.name === owner(runningTask)) || { name: owner(runningTask) }).name : undefined;
+  const chosen = [requestModelWords(request.model), requestLanguageWords(request.language)].filter(Boolean).join(" \u00b7 ");
   return {
     kind: "request", state: "ready", back: null,
     request: {
       number: request.id, title: request.title || null, state: String(request.state || ""), done: tasks.filter((t) => t.state === "done").length,
-      total: tasks.length, ...(room ? { room } : {}), steps,
+      total: tasks.length, ...(room ? { room } : {}), ...(chosen ? { chosen } : {}), steps,
       waiting: listOf(status && status.pending).filter((d) => typeof d.task_id === "number" && own.has(d.task_id)).length,
     },
   };

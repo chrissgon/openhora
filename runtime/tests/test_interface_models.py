@@ -56,3 +56,12 @@ def test_the_models_module_decides_nothing_it_only_words_what_the_service_sent()
     source = (INTERFACE / "js" / "models.js").read_text(encoding="utf-8")
     assert "recommended_model" in source or "recommended" in source
     assert "Math.min" not in source and ".sort(" not in source, "no ranking on the page: the recommendation is the service's"
+
+
+@needs_node
+def test_the_words_of_the_language_chosen_for_a_request(tmp_path):
+    got = run_node(tmp_path, r"""
+import { requestLanguageWords } from "@JS@/models.js";
+console.log(JSON.stringify(["pt-BR", "en", "", null, undefined, 3, {}].map((v) => requestLanguageWords(v))));
+""")
+    assert got == ["Language: pt-BR", "Language: en", "", "", "", "", ""]
