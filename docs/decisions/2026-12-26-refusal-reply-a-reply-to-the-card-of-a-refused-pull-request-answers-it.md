@@ -4,8 +4,10 @@
 
 **Decided.**
 
-- A reply to that card answers its review, as a reply to the card of a review with notes does (#1449), unless it says another of the card's choices. Which reviews say "answer here" is read from the stored keys (`refusal_note.asks`), never from the words of the card; a review stored with no phrase is as before.
-- A reply that answers a card is never the answer to an open question about a write. The question keeps waiting.
+- A reply to that card answers its review, as a reply to the card of a review with notes does (#1449), unless its first line says another of the card's choices (the line may stand above a mail signature; the whole text is what is stored). Which reviews say "answer here" is read from the stored keys (`refusal_note.asks`), never from the words of the card; a review stored with no phrase is as before.
+- Another choice, for every such review: a decision said with its number, the card's own release and cancel words, and a cancel the language tables already know ("cancel request 1", or a whole line of their `cancel` words, "never mind" and "stop" among them). "release anyway", "libera" and "reject" stay answers where no table knows them: no word was added.
+- A reply to a question card, or to a review that asks for an answer, is never offered to an open question about a write. An answer leaves that question waiting; another choice drops it and goes to the conversation. A hand-over card and a video's cards are not covered. A store that cannot be read leaves the reply to the write question, as before.
+- With `notices: count` the card's short text does not say "answer here", and a reply answers it all the same (#1449).
 - A typed `/progress` on a messaging app leaves out the type and the place of an error nobody expected and says where the page is.
 
 This replaces what `2026-12-24-refusal-note-3-the-reason-whole-on-a-messaging-app.md` left in #1437 about the reply and about `/progress`. What it says of `pending` and `task` asked in words stays in #1437. No sentence was added or changed.
