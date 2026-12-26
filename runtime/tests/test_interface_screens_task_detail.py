@@ -126,7 +126,7 @@ el.querySelector(".wb-blk-tk-back").click();
 desk.set({ detail: { ...view, retry: { permitted: true, status: "sending" } } });
 const sending = { text: el.querySelector(".wb-blk-tk-retry").textContent, disabled: el.querySelector(".wb-blk-tk-retry").disabled };
 desk.set({ detail: { ...view, retry: { permitted: false } } });
-const withheld = { retry: el.querySelector(".wb-blk-tk-retry") === null, line: el.textContent.includes("Turned off for the page: retry.") };
+const withheld = { retry: el.querySelector(".wb-blk-tk-retry") === null, line: el.textContent.includes("The project's settings do not allow this on the page: retry.") };
 desk.set({ detail: null });
 const cleared = overlay().hidden;
 const deskCalls = calls.splice(0);

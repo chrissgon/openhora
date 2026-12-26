@@ -40,6 +40,14 @@ def rooms() -> list[tuple[str, str]]:
     return out
 
 
+def named(decision: dict, status: dict) -> str:
+    """"For request #n: title · " when the decision's task_id is a request's id or one of its tasks', else nothing."""
+    for request in status["requests"]:
+        if decision.get("task_id") == request["id"] or any(t["id"] == decision.get("task_id") for t in request["tasks"]):
+            return f"For request #{request['id']}: {request['title']} · "
+    return ""
+
+
 def expected(key: str, status: dict) -> dict:
     """The board of room `key`, worked out from `status` by the model's rules."""
     decisions = [d for d in status["pending"] if area(d.get("agent"))[0] == key]
@@ -58,7 +66,7 @@ def expected(key: str, status: dict) -> dict:
                 if hold and hold["reason"] not in TURN_REASONS and hold.get("next"):
                     row["held"] = {"reason": hold["reason"], "command": hold["next"]}
                 todo.append(row)
-    waiting = [{"id": f"decision:{d['id']}", "title": d["title"], "agent": shown(d.get("agent")), "state": "waiting for you", "extra": f"waits for you: {d['kind']}"}
+    waiting = [{"id": f"decision:{d['id']}", "title": d["title"], "agent": shown(d.get("agent")), "state": "waiting for you", "extra": f"{named(d, status)}waits for you: {d['kind']}"}
                for d in decisions]
     return {"state": "ready", "room": dict(rooms())[key], "waiting": waiting, "todo": todo, "doing": doing, "done": []}
 
@@ -229,3 +237,18 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.att
     reception = [d for d in status["pending"] if area(d.get("agent"))[0] == "reception"]
     tasks = [t for r in status["requests"] for t in r["tasks"] if area(t.get("agent"))[0] == "reception" and t["state"] not in ("done", "cancelled")]
     assert out["region"] == ("Reception board" if reception or tasks else "Reception board, empty")
+
+
+@needs_node
+def test_a_waiting_row_names_its_request(tmp_path):
+    status = copy.deepcopy(STATUS)
+    request = status["requests"][0]
+    status["pending"] = [{"id": 90, "kind": "plan", "title": "Plan: caption (2 tasks)", "task_id": request["id"], "agent": None},
+                         {"id": 91, "kind": "plan", "title": "Plan: caption (2 tasks)", "task_id": 999, "agent": None}]
+    out = node(tmp_path, r"""
+import { boardOf } from "@JS@/app/models/board.js";
+const STATUS = """ + json.dumps(status) + r""";
+const AGENTS = """ + json.dumps(AGENTS) + r""";
+console.log(JSON.stringify(boardOf({ id: "reception", status: STATUS, agents: AGENTS }).waiting.map((r) => r.extra)));
+""")
+    assert out == [f"For request #{request['id']}: {request['title']} · waits for you: plan", "waits for you: plan"]

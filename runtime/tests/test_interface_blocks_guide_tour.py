@@ -272,7 +272,7 @@ def test_the_guide_draws_its_states_tabs_and_parts_in_the_boards_order(tmp_path)
     lane = o["rows"]["lane"]
     assert lane["label"] == "Quick conversation" and lane["items"] == 3 and lane["copy"] == "Copy: Read what leaves this machine, then turn it on again"
     assert lane["text"].startswith("Quick conversationoffThe quick conversation is off for this project.Routeprovider-oneModelexample-model-a")
-    assert "What leaves this machine, kind by kind:" in lane["text"] and "The route keeps requests for 30 days." in lane["text"]
+    assert "What leaves the platform, kind by kind:" in lane["text"] and "The route keeps requests for 30 days." in lane["text"]
     assert o["wrapped"] == "work", "Home goes to the first tab and Left wraps to the last"
     assert o["calls"] == ["retry", "copy:openhora accept-config --project northwind-site:Accept the configuration", "tour:project", "link:channels", "close", "close", "grip"]
     assert o["focused"] is True and o["ended"] == {"panel": "Connections", "focus": "pui-btn pui-outline pui-surface wb-blk-gd-tour", "part": "channels"}
@@ -405,3 +405,14 @@ def test_the_gallery_module_is_fictional_and_only_adds_its_lines():
     assert "https://" not in text and "http://" not in text and "@" not in text
     gallery = (INTERFACE / "demo" / "gallery.js").read_text(encoding="utf-8")
     assert gallery.count("gallery-guide_tour.js") == 1 and gallery.count('{ id: "ub-13", title: "UB-13 · Guide and tour", draw: ub13 }') == 1
+
+
+@needs_node
+def test_the_start_text_links_open_places_that_exist(tmp_path):
+    out = run_node(tmp_path, r"""
+import { linkHash } from "@JS@/app/models/guide.js";
+import { parse, canonical } from "@JS@/app/routes.js";
+const PID = "3f9a1c07d2b4";
+console.log(JSON.stringify(["chat", "inbox", "archive", "instructions"].map((id) => { const h = linkHash(PID, id); return [h, canonical(h) === h, parse(h).name]; })));
+""")
+    assert [(same, name) for _, same, name in out] == [(True, "agent"), (True, "inbox"), (True, "object"), (True, "object")], out

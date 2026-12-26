@@ -162,6 +162,15 @@ def test_a_run_that_could_not_start_leaves_no_message_in_the_file_or_in_the_note
     assert "KeyError at " in row(world)["note"] and not quoted(row(world)["note"])
 
 
+def test_an_error_the_lab_wraps_leaves_no_message_in_the_note_or_in_the_record(world, monkeypatch):
+    """RUN-OUT-2 (#1416): the lab's reason keeps its kind first, which the round reads (ops_round.STOPPING_REASONS), and its place."""
+    monkeypatch.setattr(lab, "_copy_in", lambda *args: (_ for _ in ()).throw(OSError(28, QUOTED, f"/data/{QUOTED}")))
+    reason = ops.run_task(world["path"], world["task"])["failure"]["reason"]
+    ctx = ops_core.context(world["path"])
+    assert reason.startswith("container: the run could not be prepared or started: OSError ENOSPC at ") and row(world)["note"] == reason
+    assert not quoted("\n".join(ctx["conn"].iterdump()))
+
+
 SAID = "the project's files stayed busy: try again"
 REFUSALS = {"ops": lambda: ops_core.OpsError(SAID, 1), "manifest": lambda: ops_task_run.manifest.ManifestError(SAID),
             "skill": lambda: ops_task_run.skill_meta.SkillError(SAID), "lab": lambda: lab.LabError("config", SAID)}

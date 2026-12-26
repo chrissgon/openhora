@@ -19,8 +19,8 @@ export const MAX_TOASTS = 3;
 
 /** The terminal toast's words: the building's not-accepted sentence (one string for both layouts), the city's unreachable line and the controls' names. */
 export const NOTICE_WORDS = Object.freeze({
-  notAcceptedTitle: "Configuration not accepted",
-  notAccepted: "Accept it in the terminal: copy the command and run it there.",
+  notAcceptedTitle: "Settings not accepted yet",
+  notAccepted: "The person who looks after the platform accepts them. Copy gives the command.",
   unreachableTitle: "Service unreachable",
   unreachable: "The service could not be reached. Is it still running?",
   copy: "Copy",

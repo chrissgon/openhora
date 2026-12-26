@@ -104,7 +104,7 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
                 results[at] = lab.run_skill(None, prompt, [], folder, no_tools=True, model=model, max_cost=cap,
                                             timeout=TIMEOUT_SECONDS)
             except Exception as e:
-                reason = f"{e.kind}: {e.reason}" if isinstance(e, lab.LabError) else f"{type(e).__name__}: {e}"
+                reason = f"{e.kind}: {e.reason}" if isinstance(e, lab.LabError) else core.place(e)      # never the message, which can quote the request (RUN-OUT-2)
                 results[at] = _failed("internal", reason, attempts=getattr(e, "attempts", 0))
 
         threads = [threading.Thread(target=one, args=(at, *ask), name=f"simple-router-{at}") for at, ask in enumerate(asks)]
@@ -135,7 +135,7 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
                 lab.set_aside_refused(folders[at])
             _move_up(dest)
         except Exception as e:
-            failed = _failed("internal", f"{type(e).__name__}: {e}")
+            failed = _failed("internal", f"{e.kind}: {e.reason}" if isinstance(e, lab.LabError) else core.place(e))
             return _total([*rounds, [failed]], [failed], dest)
         rounds.append(together([(folders[at], words(read_of[at][1])) for at in again]))
         for at, result in zip(again, rounds[1]):
