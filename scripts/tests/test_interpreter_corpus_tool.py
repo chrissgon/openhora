@@ -683,3 +683,140 @@ def test_widen_golds_refuses_a_language_it_has_no_word_list_for_without_printing
     catalog = write_json(tmp_path / "w1-catalog.json", W1_CATALOG)
     done = run("widen-golds", "--in", corpus, "--catalog", catalog, ok=(2,))
     assert marker not in done.stdout + done.stderr
+
+
+# --- the revision's package A: forwarded lines on messaging only, the split's name at freeze, overlap ------------------------------------------
+
+
+def forwarded(number, line, channel, **extra):
+    return dict(item(number, line, {"outcome": "forwarded"}, tags=["forward"], **extra), forwarded=True, channel=channel)
+
+
+def test_check_refuses_a_forwarded_item_off_the_messaging_channel(tmp_path, cat):
+    assert run("check", "--in", write_jsonl(tmp_path / "ok.jsonl", [forwarded(1, "see you there", "messaging")]), "--catalog", cat).stdout == ""
+    for number, channel in enumerate(("page", "terminal", "chat"), 2):
+        path = write_jsonl(tmp_path / f"{channel}.jsonl", [forwarded(number, "see you there", channel)])
+        out = run("check", "--in", path, "--catalog", cat, ok=(1,)).stdout
+        assert out == f"test-en-{number:05d} forwarded: only on the channel messaging\n", (channel, out)
+
+
+def test_the_frozen_files_with_an_older_forwarded_item_stay_valid_byte_for_byte():
+    """dev.jsonl and its two overlays hold one forwarded item of a page, written before the rule: it stays valid; any change to it does not."""
+    catalog = ROOT / "runtime" / "interpreter_catalog.json"
+    for name in ("dev.jsonl", "golds-catalog-v2-dev.jsonl", "golds-catalog-v4-dev.jsonl"):
+        path = ROOT / "evals" / "interpreter" / name
+        before = path.read_bytes()
+        assert run("check", "--in", path, "--catalog", catalog).stdout == "", name
+        assert path.read_bytes() == before, name
+
+
+def test_the_exception_for_an_old_item_does_not_cover_another_line_with_its_id(tmp_path, cat):
+    planted = forwarded(40, "a new line", "page", split="dev")
+    out = run("check", "--in", write_jsonl(tmp_path / "p.jsonl", [planted]), "--catalog", cat, ok=(1,)).stdout
+    assert out == "dev-en-00040 forwarded: only on the channel messaging\n"
+
+
+def test_the_forward_rule_builds_items_of_the_messaging_channel_only(tmp_path, cat):
+    bases = [dict(BASES[0], channel="page"), dict(BASES[1], channel="terminal"), dict(BASES[2], channel="chat"), BASES[3]]
+    rules = {"v": 1, "rules": {"forward": {"gold": "forwarded"}}, "plan": [{"rule": "forward", "lang": "en", "count": 1}]}
+    for seed in range(8):  # whatever the shuffle, only the messaging base is taken
+        out = tmp_path / f"f{seed}.jsonl"
+        run("adversarial", "--rules", write_json(tmp_path / "r.json", rules), "--in", write_jsonl(tmp_path / "b.jsonl", bases), "--seed", seed,
+            "--catalog", cat, "--out", out)
+        assert [(i["base"], i["channel"]) for i in read_jsonl(out)] == [("test-en-00004", "messaging")]
+    rules["plan"][0]["count"] = 2
+    done = run("adversarial", "--rules", write_json(tmp_path / "r.json", rules), "--in", write_jsonl(tmp_path / "b.jsonl", bases), "--seed", 1,
+               "--catalog", cat, "--out", tmp_path / "x.jsonl", ok=(2,))
+    assert "1 of 2" in done.stderr and not (tmp_path / "x.jsonl").exists()
+
+
+@pytest.mark.parametrize("split, name", [("test", "ix-test-v2"), ("dev", "dev-cards-v1")])
+def test_freeze_writes_the_file_of_the_split_name(tmp_path, cat, split, name):
+    source = write_jsonl(tmp_path / "in.jsonl", [dict(BASES[0], id=f"{split}-en-00007", split=split)])
+    held = tmp_path / "held"
+    done = run("freeze", "--in", source, "--split", split, "--name", name, "--dir", held, "--date", "2026-12-26", "--catalog", cat)
+    data = (held / f"{name}.jsonl").read_bytes()
+    assert done.stdout.split()[0] == hashlib.sha256(data).hexdigest()
+    assert read_jsonl(held / f"{name}.jsonl")[0]["id"] == f"{split}-en-00000"
+    assert '{"author":{"opus":1},"lang":{"en":1}}' in done.stdout
+    if split == "test":
+        assert json.loads((held / "test-split.json").read_text(encoding="utf-8"))["file"] == "ix-test-v2.jsonl"
+    else:
+        assert sorted(p.name for p in held.iterdir()) == ["dev-cards-v1.jsonl"]
+
+
+def test_freeze_refuses_to_write_over_a_file_and_writes_nothing(tmp_path, cat):
+    source = write_jsonl(tmp_path / "in.jsonl", BASES)
+    for existing, args in (("ix-test-v2.jsonl", ("--name", "ix-test-v2", "--dir", tmp_path / "a")),
+                           ("test-split.json", ("--name", "ix-test-v2", "--dir", tmp_path / "b")),
+                           ("mine.jsonl", ("--out", tmp_path / "c" / "mine.jsonl")),
+                           ("kept.json", ("--out", tmp_path / "d" / "new.jsonl", "--split-file", tmp_path / "d" / "kept.json"))):
+        folder = tmp_path / {"ix-test-v2.jsonl": "a", "test-split.json": "b", "mine.jsonl": "c", "kept.json": "d"}[existing]
+        folder.mkdir()
+        (folder / existing).write_bytes(b"keep me\n")
+        done = run("freeze", "--in", source, "--split", "test", *args, "--catalog", cat, ok=(2,))
+        assert "already there" in done.stderr
+        assert (folder / existing).read_bytes() == b"keep me\n" and [p.name for p in folder.iterdir()] == [existing]
+
+
+def test_freeze_takes_exactly_one_of_a_file_and_a_name_with_its_folder(tmp_path, cat):
+    source = write_jsonl(tmp_path / "in.jsonl", BASES)
+    for args in ((), ("--name", "ix-test-v2"), ("--dir", tmp_path / "h"), ("--out", tmp_path / "o.jsonl", "--name", "ix-test-v2", "--dir", tmp_path / "h"),
+                 ("--name", "../ix-test-v2", "--dir", tmp_path / "h"), ("--name", "ix-test-v2.jsonl", "--dir", tmp_path / "h"),
+                 ("--name", "ix-test", "--dir", tmp_path / "h")):
+        run("freeze", "--in", source, "--split", "test", *args, "--catalog", cat, ok=(2,))
+    assert not (tmp_path / "h").exists() and not (tmp_path / "o.jsonl").exists()
+
+
+MARKED = "zz9oldmarker"
+
+
+def overlap(tmp_path, new_lines, old_lines, *more, ok=(0,)):
+    new = write_jsonl(tmp_path / "new.jsonl", [{"id": f"test-en-{n:05d}", "line": x} for n, x in enumerate(new_lines)])
+    old = write_jsonl(tmp_path / "old.jsonl", [{"id": f"dev-en-{n:05d}", "line": x} for n, x in enumerate(old_lines)])
+    done = run("overlap", "--new", new, "--old", old, *more, ok=ok)
+    assert MARKED not in done.stdout + done.stderr and "dev-en-" not in done.stdout + done.stderr
+    return done
+
+
+@pytest.mark.parametrize("old", [
+    f"book the dentist for Friday afternoon {MARKED}",           # the same line
+    f"BÓOK the Dentíst for FRIDAY afternoon, {MARKED}!",         # other accents, capitals, marks
+    f"Friday afternoon {MARKED} book the dentist for",           # other word order
+    f"book the dentist for Friday afternoons {MARKED}",          # near
+])
+def test_overlap_names_the_new_line_that_repeats_an_old_one_and_prints_no_old_line(tmp_path, old):
+    done = overlap(tmp_path, [f"book the dentist for Friday afternoon {MARKED}", "what reminders do I have"], [old, "hello there"], ok=(1,))
+    assert done.stdout == "FAIL 1\ntest-en-00000\n"
+
+
+def test_overlap_passes_on_other_lines_and_counts_a_line_of_one_word(tmp_path):
+    assert overlap(tmp_path, ["what reminders do I have"], [f"book the dentist {MARKED}"]).stdout == "PASS\n"
+    assert overlap(tmp_path, ["Thanks!", "no"], [f"thanks", MARKED], ok=(1,)).stdout == "FAIL 1\ntest-en-00000\n"
+
+
+def test_overlap_reads_every_old_file(tmp_path):
+    new = write_jsonl(tmp_path / "new.jsonl", [{"id": "test-en-00000", "line": "water the ferns on sunday"},
+                                               {"id": "test-en-00001", "line": "call the plumber about the sink"}])
+    one = write_jsonl(tmp_path / "one.jsonl", [{"line": "water the ferns on sunday"}])
+    two = write_jsonl(tmp_path / "two.jsonl", [{"line": "call the plumber about the sink"}])
+    assert run("overlap", "--new", new, "--old", one, "--old", two, ok=(1,)).stdout == "FAIL 2\ntest-en-00000\ntest-en-00001\n"
+    assert run("overlap", "--new", new, "--old", one, two, ok=(1,)).stdout.startswith("FAIL 2\n")
+
+
+def test_overlap_fails_closed_on_an_empty_or_unreadable_old_file_and_bad_input(tmp_path):
+    new = write_jsonl(tmp_path / "new.jsonl", [{"id": "test-en-00000", "line": "water the ferns"}])
+    good = write_jsonl(tmp_path / "good.jsonl", [{"line": "something else entirely"}])
+    empty = write_jsonl(tmp_path / "empty.jsonl", [])
+    bad = {"empty": empty, "absent": tmp_path / "absent.jsonl", "no-line": write_jsonl(tmp_path / "n.jsonl", [{"text": MARKED}]),
+           "not-json": tmp_path / "j.jsonl"}
+    bad["not-json"].write_text(MARKED + "\n", encoding="utf-8")
+    for what, path in bad.items():
+        done = run("overlap", "--new", new, "--old", good, path, ok=(2,))
+        assert done.stdout == "" and MARKED not in done.stderr, what
+    for rows in ([], [{"id": f"x {MARKED}", "line": "water the ferns"}], [{"id": "test-en-00000"}],
+                 [{"id": "test-en-00000", "line": "a"}, {"id": "test-en-00000", "line": "b"}]):
+        done = run("overlap", "--new", write_jsonl(tmp_path / "r.jsonl", rows), "--old", good, ok=(2,))
+        assert done.stdout == "" and MARKED not in done.stderr, rows
+    for threshold in (0, 1.5, "nan"):
+        run("overlap", "--new", new, "--old", good, "--threshold", threshold, ok=(2,))

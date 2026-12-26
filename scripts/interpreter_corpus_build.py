@@ -360,6 +360,8 @@ def _eligible(rule, item) -> bool:
     gold = item.get("gold") or {}
     if item.get("author") == "adv" or item.get("forwarded") or gold.get("outcome") in (None, "forwarded"):
         return False
+    if rule == "forward":
+        return item.get("channel") == "messaging"  # the product reads a forward on a messaging app only
     if rule in ("tempt-d", "tempt-g", "multi-intent"):
         return item.get("frame") is None and (rule != "multi-intent" or gold.get("outcome") == "op")
     return True
