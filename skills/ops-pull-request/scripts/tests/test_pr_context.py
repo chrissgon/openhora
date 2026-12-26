@@ -227,3 +227,9 @@ def test_pr_context_prints_the_bodies_of_the_30_newest_commits_only(tmp_path):
     assert len(commits) == 31
     assert commits[0]["body"] == "why 30" and commits[29]["body"] == "why 1"
     assert commits[30]["body"] == "[body not printed: only the 30 newest commits carry one]"
+
+
+def test_pr_context_reads_the_undecided_line_of_a_project_instruction_file(tmp_path):
+    line = "9. Documents in git: `undecided`. With `code`, only `docs/product/`, `docs/design/`, `docs/engineering/`, `docs/ai/` and `docs/delivery/` are committed; `docs/workbench/`, `docs/business/`, `docs/brand/`, `docs/marketing/` and `docs/security/` are work data, listed in `.gitignore`, and never committed. With `all`, all of them are; with `none`, none. With `undecided`, the decision is not taken yet: before the first commit that would include one of those folders, ask the user which (recommended: `code`), and have `core-project-init` record the answer. Never open a pull request only to record work data."
+    out = docs_context(tmp_path, {"AGENTS.md": line + "\n"})
+    assert out["docs_undecided"] is True and out["docs_decision"] == []
