@@ -27,3 +27,5 @@
 **Saving and loss (principle 13).** Saved now: the large proof. Lost: no evidence on new lines before the text serves people; the guards that stay are code's (the check of the answer, the person's OK before an act, the card approved by its own hash).
 
 **Not built here.** The look before a write card (its probe did not support it), and the help line of `say` in `runtime/operations.py`, which other work holds. The second repair, a day inside the line's words, has its own record: `2026-12-26-interpreter-day-in-the-span-a-day-named-in-the-time-is-used.md`.
+
+**Four rows of the entry golden recorded again** (`sample.ix_test.0365`, `.0386`, `.0441`, `.0497`; cause: the engine now believes the day the line names, #1465 repair 2, PR 1505). The hash of the recorded answers in the header moved with them; no other row changed. Compared by the supervisor with the labels, by id, 4 of 4 right. The maintainer allowed the comparison.
