@@ -1,0 +1,5 @@
+## 2026-12-26: a project that cannot be read is listed, marked, and hides no other (PAGE-SPEED; #1510)
+
+**The decision.** The list catches any error of one project. The entry has `accepted` false, a `problem` from a closed list (`folder`, `settings`, `store`, `busy`) and a fixed sentence. The error's message is never shown, also for a mistake in the settings, where it named a path or a value; the log has the error's type and place, once while it repeats. Settings that wait to be accepted are no problem and keep their command. A settings file whose reading fails for another reason than its own checks (a path with a zero byte, JSON nested past what is read) is refused as settings by every operation, and a store's refusal says it is the store's, since it can carry the code of a refused configuration.
+
+**Rejected.** Leaving the project out (the person would think it is gone). A shorter wait for a locked store (it would call busy a store that is only slow). Telling a store's refusal from the settings' by the words of its message.
