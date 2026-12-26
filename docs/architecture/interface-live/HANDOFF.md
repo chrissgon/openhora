@@ -8,6 +8,7 @@ Written 2026-12-22 for a cloud session and kept up to date by each package. The 
 
 | Commit | What |
 |---|---|
+| `feat/interface-small-finishes` (cut from `main`) | CW7B: a request's detail shows the language and model chosen for it, a channel says what the app did not deliver, the caption review dialog wears the page's look, a refused line says why in the Team column and the agent chat, a hidden character is marked in pick titles, and a chat answer about a decision opens its card (W2-161 to W2-165) |
 | `4458728f` | API-B7: a press that sends, spends or downloads is bound to what was shown, a lost start is asked for by a press id, the stored media set is read back, and the terminal's `video-direct` shows the price before a confirm (W2-B7-1 to W2-B7-6); `main` as of this merge is in |
 | `a17a43bb` | CW6c: two closes in one moment no longer ask for two Backs, and a close never leaves the page from its first entry (W2-140) |
 | `9924b998` | CW6b: the last clean-up: cold light tiles over several frames, each ground storey's own glass at night, the phone's tile budget, one move to the overview, names that follow a drag and stay under the panels, corners for the whole flight on the phone, "+" from the desk's overview to the nearest building, sizes said as the runtime says them; what differs from r3 is in "Amendments as built" J, the decisions are W2-125 to W2-139 |
@@ -36,13 +37,6 @@ Earlier work (the API batches, WP packages, ART-CITY, GUIDE-PICS, TOUR-STEPS, CW
 
 ## What remains
 
-- **The rest of CW7:**
-  - the language and model on a request's detail (#901);
-  - the `delivery` sentence;
-  - the review dialog's look;
-  - the refusal of a long text, in the Team column and the agent chat;
-  - hidden-character marks on pick titles;
-  - a link from the chat's decision answer to its card.
 - **A city that shrinks at the overview** first jumps to the new reach and then flies to the new place: the camera is held to its bounds on every frame of a flight, so a flight from outside them would need that rule loosened.
 - **The help text of `pending`** (#1391, point 5), with the commands fixture.
 - **The Safari measurement**, by the maintainer at the screen (open Safari on the served measure page), not recorded here as done; it was due before the interface's pull request (W2-50).
