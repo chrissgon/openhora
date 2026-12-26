@@ -106,6 +106,9 @@ export function agentRow(agent, area, { selected, agentLook, onAgent, onDecision
   return row;
 }
 
+/** What the mark at the end of a channel's row says. */
+const WARN_WORDS = "messages are not being delivered";
+
 /**
  * One place row: its icon and its name. A channel shows its own logo: until the logos have a home here it is an empty slot (OPEN).
  * @param {Place} place
@@ -116,6 +119,9 @@ export function placeRow(place, onPress) {
   const mark = place.logo ? h("span", { class: "wb-blk-ll-logo", "aria-hidden": "true", "data-logo": place.logo }) : icon(place.icon || "file-text", 16);
   if (!place.logo) mark.classList.add("wb-blk-t-muted");
   const row = h("button", { class: "wb-blk-ll-place wb-blk-inset-focus", type: "button" }, mark, h("span", { class: "wb-blk-grow wb-blk-row-title", text: place.name }));
+  if (place.warn) {
+    row.append(h("span", { class: "wb-blk-ll-warn", title: WARN_WORDS }, icon("triangle-alert", 16), h("span", { class: "wb-blk-ll-sr", text: WARN_WORDS })));
+  }
   row.addEventListener("click", () => onPress());
   return row;
 }

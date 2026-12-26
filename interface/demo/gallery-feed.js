@@ -191,6 +191,8 @@ export function ub05(col) {
       { items: TEAM.notSent, error: "not-sent", draft: TEAM.drafts.notSent }),
     teamCell("ub-05/team-too-long", "Error, too long: the text stays in the composer and the note says so", { error: "too-long", draft: TEAM.drafts.tooLong }),
     teamCell("ub-05/team-refused", "Error, the reception may not start: the refusal in the channel, in the reception’s own line", { items: TEAM.refused }),
+    teamCell("ub-05/team-service-refused", "Error, the service refused the line: its own sentence, then that the text is kept below; the text stays in the composer",
+      { error: { said: "Your message is too long: it has 9,120 characters and the limit is 8,000. Nothing was done." }, draft: TEAM.drafts.tooLong }),
     teamCell("ub-05/team-queue-full", "Error, 20 lines already wait: the words of the brief in a note, nothing was stored and the text stays in the composer",
       { error: "queue-full", draft: TEAM.drafts.queueFull }),
     teamCell("ub-05/team-unmatched", "Unmatched mention: the name shows as plain text, not a chip, and the reception’s reply names it", { items: TEAM.unmatched }),

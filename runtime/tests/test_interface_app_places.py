@@ -25,6 +25,7 @@ from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
 phrases = st.load("phrases")
+delivery = st.load("messaging_delivery")
 
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 MODELS = INTERFACE / "js" / "app" / "models" / "places.js"
@@ -222,13 +223,13 @@ def test_the_channel_panel_draws_the_platforms_row_its_senders_widening_and_what
     assert c["widening"] == [{"group": "decide", "profile": "staff", "meaning": CONFIG["widening"][0]["means"]}]
     assert c["leave"] == LEAVES["platforms"][PLATFORM]["leaves"] and c["never"] == LEAVES["platforms"][PLATFORM]["never"], "what leaves (G-10)"
     assert c["interpreter"] is True and out["off"]["interpreter"] is False, "the interpreter reads it (G-40) while it is in force (G-14)"
-    assert out["other"]["state"] == "error" and "sets up no mail channel" in out["other"]["error"]
+    assert out["other"]["state"] == "error" and "sets up no Mail channel" in out["other"]["error"]
     assert out["wait"] is None, "nothing is drawn before every read answered or failed"
     assert out["noLeaves"]["leave"] == [NEEDS_NEWER] and out["noLeaves"]["interpreter"] is True
 
 
 @needs_node
-def test_a_service_without_the_platforms_read_draws_the_bridge_state_and_the_one_sentence(tmp_path):
+def test_a_service_without_the_platforms_read_says_what_is_connected_and_what_is_not_in_plain_words(tmp_path):
     running = {**PROJECTS, "messaging": {"platform": PLATFORM, "state": "running", "exit_code": None}}
     stopped = {**PROJECTS, "messaging": [{"platform": "other", "state": "running", "exit_code": None}, {"platform": PLATFORM, "state": "stopped", "exit_code": 3}]}
     out = models(tmp_path, "out.none = M.channelModel({ platform: P, projects: A, platformsError: X });"
@@ -238,11 +239,99 @@ def test_a_service_without_the_platforms_read_draws_the_bridge_state_and_the_one
                            "out.refused = M.channelModel({ platform: P, projects: A, platformsError: { status: 409, word: 'refused', message: 'no' } });",
                  P=PLATFORM, A=PROJECTS, B=running, C=stopped, X=MISSING)
     assert "messaging" not in PROJECTS or PROJECTS.get("messaging") is None
-    assert out["none"] == {"state": "error", "platform": PLATFORM, "error": f"This service started no {PLATFORM} bridge. {NEEDS_NEWER}"}
-    assert out["run"]["error"] == f"The {PLATFORM} bridge runs under this service. {NEEDS_NEWER}"
-    assert out["stop"]["error"].startswith(f"The {PLATFORM} bridge of this service stopped with exit code 3: ") and out["stop"]["error"].endswith(NEEDS_NEWER)
+    rest = "The rest of this panel needs a newer version of openhora."
+    assert out["run"] == {"state": "older", "platform": PLATFORM, "title": "Telegram", "line": f"Telegram is connected. {rest}"}, "a running app is no failure"
+    unknown = "openhora did not start Telegram here, so this page cannot say whether it is connected."
+    assert out["none"] == {"state": "error", "platform": PLATFORM, "title": "Telegram", "error": f"{unknown} {rest}"}
+    assert out["stop"]["error"] == f"Telegram is not connected: it is not set up, or another program reads its messages. {rest}"
+    for text in (out["run"]["line"], out["none"]["error"], out["stop"]["error"]):
+        assert "bridge" not in text and "service" not in text, text
     assert out["wait"] is None
-    assert out["refused"] == {"state": "error", "platform": PLATFORM, "error": "no"}, "any other refusal is the service's own sentence"
+    assert out["refused"] == {"state": "error", "platform": PLATFORM, "title": "Telegram", "error": "no"}, "any other refusal is the service's own sentence"
+
+
+@needs_node
+def test_the_pages_sentences_of_what_was_not_delivered_are_the_runtimes(tmp_path):
+    since = "2026-09-03T14:05:00Z"
+    cases = [(platform, {"code": code, "cause": cause, "since": since, "last": since, "count": count})
+             for platform in ("telegram", "whatsapp-cloud") for cause in delivery.CAUSES for count in (1, 3) for code in (None, 131042)]
+    out = run_node(tmp_path, r"""
+import { CAUSES, deliveryWords } from "@JS@/app/models/delivery.js";
+import { stampWords } from "@JS@/app/models/places.js";
+const CASES = """ + json.dumps(cases) + r""";
+console.log(JSON.stringify({ causes: Object.keys(CAUSES), when: stampWords(CASES[0][1].since), said: CASES.map(([p, e]) => deliveryWords(p, e, stampWords(e.since))),
+  unknown: ["a new word", "toString"].map((cause) => deliveryWords("telegram", { ...CASES[0][1], cause }, stampWords(CASES[0][1].since))) }));
+""")
+    assert sorted(out["causes"]) == sorted(delivery.CAUSES), "the causes are the runtime's"
+    assert out["when"] == "3 Sep 2026 14:05"
+    for (platform, entry), words in zip(cases, out["said"]):
+        assert words == delivery.said(platform, entry).replace("2026-09-03 14:05", out["when"]), (platform, entry)
+    unknown = delivery.said("telegram", {**cases[0][1], "cause": "unknown"}).replace("2026-09-03 14:05", out["when"])
+    assert out["unknown"] == [unknown, unknown], "a cause the page does not know reads as unknown"
+
+
+@needs_node
+def test_a_channel_says_what_was_not_delivered_with_and_without_the_platforms_read(tmp_path):
+    row = {"code": 131042, "cause": "payment", "since": "2026-09-03T14:05:00Z", "last": "2026-09-03T15:00:00Z", "count": 3}
+    bridge = {"platform": PLATFORM, "state": "running", "exit_code": None}
+    lists = [None, {**bridge, "delivery": [row]}, [{"platform": "other", "state": "running", "exit_code": None}, {**bridge, "delivery": [row, {**row, "code": None, "cause": "person"}]}],
+             bridge, {**bridge, "delivery": [{**row, "count": "3"}, {**row, "since": None}]}]
+    out = models(tmp_path, "const R = { platforms: F, config: C, leaves: L, interpreter: I };"
+                           "out.ready = LISTS.map((messaging) => M.channelModel({ platform: P, projects: { ...A, messaging }, ...R }));"
+                           "out.older = LISTS.map((messaging) => M.channelModel({ platform: P, projects: { ...A, messaging }, platformsError: X }));"
+                           "out.noList = M.channelModel({ platform: P, projects: null, ...R });",
+                 P=PLATFORM, A=PROJECTS, F=PLATFORMS, C=CONFIG, L=LEAVES, I=INTERPRETER, X=MISSING, LISTS=lists)
+    for name in ("ready", "older"):
+        none, one, two, healthy, broken = out[name]
+        assert "undelivered" not in none and "undelivered" not in healthy and "undelivered" not in broken, "no key when nothing fails"
+        assert len(one["undelivered"]) == 1 and one["undelivered"][0].startswith("Telegram is not delivering messages since 3 Sep 2026 14:05 UTC (3 so far).")
+        assert len(two["undelivered"]) == 2 and two["undelivered"][1].startswith("3 messages to one person or more were not delivered since")
+    assert out["ready"][1]["channel"] == "paused", "the state is the platforms read's, whatever was not delivered"
+    assert "undelivered" not in out["noList"]
+
+
+@needs_node
+def test_what_was_not_delivered_stays_when_the_platforms_or_the_configuration_read_fails(tmp_path):
+    row = {"code": 131042, "cause": "payment", "since": "2026-09-03T14:05:00Z", "count": 3}
+    projects = {**PROJECTS, "messaging": {"platform": PLATFORM, "state": "running", "exit_code": None, "delivery": [row]}}
+    broken = {"status": 500, "word": "internal", "message": "The read broke."}
+    out = models(tmp_path, "out.list = M.channelModel({ platform: P, projects: A, platformsError: X });"
+                           "out.config = M.channelModel({ platform: P, projects: A, platforms: F, configError: X, leaves: L, interpreter: I });",
+                 P=PLATFORM, A=projects, F=PLATFORMS, L=LEAVES, I=INTERPRETER, X=broken)
+    for name in ("list", "config"):
+        assert out[name]["state"] == "error" and out[name]["error"] == "The read broke.", name
+        assert [w.split(" since")[0] for w in out[name]["undelivered"]] == ["Telegram is not delivering messages"], name
+
+
+@needs_node
+def test_a_channel_has_one_name_in_its_row_and_its_title(tmp_path):
+    out = models(tmp_path, "out.t = ['telegram', 'whatsapp', 'whatsapp-cloud'].map((p) => M.channelModel({ platform: p, projects: A, platforms: F, config: C, leaves: L, interpreter: I }).title);",
+                 A=PROJECTS, F=PLATFORMS, C=CONFIG, L=LEAVES, I=INTERPRETER)
+    assert out["t"] == ["Telegram", "WhatsApp", "WhatsApp cloud"]
+
+
+@needs_node
+def test_each_exit_of_an_app_has_its_sentence_and_only_an_unknown_one_shows_its_number(tmp_path):
+    out = run_node(tmp_path, r"""
+import { appStateWords } from "@JS@/app/models/places.js";
+console.log(JSON.stringify([2, 3, 4, 7, null].map((exit_code) => appStateWords("whatsapp-cloud", { state: "stopped", exit_code }))));
+""")
+    app = "WhatsApp cloud"
+    assert out == [f"{app} is not connected: it could not start with its current settings.",
+                   f"{app} is not connected: it is not set up, or another program reads its messages.",
+                   f"{app} is answered by another copy of openhora.",
+                   f"{app} is not connected: it stopped with exit code 7.",
+                   f"{app} is not connected: it stopped."]
+
+
+@needs_node
+def test_a_channel_the_configuration_lacks_is_named_and_keeps_what_was_not_delivered(tmp_path):
+    row = {"code": 131042, "cause": "payment", "since": "2026-09-03T14:05:00Z", "count": 3}
+    projects = {**PROJECTS, "messaging": {"platform": "whatsapp-cloud", "state": "running", "exit_code": None, "delivery": [row]}}
+    out = models(tmp_path, "out.m = M.channelModel({ platform: 'whatsapp-cloud', projects: A, platforms: F, config: C, leaves: L, interpreter: I });",
+                 A=projects, F=PLATFORMS, C=CONFIG, L=LEAVES, I=INTERPRETER)
+    assert out["m"]["error"] == "The configuration of this project sets up no WhatsApp cloud channel."
+    assert [w.split(" since")[0] for w in out["m"]["undelivered"]] == ["WhatsApp is not delivering messages"]
 
 
 @needs_node
@@ -292,7 +381,8 @@ def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
     imports = re.findall(r"^import .*$", text, re.M)
-    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";'], "the models import nothing but the pure words of format.js and the pure gap rule of gaps.js: pure functions of the answers"
+    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";', 'import { channelName, deliveryWords, openDelivery } from "./delivery.js";'], \
+        "the models import nothing but the pure words of format.js and delivery.js and the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"
     mount = MOUNT.read_text(encoding="utf-8")
@@ -823,8 +913,8 @@ const t = setup(R.objectHash(PID, "channel", "telegram"));
 await settle(); t.redraw();
 out.text = t.panel().textContent;
 """, projects={**PROJECTS, "messaging": {"platform": "telegram", "state": "stopped", "exit_code": 4}})
-    assert "The telegram bridge of this service stopped with exit code 4: another bridge serves the platform." in out["text"]
-    assert NEEDS_NEWER in out["text"]
+    assert "Telegram is answered by another copy of openhora. The rest of this panel needs a newer version of openhora." in out["text"]
+    assert "Try again" in out["text"]
 
 
 @needs_node

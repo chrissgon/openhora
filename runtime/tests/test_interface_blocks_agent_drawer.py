@@ -217,6 +217,24 @@ console.log(JSON.stringify({ now, clicked, focus1, focus2, paused, chat, loading
 
 
 @needs_node
+def test_a_chat_answer_about_two_decisions_draws_a_row_for_each(tmp_path):
+    o = run_node(tmp_path, r"""
+import "@FAKE@";
+import { chatSection } from "@JS@/blocks/agent-chat.js";
+const opened = [];
+const handlers = { onOpenDecision: (id) => opened.push(id), onShowReply() {}, href: () => "#/x" };
+const rows = [{ id: 4, kind: "question", title: "Which plans?", age: "3 min" }, { id: 9, kind: "plan", title: "Move the guides", age: "1 h" }];
+const section = chatSection([{ id: 1, from: "agent", text: "#4 question: Which plans?", time: "10:00", decisions: rows }], { name: "Ada", state: "idle" }, handlers);
+const found = section.querySelectorAll(".wb-blk-agd-row");
+found.forEach((row) => row.click());
+const bare = chatSection([{ id: 2, from: "agent", text: "t", time: "10:01", decisions: [{ id: 3, kind: "effect", title: "#3 \u00b7 Post", label: "effect #3 \u00b7 Post" }] }], { name: "Ada" }, handlers);
+console.log(JSON.stringify({ names: found.map((row) => row.attrs["aria-label"]), opened,
+  bare: [bare.querySelector(".wb-blk-agd-row").attrs["aria-label"], bare.querySelectorAll(".wb-blk-agd-age").length] }));
+""")
+    assert o == {"names": ["Which plans?", "Move the guides"], "opened": [4, 9], "bare": ["effect #3 \u00b7 Post", 0]}, "a row with no age draws no place for one"
+
+
+@needs_node
 def test_the_drawer_its_states_and_its_keys(tmp_path):
     o = run_node(tmp_path, DRAWER)
     n = o["now"]

@@ -378,3 +378,17 @@ def test_the_driver_keeps_no_timer():
     source = ACTIVITY.read_text(encoding="utf-8")
     for word in ("setInterval", "setTimeout", "requestAnimationFrame", "Date.now", "new Date(", "Math.random", "fetch(", "document", "window"):
         assert word not in source, f"world-activity.js must not use {word}"
+
+
+@needs_node
+def test_the_demos_status_row_of_a_request_says_the_language_chosen_for_it(tmp_path):
+    out = run_js(tmp_path, r"""
+const { status } = await import(`${JS}/mocks/world-reads.js`);
+const P = Object.values((await world.dump()).projects).find((p) => status(p).requests.length);
+const id = status(P).requests[0].id;
+const row = () => status(P).requests.find((r) => r.id === id);
+out.without = row().language;
+P.tasks.find((t) => t.id === id).language = "pt-BR";
+out.with = row().language;
+""")
+    assert out == {"without": None, "with": "pt-BR"}

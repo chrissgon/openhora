@@ -65,6 +65,8 @@ RULES = [
     (".wb-blk-ll-status.is-waiting", "background-color: var(--pui-warn);"),
     (".wb-blk-ll-status.is-held", "background-color: transparent; border: 2px solid var(--pui-warn);"),
     (".wb-blk-ll-logo", "box-sizing: border-box; display: inline-block; width: 16px; height: 16px; flex: none; border: 1px dashed var(--pui-muted); border-radius: 4px;"),
+    ('.wb-blk-ll-warn', 'display: inline-flex; flex: none; color: var(--pui-warn-ink, color-mix(in oklab, var(--pui-warn), var(--pui-text) 25%));'),
+    ('.wb-blk-ll-sr', 'position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;'),
     (".wb-blk-ll-empty", "display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 32px 12px; text-align: center; color: var(--pui-text-muted);"),
     (".wb-blk-ll-empty > p", "margin: 0;"),
     (".wb-blk-ll-empty > .pui-btn", "box-sizing: border-box; height: var(--wb-control-h); padding: 0 10px;"),
@@ -772,3 +774,26 @@ def test_the_list_lays_out_as_a_drawer_and_leaves_out_the_way_back_when_asked(tm
         "a phone's drawer (s26-p-list): the whole width, no handle, no Back to the city"
     assert o["city"]["back"] is False and o["city"]["handle"] is True and o["city"]["first"] == "wb-blk-ll-counters", "in the city (s2-c) the list starts with the counters"
     assert o["drawerBack"]["back"] is True and o["drawerBack"]["handle"] is False
+
+
+WARN = r"""
+import "@FAKE@";
+import { placeRow } from "@JS@/blocks/left-list.js";
+const calls = [];
+const draw = (place) => placeRow(place, () => calls.push(place.key));
+const quiet = draw({ key: "channel-telegram", name: "Telegram", logo: "telegram" });
+const warned = draw({ key: "channel-telegram", name: "Telegram", logo: "telegram", warn: true });
+const mark = warned.children[2];
+warned.click();
+console.log(JSON.stringify({ quiet: quiet.children.length, warned: warned.children.length, title: mark.attrs.title, cls: mark.attrs.class,
+  icon: mark.children[0].attrs.class, name: [mark.children[1].attrs.class, mark.children[1].textContent], calls }));
+"""
+
+
+@needs_node
+def test_a_place_with_a_warning_ends_in_a_mark_that_says_what_it_is(tmp_path):
+    o = run_node(tmp_path, WARN)
+    assert o["quiet"] == 2 and o["warned"] == 3
+    assert o["icon"] == "wb-icon wb-icon-triangle-alert wb-i16" and o["cls"] == "wb-blk-ll-warn"
+    assert o["title"] == "messages are not being delivered" and o["name"] == ["wb-blk-ll-sr", "messages are not being delivered"], "said, and not by colour alone"
+    assert o["calls"] == ["channel-telegram"]
