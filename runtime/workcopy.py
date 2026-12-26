@@ -35,7 +35,8 @@ What comes back (returning()), for a run that completed:
   L7  the destination of each file comes from the path rule (runtime/path_rule.py); a document bound to an
       approval, or a machine file the skill's manifest names, comes back as a machine file
   L8  only a regular file, with its real path inside the copy, comes back
-  L12 a file that changed in the project since the copy was made is never overwritten
+  L12 a file that changed in the project since the copy was made is never overwritten; a code run never writes over a
+      text its request did not write either: the new version waits for the yes (runtime/held_documents.py, #1486)
   L14 everything passes the credential scan before it leaves the copy; the reply the person reads is masked
       line by line (masked_reply())
 Nothing is deleted in the project because a run deleted it. The state file comes back through
@@ -540,7 +541,7 @@ def _write(target: str, data: bytes) -> None:
 
 def returning(project: str, result: dict, base: dict, base_state, skill: str, *, cfg: dict, bound=(), versioned=(),
               tracked=(), withheld=None, record=None, held=(),
-              linkless=False) -> tuple:
+              linkless=False, mine=None, waiting=None) -> tuple:
     """(returned, kept, state_report): bring back what a completed run left, by the path rule. returned lists
     {"path", "class"} of what was written into the project; kept lists {"path", "class", "reason"} of what stays
     in the run folder only; state_report is the state file's merge report without its text ({"accepted",
@@ -561,7 +562,12 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
     set for a code run, a file other than the state file with a link on the way to it is kept (LINKED_KEPT), asked right
     before it would be written. A name that
     path_rule.normal changes, or a .gitignore, is kept in every run (NAME_KEPT). record, when a list, gets one
-    {"path", "before", "after"} for each file written: the sha256 the run started from (None for a new file) and the one written."""
+    {"path", "before", "after"} for each file written: the sha256 the run started from (None for a new file) and the one written.
+
+    mine, set for a code run, is {path: the sha256 values this request's runs wrote there}. A file other than the state file
+    that was in the project, whose text is none of them, is not written: waiting gets {"path", "class", "before", "after",
+    "data"} for it. When the run left that text as it was, nothing is written and nothing is recorded, so that the person's
+    text is never taken for one the request wrote."""
     project = os.path.realpath(project)
     cwd, changes = result["cwd"], result["changes"]
     facts = {"staged": list(result["staged"]) + [path_rule.DROP_DIR, path_rule.SOURCES_DIR, path_rule.RECORDING_DIR], "bound": list(bound),
@@ -628,12 +634,17 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
         if linkless and cls != "state" and any(os.path.islink(os.path.join(project, *parts[:i])) for i in range(1, len(parts))):
             kept.append({"path": rel, "class": cls, "reason": LINKED_KEPT})
             continue
+        before, after = base.get(rel), hashlib.sha256(data).hexdigest()
+        if mine is not None and cls != "state" and before is not None and before not in mine.get(rel, ()):
+            if after != before:
+                waiting.append({"path": rel, "class": cls, "before": before, "after": after, "data": data})
+            continue
         _write(target, data)
         if report is not None:
             state_report = {"accepted": report["accepted"], "rejected": report["rejected"]}
         returned.append({"path": rel, "class": cls})
         if record is not None:
-            record.append({"path": rel, "before": base.get(rel), "after": hashlib.sha256(data).hexdigest()})
+            record.append({"path": rel, "before": before, "after": after})
     for rel in sorted(changes["deleted"]):
         cls = path_rule.classify(rel, facts)
         if cls not in ("ignored", "versioned"):
