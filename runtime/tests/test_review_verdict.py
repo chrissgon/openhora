@@ -183,7 +183,8 @@ def replied(tree, tmp_path, monkeypatch, line: str) -> tuple:
 
 
 @pytest.mark.parametrize("line", ["Say clearly whether you approve.", "ok", "sim", "approve", "no",
-                                  "libera o acesso do cliente no texto", "release the lock in the code before merging"])
+                                  "libera o acesso do cliente no texto", "release the lock in the code before merging",
+                                  "skip it in the footer", "cancela o botao do rodape"])
 def test_a_reply_to_the_card_on_a_messaging_app_answers_the_review(tree, tmp_path, monkeypatch, line):
     path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
     item = ops.pending(path, stored["id"])
@@ -193,8 +194,8 @@ def test_a_reply_to_the_card_on_a_messaging_app_answers_the_review(tree, tmp_pat
 
 
 @pytest.mark.parametrize("line", [
-    "release", "Release it anyway.", "cancel", "cancel the request", "release 2",
-    "liberar", "Liberar assim mesmo!", "cancelar", "cancelar o pedido", "libera o 2"])
+    "release", "Release it anyway.", "cancel", "cancel the request", "cancel request 1", "release 2",
+    "liberar", "Liberar assim mesmo!", "cancelar", "cancelar o pedido", "cancela", "libera o 2"])
 def test_a_reply_that_says_another_choice_of_the_card_is_no_answer(tree, tmp_path, monkeypatch, line):
     said = []
     monkeypatch.setattr(st.load("messaging_bridge").Bridge, "say", lambda self, project, chat, text: said.append(text))

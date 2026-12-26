@@ -71,7 +71,7 @@ ORDER = _rows("bridge", (
     ("project-typed", "/project <name>."),
     ("pending-typed", "/pending."),
     ("decision-typed", "/approve, /reject, /release and /answer, typed."),
-    ("reply", "A reply to a card or to a message of the chat: a question card is answered, a hand-over of a post published by hand takes the post's address (PB29), any other goes to `say`."),
+    ("reply", "A reply to a card or to a message of the chat: a question card is answered, and so is a review that asks for an answer, unless the reply says another of its choices; a hand-over of a post published by hand takes the post's address (PB29); a video's cards take its captions; any other goes to `say`."),
     ("say", "Every other line goes to `say`. This row always takes the line."),
 )) + _rows("bridge-say", (
     ("conversation-closed", "With the conversation closed to this sender (off, or not accepted by the owner), a line that is no command and no exact answer gets the one sentence of the state and reaches no model (1b)."),
@@ -111,7 +111,7 @@ FRAME_KINDS = (
     {"name": "conversation-answer", "what": "A bare yes or no that answers the notice of the conversation (a reply to it, or the notice the last message) sends the held line or turns the conversation off; before every other kind, so that it never decides a card (1c)."},
     {"name": "reminder-draft", "what": "The next line of a chat with a question open about a reminder answers it, or drops it and goes on as a new line (NR-1)."},
     {"name": "reminder-expired", "what": "A yes to a reminder question that expired is told so (NR-1)."},
-    {"name": "write-draft", "what": "A line that answers an open question about a write to the person's accounts (NR-5); any other line drops that question and goes on."},
+    {"name": "write-draft", "what": "A line that answers an open question about a write to the person's accounts (NR-5); any other line drops that question and goes on. A reply to a card that asks for an answer (a question, or a review) is never offered to it: an answer leaves the question waiting, another choice of the card drops it."},
     {"name": "plan-confirm", "what": "The OK or the refusal of a plan the operations layer asked (the question \"Posso?\"), or a correction: before the card words (D5, limits L64 and L65)."},
     {"name": "decision-card-word", "what": "An approve or reject word decides the one decision card it can, or lists the cards to choose from; the two-open guard PLAN_TWO_OPEN is a rule of this kind (S2, limit L64)."},
     {"name": "research-run", "what": "A stop word of the sender's own running research: after the card words, so that a \"no\" with a card as the last message still rejects the card (BL2b, limit L64)."},
