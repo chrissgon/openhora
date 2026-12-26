@@ -207,7 +207,7 @@ EXPECTED_STATES += [
     "ub-18/head", "ub-18/head-back", "ub-18/long-title", "ub-18/focus-close", "ub-18/section", "ub-18/leaves", "ub-18/command", "ub-18/read-failed",
     "ub-18/withheld", "ub-18/phone-sheet", "ub-18/in-place-channel", "ub-18/in-place-archive", "ub-18/in-place-phone-half", "ub-18/in-place-phone-full",
     "ub-18/channel-running", "ub-18/channel-long-focus", "ub-18/channel-stopped", "ub-18/channel-paused", "ub-18/channel-not-started", "ub-18/channel-not-by-service",
-    "ub-18/channel-empty", "ub-18/channel-error", "ub-18/archive-default", "ub-18/archive-empty", "ub-18/archive-no-new-source", "ub-18/archive-search",
+    "ub-18/channel-empty", "ub-18/channel-error", "ub-18/channel-undelivered", "ub-18/channel-undelivered-older-service", "ub-18/archive-default", "ub-18/archive-empty", "ub-18/archive-no-new-source", "ub-18/archive-search",
     "ub-18/archive-no-match", "ub-18/archive-added", "ub-18/archive-more-than-24", "ub-18/archive-removed-open", "ub-18/archive-after-remove", "ub-18/archive-all-removed",
     "ub-18/new-source-where", "ub-18/new-source-files", "ub-18/new-source-one-file", "ub-18/new-source-refused", "ub-18/new-source-phone", "ub-18/drive-two",
     "ub-18/drive-one", "ub-18/drive-not-connected", "ub-18/drive-read-failed", "ub-18/drive-phone", "ub-18/onedrive-two", "ub-18/onedrive-not-connected",

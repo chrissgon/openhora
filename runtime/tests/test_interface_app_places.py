@@ -25,6 +25,7 @@ from test_interface_app_drawer import PRESS
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
 phrases = st.load("phrases")
+delivery = st.load("messaging_delivery")
 
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 MODELS = INTERFACE / "js" / "app" / "models" / "places.js"
@@ -246,6 +247,46 @@ def test_a_service_without_the_platforms_read_draws_the_bridge_state_and_the_one
 
 
 @needs_node
+def test_the_pages_sentences_of_what_was_not_delivered_are_the_runtimes(tmp_path):
+    since = "2026-09-03T14:05:00Z"
+    cases = [(platform, {"code": code, "cause": cause, "since": since, "last": since, "count": count})
+             for platform in ("telegram", "whatsapp-cloud") for cause in delivery.CAUSES for count in (1, 3) for code in (None, 131042)]
+    out = run_node(tmp_path, r"""
+import { CAUSES, deliveryWords } from "@JS@/app/models/delivery.js";
+import { stampWords } from "@JS@/app/models/places.js";
+const CASES = """ + json.dumps(cases) + r""";
+console.log(JSON.stringify({ causes: Object.keys(CAUSES), when: stampWords(CASES[0][1].since), said: CASES.map(([p, e]) => deliveryWords(p, e, stampWords(e.since))),
+  unknown: ["a new word", "toString"].map((cause) => deliveryWords("telegram", { ...CASES[0][1], cause }, stampWords(CASES[0][1].since))) }));
+""")
+    assert sorted(out["causes"]) == sorted(delivery.CAUSES), "the causes are the runtime's"
+    assert out["when"] == "3 Sep 2026 14:05"
+    for (platform, entry), words in zip(cases, out["said"]):
+        assert words == delivery.said(platform, entry).replace("2026-09-03 14:05", out["when"]), (platform, entry)
+    unknown = delivery.said("telegram", {**cases[0][1], "cause": "unknown"}).replace("2026-09-03 14:05", out["when"])
+    assert out["unknown"] == [unknown, unknown], "a cause the page does not know reads as unknown"
+
+
+@needs_node
+def test_a_channel_says_what_was_not_delivered_with_and_without_the_platforms_read(tmp_path):
+    row = {"code": 131042, "cause": "payment", "since": "2026-09-03T14:05:00Z", "last": "2026-09-03T15:00:00Z", "count": 3}
+    bridge = {"platform": PLATFORM, "state": "running", "exit_code": None}
+    lists = [None, {**bridge, "delivery": [row]}, [{"platform": "other", "state": "running", "exit_code": None}, {**bridge, "delivery": [row, {**row, "code": None, "cause": "person"}]}],
+             bridge, {**bridge, "delivery": [{**row, "count": "3"}, {**row, "since": None}]}]
+    out = models(tmp_path, "const R = { platforms: F, config: C, leaves: L, interpreter: I };"
+                           "out.ready = LISTS.map((messaging) => M.channelModel({ platform: P, projects: { ...A, messaging }, ...R }));"
+                           "out.older = LISTS.map((messaging) => M.channelModel({ platform: P, projects: { ...A, messaging }, platformsError: X }));"
+                           "out.noList = M.channelModel({ platform: P, projects: null, ...R });",
+                 P=PLATFORM, A=PROJECTS, F=PLATFORMS, C=CONFIG, L=LEAVES, I=INTERPRETER, X=MISSING, LISTS=lists)
+    for name in ("ready", "older"):
+        none, one, two, healthy, broken = out[name]
+        assert "undelivered" not in none and "undelivered" not in healthy and "undelivered" not in broken, "no key when nothing fails"
+        assert len(one["undelivered"]) == 1 and one["undelivered"][0].startswith("Telegram is not delivering messages since 3 Sep 2026 14:05 UTC (3 so far).")
+        assert len(two["undelivered"]) == 2 and two["undelivered"][1].startswith("3 messages to one person or more were not delivered since")
+    assert out["ready"][1]["channel"] == "paused", "the state is the platforms read's, whatever was not delivered"
+    assert "undelivered" not in out["noList"]
+
+
+@needs_node
 def test_the_picker_lists_folders_and_items_and_says_when_its_account_is_not_connected(tmp_path):
     out = models(tmp_path, "out.ready = M.pickerModel({ place: 'drive', connections: C, browse: B, crumbs: ['My Drive'], picked: ['d-2'] });"
                            "out.off = M.pickerModel({ place: 'onedrive', connections: C });"
@@ -292,7 +333,8 @@ def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
     imports = re.findall(r"^import .*$", text, re.M)
-    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";'], "the models import nothing but the pure words of format.js and the pure gap rule of gaps.js: pure functions of the answers"
+    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";', 'import { deliveryWords, openDelivery } from "./delivery.js";'], \
+        "the models import nothing but the pure words of format.js and delivery.js and the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"
     mount = MOUNT.read_text(encoding="utf-8")

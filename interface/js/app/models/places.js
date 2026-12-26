@@ -74,6 +74,7 @@ const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "
 
 import { byteSize } from "../../format.js";
 import { routeMissing } from "./gaps.js";
+import { deliveryWords, openDelivery } from "./delivery.js";
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -164,6 +165,15 @@ export function bridgeOf(messaging, platform) {
 }
 
 /**
+ * The `undelivered` sentences of a channel's model, from the project list: no key when the app delivers, or when the list was not read.
+ * @param {unknown} projects @param {string} platform @returns {{ undelivered?: string[] }}
+ */
+function undeliveredOf(projects, platform) {
+  const rows = isObject(projects) ? openDelivery(projects.messaging, platform) : [];
+  return rows.length ? { undelivered: rows.map((e) => deliveryWords(platform, e, stampWords(e.since) || e.since)) } : {};
+}
+
+/**
  * The sentence of a bridge's state: running, stopped with its exit code and what it means, or not started by this service.
  * @param {string} platform
  * @param {ReturnType<typeof bridgeOf>} bridge
@@ -221,7 +231,7 @@ export function channelModel({ platform, projects, error = null, platforms = nul
   if (isMissing(platformsError)) {
     // an older service: the bridge's state of the project list, and the one sentence for the rest
     if (!isObject(projects)) return error ? { state: "error", platform, error: errorWords(error) } : null;
-    return { state: "error", platform, error: `${bridgeWords(platform, bridgeOf(projects.messaging, platform))} ${NEEDS_NEWER}` };
+    return { state: "error", platform, error: `${bridgeWords(platform, bridgeOf(projects.messaging, platform))} ${NEEDS_NEWER}`, ...undeliveredOf(projects, platform) };
   }
   if (platformsError) return { state: "error", platform, error: errorWords(platformsError) };
   if (!isObject(platforms) || !settled(config, configError) || !settled(leaves, leavesError) || !settled(interpreter, interpreterError)) return null;
@@ -252,7 +262,7 @@ export function channelModel({ platform, projects, error = null, platforms = nul
     state: "ready", platform, channel: state, lastActivity: stampWords(/** @type {string} */ (row.last_activity_at)) || "None yet",
     pausedSince: state === "paused" ? stampWords(/** @type {string} */ (row.paused_since)) || null : null,
     noticeMode: String(row.notice || ""), publicAddress: row.public_https ? "Yes" : "No", reason,
-    leave: out.leave, never: out.never, senders, widening, interpreter: Boolean(row.interpreted) && inForce,
+    leave: out.leave, never: out.never, senders, widening, interpreter: Boolean(row.interpreted) && inForce, ...undeliveredOf(projects, platform),
   };
   const cmd = commandOf(state === "running" || state === "paused" ? row.mend : row.start);
   if (cmd) model.command = cmd;

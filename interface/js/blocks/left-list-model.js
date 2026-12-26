@@ -10,7 +10,7 @@
  *   lists (agents EDGE-5). `runs` and `cap`: the agent's meter ("runs 2 of 4"); none draws no meter.
  *   `role`: the word of the agent's area beside its name; the area's name when not given (agents REQ-2).
  * @typedef {{ name: string, agents: Agent[] }} Area
- * @typedef {{ key: string, name: string, icon?: string, logo?: string }} Place
+ * @typedef {{ key: string, name: string, icon?: string, logo?: string, warn?: boolean }} Place
  *   `icon`: a name of frame/icons.js; `logo`: a channel whose own logo the row shows (OPEN: drawn as an empty slot until the logos have a home).
  * @typedef {{ id: string, name: string, areas?: Area[], places?: Place[] }} Project
  * @typedef {"rooms" | "places"} Tab

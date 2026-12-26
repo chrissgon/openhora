@@ -122,7 +122,7 @@ def test_the_module_is_type_checked_and_pure():
     assert text.startswith("// @ts-check\n"), "a new module of js/app carries the pragma"
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/**")))
     imports = re.findall(r'^\s*import\b.*?from\s+"([^"]+)"', code, re.M)
-    assert imports == ["../routes.js"], "the chrome imports only the pure routes, to build the Places rows' hashes"
+    assert imports == ["../routes.js", "./delivery.js"], "the chrome imports only the pure routes, to build the Places rows' hashes, and the pure rows of what is not delivered"
     for word in ("document", "window", "location", "history", "localStorage", "sessionStorage", "fetch(", "setTimeout", "addEventListener", "api."):
         assert word not in code, f"the chrome's models are pure: `{word}` is the shell's or a mount's"
 
@@ -524,3 +524,22 @@ Object.assign(out, {
     assert out["unknownProject"] == [key], "a list not read yet forgets nothing"
     assert out["switched"] == [key], "switching to another project and back forgets nothing: the key names its project"
     assert out["both"] == ["unreachable", key] and out["stranger"] == [], "only the two known kinds of key are kept"
+
+
+@needs_node
+def test_a_service_without_the_platforms_read_lists_the_messaging_apps_it_runs(tmp_path):
+    bridge = {"platform": "telegram", "state": "running", "exit_code": None}
+    row = {"code": None, "cause": "account", "since": "2026-09-03T14:05:00Z", "last": "2026-09-03T14:05:00Z", "count": 1}
+    failing = {**bridge, "platform": "whatsapp-cloud", "delivery": [row]}
+
+    def channels(messaging, project_reads=None):
+        out = chrome(tmp_path, projects={**PROJECTS, "messaging": messaging}, project_reads=project_reads)["list"]
+        return [p for p in next(p for p in out["projects"] if p["id"] == PID)["places"] if p["key"].startswith("channel-")]
+
+    assert channels(bridge) == [{"key": "channel-telegram", "name": "Telegram", "logo": "telegram"}], "one object, delivering: no mark"
+    both = channels([bridge, failing])
+    assert [(p["key"], p.get("warn")) for p in both] == [("channel-telegram", None), ("channel-whatsapp-cloud", True)]
+    assert channels(None) == [] and channels([{"platform": "no such route/", "state": "running"}]) == []
+    read = reads(platforms={"platforms": [{"platform": "whatsapp-cloud"}]})
+    assert [(p["key"], p.get("warn")) for p in channels([bridge, failing], read)] == [("channel-whatsapp-cloud", True)], \
+        "once the platforms read answers, its rows are the channels, each with its bridge's mark"

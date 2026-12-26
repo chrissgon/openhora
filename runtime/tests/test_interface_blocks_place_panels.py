@@ -254,6 +254,12 @@ const empty = document.createElement("div"); empty.append(...channelView({ ...ba
 const err = channelView({ ...base, state: "error", error: null }, h);
 err.body[0].querySelector("button").click();
 const table = box.querySelector("table");
+const two = ["Telegram is not delivering messages.", "A message was not delivered."];
+const drawn = (changes) => { const b = document.createElement("div"); b.append(...channelView({ ...base, ...changes }, h).body.filter(Boolean)); return b; };
+const noted = (b) => b.querySelectorAll(".wb-blk-note").map((n) => [n.attrs.class, n.attrs.role || null, n.textContent]);
+const ready = drawn({ undelivered: two });
+const older = drawn({ state: "error", error: "This needs a newer openhora service.", undelivered: two });
+const undelivered = { ready: noted(ready.children[0]), first: ready.children[0].children[1].attrs.class, older: noted(older), olderOrder: older.children.map((c) => c.attrs.class) };
 console.log(JSON.stringify({ title: v.title, name: v.name, sections, links: links.map((l) => l.textContent), calls, tones,
   note: byName(box, "Commands").querySelector(".wb-blk-pl-note").textContent,
   caption: table.querySelector("caption").textContent, heads: table.querySelectorAll("th").map((t) => t.textContent),
@@ -261,7 +267,7 @@ console.log(JSON.stringify({ title: v.title, name: v.name, sections, links: link
   group: table.querySelector(".wb-blk-pl-grp").textContent, widening: box.querySelector(".wb-blk-pl-item").textContent,
   accepted: byName(box, "Widening").querySelectorAll(".wb-blk-pl-note").map((n) => n.textContent),
   line: box.querySelector(".wb-blk-pl-line").textContent, emptySections: empty.children.map((s) => s.attrs["aria-label"]),
-  emptyText: empty.querySelector(".wb-blk-pl-empty").textContent, emptyLine: empty.querySelector(".wb-blk-pl-line").textContent, err: err.body[0].textContent }));
+  undelivered, emptyText: empty.querySelector(".wb-blk-pl-empty").textContent, emptyLine: empty.querySelector(".wb-blk-pl-line").textContent, err: err.body[0].textContent }));
 """
 
 
@@ -282,6 +288,11 @@ def test_the_channel_panel_sections_words_and_states(tmp_path):
     assert o["emptyText"] == "No sender is listed, so the bridge skips this channel."
     assert o["emptyLine"] == "The interpreter does not read this channel's lines."
     assert o["err"] == "The read failed.Try again" and o["calls"][-1] == "retry"
+    warn = [["wb-blk-note pui-soft pui-warn", None, t] for t in ("Telegram is not delivering messages.", "A message was not delivered.")]
+    got = o["undelivered"]
+    assert got["ready"] == warn and got["first"] == "wb-blk-note pui-soft pui-warn", "the notes come first in Details, with no alert role"
+    assert got["older"][:2] == warn and got["older"][2][1] == "alert", "and above the failure on a service without the read"
+    assert got["olderOrder"] == ["wb-blk-note pui-soft pui-warn"] * 2 + ["wb-blk-tfail"]
 
 
 # --- the Archive and New source ---------------------------------------------------------------------------------------------------
@@ -842,7 +853,7 @@ def test_the_gallery_draws_every_board_state_dark_and_light(tmp_path):
     o = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
     assert o["title"] == "UB-18 · Place panels"
     dark, light = o["cells"]["wb-gal-dark"], o["cells"]["wb-gal-light"]
-    assert [c["state"] for c in dark] == STATES and [c["state"] for c in light] == STATES and len(STATES) == 93
+    assert [c["state"] for c in dark] == STATES and [c["state"] for c in light] == STATES and len(STATES) == 95
     assert [c["caption"] for c in dark] == [c["caption"] for c in light]
     by = {c["state"]: c for c in dark}
     for c in dark:
