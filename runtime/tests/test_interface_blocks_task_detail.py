@@ -367,7 +367,7 @@ def test_the_task_detail_in_each_state(tmp_path):
     assert r["retry"][0]["text"] == "Retry" and not r["retry"][0]["disabled"] and r["notes"] == ["The task is already ready: it was retried from the terminal."]
     assert o["kept"] == {"close": 0, "retry": 0, "same": True, "closeSame": True}, "a re-render keeps Close and Retry in the page"
     w = o["withheld"]
-    assert w["retry"] == [] and w["withheld"] == ["Turned off for the page: retry. Use the terminal."] and w["back"] == ["Back to Ada"]
+    assert w["retry"] == [] and w["withheld"] == ["The project's settings do not allow this on the page: retry."] and w["back"] == ["Back to Ada"]
     assert w["title"] == ["Build the preview"] and w["close"] == ["Close"]
     a = o["after"]
     assert a["retry"] == [] and a["withheld"] == [] and a["badges"] == ["ready"] and a["runs"] == ["Run #88, failed", "Run #81, failed"], "after Retry the runs stay"
@@ -578,7 +578,7 @@ def test_the_days_decisions_and_the_cards_head(tmp_path):
     assert c["offer"] == {"reopen": [["Reopen", "wb-icon wb-icon-undo wb-i16"]], "notes": [], "withheld": [], "reversal": []}
     assert o["cardRefused"]["reopen"] == [["Reopen", "wb-icon wb-icon-undo wb-i16"]] and o["cardRefused"]["notes"] == ["A run of this task is in progress. Reopen it after the run ends."]
     assert o["reopenKept"] == {"dropped": 0, "same": True}
-    assert o["cardWithheld"] == {"reopen": [], "notes": [], "withheld": ["Turned off for the page: reopen. Use the terminal."], "reversal": []}
+    assert o["cardWithheld"] == {"reopen": [], "notes": [], "withheld": ["The project's settings do not allow this on the page: reopen."], "reversal": []}
     assert o["cardReopened"] == {"reopen": [], "notes": [], "withheld": [], "reversal": ["Reopened by you. A new question waits for you."]}
     assert o["calls"] == ["open 51", "close", "reopen", "back", "back", "card close"], "an item opens its card; Escape on the card returns to the list"
 
@@ -630,7 +630,7 @@ def test_the_gallery_draws_every_state_of_the_two_boards(tmp_path):
         assert by["ub-16/in-place-phone"]["regions"] == ["Task t-0415, failed, half"] and by["ub-16/day-in-place-phone"]["regions"] == ["Decisions agents took on 2026-11-29, half"]
         assert by["ub-16/blocked"]["text"].count("Retry") == 1 and "Blocked, an input is missing" in by["ub-16/blocked"]["text"]
         assert "OPEN-16 (NEEDS-USER)" in by["ub-16/open-16"]["text"], "the open question is drawn as a labelled placeholder"
-        assert "Retrying..." in by["ub-16/retry-sending"]["text"] and "Turned off for the page: retry. Use the terminal." in by["ub-16/withheld"]["text"]
+        assert "Retrying..." in by["ub-16/retry-sending"]["text"] and "The project's settings do not allow this on the page: retry." in by["ub-16/withheld"]["text"]
         assert "Reopened by you. A new question waits for you." in by["ub-16/card-reopened"]["text"]
 
 
@@ -701,3 +701,13 @@ def test_the_findings_of_the_review_state_refusals_and_descriptions(tmp_path):
     assert o["retryNote"] == [True, 0] and o["retryNew"] is True, "the same refusal is not inserted again"
     assert o["reopenNote"] == [True, 0]
     assert o["described"] == [None, None, True, None], "described by the tooltip only while the title is cut"
+
+
+@needs_node
+def test_a_request_with_no_step_says_so_instead_of_counting_zero(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { progressLine } from "@JS@/blocks/task-detail-model.js";
+console.log(JSON.stringify([progressLine({ done: 0, total: 0 }), progressLine({})]));
+""")
+    assert out == ["No steps yet", "No steps yet"]

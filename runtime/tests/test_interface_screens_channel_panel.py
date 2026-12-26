@@ -16,7 +16,7 @@ from test_interface_screens import DEMO, check_hosted, hosted
 CSS = INTERFACE / "css" / "screens.css"
 SCREEN = INTERFACE / "js" / "screens" / "channel_panel.js"
 
-SECTIONS = ["Details", "Commands", "What leaves this machine", "Senders", "Widening", "Interpreter"]
+SECTIONS = ["Details", "Commands", "What leaves the platform", "Senders", "Widening", "Interpreter"]
 
 
 def node(tmp_path, body: str) -> dict:
@@ -31,7 +31,7 @@ import { CHROME, dressDesk, dressPhone, agentLook } from "@DEMO@/screens-data.js
 const backdrop = (layout) => { const n = document.createElement("div"); n.setAttribute("class", `ground is-${layout}`); return n; };
 const byName = (root, name) => [...root.walk()].find((n) => n !== root && n.attrs && n.attrs["aria-label"] === name) || null;
 const sections = (root) => [...root.walk()].filter((n) => n.tagName === "SECTION" && n.attrs["aria-label"] && SECTION_NAMES.includes(n.attrs["aria-label"])).map((n) => n.attrs["aria-label"]);
-const SECTION_NAMES = ["Details", "Commands", "What leaves this machine", "Senders", "Widening", "Interpreter"];
+const SECTION_NAMES = ["Details", "Commands", "What leaves the platform", "Senders", "Widening", "Interpreter"];
 const buttons = (root) => [...root.walk()].filter((n) => n.tagName === "BUTTON");
 const named = (root, word) => buttons(root).find((b) => b.textContent === word);
 const kv = (root) => { const dl = root.querySelector("dl"); return dl.children.map((c) => c.textContent); };
@@ -53,7 +53,7 @@ const opened = {
   title: drawer.querySelector("h2").textContent, sections: sections(drawer), kv: kv(drawer),
   state: drawer.querySelector("dd .pui-badge").attrs.class,
   note: byName(drawer, "Commands").querySelector("p").textContent, code: drawer.querySelector("code").textContent,
-  leaves: byName(drawer, "What leaves this machine").querySelectorAll("li").map((li) => li.textContent),
+  leaves: byName(drawer, "What leaves the platform").querySelectorAll("li").map((li) => li.textContent),
   heads: drawer.querySelectorAll("th").map((t) => t.textContent),
   rows: drawer.querySelectorAll("tbody tr").map((tr) => tr.children.map((td) => td.textContent)),
   widening: byName(drawer, "Widening").querySelector("li").textContent, count: byName(drawer, "Widening").querySelector("h3").textContent,

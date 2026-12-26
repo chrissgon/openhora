@@ -35,19 +35,19 @@ export function createPhoneSpend({ onOpen }) {
   const el = h("div", { class: "wb-blk-pspend" }, button);
   button.addEventListener("click", () => onOpen());
 
-  /** @param {import("./spend-model.js").Credential[]} credentials */
-  function set(credentials) {
-    const spend = spendOf(credentials);
+  /** @param {import("./spend-model.js").Credential[]} credentials @param {import("./spend-model.js").Day | null} [day] */
+  function set(credentials, day = null) {
+    const spend = spendOf(credentials, day);
     const worst = spend.worst;
     button.setAttribute("class", `pui-btn pui-soft ${TONE_CLASS[spend.tone]} wb-blk-pspend-btn`);
-    button.setAttribute("aria-label", `${spend.label}. Show every meter`);
+    button.setAttribute("aria-label", `${spend.label}. ${credentials.length ? "Show every meter" : "Show more"}`);
     button.setAttribute("title", spend.label);
     const share = worst ? h("span", { class: "wb-blk-pspend-worst" },
       h("span", { class: "wb-blk-pspend-name", text: worst.name }),
       h("span", { class: "wb-blk-pspend-pct", text: typeof worst.pct === "number" ? `${worst.pct}%` : "unknown" })) : null;
-    const line = h("span", { class: "wb-blk-pspend-line" }, icon(spend.icon, 16), h("span", { class: "wb-blk-pspend-total", text: `${spend.total} today` }), share, icon("chevron-down", 16));
+    const line = h("span", { class: "wb-blk-pspend-line" }, icon(spend.icon, 16), h("span", { class: "wb-blk-pspend-total", text: spend.words }), share, icon("chevron-down", 16));
     const track = h("span", { class: spend.tone === "unknown" ? "wb-blk-meter-track is-unknown" : "wb-blk-meter-track", "aria-hidden": "true" }, ...(worst ? fills(worst) : []));
-    button.replaceChildren(line, track);
+    button.replaceChildren(...(credentials.length ? [line, track] : [line]));
   }
   return { el, set, button };
 }
@@ -72,9 +72,11 @@ export function createPhoneMeters({ onClose, meterHref }) {
    * @param {import("./spend-model.js").Credential[]} credentials
    * @param {{ usdPerMin: number, tokPerMin: number } | null} [live] the live rate, as the top bar's model holds it; null or left out draws no live row
    * @param {number} [notLive] the running runs not counted live
+   * @param {import("./spend-model.js").Day | null} [day] the day's figures, said without a credential
    */
-  function set(credentials, live = null, notLive = 0) {
-    figure.textContent = spendOf(credentials).total;
+  function set(credentials, live = null, notLive = 0, day = null) {
+    const spend = spendOf(credentials, day);
+    figure.textContent = spend.total;
     rows.replaceChildren(...credentials.map((c) => {
       const m = meterOf(c);
       const unknown = m.tone === "unknown";
@@ -101,7 +103,8 @@ export function createPhoneMeters({ onClose, meterHref }) {
         h("span", { class: "wb-blk-gauge", "aria-hidden": "true" })));
       if (figures.notLive) tail.push(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: figures.notLive }));
     }
-    syncChildren(body, [rows, ...tail]);   // the rows stay in place: only the live lines under them change
+    const line = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-spend-line", text: spend.line });
+    syncChildren(body, [credentials.length ? rows : line, ...tail]);   // the rows stay in place: only the live lines under them change
   }
   return { el, set, name: "Spend today" };
 }

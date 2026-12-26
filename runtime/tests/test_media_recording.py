@@ -633,7 +633,7 @@ def fake_lab(monkeypatch, ran, swap=None, fail_after=None):
             try:
                 prepare(str(case), str(case.parent))
             except Exception as e:
-                raise lab.LabError("copy", f"the copy could not be prepared: {type(e).__name__}: {e}") from None
+                raise lab.LabError("copy", f"the copy could not be prepared: {lab._said(e)}") from None
         if fail_after:
             raise lab.LabError("container", fail_after)
         ran.append(sorted(rel for _s, rel in files))
