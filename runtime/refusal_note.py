@@ -58,7 +58,7 @@ WHOLE_MAX = 3      # how many notes one answer about the state says whole; the o
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
 VALUE_MAX = 60      # characters of one value
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
-MONEY = re.compile(r"\d+\.\d\d")
+MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
 
@@ -97,7 +97,12 @@ def _unexpected_place(stored) -> str:
 
 
 def cost_stopped(key: str, limit: float, spent=None) -> str:
-    """The note stored for a task stopped by its cost limit, in English. TASK_COST_UNKNOWN says no amount spent."""
+    """The note stored for a task stopped by its cost limit, in English. TASK_COST_UNKNOWN says no amount spent, and is the note
+    too for an amount past what a number holds."""
+    try:
+        spent = None if spent is None else float(spent)
+    except OverflowError:
+        key, spent = "TASK_COST_UNKNOWN", None
     return phrases.en(key).format(limit=f"{limit:.2f}", spent=f"{spent or 0:.2f}")
 
 

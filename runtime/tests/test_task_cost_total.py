@@ -40,6 +40,9 @@ esac
 '''
 
 
+FAILS_AS = {"limit": "adapter", "adapter": "adapter", "early": "early_end"}     # the failure kind of the last start
+
+
 def plan_starts(world, *starts) -> None:
     (world["adapter"] / "run-prompt.sh").write_text(ADAPTER, encoding="utf-8")
     (world["adapter"] / "plan.txt").write_text("".join(f"{s}\n" for s in starts), encoding="utf-8")
@@ -69,7 +72,7 @@ def test_after_a_pause_the_new_start_gets_what_is_left(world):
 def test_a_retry_gets_what_is_left(world, kind):
     out = run(world, f"{kind} 0.20", f"{kind} 0.20", "ok 0.01")
     assert given(world) == ["0.50", "0.30"]  # 0.10 is left, less than one start has spent: no third start
-    assert out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_STOPPED", spent="0.40", limit="0.50")}
+    assert out["failure"] == {"kind": FAILS_AS[kind], "reason": said("TASK_COST_STOPPED", spent="0.40", limit="0.50")}
 
 
 def test_a_retry_after_a_timeout_reads_the_key_proxys_meter(world, monkeypatch):
@@ -96,7 +99,7 @@ def test_a_pause_before_anything_was_spent_waits_and_starts_with_the_whole_limit
 @pytest.mark.parametrize("kind", ["limit", "adapter", "early"])
 def test_an_unknown_spend_starts_nothing(world, kind):
     out = run(world, f"{kind} -", "ok 0.01")
-    assert given(world) == ["0.50"] and out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_UNKNOWN", limit="0.50")}
+    assert given(world) == ["0.50"] and out["failure"] == {"kind": FAILS_AS[kind], "reason": said("TASK_COST_UNKNOWN", limit="0.50")}
 
 
 def test_the_pause_still_holds_every_other_run(world, tmp_path):
@@ -137,3 +140,91 @@ def test_the_note_is_said_in_the_persons_language(key, fields):
 def test_the_plan_says_new_tries_included(world):
     item, _row = approved_task(world)
     assert "Limits of a task: Scan: at most $0.5 a run, new tries included, at most 600 s a run." in item["body"]
+
+
+# --- the review's cases ----------------------------------------------------------------------------------------------------------------
+
+
+def test_a_start_that_fails_before_the_model_is_reached_counts_as_nothing_and_is_tried_again(world, monkeypatch):
+    kit = lab.load()
+    real, calls = kit.run_group, []
+
+    def run_group(cmd, *args, **kwargs):     # the key proxy cannot start: what run_group returns then, read by the real run_failure
+        if cmd[0] == "bash":
+            calls.append(cmd)
+        if cmd[0] == "bash" and len(calls) == 1:
+            return kit.subprocess.CompletedProcess(cmd, 1, "", "Error: cannot create the run's network: all predefined address pools have been fully subnetted\n")
+        return real(cmd, *args, **kwargs)
+
+    monkeypatch.setattr(kit, "run_group", run_group)
+    out = run(world, "ok 0.01")
+    assert len(calls) == 2 and given(world) == ["0.50"] and out["status"] == "ok"
+
+
+@pytest.mark.parametrize("start, note", [("adapter 0.20", "adapter exit 1: the provider is down"), ("limit 0.29", "adapter exit 1: usage limit reached")])
+def test_when_the_limit_is_not_the_tasks_own_the_usual_note_is_said(world, monkeypatch, start, note):
+    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.3)
+    out = run(world, start, "ok 0.01")
+    assert given(world) == ["0.30"] and out["failure"] == {"kind": "adapter", "reason": note}
+
+
+def test_when_the_limit_is_not_the_tasks_own_an_early_end_is_said_as_one(world, monkeypatch):
+    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.3)
+    out = run(world, "early 0.20", "ok 0.01")
+    assert out["failure"]["kind"] == "early_end" and out["failure"]["reason"].startswith("the model ended its turn early on all 1 attempt(s): ")
+
+
+def test_what_is_left_is_rounded_down_to_the_cent(world):
+    run(world, "adapter 0.105", "ok 0.01")
+    assert given(world) == ["0.50", "0.39"]
+
+
+def test_a_small_limit_keeps_its_retry(world):
+    run(world, "adapter 0.02", "ok 0.01", max_cost_usd=0.06)
+    assert given(world) == ["0.06", "0.04"]
+
+
+def test_a_failure_after_a_pause_is_not_blamed_on_the_account(world):
+    out = run(world, "limit 0.10", "adapter 0.25", "ok 0.01")
+    assert given(world) == ["0.50", "0.40"] and out["failure"]["reason"] == said("TASK_COST_STOPPED", spent="0.35", limit="0.50")
+
+
+def left_after(tmp_path, limit, *spent):
+    """The amount the facade's hook gives the next start after attempts that spent `spent`; raises its stop."""
+    for n, _ in enumerate(spent, 1):
+        (tmp_path / f"failed-{n}").mkdir()
+    spec = {"max_cost": limit}
+    amounts = iter(spent)
+    lab._cost_left(str(tmp_path), spec, {"attempts": len(spent), "pauses": 0}, lambda folder: next(amounts))()
+    return spec["max_cost"]
+
+
+@pytest.mark.parametrize("spent", [(0.01,) * 47, (1e308, 1e308), (0.6,)], ids=["under the floor", "past what a number holds", "over the limit"])
+def test_no_start_under_the_floor_or_past_the_limit(tmp_path, spent):     # 47 times 0.01 leaves 0.03: more than one start spent, less than the floor
+    with pytest.raises(lab._CostStop):
+        left_after(tmp_path, "0.50", *spent)
+
+
+def test_the_note_of_a_task_that_did_not_fail_is_not_translated():
+    stored = said("TASK_COST_UNKNOWN", limit="0.50")
+    assert refusal_note.note({"id": 1, "state": "ready", "note": stored}, tag="pt-BR") == stored
+
+
+def test_an_amount_in_other_digits_is_not_the_note():
+    stored = said("TASK_COST_UNKNOWN", limit="\u0660.\u0665\u0660")
+    assert refusal_note.note({"id": 1, "state": "failed", "note": stored}, tag="pt-BR") == stored
+
+
+def test_an_amount_past_what_a_number_holds_is_said_as_unknown():
+    assert refusal_note.cost_stopped("TASK_COST_STOPPED", 0.5, 10 ** 400) == said("TASK_COST_UNKNOWN", limit="0.50")
+
+
+def test_a_timeout_is_priced_at_the_highest_tier_the_table_knows(world, monkeypatch):
+    kit = lab.load()
+    meter = {"input": 100000, "output": 0, "cache_read": 0, "cache_write": 0, "unknown_responses": 0}
+    monkeypatch.setattr(kit, "write_meter", lambda out_dir, box: kit.place_meter(out_dir, meter))
+    price = {f"{k}_usd_per_mtok": 1.0 for k in ("input", "output", "cache_read", "cache_write")}
+    price["long_input_usd_per_mtok"] = 2.0
+    monkeypatch.setattr(ops_models, "price_table", lambda ctx: ({"models": {"m": price}}, 90))
+    run(world, "timeout -", "ok 0.01", max_cost_usd=0.5, timeout_seconds=1)
+    assert given(world) == ["0.50", "0.30"]

@@ -1213,14 +1213,14 @@ class _CostStop(Exception):
         self.said = {"limit": limit, "spent": spent, "paused": paused}
 
 
-LEAST_NEW_START_USD = 0.05  # less than this left starts nothing again
+LEAST_NEW_START_USD = 0.05  # less than this, or than a tenth of a small limit, left starts nothing again
 
 
 def _cost_left(dest: str, spec: dict, counts: dict, cost_of):
     """The before_attempt hook of a run whose cost limit is for all its starts together. spent is the sum over the attempts set aside;
     the new start is given what is left, rounded down to the cent (spec["max_cost"]). Nothing spent leaves the whole limit. No start
-    when an attempt's spend is not known, or when less is left than the most one attempt spent, or than LEAST_NEW_START_USD: the work
-    begins again from zero. It gives the same answer when asked twice for the same start."""
+    when an attempt's spend is not known, or when less is left than the most one attempt spent, or than the floor (the smaller of
+    LEAST_NEW_START_USD and a tenth of the limit): the work begins again from zero. It gives the same answer when asked twice for the same start."""
     limit = float(spec["max_cost"])
     seen = {"attempts": 0, "pauses": 0, "paused": False}      # "paused": the last attempt set aside ended on the account limit
 
@@ -1234,13 +1234,15 @@ def _cost_left(dest: str, spec: dict, counts: dict, cost_of):
         costs_of = [cost_of(os.path.join(dest, name)) for name in names if name.startswith(costs.ATTEMPT_PREFIXES)]
         if not costs_of:
             return  # the first start
-        if None in costs_of:
+        if None in costs_of or not math.isfinite(sum(costs_of)):
             raise _CostStop(limit, None, seen["paused"])
         spent = sum(costs_of)
         if round(spent, 6) <= 0:
             return
+        if spent >= limit:
+            raise _CostStop(limit, spent, seen["paused"])
         left = math.floor(round((limit - spent) * 100, 6)) / 100
-        if left < max(round(max(costs_of), 6), LEAST_NEW_START_USD):
+        if left < max(round(max(costs_of), 6), min(LEAST_NEW_START_USD, limit / 10)):
             raise _CostStop(limit, spent, seen["paused"])
         spec["max_cost"] = f"{left:.2f}"
 
@@ -1294,8 +1296,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
              start the lab makes by itself; the pause stays set for every other run. False, the default, waits as the lab does
     cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the limit is for
              the run, all its starts together: before every start after the first, and before the wait of a pause, the new start is given
-             what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed
-             ("adapter") with "cost_stop": {"limit", "spent" (None when not known), "paused"}. None, the default, gives every start max_cost
+             what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed,
+             with the kind and the reason of the last attempt and "cost_stop": {"limit", "spent" (None when not known), "paused"}. None, the default, gives every start max_cost
     no_tools True makes one call with no skill, no project files and no tools: the model is given the prompt in an
              empty folder with no base commit. skill is None then, files is empty, and web, prepare, finish,
              tmp_in_run, platforms and skill_dir are not used (LabError("config") otherwise); "staged" is [] and
@@ -1396,7 +1398,11 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         staged, _ = _lab_call(LAB.stage_run, case_dir, eval_cfg, skill_dir, [], case, None)
         return staged
 
+    last = {}       # how the last attempt ended, for a run that a cost limit keeps from starting again
+
     def after_run(case_dir, root, why, delta, staged):
+        last.clear()
+        last["why"] = why
         hook = None
         if finish is not None:
             try:
@@ -1420,6 +1426,12 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         spec["no_tools"], hooks = True, None  # nothing to build, prepare, stage or finish
     if cost_of is not None and max_cost is not None and hooks is not None:
         hooks.before_attempt = _cost_left(dest, spec, counts, cost_of)  # asked before the wait of a pause too (evals/run_attempts.py)
+
+        def judge(info):     # it answers nothing: the lab's own classification goes on. Not asked for an attempt that met the account limit
+            response = LAB.read_text(os.path.join(info["out"], "response.md"), RESPONSE_LIMIT)
+            last["kind"], last["detail"] = failure_kind(info["why"], info["out"], eval_cfg["refusal_markers"], response, info["changed"])
+
+        hooks.judge = judge
     attempts = _lab_call(LAB.load_attempts)
     try:
         try:
@@ -1433,7 +1445,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         raise
     except _CostStop as stop:
         result["cost_stop"] = stop.said
-        return failed("adapter", "the task's cost limit does not allow another start")
+        kind, detail = last.get("kind") or "adapter", last.get("detail")
+        return failed(kind, _reason(kind, last.get("why"), detail, counts) or "the adapter failed", detail)
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         if LAB.STOPPING.is_set():
             return failed("stopped", "stopped before the run ended")
@@ -1453,9 +1466,13 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     if kind == "auth":  # never retried: every later run with that key would meet the same refusal
         return failed("auth", f"the provider refused the key ({detail}) passed in "
                               f"{LAB.credential_label(adapter, pass_env)}", detail)
-    reason = {"early_end": f"the model ended its turn early on all {counts['attempts']} attempt(s): {detail}",
-              "refused": "refused: the provider declined the request"}.get(kind, why)
-    return failed(kind, reason, detail)
+    return failed(kind, _reason(kind, why, detail, counts), detail)
+
+
+def _reason(kind: str, why, detail, counts: dict):
+    """What a failed run says of its kind: the adapter's failure, or the sentence of an early end or a refusal."""
+    return {"early_end": f"the model ended its turn early on all {counts['attempts']} attempt(s): {detail}",
+            "refused": "refused: the provider declined the request"}.get(kind, why)
 
 
 def main(argv=None) -> int:

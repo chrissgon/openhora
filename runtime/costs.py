@@ -135,26 +135,45 @@ def metered_usage(run_dir) -> dict | None:
 def attempt_cost(folder, price):
     """What one attempt spent, in dollars: folder is the set-aside folder of the attempt (failed-<n>/, early-end-<n>/ or paused-<n>/,
     absolute). The larger of the adapter's own `cost_usd` (outputs/timing.json) and the key proxy's count (metered_usage) at `price`
-    (an entry of the price table, or None). None when the folder has neither, or when the count is a lower bound (answers the proxy
-    could not count) or cannot be priced: never a guess. A count of no token is 0, with or without a price."""
-    counted = None
-    metered = metered_usage(folder)
-    if metered is not None:
-        if metered["unknown_responses"]:
-            return None
-        counted = recompute(metered, price) if any(metered[kind] for kind in KINDS) else 0.0
-        if counted is None:
-            return None
-    text = _text(os.path.join(folder, "outputs", "timing.json"), RAW_MAX)
+    (an entry of the price table, or None). With no figure of the adapter (a killed one leaves none), the count is priced at the
+    highest price the entry holds for each kind (prices.ceiling), since the count does not say which tier a request was. 0 when the
+    model was never reached (_never_started). None when the folder has neither figure, when the count is a lower bound (answers the
+    proxy could not count) or cannot be priced, or when a number is past what a number holds: never a guess. A count of no token
+    is 0, with or without a price."""
+    outputs = os.path.join(folder, "outputs")
+    if _never_started(outputs):
+        return 0.0
+    text = _text(os.path.join(outputs, "timing.json"), RAW_MAX)
     try:
         timing = json.loads(text) if text is not None else None
     except ValueError:
         timing = None
     reported = timing.get("cost_usd") if isinstance(timing, dict) else None
-    if isinstance(reported, bool) or not isinstance(reported, (int, float)) or not math.isfinite(reported) or reported < 0:
-        reported = None
+    try:
+        if isinstance(reported, bool) or not isinstance(reported, (int, float)) or not math.isfinite(reported) or reported < 0:
+            reported = None
+        counted = None
+        metered = metered_usage(folder)
+        if metered is not None:
+            if metered["unknown_responses"]:
+                return None
+            at = price if reported is not None else price_table.ceiling(price)
+            counted = recompute(metered, at) if any(metered[kind] for kind in KINDS) else 0.0
+            if counted is None:
+                return None
+    except OverflowError:
+        return None
     known = [value for value in (counted, reported) if value is not None]
     return max(known) if known else None
+
+
+def _never_started(outputs: str) -> bool:
+    """True for an attempt that failed before anything could call the model (the key proxy or its network could not start): its
+    folder holds no meter.json, timing.json or stream.jsonl, and its error.log begins as the executor's own failure is written,
+    an empty standard output and then "Error: " (evals/execution.py, run_group and run_failure). Anything else is not."""
+    if any(os.path.lexists(os.path.join(outputs, name)) for name in (METER, "timing.json", os.path.basename(STREAM))):
+        return False
+    return (_text(os.path.join(outputs, "error.log"), RAW_MAX) or "").startswith("\nError: ")
 
 
 def _text(path: str, limit: int):
