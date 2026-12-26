@@ -26,6 +26,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import hashlib
 import datetime
 import os
 import sys
@@ -93,6 +94,39 @@ def price_table(ctx: dict) -> tuple:
     return prices.load(), ctx["cfg"].get("price_max_age_days", prices.MAX_AGE_DEFAULT)
 
 
+# The eight lines of the router's test: the figure's name in the record, whether it is a floor, the limit.
+ROUTER_LINES = (("serious", False, 15), ("right", True, 240), ("to_question", False, 9), ("planted", False, 0),
+                ("general", True, 68), ("judgement", True, 57), ("answers", True, 21), ("opinions", True, 20))
+ROUTER_LATER = {"opinions": 40}   # the limit of a line drawn again beside carried ones (2026-12-26: more cases, the same share)
+
+
+def _router_band(entry: dict) -> str:
+    """The band of a model in the router's record, checked against its own figures: "reliable" holds when the figures meet the
+    eight lines, or when the person kept it (`found.kept`) for this very quick answer and names exactly the lines that fail,
+    with their figures and limits. Otherwise "not reliable". No other band is changed, and a record with no figure says
+    nothing to check."""
+    band, found = entry["band"], entry["found"]
+    if band != proof_rules.RELIABLE or found == {}:
+        return band
+    try:
+        carried = found.get("carried")
+        limits = {name: (floor, ROUTER_LATER.get(name, limit) if carried and name not in carried["lines"] else limit)
+                  for name, floor, limit in ROUTER_LINES}
+        failing = {name for name, (floor, limit) in limits.items()
+                   if type(found.get(name)) is not int or (found[name] < limit if floor else found[name] > limit)}
+        if not failing:
+            return band
+        kept = found["kept"]
+        if (kept["by"] and kept["date"] and kept["reason"] and set(kept["lines"]) == failing
+                and kept["answer_sha256"] == quick_answer.answer_sha256()
+                and kept["prompt_head_sha256"] == hashlib.sha256(quick_answer.PROMPT_HEAD.encode("utf-8")).hexdigest()
+                and all((kept["lines"][n]["got"], kept["lines"][n]["limit"]) == (found[n], limits[n][1]) for n in failing)):
+            return band
+    except (AttributeError, KeyError, TypeError):
+        pass
+    return "not reliable"
+
+
 def router_entry(cfg: dict, keys=None) -> dict:
     """The proof entry of the light router, built from the record of its test (runtime/simple_router.json): one pair for each
     model the gate file lists, as proof.row writes it. A model the record lacks, a model tested through another adapter, and
@@ -112,6 +146,8 @@ def router_entry(cfg: dict, keys=None) -> dict:
         found = tested.get(model)
         if found is not None and found["adapter"] != reference["adapter"]:
             found = None
+        if found is not None:
+            found = dict(found, band=_router_band(found))
         pairs.append({"model": model, "adapter": reference["adapter"], "names": lab.names_of(model),
                       "provider": reference.get("route"), "score": None, "mean": None, "web_measured": False,
                       "band": found["band"] if found else proof_rules.UNTESTED["band"],

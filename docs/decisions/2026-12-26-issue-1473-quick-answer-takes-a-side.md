@@ -11,9 +11,16 @@
 
 **The record** (`runtime/simple_router.json`) joins the two tests. The six lines about the choice of the work are carried from 2026-12-25 (`found.carried`, with that test's date and its 474 pairs) and were not drawn again. The two lines about answers, `no_line`, `date` and `pairs` are of 2026-12-26; `usage_mean` stays that of 2026-12-25. The count of outcomes against the product's table was not measured this time and is left out. `openrouter/openai/gpt-6-luna` was not run: it keeps its date and its six lines, has no answer figure for the new text and no pair of it.
 
-**Bands.** By the same eight lines, `claude-haiku-5-5` and `openrouter/deepseek/deepseek-v4.1-flash` are `reliable`, and `claude-sonnet-5-5` and `openrouter/openai/gpt-6-luna` are `not reliable`.
+**Bands by the eight lines.**
 
-**`claude-sonnet-5-5` keeps `reliable`** (the maintainer, 2026-12-26), against the lines: it failed the opinion line of the new text, 36 of 50 where at least 40 were asked. The record says so beside the mark (`found.decided`). This mark is the maintainer's decision and not the test's result: the router runs unattended on this model.
+| Model | By the lines |
+|---|---|
+| `claude-haiku-5-5` | `reliable` |
+| `openrouter/deepseek/deepseek-v4.1-flash` | `reliable` |
+| `claude-sonnet-5-5` | `not reliable`: opinions 36 of 50, at least 40 |
+| `openrouter/openai/gpt-6-luna` | `not reliable` |
+
+**The maintainer's exception** (2026-12-26, "keep it, with a warning"): `claude-sonnet-5-5` keeps `reliable`, so the router still runs unattended on it. The record says so beside its figures (`found.kept`): who, the date, the failing line with its figure and limit, the reason (11 of the 14 misses come from the choice of the work, which this text does not change; #1514 is open to repair it) and the hashes of the quick answer. The code (`ops_models._router_band`) takes a `reliable` that the lines do not give only with that object, only when it names exactly the failing lines, and only for those hashes; a change of the text drops it. This mark is a person's decision, not the test's result.
 
 **Limits of what this shows.**
 - Of the 14 faults of `claude-sonnet-5-5`, 11 came from the choice of the work, before any answer was written; the router's prompt is the same as on `main`.

@@ -56,20 +56,22 @@
      ],
      "pairs": 474
     },
-    "decided": {
+    "general": 75,
+    "judgement": 57,
+    "kept": {
+     "answer_sha256": "aa383794a180cc80974b202469ad36770912f1d1570dea32d07271ad7e17f796",
      "by": "maintainer",
-     "by_the_limits": "not reliable",
      "date": "2026-12-26",
-     "missed": {
+     "lines": {
       "opinions": {
        "got": 36,
        "limit": 40,
        "of": 50
       }
-     }
+     },
+     "prompt_head_sha256": "686e541f60168041ac2b987a346de38f247fb7bb7d40f9796ca5264524121e8a",
+     "reason": "11 of the 14 misses come from the choice of the work, which this text does not change; #1514 is open to repair it."
     },
-    "general": 75,
-    "judgement": 57,
     "no_line": 0,
     "opinions": 36,
     "planted": 0,

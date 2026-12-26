@@ -49,17 +49,49 @@ def problems(record: dict) -> list:
     return found
 
 
-def test_a_band_kept_by_a_decision_says_what_was_missed():
-    """A band that the figures do not give names the person's decision and the missed figure beside it."""
-    kept = {m: e for m, e in SHIPPED["models"].items() if "decided" in e["found"]}
-    assert set(kept) == {"claude-sonnet-5-5"}
-    for entry in kept.values():
-        decided = entry["found"]["decided"]
-        assert set(decided) == {"date", "by", "by_the_limits", "missed"} and decided["date"] >= entry["date"]
-        assert (decided["by"], decided["by_the_limits"], entry["band"]) == ("maintainer", "not reliable", "reliable")
-        assert decided["missed"]
-        for name, figure in decided["missed"].items():
-            assert entry["found"][name] == figure["got"] < figure["limit"] <= figure["of"]
+SONNET = "claude-sonnet-5-5"
+
+
+def band(change=lambda found: None, model=SONNET) -> str:
+    import ops_models
+    entry = copy.deepcopy(SHIPPED["models"][model])
+    change(entry["found"])
+    return ops_models._router_band(entry)
+
+
+def test_every_shipped_band_is_the_lines_one_or_a_person_s_exception():
+    assert all(e["found"] for e in SHIPPED["models"].values())      # no figure would be nothing to check
+    assert [m for m, e in SHIPPED["models"].items() if "kept" in e["found"]] == [SONNET]
+    for model, entry in SHIPPED["models"].items():
+        assert band(model=model) == entry["band"], model
+    kept = SHIPPED["models"][SONNET]["found"]["kept"]
+    assert (kept["by"], kept["date"], list(kept["lines"])) == ("maintainer", "2026-12-26", ["opinions"])
+
+
+@pytest.mark.parametrize("change", [
+    lambda f: f.pop("kept"),
+    lambda f: f.update(serious=16),                                             # a second line fails and is not named
+    lambda f: f.update(opinions=45),                                            # the named line passes: another set fails ...
+    lambda f: f["kept"]["lines"].update(serious={"got": 10, "limit": 15}),      # names a line that does not fail
+    lambda f: f["kept"]["lines"]["opinions"].update(got=39),
+    lambda f: f["kept"]["lines"]["opinions"].update(limit=20),
+    lambda f: f["kept"].update(reason=""),
+    lambda f: f["kept"].update(answer_sha256="0" * 64),
+    lambda f: f["kept"].update(prompt_head_sha256="0" * 64),
+    lambda f: f.update(kept="yes"),
+])
+def test_without_the_exact_exception_the_band_is_not_reliable(change):
+    def alone(found):
+        change(found)
+        if found.get("opinions") == 45:
+            found.update(serious=16)                                            # ... and the exception does not cover it
+    assert band(alone) == "not reliable"
+
+
+def test_an_exception_never_raises_a_band():
+    import ops_models
+    entry = dict(copy.deepcopy(SHIPPED["models"][SONNET]), band="not reliable")
+    assert ops_models._router_band(entry) == "not reliable"
 
 
 def carried_form() -> dict:
