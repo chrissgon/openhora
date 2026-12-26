@@ -5,7 +5,7 @@ import { dollars } from "../format.js";
 
 /**
  * @typedef {{ name: string, unit: "usd" | "runs", usdRecorded: number, usdReserved: number, runs: number, limit: number | null }} Credential
- * @typedef {{ usdRecorded?: number, runs?: number, read: boolean, unpriced?: boolean, every?: boolean }} Day what the service holds of today without a credential
+ * @typedef {{ usdRecorded?: number, runs?: number, read: boolean, unpriced?: boolean, every?: boolean, left?: boolean }} Day what the service holds of today without a credential
  * @typedef {{ name: string, tone: "ok" | "warn" | "error" | "unknown", pct: number | null, recordedPct: number | null, reservedPct: number | null, value: string, sub: string, subError: string, label: string }} Meter
  */
 
@@ -56,6 +56,12 @@ export function meterOf(c) {
 
 const ICON_BY_TONE = { ok: "circle-dollar-sign", warn: "triangle-alert", error: "circle-alert", unknown: "circle-help" };
 
+/** A sum above nothing that two decimals would write as "$0.00". @param {number} usd */
+const underACent = (usd) => usd > 0 && dollars(usd) === dollars(0);
+
+/** A sum of money as the button says it: never "$0.00" for a sum above nothing. @param {number} usd */
+const money = (usd) => (underACent(usd) ? "less than $0.01" : dollars(usd));
+
 /**
  * What the button says without a credential, from the day's figures: never a sum of money the service did not record.
  * @param {Day | null | undefined} day
@@ -65,16 +71,21 @@ function dayOf(day) {
   if (!day || !day.read) return { total: "not known", words: "Spend not known", label: "Spend not known", line: "What was spent today is not known yet." };
   const usd = day.usdRecorded || 0;
   const runs = day.runs || 0;
-  if (usd > 0) {
-    const total = day.unpriced ? `at least ${dollars(usd)}` : dollars(usd);
-    const line = day.unpriced ? "Some of today's work has no cost recorded, so the real figure can be higher." : day.every ? "In every project." : "In this project.";
+  const cheap = underACent(usd);
+  // with some work not costed, "at least" under a cent would say nothing: the runs are said instead
+  if (usd > 0 && !(cheap && day.unpriced && runs > 0)) {
+    const total = day.unpriced && !cheap ? `at least ${dollars(usd)}` : money(usd);
+    const where = !day.every ? "In this project." : day.left ? "In the projects whose settings are accepted." : "In every project.";
+    const line = day.unpriced ? "Some of today's work has no cost recorded, so the real figure can be higher." : where;
     return { total, words: `${total} today`, label: `Spend today ${total}`, line };
   }
   if (runs > 0) {
     const total = `${runs} ${runs === 1 ? "run" : "runs"}`;
-    return { total, words: `${total} today`, label: `${total} today`, line: "Work ran today and no cost was recorded for it." };
+    const line = usd > 0 ? "Some of today's work has no cost recorded." : "Work ran today and no cost was recorded for it.";
+    return { total, words: `${total} today`, label: `${total} today`, line };
   }
-  return { total: dollars(0), words: `${dollars(0)} today`, label: `Spend today ${dollars(0)}`, line: "Nothing ran today." };
+  const line = day.left ? "Nothing ran today in the projects whose settings are accepted." : "Nothing ran today.";
+  return { total: dollars(0), words: `${dollars(0)} today`, label: `Spend today ${dollars(0)}`, line };
 }
 
 /**
@@ -85,7 +96,7 @@ function dayOf(day) {
  */
 export function spendOf(credentials, day = null) {
   if (!credentials.length) return { ...dayOf(day), tone: "unknown", icon: ICON_BY_TONE.unknown, worst: null };
-  const total = dollars(credentials.reduce((sum, c) => sum + c.usdRecorded + c.usdReserved, 0));
+  const total = money(credentials.reduce((sum, c) => sum + c.usdRecorded + c.usdReserved, 0));
   let worst = meterOf(credentials[0]);
   let best = -1;
   for (const c of credentials) {

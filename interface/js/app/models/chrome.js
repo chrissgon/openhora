@@ -34,7 +34,7 @@ import { channelName, openDelivery } from "./delivery.js";
  * @typedef {Parameters<ReturnType<typeof import("../../blocks/agent-rail.js").createAgentRail>["set"]>[0]} RailModel
  * @typedef {Parameters<ReturnType<typeof import("../../blocks/toasts.js").createToasts>["set"]>[0]} ToastsModel
  * @typedef {Parameters<ReturnType<typeof import("../../blocks/phone-shell.js").createPhoneShell>["set"]>[0]} PhoneModel
- * @typedef {{ usdRecorded: number, usdReserved: number, runs: number, read: boolean, unpriced: boolean }} SpendToday
+ * @typedef {{ usdRecorded: number, usdReserved: number, runs: number, read: boolean, unpriced: boolean, left?: boolean }} SpendToday
  * @typedef {SpendToday & { every: boolean }} SpendDay the day the spend button says without a credential: the chosen project's, or every project's
  * @typedef {{ top: TopModel, list: ListModel, follow: FollowModel, rail: RailModel, toasts: ToastsModel, controls: { canEdit: boolean }, phone: PhoneModel,
  *   spend: SpendToday }} ChromeModel
@@ -397,7 +397,8 @@ export function inboxOf(projects, reads) {
  * The day's spend over every accepted project (`only`: that project alone), from each agent's figures of today (the `costs` read's caps when made, else
  * the `agents` read): what was recorded, what is reserved for runs whose cost is not recorded yet, and the runs. `unpriced`: some run has no cost in that
  * amount (a run that counts against a cap of runs, or one with no cost recorded). `read` is false while the figures of a project are not had: not read, a
- * row without them (the service leaves them out when it cannot compute the day), or no accepted project to read.
+ * row without them (the service leaves them out when it cannot compute the day), or no accepted project to read. `left`: a listed project is left out of
+ * the sum over every project, because its settings are not accepted.
  * @param {ProjectsAnswer | null} projects @param {Record<string, ProjectReads>} reads @param {string | null} [only]
  * @returns {SpendToday}
  */
@@ -424,7 +425,10 @@ export function spendOf(projects, reads, only) {
       runs += num(row.runs_total_today);
     }
   }
-  return { usdRecorded: Math.round(usdRecorded * 100) / 100, usdReserved: Math.round(usdReserved * 100) / 100, runs, read, unpriced };
+  // only the float noise of the sum is cut: a cost under half a cent stays above nothing (the button says "less than $0.01")
+  const sum = (/** @type {number} */ usd) => Math.round(usd * 1e6) / 1e6;
+  const left = only === undefined && counted.length < listed.length;
+  return { usdRecorded: sum(usdRecorded), usdReserved: sum(usdReserved), runs, read, unpriced, ...(left ? { left } : {}) };
 }
 
 /**

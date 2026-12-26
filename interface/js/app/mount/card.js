@@ -230,8 +230,9 @@ export function createDecision({ redraw, onNext }) {
       const c = ctx;
       const p = project;
       const err = error();
-      return loadingCardOf(row(), { projectName: extra.projectName, now: extra.now || new Date(), back: extra.back || null,
+      const loading = loadingCardOf(row(), { projectName: extra.projectName, now: extra.now || new Date(), back: extra.back || null,
         stateOf: (agent) => agentStateIn(c, p, agent), failure: err && err.status !== 404 && !notHeld(err) ? failureOf(err) : null });
+      return loading ? { ...loading, project: p } : null;
     }
     if (!it || !ctx || !project) return null;
     const p = project;
@@ -251,7 +252,8 @@ export function createDecision({ redraw, onNext }) {
       plain: state.plain, done: state.done, reopened: state.reopened, handed: state.handed,
     });
     if (card && before) card.typed = before;
-    return card;
+    // two projects can hold a decision of the same id: the card is known by both
+    return card ? { ...card, project: p } : null;
   }
 
   /**

@@ -607,3 +607,15 @@ def test_a_service_without_the_platforms_read_lists_the_messaging_apps_it_runs(t
     assert ["unread" in p for p in channels(bridge, read)] == [False], "a row of the platforms read is not marked as unread"
     assert [(p["key"], p.get("warn")) for p in channels([bridge, failing], read)] == [("channel-whatsapp-cloud", True)], \
         "once the platforms read answers, its rows are the channels, each with its bridge's mark"
+
+
+@needs_node
+def test_the_day_keeps_a_cost_under_half_a_cent_and_says_when_a_project_is_left_out(tmp_path):
+    body = "Object.assign(out, C.chromeOf({ projects: P, reads: READS, chosen: CHOSEN, city: true, prefs: PREFS }));"
+    two = {**reads(costs=figures((0.004, 1, 0, 0))), "0123456789ab": {"costs": figures((0.0, 0, 0, 0))}}
+    city = run(tmp_path, body, P=two_listed(), READS=two, CHOSEN=PID, PREFS=PREFS)
+    assert city["top"]["day"]["usdRecorded"] == 0.004 and "left" not in city["top"]["day"]
+    refused = two_listed()
+    refused["projects"][1]["config"] = {**refused["projects"][1]["config"], "accepted": False}
+    city = run(tmp_path, body, P=refused, READS=two, CHOSEN=PID, PREFS=PREFS)
+    assert city["top"]["day"]["left"] is True and city["phone"]["day"]["left"] is True and city["top"]["day"]["every"] is True

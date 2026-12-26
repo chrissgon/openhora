@@ -575,3 +575,35 @@ def test_the_drawer_and_the_spend_popover_keep_the_focus_across_a_re_render(tmp_
     assert o["drawer"] == {"same": True, "head": True, "dropped": 0, "active": True}
     assert o["body"]["n"] >= 2 and o["body"]["focusIsSecondRow"] is True
     assert o["spendOut"]["openerDropped"] == 0 and o["spendOut"]["attached"] is True and o["spendOut"]["links"] >= 1 and o["spendOut"]["linkFocus"] is True
+
+
+@needs_node
+def test_a_cost_under_half_a_cent_is_said_as_under_a_cent_and_never_as_nothing(tmp_path):
+    out = run_node(tmp_path, r"""
+import { spendOf } from "@JS@/blocks/spend-model.js";
+const say = (d, list = []) => { const r = spendOf(list, d); return [r.total, r.words, r.label, r.line]; };
+const paid = { name: "main-key", unit: "usd", usdRecorded: 0.004, usdReserved: 0, runs: 0, limit: 4 };
+console.log(JSON.stringify([
+  say({ usdRecorded: 0.004, runs: 9, read: true }), say({ usdRecorded: 0.004, runs: 9, read: true, unpriced: true }),
+  say({ usdRecorded: 0.006, runs: 1, read: true }), say(null, [paid]),
+]));
+""")
+    cheap = ["less than $0.01", "less than $0.01 today", "Spend today less than $0.01"]
+    assert out[0] == cheap + ["In this project."]
+    assert out[1] == ["9 runs", "9 runs today", "9 runs today", "Some of today's work has no cost recorded."]
+    assert out[2][:2] == ["$0.01", "$0.01 today"]
+    assert out[3][:2] == ["less than $0.01", "less than $0.01 today"] and out[3][2].startswith("Spend today less than $0.01; main-key")
+
+
+@needs_node
+def test_a_city_with_a_project_left_out_does_not_say_every_project(tmp_path):
+    out = run_node(tmp_path, r"""
+import { spendOf } from "@JS@/blocks/spend-model.js";
+const say = (d) => { const r = spendOf([], d); return [r.total, r.line]; };
+console.log(JSON.stringify([
+  say({ usdRecorded: 1.42, runs: 3, read: true, every: true, left: true }), say({ usdRecorded: 0, runs: 0, read: true, every: true, left: true }),
+  say({ usdRecorded: 0, runs: 0, read: true, every: true }),
+]));
+""")
+    assert out == [["$1.42", "In the projects whose settings are accepted."], ["$0.00", "Nothing ran today in the projects whose settings are accepted."],
+                   ["$0.00", "Nothing ran today."]]

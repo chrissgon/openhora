@@ -46,7 +46,7 @@ import {
  * @typedef {{ text: string, command?: string, word?: string }} Failure `word`: the word whose request failed (the card knows the last one it sent)
  * @typedef {{
  *   id: number, kind: string, title: string, hash: string, agent: CardAgent, projectName: string, age: string, actions: string[],
- *   back?: string | null, text?: string, effect?: EffectContent, plan?: PlanContent, route?: RouteContent,
+ *   project?: string, back?: string | null, text?: string, effect?: EffectContent, plan?: PlanContent, route?: RouteContent,
  *   review?: ReviewContent, busy?: string | null, failure?: Failure | null, withheld?: string[], lan?: boolean, plain?: boolean,
  *   resolved?: Resolved | null, phone?: boolean, typed?: { answer?: string, note?: string, comment?: string }, loading?: boolean, request?: string,
  * }} CardModel
@@ -73,6 +73,9 @@ function cutByLayout(node) {
   return typeof node.scrollWidth === "number" && typeof node.clientWidth === "number" && node.scrollWidth > node.clientWidth;
 }
 
+/** A decision is known by its project and its id: two projects can each hold one of the same id. @param {CardModel} m */
+const keyOf = (m) => JSON.stringify([m.project || "", m.id]);
+
 /**
  * @param {CardHandlers} handlers
  */
@@ -83,7 +86,7 @@ export function createDecisionCard(handlers) {
   /** @type {CardModel | null} */
   let model = null;
   const body = h("div", { class: "pui-card-content wb-blk-dcd-body" });
-  /** @type {number | null} the decision the body holds */
+  /** @type {string | null} the decision the body holds */
   let drawnId = null;
   /** @type {HTMLElement | null} the alert this drawing drew for the first time */
   let alertNode = null;
@@ -587,8 +590,8 @@ export function createDecisionCard(handlers) {
     try {
       const parts = m.resolved ? resolvedBody(m, m.resolved, failure) : openBody(m, failure);
       // the body is made once, since it is what scrolls: a redraw of the same decision stays where the person is in it
-      const at = drawnId === m.id ? body.scrollTop || 0 : 0;
-      drawnId = m.id;
+      const at = drawnId === keyOf(m) ? body.scrollTop || 0 : 0;
+      drawnId = keyOf(m);
       keepFocus(el, () => { fill(body, ...parts); syncChildren(el, [head(m), body]); });
       body.scrollTop = at;
       el.setAttribute("data-hash", m.hash);   // bound to the card in its markup, never shown (REQ-20)
@@ -645,7 +648,7 @@ export function createDecisionCard(handlers) {
    */
   function set(next) {
     const wasOpen = Boolean(model && !model.resolved);
-    const same = Boolean(model && model.id === next.id);
+    const same = Boolean(model && keyOf(model) === keyOf(next));
     if (!same) {
       typed.answer = ""; typed.note = ""; typed.comment = ""; typed.flow = "";
       goAhead.clear();

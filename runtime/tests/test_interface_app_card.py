@@ -684,3 +684,194 @@ console.log(JSON.stringify({ one, two: two === undefined ? null : two, kept: [..
 """)
     assert out["one"] == {"answer": "Brazil"} and out["two"] is None, "typed text is given back once, never over what the person types next"
     assert out["kept"] == [{"answer": "Brazil and Chile"}]
+
+
+# Two projects can hold a decision of the same id: the card is known by project and id.
+OTHER = other_id(PID)
+
+
+def two_projects() -> dict:
+    """The projects answer with a second project beside the fixture's own."""
+    answer = copy.deepcopy(PROJECTS)
+    second = copy.deepcopy(ENTRY)
+    second["id"], second["name"] = OTHER, "Second shop"
+    answer["projects"] = [ENTRY, second]
+    return answer
+
+
+def two_prelude(start: str, *kinds: str) -> str:
+    """Two projects whose decisions of the given kinds have the same ids and their own texts and hashes."""
+    items = items_of(*kinds)
+    items[OTHER] = {}
+    for kind in kinds:
+        first = items[PID][str(ITEMS[kind]["id"])]
+        second = copy.deepcopy(first)
+        second["title"], second["body"] = f"{kind} of the second", f"Body of the second {kind}"
+        if kind == "plan":
+            first["payload"]["waits"] = second["payload"]["waits"] = [{"task_key": "profile", "task_id": 2, "reason": "a file"}]
+            second["payload"]["plan_sha256"] = "b" * 64
+            second["payload"]["tasks"][0]["title"] = "Task of the second"
+        items[OTHER][str(ITEMS[kind]["id"])] = second
+    rows = [row for row in PENDING["pending"] if row["kind"] in kinds]
+    pending = {PID: {**PENDING, "pending": rows}, OTHER: {**PENDING, "pending": rows}}
+    return app_prelude(start, projects=two_projects(), items=items, pending=copy.deepcopy(pending)) + r"""
+const A = """ + json.dumps(PID) + r""", B = """ + json.dumps(OTHER) + r""";
+const field = () => (one(".wb-blk-dcd input[type=text]") || one(".wb-blk-dcd textarea") || {}).value ?? null;
+const tick = () => one(".wb-blk-dcd input[type=checkbox]");
+const shown = () => ({ title: one(".wb-blk-dcd-title").textContent, hash: card().attrs["data-hash"], field: field(), ticked: tick() ? Boolean(tick().checked) : null,
+  other: card().textContent.includes("Task of the second") });
+const press = async (w) => { word(w).click(); await settle(); };
+"""
+
+
+@needs_node
+def test_a_note_and_a_tick_typed_on_one_project_never_reach_the_other_projects_decision_of_the_same_id(tmp_path):
+    n = ITEMS["plan"]["id"]
+    out = node(tmp_path, two_prelude(f"#/p/{PID}/card/{n}", "plan") + r"""
+app.start(); await settle();
+type(one(".wb-blk-dcd input[type=text]"), "Note for the first");
+tick().checked = true; (tick().listeners.change || []).forEach((fn) => fn({ target: tick() }));
+const first = shown();
+one(".wb-blk-dcd-body").scrollTop = 40;
+app.go(routes.cardHash(B, """ + str(n) + r""")); await settle();
+const second = shown();
+const place = one(".wb-blk-dcd-body").scrollTop || 0;
+app.go(routes.cardHash(A, """ + str(n) + r""")); await settle();
+const back = shown();
+app.go(routes.cardHash(B, """ + str(n) + r""")); await settle();
+await press("rejected");
+console.log(JSON.stringify({ first, second, place, back, writes: writes() }));
+""")
+    assert out["first"]["field"] == "Note for the first" and out["first"]["ticked"] is True
+    assert out["second"] == {"title": "plan of the second", "hash": "b" * 64, "field": "", "ticked": False, "other": True}
+    assert out["place"] == 0, "the other project's card opens at its top"
+    assert out["back"]["field"] == "Note for the first", "the first project's card gets its own note back"
+    assert out["back"]["hash"] == PLAN_HASH and out["back"]["other"] is False
+    assert [w[:3] for w in out["writes"]] == [["reject", OTHER, n]]
+    assert "Note for the first" not in json.dumps(out["writes"])
+
+
+@needs_node
+def test_an_answer_typed_on_one_project_is_not_sent_to_the_other_projects_question_of_the_same_id(tmp_path):
+    n = ITEMS["question"]["id"]
+    out = node(tmp_path, two_prelude(f"#/p/{PID}/card/{n}", "question") + r"""
+app.start(); await settle();
+type(one(".wb-blk-dcd textarea"), "Answer for the first");
+app.go(routes.cardHash(B, """ + str(n) + r""")); await settle();
+const second = field();
+await press("answered");
+console.log(JSON.stringify({ second, writes: writes() }));
+""")
+    assert out == {"second": "", "writes": []}
+
+
+@needs_node
+def test_next_in_the_inbox_draws_the_other_projects_decision_of_the_same_id_with_nothing_of_the_one_before(tmp_path):
+    n = ITEMS["plan"]["id"]
+    out = node(tmp_path, two_prelude("#/inbox", "plan") + r"""
+app.start(); await settle();
+type(one(".wb-blk-dcd input[type=text]"), "Note for the first");
+tick().checked = true; (tick().listeners.change || []).forEach((fn) => fn({ target: tick() }));
+const first = shown();
+await press("rejected");
+all("button").find((b) => b.textContent.startsWith("Next decision")).click(); await settle();
+const second = shown();
+await press("rejected");
+console.log(JSON.stringify({ first, second, writes: writes() }));
+""")
+    assert out["first"]["other"] is False and out["first"]["ticked"] is True
+    assert out["second"] == {"title": "plan of the second", "hash": "b" * 64, "field": "", "ticked": False, "other": True}
+    assert [w[1] for w in out["writes"]] == [PID, OTHER]
+    assert out["writes"][1][3] in (None, ""), "the second rejection carries no note of the first"
+
+
+def typed_run(tmp_path, body: str, **options):
+    """A note typed on the plan's card, then `body`; `note()` reads the field of the card drawn now."""
+    n = ITEMS["plan"]["id"]
+    return node(tmp_path, app_prelude(f"#/p/{PID}/card/{n}", **options) + r"""
+app.start(); await settle();
+const P = """ + json.dumps(PID) + r""", N = """ + str(n) + r""";
+const note = () => one(".wb-blk-dcd input[type=text]").value;
+const again = async () => { auth(); await settle(); app.stop(); app.start(); await settle(); };
+""" + body)
+
+
+@needs_node
+def test_a_typed_note_is_kept_under_the_hash_of_what_was_drawn_not_of_what_the_service_holds_since(tmp_path):
+    out = typed_run(tmp_path, r"""
+ITEMS[P][String(N)].payload.plan_sha256 = "f".repeat(64);
+writeHook({ method: "POST" }); await settle();
+const held = card().attrs["data-hash"];
+type(one(".wb-blk-dcd input[type=text]"), "typed on the older plan");
+await again();
+console.log(JSON.stringify({ held, hash: card().attrs["data-hash"], note: note() }));
+""")
+    assert out == {"held": PLAN_HASH, "hash": "f" * 64, "note": ""}
+
+
+@needs_node
+def test_forget_the_token_takes_the_typed_note_with_it(tmp_path):
+    out = typed_run(tmp_path, r"""
+type(one(".wb-blk-dcd input[type=text]"), "forget me");
+all("button").find((b) => b.textContent === "Forget the token").click(); await settle();
+app.stop(); app.start(); await settle();
+console.log(JSON.stringify({ note: note() }));
+""")
+    assert out == {"note": ""}
+
+
+@needs_node
+def test_a_note_that_was_sent_is_not_kept(tmp_path):
+    out = typed_run(tmp_path, r"""
+api.reject = async (...args) => { calls.push(["reject", ...args]); return { ok: true }; };     // the service takes it and the decision stays open
+type(one(".wb-blk-dcd input[type=text]"), "sent once");
+word("rejected").click(); await settle();
+await again();
+console.log(JSON.stringify({ sent: writes().map((w) => w[3]), note: note() }));
+""")
+    assert out == {"sent": ["sent once"], "note": ""}
+
+
+@needs_node
+def test_a_note_on_a_decision_resolved_elsewhere_is_not_kept(tmp_path):
+    out = typed_run(tmp_path, r"""
+type(one(".wb-blk-dcd input[type=text]"), "resolved meanwhile");
+Object.assign(ITEMS[P][String(N)], { status: "resolved", resolution: "rejected" });
+writeHook({ method: "POST" }); await settle();
+Object.assign(ITEMS[P][String(N)], { status: "open", resolution: null });
+await again();
+console.log(JSON.stringify({ note: note() }));
+""")
+    assert out == {"note": ""}
+
+
+@needs_node
+def test_a_409_that_the_decision_is_not_there_is_never_drawn_as_a_failure(tmp_path):
+    q = ITEMS["question"]
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import { createDecision } from "@JS@/app/mount/card.js";
+const ROW = """ + json.dumps({k: q[k] for k in ("id", "kind", "title", "created_at")}) + r""";
+const ctx = (error) => ({ reads: { use: () => ({ state: () => ({ value: undefined, error, loaded: true }), release() {}, reload: async () => {} }), can: () => true,
+  pending: () => ({ value: { pending: [ROW] } }), project: () => null }, api: { pendingItem: () => {} }, address: "127.0.0.1:1", chrome: null });
+const drawn = (error) => { const d = createDecision({ redraw() {}, onNext() {} }); d.aim(ctx(error), "p", ROW.id); return d.model({ projectName: "P", left: 0 }).failure; };
+console.log(JSON.stringify({ gone: drawn({ status: 409, word: "refused", message: `no pending decision ${ROW.id}` }), other: Boolean(drawn({ status: 500, word: "internal", message: "boom" })) }));
+""")
+    assert out == {"gone": None, "other": True}
+
+
+@needs_node
+def test_the_days_figures_reach_the_spend_button_and_its_panel_on_a_computer_and_on_a_phone(tmp_path):
+    out = node(tmp_path, app_prelude(f"#/p/{PID}") + r"""
+app.start(); await settle();
+const day = (sel) => (one(sel) ? one(sel).textContent : null);
+const out = { desk: day(".wb-blk-spend-btn") };
+media.matches = true; media.fns.forEach((fn) => fn()); await settle();
+const button = one(".wb-blk-pspend-btn");
+out.phone = button.textContent;
+button.click(); await settle();
+out.sheet = root.textContent.includes("Work ran today and no cost was recorded for it.");
+console.log(JSON.stringify(out));
+""")
+    assert "today" in out["desk"] and "not known" not in out["desk"], out
+    assert out["phone"] == out["desk"] and out["sheet"] is True, out
