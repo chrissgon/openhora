@@ -7,7 +7,8 @@
 runtime/ops_simple_route.py makes the two calls.
 
   build_prompt(request, answers)   the prompt of each of the two calls, with no tools
-  read(reply)                      {"level", "security", "why"} of one answer, or None when it cannot be read
+  read(reply)                      {"level", "security", "why"} of one reply, or None when it cannot be read: one JSON
+                                   object, or up to OBJECTS whole answers that agree on `level` and `security`
   join(first, second)              what the route holds of the two answers: {} when nothing is read
 
 No doubt lowers the work: the size is lowered only by two readable answers, the higher one wins, and `security` of either
@@ -31,6 +32,7 @@ import workcopy  # noqa: E402  (the credential formats)
 LEVELS = flow_files.LEVELS
 WHY_WORDS = 20
 WHY_CHARS = 200
+OBJECTS = 4                     # of one reply, at most
 
 PROMPT = """You say how big a change of code is that a person asks for. You do not do the work and you have no files: estimate from the request.
 The levels:
@@ -82,20 +84,48 @@ def _clean(why: str) -> str:
     return " ".join(why.split()[:WHY_WORDS])[:WHY_CHARS].rstrip()
 
 
+def _whole(data) -> bool:
+    """Whether data is an object with exactly the three keys, each with a valid value."""
+    return isinstance(data, dict) and set(data) == {"level", "security", "why"} and data["level"] in LEVELS \
+        and isinstance(data["security"], bool) and isinstance(data["why"], str)
+
+
+def _several(body: str) -> list:
+    """The objects of a reply that holds 2 to OBJECTS of them, with text around or between; [] for any other reply, also
+    one with a brace outside an object that decodes: it may be a part of an answer that says something else."""
+    decoder = json.JSONDecoder(object_pairs_hook=once)
+    found, at = [], 0
+    while True:
+        start = body.find("{", at)
+        if "}" in (body[at:] if start < 0 else body[at:start]):
+            return []
+        if start < 0:
+            return found if len(found) > 1 else []
+        if len(found) == OBJECTS:
+            return []
+        try:
+            data, at = decoder.raw_decode(body, start)
+        except (ValueError, RecursionError):
+            return []
+        found.append(data)
+
+
 def read(reply: str):
     """{"level", "security", "why"} of a reply that is one JSON object with exactly these keys, level one of LEVELS,
-    security true or false and why a text; None for anything else."""
+    security true or false and why a text; the same of a reply with several such objects (_several) that all agree on
+    level and security, with the last one's why; None for anything else."""
     body = (reply or "").strip()
     fenced = FENCE.match(body)
     if fenced:
         body = fenced.group(1).strip()
     try:
-        data = json.loads(body, object_pairs_hook=once)
+        found = [json.loads(body, object_pairs_hook=once)]
     except (ValueError, RecursionError):
+        found = _several(body)
+    if not found or not all(_whole(data) for data in found) \
+            or len({(data["level"], data["security"]) for data in found}) != 1:
         return None
-    if not isinstance(data, dict) or set(data) != {"level", "security", "why"} or data["level"] not in LEVELS \
-            or not isinstance(data["security"], bool) or not isinstance(data["why"], str):
-        return None
+    data = found[-1]
     return {"level": data["level"], "security": data["security"], "why": _clean(data["why"])}
 
 
