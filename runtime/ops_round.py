@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import json
 import os
 import stat
 import sys
@@ -48,6 +49,7 @@ import ops_runs
 import ops_steps
 import ops_waits
 import autonomy
+import board
 import changeset
 import dispatcher
 import flow_files
@@ -72,8 +74,13 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
     if held:
         raise core.OpsError(f"pending decision {pending_id}: {held}: answer with what to change, or cancel the request", 1)
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
-    lock = core._route_lock(ctx["cfg"]) if item["kind"] == "review" and _brief_delivery(ctx, task) else contextlib.nullcontext()
-    with lock:
+    routed = item["kind"] == "review" and _brief_delivery(ctx, task) is not None
+    with core._route_lock(ctx["cfg"]) if routed else contextlib.nullcontext():
+        if routed:   # asked before the review is resolved: without the key the steps that follow it would be lost (#1480)
+            keys = core._keys()
+            routing = ops_models.router_route(ctx, keys)
+            if routing["key_missing"]:
+                raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
         out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
         after = _after_release(ctx, item)
     return {**out, "after": after} if after else out
@@ -353,19 +360,66 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
     delivery a mode released in it (part 0, F.3). Returns [{"pending_id", "task_id", "by", ...}]."""
     reviews = {r["pending"]["id"]: r for r in snapshot["reviews"]}
     agents = snapshot["agents"]
-    out = []
+    out, refused = [], {}
+    if skip is None:   # a round of dispatch first makes what the board kept, on the round's own connection
+        out = _make_kept(ctx)
+    kept = {r["pending_id"] for r in out}
     for pending_id in decided["release"]:
+        if pending_id in kept:
+            continue
         review = reviews[pending_id]
         if skip is not None and skip(review["task"]):
             continue
         by = "mode:" + autonomy.mode_of(agents[review["agent"]]["facts"])
-        done = _release(ctx, pending_id, by=by)
+        try:
+            done = _release(ctx, pending_id, by=by)
+        except core.OpsError as e:
+            if e.code != 3:   # no key for the router: the review stays open, and the round goes on
+                raise
+            refused[str(pending_id)] = list(lab.credential_missing(lab.resolve_model(ops_models.router_route(ctx, core._keys())["model"])))
+            decided.setdefault("held", []).append({"task_id": review["task"]["id"], "pending_id": pending_id, "why": "credential"})
+            continue
         out.append({"pending_id": pending_id, "task_id": review["task"]["id"], "by": by,
                     **({"after": done["after"]} if done.get("after") else {})})
         released.append(pending_id)
         for request_id in done.get("completed") or []:
             out[-1]["acceptance"] = _deliveries_acceptance(ctx, request_id)
+    if skip is None:   # a round of dispatch: what it could not release replaces what the last one could not
+        _record_refused(ctx, refused)
     return out
+
+
+def _make_kept(ctx: dict) -> list:
+    """The releases that wait for a run of the router. An entry counts only while its review is open, so a cancel, an answer or a newer
+    review drops it, and so does a move of its item (board.pull). A refusal, a missing router key among them (_release), releases
+    nothing, the item says board.NOT_RELEASED and the entry is dropped; a busy router keeps it for the next call. Returns
+    [{"pending_id", "task_id", "by", "after"}] of those made."""
+    if not board.enabled(ctx["cfg"]):
+        return []
+    store = ctx["store"]
+    made = []
+    for item in core._stored(ctx, store.pending_list, "open"):
+        note = board.release_note(item["id"])
+        if item["kind"] != "review" or core._stored(ctx, store.cursor_peek, note) != board.RELEASE_WAITS:
+            continue
+        try:
+            done = _release(ctx, item["id"], by="board")
+        except core.RunBusy:
+            continue
+        except core.OpsError:
+            core._stored(ctx, store.cursor_set, note, board.NOT_RELEASED)
+            continue
+        made.append({"pending_id": item["id"], "task_id": item["task_id"], "by": "board",
+                     **({"after": done["after"]} if done.get("after") else {})})
+    return made
+
+
+def _record_refused(ctx: dict, refused: dict) -> None:
+    """Keep {pending id: the missing variables} as the cursor RELEASE_REFUSED, written only when it differs: a write raises the store's
+    change counter, and open pages reload."""
+    value = json.dumps(refused, sort_keys=True, separators=(",", ":"))
+    if value != (core._stored(ctx, ctx["store"].cursor_peek, core.RELEASE_REFUSED) or "{}"):
+        core._stored(ctx, ctx["store"].cursor_set, core.RELEASE_REFUSED, value)
 
 
 def _deliveries_acceptance(ctx: dict, request_id: int):

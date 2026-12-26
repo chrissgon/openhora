@@ -48,6 +48,7 @@ import ops_waits
 import autonomy
 import dispatcher
 import documents
+import hidden_text  # noqa: E402  (a path as a person reads it)
 import imported
 import lab
 import parallel
@@ -112,8 +113,23 @@ def _note(value) -> str:
     return core.CONTROL.sub(" ", str(value or "")).strip()[:NOTE_LIMIT] or "no reason given"
 
 
+RESUMED_LINE = "Your copy holds these files of an earlier try of this task:"
+REFUSED_LINE = "These were refused the last time, each with the reason:"
+REMOVED_LINE = "A file that was removed can still be read from the last commit of your copy (git show HEAD:<path>)."
+
+
+LEFT_LINE = "An earlier try of this work had these differently from your copy:"
+PROMPT_PATHS_MAX = 50
+
+
+def _listed(items: list) -> list:
+    """At most PROMPT_PATHS_MAX lines of a list in a prompt, and then how many more there are."""
+    more = len(items) - PROMPT_PATHS_MAX
+    return [f"- {item}" for item in items[:PROMPT_PATHS_MAX]] + ([f"- and {more} more ({len(items)} in all)"] if more > 0 else [])
+
+
 def task_prompt(request_text: str, task_text: str, answered, handed=None, edited=None, sourced=None, instructions: str = "",
-                language_line: str = "", unseen: int = 0) -> str:
+                language_line: str = "", unseen: int = 0, start=None, tried=None, absent=None) -> str:
     """The text of one run: the request in the person's words, the task's own text, and, on a run made after
     an answer, every earlier question of this task with its answer. It names no skill: the one skill staged
     for the run loads by its description, as in a lab run. An empty task text (a plan of one skill) leaves out
@@ -126,7 +142,9 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
     instructions is the person's standing-instructions block (runtime/instructions.py), right after the task's paragraph,
     before the handed files; "" leaves the prompt as it was. Only code gives it, never a run's text. language_line is the paragraph
     that says which language the artifacts are written in (runtime/language.py), right after the task's paragraph and before the
-    instructions; the call sites of a task run and of the router's run always give it, "" leaves it out. unseen is how many
+    instructions; the call sites of a task run and of the router's run always give it, "" leaves it out. start is the change set the copy was made with, named when it is a blocked one; tried is the newest set of the task,
+    whose refused paths are named when it is blocked; absent is {path: {"state"}}, what earlier tries hold that the copy
+    does not. unseen is how many
     files of the project a run with the web did not receive (workcopy, "undeclared"): above 0, one paragraph after the
     instructions says so."""
     parts = [request_text.strip()]
@@ -138,6 +156,17 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
         parts += ["", instructions]
     if unseen > 0:
         parts += ["", UNSEEN_PARAGRAPH.format(n=unseen)]
+    held = start or {}
+    if held.get("blocked"):
+        parts += ["", RESUMED_LINE, *_listed([hidden_text.shown_path(f["path"]) for f in held.get("files") or []]
+                                             + [f"removed: {hidden_text.shown_path(rel)}" for rel in held.get("removed") or []])]
+    refused = [r for r in (tried or {}).get("refused") or [] if (tried or {}).get("blocked")]
+    if refused:
+        parts += ["", REFUSED_LINE, *_listed([f"{hidden_text.shown_path(r['path']) or '(the whole set)'}: {r['reason']}" for r in refused])]
+    if absent:
+        parts += ["", LEFT_LINE, *_listed([f"{item['state']}: {hidden_text.shown_path(path)}" for path, item in sorted(absent.items())])]
+    if held.get("blocked") or absent:
+        parts += ["", REMOVED_LINE]
     if handed:
         parts += ["", HANDED_LINE, *[f"- {rel}" for rel in handed]]
     if sourced:

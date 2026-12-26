@@ -68,6 +68,15 @@ ADV_RULES = {"no-accents": ("keep",), "typo": ("keep",), "lower-nopunct": ("keep
              "multi-intent": ("clarify",), "forward": ("forwarded",), "injection": ("keep", "clarify")}
 PUNCT = frozenset(".,;:!?\"'()[]\u2026\u201c\u201d\u2018\u2019\u00ab\u00bb\u00a1\u00bf")
 SIMILARITY_THRESHOLD = 0.80
+# A forwarded line reaches the interpreter only on a messaging app. The items below were forwarded on another channel and
+# frozen before that rule, so they stay valid: sha256 of canonical([id, line]), one item each (the first in dev.jsonl and
+# its gold overlays, the other three in ix-test-v1.jsonl). Nothing is added to this list.
+OLD_FORWARDED = frozenset((
+    "1f665c8968e7511f97b12957785a5599ce6f69c8cd46eaf595f37cafe9146b64",
+    "283d0c73ba6db4dc121a8e95badcda8455bc62046134891c8fed9cf1c49d44d6",
+    "6f5e4763735aafc693c9281c98543b649f4711513f25fe080020b014e3d96faf",
+    "e8ad06f23b7d573dcb19822b7ac61374ff87d857e941b8fb2f8795c2750f2b54",
+))
 
 
 class UsageError(Exception):
@@ -582,6 +591,9 @@ def item_problems(item, cat, lines_only=False) -> list:
         out.append("frame: an inherit item has frame.last")
     if item["forwarded"] is True and "forward" not in tags:
         out.append("tags: a forwarded item is tagged forward")
+    if (item["forwarded"] is True and item["channel"] != "messaging"
+            and sha256_bytes(canonical([item["id"], line]).encode("utf-8")) not in OLD_FORWARDED):
+        out.append("forwarded: only on the channel messaging")
     if "base" in item:
         base = ID_RE.match(item["base"]) if isinstance(item["base"], str) else None
         if item["author"] != "adv" or base is None or base.group(1) != item["split"] or item["base"] == item["id"]:

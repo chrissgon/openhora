@@ -220,6 +220,7 @@ import refusal_note  # noqa: E402
 import policy_grants  # noqa: E402  (the grants a configuration asks for, the widening list and its hash)
 import policy_widening  # noqa: E402  (what a configuration widens over the one accepted before: the cursors config reads)
 import ops_actor  # noqa: E402  (who acted: the sender of a messaging app, its profile, and the record of both with a decision)
+import ops_board  # noqa: E402  (the releases made from the task board, after `sync` and before `dispatch`)
 import phrases  # noqa: E402  (PB24: the sentence that refuses a reply to a question that lapsed)
 import ops_config  # noqa: E402  (the configuration's acceptance: accept_config, set_mode, set_model; this file re-exports them at its end)
 import ops_models  # noqa: E402  (which model a run goes to: the choice, the key, the billing and the consent)
@@ -329,8 +330,10 @@ def run_next(project: str, model: str | None = None) -> dict:
     "run_id", "run_dir", "status", "ending" or None, "failure" or None, "task_state", "pending_id" or None,
     "returned", "kept", "left_out", "entered": {"kind", "agents_md", "files"} or None, "routing": the
     choice of proof.route, with "key" (the key of the run by name: "runtime" or "lab"), "billing" and "autonomy"
-    ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running."""
-    return ops_runs.run_next(project, ops_models.check_word(model))
+    ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running.
+    The board's kept releases are made first and listed under "released" (runtime/ops_board.py)."""
+    word = ops_models.check_word(model)
+    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word))
 
 
 def run_task(project: str, task_id: int, model: str | None = None) -> dict:
@@ -1228,16 +1231,17 @@ def sync(project: str, dry_run: bool = False, take: str | None = None, path: str
     store; not on a dry run, which reads nothing), then push (the store to the board; with dry_run, every write the provider would make, and nothing changes). The documents, after the
     board: pull (the platform to the project; not on a dry run), then push of every project document a manifest
     entry mirrors. take ("page" or "project") with path settles a document that was not taken (documents.take),
-    and does nothing else. Returns {"board": {"pulled", "created", "edited", "refused", "gone", "comments",
-    "left_out_final", "pushed", "failed"[, "would"]} or None, "documents": {"imported", "not_taken", "conflicts", "rejected", "comments", "gone",
-    "pushed", "failed"[, "would"]} or None}."""
+    and does nothing else. What was done on the board and takes long, a cancel or a `done`, follows the lock (runtime/ops_board.py:
+    it runs no router). Returns {"board": {"pulled", "created", "edited", "refused", "gone", "comments", "left_out_final", "pushed",
+    "failed"[, "released"][, "kept_for_dispatch"][, "would"]} or None, "documents": {"imported", "not_taken", "conflicts", "rejected",
+    "comments", "gone", "pushed", "failed"[, "would"]} or None}."""
     if take is not None and take not in ("page", "project"):
         raise core.OpsError("take is page or project", 2)
     if (take is None) != (path is None):
         raise core.OpsError("take and path go together", 2)
     ctx = core.context(project)
     out = {"board": None, "documents": None}
-    with core._write_lock(ctx["cfg"]):
+    with ops_board.after_pull(ctx, out), core._write_lock(ctx["cfg"]):
         if take is not None:
             if not documents.enabled(ctx["cfg"]):
                 raise core.OpsError("take settles a document of the documents platform, and none is configured", 3)
@@ -1245,7 +1249,7 @@ def sync(project: str, dry_run: bool = False, take: str | None = None, path: str
             return out
         if board.enabled(ctx["cfg"]):
             try:
-                pulled = ({"pulled": [], "created": [], "edited": [], "refused": [], "gone": [], "comments": 0,
+                out["board"] = pulled = ({"pulled": [], "created": [], "edited": [], "refused": [], "gone": [], "comments": 0,
                            "left_out_final": len(board.left_out(ctx))} if dry_run else ops_waits.settled(ctx, board.pull(ctx, defer=True)))
                 out["board"] = {**pulled, **board.push(ctx, dry_run=dry_run)}
             except board.BoardError as e:
@@ -1256,7 +1260,7 @@ def sync(project: str, dry_run: bool = False, take: str | None = None, path: str
             pulled = _documents(ctx, documents.pull, ctx, dry_run=dry_run)
             pushed = _documents(ctx, lambda: documents.push(ctx, documents.mirrored_paths(ctx), dry_run=dry_run))
             out["documents"] = documents.merged(pulled, pushed)
-    return ops_cancel.after_sync(ctx, out)   # the cancels a person made on the board, now that the write lock is let go
+    return out
 
 
 def _documents(ctx: dict, function, *args, **kwargs):
@@ -1334,11 +1338,11 @@ def dispatch(project: str, budget_seconds=None, wait: bool | None = None, channe
     alive; without it (the local service, whose loop and page start runs and return) it returns at once and the next round
     reports what ended. `wait` is taken from the channel when it is not given: the page does not wait. Returns
     {"handlers", "released", "started": [{"task_id", "started_at"}], "ran": [the runs that ended since the last report],
-    "held", "stopped"}. Before a run starts, the credential of the model it would run on and the eval image are
+    "held", "stopped"}. The board's releases that wait for the router are made first (runtime/ops_board.py). Before a run starts, the credential of the model it would run on and the eval image are
     checked: a round that cannot start for either stops, and no task fails for it. The ready tasks the round held, each
     with its reason (dispatcher.held_of), are kept for `status` (HELD_CURSOR). One round of a project at a time
     (DispatchBusy)."""
-    return ops_runs.dispatch(project, budget_seconds=budget_seconds, wait=(channel != "page") if wait is None else wait)
+    return ops_board.after_no_agents(project, ops_runs.dispatch(project, budget_seconds=budget_seconds, wait=(channel != "page") if wait is None else wait))
 
 
 reap = ops_runs.reap  # an assignment, not a def: it is no operation (the local service reaps its children on every tick)

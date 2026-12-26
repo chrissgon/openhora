@@ -51,6 +51,7 @@ Measurement version 12, measurement floor 6.
 | `tolerance` | 0.05 |
 | `min_result_gain` | 0.1 |
 | `min_platform_rules` | 0.8 |
+| `extra_ca_evidence` | True |
 | `measurement_version` | 12 |
 | `measurement_floor` | 6 |
 | `runs` | 3 |
