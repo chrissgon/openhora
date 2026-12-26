@@ -728,7 +728,7 @@ export function mount(first) {
         const key_ = descKey();
         store().show(shower, [key_], heard);
         // a description has no hash: the text read, trimmed, is what a Save was sent over
-        const { dropped } = store().settle(key_, described(), described().trim(), (a, b) => a.trim() === b.trim());
+        const { dropped } = store().settle(key_, described(), described().trim(), (a, b) => a.trim() === b.trim(), (_, from) => described().trim() !== from);
         if (dropped) memory = { ...memory, line: null };
         const entry = store().get(key_);
         const written = typeof entry?.text === "string" ? { draft: entry.text, began: entry.base ?? null } : {};

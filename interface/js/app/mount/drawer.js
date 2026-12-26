@@ -73,7 +73,8 @@ function refusal(e, fallback) {
 /**
  * A hold on one read: the cache's handle, or, for a read whose function the client lacks (an older client), a read that answered "not there" (404), which
  * the model draws as its part's "not available" state.
- * @typedef {{ state: () => import("../reads.js").ReadState, release: () => void }} Held
+ * @typedef {{ state: () => import("../reads.js").ReadState, release: () => void,
+ *   mark?: () => number, since?: (mark: number) => boolean, fresh?: () => Promise<unknown> }} Held
  */
 
 /** The hold of a read the client has no function for. @type {Held} */
@@ -106,6 +107,8 @@ function emptyHandles() {
 /** A send with no answer after this long is given up: the text stays, unsent, and the person may send again. */
 const SEND_WAIT_MS = 60000;
 const NO_ANSWER = new Error("no answer to the send");
+/** Said by the field until the next send or edit of that conversation, or until the line is seen in it. */
+export const NO_ANSWER_WORDS = "No answer came. Your message may have arrived: look above before you send it again.";
 
 /** The answer of a send, or `NO_ANSWER`. @param {Promise<unknown>} sent */
 const answered = (sent) => new Promise((resolve, reject) => {
@@ -234,14 +237,20 @@ export function mount(first) {
     const kept = store();
     const key = keyOf(place);
     // the hash kept with the text stays the one it was typed over, whatever this press sends
-    kept.put(key, { ...of, text, base: kept.get(key)?.base || base, from, refused: null, late: null });
+    const own = kept.get(key)?.base || base;
+    kept.put(key, { ...of, text, base: own, from, refused: null, late: null });
     const trip = kept.begin(key);
+    const read = handles[place === "profile" ? "profile" : "memories"];
     write(async () => {
-      await send();
-      trip.taken({ after: text, from });     // until it is read, the text written stands for the saved one, and what is typed on is built on it
+      const got = /** @type {{ sha256?: unknown } | null | undefined} */ (await send());
+      // until a read that starts from here comes, the text written stands for the saved one
+      trip.taken({ after: text, from, wait: read?.mark?.() ?? 0, written: typeof got?.sha256 === "string" ? got.sha256 : null });
+      read?.fresh?.().then(() => draw());
     }, (words, error) => {
-      // a refusal of a text the person discarded meanwhile, or that is read as saved after all, says nothing
-      if (unauthorized(error) || typeof kept.get(key)?.text !== "string") trip.unknown();
+      // says nothing: a refusal of a text the person discarded meanwhile or that is read as saved after all, and a "changed since you read it" of a
+      // text that the read after an earlier Save has rebased meanwhile
+      const rebased = /** @type {{ status?: unknown } | null} */ (error)?.status === 409 && kept.get(key)?.base !== own;
+      if (unauthorized(error) || rebased || typeof kept.get(key)?.text !== "string") trip.unknown();
       else trip.refused(words);
     });
   }
@@ -254,14 +263,16 @@ export function mount(first) {
     let memories = stateOf(handles.memories);
     const read = /** @type {Record<string, any> | null | undefined} */ (profile.value);
     if (read && typeof read.text === "string") {
-      const { ahead } = store().settle(keyOf("profile"), read.text, profileBase(read), sameText);
+      const held = handles.profile;
+      const { ahead } = store().settle(keyOf("profile"), read.text, profileBase(read), sameText, (wait) => held?.since?.(wait) ?? true);
       if (ahead) profile = { ...profile, value: { ...read, text: ahead.text, sha256: ahead.hash, present: ahead.hash !== "none" } };
     }
     const id = store().get(keyOf("memory"))?.item;
     const list = /** @type {{ items?: any[] } | null | undefined} */ (memories.value);
     const item = list && Array.isArray(list.items) ? list.items.find((m) => m && m.id === id) : null;
     if (item) {
-      const { ahead } = store().settle(keyOf("memory"), String(item.text || ""), String(item.sha256), sameText);
+      const held = handles.memories;
+      const { ahead } = store().settle(keyOf("memory"), String(item.text || ""), String(item.sha256), sameText, (wait) => held?.since?.(wait) ?? true);
       if (ahead) memories = { ...memories, value: { ...list, items: /** @type {any[]} */ (list?.items).map((m) => (m === item ? { ...m, text: ahead.text, sha256: ahead.hash } : m)) } };
     }
     return { profile, memories };
@@ -276,12 +287,17 @@ export function mount(first) {
         onCopy: (text) => copy(text),
         onClose: () => ctx.close(),
         onTab: (tab) => { memory.tab = tab; draw(); },     // the store is told at once which places the tab shows
-        textOf: (place) => (project() && agent() ? store().get(keyOf(place)) : null),
+        textOf: (place) => (project() && agent() ? { ...store().get(keyOf(place)), turn: store().turn(keyOf(place)) } : null),
         onText: (place, value, base) => {
           if (!project() || !agent()) return;
           const kept = store();
           const key = keyOf(place);
-          if (place === "chat") { kept.put(key, { text: value === "" ? null : value }); return; }
+          if (place === "chat") {
+            const givenUp = Boolean(kept.get(key)?.unanswered);
+            kept.put(key, { text: value === "" ? null : value, ...(givenUp ? { note: null, unanswered: null } : {}) });
+            if (givenUp) draw();
+            return;
+          }
           if (place === "profile") {
             if (sameText(value, drawnText)) {
               const said = kept.get(key)?.refused;
@@ -413,7 +429,7 @@ export function mount(first) {
           const line = { text, after: newestLine };
           // the same words pressed again: what the service stores from here on is this press's, not the older one's
           const lines = (kept.get(key)?.lines || []).map((l) => (l.until === undefined && l.text.trim() === text.trim() ? { ...l, until: newestLine } : l));
-          kept.put(key, { text, note: null, refused: null, late: null, lines, onWay: true, posting: true });
+          kept.put(key, { text, note: null, unanswered: null, refused: null, late: null, lines, onWay: true, posting: true });
           const trip = kept.begin(key);
           draw();
           write(async () => {
@@ -424,7 +440,9 @@ export function mount(first) {
             trip.taken({ posting: false, onWay: polled, lines: (kept.get(key)?.lines || []).filter((l) => !(l.refused && l.text.trim() === text.trim())) });
             if (polled) follow({ .../** @type {object} */ (job), job: String(id), project: p }, key, line);
           }, (words, error) => {
-            if (error === NO_ANSWER || unauthorized(error)) { trip.unknown({ posting: false, onWay: false }); return; }
+            if (unauthorized(error)) { trip.unknown({ posting: false, onWay: false }); return; }
+            // the text stays in the field on purpose: the person looks, and decides whether to send it again
+            if (error === NO_ANSWER) { trip.unknown({ posting: false, onWay: false, note: NO_ANSWER_WORDS, unanswered: line }); return; }
             const now = kept.get(key);
             trip.refused(words, { posting: false, onWay: false, lines: [...(now?.lines || []), { ...line, refused: true }], note: words,
               text: now?.text === text ? null : now?.text });
@@ -522,6 +540,17 @@ export function mount(first) {
     held = null;
   }
 
+  /** A line given up with no answer that the conversation holds after all: its sentence goes. */
+  function seenAfterAll() {
+    const key = keyOf("chat");
+    const line = store().get(key)?.unanswered;
+    if (!line) return;
+    const said = /** @type {{ messages?: Record<string, unknown>[] } | null} */ (stateOf(handles.conversation).value);
+    const there = (said && Array.isArray(said.messages) ? said.messages : [])
+      .some((m) => (m.role === "user" || m.author === "person") && Number(m.id) > line.after && String(m.text || "").trim() === line.text.trim());
+    if (there) store().put(key, { note: null, unanswered: null });
+  }
+
   /** Build the model from the reads and draw it; what it drew becomes what the writes send. */
   function draw() {
     const p = project();
@@ -533,6 +562,7 @@ export function mount(first) {
     const tab = memory.tab || "Now";
     store().show(shower, tab === "Chat" ? [keyOf("chat")] : tab === "Profile" ? [keyOf("profile"), keyOf("memory")] : [], draw);
     const reads = saved();
+    seenAfterAll();
     const chat = store().get(keyOf("chat"));
     const profiled = store().get(keyOf("profile"));
     const edited = store().get(keyOf("memory"));

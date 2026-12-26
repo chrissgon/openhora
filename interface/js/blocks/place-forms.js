@@ -116,7 +116,7 @@ export function routinesView(model, handlers) {
   const base = { title: "Routines", name: "Routines", sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const canWrite = Boolean(model.canWrite);
-  const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
+  const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new", "data-part": "new-routine" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
   if (!model.routines.length) {
     return { ...base, body: [emptyBlock("No routine yet. A routine starts a flow on a schedule, after you approve its exact content."), newRoutine] };
   }

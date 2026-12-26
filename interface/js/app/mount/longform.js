@@ -182,6 +182,8 @@ function newRoutineForm(onCreate, onType) {
     /** A refusal that arrived while the form is shown. @param {string} refused */
     refused(refused) { said.replaceChildren(note("error", refused)); },
     clear() { write(null); },
+    says: () => said.children.length > 0,
+    reveal() { said.scrollIntoView?.({ block: "nearest" }); },
     created() { said.replaceChildren(formLine(CREATED)); },
     /**
      * The flows it offers (the answer of `flows`) and whether the page may create a routine.
@@ -236,7 +238,8 @@ export function mount(first) {
   let discarding = null;   // the dialog that asks before a held file is discarded
   // the routines: the sentence after each routine's state, by its name; the preview open and what it drew
   const rt = { notes: /** @type {Record<string, string>} */ ({}), busy: false, preview: /** @type {ReadHandle | null} */ (null),
-    drawn: /** @type {DrawnPreview | null} */ (null), seen: /** @type {DrawnPreview | null} */ (null) };
+    drawn: /** @type {DrawnPreview | null} */ (null), seen: /** @type {DrawnPreview | null} */ (null),
+    say: false, unfold: /** @type {boolean | null} */ (null) };
 
   /** @type {ReturnType<typeof createVideos> | null} */
   let videos = null;
@@ -255,8 +258,35 @@ export function mount(first) {
     if (entry?.created) {
       if (!entry.values) newRoutine.clear();     // what was typed since stays
       newRoutine.created();
+      rt.say = true;
       store().put(routineKey(), { created: null });
-    } else if (entry?.refused) newRoutine.refused(entry.refused);
+    } else if (entry?.refused) {
+      newRoutine.refused(entry.refused);
+      rt.say = true;
+    }
+  }
+
+  /** @type {WeakSet<Element>} */
+  const bound = new WeakSet();
+  /** The disclosure of "New routine": open as the person left it, or when something is kept or said in it; what is newly said comes into view. */
+  function reveal() {
+    const details = /** @type {HTMLDetailsElement | null} */ (screen?.panel.el.querySelector("details[data-part=new-routine]") || null);
+    if (!details) return;
+    if (!bound.has(details)) {
+      bound.add(details);
+      details.querySelector("summary")?.addEventListener("click", () => { rt.unfold = !details.open; });
+      details.open = rt.unfold ?? (Boolean(store().get(routineKey())?.values) || newRoutine.says());
+    }
+    if (rt.say && newRoutine.says()) {
+      rt.say = false;
+      details.open = true;
+      newRoutine.reveal();
+    }
+  }
+  /** What the store says of the routine changed while the form is shown. */
+  function toldRoutine() {
+    heardRoutine();
+    reveal();
   }
 
   const newRoutine = newRoutineForm(async (fields) => {
@@ -355,6 +385,7 @@ export function mount(first) {
     if (next === "routines") {
       const routine = store().get(store().key(id, "routine"));
       newRoutine.give(routine?.values, routine?.refused);
+      Object.assign(rt, { unfold: null, say: Boolean(routine?.refused) });
       heardRoutine();
     }
     Object.assign(rt, { notes: {}, busy: false });
@@ -416,14 +447,18 @@ export function mount(first) {
     const key = instructionsKey();
     store().show(shower, [key], heard);
     const read = savedInstructions();
-    const { ahead, dropped, rebased } = read ? store().settle(key, String(read.text || ""), model.instructionsBase(read), sameText) : { ahead: null, dropped: false, rebased: false };
+    const main = handles.get("main");
+    const { ahead, dropped, rebased, ended } = read ? store().settle(key, String(read.text || ""), model.instructionsBase(read), sameText, (wait) => main?.since?.(wait) ?? true)
+      : { ahead: null, dropped: false, rebased: false, ended: false };
     const current = read && ahead ? { ...read, text: ahead.text, sha256: ahead.hash } : read;
     // a Save that is read as written after all leaves nothing pending, nor its refusal
     if (dropped) Object.assign(ins, { typed: false, sent: null, base: null, refused: null, answer: null });
     // while the person has typed nothing and no Save is pending or refused, the field shows the newest answer, and that answer is the base of a Save
     if (!ins.typed && (ins.sent === null || ins.answer === null)) ins.answer = current;
     // text typed on while its save was out stands on what was saved: once that is read, its hash is the one the next save sends
-    if (rebased && current) ins.base = model.instructionsBase(current);
+    const left = ended ? store().get(key) : null;
+    if (typeof left?.text === "string") ins.base = left.base ?? ins.base;
+    if (rebased) ins.refused = null;
     const shown = model.instructionsModel({ state, answer: ins.answer, text: ins.sent, refused: ins.refused });
     const compared = current ? { saved: String(current.text || ""), savedBase: model.instructionsBase(current), began: ins.answer ? String(ins.answer.text || "") : null,
       guard: ins.base ?? model.instructionsBase(ins.answer) } : {};
@@ -472,15 +507,16 @@ export function mount(first) {
     ins.refused = null;
     ins.saving = true;
     const from = model.instructionsBase(savedInstructions());
+    const readNow = handles.get("main");
     kept.put(key, { text, base: own, from, refused: null, late: null });
     const trip = kept.begin(key);
     draw();
     try {
-      await ctx.api.instructionsSet(p, text, sent);
-      trip.taken({ after: text, from });     // until it is read, the text written stands for the saved one, and what is typed on is built on it
+      const got = /** @type {{ sha256?: unknown } | null | undefined} */ (await ctx.api.instructionsSet(p, text, sent));
+      // until a read that starts from here comes, the text written stands for the saved one
+      trip.taken({ after: text, from, wait: readNow?.mark?.() ?? 0, written: typeof got?.sha256 === "string" ? got.sha256 : null });
       if (mine === generation) draw();
-      const main = handles.get("main");
-      if (main) await main.reload();
+      await readNow?.fresh?.();
       if (mine !== generation) return;
       // what the store still keeps (text typed on meanwhile) with the hash the draw above may already have moved
       const left = kept.get(key);
@@ -490,7 +526,8 @@ export function mount(first) {
       const unauthorized = isObject(e) && e.status === 401;
       const words = failureText(e);
       // a refusal of a text the person discarded meanwhile, or that is read as saved after all, says nothing
-      const unsaid = unauthorized || typeof kept.get(key)?.text !== "string";
+      const rebased = isObject(e) && e.status === 409 && kept.get(key)?.base !== own;     // by the read after an earlier Save, meanwhile
+      const unsaid = unauthorized || rebased || typeof kept.get(key)?.text !== "string";
       if (unsaid) trip.unknown();
       else trip.refused(words);
       if (mine !== generation) return;
@@ -590,10 +627,11 @@ export function mount(first) {
     }
     const flows = stateOf("flows");
     newRoutine.set(model.routineFlows(flows ? flows.value : null), ctx.can("routine-create"));
-    store().show(shower, [routineKey()], heardRoutine);
+    store().show(shower, [routineKey()], toldRoutine);
     const inPreview = () => screen?.panel.el.querySelector("[data-part=routine-preview]") || null;
     const held = Boolean(inPreview()?.contains(document.activeElement));      // asked before the drawing, which gives the focus to a new button
     put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);
+    reveal();
     rt.drawn = next;      // what the preview shows now: the approval and the consent send its hashes
     rt.seen = next || rt.seen;
     // other content is never one key press from its approval: the focus goes to the line that says it changed, or the line comes into view

@@ -54,7 +54,8 @@ export function createUnsaved({ area, row, written, discard = null, changed, new
   mine.addEventListener("click", () => { area.focus(); saveMine(); });     // the button goes once the text is saved
   const more = h("div", { class: "wb-blk-actions wb-blk-unsaved-mine" }, mine);
   const after = h("div", { class: "wb-blk-unsaved" });
-  const described = area.getAttribute("aria-describedby");
+  // a kept field still names the note of an earlier redraw, which is gone
+  const described = (area.getAttribute("aria-describedby") || "").split(" ").filter((x) => x && !x.startsWith("wb-blk-unsaved-")).join(" ") || null;
   const own = [...row.children];     // the form's buttons
   own.forEach((b) => b.setAttribute("data-key", `own ${b.textContent}`));     // a redraw finds the focused one again
 

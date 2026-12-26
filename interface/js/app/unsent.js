@@ -13,10 +13,12 @@ export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "m
  * @typedef {typeof PLACES[number]} Place
  * @typedef {{ text: string, after: number, until?: number, refused?: boolean }} Line a chat line the service did not take (`models/drawer.js`)
  * @typedef {{
- *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null, from?: string | null, created?: boolean | null,
+ *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null, from?: string | null, wait?: number | null, written?: string | null,
+ *   unanswered?: { text: string, after: number } | null, created?: boolean | null,
  *   refused?: string | null, late?: number | null, lines?: Line[] | null, note?: string | null, posting?: boolean, onWay?: boolean
  * }} Entry `text`; `base`, the hash (or, for a description, the text) given with what the person began from; `item`, the memory in edit; `values`, the
- *   routine form's; `after`, the text a Save wrote, until it is read, and `from`, what the last Save was sent over; `created`, a routine
+ *   routine form's; `after`, the text a Save wrote, until it is read; `from`, what the last Save was sent over; `wait`, the mark a read must start after to
+ *   end the wait, and `written`, the hash the Save answered with; `unanswered`, the chat line given up with no answer; `created`, a routine
  *   created while its form was away; `refused`, the service's sentence; `late`, its order while nobody saw
  *   it; for the chat also its lines, the sentence under them and whether a line is being posted or answered
  * @typedef {{ taken: (patch?: Entry) => void, refused: (words: string, patch?: Entry) => void, unknown: (patch?: Entry) => void }} Trip
@@ -35,6 +37,10 @@ export function createUnsent({ changed = () => {} } = {}) {
   const entries = new Map();
   /** @type {Map<object, { keys: string[], redraw: () => void }>} what each mount shows now */
   const shown = new Map();
+  /** @type {Map<string, number>} how often a saved text moved under each field: a Save taken, and its wait ended */
+  const turns = new Map();
+  /** @param {string} key */
+  const turned = (key) => turns.set(key, (turns.get(key) || 0) + 1);
   let age = 0;     // moves with `forget`: what was begun before it does nothing from then on
   let order = 0;
 
@@ -62,26 +68,38 @@ export function createUnsent({ changed = () => {} } = {}) {
     /** The entry, or null; read only. @param {string} key @returns {Readonly<Entry> | null} */
     get: (key) => entries.get(key) || null,
     /**
-     * What a read of a saved text says of what is kept. While the read after a Save has not come (`hash` is still the one the Save was sent over), the
-     * text just written stands for the saved one (`ahead`). Once it is read, what was typed on is built on it (`rebased`). A text that is the saved one
-     * is kept no longer, nor is its refusal (`dropped`): the Save worked, also where its answer was lost. While what is read is still what a Save was sent
-     * over (`from`), that Save wrote nothing, so a Save of the unchanged text keeps its refusal.
+     * What a read of a saved text says of what is kept. After a Save the text just written stands for the saved one (`ahead`) until a read that started
+     * after its answer has come (`ended`; `since` says so), and that read says what is saved, whatever it holds. What was typed on is built on the text
+     * written when the read holds it (`rebased`); when it holds another, the kept hash does not move to it. A text that is the saved one is kept no
+     * longer, nor is its refusal (`dropped`): the Save worked, also where its answer was lost. While what is read is still what a Save was sent over
+     * (`from`), that Save wrote nothing, so a Save of the unchanged text keeps its refusal.
      * @param {string} key @param {string} saved the text read @param {string} hash of it @param {(a: string, b: string) => boolean} same
+     * @param {(wait: number, from: string) => boolean} since
      */
-    settle(key, saved, hash, same) {
+    settle(key, saved, hash, same, since) {
       let entry = entries.get(key);
+      let ended = false;
       let rebased = false;
-      if (typeof entry?.after === "string" && hash !== entry.from) {
-        rebased = typeof entry.text === "string" && same(entry.after, saved);
-        put(key, { after: null, from: null, base: rebased ? hash : entry.base ?? null });
+      if (typeof entry?.after === "string" && since(Number(entry.wait), String(entry.from))) {
+        ended = true;
+        const typed = typeof entry.text === "string";
+        const held = typeof entry.written === "string" ? hash === entry.written : same(entry.after, saved);
+        rebased = typed && held;
+        // a text put back to what it was typed over still reads as changed, also when the answer carried no hash
+        const before = entry.base === hash ? "unread" : entry.base ?? null;
+        const base = !typed ? null : held ? hash : entry.written ?? before;
+        put(key, { after: null, from: null, wait: null, written: null, base, ...(rebased ? { refused: null, late: null } : {}) });
+        turned(key);
         entry = entries.get(key);
       }
       const ahead = typeof entry?.after === "string" ? { text: entry.after, hash: String(entry.from) } : null;
       const unwritten = !ahead && entry?.from === hash;
       const dropped = !unwritten && typeof entry?.text === "string" && same(entry.text, ahead ? ahead.text : saved);
       if (dropped) put(key, { text: null, base: null, from: ahead ? ahead.hash : null, refused: null, late: null });
-      return { ahead, dropped, rebased };
+      return { ahead, dropped, rebased, ended };
     },
+    /** How often the saved text of a place moved: a field follows it then, also while it holds the focus. @param {string} key */
+    turn: (key) => turns.get(key) || 0,
     /** The mounts that show this place draw it again. @param {string} key */
     tell(key) { owners(key).forEach((own) => own.redraw()); },
     /** Merge into the entry; an entry left with nothing in it is deleted. Nobody is told: typing never draws again. */
@@ -108,8 +126,9 @@ export function createUnsent({ changed = () => {} } = {}) {
         taken: (patch = {}) => end(() => {
           const now = entries.get(key) || {};
           const same = now.text === sent.text && JSON.stringify(now.values) === sent.values;
-          const cleared = same ? { text: null, base: null, item: null, values: null, after: null, from: null } : {};
+          const cleared = same ? { text: null, base: null, item: null, values: null, after: null, from: null, wait: null, written: null } : {};
           put(key, { ...cleared, refused: null, late: null, ...patch });
+          if (typeof patch.after === "string") turned(key);
         }),
         refused: (words, patch = {}) => end(() => {
           const here = owners(key);
@@ -155,6 +174,7 @@ export function createUnsent({ changed = () => {} } = {}) {
     /** "Forget the token": everything goes. */
     forget() {
       entries.clear();
+      turns.clear();
       age += 1;
     },
   };

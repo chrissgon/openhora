@@ -162,7 +162,7 @@ An object's id is checked by its kind's rule; the audit's query keeps only its c
   client sends it only as the `Authorization: Bearer` header and logs nothing. Beside the token, `sessionStorage` holds only the five preferences of `js/app/prefs.js` under their `openhora.pref.` keys; no other module touches it, and no module of the page touches `localStorage`. `runtime/tests/test_interface_files.py` keeps that.
 - **Unsent and unsaved text lives in the page's memory and nowhere else** (`js/app/unsent.js`): the chat message, a refused line, the profile, a memory in
   edit, the instructions, a source's description and the New routine form come back at their place after it closed, the project changed or the token was
-  asked again, never in another project, and a reload or "Forget the token" drops them. A saved text is kept with the hash it was typed over. Until the read after a Save arrives, the text written stands for the saved one; a send with no answer in 60 seconds is given up and its text stays. Never kept: the
+  asked again, never in another project, and a reload or "Forget the token" drops them. A saved text is kept with the hash it was typed over. Until a read that started after a Save's answer arrives, the text written stands for the saved one, and that read says what is saved whatever it holds; a send with no answer in 60 seconds is given up, its text stays and the field says it may have arrived. Never kept: the
   token, the pairing code and the phone's name, and files. The decision card keeps its own (W2-171).
 - **Text is text.** What came from the service goes into the page with `textContent` or a text node; the page never builds
   markup from a string.

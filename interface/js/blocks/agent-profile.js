@@ -21,7 +21,8 @@ import { meterName, cardsName, profileCount } from "./agent-model.js";
  * @typedef {{ id: number, text: string, date: string, source: string, writer: { agent: string } | { word: string }, external?: boolean }} MemoryItem
  * `editing.base` is the hash of the item's text drawn.
  * @typedef {{ items: (MemoryItem | { tomb: string })[], filter?: boolean, editing?: { text: string, base?: string, error?: string } }} MemoryData
- * @typedef {{ text?: string | null, base?: string | null }} KeptText what the caller keeps for a field: the text and the hash it was typed over
+ * @typedef {{ text?: string | null, base?: string | null, turn?: number }} KeptText what the caller keeps for a field: the text and the hash it was typed over, and
+ * how often the saved text moved under it (a Save taken, or read)
  * @typedef {{ onSaveProfile: (text: string, base: string | null) => void, onAccept: () => void, onReject: () => void, onFilter: (on: boolean) => void, onEditMemory: (id: number) => void,
  *   onEraseMemory: (id: number) => void, onSaveMemory: (text: string, base: string | null) => void, onCancelMemory: () => void, onEraseChat: () => void, onEraseAll: () => void,
  *   textOf?: (place: "profile" | "memory") => KeptText | null, onText?: (place: "profile" | "memory", text: string, base: string | null) => void,
@@ -58,7 +59,7 @@ function field(label, text, rows, help, counted = false) {
  * A field's `onInput` is the section's of the last draw.
  */
 export function createFieldKeeper() {
-  /** @typedef {ReturnType<typeof field> & { base: string, guard: string | null, onInput: (() => void) | null }} Kept */
+  /** @typedef {ReturnType<typeof field> & { base: string, guard: string | null, onInput: (() => void) | null, turn?: number }} Kept */
   /** @type {Map<string, Kept>} */
   const fields = new Map();
   return {
@@ -71,13 +72,16 @@ export function createFieldKeeper() {
       const typed = own && typeof own.text === "string" ? own : null;
       const kept = fields.get(key);
       if (!kept) {
-        const made = /** @type {Kept} */ ({ ...field(label, typed ? String(typed.text) : text, rows, help, counted), base: text, guard: typed ? typed.base || null : guard, onInput: null });
+        const made = /** @type {Kept} */ ({ ...field(label, typed ? String(typed.text) : text, rows, help, counted), base: text, guard: typed ? typed.base || null : guard, onInput: null, turn: own?.turn });
         made.area.addEventListener("input", () => { if (made.onInput) made.onInput(); });
         fields.set(key, made);
         return made;
       }
       const untouched = sameText(kept.area.value, kept.base);
-      if (text !== kept.base && !(untouched && document.activeElement === kept.area)) {
+      // a focused field keeps its text while a poll brings another; not when the person's own Save moved it
+      const moved = own?.turn !== kept.turn;
+      kept.turn = own?.turn;
+      if (text !== kept.base && !(untouched && !moved && document.activeElement === kept.area)) {
         if (untouched) kept.area.value = text;
         kept.base = text;
       }
