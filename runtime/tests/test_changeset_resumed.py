@@ -108,7 +108,7 @@ def test_one_refused_new_file_among_good_ones_is_kept_out_and_the_good_ones_go_o
     second, item = answer(path, first)
     assert copy_of(second, "src/one.txt") == "one\n" and copy_of(second, refused) is None
     assert holds(second) == {"src/one.txt", "src/two.txt", "seen.txt"} and not changeset.load(second["run_dir"])["blocked"]
-    assert LEFT in item["payload"]["notes"] and f"- not in your copy: {refused}" in item["body"]
+    assert LEFT in item["payload"]["notes"] and f"- not in this work: {refused}" in item["body"]
     prompt = (tree["adapter"] / "prompt-2").read_text()
     assert "of an earlier try of this task" in prompt and f"- {refused}: {reason}" in prompt and "- src/one.txt\n" in prompt and f"- not in your copy: {refused}" in prompt
     if kind == "credential":
@@ -125,7 +125,7 @@ def test_a_key_added_to_a_file_the_start_holds_gives_the_starts_version(tree):
     assert item["payload"]["notes"] == [REFUSED]
     third, item = answer(path, second)
     assert copy_of(third, "seen.txt") == "released\n" and holds(third) == {"src/app.py", "src/new.txt", "seen.txt"}
-    assert "- older in your copy: src/app.py" in item["body"]
+    assert "- older here: src/app.py" in item["body"]
 
 
 def test_good_in_one_try_and_refused_in_the_next_gives_the_first_text(tree):
@@ -134,7 +134,7 @@ def test_good_in_one_try_and_refused_in_the_next_gives_the_first_text(tree):
     second, item = answer(path, first)
     assert item["payload"]["notes"][0] == AGAIN
     third, item = answer(path, second)
-    assert copy_of(third, "seen.txt") == "good\n" and "- older in your copy: src/x.txt" in item["body"]
+    assert copy_of(third, "seen.txt") == "good\n" and "- older here: src/x.txt" in item["body"]
 
 
 def test_a_file_of_the_start_renamed_to_a_refused_name_is_back(tree):
@@ -143,7 +143,7 @@ def test_a_file_of_the_start_renamed_to_a_refused_name_is_back(tree):
     second, item = release(path, first)
     assert item["payload"]["notes"] == [AGAIN]
     third, item = answer(path, second)
-    assert copy_of(third, "src/report.txt") == "report\n" and "- not in your copy: src/the report.txt" in item["body"]
+    assert copy_of(third, "src/report.txt") == "report\n" and "- not in this work: src/the report.txt" in item["body"]
 
 
 def test_a_project_file_renamed_to_a_refused_name_stays_removed_and_is_named(tree):
@@ -152,7 +152,7 @@ def test_a_project_file_renamed_to_a_refused_name_stays_removed_and_is_named(tre
     first, item = run(path)
     assert item["payload"]["notes"] == [REFUSED] and "- removed: src/app.py" in item["body"]
     second, item = answer(path, first)
-    assert copy_of(second, "src/app.py") is None and "- not in your copy: src/the app.py" in item["body"]
+    assert copy_of(second, "src/app.py") is None and "- not in this work: src/the app.py" in item["body"]
     prompt = (tree["adapter"] / "prompt-2").read_text()
     assert "- removed: src/app.py" in prompt and "git show HEAD:<path>" in prompt
 
@@ -163,7 +163,7 @@ def test_an_edit_of_the_start_is_there_again_after_a_rename_to_a_refused_name(tr
     second, item = answer(path, first)
     assert item["payload"]["notes"][0] == AGAIN
     third, item = answer(path, second)
-    assert copy_of(third, "src/app.py") == "v2\n" and "- back in your copy: src/app.py" in item["body"]
+    assert copy_of(third, "src/app.py") == "v2\n" and "- back again: src/app.py" in item["body"]
 
 
 def test_a_link_over_a_folder_that_holds_a_released_file_leaves_the_file_there(tree):
@@ -205,7 +205,7 @@ def test_a_commit_of_the_persons_over_a_kept_path_wins_and_the_kept_set_is_dropp
     commit(tree, "src/x.txt", "the person's\n")
     last, item = answer(path, out)
     assert copy_of(last, "src/x.txt") == "the person's\n" and copy_of(last, "src/kept.txt") is None
-    assert "- older in your copy: src/x.txt" in item["body"] and "- not in your copy: src/kept.txt" in item["body"]
+    assert "- older here: src/x.txt" in item["body"] and "- not in this work: src/kept.txt" in item["body"]
 
 
 def two_tasks(tree, script: str) -> str:
@@ -226,7 +226,7 @@ def test_a_set_of_another_task_in_between_drops_the_kept_set_and_it_is_named(tre
     run(path)
     again, item = answer(path, a)
     assert copy_of(again, "src/mine.txt") is None and LEFT in item["payload"]["notes"]
-    assert "- not in your copy: src/mine.txt" in item["body"]
+    assert "- not in this work: src/mine.txt" in item["body"]
     # It stays named after a run that changes nothing.
     assert "src/mine.txt" in [i["path"] for i in changeset.load(again["run_dir"])["left_out_earlier"]]
 
@@ -272,14 +272,14 @@ def test_five_tries_each_with_another_refused_file_lose_nothing(tree):
     for _ in range(5):
         out, item = answer(path, out)
     assert all(copy_of(out, f"src/f{n}.txt") == f"{n}\n" for n in range(1, 6))
-    assert all(f"- not in your copy: src/bad {n}" in item["body"] for n in range(1, 6))
+    assert all(f"- not in this work: src/bad {n}" in item["body"] for n in range(1, 6))
 
 
 def test_what_is_named_leaves_the_list_when_the_run_writes_it(tree):
     path = start(tree, tries(f'echo one > src/one.txt; echo "KEY={token()}" > src/bad.txt', "echo clean > src/bad.txt"))
     first, _item = run(path)
     second, item = answer(path, first)
-    assert "notes" not in item["payload"] and "in your copy" not in item["body"] and "src/bad.txt" in holds(second)
+    assert "notes" not in item["payload"] and "not in this work" not in item["body"] and "src/bad.txt" in holds(second)
 
 
 def test_the_next_review_lists_what_was_left_out_also_when_the_reply_is_long(tree):
@@ -292,7 +292,7 @@ def test_the_next_review_lists_what_was_left_out_also_when_the_reply_is_long(tre
     assert text.count(mark) == 1
     adapter.write_text(text.replace(mark, '    head -c 1500000 /dev/zero | tr "\\0" a > "$out/response.md" ;;'))
     _second, item = run(path)
-    assert item["payload"]["body_cut"] is True and f"- not in your copy: {refused}" in item["body"]
+    assert item["payload"]["body_cut"] is True and f"- not in this work: {refused}" in item["body"]
     assert len(item["body"].encode()) <= 1024 * 1024
 
 
@@ -348,7 +348,7 @@ def test_a_mode_holds_a_set_with_something_left_out_and_the_pull_request_names_i
     ops.release(path, second["pending_id"])      # a person may
     _gate, card = run(path)
     assert card["kind"] == "effect" and ["RUN_FILES_LEFT_OUT", {}] not in card["payload"].get("notes", [])
-    assert f"{phrases.en('RUN_FILES_LEFT_OUT')}\n- not in your copy: src/a b.txt" in card["body"]
+    assert f"{phrases.en('RUN_FILES_LEFT_OUT')}\n- not in this work: src/a b.txt" in card["body"]
     assert token() not in card["body"] and token() not in Path(card["payload"]["effect_file"]).read_text()
 
 
@@ -400,15 +400,15 @@ def test_a_good_part_whose_paths_do_not_fit_together_is_not_kept():
 # --- what a try undid, and words that stay true ------------------------------------------------------------------
 
 @pytest.mark.parametrize("first, undo, rel, word", [
-    ("echo r > src/r.txt", "rm src/r.txt", "src/r.txt", "back"),                      # a released file deleted
-    ("rm src/app.py; echo n > src/n.txt", "echo v1 > src/app.py", "src/app.py", "not"),      # a released removal undone
-    ("echo v2 > src/app.py", "echo v1 > src/app.py", "src/app.py", "back")])          # a released edit reverted
+    ("echo r > src/r.txt", "rm src/r.txt", "src/r.txt", "back again"),                # a released file deleted
+    ("rm src/app.py; echo n > src/n.txt", "echo v1 > src/app.py", "src/app.py", "not in this work"),      # a released removal undone
+    ("echo v2 > src/app.py", "echo v1 > src/app.py", "src/app.py", "back again")])          # a released edit reverted
 def test_what_a_try_undid_of_its_own_start_is_named(tree, first, undo, rel, word):
     path = start(tree, tries(first, f"{undo}; {SPACE}"))
     out, _item = run(path)
     second, _item = release(path, out)
     _third, item = answer(path, second)
-    assert f"- {word if word != 'not' else 'not'}{' in your copy'}: {rel}" in item["body"]
+    assert f"- {word}: {rel}" in item["body"]
 
 
 def test_a_project_folder_that_becomes_a_file_does_not_stick_the_request(tree):
@@ -435,9 +435,9 @@ def test_a_carried_word_is_checked_again_after_the_persons_commit(tree):
     out, _item = answer(path, out)
     commit(tree, "src/conf.txt", "the person's\n")
     out, item = answer(path, out)
-    assert "in your copy: src/conf.txt" in item["body"]      # the kept set is dropped: its text is not the person's
+    assert "older here: src/conf.txt" in item["body"]      # the kept set is dropped: its text is not the person's
     out, item = answer(path, out)
-    assert "- not in your copy: src/conf.txt" not in item["body"] and "- not in your copy: src/k.txt" in item["body"]
+    assert "- not in this work: src/conf.txt" not in item["body"] and "- not in this work: src/k.txt" in item["body"]
 
 
 @pytest.mark.parametrize("carried, copy, start_files, said", [
@@ -455,14 +455,14 @@ def test_a_refused_deletion_is_back_in_the_copy(tree):
                  protected=["src/locked.txt"])
     first, _item = run(path)
     _second, item = answer(path, first)
-    assert "- back in your copy: src/locked.txt" in item["body"]
+    assert "- back again: src/locked.txt" in item["body"]
 
 
 def test_a_path_refused_again_has_only_its_own_line(tree):
     path = start(tree, tries(f"echo one > src/one.txt; {SPACE}", f"echo two > src/two.txt; {SPACE}"))
     first, _item = run(path)
     _second, item = answer(path, first)
-    assert "- refused: src/a b.txt: " in item["body"] and "in your copy: src/a b.txt" not in item["body"]
+    assert "- refused: src/a b.txt: " in item["body"] and "not in this work: src/a b.txt" not in item["body"]
 
 
 def test_the_pull_request_card_names_at_most_fifty_missing_files(tree):
@@ -477,4 +477,11 @@ def test_the_pull_request_card_names_at_most_fifty_missing_files(tree):
     first, _item = run(path)
     second, _item = answer(path, first)
     _gate, card = release(path, second)
-    assert card["body"].count("- not in your copy: ") == 50 and "- and 10 more" in card["body"]
+    assert card["body"].count("- not in this work: ") == 50 and "- and 10 more" in card["body"]
+
+
+def test_a_carried_word_of_a_folder_follows_what_is_left_inside():
+    carried = [{"path": "lib", "state": "older in your copy", "had": None}]
+    there = changeset.missing(carried, None, None, {"lib/x.py": "1"})
+    gone = changeset.missing(carried, None, None, {})
+    assert there["lib"]["state"] == "older in your copy" and gone["lib"]["state"] == "not in your copy"

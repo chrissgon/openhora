@@ -344,6 +344,10 @@ def good_part(made: dict, start) -> None:
                         and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"]))
 
 
+# The words of missing() as a card says them to the person, who has no copy; a run's prompt keeps the words.
+CARD_WORDS = {"not in your copy": "not in this work", "older in your copy": "older here", "back in your copy": "back again"}
+
+
 def missing(carried: list, tried, start, copy: dict) -> dict:
     """{path: {"state", "had"}} of what the work of earlier tries holds that the next copy does not have as it was.
     carried is the list named before, each with the hash the copy had then ("had"): it is checked again, so that no word
@@ -353,15 +357,18 @@ def missing(carried: list, tried, start, copy: dict) -> dict:
     given = {f["path"]: f["sha256"] for f in start.get("files") or []}
     have = {rel: sha for rel, sha in copy.items() if rel not in set(start.get("removed") or [])}
     have.update(given)
+    def inside(path):      # a file there, or anything under it
+        return path in have or any(rel.startswith(path + "/") for rel in have)
+
     words = {}
     for item in carried:
         path, was = item["path"], item.get("had")
-        if have.get(path) == was:
+        if not inside(path):
+            words[path] = "not in your copy"
+        elif have.get(path) == was:
             words[path] = item["state"]
         elif path in given:
             words[path] = "older in your copy"
-        elif path not in have:
-            words[path] = "not in your copy"
         # else the project's own text took its place since: the person's, and nothing is missing
     if tried and tried.get("blocked"):
         undone = tried.get("undone") or {}
@@ -378,12 +385,11 @@ def missing(carried: list, tried, start, copy: dict) -> dict:
             path = item["path"]
             if not path:
                 continue
-            inside = path in have or any(rel.startswith(path + "/") for rel in have)
             if item.get("gone"):
-                if inside:
+                if inside(path):
                     words[path] = "back in your copy"
             else:
-                words[path] = "older in your copy" if inside else "not in your copy"
+                words[path] = "older in your copy" if inside(path) else "not in your copy"
     return {path: {"state": word, "had": have.get(path)} for path, word in words.items()}
 
 

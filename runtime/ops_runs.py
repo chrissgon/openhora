@@ -145,8 +145,7 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
     whose refused paths are named when it is blocked; absent is {path: {"state"}}, what earlier tries hold that the copy
     does not. unseen is how many
     files of the project a run with the web did not receive (workcopy, "undeclared"): above 0, one paragraph after the
-    instructions says so. resumed is the change set the run starts from: when it is a blocked one (changeset.resumed), one
-    paragraph says what is in the copy and what was refused."""
+    instructions says so."""
     parts = [request_text.strip()]
     if (task_text or "").strip():
         parts += ["", "For this task: " + task_text.strip()]

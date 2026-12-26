@@ -794,7 +794,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     lines += [f"- {item['change']}: {workcopy.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
     lines += [f"- removed: {workcopy.shown_path(rel)}" for rel in made["removed"]]
     listed = [f"- refused: {workcopy.shown_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
-    listed += [f"- {item['state']}: {workcopy.shown_path(item['path'])}" for item in left]
+    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {workcopy.shown_path(item['path'])}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"]}
