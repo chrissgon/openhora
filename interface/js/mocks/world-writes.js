@@ -388,7 +388,7 @@ export async function say(ctx, P, body) {
     let reply;
     if (word === "/help") reply = ["Commands, one per line:", ...F.commands.commands.map((c) => `${c.command} ${c.arguments}`.trim() + "  " + c.help)].join("\n");
     else if (word === "/status" || word === "/progress") reply = progress(ctx, P).text;
-    else if (word === "/pending") reply = P.pending.filter((p) => p.status === "open").map((p) => `#${p.id} ${p.kind}: ${p.title}`).join("\n") || "Nothing waits for you.";
+    else if (word === "/pending") reply = P.pending.filter((p) => p.status === "open").map((p) => `#${p.id} ${p.kind === "effect" ? "request" : p.kind}: ${p.title}`).join("\n") || "Nothing waits for you.";
     else reply = `${word} is a command of the terminal. In the demo, try /help, /status or /pending.`;
     addMessage(ctx, P, "user", text);
     addMessage(ctx, P, "assistant", reply);

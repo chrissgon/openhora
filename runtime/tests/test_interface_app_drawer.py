@@ -18,10 +18,14 @@ import copy
 import json
 from pathlib import Path
 
+import standin_tree as st
 from test_interface_blocks import INTERFACE, needs_node, run_node
 
 FIXTURES = INTERFACE / "js" / "mocks" / "fixtures"
 PLANNING = "planning"
+ops_natural = st.load("ops_natural")
+phrases = st.load("phrases")
+
 MODES = ["stopped", "supervised", "milestones", "autonomous", "autonomous-with-policy"]
 NOT_AVAILABLE = "This needs a newer openhora service."
 WRITES = ["setMode", "setModel", "giveConsent", "profileSet", "profileAccept", "profileReject", "say", "memoryEdit", "memoryErase", "memoryEraseAll", "threadErase"]
@@ -761,3 +765,82 @@ out.gone = gone.slice();
     assert o["settings"] is True and o["afterSettings"] == ["Settings"] and o["profile"] is True and o["afterProfile"] == ["Profile"], "the tour's tab is shown by name"
     assert o["empty"] is False
     assert o["calls"] == [] and o["gone"] == [], "showing a tab sends nothing and opens no route"
+
+
+# --- a chat answer that names a decision opens its card ----------------------------------------------------------------------------------------
+
+LANGUAGES = [{}, {"language": "pt-BR"}]
+KINDS = ["plan", "question", "review", "effect", "acceptance", "your_document"]
+
+
+def card(number: int, kind: str, **more) -> dict:
+    return {"id": number, "task_id": 3, "run_id": 4, "kind": kind, "title": "Post the launch note", "body": "Text.", **more}
+
+
+def read_reply(out: dict, cfg: dict) -> str:
+    return ops_natural._render("pending", out, cfg, "page")
+
+
+def ids_of(tmp_path: Path, texts: list) -> list:
+    return run_node(tmp_path, 'import { decisionIdsOf } from "@JS@/app/models/chat-decisions.js";\n'
+                    f"console.log(JSON.stringify({json.dumps(texts)}.map((t) => decisionIdsOf(t))));\n")
+
+
+@needs_node
+def test_the_answer_that_names_a_decision_is_read_in_every_form_the_runtime_writes(tmp_path):
+    cases = []
+    for cfg in LANGUAGES:
+        def cut(number):
+            return phrases.text("NAT_KEPT_CUT", cfg, id=number)
+        rows = [card(n + 2, kind) for n, kind in enumerate(KINDS)]
+        listed = read_reply({"pending": rows}, cfg)
+        cases += [
+            (f"{read_reply(card(5, 'effect'), cfg)}\n{cut(5)}", [5]),
+            (f"Anything said before.\n{cut(12)}", [12]),
+            (listed, [r["id"] for r in rows]),
+            (f"{listed}\n{cut(5)}", [r["id"] for r in rows]),
+            (f"{read_reply({'pending': rows[:2]}, cfg)}\n{cut(9)}\n{cut(11)}", [2, 3]),
+        ]
+        cases += [(read_reply(card(7, kind), cfg), [7]) for kind in KINDS]
+        cases.append((read_reply({"id": 8, "kind": "plan", "title": "A plan"}, cfg), [8]))
+    cases += [(json.dumps(card(4, "question"), indent=2), [4]), (json.dumps({"pending": [card(4, "question"), card(9, "plan")]}), [4, 9]),
+              (json.dumps({"pending": [card(4, "question"), card(4, "question")]}), [4])]
+    for (text, wanted), got in zip(cases, ids_of(tmp_path, [t for t, _ in cases])):
+        assert got == wanted, text
+
+
+@needs_node
+def test_a_number_in_any_other_answer_opens_no_card(tmp_path):
+    texts = ["2 tasks are running.\n#2 is the slowest.", "Request 1 is open: see decision 1.", "#3 question from the assistant: which one?",
+             "#1 plan: Move the guides\nThat is all.", "id: 1\nname: something", "id: 1\nkind: note", "The kind: plan\nid: 1", '{"id": 1', '{"id": "1", "kind": "plan"}',
+             '{"id": 1, "kind": "note"}', '{"pending": []}', '{"pending": [{"id": 1}]}', "[1]", "null", "",
+             "Some of the text of decision 3 is left out here. Open decision 4 to see it whole.",
+             f"{phrases.text('NAT_KEPT_CUT', {}, id=3)}\nAnd more."]
+    for text, got in zip(texts, ids_of(tmp_path, texts)):
+        assert got == [], text
+
+
+ANSWER_CHAT = {"messages": [
+    {"id": 1, "role": "user", "author": "person", "text": "#1 plan: a line the person typed", "created_at": "2026-10-01T08:00:00Z"},
+    {"id": 2, "role": "assistant", "author": PLANNING, "text": "#1 plan: Move the guides\n#99 question: Gone already", "created_at": "2026-10-01T08:01:00Z"},
+    {"id": 3, "role": "assistant", "author": PLANNING, "text": "#99 question: Gone already", "created_at": "2026-10-01T08:02:00Z"},
+]}
+
+
+@needs_node
+def test_an_answer_about_an_open_decision_carries_its_row_and_a_closed_one_carries_none(tmp_path):
+    o = drive(tmp_path, r"""
+await tab("Chat");
+const rows = () => Array.from(drawer().querySelectorAll(".wb-blk-agd-msg")).map((m) => m.querySelectorAll("button").map((b) => b.textContent));
+out.rows = rows();
+const at = mark();
+drawer().querySelectorAll(".wb-blk-agd-msg").map((m) => m.querySelector("button")).filter(Boolean)[0].click();
+await settle();
+out.gone = gone.slice();
+out.writes = since(at).filter((c) => WRITES.includes(c[0]));
+""", answers=data(conversation=ANSWER_CHAT))
+    first = next(r for r in PENDING["pending"] if r["id"] == 1)
+    person, open_one, closed_one = o["rows"]
+    assert person == [] and closed_one == [], "the person's line and a closed decision draw no row"
+    assert len(open_one) == 1 and first["title"] in open_one[0], "an open decision of any agent is drawn as its row"
+    assert o["gone"] == [f"#/p/{PID}/card/1"] and o["writes"] == [], "the press opens the card and decides nothing"
