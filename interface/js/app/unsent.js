@@ -1,0 +1,137 @@
+// @ts-check
+// What a person typed on the page and did not send or save (KEEP-TYPED): one store per page, kept by project, place and agent or source, in page memory
+// only. Nothing of it goes to the browser's storage, so a reload drops it. Only the mounts write to it, on `input`. An entry is cleared by what takes
+// its text (`begin`'s `taken`), by the person (Discard, Cancel, an emptied message field) and by "Forget the token" (`forget`).
+// A refusal nobody is shown is "late": the shell says it once, in the toasts' stack, until a mount shows its place or the person closes it.
+// The closed `PLACES` list is what may be kept: never the token, the pairing code or a file.
+// No document.
+
+/** The places a typed text may be kept for. */
+export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "memory", "instructions", "description", "routine"]));
+
+/**
+ * @typedef {typeof PLACES[number]} Place
+ * @typedef {{ text: string, after: number, until?: number, refused?: boolean }} Line a chat line the service did not take (`models/drawer.js`)
+ * @typedef {{
+ *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null,
+ *   refused?: string | null, late?: number | null, lines?: Line[] | null, note?: string | null, posting?: boolean, onWay?: boolean
+ * }} Entry `text`; `base`, the hash (or, for a description, the text) given with what the person began from; `item`, the memory in edit; `values`, the
+ *   routine form's; `after`, the text that was sent while the person typed on; `refused`, the service's sentence; `late`, its order while nobody saw
+ *   it; for the chat also its lines, the sentence under them and whether a line is being posted or answered
+ * @typedef {{ taken: (patch?: Entry) => void, refused: (words: string, patch?: Entry) => void, unknown: (patch?: Entry) => void }} Trip
+ * @typedef {{ key: string, project: string, place: Place, id: string, order: number }} Late
+ * @typedef {ReturnType<typeof createUnsent>} Unsent
+ */
+
+/** A field that holds nothing. An empty text is something: it empties what is saved. @param {unknown} value */
+const empty = (value) => value === undefined || value === null || value === false || (Array.isArray(value) && value.length === 0);
+
+/**
+ * @param {{ changed?: () => void }} [options] `changed`: called when the oldest late refusal may be another one (the shell draws again)
+ */
+export function createUnsent({ changed = () => {} } = {}) {
+  /** @type {Map<string, Entry>} */
+  const entries = new Map();
+  /** @type {Map<object, { keys: string[], redraw: () => void }>} what each mount shows now */
+  const shown = new Map();
+  let age = 0;     // moves with `forget`: what was begun before it does nothing from then on
+  let order = 0;
+
+  /** @param {string} key @param {Entry} patch */
+  function put(key, patch) {
+    const next = /** @type {Record<string, unknown>} */ ({ ...entries.get(key), ...patch });
+    for (const name of Object.keys(next)) if (empty(next[name])) delete next[name];
+    if (Object.keys(next).length) entries.set(key, /** @type {Entry} */ (next));
+    else entries.delete(key);
+  }
+
+  /** @param {string} key */
+  const owners = (key) => [...shown.values()].filter((own) => own.keys.includes(key));
+
+  return {
+    /**
+     * The key of one place of one project: the route's ids, never a shown name.
+     * @param {string | null} project @param {Place} place @param {string} [id] the agent, or the source
+     */
+    key(project, place, id = "") {
+      if (!(/** @type {readonly string[]} */ (PLACES)).includes(place)) throw new Error(`nothing is kept for the place ${place}`);
+      if (typeof project !== "string" || !project) throw new Error("what is typed is kept by project");
+      return JSON.stringify([project, place, id]);
+    },
+    /** The entry, or null; read only. @param {string} key @returns {Readonly<Entry> | null} */
+    get: (key) => entries.get(key) || null,
+    /** Merge into the entry; an entry left with nothing in it is deleted. Nobody is told: typing never draws again. */
+    put,
+    /** @param {string} key */
+    drop(key) { entries.delete(key); },
+    /**
+     * Before a request: how it ended, said once. `taken` clears the text when it is still the text that was sent (what was typed since stays);
+     * `refused` keeps the service's sentence, drawn now where the place is shown and late where it is not; `unknown` says nothing of the text.
+     * @param {string} key @returns {Trip}
+     */
+    begin(key) {
+      const mine = age;
+      const before = entries.get(key) || {};
+      const sent = { text: before.text, values: JSON.stringify(before.values) };
+      let ended = false;
+      /** @param {() => void} fn */
+      const end = (fn) => {
+        if (ended || mine !== age) return;
+        ended = true;
+        fn();
+      };
+      return {
+        taken: (patch = {}) => end(() => {
+          const now = entries.get(key) || {};
+          const same = now.text === sent.text && JSON.stringify(now.values) === sent.values;
+          const cleared = same ? { text: null, base: null, item: null, values: null, after: null } : {};
+          put(key, { ...cleared, refused: null, late: null, ...patch });
+        }),
+        refused: (words, patch = {}) => end(() => {
+          const here = owners(key);
+          put(key, { ...patch, refused: words, late: here.length ? null : (order += 1) });
+          if (here.length) here.forEach((own) => own.redraw());
+          else changed();
+        }),
+        unknown: (patch = {}) => end(() => put(key, patch)),
+      };
+    },
+    /**
+     * The places a mount shows now; none at its dispose. A late refusal of one of them has been seen.
+     * @param {object} owner @param {string[]} keys @param {(() => void) | null} redraw
+     */
+    show(owner, keys, redraw) {
+      if (!keys.length || !redraw) { shown.delete(owner); return; }
+      shown.set(owner, { keys, redraw });
+      let seen = false;
+      for (const key of keys) {
+        if (!entries.get(key)?.late) continue;
+        put(key, { late: null });
+        seen = true;
+      }
+      if (seen) changed();
+    },
+    /** The oldest refusal nobody has seen. @returns {Late | null} */
+    late() {
+      /** @type {Late | null} */
+      let found = null;
+      for (const [key, entry] of entries) {
+        if (!entry.late || (found && found.order < entry.late)) continue;
+        const [project, place, id] = JSON.parse(key);
+        found = { key, project, place, id, order: entry.late };
+      }
+      return found;
+    },
+    /** No longer late; the text and the words stay. @param {string} key */
+    seen(key) {
+      if (!entries.get(key)?.late) return;
+      put(key, { late: null });
+      changed();
+    },
+    /** "Forget the token": everything goes. */
+    forget() {
+      entries.clear();
+      age += 1;
+    },
+  };
+}

@@ -13,6 +13,8 @@
 //     kept over a newer answer keeps the older hash, so the service refuses it rather than write over the change); Accept and Reject send the drawn
 //     proposal's sha256.
 //   - Chat: `say` in the agent's conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`.
+//   - What is typed and not sent (KEEP-TYPED) is kept in the page's store (`unsent.js`) by project and agent: the drawer mirrors it, so it comes back
+//     after the drawer closed, the project changed or the token was asked again. A refused line stays until it is sent again or discarded.
 //   - Memory (G-37): Edit saves with the drawn item's sha256 as its base; Erase sends the drawn item's sha256; Erase all memories and Erase the chat
 //     (with the memories made from it when the box is checked) are their own writes. The erase dialog stays open across redraws until it is confirmed or
 //     cancelled (the dialog's `ERASE_CANCELLED` event).
@@ -21,6 +23,7 @@
 
 import { lineText } from "../../permissions.js";
 import { createScreen } from "../../screens/agent_drawer.js";
+import { createUnsent } from "../unsent.js";
 import { agentHash, auditHash, controlHash, guideHash, taskHash, teamHash } from "../routes.js";
 import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
@@ -126,6 +129,11 @@ export function mount(first) {
   /** How many memories were made from the agent's chat, by the last draw. */
   let chatMemories = 0;
   let busy = false;
+  /** The store a context built by hand does not give (a test). */
+  const spare = createUnsent();
+  const store = () => ctx.unsent || spare;
+  /** The store knows the places this mount shows by this. */
+  const shower = {};
 
   const project = () => /** @type {string} */ (ctx.route.project || "");
   const agent = () => /** @type {string} */ (ctx.route.agent || "");
@@ -141,6 +149,11 @@ export function mount(first) {
     return false;
   }
 
+  /** The store's key of one place of the route's agent. @param {import("../unsent.js").Place} place */
+  const keyOf = (place) => store().key(project(), place, agent());
+  /** A call refused for its token says nothing of what was sent. @param {unknown} e */
+  const unauthorized = (e) => Boolean(e && typeof e === "object" && /** @type {{ status?: unknown }} */ (e).status === 401);
+
   /** @param {string} kind @param {string} value */
   function href(kind, value) {
     const p = project();
@@ -154,7 +167,7 @@ export function mount(first) {
     return "#";
   }
 
-  /** Run one write at a time; `fail` gets the service's sentence of a refusal. @param {() => Promise<unknown>} send @param {(text: string) => void} fail */
+  /** Run one write at a time; `fail` gets the service's sentence of a refusal, and the error. @param {() => Promise<unknown>} send @param {(text: string, error: unknown) => void} fail */
   async function write(send, fail) {
     if (busy) return false;
     busy = true;
@@ -162,7 +175,7 @@ export function mount(first) {
       await send();
       return true;
     } catch (e) {
-      fail(refusal(e, "The service refused it."));
+      fail(refusal(e, "The service refused it."), e);
       return false;
     } finally {
       busy = false;
@@ -174,23 +187,27 @@ export function mount(first) {
   const allowed = (op) => ctx.can(op);
 
   /**
-   * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones; the job's sentence is said under the chat.
-   * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {{ text: string, after: number }} line
+   * Follow a chat line's job to its end; when it failed, the line goes back among the unsent ones of the chat it was sent to, shown or not, with the
+   * job's sentence under it. A poll that failed, or stopped, says nothing of the line: the conversation read shows whether it was stored.
+   * @param {import("../reads.js").Job} job @param {string} key the store's key of the chat the line was sent to @param {{ text: string, after: number }} line
    */
   async function follow(job, key, line) {
+    const kept = store();
+    const trip = kept.begin(key);
     /** @type {import("../reads.js").Job | null} */
     let last = null;
     try {
       last = await ctx.reads.follow(job);
     } catch (e) {
-      last = null;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
+      last = null;
     }
-    if (held !== key) return;
-    memory.onWay = false;
-    if (!last || last.state !== "failed") { draw(); return; }
-    const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
-    memory.unsent = [...(memory.unsent || []), line];
-    memory.sayNote = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
+    if (!last || last.state !== "failed") {
+      trip.unknown({ onWay: false });
+    } else {
+      const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
+      const words = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
+      trip.refused(words, { onWay: false, lines: [...(kept.get(key)?.lines || []), line], note: words });
+    }
     draw();
   }
 
@@ -202,7 +219,23 @@ export function mount(first) {
         href,
         onCopy: (text) => copy(text),
         onClose: () => ctx.close(),
-        onTab: (tab) => { memory.tab = tab; },
+        onTab: (tab) => { memory.tab = tab; draw(); },     // the store is told at once which places the tab shows
+        textOf: (place) => (project() && agent() ? store().get(keyOf(place)) : null),
+        onText: (place, value) => {
+          if (project() && agent() && place === "chat") store().put(keyOf(place), { text: value === "" ? null : value });
+        },
+        onDiscardLine: (id) => {
+          const key = keyOf("chat");
+          const lines = store().get(key)?.lines || [];
+          const gone = lines[-id - 1];
+          if (!gone) return;
+          const rest = lines.filter((line) => line !== gone);
+          // the reason goes with the last refused line it was said for
+          const spent = !rest.some((line) => line.refused) && (gone.refused || !rest.length);
+          store().put(key, spent ? { lines: rest, note: null, refused: null, late: null } : { lines: rest });
+          draw();
+          screen.drawer.composer()?.field.focus();
+        },
         onFollow: () => { if (ctx.follow) ctx.follow(project(), agent()); },
         onShowMore: () => {},
         // a decision or a task opened from the drawer names the drawer: its head shows "Back to <agent>", and Back or Escape returns here (FLOW-4 step 7)
@@ -294,26 +327,34 @@ export function mount(first) {
         // follows ids written as text; a job that failed puts the line back among the unsent ones, which the chat draws as "not sent"
         // a line the policy withholds, or a typed decision command, is not sent: the chat says why (decisions REQ-23, REQ-24)
         onSend: (text) => {
-          if (!text.trim()) return;
+          if (!text.trim() || !project()) return;
           if (agent() !== PLANNING && !threadsOpen(ctx.api)) return;
-          if (!allowed("say")) { memory.sayNote = null; draw(); return; }        // the withheld line is drawn by chatWith (sayWithheld)
-          if (typedDecision(text)) { memory.sayNote = DECIDE_ON_CARD; draw(); return; }      // the draft stays in the composer
-          memory.sayNote = null;
+          const kept = store();
+          const key = keyOf("chat");
+          if (busy || kept.get(key)?.posting) return;     // a press while another write is out changes nothing: the text stays for the next one
+          if (!allowed("say")) { kept.put(key, { note: null }); draw(); return; }        // the withheld line is drawn by chatWith (sayWithheld)
+          if (typedDecision(text)) { kept.put(key, { note: DECIDE_ON_CARD }); draw(); return; }      // the draft stays in the composer
           const p = project();
           const name = agent();
-          const composer = screen.drawer.composer();
           const line = { text, after: newestLine };
           // the same words pressed again: what the service stores from here on is this press's, not the older one's
-          memory.unsent = (memory.unsent || []).map((l) => (l.until === undefined && l.text.trim() === text.trim() ? { ...l, until: newestLine } : l));
-          memory.onWay = true;
+          const lines = (kept.get(key)?.lines || []).map((l) => (l.until === undefined && l.text.trim() === text.trim() ? { ...l, until: newestLine } : l));
+          kept.put(key, { text, note: null, refused: null, late: null, lines, onWay: true, posting: true });
+          const trip = kept.begin(key);
           draw();
           write(async () => {
             const job = name === PLANNING ? await ctx.api.say(p, text) : await ctx.api.say(p, text, { conversation: chatKey(name) });
-            if (composer) composer.clear();
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
-            if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, line);
-            else memory.onWay = false;
-          }, (t) => { memory.onWay = false; memory.unsent = [...(memory.unsent || []), line]; memory.sayNote = t; if (composer) composer.clear(); });
+            const polled = typeof id === "string" || typeof id === "number";
+            // taken: a refused line with the same words was this one, sent again
+            trip.taken({ posting: false, onWay: polled, lines: (kept.get(key)?.lines || []).filter((l) => !(l.refused && l.text.trim() === text.trim())) });
+            if (polled) follow({ .../** @type {object} */ (job), job: String(id), project: p }, key, line);
+          }, (words, error) => {
+            if (unauthorized(error)) { trip.unknown({ posting: false, onWay: false }); return; }
+            const now = kept.get(key);
+            trip.refused(words, { posting: false, onWay: false, lines: [...(now?.lines || []), { ...line, refused: true }], note: words,
+              text: now?.text === text ? null : now?.text });
+          });
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
         onFilter: (on) => { memory.filter = on; draw(); },
@@ -408,6 +449,10 @@ export function mount(first) {
     if (gone || !p || !name) return;
     const pending = ctx.reads.pending(p);
     const entry = ctx.projects.find((e) => e.id === p);
+    // what the tab shows of the store: a refusal that arrives for it draws here, and one that was waiting has been seen
+    const tab = memory.tab || "Now";
+    store().show(shower, tab === "Chat" ? [keyOf("chat")] : [], draw);
+    const chat = store().get(keyOf("chat"));
     const out = drawerOf({
       project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
@@ -415,7 +460,7 @@ export function mount(first) {
       timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
       delegations: stateOf(handles.delegations), holding: stateOf(handles.holding), states: stateOf(handles.states),
       pending: pending ? { value: /** @type {any} */ (pending.value) || null, error: pending.error, loaded: pending.loaded } : { value: null, error: null, loaded: false },
-      memory, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
+      memory: { ...memory, unsent: chat?.lines || [], sayNote: chat?.note || null, onWay: Boolean(chat?.onWay) }, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
       sayWithheld: ctx.can("say") ? null : lineText(["say"]),
     });
     const said = /** @type {{ messages?: { id?: unknown }[] } | null} */ (stateOf(handles.conversation).value);
@@ -457,6 +502,7 @@ export function mount(first) {
     },
     dispose() {
       gone = true;
+      store().show(shower, [], null);
       release();
       drawnConsent = null;
       drawnProfile = null;

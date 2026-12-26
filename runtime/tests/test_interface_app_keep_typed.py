@@ -1,0 +1,364 @@
+"""What a person typed on the page and did not send or save comes back at its place, while the page is open (KEEP-TYPED, issue 1494): the real shell
+and the real mounts over two projects that have agents of the same names, and the store of the unsent text by itself.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_keep_typed.py
+"""
+from __future__ import annotations
+
+import json
+
+from test_interface_app_card import OTHER, PID, node
+from test_interface_app_projects_apart import AGENT, apart
+from test_interface_blocks import INTERFACE, needs_node, run_node
+
+JS = INTERFACE / "js"
+CHAT = f"#/p/{PID}/agent/planning"
+
+# the token asked again, and the settled layout changes; `dview` opens a drawer's tab, `again` closes the panel and opens the route once more
+HELP = r"""
+const gone = async () => { await go(routes.buildingHash(A)); };
+const token2 = async () => { auth(); await settle(); app.stop(); app.start(); await settle(); };
+const width = async (narrow) => { media.matches = narrow; media.fns.forEach((fn) => fn()); await settle(); };
+const chat = async (p = A, a = PLANNING) => { await go(agentRoute(p, a)); await tab("Chat"); };
+const value = (node) => (node ? node.value || "" : null);
+const answer = async (v = { job: "j1", state: "done" }) => { pending.shift().resolve(v); await settle(); };
+const fail = async (status = 409, words = "REFUSAL OF THE FIRST") => { pending.shift().reject(new ApiError(status, "refused", words)); await settle(); };
+const notSent = () => all(".wb-blk-agd-msg.is-person").filter((n) => n.textContent.includes("not sent")).map((n) => one(".wb-blk-agd-msg-text", n).textContent);
+"""
+
+
+def drive(tmp_path, start: str, body: str, extra: str = "") -> dict:
+    return node(tmp_path, apart(start, HELP + extra) + body)
+
+
+# --- the store by itself ---------------------------------------------------------------------------------------------------------------------------
+
+
+STORE = r"""
+import "@FAKE@";
+const writes = [];
+for (const name of ["sessionStorage", "localStorage"]) {
+  Object.defineProperty(globalThis, name, { configurable: true, value: { setItem: (k, v) => writes.push([name, k, v]), getItem: () => null, removeItem: () => {} } });
+}
+const { createUnsent, PLACES } = await import("@JS@/app/unsent.js");
+let changes = 0;
+const u = createUnsent({ changed: () => { changes += 1; } });
+const out = { places: PLACES, frozen: Object.isFrozen(PLACES) };
+const threw = (fn) => { try { fn(); return false; } catch (e) { return true; } };
+out.refusedKeys = [threw(() => u.key("p", "token")), threw(() => u.key("p", "pairing")), threw(() => u.key("", "chat", "a")), threw(() => u.key(null, "chat"))];
+const k = u.key("p", "chat", "ada"), other = u.key("q", "chat", "ada");
+out.apart = k !== other && u.key("p", "chat", "ada") === k;
+u.put(k, { text: "half" });
+out.put = [u.get(k), u.get(other), changes];
+u.put(k, { text: "" });
+out.cleared = u.get(k);     // an emptied saved text is something typed
+u.put(k, { text: null });
+out.emptied = u.get(k);
+u.put(k, { text: "kept", lines: [] });
+u.put(k, { lines: [{ text: "l" }] });
+out.merged = u.get(k);
+u.drop(k);
+out.dropped = u.get(k);
+// one trip ends once, and `taken` clears only the text that was sent
+u.put(k, { text: "sent" });
+let trip = u.begin(k);
+trip.taken();
+trip.refused("twice", {});
+out.taken = u.get(k);
+u.put(k, { text: "sent" });
+trip = u.begin(k);
+u.put(k, { text: "sent, and more" });
+trip.taken();
+out.typedSince = u.get(k).text;
+u.drop(k);
+// a refusal nobody shows is late, oldest first; one that is shown is redrawn and is not
+let drawn = 0;
+u.put(k, { text: "one" });
+u.put(other, { text: "two" });
+const first = u.begin(k), second = u.begin(other);
+changes = 0;
+first.refused("no one", {});
+second.refused("no two", {});
+out.late = [u.late().project, u.late().place, u.late().id, u.get(k).refused, changes];
+u.seen(k);
+out.next = [u.late().project, u.get(k).refused];
+u.show("panel", [other], () => { drawn += 1; });
+out.shown = [u.late(), u.get(other).refused];
+const third = u.begin(other);
+third.refused("again", {});
+out.redrawn = [drawn, u.late()];
+u.show("panel", [], null);
+u.begin(other).unknown({ posting: false });
+out.unknown = u.late();
+// after `forget`, what was begun before does nothing
+u.put(k, { text: "secret" });
+const before = [u.begin(k), u.begin(k), u.begin(other)];
+u.forget();
+changes = 0;
+before[0].refused("late", { text: "secret" });
+before[1].taken({ lines: [{ text: "secret" }] });
+before[2].unknown({ text: "secret" });
+out.forgot = [u.get(k), u.get(other), u.late(), changes];
+out.writes = writes;
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_the_store_keeps_by_project_place_and_id_in_memory_only(tmp_path):
+    o = run_node(tmp_path, STORE)
+    assert o["places"] == ["chat", "profile", "memory", "instructions", "description", "routine"] and o["frozen"]
+    assert o["refusedKeys"] == [True, True, True, True], "no token, no pairing code, and no key without a project"
+    assert o["apart"] and o["put"] == [{"text": "half"}, None, 0], "typing tells nobody"
+    assert o["cleared"] == {"text": ""} and o["emptied"] is None and o["merged"] == {"text": "kept", "lines": [{"text": "l"}]} and o["dropped"] is None
+    assert o["taken"] is None and o["typedSince"] == "sent, and more"
+    assert o["late"] == ["p", "chat", "ada", "no one", 2], o["late"]
+    assert o["next"] == ["q", "no one"], "seen is no longer late; the words stay"
+    assert o["shown"] == [None, "no two"] and o["redrawn"] == [1, None] and o["unknown"] is None
+    assert o["forgot"] == [None, None, None, 0]
+    assert o["writes"] == [], "nothing goes to the browser's storage"
+
+
+def test_the_gate_and_the_pairing_never_name_the_store():
+    for name in ("app/mount/entry.js", "app/mount/pair.js", "blocks/pairing.js", "screens/entry_gate.js"):
+        assert "unsent" not in (JS / name).read_text(encoding="utf-8"), name
+
+
+# --- the chat --------------------------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_a_message_typed_and_the_drawer_closed_comes_back(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "Half a line");
+await gone();
+const shut = Boolean(one(".wb-blk-agd"));
+await chat();
+console.log(JSON.stringify({ shut, back: value(composer()), send: one(".wb-blk-agd-composer button").disabled === true }));
+""")
+    assert out == {"shut": False, "back": "Half a line", "send": False}, out
+
+
+@needs_node
+def test_a_message_of_one_project_and_agent_comes_back_there_and_nowhere_else(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "For the first");
+await chat(B);
+const other = value(composer());
+await sendLine();
+type(composer(), "For the second");
+await chat(A, AGENT);
+const agent = value(composer());
+type(composer(), "For the first's other agent");
+await chat(A);
+const first = value(composer());
+await chat(B);
+const second = value(composer());
+await chat(A, AGENT);
+console.log(JSON.stringify({ other, agent, first, second, third: value(composer()), said: sent("say") }));
+""")
+    assert out == {"other": "", "agent": "", "first": "For the first", "second": "For the second", "third": "For the first's other agent", "said": []}, out
+
+
+@needs_node
+def test_a_message_comes_back_after_the_token_is_asked_again(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "Half a line");
+auth(); await settle();
+const gate = { drawer: Boolean(one(".wb-blk-agd")), text: root.textContent.includes("Half a line") };
+app.stop(); app.start(); await settle();
+await tab("Chat");
+console.log(JSON.stringify({ gate, back: value(composer()) }));
+""")
+    assert out == {"gate": {"drawer": False, "text": False}, "back": "Half a line"}, out
+
+
+@needs_node
+def test_a_message_outlives_the_phone_width_and_a_card_opened_and_left(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "Half a line");
+await width(true); await tab("Chat");
+const phone = value(composer());
+await width(false); await tab("Chat");
+const desk = value(composer());
+await go(routes.cardHash(A, 1));
+await go(agentRoute(A, PLANNING)); await tab("Chat");
+console.log(JSON.stringify({ phone, desk, back: value(composer()) }));
+""")
+    assert out == {"phone": "Half a line", "desk": "Half a line", "back": "Half a line"}, out
+
+
+@needs_node
+def test_a_message_emptied_is_not_kept_and_typing_does_not_draw_the_chat_again(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+const field = composer();
+type(field, "Half");
+type(field, "");
+await gone();
+await chat();
+const emptied = value(composer());
+const kept = composer();
+type(kept, "He");
+app.drawNow(); await settle();
+type(kept, "Hello");
+app.drawNow(); await settle();
+console.log(JSON.stringify({ emptied, same: composer() === kept, text: value(composer()) }));
+""")
+    assert out == {"emptied": "", "same": True, "text": "Hello"}, out
+
+
+@needs_node
+def test_a_line_taken_is_gone_and_words_typed_while_it_was_on_its_way_stay(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "The line");
+await sendLine();
+const during = value(composer());
+await answer();
+const after = value(composer());
+await gone(); await chat();
+const back = value(composer());
+type(composer(), "Second line");
+await sendLine();
+type(composer(), "Words typed meanwhile");
+await answer();
+const stayed = value(composer());
+await gone(); await chat();
+console.log(JSON.stringify({ during, after, back, stayed, again: value(composer()), said: sent("say").map((c) => c[2]) }));
+""")
+    assert out == {"during": "The line", "after": "", "back": "", "stayed": "Words typed meanwhile", "again": "Words typed meanwhile",
+                   "said": ["The line", "Second line"]}, out
+
+
+@needs_node
+def test_a_line_is_not_sent_twice_while_the_first_is_on_its_way(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "The line");
+await sendLine();
+await sendLine();
+await gone(); await chat();
+await sendLine();
+console.log(JSON.stringify({ said: sent("say").length }));
+""")
+    assert out == {"said": 1}, out
+
+
+@needs_node
+def test_send_pressed_while_another_write_is_out_changes_nothing(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Profile");
+type(profile(), "A new profile");
+button("Save", ".wb-blk-agd").click(); await settle();
+await tab("Chat");
+type(composer(), "The line");
+await sendLine();
+console.log(JSON.stringify({ said: sent("say").length, draft: value(composer()), text: chatText().includes("Nothing was asked here yet") }));
+""", extra="api.profileSet = (...args) => { calls.push(['profileSet', ...args]); return new Promise(() => {}); };")
+    assert out == {"said": 0, "draft": "The line", "text": True}, out
+
+
+@needs_node
+def test_a_refused_line_and_its_reason_come_back_with_their_drawer(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "The line");
+await sendLine();
+await fail();
+const here = { lines: notSent(), why: chatText().includes("REFUSAL OF THE FIRST"), field: value(composer()) };
+await chat(B);
+const other = { lines: notSent(), why: chatText().includes("REFUSAL OF THE FIRST") };
+await gone(); await token2(); await chat();
+console.log(JSON.stringify({ here, other, back: { lines: notSent(), why: chatText().includes("REFUSAL OF THE FIRST") } }));
+""")
+    assert out["here"] == {"lines": ["The line"], "why": True, "field": ""}, out
+    assert out["other"] == {"lines": [], "why": False} and out["back"] == {"lines": ["The line"], "why": True}, out
+
+
+@needs_node
+def test_a_refused_line_sent_again_and_taken_is_not_drawn_as_refused(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "The line");
+await sendLine();
+await fail();
+type(composer(), "Another line");
+await sendLine();
+await fail(409, "SECOND REFUSAL");
+type(composer(), "The line");
+await sendLine();
+await answer();
+console.log(JSON.stringify({ lines: notSent() }));
+""")
+    assert out == {"lines": ["Another line"]}, out
+
+
+@needs_node
+def test_discard_takes_a_line_not_sent_away_and_the_reason_with_the_last_one(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "One"); await sendLine(); await fail();
+type(composer(), "Two"); await sendLine(); await fail(409, "SECOND REFUSAL");
+const links = () => all(".wb-blk-agd-msg button").filter((b) => b.textContent === "Discard");
+const names = links().map((b) => b.attrs["aria-label"]);
+links()[0].click(); await settle();
+const one_left = { lines: notSent(), why: chatText().includes("SECOND REFUSAL") };
+links()[0].click(); await settle();
+const none = { lines: notSent(), why: chatText().includes("REFUSAL") };
+await gone(); await chat();
+console.log(JSON.stringify({ names, one_left, none, back: notSent() }));
+""")
+    assert out["names"] == ["Discard this message", "Discard this message"], out
+    assert out["one_left"] == {"lines": ["Two"], "why": True} and out["none"] == {"lines": [], "why": False} and out["back"] == [], out
+
+
+@needs_node
+def test_a_line_of_one_agent_refused_while_another_is_open_stays_in_the_first_ones_chat(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "For Reception");
+await sendLine();
+await chat(A, AGENT);
+await fail();
+const second = { lines: notSent(), why: chatText().includes("REFUSAL OF THE FIRST") };
+await chat();
+console.log(JSON.stringify({ second, first: { lines: notSent(), why: chatText().includes("REFUSAL OF THE FIRST") } }));
+""")
+    assert out == {"second": {"lines": [], "why": False}, "first": {"lines": ["For Reception"], "why": True}}, out
+
+
+@needs_node
+def test_a_refused_token_is_no_refused_line(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "The line");
+await sendLine();
+auth();
+await fail(401, "no token");
+app.stop(); app.start(); await settle();
+await tab("Chat");
+console.log(JSON.stringify({ lines: notSent(), field: value(composer()), why: chatText().includes("no token") }));
+await sendLine();
+""")
+    assert out == {"lines": [], "field": "The line", "why": False}, out
+
+
+@needs_node
+def test_forgetting_the_token_drops_the_message_and_a_refusal_that_arrives_after(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await tab("Chat");
+type(composer(), "The line");
+await sendLine();
+type(composer(), "More words");
+all("button").find((b) => b.textContent === "Forget the token").click(); await settle();
+await fail();
+app.stop(); app.start(); await settle();
+await tab("Chat");
+console.log(JSON.stringify({ lines: notSent(), field: value(composer()), why: chatText().includes("REFUSAL") }));
+""")
+    assert out == {"lines": [], "field": "", "why": False}, out

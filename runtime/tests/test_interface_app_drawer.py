@@ -969,8 +969,8 @@ out.states = Array.from(drawer().querySelectorAll(".wb-blk-agd-msg-state")).map(
 out.presses = calls.filter((c) => c[0] === "say").length;
 """, agent=PLANNING, plant=plant, answers=answers)
     assert out["presses"] == 2
-    assert out["text"].count("Please check the pricing page.") == 2, "the line on its way, and the one that was refused"
-    assert "not answered" not in out["states"] and "not sent" in out["states"], out["states"]
+    assert out["text"].count("Please check the pricing page.") == 1, "the line on its way alone: the same words taken are the refused line sent again (W2-182)"
+    assert "not answered" not in out["states"] and "not sent" not in out["states"], out["states"]
 
 
 @needs_node
