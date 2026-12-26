@@ -5,7 +5,8 @@
 #
 # Prints: repository root, current branch, base branch (the remote's default, else main or
 # master) and the ref compared with (origin/<base> after a fetch, so a stale local base cannot
-# list the base's own commits as the branch's), the commits the branch adds, the files it
+# list the base's own commits as the branch's), the commits the branch adds (hash, subject and body; a body is cut at 2,000
+# characters and only the 30 newest commits carry one; a mark says either), the files it
 # changes, whether it is pushed, the address of the origin remote (null when there is none), the pull request template (path and content, first found in the
 # usual places), the last base commits (to read the commit convention), the lines of AGENTS.md or
 # CONTRIBUTING.md about merging, the lines of AGENTS.md, CONTRIBUTING.md and docs/workbench/state.md
@@ -21,7 +22,7 @@ BASE=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --base) [[ $# -ge 2 ]] || { echo "Error: --base needs a value. See --help." >&2; exit 2; }; BASE="$2"; shift 2 ;;
-    --help|-h) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Error: unknown option '$1'. See --help." >&2; exit 2 ;;
   esac
 done
@@ -55,7 +56,19 @@ command -v gh >/dev/null && OPEN_PR=$(gh pr list --head "$BRANCH" --json url --j
 python3 - "$ROOT" "$BRANCH" "$BASE" "$CMP" "$TEMPLATE" "$PUSHED" "$OPEN_PR" "$REMOTE" <<'PY'
 import json, os, re, subprocess, sys
 root, branch, base, cmp, template, pushed, open_pr, remote = sys.argv[1:]
-git = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+run = lambda *a: subprocess.run(["git", *a], capture_output=True, text=True, errors="replace").stdout
+git = lambda *a: run(*a).strip()
+def commits():
+    parts = run("log", "-z", "--format=%h%x00%s%x00%b", "--end-of-options", f"{cmp}..HEAD", "--").split("\0")
+    out = []
+    for i in range(0, len(parts) - 2, 3):
+        body = parts[i + 2].strip()
+        if len(out) >= 30:
+            body = "[body not printed: only the 30 newest commits carry one]"
+        elif len(body) > 2000:
+            body = body[:2000] + " [cut at 2,000 characters]"
+        out.append({"hash": parts[i], "subject": parts[i + 1], "body": body})
+    return out
 rules = []
 for doc in ("AGENTS.md", "CONTRIBUTING.md"):
     if os.path.isfile(doc):
@@ -77,7 +90,7 @@ print(json.dumps({
     "branch": branch,
     "base": base,
     "compared_with": cmp,
-    "commits": git("log", "--format=%h %s", "--end-of-options", f"{cmp}..HEAD", "--").splitlines() if base else [],
+    "commits": commits() if base else [],
     "files": git("diff", "--name-status", "--end-of-options", f"{cmp}...HEAD", "--").splitlines() if base else [],
     "pushed": pushed == "true",
     "remote": remote or None,

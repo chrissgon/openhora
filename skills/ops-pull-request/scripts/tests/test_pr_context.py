@@ -119,7 +119,7 @@ def test_pr_context_finds_the_template_and_works_without_a_remote_or_host_tool(t
     assert out["remote"] is None
     assert out["merge_rules"] == ["AGENTS.md: - Merges are squash merges."]
     assert out["docs_decision"] == []
-    assert out["commits"][0].endswith("feature work") and out["files"] == ["M\tapp.py"]
+    assert out["commits"][0]["subject"] == "feature work" and out["files"] == ["M\tapp.py"]
 
 
 def test_pr_context_reports_the_docs_decision(tmp_path):
@@ -187,3 +187,43 @@ def test_pr_context_reports_what_git_tracks_under_docs(tmp_path):
 def test_pr_context_reports_an_ignored_or_untracked_state_file(tmp_path, ignore, expected):
     out = docs_context(tmp_path, {".gitignore": ignore, "docs/workbench/state.md": "s\n"})
     assert out["docs_git"] == {"tracked": [], "state_file": expected}
+
+
+# ---------- each commit's body (#1451) ----------
+
+
+def commits_of(tmp_path: Path, *messages: tuple) -> list:
+    """The commits of the script's output for a branch with one commit per message (each a tuple of -m paragraphs)."""
+    repo = repo_with_change(tmp_path, "")
+    git(repo, "branch", "-q", "-M", "main")
+    git(repo, "switch", "-q", "-c", "feature")
+    for paragraphs in messages:
+        git(repo, "commit", "-q", "--allow-empty", "--cleanup=verbatim", *[a for p in paragraphs for a in ("-m", p)])
+    r = run_pr_context(repo, only_tools(tmp_path, "git", "python3", "sed", "dirname"))
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)["commits"]
+
+
+def test_pr_context_prints_each_commit_with_its_body(tmp_path):
+    commits = commits_of(tmp_path, ("feat: first", "Finance asked for it."), ("feat: no body",))
+    assert [(c["subject"], c["body"]) for c in commits] == [("feat: no body", ""), ("feat: first", "Finance asked for it.")]
+    assert all(len(c["hash"]) >= 7 for c in commits)
+
+
+def test_pr_context_cuts_a_long_body_and_says_so(tmp_path):
+    body = commits_of(tmp_path, ("feat: long", "a" * 2000 + "TAIL"))[0]["body"]
+    assert body == "a" * 2000 + " [cut at 2,000 characters]"
+
+
+def test_pr_context_keeps_the_odd_characters_of_a_body(tmp_path):
+    odd = 'Quotes "a" and \'b\', $(touch pwned), back\\slash, é ← 名\n\n- a list\n\ttab'
+    commits = commits_of(tmp_path, ("feat: odd", odd), ("feat: next", "after"))
+    assert [c["body"] for c in commits] == ["after", odd]
+    assert not (tmp_path / "repo" / "pwned").exists()
+
+
+def test_pr_context_prints_the_bodies_of_the_30_newest_commits_only(tmp_path):
+    commits = commits_of(tmp_path, *[(f"feat: {n}", f"why {n}") for n in range(31)])
+    assert len(commits) == 31
+    assert commits[0]["body"] == "why 30" and commits[29]["body"] == "why 1"
+    assert commits[30]["body"] == "[body not printed: only the 30 newest commits carry one]"
