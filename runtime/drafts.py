@@ -18,8 +18,8 @@ Three kinds of owner keep a draft here, and each sees only its own:
   "write"    the open question of a write to the person's own accounts asked in words (package NR-5, runtime/ops_natural_writes.py): the slots read so far, the question and
              the person's lines (for the check that no slot was guessed); memory only, ten minutes, one per channel and sender, so it replaces a reminder question and the other way round
 
-`put(channel, sender, draft, owner)`, `get(channel, sender, owner)`, `pop(channel, sender, owner)` and `drop(channel, sender)`; for a write's question, `turn(channel, sender)` and `shown(channel, sender, at)`:
-a line answers it only when it had gone out before the line came (DRAFT-ONCE, `line_received.newer`). A draft
+`put(channel, sender, draft, owner)`, `get(channel, sender, owner)`, `pop(channel, sender, owner)` and `drop(channel, sender)`; for a write's question, `turn(channel, sender)` and `sent(channel, sender, text, ok, at)`;
+which line answers it is the rule of `line_received.newer` (DRAFT-ONCE). A draft
 carries its own clock (`at`, a monotonic time) when its owner keeps one; the operations layer's drafts carry `expires`, and `get` treats an expired one as
 gone. A test replaces `clock`.
 
@@ -95,12 +95,14 @@ class turn:
                 del _TURNS[self.key]
 
 
-def shown(channel: str, sender: str, at: float) -> None:
-    """The question of the sender's write draft went out at `at` (the bridge's wall clock); the first time counts."""
+def sent(channel: str, sender: str, text: str, ok: bool, at: float) -> None:
+    """A message to the sender ended its send, well (`ok`, at `at`, the bridge's wall clock) or not. It counts when it holds the question of their write draft: the first good send is when the
+    question went out ("shown"); a failed one before that marks it as not shown ("failed")."""
     with _LOCK:
         draft = get(channel, sender, "write")
-        if draft is not None and draft.get("shown") is None:
-            draft["shown"] = at
+        if draft is None or draft.get("shown") is not None or not draft.get("question") or draft["question"] not in (text or ""):
+            return
+        draft.update({"shown": at, "failed": False} if ok else {"failed": True})
 
 
 def pop(channel: str, sender: str, owner=None):

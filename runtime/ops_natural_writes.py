@@ -642,9 +642,9 @@ def _option(state: dict, said: str):
 
 
 def answers(ctx: dict, state: dict, said: str) -> bool:
-    """Whether a line is an answer to the sender's open write question (reads, changes nothing). A line the draft already took, that came before its question went out, is a second
-    delivery of it and counts as one, so that it is no new request."""
-    return _classify(ctx, state, said) is not None or (line_received.newer(state) and said.strip() in state["said"])
+    """Whether a line is an answer to the sender's open write question (reads, changes nothing). A second delivery of a line the draft already took (`line_received.newer`) counts as
+    one, so that it is no new request."""
+    return _classify(ctx, state, said) is not None or (line_received.newer(state, said) and said.strip() in state["said"])
 
 
 def answer(project: str, ctx: dict, state: dict, said: str, channel, sender, extras: dict):
@@ -720,7 +720,7 @@ def natural_write(project: str, line: str, *, channel: str = "messaging", sender
         extras: dict = {}
         draft = live(channel, sender)
         reply = None
-        if draft is not None and seed is None and line_received.newer(draft):
+        if draft is not None and seed is None and line_received.newer(draft, said):
             draft = None      # DRAFT-ONCE: asked after the line came: not answered; only a question the line itself asks replaces it
         if draft is not None and seed is None:
             reply = answer(project, ctx, draft, said, channel, sender, extras)

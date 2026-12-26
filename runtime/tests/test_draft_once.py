@@ -7,17 +7,19 @@ from __future__ import annotations
 
 import json
 import threading
+import time
 
 import pytest
 
 import standin_tree as st
 from closed_heads import REAL_HANDLE, closed_heads, tier1_forms, words_interpreted  # noqa: F401
-from test_messaging_natural_writes import OWNER, READER, day, drafts, forget, ops  # noqa: F401
+from test_messaging_natural_writes import OWNER, READER, conversation, day, drafts, forget, ops, providers  # noqa: F401
 from test_ops_natural_writes import world  # noqa: F401
 
 pytestmark = pytest.mark.usefixtures("tier1_forms", "words_interpreted")
 
 phrases = st.load("phrases")
+line_received, ops_core, ops_natural, plan_confirm = st.load("line_received"), st.load("ops_core"), st.load("ops_natural"), st.load("plan_confirm")
 ASK, TITLE, MICROSOFT = "marca quinta às 10h", "What is the title of the event on", "Account: microsoft"
 
 
@@ -148,6 +150,16 @@ def test_a_request_that_came_before_the_question_leaves_it_waiting(desk, monkeyp
     assert len(lines) == 1 and desk.live()["need"] == "account"
 
 
+def test_an_older_request_goes_on_by_the_real_path_and_leaves_the_question_and_its_words(desk):
+    at, other = desk.bridge.wall(), "tell me what the team did yesterday in the shop project"
+    desk.update(OWNER, ASK, received=at)
+    desk.settle()
+    desk.update(OWNER, other, received=at)
+    desk.settle()
+    assert desk.live()["need"] == "account" and OWNER not in desk.bridge.remind.discarded
+    assert other in [m["text"] for m in conversation(desk) if m["role"] == "user"], "no answer to the question, so it is stored as written"
+
+
 def test_two_senders_answer_their_own_questions(desk):
     n, m = desk.asked(), desk.asked(READER)
     desk.together((OWNER, "2"), (READER, "1"), (OWNER, "2"))
@@ -224,3 +236,157 @@ def test_two_requests_of_one_poll_the_newer_question_replaces_the_older(desk, mo
     desk.settle()
     assert desk.live()["need"] == "account" and desk.live()["slots"]["start"] == "2026-10-23T11:00", "as before: one open question, the newer request's"
     assert desk.texts(OWNER)[-1].count("Which account?") == 1
+
+
+def late(desk, monkeypatch, starts):
+    """The platform delivers a message that starts with `starts`, and its answer to the bridge is late: (the event "delivered", the event that ends the send)."""
+    real, out, go = desk.bridge.messenger.send, threading.Event(), threading.Event()
+
+    def send(chat, message):
+        got = real(chat, message)
+        if message["text"].startswith(starts) and not out.is_set():
+            out.set()
+            assert go.wait(30)
+        return got
+    monkeypatch.setattr(desk.bridge.messenger, "send", send)
+    return out, go
+
+
+@pytest.mark.parametrize("second,taken", [("Dentista", True), ("2", False)])
+def test_a_line_sent_while_the_platform_still_confirms_the_question_answers_it_unless_it_repeats_one(desk, monkeypatch, second, taken):
+    n = desk.asked()
+    out, go = late(desk, monkeypatch, TITLE)
+    desk.update(OWNER, "2", wait=False, received=desk.bridge.wall())
+    assert out.wait(10)
+    desk.update(OWNER, second, wait=False, received=desk.bridge.wall())
+    go.set()
+    desk.settle()
+    if taken:
+        [card] = cards(desk.new(n))
+        assert f"Title: {second}" in card
+    else:
+        assert cards(desk.new(n)) == [] and desk.live()["need"] == "title" and desk.new(n)[-1].startswith(TITLE)
+
+
+def failing(desk, monkeypatch, how):
+    """The send of the title question fails as `how` says; the function that mends it."""
+    real = desk.bridge.messenger.send
+
+    def send(chat, message):
+        if message["text"].startswith(TITLE):
+            raise RuntimeError("odd") if how == "raises" else providers.MessengerError(how, "invented")
+        return real(chat, message)
+    monkeypatch.setattr(desk.bridge.messenger, "send", send)
+    return lambda: monkeypatch.setattr(desk.bridge.messenger, "send", real)
+
+
+@pytest.mark.parametrize("how", ["failed", "deferred", "raises"])
+@pytest.mark.parametrize("line", ["2", "anyone there?"])
+def test_a_question_whose_send_failed_takes_no_line_and_is_asked_again(desk, monkeypatch, how, line):
+    n = desk.asked()
+    mend = failing(desk, monkeypatch, how)
+    desk.say(OWNER, "2", received=desk.bridge.wall())
+    assert not [t for t in desk.new(n) if t.startswith(TITLE)] and desk.live()["need"] == "title"
+    mend()
+    desk.say(OWNER, line, received=desk.bridge.wall())
+    assert cards(desk.new(n)) == [] and desk.live()["need"] == "title" and desk.new(n)[-1].startswith(TITLE), desk.new(n)
+    desk.say(OWNER, "Dentista", received=desk.bridge.wall())
+    assert "Title: Dentista" in cards(desk.new(n))[0]
+
+
+@pytest.mark.parametrize("word", ["cancela", "no"])
+def test_a_stop_word_typed_while_the_next_question_is_prepared_cancels_the_request(desk, word):
+    n = desk.asked()
+    desk.together((OWNER, "2"), (OWNER, word))
+    assert desk.live() is None and desk.new(n)[-1] == phrases.text("NW_CANCELLED", {"language": "en"}), desk.new(n)
+
+
+def test_a_stop_word_that_came_before_the_first_question_cancels_nothing(desk):
+    at = desk.bridge.wall()
+    desk.update(OWNER, ASK, received=at)
+    desk.settle()
+    desk.update(OWNER, "no", received=at)
+    desk.settle()
+    assert desk.live()["need"] == "account" and desk.texts(OWNER)[-1].startswith("Which account?")
+
+
+def test_the_one_rule():
+    now = time.time()
+    draft = {"n": 0, "kept": now - 10, "shown": now - 5, "said": ["ask", "2"]}
+
+    def newer(received, said="x", **change):
+        with line_received.hold(received):
+            return line_received.newer(dict(draft, **change), said)
+    assert newer(now - 11) and newer(now - 10), "at or before the question was made"
+    assert not newer(now - 7) and newer(now - 7, " 2 ") and not newer(now - 5) and newer(now - 5, "2"), "while it was being sent: only a repetition is refused"
+    assert not newer(now - 1, "2"), "after it went out"
+    assert newer(now - 1, "2", shown=None) and not newer(now - 1, shown=None)
+    assert newer(now - 1, failed=True) and not newer(None, failed=False)
+    ahead = now + 3600
+    assert not newer(now, kept=ahead, shown=ahead) and newer(now, "2", shown=ahead) and not newer(now - 1, kept=ahead, shown=None), "a clock set back"
+    with line_received.line(0, ["ask"]):
+        assert not newer(now - 11) and not newer(now - 11, failed=True), "a stop word for the request the draft continues"
+    for other in (["another"], ["ask", "3"], ["ask", "2", "more"]):
+        with line_received.line(0, other):
+            assert newer(now - 11), other
+    with line_received.line(-1):
+        assert newer(now - 1), "made after the line came, by the count"
+
+
+def test_only_the_first_good_send_of_a_question_counts():
+    who = ("messaging", "telegram:1")
+    drafts.put(*who, {"question": "Which?"}, "write")
+    try:
+        draft = drafts.get(*who, "write")
+        drafts.sent(*who, "something else", True, 1.0)
+        assert "shown" not in draft and not draft.get("failed")
+        drafts.sent(*who, "Which?", False, 2.0)
+        assert draft["failed"] and "shown" not in draft
+        drafts.sent(*who, "Note. Which?", True, 3.0)
+        drafts.sent(*who, "Which?", True, 4.0)
+        drafts.sent(*who, "Which?", False, 5.0)
+        assert draft["shown"] == 3.0 and not draft["failed"]
+    finally:
+        drafts.drop(*who)
+
+
+def test_a_clock_set_back_refuses_no_answer(desk):
+    n = desk.asked()
+    for stamp in ("kept", "shown"):
+        desk.live()[stamp] += 3600
+    desk.say(OWNER, "2", received=desk.bridge.wall())
+    assert desk.live()["need"] == "title" and desk.new(n)[-1].startswith(TITLE) and len(desk.new(n)) == 1
+
+
+def test_a_line_that_cannot_be_the_answer_is_stored_as_written_and_any_other_is_not(desk):
+    desk.asked()
+    draft, ctx = desk.live(), ops_core.context(desk.path)
+    draft["shown"] = None
+    stored = {}
+    for name, received in (("before", draft["kept"] - 1), ("while sending", draft["kept"] + 0.001)):
+        with line_received.hold(received):
+            stored[name] = ops_natural.stored_line(ctx, "see you", "messaging", f"telegram:{OWNER}")
+    assert stored["before"] == "see you" and stored["while sending"] == phrases.text("NW_PRIVATE_LINE", ctx["cfg"])
+
+
+def test_the_operation_leaves_a_question_asked_after_the_line_came(desk):
+    desk.asked()
+    with line_received.hold(desk.live()["kept"] - 1):
+        got = ops.natural_write(desk.path, "2", channel="messaging", sender=f"telegram:{OWNER}")
+    assert got["reply"] is None and desk.live()["need"] == "account"
+
+
+def test_a_plan_that_waits_stays_when_a_second_delivery_is_passed_over(desk):
+    desk.asked()
+    desk.say(OWNER, "2")
+    key, extras = f"telegram:{OWNER}", {}
+    plan_confirm.ask(desk.path, ops_core.context(desk.path), "stop-task", {"task_id": 1}, "stop task 1", key, extras)
+    desk.together((OWNER, "Dentista"), (OWNER, "Dentista"))
+    assert plan_confirm.live(desk.path, key) is not None
+
+
+def test_the_question_asked_again_is_the_last_message_a_list_mark_follows(desk, monkeypatch):
+    n = desk.asked()
+    monkeypatch.setattr(desk.bridge, "list_waits", lambda listed, chat: True)
+    desk.together((OWNER, "2"), (OWNER, "2"))
+    assert len(desk.new(n)) == 2 and desk.bridge.list_message[OWNER] == desk.bridge.last_sent[OWNER]
