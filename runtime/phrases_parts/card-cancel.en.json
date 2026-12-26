@@ -1,0 +1,6 @@
+{
+  "package": "card-cancel",
+  "table": {
+    "CARD_NO_CANCEL": "There is nothing to cancel in that message, so nothing was changed."
+  }
+}

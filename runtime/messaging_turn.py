@@ -124,6 +124,14 @@ class Turn:
         return self.record(self.update.get("reply_to"))
 
     @property
+    def of_card(self):
+        """The ledger's record of the card the line is a reply to (CARD-CANCEL), sent by this process or by one before it, else None: such a line is about that card and about nothing else that is open. A
+        reply to the question about a reminder that is open now is its answer, so it is no card here."""
+        rec = self.replied_record if self.kind in FREE and isinstance(self.update.get("reply_to"), str) else None
+        own = rec is not None and rec.get("kind") == "reminder" and (self.bridge.remind.drafts.get(self.chat) or {}).get("message_id") == self.update["reply_to"]
+        return None if own else rec
+
+    @property
     def last_record(self):
         """The record of the chat's last message as it is when asked (`last_sent` is read each time: a message sent meanwhile is another id and gets its own read)."""
         return self.record(self.bridge.last_sent.get(self.chat))
@@ -298,15 +306,12 @@ def reminder_expired_take(bridge, turn, found):
 
 
 def write_draft_applies(bridge, turn):
-    if not (_open_frame(turn) and not turn.drafted and turn.kind in FREE and not turn.raw.lstrip().startswith("/") and bridge.write_open(turn.project, turn.chat)):
-        return False
-    return not (turn.kind == "reply" and _answers_card(bridge, turn.record(turn.intent["reply_to"]), turn.intent["text"]))      # a reply that answers a card leaves this question waiting (#1437)
+    return _open_frame(turn) and not turn.drafted and turn.kind in FREE and not turn.raw.lstrip().startswith("/") and bridge.write_open(turn.project, turn.chat)
 
 
 def write_draft_take(bridge, turn, found):
-    card = turn.record(turn.intent["reply_to"]) if turn.kind == "reply" else None
     unsent = bridge.write_unsent(turn.chat) and not bridge.holds_line(turn.project, turn.chat, turn.raw)      # a question that never went out takes the line and is asked again (DRAFT-ONCE)
-    if not _asks_answer(bridge, card) and (unsent or bridge.write_answers(turn.project, turn.chat, turn.raw)):      # a reply to a card that asks for an answer is never offered to this question
+    if unsent or bridge.write_answers(turn.project, turn.chat, turn.raw):
         bridge.write(turn.project, turn.chat, turn.raw, answers=True)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
         return True
     if bridge.holds_line(turn.project, turn.chat, turn.raw):
@@ -465,7 +470,8 @@ def decision_card_revise_take(bridge, turn, found):
     """The card the line is about: the one it replies to or, with no reply, the card that is the LAST message (`Bridge.revise_waiting` checks that it is a decision card of this chat, whole, open and unchanged)."""
     replied = turn.update.get("reply_to")
     card = turn.replied_record if isinstance(replied, str) and replied else turn.last_record
-    return bridge.revise_waiting(card, replied, turn.said, turn.kind, turn.listed, turn.chat)
+    with bridge.about_card(turn.of_card):      # CARD-CANCEL: a line that proves to be no change goes on, and is still about this card only
+        return bridge.revise_waiting(card, replied, turn.said, turn.kind, turn.listed, turn.chat)
 
 
 KINDS = {
@@ -483,7 +489,10 @@ def frame(bridge, turn) -> bool:
     (`remind.discarded`), before any kind reads it. A kind whose `take` returns False has done what it does with a line that is not its answer (the write kind drops its question), and the next kind reads it."""
     turn.bridge = bridge
     bridge.remind.discarded.discard(turn.chat)
+    card = turn.of_card
     for name in turn_order.kinds():
+        if card is not None and not turn_order.reads_card(name, card.get("kind")):
+            continue      # CARD-CANCEL: a reply to a card is about that card
         kind = KINDS[name]
         found = kind.applies(bridge, turn)
         if found and kind.take(bridge, turn, found):
@@ -630,6 +639,15 @@ def _answers_card(bridge, card, text: str) -> bool:
     return _asks_answer(bridge, card) and (card["kind"] == "question" or not natural.other_choice(card_words.reply_line(text)))
 
 
+def _ends_card(turn, card) -> bool:
+    """Whether the reply is, whole, a no or a cancel, as code reads them today (`natural.confirm_kind`, `card_words.card_word`), and no question; for a question about a reminder, which is closed here, also a yes."""
+    said = card_words.reply_line(turn.said)
+    word, kind = card_words.card_word(said), natural.confirm_kind(said)
+    if card_words.question_form(said):
+        return False
+    return kind == "no" or (kind == "yes" and card.get("kind") == "reminder") or (word is not None and word["op"] == "reject" and word["n"] is None and not word["all"])
+
+
 def reply(bridge, turn) -> bool:
     if turn.kind != "reply":
         return False
@@ -650,8 +668,9 @@ def reply(bridge, turn) -> bool:
         return True
     if asks:
         bridge.act(target, turn.chat, "answer", card["pending_id"], card=card, text=turn.intent["text"])
-    else:
-        bridge.say(turn.project, turn.chat, turn.intent["text"])
+    elif card is None or not (_ends_card(turn, card) and bridge.card_cancel(turn.listed, turn.chat, card, turn.said)):
+        with bridge.about_card(card):
+            bridge.say(turn.project, turn.chat, turn.intent["text"])
     return True
 
 

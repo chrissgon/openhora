@@ -371,19 +371,33 @@ def confirmed(project: str, ctx: dict, said: str, sender, can_send, plan_ok) -> 
     return _walk(tuple(name for name in turn_order.names("ops") if name == EARLY), state)
 
 
-def line_arrived(project: str, sender, line: str) -> dict:
+def line_arrived(project: str, sender, line: str, of_card=None) -> dict:
     """The moment of a line of a messaging sender (`arrived`), for `say`: the bridge takes it when the line arrives, before it waits or is read. `unseen`: the question of the plan had not
     gone out when the line was received (the clock of the poll, held by the thread). Not an operation of the table."""
-    moment = arrived(project, None, sender, line)
+    moment = arrived(project, None, sender, line, of_card=of_card)
     received = line_received.current()
     moment["unseen"] = moment["plan"] is not None and (moment["shown"] is None or (received is not None and received <= moment["shown"]))
     return moment
 
 
+def card_cancel(project: str, sender, task_id: int, line: str) -> dict:
+    """The cancel of the request that `task_id` belongs to, asked by a no or a cancel sent as a reply to its card (CARD-CANCEL): the call of a cancel in words with that request's number, so the sender's
+    policy is read first and the question "Shall I go ahead?" is asked (L65). {"reply", "plan_confirm" or "typed"}; the reply says so when another plan of the sender ended for this one. No model reads the line."""
+    ctx = ops_say.core.context(project)
+    task = ops_say.core._stored(ctx, ctx["store"].task_get, task_id)
+    before = plan_confirm.live(project, sender)
+    extras = {}
+    reply = ops_natural.run(project, ctx, "cancel", {"request_id": task["parent_id"] or task["id"]}, line, "messaging", sender, extras)
+    asked = extras.get("plan_confirm")
+    if asked and before is not None and before["id"] != asked["item"] and not asked.get("again"):
+        reply = f"{reply}\n\n{phrases.text('PLAN_ENDED', ctx['cfg'])}"
+    return {"reply": reply, "plan_confirm": asked, "typed": extras.get("typed")}
+
+
 UNREAD = "?"      # the router's question of a moment whose store could not be read: whatever waits when the line is read is not what it answers
 
 
-def arrived(project: str, ctx, sender, line: str, later: bool = False) -> dict:
+def arrived(project: str, ctx, sender, line: str, later: bool = False, of_card=None) -> dict:
     """The moment of a line of a messaging sender (LINE-ONCE-2), made when it arrives, before it waits or is read: what was open then (the module's text). Memory only, never logged.
     `later`: a later leg or try of a line whose moment did not come with it: what is open now is newer than the line, so it touches no plan. The plan is closed first,
     in memory: a store that cannot be read now (`UNREAD`) never leaves an old question open beside the line."""
@@ -396,9 +410,11 @@ def arrived(project: str, ctx, sender, line: str, later: bool = False) -> dict:
         question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
     except Exception:      # noqa: BLE001  (a locked store raises its own error: whatever it is, the line goes on, with a question it does not answer)
         question = UNREAD
-    if later:
+    if later or (of_card and moment["plan"] != of_card):
         plan_confirm.settle(moment, keep=True)
         moment.update(plan=None, asked=None)
+    if of_card:      # CARD-CANCEL: the line is a reply to a card (the item of the plan it asks about, or True): it answers and ends nothing else that is open
+        draft = question = None
     return {**moment, "n": line_received.tick(), "draft": draft, "question": question}
 
 

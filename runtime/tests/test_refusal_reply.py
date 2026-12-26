@@ -69,8 +69,9 @@ def test_a_reply_in_a_group_does_nothing(desk):
 def test_a_line_that_is_no_reply_and_a_reply_with_another_choice_answer_nothing(desk):
     d = desk()
     assert d.send(AGAIN)["status"] == "open" and d.said == [AGAIN]
-    lines = ["cancel", "cancel request 1", "cancela o pedido 1", "cancela", "cancel\n\n-- \nAna", "cancel\n\nOn Monday, Ana wrote:\n> The pull request was not opened."]
-    assert [d.reply(line)["status"] for line in lines] == ["open"] * len(lines) and d.said == [AGAIN, *lines]
+    numbered, bare = ["cancel request 1", "cancela o pedido 1"], ["cancel", "cancela", "cancel\n\n-- \nAna", "cancel\n\nOn Monday, Ana wrote:\n> The pull request was not opened."]
+    assert [d.reply(line)["status"] for line in numbered + bare] == ["open"] * 6 and d.said == [AGAIN, *numbered]
+    assert [text.startswith("I understood: cancel request #") for text in d.texts()] == [True] * 4, "a bare cancel asks about the request of the card (CARD-CANCEL)"
 
 
 @pytest.mark.parametrize("text", [f"{AGAIN}\n\n-- \nAna", "Never mind.\nKeep the old text, only shorten the title.", "Cancel.\n\nWrite it again with only the header.",
@@ -95,7 +96,7 @@ def question_open():
 def test_another_choice_on_the_card_is_never_offered_to_the_open_question(desk, line):
     d = desk()
     open_question(d)
-    assert (d.reply(line)["status"], d.said, question_open()) == ("open", [line], None), "the question is dropped as by any other line"
+    assert (d.reply(line)["status"], d.said) == ("open", [] if line == "cancel" else [line]) and question_open(), "the question still waits (CARD-CANCEL)"
 
 
 def test_only_a_review_whose_sentence_says_answer_here_asks_for_an_answer():

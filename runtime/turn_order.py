@@ -72,7 +72,7 @@ ORDER = _rows("bridge", (
     ("project-typed", "/project <name>."),
     ("pending-typed", "/pending."),
     ("decision-typed", "/approve, /reject, /release and /answer, typed."),
-    ("reply", "A reply to a card or to a message of the chat: a question card is answered, and so is a review that asks for an answer, unless the reply says another of its choices; a hand-over of a post published by hand takes the post's address (PB29); a video's cards take its captions; any other goes to `say`."),
+    ("reply", "A reply to a card or to a message of the chat: a question card is answered, and so is a review that asks for an answer, unless the reply says another of its choices; a hand-over of a post published by hand takes the post's address (PB29); a video's cards take its captions; a no or a cancel is about the card's request, or is told there is nothing to cancel; any other goes to `say`, and no open question of another request is offered it (CARD-CANCEL)."),
     ("say", "Every other line goes to `say`. This row always takes the line."),
 )) + _rows("bridge-say", (
     ("conversation-closed", "With the conversation closed to this sender (off, or not accepted by the owner), a line that is no command and no exact answer gets the one sentence of the state and reaches no model (1b)."),
@@ -107,17 +107,19 @@ ORDER = _rows("bridge", (
 
 # The pending kinds the row `frame` dispatches over, in today's precedence (S41-8; PLAN-BRAIN section 3, "one dispatcher decides a sim or a correction across all pending kinds"). A kind is code in
 # runtime/messaging_turn.py (`KINDS`): `applies` reads the line and the turn, and `take` does the call. The first kind whose `applies` is true and whose `take` took the line ends the frame; a
-# `take` that returns False after its side effect (the write question dropped by any other line) lets the next kind read the line.
+# `take` that returns False after its side effect (the write question dropped by any other line) lets the next kind read the line. `of_card` (CARD-CANCEL) is the kinds of card, as the ledger names
+# them, whose replies a pending kind reads: a reply to a card is about that card, so a kind that reads the answer to something else that is open neither takes it nor drops its question.
+EVERY_CARD = None
 FRAME_KINDS = (
-    {"name": "conversation-answer", "what": "A bare yes or no that answers the notice of the conversation (a reply to it, or the notice the last message) sends the held line or turns the conversation off; before every other kind, so that it never decides a card (1c)."},
-    {"name": "reminder-draft", "what": "The next line of a chat with a question open about a reminder answers it, or drops it and goes on as a new line (NR-1)."},
-    {"name": "reminder-expired", "what": "A yes to a reminder question that expired is told so (NR-1)."},
-    {"name": "write-draft", "what": "A line that answers an open question about a write to the person's accounts (NR-5); any other line drops that question and goes on. A reply to a card that asks for an answer (a question, or a review) is never offered to it: an answer leaves the question waiting, another choice of the card drops it."},
-    {"name": "plan-confirm", "what": "The OK or the refusal of a plan the operations layer asked (the question \"Posso?\"), or a correction: before the card words (D5, limits L64 and L65)."},
-    {"name": "decision-card-word", "what": "An approve or reject word decides the one decision card it can, or lists the cards to choose from; the two-open guard PLAN_TWO_OPEN is a rule of this kind (S2, limit L64)."},
-    {"name": "research-run", "what": "A stop word of the sender's own running research: after the card words, so that a \"no\" with a card as the last message still rejects the card (BL2b, limit L64)."},
-    {"name": "decision-card-again", "what": "A bare approve or reject word, with no reply, while no card a word could decide is the last message: it decides nothing, the card is sent again (several: the list), and no model reads the line. After the stop of a search, so that a no still stops it (ACEITE-37, limit L64)."},
-    {"name": "decision-card-revise", "what": "A change of the card that waits, said in words (S13, limit L64)."},
+    {"name": "conversation-answer", "of_card": EVERY_CARD, "what": "A bare yes or no that answers the notice of the conversation (a reply to it, or the notice the last message) sends the held line or turns the conversation off; before every other kind, so that it never decides a card (1c)."},
+    {"name": "reminder-draft", "of_card": (), "what": "The next line of a chat with a question open about a reminder answers it, or drops it and goes on as a new line (NR-1)."},
+    {"name": "reminder-expired", "of_card": (), "what": "A yes to a reminder question that expired is told so (NR-1)."},
+    {"name": "write-draft", "of_card": (), "what": "A line that answers an open question about a write to the person's accounts (NR-5); any other line drops that question and goes on. A reply to a card is not read here, and the question waits (`of_card`)."},
+    {"name": "plan-confirm", "of_card": EVERY_CARD, "what": "The OK or the refusal of a plan the operations layer asked (the question \"Posso?\"), or a correction: before the card words (D5, limits L64 and L65)."},
+    {"name": "decision-card-word", "of_card": EVERY_CARD, "what": "An approve or reject word decides the one decision card it can, or lists the cards to choose from; the two-open guard PLAN_TWO_OPEN is a rule of this kind (S2, limit L64)."},
+    {"name": "research-run", "of_card": ("plan-confirm",), "what": "A stop word of the sender's own running research: after the card words, so that a \"no\" with a card as the last message still rejects the card (BL2b, limit L64)."},
+    {"name": "decision-card-again", "of_card": EVERY_CARD, "what": "A bare approve or reject word, with no reply, while no card a word could decide is the last message: it decides nothing, the card is sent again (several: the list), and no model reads the line. After the stop of a search, so that a no still stops it (ACEITE-37, limit L64)."},
+    {"name": "decision-card-revise", "of_card": EVERY_CARD, "what": "A change of the card that waits, said in words (S13, limit L64)."},
 )
 
 # A row that left the table: {"name", "replaced_by", "date"} (filled by S41-8 and S41-11; L63(3) names the replacement in its row, in the sentence "Replaced so far", and a test reads it there).
@@ -152,6 +154,12 @@ def names(stage: str) -> tuple:
 def kinds() -> tuple:
     """The names of the pending kinds of the row `frame`, in the order they read a line (read at each call, as `names` is)."""
     return tuple(kind["name"] for kind in FRAME_KINDS)
+
+
+def reads_card(name: str, card: str) -> bool:
+    """Whether the pending kind `name` reads a reply to a card of the ledger's kind `card` (`of_card`; CARD-CANCEL)."""
+    found = next(kind["of_card"] for kind in FRAME_KINDS if kind["name"] == name)
+    return found is EVERY_CARD or card in found
 
 
 def channels(name: str) -> tuple:

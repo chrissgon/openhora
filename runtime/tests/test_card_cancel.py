@@ -1,0 +1,225 @@
+"""A reply to a card is about that card (CARD-CANCEL; #1495): no open question of another request takes it or is dropped by it, over the real messaging bridge, operations layer and store (the world of
+runtime/tests/entry_kit.py). Stand-in messenger, code provider and models; offline, invented names.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_card_cancel.py
+"""
+from __future__ import annotations
+
+import json
+import time
+
+import pytest
+
+import entry_kit as ek
+import standin_tree as st
+
+operations, phrases, turn_order = st.load("operations"), st.load("phrases"), st.load("turn_order")
+OPENS = ("router", "write", "reminder", "plan", "account")
+FREE_LINE = "leave the blue colour"
+
+
+@pytest.fixture
+def world(tmp_path, monkeypatch):
+    """`world(card, question)`: a chat with that card and, after it, that open question of another request. `.reply(text)` answers the card's message with the reply gesture; `.sent` is what was said since."""
+    made = []
+
+    def make(card, question=None):
+        scenario = {"id": "card-cancel.x", "channel": "messaging", "platform": "buttons", "sender": "owner", "prestate": "none", "text": "x", "reply_to": "card", "forwarded": False, "kind": "text", "action": None}
+        w = ek.open_world(scenario, tmp_path, monkeypatch)
+        monkeypatch.setattr(ek.natural, "understand", ek.old_claim.understand)      # as the replay of the entry corpus does: the questions are opened by their own rows
+        made.append(w)
+        w.model.setup = True
+        w.number = CARDS[card](w)
+        if question:
+            ASK[question](w)
+        w.model.setup = False
+        start = len(ek.sent_rows(w))
+
+        def reply(text, reply_to="card"):
+            ek.deliver(w, dict(scenario, text=text, reply_to=reply_to))
+            ek.settle(w)
+            return [row["message"]["text"] for row in ek.sent_rows(w)[start:] if row["chat"] == ek.OWNER]
+        w.reply = reply
+        return w
+    yield make
+    for w in made:
+        w.close()
+    time.tzset()
+
+
+def decision(w, kind, payload=None):
+    """An open decision of a request of its own, and its card in the chat."""
+    ctx = ek.ops_core.context(w.path)
+    conn = ctx["conn"]
+    made = ctx["store"].request_add(conn, title="Fern poster", text="make the fern poster", flow="flow-demo", tasks=[{"key": "a", "skill": "demo-writes", "title": "write", "text": "x", "depends_on": [], "milestone": False}])
+    task = made["request"] if kind == "acceptance" else made["tasks"][0]["id"]
+    if kind != "acceptance":
+        conn.execute("UPDATE tasks SET state='waiting' WHERE id=?", (task,))
+    number = conn.execute("INSERT INTO pending_decisions (task_id, run_id, kind, title, body, payload, payload_sha256, created_at) VALUES (?,NULL,?,?,?,?,NULL,?)",
+                          (task, kind, "Fern poster", "The body of it.", json.dumps(payload or {}), "2026-10-17T10:00:00Z")).lastrowid
+    conn.commit()
+    ek.send_cards(w)
+    assert w.refs["card"]
+    return number
+
+
+def record(w, kind, **more):
+    """A card of the ledger that this process did not send: a question that is closed, or one from before a restart."""
+    w.b.bridge.ledger.add({"project": w.b.project["id"], "pending_id": None, "kind": kind, "content_sha256": "", "chat": ek.OWNER, "message_id": "777", "actions": {}, "sent_at": 0, "whole": True,
+                           "approvable": False, "blocked": None, "effect_word": None, **more})
+    w.refs["card"] = "777"
+
+
+def card_plan(w):
+    number = ek.say_ops(w, "Which market first?", "page")["pending_id"]
+    ek.send_cards(w)
+    return number
+
+
+def card_effect(w):
+    ek.prestate_card_last(w)
+    return [c for c in w.b.bridge.ledger.data["cards"] if c.get("pending_id")][-1]["pending_id"]
+
+
+def card_file(w):
+    ek.prestate_attachment_held(w)
+    w.refs["card"] = [c for c in w.b.bridge.ledger.data["cards"] if c["kind"] == "attachment"][-1]["message_id"]
+
+
+CARDS = {"plan": card_plan, "effect": card_effect, "acceptance": lambda w: decision(w, "acceptance"), "review": lambda w: decision(w, "review"),
+         "refused": lambda w: decision(w, "review", {"effect": {"opened": False, "said": ["REFUSED_PR_TEXT_FORM", {}]}}), "file": card_file,
+         "older reminder question": lambda w: record(w, "reminder"),
+         "older plan question": lambda w: record(w, "plan-confirm", plan_item="gone", plan_sha256="x", plan_op="status", delivered=1.0),
+         "handover": lambda w: record(w, "handover", handover="h1", whole=False)}
+
+
+def ask_account(w):
+    options = [{"value": "inbox", "label": "Gmail", "words": ["gmail"]}, {"value": "work", "label": "Outlook", "words": ["outlook"]}, {"value": "*", "label": "All"}]
+    w.monkeypatch.setattr(ek.ops_items, "account_choices", lambda ctx, args, channel=None, sender=None: options if args.get("kind") == "mail" and not args.get("source") else None)
+    w.b.ask("mostra meus emails")
+
+
+ASK = {"router": ek.prestate_router_question, "write": ek.prestate_write_draft_title, "reminder": ek.prestate_reminder_draft, "plan": lambda w: w.b.ask(ek.PLAN_LINE), "account": ask_account}
+
+
+def waiting(w):
+    """What is open for the person: the drafts, the plans and the router's question."""
+    return ek.draft_rows(w), ek.plan_items(), ek.ops_say._open_question(ek.ops_core.context(w.path), "messaging", ek.OWNER_KEY)
+
+
+def state(w, number):
+    ctx = ek.ops_core.context(w.path)
+    item = ctx["store"].pending_get(ctx["conn"], number)
+    task = ctx["store"].task_get(ctx["conn"], item["task_id"])
+    return item["status"], item.get("resolution"), ctx["store"].task_get(ctx["conn"], task["parent_id"] or task["id"])["state"]
+
+
+@pytest.mark.parametrize("question", OPENS)
+@pytest.mark.parametrize("card,word", [("plan", "cancel"), ("plan", "n\u00e3o"), ("effect", "cancela"), ("effect", "no"), ("acceptance", "cancel"), ("acceptance", "n\u00e3o")])
+def test_a_cancel_or_a_no_turns_the_card_down_and_the_other_question_waits(world, card, word, question):
+    w = world(card, question)
+    before = waiting(w)
+    assert before != ([], [], None)
+    assert w.reply(word) == [phrases.text("REJECTED", {"language": "en"}, id=w.number)]
+    assert state(w, w.number) == ("resolved", "rejected", "cancelled") and waiting(w) == before
+
+
+@pytest.mark.parametrize("question", OPENS)
+@pytest.mark.parametrize("card,word", [("review", "cancel"), ("review", "n\u00e3o"), ("refused", "cancela")])
+def test_a_cancel_of_a_review_asks_before_it_cancels_the_request_of_that_card(world, card, word, question):
+    w = world(card, question)
+    drafts, _, router = waiting(w)
+    said = w.reply(word)
+    assert len(said) == 1 and said[0].startswith("I understood: cancel request #") and state(w, w.number)[0] == "open"
+    assert (phrases.text("PLAN_ENDED", {"language": "en"}) in said[0]) is (question in ("plan", "account")), "one question of this kind waits for a person: the older one ends, and the person is told"
+    assert (waiting(w)[0], waiting(w)[2]) == (drafts, router)
+    w.refs["card"] = w.b.bridge.last_sent[ek.OWNER]      # the question just asked, answered by a reply to it
+    w.reply("yes")
+    assert state(w, w.number)[2] == "cancelled"
+
+
+@pytest.mark.parametrize("question", OPENS)
+@pytest.mark.parametrize("card,key", [("file", "CARD_NO_CANCEL"), ("older reminder question", "PLAN_GONE"), ("older plan question", "PLAN_GONE")])
+def test_a_card_with_nothing_to_cancel_says_so_and_the_other_question_waits(world, card, key, question):
+    w = world(card, question)
+    before = waiting(w)
+    assert w.reply("cancel") == [phrases.text(key, {"language": "en"})]
+    assert waiting(w) == before
+
+
+def test_a_yes_to_an_older_question_about_a_reminder_is_not_the_answer_of_the_newest(world):
+    w = world("older reminder question", "reminder")
+    before = waiting(w)
+    assert w.reply("yes") == [phrases.text("PLAN_GONE", {"language": "en"})] and waiting(w) == before
+
+
+@pytest.mark.parametrize("line", ("cancela", "n\u00e3o", "sim", FREE_LINE))
+@pytest.mark.parametrize("question", ("write", "reminder"))
+def test_a_reply_to_a_hand_over_card_reaches_it(world, question, line, monkeypatch):
+    w, heard = world("handover", question), []
+    monkeypatch.setattr(w.b.bridge.handovers, "replied", lambda project, chat, card, text: heard.append(text))
+    before = waiting(w)
+    w.reply(line)
+    assert heard == [line] and waiting(w) == before
+
+
+@pytest.mark.parametrize("card", ("plan", "effect"))
+@pytest.mark.parametrize("question", ("write", "reminder", "plan", "account"))
+def test_a_sentence_sent_as_a_reply_to_a_card_is_a_new_line_and_the_question_waits(world, question, card):
+    w = world(card, question)
+    before = waiting(w)
+    w.reply(FREE_LINE)
+    assert waiting(w) == before
+
+
+@pytest.mark.parametrize("card,line", [("refused", "cancel"), ("review", "n\u00e3o"), ("plan", FREE_LINE)])
+def test_a_reply_to_a_card_is_never_the_answer_to_the_question_of_the_router(world, monkeypatch, card, line):
+    """The case of #1495, with a model that reads the line as the answer to the question it is shown."""
+    monkeypatch.setitem(ek.OVERRIDES, ek.collapse(line), json.dumps({"v": 1, "kind": "answer", "answers_item": "i1"}))
+    w = world(card, "router")
+    asked = waiting(w)[2]
+    said = w.reply(line)
+    assert not any(phrases.text("ANSWER_TAKEN", {"language": "en"}, id=asked) in text for text in said) and state(w, asked)[0] == "open"
+
+
+def test_a_line_that_is_no_reply_and_a_reply_to_a_message_that_is_no_card_are_read_as_before(world):
+    w = world("effect", "write")
+    assert w.reply("cancel", reply_to="nothing") == [phrases.text("NW_CANCELLED", {"language": "en"})] and waiting(w)[0] == [] and state(w, w.number)[0] == "open"
+
+
+def test_a_person_who_may_not_cancel_is_refused_as_without_the_open_question(world, monkeypatch):
+    w = world("review", "write")
+    before, asked = waiting(w), operations.refusal
+    monkeypatch.setattr(operations, "refusal", lambda name, *args, **more: "/cancel is not enabled for messaging" if name == "cancel" else asked(name, *args, **more))
+    said = w.reply("cancel")
+    assert len(said) == 1 and "Shall I go ahead" not in said[0] and state(w, w.number)[0] == "open" and waiting(w) == before
+
+
+def test_a_card_that_was_decided_says_so_and_the_other_question_waits(world):
+    w = world("review", "write")
+    before, ctx = waiting(w), ek.ops_core.context(w.path)
+    ctx["conn"].execute("UPDATE pending_decisions SET status='resolved', resolution='released' WHERE id=?", (w.number,))
+    ctx["conn"].commit()
+    assert w.reply("cancel") == [phrases.text("TAP_CLOSED", {"language": "en"})] and waiting(w) == before
+
+
+@pytest.mark.parametrize("language,said", [("en", "There is nothing to cancel in that message, so nothing was changed."), ("pt-BR", "N\u00e3o h\u00e1 nada para cancelar nessa mensagem, ent\u00e3o nada mudou.")])
+def test_the_sentence_of_a_card_with_nothing_to_cancel(language, said):
+    assert phrases.text("CARD_NO_CANCEL", {"language": language}) == said
+
+
+def test_a_correction_sent_as_a_reply_to_the_question_of_the_plan_that_waits_is_read_with_that_plan(world, monkeypatch):
+    w, seen = world("plan", "plan"), []
+    w.refs["card"] = w.b.bridge.last_sent[ek.OWNER]
+    before = waiting(w)[1]
+    real = ek.ops_say._turns().ops_interpret.turn
+    monkeypatch.setattr(ek.ops_say._turns().ops_interpret, "turn", lambda project, ctx, said, sender, extras: seen.append(extras.get("plan_frame")) or real(project, ctx, said, sender, extras))
+    w.reply("no, only the mail of Dana")
+    assert before and seen and seen[0] is not None
+
+
+def test_which_cards_a_pending_kind_reads_is_data():
+    kinds = ("plan", "effect", "acceptance", "review", "question", "attachment", "handover", "reminder", "conversation-notice", "plan-confirm")
+    deaf = {name: [card for card in kinds if not turn_order.reads_card(name, card)] for name in turn_order.kinds()}
+    assert {name for name, cards in deaf.items() if len(cards) == len(kinds)} == {"reminder-draft", "reminder-expired", "write-draft"}
+    assert deaf["research-run"] == [card for card in kinds if card != "plan-confirm"], "a stop word sent as a reply to the question of a search stops that search"

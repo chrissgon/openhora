@@ -1,0 +1,7 @@
+{
+  "package": "card-cancel",
+  "table": {
+    "CARD_NO_CANCEL": "Não há nada para cancelar nessa mensagem, então nada mudou."
+  },
+  "same_as_english": []
+}

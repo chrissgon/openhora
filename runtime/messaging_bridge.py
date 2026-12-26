@@ -1110,7 +1110,7 @@ class Bridge(shell_kit.Jobs):
         if found is None:
             return None
         try:
-            return found(project["path"], self.key(chat), text)
+            return found(project["path"], self.key(chat), text, **({"of_card": self.scope.of_card} if getattr(self.scope, "of_card", None) else {}))
         except Exception as e:      # noqa: BLE001  (whatever it is, it never stops the line)
             self.log(f"what waited when a line came could not be read ({e.__class__.__name__})")
             return None
@@ -1456,6 +1456,39 @@ class Bridge(shell_kit.Jobs):
         if word["all"] or word["n"] is not None:
             return False
         return self.word_act(project, chat, card, word["op"])
+
+    def card_cancel(self, listed: list, chat: str, card: dict, text: str) -> bool:
+        """A no or a cancel sent as a reply to `card`, which no kind of the frame took (CARD-CANCEL): the request of an open decision is cancelled as a cancel in words is (the sender's right to cancel, then "Shall I go
+        ahead?": `ops_turn.card_cancel`); a decision or a question that is closed, and a card with nothing to cancel, are said so. False, with nothing said, for a project that does not list the sender."""
+        project = next((p for p in listed if p["id"] == card["project"]), None)
+        if project is None:
+            return False
+        if card.get("pending_id") is None:
+            self.reply(chat, self.t("PLAN_GONE" if card.get("kind") in ("reminder", "plan-confirm") else "CARD_NO_CANCEL", project=project), project)
+            return True
+        try:
+            item = self.ops.pending(project["path"], pending_id=card["pending_id"])
+            if item.get("status", "open") != "open":
+                self.reply(chat, self.t(self.closed_card_key(project, item), project=project), project)
+                return True
+            done = self.ops.card_cancel(project["path"], self.key(chat), item["task_id"], text)
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return True
+        if done.get("plan_confirm"):
+            self.ask_plan(project, chat, done["reply"], done["plan_confirm"])
+        else:
+            self.reply(chat, self.command_sentence(project, done.get("typed") or "", done["reply"]), project, guard=True)
+        return True
+
+    @contextlib.contextmanager
+    def about_card(self, card):
+        """`say` for a line that is a reply to `card` (None: it is not): what was open when it came is not offered the line, and waits (`arrived`), but for the plan whose own question the card is."""
+        self.scope.of_card = None if card is None else card.get("plan_item") or True
+        try:
+            yield
+        finally:
+            self.scope.of_card = None
 
     def noted_review(self, card: dict) -> bool:
         """Whether the ledger's card is of a review that says "answer here" (ops.refusal_note.asks), so that a reply to it answers it."""
