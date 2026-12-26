@@ -193,6 +193,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
             return fail("internal", str(e))
         # Read before the files are listed: a commit made in between is never taken for the one the copy was made from.
         listed_at = _head(cfg["project"]) if ops_runs.code_task(meta) else None
+        rules = None      # the project's ignore rules as they were before the run
+        if listed_at:
+            try:
+                rules = changeset.rules_of(cfg["project"])
+            except (changeset.ChangesetError, OSError, subprocess.SubprocessError) as e:
+                return fail("internal", f"the project's ignore rules could not be read: {type(e).__name__}")
         try:
             entered = workcopy.entering(cfg["project"], meta, web=routing["web"], cfg=cfg,
                                         settings_names=lab.settings_names(), prepared_dir=prepared_dir, handed=handed,
@@ -217,6 +223,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
             code = _code_state(ctx, task, resume=not gate)
             if code.get("refused"):
                 return fail("internal", code["refused"])
+            code["rules"] = rules
             if code["project_commit"] != listed_at:
                 return fail("internal", "the project moved to another commit while the run was being prepared: run the task again")
         current = (code or {}).get("current")
@@ -293,6 +300,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                                            versioned=(made or {}).get("versioned", ()),
                                                            tracked=entered.get("tracked") or () if code is None else (),
                                                            cfg=cfg, withheld=((made or {}).get("summary") or {}).get("error"),
+                                                           held=(made or {}).get("held", ()),
                                                            record=record)
         _record_returned(dest, run_id, task["id"], record)
         gate_files = _tmp_files(result.get("tmp"))
@@ -771,7 +779,8 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     file = None
     try:
         made = changeset.compute(dest, result.get("base_commit"), entered["tracked"], facts, checks,
-                                 protected=sources.protected_paths(ctx["cfg"]))
+                                 protected=sources.protected_paths(ctx["cfg"]), project=ctx["cfg"]["project"],
+                                 copied=entered["base"], rules=code.get("rules"), start=current)
         left = _left_out(code.get("absent") or {}, made, current)
         if made["refused"]:
             changeset.good_part(made, current)
@@ -781,7 +790,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
             made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"],
                         started_from={rel: entered["base"].get(rel) for rel in [f["path"] for f in made["files"]] + list(made["removed"])})
             file = changeset.store(dest, made)
-    except (changeset.ChangesetError, lab.LabError, OSError, ValueError) as e:      # ValueError: git printed a name that is not UTF-8
+    except (changeset.ChangesetError, lab.LabError, OSError, ValueError, subprocess.SubprocessError) as e:      # ValueError: git printed a name that is not UTF-8
         shutil.rmtree(os.path.join(dest, changeset.FOLDER), ignore_errors=True)      # never a half-written change set
         first = (str(getattr(e, "reason", None) or getattr(e, "strerror", None) or "").splitlines() or [""])[0]
         why = f"the change set could not be computed: {first or type(e).__name__}"
@@ -797,7 +806,8 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     listed += [f"- {changeset.CARD_WORDS[item['state']]}: {workcopy.shown_path(item['path'])}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
-    return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"]}
+    return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"],
+            "held": made["held"]}
 
 
 def _project_bytes(project: str, rel: str):

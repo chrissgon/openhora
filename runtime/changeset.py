@@ -60,12 +60,20 @@ INDEX = "changeset.index"  # the scratch index, in the run folder, beside cwd/
 GIT_TIMEOUT = 300
 # The difference of a copy from its base commit: a scratch index built from the base commit, the whole working tree
 # staged into it under the copy's ignore rules, and one raw record per path that differs. $1 is the base commit, $2
-# the scratch index relative to the working folder; hooks and the file monitor are off, replaced objects ignored.
+# the scratch index relative to the working folder; hooks and the file monitor are off, replaced objects ignored. $3
+# and $4 are files of paths (NUL after each), or "-": the paths added whatever the copy's rules say, and the paths
+# left as the base has them (the project's rules decide under docs/, never the rules a run wrote). A repository that
+# works on another folder, or checks out only part of it, is not read.
 SCRIPT = """set -eu
 export GIT_INDEX_FILE="$PWD/$2"
-git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false read-tree "$1"
-git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false add -A .
-git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false diff --cached --raw -z --no-renames --no-abbrev "$1" --
+g() { git --no-replace-objects -c core.hooksPath=/dev/null -c core.fsmonitor=false --literal-pathspecs "$@"; }
+[ "$(g rev-parse --show-toplevel)" = "$(pwd -P)" ] || { echo "the copy's repository works on another folder" >&2; exit 1; }
+[ "$(g config --bool core.sparseCheckout || echo false)" = false ] || { echo "the copy checks out only part of its files" >&2; exit 1; }
+g read-tree "$1"
+g add -A .
+[ "$3" = - ] || g add -f --pathspec-from-file="$3" --pathspec-file-nul
+[ "$4" = - ] || g reset -q "$1" --pathspec-from-file="$4" --pathspec-file-nul
+g diff --cached --raw -z --no-renames --no-abbrev "$1" --
 """
 COMMIT = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 # The form a pull-request skill was measured in: its branch with one commit on top of the base, and no remote. $1 the
@@ -75,7 +83,7 @@ AS_BRANCH = """set -eu
 base="$1"; head="$2"; message="$3"; shift 3
 git -c core.hooksPath=/dev/null branch -m "$base"
 git -c core.hooksPath=/dev/null checkout -q -b "$head"
-git -c core.hooksPath=/dev/null add -A -- "$@"
+git -c core.hooksPath=/dev/null add -f -A -- "$@"      # a rule of the change itself may ignore one of its files
 git -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q --no-verify -m "$message"
 """
 BRANCH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")
@@ -146,18 +154,73 @@ def _records(raw: bytes) -> list:
     return out
 
 
-def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run=None) -> dict:
+def rules_of(project: str) -> dict:
+    """{file: sha256 or None} of the files that hold the project's ignore rules: its root .gitignore, every
+    .gitignore under docs/, its info/exclude and the person's global excludes file. Runs git on the host."""
+    def asked(*args):
+        done = subprocess.run(["git", "-C", project, *args], capture_output=True, timeout=120)
+        return done.returncode, done.stdout.decode("utf-8", "surrogateescape").strip()
+
+    code, exclude = asked("rev-parse", "--git-path", "info/exclude")
+    if code != 0:
+        raise ChangesetError("git", "git cannot name the project's exclude file")
+    code, everywhere = asked("config", "--path", "core.excludesFile")
+    if code != 0:
+        everywhere = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "git", "ignore")
+    files = [os.path.join(project, ".gitignore"), os.path.join(project, exclude), os.path.join(project, everywhere)]
+    for folder, _folders, names in os.walk(os.path.join(project, path_rule.DOCS_DIR.rstrip("/"))):
+        files += [os.path.join(folder, n) for n in names if n == ".gitignore"]
+    out = {}
+    for file in files:
+        out[file] = None
+        if os.path.isfile(file):
+            with open(file, "rb") as f:
+                out[file] = _sha(f.read())
+    return out
+
+
+def _documents_in(cwd: str) -> list:
+    """Every file and link under docs/ of a copy. A repository inside it hides its files from git: not read."""
+    out = []
+    for folder, folders, names in os.walk(os.path.join(cwd, path_rule.DOCS_DIR.rstrip("/"))):
+        if ".git" in folders or ".git" in names:
+            raise ChangesetError("git", "the copy has a repository inside docs/")
+        links = [n for n in folders if os.path.islink(os.path.join(folder, n))]
+        out += [os.path.relpath(os.path.join(folder, n), cwd).replace(os.sep, "/") for n in names + links]
+    return out
+
+
+def _by_the_projects_rules(run_dir: str, project: str, tracked, facts: dict, copied, rules, start) -> tuple:
+    """(added, left): the paths under docs/ that enter the difference whatever the copy's rules say, and those that
+    stay as the base has them. The project's git decides for what it does not track: what it does not ignore is added
+    when the run created it, what it ignores is left. A file the run's start holds is added wherever it is."""
+    cwd = os.path.join(run_dir, "cwd")
+    held = {f["path"] for f in (start or {}).get("files") or [] if os.path.lexists(os.path.join(cwd, *f["path"].split("/")))}
+    ours = [rel for rel in _documents_in(cwd) if rel not in set(tracked or ()) and rel not in held
+            and rel not in (facts.get("bound") or ()) and path_rule.classify(rel, facts) in ("document", "machine")]
+    taken = set(versioned_in(project, ours))
+    if rules is not None and rules_of(project) != rules:      # after the question, so that no answer is from new rules
+        raise ChangesetError("git", "the project's ignore rules changed while the run was in progress")
+    return sorted((taken - set(copied)) | held), sorted(set(ours) - taken)
+
+
+def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run=None, project=None, copied=(), rules=None,
+            start=None) -> dict:
     """The change set a run left: the difference between the copy's base commit and its working tree
     (<run_dir>/cwd), each path classified (path_rule.classify) and checked. Not stored. tracked lists the relative
     paths of the project's git that entered the copy; facts is the path rule's facts ("staged", "bound"), to which
     "versioned" is added here: tracked plus every path the difference reports as added. checks is {"readable",
     "scan", "settings"}: lab.readable(cwd, rel), the credential scan workcopy.scan(data) (a reason or None) and
     lab.carries_settings(rel). protected is the project's protected_paths, as accepted: a created, changed or removed
-    path that matches one is refused. run defaults to lab.run_command.
+    path that matches one is refused. run defaults to lab.run_command. With project (the person's folder), its ignore
+    rules decide what is versioned under docs/ (_by_the_projects_rules); copied lists the paths the copy was made
+    with, rules is rules_of(project) from before the run, and start the change set applied to the copy.
 
     Returns {"base_commit", "files": [{"path", "change", "sha256", "bytes", "executable"}], "removed", "refused":
     [{"path", "reason"}], "blocked", "sha256", "versioned"}; "versioned" lists every path of the difference that
-    is versioned (in the change set or refused), so that what comes back as loose files leaves them out. Raises
+    is versioned (in the change set or refused), so that what comes back as loose files leaves them out; "held"
+    lists the other paths that are versioned by the project (tracked, or added by its rules), which never come back as
+    loose files either. Raises
     ChangesetError("git") when the difference cannot be taken."""
     if not isinstance(base_commit, str) or not COMMIT.fullmatch(base_commit):
         raise ChangesetError("git", "the copy has no base commit that could be read")
@@ -167,8 +230,18 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     index = os.path.join(run_dir, INDEX)
     if os.path.lexists(index):
         os.unlink(index)
-    # security-scan: allow shell-string -- SCRIPT is a constant of this module, run in the run's container with no network; its arguments are a checked commit id and a fixed file name
-    done = (run or lab.run_command)(["bash", "-c", SCRIPT, "changeset", base_commit, os.path.join("..", INDEX)], run_dir,
+    added_anyway, left = _by_the_projects_rules(run_dir, project, tracked, facts or {}, copied, rules, start) if project else ([], [])
+    lists = []
+    for name, paths in (("changeset.add", added_anyway), ("changeset.left", left)):
+        file = os.path.join(run_dir, name)
+        if os.path.lexists(file):
+            os.unlink(file)
+        if paths:
+            with open(file, "wb") as f:
+                f.write(b"".join(p.encode("utf-8", "surrogateescape") + b"\0" for p in paths))
+        lists.append(os.path.join("..", name) if paths else "-")
+    # security-scan: allow shell-string -- SCRIPT is a constant of this module, run in the run's container with no network; its arguments are a checked commit id and fixed file names
+    done = (run or lab.run_command)(["bash", "-c", SCRIPT, "changeset", base_commit, os.path.join("..", INDEX), *lists], run_dir,
                            cwd=cwd, network="none", timeout=GIT_TIMEOUT)
     if os.path.lexists(index):
         os.unlink(index)
@@ -215,7 +288,8 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     if len(files) + len(removed) > LIMITS["paths"]:
         refused.append({"path": "", "reason": "more paths than one commit of the code provider takes"})
     return {"base_commit": base_commit, "files": files, "removed": sorted(removed), "refused": refused,
-            "blocked": bool(refused), "sha256": canonical_sha256(files, removed), "versioned": versioned}
+            "blocked": bool(refused), "sha256": canonical_sha256(files, removed), "versioned": versioned,
+            "held": sorted((set(tracked or ()) | set(added_anyway)) - set(versioned) - {path_rule.STATE})}
 
 
 def store(run_dir: str, changeset: dict) -> str:

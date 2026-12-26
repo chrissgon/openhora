@@ -1,0 +1,11 @@
+## 2026-12-26: The project's ignore rules decide what is versioned (#1479)
+
+**What was wrong.** A run could write an ignore rule, or hide a change from git, and so put a document into the project before the person's yes.
+
+**Decided.**
+
+- Under `docs/`, the project's git decides what is versioned, with its rules as they were before the run.
+- When the answer cannot be trusted (rules changed during the run, a repository inside `docs/`, another work tree, a sparse checkout), nothing of the run enters.
+- A code run never writes a versioned file outside the change set, and no run brings back a `.gitignore`.
+
+**Not changed.** A code run that changes a document git does not track yet still writes it before the yes: a question of the task document, for its own issue. A new ignored file outside `docs/` stays in the run folder.
