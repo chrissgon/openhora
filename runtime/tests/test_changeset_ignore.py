@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_changeset_ignore.py
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import subprocess
 from pathlib import Path
@@ -13,7 +14,7 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
-from test_changeset import changeset, code, git, git_project, tree  # noqa: F401  (tree is a fixture)
+from test_changeset import changeset, CHECKS, code, copy_of, git, git_project, tree  # noqa: F401  (tree is a fixture)
 from test_effects import CODE, answers
 from test_request_documents import flow, writes
 
@@ -166,3 +167,130 @@ def test_a_git_that_does_not_answer_leaves_the_run_unread(tree, monkeypatch):
     monkeypatch.setattr(st.load("ops_task_run").changeset, "versioned_in", slow)
     _out, item = ran(path)
     assert "error" in item["payload"]["changeset"] and not project_has(tree, "docs/a.md")
+
+
+def test_a_submodule_under_docs_does_not_stop_a_run(tree, tmp_path):
+    other = tmp_path / "other"
+    other.mkdir()
+    git(other, "init", "-q")
+    (other / "s.md").write_text("s\n")
+    git(other, "add", "-A")
+    git(other, "commit", "-q", "-m", "s")
+
+    def submodule(project):
+        git(project, "-c", "protocol.file.allow=always", "submodule", "add", "-q", str(other), "docs/sub")
+        git(project, "commit", "-q", "-m", "a submodule")
+
+    out, _item = one_run(tree, "echo v2 > src/app.py\n", prepare=submodule)
+    assert in_set(out) == {"src/app.py"}
+
+
+def test_a_tracked_document_under_an_ignored_docs_can_be_edited(tree):
+    def ignore(project):
+        (project / ".gitignore").write_text(".workbench-local/\ndocs/\n")
+        git(project, "add", "-f", ".gitignore", "docs/t.md")
+        git(project, "commit", "-q", "-m", "docs stay local but one")
+
+    out, _item = one_run(tree, "echo two > docs/t.md\n", files={"docs/t.md": "one\n", "src/app.py": "v1\n"}, prepare=ignore)
+    made = changeset.load(out["run_dir"])
+    assert [(f["path"], f["change"]) for f in made["files"]] == [("docs/t.md", "changed")]
+    assert (tree["project"] / "docs" / "t.md").read_text() == "one\n"
+
+
+def computed(tmp_path, files: dict, project_files: dict, after: str, **kwargs):
+    """compute() on a copy made of `files`, after the script `after`, with a project that holds `project_files`."""
+    run_dir, base = copy_of(tmp_path, files)
+    project = tmp_path / "theirs"
+    project.mkdir()
+    for rel, text in project_files.items():
+        (project / rel).parent.mkdir(parents=True, exist_ok=True)
+        (project / rel).write_text(text)
+    git(project, "init", "-q")
+    subprocess.run(["sh", "-c", after], cwd=run_dir / "cwd", check=True)
+    copied = {rel: hashlib.sha256(text.encode()).hexdigest() for rel, text in files.items()}
+    return changeset.compute(str(run_dir), base, kwargs.pop("tracked", []), kwargs.pop("facts", {}), CHECKS, project=str(project), copied=copied, **kwargs)
+
+
+def test_a_tracked_bound_file_comes_back_as_before(tree, tmp_path):
+    made = computed(tmp_path, {"docs/x.check.json": "{}\n"}, {}, "echo '{\"a\": 1}' > docs/x.check.json",
+                    facts={"staged": [], "bound": ["docs/x.check.json"]}, tracked=["docs/x.check.json"])
+    assert "docs/x.check.json" not in made["held"]
+
+
+def test_a_start_file_the_base_holds_is_never_brought_back(tree, tmp_path):
+    made = computed(tmp_path, {"docs/t.md": "one\n"}, {}, "true", start={"files": [{"path": "docs/t.md"}]})
+    assert made["held"] == ["docs/t.md"] and made["files"] == []
+
+
+def test_docs_made_a_link_is_not_walked(tree, tmp_path):
+    (tmp_path / "far" / "deep" / ".git").mkdir(parents=True)
+    _out, item = one_run(tree, f"echo v2 > src/app.py; mv docs ../was; ln -s {tmp_path / 'far'} docs\n")
+    assert "repository inside docs/" not in json.dumps(item["payload"])
+
+
+def test_a_start_file_replaced_by_a_folder_is_not_added_by_force(tree, tmp_path):
+    made = computed(tmp_path, {"docs/a.md": "one\n"}, {}, "rm docs/a.md; mkdir docs/a.md; echo x > docs/a.md/x.log",
+                    start={"files": [{"path": "docs/a.md"}]})
+    assert "docs/a.md" not in made["held"]
+
+
+def test_the_rules_of_a_dependency_folder_are_not_the_projects(tree):
+    rules = tree["project"] / "docs" / "node_modules" / ".gitignore"
+
+    def dependency(project):
+        rules.parent.mkdir(parents=True)
+        rules.write_text("a\n")
+
+    out, _item = one_run(tree, f'echo b >> "{rules}"\n' + NEW, prepare=dependency)
+    assert {"docs/a.md", "docs/a.json"} <= in_set(out)
+
+
+def test_a_new_file_beyond_a_link_of_the_project_stops_only_itself(tree, tmp_path):
+    (tmp_path / "shared").mkdir()
+
+    def link(project):
+        (project / "docs").mkdir(exist_ok=True)
+        (project / "docs" / "shared").symlink_to(tmp_path / "shared")
+
+    out, item = one_run(tree, "mkdir -p docs/shared; echo x > docs/shared/x.md; echo v2 > src/app.py\n", prepare=link)
+    assert in_set(out) == {"src/app.py"} and not (tmp_path / "shared" / "x.md").exists()
+
+
+def test_an_odd_name_under_an_ignored_docs_stops_only_itself(tree):
+    def ignore(project):
+        with open(project / ".git" / "info" / "exclude", "a") as f:
+            f.write("docs/\n")
+
+    out, _item = one_run(tree, "mkdir -p docs; printf x > \"docs/$(printf 'b\\377').md\"; echo v2 > src/app.py\n", prepare=ignore)
+    assert in_set(out) == {"src/app.py"}
+
+
+@pytest.mark.parametrize("changes", [False, True])
+def test_the_persons_global_excludes_file_counts(tree, tmp_path, monkeypatch, changes):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    everywhere = tmp_path / "config" / "git" / "ignore"
+    everywhere.parent.mkdir(parents=True)
+    everywhere.write_text("docs/\n")
+    out, item = one_run(tree, (f'echo other >> "{everywhere}"\n' if changes else "") + NEW)
+    if changes:
+        assert "ignore rules changed" in item["payload"]["changeset"]["error"]
+    else:
+        assert project_has(tree, "docs/a.md") and "docs/a.md" not in in_set(out)
+
+
+def test_a_changed_document_git_does_not_track_comes_back_as_before(tree):
+    def untracked(project):
+        (project / "docs").mkdir(exist_ok=True)
+        (project / "docs" / "mine.md").write_text("one\n")
+
+    out, _item = one_run(tree, "echo two > docs/mine.md\n", prepare=untracked)
+    assert (tree["project"] / "docs" / "mine.md").read_text() == "two\n" and "docs/mine.md" not in in_set(out)
+
+
+def test_a_name_with_brackets_is_read_as_itself(tree):
+    def ignore(project):
+        with open(project / ".git" / "info" / "exclude", "a") as f:
+            f.write("docs/\\[a\\].md\n")
+
+    out, _item = one_run(tree, "mkdir -p docs; echo x > 'docs/[a].md'; echo y > docs/a.md\n", prepare=ignore)
+    assert "docs/a.md" in in_set(out) and not project_has(tree, "docs/a.md")

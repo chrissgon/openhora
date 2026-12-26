@@ -169,7 +169,8 @@ def rules_of(project: str) -> dict:
     if code != 0:
         everywhere = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "git", "ignore")
     files = [os.path.join(project, ".gitignore"), os.path.join(project, exclude), os.path.join(project, everywhere)]
-    for folder, _folders, names in os.walk(os.path.join(project, path_rule.DOCS_DIR.rstrip("/"))):
+    for folder, folders, names in os.walk(os.path.join(project, path_rule.DOCS_DIR.rstrip("/"))):
+        folders[:] = [n for n in folders if n not in path_rule.DROPPED_DIRS]
         files += [os.path.join(folder, n) for n in names if n == ".gitignore"]
     out = {}
     for file in files:
@@ -181,9 +182,13 @@ def rules_of(project: str) -> dict:
 
 
 def _documents_in(cwd: str) -> list:
-    """Every file and link under docs/ of a copy. A repository inside it hides its files from git: not read."""
+    """Every file and link under docs/ of a copy; none when docs is itself a link, which is never followed. A
+    repository inside it hides its files from git: not read."""
+    top = os.path.join(cwd, path_rule.DOCS_DIR.rstrip("/"))
     out = []
-    for folder, folders, names in os.walk(os.path.join(cwd, path_rule.DOCS_DIR.rstrip("/"))):
+    if os.path.islink(top):
+        return out
+    for folder, folders, names in os.walk(top):
         if ".git" in folders or ".git" in names:
             raise ChangesetError("git", "the copy has a repository inside docs/")
         links = [n for n in folders if os.path.islink(os.path.join(folder, n))]
@@ -191,18 +196,45 @@ def _documents_in(cwd: str) -> list:
     return out
 
 
+def _beyond_a_link(root: str, rel: str) -> bool:
+    parts = rel.split("/")
+    return any(os.path.islink(os.path.join(root, *parts[:i])) for i in range(1, len(parts)))
+
+
+def _as_copied(cwd: str, rel: str, copied: dict) -> bool:
+    """True when the run left the file as the copy was made. Only a regular file is read."""
+    path = os.path.join(cwd, *rel.split("/"))
+    if rel not in copied or os.path.islink(path) or not os.path.isfile(path):
+        return False
+    digest = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            digest.update(block)
+    return digest.hexdigest() == copied[rel]
+
+
 def _by_the_projects_rules(run_dir: str, project: str, tracked, facts: dict, copied, rules, start) -> tuple:
     """(added, left): the paths under docs/ that enter the difference whatever the copy's rules say, and those that
-    stay as the base has them. The project's git decides for what it does not track: what it does not ignore is added
-    when the run created it, what it ignores is left. A file the run's start holds is added wherever it is."""
-    cwd = os.path.join(run_dir, "cwd")
-    held = {f["path"] for f in (start or {}).get("files") or [] if os.path.lexists(os.path.join(cwd, *f["path"].split("/")))}
-    ours = [rel for rel in _documents_in(cwd) if rel not in set(tracked or ()) and rel not in held
-            and rel not in (facts.get("bound") or ()) and path_rule.classify(rel, facts) in ("document", "machine")]
-    taken = set(versioned_in(project, ours))
+    stay as the base has them. Only what the run changed is asked about. The project's git decides for what it does
+    not track: what it does not ignore is added when the run created it; what it ignores, and what lies beyond a link
+    of the project (git cannot be asked), is left. Added wherever they are: a file the run's start holds, and a
+    changed file the project tracks."""
+    cwd, copied, tracked = os.path.join(run_dir, "cwd"), dict(copied or {}), set(tracked or ())
+    held = set()
+    for item in (start or {}).get("files") or []:
+        path = os.path.join(cwd, *item["path"].split("/"))
+        if (os.path.isfile(path) or os.path.islink(path)) and not _beyond_a_link(cwd, item["path"]):
+            held.add(item["path"])
+    kinds = {rel: path_rule.classify(rel, facts) for rel in _documents_in(cwd)
+             if rel not in held and rel not in (facts.get("bound") or ())}
+    documents = [rel for rel, kind in kinds.items() if kind in ("document", "machine")]
+    changed = [rel for rel in documents if not _as_copied(cwd, rel, copied)]
+    mine = [rel for rel in changed if rel not in tracked and not _beyond_a_link(project, rel)]
+    taken = set(versioned_in(project, mine))
     if rules is not None and rules_of(project) != rules:      # after the question, so that no answer is from new rules
         raise ChangesetError("git", "the project's ignore rules changed while the run was in progress")
-    return sorted((taken - set(copied)) | held), sorted(set(ours) - taken)
+    added = held | (taken - set(copied)) | (set(changed) & tracked)
+    return sorted(added), sorted(set(documents) - tracked - taken)
 
 
 def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run=None, project=None, copied=(), rules=None,
@@ -283,14 +315,15 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
         elif gone:
             removed.append(path)
         else:
-            change = "created" if status == "A" else ("mode" if old_blob == new_blob and old_mode != new_mode else "changed")
+            change = "created" if status == "A" and path not in (tracked or ()) else ("mode" if old_blob == new_blob and old_mode != new_mode else "changed")
             files.append({"path": path, "change": change, "sha256": _sha(data), "bytes": len(data),
                           "executable": MODES[new_mode]})
     if len(files) + len(removed) > LIMITS["paths"]:
         refused.append({"path": "", "reason": "more paths than one commit of the code provider takes"})
     return {"base_commit": base_commit, "files": files, "removed": sorted(removed), "refused": refused,
             "blocked": bool(refused), "sha256": canonical_sha256(files, removed), "versioned": versioned,
-            "held": sorted((set(tracked or ()) | set(added_anyway)) - set(versioned) - {path_rule.STATE})}
+            "held": sorted((set(tracked or ()) | set(added_anyway)) - set(versioned) - set(facts.get("bound") or ())
+                           - {path_rule.STATE})}
 
 
 def store(run_dir: str, changeset: dict) -> str:
@@ -536,7 +569,7 @@ def versioned_in(project: str, paths) -> list:
     rest = [p for p in paths if p not in known]
     ignored = set()
     if rest:
-        found = subprocess.run(["git", "-C", project, "check-ignore", "-z", "--stdin"], input="\0".join(rest).encode() + b"\0",
+        found = subprocess.run(["git", "-C", project, "check-ignore", "-z", "--stdin"], input="\0".join(rest).encode("utf-8", "surrogateescape") + b"\0",
                                capture_output=True, timeout=120)
         if found.returncode not in (0, 1):
             raise ChangesetError("git", f"git check-ignore failed in the project: {found.stderr.decode('utf-8', 'replace').strip()}")
