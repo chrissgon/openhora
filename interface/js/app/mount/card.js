@@ -18,10 +18,12 @@
 import { createScreen } from "../../screens/decision_card.js";
 import { agentHash, cardHash } from "../routes.js";
 import { onLoopback } from "../../cards/deliver.js";
-import { cardOf, failureOf, handedLine, isJobRequest, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
+import { cardOf, failureOf, handedLine, hashOf, isJobRequest, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
 import { plainFileName } from "../models/upload-name.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
+import { notHeld } from "../models/gaps.js";
+import { requestLineOf } from "../models/request-name.js";
 import { renderMarkdown } from "../../markdown.js";
 
 /**
@@ -112,6 +114,10 @@ export function createDecision({ redraw, onNext }) {
   let creditsHandle = null;
   /** @type {ReadHandle | null} the rows the scan of a delivery's finished video read, on this computer's own page only */
   let scanHandle = null;
+  /** @type {ReadHandle | null} the project's status, for the request the decision is for */
+  let statusHandle = null;
+  /** Whether what the person typed on this decision before was given back: once after each aim, never over what is typed next. */
+  let restored = false;
   /** Each aim at a decision, and the dispose, start a new generation: an answer that comes back for an earlier one draws nothing. */
   let generation = 0;
   const state = {
@@ -124,6 +130,8 @@ export function createDecision({ redraw, onNext }) {
     if (flowsHandle) flowsHandle.release();
     if (creditsHandle) creditsHandle.release();
     if (scanHandle) scanHandle.release();
+    if (statusHandle) statusHandle.release();
+    statusHandle = null;
     handle = null;
     flowsHandle = null;
     creditsHandle = null;
@@ -158,6 +166,8 @@ export function createDecision({ redraw, onNext }) {
     project = p;
     id = d;
     state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false; state.handed = null;
+    restored = false;
+    if (p && d !== null && typeof next.api.status === "function") statusHandle = next.reads.use({ project: p, read: "status" }, next.api.status, p);
     // a client without the read (a stand-in of a test) draws no card, as a decision not read yet
     if (p && d !== null && typeof next.api.pendingItem === "function") handle = next.reads.use({ project: p, read: "pending-item" }, next.api.pendingItem, p, d);
   }
@@ -171,6 +181,24 @@ export function createDecision({ redraw, onNext }) {
   /** The error of the decision's read, or null. */
   function error() {
     return handle ? handle.state().error : null;
+  }
+
+  /**
+   * Where the text typed on a decision is kept while the page lives (`ctx.typed`, in memory only): by the project, the decision, when it was made
+   * and the hash of what was drawn, so that it never reaches another decision or a changed one.
+   * @param {PendingItem} it @param {string} [hash]
+   */
+  const keyOf = (it, hash = hashOf(it)) => JSON.stringify([project, it.id, it.created_at || "", hash]);
+
+  /** What was typed on this decision before the card was taken away, the first time it is drawn again; nothing for a resolved one. @param {PendingItem} it */
+  function typedBefore(it) {
+    const kept = ctx && ctx.typed;
+    if (!kept) return null;
+    if (it.status === "resolved") kept.delete(keyOf(it));
+    if (restored) return null;
+    restored = true;
+    const found = kept.get(keyOf(it));
+    return found ? { ...found } : null;
   }
 
   /** @param {string} op @param {string} [kind] */
@@ -202,8 +230,9 @@ export function createDecision({ redraw, onNext }) {
       const c = ctx;
       const p = project;
       const err = error();
-      return loadingCardOf(row(), { projectName: extra.projectName, now: extra.now || new Date(), back: extra.back || null,
-        stateOf: (agent) => agentStateIn(c, p, agent), failure: err && err.status !== 404 ? failureOf(err) : null });
+      const loading = loadingCardOf(row(), { projectName: extra.projectName, now: extra.now || new Date(), back: extra.back || null,
+        stateOf: (agent) => agentStateIn(c, p, agent), failure: err && err.status !== 404 && !notHeld(err) ? failureOf(err) : null });
+      return loading ? { ...loading, project: p } : null;
     }
     if (!it || !ctx || !project) return null;
     const p = project;
@@ -213,13 +242,18 @@ export function createDecision({ redraw, onNext }) {
     const reading = state.choosing && listed === null && !flowsFailed;
     const lan = !onLoopback(hostOf(c.address));
     localReads(c, p, it, lan);
-    return cardOf(it, {
+    const before = typedBefore(it);
+    const card = cardOf(it, {
+      request: requestLineOf(statusHandle ? statusHandle.state().value : null, it.task_id),
       projectName: extra.projectName, now: extra.now || new Date(), lan, can,
       credits: creditsHandle ? creditsHandle.state().value : null, scan: scanHandle ? scanHandle.state().value : null,
       stateOf: (agent) => agentStateIn(c, p, agent), back: extra.back || null, left: extra.left, busy: reading ? "choose-flow" : state.busy,
       failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null), flows: listed, choosing: state.choosing,
       plain: state.plain, done: state.done, reopened: state.reopened, handed: state.handed,
     });
+    if (card && before) card.typed = before;
+    // two projects can hold a decision of the same id: the card is known by both
+    return card ? { ...card, project: p } : null;
   }
 
   /**
@@ -281,6 +315,7 @@ export function createDecision({ redraw, onNext }) {
     } catch (e) {
       failure = failureOf(e, word);
     }
+    if (!failure && c.typed) c.typed.delete(JSON.stringify([p, it.id, it.created_at || "", hashOf(it)]));
     if (mine !== generation) return;
     state.busy = null;
     state.failure = failure;
@@ -397,6 +432,13 @@ export function createDecision({ redraw, onNext }) {
   const handlers = {
     onAnswer: (/** @type {number} */ cardId, /** @type {string} */ word, /** @type {AnswerPayload} */ payload) => { answer(cardId, word, payload); },
     onStale: () => { reread(generation); },
+    onTyped: (/** @type {"answer" | "note" | "comment"} */ field, /** @type {string} */ value, /** @type {string} */ hash) => {
+      const it = item();
+      const kept = ctx && ctx.typed;
+      if (!it || !kept) return;
+      const key = keyOf(it, hash || "");
+      kept.set(key, { ...kept.get(key), [field]: value });
+    },
     onChooseFlow: () => chooseFlow(),
     onHandFile: (/** @type {number} */ cardId, /** @type {File} */ file) => { handFile(cardId, file); },
     onVerdict: (/** @type {number} */ cardId, /** @type {string} */ word) => { verdict(cardId, word); },
@@ -485,7 +527,8 @@ export function mount(first) {
     const { project, id } = decision.target();
     if (!project || id === null) { shape = ""; screen.set({ card: null }); return; }
     const err = decision.error();
-    if (!decision.item() && err && err.status === 404 && !gone) {
+    // a decision that is not there: the service answers 409 with its own sentence, an unknown project or route 404
+    if (!decision.item() && err && (err.status === 404 || notHeld(err)) && !gone) {
       // the decision is not there: the route falls back to its building
       gone = true;
       Promise.resolve().then(() => close());

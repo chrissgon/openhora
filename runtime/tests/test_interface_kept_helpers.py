@@ -118,7 +118,7 @@ def test_the_rules_for_absent_null_a_list_and_pairs(tmp_path):
     assert got["emptyList"] == [False, False]
     assert got["withheld"] == ["release", "go-ahead", "approve", "say"], "the words are operation names, each once, in the order asked"
     assert got["withheldAllowed"] == []
-    assert got["line"] == "Turned off for the page: approve, reject, say, request, route. Use the terminal."
+    assert got["line"] == "The project's settings do not allow this on the page: approve, reject, say, request, route."
     assert got["fingerprint"][0] != got["fingerprint"][1] != got["fingerprint"][2] and got["fingerprint"][0] != got["fingerprint"][2]
     assert got["reader"] == [True, False, True]
     assert got["keys"][0] == sorted(["answer", "release", "approve", "reject", "request", "route", "retry", "goAhead", "handOver", "stageFile", "flowSave", "routineCreate", "routineChange", "routineApprove", "routineResume", "instructionsSet", "instructionsAdd", "attachmentAdd", "attachmentDiscard", "mediaIn", "videoNew", "videoRun", "videoStoryboard", "videoLookStills", "captionsEdit", "videoMediaFind", "videoMediaFetchPicks", "videoMediaApprove", "videoMediaWebsearch", "videoMediaApproveAsset", "videoMediaScanExplain", "videoDirect", "audioRemove", "audioFind", "audioFetch", "audioKeep", "audioRole", "audioStarter", "videoAudioApprove", "videoDraftApprove", "verdict", "say", "giveConsent", "profileSet", "profileAccept", "profileReject", "sourceAdd", "sourceImport", "sourceRefresh", "sourceDescribe", "remind", "reminderForget", "reminderRestore",
