@@ -156,6 +156,10 @@ export function createAgentDrawer(handlers) {
     drawn = key;
     body.classList.toggle("is-chat", !loading && !refused && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));
     if (loading || refused) { body.removeAttribute("role"); body.removeAttribute("aria-label"); } else { body.setAttribute("role", "tabpanel"); body.setAttribute("aria-label", tab); }
+    // a kept text field the person is typing in goes back into the new body: it takes the focus and its selection again. Read before the content is
+    // built: building it takes the field out of the page, which drops the focus
+    const active = /** @type {HTMLTextAreaElement | null} */ (document.activeElement);
+    const typing = active && active.tagName === "TEXTAREA" && body.contains(active) ? { field: active, from: active.selectionStart, to: active.selectionEnd } : null;
     /** @type {HTMLElement[]} */
     const content = [];
     /** @type {HTMLElement[]} */
@@ -194,9 +198,6 @@ export function createAgentDrawer(handlers) {
       }
     }
     if (!redraw) { keepFocus(el, () => syncChildren(el, parts)); return; }
-    // a kept text field the person is typing in goes back into the new body: it takes the focus and its selection again
-    const active = /** @type {HTMLTextAreaElement | null} */ (document.activeElement);
-    const typing = active && active.tagName === "TEXTAREA" && body.contains(active) ? { field: active, from: active.selectionStart, to: active.selectionEnd } : null;
     // the Ended disclosure keeps the state the person gave it while the view stays the same
     const ended = /** @type {HTMLDetailsElement | null} */ (body.querySelector(".wb-blk-agd-ended"));
     const endedOpen = ended && view === endedView ? ended.open : null;

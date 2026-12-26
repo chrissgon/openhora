@@ -546,20 +546,23 @@ export function mount(first) {
       const key = descKey();
       const began = kept.get(key)?.base ?? described();
       memory = { ...memory, editing: true, heldBack: false, line: null };
-      kept.put(key, { text, base: began, refused: null, late: null, after: null });
+      const from = described().trim();
+      kept.put(key, { text, base: began, from, refused: null, late: null });
+      let discarded = false;
       const trip = kept.begin(key);
       write(async () => {
         try {
           await ctx.api.sourceDescribe(p, id(), text);
         } catch (e) {
-          if (isObject(e) && e.status === 401) trip.unknown();
-          else trip.refused(refusal(e), typeof kept.get(key)?.text === "string" ? {} : { text, base: began });
+          // a refusal of a text the person cancelled meanwhile, or that is read as saved after all, says nothing
+          discarded = typeof kept.get(key)?.text !== "string";
+          if (discarded || (isObject(e) && e.status === 401)) trip.unknown();
+          else trip.refused(refusal(e));
           throw e;
         }
-        const now = kept.get(key)?.text;
-        trip.taken(typeof now === "string" && now !== text ? { after: text } : {});     // typed on meanwhile: it is built on what was sent
+        trip.taken({ after: text, from });
       }, () => ({ line: text.trim() ? "Description saved." : "Description cleared." }),
-      (sentence) => ({ ...memory, editing: true, line: sentence }));
+      (sentence) => (discarded ? memory : { ...memory, editing: true, line: sentence }));
     }
     /** The newest version of the source as the read gives it: its file name and number. */
     function newest() {
@@ -641,8 +644,8 @@ export function mount(first) {
       },
       onTypeDescription: (/** @type {string} */ text, /** @type {string} */ began) => {
         memory.editing = true;     // the editor stays open when the typed text is the saved one again
-        if (text.trim() === described().trim()) store().drop(descKey());
-        else store().put(descKey(), { text, base: store().get(descKey())?.base ?? began, after: null });
+        if (text.trim() === described().trim()) store().put(descKey(), { text: null, base: null, refused: null, late: null });
+        else store().put(descKey(), { text, base: store().get(descKey())?.base ?? began });
       },
       onCancelDescription: () => { store().drop(descKey()); memory = { ...memory, editing: false, heldBack: false }; },
       // Open: the newest version's original file; a version's Open: that version's (G-29)
@@ -724,10 +727,10 @@ export function mount(first) {
         const leaves = stateOf(R.leaves());
         const key_ = descKey();
         store().show(shower, [key_], heard);
-        let entry = store().get(key_);
-        // text typed on while its save was out stands on what was saved: once that is read, it is what the person began from
-        if (typeof entry?.after === "string" && entry.after.trim() === described().trim()) store().put(key_, { base: described(), after: null });
-        entry = store().get(key_);
+        // a description has no hash: the text read, trimmed, is what a Save was sent over
+        const { dropped } = store().settle(key_, described(), described().trim(), (a, b) => a.trim() === b.trim());
+        if (dropped) memory = { ...memory, line: null };
+        const entry = store().get(key_);
         const written = typeof entry?.text === "string" ? { draft: entry.text, began: entry.base ?? null } : {};
         const shownMemory = { ...memory, ...written, editing: Boolean(memory.editing || written.draft !== undefined), line: memory.line || entry?.refused || null };
         const model = M.sourceModel({ id: id(), sources: state.value, error: state.error, versions: versions.value, versionsError: versions.error,

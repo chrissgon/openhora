@@ -13,10 +13,11 @@ export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "m
  * @typedef {typeof PLACES[number]} Place
  * @typedef {{ text: string, after: number, until?: number, refused?: boolean }} Line a chat line the service did not take (`models/drawer.js`)
  * @typedef {{
- *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null,
+ *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null, from?: string | null, created?: boolean | null,
  *   refused?: string | null, late?: number | null, lines?: Line[] | null, note?: string | null, posting?: boolean, onWay?: boolean
  * }} Entry `text`; `base`, the hash (or, for a description, the text) given with what the person began from; `item`, the memory in edit; `values`, the
- *   routine form's; `after`, the text that was sent while the person typed on; `refused`, the service's sentence; `late`, its order while nobody saw
+ *   routine form's; `after`, the text a Save wrote, until it is read, and `from`, what the last Save was sent over; `created`, a routine
+ *   created while its form was away; `refused`, the service's sentence; `late`, its order while nobody saw
  *   it; for the chat also its lines, the sentence under them and whether a line is being posted or answered
  * @typedef {{ taken: (patch?: Entry) => void, refused: (words: string, patch?: Entry) => void, unknown: (patch?: Entry) => void }} Trip
  * @typedef {{ key: string, project: string, place: Place, id: string, order: number }} Late
@@ -60,6 +61,29 @@ export function createUnsent({ changed = () => {} } = {}) {
     },
     /** The entry, or null; read only. @param {string} key @returns {Readonly<Entry> | null} */
     get: (key) => entries.get(key) || null,
+    /**
+     * What a read of a saved text says of what is kept. While the read after a Save has not come (`hash` is still the one the Save was sent over), the
+     * text just written stands for the saved one (`ahead`). Once it is read, what was typed on is built on it (`rebased`). A text that is the saved one
+     * is kept no longer, nor is its refusal (`dropped`): the Save worked, also where its answer was lost. While what is read is still what a Save was sent
+     * over (`from`), that Save wrote nothing, so a Save of the unchanged text keeps its refusal.
+     * @param {string} key @param {string} saved the text read @param {string} hash of it @param {(a: string, b: string) => boolean} same
+     */
+    settle(key, saved, hash, same) {
+      let entry = entries.get(key);
+      let rebased = false;
+      if (typeof entry?.after === "string" && hash !== entry.from) {
+        rebased = typeof entry.text === "string" && same(entry.after, saved);
+        put(key, { after: null, from: null, base: rebased ? hash : entry.base ?? null });
+        entry = entries.get(key);
+      }
+      const ahead = typeof entry?.after === "string" ? { text: entry.after, hash: String(entry.from) } : null;
+      const unwritten = !ahead && entry?.from === hash;
+      const dropped = !unwritten && typeof entry?.text === "string" && same(entry.text, ahead ? ahead.text : saved);
+      if (dropped) put(key, { text: null, base: null, from: ahead ? ahead.hash : null, refused: null, late: null });
+      return { ahead, dropped, rebased };
+    },
+    /** The mounts that show this place draw it again. @param {string} key */
+    tell(key) { owners(key).forEach((own) => own.redraw()); },
     /** Merge into the entry; an entry left with nothing in it is deleted. Nobody is told: typing never draws again. */
     put,
     /** @param {string} key */
@@ -84,7 +108,7 @@ export function createUnsent({ changed = () => {} } = {}) {
         taken: (patch = {}) => end(() => {
           const now = entries.get(key) || {};
           const same = now.text === sent.text && JSON.stringify(now.values) === sent.values;
-          const cleared = same ? { text: null, base: null, item: null, values: null, after: null } : {};
+          const cleared = same ? { text: null, base: null, item: null, values: null, after: null, from: null } : {};
           put(key, { ...cleared, refused: null, late: null, ...patch });
         }),
         refused: (words, patch = {}) => end(() => {

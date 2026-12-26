@@ -182,6 +182,7 @@ function newRoutineForm(onCreate, onType) {
     /** A refusal that arrived while the form is shown. @param {string} refused */
     refused(refused) { said.replaceChildren(note("error", refused)); },
     clear() { write(null); },
+    created() { said.replaceChildren(formLine(CREATED)); },
     /**
      * The flows it offers (the answer of `flows`) and whether the page may create a routine.
      * @param {Array<{ flow: string, title: string }>} offered
@@ -248,10 +249,14 @@ export function mount(first) {
   const stateOf = (key) => { const handle = handles.get(key); return handle ? handle.state() : null; };
 
   const routineKey = () => store().key(project, "routine");
-  /** A refusal of the new routine arrived while the form is shown. */
+  /** A refusal of the new routine arrived, or its creation is still to be said, while the form is shown. */
   function heardRoutine() {
-    const refused = store().get(routineKey())?.refused;
-    if (refused) newRoutine.refused(refused);
+    const entry = store().get(routineKey());
+    if (entry?.created) {
+      if (!entry.values) newRoutine.clear();     // what was typed since stays
+      newRoutine.created();
+      store().put(routineKey(), { created: null });
+    } else if (entry?.refused) newRoutine.refused(entry.refused);
   }
 
   const newRoutine = newRoutineForm(async (fields) => {
@@ -272,10 +277,11 @@ export function mount(first) {
       else trip.refused(words, kept.get(key)?.values ? {} : { values });
       return mine === generation ? words : undefined;
     }
-    trip.taken();
     const main = handles.get("main");
     if (main && p === project) await main.reload();
-    if (mine !== generation) return undefined;
+    // created while the form was away: the form that shows it next says so, so that nobody makes it twice
+    trip.taken(mine === generation ? {} : { created: true });
+    if (mine !== generation) { kept.tell(key); return undefined; }
     if (!kept.get(key)?.values) newRoutine.clear();     // what was typed since stays
     return null;
   }, (values) => {
@@ -349,6 +355,7 @@ export function mount(first) {
     if (next === "routines") {
       const routine = store().get(store().key(id, "routine"));
       newRoutine.give(routine?.values, routine?.refused);
+      heardRoutine();
     }
     Object.assign(rt, { notes: {}, busy: false });
     const api = ctx.api;
@@ -408,15 +415,15 @@ export function mount(first) {
     if (model.notMocked(state)) { put({ kind: "instructions", model: { state: "error", error: model.NOT_MOCKED.instructions, text: "" } }); return; }
     const key = instructionsKey();
     store().show(shower, [key], heard);
-    const current = savedInstructions();
+    const read = savedInstructions();
+    const { ahead, dropped, rebased } = read ? store().settle(key, String(read.text || ""), model.instructionsBase(read), sameText) : { ahead: null, dropped: false, rebased: false };
+    const current = read && ahead ? { ...read, text: ahead.text, sha256: ahead.hash } : read;
+    // a Save that is read as written after all leaves nothing pending, nor its refusal
+    if (dropped) Object.assign(ins, { typed: false, sent: null, base: null, refused: null, answer: null });
     // while the person has typed nothing and no Save is pending or refused, the field shows the newest answer, and that answer is the base of a Save
     if (!ins.typed && (ins.sent === null || ins.answer === null)) ins.answer = current;
     // text typed on while its save was out stands on what was saved: once that is read, its hash is the one the next save sends
-    const after = store().get(key)?.after;
-    if (current && typeof after === "string" && sameText(after, String(current.text || ""))) {
-      ins.base = model.instructionsBase(current);
-      store().put(key, { base: ins.base, after: null });
-    }
+    if (rebased && current) ins.base = model.instructionsBase(current);
     const shown = model.instructionsModel({ state, answer: ins.answer, text: ins.sent, refused: ins.refused });
     const compared = current ? { saved: String(current.text || ""), savedBase: model.instructionsBase(current), began: ins.answer ? String(ins.answer.text || "") : null,
       guard: ins.base ?? model.instructionsBase(ins.answer) } : {};
@@ -433,13 +440,13 @@ export function mount(first) {
     const current = savedInstructions();
     if (current && sameText(text, String(current.text || ""))) {
       const said = store().get(key)?.refused;
-      store().drop(key);
+      store().put(key, { text: null, base: null, refused: null, late: null });
       Object.assign(ins, { answer: current, typed: true, sent: null, base: null });
       if (said) { ins.refused = null; draw(); }
       return;
     }
     ins.typed = true;
-    store().put(key, { text, base: ins.base ?? model.instructionsBase(ins.answer), after: null });
+    store().put(key, { text, base: ins.base ?? model.instructionsBase(ins.answer) });
   }
 
   /** @param {string} text @param {string} [over] the hash of the newer text "Save mine instead" was pressed under */
@@ -464,13 +471,14 @@ export function mount(first) {
     }
     ins.refused = null;
     ins.saving = true;
-    kept.put(key, { text, base: own, refused: null, late: null, after: null });
+    const from = model.instructionsBase(savedInstructions());
+    kept.put(key, { text, base: own, from, refused: null, late: null });
     const trip = kept.begin(key);
     draw();
     try {
       await ctx.api.instructionsSet(p, text, sent);
-      const now = kept.get(key)?.text;
-      trip.taken(typeof now === "string" && now !== text ? { after: text } : {});     // typed on meanwhile: it is built on what was sent
+      trip.taken({ after: text, from });     // until it is read, the text written stands for the saved one, and what is typed on is built on it
+      if (mine === generation) draw();
       const main = handles.get("main");
       if (main) await main.reload();
       if (mine !== generation) return;
@@ -481,11 +489,13 @@ export function mount(first) {
     } catch (e) {
       const unauthorized = isObject(e) && e.status === 401;
       const words = failureText(e);
-      if (unauthorized) trip.unknown();
-      else trip.refused(words, typeof kept.get(key)?.text === "string" ? {} : { text, base: own });
+      // a refusal of a text the person discarded meanwhile, or that is read as saved after all, says nothing
+      const unsaid = unauthorized || typeof kept.get(key)?.text !== "string";
+      if (unsaid) trip.unknown();
+      else trip.refused(words);
       if (mine !== generation) return;
       ins.saving = false;
-      if (!unauthorized) ins.refused = words;      // the text stays in the field with the reason; its base stays the one it was drawn from
+      if (!unsaid) ins.refused = words;      // the text stays in the field with the reason; its base stays the one it was drawn from
       draw();
     }
   }

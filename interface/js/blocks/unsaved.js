@@ -51,11 +51,12 @@ export function createUnsaved({ area, row, written, discard = null, changed, new
   const head = h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: NEW_VERSION });
   const block = h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": label });
   const mine = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: SAVE_MINE });
-  mine.addEventListener("click", () => saveMine());
+  mine.addEventListener("click", () => { area.focus(); saveMine(); });     // the button goes once the text is saved
   const more = h("div", { class: "wb-blk-actions wb-blk-unsaved-mine" }, mine);
   const after = h("div", { class: "wb-blk-unsaved" });
   const described = area.getAttribute("aria-describedby");
   const own = [...row.children];     // the form's buttons
+  own.forEach((b) => b.setAttribute("data-key", `own ${b.textContent}`));     // a redraw finds the focused one again
 
   function sync() {
     const on = written();
