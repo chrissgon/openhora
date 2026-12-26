@@ -18,9 +18,14 @@ import standin_tree as st
 interp = st.load("interpreter")
 
 JA = "来週の火曜日の15時"          # a span in no table: Tuesday 2026-10-27 at 15:00 (the line says "next Tuesday at 15h")
-JA_GAP = "3月29日午前2時30分"
-JA_FOLD = "10月25日午前2時30分"
-JA_NY = "3月8日午前2時30分"
+JA_GAP = "3月29日午前2.30"
+JA_FOLD = "10月25日午前2.30"
+JA_NY = "3月8日午前2.30"
+
+
+def ja_at(time_iso):
+    """A span in no table that shows the hour of `time_iso` ("next Tuesday, 9.01"): an hour the span does not show is asked (test_interpreter_hour_shown.py)."""
+    return f"来週の火曜日の{time_iso[11:13]}.{time_iso[14:]}"
 
 
 def remind(span, time_iso, weekday, text="call Dana"):
@@ -80,12 +85,12 @@ def test_a_time_that_has_passed_is_asked_back():
     assert_clarify(run(remind(JA, "2026-10-19T15:00", "mon"), line_for(JA)), "time-past")          # yesterday
     assert_clarify(run(remind(JA, "2026-10-20T09:00", "tue"), line_for(JA)), "time-past")          # this very minute
     assert_clarify(run(remind(JA, "2026-10-20T08:59", "tue"), line_for(JA)), "time-past")
-    assert run(remind(JA, "2026-10-20T09:01", "tue"), line_for(JA))["kind"] == "op"
+    assert run(remind(ja_at("2026-10-20T09:01"), "2026-10-20T09:01", "tue"), line_for(ja_at("2026-10-20T09:01")))["kind"] == "op"
 
 
 def test_a_time_more_than_366_days_away_is_asked_back():
-    assert run(remind(JA, "2027-10-21T08:59", "thu"), line_for(JA))["kind"] == "op"          # 2026-10-20 09:00 + 366 days = 2027-10-21 09:00
-    assert run(remind(JA, "2027-10-21T09:00", "thu"), line_for(JA))["kind"] == "op"
+    for stamp in ("2027-10-21T08:59", "2027-10-21T09:00"):          # 2026-10-20 09:00 + 366 days = 2027-10-21 09:00
+        assert run(remind(ja_at(stamp), stamp, "thu"), line_for(ja_at(stamp)))["kind"] == "op", stamp
     assert_clarify(run(remind(JA, "2027-10-21T09:01", "thu"), line_for(JA)), "time-far")
     assert_clarify(run(remind(JA, "2028-01-04T15:00", "tue"), line_for(JA)), "time-far")
     assert_clarify(run(remind(JA, "2099-01-05T15:00", "mon"), line_for(JA)), "time-far")
@@ -101,10 +106,10 @@ def test_a_wall_time_the_clock_skips_or_repeats_is_asked_back_in_the_project_zon
     york = kit.now_at("2026-03-01 09:00", "America/New_York")
     assert_clarify(run(remind(JA_NY, "2026-03-08T02:30", "sun"), line_for(JA_NY), york, "America/New_York"), "time-gap")
     # The hours next to them are fine.
-    assert run(remind(JA_GAP, "2026-03-29T01:30", "sun"), line_for(JA_GAP), berlin, "Europe/Berlin")["kind"] == "op"
-    assert run(remind(JA_GAP, "2026-03-29T03:30", "sun"), line_for(JA_GAP), berlin, "Europe/Berlin")["kind"] == "op"
-    assert run(remind(JA_FOLD, "2026-10-25T01:30", "sun"), line_for(JA_FOLD), autumn, "Europe/Berlin")["kind"] == "op"
-    assert run(remind(JA_FOLD, "2026-10-25T03:30", "sun"), line_for(JA_FOLD), autumn, "Europe/Berlin")["kind"] == "op"
+    assert run(remind(JA_GAP.replace("2.30", "1.30"), "2026-03-29T01:30", "sun"), line_for(JA_GAP.replace("2.30", "1.30")), berlin, "Europe/Berlin")["kind"] == "op"
+    assert run(remind(JA_GAP.replace("2.30", "3.30"), "2026-03-29T03:30", "sun"), line_for(JA_GAP.replace("2.30", "3.30")), berlin, "Europe/Berlin")["kind"] == "op"
+    assert run(remind(JA_FOLD.replace("2.30", "1.30"), "2026-10-25T01:30", "sun"), line_for(JA_FOLD.replace("2.30", "1.30")), autumn, "Europe/Berlin")["kind"] == "op"
+    assert run(remind(JA_FOLD.replace("2.30", "3.30"), "2026-10-25T03:30", "sun"), line_for(JA_FOLD.replace("2.30", "3.30")), autumn, "Europe/Berlin")["kind"] == "op"
     # The same wall time in a zone that has no change that day is a plain time.
     assert run(remind(JA_GAP, "2026-03-29T02:30", "sun"), line_for(JA_GAP), kit.now_at("2026-03-01 09:00"), kit.ZONE)["kind"] == "op"
 

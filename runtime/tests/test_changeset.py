@@ -327,7 +327,8 @@ def test_a_code_task_on_the_same_project_is_refused_with_the_clean_tree_message(
     ops.request(path, "Change the app.", "code-demo")
     out = ops.run_next(path)
     assert out["skill"] == "demo-code" and out["status"] == "failed" and out["failure"]["kind"] == "internal"
-    assert out["failure"]["reason"] == "commit or stash the changes to tracked files first: a change set is made against a commit"
+    assert out["failure"]["reason"].startswith("commit or stash the changes to tracked files first: a change set is made against a commit: ")
+    assert ".gitignore" in out["failure"]["reason"]
     assert st.calls(tree["adapter"]) == [] and out["task_state"] == "failed"
 
 

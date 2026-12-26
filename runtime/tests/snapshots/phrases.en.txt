@@ -166,6 +166,9 @@ ATT_WAITING_HEAD: Acme Launch: files waiting for your answer
 ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
+BOARD_CHANGED_SINCE: This work changed since the board showed it. Read it again and, if it is good, set it to done once more.
+BOARD_NOT_RELEASED: This work could not be accepted from the board. Open it on the platform to see why, and answer it there.
+BOARD_RELEASE_WAITS: Accepted on the board. openhora still has to plan the next steps.
 BODY_CANNOT_YET: I can't do request move the review yet: openhora does not do this kind of work yet.
 BODY_KIND_NOT_YET: openhora does not do this kind of work yet.
 BODY_NOT_NAMED: The planning agent did not say how to do request move the review
@@ -1004,6 +1007,7 @@ PROFILE_TEMPLATE: # Ana Lima\n\n## Role\nOne sentence: what this agent does for 
 PROJECT_NONE: No such project. Projects: Acme Launch, Beta Site.
 PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
+PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PUB_NEXT_ACCOUNT_CHANGED: Next: the connected account is not the one you approved the post for, so nothing was published. Check which account is connected, then start the task again.
 PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The platform's record says this post was already published.
 PUB_NEXT_NOT_CONFIGURED: Next: connect the account that publishes, or connect it again if its connection ended, in the project's settings. Then start the task again.
