@@ -26,6 +26,7 @@ from test_interface_blocks import needs_node
 AGENT = PROFILE["agent"]
 LATER_SHA = hashlib.sha256(b"the profile changed after the section was drawn").hexdigest()
 LATER_PROPOSAL = hashlib.sha256(b"another proposal after the section was drawn").hexdigest()
+NEWEST_PROPOSAL = hashlib.sha256(b"a proposal after the read that followed the Save").hexdigest()
 EDITED = PROFILE["text"] + "\n## Added on the page\nOne line the person typed.\n"
 
 SAVE_ACCEPT_REJECT = r"""
@@ -46,6 +47,8 @@ for (const word of ["Save", "Accept", "Reject"]) {
   if (button) button.click();
   await settle();
   out.after[word] = since(at);
+  // the Save is followed by a read, which draws the section anew; the answer changes again after that drawing
+  if (word === "Save" && answers.profile.proposal) answers.profile.proposal.sha256 = NEWEST_PROPOSAL;
 }
 out.final = body().textContent;
 """
@@ -54,15 +57,16 @@ out.final = body().textContent;
 def run(tmp_path, *, profile: dict | None = None, plant: str = "null", cannot: list | None = None) -> dict:
     answer = copy.deepcopy(profile if profile is not None else PROFILE)
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in (
-        ("PROPOSAL_TEXT", (answer.get("proposal") or {}).get("text") or "no proposal"), ("LATER_SHA", LATER_SHA), ("LATER_PROPOSAL", LATER_PROPOSAL),
+        ("PROPOSAL_TEXT", (answer.get("proposal") or {}).get("text") or "no proposal"), ("LATER_SHA", LATER_SHA), ("LATER_PROPOSAL", LATER_PROPOSAL), ("NEWEST_PROPOSAL", NEWEST_PROPOSAL),
         ("EDITED", EDITED)))
     return drive(tmp_path, consts + SAVE_ACCEPT_REJECT, agent=AGENT, answers=data(profile=answer), plant=plant, cannot=cannot)
 
 
 def guard(out: dict, base: str, proposal: str | None) -> None:
-    """Each write carries the hash of the profile answer that drew the section, and nothing is read at the click."""
+    """Each write carries the hash of the profile answer that drew the section, and nothing is read at the click. An accepted Save is followed by one
+    read of the profile, the one that ends the wait for what was written (KEEP-TYPED)."""
     assert out["before"] == [], "drawing the Profile section sends nothing"
-    assert out["after"]["Save"] == [["profileSet", PID, AGENT, EDITED, base]], "Save sends the text with the base hash of the drawn answer"
+    assert out["after"]["Save"] == [["profileSet", PID, AGENT, EDITED, base], ["profile", PID, AGENT]], "Save sends the text with the base hash of the drawn answer"
     if proposal is None:
         assert out["after"]["Accept"] == [] and out["after"]["Reject"] == [], "no proposal drawn, nothing to accept or reject"
         return
@@ -74,7 +78,7 @@ def guard(out: dict, base: str, proposal: str | None) -> None:
 def test_save_accept_and_reject_send_the_hashes_of_the_answer_that_drew_the_profile(tmp_path):
     out = run(tmp_path)
     assert out["drawnText"] == PROFILE["text"] and out["proposal"] is True
-    guard(out, PROFILE["sha256"], PROFILE["proposal"]["sha256"])
+    guard(out, PROFILE["sha256"], LATER_PROPOSAL)
 
 
 @needs_node
@@ -97,7 +101,7 @@ def test_a_planted_mount_that_reads_the_profile_at_the_click_fails_the_guard(tmp
 }"""
     out = run(tmp_path, plant=plant)
     with pytest.raises(AssertionError):
-        guard(out, PROFILE["sha256"], PROFILE["proposal"]["sha256"])
+        guard(out, PROFILE["sha256"], LATER_PROPOSAL)
 
 
 @needs_node

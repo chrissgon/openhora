@@ -39,7 +39,7 @@ import { createDesktopFrame, createPhoneFrame, panelFocus, backdropOf, shows, he
  * passed to the frame's blocks.
  * @typedef {{
  *   onClose?: () => void, onRetry?: () => void,
- *   onSave?: (text: string) => void,
+ *   onSave?: (text: string) => void, onSaveMine?: (text: string, base: string) => void, onDiscardText?: () => void,
  *   onDiscard?: (id: string) => void, onAdd?: (id: string) => void,
  *   onCancel?: (name: string) => void, onPause?: (name: string) => void, onResume?: (name: string) => void, onReview?: (name: string) => void,
  *   onApprove?: (name: string) => void, onConsent?: (name: string) => void, onClosePreview?: () => void, newRoutine?: HTMLElement | null,
@@ -62,7 +62,8 @@ export function viewOf(form, handlers, prefix) {
   const { onRetry } = handlers;
   switch (form.kind) {
     case "instructions":
-      return instructionsView({ ...form.model, sheet: null }, { onSave: handlers.onSave, onRetry }, `${prefix}-ins`);
+      return instructionsView({ ...form.model, sheet: null },
+        { onSave: handlers.onSave, onSaveMine: handlers.onSaveMine, onDiscardText: handlers.onDiscardText, onRetry }, `${prefix}-ins`);
     case "held":
       return heldFilesView({ ...form.model, sheet: null }, { onDiscard: handlers.onDiscard, onAdd: handlers.onAdd, onRetry });
     case "routines":
@@ -92,11 +93,16 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   /** @type {LongForm["kind"] | null} */
   let shown = null;
   // the instructions the person typed and did not save: a new read of the same form keeps them, until Save, or until the panel closes or shows another
-  // form; after Save the caller's text is drawn (the saved text, or the refused one with its reason)
+  // form; after Save the caller's text is drawn (the saved text, or the refused one with its reason), and after Discard changes too
   /** @type {string | null} */
   let draft = null;
   /** @type {LongFormScreenHandlers} */
-  const formHandlers = { ...handlers, onSave(/** @type {string} */ text) { draft = null; if (handlers.onSave) handlers.onSave(text); } };
+  const formHandlers = {
+    ...handlers,
+    onSave(/** @type {string} */ text) { draft = null; if (handlers.onSave) handlers.onSave(text); },
+    onSaveMine(/** @type {string} */ text, /** @type {string} */ base) { draft = null; if (handlers.onSaveMine) handlers.onSaveMine(text, base); },
+    onDiscardText() { draft = null; if (handlers.onDiscardText) handlers.onDiscardText(); },
+  };
 
   /** @param {boolean} [tell] whether the caller hears it (not when the panel was already taken off by another screen) */
   function closed(tell = true) {
@@ -147,10 +153,17 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     if (shown !== form.kind) draft = null;
     const drawn = form.kind === "instructions" && draft !== null ? { kind: form.kind, model: { ...form.model, text: draft } } : form;
     const view = viewOf(drawn, formHandlers, prefix);
+    // a drawing that comes while the person types (the saved text changed) leaves them where they were in the field
+    const active = /** @type {HTMLTextAreaElement | null} */ (document.activeElement);
+    const typing = form.kind === "instructions" && active && active.tagName === "TEXTAREA" && panel.el.contains(active) ? [active.selectionStart, active.selectionEnd] : null;
     panel.set(view);
     if (form.kind === "instructions") {
       const area = /** @type {HTMLTextAreaElement | null} */ (panel.el.querySelector(`#${prefix}-ins-text`));
       if (area) area.addEventListener("input", () => { draft = area.value; });
+      if (area && typing) {
+        area.focus({ preventScroll: true });
+        if (typeof area.setSelectionRange === "function") area.setSelectionRange(typing[0], typing[1]);
+      }
     }
     // put in its place again too when another screen of the hosting frame took it meanwhile
     const here = shown !== null && shows(frame, panel.el);

@@ -5,6 +5,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_change_level.py
 """
 from __future__ import annotations
 
+import hashlib
 import json
 
 import pytest
@@ -86,6 +87,7 @@ def test_an_answer_in_a_fence_is_read():
     said(security="false"), said(security=None), said(security=0),
     said(size="Small"), said(size="tiny"), said(size=None),
     said(why=None), said(why=["a"]), said(extra=1),
+    said() + " Wait.", "[" + said() + "," + said() + "]",
     json.dumps({"level": "small", "why": "x"}),
     '{"level": "small", "security": true, "security": false, "why": "x"}',
 ])
@@ -115,6 +117,48 @@ def test_a_credential_that_only_shows_on_one_line_is_masked_too():
     made_up = "Zx9Qk2Lm8Pq4Rt6Yw1" * 2    # invented, to see it masked
     got = level.read(said(why=f"Authorization: Bearer\n{made_up}"))["why"]
     assert made_up not in got and "credential" in got
+
+
+# --- more than one object ----------------------------------------------------------------------------------------------
+
+WAIT = "\n\nWait, the request is in English.\n\n"
+
+
+def fenced(body: str) -> str:
+    return "```json\n" + body + "\n```"
+
+
+@pytest.mark.parametrize("reply", [
+    said(why="uma tela") + WAIT + said(why="one screen"),
+    said(why="uma tela") + said(why="one screen"),
+    "Here: " + said() + WAIT + said(why="one screen") + " Done.",
+    fenced(said(why="uma tela")) + WAIT + fenced(said(why="one screen")),
+    fenced(said(why="uma tela") + "\n" + said(why="one screen")),
+    "\n".join([said()] * 3 + [said(why="one screen")]),
+])
+def test_objects_that_agree_are_read_with_the_last_why(reply):
+    assert level.read(reply) == {"level": "small", "security": False, "why": "one screen"}
+
+
+def test_a_brace_inside_why_does_not_confuse_the_reader():
+    reply = said(why="keeps {name} } {") + WAIT + said(why="the {x} field {")
+    assert level.read(reply) == {"level": "small", "security": False, "why": "the {x} field {"}
+
+
+@pytest.mark.parametrize("other", [
+    said(size="large"), said(security=True), said(size="tiny"), said(security="false"), said(why=None), said(extra=1),
+    json.dumps({"level": "small", "why": "x"}), "{}",
+    '{"level": "small", "security": true, "security": false, "why": "x"}',
+    '{"level": "small", "security": tr', "{name}", '"security": true}', "{" * 100000,
+], ids=["level", "security", "tiny", "text-bool", "no-why", "extra", "missing", "empty", "twice", "cut", "brace",
+        "half", "deep"])
+def test_one_object_that_is_invalid_or_differs_reads_nothing(other):
+    for reply in (said() + WAIT + other, other + WAIT + said(), said() + WAIT + said() + WAIT + other):
+        assert level.read(reply) is None, reply[:200]
+
+
+def test_at_most_four_objects_are_read():
+    assert level.read(" ".join([said()] * 4)) is not None and level.read(" ".join([said()] * 5)) is None
 
 
 # --- the join of two answers -------------------------------------------------------------------------------------------
@@ -148,6 +192,11 @@ def test_an_unreadable_answer_reads_nothing(first, second):
 
 
 # --- what must not move ------------------------------------------------------------------------------------------------
+
+
+def test_the_prompt_and_the_form_are_the_ones_a_test_measured():
+    got = hashlib.sha256((level.PROMPT + "\n" + level.FORM).encode("utf-8")).hexdigest()
+    assert got == "1c4ae052e43e95dc90a88d0509a44ec968a99d30a7437d6bd7c935b1b6919e8d"
 
 
 def test_the_hashes_of_the_router_are_the_record_s():
