@@ -533,3 +533,15 @@ def test_an_act_that_loses_the_race_says_the_plan_was_replaced_in_the_persons_la
 def test_a_gated_skill_that_cannot_be_read_is_not_left_out_of_a_level():
     tasks = [{"key": "a", "skill": "invented-skill-that-is-not-there"}]
     assert flow_files.gated_skills(tasks, ROOT) == {"invented-skill-that-is-not-there"}
+
+
+def test_a_failed_change_never_repeats_the_value_of_a_plain_error(tree, monkeypatch):
+    path, old, item = planned(tree)
+
+    def fails(*_a, **_k):
+        raise ValueError("invalid literal for int(): 'the value refused'")
+
+    monkeypatch.setattr(plan, "combine", fails)
+    with pytest.raises(ops_core.OpsError, match="no plan can be built: ValueError at ") as caught:
+        ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard")
+    assert "the value refused" not in str(caught.value) and open_plans(path) == [old]

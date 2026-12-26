@@ -111,7 +111,7 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     try:
         combined = ops_requests._combined(ctx, request, routed)
     except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-        raise core.OpsError(f"no plan can be built: {e}", 1) from None
+        raise core.OpsError(f"no plan can be built: {plan.why(e, core.place)}", 1) from None
     before = [d["item"] for d in payload.get("deliveries") or []]
     if combined["plan"] is None or [d["item"] for d in combined["deliveries"]] != before:
         why = "; ".join(u["why"] for u in combined["unrouted"]) or "no task"
