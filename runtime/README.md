@@ -327,6 +327,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ask_document.py`: The pure text of the week's numbers question of `ask-and-wait` (PB24): the seven-day window, the posts inside it, the question's lines (said through the phrase table) and the request text the analysis receives.
 
+`earlier_answers.py`: What a run is told of the answers the person already gave earlier in its request (#1451): the person's words cut before the platform's comments, a step's text quoted line by line, both masked, within a limit that is said; it also holds the line under which an answer keeps those comments
+
 `ops_reply.py`: What a skill task receives from the `reply` stop of the step task it depends on (PB24): the question and the answer as its request text, and the sources the answering sender added since the first question (at most 5).
 
 `ops_step_posts.py`: The `published_posts` service (PB24): `PublishedPosts`, the provider's read-only verb `posts` over the `PublisherReader` call of `ops_step_seams.py` (split from it for its size budget).

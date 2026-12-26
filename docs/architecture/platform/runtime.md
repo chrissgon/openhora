@@ -85,6 +85,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/draft_set.py` | The draft of a video and the person's word on it (package VQ-P11-2): the pure part, no store and no provider. |
 | `runtime/drafts.py` | The one store of the questions a line leaves open (package NR-2): a question that the next line of the same sender answers, in memory only. |
 | `runtime/drop.py` | The file drop: how a person hands a file to one task (a logo made elsewhere, a spreadsheet), since the runtime has no image provider. |
+| `runtime/earlier_answers.py` | What a run is told of the answers the person already gave earlier in its request (#1451). |
 | `runtime/effect_calendar.py` | The effect kind of a change to the person's own calendar (package W1): the event a step task prepared is created, changed or removed in the calendar the project's `accounts` names, exactly as the person approved it, once. |
 | `runtime/effect_commit.py` | The effect kind of a commit of files to a branch, made by the code provider under a standing approval. |
 | `runtime/effect_deliver.py` | The effect kind of a video's delivery (package V1b1-3): approving the document of runtime/deliver_document.py marks that exact rendered file downloadable, once. |

@@ -48,6 +48,7 @@ import ops_waits
 import autonomy
 import dispatcher
 import documents
+import earlier_answers  # noqa: E402
 import hidden_text  # noqa: E402  (a path as a person reads it)
 import imported
 import lab
@@ -129,7 +130,8 @@ def _listed(items: list) -> list:
 
 
 def task_prompt(request_text: str, task_text: str, answered, handed=None, edited=None, sourced=None, instructions: str = "",
-                language_line: str = "", unseen: int = 0, start=None, tried=None, absent=None) -> str:
+                language_line: str = "", unseen: int = 0, start=None, tried=None, absent=None,
+                earlier=(), platform=()) -> str:
     """The text of one run: the request in the person's words, the task's own text, and, on a run made after
     an answer, every earlier question of this task with its answer. It names no skill: the one skill staged
     for the run loads by its description, as in a lab run. An empty task text (a plan of one skill) leaves out
@@ -144,7 +146,8 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
     that says which language the artifacts are written in (runtime/language.py), right after the task's paragraph and before the
     instructions; the call sites of a task run and of the router's run always give it, "" leaves it out. start is the change set the copy was made with, named when it is a blocked one; tried is the newest set of the task,
     whose refused paths are named when it is blocked; absent is {path: {"state"}}, what earlier tries hold that the copy
-    does not. unseen is how many
+    does not. platform is the paragraph the gate's effect kind says of what the platform will do, after those; earlier is what
+    the person answered in the request's other tasks (runtime/earlier_answers.py), before the task's own answers. unseen is how many
     files of the project a run with the web did not receive (workcopy, "undeclared"): above 0, one paragraph after the
     instructions says so."""
     parts = [request_text.strip()]
@@ -167,12 +170,16 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
         parts += ["", LEFT_LINE, *_listed([f"{item['state']}: {hidden_text.shown_path(path)}" for path, item in sorted(absent.items())])]
     if held.get("blocked") or absent:
         parts += ["", REMOVED_LINE]
+    if platform:
+        parts += ["", *platform]
     if handed:
         parts += ["", HANDED_LINE, *[f"- {rel}" for rel in handed]]
     if sourced:
         parts += ["", *sourced]
     if edited:
         parts += ["", *[EDITED_LINE.format(path=rel) for rel in edited]]
+    if earlier:
+        parts += earlier_answers.paragraph(earlier)
     if answered:
         parts += ["", "In an earlier run of this task you stopped and asked the user. Your replies and the user's "
                       "answers are below, oldest first. Each answer is the user's decision: record it where the "
