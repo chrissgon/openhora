@@ -108,6 +108,36 @@ def _owner_of(root: str):
     return owner
 
 
+def _said(item: dict) -> str:
+    """What the step itself said on a card: the body without the sentences code put before it and without the list of
+    changed files code put after it."""
+    body, payload = refusal_note.unnoted(item), item.get("payload") or {}
+    if "changeset" not in payload:
+        return body
+    for head in ("\n\nChange set: ", "\n\nThe change set could not be computed: "):
+        if head in body:
+            return body[:body.rindex(head)]
+    return body
+
+
+def _earlier_answers(ctx: dict, task: dict, web: bool) -> list:
+    """What the person answered on the request and on its other tasks, oldest first: [{"said", "answer"}] for
+    ops_runs.task_prompt. Only a question or a review answered by the person, never the answer of a reply stop, never of a
+    cancelled task. `said` is the
+    task's title instead of the step's text when this run has the web (limit L3) or that task was fed by the numbers."""
+    store, found = ctx["store"], []
+    for row in core._stored(ctx, store.tasks_list, task["parent_id"]):
+        if row["id"] == task["id"] or row["state"] == "cancelled":
+            continue
+        items = [p for p in core._stored(ctx, store.pending_list, "resolved", row["id"])
+                 if p["kind"] in ("question", "review") and p["resolution"] == "answered" and p["resolved_by"] == "user"
+                 and (p.get("payload") or {}).get("reply") is not True]
+        if items:
+            title = web or ops_reply.handed(ctx, row) is not None
+            found += [(p["resolved_at"] or "", p["id"], {"said": row["title"] if title else _said(p), "answer": p["answer"] or ""}) for p in items]
+    return [entry for _at, _id, entry in sorted(found, key=lambda f: f[:2])]
+
+
 def _prepare_run(ctx: dict, task: dict, requested, keys) -> dict:
     """The slow part of a run's start, made before the claim lock: the skill's meta and manifest (a skill the runtime knows
     nothing of does not run), the routing (ops_models.route with the keys core._keys found, which the caller read from the
@@ -217,6 +247,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         request_text = request["text"] if reply is None else reply["text"]
         answered = [p for p in core._stored(ctx, store.pending_list, "resolved", task["id"]) if p["resolution"] == "answered"]
         earlier = [r for r in core._stored(ctx, store.task_runs_list, task["id"]) if r["id"] != run_id]
+        given = [] if reply is not None else _earlier_answers(ctx, task, routing["web"])      # a run fed by the numbers gets none
         edited = [rel for rel in documents.imported_since(cfg, earlier[-1]["started_at"] if earlier else None)
                   if rel in entered_rels and skill_meta.matches(meta["inputs"], rel)]
         code, gate = None, known.get("gate")
@@ -233,18 +264,20 @@ def _run_body(ctx: dict, started: dict) -> dict:
         if code is not None:
             absent = changeset.missing(code.get("carried", []), code.get("tried"), current, entered["base"])
             code["absent"] = absent
-        prompt = ops_runs.task_prompt(request_text, task["text"], answered,
-                             handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
-                             sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
-                             instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
-                             unseen=entered["undeclared"],
-                             start=current, tried=(code or {}).get("tried"), absent=absent)
         # the module of the gate's effect kind; None when the word or the skill names none
         kind = _effect_kind(gate, meta["requires"])
         if kind is not None:
             refused = kind.refusal(cfg, current)
             if refused:
                 return fail("internal", refused)
+        note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
+        prompt = ops_runs.task_prompt(request_text, task["text"], answered,
+                             handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
+                             sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
+                             instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
+                             unseen=entered["undeclared"],
+                             start=current, tried=(code or {}).get("tried"), absent=absent,
+                             earlier=given, platform=note(cfg, current) if note else ())
         try:
             installed = _dependencies(cfg, entered, read=_reader(cfg, current))
         except deps_sets.DepsError as e:
