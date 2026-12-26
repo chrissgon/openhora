@@ -1,0 +1,6 @@
+{
+  "package": "issue-1435",
+  "table": {
+    "CMD_NOT_UNDERSTOOD": "I did not understand that command, so nothing was done."
+  }
+}

@@ -19,6 +19,9 @@ import sys
 # The blanks the page's `\s` knows (interface/js/app/models/drawer.js `typedDecision`): Python's without U+0085, which the page's `\s` lacks, and U+001C to U+001F, which
 # are no blank to it either. So a line the page would send as a sentence is never read here as a command.
 BLANK = re.compile(r"[^\S\x1c-\x1f\x85]+")
+# The characters of a raw line that are no blank to `BLANK` and that the operations layer takes for one: it turns every C0 control but tab and the line ends, and DEL, into a
+# space before it reads a line (runtime/ops_core.py `_text`), and takes U+0085 off the ends. The messaging bridge reads a line before that layer does.
+CONTROL = re.compile(r"[\x00-\x08\x0e-\x1f\x7f\x85]")
 NAMED = re.compile(r"(/[A-Za-z-]+)@\S*")
 
 
@@ -31,7 +34,8 @@ def split(line):
 
 
 def unaddressed(text: str) -> str:
-    """`text` with no `@name` on its command word; any other text as it is."""
+    """What the messaging bridge reads of a raw line: with a space in the place of each character of `CONTROL`, and with no `@name` on its command word."""
+    text = CONTROL.sub(" ", text)
     found = NAMED.match(text)
     return found.group(1) + text[found.end():] if found else text
 

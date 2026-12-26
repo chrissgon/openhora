@@ -1001,12 +1001,13 @@ def _say_command(project: str, ctx: dict, said: str, channel: str, line_id: int,
     (operations.parse_chat); an operation it names is called once with the arguments it read, when its row lists the
     channel that carries the line (`channel`) and the project's policy permits the command under that channel
     (operations.refusal with the carrying channel: page, mcp or messaging, never `chat`): a command that row does not
-    list is refused with the place where it is done, a line it does not read gets the help. An effect is never approved
+    list is refused with the place where it is done, a line it does not read gets the help (on a messaging app the phone's own, in the sender's language). An effect is never approved
     from a line, by any channel and whatever the policy: the decision's kind is read first and an effect is refused, and
     the operation is called as `chat` (or `messaging`), which refuses an effect too."""
     parsed = operations.parse_chat(said)
     if parsed is None or parsed[0] == "help":
-        return operations.chat_help(), None, None, False, None
+        unread = phrases.text("CMD_NOT_UNDERSTOOD", ctx["cfg"]) + "\n\n" if parsed is None else ""      # a phone: its own list, never the terminal's, after this sentence (#1435)
+        return (unread + phrases.text("HELP", ctx["cfg"]) if channel == "messaging" else operations.chat_help()), None, None, False, None
     name, found = parsed
     if name == "new":
         after, found = operations.split_new(found)

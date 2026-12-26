@@ -14,13 +14,16 @@ import phrase_kit as pk
 import standin_tree as st
 from closed_heads import closed_heads  # noqa: F401
 from test_ask import accept
-from test_commands_in_words import OTHER, OWNER, BARE, PROFILES2, SENDERS2, docs, rig, world  # noqa: F401
+from test_commands_in_words import OTHER, OWNER, BARE, PROFILES2, SENDERS2, docs, op, rig, world  # noqa: F401
 from test_file_read import drives  # noqa: F401
 from test_messaging import PLAN_HASH, SENDER, decision, world as bridge_world  # noqa: F401
 from test_messaging_brake_leg import deliver, hold_agent, until
 from test_messaging_brake_typed import COMMANDS, UNLISTED, operations_recorded, said, texts
 
 ops = st.load("ops")
+operations = st.load("operations")
+inbound = st.load("messaging_inbound")
+bridge = st.load("messaging_bridge")
 phrases = st.load("phrases")
 
 LINE_TAKES = 15.0
@@ -117,6 +120,116 @@ def test_ask_in_a_form_needs_the_group_ask_and_not_talk(rig, monkeypatch):
     assert answers(rig, "/ASK@b\u00a0when is it", BARE) == refused == [rig.say_for["refusal"]] and calls == []
 
 
+# --- 3: a line that starts with "/" and is not understood ---------------------------------------------------------------------------------------------------
+
+
+UNREAD = ["/stop-task", "/stop-task x", "/cancle 5", "/cancel #5", "/cancel 5.", "/cancel 5\n/cancel 6", "/", "/ cancel 5", "/home/ana/notes.txt has the plan", "/costs",
+          "/new", "/ask", "/new --after 3"]
+
+
+def not_understood(rig) -> str:
+    cfg = {"language": rig.language}
+    return phrases.text("CMD_NOT_UNDERSTOOD", cfg) + "\n\n" + phrases.text("HELP", cfg)
+
+
+@pytest.mark.parametrize("busy", [True, False])
+def test_a_command_not_understood_gets_the_phones_help_at_once_and_is_never_kept(rig, monkeypatch, busy):
+    calls = operations_recorded(monkeypatch)
+    let_go = hold_agent(rig) if busy else (lambda: None)
+    try:
+        for count, line in enumerate(UNREAD, start=1):
+            deliver(rig, line)
+            assert until(lambda: len(texts(rig)) >= count and (busy or settled(rig)), LINE_TAKES), line
+            assert texts(rig)[count - 1:] == [not_understood(rig)], line
+            assert calls == [] and rig.asked == [] and not rig.bridge.waiting, line
+    finally:
+        let_go()
+
+
+@pytest.mark.parametrize("busy", [True, False])
+def test_a_command_not_understood_from_a_sender_who_may_not_talk_gets_the_refusal(rig, busy):
+    policies(rig, bare=["read"])
+    let_go = hold_agent(rig) if busy else (lambda: None)
+    try:
+        for count, line in enumerate(("/cancle 5", "/stop-task", "/new"), start=1):
+            deliver(rig, line, BARE)
+            assert until(lambda: len(texts(rig, BARE)) >= count and (busy or settled(rig)), LINE_TAKES), line
+            assert texts(rig, BARE)[count - 1:] == [rig.say_for["refusal"]], line
+            assert rig.asked == [] and not rig.bridge.waiting, line
+    finally:
+        let_go()
+
+
+@pytest.mark.parametrize("channel", ["page", "mcp", "terminal"])
+def test_off_a_messaging_app_a_command_not_understood_gets_the_list_it_always_got(rig, channel):
+    assert ops.say(rig.project["path"], "/cancle 5", channel=channel)["reply"] == operations.chat_help()
+
+
+@pytest.mark.parametrize("busy", [True, False])
+def test_a_command_not_understood_says_that_the_waiting_question_ended(rig, monkeypatch, busy):
+    """An unread line ends a plan that waits for its OK, as any other line does: the person is told so in the same message."""
+    calls = operations_recorded(monkeypatch)
+    rig.model["text"] = op("stop-task", {"id": "7"})
+    asked = "para a tarefa 7" if rig.language == "pt-BR" else "stop task 7"
+    ended = "\n\n" + phrases.text("PLAN_ENDED", {"language": rig.language})
+    for count, line in enumerate(("/cancle 5", "/new"), start=1):
+        rig.line(OWNER, asked, model=rig.model["text"], confirm=False)
+        assert len(rig.plan_cards(OWNER)) == count, texts(rig)
+        let_go = hold_agent(rig) if busy else (lambda: None)
+        try:
+            sent = len(texts(rig))
+            deliver(rig, line)
+            assert until(lambda: len(texts(rig)) > sent and (busy or settled(rig)), LINE_TAKES), line
+            assert texts(rig)[sent:] == [not_understood(rig) + ended] and calls == [], line
+        finally:
+            let_go()
+        assert until(lambda: not rig.bridge.exclusive and settled(rig), LINE_TAKES), line
+
+
+def test_a_command_not_understood_is_not_kept_when_other_lines_already_wait(rig):
+    let_go = hold_agent(rig)
+    try:
+        deliver(rig, "/ask when is it")
+        assert until(lambda: len(rig.bridge.waiting) == 1), texts(rig)
+        kept = list(rig.bridge.waiting)
+        sent = len(texts(rig))
+        deliver(rig, "/new")
+        assert until(lambda: len(texts(rig)) > sent), texts(rig)
+        assert texts(rig)[sent:] == [not_understood(rig)] and rig.bridge.waiting == kept
+        rig.bridge.waiting = []
+    finally:
+        let_go()
+
+
+def test_a_bot_name_is_taken_off_a_command_sent_as_a_reply(rig, monkeypatch):
+    calls = operations_recorded(monkeypatch)
+    rig.bridge.handle({"update_id": 1, "sender": OWNER, "chat": OWNER, "private": True, "text": "/cancel@my_bot 5", "action": None, "action_ref": None, "reply_to": "77"})
+    assert until(lambda: len(texts(rig)) == 1 and settled(rig), LINE_TAKES), texts(rig)
+    assert calls == [("cancel", 5)] and texts(rig) == [phrases.text("CMD_CANCELLED", {"language": rig.language}, n=5)]
+
+
+# The control characters the operations layer turns into a space before it reads a line (runtime/ops_core.py `_text`), and U+0085, which it takes off the ends.
+CONTROLS = ["\u001c", "\u001d", "\u001e", "\u001f", "\u0085", "\u0000", "\u007f"]
+
+
+def test_a_control_character_in_a_raw_line_is_a_space_to_the_bridge_as_to_the_operations_layer(rig, monkeypatch):
+    """Else the bridge would read an unknown word where the operations layer reads a command: `/ask` would run its model call in a job that takes no slot, and a typed
+    decision would miss the card's binding."""
+    calls = operations_recorded(monkeypatch)
+    for mark in CONTROLS:
+        assert inbound.parse({"text": f"/reject{mark}5"}) == {"kind": "reject", "id": 5, "note": None}, ascii(mark)
+        assert inbound.parse({"text": f"/ask{mark}when"}) == {"kind": "text", "text": "/ask when"}, ascii(mark)
+    let_go = hold_agent(rig)
+    try:
+        for count, mark in enumerate(CONTROLS, start=1):
+            deliver(rig, f"/ask{mark}when is it")
+            assert until(lambda: len(rig.bridge.waiting) == 1), (ascii(mark), texts(rig))
+            rig.bridge.waiting = []
+    finally:
+        let_go()
+    assert calls == []
+
+
 # --- 4: what takes the slot is still refused or kept while the agent works -------------------------------------------------------------------------------------
 
 
@@ -141,6 +254,12 @@ def test_new_and_ask_with_their_text_are_still_kept_while_the_agent_works(rig, l
         rig.bridge.waiting = []
     finally:
         let_go()
+
+
+def test_a_raw_line_with_the_bot_name_is_read_as_one_that_may_wait():
+    """The row of a text over the limit (runtime/messaging_turn.py `text_too_long`) asks `queueable` with the text of the update itself, the bot's name still on it."""
+    assert all(bridge.queueable(line) for line in ("/ask@b when is it", "/ASK@My_Bot\nwhen is it", "/new@b an idea"))
+    assert not any(bridge.queueable(line) for line in ("/approve@b 2", "/status@b", "/cancel@b 5"))
 
 
 # --- 5: the rights are the plain form's ---------------------------------------------------------------------------------------------------------------------

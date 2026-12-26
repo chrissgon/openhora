@@ -1,0 +1,7 @@
+{
+  "package": "issue-1435",
+  "table": {
+    "CMD_NOT_UNDERSTOOD": "Não entendi esse comando, então nada foi feito."
+  },
+  "same_as_english": []
+}
