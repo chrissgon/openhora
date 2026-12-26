@@ -536,10 +536,11 @@ def test_a_service_without_the_platforms_read_lists_the_messaging_apps_it_runs(t
         out = chrome(tmp_path, projects={**PROJECTS, "messaging": messaging}, project_reads=project_reads)["list"]
         return [p for p in next(p for p in out["projects"] if p["id"] == PID)["places"] if p["key"].startswith("channel-")]
 
-    assert channels(bridge) == [{"key": "channel-telegram", "name": "Telegram", "icon": "message-square"}], "one object, delivering: no mark"
+    assert channels(bridge) == [{"key": "channel-telegram", "name": "Telegram", "icon": "message-square", "unread": True}], "one object, delivering: no mark"
     both = channels([bridge, failing])
     assert [(p["key"], p.get("warn")) for p in both] == [("channel-telegram", None), ("channel-whatsapp-cloud", True)]
     assert channels(None) == [] and channels([{"platform": "no such route/", "state": "running"}]) == []
     read = reads(platforms={"platforms": [{"platform": "whatsapp-cloud"}]})
+    assert ["unread" in p for p in channels(bridge, read)] == [False], "a row of the platforms read is not marked as unread"
     assert [(p["key"], p.get("warn")) for p in channels([bridge, failing], read)] == [("channel-whatsapp-cloud", True)], \
         "once the platforms read answers, its rows are the channels, each with its bridge's mark"

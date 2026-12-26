@@ -260,7 +260,7 @@ export function placesOf(areas, platforms = null, messaging = null) {
   for (const row of platforms ? listOf(platforms.platforms) : running) {
     const platform = row && typeof row.platform === "string" ? row.platform : "";
     if (!OBJECT_RULES.channel(platform)) continue;
-    places.push({ key: `channel-${platform}`, name: channelName(platform), icon: "message-square", ...(openDelivery(messaging, platform).length ? { warn: true } : {}) });
+    places.push({ key: `channel-${platform}`, name: channelName(platform), icon: "message-square", ...(platforms ? {} : { unread: true }), ...(openDelivery(messaging, platform).length ? { warn: true } : {}) });
   }
   return places;
 }

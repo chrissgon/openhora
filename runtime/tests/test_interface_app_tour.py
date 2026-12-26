@@ -120,6 +120,7 @@ console.log(JSON.stringify({
     assert out["channels"] == [["world.reception", None], ["channel.details", "list.card"], ["channel.senders", None]]
     assert out["noPlatform"] == [["world.reception", None], ["list.card", None]], "with no platform the channels tour has 2 steps, the second its fallback"
     assert out["noPlatformLast"]["step"] == 2 and out["noPlatformLast"]["count"] == 2
+    assert out["noPlatformLast"]["text"] == "Each messaging app that is set up is listed under Places.", "true with and without the platforms read"
     assert out["sources"] == [["world.archive", None], ["archive.sources", None]] and out["finish"]["step"] == 2 and out["finish"]["count"] == 2, \
         "without the write permission the sources tour has 2 steps and Finish is on the second"
     assert out["allowed"] == [["world.archive", None], ["archive.sources", None], ["archive.new", None]]
@@ -205,6 +206,27 @@ console.log(JSON.stringify({ early, none, started, afterStart, one, two, kept, i
     assert out["ended"] == ["sources"] and out["after"] == [] and out["layerGone"] is True and out["on"] is False, \
         "Finish ends the tour, takes its layer away and tells the guide which part it toured"
     assert out["calls"] == [["replace", f"#/p/{PID}"], ["replace", f"#/p/{PID}/guide"]], "the tour opens a route with replace and goes back to the guide; it calls no client function"
+
+
+@needs_node
+def test_the_tour_takes_a_channel_only_from_the_platforms_read(tmp_path):
+    out = node(tmp_path, run(r"""
+const listOf = (places) => ({ chrome: { ...ctxOf().chrome, list: { state: "ready", projects: [{ id: PID, name: "Site", areas: [], places }] } } });
+const step = { target: "channel.details", text: "Details.", fallback: { target: "list.card", text: "Listed." } };
+const opened = (places) => {
+  calls.length = 0;
+  const over_ = { ...over, ...listOf(places) };
+  draw(over_);
+  tourPart.startTour({ part: "channels", steps: [step] });
+  const found = replaces();
+  parts.tour.escape({ step: "dialog", kind: "tour" });
+  return found;
+};
+const row = { key: "channel-telegram", name: "Telegram" };
+console.log(JSON.stringify({ unread: opened([{ ...row, unread: true }]), read: opened([row]) }));
+"""))
+    assert not any("/object/channel/" in h for h in out["unread"]), "a list that only names the running apps opens no channel panel"
+    assert f"#/p/{PID}/object/channel/telegram" in out["read"]
 
 
 @needs_node

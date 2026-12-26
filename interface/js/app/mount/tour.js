@@ -67,12 +67,12 @@ export function mount(first) {
   let dir = 1;
   let passed = 0;
 
-  /** The ids a step's route is built from, from what the page already holds: the route's project, the tour's agent, the project's first channel. @param {string | null | undefined} agent @returns {TourIds} */
+  /** The ids a step's route is built from, from what the page already holds: the route's project, the tour's agent, the project's first channel of the platforms read. @param {string | null | undefined} agent @returns {TourIds} */
   function idsOf(agent) {
     const project = ctx.route.project || "";
     const entry = (ctx.chrome && ctx.chrome.list && ctx.chrome.list.projects || []).find((p) => p.id === project);
     const places = (entry && entry.places) || [];
-    const channel = places.find((p) => typeof p.key === "string" && p.key.startsWith("channel-"));
+    const channel = places.find((p) => typeof p.key === "string" && p.key.startsWith("channel-") && !p.unread);      // the panel's Details stands on the platforms read alone
     // the list's areas say whether any area holds an agent; until the list is read the page knows nothing, and a step is tried as written
     const agents = entry && ctx.chrome.list.state === "ready" ? (entry.areas || []).some((a) => a.agents.some((x) => !x.reception && x.name !== "planning" && x.id !== "planning")) : null;
     return { project, agent: agent || null, platform: channel ? channel.key.slice("channel-".length) : null, agents };
