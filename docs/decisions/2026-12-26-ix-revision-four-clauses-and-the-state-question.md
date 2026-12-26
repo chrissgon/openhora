@@ -12,8 +12,18 @@
 
 **What changes for the person.** On a messaging app no list of words reads a question about the project's state: the model names `status` and the person gets "Shall I go ahead?" and then the same answer. The page, the terminal, the MCP mode and the conversation's own shell keep code's lists. No new sentence.
 
-**Not measured.** No model was called to build this. `runtime/interpreter_enable.json` has no entry for this prompt, so the interpreter is off on this branch and every test that needs it on is red. The change is merged only after its measurement passes.
+**The maintainer's decision (2026-12-26).** The new text enters `main` now, below the go gate. The large proof on new lines (about 1.50 USD) stays for later and #968 stays open. The entry of 2026-12-26 in `runtime/interpreter_enable.json` records it. The text is **not** proven.
 
-**Not built here.** The look before a write card (it waits for its probe), and the texts in `runtime/operations.py` and `contracts/runtime.md`, which other work holds: the help line of `say` and limits L54 and L63 still say what main does.
+**What the measurement says** (run by other packages; no model was called to build this one).
 
-**Known and accepted until the measurement.** A line that code calls private and the model reads as `route` gets "say it another way", not the planning agent: "replace the text of clause 4 of the contract with ..." is such a line. No card opens. The development set of the card of a finished task is part of the measurement.
+| Set | Result |
+|---|---|
+| 544 older lines, both texts measured the same day, worse of 2 runs | right 471 to 490; asked again 32 to 24; missed 10 to 7; wrong write card 12 to 7; wrong read 12 to 8; wrong reminder reading 9 to 9 |
+| Blind set, run once | every bar of #1465 met; the bar of #1445 failed by 1 wrong card of 28 (bar 0): a change to a price table was read as the whole new content of the file. The phone opens no card for it (#1506) |
+| Card sets of the first round | 7 wrong cards per run over 9 lines (the bar was at most 2: not met), 345 of 347 right; no wrong effect |
+
+**Known and accepted.** The bar of #1445 still counts as failed. A few older lines are worse than before (synthetic ids `dev-pt-br-50013`, `dev-pt-br-61007`, `dev-en-00013`, `dev-en-50004`, `dev-pt-br-66009`). The blind set is spent. A line that code calls private and the model reads as `route` gets "say it another way", not the planning agent: "replace the text of clause 4 of the contract with ..." is such a line. No card opens.
+
+**Saving and loss (principle 13).** Saved now: the large proof. Lost: no evidence on new lines before the text serves people; the guards that stay are code's (the check of the answer, the person's OK before an act, the card approved by its own hash).
+
+**Not built here.** The look before a write card (its probe did not support it), and the help line of `say` in `runtime/operations.py`, which other work holds. The second repair, a day inside the line's words, has its own record: `2026-12-26-interpreter-day-in-the-span-a-day-named-in-the-time-is-used.md`.
