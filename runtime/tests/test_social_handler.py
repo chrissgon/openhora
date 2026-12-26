@@ -567,14 +567,28 @@ def chained(*args, **kwargs):
         raise RuntimeError(f"the invoice of {MARK}") from cause
 
 
+def deep(n):
+    if n:
+        return deep(n - 1)
+    raise KeyError(MARK)
+
+
 def test_an_error_nobody_expected_is_said_as_the_runtime_says_a_place(tmp_path):
     social, leaf = social_module(), load("error_place_under_test", REPO / "runtime" / "error_place.py")
-    for breaks in (chained, lambda: open(f"/nowhere/{MARK}/x")):
+    for breaks in (chained, lambda: open(f"/nowhere/{MARK}/x"), lambda: deep(12)):      # deep: the last calls, not the first
         try:
             breaks()
-        except (RuntimeError, OSError) as e:
+        except (RuntimeError, OSError, KeyError) as e:
             assert social.one_line(e) == leaf.place(e) and " at test_social_handler.py:" in social.one_line(e) and MARK not in social.one_line(e)
     assert social.one_line(social.Fail("the store is busy")) == "Fail: the store is busy"      # the handler's own words stay
+
+    class BadErrno(OSError):
+        @property
+        def errno(self):
+            raise RuntimeError(MARK)
+
+    for error in (OSError([MARK], "x"), BadErrno(2, MARK), type(f"{MARK} owes\nus", (Exception,), {})(), type("Z" * 40000, (Exception,), {})()):
+        assert social.one_line(error) == leaf.place(error) and MARK not in social.one_line(error) and len(social.one_line(error)) < 100
 
 
 BROKEN_CHILD = """
@@ -606,14 +620,30 @@ def test_a_broken_childs_traceback_is_its_files_and_lines_and_nothing_after_it(t
     child.write_text(BROKEN_CHILD)
     code, _, err = social_module().run([sys.executable, str(child), how])
     assert code == 1
-    assert re.fullmatch(r"reading the ledger\nunexpected error at child\.py:\d+( > child\.py:\d+){2}", err), err
+    assert re.fullmatch(r"reading the ledger\nunexpected error KeyError at child\.py:\d+, then RuntimeError at child\.py:\d+ > child\.py:\d+", err), err
     assert MARK not in err and "403" not in err
 
 
 def test_a_childs_own_words_stay_and_a_traceback_with_no_file_names_none():
     said = social_module().without_message
     assert said("403 not enough permissions\n") == "403 not enough permissions\n"
-    assert said("Traceback (most recent call last):\n  File \"<string>\", line 1, in <module>\nKeyError: 'Zanzibar'\n") == "unexpected error"
+    top = "Traceback (most recent call last):\n"
+    assert said(top + "  File \"<string>\", line 1, in <module>\nKeyError: 'Zanzibar'\n") == "unexpected error KeyError"
+    assert said(top + "  File \"/a/b.py\", line 2, in f\n    f()\n    ^^^\nKeyboardInterrupt\n") == "unexpected error KeyboardInterrupt at b.py:2"
+
+
+def test_a_childs_broken_traceback_keeps_its_type_and_reads_no_file_from_the_message():
+    said, top = social_module().without_message, "Traceback (most recent call last):\n"
+    frame = '  File "/a/b.py", line 2, in f\n    f()\n'
+    message = 'json.decoder.JSONDecodeError: Zanzibar\n  File "/x/Zanzibar.py", line 3, in Zanzibar\nZanzibar: owes\n'
+    assert said(top + frame + message) == "unexpected error json.decoder.JSONDecodeError at b.py:2"
+    for odd in ("Zanzibar owes us: x", "a.<locals>.Zanzibar: x", "Z" * 70 + ": x"):      # no plain class name: none is said
+        assert said(top + frame + odd + "\n") == "unexpected error at b.py:2"
+    group = ("  + Exception Group " + top + '  |   File "/a/b.py", line 4, in <module>\n  |     f()\n  | ExceptionGroup: Zanzibar (1 sub-exception)\n'
+             "  +-+---------------- 1 ----------------\n    | KeyError: 'Zanzibar'\n    +------------------------------------\n")
+    assert said(group) == "unexpected error ExceptionGroup at b.py:4"
+    long = top + "".join(f'  File "/a/b.py", line {n}, in f\n' for n in range(1, 13)) + "KeyError: 'Zanzibar'\n"
+    assert said(long) == "unexpected error KeyError at " + " > ".join(f"b.py:{n}" for n in range(5, 13))      # the last eight calls
 
 
 def test_an_unexpected_error_in_an_event_is_type_and_place_in_the_note_the_run_and_the_log(env, monkeypatch, capsys):
@@ -637,14 +667,14 @@ def test_a_run_and_a_parser_that_break_leave_no_message_in_the_store(env, monkey
     code, out, err = rt(env, "tick")
     assert code == 0, err
     _, status, _ = rt(env, "status")
-    assert re.fullmatch(r"unexpected error at cli\.py:\d+", status["runs"][0]["error"]), status["runs"][0]["error"]
+    assert re.fullmatch(r"unexpected error RuntimeError at cli\.py:\d+", status["runs"][0]["error"]), status["runs"][0]["error"]
     assert MARK not in json.dumps([out, status]) + err
     monkeypatch.setenv("FAKE_PARSER_BREAK", MARK)
     set_case(env, [message(2)], decision())
     code, out, err = rt(env, "tick")
     assert code == 0, err
     [handled] = out["handled"]
-    assert re.fullmatch(r"parser exited 1: unexpected error at parse_notification\.py:\d+", handled["note"]), handled
+    assert re.fullmatch(r"parser exited 1: unexpected error RuntimeError at parse_notification\.py:\d+", handled["note"]), handled
     assert MARK not in json.dumps(out) + err
 
 
@@ -673,7 +703,8 @@ def test_a_malformed_mailbox_message_does_not_stop_the_tick(env, tmp_path):
              decision(reply="Thanks, Rita. Let me know how it goes."))
     code, out, err = rt(env, "tick")
     assert code == 0, err
-    assert out["mailbox"]["status"] == "failed" and "AttributeError" in out["mailbox"]["note"]
+    assert out["mailbox"]["status"] == "failed", out
+    assert re.fullmatch(r"mailbox: AttributeError at [\w.-]+:\d+( > [\w.-]+:\d+)*", out["mailbox"]["note"]), out["mailbox"]["note"]      # no message
     assert out["handled"][0]["status"] == "done" and len(publisher_calls(env)) == 1
 
 

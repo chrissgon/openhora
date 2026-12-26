@@ -128,6 +128,28 @@ def test_a_file_with_an_odd_name_is_unknown():
         assert said.endswith(" > unknown:1") and MARK not in said, said
 
 
+class BadErrno(OSError):
+    @property
+    def errno(self):
+        raise RuntimeError(MARK)
+
+
+def odd_errors():
+    """Errors whose own parts would break, or fill, the line that says them."""
+    return (OSError([MARK], "x"), BadErrno(2, MARK), type(f"{MARK} owes\nus", (Exception,), {})(), type("Z" * 40000, (Exception,), {})())
+
+
+def test_saying_an_error_never_raises_and_takes_nothing_odd_from_it():
+    for error in odd_errors():
+        for say in (error_place().place, error_place().trail):
+            said = say(error)
+            assert MARK not in said and "\n" not in said and len(said) < 100, (type(error).__name__[:20], said[:200])
+    assert error_place().place(OSError([MARK], "x")) == "OSError"      # a system's word only for a number
+    behind = KeyError(MARK)
+    behind.__cause__ = BadErrno(2, MARK)
+    assert error_place().trail(behind) == "KeyError; from unknown"
+
+
 def test_the_leaf_imports_nothing_of_the_runtime_and_the_layer_reads_its_place():
     tree = ast.parse((st.RUNTIME / "error_place.py").read_text(encoding="utf-8"))
     imported = {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
@@ -327,12 +349,18 @@ class Removed:
     def __del__(self):
         raise KeyError("MARK while removed")
 
+def behind():
+    try:
+        raise KeyError("MARK behind the start")
+    except KeyError as cause:
+        raise ValueError("MARK at the start") from cause
+
 def config(path):
     thread(RuntimeError)
     thread(SystemExit)
     removed = Removed()
     del removed
-    raise ValueError("MARK at the start")
+    behind()
 
 ops.config = config
 sys.argv = [which, "--project", project]
@@ -349,6 +377,7 @@ def test_the_real_start_of_a_shell_keeps_what_nothing_caught_without_words(tmp_p
     assert done.returncode == 1 and done.stdout == "", done.stderr
     assert [line.split(":")[0] for line in said] == ["internal error in a thread", "internal error while an object was removed", "internal error"], done.stderr
     assert MARK not in done.stderr
+    assert "; from KeyError at " in said[2], said[2]
     assert all(re.search(rf": {kind} at .*<?\w", line) for kind, line in zip(("RuntimeError", "KeyError", "ValueError"), said)), done.stderr
 
 
@@ -367,7 +396,8 @@ def test_the_request_line_names_a_route_or_a_served_file_and_no_other_path():
     assert line("GET", f"/api/v1/projects?q={MARK}", 200, 0) == "GET /api/v1/projects 200 0ms"
     assert line("GET", "/api/v1/projects/000000000000/pending/7", 404, 0) == "GET /api/v1/projects/000000000000/pending/7 404 0ms"
     assert line("GET", "/js/app.js", 200, 0) == "GET /js/app.js 200 0ms"
-    for path, status in ((f"/{MARK}%20owes%20us", 404), (f"/api/v1/{MARK}", 401), (f"/{MARK}", 403), (f"/api/v1/projects/{MARK}", 404)):
+    for path, status in ((f"/{MARK}%20owes%20us", 404), (f"/api/v1/{MARK}", 401), (f"/{MARK}", 403), (f"/api/v1/projects/{MARK}", 404),
+                         (f"/{MARK}", 405), (f"/api/v1/{MARK}", 500)):
         assert line("GET", path, status, 0) == f"GET (another path) {status} 0ms"
 
 
@@ -378,3 +408,27 @@ def test_the_mcp_log_names_a_method_it_knows_and_no_other(tmp_path):
     assert answers[0]["error"]["code"] == -32601
     assert [line.split()[0] for line in w.lines] == ["initialize", "notifications/initialized", "?", "ping", "tools/list", "notifications/cancelled"]
     assert MARK not in "\n".join(w.lines)
+
+
+@pytest.mark.parametrize("error", odd_errors()[:2])
+def test_a_job_ends_and_frees_its_slot_whatever_its_error_and_the_log_do(world, error):
+    def breaks_(*args, **kwargs):
+        raise error
+
+    def log_breaks(line):
+        raise ValueError("the log is closed")
+
+    for log in (world.lines.append, log_breaks):
+        world.svc.log = log
+        world.fake.answers["say"] = breaks_
+        status, _, started = call(world, "POST", api(world, "/conversation"), {"text": "x"})
+        assert status == 202
+        job = wait_job(world, started["job"])
+        assert job["state"] == "failed" and job["error"] == {"error": "internal", "message": "internal error", "status": 500}
+        assert not world.svc.exclusive
+    assert MARK not in "\n".join(world.lines)
+
+
+def test_the_loops_line_holds_no_control_character_and_a_not_accepted_refusal_keeps_its_maximum():
+    assert service.fault_text(ops.OpsError("one\ntwo\x1bthree", 1)) == "OpsError: one two three"
+    assert service.fault_text(ops_core.NotAccepted("x" * 7000, 3, next="y")) == "NotAccepted: " + "x" * 6000

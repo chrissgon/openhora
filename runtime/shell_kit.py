@@ -205,16 +205,19 @@ class Jobs:
             result = call()
         except BaseException as e:  # a job never takes the shell down and never ends holding its slot: however it ends, the failure is the job's
             state = "failed"
-            if isinstance(e, self.ops.OpsError):
-                status, word = status_of(e)
-                if type(e).__name__ == "RunBusy":      # the router is answering another request (a line refused inside its job, as one from the LAN page is): the page's busy notice, as for the 409 of the post
-                    word = "busy"
-                error = {"error": word, "message": str(e) if word != "internal" else INTERNAL, "status": status}
-                if word != "internal" and getattr(e, "next", None):
-                    error["next"] = e.next
-            else:
-                self.log(f"job {job['job']} ({job['op']}) failed: {trail(e)}")
-                error = {"error": "internal", "message": INTERNAL, "status": 500}
+            error = {"error": "internal", "message": INTERNAL, "status": 500}
+            try:
+                if isinstance(e, self.ops.OpsError):
+                    status, word = status_of(e)
+                    if type(e).__name__ == "RunBusy":      # the router is answering another request (a line refused inside its job, as one from the LAN page is): the page's busy notice, as for the 409 of the post
+                        word = "busy"
+                    error = {"error": word, "message": str(e) if word != "internal" else INTERNAL, "status": status}
+                    if word != "internal" and getattr(e, "next", None):
+                        error["next"] = e.next
+                else:
+                    self.log(f"job {job['job']} ({job['op']}) failed: {trail(e)}")
+            except BaseException:  # whatever saying it or the log do, the job ends below
+                pass
         with self.lock:
             job.update(state=state, result=result, error=error, ended_at=now())
             if exclusive and self.exclusive.get(job["project"]) == f"job {job['job']}":
