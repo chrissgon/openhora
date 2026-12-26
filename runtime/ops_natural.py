@@ -50,6 +50,7 @@ import unicodedata
 
 import drafts
 import item_refs
+import line_received
 import line_stage
 import messaging_guard as guard
 import ops_core as core
@@ -215,7 +216,7 @@ def stored_line(ctx: dict, said: str, channel=None, sender=None) -> str:
     person's accounts or answers the question of one (limit L61)."""
     if channel is not None or sender is not None:
         draft = drafts.get(*_slot(channel, sender), "write")
-        if draft is not None:
+        if draft is not None and (draft.get("failed") or said.strip() in (draft.get("said") or ()) or not line_received.newer(draft, said)):      # DRAFT-ONCE: a line that surely came before it was asked is stored as any other
             return phrases.text("NW_PRIVATE_LINE", ctx["cfg"])
     kind = turn_gate.private_kind(said)
     if kind == "write":      # a line the gate reads as a write to the person's accounts that no family read whole: stored as a request to the accounts, never as "a reminder"

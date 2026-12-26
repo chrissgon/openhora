@@ -14,8 +14,10 @@ received at or before the delivery of the notice to its sender, is one the sende
 The ORDER of what came (LINE-ONCE-2, issue 1404): a line that waited or is tried again must not read a list that was made after it came. One count, for the lines and the lists of the process:
 
   tick()           the next number of the count: a line takes one when it arrives (runtime/ops_turn.py `arrived`), a list when it is made
-  line(number)     a context manager: the calling thread reads the line that came at `number` (None: no line of a messaging app); the earlier value comes back on exit
+  line(number, stops)  a context manager: the calling thread reads the line that came at `number` (None: no line of a messaging app); the earlier value comes back on exit. `stops`: for a stop
+                   word, the lines of the write draft that was open when it came, else None
   after(record)    whether `record` (a list, with its number in "n") was made after the line the thread reads: False when the thread reads none, or the record has no number
+  newer(draft, said)  whether the line `said` is not an answer to the question of a write draft, the one rule of DRAFT-ONCE (its text in the function)
 
 Nothing here holds a line, a name or a path. Standard library only. Runs on Python 3.9: python3 runtime/line_received.py --help
 """
@@ -25,6 +27,7 @@ import contextlib
 import itertools
 import sys
 import threading
+import time
 
 _local = threading.local()
 _count = itertools.count(1)
@@ -52,14 +55,38 @@ def tick() -> int:
 
 
 @contextlib.contextmanager
-def line(number):
-    """Hold the number of the line the calling thread reads while the block runs; restore the earlier value on exit."""
-    before = getattr(_local, "line", None)
-    _local.line = number
+def line(number, stops=None):
+    """Hold the number of the line the calling thread reads while the block runs, and `stops`; restore the earlier values on exit."""
+    before = getattr(_local, "line", None), getattr(_local, "stops", None)
+    _local.line, _local.stops = number, stops
     try:
         yield
     finally:
-        _local.line = before
+        _local.line, _local.stops = before
+
+
+def newer(draft, said=None) -> bool:
+    """Whether the line the calling thread reads is no answer to the question of a write draft, which it then neither answers nor drops (DRAFT-ONCE). `draft` holds when its question was made
+    ("kept"), when its send ended well ("shown"), that it failed ("failed") and the lines it took ("said"). In order:
+      a stop word answers the draft that goes on from the one open when it came, whatever the times;
+      else no line answers a question made after it came (by the count), or one whose send failed;
+      a line received at or before "kept" does not answer, one received after "shown" does;
+      between the two (the send was still ending) it answers, unless it repeats a line the draft already took: that is a second delivery.
+    A time later than now is ignored (the clock was set back). False when no moment is held for the line."""
+    taken, stops = draft.get("said") or [], getattr(_local, "stops", None)
+    if stops and taken[:len(stops)] == stops:
+        return False
+    if after(draft) or draft.get("failed"):
+        return True
+    received, now = current(), time.time()
+    if received is None:
+        return False
+    kept, shown = (at if at is not None and at <= now else None for at in (draft.get("kept"), draft.get("shown")))
+    if kept is not None and received <= kept:
+        return True
+    if shown is not None and received > shown:
+        return False
+    return said is not None and said.strip() in taken
 
 
 def after(record) -> bool:

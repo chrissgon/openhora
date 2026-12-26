@@ -305,13 +305,14 @@ def write_draft_applies(bridge, turn):
 
 def write_draft_take(bridge, turn, found):
     card = turn.record(turn.intent["reply_to"]) if turn.kind == "reply" else None
-    if not _asks_answer(bridge, card) and bridge.write_answers(turn.project, turn.chat, turn.raw):      # a reply to a card that asks for an answer is never offered to this question
-        bridge.write(turn.project, turn.chat, turn.raw)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
+    unsent = bridge.write_unsent(turn.chat) and not bridge.holds_line(turn.project, turn.chat, turn.raw)      # a question that never went out takes the line and is asked again (DRAFT-ONCE)
+    if not _asks_answer(bridge, card) and (unsent or bridge.write_answers(turn.project, turn.chat, turn.raw)):      # a reply to a card that asks for an answer is never offered to this question
+        bridge.write(turn.project, turn.chat, turn.raw, answers=True)          # a question about a write to the person's accounts is open and this line answers it (NR-5)
         return True
     if bridge.holds_line(turn.project, turn.chat, turn.raw):
         return False          # 1b: a line that is refused is not an answer and drops nothing: the question waits
-    bridge.write_forget(turn.project, turn.chat)          # any other line drops it, and is handled as a new one; a question it asks says the previous one was discarded
-    bridge.remind.discarded.add(turn.chat)
+    if bridge.write_forget(turn.project, turn.chat):          # any other line drops it, and is handled as a new one; a question it asks says the previous one was discarded
+        bridge.remind.discarded.add(turn.chat)
     return False
 
 
