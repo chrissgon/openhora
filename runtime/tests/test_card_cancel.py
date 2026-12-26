@@ -233,3 +233,17 @@ def test_a_word_of_the_cards_sent_to_the_question_of_the_plan_that_waits_is_not_
     w.refs["card"] = w.b.bridge.last_sent[ek.OWNER]
     said = w.reply(word)
     assert phrases.text("PLAN_GONE", {"language": "en"}) not in said and waiting(w)[1] == []
+
+
+@pytest.mark.parametrize("line", ("cancel?", "n\u00e3o?"))
+def test_a_cancel_in_question_form_asks_for_no_cancel(world, line):
+    w = world("review", "write")
+    assert not any(text.startswith("I understood: cancel request #") for text in w.reply(line)) and state(w, w.number)[0] == "open"
+
+
+def test_a_no_sent_as_a_reply_to_the_question_about_a_reminder_that_is_open_is_its_answer(world):
+    w = world("effect", "reminder")
+    record(w, "reminder")      # a question sent with its Yes button is a card of the ledger
+    w.b.bridge.remind.drafts[ek.OWNER]["message_id"] = w.refs["card"]
+    said = w.reply("no")
+    assert len(said) == 1 and phrases.text("PLAN_GONE", {"language": "en"}) not in said and waiting(w)[0] == [] and state(w, w.number)[0] == "open"
