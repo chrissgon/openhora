@@ -91,7 +91,8 @@ import { decisionIdsOf } from "./chat-decisions.js";
 /**
  * The mount's own memory for the open drawer (never stored): the open tab; the model row the person picked and that is not sent (a model whose fixing
  * needs the consent, drawn with the warning until the person consents); the last refusal of a Settings write and of a Profile write, in the service's
- * words; the messages to the planning agent that could not be sent and the sentence said under them (why the last line was not sent).
+ * words; the messages to the agent that could not be sent and the sentence said under them (why the last line was not sent), which the mount takes
+ * from the page's store (`unsent.js`).
  * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
  * (the screen's own spec of it, so that a redraw keeps it standing).
  * @typedef {{ text: string, after: number, until?: number }} Unsent a line the service did not take, the newest line of the conversation when it was pressed, and, once the same words were pressed again, the newest line then: a later one is the new press's
@@ -506,7 +507,10 @@ export function memoryOf(agent, read, memory, now) {
   const data = { items };
   if (memory.filter) data.filter = true;
   const editing = memory.editing ? drawn.find((d) => memory.editing && d.id === memory.editing.id) : undefined;
-  if (memory.editing && editing) data.editing = memory.editing.error ? { text: editing.text, error: memory.editing.error } : { text: editing.text };
+  if (memory.editing && editing) {
+    data.editing = { text: editing.text, base: editing.sha256 };
+    if (memory.editing.error) data.editing.error = memory.editing.error;
+  }
   const key = chatKey(agent);
   const fromChat = rows.filter((m) => m.state !== "erased" && !m.erased_at && m.derived_from && m.derived_from.conversation === key).length;
   return { shown: data, drawn, fromChat };
@@ -579,7 +583,8 @@ export function chatOf(agent, read, unsent, closed = false, open = []) {
     messages[at] = /** @type {Message} */ ({ ...messages[at], status: "not answered" });
     return false;
   });
-  left.forEach(({ text }, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
+  // a line's id names its place in `unsent`, which its Discard gives back
+  left.forEach((line) => messages.push({ id: -(unsent.indexOf(line) + 1), from: "person", text: line.text, time: "", status: "not sent" }));
   // `unread`: an empty list that is not yet the conversation's; `failed`: nor will it be until it is read again
   return { messages, lane: null, ...(read.value ? {} : read.error ? { unread: true, failed: true } : { unread: true }) };
 }

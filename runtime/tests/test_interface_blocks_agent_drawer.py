@@ -366,7 +366,7 @@ calls.length = 0;
 const prof = profileSection({ text: "Ada builds the pages.", base: "BASE-OF-THE-TEXT", error: "Not saved: the profile changed since you read it. Your text is kept; the new version is below.",
   newVersion: "Ada builds the pages and asks Dana.", proposal: { by: "Clara", state: "idle", text: "Ada builds the pages and checks the copy." } }, H);
 const area = prof.querySelector("textarea"); area.value = "x".repeat(2001); (area.listeners.input || []).forEach((fn) => fn({}));
-prof.querySelectorAll("button").forEach((b) => b.click());
+prof.querySelectorAll("button").filter((b) => b.textContent !== "Discard changes").forEach((b) => b.click());
 const profile = { alert: prof.querySelector(".wb-blk-note").attrs.role, count: prof.querySelector("small").textContent, over: prof.querySelector("small").attrs.class,
   card: prof.querySelector("article").attrs["aria-label"], text: prof.textContent, calls: calls.slice() };
 const stats = statsSection({ meters: [{ label: "Runs today", used: "3", cap: "20", value: "3 / 20", pct: "15%", split: true, parts: [{ share: 10, text: "2 subscription" }, { share: 5, text: "1 metered" }] }],

@@ -43,7 +43,7 @@ OP_COUNTS = {"ask": 1, "event-cancel": 6, "event-change": 1, "event-create": 15,
 CLOCK = "2026-11-03T09:30"      # a Tuesday; US clocks changed on 2026-11-01, European ones on 2026-10-25
 UNREAD_NEGATED = "dev-pt-br-60003"      # "os e-mails não lidos, não a agenda": a negated noun, gold items {state} (ITEMS-NEGATION)      # validate: allow english-only -- the Portuguese line under test
 TIME_ASK = "the code half-reads or doubts the time phrase of a language with no table, so it asks instead of taking the echo's time_iso (clarify time-ask)"
-ECHO_OFF = {"dev-fr-60002": TIME_ASK, "dev-it-60000": TIME_ASK}      # the only items whose echo is not `correct`, each with why
+ECHO_OFF = {"dev-fr-60002": TIME_ASK}      # the only items whose echo is not `correct`, each with why. DAY-IN-SPAN: dev-it-60000 names its day in the span, so it left this list
 NEW_OPS = ("mail-read", "todo-list", "todo-add", "todo-done", "file-ask")      # the rows of catalog version 2
 
 

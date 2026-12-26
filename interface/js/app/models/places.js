@@ -475,7 +475,7 @@ export function addPlan({ files, one = null, cap = null }) {
  * The page's memory of one source panel: the file chosen for Upload new version and its refusal, the description being written and its refusal, and the
  * line of the last write (the service's reply, or its refusal), and whether the last Open failed.
  * @typedef {{ upload?: { open?: boolean, file?: { name: string, size: number } | null, error?: string | null, warning?: string | null, busy?: boolean } | null,
- *   editing?: boolean, draft?: string | null, line?: string | null, openRefused?: boolean }} SourceMemory
+ *   editing?: boolean, draft?: string | null, began?: string | null, heldBack?: boolean, line?: string | null, openRefused?: boolean }} SourceMemory
  */
 
 /**
@@ -539,9 +539,12 @@ export function sourceModel({ id, sources, error = null, versions = null, versio
   // when the source was last checked (G-28); a service that does not give it leaves the line saying it is not known, rather than "Not checked yet"
   const checked = typeof found.last_checked === "string" ? stampWords(found.last_checked) : "";
   const out = leavesOf(isObject(leaves) ? leaves.sources : null, leavesKey(type), leavesError);
+  const read = found.description ? String(found.description) : null;
+  // text typed and not saved stands in `description`; `saved` is then the one the service holds, and `began` the one it was typed over
+  const typed = memory.editing && typeof memory.draft === "string" ? memory.draft : null;
   return {
     state: "ready", id, status, type, versionsCount: count, updated: catalog ? dayWords(catalog.date) : null,
-    description: memory.editing && typeof memory.draft === "string" ? memory.draft : (found.description ? String(found.description) : null),
+    description: typed ?? read, ...(typed === null ? {} : { saved: read || "", began: memory.began ?? null, ...(memory.heldBack ? { heldBack: true } : {}) }),
     canWrite: write, canRemove: Boolean(canRemove), canOpen: !versionsError && held.some((v) => v.kept !== false), editing: Boolean(memory.editing),
     openRefused: Boolean(memory.openRefused),
     lastChecked: type === "file" ? null : (checked || ("last_checked" in found ? null : `unknown. ${NEEDS_NEWER}`)),

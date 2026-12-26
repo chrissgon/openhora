@@ -73,7 +73,7 @@ function railHandlers(agentLook) {
  * @param {() => HTMLElement | null} focusAfter where the focus goes when the terminal toast closes with no decision toast left: the world controls' first button
  */
 function toastHandlers(agentLook, focusAfter) {
-  return { onAnswer: none, onClose: none, agentHref: nowhere, agentLook, onCloseNotice: none, onRetry: none, focusAfter };
+  return { onAnswer: none, onClose: none, agentHref: nowhere, agentLook, onCloseNotice: none, onOpenNotice: none, onRetry: none, focusAfter };
 }
 
 /** @param {LookOf | undefined} agentLook */

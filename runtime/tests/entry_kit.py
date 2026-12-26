@@ -123,7 +123,7 @@ CLAIMER_NAMES = BRIDGE_NAMES + BRIDGE_SAY_NAMES + OPS_NAMES
 RETIRED_CLAIMER_NAMES = ("write-form", "write-form-ops", "say-natural", "delete-refusal-before-queue", "delete-file")      # conversation-4: the interpreter reads a delete line
 # S41-11: the rows that stay but read fewer lines (a reminder or a write said in words is the interpreter's now): their authored takes of the base corpus are not expected to be taken by them any more,
 # and each still takes at least one scenario of the golden (`test_every_claimer_takes_at_least_one_scenario`).
-NARROWED_CLAIMER_NAMES = ("reply-to-card", "reminder-form", "closed-form-without-slot", "tier-1-form", "say-queue")
+NARROWED_CLAIMER_NAMES = ("reply-to-card", "reminder-form", "closed-form-without-slot", "tier-1-form", "say-queue", "state-question")      # conversation-3: a messaging line no longer meets `state-question`
 # S41-8: the seven claimers that answered what is open are the pending kinds of the one row `frame` of `turn_order.ORDER`. The golden names them as it was recorded, by the claimer, so the kit's
 # trace keeps those names (a kind's `take` is wrapped, below) and this table is the one place that says which kind of `turn_order.FRAME_KINDS` each name is.
 FRAME_KIT_NAMES = {"reminder-draft": "reminder-draft-answer", "reminder-expired": "reminder-expired-yes", "write-draft": "write-draft-answer", "plan-confirm": "plan-confirm-word",
@@ -692,6 +692,8 @@ class StandInModel:
         line = user.rsplit("\nline: ", 1)[-1] if "\nline: " in user else ""
         self.lines.append(line)
         text = OVERRIDES.get(collapse(line)) if line else None
+        if line in STATE_LINES and "\nframe: null\n" not in user:
+            text = None      # IX-REVISION: the state answer is for a line with nothing open; with a router question open the stand-in answers as before
         text = EXT_OVERRIDES.get(collapse(line)) if line and text is None else text      # HOT-1: the model texts of the packages' scenarios, after the base ones
         text = (gold_answers().get(collapse(line)) if self.setup or self.use_gold else None) if line and text is None else text
         text = cover_answers().get(collapse(line)) if line and text is None and not self.setup else text      # S41-11 (A11-5): the fixed lines of a pre-state get their gold, the lines under test the recorded answers: the reviewed answers source of the cover set, before the older recorded files
@@ -742,6 +744,9 @@ ROUTER_ANSWERS = ("um evento", "an event, 13:00, the Linden clinic", "sim, um ev
 OVERRIDES.update({collapse(line): json.dumps({"v": 1, "kind": "answer", "answers_item": "i1"}) for line in ROUTER_ANSWERS})
 OVERRIDES.update({collapse(RESEARCH_LINE): op_text("research", {"question": RESEARCH_LINE}), collapse(FILE_LIST_LINE): op_text("file-read", {"file": WANTED}),
                   collapse(EVENT_LIST_LINE): op_text("event-cancel")})
+# IX-REVISION: on a messaging app a question about the state is read by the model, so the lines of the `state-question` scenarios are answered as the model answers them.
+STATE_LINES = ("how are we doing?", "como estamos?", "status", "o que falta?", "what waits for me?")
+OVERRIDES.update({collapse(line): op_text("status") for line in STATE_LINES})
 OVERRIDES.update({collapse("troca o título para Dentista"): op_text("event-change", {"title": "Dentista"}),      # validate: allow english-only -- the lines under test (card-model-sees: the model sees the card, decision 2026-10-30; re-recorded with the maintainer's approval of 2026-11-01)
                   collapse("adia para sexta"): op_text("event-change", {"time": "sexta"}, time_iso="2026-10-23T10:00", weekday="fri")})      # the replay clock is Sunday 2026-10-18, so the Friday is 23/10
 
@@ -1004,13 +1009,6 @@ def trace_claimers(monkeypatch):
         monkeypatch.setitem(ops_turn.ROWS, row_name, named_row(ops_turn.ROWS[row_name], row_name))
     wrap(monkeypatch, ops_interpret, "turn", ops_event, "not-none", "interpreter")
     wrap(monkeypatch, plan_confirm, "repeat", ops_event, "not-none", "interpreter")      # LINE-ONCE-2: the row answers the very line of a waiting plan by code
-    original_ask = plan_confirm.ask
-
-    def plan_ask(*args, **kwargs):
-        if kwargs.get("state_question"):
-            rec().event("ops", "state-question")
-        return original_ask(*args, **kwargs)
-    monkeypatch.setattr(plan_confirm, "ask", plan_ask)
     original_route = ops_say._say_route
 
     def say_route(project, ctx, said, line_id, channel, answer_to=None, **kwargs):

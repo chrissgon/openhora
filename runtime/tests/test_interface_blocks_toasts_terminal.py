@@ -213,3 +213,35 @@ def test_the_modules_keep_no_timer_and_the_phone_notice_rules_are_gone():
     for gone in (".wb-blk-pnotice", ".wb-blk-pcommand", ".wb-blk-pcopy"):
         assert gone not in css, gone
     assert ".wb-blk-ptop {" in css and ".wb-blk-phone.is-dim .wb-blk-pworld" in css, "the follow bar's place and the dimming stay"
+
+
+LATE = r"""
+import "@FAKE@";
+import { createToasts, terminalToast } from "@JS@/blocks/toasts.js";
+const none = () => {};
+const calls = [];
+const handlers = { onAnswer: none, onClose: none, agentHref: () => "#", onCloseNotice: (n) => calls.push(["close", n.key]), onOpenNotice: (n) => calls.push(["open", n.hash]) };
+const late = (order) => ({ key: `late\n${order}`, kind: "late", of: "k", hash: `#/place-${order}`, title: "Your text was not saved", sentence: `It is text ${order}.` });
+const n = terminalToast(late(1), handlers);
+const buttons = n.querySelectorAll("button").map((b) => [b.textContent, b.attrs.class]);
+n.querySelectorAll("button").forEach((b) => b.click());
+const t = createToasts(handlers);
+t.set({ items: [], notice: late(1) });
+const node = t.el.children[0];
+t.set({ items: [], notice: late(1) });
+const kept = t.el.children[0] === node;
+node.querySelectorAll("button")[1].focus();
+t.set({ items: [], notice: late(2) });
+console.log(JSON.stringify({ role: n.attrs.role, label: n.attrs["aria-label"], text: n.querySelector(".wb-blk-toast-text").textContent, buttons, calls, kept,
+  next: [t.el.children[0] !== node, t.el.children[0].contains(document.activeElement), document.activeElement.textContent] }));
+"""
+
+
+@needs_node
+def test_a_late_refusal_is_an_alert_with_dismiss_and_open(tmp_path):
+    o = run_node(tmp_path, LATE)
+    assert o["role"] == "alert" and o["label"] == "Your text was not saved" and o["text"] == "It is text 1."
+    assert o["buttons"] == [["Dismiss", "pui-btn pui-outline pui-surface"], ["Open", "pui-btn pui-solid pui-theme"]]
+    assert o["calls"] == [["close", "late\n1"], ["open", "#/place-1"]], "each button hands the notice to its handler"
+    assert o["kept"], "one key, one node: announced once"
+    assert o["next"] == [True, True, "Open"], "the next one takes the focus on the same control"

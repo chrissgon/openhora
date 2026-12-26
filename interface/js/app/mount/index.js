@@ -86,7 +86,7 @@ import * as world from "./world.js";
  *   follow?: (project: string, agent: string) => void, clock?: import("../../screens/building_view.js").Clock,
  *   showRoom?: (room: string) => boolean, showAgent?: (agent: string) => boolean, setListOpen?: (open: boolean) => boolean,
  *   showTab?: (agent: string, tab: "Chat" | "Profile" | "Settings", write?: boolean) => boolean,
- *   typed?: Map<string, Record<string, string>>,
+ *   typed?: Map<string, Record<string, string>>, unsent?: import("../unsent.js").Unsent,
  * }} MountContext
  */
 

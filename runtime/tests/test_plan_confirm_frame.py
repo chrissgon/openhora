@@ -124,12 +124,12 @@ def test_a_new_tier_1_read_drops_the_old_plan_and_asks_its_own(rig):
 
 def test_the_frame_item_holds_only_the_operation_and_the_age_and_a_plan_the_catalog_lacks_is_left_out(rig):
     item = pending_items.new_item("plan-confirm", "p", "messaging", OWNER, state={"op": "items", "words": {"title": "Dana"}, "args": {}, "when": None, "routed": False, "said": "x",
-                                                                                   "state_question": False, "sha256": "0" * 64})
+                                                                                   "sha256": "0" * 64})
     pending_items.put(item)
     frame = ops_interpret.frame_for(None, item)
     assert frame["items"] == [{"id": "i1", "kind": "plan-confirm", "need": "confirm", "op": "items", "age_s": 0}] and frame["last"] == {"op": "items", "words": {}, "age_s": 0}, "words that are no slot of the op are left out, the plan stays"
     ghost = pending_items.new_item("plan-confirm", "p", "messaging", ASKER, state={"op": "no-such-op", "words": {}, "args": {}, "when": None, "routed": False, "said": "x",
-                                                                                    "state_question": False, "sha256": "0" * 64})
+                                                                                    "sha256": "0" * 64})
     assert ops_interpret.frame_for(None, ghost) is None and ops_interpret.frame_for(600, ghost)["items"] == [{"id": "i1", "kind": "router-question", "need": "text", "age_s": 600}]
     assert ops_interpret.router_frame(None) is None and ops_interpret.router_frame(5)["last"] is None
 
