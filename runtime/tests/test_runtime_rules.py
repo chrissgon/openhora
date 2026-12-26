@@ -234,7 +234,7 @@ def test_the_siblings_of_ops_py_do_not_import_ops_py_at_module_level():
                "ops_natural_writes.py": {"ops_core", "ops_actor", "ops_natural", "ops_facade"}, "ops_interpret.py": {"ops_core", "ops_any_question", "ops_actor", "ops_natural", "ops_file_trash", "ops_items", "ops_natural_files", "ops_natural_mail", "ops_natural_writes", "ops_todo"}, "ops_natural_calendar.py": {"ops_core", "ops_actor", "ops_natural_writes"}, "ops_natural_files.py": {"ops_core", "ops_actor", "ops_file_read", "ops_natural_writes"}, "ops_natural_mail.py": {"ops_core", "ops_items"},
                "ops_items.py": {"ops_core", "ops_actor", "ops_sources"}, "ops_reads.py": {"ops_core", "ops_say", "ops_models", "ops_ask", "ops_natural", "ops_runs", "ops_steps"},
                "ops_config.py": {"ops_core", "ops_models", "ops_google_folders", "ops_steps"}, "ops_contained.py": {"ops_core", "ops_instructions", "ops_models", "ops_runs"}, "ops_runs.py": {"ops_core", "ops_waits"}, "ops_models.py": {"ops_core"},
-               "ops_requests.py": {"ops_core", "ops_cancel", "ops_flows", "ops_instructions", "ops_language", "ops_models", "ops_plan_level", "ops_runs", "ops_say", "ops_simple_route", "ops_sources", "ops_waits"},
+               "ops_requests.py": {"ops_core", "ops_cancel", "ops_flows", "ops_instructions", "ops_language", "ops_models", "ops_runs", "ops_say", "ops_simple_route", "ops_sources", "ops_waits"},
                "ops_task_run.py": {"ops_core", "ops_cancel", "ops_instructions", "ops_language", "ops_models", "ops_reply", "ops_runs", "ops_sources"},
                "ops_round.py": {"ops_core", "ops_facade", "ops_language", "ops_models", "ops_requests", "ops_runs", "ops_steps", "ops_waits"}}
     for name, may in allowed.items():

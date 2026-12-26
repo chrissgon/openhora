@@ -6,8 +6,8 @@
 """The level of a plan (issue #1450): the person changes how big the change is, and code plans it again.
 
 A sibling of runtime/ops.py, which exposes `plan_level` (the operation `plan-level`) and calls `refuse_replaced` before it
-approves or rejects, and `named` for the plan of a flow the person named; runtime/ops_requests.py calls `kept`. The routes
-of the plan are kept in its payload (`routed`), so a change runs no router: the same code builds the plan
+approves or rejects, and `named` for the plan of a flow the person named. The routes of the plan are kept in its payload
+(`routed`, ops_requests.with_routes), so a change runs no router: the same code builds the plan
 (ops_requests._combined, ops_waits.annotate, ops_simple_route.with_rest), and the store replaces the old decision by a new
 one in one transaction (`plan_replace`). A plan is never edited in place: the old id can no longer be approved.
 
@@ -19,6 +19,9 @@ import sys
 
 import ops_core as core
 import ops_actor
+import ops_requests
+import ops_simple_route
+import ops_waits
 import flow_files
 import phrases
 import plan
@@ -26,13 +29,6 @@ import plan
 REPLACED_BY = "plan-level"   # resolved_by of a plan a change replaced
 # the payload keys of the router's run, which a change keeps (the others are built again)
 RUN_KEYS = ("run_dir", "response_file", "kept", "routing", "use", "body_masked", "router_runs")
-
-
-def kept(decision: dict, routed: list) -> dict:
-    """The plan decision with the routes it was built from, when a delivery of it has a choice of level."""
-    if not any(v["offers"] for v in decision["payload"].get("levels") or []):
-        return decision
-    return {**decision, "payload": {**decision["payload"], "routed": routed}}
 
 
 def named(request: dict, flow: str):
@@ -67,11 +63,6 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     "request_id", "replaced", "plan_sha256", "level"}. sha256 is the plan's hash the person saw. `small` only when the
     route's `security` is exactly False. No router runs, and no task exists before the new plan is approved. A plan that
     cannot be built again leaves the old one open."""
-    # imported here: ops_requests imports this module for `kept`
-    import ops_requests
-    import ops_simple_route
-    import ops_waits
-
     ctx = core.context(project)
     ops_actor.guard(ctx, "plan-level", channel, sender)
     actor = ops_actor.label(ctx["cfg"], channel, sender)
@@ -101,7 +92,7 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     if combined["plan"] is None or [d["item"] for d in combined["deliveries"]] != before:
         why = "; ".join(u["why"] for u in combined["unrouted"]) or "no task"
         raise core.OpsError(f"no plan can be built: {why}", 1)
-    decision = kept(ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]}), routed)
+    decision = ops_requests.with_routes(ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]}), routed)
     several = len(routed) > 1
     planned = {d["item"] for d in combined["deliveries"]}
     left = [(n if several else None, e.get("rest", "")) for n, e in enumerate(routed, 1) if e["item"] in planned]
