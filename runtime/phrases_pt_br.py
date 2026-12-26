@@ -54,7 +54,8 @@ TABLE = {
     # --- /help and the usage lines ---
     "HELP": ("Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending \u2014 o que espera por você\n/approve 12 \u2014 aprova o que o último pedido de aprovação de "
              "12 mostrou\n/reject 12 [nota] \u2014 rejeita, ou dispensa uma pergunta\n/release 12 \u2014 libera uma entrega\n/answer 12 seu texto \u2014 responde a uma pergunta\n/ask sua pergunta \u2014 "
-             "responde a uma pergunta com as fontes do projeto\n\nArquivos\n/add 3 \u2014 adiciona como fonte um arquivo que você enviou\n/discard 3 \u2014 apaga um arquivo que você enviou\n\n"
+             "responde a uma pergunta com as fontes do projeto\n\nPedidos e tarefas\n/cancel 12 \u2014 cancela um pedido\n"
+             "/stop-task 12 \u2014 interrompe uma tarefa que está rodando\n/retry 12 \u2014 roda de novo uma tarefa que falhou ou foi parada\n\nArquivos\n/add 3 \u2014 adiciona como fonte um arquivo que você enviou\n/discard 3 \u2014 apaga um arquivo que você enviou\n\n"
              "Lembretes\n/remind 15:00 seu texto \u2014 um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders \u2014 os lembretes que esperam\n/forget 3 \u2014 cancela um "
              "lembrete\n\nProjeto\n/project nome \u2014 escolhe o projeto para onde vão suas mensagens\n/conversation on ou off \u2014 liga ou desliga a leitura de frases\n/help \u2014 esta lista\n\nTodo "
              "comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões."),

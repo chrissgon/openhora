@@ -352,7 +352,8 @@ def test_nothing_of_the_file_is_kept_the_conversation_holds_a_neutral_word_and_n
 def test_a_typed_command_line_on_a_phone_is_not_a_command_of_the_conversation_and_reaches_no_provider(drives):
     """`file-read` is not a verb of the conversation's shell (its row lists no `chat`): the line gets the help, and the file's words are asked in words."""
     reply = ops.say(drives["path"], f'/file-read "{WANTED}" --account microsoft', channel="messaging", sender=READER_KEY)["reply"]
-    assert reply.startswith("Commands, one per line") and SECRET_MARK not in reply
+    phrases, cfg = st.load("phrases"), st.load("ops_core").context(drives["path"])["cfg"]
+    assert reply == phrases.text("CMD_NOT_UNDERSTOOD", cfg) + "\n\n" + phrases.text("HELP", cfg) and SECRET_MARK not in reply      # the phone's own answer (#1435)
     assert drives["drives"].calls == []
 
 
