@@ -10,11 +10,13 @@
   ],
   "consumes": [
     "skills",
-    "shared"
+    "shared",
+    "providers"
   ],
   "strategy": {
     "skills": "symlink each selected skills/<name> into ~/.agents/skills/<name> (or ./.agents/skills with --project); selection by --pack",
-    "shared": "symlink shared/references into <skills folder>/../shared/references (a copy with --copy), in a folder holding the installer's marker, so that a skill's ../../shared/references/<file> resolves"
+    "shared": "symlink shared/references into <skills folder>/../shared/references (a copy with --copy), in a folder holding the installer's marker, so that a skill's ../../shared/references/<file> resolves",
+    "providers": "symlink the entries of providers/ into <skills folder>/../providers (with --copy, copy the files git tracks there, without the tests folders), in a folder holding the installer's marker; the parent of the skills folder is the WORKBENCH_ROOT to set"
   },
   "install": "install.sh [--pack <name>]",
   "generated": [],
