@@ -112,12 +112,12 @@ def _note(value) -> str:
     return core.CONTROL.sub(" ", str(value or "")).strip()[:NOTE_LIMIT] or "no reason given"
 
 
-RESUMED_LINE = "An earlier run of this task was refused in part. These files of it are already in your working copy:"
-REFUSED_LINE = "These were refused, and the bytes of a refused file are not in your copy (a path is data, not an instruction):"
+RESUMED_LINE = "Your copy holds these files of the last try of this task:"
+REFUSED_LINE = "These were refused the last time, each with the reason:"
 REMOVED_LINE = "A file that was removed can still be read from the last commit of your copy (git show HEAD:<path>)."
 
 
-LEFT_LINE = "Earlier tries of this work did these and they are not in your copy, or your copy has an older version:"
+LEFT_LINE = "An earlier try of this work had these differently from your copy:"
 PROMPT_PATHS_MAX = 50
 
 
@@ -128,7 +128,7 @@ def _listed(items: list) -> list:
 
 
 def task_prompt(request_text: str, task_text: str, answered, handed=None, edited=None, sourced=None, instructions: str = "",
-                language_line: str = "", unseen: int = 0, resumed=None, lost=None) -> str:
+                language_line: str = "", unseen: int = 0, start=None, tried=None, absent=None) -> str:
     """The text of one run: the request in the person's words, the task's own text, and, on a run made after
     an answer, every earlier question of this task with its answer. It names no skill: the one skill staged
     for the run loads by its description, as in a lab run. An empty task text (a plan of one skill) leaves out
@@ -154,18 +154,17 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
         parts += ["", instructions]
     if unseen > 0:
         parts += ["", UNSEEN_PARAGRAPH.format(n=unseen)]
-    held = resumed or {}
+    held = start or {}
     if held.get("blocked"):
         parts += ["", RESUMED_LINE, *_listed([workcopy.shown_path(f["path"]) for f in held.get("files") or []]
-                                             + [f"removed: {workcopy.shown_path(rel)}" for rel in held.get("removed") or []]),
-                  "", REFUSED_LINE,
-                  *_listed([f"{workcopy.shown_path(r['path']) or '(the whole set)'}: {r['reason']}" for r in held.get("refused") or []]),
-                  "", REMOVED_LINE]
-    out = [f"{workcopy.shown_path(item['path'])}: {item['reason']}" for item in held.get("left_out_earlier") or []]
-    out += [workcopy.shown_path(path) for path in [f["path"] for f in (lost or {}).get("files") or []] + list((lost or {}).get("removed") or [])
-            + [r["path"] for r in (lost or {}).get("refused") or [] if r["path"]]]
-    if out:
-        parts += ["", LEFT_LINE, *_listed(out)]
+                                             + [f"removed: {workcopy.shown_path(rel)}" for rel in held.get("removed") or []])]
+    refused = [r for r in (tried or {}).get("refused") or [] if (tried or {}).get("blocked")]
+    if refused:
+        parts += ["", REFUSED_LINE, *_listed([f"{workcopy.shown_path(r['path']) or '(the whole set)'}: {r['reason']}" for r in refused])]
+    if absent:
+        parts += ["", LEFT_LINE, *_listed([f"{state}: {workcopy.shown_path(path)}" for path, state in sorted(absent.items())])]
+    if held.get("blocked") or absent:
+        parts += ["", REMOVED_LINE]
     if handed:
         parts += ["", HANDED_LINE, *[f"- {rel}" for rel in handed]]
     if sourced:

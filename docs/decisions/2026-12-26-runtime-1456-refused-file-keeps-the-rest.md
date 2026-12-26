@@ -4,12 +4,16 @@
 
 **Decided.**
 
-- Only the same task, run again, starts from its blocked set: the good files, for a refused path the last version that was not refused, and every released file the blocked set no longer had.
-- A set with something left out is held in every mode, and the pull request names what is left out.
-- A task whose blocked work another task did not take has it named as left out.
-- The set stays blocked: nothing can release or send it, and the refused bytes go nowhere.
-- Every path left out is named, to the run in its prompt and to the person on the next review, until it is made again.
+- A run starts from exactly one stored set, whole, or from none.
+- The good part of a run with refused files is the next start of the same task only when it lost nothing its own start had. Otherwise the next run starts where this one did.
+- A kept set stays blocked, is checked against its own commit, and is dropped when the person or another task moved on.
+- What an earlier try had and the new copy does not is named to the run and to the person, and no mode releases such a set.
 
-**Rejected.** Another task starting from a blocked set, and a task with a confirmation gate doing so: their work was never told what is missing.
+**Rejected.** The first form, which put the start together from pieces of several earlier sets: two reviews found that each repair opened a new fault (a person's committed edit replaced, a request stuck, released files gone).
 
-**Cost.** The files kept may need the one that was left out; the card says to check. Leaving a path out with no new run is not built, so the second "Done when" of the issue is not met.
+**Accepted limits.**
+
+- Code moved out of a kept file into a new file whose name is refused is in neither the copy nor HEAD. The refused name on the card is the only sign.
+- "What can go is kept" is true when it is shown, and can stop being true when another task of the request stores a set, or the person commits over a kept path, before the answer. The next prompt and card then name what is missing. No shipped flow runs two code tasks this way.
+
+**Not built.** Leaving a path out with no new run, so the second "Done when" of the issue is not met.

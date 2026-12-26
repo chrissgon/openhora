@@ -1151,6 +1151,7 @@ RUN_BUSY: The planning agent is answering another request. Send it again in a mo
 RUN_FILES_LEFT_OUT: Some files from an earlier try are not in this work, or went back to an older version. They are listed at the end. Check that nothing here depends on what was left out.
 RUN_FILES_NOT_SEEN: This task can use the internet. For safety, it did not see the other files of the project. If it says that something is missing in the project, check first.
 RUN_FILES_REFUSED: Some files cannot go with this work. The list at the end says why. What can go is kept: answer here and the work goes on from there.
+RUN_FILES_REFUSED_AGAIN: Some files cannot go with this work. The list at the end says why. Answer here and the work is done again.
 RUN_PROJECT_MOVED: The project changed after this work began. None of the files of this work were touched, but check that it still fits.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
