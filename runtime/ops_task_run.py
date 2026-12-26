@@ -36,7 +36,6 @@ import os
 import shutil
 import subprocess
 import sys
-import tempfile
 import traceback
 
 import ops_core as core
@@ -55,6 +54,7 @@ import documents
 import drop
 import hidden_text  # noqa: E402  (a path as a person reads it)
 import effects
+import held_documents
 import endings
 import imported
 import lab
@@ -261,6 +261,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
             if code["project_commit"] != listed_at:
                 return fail("internal", "the project moved to another commit while the run was being prepared: run the task again")
         current = (code or {}).get("current")
+        carried = []      # the texts an earlier try left waiting for the yes, where the project still is as that try found it (#1486)
+        if ops_runs.code_task(meta):
+            try:
+                carried = [e for e in _waiting_of(earlier) if entered["base"].get(e["path"]) == e["before"]]
+            except held_documents.HeldError as e:
+                return fail("internal", str(e))
         # what an earlier try of this work holds that the copy does not: what was named before, and the last refused try
         absent = {}
         if code is not None:
@@ -291,11 +297,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 kind.prepare(current, copy, root, cfg, task, request["title"])
             elif current is not None:
                 changeset.apply(current, copy)  # the earlier work of the request, as an uncommitted change
+            held_documents.into_copy(carried, copy)
             for r in installed:
                 deps_sets.place(r, copy)
 
         finish = (lambda copy, _root: [deps_sets.remove(copy, r["produces"]) for r in installed]) if installed else None
-        if current is None and not installed and not gate:
+        if current is None and not installed and not gate and not carried:
             prepare = None
         total = {}      # a task's own cost limit is for every start of the run together (R24); the day's smaller budget, when in force, too
         if task.get("max_cost_usd") is not None:
@@ -335,14 +342,27 @@ def _run_body(ctx: dict, started: dict) -> dict:
     with core._write_lock(cfg, wait=None):  # held from the check of the stop request to the finish: the stop request is written under it (L41)
         if ops_cancel.stop_requested(ctx, task["id"]):   # a stopped run returns nothing
             return fail("stopped", "stopped before it returned anything", counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
-        record = []
+        record, waiting = [], []
+        # a code run never writes over a text its request did not write (#1486): any record counts; with none, the text waits
+        mine = {path: {r[3] for r in records} for path, records in _records(ctx, task["parent_id"]).items()} if ops_runs.code_task(meta) else None
         returned, kept, state_report = workcopy.returning(cfg["project"], result, base, base_state, skill, bound=bound,
                                                            versioned=(made or {}).get("versioned", ()),
                                                            tracked=entered.get("tracked") or () if code is None else (),
                                                            cfg=cfg, withheld=((made or {}).get("summary") or {}).get("error"),
                                                            held=(made or {}).get("held", ()), linkless=code is not None,
-                                                           record=record)
+                                                           record=record, mine=mine, waiting=waiting)
         _record_returned(dest, run_id, task["id"], record)
+        # what an earlier try left waiting and this run did not touch is in the copy as it was: it still waits
+        touched = set() if ((made or {}).get("summary") or {}).get("error") else set(left) | set(result["changes"]["deleted"])
+        waiting += [e for e in carried if e["path"] not in touched]
+        waiting.sort(key=lambda e: e["path"])
+        documents_list = held_documents.listed(cfg["project"], waiting, LISTED_MAX)      # before anything is placed
+        if waiting:
+            try:
+                held_documents.keep(dest, waiting)
+            except OSError as e:      # never done with a lost text
+                return fail("internal", f"the new version of the documents could not be kept: {e.strerror}", counts["attempts"],
+                            result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
         gate_files = _tmp_files(result.get("tmp"))
         ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
@@ -381,6 +401,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
+        if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
+            notes.append(["RUN_DOCUMENTS_WAIT", {}])
         if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)
             notes.append(["RUN_PROJECT_MOVED", {}])
         if entered["undeclared"] and ending != "gate":      # never on a gate run: an approval card's text is what is approved
@@ -389,11 +411,13 @@ def _run_body(ctx: dict, started: dict) -> dict:
         mandatory = ending == "done" and bool(known.get("mandatory_milestone"))
         if made is not None:
             body = body.rstrip("\n") + "\n\n" + made["text"]
+        if documents_list:
+            body = body.rstrip("\n") + "\n\n" + documents_list
         if mandatory:
             body = body.rstrip("\n") + "\n\n" + MANDATORY_LINE
         cut = len(body.encode("utf-8")) > store.BODY_MAX
-        listed = (made or {}).get("listed")
-        if cut and listed:      # the reply is cut, never the list of the files that are not there
+        listed = "\n\n".join(part for part in ((made or {}).get("listed"), documents_list) if part)
+        if cut and listed:      # the reply is cut, never the list of the files that are not there, or that wait
             tail = "\n\n" + listed + ("\n\n" + MANDATORY_LINE if mandatory else "")
             room = store.BODY_MAX - len(tail.encode("utf-8"))
             body = body.encode("utf-8")[:room].decode("utf-8", errors="ignore") + tail
@@ -414,6 +438,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             decision["payload"]["verdict"] = verdict
         if notes:
             decision["payload"]["notes"] = notes
+        if waiting:
+            decision["payload"]["held"] = held_documents.named(waiting)
         if made is not None:
             decision["payload"]["changeset"] = made["summary"]
         if gate_found is not None:
@@ -421,7 +447,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                                                                 "why": f"the run ended {ending}, not at its gate"}
         if ending == "gate" and gate_found is not None:
             decision = _effect_or_review(ctx, task, request, dest, decision, gate_found, made, code,
-                                         known["gate"]["effect"], meta["requires"], moved)
+                                         known["gate"]["effect"], meta["requires"], moved, documents_list)
         if mandatory:
             decision["payload"]["mandatory_milestone"] = True
             if cut:  # the sentence stays at the end of a body that was cut
@@ -468,7 +494,7 @@ def _effect_kind(gate, requires):
 
 
 def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision: dict, gate_found: dict, made, code,
-                      effect: str, requires, moved: bool = False) -> dict:
+                      effect: str, requires, moved: bool = False, documents_list: str = "") -> dict:
     """The pending decision a run that stopped at its gate opens: an `effect` (the effect document's hash in
     payload_sha256) when the payload was recovered and parsed, its base and head are the configuration's, the
     configuration has code, and the change set it would commit is not blocked; else the review, its body starting
@@ -504,16 +530,24 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     if reason is not None:
         cut = decision["body"].encode("utf-8")[:ctx["store"].BODY_MAX - 2048].decode("utf-8", errors="ignore")
         payload = {**decision["payload"], "effect": {"opened": False, "why": reason, "said": list(said)}}
-        if moved:      # the review opened in place of the card says it too, after its reason
-            payload["notes"] = [["RUN_PROJECT_MOVED", {}]]
-            cut = refusal_note.noted(payload["notes"], cut)
+        notes = [["RUN_PROJECT_MOVED", {}]] if moved else []      # the review opened in place of the card says it too, after its reason
+        if decision["payload"].get("held"):
+            notes.append(["RUN_DOCUMENTS_WAIT", {}])
+            if documents_list and documents_list not in cut:      # a long body was cut: never the list of what waits
+                cut = cut.encode("utf-8")[:ctx["store"].BODY_MAX - 2048 - len(documents_list.encode("utf-8"))].decode("utf-8", errors="ignore") + "\n\n" + documents_list
+        if notes:
+            payload["notes"] = notes + list(decision["payload"].get("notes") or [])
+            cut = refusal_note.noted(notes, cut)
         return {**decision, "body": f"{refusal_note.opening(reason, said)}\n\n{cut}", "payload": payload}
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
     if moved:
         doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
     if chosen.get("left_out_earlier"):      # what an earlier try did and this pull request does not carry
         doc = {**doc, "left_out": _shown(chosen["left_out_earlier"])}
-    stay = _left_in_project(ctx, task, chosen)
+    waiting = decision["payload"].get("held") or []
+    if waiting:      # the approved hash covers them; the yes places them
+        doc = {**doc, "documents": [{"path": w["path"], "sha256": w["after"]} for w in waiting]}
+    stay = [path for path in _left_in_project(ctx, task, chosen) if path not in {w["path"] for w in waiting}]
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
     path, digest = effects.write(dest, doc)
@@ -583,21 +617,10 @@ def _request_run_dirs(ctx: dict, request_id: int) -> list:
     return [r["run_dir"] for r in sorted(runs, key=lambda r: r["id"], reverse=True)]
 
 
-RETURNED_FILE = "returned.json"
+RETURNED_FILE = held_documents.RETURNED_FILE
+_record_returned = held_documents.record_returned
 NAMED_MAX = 5
 UNCOMMITTED = "commit or stash the changes to tracked files first: a change set is made against a commit"
-
-
-def _record_returned(dest: str, run_id: int, task_id: int, files: list) -> None:
-    """Keep <run_dir>/returned.json, what the host wrote into the project after this run (also when nothing). A record
-    that cannot be written is left out: the next code step then refuses the files it cannot account for."""
-    try:
-        handle, temporary = tempfile.mkstemp(dir=dest, prefix=RETURNED_FILE, suffix=".tmp")
-        with os.fdopen(handle, "w", encoding="utf-8") as f:
-            json.dump({"run": run_id, "task": task_id, "files": files}, f)
-        os.replace(temporary, os.path.join(dest, RETURNED_FILE))
-    except OSError as e:
-        print(f"the record of what came back was not kept: {e.strerror}", file=sys.stderr)
 
 
 def _records(ctx: dict, request_id: int) -> dict:
@@ -619,6 +642,12 @@ def _records(ctx: dict, request_id: int) -> dict:
     for records in found.values():
         records.sort(key=lambda record: record[0], reverse=True)
     return found
+
+
+def _waiting_of(earlier: list) -> list:
+    """What the newest completed earlier run of this task left waiting for the yes (runtime/held_documents.py)."""
+    done = [r for r in earlier if r["status"] == "ok" and r["run_dir"]]
+    return held_documents.load(max(done, key=lambda r: r["id"])["run_dir"]) if done else []
 
 
 def _left_in_project(ctx: dict, task: dict, chosen: dict) -> list:

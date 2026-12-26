@@ -53,6 +53,7 @@ import board
 import changeset
 import dispatcher
 import flow_files
+import held_documents
 import imported
 import lab
 import language as language_rules  # the name ops.py gives it; the bodies read it so
@@ -81,8 +82,16 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
             routing = ops_models.router_route(ctx, keys)
             if routing["key_missing"]:
                 raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
-        out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
+        waits = (item.get("payload") or {}).get("held") if item["kind"] == "review" and item["status"] == "open" else None
+        with core._write_lock(ctx["cfg"]) if waits else contextlib.nullcontext():
+            # placed before the decision is stored, so that the next step never starts on the old text (#1486)
+            # read again inside the lock: an answer or a cancel may have closed it while this waited, and nothing is placed then
+            still = waits and core._stored(ctx, ctx["store"].pending_get, pending_id)["status"] == "open"
+            placed = held_documents.release(ctx, item) if still else None
+            out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
         after = _after_release(ctx, item)
+        if placed is not None:
+            after = {**after, "documents": placed}
     return {**out, "after": after} if after else out
 
 
@@ -374,10 +383,14 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
         try:
             done = _release(ctx, pending_id, by=by)
         except core.OpsError as e:
-            if e.code != 3:   # no key for the router: the review stays open, and the round goes on
+            if e.code == 3:   # no key for the router: the review stays open, and the round goes on
+                refused[str(pending_id)] = list(lab.credential_missing(lab.resolve_model(ops_models.router_route(ctx, core._keys())["model"])))
+                why = "credential"
+            elif (review["pending"].get("payload") or {}).get("held"):
+                why = str(e)      # documents that wait and cannot be placed hold their own task, never the round (#1486)
+            else:
                 raise
-            refused[str(pending_id)] = list(lab.credential_missing(lab.resolve_model(ops_models.router_route(ctx, core._keys())["model"])))
-            decided.setdefault("held", []).append({"task_id": review["task"]["id"], "pending_id": pending_id, "why": "credential"})
+            decided.setdefault("held", []).append({"task_id": review["task"]["id"], "pending_id": pending_id, "why": why})
             continue
         out.append({"pending_id": pending_id, "task_id": review["task"]["id"], "by": by,
                     **({"after": done["after"]} if done.get("after") else {})})
