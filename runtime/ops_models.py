@@ -26,8 +26,8 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
-import hashlib
 import datetime
+import hashlib
 import os
 import sys
 
