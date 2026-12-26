@@ -1,0 +1,5 @@
+{"package": "runtime-1486", "table": {
+  "RUN_DOCUMENTS_WAIT": "This work has a new version of documents that were already in the project. They are listed at the end, and they only change when you release this work.",
+  "PR_DOCUMENTS_WAIT": "These documents are not part of this pull request. They only change in the project when you approve:",
+  "DOCUMENTS_YOURS_STAYED": "These documents changed after this work was done, so they stayed as they are now: {paths}"
+}}
