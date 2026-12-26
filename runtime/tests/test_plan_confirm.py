@@ -223,6 +223,7 @@ def test_the_answer_to_a_draft_asks_no_plan(rig):
 
 
 def test_a_state_question_asks_and_the_ok_answers_it(rig):
+    rig.says["text"] = op("status")      # the model reads it (conversation package 3)
     out = say(rig, OWNER, "como estamos?")
     assert out["reply"] == question(rig, "UNDERSTOOD_STATUS") and out["plan_confirm"]["op"] == "status"
     done = say(rig, OWNER, "sim", plan_ok=ok_of(out))
