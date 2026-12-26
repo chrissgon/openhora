@@ -167,6 +167,13 @@ def test_off_a_messaging_app_a_command_not_understood_gets_the_list_it_always_go
     assert ops.say(rig.project["path"], "/cancle 5", channel=channel)["reply"] == operations.chat_help()
 
 
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_the_phones_help_names_the_three_brakes(language):
+    text = phrases.text("HELP", {"language": language})
+    for command in COMMANDS:
+        assert f"\n/{command} 12 \u2014 " in text, command
+
+
 @pytest.mark.parametrize("busy", [True, False])
 def test_a_command_not_understood_says_that_the_waiting_question_ended(rig, monkeypatch, busy):
     """An unread line ends a plan that waits for its OK, as any other line does: the person is told so in the same message."""
