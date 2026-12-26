@@ -292,7 +292,7 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `progress` | `[--since]` | `progress` |
 | `pending` | `[--id]` | `pending` |
 | `answer` | `--id` `--text \| --text-file` `[--with-comments]` | `answer_proposing` |
-| `release` | `--id` | `release` |
+| `release` | `--id` `[--send-back]` | `release` |
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
 | `plan-level` | `--id` `--sha256` `--level` `[--delivery]` | `plan_level` |

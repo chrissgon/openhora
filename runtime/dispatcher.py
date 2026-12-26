@@ -6,7 +6,7 @@
 """The dispatcher of the task runtime: what may start now, and what an autonomy mode releases, decided by one pure
 function from a snapshot of the store.
 
-decide(snapshot, review_action, may_start, admit) -> {"release": [pending ids], "start": [task ids, in the order they start], "held": [...]}
+decide(snapshot, review_action, may_start, admit) -> {"release": [pending ids], ["send_back": [pending ids],] "start": [task ids, in the order they start], "held": [...]}
 held_of(snapshot, decided, blocked=None) -> [{"task_id", "agent", "reason"}]: every ready task a round did not start,
                 with the reason, in the words of REASONS (the record `status` shows, runtime/ops.py)
 
@@ -15,7 +15,7 @@ held_of(snapshot, decided, blocked=None) -> [{"task_id", "agent", "reason"}]: ev
                 the id of the model the task would run on}, "billing": {"<task id>": the billing of the credential the task's route would
                 use, "subscription", "metered" or "free", or None when no manifest says}, "waits": {"<task id>": [open
                 waits]}}, built by runtime/ops.py (dispatch, poll) from the store, the proof and the runtime manifests
-  review_action runtime/autonomy.py's review_action(task, pending, facts, proven, mandatory[, consent]): "release" or "hold";
+  review_action runtime/autonomy.py's review_action(task, pending, facts, proven, mandatory[, consent]): "release", "send-back" or "hold";
                 consent is passed only when the review carries it (the person's consent for the agent's fixed model, D38)
   may_start     runtime/autonomy.py's may_start(name, agents, facts, spent, billing): (True, "") or (False, why)
   admit         runtime/parallel.py's admit(task, running, holding, agents, max_running): (True, "") or (False, why);
@@ -96,15 +96,17 @@ def decide(snapshot: dict, review_action, may_start, admit) -> dict:
     each with why. Pure: it reads the snapshot and calls the rule functions, nothing else."""
     agents = snapshot.get("agents") or {}
     entries = {name: a.get("entry") for name, a in agents.items()}
-    release = []
+    release, back = [], []
     for review in snapshot.get("reviews") or []:
         agent = agents.get(review.get("agent")) or {}
         facts = agent.get("facts") or {"enabled": False, "checkpoints": "every-phase", "standing": False}
         given = (bool(review["consent"]),) if "consent" in review else ()
-        if review_action(review["task"], review["pending"], facts, bool(review.get("proven")),
-                         bool(review.get("mandatory")), *given) == "release":
-            release.append(review["pending"]["id"])
-    return _decide_parallel(snapshot, release, agents, entries, may_start, admit)
+        word = review_action(review["task"], review["pending"], facts, bool(review.get("proven")),
+                             bool(review.get("mandatory")), *given)
+        if word != "hold":
+            (release if word == "release" else back).append(review["pending"]["id"])
+    decided = _decide_parallel(snapshot, release, agents, entries, may_start, admit)
+    return {**decided, "send_back": back} if back else decided      # the key is there only when a review is sent back
 
 
 def _decide_parallel(snapshot: dict, release: list, agents: dict, entries: dict, may_start, admit) -> dict:

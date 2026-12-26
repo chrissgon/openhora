@@ -45,6 +45,7 @@ import ops_language
 import ops_models
 import ops_reply
 import ops_runs
+import ops_send_back
 import ops_sources
 import autonomy
 import changeset
@@ -279,7 +280,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             if refused:
                 return fail("internal", refused)
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
-        prompt = ops_runs.task_prompt(request_text, task["text"], answered,
+        task_text = "\n\n".join(x for x in (task["text"], ops_send_back.second_look(ctx, task)) if x)      # #1449
+        prompt = ops_runs.task_prompt(request_text, task_text, answered,
                              handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
                              sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
                              instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
@@ -393,6 +395,14 @@ def _run_body(ctx: dict, started: dict) -> dict:
             verdict = endings.review_verdict(_written_texts(result, meta)[1])
             if verdict not in autonomy.PASSING and not unread:      # its sentence offers a release, which is refused
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
+        back, review_files = None, []      # #1449: whether this review's work may be sent back to be repaired
+        if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate") and verdict not in autonomy.PASSING and not unread \
+                and made is not None and not changeset.held_back(made["summary"]):
+            review_files, texts = _written_texts(result, meta)
+            current = (code or {}).get("current")
+            back = ops_send_back.offered(ctx, task, verdict, texts, ops_send_back.changed(meta["outputs"], made, current), current)
+            if back == "auto":
+                notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
         summary = (made or {}).get("summary") or {}
@@ -436,6 +446,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                 "body_masked": masked}}
         if skill == autonomy.REVIEW_SKILL:
             decision["payload"]["verdict"] = verdict
+        if back:
+            decision["payload"].update(send_back=back, review_files=review_files)
         if notes:
             decision["payload"]["notes"] = notes
         if waiting:
@@ -876,7 +888,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"],
-            "held": made["held"]}
+            "held": made["held"], "files": made["files"], "removed": made["removed"]}
 
 
 def _project_bytes(project: str, rel: str):

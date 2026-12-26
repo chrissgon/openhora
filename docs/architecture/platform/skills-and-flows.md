@@ -243,6 +243,8 @@ The roles the runtime is wired to, from `runtime/roles.json`:
 | `brief` | `core-clarify` |
 | `subtask` | `eng-implement` |
 | `review` | `eng-code-review` |
+| `repair` | `eng-implement` |
+| `code_writers` | `eng-implement`, `eng-refactor` |
 | `design` | `eng-architecture` |
 | `code_areas` | `engineering`, `delivery` |
 | `packs_in_use` | `business`, `brand`, `design`, `planning`, `code`, `content` |

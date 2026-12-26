@@ -97,6 +97,13 @@ def test_the_function_changes_nothing_and_imports_no_sibling():
     assert snapshot == before
 
 
+def test_a_send_back_is_no_release():
+    card = {"id": 9, "kind": "review", "payload": {"ending": "done", "why": "wrote", "verdict": "request changes", "send_back": "auto"}}
+    snapshot = {"running": None, "ready": [], "agents": {"a": agent()}, "tier": {}, "billing": {},
+                "reviews": [{"pending": card, "task": dict(ready(2, "a"), skill="eng-code-review"), "agent": "a", "proven": True, "mandatory": False}]}
+    assert decide(snapshot) == {"release": [], "send_back": [9], "start": None, "held": []}
+
+
 # --- the operations, on the stand-in tree -----------------------------------------------------------------------------
 
 

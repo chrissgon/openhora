@@ -46,6 +46,7 @@ import ops_language
 import ops_models
 import ops_requests
 import ops_runs
+import ops_send_back
 import ops_steps
 import ops_waits
 import autonomy
@@ -220,9 +221,11 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
         lines += [f"- {t['key']}: {t['title']} ({t.get('skill') or 'step ' + t['step']}, agent {t['agent'] or 'none'})" for t in tasks]
         lines += [""] + ([plan.passes_line(tasks), ""] if plan.passes_line(tasks) else [])
         lines += [language_rules.payload_line({"tasks": tasks, "project_language": ops_language.project_of(ctx["cfg"])})]
+        said = {"repair_rounds": 1} if plan.repairable(tasks) else {}      # #1449: this card says it, so its tasks may
+        lines += ["", phrases.en("PLAN_REPAIR_ROUND")] if said else []
         decision = {"kind": "acceptance", "title": f"Accept the tasks of delivery {k}, routed after its brief",
                     "body": "\n".join(lines), "payload": {"what": "subtasks", "delivery": k, "brief": briefs[0],
-                                                          "route": read["line"], "tasks": tasks, **call["common"]}}
+                                                          "route": read["line"], "tasks": tasks, **said, **call["common"]}}
         ending = "done"
     done = core._stored(ctx, store.route_run_finish, call["out"]["run_id"], ending=ending, pending=decision, **finish)
     return {"delivery": k, "run_id": call["out"]["run_id"], "pending_id": done["pending_id"],
@@ -397,6 +400,15 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
         released.append(pending_id)
         for request_id in done.get("completed") or []:
             out[-1]["acceptance"] = _deliveries_acceptance(ctx, request_id)
+    for pending_id in decided.get("send_back") or []:      # a review that asked for changes: nothing is released (#1449)
+        review = reviews[pending_id]
+        by = "mode:" + autonomy.mode_of(agents[review["agent"]]["facts"])
+        try:
+            done = ops_send_back.send_back(ctx, pending_id, by=by)
+        except core.OpsError as e:      # the card stays open and the round goes on: the next one tries again
+            decided.setdefault("held", []).append({"task_id": review["task"]["id"], "pending_id": pending_id, "why": str(e)})
+            continue
+        out.append({"pending_id": pending_id, "task_id": review["task"]["id"], "by": by, "sent_back": done["repair_id"]})
     if skip is None:   # a round of dispatch: what it could not release replaces what the last one could not
         _record_refused(ctx, refused)
     return out

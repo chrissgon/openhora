@@ -1178,6 +1178,8 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         lines += [_plan_line(t, ctx["cfg"], channel) for t in payload.get("tasks") or []]
         lines += plan.level_lines(payload, lambda key: phrases.text(key, ctx["cfg"]))     # the size of the change and why
         lines.append(language_rules.payload_line(payload))     # the language the plan writes in, before the person approves
+        if payload.get("repair_rounds"):      # #1449: the review's one round, before the person approves
+            lines.append(phrases.text("PLAN_REPAIR_ROUND", ctx["cfg"]))
         estimate = payload.get("estimate") or {}
         lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), ""]      # the formula stays in the payload: it names a document of the workbench
         lines += messaging_pending.not_planned(ctx["cfg"], channel, payload.get("unrouted") or [])
