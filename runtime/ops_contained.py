@@ -96,7 +96,7 @@ def _unmark(path) -> None:
 
 def _verify_recording(entered: dict):
     """The `prepare` hook of the lab for a run bound to a recording: after the copy-in, each recording file in the copy must hold the very bytes `workcopy.entering` scanned (`entered["base"]`); a file
-    swapped between the scan and the copy-in refuses the run (LabError `copy`, which the lab raises for any exception here), and the case folder it was copied into is a temporary one that goes."""
+    swapped between the scan and the copy-in refuses the run (a LabError `copy`: the lab keeps the words of a LabError and of no other error), and the case folder it was copied into is a temporary one that goes."""
     def check(copy_dir, root):
         for _source, rel in entered["files"]:
             if rel in path_rule.RECORDING_PATHS:
@@ -107,7 +107,7 @@ def _verify_recording(entered: dict):
                 except OSError:
                     found = None
                 if found != entered["base"][rel]:
-                    raise RuntimeError(f"the copy of a recording's words, {rel}, is not the file that was scanned")
+                    raise lab.LabError("copy", f"the copy of a recording's words, {rel}, is not the file that was scanned")
     return check
 
 
