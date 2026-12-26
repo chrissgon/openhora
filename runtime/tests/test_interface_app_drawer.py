@@ -230,7 +230,8 @@ def test_the_parts_of_the_routes_the_service_lacks_draw_their_answers(tmp_path):
     assert [i["id"] for i in live] == [7, 6] and live[0]["source"] == "task #2" and live[0]["writer"] == {"agent": OTHER} and live[0]["external"] is True
     assert live[1]["source"] == "a chat summary" and live[1]["writer"] == {"word": "review"} and "external" not in live[1]
     assert [i["tomb"] for i in memory["items"] if "tomb" in i] == ["A memory erased 30 min ago"]
-    assert memory["filter"] is True and memory["editing"] == {"text": g["memories"]["items"][0]["text"], "error": "refused"}
+    edited = g["memories"]["items"][0]
+    assert memory["filter"] is True and memory["editing"] == {"text": edited["text"], "base": edited["sha256"], "error": "refused"}
     assert out["memories"] == [{"id": m["id"], "sha256": m["sha256"], "text": m["text"]} for m in g["memories"]["items"] if m["state"] == "live"], \
         "what Memory drew, with each item's hash: the edit and the erase send these"
     assert out["chatMemories"] == 1, "one memory was made from the agent's own chat"

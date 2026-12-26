@@ -362,3 +362,241 @@ await tab("Chat");
 console.log(JSON.stringify({ lines: notSent(), field: value(composer()), why: chatText().includes("REFUSAL") }));
 """)
     assert out == {"lines": [], "field": "", "why": False}, out
+
+
+# --- the profile and a memory ----------------------------------------------------------------------------------------------------------------------
+
+
+# a service that keeps each project's profile and memory, ends a saved text with one new line, gives it a new hash and refuses an older one
+SAVED = r"""
+const FILE = { [A]: { text: "Profile of the first", sha256: "a".repeat(64) }, [B]: { text: "Profile of the second", sha256: "b".repeat(64) } };
+const MEM = { [A]: [{ id: 1, sha256: "1".repeat(64), text: "Memory of the first" }], [B]: [{ id: 1, sha256: "2".repeat(64), text: "Memory of the second" }] };
+let writes_done = 0;
+const next = () => String(++writes_done + 4).repeat(64).slice(0, 64);
+const cleaned = (t) => (t.trim() ? t.replace(/\n+$/, "") + "\n" : "");
+api.profile = async (p, agent) => ({ agent, path: "p.md", present: true, characters: 10, cap: 2000, problem: null, proposal: null, ...FILE[p] });
+api.profileSet = async (p, agent, text, base) => {
+  calls.push(["profileSet", p, agent, text, base]);
+  if (base !== FILE[p].sha256) { writeHook({ method: "POST" }); throw new ApiError(409, "refused", "The file changed since you read it."); }
+  FILE[p] = { text: cleaned(text), sha256: next() };
+  writeHook({ method: "POST" });
+  return { ok: true };
+};
+api.memories = async (p) => ({ items: clone(MEM[p]) });
+api.memoryEdit = async (p, agent, id, text, sha) => {
+  calls.push(["memoryEdit", p, id, text, sha]);
+  const item = MEM[p].find((m) => m.id === id);
+  if (sha !== item.sha256) { writeHook({ method: "POST" }); throw new ApiError(409, "refused", "The memory changed since you read it."); }
+  Object.assign(item, { text, sha256: next() });
+  writeHook({ method: "POST" });
+  return { ok: true };
+};
+const again = async () => { app.state(); writeHook({ method: "POST" }); await settle(); };     // the page reads once more
+const prof = async (p = A, a = PLANNING) => { await go(agentRoute(p, a)); await tab("Profile"); };
+const body = () => one(".wb-blk-agd-body");
+const said = (words) => chatText().includes(words);
+const press = async (w) => { button(w, ".wb-blk-agd").click(); await settle(); };
+const saveMemory = async () => { all(".wb-blk-agd button").filter((b) => b.textContent === "Save").pop().click(); await settle(); };
+const has = (w) => Boolean(button(w, ".wb-blk-agd"));
+const memoryField = () => all(".wb-blk-agd textarea").filter((t) => t.attrs["aria-label"] === "Memory text")[0];
+const edit = async () => { all(".wb-blk-agd button").filter((b) => b.attrs["aria-label"] === "Edit memory")[0].click(); await settle(); };
+const newer = () => all(".wb-blk-agd .wb-blk-block").filter((n) => String(n.attrs["aria-label"] || "").startsWith("The new version")).map((n) => n.textContent);
+const CHANGED = "This text changed after you started writing. Yours is not saved.";
+"""
+PROFILE = f"#/p/{PID}/agent/planning"
+
+
+@needs_node
+def test_a_profile_typed_comes_back_after_a_close_a_project_change_the_token_and_the_width(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+const rest = { mark: said("Not saved yet."), discard: has("Discard changes") };
+type(profile(), "Typed for the first");
+const typed = { mark: said("Not saved yet."), discard: has("Discard changes"), described: Boolean(profile().attrs["aria-describedby"]) };
+await gone(); await prof();
+const closed = value(profile());
+await prof(B);
+const other = { text: value(profile()), mark: said("Not saved yet.") };
+await prof(A, AGENT);
+const agent = value(profile());
+await prof();
+const back = value(profile());
+await token2(); await tab("Profile");
+const asked = value(profile());
+await width(true); await tab("Profile");
+const phone = value(profile());
+await width(false); await tab("Profile");
+await go(routes.cardHash(A, 1)); await prof();
+const opened = value(profile());
+await press("Save");
+console.log(JSON.stringify({ rest, typed, closed, other, agent, back, token: asked, phone, card: opened, saved: sent("profileSet").map((c) => [c[1], c[3], c[4] === "a".repeat(64)]),
+  after: { mark: said("Not saved yet."), text: value(profile()).trim() } }));
+""", extra=SAVED)
+    assert out["rest"] == {"mark": False, "discard": False} and out["typed"] == {"mark": True, "discard": True, "described": True}, out
+    for name in ("closed", "back", "token", "phone", "card"):
+        assert out[name] == "Typed for the first", (name, out)
+    assert out["other"] == {"text": "Profile of the second", "mark": False} and out["agent"] == "Profile of the first", out
+    assert out["saved"] == [[PID, "Typed for the first", True]] and out["after"] == {"mark": False, "text": "Typed for the first"}, out
+
+
+@needs_node
+def test_a_profile_saved_typed_back_or_discarded_keeps_nothing(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+const moved = async (words) => { await gone(); FILE[A] = { text: words, sha256: "c".repeat(64) }; await prof(); await again(); return value(profile()); };
+type(profile(), "Half"); type(profile(), "Profile of the first\n");
+const back = await moved("Changed elsewhere");
+type(profile(), "Half again");
+await press("Discard changes");
+const discarded = { text: value(profile()), mark: said("Not saved yet."), focus: document.activeElement === profile() };
+const after = await moved("Changed once more");
+type(profile(), "Saved by me"); await press("Save");
+const saved = await moved("Changed a third time");
+console.log(JSON.stringify({ back, discarded, after, saved }));
+""", extra=SAVED)
+    assert out == {"back": "Changed elsewhere", "discarded": {"text": "Changed elsewhere", "mark": False, "focus": True}, "after": "Changed once more",
+                   "saved": "Changed a third time"}, out
+
+
+@needs_node
+def test_two_saves_in_a_row_the_second_with_the_new_hash(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+type(profile(), "First save"); await press("Save"); await again();
+type(profile(), "Second save"); await press("Save"); await again();
+console.log(JSON.stringify({ file: FILE[A].text, bases: sent("profileSet").map((c) => c[4]), changed: said(CHANGED), refused: said("changed since you read it") }));
+""", extra=SAVED)
+    assert out["file"] == "Second save\n" and out["bases"] == ["a" * 64, "5" * 64] and not out["changed"] and not out["refused"], out
+
+
+@needs_node
+def test_a_profile_typed_on_while_it_was_saved_is_built_on_what_was_saved(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+type(profile(), "The first words");
+button("Save", ".wb-blk-agd").click();
+type(profile(), "The first words and more");
+await settle(); await again();
+const state = { text: value(profile()), changed: said(CHANGED), mark: said("Not saved yet.") };
+await press("Save"); await again();
+console.log(JSON.stringify({ state, file: FILE[A].text }));
+""", extra=SAVED)
+    assert out == {"state": {"text": "The first words and more", "changed": False, "mark": True}, "file": "The first words and more\n"}, out
+
+
+@needs_node
+def test_a_profile_reopened_over_a_changed_text_shows_both_and_keeps_the_guard(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+type(profile(), "My words");
+await gone();
+FILE[A] = { text: "Written elsewhere", sha256: "c".repeat(64) };
+await prof(); await again();
+const first = { field: value(profile()), note: said(CHANGED), newer: newer(), mine: has("Save mine instead") };
+await press("Save"); await again();
+const refusedSave = { base: sent("profileSet").pop()[4][0], field: value(profile()), why: said("changed since you read it"), note: said(CHANGED), file: FILE[A].text };
+FILE[A] = { text: "Written elsewhere again", sha256: "d".repeat(64) };
+await again();
+const moved = newer();
+await press("Save mine instead"); await again();
+console.log(JSON.stringify({ first, refusedSave, moved, sent: sent("profileSet").pop().slice(3).map((v) => v.slice(0, 8)), file: FILE[A].text, note: said(CHANGED), why: said("changed since you read it") }));
+""", extra=SAVED)
+    assert out["first"] == {"field": "My words", "note": True, "newer": ["Written elsewhere"], "mine": True}, out
+    assert out["refusedSave"] == {"base": "a", "field": "My words", "why": True, "note": True, "file": "Written elsewhere"}, "Save writes over nothing"
+    assert out["moved"] == ["Written elsewhere again"] and out["sent"] == ["My words", "d" * 8], out
+    assert out["file"] == "My words\n" and not out["note"] and not out["why"], out
+
+
+@needs_node
+def test_a_profile_refused_is_said_where_it_was_typed_and_a_refused_token_is_not(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+type(profile(), "My words");
+api.profileSet = async () => { auth(); throw new ApiError(401, "refused", "no token"); };
+await press("Save");
+app.stop(); app.start(); await settle(); await tab("Profile");
+const asked = { field: value(profile()), why: said("no token") };
+let end;
+api.profileSet = () => new Promise((resolve, reject) => { end = reject; });
+await press("Save");
+await prof(B);
+end(new ApiError(409, "refused", "REFUSAL OF THE FIRST")); await settle();
+const other = said("REFUSAL OF THE FIRST");
+await prof(A, AGENT);
+const agent = said("REFUSAL OF THE FIRST");
+await prof();
+console.log(JSON.stringify({ token: asked, other, agent, back: { field: value(profile()), why: said("REFUSAL OF THE FIRST") } }));
+""", extra=SAVED)
+    assert out == {"token": {"field": "My words", "why": False}, "other": False, "agent": False, "back": {"field": "My words", "why": True}}, out
+
+
+@needs_node
+def test_forgetting_the_token_drops_the_profile_and_the_memory(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+type(profile(), "My words");
+await edit(); type(memoryField(), "My memory words");
+all("button").find((b) => b.textContent === "Forget the token").click(); await settle();
+app.stop(); app.start(); await settle(); await tab("Profile");
+console.log(JSON.stringify({ profile: value(profile()), editor: Boolean(memoryField()) }));
+""", extra=SAVED)
+    assert out == {"profile": "Profile of the first", "editor": False}, out
+
+
+@needs_node
+def test_a_memory_in_edit_comes_back_to_its_project_and_agent_alone(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+await edit();
+const rest = said("Not saved yet.");
+type(memoryField(), "Typed memory");
+const mark = { mark: said("Not saved yet."), discard: has("Discard changes") };
+await gone(); await prof();
+const closed = value(memoryField());
+await prof(B);
+const other = { editor: Boolean(memoryField()), text: said("Memory of the second") };
+await prof(A);
+const back = value(memoryField());
+await token2(); await tab("Profile");
+const asked = value(memoryField());
+await press("Cancel");
+await gone(); await prof();
+console.log(JSON.stringify({ rest, mark, closed, other, back, token: asked, cancelled: Boolean(memoryField()), sent: sent("memoryEdit") }));
+""", extra=SAVED)
+    assert out == {"rest": False, "mark": {"mark": True, "discard": False}, "closed": "Typed memory", "other": {"editor": False, "text": True},
+                   "back": "Typed memory", "token": "Typed memory", "cancelled": False, "sent": []}, out
+
+
+@needs_node
+def test_a_memory_saved_over_a_changed_item_sends_the_hash_it_was_typed_over(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+await edit(); type(memoryField(), "My memory words");
+MEM[A][0] = { id: 1, sha256: "c".repeat(64), text: "Written elsewhere" };
+await again();
+const drawn = { note: said(CHANGED), newer: newer() };
+await saveMemory(); await again();
+const first = { base: sent("memoryEdit").pop()[4][0], field: value(memoryField()), why: said("The memory changed"), item: MEM[A][0].text };
+await press("Save mine instead"); await again();
+console.log(JSON.stringify({ drawn, first, base: sent("memoryEdit").pop()[4][0], item: MEM[A][0].text, editor: Boolean(memoryField()) }));
+""", extra=SAVED)
+    assert out == {"drawn": {"note": True, "newer": ["Written elsewhere"]},
+                   "first": {"base": "1", "field": "My memory words", "why": True, "item": "Written elsewhere"},
+                   "base": "c", "item": "My memory words", "editor": False}, out
+
+
+@needs_node
+def test_a_memory_erased_meanwhile_drops_what_was_typed_for_it(tmp_path):
+    out = drive(tmp_path, PROFILE, r"""
+await tab("Profile");
+await edit(); type(memoryField(), "My memory words");
+await gone();
+const kept = MEM[A][0];
+MEM[A] = [];
+await prof(); await again();
+const erased = Boolean(memoryField());
+MEM[A] = [kept];
+await again();
+console.log(JSON.stringify({ erased, later: Boolean(memoryField()) }));
+""", extra=SAVED)
+    assert out == {"erased": False, "later": False}, out

@@ -1,12 +1,13 @@
 // @ts-check
 // The Profile tab of the agent drawer (UB-08): Profile (the text and its count, Save, the proposal, the delegations), Stats (the meters and the small cards)
 // and Memory (the filter, the items, the editor, the erase controls), and the three erase dialogs (UB-09's dialog and erase body). Each draws and calls its
-// handlers.
+// handlers. Where the caller keeps what was typed (`textOf`, `onText`, `onDiscardText`), a field is made with what it keeps and tells it what is typed.
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { avatar, nameLink, section, badge, commandBlock, labelledCommand } from "./agent-parts.js";
 import { note, createDialog, eraseBody, NOT_REACHED_ALL } from "./dialog.js";
+import { createUnsaved, sameText, NEW_VERSION } from "./unsaved.js";
 import { meterName, cardsName, profileCount } from "./agent-model.js";
 
 /** @typedef {import("./agent-parts.js").LookOf} LookOf */
@@ -18,9 +19,13 @@ import { meterName, cardsName, profileCount } from "./agent-model.js";
  * @typedef {{ label: string, used: string, cap: string, value: string, pct: string, split?: boolean, parts: { share: number, text: string }[] }} Meter
  * @typedef {{ meters: Meter[], cards: { icon: string, n: number, word: string }[] }} StatsData
  * @typedef {{ id: number, text: string, date: string, source: string, writer: { agent: string } | { word: string }, external?: boolean }} MemoryItem
- * @typedef {{ items: (MemoryItem | { tomb: string })[], filter?: boolean, editing?: { text: string, error?: string } }} MemoryData
+ * `editing.base` is the hash of the item's text drawn.
+ * @typedef {{ items: (MemoryItem | { tomb: string })[], filter?: boolean, editing?: { text: string, base?: string, error?: string } }} MemoryData
+ * @typedef {{ text?: string | null, base?: string | null }} KeptText what the caller keeps for a field: the text and the hash it was typed over
  * @typedef {{ onSaveProfile: (text: string, base: string | null) => void, onAccept: () => void, onReject: () => void, onFilter: (on: boolean) => void, onEditMemory: (id: number) => void,
- *   onEraseMemory: (id: number) => void, onSaveMemory: (text: string) => void, onCancelMemory: () => void, onEraseChat: () => void, onEraseAll: () => void,
+ *   onEraseMemory: (id: number) => void, onSaveMemory: (text: string, base: string | null) => void, onCancelMemory: () => void, onEraseChat: () => void, onEraseAll: () => void,
+ *   textOf?: (place: "profile" | "memory") => KeptText | null, onText?: (place: "profile" | "memory", text: string, base: string | null) => void,
+ *   onDiscardText?: (place: "profile") => void,
  *   onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf, lookOf?: LookOf }} ProfileHandlers
  */
 
@@ -49,29 +54,36 @@ function field(label, text, rows, help, counted = false) {
  * `guard`, when given, is the hash that guards `text` (a save's base): the field keeps the guard of the text it shows, so it takes a newer text's guard
  * only when it shows that text. A draft typed over an older text, or an older text still shown in a focused field, keeps the older guard, and a save of it
  * over a file that changed is refused, never written over the change.
+ * `own`, when given, is what the caller keeps of what was typed: the field is made with it, and its guard is the one that goes with that text.
+ * A field's `onInput` is the section's of the last draw.
  */
 export function createFieldKeeper() {
-  /** @type {Map<string, ReturnType<typeof field> & { base: string, guard: string | null }>} */
+  /** @typedef {ReturnType<typeof field> & { base: string, guard: string | null, onInput: (() => void) | null }} Kept */
+  /** @type {Map<string, Kept>} */
   const fields = new Map();
   return {
     /**
      * @param {string} key @param {string} label @param {string} text @param {number} rows @param {string} help @param {boolean} [counted]
      * @param {string | null} [guard] the hash that guards `text`
+     * @param {KeptText | null} [own] what the caller keeps of what was typed
      */
-    field(key, label, text, rows, help, counted = false, guard = null) {
+    field(key, label, text, rows, help, counted = false, guard = null, own = null) {
+      const typed = own && typeof own.text === "string" ? own : null;
       const kept = fields.get(key);
       if (!kept) {
-        const made = { ...field(label, text, rows, help, counted), base: text, guard };
+        const made = /** @type {Kept} */ ({ ...field(label, typed ? String(typed.text) : text, rows, help, counted), base: text, guard: typed ? typed.base || null : guard, onInput: null });
+        made.area.addEventListener("input", () => { if (made.onInput) made.onInput(); });
         fields.set(key, made);
         return made;
       }
-      const untouched = kept.area.value === kept.base;
+      const untouched = sameText(kept.area.value, kept.base);
       if (text !== kept.base && !(untouched && document.activeElement === kept.area)) {
         if (untouched) kept.area.value = text;
         kept.base = text;
       }
       // the guard belongs to the text it guards: it moves to the newer one only when the field shows exactly that text
-      if (kept.area.value === text) kept.guard = guard;
+      if (sameText(kept.area.value, text)) kept.guard = guard;
+      else if (typed && typed.text === kept.area.value && typed.base) kept.guard = typed.base;
       kept.count();
       return kept;
     },
@@ -90,16 +102,51 @@ function actions(buttons) {
 }
 
 /**
+ * The row and the parts of a saved text that was changed, wired to its field: what is typed goes to the caller, and the mark follows it.
+ * @param {"profile" | "memory"} place @param {ReturnType<ReturnType<typeof createFieldKeeper>["field"]>} field
+ * @param {{ text: string, base?: string }} saved @param {HTMLElement} row @param {ProfileHandlers} handlers @param {string} label @param {() => void} saveMine
+ * @param {(() => void) | null} [discard]
+ */
+function unsaved(place, field, saved, row, handlers, label, saveMine, discard = null) {
+  // typed by the person: the field differs from what it was filled with, and from what is saved
+  const written = () => !sameText(field.area.value, field.base) && !sameText(field.area.value, saved.text);
+  const parts = createUnsaved({
+    area: field.area, row, written, discard, label, saveMine,
+    changed: () => typeof saved.base === "string" && field.guard !== saved.base, newer: () => saved.text,
+  });
+  field.onInput = () => {
+    if (sameText(field.area.value, saved.text)) field.guard = saved.base ?? field.guard;     // nothing is typed over the saved text any more
+    if (handlers.onText) handlers.onText(place, field.area.value, field.guard);
+    parts.sync();
+  };
+  return parts;
+}
+
+/**
  * Profile: the refusal when there is one, the text with its count against 2,000, Save, the new version, the open proposal, the delegations line.
  * @param {ProfileData} profile @param {ProfileHandlers} handlers @param {ReturnType<typeof createFieldKeeper>} [keeper] the drawer's, which keeps the draft
  */
 export function profileSection(profile, handlers, keeper = createFieldKeeper()) {
-  const text = keeper.field("profile", "Profile text", profile.text, 5, profileCount(profile.text), true, typeof profile.base === "string" ? profile.base : null);
+  const text = keeper.field("profile", "Profile text", profile.text, 5, profileCount(profile.text), true, typeof profile.base === "string" ? profile.base : null,
+    handlers.textOf ? handlers.textOf("profile") : null);
   // Save gives back the text with the hash of the text the field was filled from (its guard), never the newest answer's
+  const row = actions([["Save", "pui-solid pui-theme", () => handlers.onSaveProfile(text.area.value, text.guard)]]);
+  const discard = () => {
+    text.area.value = profile.text;
+    text.base = profile.text;
+    text.guard = typeof profile.base === "string" ? profile.base : null;
+    text.count();
+    changed.sync();
+    if (handlers.onDiscardText) handlers.onDiscardText("profile");
+    text.area.focus();
+  };
+  // "Save mine instead" sends the hash of the version drawn above it
+  const changed = unsaved("profile", text, profile, row, handlers, "The new version of the profile",
+    () => handlers.onSaveProfile(text.area.value, profile.base ?? null), discard);
   /** @type {(HTMLElement | null)[]} */
-  const parts = [profile.error ? note("error", profile.error) : null, text.el, actions([["Save", "pui-solid pui-theme", () => handlers.onSaveProfile(text.area.value, text.guard)]])];
+  const parts = [profile.error ? note("error", profile.error) : null, text.el, row, changed.after];
   if (profile.newVersion) {
-    parts.push(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "The new version" }),
+    parts.push(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: NEW_VERSION }),
       h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": "The new version of the profile", text: profile.newVersion }));
   }
   if (profile.proposal) {
@@ -164,10 +211,14 @@ function memoryItem(item, handlers) {
 export function memorySection(memory, agent, handlers, keeper = createFieldKeeper()) {
   if (!memory.editing) keeper.drop("memory");   // the next edit starts from its item's text
   if (memory.editing) {
-    const edit = keeper.field("memory", "Memory text", memory.editing.text, 3, "Saving erases the earlier text for good. No history is kept.");
+    const { text: saved, base } = memory.editing;
+    const edit = keeper.field("memory", "Memory text", saved, 3, "Saving erases the earlier text for good. No history is kept.", false, base ?? null,
+      handlers.textOf ? handlers.textOf("memory") : null);
+    const row = actions([["Cancel", "pui-outline pui-surface", handlers.onCancelMemory], ["Save", "pui-solid pui-theme", () => handlers.onSaveMemory(edit.area.value, edit.guard)]]);
+    const changed = unsaved("memory", edit, { text: saved, base }, row, handlers, "The new version of the memory",
+      () => handlers.onSaveMemory(edit.area.value, base ?? null));
     /** @type {(HTMLElement | null)[]} */
-    const parts = [memory.editing.error ? note("error", memory.editing.error) : null, edit.el,
-      actions([["Cancel", "pui-outline pui-surface", handlers.onCancelMemory], ["Save", "pui-solid pui-theme", () => handlers.onSaveMemory(edit.area.value)]])];
+    const parts = [memory.editing.error ? note("error", memory.editing.error) : null, edit.el, row, changed.after];
     return section("Memory", parts.filter((x) => x !== null).map((x) => /** @type {HTMLElement} */ (x)));
   }
   if (!memory.items.length) return section("Memory", [h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: "This agent has no memory yet" }))]);

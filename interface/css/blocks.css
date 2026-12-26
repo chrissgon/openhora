@@ -458,7 +458,7 @@
 .wb-blk-agd-btns { display: flex; flex-wrap: wrap; gap: 8px; }
 .wb-blk-agd-btn { box-sizing: border-box; height: var(--wb-control-h); }
 .wb-blk-agd-mode { box-sizing: border-box; height: var(--wb-control-h); padding: 0 10px; }
-.wb-blk-agd-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.wb-blk-agd-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
 .wb-blk-agd-actions > .pui-btn { box-sizing: border-box; height: var(--wb-control-h); }
 .wb-blk-agd-wide { align-self: flex-start; box-sizing: border-box; height: var(--wb-control-h); }
 .wb-blk-agd-kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; font-size: 13px; line-height: 1.5; }
@@ -1714,3 +1714,8 @@
 .wb-blk-dress-cell { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wb-blk-dress-art { display: block; max-width: none; image-rendering: pixelated; }
 .wb-blk-dress-cap { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
+
+/* --- KEEP-TYPED: a saved text that was changed (blocks/unsaved.js): the mark at the left of Save's row, and what changed meanwhile under it --- */
+.wb-blk-unsaved-mark { margin-right: auto; align-self: center; }
+.wb-blk-unsaved { display: contents; }
+.wb-blk-unsaved-mine { justify-content: flex-start; }

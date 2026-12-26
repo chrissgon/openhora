@@ -10,12 +10,13 @@
 //     with the model, the mode and the configuration's hash of the `agents` answer that drew it, and the sha256 of the warning text it drew, hashed
 //     here with `crypto.subtle` (agents REQ-31, REQ-32). Without `crypto.subtle` no button is drawn, only the command.
 //   - Profile: Save is `profile-set` with the sha256 of the `profile` answer the field was filled from, which the block gives back with the text (a draft
-//     kept over a newer answer keeps the older hash, so the service refuses it rather than write over the change); Accept and Reject send the drawn
+//     kept over a newer answer keeps the older hash, so the service refuses it rather than write over the change; "Save mine instead" sends the hash of
+//     the newer version drawn); Accept and Reject send the drawn
 //     proposal's sha256.
 //   - Chat: `say` in the agent's conversation (G-32): the planning agent's is the project conversation (D-10), any other's `agent:<name>`.
 //   - What is typed and not sent (KEEP-TYPED) is kept in the page's store (`unsent.js`) by project and agent: the drawer mirrors it, so it comes back
 //     after the drawer closed, the project changed or the token was asked again. A refused line stays until it is sent again or discarded.
-//   - Memory (G-37): Edit saves with the drawn item's sha256 as its base; Erase sends the drawn item's sha256; Erase all memories and Erase the chat
+//   - Memory (G-37): Edit saves with the sha256 of the item's text the person typed over, kept with it (a changed item is refused); Erase sends the drawn item's sha256; Erase all memories and Erase the chat
 //     (with the memories made from it when the box is checked) are their own writes. The erase dialog stays open across redraws until it is confirmed or
 //     cancelled (the dialog's `ERASE_CANCELLED` event).
 // A hash or a configuration is never read at the click: what was drawn is what is sent (the plan's section 7.3, paths 5 and 6). A read the service answers
@@ -24,6 +25,7 @@
 import { lineText } from "../../permissions.js";
 import { createScreen } from "../../screens/agent_drawer.js";
 import { createUnsent } from "../unsent.js";
+import { sameText } from "../../blocks/unsaved.js";
 import { agentHash, auditHash, controlHash, guideHash, taskHash, teamHash } from "../routes.js";
 import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
@@ -126,6 +128,8 @@ export function mount(first) {
   let newestLine = 0;
   /** @type {DrawnMemory[]} the memory items the last draw drew, with their hashes */
   let drawnMemories = [];
+  /** The profile's text as the last draw drew it: what a typed one is compared with. */
+  let drawnText = "";
   /** How many memories were made from the agent's chat, by the last draw. */
   let chatMemories = 0;
   let busy = false;
@@ -211,6 +215,37 @@ export function mount(first) {
     draw();
   }
 
+  /**
+   * One save of a text the person typed: kept until the service takes it, and kept with the service's sentence when it refuses it.
+   * @param {"profile" | "memory"} place @param {string} text @param {string} base the hash this press sends @param {() => Promise<unknown>} send
+   * @param {{ item?: number }} of the memory item
+   */
+  function save(place, text, base, send, of) {
+    const kept = store();
+    const key = keyOf(place);
+    // the hash kept with the text stays the one it was typed over, whatever this press sends
+    const own = () => ({ ...of, text, base: kept.get(key)?.base || base });
+    kept.put(key, { ...own(), refused: null, late: null, after: null });
+    const trip = kept.begin(key);
+    write(async () => {
+      await send();
+      const now = kept.get(key)?.text;
+      trip.taken(typeof now === "string" && now !== text ? { after: text } : {});     // typed on meanwhile: it is built on what was sent
+    }, (words, error) => {
+      if (unauthorized(error)) trip.unknown();
+      else trip.refused(words, typeof kept.get(key)?.text === "string" ? {} : own());
+    });
+  }
+
+  /**
+   * Text typed on while its save was out stands on what was saved: once that is read, its hash is the one the next save sends.
+   * @param {"profile" | "memory"} place @param {string | null | undefined} text the saved text read now @param {string | null | undefined} base its hash
+   */
+  function rebase(place, text, base) {
+    const after = store().get(keyOf(place))?.after;
+    if (typeof after === "string" && typeof text === "string" && base && sameText(after, text)) store().put(keyOf(place), { base, after: null });
+  }
+
   const screen = createScreen({
     frame: first.frame || undefined, layout: first.layout, agentLook: first.agentLook,
     handlers: {
@@ -221,9 +256,25 @@ export function mount(first) {
         onClose: () => ctx.close(),
         onTab: (tab) => { memory.tab = tab; draw(); },     // the store is told at once which places the tab shows
         textOf: (place) => (project() && agent() ? store().get(keyOf(place)) : null),
-        onText: (place, value) => {
-          if (project() && agent() && place === "chat") store().put(keyOf(place), { text: value === "" ? null : value });
+        onText: (place, value, base) => {
+          if (!project() || !agent()) return;
+          const kept = store();
+          const key = keyOf(place);
+          if (place === "chat") { kept.put(key, { text: value === "" ? null : value }); return; }
+          if (place === "profile") {
+            if (sameText(value, drawnText)) {
+              const said = kept.get(key)?.refused;
+              kept.drop(key);
+              if (said) draw();
+            } else kept.put(key, { text: value, base: base || drawnProfile?.base || null, after: null });
+            return;
+          }
+          const item = drawnMemories.find((m) => m.id === kept.get(key)?.item);
+          if (!item) return;
+          if (sameText(value, item.text)) kept.put(key, { text: null, base: null, after: null });
+          else kept.put(key, { text: value, base: base || item.sha256, after: null });
         },
+        onDiscardText: (place) => { store().drop(keyOf(place)); draw(); },
         onDiscardLine: (id) => {
           const key = keyOf("chat");
           const lines = store().get(key)?.lines || [];
@@ -300,9 +351,11 @@ export function mount(first) {
         onSaveProfile: (text, base) => {
           if (!drawnProfile || typeof base !== "string" || !base) { memory.profileError = "The profile is not read yet."; draw(); return; }
           if (!allowed("profile-set")) { memory.profileError = lineText(["profile-set"]); draw(); return; }
+          const p = project();
           const name = agent();
           memory.profileError = null;
-          write(() => ctx.api.profileSet(project(), name, text, base), (t) => { memory.profileError = t; });
+          if (busy) return;     // the text stays for the next press
+          save("profile", text, base, () => ctx.api.profileSet(p, name, text, base), {});
         },
         onAccept: () => {
           const drawn = drawnProfile;
@@ -358,16 +411,22 @@ export function mount(first) {
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
         onFilter: (on) => { memory.filter = on; draw(); },
-        onEditMemory: (id) => { memory.editing = { id, error: null }; memory.memoryError = null; draw(); },
-        onCancelMemory: () => { memory.editing = null; draw(); },
-        onSaveMemory: (text) => {
-          const editing = memory.editing;
-          const item = editing ? drawnMemories.find((m) => m.id === editing.id) : undefined;
-          if (!editing || !item) { memory.editing = null; draw(); return; }
+        onEditMemory: (id) => {
+          const key = keyOf("memory");
+          if (store().get(key)?.item !== id) { store().drop(key); store().put(key, { item: id }); }
+          memory.memoryError = null;
+          draw();
+        },
+        onCancelMemory: () => { store().drop(keyOf("memory")); draw(); },
+        onSaveMemory: (text, base) => {
+          const entry = store().get(keyOf("memory"));
+          const item = drawnMemories.find((m) => m.id === entry?.item);
+          if (!entry || !item) { store().drop(keyOf("memory")); draw(); return; }
+          if (busy) { draw(); return; }     // the screen closed the editor at the press: it is drawn again
           const p = project();
           const name = agent();
-          write(async () => { await ctx.api.memoryEdit(p, name, item.id, text, item.sha256); memory.editing = null; },
-            (t) => { memory.editing = { id: item.id, error: t }; });
+          const sha = base || entry.base || item.sha256;
+          save("memory", text, sha, () => ctx.api.memoryEdit(p, name, item.id, text, sha), { item: item.id });
         },
         onEraseChat: () => { memory.dialog = { kind: "chat", memories: chatMemories }; draw(); },
         onEraseMemory: (id) => {
@@ -451,8 +510,10 @@ export function mount(first) {
     const entry = ctx.projects.find((e) => e.id === p);
     // what the tab shows of the store: a refusal that arrives for it draws here, and one that was waiting has been seen
     const tab = memory.tab || "Now";
-    store().show(shower, tab === "Chat" ? [keyOf("chat")] : [], draw);
+    store().show(shower, tab === "Chat" ? [keyOf("chat")] : tab === "Profile" ? [keyOf("profile"), keyOf("memory")] : [], draw);
     const chat = store().get(keyOf("chat"));
+    const profiled = store().get(keyOf("profile"));
+    const edited = store().get(keyOf("memory"));
     const out = drawerOf({
       project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
@@ -460,7 +521,8 @@ export function mount(first) {
       timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
       delegations: stateOf(handles.delegations), holding: stateOf(handles.holding), states: stateOf(handles.states),
       pending: pending ? { value: /** @type {any} */ (pending.value) || null, error: pending.error, loaded: pending.loaded } : { value: null, error: null, loaded: false },
-      memory: { ...memory, unsent: chat?.lines || [], sayNote: chat?.note || null, onWay: Boolean(chat?.onWay) }, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
+      memory: { ...memory, unsent: chat?.lines || [], sayNote: chat?.note || null, onWay: Boolean(chat?.onWay),
+        profileError: memory.profileError || profiled?.refused || null, editing: edited?.item ? { id: edited.item, error: edited.refused || null } : null }, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
       sayWithheld: ctx.can("say") ? null : lineText(["say"]),
     });
     const said = /** @type {{ messages?: { id?: unknown }[] } | null} */ (stateOf(handles.conversation).value);
@@ -468,6 +530,12 @@ export function mount(first) {
     drawnConsent = out.consent;
     drawnProfile = out.profile;
     drawnMemories = out.memories;
+    drawnText = out.drawer.profile?.profile.text || "";
+    if (out.profile) rebase("profile", drawnText, out.profile.base);
+    // a memory in edit that was erased takes what was typed for it with it
+    const item = out.memories.find((m) => m.id === edited?.item);
+    if (item) rebase("memory", item.text, item.sha256);
+    else if (edited?.item && stateOf(handles.memories).value) store().drop(keyOf("memory"));
     chatMemories = out.chatMemories;
     const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
     drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;

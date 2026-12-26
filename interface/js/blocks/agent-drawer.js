@@ -25,7 +25,8 @@ import { settingsTab } from "./agent-settings.js";
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0] }} DrawerModel
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
  *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string,
- *     textOf?: (place: "chat") => ({ text?: string | null } | null), onText?: (place: "chat", text: string) => void }} DrawerHandlers
+ *     textOf?: (place: "chat" | "profile" | "memory") => ({ text?: string | null, base?: string | null } | null),
+ *     onText?: (place: "chat" | "profile" | "memory", text: string, base?: string | null) => void }} DrawerHandlers
  */
 
 /** The reception's head links, on one line (wrapping whole), each with its icon (agents REQ-87): [word, icon, href kind, full name]. */
