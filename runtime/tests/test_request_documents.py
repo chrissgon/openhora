@@ -24,6 +24,16 @@ MARKET = "docs/business/market.md"
 WRITES = 'printf "# Spec\\n\\nstep %s\\n" "$1" > docs/business/icp.md\n'
 
 
+def writes(tree, script: str = WRITES) -> None:
+    """The document step runs `script` in the copy, with the number of its run as $1, in place of the stand-in's own."""
+    adapter = tree["adapter"] / "run-prompt.sh"
+    text, mark = adapter.read_text(), "  demo-writes)\n"
+    assert text.count(mark) == 1
+    adapter.write_text(text.replace(mark, mark + '    (cd "$cwd" && sh "$here/writes.sh" "$n"); echo "Wrote the documents." > "$out/response.md" ;;\n'
+                                              '  demo-writes-as-built)\n'))
+    (tree["adapter"] / "writes.sh").write_text(script)
+
+
 def flow(tree, *skills, name="doc-code") -> str:
     """A flow of one task for each skill, each depending on the one before."""
     tasks = [{"key": f"t{i}", "skill": s, "title": f"Step {i}", "text": "do it.", **({"depends_on": [f"t{i - 1}"]} if i else {})}
@@ -35,7 +45,7 @@ def flow(tree, *skills, name="doc-code") -> str:
 def project(tree, *skills, files=None) -> str:
     """A repository with a committed specification, a document step that rewrites it, and a request for `skills`."""
     path = git_project(tree, files or {"src/app.py": "v1\n", SPEC: "# Spec\n\ncommitted\n", MARKET: "# Market\n"})
-    (tree["adapter"] / "writes.sh").write_text(WRITES)
+    writes(tree)
     code(tree, "echo v2 > src/app.py\n")
     ops.request(path, "Update the spec, then change the app.", flow(tree, *skills))
     return path
@@ -102,7 +112,7 @@ def test_a_document_of_another_request_or_of_an_unreleased_task_stops_it(tree):
 
 def test_a_document_of_a_task_of_this_request_that_is_not_released_stops_it(tree):
     path = git_project(tree, {"src/app.py": "v1\n", SPEC: "# Spec\n\ncommitted\n"})
-    (tree["adapter"] / "writes.sh").write_text(WRITES)
+    writes(tree)
     (tree["tree"] / "flows" / "apart.json").write_text(json.dumps({"flow": "apart", "title": "Apart", "tasks": [
         {"key": "doc", "skill": "demo-writes", "title": "Doc", "text": "do it."},
         {"key": "code", "skill": "demo-code", "title": "Code", "text": "do it."}]}))
@@ -160,7 +170,7 @@ def test_the_pull_request_says_which_documents_stay_in_the_project(tree, code_ed
     git(tree["project"], "commit", "-q", "-a", "-m", "configure the code provider")
     ops.accept_config(path, ops.project_config.load(path)["sha256"])
     answers(tree, base_commit=git(tree["project"], "rev-parse", "HEAD").strip(), branch_exists=False)
-    (tree["adapter"] / "writes.sh").write_text(WRITES)
+    writes(tree)
     code(tree, "echo v2 > src/app.py\n" + (f"echo by-code >> {SPEC}\n" if code_edits_it else ""))
     ops.request(path, "Update the spec and carry it.", flow(tree, "demo-writes", "demo-code", "demo-gate"), title="Carry it")
     step(path)

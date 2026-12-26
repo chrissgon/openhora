@@ -8,7 +8,7 @@ Each model call is appended to adapters/h/calls.txt as "<the skill staged, or no
 Otherwise it acts by the skill staged in the copy:
   demo-asks    with no answer in the prompt it asks, with the skills' asking template, and writes nothing;
                with an answer it writes docs/business/market.md and a line in docs/workbench/state.md
-  demo-writes  writes docs/business/icp.md from docs/business/market.md; without that input it says so (writes.sh, when a test wrote one, runs instead)
+  demo-writes  writes docs/business/icp.md from docs/business/market.md; without that input it says so
   demo-code    runs adapters/h/code.sh in the copy, when a test wrote one (with the attempt number as $1), and
                replies that it changed the files
   demo-design  a design skill with the side effect create and a gate (R4-C6): writes docs/design/design-system.md; when
@@ -85,8 +85,7 @@ case "$skill" in
       printf 'Nothing was searched or written yet: the scope below is your decision.\n\n1. Which country? Recommended: yours, because you sell there.\n' > "$out/response.md"
     fi ;;
   demo-writes)
-    if [ -f "$here/writes.sh" ]; then (cd "$cwd" && sh "$here/writes.sh" "$n"); echo "Wrote the documents." > "$out/response.md"
-    elif [ -f "$cwd/docs/business/market.md" ]; then
+    if [ -f "$cwd/docs/business/market.md" ]; then
       printf '# Ideal customer profile\n\n- Owner: demo-writes\n- Status: hypothesis\n' > "$cwd/docs/business/icp.md"
       printf -- '- Primary profile: clinics\n- Next: interviews\n' > "$out/response.md"
     else
