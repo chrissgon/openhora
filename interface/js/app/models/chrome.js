@@ -688,6 +688,32 @@ export function terminalNoticeOf(service, { project, layout, address, closed = [
 }
 
 /**
+ * The notice of the oldest refusal that arrived where nobody was looking, or null: it names the text and the project, never the service's sentence, which
+ * stays at the place. `id` is the agent's (chat, profile, memory) or the source's (description), and `name` the source's name where it is kept.
+ * @param {{ key: string, place: string, project: string, id: string, order: number, name?: string | null } | null} late
+ * @param {ProjectsAnswer | null} projects
+ * @returns {import("../../blocks/toasts-model.js").LateNotice | null}
+ */
+export function lateNoticeOf(late, projects) {
+  if (!late) return null;
+  const { place, project, id } = late;
+  const entry = listOf(projects && projects.projects).find((p) => p.id === project);
+  const drawer = place === "chat" || place === "profile" || place === "memory";
+  // the name as the decision toasts beside it write it
+  const who = drawer ? shownName(id).replace(/^./, (first) => first.toUpperCase()) : "";
+  const what = place === "profile" ? `the profile of ${who}` : place === "memory" ? `a memory of ${who}` : place === "instructions" ? "the instructions"
+    : place === "description" ? `the description of ${late.name || id}` : "the new routine";
+  const hash = drawer ? agentHash(project, id) : place === "description" ? objectHash(project, "source", id)
+    : objectHash(project, place === "routine" ? "routines" : "instructions", "project");
+  const name = (entry && entry.name) || project;
+  return {
+    key: `late\n${late.order}`, kind: "late", of: late.key, hash, agent: drawer ? id : null, tab: place === "chat" ? "Chat" : drawer ? "Profile" : null,
+    title: place === "chat" ? "Your message did not go through" : "Your text was not saved",
+    sentence: place === "chat" ? `It was for ${who}, in ${name}. Open it to read why.` : `It is ${what}, in ${name}. Open it to read why.`,
+  };
+}
+
+/**
  * The closed notice keys that still stand. "unreachable" is forgotten as soon as the service is no longer unreachable, so a later outage shows again; a
  * not-accepted key is forgotten as soon as its project is accepted (the list says so and no read answered 412), so a later 412 shows again. A project that
  * is not in the list (or a list not read yet) keeps its key. Switching to another project and back forgets nothing.

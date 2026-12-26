@@ -24,7 +24,7 @@ import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
 import { createUnsent } from "./unsent.js";
 import { agentLook } from "./world.js";
-import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
+import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, lateNoticeOf, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
 import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
@@ -418,7 +418,15 @@ export function createApp(env) {
     toasts: {
       onAnswer: (item) => go(routes.cardHash(item.project, item.id)),
       onClose: (item) => { memory.closed.add(decisionKey(item.project, item.id)); schedule(); },
-      onCloseNotice: (notice) => { memory.closedNotices.add(notice.key); schedule(); },
+      // a late refusal dismissed stays at its place with its reason; only its notice goes
+      onCloseNotice: (notice) => { if (notice.kind === "late") unsent.seen(notice.of); else memory.closedNotices.add(notice.key); schedule(); },
+      onOpenNotice: (notice) => {
+        if (notice.kind !== "late") return;
+        const { hash, agent, tab } = notice;
+        go(hash);
+        // as `open-chat.js`: the shell draws in a microtask queued by `go`, before this one
+        if (agent && tab) Promise.resolve().then(() => { if (overlay && overlay.mounted.showTab) overlay.mounted.showTab(agent, tab, tab === "Chat"); });
+      },
       onRetry: () => { if (reads) reads.reload("retry"); },
       agentHref: (agent, id) => routes.agentHash(id, agent),
     },
@@ -665,7 +673,10 @@ export function createApp(env) {
     });
     // the terminal toast: the service's state as a notice in the toasts stack, unless the person closed it (a closed one is forgotten when its state ends)
     memory.closedNotices = keptNotices(memory.closedNotices, { service, projects: answer, reads: own });
-    chrome = { ...chrome, toasts: { ...chrome.toasts, notice: terminalNoticeOf(service, { project: route.project, layout, address: win.location.host || "", closed: memory.closedNotices }) } };
+    // the service's own state comes first in the stack's one place for a notice; a late refusal waits for it
+    const notice = terminalNoticeOf(service, { project: route.project, layout, address: win.location.host || "", closed: memory.closedNotices })
+      || lateNoticeOf(unsent.late(), answer);
+    chrome = { ...chrome, toasts: { ...chrome.toasts, notice } };
     const feed = parts.feed;
     const panel = feed && feed.panel ? feed.panel() : NO_PANEL;
     /** @param {MountContext["frame"]} frame @returns {MountContext} */

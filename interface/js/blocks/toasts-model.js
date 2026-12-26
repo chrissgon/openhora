@@ -9,9 +9,11 @@ import { kindLower } from "./inbox-model.js";
 /**
  * @typedef {{ id: number, project: string, projectName: string, kind: string, agent: string, createdAt: string }} ToastItem
  * @typedef {{ shown: ToastItem[], more: { count: number, oldest: ToastItem } | null }} ToastStack
- * @typedef {{ key: string, kind: "not-accepted", command: string } | { key: string, kind: "unreachable", address: string | null, retry: boolean }} TerminalNotice
- *   a notice about the state of the whole service or project that tells the person to act outside the page; `key` names the state, so that a closed
- *   notice stays closed until its state ends
+ * @typedef {{ key: string, kind: "late", title: string, sentence: string, hash: string, agent?: string | null, tab?: "Chat" | "Profile" | null, of: string }} LateNotice
+ *   a refusal that arrived where nobody was looking: `hash` is the place's route (`agent` and `tab` the drawer's tab to open there), `of` the text's key
+ * @typedef {{ key: string, kind: "not-accepted", command: string } | { key: string, kind: "unreachable", address: string | null, retry: boolean } | LateNotice} TerminalNotice
+ *   a notice about the state of the whole service or project that tells the person to act outside the page, where `key` names the state, so that a closed
+ *   notice stays closed until its state ends; or a late refusal, one per key
  */
 
 /** At most three decision toasts at a time (decisions EDGE-7). */
@@ -54,12 +56,14 @@ export function toastStack(items, closed = [], slots = MAX_TOASTS) {
  * @returns {string}
  */
 export function noticeSentence(notice) {
+  if (notice.kind === "late") return notice.sentence;
   if (notice.kind === "not-accepted") return NOTICE_WORDS.notAccepted;
   return notice.address ? `Cannot reach the service at ${notice.address}.` : NOTICE_WORDS.unreachable;
 }
 
 /** The terminal toast's title line. @param {TerminalNotice} notice @returns {string} */
 export function noticeTitle(notice) {
+  if (notice.kind === "late") return notice.title;
   return notice.kind === "not-accepted" ? NOTICE_WORDS.notAcceptedTitle : NOTICE_WORDS.unreachableTitle;
 }
 

@@ -740,3 +740,124 @@ await rules();
 console.log(JSON.stringify({ asked, other, back: { field: field(), why: words("REFUSAL OF THE FIRST") } }));
 """, extra=KEPT_INSTRUCTIONS)
     assert out == {"asked": {"field": "My words", "why": False}, "other": False, "back": {"field": "My words", "why": True}}, out
+
+
+# --- a refusal that arrived where nobody was looking -----------------------------------------------------------------------------------------------
+
+LATE = SAVED + r"""
+const notice = () => { const n = one(".wb-blk-toast-term"); return n && /did not go through|was not saved/.test(n.textContent) ? n : null; };
+const notices = () => all(".wb-blk-toast-term").filter((n) => /did not go through|was not saved/.test(n.textContent));
+const noticed = () => notices().map((n) => ({ title: one(".wb-blk-toast-title", n)?.textContent, role: n.attrs.role, words: n.textContent }));
+const act = async (w) => { all("button", notice()).filter((b) => b.textContent === w).pop().click(); await settle(); await settle(); };
+const tabbed = () => all('.wb-blk-agd [role="tab"]').filter((t) => t.attrs["aria-selected"] === "true").map((t) => t.textContent)[0];
+"""
+
+
+@needs_node
+def test_a_refusal_nobody_saw_is_said_once_naming_its_project_and_leads_there(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+const send = async (words) => { await chat(); type(area(), words); sendLine(); await settle(); };
+await send("Ship it");
+await gone(); await go(routes.buildingHash(B));
+const before = noticed();
+await fail(409, "REFUSAL ONE");
+const seen = noticed();
+const node_ = notice();
+await again();
+const same = notice() === node_;
+await act("Open");
+const opened = { hash: win.location.hash, tab: tabbed(), lines: notSent(), why: chatText().includes("REFUSAL ONE"), notices: noticed().length };
+await gone(); await go(routes.buildingHash(B));
+const afterwards = noticed().length;
+await send("Ship two");
+await gone(); await go(routes.buildingHash(B));
+await fail(409, "REFUSAL TWO");
+await act("Dismiss");
+const dismissed = { notices: noticed().length, hash: win.location.hash };
+await again();
+const stays = noticed().length;
+await chat();
+console.log(JSON.stringify({ before: before.length, seen, same, opened, later: afterwards, dismissed, stays, kept: { lines: notSent().length, why: chatText().includes("REFUSAL TWO") } }));
+""", extra=LATE)
+    assert out["before"] == 0 and len(out["seen"]) == 1 and out["same"], out
+    seen = out["seen"][0]
+    assert seen["title"] == "Your message did not go through" and seen["role"] == "alert", out
+    assert "It was for Reception, in " in seen["words"] and "Open it to read why." in seen["words"] and "REFUSAL ONE" not in seen["words"], out
+    assert out["opened"]["tab"] == "Chat" and out["opened"]["why"] and out["opened"]["notices"] == 0 and len(out["opened"]["lines"]) == 1, out
+    assert f"/p/{PID}/" in out["opened"]["hash"], out
+    assert out["later"] == 0 and out["dismissed"]["notices"] == 0 and out["stays"] == 0, out
+    assert out["kept"]["why"] and out["kept"]["lines"] == 2, out
+
+
+@needs_node
+def test_two_late_refusals_are_said_one_after_the_other_and_reaching_the_place_takes_the_notice(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+const send = async (words) => { await chat(); type(area(), words); sendLine(); await settle(); };
+await send("Ship it"); await gone();
+await go(agentRoute(A, AGENT)); await tab("Profile");
+type(profile(), "My words"); await press("Save");
+await gone(); await go(routes.buildingHash(B));
+await fail(409, "REFUSAL OF THE CHAT");
+const one_ = noticed();
+await go(agentRoute(A, AGENT)); await tab("Profile");
+end(new ApiError(409, "refused", "REFUSAL OF THE PROFILE")); await settle();
+const seenThere = { notices: noticed().length, why: said("REFUSAL OF THE PROFILE") };
+await gone(); await go(routes.buildingHash(B));
+const still = noticed();
+await chat();
+console.log(JSON.stringify({ one: one_.length, title: one_[0]?.title, seenThere, still: still.length, after: noticed().length }));
+""", extra=LATE + r"""
+let end;
+api.profileSet = () => new Promise((resolve, reject) => { end = reject; });
+""")
+    assert out["one"] == 1 and out["title"] == "Your message did not go through", out
+    assert out["seenThere"] == {"notices": 1, "why": True}, "the profile's was seen at its place, the chat's still waits"
+    assert out["still"] == 1 and out["after"] == 0, out
+
+
+@needs_node
+def test_a_refusal_seen_where_it_happened_raises_no_notice_and_neither_does_a_refused_token(tmp_path):
+    out = drive(tmp_path, CHAT, r"""
+await chat(); type(area(), "Ship it"); sendLine(); await settle();
+await fail(409, "SEEN HERE");
+const here = noticed().length;
+await gone(); await go(routes.buildingHash(B));
+const left = noticed().length;
+await chat(); type(area(), "Ship two"); sendLine(); await settle();
+await gone();
+pending.shift().reject(new ApiError(401, "refused", "no token")); await settle();
+console.log(JSON.stringify({ here, left, token: noticed().length }));
+""", extra=LATE)
+    assert out == {"here": 0, "left": 0, "token": 0}, out
+
+
+@needs_node
+def test_a_failed_job_and_late_refusals_of_saved_texts_name_their_text_and_open_it(tmp_path):
+    out = drive(tmp_path, f"#/p/{PID}/agent/{AGENT}", r"""
+let endProfile, endRules;
+api.profileSet = () => new Promise((resolve, reject) => { endProfile = reject; });
+api.instructionsSet = () => new Promise((resolve, reject) => { endRules = reject; });
+await tab("Profile"); type(profile(), "My profile words"); await press("Save");
+await gone(); await rules(); type(area(), "My rules"); await press_on("Save");
+await go(routes.buildingHash(B));
+endProfile(new ApiError(409, "refused", "REFUSAL OF THE PROFILE")); await settle();
+endRules(new ApiError(409, "refused", "REFUSAL OF THE RULES")); await settle();
+const first = noticed();
+await act("Open");
+const profileThere = { tab: tabbed(), why: said("REFUSAL OF THE PROFILE"), field: value(profile()), next: noticed() };
+await act("Open");
+console.log(JSON.stringify({ first, profileThere, rules: { field: field(), why: words("REFUSAL OF THE RULES"), notices: noticed().length, hash: win.location.hash } }));
+""", extra=LATE + r"""
+const RULES = { [A]: { text: "Instructions of the first", sha256: "a".repeat(64) }, [B]: { text: "Instructions of the second", sha256: "b".repeat(64) } };
+api.instructions = async (p) => ({ path: "i.md", present: true, characters: 10, cap: 4000, problem: null, ...RULES[p] });
+const rules = async (p = A) => { await go(routes.objectHash(p, "instructions", "project")); };
+const press_on = async (w) => { all("button").filter((b) => b.textContent === w).pop().click(); await settle(); };
+const words = (w) => root.textContent.includes(w);
+const field = () => value(area());
+""")
+    assert len(out["first"]) == 1 and out["first"][0]["title"] == "Your text was not saved", out
+    assert f"It is the profile of " in out["first"][0]["words"] and ", in " in out["first"][0]["words"], out
+    there = out["profileThere"]
+    assert there["tab"] == "Profile" and there["why"] and there["field"] == "My profile words", out
+    assert len(there["next"]) == 1 and "It is the instructions, in " in there["next"][0]["words"], out
+    assert out["rules"]["why"] and out["rules"]["field"] == "My rules" and out["rules"]["notices"] == 0 and "/object/instructions/" in out["rules"]["hash"], out
