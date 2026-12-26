@@ -488,8 +488,17 @@ def cheaper_second_model(monkeypatch, lab, passes=None) -> None:
 
 
 def calls(adapter: Path) -> list:
+    """The calls of calls.txt, "<skill> <n>" each. A call takes its number and appends its line in two steps, so two
+    calls of one skill that run at the same time (the light router's) can append out of the order of their numbers: the
+    places a skill's lines hold are filled with them in that order. The order between skills is the file's."""
     path = adapter / "calls.txt"
-    return path.read_text().split("\n")[:-1] if path.is_file() else []
+    lines = path.read_text().split("\n")[:-1] if path.is_file() else []
+    numbers: dict = {}
+    for line in lines:
+        name, n = line.rsplit(" ", 1)
+        numbers.setdefault(name, []).append(int(n))
+    ordered = {name: iter(sorted(found)) for name, found in numbers.items()}
+    return [f"{name} {next(ordered[name])}" for name in (line.rsplit(" ", 1)[0] for line in lines)]
 
 
 def fail(adapter: Path, kind: str, times: int) -> None:
