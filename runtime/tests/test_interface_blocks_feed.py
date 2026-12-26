@@ -351,6 +351,15 @@ t.set({ items: [], error: "too-long", draft: TEAM.drafts.tooLong });
 out.tooLong = [foot()[0], qa(".wb-blk-team-chat li").length, qa(".wb-blk-feed-empty").length];
 t.set({ items: [], error: "queue-full", draft: TEAM.drafts.queueFull });
 out.queueFull = foot()[0];
+t.set({ items: [], error: { said: "Your message is too long: shorten it." }, draft: "x" });
+out.said = foot()[0];
+const saidNode = q(".wb-blk-team-foot .wb-blk-note");
+t.set({ items: [], error: { said: "Your message is too long: shorten it." }, draft: "x" });
+out.saidKept = q(".wb-blk-team-foot .wb-blk-note") === saidNode;
+t.set({ items: [], error: { said: "Another sentence." }, draft: "x" });
+out.saidChanged = [q(".wb-blk-team-foot .wb-blk-note") !== saidNode, foot()[0][2]];
+t.set({ items: [], error: "refused", draft: "x" });
+out.refusedSend = foot()[0][2];
 t.set({ items: TEAM.erased });
 out.erased = q(".wb-blk-team-chat").children.map((li) => [A(li.children[0], "class"), li.textContent]);
 t.set({ items: TEAM.refused });
@@ -388,6 +397,10 @@ def test_the_team_channel_rows_notes_and_composer(tmp_path):
     assert o["notSent"][3] == "not sent" and o["notSent"][4] == "wb-blk-tmsg-state is-error"
     assert o["tooLong"] == [["wb-blk-note pui-soft pui-error", "alert", "Too long: shorten the message to send it. Your text is kept below."], 0, 0]
     assert o["queueFull"] == ["wb-blk-note pui-soft pui-error", "alert", "20 lines or requests already wait for the end of the run: nothing was stored"]
+    assert o["said"] == ["wb-blk-note pui-soft pui-error", "alert", "Your message is too long: shorten it. Your text is kept below."]
+    assert o["saidKept"] is True, "one alert over two redraws of an equal sentence, though the value is a new object"
+    assert o["saidChanged"] == [True, "Another sentence. Your text is kept below."]
+    assert o["refusedSend"] == "Not sent. Your text is kept below.", "a refusal with no sentence"
     assert o["erased"] == [["wb-blk-tmsg-tomb wb-blk-t-small wb-blk-t-muted", "erased on 23 Nov by Dana"]] * 3 + [["wb-blk-tmsg-system wb-blk-t-small wb-blk-t-muted", "10:30 · the team channel was erased"]]
     assert o["refused"] == "I did not start a request for this message: the reception may not start one now."
     assert o["unmatched"] == [0, "@Dora add the Pro plan to the pricing page.", "I found no agent named Dora in this project, so I made no plan. The mention stayed as plain text."]
@@ -447,6 +460,7 @@ CAPTIONS = {
     "ub-05/team-not-sent": "Error, not sent: the service is unreachable; the line is marked not sent and the text stays in the composer",
     "ub-05/team-too-long": "Error, too long: the text stays in the composer and the note says so",
     "ub-05/team-refused": "Error, the reception may not start: the refusal in the channel, in the reception’s own line",
+    "ub-05/team-service-refused": "Error, the service refused the line: its own sentence, then that the text is kept below; the text stays in the composer",
     "ub-05/team-queue-full": "Error, 20 lines already wait: the words of the brief in a note, nothing was stored and the text stays in the composer",
     "ub-05/team-unmatched": "Unmatched mention: the name shows as plain text, not a chip, and the reception’s reply names it",
     "ub-05/team-composer-hidden": "Composer hidden: the page’s permissions withhold sending, so the channel can be read and nothing can be written",

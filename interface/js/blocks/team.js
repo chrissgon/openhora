@@ -23,7 +23,8 @@ import { feedAvatar } from "./feed-avatar.js";
  */
 
 /**
- * @typedef {{ items: TeamItem[], error?: "not-sent" | "too-long" | "queue-full" | null, draft?: string, canSend?: boolean, unavailable?: string | null }} TeamModel
+ * @typedef {"not-sent" | "too-long" | "queue-full" | "refused" | { said: string }} TeamError  a word of the block, or the service's own sentence
+ * @typedef {{ items: TeamItem[], error?: TeamError | null, draft?: string, canSend?: boolean, unavailable?: string | null }} TeamModel
  */
 
 /** The words of the channel, the boards' copy. */
@@ -37,12 +38,19 @@ export const TEAM_WORDS = Object.freeze({
   queued: "queued",
   notSent: "not sent",
   withheld: "This page may not send messages to the team.",
+  kept: "Your text is kept below.",
   errors: {
     "not-sent": "Not sent: the service is unreachable. Your text is kept below.",
     "too-long": "Too long: shorten the message to send it. Your text is kept below.",
     "queue-full": "20 lines or requests already wait for the end of the run: nothing was stored",
+    refused: "Not sent. Your text is kept below.",
   },
 });
+
+/** The note's sentence for a send that did not go through. @param {TeamError} error */
+function errorText(error) {
+  return typeof error === "string" ? TEAM_WORDS.errors[error] : `${error.said} ${TEAM_WORDS.kept}`;
+}
 
 /** The most lines the field grows to before it scrolls inside (design system, Chat row and composer). */
 export const MAX_ROWS = 6;
@@ -112,7 +120,7 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
   el.append(body, foot);
   sync();
   // the error note is made once per error and kept while the error stands: a new node with role alert would be announced again on every redraw
-  /** @type {{ error: string, node: HTMLElement } | null} */
+  /** @type {{ words: string, node: HTMLElement } | null} */
   let alert = null;
 
   /** One line high while empty, growing with its text up to MAX_ROWS lines, then scrolling inside. Measures only once the field is in a page. */
@@ -139,8 +147,8 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
     if (draft !== undefined && field.value !== draft) field.value = draft;
     sync();
     if (!error) alert = null;
-    else if (!alert || alert.error !== error) {
-      alert = { error, node: h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: TEAM_WORDS.errors[error] })) };
+    else if (!alert || alert.words !== errorText(error)) {
+      alert = { words: errorText(error), node: h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: errorText(error) })) };
     }
     const note = alert ? alert.node : null;
     if (typeof unavailable === "string") { off.textContent = unavailable; syncChildren(foot, [off]); }
