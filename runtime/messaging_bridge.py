@@ -1441,12 +1441,13 @@ class Bridge(shell_kit.Jobs):
         return self.word_act(project, chat, card, word["op"])
 
     def noted_review(self, card: dict) -> bool:
-        """Whether the ledger's card is of a review that waits with `notes` (#1449): its first sentence offers an answer, so a reply to it answers it."""
+        """Whether the ledger's card is of a review that waits with a note that asks for an answer (ops.refusal_note.ASKING, #1449): its first sentence offers one, so a reply to it answers it."""
         target = next((p for p in self.projects if p["id"] == card["project"]), None)
         if target is None or card.get("kind") != "review":
             return False
         try:
-            return bool((self.ops.pending(target["path"], pending_id=card["pending_id"]).get("payload") or {}).get("notes"))
+            notes = (self.ops.pending(target["path"], pending_id=card["pending_id"]).get("payload") or {}).get("notes")
+            return any(n[0] in self.ops.refusal_note.ASKING for n in notes or ())
         except self.ops.OpsError:
             return False
 
@@ -1675,7 +1676,8 @@ class Bridge(shell_kit.Jobs):
         """One line of `/pending`: a question is said in plain words (messaging_pending: what it asks, or that the request was not understood), any other decision as its kind and its title."""
         if listed["kind"] == "question" and (settings or {}).get("notices") == "text":      # what is asked is the project's text: a project whose notices carry none of it lists the question as it always did
             try:
-                said = pending_view.line(self.ops.pending(project["path"], pending_id=listed["id"]), settings)
+                item = self.ops.pending(project["path"], pending_id=listed["id"])
+                said = pending_view.line({**item, "body": self.ops.refusal_note.unnoted(item)}, settings)      # the notes on top of a run's card are not what it asks
             except self.ops.OpsError:
                 said = None
             if said:

@@ -43,6 +43,11 @@ def test_every_task_has_one_owning_agent():
                               "eng-architecture": "code"})
 
 
+def test_the_design_runs_without_the_web():
+    tasks = {t["key"]: t for t in kit.plan.from_flow(flow_files.load(NAME, kit.ROOT), kit.ROOT, kit.scope())}
+    assert (tasks["design"]["web"], tasks["design"]["web_off"]) == (False, True)
+
+
 def test_the_router_accepts_the_flow_as_a_route():
     kit.router_accepts(NAME)
 

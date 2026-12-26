@@ -51,6 +51,7 @@ import documents
 import imported
 import lab
 import parallel
+import refusal_note
 import skill_meta
 import upkeep
 import router
@@ -83,6 +84,9 @@ NOTE_LIMIT = 1000        # characters of a failure's reason kept on a task and o
 HANDED_LINE = "The user handed over these files for this task. They are in the project at:"
 # One line per document the mirror imported from the platform since the task's last run (decision of 2026-10-06).
 EDITED_LINE = "The person edited {path} on the platform since the last run; its content is theirs."
+UNSEEN_PARAGRAPH = ("This run can reach the web, so its copy of the project holds only the documents your skill declares: {n} other "
+                    "files of the project, its code included when it has any, were left out. Never write that the project lacks a "
+                    "file, a document or code: write that this run could not see it, and ask for what you need.")
 PER_RUN_USD = 0.5          # what a floor run of unknown cost counts at, when runtime.json names no max_cost_usd_per_run
 
 
@@ -109,7 +113,7 @@ def _note(value) -> str:
 
 
 def task_prompt(request_text: str, task_text: str, answered, handed=None, edited=None, sourced=None, instructions: str = "",
-                language_line: str = "") -> str:
+                language_line: str = "", unseen: int = 0) -> str:
     """The text of one run: the request in the person's words, the task's own text, and, on a run made after
     an answer, every earlier question of this task with its answer. It names no skill: the one skill staged
     for the run loads by its description, as in a lab run. An empty task text (a plan of one skill) leaves out
@@ -122,7 +126,9 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
     instructions is the person's standing-instructions block (runtime/instructions.py), right after the task's paragraph,
     before the handed files; "" leaves the prompt as it was. Only code gives it, never a run's text. language_line is the paragraph
     that says which language the artifacts are written in (runtime/language.py), right after the task's paragraph and before the
-    instructions; the call sites of a task run and of the router's run always give it, "" leaves it out."""
+    instructions; the call sites of a task run and of the router's run always give it, "" leaves it out. unseen is how many
+    files of the project a run with the web did not receive (workcopy, "undeclared"): above 0, one paragraph after the
+    instructions says so."""
     parts = [request_text.strip()]
     if (task_text or "").strip():
         parts += ["", "For this task: " + task_text.strip()]
@@ -130,6 +136,8 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
         parts += ["", language_line]
     if instructions:
         parts += ["", instructions]
+    if unseen > 0:
+        parts += ["", UNSEEN_PARAGRAPH.format(n=unseen)]
     if handed:
         parts += ["", HANDED_LINE, *[f"- {rel}" for rel in handed]]
     if sourced:
@@ -141,7 +149,7 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
                       "answers are below, oldest first. Each answer is the user's decision: record it where the "
                       "skill says decisions are recorded, and do not ask it again."]
         for n, item in enumerate(answered, 1):
-            parts += ["", f"--- your reply {n} ---", (item.get("body") or "").strip(), "",
+            parts += ["", f"--- your reply {n} ---", refusal_note.unnoted(item).strip(), "",
                       f"--- the user's answer {n} ---", (item.get("answer") or "").strip()]
     return "\n".join(parts) + "\n"
 

@@ -13,10 +13,11 @@ The note of a skill's run that met an error nobody expected (RUN-OUT, #1411) is 
 the place of the error, so the stored text itself says whether it is that note.
 
   unexpected(error)            that note, in English: what is stored; `error` is what ops_core.place makes
-A run whose card says why it waits (a review that does not approve) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {}], a
+A run whose card says something on top (why a review waits, or that a web run did not see the project's other files) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {}], a
 key of RUN), and its body begins with the English sentences.
 
   noted(notes, body)           the body with the English sentences of `notes` before it: what is stored
+  unnoted(item)                the body without them: for a reader that takes its first line, or hands it back to a model
   valid(said)                  whether it can be said: a key of KEYS, exactly the fields of its phrase, each a short text of one line with nothing hidden in it
   note(row, cfg, tag)          the note of a task row as a person reads it: its phrase, or the note as it is stored
   task(row, cfg, tag)          the row with that note (the same row when it has none to say)
@@ -48,7 +49,8 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
-RUN = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ")      # why the card of a run waits for the person
+ASKING = ("REVIEW_ASKS_CHANGES", "REVIEW_NOT_READ")      # why the card of a run waits for the person: these ask for an answer (messaging_bridge.noted_review)
+RUN = ASKING + ("RUN_FILES_NOT_SEEN",)      # every note on top of a run's card; the last one only tells
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
@@ -136,6 +138,14 @@ def opening(why: str, said) -> str:
 
 def noted(notes: list, body: str) -> str:
     return "".join(phrases.en(key) + "\n\n" for key, _fields_of in notes) + body
+
+
+def unnoted(item: dict) -> str:
+    """The body of a decision without the stored sentences noted() put before it: what the run itself said."""
+    payload, body = item.get("payload"), item.get("body")
+    body = body if isinstance(body, str) else ""
+    notes = payload.get("notes") if isinstance(payload, dict) else None
+    return body.removeprefix(noted(notes, "")) if isinstance(notes, list) and all(valid(n, RUN) for n in notes) else body
 
 
 def decision(item: dict, cfg=None, tag=None) -> dict:

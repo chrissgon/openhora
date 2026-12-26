@@ -10,6 +10,7 @@ The runtime's wiring to named skills is one file, not a constant in four modules
   router         the skill that routes a request (runtime/router.py)
   brief          the skill whose route plans one brief task (runtime/plan.py)
   subtask        the skill a product-backlog task runs in (runtime/plan.py)
+  design         the skill that designs from the project's code, so a plan of it alone runs without the web (runtime/plan.py)
   code_areas     the skill areas whose tasks change versioned files (runtime/workcopy.py)
   packs_in_use   the packs whose skills must have a whole runtime manifest (runtime/manifest.py)
   answer         (optional) the skill that answers a question from the project's sources (runtime/ops_ask.py); a checkout
@@ -39,7 +40,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FILE = os.path.join(HERE, "roles.json")
-SKILL_KEYS = ("router", "brief", "subtask", "review")
+SKILL_KEYS = ("router", "brief", "subtask", "review", "design")
 KEYS = SKILL_KEYS + ("code_areas", "packs_in_use")
 OPTIONAL_SKILL_KEYS = ("answer",)   # present only when a skill of the checkout answers from the sources (AQ-1 reads it; the skill is AQ-2)
 AREAS = ("business", "product", "brand", "design", "engineering", "delivery", "marketing", "ai", "core", "assistant")

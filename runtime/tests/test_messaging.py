@@ -57,6 +57,7 @@ class World:
 class Fake(Standin):
     """The stand-in operations object, with a `config` that is a function of the test's state."""
     config_answer = None
+    refusal_note = st.load("refusal_note")      # the bridge reads the notes of a card through the operations module, as it reads `operations`
 
     def config(self, project):
         with self.lock:

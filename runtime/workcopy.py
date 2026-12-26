@@ -279,7 +279,9 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
              handed=(), sourced=(), recording=()) -> dict:
     """What one run sees of the project. Returns {"files": [(source, rel)], "base": {rel: sha256}, "left_out":
     [{"path", "reason"}], "kind": "artifacts" or "general", "agents_md": None, "whole" or "section", "tracked":
-    [the relative paths of the files the project's git tracks that entered]}.
+    [the relative paths of the files the project's git tracks that entered], "undeclared": for a run with the web, how many
+    versioned files and docs/ documents and state file stayed out that a run without the web could receive (AGENTS.md not
+    counted); 0 without the web}.
 
     meta is skill_meta.declared() of the skill; cfg is project_config.load() of the project; settings_names
     is lab.settings_names(); prepared_dir is a private folder for files written for this run only. handed is
@@ -424,7 +426,22 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
             agents_md = mode
     files.sort(key=lambda item: item[1])
     tracked = sorted(set(versioned) & {rel for _source, rel in files})
-    return {"files": files, "base": base, "left_out": left_out, "kind": kind, "agents_md": agents_md, "tracked": tracked}
+    undeclared = _undeclared(project, declared, cfg, settings_names, {rel for _source, rel in files}) if web else 0
+    return {"files": files, "base": base, "left_out": left_out, "kind": kind, "agents_md": agents_md, "tracked": tracked,
+            "undeclared": undeclared}
+
+
+def _undeclared(project: str, declared, cfg: dict, settings_names, entered) -> int:
+    """How many versioned files and docs/ documents stayed out of a run with the web that a run without it could receive; 0
+    when git cannot list the versioned files, since the count is only told and never stops a run."""
+    try:
+        candidates = set(_versioned(project)[0])
+    except CopyError:
+        return 0
+    candidates.update(rel for rel in _walk(project, "docs") if path_rule.classify(rel) in ("document", "state"))
+    runtime_own = (path_rule.DROP_DIR + "/", path_rule.SOURCES_DIR + "/", path_rule.RECORDING_DIR + "/")
+    return sum(1 for rel in candidates - set(entered) - {AGENTS_MD}
+               if not rel.startswith(runtime_own) and _never(project, rel, declared, cfg, settings_names) is None)
 
 
 def _sources_inside(project: str, cfg: dict):
