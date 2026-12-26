@@ -1,0 +1,6 @@
+{"package": "issue-1450", "add": {
+  "operations_table.PUBLIC_MODULES": ["ops_plan_level"],
+  "operations_table.NOT_OPERATIONS": ["approve_plan", "named", "refuse_replaced", "reject_plan"],
+  "interpreter_coverage.NOT_SERVED": ["plan-level"],
+  "mcp.CHANNEL_ARG": ["plan-level"]
+}}

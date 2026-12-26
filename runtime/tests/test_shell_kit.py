@@ -85,11 +85,11 @@ def test_the_two_shells_hold_the_kits_own_objects_not_copies():
     assert mcp._projects_of is kit.projects_of
 
 
-def test_the_kit_imports_nothing_of_the_runtime_and_only_the_standard_library():
+def test_the_kit_imports_one_leaf_of_the_runtime_and_otherwise_only_the_standard_library():
     imported = _imports(st.RUNTIME / "shell_kit.py")
     local = {p.stem for p in st.RUNTIME.glob("*.py")}
-    assert not imported & local, imported & local
-    assert imported <= {"__future__", "datetime", "hashlib", "os", "sys", "threading", "time", "traceback"}
+    assert imported & local == {"error_place"}, imported & local
+    assert imported <= {"__future__", "datetime", "hashlib", "os", "sys", "threading", "time", "error_place"}
     assert not imported & {"providers", "evals", "adapters", "scripts", "sqlite3"}
 
 

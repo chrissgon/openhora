@@ -21,7 +21,6 @@ from __future__ import annotations
 
 import contextlib
 import datetime
-import errno
 import fcntl
 import os
 import re
@@ -29,7 +28,6 @@ import subprocess
 import sys
 import threading
 import time
-import traceback
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -37,6 +35,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import autonomy  # noqa: E402
 import billing  # noqa: E402
+import error_place  # noqa: E402
 import lab  # noqa: E402
 import load_once  # noqa: E402
 import operations  # noqa: E402
@@ -148,17 +147,8 @@ def _config_of(project: str) -> dict:
 
 
 NOT_CONFIGURED = "the project's configuration was refused: it is not valid, or not the accepted one; run config or status in the terminal to read why"
-PLACES = 8                                # how many calls of an error's place are named: the last ones
-PLACE_NAME = re.compile(r"[\w.-]{1,60}")
-
-
-def place(error: BaseException) -> str:
-    """An error nobody expected, in closed words: `KeyError at ops_steps.py:210 > steps.py:541`. Its type (with the system's word, such as ENOSPC) and the
-    base name and line of each call, the innermost last; never its message, which can quote the content of a file or an answer, and never a path."""
-    word = errno.errorcode.get(error.errno) if isinstance(error, OSError) else None
-    names = [(os.path.basename(f.filename), f.lineno) for f in traceback.extract_tb(error.__traceback__)[-PLACES:]]
-    places = " > ".join(f"{name if PLACE_NAME.fullmatch(name) else 'unknown'}:{line or 0}" for name, line in names)
-    return type(error).__name__ + (f" {word}" if word else "") + (f" at {places}" if places else "")
+place = error_place.place                 # the name the layer reads (`core.place`); the function is the leaf's
+PLACES = error_place.PLACES
 
 
 def for_file(error: Exception) -> OpsError:

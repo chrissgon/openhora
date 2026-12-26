@@ -69,6 +69,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/captions.py` | The caption review of a recording (amendment A4 of the short-video plan): what the person sees of the transcript, and how the words they change are re-mapped onto word indices. |
 | `runtime/card_line.py` | The one rule for a person's text in a one-line field of a card (decision W0-D8; package W-FRAME, chrissgon/openhora#964): what the card shows is what the person approves, and no character of a title, a place, a subject or a file name can make it look like something else. |
 | `runtime/card_words.py` | The words that decide a decision card (package S2, limit L64): a pure reading of one line. |
+| `runtime/change_level.py` | The size of a change read from the request (issue #1450, package A2). |
 | `runtime/changeset.py` | The change set: how code a run changed comes back (limit L9), and why a working document never enters a commit (limit L11). |
 | `runtime/chat.py` | The conversation with the planning agent, in the terminal: one more shell of the operations layer (runtime/ops.py, say). |
 | `runtime/check_brand_tokens.py` | Check the closed `brand-tokens` block of a visual identity (docs/brand/identity.md). |
@@ -100,6 +101,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/effect_write.py` | The effect kind of writing a document back to the platform that holds the project's documents (package P8, decision D17, direction 2): the text a step task prepared replaces, whole, a document that lives on the platform (a Notion page today), after the person approved the exact content. |
 | `runtime/effects.py` | The external effects of the task runtime: what a skill with a confirmation gate showed at its gate, recovered from what the run left, and (stage 4, WP-4.8) its execution by code once the person approved its hash. |
 | `runtime/endings.py` | How a run ended, for a run that did not fail: the classifier of endings. |
+| `runtime/error_place.py` | An error nobody expected, said by its type and place and never by its message, which can quote a request, a file or an answer (RUN-OUT-2 and RUN-OUT-3). |
 | `runtime/event_card.py` | What the model is shown of the card of an event that waits (limit L63): the fixed text added to the interpreter's prompt, its hash, the five fields of the card and the two messages. |
 | `runtime/event_created.py` | The events this platform itself created in the person's calendar (slice S16): the ledger read behind "remove the haircut for tomorrow" when no calendar source holds it. |
 | `runtime/event_lookup.py` | An event of the person's own calendar named by its words (slice S6): "remove the haircut for tomorrow", "move the dentist to 3 pm". |
@@ -236,6 +238,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/ops_natural_files.py` | The files family of the natural writes, with the project (package NR-5a): a new file, a new revision of a file that is a source, the saving of a file the sender sent. |
 | `runtime/ops_natural_mail.py` | The resolution of a mail write asked in words (package NR-5b, SPEC-NATURAL-WRITES 3.3 and 3.4): what runtime/natural_writes_mail.py read from the line, turned into the arguments of the operation's own function, or into the one question that is still open. |
 | `runtime/ops_natural_writes.py` | The card-opening path of the natural writes (package NR-5): the ONE place that opens a write to the person's own accounts for a line (limit L61, contracts/runtime.md). |
+| `runtime/ops_plan_level.py` | The level of a plan (issue #1450): the person changes how big the change is, and code plans it again. |
 | `runtime/ops_post_image.py` | The image of a post for a messaging card (package PB19): the bytes of the image a publish card is for, checked against the effect document's sha256, and nothing else. |
 | `runtime/ops_profiles.py` | An agent's profile in the operations layer: the five operations over the file, the proposal an agent may make, what code adds when the profile is read, and the block the conversation lane will receive (runtime/profiles.py holds the file and its checks). |
 | `runtime/ops_question.py` | Reject a question: the person turns it down, and it closes (slice S14). |
@@ -782,6 +785,7 @@ The limit's text and the stage that built it come from the contract's table; the
 | `release` | `--id` | `release` |
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
+| `plan-level` | `--id` `--sha256` `--level` `[--delivery]` | `plan_level` |
 | `retry` | `--task` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
@@ -959,6 +963,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `release` | `release` | terminal, chat, page, mcp, messaging | no | release a delivery (it stays a draft) |
 | `approve` | `approve` | terminal, chat, page, messaging | no | approve a plan or an acceptance (a plan: --go-ahead <task key>, repeated, drops that task's derived waits); an effect is approved with its hash, in the terminal, on the page, or on a messaging app the project grants that effect's word (from a card that carried the whole text) |
 | `reject` | `reject` | terminal, chat, page, messaging | no | reject a plan, an acceptance or an effect |
+| `plan_level` | `plan-level` | terminal | no | change the size of the change of a plan (small, standard or large; --delivery for a request of several): a new plan replaces the old one, which can no longer be approved |
 | `retry` | `retry` | terminal, chat, page, messaging | no | make a failed or blocked task ready again |
 | `go_ahead` | `go-ahead` | terminal, page | no | go ahead on a task that waits for another request's task: its derived waits end (with drop-after, its after wait) |
 | `cancel` | `cancel` | terminal, chat, page, messaging | no | cancel a request at any moment, even while a task of it runs: the run is ended and returns nothing, what it used so far is spent |

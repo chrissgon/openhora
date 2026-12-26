@@ -266,7 +266,8 @@ def test_a_refusal_is_a_tool_result_and_the_rest_is_the_protocols_error_with_the
     world.fake.answers["status"] = RuntimeError("secret detail at /private/path")
     answer = tool(world.server, "status")
     assert answer["error"]["code"] == -32603 and answer["error"]["data"] == {"error": "internal", "status": 500}
-    assert "secret detail" not in json.dumps(answer) and any("secret detail" in line for line in world.log)
+    assert "secret detail" not in json.dumps(answer) and not any("secret detail" in line for line in world.log)
+    assert any(line.startswith("internal error: RuntimeError at ") for line in world.log)
 
 
 # --- the channel rule -------------------------------------------------------------------------------------------------

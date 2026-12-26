@@ -616,6 +616,15 @@ LABEL_REJECT: Rejeitar
 LABEL_RELEASE: Liberar
 LABEL_SAVE_GOOGLE: Salvar no Google Drive
 LABEL_SAVE_MICROSOFT: Salvar no OneDrive
+LEVEL_CHANGE: Mudar o tamanho
+LEVEL_LARGE: Grande: todos os passos, com uma revisão.
+LEVEL_NAMED: Você escolheu este trabalho, então ele tem todos os passos.
+LEVEL_NOT_READ: Tamanho não conhecido: todos os passos.
+LEVEL_NO_SMALL: Não é pequena: pode mexer com segurança.
+LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
+LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
+LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
+LEVEL_YOURS: Você escolheu o tamanho.
 LP_AND: e
 LP_DAY_OR_POSITION: Isso pode ser o dia (6) ou 2 da lista (7). Diga o número.
 LP_LAST_NOT_SHOWN: A lista tem mais itens do que mostrei; diga o número.
@@ -969,6 +978,7 @@ PLAN_NOT_LAST: Para confirmar, responda "sim" à pergunta que termina em "Posso?
 PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou responda a ela, ou peça de novo.
 PLAN_NOT_PLANNED: Não planejado 3: the first item. O que o agente de planejamento disse:
 PLAN_READING: Estou lendo primeiro a sua mensagem mais nova, então não fiz nada com esta resposta. Se a minha pergunta ainda valer, responda de novo.
+PLAN_REPLACED: Este plano foi trocado. Veja o novo.
 PLAN_REPLY_HOW_ACCOUNT: Responda com o nome da conta.
 PLAN_REPLY_HOW_EMAIL: Responda "sim" a esta mensagem para confirmar.
 PLAN_STEP: etapa 2
