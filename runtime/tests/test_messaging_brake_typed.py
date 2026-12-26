@@ -1,5 +1,6 @@
 """#1414: a typed `/cancel`, `/stop-task` and `/retry` run at once while the planning agent answers. Their rows call no model, so their job takes no model slot
-(`messaging_bridge.SLOT_FREE_COMMANDS`, `slot_free`); every other typed command keeps "Still working on the last message.".
+(`messaging_bridge.SLOT_FREE_COMMANDS`, `slot_free`); every other typed command keeps "Still working on the last message.", and a line that is no command gets the help at once
+(#1435, test_messaging_command_forms.py).
 
 Over the real messaging bridge, the real operations layer and the stand-in model of test_commands_in_words.py, in both languages; the runs that are stopped are real child
 processes (test_cancel_running.py) and the container tool is a fake. No network, no model. Every name is invented.
@@ -196,8 +197,8 @@ def test_a_brake_beside_the_end_of_the_agents_job_runs_once_and_the_waiting_line
 # --- 6: what still waits for the agent --------------------------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("line", ["/progress", "/status", "/stop-task", "/stop-task x"])
-def test_any_other_command_and_a_brake_with_no_number_still_get_still_working(rig, monkeypatch, line):
+@pytest.mark.parametrize("line", ["/progress", "/status"])
+def test_any_other_command_still_gets_still_working(rig, monkeypatch, line):
     calls = operations_recorded(monkeypatch)
     let_go = hold_agent(rig)
     try:

@@ -250,6 +250,21 @@ def test_a_line_that_does_not_fit_is_not_a_command():
         assert operations.parse_chat(line) is None, line
 
 
+def test_a_chat_command_is_read_in_capitals_and_after_any_blank():
+    """#1435: the command word in any case, ended by any blank, a line break and a no-break space included."""
+    for line in ("/CANCEL 5", "/Cancel 5", "/cancel\n5", "/cancel\t5", "/cancel\u00a05", "/cancel\u2028 5", "/CANCEL \n 5"):
+        assert operations.parse_chat(line) == ("cancel", {"request_id": 5}), line
+    assert operations.parse_chat("/Stop-Task\n5") == ("stop-task", {"task_id": 5})
+    assert operations.parse_chat("/HELP") == ("help", "") and operations.parse_chat("/NEW\nAn Idea") == ("new", "An Idea")
+
+
+def test_the_shared_reading_takes_no_bot_name_and_no_blank_the_page_does_not_know():
+    """`@name` is read by the messaging bridge alone. The page refuses a typed decision by its own pattern (interface/js/app/models/drawer.js), which calls neither U+0085
+    nor U+001C to U+001F a blank and takes no `@name`: a line it would send as a sentence is never read here as a decision."""
+    for line in ("/approve@b 12", "/approve\u008512", "/approve\u001c12", "/approve\u001f12", "/cancel@5"):
+        assert operations.parse_chat(line) is None, ascii(line)
+
+
 def test_the_help_is_built_from_the_rows_and_holds_every_command_once():
     text = operations.chat_help()
     lines = text.splitlines()

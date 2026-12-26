@@ -116,7 +116,8 @@ def test_ac_2_a_messaging_sender_cannot_create_the_routine_and_the_terminal_can(
     assert operations.permitted("routine-pause", "messaging", None) and operations.permitted("routine-cancel", "messaging", None)      # the brakes are what reaches a routine by default
     # typed on a messaging app, the line is no command of the conversation: it makes nothing
     typed = ops.say(social["path"], "/routine-create social-week", channel="messaging", sender=SENDER)
-    assert "Commands, one per line" in json.dumps(typed) and ops.routines_read(social["path"])["routines"] == []
+    phrases = st.load("phrases")
+    assert typed["reply"] == phrases.text("CMD_NOT_UNDERSTOOD", cfg) + "\n\n" + phrases.text("HELP", cfg) and ops.routines_read(social["path"])["routines"] == []      # the phone's own answer (#1435)
     # the terminal makes it, and it is approved by the hash of its content
     made = make(social)
     assert made["state"] == "draft" and made["content"]["schedule"]["every"] == "week" and made["content"]["flow"]["params"] == {"platform": "linkedin"}
