@@ -370,7 +370,7 @@ def test_an_unexpected_error_in_the_vote_step_is_recorded_and_the_round_is_redon
     code, out, err = rt(env, "tick")
     assert code == 0, err
     assert out["vote"]["status"] == "failed" and "Error" in out["vote"]["note"], out
-    assert "Traceback" in err
+    assert "internal error: " in err and "Error " in err and " at " in err and "Traceback" not in err
     assert inbox(env) == []
     code, status, _ = rt(env, "status")
     assert [r["status"] for r in status["runs"]] == ["ok"]  # the agent's run had ended before the failure
