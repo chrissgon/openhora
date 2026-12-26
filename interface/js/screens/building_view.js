@@ -277,7 +277,7 @@ export const BUILDING_WORDS = Object.freeze({
  * @typedef {Parameters<ReturnType<typeof import("../blocks/phone-shell.js").createPhoneShell>["set"]>[0]} PhoneModel
  * @typedef {{ top: TopModel, list: ListModel, follow: FollowModel, rail: RailModel, toasts: ToastsModel, controls: { canEdit: boolean }, panel: PanelModel,
  *   phone: PhoneModel, world?: BuildingWorld, open?: "projects" | "spend" | null, state?: BuildingState, place?: "city" | "building",
- *   invite?: { text: string, link: { label: string, href: string, onOpen?: () => void } } | null,
+ *   invite?: { text: string, link?: { label: string, href: string, onOpen?: () => void } } | false | null,
  *   city?: { projects: { id: string, name: string, agents?: number, waiting?: boolean }[], startCommand?: string } }} BuildingModel
  * The world base (CITY-WORLD 7.5) gives `place`: `"city"` away from a project (the follow bar and the rail are away, the list's back control is off, and the states are the
  * city's: `empty` is no project at all, with the service's start line, `no-canvas` the twin list of the projects, in `city`), `"building"` at one. With a place the world is
@@ -474,8 +474,8 @@ function drawStates(frame, handlers) {
     }
     const command = city && state === "empty" ? (model.city && model.city.startCommand) || "" : "";
     // the building's next step (`invite`), in the same place; the empty state has its sentence with or without one
-    const invite = !city && (state === "ready" || state === "empty") ? model.invite || (state === "empty" ? { text: BUILDING_WORDS.noAreaAgent } : null) : null;
-    const sign = `${withBuilding ? "both" : listed ? "city" : "building"}|${state}|${command}|${invite ? `${invite.text}|${model.invite ? model.invite.link.href : ""}` : ""}`;
+    const invite = !city && model.invite !== false && (state === "ready" || state === "empty") ? model.invite || (state === "empty" ? { text: BUILDING_WORDS.noAreaAgent } : null) : null;
+    const sign = `${withBuilding ? "both" : listed ? "city" : "building"}|${state}|${command}|${invite ? `${invite.text}|${model.invite && model.invite.link ? model.invite.link.href : ""}` : ""}`;
     if (sign === placed) return;
     placed = sign;
     if (state === "empty" && city) {

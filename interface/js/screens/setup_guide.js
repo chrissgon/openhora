@@ -26,7 +26,7 @@ import { createGuide } from "../blocks/guide.js";
  * What the guide draws: the setup read's state, its parts and the quick conversation block; `at` is the part a tour started from (the guide opens on its
  * tab), `tab` names the open tab directly.
  * @typedef {{ state: "ready" | "loading" | "error" | "start", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string, reception?: boolean | null,
- *   waiting?: number }} GuideData
+ *   waiting?: number, say?: boolean }} GuideData
  */
 
 /**

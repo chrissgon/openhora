@@ -128,13 +128,13 @@ export function stepName(step, count) {
 /**
  * How to start, on a service that has no setup read: the lead and three steps, each with the places it links to. `reception` false: there is nobody to ask,
  * and no chat is offered; null: what the project has is not known, so the first step is left out.
- * @param {{ reception?: boolean | null, waiting?: number }} held
+ * @param {{ reception?: boolean | null, waiting?: number, say?: boolean }} held
  * @returns {{ lead: string, steps: { title: string, text: string, links: [string, string][] }[] }}
  */
-export function startOf({ reception = null, waiting = 0 }) {
+export function startOf({ reception = null, waiting = 0, say = true }) {
   /** @type {{ title: string, text: string, links: [string, string][] }[]} */
   const steps = [];
-  if (reception === true) steps.push({ title: "Say what you need.", text: "Write it to Reception in your own words. It answers, or makes a plan for you to approve.", links: [["chat", "Write to Reception"]] });
+  if (reception === true && say) steps.push({ title: "Say what you need.", text: "Write it to Reception in your own words. It answers, or makes a plan for you to approve.", links: [["chat", "Write to Reception"]] });
   if (reception === false) steps.push({ title: "There is no one to ask yet.", text: "This project has no agents. The person who looks after the platform adds them.", links: [] });
   steps.push({ title: "Decide what waits for you.", text: "Plans and questions wait in the inbox until you answer.", links: [["inbox", waiting > 0 ? `Open the inbox (${waiting})` : "Open the inbox"]] });
   steps.push({ title: "Give the agents something to read.", text: "Add a file to the Archive, or write the project's instructions.", links: [["archive", "Open the Archive"], ["instructions", "Open the instructions"]] });

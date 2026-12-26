@@ -126,8 +126,8 @@ def test_every_kind_of_effect_is_listed_by_a_plain_name_with_its_place_and_remov
 # ---- LIVE-FIX 3 (fault 11): no sentence sends a person to a terminal, or names "this machine", but the listed ones ---------------------
 
 # why each stays: the token is read where the platform runs (#1303); what only the person who looks after the platform does, with the command the
-# README records (#1308); the sound library's two lines (W2-165); a video's files and approval are taken only where the platform runs (LAN policy)
-WHY_ENTRY, WHY_THERE, WHY_SOUND, WHY_LAN = "#1303", "#1308", "W2-165", "video over the local network"
+# README records (#1308); the sound library's two lines (W2-165)
+WHY_ENTRY, WHY_THERE, WHY_SOUND = "#1303", "#1308", "W2-165"
 TERMINAL_EXCEPTIONS = {
     "app/models/board.js": {WHY_THERE: ["The eval image is not on this machine.", "run it from the terminal (run-next or run-step)", "Run the next task from the terminal",
                                          "Get past it from the terminal"]},
@@ -141,11 +141,9 @@ TERMINAL_EXCEPTIONS = {
     "screens/entry_gate.js": {WHY_ENTRY: ["Run this in a terminal"]},
     "blocks/place-channel.js": {WHY_THERE: ["It is accepted in the terminal."]},
     "screens/control_connections.js": {WHY_THERE: ["It is accepted in the terminal."]},
-    "blocks/place-forms.js": {WHY_LAN: ["sent only through this computer's own page"]},
     "blocks/place-new-source.js": {WHY_THERE: ['"This computer"']},
     "control-model.js": {WHY_THERE: ['"this machine"']},
-    "longform/lobby-captions-model.js": {WHY_LAN: ["watched and approved on this computer's own page"], WHY_SOUND: ["Add a sound in the terminal"]},
-    "longform/lobby-captions.js": {WHY_LAN: ["on this computer's own page"]},
+    "longform/lobby-captions-model.js": {WHY_SOUND: ["Add a sound in the terminal"]},
     "longform/lobby-instructions.js": {WHY_THERE: ["is done in the terminal"]},
     "longform/lobby-routines.js": {WHY_THERE: ["done in the terminal"]},
     "permissions.js": {WHY_THERE: ["a wider mode is a terminal command to copy"]},
@@ -159,7 +157,7 @@ def said_of_the_computer() -> list:
     found = []
     for path in sorted(root.rglob("*.js")):
         name = path.relative_to(root).as_posix()
-        if name.split("/")[0] in ("mocks", "cards", "vendor"):
+        if name.split("/")[0] in ("mocks", "vendor"):
             continue
         for line in path.read_text(encoding="utf-8").splitlines():
             code = line.strip()

@@ -215,3 +215,28 @@ await settle();
 console.log(JSON.stringify({ rows: all(".wb-blk-inbox-row").map((r) => r.textContent), card: one(".wb-blk-dcd").textContent }));
 """)
     assert out["rows"] and all("For request" not in t for t in out["rows"]) and "For request" not in out["card"]
+
+
+@needs_node
+def test_the_inbox_lets_the_status_reads_it_holds_go(tmp_path):
+    out = node(tmp_path, r"""
+import "@FAKE@";
+import { mount } from "@JS@/app/mount/inbox.js";
+import * as routes from "@JS@/app/routes.js";
+import { createDesktopFrame } from "@JS@/screens/frame.js";
+const PENDING = """ + json.dumps(PENDING) + r""";
+const PROJECTS = """ + json.dumps(TWO) + r""";
+const held = {};
+const reads = { use: (key) => { if (key.read === "status") held[key.project] = (held[key.project] || 0) + 1;
+    return { state: () => ({ value: undefined, error: null, loaded: false }), reload: async () => {}, release() { if (key.read === "status") held[key.project] -= 1; }, ready: Promise.resolve(true) }; },
+  pending: () => ({ value: PENDING, error: null, loaded: true }), can: () => true, project: () => null, prefetch() {} };
+const ground = () => document.createElement("div");
+const ctx = { route: routes.parse("#/inbox"), layout: "desk", reads, api: { status: () => {}, pendingItem: () => {} }, prefs: {}, service: { state: "ready" }, chrome: null,
+  projects: PROJECTS.projects, address: "127.0.0.1:1", frame: createDesktopFrame({ backdrop: ground }), handlers: {}, go() {}, replace() {}, close() {}, reload() {}, can: () => true };
+const mounted = mount(ctx);
+mounted.update(ctx);
+const open = { ...held };
+mounted.dispose();
+console.log(JSON.stringify({ open: Object.values(open), after: Object.values(held) }));
+""")
+    assert out["open"] and all(n > 0 for n in out["open"]) and set(out["after"]) == {0}, out

@@ -278,7 +278,8 @@ console.log(JSON.stringify({ causes: Object.keys(CAUSES), when: stampWords(CASES
 
 
 @needs_node
-def test_a_channel_says_what_was_not_delivered_with_and_without_the_platforms_read(tmp_path):
+def test_a_channel_says_what_was_not_delivered_with_and_without_the_platforms_read(tmp_path, monkeypatch):
+    monkeypatch.setenv("TZ", "America/Sao_Paulo")      # the sentence says UTC, whatever the person's zone
     row = {"code": 131042, "cause": "payment", "since": "2026-09-03T14:05:00Z", "last": "2026-09-03T15:00:00Z", "count": 3}
     bridge = {"platform": PLATFORM, "state": "running", "exit_code": None}
     lists = [None, {**bridge, "delivery": [row]}, [{"platform": "other", "state": "running", "exit_code": None}, {**bridge, "delivery": [row, {**row, "code": None, "cause": "person"}]}],

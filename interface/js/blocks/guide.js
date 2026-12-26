@@ -220,7 +220,7 @@ export function createGuide(handlers) {
     h("span", { class: "wb-blk-gd-grip-bar" })) : null;
   if (grip) grip.addEventListener("click", () => { if (handlers.onGrip) handlers.onGrip(); });
 
-  /** @type {{ state: "ready" | "loading" | "error" | "start", parts: Part[], lane?: Lane | null, reception?: boolean | null, waiting?: number }} */
+  /** @type {{ state: "ready" | "loading" | "error" | "start", parts: Part[], lane?: Lane | null, reception?: boolean | null, waiting?: number, say?: boolean }} */
   let model = { state: "loading", parts: [] };
   let selected = "basics";
 
@@ -273,10 +273,10 @@ export function createGuide(handlers) {
    * Draw the guide. The open tab is chosen again at each `set`: the tab of `at` (the part a tour started from) when given, else the first tab with a part not
    * done, else Basics; `tab` names one directly.
    * @param {{ state: "ready" | "loading" | "error" | "start", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string, reception?: boolean | null,
-   *   waiting?: number }} next
+   *   waiting?: number, say?: boolean }} next
    */
   function set(next) {
-    model = { state: next.state, parts: next.parts || [], lane: next.lane, reception: next.reception, waiting: next.waiting };
+    model = { state: next.state, parts: next.parts || [], lane: next.lane, reception: next.reception, waiting: next.waiting, say: next.say };
     if (next.state === "ready") selected = next.tab || openTab(guideTabs(model.parts), next.at);
     render();
   }

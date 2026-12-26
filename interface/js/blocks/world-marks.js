@@ -8,7 +8,7 @@ import { h } from "../dom.js";
 /** The world's sentences (the boards' words; world-layout REQ-78, REQ-83, EDGE-20, EDGE-37; onboarding REQ-42). */
 export const WORLD_WORDS = Object.freeze({
   emptyRoom: "No agent works in this room yet.",
-  noAreaAgent: "This project has no area agents in its configuration.",
+  noAreaAgent: "This project has only Reception so far.",
   noChannel: "No channel is set up yet.",
   noSource: "No source yet. Add one with New source.",
   noProject: "The service has no project. Start it with --project <folder>.",

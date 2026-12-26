@@ -94,10 +94,10 @@ import { decisionIdsOf } from "./chat-decisions.js";
  * words; the messages to the planning agent that could not be sent and the sentence said under them (why the last line was not sent).
  * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
  * (the screen's own spec of it, so that a redraw keeps it standing).
- * @typedef {{ text: string, after: number }} Unsent a line the service did not take, and the newest line of the conversation when it was pressed
+ * @typedef {{ text: string, after: number, until?: number }} Unsent a line the service did not take, the newest line of the conversation when it was pressed, and, once the same words were pressed again, the newest line then: a later one is the new press's
  * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: Unsent[], sayNote?: string | null,
  *   editing?: { id: number, error?: string | null } | null, filter?: boolean, dialog?: import("../../screens/agent_drawer.js").EraseDialog | null,
- *   memoryError?: string | null }} DrawerMemory
+ *   memoryError?: string | null, onWay?: boolean }} DrawerMemory
  */
 
 /**
@@ -568,11 +568,12 @@ export function chatOf(agent, read, unsent, closed = false, open = []) {
     return /** @type {Message} */ ({ id, from: "system", text });
   });
   // the service stores a line before it fails to answer it: a stored line with the same words, written after the press and with no answer under it, is that
-  // line and is drawn once; each stored line answers for one
+  // line and is drawn once; each stored line answers for one. An answer under the second of two person lines in a row may be the first one's.
   const taken = new Set();
   const left = unsent.filter((line) => {
-    const at = messages.findIndex((m, i) => m.from === "person" && !taken.has(m.id) && m.id > line.after && m.text.trim() === line.text.trim()
-      && !(messages[i + 1] && messages[i + 1].from === "agent"));
+    const answered = (/** @type {number} */ i) => Boolean(messages[i + 1] && messages[i + 1].from === "agent" && !(messages[i - 1] && messages[i - 1].from === "person"));
+    const at = messages.findIndex((m, i) => m.from === "person" && !taken.has(m.id) && m.id > line.after && (line.until === undefined || m.id <= line.until)
+      && m.text.trim() === line.text.trim() && !answered(i));
     if (at < 0) return true;
     taken.add(messages[at].id);
     messages[at] = /** @type {Message} */ ({ ...messages[at], status: "not answered" });
@@ -602,15 +603,17 @@ export function typedDecision(text) {
 
 /**
  * The Chat tab with the drawer's own lines under it: the sentence of the last line that was not sent, and the withheld line when the page's policy
- * withholds `say` (the composer is then not drawn: `closed`). A closed thread (G-32) is returned as it is.
- * @param {{ messages: Message[], lane: { text: string } | null, closed?: boolean }} chat @param {string | null} note @param {string | null} withheld
+ * withholds `say` (the composer is then not drawn: `closed`). A closed thread (G-32) is returned as it is. `nothing`: what Reception's conversation says
+ * when nothing was ever said in it and nobody may write there.
+ * @param {{ messages: Message[], lane: { text: string } | null, closed?: boolean }} chat @param {string | null} note @param {string | null} withheld @param {string | null} [nothing]
  * @returns {{ messages: Message[], lane: { text: string } | null, closed?: boolean }}
  */
-export function chatWith(chat, note, withheld) {
+export function chatWith(chat, note, withheld, nothing = null) {
   if (chat.closed) return chat;
   const messages = [...chat.messages];
   if (note) messages.push({ id: -1000, from: "system", text: note });
   if (withheld) {
+    if (nothing && !("unread" in chat) && !chat.messages.some((m) => m.from !== "system")) messages.unshift({ id: -1002, from: "system", text: nothing });
     messages.push({ id: -1001, from: "system", text: withheld });
     return { ...chat, messages, closed: true };
   }
@@ -703,7 +706,8 @@ export function drawerOf(input) {
   const drawer = {
     state: "ready", agent: head, tab,
     now: { needs, now: nowData, tasks: taskRows, timeline },
-    chat: chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true, decisions.map(chatRowOf)), memory.sayNote || null, input.sayWithheld || null),
+    chat: { ...chatWith(chatOf(name, input.conversation, listOf(memory.unsent), input.threadClosed === true, decisions.map(chatRowOf)), memory.sayNote || null,
+      input.sayWithheld || null, name === PLANNING ? "Nothing was asked here yet." : null), ...(memory.onWay ? { sending: true } : {}) },
     profile: { profile: profiled.profile, stats: statsOf(agent), memory: memoryData },
     settings: { mode: modeOf(agent, memory.settingsError, input.standing || GONE), model: modelled.model,
       autonomy: autonomyOf(agent, input.projectName || project, input.autonomy || GONE, input.holding || GONE) },

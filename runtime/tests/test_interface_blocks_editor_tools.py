@@ -161,7 +161,7 @@ def test_the_model_holds_the_boards_words_and_rules(tmp_path):
         {"tone": "warn", "text": "The layout changed since you opened the editor.", "action": "load"},
         {"tone": "error", "text": "The layout changed since you opened the editor. Nothing was written.", "action": "load"},
         {"tone": "error", "text": "Not saved: two items stand on one tile in Engineering.", "action": None},
-        {"tone": "error", "text": "Not saved: this project's settings changed and wait to be accepted.", "action": "copy"},
+        {"tone": "error", "text": "Not saved: this project's settings wait to be accepted. Until then its agents do not work.", "action": "copy"},
         {"tone": "warn", "text": "The stored layout could not be read; the default layout is shown. Saving replaces it.", "action": None},
     ]
     assert o["blocks"] == [True, True, False, False]
@@ -455,7 +455,7 @@ def test_the_notices_keep_the_boards_words_and_actions(tmp_path):
     assert o["changed"]["kids"] == [["wb-blk-note pui-soft pui-warn", "alert", "The layout changed since you opened the editor."], ["wb-blk-ed-notice-actions", None, "Load the stored layout"]]
     assert o["base"]["kids"] == [["wb-blk-note pui-soft pui-error", "alert", "The layout changed since you opened the editor. Nothing was written."], ["wb-blk-ed-notice-actions", None, "Load the stored layout"]]
     assert o["check"]["kids"] == [["wb-blk-note pui-soft pui-error", "alert", "Not saved: two items stand on one tile in Engineering."]]
-    assert o["config"]["kids"] == [["wb-blk-note pui-soft pui-error", "alert", "Not saved: this project's settings changed and wait to be accepted."], ["wb-blk-ed-command", None, "accept-configCopy"]]
+    assert o["config"]["kids"] == [["wb-blk-note pui-soft pui-error", "alert", "Not saved: this project's settings wait to be accepted. Until then its agents do not work."], ["wb-blk-ed-command", None, "accept-configCopy"]]
     assert o["unreadable"]["kids"] == [["wb-blk-note pui-soft pui-warn", "alert", "The stored layout could not be read; the default layout is shown. Saving replaces it."]]
     assert all(o[k]["icon"] == "wb-icon wb-icon-circle-alert wb-i16" and o[k]["hidden"] is False for k in ("changed", "base", "check", "config", "unreadable"))
     assert o["calls"] == ["load", "load", ["copy", "accept-config"]]

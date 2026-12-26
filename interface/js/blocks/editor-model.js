@@ -91,7 +91,7 @@ export function noticeOf(notice) {
   if (notice.kind === "changed") return { tone: "warn", text: "The layout changed since you opened the editor.", action: "load" };
   if (notice.kind === "base") return { tone: "error", text: "The layout changed since you opened the editor. Nothing was written.", action: "load" };
   if (notice.kind === "check") return { tone: "error", text: `Not saved: ${notice.problem}.`, action: null };
-  if (notice.kind === "config") return { tone: "error", text: "Not saved: this project's settings changed and wait to be accepted.", action: "copy" };
+  if (notice.kind === "config") return { tone: "error", text: "Not saved: this project's settings wait to be accepted. Until then its agents do not work.", action: "copy" };
   return { tone: "warn", text: "The stored layout could not be read; the default layout is shown. Saving replaces it.", action: null };
 }
 

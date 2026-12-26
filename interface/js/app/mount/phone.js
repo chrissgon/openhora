@@ -82,7 +82,7 @@ function phoneHost(first, link) {
       }
       const command = city && state === "empty" ? model.startCommand || "" : "";
       const step = !city && view === "default" && (state === "ready" || state === "empty") && invite ? invite : null;
-      const sign = `${state}|${command}|${refusedAt && own ? "both" : "city"}|${step ? `${step.text}|${step.link.href}` : ""}`;
+      const sign = `${state}|${command}|${refusedAt && own ? "both" : "city"}|${step ? `${step.text}|${step.link ? step.link.href : ""}` : ""}`;
       if (sign !== placed) {
         placed = sign;
         if (state === "empty" && city) {

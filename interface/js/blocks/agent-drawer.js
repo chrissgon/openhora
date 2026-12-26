@@ -20,7 +20,7 @@ import { settingsTab } from "./agent-settings.js";
 /**
  * @typedef {{ name: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
  * @typedef {{ state: "loading" | "ready" | "not-accepted", agent: AgentHead, tab?: string,
- *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean },
+ *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean, sending?: boolean },
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0] }} DrawerModel
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
  *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string }} DrawerHandlers
@@ -43,7 +43,7 @@ export function outsideWords(name, open) {
 /** What the open tab's body is drawn from. @param {DrawerModel} model @param {string} tab */
 function tabData(model, tab) {
   if (tab === "Now") return model.now;
-  if (tab === "Chat") return model.chat ? [model.chat.messages, model.chat.unread === true] : null;
+  if (tab === "Chat") return model.chat ? [model.chat.messages, model.chat.unread === true, model.chat.sending === true] : null;
   if (tab === "Profile") return model.profile;
   return model.settings;
 }
@@ -174,7 +174,7 @@ export function createAgentDrawer(handlers) {
     } else {
       if (redraw) {
         if (tab === "Now" && model.now) content.push(...nowTab(model.now, handlers));
-        if (tab === "Chat" && model.chat) content.push(chatSection(model.chat.messages, agent, handlers, model.chat.unread));
+        if (tab === "Chat" && model.chat) content.push(chatSection(model.chat.messages, agent, handlers, model.chat.unread, model.chat.sending));
         if (tab === "Profile" && model.profile) content.push(...profileTab(model.profile, agent, handlers, keeper));
         if (tab === "Settings" && model.settings) content.push(...settingsTab(model.settings, handlers));
       }

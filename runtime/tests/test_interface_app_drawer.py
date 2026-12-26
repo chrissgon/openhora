@@ -862,7 +862,7 @@ drawer.set(built.drawer);
 console.log(JSON.stringify({ state: built.drawer.state, text: drawer.el.textContent, busy: drawer.el.attrs["aria-busy"] || null }));
 """)
     assert out["state"] == "not-accepted" and out["busy"] is None and "Loading" not in out["text"]
-    assert "This project's settings changed and wait to be accepted. Until then its agents do not work." in out["text"]
+    assert "This project's settings wait to be accepted. Until then its agents do not work." in out["text"]
 
 
 @needs_node
@@ -928,3 +928,98 @@ import { stateLine } from "@JS@/blocks/agent-now.js";
 console.log(JSON.stringify([stateLine("working", "").textContent, stateLine("working", "3 min").textContent]));
 """)
     assert out == ["Working", "Working for 3 min"]
+
+
+@needs_node
+def test_a_failed_line_sent_between_another_line_and_its_answer_is_drawn_once(tmp_path):
+    out = run_node(tmp_path, SAID_TWICE + r"""
+const said = [person(4, "First line."), person(5, "Second line."), { id: 6, role: "assistant", text: "Done." }];
+console.log(JSON.stringify(seen(chatOf("planning", read(said), [{ text: "Second line.", after: 3 }]))));
+""")
+    assert out == [["person", "First line.", None], ["person", "Second line.", "not answered"], ["agent", "Done.", None]]
+
+
+@needs_node
+def test_a_refused_line_pressed_again_is_never_said_as_not_answered_while_it_is_on_its_way(tmp_path):
+    plant = r"""(api, answers) => {
+  let tries = 0;
+  api.pollJob = () => new Promise(() => {});
+  return { ...api, say: (p, text) => {
+    calls.push(["say", p, text]);
+    tries += 1;
+    if (tries === 1) return Promise.reject(new Error("Not now."));
+    answers.conversation.messages.push({ id: 9001, role: "user", text });
+    return Promise.resolve({ job: 7, state: "running" });
+  } };
+}"""
+    answers = data()
+    answers["conversation"] = {**answers["conversation"], "messages": []}
+    out = drive(tmp_path, CHAT + r"""
+await settle();
+field.value = "Please check the pricing page.";
+(field.listeners.input || []).forEach((fn) => fn({}));
+drawer().querySelector(".wb-blk-agd-composer").querySelector("button").click();
+await settle();
+await reads.reload("retry");
+await settle();
+mounted.update(ctx());
+await settle();
+out.text = body().textContent;
+out.states = Array.from(drawer().querySelectorAll(".wb-blk-agd-msg-state")).map((n) => n.textContent);
+out.presses = calls.filter((c) => c[0] === "say").length;
+""", agent=PLANNING, plant=plant, answers=answers)
+    assert out["presses"] == 2
+    assert out["text"].count("Please check the pricing page.") == 2, "the line on its way, and the one that was refused"
+    assert "not answered" not in out["states"] and "not sent" in out["states"], out["states"]
+
+
+@needs_node
+def test_the_empty_chats_sentence_is_gone_as_soon_as_a_line_is_on_its_way(tmp_path):
+    plant = r"""(api) => { api.pollJob = () => new Promise(() => {});
+  return { ...api, say: (...args) => { calls.push(["say", ...args]); return Promise.resolve({ job: 7, state: "running" }); } }; }"""
+    answers = data()
+    answers["conversation"] = {**answers["conversation"], "messages": []}
+    out = drive(tmp_path, CHAT + "await settle(); mounted.update(ctx()); await settle(); out.after = body().textContent;\n", agent=PLANNING, plant=plant, answers=answers)
+    assert "Nothing was asked here yet." in out["text"] and "Nothing was asked here yet." not in out["after"], out["after"]
+
+
+@needs_node
+def test_a_reception_nobody_may_write_to_says_only_that_nothing_was_asked(tmp_path):
+    answers = data()
+    answers["conversation"] = {**answers["conversation"], "messages": []}
+    out = drive(tmp_path, 'await tab("Chat"); out.text = body().textContent;\n', agent=PLANNING, cannot=["say"], answers=answers)
+    assert "Nothing was asked here yet." in out["text"] and "Write to Reception" not in out["text"]
+
+
+@needs_node
+def test_a_link_to_write_puts_the_focus_in_the_message_field(tmp_path):
+    out = drive(tmp_path, r"""
+let focused = null;
+const real = document.createElement;
+out.shown = mounted.showTab(AGENT, "Chat", true);
+await settle();
+const field = drawer().querySelector(".wb-blk-agd-composer").querySelector("textarea");
+out.focused = document.activeElement === field;
+""", agent=PLANNING)
+    assert out == {"shown": True, "focused": True}
+
+
+@needs_node
+def test_a_line_not_sent_leaves_an_older_line_with_the_same_words_as_it_was(tmp_path):
+    answers = data()
+    answers["conversation"] = {**answers["conversation"], "messages": [{"id": 4, "role": "user", "text": "Please check the pricing page."}]}
+    out = drive(tmp_path, CHAT + r"""
+await settle(); mounted.update(ctx()); await settle();
+out.states = Array.from(drawer().querySelectorAll(".wb-blk-agd-msg-state")).map((n) => n.textContent);
+""", agent=PLANNING, answers=answers, plant='(api) => ({ ...api, say: () => Promise.reject(new Error("Not now.")) })')
+    assert out["states"] == ["not sent"], "the line that was already there stays as it was: the newest line at the press is remembered"
+
+
+@needs_node
+def test_the_drawer_obeys_the_projects_own_word_that_its_settings_are_not_accepted(tmp_path):
+    answers = data()
+    answers["projects"] = copy.deepcopy(answers["projects"])
+    for entry in answers["projects"]["projects"]:
+        entry["config"] = {**(entry.get("config") or {}), "accepted": False}
+    out = drive(tmp_path, "out.text = drawer().textContent;\n", answers=answers)
+    assert "This project's settings wait to be accepted." in out["text"], out["text"][:200]

@@ -76,18 +76,19 @@ export function buildingOf({ entry, reads = null, service, canvas, setting = "im
 /**
  * The first step a person can take in a project, said in its building: with no agent, nothing can be asked, and the way to start is the guide; with a
  * Reception and nothing ever asked (no request, no open decision, both read), writing to it; with a Reception alone otherwise, the guide. Null: nothing to
- * say (or not known yet).
- * @param {ProjectReads | null | undefined} reads
- * @returns {{ text: string, link: string, to: "guide" | "chat" } | null}
+ * say (or not known yet). `say`: whether the page may write; with no, nobody is invited to.
+ * @param {ProjectReads | null | undefined} reads @param {boolean} [say]
+ * @returns {{ text: string, link?: string, to?: "guide" | "chat" } | null}
  */
-export function inviteOf(reads) {
+export function inviteOf(reads, say = true) {
   const agents = reads && reads.agents && Array.isArray(reads.agents.agents) ? reads.agents.agents : null;
   if (!agents) return null;
   if (!agents.length) return { text: "This project has no agents yet. You can already add files and instructions.", link: "See how to start", to: "guide" };
   const status = reads && reads.status;
   const pending = reads && reads.pending && Array.isArray(reads.pending.pending) ? reads.pending.pending : status && status.pending;
   const quiet = status && Array.isArray(status.requests) && !status.requests.length && Array.isArray(pending) && !pending.length;
-  if (quiet && agents.some((a) => a.name === PLANNING)) return { text: "Nothing was asked here yet. Write to Reception what you need.", link: "Write to Reception", to: "chat" };
+  const reception = agents.some((a) => a.name === PLANNING);
+  if (quiet && reception) return say ? { text: "Nothing was asked here yet. Write to Reception what you need.", link: "Write to Reception", to: "chat" } : { text: "Nothing was asked here yet." };
   if (hasAreaAgent(reads)) return null;
-  return { text: "This project has no other agents yet. You can already add files and instructions.", link: "See how to start", to: "guide" };
+  return { text: "This project has only Reception so far. You can already add files and instructions.", link: "See how to start", to: "guide" };
 }

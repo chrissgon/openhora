@@ -8,6 +8,7 @@ import { icon } from "../frame/icons.js";
 import { bust } from "./bust.js";
 import { syncChildren } from "./children.js";
 import { WORDS, backWord, gripName, avatarName, markOf, stateTone } from "./task-detail-model.js";
+import { WAITS_ACCEPTANCE } from "./left-list-model.js";
 
 /** @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf */
 
@@ -140,4 +141,9 @@ export function avatar({ agent, state, lookOf, small = true }) {
   const name = avatarName(agent, state);
   return h("span", { class: small ? "wb-blk-avatar wb-blk-tk-avs" : "wb-blk-avatar", role: "img", "aria-label": name, title: name },
     art, h("span", { class: mark ? `wb-blk-avatar-mark ${mark}` : "wb-blk-avatar-mark", "aria-hidden": "true" }));
+}
+
+/** The note of a project whose settings wait to be accepted: the list's and the agent drawer's sentence, in place of a read that was refused. */
+export function waitsNote() {
+  return h("div", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: WAITS_ACCEPTANCE }));
 }

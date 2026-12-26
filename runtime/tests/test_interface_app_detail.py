@@ -429,3 +429,12 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.att
 """)
     assert out["base"] == "world" and out["overlay"] == "detail" and out["place"] == "wb-scr-overlay is-drawer"
     assert out["title"] == f"#{request['id']} · {request['title']}"
+
+
+@needs_node
+def test_a_task_or_a_request_of_a_project_whose_settings_wait_to_be_accepted_says_so_and_not_that_the_read_failed(tmp_path):
+    refused = [412, "not_configured", "the configuration has no accepted hash"]
+    for what, read, name in (("task", "task", "Task 424242"), ("request", "status", "Request #424242")):
+        out = node(tmp_path, prelude(failing={read: refused}) + ABSENT.replace("@WHAT@", what))
+        assert out["note"] == "This project's settings wait to be accepted. Until then its agents do not work.", out
+        assert out["region"] == name and out["alert"] is False and "read failed" not in out["text"] and f"no {what}" not in out["text"], out

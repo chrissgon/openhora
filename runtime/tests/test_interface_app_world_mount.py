@@ -56,6 +56,8 @@ const parentOf = (route) => (route.project ? routes.buildingHash(route.project) 
 const put = (hash = current, extra = {}) => {
   const made = ctxOf(hash, { projects: L, ...opts, ...extra });
   made.clock = clock;
+  made.can = () => globalThis.SAY !== false;      // the page may write unless a test takes it away
+  made.showTab = (...args) => { (globalThis.TABS ||= []).push(args); return true; };
   made.go = (h) => { log.push(`go ${h}`); current = h; };
   made.replace = (h) => { log.push(`replace ${h}`); current = h; };
   made.close = (to) => { log.push(`close ${to || ""}`); current = to || parentOf(made.route); };
@@ -391,7 +393,7 @@ city.update(put("#/city"));
 document.createElement = create;
 console.log(JSON.stringify({ empty, blank: { state: blank.el.attrs["data-state"], place: text(blank.el, ".wb-scr-03-state") }, city: text(city.el, ".wb-scr-03-state") }));
 """, pre="STATES[`${A}|agents`] = answered(REC);".replace("REC", reception))
-    assert out["empty"]["screen"] == "empty" and "This project has no other agents yet. You can already add files and instructions." in out["empty"]["state"], \
+    assert out["empty"]["screen"] == "empty" and "This project has only Reception so far. You can already add files and instructions." in out["empty"]["state"], \
         "the focused building with no area agent: its sentence and the next step"
     assert "See how to start" in out["empty"]["state"]
     place = out["blank"]["place"]
@@ -425,6 +427,26 @@ console.log(JSON.stringify({ unread, invited, href, asked, decided: seen() }));
     assert out["invited"] == {"text": "Nothing was asked here yet. Write to Reception what you need.Write to Reception", "hidden": False}
     assert out["href"] == f"#/p/{PID}/agent/planning"
     assert out["asked"]["hidden"] is True and out["decided"]["hidden"] is True
+
+
+@needs_node
+def test_the_invitation_is_away_while_receptions_drawer_is_open_and_invites_nobody_to_write_who_may_not(tmp_path):
+    quiet = json.dumps({"requests": [], "pending": [], "held": []})
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(1500);
+const place = () => m.el.querySelector(".wb-scr-03-state");
+const seen = () => ({ text: place().hidden ? null : place().textContent, links: all(place(), "a").length });
+const open = seen();
+current = `#/p/${A}/agent/planning`; await tick(500);
+const reception = seen();
+current = `#/p/${A}`; await tick(500);
+const closed = seen();
+globalThis.SAY = false; await tick(500);
+console.log(JSON.stringify({ open, reception, closed, withheld: seen() }));
+""", pre=f"STATES[`${{A}}|status`] = answered({quiet}); STATES[`${{A}}|pending`] = answered({{ pending: [] }});")
+    assert out["open"]["links"] == 1 and out["closed"] == out["open"]
+    assert out["reception"] == {"text": None, "links": 0}, "nothing under or beside Reception's drawer"
+    assert out["withheld"] == {"text": "Nothing was asked here yet.", "links": 0}
 
 
 @needs_node
@@ -607,3 +629,18 @@ console.log(JSON.stringify(rows));
         assert r["route"].split("/agent/")[0] == (f"#/p/{r['focus']}" if r["focus"] else "#/city"), r
         # 6.2's two exceptions: over a street the page keeps its project, and an open drawer keeps its project wherever the camera goes
         assert r["focus"] is None if r["z"] < 1 else "/agent/" in r["route"] or r["inside"] in (None, r["focus"]), r
+
+
+@needs_node
+def test_the_invitations_link_opens_receptions_chat_and_with_no_reception_there_is_no_such_card(tmp_path):
+    quiet = json.dumps({"requests": [], "pending": [], "held": []})
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(1500);
+m.el.querySelector(".wb-scr-03-state a").click();
+await settle();
+const { inviteOf } = await import("@JS@/app/models/building.js");
+const without = inviteOf({ status: QUIET, pending: { pending: [] }, agents: { agents: [{ name: "ada" }] } });
+console.log(JSON.stringify({ tabs: globalThis.TABS, log: log.slice(-1), without }));
+""".replace("QUIET", quiet), pre=f"STATES[`${{A}}|status`] = answered({quiet}); STATES[`${{A}}|pending`] = answered({{ pending: [] }});")
+    assert out["tabs"] == [["planning", "Chat", True]] and out["log"] == [f"go #/p/{PID}/agent/planning"], out
+    assert out["without"] is None or out["without"].get("to") != "chat", out

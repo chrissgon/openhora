@@ -20,11 +20,11 @@ import { createRequestDetail } from "../blocks/request-detail.js";
 /**
  * The task's own half: the read of one task, the opener's name when it was opened from another drawer content ("Ada", "Engineering"), and whether the page
  * may retry it.
- * @typedef {{ kind: "task", state: "ready" | "error" | "absent", task: Task, back?: string | null, retry?: RetryOffer }} TaskView
+ * @typedef {{ kind: "task", state: "ready" | "error" | "absent" | "not-accepted", task: Task, back?: string | null, retry?: RetryOffer }} TaskView
  */
 /**
  * The request's half: the read of one request with its steps.
- * @typedef {{ kind: "request", state: "ready" | "error" | "absent", request: Request, back?: string | null }} RequestView
+ * @typedef {{ kind: "request", state: "ready" | "error" | "absent" | "not-accepted", request: Request, back?: string | null }} RequestView
  */
 /**
  * The screen's model: the detail it shows, or null when nothing is open (the building alone).

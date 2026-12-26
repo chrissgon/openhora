@@ -687,7 +687,7 @@ export function createApp(env) {
         schedule();
         return true;
       },
-      showTab: (agent, tab) => Boolean(overlay && overlay.mounted.showTab && overlay.mounted.showTab(agent, tab)),
+      showTab: (agent, tab, write) => Boolean(overlay && overlay.mounted.showTab && overlay.mounted.showTab(agent, tab, write)),
     });
 
     const key = baseKey(route, layout);

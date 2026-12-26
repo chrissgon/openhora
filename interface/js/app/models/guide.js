@@ -120,7 +120,7 @@ export function laneOf(raw) {
  * @param {ReadState | null} read
  * @param {string | null} [at]
  * @param {Readonly<Record<string, readonly unknown[]>>} [tours] the tours by part (the tour model's, by default)
- * @param {{ reception: boolean | null | undefined, waiting: number } | null} [held] `reception`: whether the project has one; undefined while its agents
+ * @param {{ reception: boolean | null | undefined, waiting: number, say?: boolean } | null} [held] `reception`: whether the project has one; undefined while its agents
  *   are not read, null when the service gives none (a project not accepted). `waiting`: its open decisions
  * @returns {GuideData}
  */
@@ -128,7 +128,7 @@ export function guideOf(read, at = null, tours, held = null) {
   if (read && !read.loaded && !read.error) return { state: "loading", at };
   if (read && read.error && routeMissing(read.error)) {
     if (held && held.reception === undefined) return { state: "loading", at };
-    return { state: "start", at, reception: held ? held.reception : null, waiting: held ? held.waiting : 0 };
+    return { state: "start", at, reception: held ? held.reception : null, waiting: held ? held.waiting : 0, ...(held && held.say === false ? { say: false } : {}) };
   }
   if (!read || read.error || !isObject(read.value) || !Array.isArray(read.value.parts)) return { state: "error", at };
   const parts = read.value.parts.map((p) => partOf(p, tours)).filter((p) => p !== null);

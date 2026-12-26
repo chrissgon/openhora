@@ -138,6 +138,7 @@ export function settingOf(ctx) {
  * @param {MountContext} ctx @param {NonNullable<ReturnType<typeof inviteOf>>} invite
  */
 function linkOf(ctx, invite) {
+  if (!invite.link) return { text: invite.text };
   const project = /** @type {string} */ (ctx.route.project);
   const href = invite.to === "chat" ? agentHash(project, "planning") : build({ name: "guide", project });
   return { text: invite.text, link: { label: invite.link, href, onOpen: () => { if (invite.to === "chat") openChat(ctx, href); else ctx.go(href); } } };
@@ -213,7 +214,7 @@ const routeKey = (ctx) => JSON.stringify(ctx.route);
  *   handlers?: Record<string, unknown>, key?: () => string, update?: (next: MountContext) => void, extra?: Record<string, unknown>,
  *   draw: (given: { screen: any, next: MountContext, model: CityModel, state: BuildingState, place: "city" | "building", route: MountContext["route"],
  *     footprint: Record<string, ProjectReads>, refusedAt: string | null, own: { world: any } | null, el: HTMLElement,
- *     invite: ReturnType<typeof linkOf> | null }) => void,
+ *     invite: ReturnType<typeof linkOf> | false | null }) => void,
  * }} Host
  * @typedef {{ world: () => ReturnType<typeof createWorld>, ctx: () => MountContext }} HostLink
  */
@@ -536,9 +537,11 @@ export function mountWith(first, makeHost) {
     const state = stateOf(next, model.state, footprint);
     // the next step of the focused building, when its state leaves room for it (never over the city, which speaks of no project)
     const focused = route.project ? held.get(route.project) : null;
-    const step = route.project && (state === "ready" || state === "empty")
-      ? inviteOf({ ...footprint[route.project], ...(focused ? focused.answers(next) : {}) }) : null;
-    const invite = step ? linkOf(next, step) : null;
+    // Reception's drawer is where its step leads: with it open, no card says it again (false: not even the empty state's own sentence)
+    const atReception = route.name === "agent" && route.agent === "planning";
+    const step = route.project && !atReception && (state === "ready" || state === "empty")
+      ? inviteOf({ ...footprint[route.project], ...(focused ? focused.answers(next) : {}) }, next.can("say")) : null;
+    const invite = atReception ? false : step ? linkOf(next, step) : null;
     // what decides a draw: the model without the plan and the worlds themselves (their keys stand for them, m14)
     const round = JSON.stringify({
       ...model, plan: model.plan ? model.plan.key : null, interiors: null,

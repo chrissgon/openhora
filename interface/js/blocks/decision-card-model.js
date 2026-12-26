@@ -59,7 +59,7 @@ export const COPY = Object.freeze({
   loading: "Loading the decision...",
   internal: "Something went wrong and the result is not known. Load the page again to see whether it was taken.",
   outOfDate: "This card is out of date. Nothing was sent; it was loaded again.",
-  notAccepted: "Not sent: this project's settings changed and wait to be accepted.",
+  notAccepted: "Not sent: this project's settings wait to be accepted. Until then its agents do not work.",
   copyAccept: "Copy: Accept the configuration",
   copy: "Copy",
   close: "Close",

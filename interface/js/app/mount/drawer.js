@@ -108,6 +108,8 @@ export function mount(first) {
   let handles = emptyHandles();
   /** @type {DrawerMemory} */
   let memory = {};
+  /** The focus is asked into the message field, which may not be drawn yet. */
+  let toWrite = false;
   /** What the last draw bound the writes to (section 7.3): replaced on every draw, read at the click and never fetched there. */
   /** @type {DrawnConsent | null} */
   let drawnConsent = null;
@@ -179,9 +181,11 @@ export function mount(first) {
     try {
       last = await ctx.reads.follow(job);
     } catch (e) {
-      return;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
+      last = null;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
     }
-    if (!last || last.state !== "failed" || held !== key) return;
+    if (held !== key) return;
+    memory.onWay = false;
+    if (!last || last.state !== "failed") { draw(); return; }
     const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
     memory.unsent = [...(memory.unsent || []), line];
     memory.sayNote = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
@@ -297,12 +301,17 @@ export function mount(first) {
           const name = agent();
           const composer = screen.drawer.composer();
           const line = { text, after: newestLine };
+          // the same words pressed again: what the service stores from here on is this press's, not the older one's
+          memory.unsent = (memory.unsent || []).map((l) => (l.until === undefined && l.text.trim() === text.trim() ? { ...l, until: newestLine } : l));
+          memory.onWay = true;
+          draw();
           write(async () => {
             const job = name === PLANNING ? await ctx.api.say(p, text) : await ctx.api.say(p, text, { conversation: chatKey(name) });
             if (composer) composer.clear();
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
             if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, line);
-          }, (t) => { memory.unsent = [...(memory.unsent || []), line]; memory.sayNote = t; if (composer) composer.clear(); });
+            else memory.onWay = false;
+          }, (t) => { memory.onWay = false; memory.unsent = [...(memory.unsent || []), line]; memory.sayNote = t; if (composer) composer.clear(); });
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
         onFilter: (on) => { memory.filter = on; draw(); },
@@ -416,6 +425,8 @@ export function mount(first) {
     const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
     drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;
     screen.set({ drawer: out.drawer, dialog: memory.dialog || null, chatMemories: out.chatMemories });
+    const written = toWrite ? screen.drawer.composer() : null;
+    if (written && written.el.isConnected) { toWrite = false; written.field.focus(); }
   }
 
   /** @param {MountContext} next */
@@ -429,11 +440,16 @@ export function mount(first) {
 
   return {
     update,
-    /** The tour shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. @param {string} name @param {"Chat" | "Profile" | "Settings"} tab */
-    showTab(name, tab) {
+    /**
+     * The tour or a link shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. `write`: the
+     * focus goes to the message field, once it is there.
+     * @param {string} name @param {"Chat" | "Profile" | "Settings"} tab @param {boolean} [write]
+     */
+    showTab(name, tab, write) {
       hold();
       if (!name || agent() !== name) return false;
       memory.tab = tab;
+      toWrite = Boolean(write);
       draw();
       return true;
     },

@@ -185,4 +185,4 @@ export function listKeyOf(event) {
 }
 
 /** What the list and an agent's drawer say of a project whose settings wait to be accepted: its agents are not given, so there is nothing to load. */
-export const WAITS_ACCEPTANCE = "This project's settings changed and wait to be accepted. Until then its agents do not work.";
+export const WAITS_ACCEPTANCE = "This project's settings wait to be accepted. Until then its agents do not work.";

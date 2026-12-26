@@ -438,7 +438,7 @@ console.log(JSON.stringify({ text: q(".wb-blk-ll-body").textContent, busy: list.
 @needs_node
 def test_the_list_of_a_project_not_accepted_says_so(tmp_path):
     o = run_node(tmp_path, REFUSED)
-    assert o["text"] == "This project's settings changed and wait to be accepted. Until then its agents do not work."
+    assert o["text"] == "This project's settings wait to be accepted. Until then its agents do not work."
     assert o["busy"] is False and o["figs"] == ["-", "-", "-"]
 
 

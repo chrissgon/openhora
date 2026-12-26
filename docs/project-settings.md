@@ -29,11 +29,11 @@ When the platform says "do it in the project's settings", this page says how. Th
 | 1. Accept the settings | command | says that they wait, and gives the command to copy |
 | 2. People and permissions | settings file | not yet |
 | 3. A wider permission | command | makes a permission narrower; for a wider one it gives the command |
-| 4. Limits | settings file | shows the limits and today's use; does not change them |
+| 4. Limits | settings file | shows each agent's daily limits and today's use; does not change them |
 | 5. Connect an account | command | shows what is connected; does not connect |
 | 6. Folders, calendars, task lists | settings file | not yet |
 | 7. Add a mailbox or a calendar | command | not yet |
-| 8. The part that reads sources | command | not yet |
+| 8. The part that reads sources | command | shows whether Docker and the image are ready; does not start them |
 
 ## 1. Accept the settings
 

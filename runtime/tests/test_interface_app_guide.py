@@ -155,8 +155,8 @@ const lacking = { use(key, fn, ...args) { const st = { value: null, error: { sta
 const listed = (agents) => ({ top: {}, list: { projects: [{ id: PID, name: "Shop", areas: agents }] } });
 const reception = [{ name: "Reception", agents: [{ name: "Reception", id: "planning", reception: true }] }];
 const went = [], tabs = [];
-const draw1 = (areas) => {
-  const ctx = () => ctxOf({ reads: lacking, api: { setup: async () => ({}) }, chrome: listed(areas), go: (h) => went.push(h), showTab: (a, t) => { tabs.push([a, t]); return true; } });
+const draw1 = (areas, say = true) => {
+  const ctx = () => ctxOf({ reads: lacking, api: { setup: async () => ({}) }, chrome: listed(areas), go: (h) => went.push(h), showTab: (a, t) => { tabs.push([a, t]); return true; }, can: () => say });
   const guide = guidePart.mount(ctx()); guide.update(ctx());
   const el = frame.overlay.children[0];
   const links = walk(el).filter((n) => n.cls().includes("wb-blk-gd-link"));
@@ -187,6 +187,17 @@ console.log(JSON.stringify({ seen, went, tabs }));
     assert seen["links"] == ["Write to Reception", "Open the inbox (3)", "Open the Archive", "Open the instructions"]
     assert out["went"] == [f"#/p/{PID}/agent/planning", f"#/p/{PID}/inbox", f"#/p/{PID}/object/archive/sources", f"#/p/{PID}/object/instructions/project"]
     assert out["tabs"] == [["planning", "Chat"]], "the first link opens Reception's chat"
+
+
+@needs_node
+def test_how_to_start_invites_nobody_to_write_who_may_not(tmp_path):
+    out = node(tmp_path, mount_prelude(f"#/p/{PID}/guide") + START + r"""
+draw();
+const [seen, guide] = draw1(reception, false);
+guide.dispose();
+console.log(JSON.stringify(seen));
+""")
+    assert "Say what you need." not in out["text"] and "Write to Reception" not in out["links"] and out["links"][0] == "Open the inbox (3)", out
 
 
 @needs_node
@@ -355,3 +366,14 @@ console.log(JSON.stringify({ none: tours(model([])), some: tours(model([{ name: 
     assert out["none"]["profiles"] is False and out["none"]["autonomous-mode"] is False, "no agent to open: no drawer tour"
     assert out["none"]["delegations"] is True and out["none"]["agent-chains"] is True and out["none"]["sources"] is True, "the other parts keep theirs"
     assert out["some"]["profiles"] is True and out["some"]["autonomous-mode"] is True
+
+
+@needs_node
+def test_how_to_start_is_not_said_while_the_agents_are_not_read(tmp_path):
+    out = node(tmp_path, mount_prelude(f"#/p/{PID}/guide") + START + r"""
+draw();
+const [seen, guide] = draw1(undefined);
+guide.dispose();
+console.log(JSON.stringify(seen));
+""")
+    assert out["label"] == "Setup guide, loading" and "openhora is an office" not in out["text"], out

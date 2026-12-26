@@ -111,7 +111,7 @@ export function mount(first) {
     const refused = (entry && entry.config && entry.config.accepted === false) || ctx.service.state === "not-accepted";
     /** @type {boolean | null | undefined} */
     const reception = listed && listed.areas ? listed.areas.some((a) => a.agents.some((r) => r.reception)) : refused ? null : undefined;
-    return { reception, waiting };
+    return { reception, waiting, say: ctx.can("say") };
   }
 
   /** The agents the profile part lists, from the guide's data. @param {string} id */
