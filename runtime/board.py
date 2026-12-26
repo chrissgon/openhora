@@ -36,8 +36,10 @@ The three moves a person may make on the board:
   ready      on a task that is failed or blocked: it is retried (store.task_retry)
   cancelled  on a request that is not final: it is cancelled with what is open under it, at any moment, a task that runs
              stopped (ops_cancel.cancel_request, by "board")
-  done       on a task waiting on a review: the review is released (store.pending_resolve, by "board"), unless its change set
-             could not be computed or is blocked (changeset.held_back)
+  done       on a task waiting on a review: the review read at this pull is released by "board", as one released on the platform,
+             with the steps that follow a release (ops_cancel.after_sync, after `sync` let the write lock go). Until then the item
+             goes back to waiting. A review nobody may release (changeset.held_back), or one refused for any other reason, stays
+             open, and the item's note says so while it is
 
 The bounds of the writes: they are the project configuration's task_board object, inside the file whose hash the
 person accepted (every operation checks it). A provider other than `local` is written to only until the day its
@@ -62,6 +64,7 @@ sys.path.insert(0, HERE)
 import changeset  # noqa: E402  (which review is released by nobody)
 import ops_grants  # noqa: E402  (the note of a write to the person's own accounts, as a reader nobody named may read it)
 import ops_cancel  # noqa: E402  (a cancel leaves open the effect whose write is running)
+import phrases  # noqa: E402  (why a review was not released, in the project's language)
 import project_config  # noqa: E402  (the same folder: the resolver is loaded, and the bounds read, from here)
 import router  # noqa: E402  (the same folder: the router's skill name)
 
@@ -130,12 +133,18 @@ def _waiting_note(waits) -> str:
     return "waiting for " + ", ".join(named[:WAITS_SHOWN]) + more
 
 
-def item_payload(task: dict, pending, create: bool = False, waits=()) -> dict:
+def not_released(pending_id: int) -> str:
+    """The store's cursor that holds the phrase key of why this review was not released from the board (ops_cancel.after_sync)."""
+    return f"board:not-released:{pending_id}"
+
+
+def item_payload(task: dict, pending, create: bool = False, waits=(), refused: str = "") -> dict:
     """What the runtime writes to a task's item: {"state", "shown": {...}}, every shown value one line of text;
     with create (the item does not exist yet), also its title and text, which are never written again. waits are the
-    task's open waits (the store's waits_list rows): the item's note says what it waits for, before the task's own note."""
+    task's open waits (the store's waits_list rows): the item's note says what it waits for, before the task's own note.
+    refused is the sentence of why the open review was not released from the board: the note begins with it, so it is never cut."""
     waiting = f"{pending['kind']} {pending['id']}" if pending else ""
-    note = "; ".join(filter(None, [_waiting_note(waits) if waits else "", task.get("note")]))
+    note = "; ".join(filter(None, [refused, _waiting_note(waits) if waits else "", task.get("note")]))
     payload = {"state": task["state"], "shown": {
         "task": _line(task["id"]), "request": _line(task.get("parent_id")), "flow": _line(task.get("flow")),
         "key": _line(task.get("key")), "skill": _line(task.get("skill")),
@@ -195,12 +204,14 @@ def pull(ctx: dict, defer: bool = False) -> dict:
     """The board to the store (see the module's text). Returns {"pulled", "created", "edited", "refused", "gone",
     "comments", "left_out_final"}: "comments" is the number of comments saved that were not saved before;
     "left_out_final" the number of tasks never mirrored because they were final when the board was configured.
-    With defer, a request cancelled on the board is not cancelled here but listed under "cancel_later" (the ids): a cancel may take a
-    minute to end a run, and `sync` holds the write lock while it pulls; it cancels them after it let the lock go (ops_cancel.after_sync)."""
+    With defer, a request cancelled on the board is not cancelled here but listed under "cancel_later" (the ids), and a review set to
+    done is not released but listed under "release_later" ([task id, pending id]): a cancel may take a minute to end a run and a
+    release may run the router, and `sync` holds the write lock while it pulls; it does both after it let the lock go
+    (ops_cancel.after_sync)."""
     cfg, store, conn, root = ctx["cfg"], ctx["store"], ctx["conn"], ctx["root"]
     out = {"pulled": [], "created": [], "edited": [], "refused": [], "gone": [], "comments": 0, "left_out_final": 0}
     if defer:
-        out["cancel_later"] = []
+        out["cancel_later"], out["release_later"] = [], []
     listed = {item["id"]: item for item in call(cfg, root, "list", []).get("items", [])}
     tasks = store.tasks_list(conn)
     out["left_out_final"] = len(left_out(ctx, tasks))
@@ -246,7 +257,10 @@ def pull(ctx: dict, defer: bool = False) -> dict:
                 out["refused"].append({"task": task["id"], "reason": str(e)})
         state = got.get("state")
         if state != task["state"]:
-            reason = _take_state(ctx, task, state, out.get("cancel_later"))
+            put_off = len(out.get("release_later", ()))
+            reason = _take_state(ctx, task, state, out.get("cancel_later"), out.get("release_later"))
+            if len(out.get("release_later", ())) > put_off:
+                written = None  # still waiting until it is released: the next push writes that back
             if reason:
                 out["refused"].append({"task": task["id"], "state": state, "reason": reason})
                 written = None  # the next push writes the store's state back
@@ -288,9 +302,9 @@ def _save_comments(ctx: dict, task_id: int, comments) -> int:
                                       subject="task", task_id=task_id)["saved"]
 
 
-def _take_state(ctx: dict, task: dict, state, later=None):
+def _take_state(ctx: dict, task: dict, state, later=None, releases=None):
     """Take a state a person set on the board when it is one of the three moves; else the reason it is refused. later is the list a
-    cancel is put on instead of being made (pull's defer)."""
+    cancel is put on instead of being made, and releases the list a release is put on (pull's defer)."""
     store, conn = ctx["store"], ctx["conn"]
     try:
         if state == "ready" and task["state"] in ("failed", "blocked"):
@@ -304,6 +318,9 @@ def _take_state(ctx: dict, task: dict, state, later=None):
         if state == "done" and task["state"] == "waiting":
             pending = _open_pending(ctx, task["id"])
             if pending and pending["kind"] == "review":
+                if releases is not None:
+                    releases.append([task["id"], pending["id"]])   # the review read now, never "what is open" later
+                    return None
                 held = changeset.held_back((pending.get("payload") or {}).get("changeset"))
                 if held:
                     return f"task {task['id']} is not released: {held}: answer with what to change, or cancel the request"
@@ -349,7 +366,10 @@ def push(ctx: dict, dry_run: bool = False) -> dict:
         if task["id"] in never:
             continue
         exists = bool(task.get("remote_id"))
-        payload = item_payload(task, _open_pending(ctx, task["id"]), create=not exists, waits=waiting.get(task["id"], ()))
+        pending = _open_pending(ctx, task["id"])
+        refused = store.cursor_peek(conn, not_released(pending["id"])) if pending and pending["kind"] == "review" else None
+        payload = item_payload(task, pending, create=not exists, waits=waiting.get(task["id"], ()),
+                               refused=phrases.text(refused, cfg) if refused else "")
         digest = payload_hash(payload)
         if exists and digest == task.get("remote_written_sha256"):
             continue

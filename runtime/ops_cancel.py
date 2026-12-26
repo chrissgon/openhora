@@ -305,26 +305,40 @@ def watch(ctx: dict, request_id: int):
 
 
 def after_sync(ctx: dict, out: dict) -> dict:
-    """What `sync` does after it let the write lock go: the requests a person cancelled on the board (board.pull with defer, "cancel_later")
-    are cancelled now, each as anywhere else, and the board is written again so that the cancelled state reaches it. A cancel that is refused
-    (an effect of the request executes) is listed under the board's "refused". Returns out."""
+    """What `sync` does after it let the write lock go, for what a person did on the board (board.pull with defer). The requests cancelled
+    there ("cancel_later") are cancelled, each as anywhere else; then the reviews set to done ("release_later", [task id, pending id], the
+    review read in the pull) are released as on the platform, with what follows a release (ops_round._release: the router may run); then the
+    board is written again. A refusal is listed under the board's "refused" and the others go on; a refused release also stores the phrase
+    the item's note says while that review is open (board.not_released). The releases made are listed under "released", only when there
+    is one. Returns out."""
     shown = out.get("board")
     later = shown.pop("cancel_later", []) if isinstance(shown, dict) else []
-    if not later:
+    releases = shown.pop("release_later", []) if isinstance(shown, dict) else []
+    if not later and not releases:
         return out
     board = importlib.import_module("board")
+    ops_round = importlib.import_module("ops_round")   # at call time: it imports modules that import this file
     for request_id in later:
         try:
             cancel_request(ctx, request_id, by="board", channel="board")
         except core.OpsError as e:
             shown["refused"].append({"task": request_id, "state": "cancelled", "reason": str(e)})
+    for task_id, pending_id in releases:
+        try:
+            done = ops_round._release(ctx, pending_id, by="board")
+        except core.OpsError as e:
+            why = "RUN_BUSY" if isinstance(e, core.RunBusy) else "BOARD_NOT_RELEASED"
+            core._stored(ctx, ctx["store"].cursor_set, board.not_released(pending_id), why)
+            shown["refused"].append({"task": task_id, "state": "done", "reason": str(e)})
+        else:
+            shown.setdefault("released", []).append(done)
     try:
         with core._write_lock(ctx["cfg"]):
             again = board.push(ctx)
         shown["pushed"] = sorted({*shown["pushed"], *again["pushed"]})
         shown["failed"] += again["failed"]
     except board.BoardError as e:
-        shown["failed"].append({"task": later[0], "reason": str(e)})
+        shown["failed"].append({"task": later[0] if later else releases[0][0], "reason": str(e)})
     return out
 
 

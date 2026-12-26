@@ -1228,8 +1228,10 @@ def sync(project: str, dry_run: bool = False, take: str | None = None, path: str
     store; not on a dry run, which reads nothing), then push (the store to the board; with dry_run, every write the provider would make, and nothing changes). The documents, after the
     board: pull (the platform to the project; not on a dry run), then push of every project document a manifest
     entry mirrors. take ("page" or "project") with path settles a document that was not taken (documents.take),
-    and does nothing else. Returns {"board": {"pulled", "created", "edited", "refused", "gone", "comments",
-    "left_out_final", "pushed", "failed"[, "would"]} or None, "documents": {"imported", "not_taken", "conflicts", "rejected", "comments", "gone",
+    and does nothing else. What the person did on the board that takes long, a request cancelled or a review set to done, is done after the
+    write lock is let go (ops_cancel.after_sync): a release is followed by the same steps as on the platform, the router's run included.
+    Returns {"board": {"pulled", "created", "edited", "refused", "gone", "comments",
+    "left_out_final", "pushed", "failed"[, "released"][, "would"]} or None, "documents": {"imported", "not_taken", "conflicts", "rejected", "comments", "gone",
     "pushed", "failed"[, "would"]} or None}."""
     if take is not None and take not in ("page", "project"):
         raise core.OpsError("take is page or project", 2)
