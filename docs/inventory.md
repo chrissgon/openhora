@@ -28,7 +28,7 @@ All six come from splitting two earlier prompts of more than 500 lines each, whi
 
 | Skill | Produces | Reads | State | Wave |
 |-------|----------|-------|-------|------|
-| biz-validate-idea | docs/business/idea-validation.md | — | rewrite (backlog NS14) | 2 |
+| biz-validate-idea | docs/business/idea-validation.md: a verdict on whether the idea is worth pursuing | — | rewrite (backlog NS14) | 2 |
 | biz-market-analysis | docs/business/market.md | idea-validation (optional), research briefs | built; grounded in earlier content and in a real market research; requires `search:web`; scripts rank.py, capacity.py, check_refs.py, lint_market.py | 2 |
 | biz-icp-positioning | docs/business/icp.md, docs/business/positioning.md | market | built; grounded in earlier content and in a real segment research; requires `search:web`; scripts rank.py, check_refs.py, lint_icp.py | 2 |
 | biz-business-model | docs/business/business-model.md, docs/business/pricing.md | icp, positioning | built; grounded in two real cases (a language-materials app and a solo open-source workbench's monetization); requires `search:web`; scripts unit_economics.py, lint_model.py, check_refs.py | 2 |
@@ -115,13 +115,13 @@ No prior content. Every skill here is `create` and must be written alongside a r
 | Skill | Produces | Reads | State | Wave |
 |-------|----------|-------|-------|------|
 | mkt-messaging | docs/marketing/messaging.md | positioning, brand voice | create | 4 |
-| mkt-launch-plan | docs/marketing/launch-plan.md | messaging, gtm | create (backlog NS2) | 4 |
+| mkt-launch-plan | docs/marketing/launch-plan.md: the dated sequence of launch posts and messages | messaging, gtm | create (backlog NS2) | 4 |
 | mkt-content-plan | docs/marketing/calendar.md | launch-plan | create | 4 |
 | mkt-social-copy | docs/marketing/content/<post>.md | messaging, voice | create | 4 |
 | mkt-publish | a scheduled or published post, recorded in calendar and state | content, asset | create; requires `publisher:<platform>`; side effect `publish` | 4 |
 | mkt-engage | replies to comments on the person's own posts inside an engagement policy | voice, strategy, notification e-mails | create; requires `publisher:<platform>` and a mailbox class; side effect `publish` (backlog PB6) | 4 |
 | mkt-vote-round | the weekly vote's post and the next round's topics, for one approval | vote files, calendar, voice, strategy | create; requires `integration:vcs` (backlog PB15) | 4 |
-| mkt-landing-page | docs/marketing/landing.md: structure and copy | messaging | create (backlog, group A) | 5 |
+| mkt-landing-page | docs/marketing/landing.md: page versions to test, from written words | messaging | create (backlog, group A) | 5 |
 | mkt-seo | docs/marketing/seo.md | landing, content | create | 5 |
 | mkt-email | docs/marketing/campaigns/<name>.md | messaging | create; requires `mailer` for the send step; side effect `send` | 5 |
 | mkt-analytics | docs/marketing/analytics.md: measurement plan, experiments | launch-plan | create (backlog, group A) | 5 |
