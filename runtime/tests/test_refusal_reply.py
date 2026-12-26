@@ -69,13 +69,14 @@ def test_a_reply_in_a_group_does_nothing(desk):
 def test_a_line_that_is_no_reply_and_a_reply_with_another_choice_answer_nothing(desk):
     d = desk()
     assert d.send(AGAIN)["status"] == "open" and d.said == [AGAIN]
-    lines = ["cancel", "cancel request 1", "cancela o pedido 1", "cancela", "cancel\n\n-- \nAna"]
+    lines = ["cancel", "cancel request 1", "cancela o pedido 1", "cancela", "cancel\n\n-- \nAna", "cancel\n\nOn Monday, Ana wrote:\n> The pull request was not opened."]
     assert [d.reply(line)["status"] for line in lines] == ["open"] * len(lines) and d.said == [AGAIN, *lines]
 
 
-def test_an_answer_above_a_signature_is_stored_whole(desk):
+@pytest.mark.parametrize("text", [f"{AGAIN}\n\n-- \nAna", "Never mind.\nKeep the old text, only shorten the title.", "Cancel.\n\nWrite it again with only the header.",
+                                  "deixa os dois", "stop that one", "Can you skip it?"])
+def test_an_instruction_with_a_cancel_word_is_stored_whole_as_the_answer(desk, text):
     d = desk()
-    text = f"{AGAIN}\n\n-- \nAna"
     assert (d.reply(text)["answer"], d.said) == (text, [])
 
 

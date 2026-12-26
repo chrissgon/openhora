@@ -624,10 +624,9 @@ def _asks_answer(bridge, card) -> bool:
 
 
 def _answers_card(bridge, card, text: str) -> bool:
-    """Whether `text`, sent as a reply to the message of `card`, answers its decision: the card asks for an answer and, for a review, the first line of the text is no other of its choices (a mail
-    signature may follow it)."""
-    first = (text.strip().splitlines() or [text])[0]
-    return _asks_answer(bridge, card) and (card["kind"] == "question" or not natural.other_choice(first))
+    """Whether `text`, sent as a reply to the message of `card`, answers its decision: the card asks for an answer and, for a review, the text does not say another of its choices, on its one line or on
+    a first line that only a mail signature or a quote follows (`card_words.reply_line`)."""
+    return _asks_answer(bridge, card) and (card["kind"] == "question" or not natural.other_choice(card_words.reply_line(text)))
 
 
 def reply(bridge, turn) -> bool:

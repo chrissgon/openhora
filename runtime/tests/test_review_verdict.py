@@ -183,7 +183,8 @@ def replied(tree, tmp_path, monkeypatch, line: str) -> tuple:
 
 
 @pytest.mark.parametrize("line", ["Say clearly whether you approve.", "ok", "sim", "approve", "no",
-                                  "libera o acesso do cliente no texto", "release the lock in the code before merging"])
+                                  "libera o acesso do cliente no texto", "release the lock in the code before merging",
+                                  "skip it in the footer", "cancela o botao do rodape"])
 def test_a_reply_to_the_card_on_a_messaging_app_answers_the_review(tree, tmp_path, monkeypatch, line):
     path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
     item = ops.pending(path, stored["id"])
