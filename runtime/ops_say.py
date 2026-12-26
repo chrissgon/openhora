@@ -906,10 +906,22 @@ def _last_request(ctx: dict):
 def _open_question(ctx: dict, channel, sender=None):
     """The router's open question that a plain line on this channel may answer. On a messaging app it is the question BOUND to this sender (S4, decision 229 (1) of 2026-10-20):
     asked of them, on this channel, within pending_items.ROUTER_WINDOW (one hour), nothing cancelled when it runs out; another sender, another channel or a restart finds none. The
-    other channels keep the conversation's question - the router's open question on its last request - until it is answered or cancelled, as they always did."""
+    other channels keep the conversation's question - the router's open question on its last request, when the conversation showed it (`shown_question`, #1470) - until it is
+    answered or cancelled."""
     if channel == "messaging":
         return _bound_question(ctx, sender)
-    return _router_question(ctx, _last_request(ctx))
+    found = _router_question(ctx, _last_request(ctx))
+    return found if found is not None and shown_question(ctx, found) else None
+
+
+def shown_question(ctx: dict, pending_id: int, before=None) -> bool:
+    """Whether the decision is a question the router asked (not "did not say how to do request N", which offers no plain answer) and the conversation shows it: a message of
+    the assistant has the id of its run, and, with `before`, an id below it (a queued line: shown before the line was written)."""
+    item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    if not phrases.is_router_question(item) or item.get("run_id") is None:
+        return False
+    return any(m["role"] == "assistant" and m.get("run_id") == item["run_id"] and (before is None or m["id"] < before)
+               for m in core._stored(ctx, ctx["store"].messages_list, CONVERSATION, limit=500))
 
 
 def _binding_key(ctx: dict, sender) -> tuple:

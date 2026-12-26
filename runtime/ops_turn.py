@@ -164,6 +164,8 @@ def router_question(project, ctx, said, channel, sender, extras, state):
     moment = state.moment
     bare = moment is not None and moment.get("draft") is None and natural.confirm_kind(said) is not None      # a yes or a no alone, from a person of whom no code had asked anything: a draft made since is not what it answers
     waits = state.asked = ops_say._open_question(ctx, channel, sender) if _talks(state) else None      # a sender who may not talk never answers the router's question; on a phone it is the question bound to this sender (S4)
+    if waits is not None and channel == ops_say.DRAIN and not ops_say.shown_question(ctx, waits, before=state.line_id):      # #1470: a queued line answers only what was shown before it was written
+        waits = state.asked = None
     if moment is not None and moment.get("walked"):      # LINE-ONCE-2: what the line answers was decided when it was walked: that question, or none
         if moment["answers"] is not None and waits != moment["answers"]:
             return _plain(phrases.text("QUESTION_GONE", ctx["cfg"]))
