@@ -1,12 +1,14 @@
-"""Tests of the list of projects over real stores (PAGE-SPEED, #1510): it starts no program, and a store that cannot be
-opened hides no other project from the change signal. The shared stand-in tree of tests/standin_tree.py; no container, no model, no network.
+"""Tests of the list of projects over real stores (PAGE-SPEED, #1510): it starts no program, and a project that cannot be read is marked with a sentence of
+its own while the others are whole. The shared stand-in tree of tests/standin_tree.py; no container, no model, no network.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_project_list.py
 """
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import types
@@ -23,11 +25,13 @@ import ops_models  # noqa: E402
 import ops_reads  # noqa: E402
 import plan  # noqa: E402
 import service  # noqa: E402
+import shell_kit  # noqa: E402
 from test_effects import tree  # noqa: E402, F401  (the stand-in tree of test_effects.py)
 from test_service import PORT, TOKEN, call  # noqa: E402
 
 NAMES = ("garden-notes", "paper-boats", "candle-shop", "blue-kites", "corner-bakery")
 BROKEN = "candle-shop"
+PLANT = "SECRETWORD"      # what a damaged file holds: no answer and no log line may carry it
 
 
 def no_program(*a, **k):
@@ -48,7 +52,6 @@ def five(tree, tmp_path, monkeypatch):  # noqa: F811
         projects.append({"id": service.project_id(str(folder)), "name": name, "path": str(folder)})
     lines = []
     svc = service.Service(ops, projects, TOKEN, PORT, None, log=lines.append)
-    monkeypatch.setattr(plan, "resolve_pack", lambda pack, root: [])      # one interpreter for each pack, kept per process until a file of the checkout changes
     monkeypatch.setattr(subprocess, "Popen", no_program)
     monkeypatch.setattr(lab, "image", no_program)
     return types.SimpleNamespace(svc=svc, projects=projects, lines=lines, tmp=tmp_path)
@@ -60,11 +63,15 @@ def listed(world) -> dict:
     return {entry["name"]: entry for entry in body["projects"]}
 
 
+def config_of(world) -> Path:
+    return world.tmp / "many" / BROKEN / "docs" / "workbench" / "runtime.json"
+
+
 def store_of(world) -> Path:
     return world.tmp / f"data-{BROKEN}" / "tasks.sqlite"
 
 
-# --- no program ---------------------------------------------------------------------------------------------------------------------------
+# --- part A: no program ---------------------------------------------------------------------------------------------------------------------------
 
 
 def test_the_list_of_five_projects_starts_no_program_and_asks_for_no_image(five):
@@ -98,11 +105,120 @@ def test_a_change_signal_of_a_store_that_cannot_be_opened_is_a_refusal_and_hides
     assert status == 200 and set(found[BROKEN]) == {"error"} and all("version" in found[n] for n in NAMES if n != BROKEN)
 
 
+# --- part B: a project that cannot be read ----------------------------------------------------------------------------------------------------------
+
+
+def not_a_store(world):
+    for file in store_of(world).parent.glob("tasks.sqlite*"):
+        file.unlink()
+    store_of(world).write_bytes(PLANT.encode() * 600)
+
+
+def a_folder_for_a_store(world):
+    for file in store_of(world).parent.glob("tasks.sqlite*"):
+        file.unlink()
+    store_of(world).mkdir()
+
+
+def another_shape(world):
+    con = sqlite3.connect(str(store_of(world)))
+    table = next(iter(ops_core.store_module().EXPECTED_COLUMNS))
+    con.execute(f"ALTER TABLE {table} ADD COLUMN {PLANT}")      # a store that says its version and has a table of another shape: its refusal has the code of a settings refusal
+    con.commit()
+    con.close()
+
+
+def bad_value(world):
+    config = config_of(world)
+    config.write_text(json.dumps({**json.loads(config.read_text()), "area_agents": {PLANT: {"pack": "nope"}}}))
+
+
+BREAK = {
+    "the folder is gone": ("folder", lambda w: shutil.rmtree(w.tmp / "many" / BROKEN)),
+    "the settings are not JSON": ("settings", lambda w: config_of(w).write_text('{"workbench": "' + PLANT)),
+    "the settings are not text": ("settings", lambda w: config_of(w).write_bytes(b"\xff\xfe\x00" + PLANT.encode())),
+    "the settings hold a wrong value": ("settings", bad_value),
+    "the settings file is gone": ("settings", lambda w: config_of(w).unlink()),
+    "the settings are nested past reading": ("settings", lambda w: config_of(w).write_text("[" * 100000)),
+    "a path of the settings holds a zero byte": ("settings", lambda w: config_of(w).write_text(json.dumps({**json.loads(config_of(w).read_text()), "data_dir": f"/{PLANT}\0"}))),
+    "the settings are a link that leads nowhere": ("settings", lambda w: (config_of(w).unlink(), config_of(w).symlink_to(w.tmp / PLANT))),
+    "the store is not a store": ("store", not_a_store),
+    "the store is a folder": ("store", a_folder_for_a_store),
+    "a table of the store has another shape": ("store", another_shape),
+}
+
+
+@pytest.mark.parametrize("name", BREAK)
+def test_a_project_that_cannot_be_read_is_marked_and_the_others_are_whole(five, name):
+    whole = listed(five)
+    word, damage = BREAK[name]
+    damage(five)
+    found = listed(five)
+    broken = found[BROKEN]
+    assert list(found) == list(NAMES), "it keeps its place in the list"
+    assert {n: found[n] for n in NAMES if n != BROKEN} == {n: whole[n] for n in NAMES if n != BROKEN}
+    assert set(broken) == {"id", "name", "folder", "config", "problem", "message", "permissions"}
+    assert (broken["config"], broken["problem"], broken["message"], broken["permissions"]) == ({"accepted": False}, word, shell_kit.UNREAD[word], None)
+    assert PLANT not in json.dumps(broken) + "".join(five.lines)
+    listed(five)
+    said = [line for line in five.lines if "cannot be read" in line]
+    assert len(said) == 1 and broken["id"] in said[0] and str(five.tmp) not in said[0], "said once while it repeats, by its place, with no path"
+    status, _, body = call(five, "GET", "/api/v1/versions")
+    assert status == 200 and body["versions"][broken["id"]].get("error") != "internal", "the change signal names it a refusal, not a fault of the service"
+
+
+def test_a_locked_store_is_busy_and_comes_back(five, monkeypatch):
+    monkeypatch.setattr(ops_core.context(five.projects[2]["path"])["store"], "BUSY_TIMEOUT_SECONDS", 0.05)
+    holder = sqlite3.connect(str(store_of(five)), isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    try:
+        broken = listed(five)[BROKEN]
+        assert (broken["problem"], broken["message"]) == ("busy", shell_kit.UNREAD["busy"])
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+    back = listed(five)[BROKEN]
+    assert back["config"]["accepted"] and "problem" not in back and "message" not in back
+
+
+def test_a_project_that_was_read_again_and_then_fails_again_is_said_again(five):
+    config = config_of(five)
+    whole = config.read_bytes()
+    for damaged in (b"{", whole, b"{"):
+        config.write_bytes(damaged)
+        listed(five)
+    assert len([line for line in five.lines if "cannot be read" in line]) == 2
+
+
+def test_settings_that_wait_to_be_accepted_are_no_problem_and_keep_the_command(five):
+    with config_of(five).open("ab") as file:
+        file.write(b" ")
+    entry = listed(five)[BROKEN]
+    assert entry["config"]["accepted"] is False and entry["config"]["sha256"] and "problem" not in entry
+    assert entry["config"]["sha256"] in entry["message"] and entry["permissions"] is None
+
+
+def test_the_list_reads_each_projects_settings_once_with_its_state_and_keeps_no_answer(five, monkeypatch):
+    seen = []
+    real = ops_reads.settings
+    monkeypatch.setattr(ops_reads, "settings", lambda path: seen.append(path) or real(path))
+    monkeypatch.setattr(ops, "config", lambda path: pytest.fail("the list read the router's bands"))
+    listed(five)
+    listed(five)
+    assert seen == [p["path"] for p in five.projects] * 2
+
+
+def test_the_plain_sentences_say_no_path_no_command_and_no_word_of_the_code():
+    for sentence in shell_kit.UNREAD.values():
+        assert not any(word in sentence.lower() for word in ("/", "`", "sqlite", "store", "json", "configuration", "error", "computer"))
+
+
 # --- part B: the light read of the settings ---------------------------------------------------------------------------------------------------------
 
 
 def test_the_light_read_of_the_settings_says_what_config_says_of_them_and_asks_nothing_about_the_models(five, monkeypatch):
     path = five.projects[2]["path"]
+    monkeypatch.setattr(plan, "resolve_pack", lambda pack, root: [])      # `config` reads the packs for its bands, in a program of its own
     full = ops.config(path)
     monkeypatch.setattr(ops_models, "router_entry", lambda *a, **k: pytest.fail("the router's bands were read"))
     assert ops_reads.settings(path) == {"sha256": full["sha256"], "accepted": True, "channels": full["channels"]}

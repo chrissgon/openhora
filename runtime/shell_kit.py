@@ -77,6 +77,15 @@ def projects_of(paths, ops_module) -> list:
     return out
 
 
+# What the list of projects says of one that cannot be read, by its `problem`.
+UNREAD = {
+    "folder": "The folder of this project was not found. It may have been moved, renamed or deleted.",
+    "settings": "The settings of this project cannot be read. Nothing runs in it until they are corrected.",
+    "store": "The saved work of this project cannot be read. Nothing runs in it until this is fixed.",
+    "busy": "This project is busy and did not answer. Try again in a moment.",
+}
+
+
 def default_log(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
@@ -110,6 +119,7 @@ class Jobs:
         self.exclusive = {}      # project id -> what holds the project's model slot
         self.threads = []
         self.stopping = threading.Event()
+        self.unread = {}         # project id -> what the log last said of a project the list could not read
 
     def running(self, project: str, ignoring=()) -> bool:
         """True when a job of the project is running; the jobs of the operations named in `ignoring` do not count."""
@@ -252,31 +262,58 @@ class Jobs:
             for thread in alive:
                 thread.join(0.5)
 
-    def projects_list(self) -> dict:
+    def _settings(self, path: str) -> dict:
+        """The settings of one project as they are now: the light read of the operations layer (ops_reads.settings), or `config` where a stand-in has none."""
+        light = getattr(getattr(self.ops, "ops_reads", None), "settings", None)
+        return light(path) if light else self.ops.config(path)
+
+    def _unread(self, entry: dict, error: Exception, of_settings: bool) -> None:
+        """Mark a project of the list that could not be read: `problem`, a word of UNREAD, and that word's sentence, never the error's own message, which can
+        quote a path, a value of the settings or a row. It is listed as not accepted, so nothing else of it is asked. The log gets the error's place, once while it repeats."""
+        if not os.path.isdir(entry["folder"]):
+            word = "folder"
+        elif type(error).__name__ == "OperationalError" and "locked" in str(error):
+            word = "busy"
+        else:
+            refused = isinstance(error, self.ops.OpsError) and getattr(error, "code", None) == 3 and not getattr(error, "of_store", False)
+            word = "settings" if of_settings and refused else "store"
+        entry.update(config={"accepted": False}, problem=word, message=UNREAD[word])
+        line = f"project {entry['id']} cannot be read ({word}): {trail(error)}"
+        if self.unread.get(entry["id"]) != line:
+            self.unread[entry["id"]] = line
+            self.log(line)
+
+    def projects_list(self, more=None) -> dict:
         """{"projects": [...]}: each project with its `folder` (the absolute path the shell was given, which is the word
         a `--project` takes: the page writes the restart line with it), its configuration's hash and whether it was
         accepted, and, when it was, the number of pending decisions, the tasks that run (`running_tasks`, their ids;
         `running_task` is the oldest, kept for a page that reads one) and the request a router run holds (`routing_request`, from `routing` of each request of `status`; null when none). A project whose
         configuration is not accepted (or cannot be read) is listed with accepted false, the operation's refusal as
-        `message` and no counts: never refused."""
+        `message` and no counts: never refused. A project that cannot be read at all is listed too, marked (_unread), and the others are whole.
+        `more(found)`, when given, adds keys to a project whose settings were read, from the same read."""
         out = []
         for project in self.projects:
             entry = {"id": project["id"], "name": project["name"], "folder": project["path"], "config": {"accepted": False}}
+            out.append(entry)
             try:
-                found = self.ops.config(project["path"])
-            except self.ops.OpsError as e:
-                entry["message"] = str(e)
-                out.append(entry)
+                found = self._settings(project["path"])
+            except Exception as e:
+                self._unread(entry, e, True)
                 continue
             entry["config"] = {"sha256": found["sha256"], "accepted": bool(found["accepted"])}
             try:
                 state = self.ops.status(project["path"])
-            except self.ops.OpsError as e:
+            except Exception as e:
+                if type(e).__name__ != "NotAccepted":
+                    self._unread(entry, e, False)
+                    continue
                 entry["message"] = str(e)
             else:
                 entry["open_pending"] = len(state["pending"])
                 entry["running_tasks"] = sorted(t["id"] for r in state["requests"] for t in r["tasks"] if t["state"] == "running")
                 entry["running_task"] = entry["running_tasks"][0] if entry["running_tasks"] else None
                 entry["routing_request"] = next((r["id"] for r in state["requests"] if r.get("routing")), None)
-            out.append(entry)
+            self.unread.pop(project["id"], None)
+            if more:
+                entry.update(more(found))
         return {"projects": out}
