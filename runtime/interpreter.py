@@ -75,7 +75,7 @@ DAY_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for _kind 
 UNIT_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for phrase in _lang.get("units", [])]
 MONTH_PHRASES = [tuple(phrase.split()) for _lang in _LANGUAGES.values() for phrase in _lang.get("months", [])]
 PART_OF_DAY_RE = re.compile(r"(?<![a-z0-9])(?:la manana|las mananas|esta manana|am morgen|jeden morgen)(?![a-z0-9])")      # folded: a morning written with the word of "tomorrow" (es, de); fr and it have no such pair
-DAY_ARTICLES = ("el", "le", "il", "l", "den", "der", "am")          # folded: an article before a day of the month ("el 30", "le 1er", "am 30")
+DAY_ARTICLES = ("el", "del", "le", "du", "il", "l", "den", "der", "am", "zum")          # folded: an article before a day of the month ("el 30", "le 1er", "am 30"); before a month it is that date's own
 DAY_NUMBER_RE = re.compile(r"(?:0?[1-9]|[12][0-9]|3[01])(?:er)?")
 _DOTTED = sorted({word for _lang in _LANGUAGES.values() for word in _lang.get("dotted", [])})
 DOTTED_RE = re.compile(r"(?<![a-z0-9])(?:" + "|".join(_DOTTED) + r")\.") if _DOTTED else None          # "Do." and "Fr." (German): only with the period, a bare "do" or "fr" is a word
@@ -675,7 +675,7 @@ def _unread_day(found: dict, dated: bool) -> bool:
 def _day_in_span(piece: str, seen: str) -> bool:
     """Whether the time span names one day with a word of `interpreter_day_words.json` and nothing else in the line may name a day or a length of days: the day is named, in a language code has
     no table for. A part of the day is no day ("de la mañana"). False, so that the time is asked: two different days or months in the span, a day word in the rest of the line, a length of days
-    ("en dos semanas") or an article before a day of the month ("el 30") anywhere in the line."""
+    ("en dos semanas") or an article before a day number with no month after it ("el 30") anywhere in the line."""
     def words(text):
         return re.findall(r"[a-z0-9]+", text)
 
@@ -690,7 +690,12 @@ def _day_in_span(piece: str, seen: str) -> bool:
     if not piece:
         return False
     line = words(nt.normalise(seen)[0])
-    if held(line, UNIT_PHRASES) or any(a in DAY_ARTICLES and DAY_NUMBER_RE.fullmatch(b) for a, b in zip(line, line[1:])):
+    def bare_day(i):          # "el 30" is a second day; "el 30 de octubre" is the date itself
+        after = line[i + 2:]
+        after = after[1:] if after[:1] in (["de"], ["di"], ["du"]) else after
+        return line[i] in DAY_ARTICLES and DAY_NUMBER_RE.fullmatch(line[i + 1]) and not any(tuple(after[:len(m)]) == m for m in MONTH_PHRASES)
+
+    if held(line, UNIT_PHRASES) or any(bare_day(i) for i in range(len(line) - 1)):
         return False
     own = words(PART_OF_DAY_RE.sub(" ", nt.normalise(piece)[0]))
     days, months = held(own, [p for p in DAY_PHRASES if p not in MONTH_PHRASES]), held(own, [p for p in DAY_PHRASES if p in MONTH_PHRASES])
