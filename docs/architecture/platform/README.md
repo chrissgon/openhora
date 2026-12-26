@@ -250,7 +250,7 @@ The names fixed for this work. Use each exactly.
 | Channel rule | An effect is approved with its hash from the terminal or the page (`EFFECT_CHANNELS`), or from a messaging app the project grants that effect's word (`GRANTS`); the conversation and the MCP mode never approve one |
 | Job | An operation whose row says it calls a model or a platform: the local service and the MCP mode start it in a thread and answer at once with a job to ask for again |
 | Shell | A thin front over the operations layer: the terminal command, the conversation, the local service, the MCP mode and the messaging bridge |
-| Shell kit | `runtime/shell_kit.py`: what the local service, the MCP mode and the messaging bridge share (project ids, the words of the status codes, the argument kinds, the job registry); it is not a shell and imports nothing of the runtime |
+| Shell kit | `runtime/shell_kit.py`: what the local service, the MCP mode and the messaging bridge share (project ids, the words of the status codes, the argument kinds, the job registry); it is not a shell and imports nothing of the runtime but the leaf `runtime/error_place.py` |
 | Run copy | The fresh folder a run sees: what entered from the project, plus the staged skill |
 | Run folder | Where a run's copy and output are kept afterwards, `<data_dir>/task-runs/<run id>/` |
 | Path rule | The one function that gives each path a run left one class: `state`, `machine`, `document`, `versioned`, `ignored`, `other` |

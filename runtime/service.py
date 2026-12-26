@@ -111,8 +111,8 @@ The rules of a request, in this order, each a refusal unless the request satisfi
      key, a wrong type or a missing required one is 400 "usage". No query string is read except a route's own.
   6. An unknown path is 404 "not_found", a known path with another method 405 "method", an unknown project id 404.
   7. One route calls one operation and returns what it returned, unchanged, with 200. OpsError code 1 is 409
-     "refused", 2 is 400 "usage", 3 is 412 "not_configured"; anything else is 500 "internal" (the traceback on stderr
-     only). An error body is {"error": "<word>", "message": "<text>"}, and the 412 adds "next", the accept-config command.
+     "refused", 2 is 400 "usage", 3 is 412 "not_configured"; anything else is 500 "internal" (its type and place on
+     stderr, never its message). An error body is {"error": "<word>", "message": "<text>"}, and the 412 adds "next", the accept-config command.
   8. A route whose operation's row has job true (it calls a model or a platform) returns 202 and a job,
      {"job": <n>, "op", "project", "state": "running", "result": null, "error": null, "started_at", "ended_at": null};
      GET /api/v1/jobs/<n> returns it again, "state" "done" or "failed" at the end. A job whose operation calls a model is
@@ -127,7 +127,9 @@ The rules of a request, in this order, each a refusal unless the request satisfi
  10. A static path is served only when its real path is inside the interface folder, with a known extension, no
      dotfile and no listing. /favicon.ico (which browsers ask for by default) is answered with /favicon.svg.
  11. The log line is the method, the path (never the query), the status and the duration. Never a header, a body or the
-     token.
+     token. A path that is no route and was not answered with 200 is written "(another path)". An error nobody expected is
+     written to the log by its type and its place (file and line), and so is the error behind it, never by its message,
+     which can quote a request, a file or an answer (runtime/error_place.py); a refusal keeps its words.
  12. Text a model or a stranger wrote leaves as a JSON string; the page shows it as text, never as markup.
 
 Recorded media (package V1b2-2, limit L68). The upload of a recording (POST /projects/<id>/media), the still of a recording and the download of a
@@ -202,7 +204,6 @@ import socket
 import sys
 import threading
 import time
-import traceback
 import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -287,8 +288,11 @@ WHOLE_MAX = 6000        # characters of the refusal "the configuration is not ac
 def fault_text(error) -> str:
     """An error as the log shows it: one line, cut at FAULT_MAX characters, except the refusal of a configuration that is not accepted (ops_core.NotAccepted, code 3), which is kept
     whole up to WHOLE_MAX: cut at 300 it lost the end of the command (S12)."""
-    text = CONTROL.sub(" ", str(error))
-    return text[:WHOLE_MAX] if type(error).__name__ == "NotAccepted" and getattr(error, "code", None) == 3 else text[:FAULT_MAX]
+    if not isinstance(error, ops.OpsError):
+        return shell_kit.trail(error)
+    whole = type(error).__name__ == "NotAccepted" and error.code == 3
+    said = str(error)[:WHOLE_MAX] if whole else str(ops.core.for_file(error))[:FAULT_MAX]
+    return f"{type(error).__name__}: {CONTROL.sub(' ', said)}"
 
 
 class Usage(Exception):
@@ -753,7 +757,7 @@ def dispatch_loop(service: Service, every: float, stop, op: str = "dispatch") ->
         try:
             getattr(service.ops, "reap", lambda: None)()
         except Exception as e:  # a tick that cannot reap leaves the children for the next one
-            service.log(f"reap: {type(e).__name__}: {CONTROL.sub(' ', str(e))[:300]}")
+            service.log(f"reap: {fault_text(e)}")
         for project in service.projects:
             if service.stopping.is_set():
                 return
@@ -773,7 +777,7 @@ def dispatch_loop(service: Service, every: float, stop, op: str = "dispatch") ->
             except busy:
                 continue
             except Exception as e:  # the loop survives whatever one round raises
-                text = f"{op} of {project['id']}: {type(e).__name__}: {fault_text(e)}"
+                text = f"{op} of {project['id']}: {fault_text(e)}"
                 if last.get((op, project["id"])) != text:
                     service.log(text)
                 last[(op, project["id"])] = text
@@ -1081,8 +1085,8 @@ def handle(service: Service, method: str, path: str, headers: dict, body: bytes,
         return _error(400, "usage", str(e))
     except service.ops.OpsError as e:
         return _ops_error(e)
-    except Exception:  # whatever else: the traceback stays on stderr, the body names nothing
-        service.log("internal error:\n" + traceback.format_exc())
+    except Exception as e:  # whatever else: its type and place go to the log, the body names nothing
+        service.log(f"internal error: {shell_kit.trail(e)}")
         return _error(500, "internal")
 
 
@@ -1116,8 +1120,8 @@ def handle_stream(service: Service, method: str, path: str, headers: dict, strea
         return _error(400, "usage", str(e))
     except service.ops.OpsError as e:
         return _ops_error(e)
-    except Exception:  # whatever else: the traceback stays on stderr, the body names nothing
-        service.log("internal error:\n" + traceback.format_exc())
+    except Exception as e:  # whatever else: its type and place go to the log, the body names nothing
+        service.log(f"internal error: {shell_kit.trail(e)}")
         return _error(500, "internal")
 
 
@@ -1142,8 +1146,9 @@ def _on_lan(connection) -> bool:
 def request_line(method: str, path: str, status: int, seconds: float) -> str:
     """The one log line of a request (rule 11): the method, the path without its query, the status and the duration.
     Nothing else of the request is in it: no header, no body, no query, so no token."""
-    shown = CONTROL.sub(" ", str(path).partition("?")[0])[:200]
-    return f"{CONTROL.sub(' ', str(method))[:16]} {shown} {int(status)} {int(seconds * 1000)}ms"
+    bare = str(path).partition("?")[0]
+    shown = bare[:200] if int(status) == 200 or known_path(bare) else "(another path)"
+    return f"{CONTROL.sub(' ', str(method))[:16]} {CONTROL.sub(' ', shown)} {int(status)} {int(seconds * 1000)}ms"
 
 
 def make_handler(service: Service):
@@ -1229,6 +1234,11 @@ class Server(http.server.ThreadingHTTPServer):
     # once. The class default (5) overflows the accept queue and some systems answer the overflow with a reset
     # (R4-C2). 128 is the usual system ceiling; the listening address is 127.0.0.1, and with --lan one private address too.
     request_queue_size = 128
+    log = staticmethod(shell_kit.default_log)      # serve() gives its own
+
+    def handle_error(self, request, client_address):
+        """What a request's thread did not catch: the class's own prints the whole traceback."""
+        self.log(f"internal error in a request: {shell_kit.trail(sys.exc_info()[1])}")
 
 
 LABELS = (("secret_store", "secret store"), ("credential", "credential"), ("docker", "docker"), ("image", "image"),
@@ -1244,7 +1254,7 @@ def check_projects(ops_module, projects, dispatch_every, log) -> None:
         try:
             report = ops_module.service_check(project["path"], dispatch_every=dispatch_every or 0)
         except Exception as e:  # a check that fails never stops the service
-            log(f"service check of {project['name']}: {type(e).__name__}: {fault_text(e)}")
+            log(f"service check of {project['name']}: {fault_text(e)}")
             continue
         if not isinstance(report, dict):
             continue
@@ -1323,7 +1333,7 @@ def serve(projects, port=8765, poll_every=60.0, dispatch_every=DISPATCH_EVERY, t
                      log, notice_every=notice_every, program=bridge_argv, stop_wait=bridge_stop_wait)
         service.bridge = child
     for one in servers:
-        one.RequestHandlerClass = make_handler(service)
+        one.RequestHandlerClass, one.log = make_handler(service), log
     try:
         write_token(target, token)
     except OSError as e:
@@ -1542,4 +1552,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    shell_kit.quiet(shell_kit.default_log)
     sys.exit(main())

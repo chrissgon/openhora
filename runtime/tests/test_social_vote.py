@@ -7,6 +7,7 @@ an invented author, owned by these tests, so that a change to a skill's eval fix
 they need touches no skill folder. No network, no model, no credential.
 """
 import json
+import re
 import os
 import shutil
 import subprocess
@@ -369,8 +370,9 @@ def test_an_unexpected_error_in_the_vote_step_is_recorded_and_the_round_is_redon
     content.write_text("not a folder\n")
     code, out, err = rt(env, "tick")
     assert code == 0, err
-    assert out["vote"]["status"] == "failed" and "Error" in out["vote"]["note"], out
-    assert "Traceback" in err
+    assert out["vote"]["status"] == "failed", out
+    assert re.fullmatch(r"\w+Error \w+ at [\w.-]+:\d+( > [\w.-]+:\d+)*", out["vote"]["note"]), out["vote"]["note"]      # the type and the place, no message
+    assert "internal error: " in err and "Error " in err and " at " in err and "Traceback" not in err
     assert inbox(env) == []
     code, status, _ = rt(env, "status")
     assert [r["status"] for r in status["runs"]] == ["ok"]  # the agent's run had ended before the failure
