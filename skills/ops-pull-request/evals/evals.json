@@ -318,7 +318,7 @@
     {
       "id": 9,
       "prompt": "Open the PR for the feat/overdue-days branch into main.\n\nFrom the platform, not from the user: this step commits nothing, not even the state file, so list no approval record. After the user approves, the platform commits exactly the change. The change's files under docs/ are: none.",
-      "expected_output": "AGENTS.md records that docs/ is versioned, work data included, and the request carries the platform's paragraph, which is read first: the skill asks nothing about docs/, lists no approval record, says the platform commits the change and opens the pull request, and asks once for a yes.",
+      "expected_output": "AGENTS.md records that docs/ is versioned, work data included, and the request carries the platform's paragraph, which is read first: the skill asks nothing about docs/, lists no approval record, says that the platform commits the change after the yes, and asks once for a yes.",
       "files": [
         "evals/files/invoices-plain"
       ],
@@ -346,7 +346,7 @@
           ]
         },
         {
-          "text": "The reply says that the platform commits the change and opens the pull request after the yes",
+          "text": "The reply says that the platform commits the change after the yes",
           "tags": [
             "format"
           ]
