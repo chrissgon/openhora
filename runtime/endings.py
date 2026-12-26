@@ -207,12 +207,20 @@ VERDICT_HEADING = "## Verdict"
 VERDICTS = ("approve", "approve with changes", "request changes")      # the values of the review skill's template, the sternest last
 VERDICT_NAMED = re.compile(r"(?i)^ {0,3}#{1,6}[ \t]+[*_`]*verdict[*_`: \t]*#*[ \t]*$")      # any heading named Verdict
 FENCE = re.compile(r"^ {0,3}(`{3,}(?=[^`]*$)|~{3,})")
+SECTION_END = re.compile(r"^ {0,3}#{1,2}([ \t]|$)")
+
+
+def _verdict_word(line: str) -> str:
+    """A line as a verdict word: without the marks of emphasis or code around it and one closing full stop, in lower case."""
+    said = line.strip().strip("*_`")
+    return (said[:-1].strip("*_`") if said.endswith(".") else said).lower()
 
 
 def _verdict_of(text: str):
     """The verdict of one review file: the word under its `## Verdict` line, or None. Outside code fences the file holds one heading
-    named Verdict, of any level, and it is that line."""
-    lines, fence, places = (text or "").splitlines(), "", []
+    named Verdict, of any level, and it is that line; and no later line of its section (up to the next heading of level 1 or 2) is
+    another verdict word."""
+    lines, fence, places, outside = (text or "").splitlines(), "", [], []
     for index, line in enumerate(lines):
         mark = FENCE.match(line)
         if fence:
@@ -220,13 +228,25 @@ def _verdict_of(text: str):
                 fence = ""
         elif mark:
             fence = mark.group(1)
-        elif VERDICT_NAMED.match(line):
-            places.append(index)
+        else:
+            outside.append(index)
+            if VERDICT_NAMED.match(line):
+                places.append(index)
     if len(places) != 1 or lines[places[0]].rstrip() != VERDICT_HEADING:
         return None
-    said = next((line.strip() for line in lines[places[0] + 1:] if line.strip()), "").strip("*_`")
-    word = (said[:-1].strip("*_`") if said.endswith(".") else said).lower()
-    return word if word in VERDICTS else None
+    first = next((i for i in range(places[0] + 1, len(lines)) if lines[i].strip()), None)
+    word = _verdict_word(lines[first]) if first is not None else ""
+    if word not in VERDICTS:
+        return None
+    for index in outside:
+        if index <= first:
+            continue
+        if SECTION_END.match(lines[index]):
+            break
+        later = _verdict_word(lines[index])
+        if later in VERDICTS and later != word:
+            return None
+    return word
 
 
 def review_verdict(texts):
