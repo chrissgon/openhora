@@ -178,6 +178,10 @@ def body(doc: dict, sha256: str) -> str:
     lines += [f"- {f['path']}" + (" (executable)" if f["executable"] else "") + f" sha256 {f['sha256']}" for f in doc["files"]]
     if doc["removed"]:
         lines += ["Removed:"] + [f"- {rel}" for rel in doc["removed"]]
+    if doc.get("left_in_project"):
+        lines += ["", phrases.en("PR_DOCUMENTS_STAY")]
+        lines += [f"- {rel}" if rel.isprintable() else f"- {rel.encode('unicode_escape').decode('ascii')}"
+                  for rel in doc["left_in_project"]]
     lines += ["", f"Hash of this effect: {sha256}",
               "Approve exactly this: " + operations.command_line(
                   "approve", "<project>", pending_id="<this pending decision's id>", sha256=sha256),

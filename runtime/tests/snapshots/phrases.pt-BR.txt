@@ -1007,6 +1007,7 @@ PROFILE_TEMPLATE: # Ana Lima\n\n## Papel\nUma frase: o que este agente faz pelo 
 PROJECT_NONE: Esse projeto não existe. Projetos: Acme Launch, Beta Site.
 PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site.
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
+PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte deste pull request e continuam no projeto:
 PUB_NEXT_ACCOUNT_CHANGED: Próximo passo: a conta conectada não é a conta para a qual você aprovou o post, então nada foi publicado. Veja qual conta está conectada e inicie a tarefa de novo.
 PUB_NEXT_ALREADY_PUBLISHED: Próximo passo: nenhum. O registro da plataforma diz que este post já foi publicado.
 PUB_NEXT_NOT_CONFIGURED: Próximo passo: conecte a conta que publica, ou conecte de novo se a conexão acabou, nas configurações do projeto. Depois inicie a tarefa de novo.
