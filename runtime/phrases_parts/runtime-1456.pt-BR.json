@@ -1,4 +1,4 @@
 {"package": "runtime-1456", "table": {
-  "RUN_FILES_REFUSED": "Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Os outros estão guardados: responda aqui e o trabalho continua a partir deles.",
-  "RUN_FILES_LEFT_OUT": "Alguns arquivos de uma tentativa anterior não estão neste trabalho. Eles estão listados no fim. Confira se nada aqui precisa deles."
+  "RUN_FILES_REFUSED": "Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. O que pode ir está guardado: responda aqui e o trabalho continua a partir daí.",
+  "RUN_FILES_LEFT_OUT": "Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a uma versão mais antiga. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora."
 }}

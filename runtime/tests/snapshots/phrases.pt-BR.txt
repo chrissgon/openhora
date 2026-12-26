@@ -1148,9 +1148,9 @@ RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
-RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho. Eles estão listados no fim. Confira se nada aqui precisa deles.
+RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a uma versão mais antiga. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
 RUN_FILES_NOT_SEEN: Esta tarefa pode usar a internet. Por segurança, ela não viu os outros arquivos do projeto. Se ela disser que falta algo no projeto, confira antes.
-RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Os outros estão guardados: responda aqui e o trabalho continua a partir deles.
+RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. O que pode ir está guardado: responda aqui e o trabalho continua a partir daí.
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.

@@ -1,4 +1,4 @@
 {"package": "runtime-1456", "table": {
-  "RUN_FILES_REFUSED": "Some files cannot go with this work. The list at the end says why. The others are kept: answer here and the work goes on from them.",
-  "RUN_FILES_LEFT_OUT": "Some files from an earlier try are not in this work. They are listed at the end. Check that nothing here needs them."
+  "RUN_FILES_REFUSED": "Some files cannot go with this work. The list at the end says why. What can go is kept: answer here and the work goes on from there.",
+  "RUN_FILES_LEFT_OUT": "Some files from an earlier try are not in this work, or went back to an older version. They are listed at the end. Check that nothing here depends on what was left out."
 }}

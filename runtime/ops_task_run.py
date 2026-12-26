@@ -224,7 +224,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                              sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
                              instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
                              unseen=entered["undeclared"],
-                             resumed=(code or {}).get("current"))
+                             resumed=(code or {}).get("current"), lost=(code or {}).get("lost"))
         current = (code or {}).get("current")
         # the module of the gate's effect kind; None when the word or the skill names none
         kind = _effect_kind(gate, meta["requires"])
@@ -323,7 +323,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
         summary = (made or {}).get("summary") or {}
-        if not gate and summary.get("blocked"):      # the next run of this task goes on from the good files
+        if not gate and any(r["path"] for r in summary.get("refused") or []):      # the next run of this task goes on from the good files
             notes.append(["RUN_FILES_REFUSED", {}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
@@ -457,6 +457,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
     if moved:
         doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
+    if chosen.get("left_out_earlier"):      # what an earlier try did and this pull request does not carry
+        doc = {**doc, "left_out": chosen["left_out_earlier"]}
     stay = _left_in_project(ctx, task, chosen)
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
@@ -660,7 +662,9 @@ def _code_state(ctx: dict, task: dict, resume: bool = False) -> dict:
     try:
         dirs = _request_run_dirs(ctx, task["parent_id"])
         # resume: the task's own refused set, so that a refused file costs that file (never for a task with a gate)
-        current = (changeset.resumed(dirs, task["id"]) if resume else None) or changeset.current(dirs)
+        own = changeset.resumed(dirs, task["id"]) if resume else None
+        current = own or changeset.current(dirs)
+        lost = changeset.own_blocked(dirs, task["id"]) if resume and own is None else None
     except changeset.ChangesetError as e:
         return {"refused": f"the request's change set: {e.reason}"}
     if dirty:
@@ -681,7 +685,7 @@ def _code_state(ctx: dict, task: dict, resume: bool = False) -> dict:
         if stopped:
             return {"refused": f"the request's change set was made against the commit {current.get('project_commit')} and the "
                                f"project is at {commit}{stopped}: cancel the request, or put the project back on that commit"}
-    return {"project_commit": commit, "current": current}
+    return {"project_commit": commit, "current": current, **({"lost": lost} if lost else {})}
 
 
 def _stopped_by(project: str, current: dict, commit: str):
@@ -730,22 +734,34 @@ EMPTY_CHANGESET = changeset.canonical_sha256([], [])
 LISTED_MAX = 50      # lines of the refused and left-out files on a card
 
 
-def _left_out_earlier(current, made: dict) -> list:
-    """[{"path", "reason"}] of the paths an earlier try of this work was refused and this run did not make again: a path
-    stays named while the run left it as it was given (absent, or the older version)."""
-    if current is None:
-        return []
-    before = list(current.get("left_out_earlier") or []) + (list(current.get("refused") or []) if current.get("blocked") else [])
-    given = {f["path"]: f["sha256"] for f in current.get("files") or []}
+def _left_out_earlier(current, made: dict, lost, base: dict) -> list:
+    """[{"path", "reason", "state"}] of what an earlier try of this work did that is not in this run's set: a refused
+    path, a released version put back, the work of this task's blocked set that another task did not take, and, after a
+    refused try, a file the run was given and no longer has. A path stays named while the run left it as it was given.
+    state says whether the work has no such file ("absent") or another version of it ("older version")."""
+    held = current or {}
+    given = {f["path"]: f["sha256"] for f in held.get("files") or []}
     now = {f["path"]: f["sha256"] for f in made["files"]}
     again = {r["path"] for r in made["refused"]}
+    before = list(held.get("left_out_earlier") or [])
+    if held.get("blocked"):
+        before += held.get("refused") or []
+    before += [{"path": path, "reason": "went back to the released version"} for path in held.get("restored") or []]
+    if lost:
+        reason = "from an earlier try that another task did not take"
+        before += [{"path": f["path"], "reason": reason} for f in lost.get("files") or [] if given.get(f["path"]) != f["sha256"]]
+        before += [{"path": path, "reason": reason} for path in lost.get("removed") or [] if path not in (held.get("removed") or [])]
+        before += lost.get("refused") or []
+    if held.get("blocked") and made["refused"]:
+        before += [{"path": path, "reason": "gone in a refused try"} for path in given if path not in now and path not in made["removed"]]
     left = {}
     for item in before:
         path = item["path"]
-        made_again = (path in now and now[path] != given.get(path)) or (path in made["removed"] and path not in (current.get("removed") or []))
+        made_again = (path in now and now[path] != given.get(path)) or (path in made["removed"] and path not in (held.get("removed") or []))
         if path and path not in again and not made_again:
-            left[path] = item["reason"]
-    return [{"path": path, "reason": reason} for path, reason in sorted(left.items())]
+            state = "older version" if path in now or (path not in made["removed"] and base.get(path)) else "absent"
+            left.setdefault(path, {"path": path, "reason": item["reason"], "state": state})
+    return [left[path] for path in sorted(left)]
 
 
 def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, entered: dict, code: dict, bound) -> dict:
@@ -760,9 +776,10 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     try:
         made = changeset.compute(dest, result.get("base_commit"), entered["tracked"], facts, checks,
                                  protected=sources.protected_paths(ctx["cfg"]))
-        left = _left_out_earlier(current, made)
+        lost = code.get("lost")
+        left = _left_out_earlier(current, made, lost, entered["base"])
         blocked_start = bool(current and current.get("blocked"))      # its hash already leaves the refused files out
-        if made["refused"] or blocked_start or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
+        if made["refused"] or blocked_start or lost or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
             made.update({"left_out_earlier": left} if left else {})
             made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"],
                         started_from={rel: entered["base"].get(rel) for rel in [f["path"] for f in made["files"]] + list(made["removed"])})
@@ -773,13 +790,14 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
-               "blocked": made["blocked"], "refused": made["refused"], **({"left_out": left} if left else {})}
+               "blocked": made["blocked"], "refused": [{**item, "path": workcopy.shown_path(item["path"])} for item in made["refused"]],
+               **({"left_out": [{**item, "path": workcopy.shown_path(item["path"])} for item in left]} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
-    lines += [f"- {item['change']}: {item['path']}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
-    lines += [f"- removed: {rel}" for rel in made["removed"]]
+    lines += [f"- {item['change']}: {workcopy.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
+    lines += [f"- removed: {workcopy.shown_path(rel)}" for rel in made["removed"]]
     listed = [f"- refused: {workcopy.shown_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
-    listed += [f"- left out earlier: {workcopy.shown_path(item['path'])}: {item['reason']}" for item in left]
+    listed += [f"- left out earlier ({item['state']}): {workcopy.shown_path(item['path'])}: {item['reason']}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"]}
