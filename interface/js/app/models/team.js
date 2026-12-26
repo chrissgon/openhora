@@ -20,7 +20,7 @@ import { PLANNING, shownName } from "./chrome.js";
  * @typedef {import("./chrome.js").RailModel} RailModel
  * @typedef {{ id?: number, role?: string, author?: string, text?: string, created_at?: string, queued?: boolean }} Message
  * @typedef {{ conversation?: string, messages?: Message[], live_count?: number }} ConversationAnswer
- * @typedef {"not-sent" | "too-long" | "queue-full"} SendError
+ * @typedef {import("../../blocks/team.js").TeamError} SendError
  */
 
 /** The conversation the Team tab reads and writes (G-32): the team channel, routed by its mentions. */
@@ -139,9 +139,9 @@ export function agentHref(project, name) {
 }
 
 /**
- * The block's error word for a send that did not go through: the service could not be reached (no answer, status 0), the body was too large (413
- * "too_large"), or the queue of lines waiting for a run was full (the operation's refusal, as a 409 or as the job's failure). Any other refusal or
- * failure is drawn as "not-sent" too: the text is kept in the field either way.
+ * What the block says of a send that did not go through. Its own words where it has them: the service gave no answer (status 0), the body was too large (413
+ * "too_large"), or the queue of lines waiting for a run was full (the operation's refusal, as a 409 or as the job's failure). Any other refusal or failure
+ * was answered by the service, so its sentence is repeated; "refused" when it gave none. The text is kept in the field in every case.
  * @param {unknown} error an `ApiError` of the client, or the `error` object of a failed job (`{error, message, status}`)
  * @returns {SendError | null}
  */
@@ -151,9 +151,10 @@ export function sendError(error) {
   if (e.name === "AbortError") return null;
   const word = typeof e.word === "string" ? e.word : typeof e.error === "string" ? e.error : "";
   const message = typeof e.message === "string" ? e.message : "";
+  if (e.status === 0 || word === "network") return "not-sent";
   if (e.status === 413 || word === "too_large") return "too-long";
   if (message.includes(QUEUE_FULL)) return "queue-full";
-  return "not-sent";
+  return message ? { said: message } : "refused";
 }
 
 /**

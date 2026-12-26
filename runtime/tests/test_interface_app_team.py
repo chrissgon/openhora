@@ -101,9 +101,12 @@ console.log(JSON.stringify([
   t.sendError({ error: "refused", message: refused, status: 409 }),
   t.sendError({ error: "internal", message: "The operation failed.", status: 500 }),
   t.sendError({ name: "AbortError" }), t.sendError(null),
+  t.sendError({ name: "ApiError", status: 400, word: "usage", message: "Your message is too long: shorten it." }),
+  t.sendError({ error: "internal", message: "", status: 500 }),
 ]));
 """)
-    assert out == ["not-sent", "too-long", "queue-full", "queue-full", "not-sent", None, None]
+    assert out == ["not-sent", "too-long", "queue-full", "queue-full", {"said": "The operation failed."}, None, None,
+                   {"said": "Your message is too long: shorten it."}, "refused"], "the service answered: its sentence, never \"unreachable\""
 
 
 # --- the mount, in the shell ----------------------------------------------------------------------------------------------------------------------
@@ -149,6 +152,23 @@ console.log(JSON.stringify({ field: field.value, note: text(".wb-blk-team-foot .
 """)
     assert out["say"] == 1 and out["field"] == "hello team", "the text is put back in the field"
     assert out["words"] in out["note"], "the block's own sentence for a full queue"
+
+
+@needs_node
+def test_a_text_over_the_limit_keeps_the_text_and_says_the_services_own_sentence(tmp_path):
+    sentence = "Your message is too long: it has 9,120 characters and the limit is 8,000. Nothing was done."
+    out = run_node(tmp_path, prelude(f"#/p/{PID}/team", job_state="failed", job_error={"error": "usage", "message": sentence, "status": 400}) + r"""
+import { TEAM_WORDS } from "@JS@/blocks/team.js";
+app.start();
+await settle();
+const field = one(".wb-blk-tcomp-text");
+field.value = "hello team";
+one(".wb-blk-tcomp-send").click();
+await settle();
+console.log(JSON.stringify({ field: field.value, note: text(".wb-blk-team-foot .wb-blk-note"), kept: TEAM_WORDS.kept, say: named("say").length }));
+""")
+    assert out["say"] == 1 and out["field"] == "hello team", "the text is put back in the field"
+    assert out["note"] == f"{sentence} {out['kept']}", "the service's own sentence, then where the text is"
 
 
 @needs_node

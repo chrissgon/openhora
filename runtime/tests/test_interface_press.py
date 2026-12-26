@@ -202,3 +202,32 @@ def test_after_a_stale_answer_the_review_is_read_again_and_typed_words_stay(tmp_
     got = run_node(tmp_path, REREAD)
     assert got["fields"] == ["other words", "typed and not sent"]
     assert got["preview"] == {"words": ["Now: other words."], "confirm": False}
+
+
+TITLES = KIT + r"""
+allowed.push("video-audio-approve", "audio-find");
+const BIDI = "\u202e";
+const stock = { col: 1, pick: "shelf:item-1", source: "shelf", licence: "cc0-1.0", width: 800, height: 600, title: `A shop${BIDI} front` };
+const page = { col: 2, pick: "web:item-2", source: "web", licence: "unverified", title: "A door", page_host: "a page", licence_claim: `free${BIDI} to use`, preview: true };
+const sound = { candidate: "c1", title: `Calm${BIDI} tune`, author: "Rin", licence: "cc0-1.0", source: "loft", seconds: 3 };
+const r = open({ api: {
+  videoMediaFind: async () => { const id = ++jobs; end[id] = { result: { ...found, slots: [{ slot: "beat7", candidates: [stock, page] }] } }; return { job: id }; },
+  audioFind: async () => { const id = ++jobs; end[id] = { result: { confirmed: true, kind: "music", find: "f1", candidates: [sound] } }; return { job: id }; },
+} });
+await r.review.open(1, "review"); await settle();
+click(btn(r.el, "Find media")); await settle();
+const words = [...r.el.walk()].find((n) => n.attrs && n.attrs["aria-label"] === "Words to search music online");
+type(words, "calm");
+click(btn(r.el, "Find music")); await settle();
+const marked = (start) => byClass(r.el, "wb-cr-line").concat(byClass(r.el, "wb-cr-web")).filter((n) => textOf(n).startsWith(start))
+  .map((n) => ({ text: textOf(n), marks: byClass(n, "wb-blk-dcd-hid").length, held: byClass(n, "wb-blk-dcd-hid").map((m) => m.children[0].textContent), translate: n.attrs.translate || null }));
+console.log(JSON.stringify({ picture: marked("Picture 1:"), claim: marked("Claimed by the page"), sound: marked("c1:") }));
+"""
+
+
+@needs_node
+def test_a_hidden_character_in_the_title_of_a_candidate_or_of_a_found_sound_is_drawn_as_a_mark(tmp_path):
+    got = run_node(tmp_path, TITLES)
+    for name, lines in got.items():
+        assert [(line["marks"], line["translate"]) for line in lines] == [(1, "no")], (name, lines)
+        assert lines[0]["held"] == ["\u202e"], "the character itself is kept, inside its mark"
