@@ -14,7 +14,8 @@ mode (runtime/mcp.py). One source for the pieces both used to carry as copies, a
 
 It holds no rule about the work (which words a decision takes, what a state leads to, which channel may approve an
 effect are the operations layer's and the store's), no request rule of a shell (the service's Host, Origin and token
-checks, the MCP mode's channel) and reads no project file. It imports nothing of the runtime: the operations object a
+checks, the MCP mode's channel) and reads no project file. It imports nothing of the runtime but one leaf,
+error_place.py, whose two names the shells that write a log read from here (`trail`, `quiet`): the operations object a
 shell works with (the module ops, or a stand-in) is given to it, and the layer map lets a shell import ops.py and this
 module only. Standard library only. Runs on Python 3.9.
 """
@@ -26,7 +27,8 @@ import os
 import sys
 import threading
 import time
-import traceback
+
+from error_place import quiet, trail  # noqa: F401  (a leaf; the shells read both from here)
 
 JOBS_KEPT = 200                                           # finished jobs kept in memory
 STOP_WAIT = 120.0                                         # seconds the shutdown waits for the threads of the jobs
@@ -211,7 +213,7 @@ class Jobs:
                 if word != "internal" and getattr(e, "next", None):
                     error["next"] = e.next
             else:
-                self.log(f"job {job['job']} ({job['op']}) failed:\n" + traceback.format_exc())
+                self.log(f"job {job['job']} ({job['op']}) failed: {trail(e)}")
                 error = {"error": "internal", "message": INTERNAL, "status": 500}
         with self.lock:
             job.update(state=state, result=result, error=error, ended_at=now())
@@ -237,8 +239,8 @@ class Jobs:
         while True:
             try:
                 self.ops.stop_runs()
-            except Exception:
-                self.log("stop_runs failed:\n" + traceback.format_exc())
+            except Exception as e:
+                self.log(f"stop_runs failed: {trail(e)}")
             with self.lock:
                 alive = [t for t in list(threads) + self.threads
                          if t.is_alive() and t is not threading.current_thread()]

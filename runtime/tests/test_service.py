@@ -333,7 +333,8 @@ def test_the_token_is_never_in_a_response_a_url_or_a_log_line(world):
     # A line of the log holds the method, the path without its query, the status and the time, and nothing else.
     line = service.request_line("GET", f"/api/v1/projects?token={TOKEN}\nfake line", 200, 0.0123)
     assert line == "GET /api/v1/projects 200 12ms" and TOKEN not in line
-    assert service.request_line("GET\r\nX", "/a\nb", 404, 0) == "GET  X /a b 404 0ms"
+    assert service.request_line("GET\r\nX", "/a\nb", 200, 0) == "GET  X /a b 200 0ms"
+    assert service.request_line("GET", "/a\nb", 404, 0) == "GET (another path) 404 0ms"
     # The routes carry no token argument, in a body or in a query.
     for row in operations.OPERATIONS:
         assert not [a for a in row["args"] if "token" in a["name"].lower()]
@@ -567,7 +568,8 @@ def test_a_refused_operation_becomes_its_documented_status(world):
         got, _, body = call(world, "GET", path)
         assert got == 500 and body == {"error": "internal", "message": "internal error"}
         assert "Traceback" not in json.dumps(body) and "/home/example" not in json.dumps(body)
-    assert any("Traceback" in line and "RuntimeError" in line for line in world.lines)  # the traceback is on stderr's side
+    assert any(line.startswith("internal error: RuntimeError at ") for line in world.lines)  # the type and the place are in the log
+    assert "Traceback" not in "\n".join(world.lines) and "secret detail" not in "\n".join(world.lines)
     world.lines.clear()
     # A job that fails ends failed with the same words, and a refusal of a job's operation does not hide in a 202.
     world.fake.answers["route"] = ops.OpsError("the planning agent is answering another request of this project", 1)
@@ -579,7 +581,7 @@ def test_a_refused_operation_becomes_its_documented_status(world):
     world.fake.answers["sync"] = RuntimeError("boom")
     failed = wait_job(world, call(world, "POST", api(world, "/sync"), {})[2]["job"])
     assert failed["error"] == {"error": "internal", "message": "internal error", "status": 500}
-    assert any("Traceback" in line for line in world.lines)
+    assert any(" (sync) failed: RuntimeError at " in line for line in world.lines)
 
 
 def test_a_route_that_calls_a_model_returns_a_job_and_the_job_ends_with_the_operations_result(world):
@@ -656,7 +658,9 @@ def test_the_dispatch_loop_calls_the_dispatcher_for_each_project_and_survives_an
     paths = [c[1] for c in world.fake.named("dispatch")]
     assert paths[:2] == [world.projects[0]["path"], world.projects[1]["path"]]    # each project, in the order given
     assert set(paths) == {p["path"] for p in world.projects} and paths.count(paths[0]) >= 2
-    assert [x for x in world.lines if "failed" in x] == [f"dispatch of {world.projects[0]['id']}: RuntimeError: the round failed"]
+    [line] = [x for x in world.lines if "RuntimeError" in x]
+    assert line.startswith(f"dispatch of {world.projects[0]['id']}: RuntimeError at ") and " > " not in line.split("RuntimeError at ")[0]
+    assert "test_service.py:" in line and "the round failed" not in line
     assert not world.svc.exclusive                                                  # the model slot is given back
 
 
