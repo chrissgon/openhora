@@ -151,6 +151,42 @@ def remove_in(parent_fd: int, name: str) -> bool:
         return False
 
 
+REPLACED_WHY = "it holds the text a document had before the run's version was placed over it"
+
+
+def _holds_replaced(parent_fd: int, name: str) -> bool:
+    """Whether the run folder has `held/before/` with something in it: the only copy of the person's text from before a
+    waiting document was placed (runtime/held_documents.py). No link is followed."""
+    opened = []
+    try:
+        for part in (name, "held", "before"):
+            opened.append(_open_dir(opened[-1] if opened else parent_fd, part))
+        return bool(os.listdir(opened[-1]))
+    except OSError:
+        return False
+    finally:
+        for fd in opened:
+            os.close(fd)
+
+
+def _remove_but_replaced(parent_fd: int, name: str) -> None:
+    """Remove everything of a run folder but `held/before/`."""
+    top = _open_dir(parent_fd, name)
+    try:
+        for child in os.listdir(top):
+            if child != "held":
+                remove_in(top, child)
+        held = _open_dir(top, "held")
+        try:
+            for child in os.listdir(held):
+                if child != "before":
+                    remove_in(held, child)
+        finally:
+            os.close(held)
+    finally:
+        os.close(top)
+
+
 NOTHING_THERE = (errno.ENOENT, errno.ENOTDIR, errno.ELOOP)      # the only errors that mean "nothing of ours here": a folder that is missing, not a folder, or a link
 
 
@@ -372,6 +408,10 @@ def _sweep_base(ctx, data_fd, base: str, store_rows: bool, now: float, days: int
                 why = "the highest number: the next folder is numbered after it"
             if why is not None:
                 out["kept"].append({"path": path, "why": why})
+            elif store_rows and _holds_replaced(base_fd, name):
+                if not dry_run:
+                    _remove_but_replaced(base_fd, name)
+                out["kept"].append({"path": path, "why": REPLACED_WHY})
             elif dry_run:
                 out["removed"].append(path)
             elif remove_in(base_fd, name):
