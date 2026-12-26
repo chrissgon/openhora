@@ -408,7 +408,7 @@ def test_the_not_planned_lines_stay_after_a_change(tree):
 
 def test_the_operation_is_the_terminals_of_the_group_request():
     row = next(r for r in operations.OPERATIONS if r["name"] == "plan-level")
-    assert row["channels"] == ("terminal",) and row["natural"]["class"] == "D" and row["model"] is False
+    assert row["channels"] == ("terminal",) and row["natural"]["class"] == "G" and row["model"] is False
     assert "plan-level" in operations.GROUPS["request"]["operations"]
 
 

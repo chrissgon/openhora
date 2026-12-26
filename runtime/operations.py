@@ -252,7 +252,7 @@ OPERATIONS = (
               {"name": "delivery", "kind": "int"}),
      "channels": ("terminal",), "model": False, "channel_arg": True,
      "help": "change the size of the change of a plan (small, standard or large; --delivery for a request of several): a new plan replaces the old one, which can no longer be approved",
-     "natural": {"class": "D", "since": 5, "order": 218, "privacy": "own", "cost": "none",
+     "natural": {"class": "G", "since": 5, "order": 218, "privacy": "own", "cost": "none",
                  "what": "change the size of a plan (from its card)",
                  "about": "Change the size of the change of a plan, from its card; id is the card's number.",
                  "slots": {}}},

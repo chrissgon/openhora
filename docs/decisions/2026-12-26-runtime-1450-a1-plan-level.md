@@ -8,6 +8,6 @@
 
 **Choices made while building.** `levels` entries also hold `delivery` and `item`, so a page can say which delivery they are about. The line of a plan with no choice (`code-change`, a named flow) is the reason alone, because the sentence of a size would speak of a review that flow does not have. The wording of the level texts of `fix-bug` small and `improve-code` small was written from the task's description, which did not give the whole sentence.
 
-**The interpreter.** The row of `plan-level` is class D, as decided, with `since` 5, one above the served catalog: a D row of a served version enters the catalog, whose hash every enabling entry pins. So the catalog and its hash do not move, and a line in words never reaches the operation. The record check of the registry test now allows 5.
+**The interpreter.** The task asked for class D. While `plan-level` is a terminal command only, the table's own rule is that such an operation is class G, never run from a line, so it is G; the change that adds the page to its channels makes it D. `since` is 5, one above the served catalog: a row of a served version enters the catalog, whose hash every enabling entry pins. So the catalog and its hash do not move. The record check of the registry test now allows 5.
 
 **Open.** The new sentences (English and Brazilian Portuguese) wait for the maintainer; the change does not merge before.
