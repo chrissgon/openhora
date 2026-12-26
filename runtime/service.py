@@ -367,6 +367,8 @@ ROUTES = (
     _route("GET", "/projects/{p}/version", "version", take=()),
     _route("GET", "/projects/{p}/commands", "commands", take=()),
     _route("GET", "/versions", own="versions"),
+    _route("GET", "/clock", own="clock"),
+    _route("GET", "/projects/{p}/tasks/{id}/history", "task-history", bind={"task_id": "id"}, take=()),
     _route("POST", "/projects/{p}/conversation", "say"),
     _route("POST", "/projects/{p}/ask", "ask"),
     _route("POST", "/projects/{p}/sync", "sync"),
@@ -1072,6 +1074,10 @@ def handle(service: Service, method: str, path: str, headers: dict, body: bytes,
             if query:
                 raise Usage("this route takes no query")
             return _json(200, _versions(service))
+        if route["own"] == "clock":     # the machine's own clock: no project is read, so one answer serves every project of the page
+            if query:
+                raise Usage("this route takes no query")
+            return _json(200, service.ops.clock())
         if route["own"] == "job":
             if query:
                 raise Usage("this route takes no query")

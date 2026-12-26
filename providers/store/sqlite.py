@@ -3656,6 +3656,40 @@ def runs_since(conn: sqlite3.Connection, since: str, *, agent: str | None = None
     return [row_dict(r) for r in conn.execute(RUNS_SINCE, (since, agent, agent)).fetchall()]
 
 
+def ends_by_decision(conn: sqlite3.Connection) -> dict:
+    """{task id: the time of the decision that ended it}: the latest one released or approved. It reads two columns and writes nothing."""
+    query = "SELECT task_id, MAX(resolved_at) AS at FROM pending_decisions WHERE resolution IN ('released', 'approved') GROUP BY task_id"
+    return {row["task_id"]: row["at"] for row in conn.execute(query)}
+
+
+# When things happened (PAGE-TODAY): when a row of the store began and ended, and nothing a person or a model wrote. Each query names its
+# columns, so no title, body, payload, answer, note, error, path or sender leaves the store through it.
+MOMENTS = {
+    "tasks": ("SELECT id, parent_id, agent, state, step_kind IS NOT NULL AS step, remote_id IS NOT NULL AS mirrored, created_at, updated_at FROM tasks "
+              "WHERE {id} AND (created_at >= ?2 AND created_at < ?3 OR updated_at >= ?2 AND created_at < ?3)", "id"),
+    "runs": ("SELECT r.id, r.task_id, t.parent_id, t.agent, r.status, r.ending, r.started_at, r.ended_at FROM task_runs r JOIN tasks t ON t.id = r.task_id "
+             "WHERE {id} AND (r.started_at >= ?2 AND r.started_at < ?3 OR r.ended_at >= ?2 AND r.ended_at < ?3)", "r.task_id"),
+    "decisions": ("SELECT d.id, d.task_id, d.run_id, t.parent_id, t.agent, d.kind, d.status, d.resolution, d.resolved_by, d.created_at, d.resolved_at "
+                  "FROM pending_decisions d JOIN tasks t ON t.id = d.task_id "
+                  "WHERE {id} AND (d.created_at >= ?2 AND d.created_at < ?3 OR d.resolved_at >= ?2 AND d.resolved_at < ?3)", "d.task_id"),
+}
+
+
+def moments(conn: sqlite3.Connection, since: str = "", until: str = "~", task_id: int | None = None) -> dict:
+    """The rows that began or ended from `since` to before `until` (stored times, UTC), all of them by default: {"tasks", "runs", "decisions"}. With task_id, that task's own rows. A read: it writes nothing."""
+    out = {}
+    for name, (query, column) in MOMENTS.items():
+        out[name] = [row_dict(r) for r in conn.execute(query.format(id="?1 IS NULL" if task_id is None else f"{column} = ?1"), (task_id, since, until))]
+    for row in out["tasks"]:
+        if row["step"] and row["state"] == "failed":      # the engine's own record of the failure says when: closed words, read for its time alone
+            state = conn.execute("SELECT step_state FROM tasks WHERE id = ?", (row["id"],)).fetchone()["step_state"]
+            try:
+                row["failed_at"] = ((json.loads(state or "null") or {}).get("failure") or {}).get("at") or None
+            except (ValueError, AttributeError):
+                row["failed_at"] = None
+    return out
+
+
 def action_add(conn: sqlite3.Connection, *, kind: str, idempotency_key: str, target: str, payload_sha256: str,
                result) -> dict:
     """The verb action-add, in process: the same checks and the same internal code. result is an object, or its

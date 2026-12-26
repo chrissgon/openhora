@@ -42,7 +42,7 @@ def feed_line(at: str, kind: str, event: str, agent, id_: int, title, **more) ->
     return line
 
 
-CLOCK = {"zone": "UTC", "approximate": False, "offset_minutes": 0, "now": f"{DAY}T12:00:00.000Z"}
+CLOCK = {"zone": "UTC", "approximate": False, "offset_minutes": 0, "now": f"{DAY}T12:00:00.000Z", "day": DAY, "day_start": f"{DAY}T00:00:00.000000Z"}
 FEED_LINES = [
     feed_line("09:00", "request", "created", AGENTS[0], 7, "Add the pricing page"),
     feed_line("09:05", "task", "running", A1, 41, "Write the pricing copy"),

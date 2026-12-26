@@ -329,6 +329,8 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `connections` | - | `connections` |
 | `artifacts` | - | `artifacts` |
 | `artifact` | `--path` | `artifact` |
+| `clock` | - | `clock` |
+| `task-history` | `--task` | `task_history` |
 | `stop-runs` | `[--all]` | `stop_runs` |
 | `service-check` | `[--dispatch-every]` | `service_check` |
 | `source-add` | `--source` `--type` `--origin` `[--description]` | `source_add` |
@@ -535,6 +537,8 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/version` | `version` | - | none | - | - |
 | GET | `/projects/{p}/commands` | `commands` | - | none | - | - |
 | GET | `/versions` | the service's own `versions` | - | - | - | - |
+| GET | `/clock` | the service's own `clock` | - | - | - | - |
+| GET | `/projects/{p}/tasks/{id}/history` | `task-history` | `task_id` from `{id}` | none | - | - |
 | POST | `/projects/{p}/conversation` | `say` | - | every other argument | - | - |
 | POST | `/projects/{p}/ask` | `ask` | - | every other argument | - | - |
 | POST | `/projects/{p}/sync` | `sync` | - | every other argument | - | - |

@@ -814,8 +814,7 @@ export function standingList(p, options) {
   return mocked("standingList", () => send("GET", `/projects/${enc(p)}/standing`, options));
 }
 
-// A route the service does not have yet: G-6.
-/** GET /clock: {zone, approximate, offset_minutes, now}, the runtime's zone and the time now (day and night, the seasons). */
+/** GET /clock: {zone, approximate, offset_minutes, now, day, day_start}, the runtime's zone, the time now, today's date and the moment today began (day and night, the seasons). */
 export function clock(options) {
   return mocked("clock", () => send("GET", "/clock", options));
 }
@@ -928,8 +927,7 @@ export function agentStates(p, options) {
   return mocked("agentStates", () => send("GET", `/projects/${enc(p)}/agent-states`, options));
 }
 
-// A route the service does not have yet: G-22.
-/** GET /projects/{p}/tasks/{id}/history (op `task-history`): {changes: [{task, from, to, at}]}, oldest first. */
+/** GET /projects/{p}/tasks/{id}/history (op `task-history`): {changes: [{task, from, to, at}], left_out}, oldest first: the changes a record holds the time of. */
 export function taskHistory(p, id, options) {
   return mocked("taskHistory", () => send("GET", `/projects/${enc(p)}/tasks/${enc(id)}/history`, options));
 }

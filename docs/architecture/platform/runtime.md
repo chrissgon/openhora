@@ -184,6 +184,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/natural_writes_mail.py` | The mail family of the writes asked in words (package NR-5b, SPEC-NATURAL-WRITES 2 and 3.3 to 3.4): the closed forms of an e-mail sent, a reply, a draft, and the messages of the person's own mailbox archived, moved, marked or sent to the trash. |
 | `runtime/operations.py` | The table of operations: the one place that says what the operations layer (runtime/ops.py) offers to a shell. |
 | `runtime/ops.py` | The operations layer of the task runtime: every operation a person or a scheduler can perform, once. |
+| `runtime/ops_activity.py` | What happened, and when (PAGE-TODAY, #1522): the reads a room's board and the city's day are drawn from. |
 | `runtime/ops_actor.py` | Who acted (package POL-2), in the operations layer: the sender of a messaging app, the profile the accepted configuration gives that sender, and the record of both with a decision. |
 | `runtime/ops_any_question.py` | The answers to a question the interpreter read (ANY-QUESTION): a card's own lines, and how the person's recent cards ended. |
 | `runtime/ops_ask.py` | The answer from sources (package AQ-1): `ask`, one question answered from the converted text of the sources that code selected. |
@@ -821,6 +822,8 @@ The limit's text and the stage that built it come from the contract's table; the
 | `connections` | - | `connections` |
 | `artifacts` | - | `artifacts` |
 | `artifact` | `--path` | `artifact` |
+| `clock` | - | `clock` |
+| `task-history` | `--task` | `task_history` |
 | `stop-runs` | `[--all]` | `stop_runs` |
 | `service-check` | `[--dispatch-every]` | `service_check` |
 | `source-add` | `--source` `--type` `--origin` `[--description]` | `source_add` |
@@ -1002,6 +1005,8 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `artifact` | `artifact` | terminal, page, mcp, messaging | no | the text of one file under docs/ of the project, read-only |
 | `artifact_raw` | `artifact-raw` | page | no | the bytes of one image under docs/ of the project (png, jpeg, webp or svg, by its magic number), read-only; the service answers them with their media type |
 | `version` | `version` | page, mcp | no | the change signal of the project's store: a number that grows on every write, and about when the store was last written (the time can move with no write) |
+| `clock` | `clock` | terminal, page | no | the time now, the zone and the day by the clock of the computer that runs openhora |
+| `task_history` | `task-history` | terminal, page | no | the changes of one task or request that a record holds the time of: created, ran, waited, ended |
 | `commands` | `commands` | page | no | the commands of the conversation as rows, command, arguments and help line, in the order /help prints them (the page lists them when the person types /) |
 | `stop_runs` | `stop-runs` | terminal | no | end the runs this process started (the local service calls it before it exits); with --all, every task run of the project that a live process holds |
 | `service_check` | `service-check` | terminal | no | what the local service checks at its start: the secret store, the credential, docker, the eval image and whether it dispatches (the service calls it for each project) |
