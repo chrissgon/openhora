@@ -301,7 +301,7 @@ def limit_reached(limits: dict, result: dict):
     """The sentence that names the limit a failed run reached, or None: the task's own cost limit when it is the one in force and no new
     start was allowed (result["cost_stop"], lab.run_skill's cost_of), the task's time limit when the run failed by timeout, the task's spend limit when the
     cost the attempts reported (lab.reported_usage) is at the limit. Nothing when the task has no limit of its own in force: a run that
-    was not started again then keeps the failure's own reason (lab.NOT_ALLOWED or lab.NOT_KNOWN), which names no task's limit. The cost
+    was not started again then keeps the failure's own reason (the last attempt's, ending in lab.NOT_ALLOWED or lab.NOT_KNOWN), which names no task's limit. The cost
     sentences are phrases (refusal_note.cost_stopped): stored in English, said in the person's language."""
     stop = result.get("cost_stop")
     if stop and limits["cost_named"] is not None:

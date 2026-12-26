@@ -27,14 +27,15 @@
       "cache_read_usd_per_mtok": 0.01,
       "cache_write_usd_per_mtok": 0.125,
       "cache_write_1h_usd_per_mtok": 0.2,
-   "long_input_usd_per_mtok": 0.5,
-   "long_output_usd_per_mtok": 2.5,
-   "long_cache_read_usd_per_mtok": 0.05,
-   "long_cache_write_usd_per_mtok": 0.625,
-   "long_cache_write_1h_usd_per_mtok": 1,
+      "long_over_prompt_tokens": 100000,
+      "long_input_usd_per_mtok": 0.5,
+      "long_output_usd_per_mtok": 2.5,
+      "long_cache_read_usd_per_mtok": 0.05,
+      "long_cache_write_usd_per_mtok": 0.625,
+      "long_cache_write_1h_usd_per_mtok": 1,
       "source": "https://platform.claude.com/docs/en/about-claude/pricing",
       "accessed": "2026-12-03",
-      "notes": "the base tier, for prompts up to 100,000 tokens (cache_write is the 5-minute price, cache_write_1h the 1-hour price); a request whose prompt is over 100,000 tokens, cache reads and writes counted, pays input 0.5, output 2.5, cache read 0.05 and cache write 0.625 (1-hour 1) per million tokens: the long_ fields, which only a cost that must not be understated reads"
+      "notes": "the base tier, for prompts up to 100,000 tokens (cache_write is the 5-minute price, cache_write_1h the 1-hour price); a request whose prompt is over 100,000 tokens, cache reads and writes counted, pays input 0.5, output 2.5, cache read 0.05 and cache write 0.625 (1-hour 1) per million tokens: the long_ fields, which only a cost that must not be understated reads, and only when the attempt's prompt tokens together are over long_over_prompt_tokens"
     },
     "anthropic/claude-opus-5-5": {
       "aliases": [

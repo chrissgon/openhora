@@ -132,13 +132,17 @@ def metered_usage(run_dir) -> dict | None:
     return {**total, "unknown_responses": unknown}
 
 
+ABSURD_USD = 10_000      # no attempt spends this: a figure over it is not a cost, and no note prints it
+
+
 def attempt_cost(folder, price):
     """What one attempt spent, in dollars: folder is the set-aside folder of the attempt (failed-<n>/, early-end-<n>/ or paused-<n>/,
     absolute). The larger of the adapter's own `cost_usd` (outputs/timing.json) and the key proxy's count (metered_usage) at `price`
     (an entry of the price table, or None). With no figure of the adapter (a killed one leaves none), the count is priced at the
-    highest price the entry holds for each kind (prices.ceiling), since the count does not say which tier a request was. 0 when the
+    highest price the entry holds for each kind (prices.ceiling), since the count does not say which tier a request was; a higher tier counts only when the
+    attempt's prompt tokens together pass its threshold. 0 when the
     model was never reached (_never_started). None when the folder has neither figure, when the count is a lower bound (answers the
-    proxy could not count) or cannot be priced, or when a number is past what a number holds: never a guess. A count of no token
+    proxy could not count) or cannot be priced, when the adapter's figure is over ABSURD_USD, or when a number is past what a number holds: never a guess. A count of no token
     is 0, with or without a price."""
     outputs = os.path.join(folder, "outputs")
     if _never_started(outputs):
@@ -152,12 +156,14 @@ def attempt_cost(folder, price):
     try:
         if isinstance(reported, bool) or not isinstance(reported, (int, float)) or not math.isfinite(reported) or reported < 0:
             reported = None
+        if reported is not None and reported > ABSURD_USD:
+            return None
         counted = None
         metered = metered_usage(folder)
         if metered is not None:
             if metered["unknown_responses"]:
                 return None
-            at = price if reported is not None else price_table.ceiling(price)
+            at = price if reported is not None else price_table.ceiling(price, sum(metered[kind] for kind in KINDS if kind != "output"))
             counted = recompute(metered, at) if any(metered[kind] for kind in KINDS) else 0.0
             if counted is None:
                 return None

@@ -40,6 +40,9 @@ esac
 '''
 
 
+FAILS_AS = {"limit": "adapter", "adapter": "adapter", "early": "early_end"}     # the failure kind of the last start
+
+
 def plan_starts(world, *starts) -> None:
     (world["adapter"] / "run-prompt.sh").write_text(ADAPTER, encoding="utf-8")
     (world["adapter"] / "plan.txt").write_text("".join(f"{s}\n" for s in starts), encoding="utf-8")
@@ -69,7 +72,7 @@ def test_after_a_pause_the_new_start_gets_what_is_left(world):
 def test_a_retry_gets_what_is_left(world, kind):
     out = run(world, f"{kind} 0.20", f"{kind} 0.20", "ok 0.01")
     assert given(world) == ["0.50", "0.30"]  # 0.10 is left, less than one start has spent: no third start
-    assert out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_STOPPED", spent="0.40", limit="0.50")}
+    assert out["failure"] == {"kind": FAILS_AS[kind], "reason": said("TASK_COST_STOPPED", spent="0.40", limit="0.50")}
 
 
 def test_a_retry_after_a_timeout_reads_the_key_proxys_meter(world, monkeypatch):
@@ -96,7 +99,7 @@ def test_a_pause_before_anything_was_spent_waits_and_starts_with_the_whole_limit
 @pytest.mark.parametrize("kind", ["limit", "adapter", "early"])
 def test_an_unknown_spend_starts_nothing(world, kind):
     out = run(world, f"{kind} -", "ok 0.01")
-    assert given(world) == ["0.50"] and out["failure"] == {"kind": "adapter", "reason": said("TASK_COST_UNKNOWN", limit="0.50")}
+    assert given(world) == ["0.50"] and out["failure"] == {"kind": FAILS_AS[kind], "reason": said("TASK_COST_UNKNOWN", limit="0.50")}
 
 
 def test_the_pause_still_holds_every_other_run(world, tmp_path):
@@ -162,9 +165,11 @@ NOT_ALLOWED = "the run stopped: what is left of its spending limit does not allo
 NOT_KNOWN = "the run stopped: what it spent is not known, so it was not started again"
 
 
-@pytest.mark.parametrize("start, note", [("adapter 0.20", NOT_ALLOWED), ("limit 0.29", NOT_ALLOWED), ("adapter -", NOT_KNOWN)],
+@pytest.mark.parametrize("start, note", [("adapter 0.20", f"adapter exit 1: the provider is down; {NOT_ALLOWED}"),
+                                         ("limit 0.29", f"adapter exit 1: usage limit reached; {NOT_ALLOWED}"),
+                                         ("adapter -", f"adapter exit 1: the provider is down; {NOT_KNOWN}")],
                          ids=["stopped", "paused", "unknown"])
-def test_when_the_limit_is_not_the_tasks_own_the_note_is_neutral(world, monkeypatch, start, note):
+def test_when_the_limit_is_not_the_tasks_own_the_note_says_the_last_reason_and_that_a_limit_stopped_the_run(world, monkeypatch, start, note):
     monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.3)
     _item, row = approved_task(world, with_limit(max_cost_usd=0.5))
     plan_starts(world, start, "ok 0.01")
@@ -172,6 +177,13 @@ def test_when_the_limit_is_not_the_tasks_own_the_note_is_neutral(world, monkeypa
     assert given(world) == ["0.30"] and out["failure"] == {"kind": "adapter", "reason": note}
     stored = ops.task(world["path"], row["id"])["task"]["note"]
     assert stored == note and "task's cost limit" not in stored and refusal_note._cost_said(stored) is None
+
+
+def test_when_the_limit_is_not_the_tasks_own_an_early_end_keeps_its_kind(world, monkeypatch):
+    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.3)
+    out = run(world, "early 0.20", "ok 0.01")
+    assert out["failure"]["kind"] == "early_end" and out["failure"]["reason"].startswith("the model ended its turn early on all 1 attempt(s): ")
+    assert out["failure"]["reason"].endswith(f"; {NOT_ALLOWED}")
 
 
 def test_what_is_left_is_rounded_down_to_the_cent(world):
@@ -239,3 +251,8 @@ def test_less_than_a_cent_left_starts_nothing(tmp_path, limit, spent):
 @pytest.mark.parametrize("limit, spent, left", [("0.05", 0.01, "0.04"), ("0.05", 0.012, "0.03")])
 def test_the_smallest_limits_still_start_again(tmp_path, limit, spent, left):
     assert left_after(tmp_path, limit, spent) == left
+
+
+@pytest.mark.parametrize("spent", [10001.0, 1e308])
+def test_an_absurd_amount_is_said_as_unknown(spent):
+    assert refusal_note.cost_stopped("TASK_COST_STOPPED", 0.5, spent) == said("TASK_COST_UNKNOWN", limit="0.50")

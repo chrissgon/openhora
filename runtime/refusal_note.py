@@ -41,7 +41,8 @@ import sys
 import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import hidden_text  # noqa: E402  (the same folder)
+import costs  # noqa: E402  (the same folder)
+import hidden_text  # noqa: E402
 import phrases  # noqa: E402
 import steps  # noqa: E402  (note_text: the note a failure record makes)
 
@@ -98,10 +99,12 @@ def _unexpected_place(stored) -> str:
 
 def cost_stopped(key: str, limit: float, spent=None) -> str:
     """The note stored for a task stopped by its cost limit, in English. TASK_COST_UNKNOWN says no amount spent, and is the note
-    too for an amount past what a number holds."""
+    too for an amount past what a number holds or past costs.ABSURD_USD."""
     try:
         spent = None if spent is None else float(spent)
     except OverflowError:
+        key, spent = "TASK_COST_UNKNOWN", None
+    if spent is not None and spent > costs.ABSURD_USD:
         key, spent = "TASK_COST_UNKNOWN", None
     return phrases.en(key).format(limit=f"{limit:.2f}", spent=f"{spent or 0:.2f}")
 
