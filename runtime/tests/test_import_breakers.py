@@ -96,8 +96,10 @@ RUNTIME = REPO / "runtime"
 # and whether the sender holds the group or may talk (two more calls on the edge to `operations`, already listed): +3 calls, +1 edge. 75 lazy calls, 58 edges, 0 debt.
 # ASK-AFTER-ROUTER (issue #1370): the three calls ops_say made to ops_ask are one, in `ops_say._asks()`, which ops_natural reaches through its `_say()`: -2 calls, +0 edges. 73 lazy calls, 58 edges, 0 debt.
 # Nothing raises a number without a reason written beside it; 44-B and 44-C lower them.
-LAZY_CALLS_BUDGET = 73
-LAZY_EDGES_BUDGET = 58
+# 2026-12-26, RUN-OUT-2 (#1416): +1 cycle edge and +1 call, lab -> ops_core: lab._said names an unexpected error by ops_core.place, and ops_core imports lab at its top.
+# The follow-up that moves `place` to a leaf module lowers both again.
+LAZY_CALLS_BUDGET = 74
+LAZY_EDGES_BUDGET = 59
 PLAIN_DEBT_BUDGET = 0
 
 CYCLE = ("cycle: the target reaches this module through top-level imports, so a top-level import here would close an import cycle")
@@ -123,6 +125,7 @@ ROWS = (
     ("dispatcher", LIGHT_ENTRY, "lab"),
     ("event_lookup", CYCLE, "event_series"),
     ("interpreter_route", LIGHT_LAB, "lab"),
+    ("lab", CYCLE, "ops_core"),
     ("mail_compose", CYCLE, "interpreter_enable ops_interpret"),
     ("natural_writes", CYCLE, "turn_gate"),
     ("ops_cancel", CYCLE, "board"),

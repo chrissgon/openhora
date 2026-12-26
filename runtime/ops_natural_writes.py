@@ -39,9 +39,11 @@ from __future__ import annotations
 import importlib
 import re
 import sys
+import time
 
 import account_start
 import drafts
+import line_received
 import line_stage
 import list_pick
 import natural
@@ -83,6 +85,11 @@ def _slot(channel, sender):
 def live(channel, sender):
     """The sender's live write draft, or None."""
     return drafts.get(*_slot(channel, sender), "write")
+
+
+def _keep(channel, sender, state: dict) -> None:
+    """Keep the draft whose question is asked now, asked again included, with its place in the count and the moment it was made (DRAFT-ONCE, #1430)."""
+    drafts.put(*_slot(channel, sender), dict(state, n=line_received.tick(), kept=time.time(), shown=None, failed=False), "write", ttl=DRAFT_TTL)
 
 
 def forget(channel, sender) -> None:
@@ -384,10 +391,10 @@ def _ask(ctx: dict, state: dict, spec: dict, channel, sender, extras: dict) -> s
     if ask.get("engine"):
         state["slots"]["_engine"] = ask["engine"]
     state["slots"].update(ask.get("keep") or {})          # what the family asks the draft to remember while the question is open (BL5E: the snapshot a list of mail was drawn from)
-    drafts.put(*_slot(channel, sender), state, "write", ttl=DRAFT_TTL)
+    text = state["question"] = sentence_of(ctx, {**ask, "options": options}, state["slots"])
+    _keep(channel, sender, state)
     extras["stored"] = _t(ctx, "NW_PRIVATE_REPLY")
     extras["asked"] = True
-    text = sentence_of(ctx, {**ask, "options": options}, state["slots"])
     if extras.pop("discarded", False):
         text = _t(ctx, "NT_DISCARDED") + " " + text
     return text
@@ -635,8 +642,9 @@ def _option(state: dict, said: str):
 
 
 def answers(ctx: dict, state: dict, said: str) -> bool:
-    """Whether a line is an answer to the sender's open write question (reads, changes nothing)."""
-    return _classify(ctx, state, said) is not None
+    """Whether a line is an answer to the sender's open write question (reads, changes nothing). A second delivery of a line the draft already took (`line_received.newer`) counts as
+    one, so that it is no new request."""
+    return _classify(ctx, state, said) is not None or (line_received.newer(state, said) and said.strip() in state["said"])
 
 
 def answer(project: str, ctx: dict, state: dict, said: str, channel, sender, extras: dict):
@@ -656,10 +664,11 @@ def answer(project: str, ctx: dict, state: dict, said: str, channel, sender, ext
         return _t(ctx, "NW_GIVE_UP")
     if found["kind"] == "retry":
         state["retries"] = state.get("retries", 0) + 1
-        drafts.put(*slot, state, "write", ttl=DRAFT_TTL)
+        state["question"] = sentence_of(ctx, {"engine": state["slots"].get("_engine") if state["need"] in ("time", "reading", "weekday") else None, "sentence_key": state["sentence_key"],
+                                              "fields": state["fields"], "options": state["options"]}, state["slots"])
+        _keep(channel, sender, state)
         extras["asked"] = True
-        return sentence_of(ctx, {"engine": state["slots"].get("_engine") if state["need"] in ("time", "reading", "weekday") else None, "sentence_key": state["sentence_key"],
-                                 "fields": state["fields"], "options": state["options"]}, state["slots"])
+        return state["question"]
     state["retries"] = 0
     slots = dict(state["slots"])
     origins = dict(state.get("origins") or {})          # S41-7: what a slot was last made of (an answer replaces the record of the slot it fills)
@@ -701,7 +710,7 @@ def answer(project: str, ctx: dict, state: dict, said: str, channel, sender, ext
 
 
 def natural_write(project: str, line: str, *, channel: str = "messaging", sender=None, seed=None) -> dict:
-    """The messaging bridge's entry (ops.natural_write; not a row of the table): the sender's live write draft is tried first, then the line as a new write, then the seed
+    """The messaging bridge's entry (ops.natural_write; not a row of the table): the sender's live write draft is tried first (not one the line cannot answer, `line_received.newer`: a write request in the line still replaces it), then the line as a new write, then the seed
     (a reminder question answered "event", the loose verb's question, the caption of a file). Returns {"reply": the sentence | None, "resend": the decision whose card the
     bridge sends, "asked": true when a question was kept}. `reply` None: the line is no write form and answers nothing: the caller handles it as any plain line."""
     with turn_gate.turn():      # S41-6: the line's refresh budget (limits L52 and L53); an inner reuse inside a line, an entry of its own when the entry is called directly
@@ -711,6 +720,8 @@ def natural_write(project: str, line: str, *, channel: str = "messaging", sender
         extras: dict = {}
         draft = live(channel, sender)
         reply = None
+        if draft is not None and seed is None and line_received.newer(draft, said):
+            draft = None      # DRAFT-ONCE: not an answer to it; a write request in the line replaces it, as any does
         if draft is not None and seed is None:
             reply = answer(project, ctx, draft, said, channel, sender, extras)
             if reply is None:

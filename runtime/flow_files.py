@@ -115,6 +115,10 @@ class FlowError(Exception):
     """A flow file is missing or not well formed; the message lists every problem."""
 
 
+class ClockError(ValueError):
+    """A clock reading no date can be made of (dates): a ValueError whose sentence this file wrote (plan.why)."""
+
+
 def names(root: str = ROOT) -> list:
     """The names of the workbench's flows (flows/*.json of the checkout)."""
     folder = os.path.join(root, "flows")
@@ -607,7 +611,7 @@ def dates(now) -> dict:
     week of that date, YYYY-Www; next_week the ISO week after it (YYYY-Www, the ISO year of that week) and next_monday its Monday;
     zone its name and offset from UTC, "CET (UTC+01:00)"."""
     if not isinstance(now, datetime.datetime) or now.tzinfo is None or now.utcoffset() is None:
-        raise ValueError("the clock reading has no time zone")
+        raise ClockError("the clock reading has no time zone")
     iso = now.isocalendar()
     minutes = int(now.utcoffset().total_seconds() // 60)
     sign, minutes = ("-" if minutes < 0 else "+"), abs(minutes)

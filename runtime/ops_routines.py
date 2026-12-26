@@ -528,7 +528,8 @@ def tick(ctx: dict, now=None) -> list:
         try:
             out += _tick_one(ctx, record, now, local)
         except Exception as e:      # one routine's failure is its own line; the others still fire
-            out.append({"routine": record["name"], "error": f"{type(e).__name__}: {e}"[:300]})
+            said = str(core.for_file(e))[:300] if isinstance(e, core.OpsError) else core.place(e)      # a refusal keeps its words, another error none (RUN-OUT-2)
+            out.append({"routine": record["name"], "error": said})
     return out
 
 
@@ -552,8 +553,9 @@ def _tick_one(ctx: dict, record: dict, now, local) -> list:
     return out
 
 
-def _ask(ctx: dict, record: dict, slot: str, why: str, extra: dict | None = None) -> dict:
-    """Stop the routine and ask: one fire row `asked`, one request with a question, the routine `stopped`; under the claim lock."""
+def _ask(ctx: dict, record: dict, slot: str, why: str, extra: dict | None = None, returned: str | None = None) -> dict:
+    """Stop the routine and ask: one fire row `asked`, one request with a question, the routine `stopped`; under the claim lock. `why` is what the
+    person reads; `returned`, when given, is the reason the tick returns instead: the dispatcher prints it into a kept file."""
     title = f"Routine {record['name']} stopped at {slot}"[:200]
     command = core._command("routine-approve", ctx["cfg"]["project"], routine_id=record["id"])
     body = (f"The routine {record['name']} did not start its tasks for the slot {slot}: {why}.\n\nIt is stopped. Read it with "
@@ -566,7 +568,7 @@ def _ask(ctx: dict, record: dict, slot: str, why: str, extra: dict | None = None
                             state="stopped")
     if made.get("inactive"):
         return {"routine": record["name"], "slot": slot, "status": "inactive", "reason": "the routine changed while this tick worked", "request": None}
-    return {"routine": record["name"], "slot": slot, "status": "asked", "reason": why, "request": made.get("request")}
+    return {"routine": record["name"], "slot": slot, "status": "asked", "reason": returned or why, "request": made.get("request")}
 
 
 def _models_for(ctx: dict, record: dict, tasks: list):
@@ -624,7 +626,10 @@ def fire(ctx: dict, record: dict, slot: str, now) -> dict:
     except ImageUnavailable as e:      # not the routine's fault: the slot is tried again at the next tick (and skipped if the window passes first)
         return {"routine": record["name"], "slot": slot, "status": "deferred", "reason": str(e), "request": None}
     except (core.OpsError, flow_files.FlowError, plan.PlanError, ValueError, skill_meta.SkillError, lab.LabError) as e:
-        return _ask(ctx, record, slot, f"it cannot be planned now ({type(e).__name__}): {e}")
+        said = str(e) if isinstance(e, core.OpsError) else plan.why(e, core.place, lab.LabError)      # a plain ValueError quotes its value (RUN-OUT-2)
+        begins = f"it cannot be planned now ({type(e).__name__})" if said == str(e) else "it cannot be planned now"      # a place names the type itself
+        printed = f"{begins}: {core.for_file(e)}" if isinstance(e, core.OpsError) else None      # a refusal of the configuration can quote its values
+        return _ask(ctx, record, slot, f"{begins}: {said}", returned=printed)
     request = {"title": f"{record['name']} · {slot}"[:200], "text": f"Routine {record['name']}, slot {slot}. Dates: today {bound['bound']['dates']['today']}, "
                                                                 f"week {bound['bound']['dates']['week']} ({bound['bound']['dates']['zone']}). "
                                                                 f"Next week {bound['bound']['dates']['next_week']}, from {bound['bound']['dates']['next_monday']}.",

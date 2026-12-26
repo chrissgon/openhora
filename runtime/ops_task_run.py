@@ -279,7 +279,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         returned, kept, state_report = workcopy.returning(cfg["project"], result, base, base_state, skill, bound=bound,
                                                            versioned=(made or {}).get("versioned", ()),
                                                            tracked=entered.get("tracked") or () if code is None else (),
-                                                           cfg=cfg)
+                                                           cfg=cfg, withheld=((made or {}).get("summary") or {}).get("error"))
         gate_files = _tmp_files(result.get("tmp"))
         ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
@@ -302,11 +302,14 @@ def _run_body(ctx: dict, started: dict) -> dict:
             done = core._stored(ctx, store.task_run_finish, run_id, task_state="blocked", task_note=ops_runs._note(sentence or body), **finish)
             out.update(status="ok", ending=ending, task_state="blocked", pending_id=None, returned=returned, kept=kept)
             return out
+        unread = "error" in ((made or {}).get("summary") or {})      # nothing came back: that note alone says what to do
         verdict, notes = None, []      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
         if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate"):
             verdict = endings.review_verdict(_written_texts(result, meta)[1])
-            if verdict not in autonomy.PASSING:
+            if verdict not in autonomy.PASSING and not unread:      # its sentence offers a release, which is refused
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
+        if unread:      # the card says so and asks for an answer
+            notes.append(["RUN_WORK_NOT_READ", {}])
         if entered["undeclared"] and ending != "gate":      # never on a gate run: an approval card's text is what is approved
             notes.append(["RUN_FILES_NOT_SEEN", {}])
         body = refusal_note.noted(notes, body)
@@ -530,20 +533,23 @@ EMPTY_CHANGESET = changeset.canonical_sha256([], [])
 def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, entered: dict, code: dict, bound) -> dict:
     """The change set a completed run left, stored in its run folder when it differs from the one it started from:
     {"summary" (for the pending decision's payload), "text" (for its body), "versioned" (the paths that never come
-    back as loose files)}."""
+    back as loose files)}. When the difference cannot be taken or stored, the summary holds only "error", nothing is
+    left of the change set in the run folder, and nothing of the run enters the project (workcopy.returning, withheld)."""
     checks = {"readable": lab.readable, "scan": workcopy.scan, "settings": lab.carries_settings}
     facts = {"staged": list(result["staged"]) + [path_rule.DROP_DIR], "bound": list(bound)}
+    current = code.get("current")
+    file = None
     try:
         made = changeset.compute(dest, result.get("base_commit"), entered["tracked"], facts, checks,
                                  protected=sources.protected_paths(ctx["cfg"]))
-    except changeset.ChangesetError as e:
-        why = f"the change set could not be computed: {e.reason.splitlines()[0] if e.reason else e.kind}"
+        if made["refused"] or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
+            made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"])
+            file = changeset.store(dest, made)
+    except (changeset.ChangesetError, lab.LabError, OSError, ValueError) as e:      # ValueError: git printed a name that is not UTF-8
+        shutil.rmtree(os.path.join(dest, changeset.FOLDER), ignore_errors=True)      # never a half-written change set
+        first = (str(getattr(e, "reason", None) or getattr(e, "strerror", None) or "").splitlines() or [""])[0]
+        why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
-    current = code.get("current")
-    file = None
-    if made["refused"] or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
-        made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"])
-        file = changeset.store(dest, made)
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
                "blocked": made["blocked"], "refused": made["refused"]}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
