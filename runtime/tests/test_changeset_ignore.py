@@ -206,6 +206,7 @@ def computed(tmp_path, files: dict, project_files: dict, after: str, **kwargs):
         (project / rel).parent.mkdir(parents=True, exist_ok=True)
         (project / rel).write_text(text)
     git(project, "init", "-q")
+    # security-scan: allow shell-string -- after is a constant of this test file
     subprocess.run(["sh", "-c", after], cwd=run_dir / "cwd", check=True)
     copied = {rel: hashlib.sha256(text.encode()).hexdigest() for rel, text in files.items()}
     return changeset.compute(str(run_dir), base, kwargs.pop("tracked", []), kwargs.pop("facts", {}), CHECKS, project=str(project), copied=copied, **kwargs)
