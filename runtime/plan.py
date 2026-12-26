@@ -502,11 +502,17 @@ def plan_hash(tasks: list) -> str:
     return hashlib.sha256(json.dumps(tasks, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+_QUOTES = dict.fromkeys(map(ord, '"\u00ab\u00bb\u201c\u201d\u201e\u201f\u2033\u301d\u301e\u301f\uff02'), "'")
+
+
 def level_line(entry: dict, say=phrases.en) -> str:
     """The sentence of one entry of a plan's `levels`: the size, when there is a choice of it, and why. A size nobody read
-    is said once, by its reason alone. `say` gives a phrase in the reader's language (the stored body is English)."""
+    is said once, by its reason alone. A size read from the request may have no reason and ends with `why`, the model's own
+    words, between quotation marks and with none inside, so that nobody takes them for the platform's. `say` gives a phrase in the reader's language (the stored body is English)."""
     size = [say("LEVEL_" + entry["level"].upper())] if entry.get("offers") and entry["reason"] != "LEVEL_NOT_READ" else []
-    return " ".join(size + [say(entry["reason"])])
+    reason = [say(entry["reason"])] if entry["reason"] else []
+    why = ['"' + entry["why"].translate(_QUOTES) + '"'] if entry.get("why") else []
+    return " ".join(size + reason + why)
 
 
 def level_lines(payload: dict, say=phrases.en) -> list:
@@ -827,12 +833,14 @@ def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bo
 
 def level_of(route: dict, flow: dict, root: str) -> dict:
     """The level of one routed delivery of a flow with `by_level`: {"level", "reason", "by", "security", "offers"}. The level
-    is the route's, else every step (`large`); nothing reads it from the request yet, and the reason says so.
+    is the route's (the person's, or the one read from the request, runtime/change_level.py), else every step (`large`),
+    and the reason says which. A size read with `security` true is every step.
     Hard limit: `small` is offered and taken only when the route's `security` is exactly False. offers lists the levels the
     person may choose, one per different set of tasks (empty when there is only one)."""
     security = route.get("security")
     level = route.get("level") if route.get("level") in flow_files.LEVELS else flow_files.LEVELS[-1]
-    if level == "small" and security is not False:
+    person, read = route.get("level_by") == "person", route.get("level_by") == "read"
+    if (level == "small" and security is not False) or (security is True and not person):
         level = flow_files.LEVELS[-1]
     gated = flow_files.gated_skills(flow["tasks"], root)
     allowed = [v for v in flow_files.LEVELS if v != "small" or security is False]
@@ -842,10 +850,11 @@ def level_of(route: dict, flow: dict, root: str) -> dict:
         if tasks not in seen:
             seen.append(tasks)
             offers.append(name)
-    person = route.get("level_by") == "person"
-    return {"level": level, "reason": "LEVEL_YOURS" if person else "LEVEL_NOT_READ", "by": "person" if person else "default",
+    reason = "LEVEL_YOURS" if person else "LEVEL_SECURITY" if security is True else "" if read else "LEVEL_NOT_READ"
+    return {"level": level, "reason": reason, "by": "person" if person else "read" if read else "default",
             "security": security,
-            "offers": [v for v in flow_files.LEVELS if v in offers] if len(offers) > 1 else []}
+            "offers": [v for v in flow_files.LEVELS if v in offers] if len(offers) > 1 else [],
+            **({"why": route["level_why"]} if read and route.get("level_why") else {})}
 
 
 def with_sources(tasks: list, chosen: dict, forced) -> str | None:

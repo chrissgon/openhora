@@ -69,6 +69,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/captions.py` | The caption review of a recording (amendment A4 of the short-video plan): what the person sees of the transcript, and how the words they change are re-mapped onto word indices. |
 | `runtime/card_line.py` | The one rule for a person's text in a one-line field of a card (decision W0-D8; package W-FRAME, chrissgon/openhora#964): what the card shows is what the person approves, and no character of a title, a place, a subject or a file name can make it look like something else. |
 | `runtime/card_words.py` | The words that decide a decision card (package S2, limit L64): a pure reading of one line. |
+| `runtime/change_level.py` | The size of a change read from the request (issue #1450, package A2). |
 | `runtime/changeset.py` | The change set: how code a run changed comes back (limit L9), and why a working document never enters a commit (limit L11). |
 | `runtime/chat.py` | The conversation with the planning agent, in the terminal: one more shell of the operations layer (runtime/ops.py, say). |
 | `runtime/check_brand_tokens.py` | Check the closed `brand-tokens` block of a visual identity (docs/brand/identity.md). |
