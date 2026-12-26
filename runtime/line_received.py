@@ -16,6 +16,7 @@ The ORDER of what came (LINE-ONCE-2, issue 1404): a line that waited or is tried
   tick()           the next number of the count: a line takes one when it arrives (runtime/ops_turn.py `arrived`), a list when it is made
   line(number)     a context manager: the calling thread reads the line that came at `number` (None: no line of a messaging app); the earlier value comes back on exit
   after(record)    whether `record` (a list, with its number in "n") was made after the line the thread reads: False when the thread reads none, or the record has no number
+  newer(draft)     whether the question of a write draft was asked after the line came, by the count ("n") or by the clock ("shown", "kept"): the line is then not its answer
 
 Nothing here holds a line, a name or a path. Standard library only. Runs on Python 3.9: python3 runtime/line_received.py --help
 """
@@ -60,6 +61,13 @@ def line(number):
         yield
     finally:
         _local.line = before
+
+
+def newer(draft) -> bool:
+    """Whether a write draft's question was asked after the line the calling thread reads came, so the line is not its answer (DRAFT-ONCE): by the count when the line's place is held, and by the
+    clock when the line was received before the question went out ("shown", the bridge's; until then "kept", when it was made)."""
+    received = current()
+    return after(draft) or (received is not None and received <= (draft.get("shown") or draft.get("kept") or 0))
 
 
 def after(record) -> bool:

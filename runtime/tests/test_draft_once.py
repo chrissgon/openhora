@@ -1,0 +1,226 @@
+"""A line answers the question of a write only when that question waited when the line came (DRAFT-ONCE, issue 1430), over the REAL messaging bridge and operations layer with a stand-in messenger;
+offline, invented names. Order is made by events, never by a pause.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_draft_once.py
+"""
+from __future__ import annotations
+
+import json
+import threading
+
+import pytest
+
+import standin_tree as st
+from closed_heads import REAL_HANDLE, closed_heads, tier1_forms, words_interpreted  # noqa: F401
+from test_messaging_natural_writes import OWNER, READER, day, drafts, forget, ops  # noqa: F401
+from test_ops_natural_writes import world  # noqa: F401
+
+pytestmark = pytest.mark.usefixtures("tier1_forms", "words_interpreted")
+
+phrases = st.load("phrases")
+ASK, TITLE, MICROSOFT = "marca quinta às 10h", "What is the title of the event on", "Account: microsoft"
+
+
+@pytest.fixture
+def desk(day):  # noqa: F811
+    """`day` with no default account, so that a new event asks which one; `day.together(lines)` hands lines over before any of their jobs runs, `day.batch(lines, at)` as one poll does."""
+    def config(**keys):
+        file = day.path + "/docs/workbench/runtime.json"
+        raw = json.loads(open(file).read())
+        raw["accounts"].pop("default", None)
+        raw.update(keys)
+        open(file, "w").write(json.dumps(raw))
+        shown = ops.config(day.path)
+        ops.accept_config(day.path, shown["sha256"], widen=shown["widening_sha256"])
+    config()
+
+    def update(sender, text, wait=True, **fields):
+        handle = day.bridge.handle if wait else lambda sent: REAL_HANDLE[-1](day.bridge, sent)      # not waited for: the next line comes before this one's job ran
+        handle({"update_id": 1, "sender": sender, "chat": sender, "private": True, "text": text, "action": None, "action_ref": None, "reply_to": None, **fields})
+
+    def together(*lines):
+        real, go = ops.natural_write, threading.Event()
+
+        def held(*a, **k):
+            assert go.wait(30)
+            return real(*a, **k)
+        ops.natural_write = held
+        try:
+            for sender, text in lines:
+                update(sender, text, wait=False)
+            go.set()
+            day.settle()
+        finally:
+            ops.natural_write = real
+    day.config, day.together, day.update = config, together, update
+    day.new = lambda n, chat=OWNER: [t for t in day.texts(chat)[n:] if t not in phrases.every("ACK_GENERIC")]
+    day.asked = lambda chat=OWNER: day.say(chat, ASK) or len(day.texts(chat))
+    day.live = lambda chat=OWNER: drafts.get("messaging", f"telegram:{chat}", "write")
+    yield day
+
+
+def gone(text):
+    return text in phrases.every("PLAN_GONE")
+
+
+def cards(texts):
+    return [t for t in texts if "Calendar: new event" in t]
+
+
+def test_an_answer_delivered_twice_answers_one_question(desk):
+    n = desk.asked()
+    desk.together((OWNER, "2"), (OWNER, "2"))
+    said = desk.new(n)
+    assert len(said) == 2 and all(t.startswith(TITLE) for t in said) and desk.live()["need"] == "title"
+    desk.say(OWNER, "Dentista")
+    [card] = cards(desk.new(n))
+    assert "Title: Dentista" in card and MICROSOFT in card
+
+
+@pytest.mark.parametrize("shown", [True, False])
+def test_the_second_delivery_of_one_poll_answers_no_question_asked_since(desk, shown):
+    n = desk.asked()
+    at = desk.bridge.wall()
+    desk.update(OWNER, "2", received=at)
+    desk.settle()
+    if not shown:
+        desk.live()["shown"] = None      # the question is on its way out
+    desk.update(OWNER, "2", received=at)
+    desk.settle()
+    assert cards(desk.new(n)) == [] and desk.live()["need"] == "title" and desk.new(n)[-1].startswith(TITLE)
+    desk.update(OWNER, "Dentista", received=desk.bridge.wall())
+    desk.settle()
+    assert "Title: Dentista" in cards(desk.new(n))[0]
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_the_last_answer_delivered_twice_opens_one_card_and_is_told_once(desk, language):
+    desk.config(language=language)
+    desk.asked()
+    desk.say(OWNER, "2")
+    n = len(desk.texts(OWNER))
+    desk.together((OWNER, "Dentista"), (OWNER, "Dentista"))
+    said = desk.new(n)
+    assert len(said) == 2 and len([t for t in said if "Dentista" in t]) == 1, said
+    assert [t for t in said if t == phrases.text("PLAN_GONE", {"language": language})] and desk.live() is None
+    last = desk.bridge.ledger.by_message(OWNER, desk.bridge.last_sent[OWNER])
+    assert last and last["kind"] == "effect", "the card is still the last message, so a word still decides it"
+
+
+def test_an_answer_with_no_question_left_is_not_read_as_a_new_request(desk, monkeypatch):
+    desk.asked()
+    desk.say(OWNER, "2")
+    n, reads, real = len(desk.texts(OWNER)), [], ops.natural_write
+    monkeypatch.setattr(ops, "natural_write", lambda *a, **k: reads.append(a[1]) or real(*a, **k))
+    desk.together((OWNER, "Dentista"), (OWNER, "Dentista"))
+    assert reads == ["Dentista"] and len(cards(desk.new(n))) == 1
+
+
+def test_a_no_delivered_twice_cancels_once_and_goes_to_no_model(desk, monkeypatch):
+    n = desk.asked()
+    monkeypatch.setattr(desk.bridge, "line", lambda *a, **k: pytest.fail("the answer is no new line"))
+    desk.together((OWNER, "no"), (OWNER, "no"))
+    said = desk.new(n)
+    assert len(said) == 2 and sum(map(gone, said)) == 1 and desk.live() is None
+
+
+def test_an_answer_whose_first_delivery_failed_is_answered_by_the_second(desk, monkeypatch):
+    n = desk.asked()
+    writes, real, times = st.load("ops_natural_writes"), st.load("ops_natural_writes").answer, []
+
+    def once_broken(*a, **k):
+        times.append(1)
+        if len(times) == 1:
+            raise st.load("ops_core").OpsError("invented fault", 1)
+        return real(*a, **k)
+    monkeypatch.setattr(writes, "answer", once_broken)
+    desk.together((OWNER, "2"), (OWNER, "2"))
+    assert len(times) == 2 and desk.live()["need"] == "title" and any(t.startswith(TITLE) for t in desk.new(n))
+
+
+def test_a_request_that_came_before_the_question_leaves_it_waiting(desk, monkeypatch):
+    at, lines = desk.bridge.wall(), []
+    desk.update(OWNER, ASK, received=at)
+    desk.settle()
+    monkeypatch.setattr(desk.bridge, "say", lambda project, chat, text: lines.append(text))
+    desk.update(OWNER, "me conta o que a equipe fez ontem no projeto da loja", received=at)
+    desk.settle()
+    assert len(lines) == 1 and desk.live()["need"] == "account"
+
+
+def test_two_senders_answer_their_own_questions(desk):
+    n, m = desk.asked(), desk.asked(READER)
+    desk.together((OWNER, "2"), (READER, "1"), (OWNER, "2"))
+    assert desk.live()["slots"]["account"] == "microsoft" and desk.live(READER)["slots"]["account"] == "google"
+    assert len(desk.new(m, READER)) == 1 and desk.new(m, READER)[0].startswith(TITLE) and len(desk.new(n)) == 2
+
+
+def test_an_answer_that_waited_until_the_question_expired_is_told_so(desk, monkeypatch):
+    n = desk.asked()
+    real, at = drafts.clock, [0.0]
+    monkeypatch.setattr(drafts, "clock", lambda: real() + at[0])
+    before = ops.natural_write
+
+    def late(*a, **k):
+        at[0] = 10000.0
+        return before(*a, **k)
+    monkeypatch.setattr(ops, "natural_write", late)
+    desk.say(OWNER, "2")
+    assert gone(desk.new(n)[-1]) and cards(desk.new(n)) == []
+
+
+def test_an_older_repetition_of_an_unclear_answer_does_not_use_up_the_second_try(desk):
+    n = desk.asked()
+    desk.together((OWNER, "7"), (OWNER, "7"), (OWNER, "7"))
+    assert desk.live()["retries"] == 1 and len([t for t in desk.new(n) if t.startswith("Which account?")]) == 3, desk.new(n)
+    desk.say(OWNER, "2")
+    assert desk.live()["need"] == "title"
+
+
+def test_the_same_request_delivered_twice_in_one_poll_asks_it_again_and_keeps_one_question(desk):
+    at = desk.bridge.wall()
+    desk.update(OWNER, ASK, received=at)
+    desk.settle()
+    first, n = desk.live(), len(desk.texts(OWNER))
+    desk.update(OWNER, ASK, received=at)
+    desk.settle()
+    assert desk.live() is first and len(desk.new(n)) == 1 and desk.new(n)[0].startswith("Which account?"), desk.new(n)
+
+
+def test_an_answer_that_waits_holds_back_its_own_sender_only(desk, monkeypatch):
+    desk.asked()
+    desk.asked(READER)
+    real, go, inside = ops.natural_write, threading.Event(), []
+
+    def held(*a, **k):
+        inside.append(k["sender"])
+        if k["sender"] == f"telegram:{OWNER}":
+            assert go.wait(30)
+        return real(*a, **k)
+    monkeypatch.setattr(ops, "natural_write", held)
+    desk.update(OWNER, "2", wait=False)
+    n = len(desk.texts(READER))
+    desk.update(READER, "1", wait=False)
+    for thread in list(desk.bridge.threads)[-1:]:
+        thread.join(10)
+    answered, waiting = desk.new(n, READER), list(inside)
+    go.set()
+    desk.settle()
+    assert answered and answered[0].startswith(TITLE) and len(waiting) == 2, (answered, waiting)
+
+
+def test_the_locks_of_the_senders_are_not_kept():
+    for n in range(200):
+        with drafts.turn("messaging", f"telegram:{n}"), drafts.turn("messaging", f"telegram:{n}"):
+            pass
+    assert drafts._TURNS == {}
+
+
+def test_two_requests_of_one_poll_the_newer_question_replaces_the_older(desk, monkeypatch):
+    at = desk.bridge.wall()
+    desk.update(OWNER, ASK, received=at)
+    desk.settle()
+    desk.update(OWNER, "marca sexta às 11h", received=at)
+    desk.settle()
+    assert desk.live()["need"] == "account" and desk.live()["slots"]["start"] == "2026-10-23T11:00", "as before: one open question, the newer request's"
+    assert desk.texts(OWNER)[-1].count("Which account?") == 1

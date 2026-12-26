@@ -389,6 +389,8 @@ def arrived(project: str, ctx, sender, line: str, later: bool = False) -> dict:
     in memory: a store that cannot be read now (`UNREAD`) never leaves an old question open beside the line."""
     moment = plan_confirm.arrive(project, sender, line)
     draft = ops_natural._live(ops_natural._slot("messaging", sender))
+    if draft is not None and line_received.newer(draft):
+        draft = None      # DRAFT-ONCE: a write's question that went out after the line was received is not one it answers or drops
     try:
         ctx = ctx or ops_say.core.context(project)
         question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
