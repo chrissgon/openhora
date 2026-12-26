@@ -2070,6 +2070,7 @@ class Bridge(shell_kit.Jobs):
         if draft is None:
             self.keep_cards(chat, self.t("PLAN_GONE", project=project), project)
         else:
+            drafts.again(CHANNEL, self.key(chat), line_received.tick(), time.time())      # one that never went out is made anew: a line that already waited does not answer it
             self.reply(chat, draft["question"], project)
             self.note_list(project, chat)
         return False

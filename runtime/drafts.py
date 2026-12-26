@@ -105,6 +105,15 @@ def sent(channel: str, sender: str, text: str, ok: bool, at: float) -> None:
         draft.update({"shown": at, "failed": False} if ok else {"failed": True})
 
 
+def again(channel: str, sender: str, n: int, at: float) -> None:
+    """The sender's write question whose send failed is about to be asked again: it is made now (`n` of the count, `at` the clock of "kept"), so a line that already waited is not its answer.
+    One that was shown keeps its moment."""
+    with _LOCK:
+        draft = get(channel, sender, "write")
+        if draft is not None and draft.get("failed"):
+            draft.update({"n": n, "kept": at})
+
+
 def pop(channel: str, sender: str, owner=None):
     """Take the sender's draft away and return it (None when there is none, it expired, or another owns it: that one stays)."""
     with _LOCK:

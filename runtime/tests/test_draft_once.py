@@ -476,3 +476,32 @@ def test_a_question_that_never_went_out_takes_no_line_on_the_way_to_the_conversa
     assert moment["draft"] is not None, "the moment holds it, for a stop word"
     reply = st.load("ops_turn").draft_answer(desk.path, ops_core.context(desk.path), "Dentista", "messaging", sender, {"moment": moment}, state)
     assert reply is None and desk.live()["need"] == "title" and desk.live()["failed"]
+
+
+@pytest.mark.parametrize("which", ["account", "title"])
+@pytest.mark.parametrize("how", ["poll", "overlap"])
+def test_a_line_waiting_behind_a_question_that_is_asked_again_does_not_answer_it(desk, monkeypatch, which, how):
+    n, mend = refused(desk, monkeypatch, which)
+    mend()
+    at = desk.bridge.wall()
+    for line in ("anyone there?", "2" if which == "account" else "hello again"):      # both received before the question goes out
+        desk.update(OWNER, line, wait=how == "poll", received=at)
+        if how == "poll":
+            desk.settle()
+    desk.settle()
+    assert cards(desk.new(n)) == [] and desk.live()["need"] == which, desk.new(n)
+    if which == "account":
+        desk.say(OWNER, "2", received=desk.bridge.wall())
+    desk.say(OWNER, "Dentista", received=desk.bridge.wall())
+    card = cards(desk.new(n))
+    assert len(card) == 1 and "Title: Dentista" in card[0] and "Account: microsoft" in card[0], desk.new(n)
+
+
+def test_a_question_that_went_out_and_is_only_repeated_keeps_its_moment(desk):
+    before = desk.bridge.wall()
+    n = desk.asked()
+    desk.say(OWNER, "2", received=desk.bridge.wall())
+    seen = desk.bridge.wall()      # the title question is on the screen
+    desk.say(OWNER, "2", received=before)      # a second delivery: the question is said again
+    desk.say(OWNER, "Dentista", received=seen)
+    assert "Title: Dentista" in cards(desk.new(n))[0], desk.new(n)
