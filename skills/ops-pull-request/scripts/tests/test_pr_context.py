@@ -8,6 +8,8 @@ import json
 import subprocess
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[4]
 
 
@@ -140,3 +142,48 @@ def test_pr_context_reports_the_docs_decision(tmp_path):
         "docs/workbench/state.md: - docs/: code-related documents versioned, work data local",
     ]
     assert out["merge_rules"] == ["AGENTS.md: - Merges are squash merges."]
+
+
+# ---------- the recorded decision and what git does with docs/ (#1451) ----------
+
+
+def docs_context(tmp_path: Path, files: dict, track: tuple = ()) -> dict:
+    """The script's output in a repository with these files written and only `track` added to git."""
+    repo = repo_with_change(tmp_path, "")
+    for path, text in files.items():
+        (repo / path).parent.mkdir(parents=True, exist_ok=True)
+        (repo / path).write_text(text, encoding="utf-8")
+    if track:
+        git(repo, "add", *track)
+    r = run_pr_context(repo, only_tools(tmp_path, "git", "python3", "sed", "dirname"))
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)
+
+
+@pytest.mark.parametrize("value", ["all", "code", "none"])
+def test_pr_context_reads_the_recorded_documents_in_git_line(tmp_path, value):
+    out = docs_context(tmp_path, {"AGENTS.md": f"9. Documents in git: `{value}`. With `code`, only some.\n",
+                                  "docs/workbench/state.md": f"- Docs in git: {value}\n"})
+    assert out["docs_decision"] == [f"AGENTS.md: 9. Documents in git: `{value}`. With `code`, only some.",
+                                    f"docs/workbench/state.md: - Docs in git: {value}"]
+    assert out["docs_undecided"] is False
+
+
+def test_pr_context_reports_undecided_apart_from_a_decision(tmp_path):
+    out = docs_context(tmp_path, {"AGENTS.md": "9. Documents in git: `undecided`. With `code`, only some.\n",
+                                  "docs/workbench/state.md": "- Docs in git: <all | code | none | undecided>\n"})
+    assert out["docs_decision"] == [] and out["docs_undecided"] is True
+
+
+def test_pr_context_reports_what_git_tracks_under_docs(tmp_path):
+    files = {"docs/workbench/state.md": "s\n", "docs/engineering/plans/a plan é.md": "p\n", "docs/loose.md": "l\n"}
+    out = docs_context(tmp_path, files, track=("docs/workbench/state.md", "docs/engineering"))
+    assert out["docs_git"] == {"tracked": ["docs/engineering/plans/a plan é.md", "docs/workbench/state.md"],
+                               "state_file": "tracked"}
+    assert out["docs_undecided"] is False
+
+
+@pytest.mark.parametrize("ignore, expected", [("docs/workbench/\n", "ignored"), ("", "neither")])
+def test_pr_context_reports_an_ignored_or_untracked_state_file(tmp_path, ignore, expected):
+    out = docs_context(tmp_path, {".gitignore": ignore, "docs/workbench/state.md": "s\n"})
+    assert out["docs_git"] == {"tracked": [], "state_file": expected}
