@@ -108,6 +108,10 @@ export function mount(first) {
   let handles = emptyHandles();
   /** @type {DrawerMemory} */
   let memory = {};
+  /** The focus is asked into the message field, which may not be drawn yet. */
+  let toWrite = false;
+  /** The drawer was taken away: an answer that comes back late draws nothing. */
+  let gone = false;
   /** What the last draw bound the writes to (section 7.3): replaced on every draw, read at the click and never fetched there. */
   /** @type {DrawnConsent | null} */
   let drawnConsent = null;
@@ -115,6 +119,8 @@ export function mount(first) {
   let drawnProfile = null;
   /** @type {AgentRow | null} the agent row of the last draw */
   let drawnAgent = null;
+  /** The newest line of the conversation drawn: a line pressed now is stored after it. */
+  let newestLine = 0;
   /** @type {DrawnMemory[]} the memory items the last draw drew, with their hashes */
   let drawnMemories = [];
   /** How many memories were made from the agent's chat, by the last draw. */
@@ -169,19 +175,21 @@ export function mount(first) {
 
   /**
    * Follow a chat line's job to its end; when it failed, and the drawer still holds the agent it was sent to, the line goes back among the unsent ones; the job's sentence is said under the chat.
-   * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {string} text
+   * @param {import("../reads.js").Job} job @param {string} key the project and the agent the line was sent to @param {{ text: string, after: number }} line
    */
-  async function follow(job, key, text) {
+  async function follow(job, key, line) {
     /** @type {import("../reads.js").Job | null} */
     let last = null;
     try {
       last = await ctx.reads.follow(job);
     } catch (e) {
-      return;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
+      last = null;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
     }
-    if (!last || last.state !== "failed" || held !== key) return;
+    if (held !== key) return;
+    memory.onWay = false;
+    if (!last || last.state !== "failed") { draw(); return; }
     const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
-    memory.unsent = [...(memory.unsent || []), text];
+    memory.unsent = [...(memory.unsent || []), line];
     memory.sayNote = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
     draw();
   }
@@ -294,12 +302,18 @@ export function mount(first) {
           const p = project();
           const name = agent();
           const composer = screen.drawer.composer();
+          const line = { text, after: newestLine };
+          // the same words pressed again: what the service stores from here on is this press's, not the older one's
+          memory.unsent = (memory.unsent || []).map((l) => (l.until === undefined && l.text.trim() === text.trim() ? { ...l, until: newestLine } : l));
+          memory.onWay = true;
+          draw();
           write(async () => {
             const job = name === PLANNING ? await ctx.api.say(p, text) : await ctx.api.say(p, text, { conversation: chatKey(name) });
             if (composer) composer.clear();
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
-            if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, text);
-          }, (t) => { memory.unsent = [...(memory.unsent || []), text]; memory.sayNote = t; if (composer) composer.clear(); });
+            if (typeof id === "string" || typeof id === "number") follow({ .../** @type {object} */ (job), job: String(id), project: p }, `${p}/${name}`, line);
+            else memory.onWay = false;
+          }, (t) => { memory.onWay = false; memory.unsent = [...(memory.unsent || []), line]; memory.sayNote = t; if (composer) composer.clear(); });
         },
         // memory (G-37): the item in edit, the filter and the erase dialog are kept here, so that a redraw keeps them; the writes send what was drawn
         onFilter: (on) => { memory.filter = on; draw(); },
@@ -391,11 +405,11 @@ export function mount(first) {
   function draw() {
     const p = project();
     const name = agent();
-    if (!p || !name) return;
+    if (gone || !p || !name) return;
     const pending = ctx.reads.pending(p);
     const entry = ctx.projects.find((e) => e.id === p);
     const out = drawerOf({
-      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted", now: new Date(),
+      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
       agents: stateOf(handles.agents), status: stateOf(handles.status), profile: stateOf(handles.profile), conversation: stateOf(handles.conversation),
       timeline: stateOf(handles.timeline), memories: stateOf(handles.memories), standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
@@ -404,6 +418,8 @@ export function mount(first) {
       memory, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
       sayWithheld: ctx.can("say") ? null : lineText(["say"]),
     });
+    const said = /** @type {{ messages?: { id?: unknown }[] } | null} */ (stateOf(handles.conversation).value);
+    newestLine = (said && Array.isArray(said.messages) ? said.messages : []).reduce((most, m) => Math.max(most, Number(m.id) || 0), 0);
     drawnConsent = out.consent;
     drawnProfile = out.profile;
     drawnMemories = out.memories;
@@ -411,6 +427,8 @@ export function mount(first) {
     const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
     drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;
     screen.set({ drawer: out.drawer, dialog: memory.dialog || null, chatMemories: out.chatMemories });
+    const written = toWrite ? screen.drawer.composer() : null;
+    if (written && written.el.isConnected) { toWrite = false; written.field.focus(); }
   }
 
   /** @param {MountContext} next */
@@ -424,15 +442,21 @@ export function mount(first) {
 
   return {
     update,
-    /** The tour shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. @param {string} name @param {"Profile" | "Settings"} tab */
-    showTab(name, tab) {
+    /**
+     * The tour or a link shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. `write`: the
+     * focus goes to the message field, once it is there.
+     * @param {string} name @param {"Chat" | "Profile" | "Settings"} tab @param {boolean} [write]
+     */
+    showTab(name, tab, write) {
       hold();
       if (!name || agent() !== name) return false;
       memory.tab = tab;
+      toWrite = Boolean(write);
       draw();
       return true;
     },
     dispose() {
+      gone = true;
       release();
       drawnConsent = null;
       drawnProfile = null;

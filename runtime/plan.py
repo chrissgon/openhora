@@ -125,6 +125,17 @@ class PlanError(Exception):
     """No plan can be built: a pack that does not resolve, a task whose skill is outside the pack."""
 
 
+class PlanRefusal(ValueError):
+    """A ValueError whose sentence this file wrote. A plain one (int(), a date) quotes the value it refused."""
+
+
+def why(error: Exception, place, *also) -> str:
+    """Why no plan can be built, as it is recorded (RUN-OUT-2, #1416): the words of an error the platform wrote (the plan's, a flow's, a skill's, and the
+    classes of `also`); any other error by `place(error)` (ops_core.place), never its message."""
+    worded = (PlanError, PlanRefusal, flow_files.FlowError, flow_files.ClockError, skill_meta.SkillError, *also)
+    return str(error) if isinstance(error, worded) else place(error)
+
+
 def pack_skills(project_cfg: dict, root: str) -> list:
     """The sorted names of the skills in scope. project_cfg is project_config.load() of the project (or its raw
     object). With `area_agents`, the union of the packs of the enabled entries, as runtime/autonomy.py reads them (an
@@ -226,7 +237,7 @@ def agent_of(skill: str, agents: dict) -> str:
     if not owners and skill in agents.get(PLANNING, ()):
         owners = [PLANNING]
     if len(owners) != 1:
-        raise ValueError(f"the skill {skill} is in the pack of {len(owners)} enabled area agents "
+        raise PlanRefusal(f"the skill {skill} is in the pack of {len(owners)} enabled area agents "
                          f"({', '.join(owners) or 'none'}): exactly one must own its task")
     return owners[0]
 
@@ -244,18 +255,18 @@ def imported_owner(task: dict, agents: dict, imported=None) -> tuple:
     chosen = ((imported or {}).get(name) or {}).get("agent")
     if chosen:
         if chosen not in agents:
-            raise ValueError(f"the imported skill {name} is set to the agent {chosen}, which is not an enabled agent of area_agents "
+            raise PlanRefusal(f"the imported skill {name} is set to the agent {chosen}, which is not an enabled agent of area_agents "
                              f"(enabled: {', '.join(sorted(agents))}): enable it, or change {key} and accept the configuration again")
         return chosen, f"the agent {chosen} was chosen for {name} in runtime.json"
     prefix = name.split("-")[0]
     covering = sorted(a for a, skills in agents.items() if a != PLANNING and any(s.split("-")[0] == prefix for s in skills))
     if len(covering) > 1:
-        raise ValueError(f"the imported skill {name} is in the area {prefix}, which {len(covering)} enabled agents cover "
+        raise PlanRefusal(f"the imported skill {name} is in the area {prefix}, which {len(covering)} enabled agents cover "
                          f"({', '.join(covering)}): name the one that owns it with {key} and accept the configuration again")
     if covering:
         return covering[0], f"the agent {covering[0]} covers the area {prefix} of {name}"
     if PLANNING not in agents:
-        raise ValueError(f"the imported skill {name} runs under the planning agent (no agent covers the area {prefix}), and "
+        raise PlanRefusal(f"the imported skill {name} runs under the planning agent (no agent covers the area {prefix}), and "
                          "runtime.json has no enabled planning agent")
     return PLANNING, f"no agent covers the area {prefix}: the planning agent owns it"
 
@@ -764,7 +775,7 @@ def split(text: str) -> dict:
     if len(items) < 2:
         return {"preamble": "", "items": [text]}
     if len(items) > MAX_DELIVERIES:
-        raise ValueError(f"the request lists {len(items)} deliveries and the limit is {MAX_DELIVERIES}: each costs one run "
+        raise PlanRefusal(f"the request lists {len(items)} deliveries and the limit is {MAX_DELIVERIES}: each costs one run "
                          "of the router; split it into several requests")
     preamble = "\n".join(line for line in lines if not line.lstrip().startswith("- ")).strip()
     return {"preamble": preamble, "items": items}
@@ -919,7 +930,7 @@ def _read_task(script: str, backlog_path: str, ident: str):
         done = isolated.run_script(script, ["--backlog", backlog_path, "--id", ident], cwd=os.path.dirname(backlog_path),
                                    timeout=BACKLOG_TIMEOUT)
     except (OSError, subprocess.SubprocessError) as e:
-        raise ValueError(f"task {ident} of the backlog could not be read: {type(e).__name__}") from None
+        raise PlanRefusal(f"task {ident} of the backlog could not be read: {type(e).__name__}") from None
     if done.returncode == 1:
         return None
     try:
@@ -943,7 +954,7 @@ def backlog_tasks(backlog_path: str, root=None) -> list:
         with open(backlog_path, encoding="utf-8") as f:
             text = f.read()
     except (OSError, UnicodeDecodeError) as e:
-        raise ValueError(f"the backlog {backlog_path} cannot be read: {type(e).__name__}") from None
+        raise PlanRefusal(f"the backlog {backlog_path} cannot be read: {type(e).__name__}") from None
     script = isolated.skill_script(CHECKOUT if root is None else root, SUBTASK_SKILL, "task.py")
     ids = list(dict.fromkeys(BACKLOG_TASK_LINE.findall(text)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=BACKLOG_JOBS) as pool:

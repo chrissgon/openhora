@@ -165,13 +165,76 @@ def test_the_inbox_counts_open_pending_before_the_pending_read_and_loads_before_
 def test_the_spend_of_the_day_is_the_sum_of_the_agents_figures_the_service_gave(tmp_path):
     caps = COSTS["caps"]
     expected = {"usdRecorded": round(sum(c["usd_recorded"] for c in caps), 2), "usdReserved": round(sum(c["usd_reserved"] for c in caps), 2),
-                "runs": sum(c["runs_total_today"] for c in caps), "read": True}
+                "runs": sum(c["runs_total_today"] for c in caps), "read": True, "unpriced": unpriced(caps)}
     assert chrome(tmp_path)["spend"] == expected
     rows = AGENTS["agents"]
     from_agents = {"usdRecorded": round(sum(a["usd_recorded"] for a in rows), 2), "usdReserved": round(sum(a["usd_reserved"] for a in rows), 2),
-                   "runs": sum(a["runs_total_today"] for a in rows), "read": True}
+                   "runs": sum(a["runs_total_today"] for a in rows), "read": True, "unpriced": unpriced(rows)}
     assert chrome(tmp_path, project_reads=reads(costs=None))["spend"] == from_agents
     assert chrome(tmp_path, project_reads=reads(costs=None, agents=None))["spend"]["read"] is False
+
+
+def unpriced(rows: list) -> bool:
+    return any(r.get("runs_today", 0) > 0 or r.get("runs_without_cost", 0) > 0 for r in rows)
+
+
+def figures(*rows: tuple) -> dict:
+    """A costs answer with one cap row for each (usd recorded, runs, runs on a cap, runs with no cost)."""
+    return {"caps": [{"agent": f"a{i}", "usd_recorded": usd, "usd_reserved": 0.5, "runs_total_today": total, "runs_today": counted,
+                      "runs_without_cost": lost} for i, (usd, total, counted, lost) in enumerate(rows)], "rows": []}
+
+
+def two_listed() -> dict:
+    other = {**copy.deepcopy(ENTRY), "id": "0123456789ab", "name": "Second shop"}
+    return {**PROJECTS, "projects": [ENTRY, other]}
+
+
+@needs_node
+def test_the_top_bar_carries_the_chosen_projects_day_and_the_city_every_projects(tmp_path):
+    two = {**reads(costs=figures((1.0, 2, 0, 0))), "0123456789ab": {"costs": figures((0.42, 1, 0, 0))}}
+    day = {"usdRecorded": 1.0, "usdReserved": 0.5, "runs": 2, "read": True, "unpriced": False, "every": False}
+    out = chrome(tmp_path, projects=two_listed(), project_reads=two)
+    assert out["top"]["day"] == day and out["phone"]["day"] == day
+    city = run(tmp_path, "Object.assign(out, C.chromeOf({ projects: P, reads: READS, chosen: CHOSEN, city: true, prefs: PREFS }));",
+               P=two_listed(), READS=two, CHOSEN=PID, PREFS=PREFS)
+    every = {"usdRecorded": 1.42, "usdReserved": 1.0, "runs": 3, "read": True, "unpriced": False, "every": True}
+    assert city["top"]["day"] == every and city["phone"]["day"] == every
+
+
+@needs_node
+def test_a_day_with_one_unread_project_is_not_known(tmp_path):
+    city = run(tmp_path, "Object.assign(out, C.chromeOf({ projects: P, reads: READS, chosen: CHOSEN, city: true, prefs: PREFS }));",
+               P=two_listed(), READS=reads(), CHOSEN=PID, PREFS=PREFS)
+    assert city["top"]["day"]["read"] is False
+    assert chrome(tmp_path, project_reads=reads(costs=None, agents=None))["top"]["day"]["read"] is False
+    refused = copy.deepcopy(PROJECTS)
+    refused["projects"][0]["config"]["accepted"] = False
+    assert chrome(tmp_path, projects=refused)["top"]["day"]["read"] is False, "a project not accepted gives no figures"
+
+
+@needs_node
+def test_runs_with_no_recorded_cost_make_the_day_unpriced(tmp_path):
+    for row, expected in (((1.0, 2, 0, 0), False), ((0.0, 2, 2, 0), True), ((1.0, 2, 0, 1), True)):
+        assert chrome(tmp_path, project_reads=reads(costs=figures(row)))["top"]["day"]["unpriced"] is expected, row
+
+
+@needs_node
+def test_a_row_without_figures_is_not_a_day_of_zero(tmp_path):
+    bare = {"caps": [{"agent": "planning", "max_runs_per_day": 12}], "rows": []}
+    assert chrome(tmp_path, project_reads=reads(costs=bare))["top"]["day"]["read"] is False
+    capless = {"caps": [], "rows": [{"agent": "planning"}]}
+    assert chrome(tmp_path, project_reads=reads(costs=capless))["top"]["day"]["read"] is False
+    assert chrome(tmp_path, project_reads=reads(costs={"caps": [], "rows": []}))["top"]["day"]["read"] is True
+
+
+@needs_node
+def test_a_project_not_accepted_is_not_a_list_that_loads(tmp_path):
+    refused = copy.deepcopy(PROJECTS)
+    refused["projects"][0]["config"]["accepted"] = False
+    out = chrome(tmp_path, projects=refused, project_reads=reads(agents=None, status=None))
+    assert out["list"]["state"] == "not-accepted" and out["list"]["counters"] is None
+    answered = chrome(tmp_path, project_reads={PID: {"notAccepted": True}})
+    assert answered["list"]["state"] == "not-accepted"
 
 
 # --- the left list --------------------------------------------------------------------------------------------------------------------------------------
@@ -544,3 +607,15 @@ def test_a_service_without_the_platforms_read_lists_the_messaging_apps_it_runs(t
     assert ["unread" in p for p in channels(bridge, read)] == [False], "a row of the platforms read is not marked as unread"
     assert [(p["key"], p.get("warn")) for p in channels([bridge, failing], read)] == [("channel-whatsapp-cloud", True)], \
         "once the platforms read answers, its rows are the channels, each with its bridge's mark"
+
+
+@needs_node
+def test_the_day_keeps_a_cost_under_half_a_cent_and_says_when_a_project_is_left_out(tmp_path):
+    body = "Object.assign(out, C.chromeOf({ projects: P, reads: READS, chosen: CHOSEN, city: true, prefs: PREFS }));"
+    two = {**reads(costs=figures((0.004, 1, 0, 0))), "0123456789ab": {"costs": figures((0.0, 0, 0, 0))}}
+    city = run(tmp_path, body, P=two_listed(), READS=two, CHOSEN=PID, PREFS=PREFS)
+    assert city["top"]["day"]["usdRecorded"] == 0.004 and "left" not in city["top"]["day"]
+    refused = two_listed()
+    refused["projects"][1]["config"] = {**refused["projects"][1]["config"], "accepted": False}
+    city = run(tmp_path, body, P=refused, READS=two, CHOSEN=PID, PREFS=PREFS)
+    assert city["top"]["day"]["left"] is True and city["phone"]["day"]["left"] is True and city["top"]["day"]["every"] is True

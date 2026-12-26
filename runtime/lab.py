@@ -80,6 +80,20 @@ class LabError(Exception):
         self.kind, self.reason = kind, reason
 
 
+# The errors of a run whose message the platform wrote, by the name of their class: this file imports neither runtime/changeset.py nor runtime/deps.py, and the
+# executor is loaded by path. An error that is not here is said by its type and place, so a class added later is out until it is listed.
+WORDED = ("ChangesetError", "DepsError", "ExecutorError")
+
+
+def _said(error: Exception) -> str:
+    """An error as a LabError quotes it: a reason the lab or the platform worded, whole; any other by its type and place (ops_core.place),
+    never its message, which can quote a file or the request (RUN-OUT-2)."""
+    if isinstance(error, LabError) or type(error).__name__ in WORDED:
+        return f"{type(error).__name__}: {error}"
+    import ops_core      # here and not above: ops_core imports this file
+    return ops_core.place(error)
+
+
 _LOAD_LOCK = threading.RLock()  # one load of the kit at a time: the service answers requests on threads
 _KIT = None  # the kit once it is completely loaded; sys.modules holds the module from the start of its load
 
@@ -1328,7 +1342,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             try:
                 prepare(case_dir, root)
             except Exception as e:
-                raise LabError("copy", f"the copy could not be prepared: {type(e).__name__}: {e}") from None
+                raise LabError("copy", f"the copy could not be prepared: {_said(e)}") from None
 
     def stage(case_dir):
         case = {"platforms": sorted(set(platforms_cited(skill_dir)) | set(named))}
@@ -1341,7 +1355,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             try:
                 finish(case_dir, root)
             except Exception as e:
-                hook = f"what the run left could not be finished: {type(e).__name__}: {e}"
+                hook = f"what the run left could not be finished: {_said(e)}"
         run_tmp = os.path.join(root, "tmp")
         if tmp_in_run and os.path.isdir(run_tmp) and not os.path.islink(run_tmp):
             shutil.move(run_tmp, os.path.join(root, "out", "tmp"))  # replaced next, then returned with out/
@@ -1371,7 +1385,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     except (RuntimeError, OSError, subprocess.SubprocessError) as e:
         if LAB.STOPPING.is_set():
             return failed("stopped", "stopped before the run ended")
-        error = LabError("container", f"the run could not be prepared or started: {type(e).__name__}: {e}")
+        error = LabError("container", f"the run could not be prepared or started: {_said(e)}")
         error.attempts = e.attempts
         raise error from None
     result["staged"] = made["staged"]

@@ -30,7 +30,7 @@ export const FEED_WORDS = Object.freeze({
   emptyDay: "Nothing happened on this day.",
   backToToday: "Back to today",
   older: "Doing-now lines are kept for today and yesterday.",
-  notAccepted: "This project's configuration is not accepted yet. Accept it in the terminal.",
+  notAccepted: "This project's settings wait to be accepted. Until then its agents do not work.",
   copy: "Copy",
   readFailed: "The feed could not be read.",
   tryAgain: "Try again",
@@ -267,8 +267,12 @@ export function createFeed(handlers) {
     keepFocus(head, () => syncChildren(head, [tabs.el, ...(pill ? [pill] : []), line || gap]));
     column.set(feed);
     team.set(teamModel);
+    // two columns that would say the same sentence in place of their content: only the chosen tab's stands, and says it once
+    const twice = typeof teamModel.unavailable === "string" && feed.state === "error" && feed.error === teamModel.unavailable;
+    const [first, other] = tab === "team" ? [team.el, feedCol] : [feedCol, team.el];
+    cols.setAttribute("class", twice ? "wb-blk-feed-cols is-one" : "wb-blk-feed-cols");
     // the selected tab's column comes first, in the page's order as on screen, so the focus order is the order seen
-    syncChildren(cols, tab === "team" ? [team.el, divider, feedCol] : [feedCol, divider, team.el]);
+    syncChildren(cols, twice ? [first] : [first, divider, other]);
     card.setAttribute("class", `pui-card wb-blk-feed${view === "open" ? " is-open" : ""}${tab === "team" ? " is-team-first" : ""}`);
     card.setAttribute("aria-label", view === "open" ? FEED_WORDS.openName : FEED_WORDS.closedName);
     syncChildren(card, view === "open" ? [head, cols] : [head]);

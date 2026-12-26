@@ -105,27 +105,46 @@ export function errorWords(error) {
 }
 
 /**
- * A date the service wrote (ISO, `2026-10-01T09:00:00Z`) as a day and a short month, "1 Oct", read from the text itself (the service's own clock); "" when
- * it is not a date.
- * @param {string | null | undefined} stamp
+ * A date the service wrote (ISO) as [year, month, day, hour, minute]. A stamp with a time is read in the browser's time zone (D10); a date with no time
+ * is never moved. `asWritten`: the text's own figures, for a sentence that says UTC.
+ * @param {string | null | undefined} stamp @param {boolean} [asWritten]
+ * @returns {string[] | null}
  */
-export function dayWords(stamp) {
-  const found = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(stamp || ""));
-  if (!found) return "";
-  const month = MONTHS[Number(found[2]) - 1];
-  return month ? `${Number(found[3])} ${month}` : "";
+function stampParts(stamp, asWritten = false) {
+  const found = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(stamp || ""));
+  if (!found) return null;
+  const when = new Date(String(stamp));
+  if (asWritten || !found[4] || !Number.isFinite(when.getTime())) return found.slice(1);
+  const two = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  return [String(when.getFullYear()), two(when.getMonth() + 1), two(when.getDate()), two(when.getHours()), two(when.getMinutes())];
 }
 
-/**
- * A date the service wrote as a day, a month, a year and a time, "1 Oct 2026 09:00"; "" when it is not a date.
- * @param {string | null | undefined} stamp
- */
+/** @param {string[] | null} parts */
+function dayOfParts(parts) {
+  const month = parts ? MONTHS[Number(parts[1]) - 1] : undefined;
+  return parts && month ? `${Number(parts[2])} ${month}` : "";
+}
+
+/** @param {string[] | null} parts */
+function stampOfParts(parts) {
+  const day = dayOfParts(parts);
+  if (!parts || !day) return "";
+  return parts[3] ? `${day} ${parts[0]} ${parts[3]}:${parts[4]}` : `${day} ${parts[0]}`;
+}
+
+/** A date the service wrote as a day and a short month, "1 Oct"; "" when it is not a date. @param {string | null | undefined} stamp */
+export function dayWords(stamp) {
+  return dayOfParts(stampParts(stamp));
+}
+
+/** A date the service wrote as a day, a month, a year and a time, "1 Oct 2026 09:00"; "" when it is not a date. @param {string | null | undefined} stamp */
 export function stampWords(stamp) {
-  const found = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(stamp || ""));
-  if (!found) return "";
-  const day = dayWords(stamp);
-  if (!day) return "";
-  return found[4] ? `${day} ${found[1]} ${found[4]}:${found[5]}` : `${day} ${found[1]}`;
+  return stampOfParts(stampParts(stamp));
+}
+
+/** `stampWords` with the text's own figures, for the delivery sentences that say UTC and are compared with the runtime's (W2-162). @param {string | null | undefined} stamp */
+export function utcStampWords(stamp) {
+  return stampOfParts(stampParts(stamp, true));
 }
 
 /**
@@ -173,7 +192,7 @@ export function bridgeOf(messaging, platform) {
  */
 function undeliveredOf(projects, platform) {
   const rows = isObject(projects) ? openDelivery(projects.messaging, platform) : [];
-  return rows.length ? { undelivered: rows.map((e) => deliveryWords(platform, e, stampWords(e.since) || e.since)) } : {};
+  return rows.length ? { undelivered: rows.map((e) => deliveryWords(platform, e, utcStampWords(e.since) || e.since)) } : {};
 }
 
 /**
@@ -588,7 +607,7 @@ export function typeWarning(name, newest, version) {
  * @returns {ReminderRow}
  */
 function waitingRow(r, fresh, errors) {
-  const by = r.created_by ? ` · made by ${r.created_by}` : "";
+  const by = r.created_by === "page" ? " · made on this page" : r.created_by ? ` · made by ${r.created_by}` : "";
   /** @type {ReminderRow} */
   const row = { id: r.id, when: `${r.due} · ${r.zone}`, text: String(r.text || ""), meta: `#${r.id} · ${r.status} · for ${r.for}${by}` };
   if (fresh === r.id) row.isNew = true;

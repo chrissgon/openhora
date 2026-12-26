@@ -17,11 +17,19 @@ import standin_tree as st
 from test_messaging import SENDER, wait_for, world  # noqa: F401  (the bridge world of test_messaging.py)
 
 indicator = st.load("messaging_typing")
+ack = st.load("messaging_ack")
 
 
 def typed(world):
     path = world.standin / "typing.jsonl"
     return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+
+
+def typing_over():
+    """Wait for the indicator's threads to end: `stop` does not wait for the call in flight, so its record may come after the reply."""
+    for thread in [t for t in threading.enumerate() if t.name == "typing"]:
+        thread.join(10)
+        assert not thread.is_alive(), "the indicator was not stopped"
 
 
 def quick(monkeypatch, delay=0.0, interval=0.15):
@@ -41,14 +49,42 @@ def slow_say(world, seconds):
 
 def test_a_plain_line_over_a_slow_job_shows_the_indicator_again_and_again_and_stops_before_the_reply(world, monkeypatch):      # also the vacuity case
     quick(monkeypatch)
+    monkeypatch.setattr(ack, "ACK_DELAY", 60.0)      # no "working on it" message, however slow the machine
     world.caps(typing=True)
-    slow_say(world, 0.9)
+    third, release = threading.Event(), threading.Event()
+    begun, handles, stopped_at_send = [], [], []
+    messenger = world.bridge.messenger
+    real_typing, real_send, real_begin = messenger.typing, messenger.send, indicator.Typing.begin
+
+    def typing(chat):
+        begun.append(chat)
+        if len(begun) == 3:      # this call stays in flight until the reply went out: its record comes after the reply
+            third.set()
+            release.wait(10)
+        real_typing(chat)
+
+    def begin(self, chat, text):
+        handles.append(real_begin(self, chat, text))
+        return handles[-1]
+
+    def send(chat, message):
+        stopped_at_send.extend(h.done.is_set() for h in handles)
+        return real_send(chat, message)
+
+    def answer(project, **fields):      # the job lasts until the third call began
+        assert third.wait(10)
+        return {"reply": "Noted.", "request_id": 1, "pending_id": None, "ran": True, "queued": False}
+    monkeypatch.setattr(messenger, "typing", typing)
+    monkeypatch.setattr(messenger, "send", send)
+    monkeypatch.setattr(indicator.Typing, "begin", begin)
+    world.fake.answers["say"] = answer
     world.say("tell me about the shop")
     assert wait_for(lambda: world.texts() == ["Noted."], 10)
-    count = len(typed(world))
-    assert count >= 3 and {t["chat"] for t in typed(world)} == {SENDER}      # once at the start, then refreshed
+    assert stopped_at_send == [True]      # stopped before the reply was sent
+    release.set()
+    typing_over()
     time.sleep(0.6)
-    assert len(typed(world)) == count      # nothing after the reply went out
+    assert begun == [SENDER] * 3 == [t["chat"] for t in typed(world)]      # once at the start, then refreshed, and no call began after the stop
 
 
 def test_a_typed_command_never_shows_the_indicator(world, monkeypatch):
@@ -78,11 +114,17 @@ def test_a_platform_that_does_not_declare_typing_is_not_asked(world, monkeypatch
 
 def test_a_failure_of_the_indicator_changes_nothing_of_the_reply(world, monkeypatch):
     quick(monkeypatch)
+    monkeypatch.setattr(ack, "ACK_DELAY", 60.0)
     world.caps(typing=True)
     (world.standin / "fail_typing.json").write_text("true")
-    slow_say(world, 0.6)
+
+    def answer(project, **fields):      # the job lasts until the indicator was tried
+        assert wait_for(lambda: typed(world), 10)
+        return {"reply": "Noted.", "request_id": 1, "pending_id": None, "ran": True, "queued": False}
+    world.fake.answers["say"] = answer
     world.say("tell me about the shop")
     assert wait_for(lambda: world.texts() == ["Noted."], 10)
+    typing_over()      # the failure of the call in flight is over too before the log is read
     assert len(typed(world)) >= 1 and world.log == []      # it was tried, and nothing was logged for it
 
 

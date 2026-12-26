@@ -46,8 +46,12 @@ export function doneCount(steps) {
   return steps.filter((s) => s.state === "done").length;
 }
 
-/** "2 of 5 steps done" (decisions REQ-9; the boards write "0 of 0 steps done" too), "1 of 1 step done" for one step. @param {Step[]} steps */
+/** What stands for the count when a request has no step. */
+export const NO_STEPS = "No steps yet";
+
+/** "2 of 5 steps done" (decisions REQ-9), "1 of 1 step done" for one step. @param {Step[]} steps */
 export function countWords(steps) {
+  if (!steps.length) return NO_STEPS;
   return `${doneCount(steps)} of ${steps.length} ${steps.length === 1 ? "step" : "steps"} done`;
 }
 
