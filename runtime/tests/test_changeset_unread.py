@@ -1,0 +1,115 @@
+"""When the changes of a code run cannot be read, none of its files enters the project (issue #1454). Offline: the helpers of
+test_changeset.py, the lab's host executor and the stand-in adapter of runtime/tests/standin_tree.py; every name is invented.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_changeset_unread.py
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+import standin_tree as st
+from test_changeset import changeset, code, git, git_project, tree  # noqa: F401  (tree is a fixture)
+
+lab = st.load("lab")
+ops = st.load("ops")
+autonomy = st.load("autonomy")
+phrases = st.load("phrases")
+refusal_note = st.load("refusal_note")
+
+STATE = "docs/workbench/state.md"
+FILES = {"src/app.py": "v1\n", "docs/product/rules.md": "old\n"}
+RUN = ("echo new > docs/product/rules.md\necho added > docs/product/new.md\necho v2 > src/app.py\n"
+       f"echo '- a line of the run' >> {STATE}\n")
+FAULTS = ("timeout", "no-base", "container")
+
+
+def break_difference(patch, fault: str) -> None:
+    """Make the next difference fail; every other command and run goes through."""
+    command, skill = lab.run_command, lab.run_skill
+    if fault == "no-base":
+        patch.setattr(lab, "run_skill", lambda *a, **k: {**skill(*a, **k), "base_commit": None})
+        return
+
+    def run_command(argv, *a, **k):
+        if "changeset" not in argv:
+            return command(argv, *a, **k)
+        if fault == "container":
+            raise lab.LabError("container", "the image is gone")
+        return {"returncode": None, "stdout": "", "stderr": "", "timed_out": True}
+
+    patch.setattr(lab, "run_command", run_command)
+
+
+def unread(tree, patch, fault: str) -> tuple:
+    path = git_project(tree, FILES)
+    code(tree, RUN)
+    ops.request(path, "Change the app.", "code-demo")
+    break_difference(patch, fault)
+    out = ops.run_next(path)
+    return path, out
+
+
+@pytest.mark.parametrize("fault", FAULTS)
+def test_nothing_enters_the_project_when_the_difference_fails(tree, monkeypatch, fault):
+    path, out = unread(tree, monkeypatch, fault)
+    assert out["status"] == "ok" and out["task_state"] == "waiting" and out["returned"] == []
+    assert git(tree["project"], "status", "--porcelain", "--untracked-files=all") == ""
+    kept = {k["path"] for k in out["kept"]}
+    assert {"docs/product/rules.md", "docs/product/new.md", "src/app.py", STATE} <= kept
+    item = ops.pending(path, out["pending_id"])
+    assert item["payload"]["changeset"]["error"].startswith("the change set could not be computed")
+    assert "The change set could not be computed" in item["body"]
+    assert item["payload"]["notes"] == [["RUN_WORK_NOT_READ", {}]]
+    assert item["body"].startswith(phrases.en("RUN_WORK_NOT_READ") + "\n\n")
+    assert not (Path(out["run_dir"]) / "changeset").exists()
+
+
+def test_a_change_set_that_cannot_be_stored_leaves_no_half_folder(tree, monkeypatch):
+    def store(run_dir, made):
+        (Path(run_dir) / "changeset").mkdir()
+        raise OSError(28, "No space left on device")
+
+    monkeypatch.setattr(changeset, "store", store)
+    path = git_project(tree, FILES)
+    code(tree, RUN)
+    ops.request(path, "Change the app.", "code-demo")
+    out = ops.run_next(path)
+    assert out["task_state"] == "waiting" and out["returned"] == []
+    assert git(tree["project"], "status", "--porcelain", "--untracked-files=all") == ""
+    assert not (Path(out["run_dir"]) / "changeset").exists()
+
+
+def test_unread_work_is_released_by_nobody(tree, monkeypatch):
+    path, out = unread(tree, monkeypatch, "timeout")
+    with pytest.raises(ops.OpsError, match="could not be computed"):
+        ops.release(path, out["pending_id"])
+    item = ops.pending(path, out["pending_id"])
+    assert item["payload"]["ending"] == "done"
+    mode = {"enabled": True, "checkpoints": "end"}
+    assert autonomy.review_action({"skill": "demo-code"}, item, mode, proven=True, mandatory=False) == "hold"
+
+
+def test_an_answer_runs_it_again_and_its_change_set_is_then_whole(tree, monkeypatch):
+    with monkeypatch.context() as broken:
+        path, first = unread(tree, broken, "timeout")
+    ops.answer(path, first["pending_id"], "Do it again.")
+    second = ops.run_next(path)
+    made = ops.pending(path, second["pending_id"])["payload"]["changeset"]
+    assert "error" not in made and made["blocked"] is False
+    stored = changeset.load(second["run_dir"])
+    assert {f["path"] for f in stored["files"]} == {"src/app.py", "docs/product/rules.md", "docs/product/new.md"}
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_a_refused_pull_request_review_with_the_note_is_still_said_in_the_persons_language(language):
+    notes = [["RUN_WORK_NOT_READ", {}]]
+    said = ["REFUSED_PR_CHANGES_UNREAD", {}]
+    opening = refusal_note.opening("the change set could not be computed", said)
+    item = {"kind": "review", "body": opening + "\n\n" + refusal_note.noted(notes, "The reply."),
+            "payload": {"notes": notes, "effect": {"opened": False, "why": "the change set could not be computed", "said": said}}}
+    shown = refusal_note.decision(item, {}, language)["body"]
+    assert shown.endswith(phrases.text("RUN_WORK_NOT_READ", {"language": language}) + "\n\nThe reply.")
+    assert phrases.text("REFUSED_PR_CHANGES_UNREAD", {"language": language}) in shown and opening not in shown
+    assert refusal_note.unnoted(item) == opening + "\n\nThe reply."
