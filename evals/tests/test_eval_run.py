@@ -2588,6 +2588,54 @@ def test_after_a_stop_the_case_folder_is_in_the_workspace_and_the_temporary_one_
     assert not os.path.exists(root)
 
 
+def test_a_stop_leaves_no_temporary_folder_when_the_run_s_thread_writes_its_meter_meanwhile(tmp_path, monkeypatch):
+    """The stop moves the run folder back while the run's own thread writes its meter: here that write starts at the
+    last moment, when the removal of the temporary folder has listed it and is about to take the folder itself."""
+    import threading
+    root = er.new_run_root(str(tmp_path / "run"))
+    writer = threading.Thread(target=er.KIT.place_meter, args=(os.path.join(root, "out"), None))
+    real = os.rmdir
+
+    def rmdir(path, *args, **kwargs):
+        if path == root and writer.ident is None:
+            writer.start()
+            writer.join(1)  # ends at once when nothing holds it back; else it waits for the lock the removal holds
+        return real(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "rmdir", rmdir)
+    er.return_run(root)
+    writer.join(10)
+    assert writer.ident is not None and not writer.is_alive()
+    assert not os.path.exists(root)
+
+
+@pytest.mark.parametrize("lock", ["objects/maintenance.lock", "gc.pid"])
+def test_a_git_lock_file_that_disappears_during_the_copy_does_not_fail_it(tmp_path, monkeypatch, lock):
+    import contextlib
+    project, cwd = tmp_path / "project", tmp_path / "cwd"
+    (project / ".git" / "objects").mkdir(parents=True)
+    (project / ".git" / lock).write_text("x")
+    (project / "gc.pid").write_text("a file of the case, outside .git\n")
+    cwd.mkdir()
+    real, gone = os.scandir, []
+
+    @contextlib.contextmanager
+    def scandir(path="."):
+        with real(path) as it:
+            entries = list(it)
+        for entry in entries:  # listed, then removed before it is copied: what git's maintenance does
+            if entry.path == str(project / ".git" / lock):
+                os.remove(entry.path)
+                gone.append(entry.name)
+        yield iter(entries)
+
+    monkeypatch.setattr(os, "scandir", scandir)
+    er.build_tree(str(cwd), [str(project)])
+    monkeypatch.undo()
+    assert gone and not (cwd / ".git" / lock).exists()
+    assert (cwd / "gc.pid").is_file() and (cwd / ".git" / "objects").is_dir()
+
+
 def test_a_temporary_folder_that_names_the_skill_or_sits_in_a_repository_is_not_used(tmp_path, monkeypatch):
     import tempfile
     monkeypatch.setattr(er, "ROOT", str(tmp_path / "workbench"))

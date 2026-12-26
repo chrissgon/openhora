@@ -689,7 +689,16 @@ def settle_meter(key):
 def place_meter(out_dir, meter):
     """Put meter (or nothing, when None) at <out>/meter.json, whatever the run left there: the run's container could write
     in <out>, so no link of its is followed, a folder at the name is set aside and the file is written under a random new
-    name and renamed over it. Never raises."""
+    name and renamed over it. Never raises.
+
+    It holds RUN_ROOTS_LOCK: it can make <out> again, and a stop moves the run folder back on another thread while the
+    run's own thread gets here. Without the lock, <out> was made between that move and the removal of the temporary
+    folder, whose removal then failed, silently: the folder stayed."""
+    with RUN_ROOTS_LOCK:  # re-entrant: settle_meter() already holds it
+        _place_meter(out_dir, meter)
+
+
+def _place_meter(out_dir, meter):
     path = os.path.join(out_dir, "meter.json")
     try:
         if os.path.islink(out_dir) or not os.path.isdir(out_dir):

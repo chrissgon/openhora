@@ -1336,22 +1336,33 @@ def _skill_ignore(folder, names):
     return drop
 
 
+# Git's own short-lived files, inside a .git folder: its background maintenance removes them while a copy is under way.
+GIT_LOCKS = ("maintenance.lock", "gc.pid")
+
+
+def _case_ignore(folder, names):
+    """For a copy of a case's files: no litter, and none of git's own lock files."""
+    drop = set(shutil.ignore_patterns(*LITTER)(folder, names))
+    if ".git" in folder.split(os.sep):
+        drop.update(n for n in names if n in GIT_LOCKS)
+    return drop
+
+
 def build_tree(cwd, sources, case=None):
     """Copy a case's files into its folder: a folder's content goes to the root, a file keeps only its name.
     Then the case's "workbench_files", each at its own relative path, without any skill's evals/ and
-    scripts/tests/ folders. Bytecode and system files are never copied."""
-    litter = shutil.ignore_patterns(*LITTER)
+    scripts/tests/ folders. Bytecode, system files and git's own lock files are never copied."""
     for src, rel in workbench_files(case) if case else []:
         dest = os.path.join(cwd, rel)
         if os.path.isdir(src):
             shutil.copytree(src, dest, dirs_exist_ok=True,
-                            ignore=_skill_ignore if rel.split(os.sep)[0] == "skills" else litter)
+                            ignore=_skill_ignore if rel.split(os.sep)[0] == "skills" else _case_ignore)
         else:
             os.makedirs(os.path.dirname(dest), exist_ok=True)
             shutil.copy(src, dest)
     for src in sources:
         if os.path.isdir(src):
-            shutil.copytree(src, cwd, dirs_exist_ok=True, ignore=litter)
+            shutil.copytree(src, cwd, dirs_exist_ok=True, ignore=_case_ignore)
         elif os.path.isfile(src):
             shutil.copy(src, cwd)
 
