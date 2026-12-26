@@ -144,28 +144,48 @@ SECRET_RESOLVER = ("providers", "secrets", "resolver.py")
 CONFIGURED_PROVIDER = {"integration:vcs": "code", "integration:issue-tracker": "task_board", "integration:documents": "documents"}
 
 
+def _releases_refused(ctx: dict, rows: list) -> list:
+    """The reviews a mode did not release for want of the router's key (ops_round._mode_releases), while each is still open, in
+    the shape of a held task with "pending_id"."""
+    store = ctx["store"]
+    tasks = {t["id"]: t for t in rows}
+    project, out = ctx["cfg"]["project"], []
+    for item in core._stored(ctx, store.pending_list, "open"):
+        task = tasks.get(item["task_id"])
+        if item["kind"] != "review" or task is None:
+            continue
+        raw = core._stored(ctx, store.cursor_peek, core.RELEASE_REFUSED + str(item["id"]))
+        if raw:
+            missing = json.loads(raw)
+            out.append({"task_id": task["id"], "agent": task.get("agent"), "pending_id": item["id"], "reason": "credential",
+                        "at": item.get("created_at"), "next": held_next(project, "credential", missing),
+                        "commands": held_commands(project, "credential", missing)})
+    return out
+
+
 def _held_listed(ctx: dict, rows: list) -> list:
     """The held tasks `status` and `agents` show: [{"task_id", "agent", "reason", "at", "next", "commands"}] for the ready tasks
     among rows (the store's tasks). While the local service dispatches nothing, every ready task is held with `dispatch
     off`; otherwise the last round's record, kept only for tasks still ready. `next` is the sentence that gets past the
     reason, or None; `commands` is the same as fields, [{"name", "command"}], for the two reasons a command gets past
-    (ops_reads.held_commands), else []."""
+    (ops_reads.held_commands), else []. A review a mode could not release is listed too (_releases_refused)."""
+    refused = _releases_refused(ctx, rows)
     ready = [t for t in rows if t["state"] == "ready" and t["parent_id"] is not None]
     if not ready:
-        return []
+        return refused
     project = ctx["cfg"]["project"]
     service = SERVICE.get(os.path.realpath(project))
     if service is not None and service["dispatch"] == "off":
-        return [{"task_id": t["id"], "agent": t.get("agent"), "reason": dispatcher.DISPATCH_OFF, "at": service["at"],
+        return refused + [{"task_id": t["id"], "agent": t.get("agent"), "reason": dispatcher.DISPATCH_OFF, "at": service["at"],
                  "next": core._command("run-next", project, uv=True), "commands": []} for t in ready]
     try:
         record = json.loads(core._stored(ctx, ctx["store"].cursor_get, ops_runs.HELD_CURSOR) or "null")
     except ValueError:
         record = None
     if not isinstance(record, dict):
-        return []
+        return refused
     ids = {t["id"] for t in ready}
-    out = []
+    out = refused
     for h in record.get("held") or []:
         if h.get("task_id") in ids:
             out.append({**h, "at": record.get("at"), "next": held_next(project, h["reason"], record.get("missing")),
@@ -233,7 +253,7 @@ def agents(project: str) -> dict:
                     "holders": [h["id"] for h in holders if h["agent"] == name],
                     "slots_held": sum(1 for h in holders if h["agent"] == name),
                     "queued": sum(1 for t in ready if t.get("agent") == name),
-                    "held": sum(1 for h in held if h["agent"] == name),
+                    "held": sum(1 for h in held if h["agent"] == name and "pending_id" not in h),
                     "wider": _wider(ctx["cfg"]["project"], name, entry),
                     "model": entry.get("model"), "consent": entry.get("consent"), "config_sha256": ctx["cfg"]["sha256"],
                     "consent_in_force": autonomy.consent_valid(entry, entry.get("model")),

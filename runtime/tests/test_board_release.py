@@ -238,12 +238,34 @@ def test_a_missing_key_stops_a_mode_s_release_and_the_round_goes_on(tree, monkey
     made = delivered(tree)
     dispatcher = st.load("dispatcher")
     real = dispatcher.decide
-    monkeypatch.setattr(dispatcher, "decide", lambda *a, **k: {**real(*a, **k), "release": [made["pending"]]})
+    def decide(snapshot, *args):
+        open_still = any(r["pending"]["id"] == made["pending"] for r in snapshot["reviews"])
+        return {**real(snapshot, *args), "release": [made["pending"]] if open_still else []}
+
+    monkeypatch.setattr(dispatcher, "decide", decide)
     calls = router_calls(tree)
-    without_key(monkeypatch)
+    restore = without_key(monkeypatch)
     out = ops.dispatch(tree["path"])
     assert out["released"] == [] and router_calls(tree) == calls
     assert status_of(tree, made["pending"]) == "open" and state_of(tree, made["task"]) == "waiting"
+    skipped = {"task_id": made["task"], "pending_id": made["pending"], "why": "credential"}
+    assert skipped in out["held"]
+    [shown] = ops.status(tree["path"])["held"]
+    assert (shown["task_id"], shown["pending_id"], shown["reason"]) == (made["task"], made["pending"], "credential")
+    assert shown["next"] and all(agent["held"] == 0 for agent in ops.agents(tree["path"])["agents"])
+    restore()
+    assert [r["pending_id"] for r in ops.dispatch(tree["path"])["released"]] == [made["pending"]]
+    assert not [h for h in ops.status(tree["path"])["held"] if h.get("pending_id")]
+
+
+def test_an_item_written_with_no_stored_review_gets_one_and_its_first_done_releases(tree):
+    made = delivered(tree, BACKLOG)
+    ctx = ops_core.context(tree["path"])
+    with ctx["conn"]:
+        ctx["conn"].execute("DELETE FROM cursors WHERE name = ?", (f"board:shown:{made['task']}",))
+    ops.sync(tree["path"])   # nothing changed: the item is not written again
+    out = done_and_synced(tree, made)
+    assert out["refused"] == [] and [r["pending_id"] for r in out["released"]] == [made["pending"]]
 
 
 @pytest.mark.parametrize("moved", ["cancelled", "ready", "blocked"])

@@ -56,6 +56,7 @@ CLAIM_LOCK_WAIT = 30.0             # seconds the claim lock is waited for: admis
 WRITE_LOCK_WAIT = 60.0             # seconds a writer of the project's files waits for the write lock (a run's return waits without a limit)
 ROUTE_LOCK_WAIT = 1.0              # seconds a router run retries the route lock before it says the planning agent is busy
 LOCK_POLL = 0.1                    # seconds between two tries of a lock that is waited for
+RELEASE_REFUSED = "release:refused:"    # + a pending id: the store's cursor of a review a mode could not release (ops_round, ops_reads)
 _DEFAULT = object()                # "the default wait" of _write_lock, so that a change of WRITE_LOCK_WAIT is read at the call
 # Two router runs of two projects in one service process share the lab's process-wide session (lab.session ends every
 # container of the process when it closes): the router's whole session is held under this guard. A task run is its own

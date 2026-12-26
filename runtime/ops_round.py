@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import json
 import os
 import stat
 import sys
@@ -369,6 +370,9 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
         except core.OpsError as e:
             if e.code != 3:   # no key for the router: the review stays open, and the round goes on
                 raise
+            names = lab.credential_missing(lab.resolve_model(ops_models.router_route(ctx, core._keys())["model"]))
+            core._stored(ctx, ctx["store"].cursor_set, core.RELEASE_REFUSED + str(pending_id), json.dumps(list(names)))
+            decided.setdefault("held", []).append({"task_id": review["task"]["id"], "pending_id": pending_id, "why": "credential"})
             continue
         out.append({"pending_id": pending_id, "task_id": review["task"]["id"], "by": by,
                     **({"after": done["after"]} if done.get("after") else {})})

@@ -399,6 +399,8 @@ def push(ctx: dict, dry_run: bool = False) -> dict:
                                released=phrases.text(said, cfg) if said and said != NO_NOTE else "")
         digest = payload_hash(payload)
         if exists and digest == task.get("remote_written_sha256"):
+            if not dry_run:
+                _shows(store, conn, task["id"], pending)   # an item written before the cursor existed shows it too
             continue
         if bounds:
             out["failed"].append({"task": task["id"], "reason": bounds})
