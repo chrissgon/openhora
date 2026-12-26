@@ -347,7 +347,7 @@ def main(argv=None) -> int:
             except ops.OpsError as e:
                 raise EntryError(str(e), e.code) from None
             except Exception as e:  # what this process prints is kept in the job's folder: the type and place, never the message (RUN-OUT-2)
-                raise EntryError(f"internal error: {importlib.import_module('ops_core').place(e)}", 1) from None
+                raise EntryError(f"internal error: {ops.core.place(e)}", 1) from None
             code = 0
     except EntryError as e:
         print(f"error: {e}", file=sys.stderr)

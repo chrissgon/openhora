@@ -528,7 +528,8 @@ def tick(ctx: dict, now=None) -> list:
         try:
             out += _tick_one(ctx, record, now, local)
         except Exception as e:      # one routine's failure is its own line; the others still fire
-            out.append({"routine": record["name"], "error": core.place(e)})
+            said = str(core.for_file(e))[:300] if isinstance(e, core.OpsError) else core.place(e)      # a refusal keeps its words, another error none (RUN-OUT-2)
+            out.append({"routine": record["name"], "error": said})
     return out
 
 

@@ -645,6 +645,16 @@ def test_one_routines_error_never_keeps_the_others_from_firing(world, clock, mon
     assert [o["status"] for o in out if o.get("routine") == "second"] == ["created"]
 
 
+@pytest.mark.parametrize("code, kept", [(1, "the project's store is busy: try again"), (3, ops_core.NOT_CONFIGURED)])
+def test_a_refusal_that_reaches_the_tick_keeps_its_words(world, clock, monkeypatch, code, kept):
+    approve(world, make(world, name="first")["id"])
+
+    def refuse(*_args):
+        raise ops_core.OpsError("the project's store is busy: try again", code)
+    monkeypatch.setattr(ops_routines, "fire", refuse)
+    assert {"routine": "first", "error": kept} in tick(world, clock.to(minutes=61))
+
+
 def test_an_unknown_step_kind_is_refused_by_the_limit_and_by_the_routine(world, clock):
     write_flow(world, "vanished", {"flow": "vanished", "title": "Vanished", "tasks": [{"key": "go", "step": "no-such-kind", "title": "Go", "args": {}}]})
     with pytest.raises(ops_core.OpsError, match="a step of a kind \\(no-such-kind\\) this checkout does not have"):

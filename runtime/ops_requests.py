@@ -133,6 +133,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                                           model=routing["model"], budget=budget, decided=reroute, brief=brief)
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
+    except core.OpsError as e:  # a refusal the platform words, the store's say: its words stay, but those of the configuration (for_file)
+        return fail("internal", str(core.for_file(e)), getattr(e, "attempts", 0))
     except Exception as e:  # the run row never stays `running`: its type and place are recorded and shown, never its message (RUN-OUT-2)
         print(f"internal error: {core.place(e)}", file=sys.stderr)
         return fail("internal", core.place(e), getattr(e, "attempts", 0))

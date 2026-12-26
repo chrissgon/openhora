@@ -6,7 +6,6 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_errors_without_conten
 """
 from __future__ import annotations
 
-import inspect
 import json
 
 import pytest
@@ -21,6 +20,7 @@ from test_simple_route_runs import request as asked
 MARK = "Zanzibar"
 lab, ops, ops_core, ops_simple, simple, changeset, deps = (
     st.load(name) for name in ("lab", "ops", "ops_core", "ops_simple_route", "simple_router", "changeset", "deps"))
+ops_sources = st.load("ops_sources")
 
 
 def breaks(*_args, **_kwargs):
@@ -84,6 +84,36 @@ def test_a_list_the_router_refuses_says_why(world, monkeypatch):  # noqa: F811
     assert ops.route(world["path"], asked(world))["failure"]["reason"] == f"{simple.NO_LIST}: the list is empty"
 
 
+# --- a refusal the platform words, at the same places -----------------------------------------------------------------------------------------
+
+SAID = "the project's store is busy: try again"
+
+
+@pytest.mark.parametrize("code, kept", [(1, SAID), (3, ops_core.NOT_CONFIGURED)])
+def test_a_refusal_that_reaches_the_router_run_keeps_its_words(world, monkeypatch, code, kept):  # noqa: F811
+    """A refused configuration can quote its values: its closed sentence (ops_core.for_file)."""
+    def refuse(*_args, **_kwargs):
+        raise ops_core.OpsError(SAID, code)
+    monkeypatch.setattr(ops_simple, "run", refuse)
+    out = ops.route(world["path"], asked(world))
+    assert out["failure"]["reason"] == kept and row(world, out["run_id"])["error"] == kept
+
+
+def test_a_lab_refusal_between_the_rounds_of_a_router_run_keeps_its_words(world, monkeypatch):  # noqa: F811
+    def refuse(*_args, **_kwargs):
+        raise lab.LabError("config", SAID)
+    by_retry(world, monkeypatch)
+    monkeypatch.setattr(lab, "set_aside_refused", refuse)
+    assert ops.route(world["path"], asked(world))["failure"]["reason"] == f"config: {SAID}"
+
+
+def test_a_refusal_that_reaches_a_question_keeps_its_words(two, monkeypatch):  # noqa: F811
+    def refuse(*_args, **_kwargs):
+        raise ops_core.OpsError(SAID, 1)
+    monkeypatch.setattr(ops_sources, "record_copies", refuse)
+    assert SAID in ask(two)["reply"]
+
+
 # --- the lab ------------------------------------------------------------------------------------------------------------------------------------
 
 
@@ -128,9 +158,10 @@ def test_a_reason_the_platform_words_stays_whole(built, tmp_path, monkeypatch, w
 @pytest.mark.parametrize("verb, function", [("poll", "poll"), ("work", "dispatch")])
 def test_a_scheduled_job_that_breaks_prints_the_type_and_place(setup, verb, function):  # noqa: F811
     runtime = setup["bench"] / "runtime"
-    core = "import errno, os, re, traceback\n" + f"PLACES, PLACE_NAME = {ops_core.PLACES}, re.compile({ops_core.PLACE_NAME.pattern!r})\n" + inspect.getsource(ops_core.place)
-    (runtime / "ops_core.py").write_text(core, encoding="utf-8")
     (runtime / "ops.py").write_text(STANDIN_OPS + f"""
+import sys
+sys.path.insert(0, {str(st.RUNTIME)!r})
+import ops_core as core      # the real module, under the name the real ops.py holds it by
 def {function}(project, wait=False):
     raise OSError(28, "{MARK} invoice", "/data/{MARK}.md") from KeyError("{MARK}")
 """, encoding="utf-8")
