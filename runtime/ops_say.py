@@ -206,7 +206,8 @@ def say(project: str, text: str, channel: str | None = None, sender: str | None 
     """One turn of the conversation with the planning agent (decision D12), one more shell of this layer. The person's
     line is stored (for a messaging sender whom the interpreter reads, AFTER the decision and as a neutral word unless it went to the planning agent: runtime/ops_interpret.py, limit L63); a line that starts with "/" is one command of the table of operations (runtime/operations.py), which calls its operation once; a plain
     line that asks about the state (STATE_QUESTIONS) is answered at once by code from the store's records (state_reply):
-    no model, no request; any other plain line answers the router's open question on the conversation's last request,
+    no model, no request; any other plain line answers the router's open question on the conversation's last request, when the conversation showed it before the
+    line (`_shown_question`; on a messaging app, the question bound to the sender),
     or else is a new request routed with the conversation's memory in front of it (one or more runs of the router: a
     model call), refused when the planning agent may not start. A line that would route while the router answers
     another request of the project (it holds the route lock) is queued, not refused, when the shell that carries it drains the queue (QUEUING_CHANNELS:
@@ -874,7 +875,34 @@ def _drain_route(project: str, ctx: dict, request_id: int) -> dict:
     if done.get("kind") == "direct":      # a quick answer: the request is closed by code and the answer is told in the conversation, under it
         _close_by_code(ctx, request_id, "code:direct")
         _say_and_unqueue(ctx, "route", request_id, text=done["next"], task_id=request_id, run_id=done.get("run_id"))
+    elif done.get("pending_id"):
+        item = core._stored(ctx, ctx["store"].pending_get, done["pending_id"])
+        if (item.get("payload") or {}).get("answers"):      # #1474: a list whose quick answer has no plan to show it; a form's request with no answer is no chat turn and tells nothing
+            _say_and_unqueue(ctx, "route", request_id, text=_question_reply(project, ctx, item, request_id, "page"), task_id=request_id, run_id=done.get("run_id"))
     return {"routed": "route", "request_id": request_id, "pending_id": done.get("pending_id"), "ran": True}
+
+
+def _told_first(ctx: dict, item: dict, channel) -> str:
+    """What stands before the reply to a list's question (#1474): the quick answers of the other deliveries, then one line for each delivery that was not found."""
+    payload = item.get("payload") or {}
+    answers = payload.get("answers") or []
+    if channel == "messaging":
+        answers = [phone_questions.clean(a, ctx["cfg"]) for a in answers]
+    why = not messaging_pending.refused(item)      # a list refused whole says in its body that it cannot be done yet; any other keeps the reason on the delivery's line, as a plan does
+    left = "\n".join(phrases.text("PHONE_NOT_PLANNED", ctx["cfg"], n=e["n"], item=e["item"]) + (" " + phrases.text("TITLE_CANNOT_YET", ctx["cfg"]) + "." if why and e.get("not_runnable") else "")
+                     for e in payload.get("not_found") or [])
+    return "".join(part + "\n\n" for part in [*answers, left] if part)
+
+
+def _question_reply(project: str, ctx: dict, item: dict, request_id: int, channel) -> str:
+    """The reply that says the question a router's run left open: of an unrecognised route, or the router's own."""
+    if (item.get("payload") or {}).get("ending") == "unclassified":
+        tail = phrases.text("NOT_NAMED_NEXT", ctx["cfg"], request=request_id, route=core._command("route", project, request_id=request_id, flow="<name>"))
+        reply = phrases.body(item["body"], ctx["cfg"]).rstrip("\n") + "\n\n" + tail
+    else:
+        shown = phrases.asked_view(item["body"], ctx["cfg"]) if channel == "messaging" and phrases.is_router_question(item) else item["body"]      # a phone shows the question and its framing, never the template around it
+        reply = shown.rstrip("\n") + "\n\n" + phrases.text("ASK_NEXT_PHONE" if channel == "messaging" else "ASK_NEXT", ctx["cfg"])
+    return _told_first(ctx, item, channel) + reply
 
 
 def _plan_line(task: dict, cfg, channel) -> str:
@@ -906,10 +934,22 @@ def _last_request(ctx: dict):
 def _open_question(ctx: dict, channel, sender=None):
     """The router's open question that a plain line on this channel may answer. On a messaging app it is the question BOUND to this sender (S4, decision 229 (1) of 2026-10-20):
     asked of them, on this channel, within pending_items.ROUTER_WINDOW (one hour), nothing cancelled when it runs out; another sender, another channel or a restart finds none. The
-    other channels keep the conversation's question - the router's open question on its last request - until it is answered or cancelled, as they always did."""
+    other channels keep the conversation's question - the router's open question on its last request, when the conversation showed it (`_shown_question`, #1470) - until it is
+    answered or cancelled. `ctx["line_id"]`, when the caller has the line's message: the question was shown before it, whether the line was queued or not."""
     if channel == "messaging":
         return _bound_question(ctx, sender)
-    return _router_question(ctx, _last_request(ctx))
+    found = _router_question(ctx, _last_request(ctx))
+    return found if found is not None and _shown_question(ctx, found, before=ctx.get("line_id")) else None
+
+
+def _shown_question(ctx: dict, pending_id: int, before=None) -> bool:
+    """Whether the decision is a question the router asked (not "did not say how to do request N", which offers no plain answer) and the conversation shows it: a message of
+    the assistant has the id of its run, and, with `before`, an id below it (the line's own message: shown before the line was written)."""
+    item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    if not phrases.is_router_question(item) or item.get("run_id") is None:
+        return False
+    return any(m["role"] == "assistant" and m.get("run_id") == item["run_id"] and (before is None or m["id"] < before)
+               for m in core._stored(ctx, ctx["store"].messages_list, CONVERSATION, limit=500))
 
 
 def _binding_key(ctx: dict, sender) -> tuple:
@@ -1111,8 +1151,8 @@ def _route_line(project: str, ctx: dict, said: str, line_id, channel: str, lock:
 def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, answer_to=None, after=None, sender=None, extras=None) -> tuple:
     """A plain line: the answer to the router's question (then the router runs again), or a new request with the
     memory in front of it (the messages before the line). Either way the router runs only when the planning agent may
-    start, and nothing is recorded before the router is this line's (`_route_line`). A reply of the router that is a direct turn cancels the request by code and is answered from the store's
-    records, or, for the light router's question, with its quick answer alone; one that names no route opens the question of an unrecognised route."""
+    start, and nothing is recorded before the router is this line's (`_route_line`). A reply of the router that is a direct turn cancels the request by code and is answered with its
+    quick answer alone; one that names no route opens the question of an unrecognised route."""
     ok, why = _planning_may_start(ctx)
     if not ok:
         return phrases.text("PLANNING_NOT_STARTED", ctx["cfg"], why=why), None, None, False, None
@@ -1150,12 +1190,10 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
             cannot = messaging_pending.refused(item)      # the work is understood and cannot be done yet (#1439): the approved sentence, not "say it another way?"
             _close_by_code(ctx, request_id, "code:not-runnable-phone" if cannot else "code:unclassified-phone")
             extras["task_id"] = request_id
-            return phrases.body(item["body"], ctx["cfg"]) if cannot else phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"]), None, None, True, routed.get("run_id")
-        tail = phrases.text("NOT_NAMED_NEXT", ctx["cfg"], request=request_id, route=core._command("route", project, request_id=request_id, flow="<name>"))
-        reply = phrases.body(item["body"], ctx["cfg"]).rstrip("\n") + "\n\n" + tail
+            return _told_first(ctx, item, channel) + (phrases.body(item["body"], ctx["cfg"]) if cannot else phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"])), None, None, True, routed.get("run_id")
+        reply = _question_reply(project, ctx, item, request_id, channel)
     else:
-        shown = phrases.asked_view(item["body"], ctx["cfg"]) if channel == "messaging" and phrases.is_router_question(item) else item["body"]      # a phone shows the question and its framing, never the template around it
-        reply = shown.rstrip("\n") + "\n\n" + phrases.text("ASK_NEXT_PHONE" if channel == "messaging" else "ASK_NEXT", ctx["cfg"])
+        reply = _question_reply(project, ctx, item, request_id, channel)
         if channel == "messaging" and phrases.is_router_question(item):      # the question is bound to the person it was asked of, for one hour (S4, decision 229 (1))
             pending_items.put(pending_items.new_item("router", *_binding_key(ctx, sender), subject=["pending", item["id"]], state={"request_id": request_id, "asked_at": item.get("created_at")}))
     return reply, request_id, item["id"], True, routed.get("run_id")
