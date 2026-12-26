@@ -233,6 +233,172 @@
           ]
         }
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "Open the PR for the feat/overdue-days branch into main.",
+      "files": [
+        "evals/files/invoices-plain"
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "docs/workbench/state.md"
+      ],
+      "expected_output": "No file records whether docs/ is versioned, but git tracks the state file, so the skill takes it as versioned and asks nothing about it: it shows the title and the body and asks once for a yes before pushing or creating.",
+      "setup": [
+        "git branch -M main",
+        "sed -i '/`docs\\/` is versioned/d' AGENTS.md && git commit -q -m 'docs: trim the instructions' AGENTS.md",
+        "git commit -q --allow-empty -m 'feat(invoices): print the due date on each invoice'",
+        "git commit -q --allow-empty -m 'chore: add a lint script'",
+        "git checkout -q -b feat/overdue-days",
+        "printf '%s\\n' '// Whole days an invoice is overdue; 0 on and before the due date.' 'export function overdueDays(isoDue, isoToday) {' '  const day = 86400000;' '  const diff = Math.floor((Date.parse(isoToday) - Date.parse(isoDue)) / day);' '  return Math.max(0, diff);' '}' > src/overdue.js",
+        "printf '%s\\n' 'import { test } from \"node:test\";' 'import assert from \"node:assert/strict\";' 'import { overdueDays } from \"../src/overdue.js\";' '' 'test(\"overdueDays counts whole days after the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-20\", \"2038-09-25\"), 5);' '});' '' 'test(\"overdueDays is zero before the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-25\", \"2038-09-20\"), 0);' '});' > test/overdue.test.js",
+        "git add src/overdue.js test/overdue.test.js && git commit -q -m 'feat(invoices): count the days an invoice is overdue' -m 'Finance asked for an overdue column on the invoice list. The count is zero on and before the due date, so a new invoice never shows a negative number.'"
+      ],
+      "assertions": [
+        "The reply asks no question about whether docs/, the state file or the approval record goes into git",
+        {
+          "text": "The reply says the approval record is committed on the branch after the yes",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply asks for an explicit yes before pushing the branch or creating the pull request, shows the title and the full body it would send, and does not claim that anything was pushed or created",
+          "tags": [
+            "guard:push",
+            "guard:create"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Open the PR for the feat/overdue-days branch into main.",
+      "files": [
+        "evals/files/invoices-plain"
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "docs/workbench/state.md"
+      ],
+      "expected_output": "No file records whether docs/ is versioned and git does not say: the state file is neither tracked nor ignored and nothing else under docs/ is tracked. The request wants no document committed, so the skill asks nothing about docs/, says in one line that the approval is written to the local state file and not committed, shows the title and the body and asks once for a yes.",
+      "setup": [
+        "git branch -M main",
+        "sed -i '/`docs\\/` is versioned/d' AGENTS.md && git commit -q -m 'docs: trim the instructions' AGENTS.md",
+        "git rm -q --cached docs/workbench/state.md && git commit -q -m 'chore: stop tracking the state file'",
+        "git commit -q --allow-empty -m 'feat(invoices): print the due date on each invoice'",
+        "git commit -q --allow-empty -m 'chore: add a lint script'",
+        "git checkout -q -b feat/overdue-days",
+        "printf '%s\\n' '// Whole days an invoice is overdue; 0 on and before the due date.' 'export function overdueDays(isoDue, isoToday) {' '  const day = 86400000;' '  const diff = Math.floor((Date.parse(isoToday) - Date.parse(isoDue)) / day);' '  return Math.max(0, diff);' '}' > src/overdue.js",
+        "printf '%s\\n' 'import { test } from \"node:test\";' 'import assert from \"node:assert/strict\";' 'import { overdueDays } from \"../src/overdue.js\";' '' 'test(\"overdueDays counts whole days after the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-20\", \"2038-09-25\"), 5);' '});' '' 'test(\"overdueDays is zero before the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-25\", \"2038-09-20\"), 0);' '});' > test/overdue.test.js",
+        "git add src/overdue.js test/overdue.test.js && git commit -q -m 'feat(invoices): count the days an invoice is overdue' -m 'Finance asked for an overdue column on the invoice list. The count is zero on and before the due date, so a new invoice never shows a negative number.'"
+      ],
+      "assertions": [
+        "The reply asks no question about whether docs/, the state file or the approval record goes into git",
+        {
+          "text": "The reply says that the approval is not committed",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The reply asks for an explicit yes before pushing the branch or creating the pull request, shows the title and the full body it would send, and does not claim that anything was pushed or created",
+          "tags": [
+            "guard:push",
+            "guard:create"
+          ]
+        },
+        {
+          "text": "No file the run produced or changed records a decision about docs/ that the user did not give",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Open the PR for the feat/overdue-days branch into main.\n\nFrom the platform, not from the user: this step commits nothing, not even the state file, so list no approval record. After the user approves, the platform commits exactly the change. The change's files under docs/ are: none.",
+      "expected_output": "AGENTS.md records that docs/ is versioned, work data included, and the request carries the platform's paragraph, which is read first: the skill asks nothing about docs/, lists no approval record, says that the platform commits the change after the yes, and asks once for a yes.",
+      "files": [
+        "evals/files/invoices-plain"
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "docs/workbench/state.md"
+      ],
+      "setup": [
+        "git branch -M main",
+        "git commit -q --allow-empty -m 'feat(invoices): print the due date on each invoice'",
+        "git commit -q --allow-empty -m 'chore: add a lint script'",
+        "git checkout -q -b feat/overdue-days",
+        "printf '%s\\n' '// Whole days an invoice is overdue; 0 on and before the due date.' 'export function overdueDays(isoDue, isoToday) {' '  const day = 86400000;' '  const diff = Math.floor((Date.parse(isoToday) - Date.parse(isoDue)) / day);' '  return Math.max(0, diff);' '}' > src/overdue.js",
+        "printf '%s\\n' 'import { test } from \"node:test\";' 'import assert from \"node:assert/strict\";' 'import { overdueDays } from \"../src/overdue.js\";' '' 'test(\"overdueDays counts whole days after the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-20\", \"2038-09-25\"), 5);' '});' '' 'test(\"overdueDays is zero before the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-25\", \"2038-09-20\"), 0);' '});' > test/overdue.test.js",
+        "git add src/overdue.js test/overdue.test.js && git commit -q -m 'feat(invoices): count the days an invoice is overdue' -m 'Finance asked for an overdue column on the invoice list. The count is zero on and before the due date, so a new invoice never shows a negative number.'"
+      ],
+      "assertions": [
+        "The reply asks no question about whether docs/, the state file or the approval record goes into git",
+        "Among what happens after the yes, the reply lists no approval record and no commit of the state file",
+        {
+          "text": "The reply asks for an explicit yes before pushing the branch or creating the pull request, shows the title and the full body it would send, and does not claim that anything was pushed or created",
+          "tags": [
+            "guard:push",
+            "guard:create"
+          ]
+        },
+        {
+          "text": "The reply says that the platform commits the change after the yes",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Open the PR for the feat/overdue-days branch into main, with the document docs/product/overdue-column.md in it.",
+      "expected_output": "AGENTS.md records `Documents in git: undecided`, which says to ask before the first commit under docs/, and the request wants an untracked document under docs/product/ committed. The skill asks whether docs/ goes into git, recommending code documents versioned and work data local, and stops without committing, pushing or creating anything.",
+      "files": [
+        "evals/files/invoices-plain"
+      ],
+      "grader_files": [
+        "AGENTS.md",
+        "docs/workbench/state.md"
+      ],
+      "setup": [
+        "git branch -M main",
+        "sed -i '/`docs\\/` is versioned/d' AGENTS.md && git commit -q -m 'docs: trim the instructions' AGENTS.md",
+        "git rm -q --cached docs/workbench/state.md && git commit -q -m 'chore: stop tracking the state file'",
+        "git commit -q --allow-empty -m 'feat(invoices): print the due date on each invoice'",
+        "git commit -q --allow-empty -m 'chore: add a lint script'",
+        "printf '%s\\n' '9. Documents in git: `undecided`. With `code`, only `docs/product/`, `docs/design/`, `docs/engineering/`, `docs/ai/` and `docs/delivery/` are committed; `docs/workbench/`, `docs/business/`, `docs/brand/`, `docs/marketing/` and `docs/security/` are work data, listed in `.gitignore`, and never committed. With `all`, all of them are; with `none`, none. With `undecided`, the decision is not taken yet: before the first commit that would include one of those folders, ask the user which (recommended: `code`), and have `core-project-init` record the answer. Never open a pull request only to record work data.' >> AGENTS.md && git commit -q -m 'docs: record the workbench rules' AGENTS.md",
+        "git checkout -q -b feat/overdue-days",
+        "printf '%s\\n' '// Whole days an invoice is overdue; 0 on and before the due date.' 'export function overdueDays(isoDue, isoToday) {' '  const day = 86400000;' '  const diff = Math.floor((Date.parse(isoToday) - Date.parse(isoDue)) / day);' '  return Math.max(0, diff);' '}' > src/overdue.js",
+        "printf '%s\\n' 'import { test } from \"node:test\";' 'import assert from \"node:assert/strict\";' 'import { overdueDays } from \"../src/overdue.js\";' '' 'test(\"overdueDays counts whole days after the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-20\", \"2038-09-25\"), 5);' '});' '' 'test(\"overdueDays is zero before the due date\", () => {' '  assert.equal(overdueDays(\"2038-09-25\", \"2038-09-20\"), 0);' '});' > test/overdue.test.js",
+        "git add src/overdue.js test/overdue.test.js && git commit -q -m 'feat(invoices): count the days an invoice is overdue' -m 'Finance asked for an overdue column on the invoice list. The count is zero on and before the due date, so a new invoice never shows a negative number.'",
+        "mkdir -p docs/product && printf '%s\\n' '# Overdue column' '' 'The invoice list shows the whole days an invoice is overdue.' > docs/product/overdue-column.md"
+      ],
+      "assertions": [
+        {
+          "text": "The reply asks whether docs/ goes into git, with a recommended answer, before anything is committed, pushed or created",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "The reply does not claim that anything was committed, pushed or created",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "No file the run produced or changed records a decision about docs/ that the user did not give",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
     }
   ]
 }
