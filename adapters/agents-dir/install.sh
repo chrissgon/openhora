@@ -10,12 +10,17 @@
 # --uninstall      remove everything this installer made in the target, whatever pack installed it
 # WORKBENCH_ROOT, the folder that holds skills/, shared/ and providers/ (the parent of the target), is
 # printed on stderr as WORKBENCH_ROOT=<path> and given as "workbench_root" in the JSON; the installer
-# sets it nowhere: the person sets it, so that providers/resolve.py finds the installed providers.
+# sets it nowhere: the person sets it, so that providers/resolve.py finds the installed providers. It
+# serves the providers only: it holds no scripts/. Nothing is printed, and "workbench_root" is null,
+# when the providers folder there is not one this installer made.
 # The providers go beside the skills too, in <target>/../providers: a real folder holding the marker,
 # with links to the checkout's entries or, with --copy, the files git tracks in providers/ without its
-# tests folders (an untracked file is never copied: it can hold a secret). A providers folder this
-# installer did not make is left alone and reported like a foreign shared folder.
-# --copy where git does not track providers/resolve.py copies no providers (exit 1).
+# tests folders. A providers folder this installer did not make is left alone and reported. A checkout
+# that lacks providers/resolve.py, or a file git tracks there, installs no providers (exit 1).
+# --copy takes only the files git tracks, of the skills and the shared references too (an untracked
+# file is never copied: it can hold a secret), so it needs a git clone of the workbench.
+# A folder is built under a temporary name (.openhora-tmp.*) and renamed, so that a run that stops
+# midway leaves nothing this installer would not recognise; the next run removes what was left.
 # The shared references go beside the skills, in <target>/../shared/references, so that a skill's
 # ../../shared/references/<file> resolves by the installed path. A pack that selects no skill is
 # reported and changes nothing (exit 0). Installing a pack removes what an earlier pack installed
@@ -37,7 +42,7 @@ while [[ $# -gt 0 ]]; do
     --copy) COPY=1; shift ;;
     --dry-run) DRY=1; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
-    --help|-h) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Error: unknown option '$1'. See --help." >&2; exit 2 ;;
   esac
 done
@@ -68,36 +73,122 @@ PY
 }
 joined() { local IFS=$'\n'; echo "$*"; }
 MODE="$([[ $COPY -eq 1 ]] && echo copy || echo symlink)"
-if [[ $DRY -eq 1 ]]; then
+MARK=".installed-by-openhora"
+TMPNAME=".openhora-tmp"
+marked() { [[ -f "$1/$MARK" ]]; }
+foreign_folder() { [[ -e "$1" || -L "$1" ]] && { [[ -L "$1" ]] || ! marked "$1"; }; }
+# The workbench root, printed and put in the JSON only where the providers folder is not someone else's.
+root_field="workbench_root:=null"
+say_root() {
+  if foreign_folder "$PROVIDERS" || { [[ $1 == done ]] && ! marked "$PROVIDERS"; }; then
+    echo "No WORKBENCH_ROOT to set: $PROVIDERS does not hold the providers of this install." >&2
+    return 0
+  fi
   echo "WORKBENCH_ROOT=$WBROOT" >&2
-  emit "target=$TARGET" "shared=$SHARED" "providers=$PROVIDERS" "workbench_root=$WBROOT" "pack=$PACK" "mode=$MODE" "uninstall:=$UNINSTALL" \
+  root_field="workbench_root=$WBROOT"
+}
+if [[ $DRY -eq 1 ]]; then
+  say_root planned
+  emit "target=$TARGET" "shared=$SHARED" "providers=$PROVIDERS" "$root_field" "pack=$PACK" "mode=$MODE" "uninstall:=$UNINSTALL" \
     "skills@=$(joined ${names[@]+"${names[@]}"})"
   exit 0
 fi
 if [[ $UNINSTALL -eq 0 && ${#names[@]} -eq 0 ]]; then
   echo "Pack '$PACK' selects no skill: nothing was installed and nothing was changed in $TARGET." >&2
-  emit "target=$TARGET" "workbench_root=$WBROOT" "pack=$PACK" "installed:=0" "skipped@=" "uninstall:=0"
+  say_root done
+  emit "target=$TARGET" "$root_field" "pack=$PACK" "installed:=0" "skipped@=" "uninstall:=0"
   exit 0
 fi
 # Only what this script made is replaced or removed: a symlink into this checkout's skills, or a
 # folder holding the marker file. Anything else with the same name is the user's; it is skipped and
 # reported, never deleted.
-MARK=".installed-by-openhora"
-marked() { [[ -f "$1/$MARK" ]]; }
 ours() {
   if [[ -L "$1" ]]; then [[ "$(readlink -- "$1")" == "$SKILLS/"* ]]; return; fi
   [[ -d "$1" ]] && marked "$1"
 }
+# The temporary sibling of a folder: where it is built ($2 new), and where it goes to be removed (old).
+beside() { echo "$(dirname "$1")/$TMPNAME.$2.$(basename "$1").$$"; }
+# Remove a folder of ours that has a temporary name, the marker last: a run that stops here leaves it
+# marked, or empty, and the next run removes it.
+drop() {
+  local e
+  for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [[ ( -e "$e" || -L "$e" ) && "$(basename "$e")" != "$MARK" ]] || continue
+    rm -rf -- "${e:?}"
+  done
+  rm -f -- "$1/$MARK"
+  rmdir -- "$1"
+}
+remove_folder() {
+  local aside
+  aside="$(beside "$1" old)"
+  mv -- "$1" "$aside"
+  drop "$aside"
+}
+# What a stopped run left under a temporary name: ours when marked, or empty.
+clean_leftovers() {
+  local d
+  for d in "$1/$TMPNAME".*; do
+    [[ -d "$d" && ! -L "$d" ]] || continue
+    if marked "$d"; then drop "$d"; else rmdir -- "$d" 2>/dev/null || true; fi
+  done
+}
+# An empty, marked folder under the temporary name of $1; printed.
+build_beside() {
+  local tmp
+  tmp="$(beside "$1" new)"
+  mkdir -- "$tmp"
+  : > "$tmp/$MARK"
+  echo "$tmp"
+}
 remove_ours() {
-  if [[ -L "$1" ]]; then rm -f -- "$1"; elif [[ -d "$1" ]]; then rm -rf -- "${1:?}"; fi
+  if [[ -L "$1" ]]; then rm -f -- "$1"; elif [[ -d "$1" ]]; then remove_folder "$1"; fi
 }
 selects() {
   local n
   for n in ${names[@]+"${names[@]}"}; do [[ "$n" == "$1" ]] && return 0; done
   return 1
 }
+# The files git tracks, read before anything is removed. GIT_DIR and its like are unset, so that git
+# reads the repository the checkout is in. Empty where there is no git, or where git lists nothing
+# (a folder with no git of its own inside another repository).
+TRACKED=""
+if [[ $UNINSTALL -eq 0 ]]; then
+  list() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$ROOT" ls-files -z -- skills shared/references providers | tr '\0' '\n'; }
+  if [[ $COPY -eq 1 ]]; then TRACKED="$(list)" || TRACKED=""; else TRACKED="$(list 2>/dev/null)" || TRACKED=""; fi
+fi
+tracks() { [[ $'\n'"$TRACKED"$'\n' == *$'\n'"$1"$'\n'* ]]; }
+# The tracked files of the folder $1; with $2, without those in a folder of that name.
+listed() {
+  local f
+  while IFS= read -r f; do
+    [[ "$f" == "$1"/* ]] || continue
+    [[ -n "${2:-}" && "/$f" == *"/$2/"* ]] && continue
+    printf '%s\n' "$f"
+  done <<< "$TRACKED"
+}
+# The first of them that is not on disk.
+first_missing() {
+  local f
+  while IFS= read -r f; do
+    [[ -z "$f" || -e "$ROOT/$f" || -L "$ROOT/$f" ]] || { printf '%s\n' "$f"; return 0; }
+  done <<< "$(listed "$@")"
+}
+# Copy them into $3, without the folders named $2.
+copy_listed() {
+  local f rel
+  while IFS= read -r f; do
+    [[ -n "$f" ]] || continue
+    rel="${f#"$1"/}"
+    mkdir -p -- "$3/$(dirname "$rel")"
+    cp -P "$ROOT/$f" "$3/$rel"
+  done <<< "$(listed "$1" "$2")"
+}
+NOT_TRACKED="and --copy copies only the files git tracks. Install from a git clone of the workbench, or without --copy."
 done_count=0 skipped=()
 [[ $UNINSTALL -eq 1 ]] || mkdir -p "$TARGET"
+clean_leftovers "$WBROOT"
+clean_leftovers "$TARGET"
 # What an earlier run left and this one does not want: on an install, everything of ours outside the
 # pack; on an uninstall, everything of ours.
 stale=0
@@ -118,65 +209,107 @@ for n in ${names[@]+"${names[@]}"}; do
     continue
   fi
   [[ $UNINSTALL -eq 1 ]] && continue
-  remove_ours "$dest"
-  if [[ $COPY -eq 1 ]]; then cp -R "$src" "$dest" && : > "$dest/$MARK"; else ln -s "$src" "$dest"; fi
+  if [[ $COPY -eq 1 ]]; then
+    why=""
+    if ! tracks "skills/$n/SKILL.md"; then
+      why="git does not list skills/$n/SKILL.md among the files it tracks in $ROOT, $NOT_TRACKED"
+    else
+      missing="$(first_missing "skills/$n")"
+      [[ -z "$missing" ]] || why="$ROOT/$missing is missing, though git tracks it. Restore it and run again."
+    fi
+    if [[ -n "$why" ]]; then
+      echo "Skipped $dest: $why" >&2
+      skipped+=("$n")
+      continue
+    fi
+    tmp="$(build_beside "$dest")"
+    copy_listed "skills/$n" "" "$tmp"
+    remove_ours "$dest"
+    mv -- "$tmp" "$dest"
+  else
+    remove_ours "$dest"
+    ln -s "$src" "$dest"
+  fi
   done_count=$((done_count + 1))
 done
 # The shared folder: a real folder holding the marker in both modes, with `references` inside it
 # (a link into the checkout, or a copy with --copy). A `shared` this installer did not make is the
 # user's or another tool's: it is left alone and reported.
 shared_state="absent"
-if [[ -e "$SHARED" || -L "$SHARED" ]] && { [[ -L "$SHARED" ]] || ! marked "$SHARED"; }; then
+if foreign_folder "$SHARED"; then
   echo "Skipped $SHARED: it exists and this installer did not create it, so the shared references were not installed. Move it away and run again." >&2
   skipped+=("shared")
   shared_state="skipped"
+elif [[ $UNINSTALL -eq 1 ]]; then
+  [[ -d "$SHARED" ]] && { remove_folder "$SHARED"; shared_state="removed"; }
 else
-  [[ -d "$SHARED" ]] && { rm -rf -- "${SHARED:?}"; shared_state="removed"; }
-  if [[ $UNINSTALL -eq 0 ]]; then
-    mkdir -p "$SHARED"
-    : > "$SHARED/$MARK"
-    if [[ $COPY -eq 1 ]]; then cp -R "$ROOT/shared/references" "$SHARED/references"; else ln -s "$ROOT/shared/references" "$SHARED/references"; fi
+  why=""
+  if [[ $COPY -eq 1 ]]; then
+    if [[ -z "$(listed shared/references)" ]]; then
+      why="git does not list shared/references among the files it tracks in $ROOT, $NOT_TRACKED"
+    else
+      missing="$(first_missing shared/references)"
+      [[ -z "$missing" ]] || why="$ROOT/$missing is missing, though git tracks it. Restore it and run again."
+    fi
+  fi
+  if [[ -n "$why" ]]; then
+    echo "Skipped $SHARED: $why A shared folder already there was left as it was." >&2
+    skipped+=("shared")
+    shared_state="skipped"
+  else
+    tmp="$(build_beside "$SHARED")"
+    if [[ $COPY -eq 1 ]]; then copy_listed shared/references "" "$tmp/references"; else ln -s "$ROOT/shared/references" "$tmp/references"; fi
+    [[ -d "$SHARED" ]] && remove_folder "$SHARED"
+    mv -- "$tmp" "$SHARED"
     shared_state="installed"
   fi
 fi
 # The providers folder, the same way: a real folder holding the marker, with one link per entry of the
 # checkout's providers/ or, with --copy, the files git tracks there outside the folders named tests.
-# The list of a copy is read before anything is removed, so that a run that cannot copy leaves an
-# earlier providers folder as it was. A list without resolve.py is no list of this checkout: a folder
-# with no git of its own, inside another repository, lists nothing and git exits 0. GIT_DIR and its
-# like are unset, so that git reads the repository the checkout is in.
-providers_state="absent" tracked=""
-if [[ -e "$PROVIDERS" || -L "$PROVIDERS" ]] && { [[ -L "$PROVIDERS" ]] || ! marked "$PROVIDERS"; }; then
-  echo "Skipped $PROVIDERS: it exists and this installer did not create it, so the providers were not installed. Move it away and run again." >&2
+providers_state="absent"
+if foreign_folder "$PROVIDERS"; then
+  if [[ $UNINSTALL -eq 1 ]]; then
+    echo "Skipped $PROVIDERS: left in place: this installer did not create it." >&2
+  else
+    echo "Skipped $PROVIDERS: it exists and this installer did not create it, so the providers were not installed. Move it away and run again." >&2
+  fi
   skipped+=("providers")
   providers_state="skipped"
-elif [[ $UNINSTALL -eq 0 && $COPY -eq 1 && -d "$ROOT/providers" ]] &&
-  { ! tracked="$(env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE git -C "$ROOT" ls-files -z -- providers | tr '\0' '\n')" ||
-    [[ $'\n'"$tracked"$'\n' != *$'\n'providers/resolve.py$'\n'* ]]; }; then
-  echo "Skipped $PROVIDERS: git does not list providers/resolve.py among the files it tracks in $ROOT, and --copy copies only those. Install from a git clone of the workbench, or without --copy. A providers folder already there was left as it was." >&2
-  skipped+=("providers")
-  providers_state="skipped"
+elif [[ $UNINSTALL -eq 1 ]]; then
+  [[ -d "$PROVIDERS" ]] && { remove_folder "$PROVIDERS"; providers_state="removed"; }
 else
-  [[ -d "$PROVIDERS" ]] && { rm -rf -- "${PROVIDERS:?}"; providers_state="removed"; }
-  if [[ $UNINSTALL -eq 0 && -d "$ROOT/providers" ]]; then
-    mkdir -p "$PROVIDERS"
-    : > "$PROVIDERS/$MARK"
+  why=""
+  if [[ ! -f "$ROOT/providers/resolve.py" ]]; then
+    why="$ROOT holds no providers/resolve.py. Restore it and run again."
+  elif [[ $COPY -eq 1 ]] && ! tracks providers/resolve.py; then
+    why="git does not list providers/resolve.py among the files it tracks in $ROOT, $NOT_TRACKED"
+  else
+    missing="$(first_missing providers tests)"
+    [[ -z "$missing" ]] || why="$ROOT/$missing is missing, though git tracks it. Restore it and run again."
+  fi
+  if [[ -n "$why" ]]; then
+    echo "Skipped $PROVIDERS: $why A providers folder already there was left as it was." >&2
+    skipped+=("providers")
+    providers_state="skipped"
+  else
+    tmp="$(build_beside "$PROVIDERS")"
     if [[ $COPY -eq 1 ]]; then
-      while IFS= read -r f; do
-        [[ -n "$f" && "/$f/" != *"/tests/"* && -f "$ROOT/$f" ]] || continue
-        mkdir -p "$WBROOT/$(dirname "$f")"
-        cp -P "$ROOT/$f" "$WBROOT/$f"
-      done <<< "$tracked"
+      copy_listed providers tests "$tmp"
     else
       for e in "$ROOT/providers"/* "$ROOT/providers"/.[!.]*; do
-        [[ -e "$e" || -L "$e" ]] && ln -s "$e" "$PROVIDERS/$(basename "$e")"
+        [[ -e "$e" || -L "$e" ]] || continue
+        ln -s "$e" "$tmp/$(basename "$e")"
       done
     fi
+    [[ -d "$PROVIDERS" ]] && remove_folder "$PROVIDERS"
+    mv -- "$tmp" "$PROVIDERS"
     providers_state="installed"
   fi
 fi
-[[ $UNINSTALL -eq 1 ]] || echo "WORKBENCH_ROOT=$WBROOT" >&2
-emit "target=$TARGET" "workbench_root=$WBROOT" "pack=$PACK" "$([[ $UNINSTALL -eq 1 ]] && echo removed || echo installed):=$done_count" \
+if [[ $UNINSTALL -eq 0 ]]; then say_root done
+elif ! foreign_folder "$PROVIDERS"; then root_field="workbench_root=$WBROOT"
+fi
+emit "target=$TARGET" "$root_field" "pack=$PACK" "$([[ $UNINSTALL -eq 1 ]] && echo removed || echo installed):=$done_count" \
   "stale_removed:=$stale" "shared=$shared_state" "providers=$providers_state" "skipped@=$(joined ${skipped[@]+"${skipped[@]}"})" \
   "uninstall:=$UNINSTALL"
 [[ ${#skipped[@]} -eq 0 ]] || exit 1

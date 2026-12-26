@@ -60,7 +60,7 @@ def workbench(tmp_path):
     for rel in ("adapters/agents-dir/install.sh", "adapters/claude-code/install.sh", "adapters/claude-code/build.py",
                 "adapters/claude-code/listing_budget.py", "adapters/claude-code/plugin.json",
                 "scripts/select_skills.py", "scripts/validate.py",
-                "scripts/new-skill.sh", SECURITY):
+                "scripts/new-skill.sh", "providers/resolve.py", SECURITY):
         (wb / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / rel, wb / rel)
     shutil.copytree(ROOT / "templates", wb / "templates")
@@ -74,7 +74,13 @@ def workbench(tmp_path):
     (wb / "packs" / "default.txt").write_text("*\n", encoding="utf-8")
     (wb / "packs" / "engonly.txt").write_text("eng-*\n", encoding="utf-8")
     (wb / "packs" / "empty.txt").write_text("asst-*\n", encoding="utf-8")
+    track(wb, ".")
     return wb
+
+
+def track(wb: Path, *paths: str) -> None:
+    subprocess.run(["git", "-C", str(wb), "init", "-q"], check=True)
+    subprocess.run(["git", "-C", str(wb), "add", "-A", *paths], check=True)
 
 
 def run(script: Path, *args: str, home: Path, shell: str = BASH, **env: str) -> subprocess.CompletedProcess:
@@ -285,6 +291,7 @@ def test_agents_dir_pack_change_and_uninstall_leave_nothing_behind(workbench, tm
 
     # A skill renamed in the workbench: its link dangles (or its copy is stale) until the next install.
     (workbench / "skills" / "eng-beta").rename(workbench / "skills" / "eng-delta")
+    track(workbench, ".")  # --copy takes only tracked files
     assert agents_dir(workbench, tmp_path, "--pack", "engonly", *mode).returncode == 0
     assert entries(skills) == ["eng-alpha", "eng-delta", "my-own-skill"]
 
@@ -561,3 +568,184 @@ def test_a_copy_that_fails_leaves_the_earlier_providers(wb_providers, tmp_path, 
     shutil.rmtree(wb_providers / ".git")
     assert_copy_refused(agents_dir(wb_providers, tmp_path, "--copy"))
     assert (prov / MARK).is_file() and (prov / "resolve.py").is_file() and (prov / "store/sqlite.py").is_file()
+
+
+# ---- a run that stops midway, files left out, and what is printed then ----
+
+VICTIMS = ["providers", "shared", "eng-alpha"]
+
+
+def stop_the_run(tmp_path: Path, tool: str, victim: str, body: str) -> dict:
+    """An environment whose `tool` kills the installer, once, at the first call whose last argument, below
+    .agents/, names `victim`. `body` says what the tool did before the kill."""
+    bin_dir = tmp_path / f"bin-{tool}"
+    bin_dir.mkdir()
+    real = shutil.which(tool)
+    (bin_dir / tool).write_text(
+        f'#!{BASH}\nlast="${{@: -1}}"; flag={bin_dir}/done\n'
+        f'if [[ ! -e "$flag" && "$last" == */.agents/* && "${{last##*/.agents/}}" == *{victim}* ]]; then\n'
+        f'  : > "$flag"\n  {body.format(real=real)}\n  kill -9 $PPID; exit 1\nfi\nexec {real} "$@"\n',
+        encoding="utf-8")
+    (bin_dir / tool).chmod(0o755)
+    return {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+
+
+def assert_the_next_run_recovers(wb: Path, tmp_path: Path, *args: str) -> None:
+    r = agents_dir(wb, tmp_path, *args)
+    assert r.returncode == 0, r.stderr
+    root = tmp_path / "proj" / ".agents"
+    assert (root / "providers" / MARK).is_file() and (root / "providers/resolve.py").is_file()
+    assert (root / "shared" / MARK).is_file() and (root / SECURITY).is_file()
+    assert (root / "skills/eng-alpha/SKILL.md").is_file()
+    assert not list(root.rglob(".openhora-tmp*"))
+    assert agents_dir(wb, tmp_path, "--uninstall").returncode == 0
+    assert entries(root) == ["skills"] and entries(root / "skills") == []
+
+
+def run_stopped(wb: Path, tmp_path: Path, env: dict, *args: str) -> None:
+    r = run(wb / "adapters/agents-dir/install.sh", "--project", str(tmp_path / "proj"), *args,
+            home=tmp_path / "home", **env)
+    assert r.returncode != 0, "the run was not stopped"
+
+
+@pytest.mark.parametrize("tool,victim,mode", [
+    ("mkdir", "providers", []), ("mkdir", "providers", ["--copy"]), ("mkdir", "shared", []),
+    ("mkdir", "shared", ["--copy"]), ("cp", "eng-alpha", ["--copy"])])
+def test_a_run_killed_while_it_builds_a_folder_does_not_disown_it(wb_providers, tmp_path, tool, victim, mode):
+    env = stop_the_run(tmp_path, tool, victim, '{real} "$@"')
+    run_stopped(wb_providers, tmp_path, env, *mode)
+    assert_the_next_run_recovers(wb_providers, tmp_path, *mode)
+
+
+@pytest.mark.parametrize("victim", VICTIMS)
+def test_a_run_killed_while_it_removes_a_folder_does_not_disown_it(wb_providers, tmp_path, victim):
+    assert agents_dir(wb_providers, tmp_path, "--copy").returncode == 0
+    env = stop_the_run(tmp_path, "rm", victim, '{real} -f "$last/' + MARK + '"')
+    run_stopped(wb_providers, tmp_path, env, "--copy")
+    assert_the_next_run_recovers(wb_providers, tmp_path, "--copy")
+
+
+def test_a_temporary_name_that_is_not_ours_is_left_alone(wb_providers, tmp_path):
+    root = tmp_path / "proj" / ".agents"
+    theirs = root / ".openhora-tmp.new.providers.1"
+    theirs.mkdir(parents=True)
+    (theirs / "mine.txt").write_text("mine\n", encoding="utf-8")
+    assert agents_dir(wb_providers, tmp_path).returncode == 0
+    assert entries(theirs) == ["mine.txt"]
+
+
+@pytest.mark.parametrize("gone", ["providers/resolve.py", "providers/store/sqlite.py", "providers"])
+@pytest.mark.parametrize("mode", [[], ["--copy"]])
+def test_providers_with_files_left_out_are_not_called_installed(wb_providers, tmp_path, mode, gone):
+    assert agents_dir(wb_providers, tmp_path, *mode).returncode == 0
+    target = wb_providers / gone
+    shutil.rmtree(target) if target.is_dir() else target.unlink()
+    r = agents_dir(wb_providers, tmp_path, *mode)
+    out = json.loads(r.stdout)
+    assert r.returncode == 1 and out["providers"] == "skipped" and "providers" in out["skipped"], r.stderr
+    prov = tmp_path / "proj" / ".agents" / "providers"
+    assert (prov / MARK).is_file(), "the earlier folder is left"
+    assert f"WORKBENCH_ROOT={prov.parent}" in lines(r) and out["workbench_root"] == str(prov.parent)
+
+
+@pytest.mark.parametrize("args", [[], ["--copy"], ["--dry-run"], ["--pack", "empty"]])
+def test_no_root_is_printed_when_providers_is_not_ours(wb_providers, tmp_path, args):
+    prov = tmp_path / "proj" / ".agents" / "providers"
+    prov.mkdir(parents=True)
+    r = agents_dir(wb_providers, tmp_path, *args)
+    assert json.loads(r.stdout)["workbench_root"] is None
+    assert not [l for l in lines(r) if l.startswith("WORKBENCH_ROOT=")]
+    assert "No WORKBENCH_ROOT to set" in r.stderr
+
+
+@pytest.mark.parametrize("folder", ["skills/eng-alpha", "shared/references"])
+def test_a_copy_takes_no_untracked_file_of_the_skills_or_the_shared_references(wb_providers, tmp_path, folder):
+    (wb_providers / folder / ".env.local").write_text("MADE_UP=not-real\n", encoding="utf-8")
+    assert agents_dir(wb_providers, tmp_path, "--copy").returncode == 0
+    installed = tmp_path / "proj" / ".agents" / folder
+    assert installed.is_dir() and not (installed / ".env.local").exists()
+
+
+@pytest.mark.parametrize("item,path", [("eng-alpha", "skills/eng-alpha/references/notes.md"), ("shared", SECURITY)])
+def test_a_copy_reports_a_skill_or_a_reference_it_cannot_take_whole(wb_providers, tmp_path, item, path):
+    (wb_providers / "skills/eng-alpha/references").mkdir()
+    (wb_providers / "skills/eng-alpha/references/notes.md").write_text("# Notes\n", encoding="utf-8")
+    track(wb_providers, "skills")
+    assert agents_dir(wb_providers, tmp_path, "--copy").returncode == 0
+    (wb_providers / path).unlink()
+    r = agents_dir(wb_providers, tmp_path, "--copy")
+    assert r.returncode == 1 and item in json.loads(r.stdout)["skipped"], r.stderr
+    assert (tmp_path / "proj" / ".agents" / path).is_file(), "the earlier copy is left"
+
+
+def test_a_copy_reports_a_skill_git_does_not_track(wb_providers, tmp_path):
+    skill(wb_providers, "eng-new", "engineering")
+    r = agents_dir(wb_providers, tmp_path, "--copy")
+    assert r.returncode == 1 and json.loads(r.stdout)["skipped"] == ["eng-new"], r.stderr
+    assert "does not list skills/eng-new/SKILL.md" in r.stderr
+    assert not (tmp_path / "proj/.agents/skills/eng-new").exists()
+
+
+def test_uninstall_says_a_foreign_providers_folder_is_left_in_place(wb_providers, tmp_path):
+    (tmp_path / "proj" / ".agents" / "providers").mkdir(parents=True)
+    r = agents_dir(wb_providers, tmp_path, "--uninstall")
+    assert r.returncode == 1 and "left in place: this installer did not create it" in r.stderr
+    assert "were not installed" not in r.stderr
+
+
+def test_a_providers_link_is_not_ours_even_when_its_target_holds_the_marker(wb_providers, tmp_path):
+    theirs = tmp_path / "theirs"
+    theirs.mkdir()
+    (theirs / MARK).write_text("", encoding="utf-8")
+    prov = tmp_path / "proj" / ".agents" / "providers"
+    prov.parent.mkdir(parents=True)
+    prov.symlink_to(theirs)
+    for args in ([], ["--copy"], ["--uninstall"]):
+        assert agents_dir(wb_providers, tmp_path, *args).returncode == 1
+        assert prov.is_symlink() and entries(theirs) == [MARK]
+
+
+def test_a_copy_prints_the_root(wb_providers, tmp_path):
+    r = agents_dir(wb_providers, tmp_path, "--copy")
+    assert f"WORKBENCH_ROOT={tmp_path / 'proj' / '.agents'}" in lines(r)
+
+
+def test_a_cp_that_fails_fails_the_run_and_keeps_the_earlier_providers(wb_providers, tmp_path):
+    assert agents_dir(wb_providers, tmp_path, "--copy").returncode == 0
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    (bin_dir / "cp").write_text(
+        f'#!{BASH}\n[[ "${{@: -1}}" == *providers*sqlite.py ]] && exit 1\nexec {shutil.which("cp")} "$@"\n',
+        encoding="utf-8")
+    (bin_dir / "cp").chmod(0o755)
+    r = run(wb_providers / "adapters/agents-dir/install.sh", "--project", str(tmp_path / "proj"), "--copy",
+            home=tmp_path / "home", PATH=f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
+    assert r.returncode != 0 and '"providers": "installed"' not in r.stdout
+    assert (tmp_path / "proj/.agents/providers/store/sqlite.py").is_file()
+
+
+def test_the_links_of_providers_include_the_dotfiles(wb_providers, tmp_path):
+    (wb_providers / "providers/.keep").write_text("", encoding="utf-8")
+    assert agents_dir(wb_providers, tmp_path).returncode == 0
+    assert (tmp_path / "proj/.agents/providers/.keep").is_symlink()
+
+
+def test_the_doctor_reads_the_skills_and_the_providers_of_the_root_it_is_given(wb_providers, tmp_path):
+    assert agents_dir(wb_providers, tmp_path, "--copy").returncode == 0
+    root = tmp_path / "proj" / ".agents"
+    skill_md = root / "skills/eng-beta/SKILL.md"
+    skill_md.write_text(skill_md.read_text(encoding="utf-8").replace(
+        "  kind: capability\n", "  kind: capability\n  requires: [integration:vcs]\n"), encoding="utf-8")
+    (root / "providers/store/sqlite.py").unlink()
+    r = subprocess.run([sys.executable, str(wb_providers / "scripts/doctor.py"), "--root", str(root), "--json"],
+                       env={"PATH": os.environ["PATH"], "HOME": str(tmp_path / "home")}, capture_output=True, text=True)
+    classes = json.loads(r.stdout)["classes"]
+    assert classes["integration:vcs"]["skills"] == ["eng-beta"], "read from the installed skills"
+    assert "no provider resolves" in classes["store:runtime"]["detail"], "resolved in the installed providers"
+
+
+def test_the_plugin_dry_run_prints_the_link_and_not_the_build(wb_providers, tmp_path):
+    r = plugin(wb_providers, tmp_path, "--dry-run", "--listing-budget", "skip")
+    link = tmp_path / "cc" / "skills" / LINK
+    assert f"WORKBENCH_ROOT={link}" in lines(r)
+    assert json.loads(r.stdout.splitlines()[-1])["workbench_root"] == str(link)
