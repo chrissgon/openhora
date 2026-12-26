@@ -1715,7 +1715,7 @@
 .wb-blk-dress-art { display: block; max-width: none; image-rendering: pixelated; }
 .wb-blk-dress-cap { margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); }
 
-/* --- KEEP-TYPED: a saved text that was changed (blocks/unsaved.js): the mark at the left of Save's row, and what changed meanwhile under it --- */
+/* --- UB-23 unsaved text (KEEP-TYPED): a saved text that was changed (blocks/unsaved.js): the mark at the left of Save's row, and what changed meanwhile under it --- */
 .wb-blk-unsaved-mark { margin-right: auto; align-self: center; }
 .wb-blk-unsaved { display: contents; }
 .wb-blk-unsaved-mine { justify-content: flex-start; }
