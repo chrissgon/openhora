@@ -20,11 +20,11 @@ export const PLACES = Object.freeze([
 /** What each picker says and offers: its search field, its first crumb, and the sentence and command when its account is not connected. */
 export const PICKERS = Object.freeze({
   drive: { search: "Search in Drive", root: "My Drive", unread: "Google Drive could not be read. Try again.",
-    connect: "Connect your Google account to pick files from Drive. It is done once, in the terminal.", label: "Connect Google Drive" },
+    connect: "The platform is not connected to your Google account yet. The person who looks after it connects it once.", label: "Connect Google Drive" },
   onedrive: { search: "Search in OneDrive", root: "My files", unread: "OneDrive could not be read. Try again.",
-    connect: "Connect your Microsoft account to pick files from OneDrive. It is done once, in the terminal.", label: "Connect OneDrive" },
+    connect: "The platform is not connected to your Microsoft account yet. The person who looks after it connects it once.", label: "Connect OneDrive" },
   notion: { search: "Search pages", root: null, unread: "Notion could not be read. Try again.",
-    connect: "Share the pages you want with openhora's read-only integration in Notion, then save its token in the terminal.", label: "Save the Notion token" },
+    connect: "Share the pages with openhora in Notion. The person who looks after the platform then connects it once.", label: "Save the Notion token" },
 });
 
 /** The short name's help, also the text of its (i) tooltip. */

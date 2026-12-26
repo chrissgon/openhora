@@ -264,7 +264,7 @@ def test_the_brackets_the_marker_the_card_and_the_hint(tmp_path):
     assert o["miss"] == ["P", "wb-blk-wp-missing", "desk art: not drawn yet"]
     assert o["words"] == {
         "emptyRoom": "No agent works in this room yet.",
-        "noAreaAgent": "This project has no area agents in its configuration.",
+        "noAreaAgent": "This project has only Reception so far.",
         "noChannel": "No channel is set up yet.",
         "noSource": "No source yet. Add one with New source.",
         "noProject": "The service has no project. Start it with --project <folder>.",
@@ -504,7 +504,7 @@ def test_the_gallery_section_draws_every_state_in_both_modes(tmp_path):
     assert "No source yet. Add one with New source." in cells["ub-11/archive-no-source"]["text"]
     assert [cells[s]["empty"] for s in ("ub-11/room-empty", "ub-11/reception-no-channel", "ub-11/archive-no-source", "ub-11/building-no-area-agent")] == [
         ["pui-card wb-blk-wp-empty wb-blk-wp-at"], ["pui-card wb-blk-wp-empty is-w180 wb-blk-wp-at"], ["pui-card wb-blk-wp-empty is-w200 wb-blk-wp-at"], ["pui-card wb-blk-wp-empty is-w220 wb-blk-wp-at"]]
-    assert "This project has no area agents in its configuration." in cells["ub-11/building-no-area-agent"]["text"]
+    assert "This project has only Reception so far." in cells["ub-11/building-no-area-agent"]["text"]
     assert cells["ub-11/building-not-accepted"]["figs"] == 3 and "Ada" not in cells["ub-11/building-not-accepted"]["text"], "not accepted: no labels"
     # a piece the art lacks is captioned, never drawn by hand
     assert cells["ub-11/fig-reception"]["missing"] == ["owl: new art, not drawn yet"]
