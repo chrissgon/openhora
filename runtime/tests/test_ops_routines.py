@@ -636,11 +636,12 @@ def test_one_routines_error_never_keeps_the_others_from_firing(world, clock, mon
 
     def fire(ctx, record, slot, now):
         if record["name"] == "first":
-            raise RuntimeError("boom")
+            raise RuntimeError("Zanzibar invoice")
         return real(ctx, record, slot, now)
     monkeypatch.setattr(ops_routines, "fire", fire)
     out = tick(world, clock.to(minutes=61))
-    assert {"routine": "first", "error": "RuntimeError: boom"} in out
+    [failed] = [o for o in out if o.get("routine") == "first"]
+    assert failed["error"].startswith("RuntimeError at ops_routines.py:") and "Zanzibar" not in str(out)      # RUN-OUT-2
     assert [o["status"] for o in out if o.get("routine") == "second"] == ["created"]
 
 

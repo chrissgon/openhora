@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_errors_without_conten
 """
 from __future__ import annotations
 
+import inspect
 import json
 
 import pytest
@@ -13,6 +14,7 @@ import pytest
 import standin_tree as st
 from test_ask import ask, tree, two  # noqa: F401  (the fixtures)
 from test_chat import tree as chat_tree  # noqa: F401
+from test_dispatcher_entry import STANDIN_OPS, setup, start  # noqa: F401
 from test_simple_route_runs import row, world  # noqa: F401
 from test_simple_route_runs import request as asked
 
@@ -118,3 +120,20 @@ def test_a_reason_the_platform_words_stays_whole(built, tmp_path, monkeypatch, w
     if where == "build":
         monkeypatch.setattr(lab, "_copy_in", refuse)
     assert refused(tmp_path, **({} if where == "build" else {where: refuse})).reason.endswith(": start a new request for the work")
+
+
+# --- the processes a scheduler starts ---------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("verb, function", [("poll", "poll"), ("work", "dispatch")])
+def test_a_scheduled_job_that_breaks_prints_the_type_and_place(setup, verb, function):  # noqa: F811
+    runtime = setup["bench"] / "runtime"
+    core = "import errno, os, re, traceback\n" + f"PLACES, PLACE_NAME = {ops_core.PLACES}, re.compile({ops_core.PLACE_NAME.pattern!r})\n" + inspect.getsource(ops_core.place)
+    (runtime / "ops_core.py").write_text(core, encoding="utf-8")
+    (runtime / "ops.py").write_text(STANDIN_OPS + f"""
+def {function}(project, wait=False):
+    raise OSError(28, "{MARK} invoice", "/data/{MARK}.md") from KeyError("{MARK}")
+""", encoding="utf-8")
+    done = start(setup, verb, "--project", str(setup["project"]), "--pin", str(setup["pin"]))
+    assert done.returncode == 1 and done.stdout == "" and MARK not in done.stderr, done.stderr
+    assert "error: internal error: OSError ENOSPC at dispatcher.py:" in done.stderr

@@ -528,7 +528,7 @@ def tick(ctx: dict, now=None) -> list:
         try:
             out += _tick_one(ctx, record, now, local)
         except Exception as e:      # one routine's failure is its own line; the others still fire
-            out.append({"routine": record["name"], "error": f"{type(e).__name__}: {e}"[:300]})
+            out.append({"routine": record["name"], "error": core.place(e)})
     return out
 
 
