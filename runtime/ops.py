@@ -330,8 +330,10 @@ def run_next(project: str, model: str | None = None) -> dict:
     "run_id", "run_dir", "status", "ending" or None, "failure" or None, "task_state", "pending_id" or None,
     "returned", "kept", "left_out", "entered": {"kind", "agents_md", "files"} or None, "routing": the
     choice of proof.route, with "key" (the key of the run by name: "runtime" or "lab"), "billing" and "autonomy"
-    ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running."""
-    return ops_runs.run_next(project, ops_models.check_word(model))
+    ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running.
+    The board's kept releases are made first and listed under "released" (runtime/ops_board.py)."""
+    word = ops_models.check_word(model)
+    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word))
 
 
 def run_task(project: str, task_id: int, model: str | None = None) -> dict:

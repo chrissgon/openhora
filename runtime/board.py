@@ -134,9 +134,13 @@ def _waiting_note(waits) -> str:
     return "waiting for " + ", ".join(named[:WAITS_SHOWN]) + more
 
 
+# The phrase keys an item's note says about its open review's release from the board (release_note); NO_NOTE when it says nothing.
+RELEASE_WAITS, NOT_RELEASED, CHANGED_SINCE, NO_NOTE = "BOARD_RELEASE_WAITS", "BOARD_NOT_RELEASED", "BOARD_CHANGED_SINCE", "-"
+
+
 def release_note(pending_id: int) -> str:
-    """The store's cursor that holds the phrase key of this review's release from the board: BOARD_RELEASE_WAITS (kept for `dispatch`)
-    or BOARD_NOT_RELEASED (runtime/ops_board.py)."""
+    """The store's cursor that holds that phrase key: RELEASE_WAITS (the release is kept for `dispatch`, runtime/ops_board.py),
+    NOT_RELEASED, or CHANGED_SINCE (`done` on a review the item had not shown)."""
     return f"board:release:{pending_id}"
 
 
@@ -148,6 +152,12 @@ def shown_review(task_id: int) -> str:
 def _shows(store, conn, task_id: int, pending) -> None:
     if pending and pending["kind"] == "review" and store.cursor_peek(conn, shown_review(task_id)) != str(pending["id"]):
         store.cursor_set(conn, shown_review(task_id), str(pending["id"]))
+
+
+def _take_back(store, conn, pending) -> None:
+    """A kept release is dropped when the person moves its item anywhere but to done."""
+    if pending and pending["kind"] == "review" and store.cursor_peek(conn, release_note(pending["id"])) == RELEASE_WAITS:
+        store.cursor_set(conn, release_note(pending["id"]), NO_NOTE)
 
 
 def item_payload(task: dict, pending, create: bool = False, waits=(), released: str = "") -> dict:
@@ -269,6 +279,8 @@ def pull(ctx: dict, defer: bool = False) -> dict:
                 out["refused"].append({"task": task["id"], "reason": str(e)})
         state = got.get("state")
         if state != task["state"]:
+            if state != "done":
+                _take_back(store, conn, _open_pending(ctx, task["id"]))
             put_off = len(out.get("release_later", ()))
             reason = _take_state(ctx, task, state, out.get("cancel_later"), out.get("release_later"))
             if len(out.get("release_later", ())) > put_off:
@@ -331,6 +343,7 @@ def _take_state(ctx: dict, task: dict, state, later=None, releases=None):
             pending = _open_pending(ctx, task["id"])
             if pending and pending["kind"] == "review":
                 if store.cursor_peek(conn, shown_review(task["id"])) != str(pending["id"]):
+                    store.cursor_set(conn, release_note(pending["id"]), CHANGED_SINCE)
                     return f"task {task['id']} is not released: the board had not shown its review {pending['id']}: read it first"
                 if releases is not None:
                     releases.append([task["id"], pending["id"]])   # the review read now, never "what is open" later
@@ -383,11 +396,9 @@ def push(ctx: dict, dry_run: bool = False) -> dict:
         pending = _open_pending(ctx, task["id"])
         said = store.cursor_peek(conn, release_note(pending["id"])) if pending and pending["kind"] == "review" else None
         payload = item_payload(task, pending, create=not exists, waits=waiting.get(task["id"], ()),
-                               released=phrases.text(said, cfg) if said else "")
+                               released=phrases.text(said, cfg) if said and said != NO_NOTE else "")
         digest = payload_hash(payload)
         if exists and digest == task.get("remote_written_sha256"):
-            if not dry_run:
-                _shows(store, conn, task["id"], pending)   # an item written before the cursor existed shows it too
             continue
         if bounds:
             out["failed"].append({"task": task["id"], "reason": bounds})

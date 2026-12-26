@@ -72,8 +72,13 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
     if held:
         raise core.OpsError(f"pending decision {pending_id}: {held}: answer with what to change, or cancel the request", 1)
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
-    lock = core._route_lock(ctx["cfg"]) if item["kind"] == "review" and _brief_delivery(ctx, task) else contextlib.nullcontext()
-    with lock:
+    routed = item["kind"] == "review" and _brief_delivery(ctx, task) is not None
+    with core._route_lock(ctx["cfg"]) if routed else contextlib.nullcontext():
+        if routed:   # asked before the review is resolved: without the key the steps that follow it would be lost (#1480)
+            keys = core._keys()
+            routing = ops_models.router_route(ctx, keys)
+            if routing["key_missing"]:
+                raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
         out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
         after = _after_release(ctx, item)
     return {**out, "after": after} if after else out
@@ -359,7 +364,12 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
         if skip is not None and skip(review["task"]):
             continue
         by = "mode:" + autonomy.mode_of(agents[review["agent"]]["facts"])
-        done = _release(ctx, pending_id, by=by)
+        try:
+            done = _release(ctx, pending_id, by=by)
+        except core.OpsError as e:
+            if e.code != 3:   # no key for the router: the review stays open, and the round goes on
+                raise
+            continue
         out.append({"pending_id": pending_id, "task_id": review["task"]["id"], "by": by,
                     **({"after": done["after"]} if done.get("after") else {})})
         released.append(pending_id)

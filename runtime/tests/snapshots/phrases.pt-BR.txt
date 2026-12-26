@@ -166,6 +166,7 @@ ATT_WAITING_HEAD: Acme Launch: arquivos esperando pela sua resposta
 ATT_WAITING_LINE: arquivo #42 Ana Lima: /add 42 ou /discard 42
 A_MESSAGING_APP: um aplicativo de mensagens
 BIDI_LEFT_OUT: Uma linha com controles de direção de texto foi retirada.
+BOARD_CHANGED_SINCE: Este trabalho mudou depois que o quadro o mostrou. Leia de novo e, se estiver bom, marque como pronto outra vez.
 BOARD_NOT_RELEASED: Não foi possível aceitar este trabalho pelo quadro. Abra-o na plataforma para ver o motivo e responda por lá.
 BOARD_RELEASE_WAITS: Aceito pelo quadro. O openhora ainda vai planejar os próximos passos.
 BODY_CANNOT_YET: Ainda não consigo fazer o pedido move the review: o openhora ainda não faz esse tipo de trabalho.

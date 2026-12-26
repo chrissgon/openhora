@@ -3,12 +3,12 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The releases a person makes from the task board (#1480). A sibling of runtime/ops.py, which calls it from `sync` and `dispatch`; no
+"""The releases a person makes from the task board (#1480). A sibling of runtime/ops.py, which calls it from `sync`, `dispatch` and `run-next`; no
 shell imports this file.
 
 `done` on a board item is read by board.pull, which releases nothing. After `sync` let the write lock go (after_pull), a release with no run
 of a model is made at once, as on the platform. One that is followed by a run of the router (a brief) is kept in the store, the review open,
-and `dispatch` makes it (with_kept): the short job calls `sync` too, is stopped after 5 minutes and calls no model, and a release stopped
+and `dispatch` or `run-next` makes it (with_kept): the short job calls `sync` too, is stopped after 5 minutes and calls no model, and a release stopped
 between the review and the router loses the next steps for good.
 
 Standard library only. Runs on Python 3.9: python3 runtime/ops_board.py --help
@@ -20,12 +20,9 @@ import sys
 
 import ops_core as core
 import ops_cancel
-import ops_models
 import ops_round
 import board
 import changeset
-
-WAITS, REFUSED = "BOARD_RELEASE_WAITS", "BOARD_NOT_RELEASED"  # the phrase keys the item's note says (board.release_note)
 
 
 @contextlib.contextmanager
@@ -49,12 +46,12 @@ def _release(ctx: dict, shown: dict, task_id: int, pending_id: int) -> None:
         item = core._stored(ctx, store.pending_get, pending_id)
         held = changeset.held_back((item.get("payload") or {}).get("changeset"))
         if item["status"] == "open" and not held and ops_round._brief_delivery(ctx, core._stored(ctx, store.task_get, task_id)):
-            core._stored(ctx, store.cursor_set, note, WAITS)
+            core._stored(ctx, store.cursor_set, note, board.RELEASE_WAITS)
             shown.setdefault("kept_for_dispatch", []).append({"task_id": task_id, "pending_id": pending_id})
             return
         done = ops_round._release(ctx, pending_id, by="board")
     except core.OpsError as e:
-        core._stored(ctx, store.cursor_set, note, REFUSED)
+        core._stored(ctx, store.cursor_set, note, board.NOT_RELEASED)
         shown.setdefault("refused", []).append({"task": task_id, "state": "done", "reason": str(e)})
     else:
         shown.setdefault("released", []).append(done)
@@ -62,25 +59,22 @@ def _release(ctx: dict, shown: dict, task_id: int, pending_id: int) -> None:
 
 def _make_kept(ctx: dict) -> list:
     """The releases that wait for a run of the router. An entry counts only while its review is open, so a cancel, an answer or a newer
-    review drops it. The router's credential is checked first: with none nothing is released, the item says REFUSED and the entry is dropped,
-    as after any refusal; a busy router keeps it for the next dispatch. Returns [{"pending_id", "task_id", "by", "after"}] of those made."""
+    review drops it, and so does a move of its item (board.pull). A refusal, a missing router key among them (ops_round._release), releases
+    nothing, the item says board.NOT_RELEASED and the entry is dropped; a busy router keeps it for the next call. Returns [{"pending_id", "task_id", "by", "after"}] of those made."""
     if not board.enabled(ctx["cfg"]):
         return []
     store = ctx["store"]
     made = []
     for item in core._stored(ctx, store.pending_list, "open"):
         note = board.release_note(item["id"])
-        if item["kind"] != "review" or core._stored(ctx, store.cursor_peek, note) != WAITS:
+        if item["kind"] != "review" or core._stored(ctx, store.cursor_peek, note) != board.RELEASE_WAITS:
             continue
         try:
-            routing = ops_models.router_route(ctx, core._keys())
-            if routing["key_missing"]:
-                raise core.OpsError(f"no key was found for {routing['model']}", 3)
             done = ops_round._release(ctx, item["id"], by="board")
         except core.RunBusy:
             continue
         except core.OpsError:
-            core._stored(ctx, store.cursor_set, note, REFUSED)
+            core._stored(ctx, store.cursor_set, note, board.NOT_RELEASED)
             continue
         made.append({"pending_id": item["id"], "task_id": item["task_id"], "by": "board",
                      **({"after": done["after"]} if done.get("after") else {})})
@@ -88,8 +82,8 @@ def _make_kept(ctx: dict) -> list:
 
 
 def with_kept(project: str, round_of) -> dict:
-    """`dispatch`: the kept releases first, so that the round may start what they make ready, then the round (round_of()), whose
-    "released" lists them too."""
+    """`dispatch` and `run-next`: the kept releases first, so that what they make ready may start, then round_of(), whose "released"
+    lists them too."""
     made = _make_kept(core.context(project))
     out = round_of()
     if made:

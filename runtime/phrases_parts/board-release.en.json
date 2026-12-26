@@ -2,6 +2,7 @@
   "package": "board-release",
   "table": {
     "BOARD_NOT_RELEASED": "This work could not be accepted from the board. Open it on the platform to see why, and answer it there.",
-    "BOARD_RELEASE_WAITS": "Accepted on the board. openhora still has to plan the next steps."
+    "BOARD_RELEASE_WAITS": "Accepted on the board. openhora still has to plan the next steps.",
+    "BOARD_CHANGED_SINCE": "This work changed since the board showed it. Read it again and, if it is good, set it to done once more."
   }
 }

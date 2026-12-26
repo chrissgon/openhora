@@ -203,20 +203,80 @@ def test_a_busy_router_keeps_the_release_for_the_next_dispatch(tree, monkeypatch
     assert released["after"]["reroute"]["routed"] is True
 
 
-def test_a_missing_key_releases_nothing_and_the_item_says_so(tree, monkeypatch):
-    made = delivered(tree)
-    done_and_synced(tree, made)
-    calls, models = router_calls(tree), st.load("ops_models")
+def without_key(monkeypatch):
+    """The router has no key from here on; returns what gives it back."""
+    models = st.load("ops_models")
     real = models.router_route
     monkeypatch.setattr(models, "router_route", lambda ctx, keys: {**real(ctx, keys), "key_missing": True})
+    return lambda: monkeypatch.setattr(models, "router_route", real)
+
+
+def test_a_missing_key_releases_nothing_from_the_board_and_the_item_says_so(tree, monkeypatch):
+    made = delivered(tree)
+    done_and_synced(tree, made)
+    calls = router_calls(tree)
+    restore = without_key(monkeypatch)
     nothing_made(tree, calls)
     ops.sync(tree["path"])
     assert status_of(tree, made["pending"]) == "open" and said_on(tree, made["task"], "BOARD_NOT_RELEASED")
-    monkeypatch.setattr(models, "router_route", real)
+    restore()
     nothing_made(tree, calls)   # the person was told to answer on the platform: not made behind their back
     set_state(tree, made["task"], "done")
     ops.sync(tree["path"])
     assert len(ops.dispatch(tree["path"])["released"]) == 1
+
+
+def test_a_missing_key_refuses_a_release_on_the_platform_and_leaves_the_review_open(tree, monkeypatch):
+    made = delivered(tree)
+    without_key(monkeypatch)
+    with pytest.raises(ops.OpsError, match="no key was found for"):
+        ops.release(tree["path"], made["pending"])
+    assert status_of(tree, made["pending"]) == "open" and state_of(tree, made["task"]) == "waiting"
+
+
+def test_a_missing_key_stops_a_mode_s_release_and_the_round_goes_on(tree, monkeypatch):
+    made = delivered(tree)
+    dispatcher = st.load("dispatcher")
+    real = dispatcher.decide
+    monkeypatch.setattr(dispatcher, "decide", lambda *a, **k: {**real(*a, **k), "release": [made["pending"]]})
+    calls = router_calls(tree)
+    without_key(monkeypatch)
+    out = ops.dispatch(tree["path"])
+    assert out["released"] == [] and router_calls(tree) == calls
+    assert status_of(tree, made["pending"]) == "open" and state_of(tree, made["task"]) == "waiting"
+
+
+@pytest.mark.parametrize("moved", ["cancelled", "ready", "blocked"])
+def test_a_kept_release_is_taken_back_by_another_state_on_the_board(tree, moved):
+    made = delivered(tree)
+    done_and_synced(tree, made)
+    calls = router_calls(tree)
+    set_state(tree, made["task"], moved)
+    ops.sync(tree["path"])
+    assert not said_on(tree, made["task"], "BOARD_RELEASE_WAITS")
+    nothing_made(tree, calls)
+    assert status_of(tree, made["pending"]) == "open" and state_of(tree, made["task"]) == "waiting"
+    set_state(tree, made["task"], "done")
+    ops.sync(tree["path"])
+    assert len(ops.dispatch(tree["path"])["released"]) == 1
+
+
+def test_an_edit_of_the_words_keeps_the_kept_release(tree):
+    made = delivered(tree)
+    done_and_synced(tree, made)
+    path = item(tree, made["task"])
+    path.write_text(path.read_text(encoding="utf-8").replace("# ", "# Invented: ", 1), encoding="utf-8")
+    ops.sync(tree["path"])
+    assert len(ops.dispatch(tree["path"])["released"]) == 1
+
+
+def test_run_next_makes_the_kept_releases_also_with_no_task_ready(tree):
+    made = delivered(tree)
+    done_and_synced(tree, made)
+    out = ops.run_next(tree["path"])
+    assert out["ran"] is None and [r["pending_id"] for r in out["released"]] == [made["pending"]]
+    assert out["released"][0]["after"]["reroute"]["routed"] is True
+    assert "released" not in ops.run_next(tree["path"])
 
 
 @pytest.mark.parametrize("then", ["cancelled", "answered", "newer review"])
@@ -238,7 +298,9 @@ def test_a_kept_release_is_dropped_when_its_review_is_no_longer_open(tree, then)
 # --- only the review the board showed ------------------------------------------------------------------------------------
 
 
-def test_done_is_taken_only_for_the_review_the_board_showed(tree):
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_done_is_taken_only_for_the_review_the_board_showed_and_the_item_says_it_changed(plan_tree, tmp_path, language):
+    tree = add_board(plan_tree, tmp_path, language=language)
     made = delivered(tree, BACKLOG)
     set_state(tree, made["task"], "done")
     ops.answer(tree["path"], made["pending"], "Say more about clinics.")
@@ -247,8 +309,10 @@ def test_done_is_taken_only_for_the_review_the_board_showed(tree):
     assert [r["task"] for r in out["refused"]] == [made["task"]] and "released" not in out
     assert status_of(tree, newer) == "open" and state_of(tree, made["task"]) == "waiting"
     assert "State: waiting" in item(tree, made["task"]).read_text(encoding="utf-8")
+    assert said_on(tree, made["task"], "BOARD_CHANGED_SINCE", language)
     again = done_and_synced(tree, made)
     assert [r["pending_id"] for r in again["released"]] == [newer]
+    assert not said_on(tree, made["task"], "BOARD_CHANGED_SINCE", language)
 
 
 # --- between the pull and the release -------------------------------------------------------------------------------------
