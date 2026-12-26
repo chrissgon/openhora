@@ -644,3 +644,15 @@ console.log(JSON.stringify({ tabs: globalThis.TABS, log: log.slice(-1), without 
 """.replace("QUIET", quiet), pre=f"STATES[`${{A}}|status`] = answered({quiet}); STATES[`${{A}}|pending`] = answered({{ pending: [] }});")
     assert out["tabs"] == [["planning", "Chat", True]] and out["log"] == [f"go #/p/{PID}/agent/planning"], out
     assert out["without"] is None or out["without"].get("to") != "chat", out
+
+
+@needs_node
+def test_a_building_with_reception_alone_says_nothing_of_its_own_while_receptions_drawer_is_open(tmp_path):
+    out = stage(tmp_path, f"#/p/{PID}", r"""
+await tick(1500);
+const seen = () => { const at = m.el.querySelector(".wb-scr-03-state"); return at.hidden ? null : at.textContent; };
+const closed = seen();
+current = `#/p/${A}/agent/planning`; await tick(500);
+console.log(JSON.stringify({ closed, open: seen() }));
+""", pre="STATES[`${A}|agents`] = answered(REC);".replace("REC", json.dumps(only_reception(AGENTS))))
+    assert "This project has only Reception so far." in out["closed"] and out["open"] == "", "nothing of the building's own under Reception's drawer"

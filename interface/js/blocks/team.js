@@ -24,7 +24,7 @@ import { feedAvatar } from "./feed-avatar.js";
 
 /**
  * @typedef {"not-sent" | "too-long" | "queue-full" | "refused" | { said: string }} TeamError  a word of the block, or the service's own sentence
- * @typedef {{ items: TeamItem[], error?: TeamError | null, draft?: string, canSend?: boolean, unavailable?: string | null }} TeamModel
+ * @typedef {{ items: TeamItem[], error?: TeamError | null, draft?: string, canSend?: boolean, unavailable?: string | null, project?: string }} TeamModel
  */
 
 /** The words of the channel, the boards' copy. */
@@ -140,8 +140,21 @@ export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, {
     if (field.scrollHeight > field.clientHeight) field.classList.add("is-max");
   }
 
+  // what is typed is one project's: the field keeps each project's own text while the page lasts
+  /** @type {Map<string, string>} */
+  const typed = new Map();
+  /** @type {string | null} the project the field's text belongs to */
+  let of = null;
+
   /** @param {TeamModel} model */
-  function set({ items, error = null, draft, canSend = true, unavailable = null }) {
+  function set({ items, error = null, draft, canSend = true, unavailable = null, project }) {
+    if (project !== undefined && project !== of) {
+      if (of !== null) {
+        typed.set(of, String(field.value || ""));
+        field.value = typed.get(project) || "";
+      }
+      of = project;
+    }
     // nobody is invited to write where writing is not offered: a channel not available says so once, at the foot
     const content = !items.length && !error
       ? typeof unavailable === "string" ? null : h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: canSend ? TEAM_WORDS.empty : TEAM_WORDS.quiet }))

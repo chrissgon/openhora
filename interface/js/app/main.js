@@ -212,7 +212,7 @@ export function createApp(env) {
       console.error(error);
     }
   };
-  /** @type {{ key: OverlayKey, under: Mounted, mounted: Mounted } | null} */
+  /** @type {{ key: OverlayKey, project: string | null, under: Mounted, mounted: Mounted } | null} an overlay is one project's: another project gets a new one */
   let overlay = null;
   /** @type {Partial<Record<PartKey, Mounted>>} */
   let parts = {};
@@ -705,11 +705,11 @@ export function createApp(env) {
     if (route !== drawn) return;
 
     const wanted = overlayKey(route);
-    if (overlay && (overlay.key !== wanted || overlay.under !== base.mounted)) {
+    if (overlay && (overlay.key !== wanted || overlay.project !== route.project || overlay.under !== base.mounted)) {
       dispose(overlay.mounted);
       overlay = null;
     }
-    if (wanted && !overlay) overlay = { key: wanted, under: base.mounted, mounted: overlays[wanted](ctx) };
+    if (wanted && !overlay) overlay = { key: wanted, project: route.project, under: base.mounted, mounted: overlays[wanted](ctx) };
     if (overlay) overlay.mounted.update(ctx);
     for (const part of Object.values(parts)) if (part) part.update(ctx);
     // after the overlay and the parts are updated: a drawer opened or closed this draw is measured in the same draw (WP-7, review M3)

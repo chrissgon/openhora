@@ -580,8 +580,8 @@ export function chatOf(agent, read, unsent, closed = false, open = []) {
     return false;
   });
   left.forEach(({ text }, i) => messages.push({ id: -(i + 1), from: "person", text, time: "", status: "not sent" }));
-  // `unread`: an empty list that is not yet the conversation's
-  return { messages, lane: null, ...(read.value ? {} : { unread: true }) };
+  // `unread`: an empty list that is not yet the conversation's; `failed`: nor will it be until it is read again
+  return { messages, lane: null, ...(read.value ? {} : read.error ? { unread: true, failed: true } : { unread: true }) };
 }
 
 /** What the chat says when a line typed to the planning agent is a decision command: decisions are taken on their card (decisions REQ-24), never by a typed line. */

@@ -110,6 +110,8 @@ export function mount(first) {
   let memory = {};
   /** The focus is asked into the message field, which may not be drawn yet. */
   let toWrite = false;
+  /** The drawer was taken away: an answer that comes back late draws nothing. */
+  let gone = false;
   /** What the last draw bound the writes to (section 7.3): replaced on every draw, read at the click and never fetched there. */
   /** @type {DrawnConsent | null} */
   let drawnConsent = null;
@@ -403,7 +405,7 @@ export function mount(first) {
   function draw() {
     const p = project();
     const name = agent();
-    if (!p || !name) return;
+    if (gone || !p || !name) return;
     const pending = ctx.reads.pending(p);
     const entry = ctx.projects.find((e) => e.id === p);
     const out = drawerOf({
@@ -454,6 +456,7 @@ export function mount(first) {
       return true;
     },
     dispose() {
+      gone = true;
       release();
       drawnConsent = null;
       drawnProfile = null;

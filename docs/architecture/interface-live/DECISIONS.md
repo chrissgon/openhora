@@ -261,3 +261,5 @@ One line per decision. "Maintainer" means the maintainer answered it; "recommend
 - W2-177: LIVE-FIX review 1: two columns of the lower panel that would say the same sentence in place of their content are drawn as one, the chosen tab's. 2026-12-26.
 - W2-178: LIVE-FIX review 1: an answer under the second of two person lines in a row may be the first one's, so a failed second line is that stored line, drawn once. 2026-12-26.
 - W2-179: LIVE-FIX review 1: the lines about videos on a page opened elsewhere say "only on the page opened where the platform runs", with no computer and no address. 2026-12-26.
+- W2-180: LIVE-FIX review 2: what is typed, sent, refused or loaded is one project's. Changing the project makes a new overlay; the lower panel's parts, which stay, keep the team channel's text, the day picked and the words searched by project. Text in an overlay that goes is lost as it is when the overlay is closed; keeping it is a follow-up. 2026-12-26.
+- W2-181: LIVE-FIX review 2: a part of the page that was taken away draws nothing when an answer comes back late. 2026-12-26.

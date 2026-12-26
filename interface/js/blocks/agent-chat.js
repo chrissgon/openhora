@@ -6,6 +6,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { avatar, nameLink, section, rowList, commandBlock } from "./agent-parts.js";
 import { decisionRow } from "./agent-now.js";
+import { loadingLine } from "./spinner.js";
 
 /** @typedef {import("./agent-parts.js").LookOf} LookOf */
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
@@ -49,11 +50,17 @@ export function messageLine(message, agent, handlers) {
   return h("div", { class: "wb-blk-agd-msg" }, ...parts);
 }
 
-/** The Chat tab's one section: the messages newest last, or the empty line. @param {Message[]} messages @param {{ name: string, state?: string, reception?: boolean }} agent @param {ChatHandlers} handlers @param {boolean} [unread] @param {boolean} [sending] a line is on its way */
-export function chatSection(messages, agent, handlers, unread = false, sending = false) {
+/**
+ * The Chat tab's one section: the messages newest last, or, with none, what is known of the conversation: that it is being read, that the read failed, or that
+ * it is empty.
+ * @param {Message[]} messages @param {{ name: string, state?: string, reception?: boolean }} agent @param {ChatHandlers} handlers
+ * @param {boolean} [unread] the conversation is not read @param {boolean} [sending] a line is on its way @param {boolean} [failed] its read failed
+ */
+export function chatSection(messages, agent, handlers, unread = false, sending = false, failed = false) {
   const content = messages.length
     ? h("ul", { class: "pui-list wb-blk-agd-chat" }, ...messages.map((m) => h("li", { class: m.from === "person" ? "pui-list-item wb-blk-agd-li is-person" : "pui-list-item wb-blk-agd-li" }, messageLine(m, agent, handlers))))
-    : sending ? null : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: agent.reception && !unread ? "Nothing was asked here yet. Write to Reception what you need." : `No message with ${agent.name} yet.` }));
+    : sending ? null : unread && !failed ? loadingLine("Loading the conversation...")
+    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: failed ? "The read failed." : agent.reception ? "Nothing was asked here yet. Write to Reception what you need." : `No message with ${agent.name} yet.` }));
   return section("Chat", content ? [content] : [], { heading: false });
 }
 

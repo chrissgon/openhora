@@ -9,6 +9,15 @@ import { dollars } from "../format.js";
  * @typedef {{ name: string, tone: "ok" | "warn" | "error" | "unknown", pct: number | null, recordedPct: number | null, reservedPct: number | null, value: string, sub: string, subError: string, label: string }} Meter
  */
 
+/** A sum above nothing that two decimals would write as "$0.00". @param {number} usd */
+const underACent = (usd) => usd > 0 && dollars(usd) === dollars(0);
+
+/** A sum of money as the page says it: never "$0.00" for a sum above nothing. @param {number} usd */
+const money = (usd) => (underACent(usd) ? "less than $0.01" : dollars(usd));
+
+/** What is reserved: "up to" a sum, but under a cent "up to less than" would say nothing more. @param {number} usd */
+const reserved = (usd) => (underACent(usd) ? `${money(usd)} reserved` : `up to ${money(usd)} reserved`);
+
 /** @param {Credential} c @returns {number} */
 function usedOf(c) {
   return c.unit === "usd" ? c.usdRecorded + c.usdReserved : c.runs;
@@ -42,25 +51,19 @@ export function meterOf(c) {
   else if (limit !== null) recordedPct = c.unit === "usd" ? Math.round(Math.min(1, c.usdRecorded / limit) * 100) : Math.min(100, /** @type {number} */ (pct));
   const reservedPct = c.unit === "usd" && c.usdReserved > 0 && pct !== null ? Math.min(100, pct) : null;
   let value = "unknown";
-  if (limit !== null) value = c.unit === "usd" ? `${dollars(used)} of ${dollars(limit)}` : `${c.runs} of ${limit} runs`;
+  if (limit !== null) value = c.unit === "usd" ? `${money(used)} of ${dollars(limit)}` : `${c.runs} of ${limit} runs`;
   const subError = limit === 0 ? "cap 0: nothing starts on this billing" : "";
   let sub = "";
-  if (c.unit === "usd" && limit !== null && !subError) sub = `${dollars(c.usdRecorded)} recorded` + (c.usdReserved > 0 ? ` · up to ${dollars(c.usdReserved)} reserved` : "");
+  if (c.unit === "usd" && limit !== null && !subError) sub = `${money(c.usdRecorded)} recorded` + (c.usdReserved > 0 ? ` · ${reserved(c.usdReserved)}` : "");
   let label = `${c.name}, ${value} today, ${pct}%`;
   if (share === null) label = `${c.name}, unknown`;
   else if (limit === 0) label = `${c.name}, ${value} today, cap 0`;
   else if (share >= 1) label = `${c.name}, ${value} today, limit reached`;
-  else if (c.unit === "usd" && c.usdReserved > 0) label = `${c.name}, ${value} today, ${pct}%: ${dollars(c.usdRecorded)} recorded, up to ${dollars(c.usdReserved)} reserved`;
+  else if (c.unit === "usd" && c.usdReserved > 0) label = `${c.name}, ${value} today, ${pct}%: ${money(c.usdRecorded)} recorded, ${reserved(c.usdReserved)}`;
   return { name: c.name, tone, pct, recordedPct, reservedPct, value, sub, subError, label };
 }
 
 const ICON_BY_TONE = { ok: "circle-dollar-sign", warn: "triangle-alert", error: "circle-alert", unknown: "circle-help" };
-
-/** A sum above nothing that two decimals would write as "$0.00". @param {number} usd */
-const underACent = (usd) => usd > 0 && dollars(usd) === dollars(0);
-
-/** A sum of money as the button says it: never "$0.00" for a sum above nothing. @param {number} usd */
-const money = (usd) => (underACent(usd) ? "less than $0.01" : dollars(usd));
 
 /**
  * What the button says without a credential, from the day's figures: never a sum of money the service did not record.

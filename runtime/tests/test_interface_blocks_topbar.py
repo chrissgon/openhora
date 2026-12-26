@@ -607,3 +607,15 @@ console.log(JSON.stringify([
 """)
     assert out == [["$1.42", "In the projects whose settings are accepted."], ["$0.00", "Nothing ran today in the projects whose settings are accepted."],
                    ["$0.00", "Nothing ran today."]]
+
+
+@needs_node
+def test_a_credentials_meter_says_under_a_cent_where_the_button_does(tmp_path):
+    out = run_node(tmp_path, r"""
+import { meterOf } from "@JS@/blocks/spend-model.js";
+const paid = { name: "main-key", unit: "usd", usdRecorded: 0.004, usdReserved: 0, runs: 0, limit: 4 };
+const m = meterOf(paid), r = meterOf({ ...paid, usdReserved: 0.003 });
+console.log(JSON.stringify([m.value, m.sub, m.label.includes("$0.00"), r.sub, r.label]));
+""")
+    assert out == ["less than $0.01 of $4.00", "less than $0.01 recorded", False, "less than $0.01 recorded · less than $0.01 reserved",
+                   "main-key, $0.01 of $4.00 today, 0%: less than $0.01 recorded, less than $0.01 reserved"], out
