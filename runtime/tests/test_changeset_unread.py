@@ -5,6 +5,8 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_changeset_unread.py
 """
 from __future__ import annotations
 
+import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -100,6 +102,40 @@ def test_an_answer_runs_it_again_and_its_change_set_is_then_whole(tree, monkeypa
     assert "error" not in made and made["blocked"] is False
     stored = changeset.load(second["run_dir"])
     assert {f["path"] for f in stored["files"]} == {"src/app.py", "docs/product/rules.md", "docs/product/new.md"}
+
+
+def test_a_file_name_that_is_not_utf8_leaves_no_task_running(tree):
+    path = git_project(tree, FILES)
+    code(tree, RUN + 'echo x > "src/caf$(printf \'\\351\').txt"\n')
+    ops.request(path, "Change the app.", "code-demo")
+    out = ops.run_next(path)
+    assert out["status"] == "ok" and out["task_state"] == "waiting" and out["returned"] == []
+    assert "error" in ops.pending(path, out["pending_id"])["payload"]["changeset"]
+    assert git(tree["project"], "status", "--porcelain", "--untracked-files=all") == ""
+
+
+@pytest.mark.parametrize("state", ["unread", "blocked"])
+def test_the_task_board_does_not_release_what_nobody_may_release(tree, tmp_path, monkeypatch, state):
+    provider = tree["tree"] / "providers" / "issue-tracker"
+    provider.mkdir(parents=True)
+    shutil.copyfile(st.REPO / "providers" / "issue-tracker" / "local.py", provider / "local.py")
+    board = tmp_path / "board"
+    board.mkdir()
+    config = tree["project"] / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text(encoding="utf-8")), "task_board": {"provider": "local", "dir": str(board)}}), encoding="utf-8")
+    path = git_project(tree, FILES)
+    code(tree, RUN if state == "unread" else "echo 'KEY=AKIA" + "Q" * 16 + "' > leak.txt\n")
+    ops.request(path, "Change the app.", "code-demo")
+    if state == "unread":
+        break_difference(monkeypatch, "timeout")
+    out = ops.run_next(path)
+    ops.sync(path)
+    item = board / (ops.task(path, out["ran"])["task"]["remote_id"] + ".md")
+    item.write_text(item.read_text(encoding="utf-8").replace("State: waiting", "State: done", 1), encoding="utf-8")
+    [refused] = ops.sync(path)["board"]["refused"]
+    assert refused["task"] == out["ran"] and ("could not be computed" if state == "unread" else "blocked") in refused["reason"]
+    assert ops.task(path, out["ran"])["task"]["state"] == "waiting" and ops.pending(path, out["pending_id"])["status"] == "open"
+    assert "State: waiting" in item.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("language", ["en", "pt-BR"])

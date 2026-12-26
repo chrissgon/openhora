@@ -36,7 +36,8 @@ The three moves a person may make on the board:
   ready      on a task that is failed or blocked: it is retried (store.task_retry)
   cancelled  on a request that is not final: it is cancelled with what is open under it, at any moment, a task that runs
              stopped (ops_cancel.cancel_request, by "board")
-  done       on a task waiting on a review: the review is released (store.pending_resolve, by "board")
+  done       on a task waiting on a review: the review is released (store.pending_resolve, by "board"), unless its change set
+             could not be computed or is blocked (changeset.held_back)
 
 The bounds of the writes: they are the project configuration's task_board object, inside the file whose hash the
 person accepted (every operation checks it). A provider other than `local` is written to only until the day its
@@ -58,6 +59,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import changeset  # noqa: E402  (which review is released by nobody)
 import ops_grants  # noqa: E402  (the note of a write to the person's own accounts, as a reader nobody named may read it)
 import ops_cancel  # noqa: E402  (a cancel leaves open the effect whose write is running)
 import project_config  # noqa: E402  (the same folder: the resolver is loaded, and the bounds read, from here)
@@ -302,6 +304,9 @@ def _take_state(ctx: dict, task: dict, state, later=None):
         if state == "done" and task["state"] == "waiting":
             pending = _open_pending(ctx, task["id"])
             if pending and pending["kind"] == "review":
+                held = changeset.held_back((pending.get("payload") or {}).get("changeset"))
+                if held:
+                    return f"task {task['id']} is not released: {held}: answer with what to change, or cancel the request"
                 store.pending_resolve(conn, pending["id"], resolution="released", by="board")
                 return None
     except store.StoreError as e:

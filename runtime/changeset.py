@@ -257,6 +257,18 @@ def load(run_dir: str):
     return {**changeset, "dir": folder}
 
 
+def held_back(summary):
+    """Why a review with this change set summary (the payload of its pending decision) is released by nobody, else None:
+    the set could not be computed, or it is blocked. Asked by every path on which a person releases a review."""
+    made = summary or {}
+    if "error" in made:
+        return made["error"]
+    if made.get("blocked"):
+        refused = "; ".join(f"{r['path'] or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
+        return f"its change set is blocked ({refused})"
+    return None
+
+
 def current(run_dirs):
     """The newest unblocked change set among run folders given newest first, or None. A run folder that is gone is an error
     (ChangesetError "missing"), never skipped: the earlier work of a request that is still open lives in these folders, and passing over

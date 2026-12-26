@@ -302,12 +302,13 @@ def _run_body(ctx: dict, started: dict) -> dict:
             done = core._stored(ctx, store.task_run_finish, run_id, task_state="blocked", task_note=ops_runs._note(sentence or body), **finish)
             out.update(status="ok", ending=ending, task_state="blocked", pending_id=None, returned=returned, kept=kept)
             return out
+        unread = "error" in ((made or {}).get("summary") or {})      # nothing came back: that note alone says what to do
         verdict, notes = None, []      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
         if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate"):
             verdict = endings.review_verdict(_written_texts(result, meta)[1])
-            if verdict not in autonomy.PASSING:
+            if verdict not in autonomy.PASSING and not unread:      # its sentence offers a release, which is refused
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
-        if "error" in ((made or {}).get("summary") or {}):      # nothing came back: the card says so and asks for an answer
+        if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
         if entered["undeclared"] and ending != "gate":      # never on a gate run: an approval card's text is what is approved
             notes.append(["RUN_FILES_NOT_SEEN", {}])
@@ -544,7 +545,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         if made["refused"] or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
             made.update(request=task["parent_id"], task=task["id"], run=run_id, project_commit=code["project_commit"])
             file = changeset.store(dest, made)
-    except (changeset.ChangesetError, lab.LabError, OSError) as e:
+    except (changeset.ChangesetError, lab.LabError, OSError, ValueError) as e:      # ValueError: git printed a name that is not UTF-8
         shutil.rmtree(os.path.join(dest, changeset.FOLDER), ignore_errors=True)      # never a half-written change set
         first = (str(getattr(e, "reason", None) or getattr(e, "strerror", None) or "").splitlines() or [""])[0]
         why = f"the change set could not be computed: {first or type(e).__name__}"

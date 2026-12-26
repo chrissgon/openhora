@@ -5,8 +5,9 @@
 **Decided.**
 
 - With no change set, no file of the run enters the project: documents, machine files and the state file too. Each is listed in `kept`, and stays in the run folder.
-- A container error and a failed store are treated as a failed difference, and no half-written change set stays.
-- Such a review is released by nobody. The person is refused with the sentence a blocked change set already gets, and every mode holds it.
+- A container error, a file name that is not UTF-8 and a failed store are treated as a failed difference, and no half-written change set stays.
+- Such a review is released by nobody. The person is refused with the reason, and every mode holds it. The task board is one more way to release: it now asks the same check as the other channels, which also closes it for a blocked change set, where it released before.
+- The card carries no sentence about a review's verdict then: that sentence offers a release.
 - The card says it in the person's language (`RUN_WORK_NOT_READ`) and asks for an answer, which runs the work again.
 
 **Rejected.** Handing the return the tracked paths of the copy and keeping only new files outside the state file: it still writes part of a run that nobody could read.
