@@ -900,7 +900,9 @@ const sections = async (options) => {
     .filter(([title]) => ["Pictures", "Picture slots", "Set when the video was made"].includes(title));
 };
 const allowed = [...ALL, "video-media-find"];
-console.log(JSON.stringify({ here: await sections({ allowed }), lan: await sections({ allowed, host: "192.168.0.7" }) }));
+const other = { ...view.slots[0], slot: "add1", type: "image|clip", beat: null, description: "" };
+console.log(JSON.stringify({ here: await sections({ allowed }), lan: await sections({ allowed, host: "192.168.0.7" }),
+  gate: await sections({ allowed, mode: "gate" }), unallowed: await sections({ allowed: ALL }), odd: await sections({ allowed, host: "192.168.0.7", view: { ...view, slots: [other] } }) }));
 """
 
 
@@ -908,7 +910,10 @@ console.log(JSON.stringify({ here: await sections({ allowed }), lan: await secti
 def test_the_slots_are_listed_once_and_never_under_what_cannot_be_changed(tmp_path):
     got = run_node(tmp_path, SLOT_LIST)
     assert got["here"] == [["Pictures", [], 1], ["Set when the video was made", [], 0]], "Pictures already lists them"
-    assert got["lan"] == [["Pictures", [], 0], ["Picture slots", ["Slot beat7: image, beat 7, a shop"], 0], ["Set when the video was made", [], 0]]
+    listed = ["Picture slots", ["Slot beat7: image, beat 7, a shop"], 0]
+    assert got["lan"] == [["Pictures", [], 0], listed, ["Set when the video was made", [], 0]]
+    assert got["gate"] == got["unallowed"] == [listed, ["Set when the video was made", [], 0]], "no Pictures section, so the slots are listed"
+    assert got["odd"][1] == ["Picture slots", ["Slot add1: image or clip"], 0], "no beat, no words for one; either kind in words"
 
 
 def test_the_switch_and_its_words_stay_on_one_line_and_reach_44_px_on_the_narrow_band():

@@ -1695,7 +1695,8 @@ export function createCaptionReview(env) {
     const slots = Array.isArray(view.slots) ? view.slots : [];
     if (!slots.length || (mediaMay("video-media-find") && loopback())) return null;
     return section("Picture slots",
-      ...slots.map((s) => h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${s.slot}: ${s.type}, beat ${s.beat}${s.description ? `, ${s.description}` : ""}` })));
+      ...slots.map((s) => h("p", { class: "wb-steps-note wb-cr-note",
+        text: `Slot ${s.slot}: ${s.type === "image|clip" ? "image or clip" : s.type}${typeof s.beat === "number" ? `, beat ${s.beat}` : ""}${s.description ? `, ${s.description}` : ""}` })));
   }
 
   function fixedSection(view) {

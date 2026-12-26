@@ -13,6 +13,7 @@
 // control, and the hooks it calls (the camera, the list, the drawer's tab) only show something that is already there.
 
 import * as routes from "../routes.js";
+import { bust, OWL_LOOK } from "../../blocks/bust.js";
 import { createScreen } from "../../screens/guided_tour.js";
 import { backStep, isLast, nextStep, startTour as begin, stepModel } from "../models/tour.js";
 
@@ -159,6 +160,7 @@ export function mount(first) {
 
   const handlers = {
     tour: {
+      art: () => bust(OWL_LOOK),      // the owl as every avatar of the page draws it
       onBack: () => { if (tour && !waiting && tour.at > firstAt && firstAt >= 0) { fallback = false; show(backStep(tour).at, -1); } },
       onNext: () => { if (tour && !waiting) { if (isLast(tour)) end(true); else { fallback = false; show(nextStep(tour).at, 1); } } },
       onFinish: () => { end(true); },

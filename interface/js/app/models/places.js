@@ -27,11 +27,11 @@ export const CANNOT_SET = "New reminders cannot be set here yet.";
 /** The sentence of a Restore the service answered with nothing to bring back (`reminder-restore`: only one cancelled in the last 10 minutes comes back). */
 export const NOTHING_BACK = "Nothing to bring back: only a reminder forgotten in the last 10 minutes comes back.";
 
-/** What a messaging app's exit code means, in the page's words (runtime/service.py, `--messaging`: "4 another bridge serves the platform, 3 ..., 2 usage"). */
+/** What follows the app's name for each exit code of a messaging app, in the page's words (runtime/service.py, `--messaging`: "4 another bridge serves the platform, 3 ..., 2 usage"). */
 export const EXIT_MEANINGS = Object.freeze(/** @type {Record<string, string>} */ ({
-  2: "it was started with the wrong options",
-  3: "it is not set up, or another program reads its messages",
-  4: "another copy of openhora already answers it",
+  2: "is not connected: it could not start with its current settings.",
+  3: "is not connected: it is not set up, or another program reads its messages.",
+  4: "is answered by another copy of openhora.",
 }));
 
 /** The one sentence of a channel panel a service without the platforms read cannot fill. */
@@ -183,11 +183,11 @@ function undeliveredOf(projects, platform) {
  */
 export function appStateWords(platform, bridge) {
   const app = channelName(platform);
-  if (!bridge) return `${app} is not connected: openhora did not start it.`;
+  if (!bridge) return `openhora did not start ${app} here, so this page cannot say whether it is connected.`;
   if (bridge.state === "running") return `${app} is connected.`;
   if (bridge.exit_code === null) return `${app} is not connected: it stopped.`;
   const meaning = EXIT_MEANINGS[String(bridge.exit_code)];
-  return `${app} is not connected: it stopped with exit code ${bridge.exit_code}${meaning ? ` (${meaning})` : ""}.`;
+  return `${app} ${meaning || `is not connected: it stopped with exit code ${bridge.exit_code}.`}`;      // the number only when its meaning is not known
 }
 
 /** The state words of a channel the block draws, from the platforms read's closed `state` (`not-started` reads "not started"). */
@@ -252,7 +252,7 @@ function channelRead({ platform, projects, error = null, platforms = null, platf
   if (configError) return { state: "error", platform, error: errorWords(configError), ...undeliveredOf(projects, platform) };
   const list = Array.isArray(platforms.platforms) ? platforms.platforms : [];
   const row = list.find((r) => isObject(r) && r.platform === platform);
-  if (!isObject(row)) return { state: "error", platform, error: `The configuration of this project sets up no ${platform} channel.` };
+  if (!isObject(row)) return { state: "error", platform, error: `The configuration of this project sets up no ${channelName(platform)} channel.`, ...undeliveredOf(projects, platform) };
   const state = CHANNEL_STATES[String(row.state)] || "not started";
   const code = typeof row.exit_code === "number" ? row.exit_code : null;
   const reason = state === "paused" && row.paused_reason ? `Paused: ${row.paused_reason}.`

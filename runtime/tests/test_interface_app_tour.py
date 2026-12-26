@@ -230,6 +230,19 @@ console.log(JSON.stringify({ unread: opened([{ ...row, unread: true }]), read: o
 
 
 @needs_node
+def test_the_tours_bubble_draws_the_owl(tmp_path):
+    out = node(tmp_path, run(r"""
+const STEPS = """ + STEPS + r""";
+draw(over);
+tourPart.startTour({ part: "sources", steps: STEPS });
+route(`#/p/${PID}`);
+const avatar = walk(bubble()).find((n) => n.cls().includes("wb-blk-avatar"));
+console.log(JSON.stringify(avatar.children.map((c) => [c.tagName, c.attrs.class])));
+"""))
+    assert out[0] == ["CANVAS", "wb-blk-avatar-art wb-blk-bust"], "the owl's art, not the empty square"
+
+
+@needs_node
 def test_escape_or_leaving_the_route_ends_the_tour(tmp_path):
     out = node(tmp_path, run(r"""
 const STEPS = """ + STEPS + r""";

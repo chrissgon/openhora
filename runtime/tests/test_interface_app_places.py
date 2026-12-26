@@ -223,7 +223,7 @@ def test_the_channel_panel_draws_the_platforms_row_its_senders_widening_and_what
     assert c["widening"] == [{"group": "decide", "profile": "staff", "meaning": CONFIG["widening"][0]["means"]}]
     assert c["leave"] == LEAVES["platforms"][PLATFORM]["leaves"] and c["never"] == LEAVES["platforms"][PLATFORM]["never"], "what leaves (G-10)"
     assert c["interpreter"] is True and out["off"]["interpreter"] is False, "the interpreter reads it (G-40) while it is in force (G-14)"
-    assert out["other"]["state"] == "error" and "sets up no mail channel" in out["other"]["error"]
+    assert out["other"]["state"] == "error" and "sets up no Mail channel" in out["other"]["error"]
     assert out["wait"] is None, "nothing is drawn before every read answered or failed"
     assert out["noLeaves"]["leave"] == [NEEDS_NEWER] and out["noLeaves"]["interpreter"] is True
 
@@ -241,8 +241,9 @@ def test_a_service_without_the_platforms_read_says_what_is_connected_and_what_is
     assert "messaging" not in PROJECTS or PROJECTS.get("messaging") is None
     rest = "The rest of this panel needs a newer version of openhora."
     assert out["run"] == {"state": "older", "platform": PLATFORM, "title": "Telegram", "line": f"Telegram is connected. {rest}"}, "a running app is no failure"
-    assert out["none"] == {"state": "error", "platform": PLATFORM, "title": "Telegram", "error": f"Telegram is not connected: openhora did not start it. {rest}"}
-    assert out["stop"]["error"] == f"Telegram is not connected: it stopped with exit code 3 (it is not set up, or another program reads its messages). {rest}"
+    unknown = "openhora did not start Telegram here, so this page cannot say whether it is connected."
+    assert out["none"] == {"state": "error", "platform": PLATFORM, "title": "Telegram", "error": f"{unknown} {rest}"}
+    assert out["stop"]["error"] == f"Telegram is not connected: it is not set up, or another program reads its messages. {rest}"
     for text in (out["run"]["line"], out["none"]["error"], out["stop"]["error"]):
         assert "bridge" not in text and "service" not in text, text
     assert out["wait"] is None
@@ -307,6 +308,30 @@ def test_a_channel_has_one_name_in_its_row_and_its_title(tmp_path):
     out = models(tmp_path, "out.t = ['telegram', 'whatsapp', 'whatsapp-cloud'].map((p) => M.channelModel({ platform: p, projects: A, platforms: F, config: C, leaves: L, interpreter: I }).title);",
                  A=PROJECTS, F=PLATFORMS, C=CONFIG, L=LEAVES, I=INTERPRETER)
     assert out["t"] == ["Telegram", "WhatsApp", "WhatsApp cloud"]
+
+
+@needs_node
+def test_each_exit_of_an_app_has_its_sentence_and_only_an_unknown_one_shows_its_number(tmp_path):
+    out = run_node(tmp_path, r"""
+import { appStateWords } from "@JS@/app/models/places.js";
+console.log(JSON.stringify([2, 3, 4, 7, null].map((exit_code) => appStateWords("whatsapp-cloud", { state: "stopped", exit_code }))));
+""")
+    app = "WhatsApp cloud"
+    assert out == [f"{app} is not connected: it could not start with its current settings.",
+                   f"{app} is not connected: it is not set up, or another program reads its messages.",
+                   f"{app} is answered by another copy of openhora.",
+                   f"{app} is not connected: it stopped with exit code 7.",
+                   f"{app} is not connected: it stopped."]
+
+
+@needs_node
+def test_a_channel_the_configuration_lacks_is_named_and_keeps_what_was_not_delivered(tmp_path):
+    row = {"code": 131042, "cause": "payment", "since": "2026-09-03T14:05:00Z", "count": 3}
+    projects = {**PROJECTS, "messaging": {"platform": "whatsapp-cloud", "state": "running", "exit_code": None, "delivery": [row]}}
+    out = models(tmp_path, "out.m = M.channelModel({ platform: 'whatsapp-cloud', projects: A, platforms: F, config: C, leaves: L, interpreter: I });",
+                 A=projects, F=PLATFORMS, C=CONFIG, L=LEAVES, I=INTERPRETER)
+    assert out["m"]["error"] == "The configuration of this project sets up no WhatsApp cloud channel."
+    assert [w.split(" since")[0] for w in out["m"]["undelivered"]] == ["WhatsApp is not delivering messages"]
 
 
 @needs_node
@@ -888,7 +913,7 @@ const t = setup(R.objectHash(PID, "channel", "telegram"));
 await settle(); t.redraw();
 out.text = t.panel().textContent;
 """, projects={**PROJECTS, "messaging": {"platform": "telegram", "state": "stopped", "exit_code": 4}})
-    assert "Telegram is not connected: it stopped with exit code 4 (another copy of openhora already answers it). The rest of this panel needs a newer version of openhora." in out["text"]
+    assert "Telegram is answered by another copy of openhora. The rest of this panel needs a newer version of openhora." in out["text"]
     assert "Try again" in out["text"]
 
 
