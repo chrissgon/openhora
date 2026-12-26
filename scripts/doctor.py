@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Report which environment requirement classes are satisfied.
 
-Usage: python3 scripts/doctor.py [--harness <name>] [--project <dir>] [--json] [--strict]
+Usage: python3 scripts/doctor.py [--harness <name>] [--project <dir>] [--root <path>] [--json] [--strict]
        python3 scripts/doctor.py --unattended [--project <dir>] [--min-free-gib <n>] [--ack-lease] [--json] [--strict]
        python3 scripts/doctor.py --remove-old-images (--dry-run | --confirmed)
 
@@ -32,6 +32,10 @@ Options:
                     messages (`delivery`), and the eval image with the command that sets it up. Each
                     check says what it can and cannot verify (see the text of scripts/doctor_ops.py); in --json they are the "unattended" key. It asks docker
                     to list and inspect the harness's containers, which no other mode does.
+  --root <path>     check an installed workbench root (the folder an installer printed as WORKBENCH_ROOT) instead of this
+                    checkout: its skills/ give the requirements and its providers/ the providers. It wins over the
+                    variable WORKBENCH_ROOT; with neither, this checkout is checked. A root that is not a folder, or that
+                    holds no providers/, is an error (exit 2). The report says which root it checked: the "workbench_root" key.
   --project <dir>   the project whose skills and settings the skill list check looks at too; with --unattended, also
                     the project whose runtime.json names data_dir and sources_dir
   --min-free-gib <n>  with --unattended: the free space under which a disk warns (default 5)
@@ -98,12 +102,13 @@ PROVIDERS = os.path.join(ROOT, "providers")
 ADAPTERS = os.path.join(ROOT, "adapters")
 
 
-def collect_requires():
+def collect_requires(root=ROOT):
     req = {}
-    if not os.path.isdir(SKILLS):
+    skills = os.path.join(root, "skills")
+    if not os.path.isdir(skills):
         return req
-    for d in sorted(os.listdir(SKILLS)):
-        p = os.path.join(SKILLS, d, "SKILL.md")
+    for d in sorted(os.listdir(skills)):
+        p = os.path.join(skills, d, "SKILL.md")
         if not os.path.isfile(p):
             continue
         fm_text, _ = split_frontmatter(p)
@@ -139,7 +144,7 @@ def provider_folder(cls):
         return None
 
 
-def run_check(script, platform=None):
+def run_check(script, platform=None, root=ROOT):
     """Run the provider's --check through its declared runner, uv (providers/CONTRACT.md: never with the
     caller's interpreter); for a class with a parameter, --check --platform <p>."""
     if not _which("uv"):
@@ -151,19 +156,19 @@ def run_check(script, platform=None):
     except (OSError, subprocess.TimeoutExpired) as e:
         return "missing", f"--check failed to run: {e}"
     if r.returncode == 0:
-        return "provider", os.path.relpath(script, os.path.realpath(ROOT))
+        return "provider", os.path.relpath(script, os.path.realpath(root))
     return "missing", f"--check exit {r.returncode}: {(r.stderr or r.stdout).strip()[:200]}"
 
 
-def check_class(cls):
+def check_class(cls, root=ROOT):
     """Resolve the class as the runtime and the skills do, then run the chosen provider's --check."""
     try:
-        got = resolution.resolve(cls, root=ROOT)
+        got = resolution.resolve(cls, root=root)
     except resolution.Unresolved as e:
         return "missing", f"no connector declared and no provider resolves: {e}"
     except resolution.UnknownClass as e:
         return "unknown", str(e)
-    status, detail = run_check(got["path"], resolution.platform_of(cls))
+    status, detail = run_check(got["path"], resolution.platform_of(cls), root)
     how = f"{got['variable']}={got['implementation']}" if got["source"] == "environment" else \
         f"{got['implementation']} ({got['source']})"
     renamed = f" (declared as {cls}, the old name of {got['class']})" if got["class"] != cls else ""
@@ -394,6 +399,18 @@ def secrets_report(classes):
     return rows
 
 
+def installed_root(value):
+    """The absolute root to check, or (None, the error): a folder that holds providers/."""
+    if not value:
+        return None, "--root is empty."
+    root = os.path.abspath(os.path.expanduser(value))
+    if not os.path.isdir(root):
+        return None, f"the workbench root {root} is not a folder."
+    if not os.path.isdir(os.path.join(root, "providers")):
+        return None, f"the workbench root {root} holds no providers/ folder: the installer did not carry it, or the root is the wrong folder."
+    return root, None
+
+
 def main(argv):
     if "--help" in argv or "-h" in argv:
         print(__doc__)
@@ -402,9 +419,17 @@ def main(argv):
         return remove_old_images(argv)
     harness, as_json, strict = None, "--json" in argv, "--strict" in argv
     unattended, project, min_free, ack_lease = "--unattended" in argv, None, None, "--ack-lease" in argv
+    root_arg = None
     i = 0
     while i < len(argv):
         a = argv[i]
+        if a == "--root":
+            if i + 1 >= len(argv):
+                print("Error: --root needs a value.", file=sys.stderr)
+                return 2
+            root_arg = argv[i + 1]
+            i += 2
+            continue
         if a in ("--project", "--min-free-gib"):
             if i + 1 >= len(argv):
                 print(f"Error: {a} needs a value.", file=sys.stderr)
@@ -436,16 +461,28 @@ def main(argv):
         print(f"Error: adapter {harness!r} not found under adapters/.", file=sys.stderr)
         return 2
 
+    root = ROOT
+    variable = os.environ.get("WORKBENCH_ROOT")
+    if root_arg is None and variable and not os.path.isabs(os.path.expanduser(variable)):
+        # providers/resolve.py refuses it, so a skill would find no provider.
+        print(f"Error: WORKBENCH_ROOT must be an absolute path, not {variable!r}.", file=sys.stderr)
+        return 2
+    wanted = root_arg if root_arg is not None else variable or None
+    if wanted is not None:
+        root, error = installed_root(wanted)
+        if error:
+            print(f"Error: {error}", file=sys.stderr)
+            return 2
     if ack_lease and not (unattended and project):
         print("Error: --ack-lease goes with --unattended and --project <dir>.", file=sys.stderr)
         return 2
     connectors = load_connectors(harness)
     report, missing = {}, 0
-    for cls, skills in sorted(collect_requires().items()):
+    for cls, skills in sorted((collect_requires() if root == ROOT else collect_requires(root)).items()):
         if cls in connectors:
             status, detail = "connector", connectors[cls]
         else:
-            status, detail = check_class(cls)
+            status, detail = check_class(cls, root)
         if status in ("missing", "unknown"):
             missing += 1
         report[cls] = {"status": status, "detail": detail, "skills": skills}
@@ -471,7 +508,7 @@ def main(argv):
         checks = doctor_ops.run_all(project=project, min_free_gib=min_free or doctor_ops.MIN_FREE_GIB, image=image,
                                     probe=store_probe, load_config=load_project_config, manager_probe=manager_probe, families=image_families(), box=container_box())
     if as_json:
-        out = {"harness": harness, "classes": report, "missing": missing, "image": image, "listing": listing, "secrets": secrets}
+        out = {"harness": harness, "workbench_root": root, "classes": report, "missing": missing, "image": image, "listing": listing, "secrets": secrets}
         if checks is not None:
             out["unattended"] = checks
         print(json.dumps(out, indent=2))
@@ -506,7 +543,7 @@ def main(argv):
                 print(f"{c['status']:<10} {name:<28} {c['detail']}", file=sys.stderr)
                 if c.get("fix") and (c["status"] in ("warn", "unverified") or name == "images"):
                     print(f"{'':<10} {'':<28} fix: {c['fix']}", file=sys.stderr)
-        summary = {"harness": harness, "classes": len(report), "missing": missing, "image": image["state"],
+        summary = {"harness": harness, "workbench_root": root, "classes": len(report), "missing": missing, "image": image["state"],
                    "listing": {name: found["state"] for name, found in listing.items()},
                    "secrets_missing": secrets_missing, "secrets_locked": secrets_locked}
         if checks is not None:
