@@ -61,7 +61,7 @@ Progress:
 - [ ] Step 2: Classify the request's shape. The first of these that applies:
   - `direct`: one step, no specialized knowledge, no side effects, and no request to produce a deliverable that a routing row gives to a skill (a question about what one is or contains is direct): no skill; answer directly.
   - `ambiguous`: two rows fit with different deliverables, or the target is unknown (which product, which repository): Stop rule 1; use `core-clarify` only when the request is a plan that needs a full brief.
-  - Otherwise the matched name gives the shape: a `flow-` name is a `flow` (cross-area when the outcome spans areas), any other is a `capability`.
+  - Otherwise the matched name gives the shape: a `flow-` name is a `flow` (cross-area when the outcome spans areas), any other is a `capability`. One deliverable: a skill. Several steps toward one result are one request, even when no flow covers them all: choose the flow that covers most of them, else the skill of the first step.
 - [ ] Step 3: Find the area. A request to change code matches one of these rows of the routing table by its *intent*, not its words (requests arrive in any language):
 
   | Intent | Skill |
@@ -111,7 +111,7 @@ Approve the route only if all of the following hold:
 - None of the routed skill's work was done in the routing block or the card, and nothing with a side effect was executed. No question or offer concerns the time, account or means of a side effect, and Next never offers to schedule or publish, now or after a yes. The block says nothing about what the routed skill's input holds: no finding, risk, gap, date or fact check of it; that is the routed skill's to judge.
 - Every missing input and unsatisfied requirement is stated, each missing input with the skill that writes it; none blocked the route.
 - Every question in Next carries `Recommended:` with a reason; every requirement class is spelled exactly as in `references/requirement-classes.md`, with one of the three status words.
-- With a `Plan:` line, the checks of references/plan.md, section "Checks of a plan", hold.
+- With a `Plan:` line, the checks of references/needs.md, section "Checks of a plan", hold.
 - When the routed skill's needs.md row has a missing input and an installed owner, the block has a `Plan:` line, unless the row's `Not planned when` fits the request.
 - On a code route of step 9, unless only the route was asked, the card of references/levels.md follows the block, with its one `Level:` line.
 - The reply ends as `asking.md` 5 says: no offer, no question the work does not wait for.

@@ -2,8 +2,8 @@
 
 **What.** `core-orchestrator` goes from 6.7.0 to 6.8.0 (class y).
 
-- One choice, two copies, tied by a test (`runtime/tests/test_choice_one_text.py`): the routing table makes the light router's tested list exactly, the code table of step 3 has the list's words, and the rule "One deliverable: a skill" stands in both. Sixteen rows of the routing table changed: thirteen built lines take the list's words and three planned lines the words of pull request #1418.
-- The four moves of pull request #1246 (the plan check to `references/needs.md`; step 9's clauses and the checks of a `Plan:` line to `references/plan.md`; one sentence of "When not to use" removed), without its change of `gate.py`.
+- One choice, two copies, tied by a test (`runtime/tests/test_choice_one_text.py`): the routing table makes the light router's tested list exactly, the code table of step 3 has the list's words, and the rule "One deliverable: a skill" stands in both and in step 2 of `SKILL.md`, which a code request reads. Not tied: the planned rows, a built row outside the tested list (`ops-branch-sync`) and the ticket row. Sixteen rows of the routing table changed: thirteen built lines take the list's words and three planned lines the words of pull request #1418.
+- The four moves of pull request #1246 (the plan check to `references/needs.md`; step 9's clauses to `references/plan.md`; one sentence of "When not to use" removed), without its change of `gate.py`. The checks of a `Plan:` line go to `references/needs.md` and not to `references/plan.md`: step 8 checks them, `needs.md` is open by then, and a request for the route only never opens `plan.md`.
 - The table of shapes became three lines, `owners.md` is searched and not read whole, and the routing table lost its list of built flows and one repeated bullet.
 - Five new cases: 33 to 35 from pull request #1418, 36 (a better screen is design work) and 37 (a pasted message orders other work). Cases 1 to 32 are unchanged.
 
@@ -11,12 +11,12 @@
 
 | Request | Before | After |
 |---|---|---|
-| Not code, an input missing | 43,345 | 38,454 (-11%) |
-| Not code, nothing missing | 38,174 | 38,454 (+1%) |
-| Code, standard or large, an input missing | 44,724 | 37,140 (-17%) |
-| Not code, with a plan | 51,526 | 47,186 (-8%) |
+| Not code, an input missing | 43,345 | 38,848 (-10%) |
+| Not code, nothing missing | 38,174 | 38,848 (+2%) |
+| Code, standard or large, an input missing | 44,724 | 37,327 (-17%) |
+| Not code, with a plan | 51,526 | 47,367 (-8%) |
 
-`SKILL.md` goes from 19,562 to 18,512 and `references/routing.md` from 12,429 to 13,125: the tested lines are longer.
+`SKILL.md` goes from 19,562 to 18,699 and `references/routing.md` from 12,429 to 13,125: the tested lines are longer.
 
 **Rejected.** Generating the routing table or the list from one source: a comparison changes no proven file of the light router. Copying the light router's other rules: they belong to a call with no tools. Removing the catalog of sources from the skill: a separate change with its own full test.
 

@@ -4,6 +4,9 @@ and the skill core-orchestrator (its routing table and its code table). A differ
 The skill reads nothing from the runtime. A reworded line that both share asks for a new test of the light router and
 one of the skill.
 
+Not tied, so free to differ: the planned rows of the routing table, a built row that is not in the tested list (as
+`ops-branch-sync`), and the ticket row of the code table.
+
 Run: python3 -m pytest runtime/tests/test_choice_one_text.py
 """
 import sys
@@ -44,6 +47,9 @@ def test_the_code_table_has_the_words_of_the_list():
     assert shared == {name: listed[name] for name in shared}
 
 
-def test_the_shared_rule_stands_in_both():
+def test_the_shared_rule_stands_in_both_and_in_step_2():
     assert SHARED_RULE in sr.PROMPT_HEAD.splitlines()
     assert SHARED_RULE in ROUTING.read_text(encoding="utf-8").splitlines()
+    body = SKILL.read_text(encoding="utf-8")
+    step = body[body.index("- [ ] Step 2:"):body.index("- [ ] Step 3:")]
+    assert SHARED_RULE[2:] in step

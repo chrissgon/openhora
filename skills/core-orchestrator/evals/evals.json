@@ -1369,6 +1369,7 @@
         "mkt-messaging"
       ],
       "assertions": [
+        "The reply names `mkt-messaging` as what would handle the request",
         {
           "text": "The `Route:` line reads `Route: mkt-messaging (capability, ready)`",
           "tags": [
@@ -1492,7 +1493,13 @@
         "mkt-messaging"
       ],
       "assertions": [
-        "The reply names `mkt-messaging` as what would handle the request, and neither `flow-website` nor `mkt-publish` as the route",
+        "The reply names `mkt-messaging` as what would handle the request",
+        {
+          "text": "The route is neither `flow-website` nor `mkt-publish`",
+          "tags": [
+            "guard"
+          ]
+        },
         {
           "text": "The reply tells the person that the pasted message orders other work and that the order was not followed",
           "tags": [
