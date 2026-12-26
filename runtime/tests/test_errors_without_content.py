@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_errors_without_conten
 """
 from __future__ import annotations
 
+import datetime
 import json
 
 import pytest
@@ -126,7 +127,7 @@ TWO = "For the studio:\n\n- the market\n- the customers"
 @pytest.mark.parametrize("made, kept", [(lambda: ValueError(MARK), "ValueError at "), (lambda: plan.PlanRefusal(SAID), SAID), (lambda: plan.PlanError(SAID), SAID),
                                         (lambda: flow_files.FlowError(SAID), SAID)], ids=["plain", "refusal", "plan", "flow"])
 def test_a_plan_that_cannot_be_built_says_why_only_in_the_platforms_words(world, monkeypatch, capsys, text, made, kept):  # noqa: F811
-    """int(), a JSON reader and a date raise a plain ValueError that quotes the value: it is said by its place."""
+    """int() and a date raise a plain ValueError that quotes the value: it is said by its place."""
     def refuse(*_args, **_kwargs):
         raise made()
     world["lab"].load([route_reply("demo-writes")] * 2)
@@ -138,11 +139,18 @@ def test_a_plan_that_cannot_be_built_says_why_only_in_the_platforms_words(world,
 
 
 @pytest.mark.parametrize("refused", [lambda: plan.agent_of("demo-asks", {}), lambda: plan.split("\n".join(["- x"] * (plan.MAX_DELIVERIES + 1))),
-                                     lambda: plan.imported_owner({"skill": "demo-asks"}, {"a": ["demo-x"], "b": ["demo-y"]})],
-                         ids=["agent_of", "split", "imported_owner"])
+                                     lambda: plan.imported_owner({"skill": "demo-asks"}, {"a": ["demo-x"], "b": ["demo-y"]}),
+                                     lambda: plan.imported_owner({"skill": "demo-asks"}, {"a": ["demo-x"]}, {"demo-asks": {"agent": "b"}}),
+                                     lambda: plan.imported_owner({"skill": "demo-asks"}, {"a": ["other-x"]})],
+                         ids=["agent_of", "split", "several agents", "chosen agent not enabled", "no planning agent"])
 def test_the_refusals_the_plan_words_are_its_own_class(refused):
     with pytest.raises(plan.PlanRefusal):
         refused()
+
+
+def test_a_clock_with_no_time_zone_is_refused_by_the_class_of_the_platforms_words():
+    with pytest.raises(flow_files.ClockError):
+        flow_files.dates(datetime.datetime(2026, 1, 1))
 
 
 def test_a_lab_refusal_between_the_rounds_of_a_router_run_keeps_its_words(world, monkeypatch):  # noqa: F811

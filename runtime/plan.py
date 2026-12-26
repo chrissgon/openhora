@@ -126,7 +126,7 @@ class PlanError(Exception):
 
 
 class PlanRefusal(ValueError):
-    """A ValueError whose sentence this file wrote. A plain one (int(), a JSON reader, a date) quotes the value it refused."""
+    """A ValueError whose sentence this file wrote. A plain one (int(), a date) quotes the value it refused."""
 
 
 def why(error: Exception, place, *also) -> str:
