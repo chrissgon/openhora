@@ -163,7 +163,7 @@ const LINE_ORDER = Object.freeze(["approve", "reject", "answer", "release", "ver
 export function lineText(words) {
   const rank = (word) => (LINE_ORDER.includes(word) ? LINE_ORDER.indexOf(word) : LINE_ORDER.length);
   const sorted = [...new Set(words)].sort((a, b) => rank(a) - rank(b));
-  return `Turned off for the page: ${sorted.join(", ")}. Use the terminal.`;
+  return `The project's settings do not allow this on the page: ${sorted.join(", ")}.`;
 }
 
 /** The getter a part reads at every draw: `env.can` when its environment has one, else everything is allowed (a test). */

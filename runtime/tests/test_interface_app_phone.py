@@ -260,3 +260,31 @@ console.log(JSON.stringify({
     assert out["noRead"] == {"mode": "night", "offset": 540}, "with no clock read, the browser's offset"
     assert out["noOffset"] == {"mode": "night", "offset": 540}, "a read that answered with no offset falls back to the browser's, field by field"
     assert out["keys"] == [True], "a change of the preference changes the light"
+
+
+@needs_node
+def test_the_next_step_card_is_away_while_the_list_covers_the_world(tmp_path):
+    out = phone_stage(tmp_path, f"#/p/{PID}", r"""
+await tick(3000);
+const place = () => m.el.querySelector(".wb-scr-02-state");
+const seen = () => [place().hidden, place().textContent];
+const open = seen();
+m.showList(true); m.update(put(current));
+const listed = seen();
+m.showList(false); m.update(put(current));
+console.log(JSON.stringify({ open, listed, back: seen() }));
+""", pre="STATES[`${A}|agents`] = answered({ agents: [] });")
+    assert out["open"][0] is False and out["open"][1].startswith("This project has no agents yet.")
+    assert out["listed"][0] is True and out["back"] == out["open"]
+
+
+@needs_node
+def test_the_phones_invitation_with_no_link_is_drawn_and_drawn_again(tmp_path):
+    quiet = json.dumps({"requests": [], "pending": [], "held": []})
+    out = phone_stage(tmp_path, f"#/p/{PID}", r"""
+globalThis.SAY = false;
+await tick(2500);
+const at = m.el.querySelector(".wb-scr-02-state");
+console.log(JSON.stringify({ text: at.hidden ? null : at.textContent, links: all(at, "a").length }));
+""", pre=f"STATES[`${{A}}|status`] = answered({quiet}); STATES[`${{A}}|pending`] = answered({{ pending: [] }});")
+    assert out == {"text": "Nothing was asked here yet.", "links": 0}, out

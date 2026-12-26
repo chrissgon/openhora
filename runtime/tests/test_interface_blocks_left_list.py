@@ -424,6 +424,24 @@ def test_loading_hidden_and_the_configurations_edge(tmp_path):
     assert [a["count"] for a in o["edge"]["areas"]] == ["2"]
 
 
+REFUSED = r"""
+import "@FAKE@";
+import { createLeftList } from "@JS@/blocks/left-list.js";
+const list = createLeftList({});
+list.set({ state: "not-accepted", projects: [{ id: "a", name: "Shop" }], chosen: "a", counters: null });
+const q = (s) => list.el.querySelector(s);
+console.log(JSON.stringify({ text: q(".wb-blk-ll-body").textContent, busy: list.el.querySelector("[aria-busy]") !== null,
+  figs: list.el.querySelectorAll(".wb-blk-ll-counters button").map((b) => b.textContent) }));
+"""
+
+
+@needs_node
+def test_the_list_of_a_project_not_accepted_says_so(tmp_path):
+    o = run_node(tmp_path, REFUSED)
+    assert o["text"] == "This project's settings wait to be accepted. Until then its agents do not work."
+    assert o["busy"] is False and o["figs"] == ["-", "-", "-"]
+
+
 PRESS = r"""
 import "@FAKE@";
 import { createLeftList } from "@JS@/blocks/left-list.js";

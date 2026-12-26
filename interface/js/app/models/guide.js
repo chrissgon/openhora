@@ -8,6 +8,7 @@
 // an older service that lacks the route among them, draws the block's error state with Try again, never parts of its own (onboarding EDGE-6).
 
 import * as routes from "../routes.js";
+import { routeMissing } from "./gaps.js";
 import { NEEDS, stepsOf } from "./tour.js";
 
 /** @typedef {import("../../screens/setup_guide.js").GuideData} GuideData */
@@ -112,16 +113,23 @@ export function laneOf(raw) {
 }
 
 /**
- * What the guide draws for the setup read: none registered (a client without the read) and a read that failed draw the error state with Try again; a
- * read not answered yet draws the loading state; an answer draws its parts in the read's order and its lane. `at` is the part a tour started from (the
+ * What the guide draws for the setup read: a service with no setup route draws how to start (`start`), from what the page already holds (`held`; while it
+ * does not know whether the project has a Reception, the loading state); none registered (a client without the read) and a read that failed otherwise
+ * draw the error state with Try again; a read not answered yet draws the loading state; an answer draws its parts in the read's order and its lane. `at` is the part a tour started from (the
  * guide opens on its tab).
  * @param {ReadState | null} read
  * @param {string | null} [at]
  * @param {Readonly<Record<string, readonly unknown[]>>} [tours] the tours by part (the tour model's, by default)
+ * @param {{ reception: boolean | null | undefined, waiting: number, say?: boolean } | null} [held] `reception`: whether the project has one; undefined while its agents
+ *   are not read, null when the service gives none (a project not accepted). `waiting`: its open decisions
  * @returns {GuideData}
  */
-export function guideOf(read, at = null, tours) {
+export function guideOf(read, at = null, tours, held = null) {
   if (read && !read.loaded && !read.error) return { state: "loading", at };
+  if (read && read.error && routeMissing(read.error)) {
+    if (held && held.reception === undefined) return { state: "loading", at };
+    return { state: "start", at, reception: held ? held.reception : null, waiting: held ? held.waiting : 0, ...(held && held.say === false ? { say: false } : {}) };
+  }
   if (!read || read.error || !isObject(read.value) || !Array.isArray(read.value.parts)) return { state: "error", at };
   const parts = read.value.parts.map((p) => partOf(p, tours)).filter((p) => p !== null);
   // with no agent to light, a part whose every step is in an agent's drawer has no tour to start (the page's tours only; a tour table given is used as it is)
@@ -159,6 +167,10 @@ export function agentOf(agents) {
  */
 export function linkHash(project, part, agents = null) {
   if (!routes.PROJECT.test(project)) return null;
+  if (part === "chat") return routes.agentHash(project, "planning");
+  if (part === "inbox") return routes.build({ name: "inbox", project });
+  if (part === "archive") return routes.objectHash(project, "archive", "sources");
+  if (part === "instructions") return routes.objectHash(project, "instructions", "project");
   if (part === "sources") return routes.objectHash(project, "archive", "sources");
   if (part === "phone-pairing" || part === "integrations") return routes.controlHash(project, "connections");
   if (part === "profiles") {

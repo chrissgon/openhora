@@ -607,3 +607,15 @@ def test_the_gallery_section_is_fictional_and_one_line_in_the_gallery():
         assert domain == "northwind.example", domain
     gallery = (INTERFACE / "demo" / "gallery.js").read_text(encoding="utf-8")
     assert gallery.count("gallery-agent_drawer.js") == 1 and gallery.count("draw: ub08") == 1
+
+
+@needs_node
+def test_an_agent_with_no_task_says_so(tmp_path):
+    out = run_node(tmp_path, DRAWER.split("const d = createAgentDrawer(handlers);")[0] + r"""
+const d = createAgentDrawer(handlers);
+d.set({ state: "ready", agent: ADA, tab: "Now", now: { ...NOW, tasks: [] } });
+const some = createAgentDrawer(handlers);
+some.set({ state: "ready", agent: ADA, tab: "Now", now: NOW });
+console.log(JSON.stringify([d.el.textContent.includes("No task yet."), some.el.textContent.includes("No task yet.")]));
+""")
+    assert out == [True, False]

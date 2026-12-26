@@ -64,12 +64,16 @@ export function mount(first) {
   let memory = feeds.followRoute(feeds.START, null, first.route.name);
   /** @type {{ project: string, handle: ReadHandle } | null} the project's conversation, held while the Team column is seen */
   let held = null;
-  let sending = false;
-  /** @type {SendError | null} */
-  let error = null;
-  /** @type {{ text: string | undefined, seq: number }} the text the field is set to once, and its turn; `drawn` is the last turn drawn */
-  let draft = { text: undefined, seq: 0 };
-  let drawn = 0;
+  // what was sent, refused or searched is one project's: it is kept by project and drawn on that project alone
+  /** @type {Set<string>} the projects with a line on its way */
+  const sending = new Set();
+  /** @type {Map<string, SendError | null>} */
+  const errors = new Map();
+  /** @type {Map<string, string>} the text a project's field is set to, until it is drawn once */
+  const drafts = new Map();
+  /** @type {Map<string, { day: string, search: string }>} the day picked and the words searched in the projects left */
+  const left = new Map();
+  let shownProject = first.route.project || "";
   /** @type {ReturnType<typeof createHostedScreen> | null} */
   let screen = null;
   /** @type {MountContext["frame"]} */
@@ -95,9 +99,15 @@ export function mount(first) {
     else ctx.close();
   }
 
-  /** @param {string} text */
-  function setDraft(text) {
-    draft = { text, seq: draft.seq + 1 };
+  /** The route moved to another project: the day and the words searched are kept for the one left, and the other's own come back. @param {string} project */
+  function turn(project) {
+    if (project === shownProject) return;
+    left.set(shownProject, { day: memory.day, search: memory.search });
+    shownProject = project;
+    memory = { ...memory, ...(left.get(project) || { day: "", search: "" }) };
+    if (typing !== null) clearTimeout(typing);
+    typing = null;
+    query = memory.search.trim();
   }
 
   /** The agents of the route's project, by the service's names (the mention chips). @param {MountContext} c */
@@ -113,12 +123,13 @@ export function mount(first) {
 
   /** @param {MountContext} c */
   function teamOf(c) {
-    if (!threadsOpen(c.api)) return teams.teamModel({ answer: null, agents: agentsOf(c), state: teams.receptionState(c.chrome.rail), canSend: false, unavailable: NEWER, rail: c.chrome.rail });
+    const project = c.route.project || "";
+    if (!threadsOpen(c.api)) return { ...teams.teamModel({ answer: null, agents: agentsOf(c), state: teams.receptionState(c.chrome.rail), canSend: false, unavailable: NEWER, rail: c.chrome.rail }), project };
     const state = held && held.project === c.route.project ? held.handle.state() : null;
-    return teams.teamModel({
+    return { ...teams.teamModel({
       answer: state && state.loaded ? /** @type {import("../models/team.js").ConversationAnswer} */ (state.value) : null, agents: agentsOf(c),
-      state: teams.receptionState(c.chrome.rail), canSend: mayPost(c), error, draft: draft.seq !== drawn ? draft.text : undefined, rail: c.chrome.rail,
-    });
+      state: teams.receptionState(c.chrome.rail), canSend: mayPost(c), error: errors.get(project) || null, draft: drafts.get(project), rail: c.chrome.rail,
+    }), project };
   }
 
   /** The state a read the client does not have draws: a route the service does not have. @type {import("../models/feed.js").ReadState} */
@@ -190,21 +201,21 @@ export function mount(first) {
   /** Send a team message (D-10): `say` in the project's conversation, followed to its end; the text stays in the field when it did not go. @param {string} text */
   async function send(text) {
     const project = ctx.route.project;
-    if (sending || !project || !mayPost(ctx) || !threadsOpen(ctx.api) || !String(text || "").trim()) return;
-    sending = true;
-    error = null;
+    if (!project || sending.has(project) || !mayPost(ctx) || !threadsOpen(ctx.api) || !String(text || "").trim()) return;
+    sending.add(project);
+    errors.delete(project);
     /** @type {any} */
     let job;
     try {
       job = await ctx.api.say(project, text, teams.SAY_OPTIONS);
     } catch (e) {
-      sending = false;
-      error = teams.sendError(e);
+      sending.delete(project);
+      errors.set(project, teams.sendError(e));
       redraw();
       return;
     }
-    sending = false;
-    setDraft("");
+    sending.delete(project);
+    drafts.set(project, "");
     redraw();
     if (!job || (typeof job.job !== "string" && typeof job.job !== "number")) return;
     /** @type {any} */
@@ -216,8 +227,8 @@ export function mount(first) {
       return;   // a poll that failed says nothing of the line: the conversation read shows whether it was stored
     }
     if (last && last.state === "failed") {
-      error = teams.sendError(last.error);
-      setDraft(text);
+      errors.set(project, teams.sendError(last.error));
+      drafts.set(project, text);
       redraw();
     }
   }
@@ -280,10 +291,12 @@ export function mount(first) {
     const before = routeName;
     ctx = next;
     routeName = next.route.name;
+    turn(next.route.project || "");
     memory = feeds.followRoute(memory, before, next.route.name);
     holdConversation();
     holdFeed();
-    if (next.panel.team && next.panel.team.draft !== undefined) drawn = draft.seq;
+    const set = next.panel.team;
+    if (set && set.draft !== undefined && drafts.get(set.project || "") === set.draft) drafts.delete(set.project || "");
     placeScreen();
     // the panel of this draw was made before this update: when the memory, the reads or the service moved since, draw once more
     if (!samePanel(panel(), next.panel)) redraw();

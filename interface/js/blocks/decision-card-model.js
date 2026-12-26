@@ -49,7 +49,7 @@ export const COPY = Object.freeze({
   soundsName: "The sounds and their licences",
   scanLabel: "Read by the computer in the finished video, not checked",
   scanName: "What the computer read in the finished video",
-  lanLine: "Approve the delivery on this computer's own page (127.0.0.1): a video is never approved over the local network.",
+  lanLine: "A video is approved only on the page opened where the platform runs, never from another device.",
   note: "Note (optional, used when you reject)",
   answer: "Your answer",
   answerHint: "Ctrl or Cmd plus Enter sends.",
@@ -57,9 +57,9 @@ export const COPY = Object.freeze({
   documentLine: "Delivering a document is not available on this page yet.",
   working: "Working...",
   loading: "Loading the decision...",
-  internal: "The service had an internal error. The details are in its terminal.",
+  internal: "Something went wrong and the result is not known. Load the page again to see whether it was taken.",
   outOfDate: "This card is out of date. Nothing was sent; it was loaded again.",
-  notAccepted: "Not sent: the project's configuration is not accepted yet. Accept it in the terminal.",
+  notAccepted: "Not sent: this project's settings wait to be accepted. Until then its agents do not work.",
   copyAccept: "Copy: Accept the configuration",
   copy: "Copy",
   close: "Close",
@@ -67,6 +67,8 @@ export const COPY = Object.freeze({
   waitsNote: "Tick Go ahead to start a task without waiting for what is listed; a task you leave unticked waits.",
   planTasks: "Plan tasks",
   planText: "Plan as text",
+  stops: "If you approve this plan as it is, it stops before the end. A file it needs does not exist yet:",
+  cycles: "Some tasks wait for each other, so their order was left open.",
   reply: "Show the agent's reply",
   replyName: "The planning agent's reply",
   flow: "Flow",
@@ -126,7 +128,7 @@ export function withheldLine(words) {
     const op = /** @type {Record<string, string>} */ (OPS)[word] || word;
     if (!ops.includes(op)) ops.push(op);
   }
-  return ops.length ? `Turned off for the page: ${ops.join(", ")}. Use the terminal.` : "";
+  return ops.length ? `The project's settings do not allow this on the page: ${ops.join(", ")}.` : "";
 }
 
 /** @param {string} kind @param {string} word @returns {boolean} */

@@ -11,6 +11,7 @@ and knows nothing else of the kind:
 
     PROVIDER_CLASS                       the class of provider that executes it (found through providers/resolve.py)
     refusal(cfg, current)                why a task of this kind cannot start, or None
+    prompt_note(cfg, current)            optional: the lines of the run's prompt that say what the platform will do with the change
     head(cfg, task)                      the head branch the runtime names for the task
     prepare(current, copy, root, cfg, task, message)   puts the work copy in the form the skill was measured in
     parse(payload_text)                  the fields of the payload the skill showed at its gate, or None
@@ -31,8 +32,10 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,6 +47,7 @@ import operations  # noqa: E402  (the table of operations: the one place that sp
 import phrases  # noqa: E402
 
 PROVIDER_CLASS = "integration:vcs"
+DOCS_LISTED = 50      # lines of files under docs/ a prompt lists
 GATE = True  # a skill's confirmation gate can name its word (runtime/effects.py)
 POLICY = False  # a gate kind: the person approves its exact content, never a standing approval (runtime/effects.py)
 APPROVAL_GROUP = "approve-effect-create"      # POL-1: the group a project's policy grants; until a card shows the change itself, on_cards keeps it from approving anything
@@ -73,6 +77,25 @@ def refusal(cfg: dict, current):
     if current is None or not (current.get("files") or current.get("removed")):
         return "there is no change to open a pull request for"
     return None
+
+
+def prompt_note(cfg: dict, current: dict) -> list:
+    """The paragraph of the run's prompt that says what the platform will do with this task's change, and which of its files
+    are under docs/: [] when the project's git no longer versions one of them, or cannot say, so that nothing untrue is said."""
+    removed = set(current.get("removed") or [])
+    docs = sorted(p for p in {f["path"] for f in current.get("files") or []} | removed if p.startswith("docs/"))
+    try:
+        if set(docs) - set(changesets.versioned_in(cfg["project"], docs)):
+            return []
+    except (changesets.ChangesetError, OSError, subprocess.SubprocessError):
+        return []
+    said = ("From the platform, not from the user: this step commits nothing, not even the state file, so list no approval "
+            "record. After the user approves, the platform commits exactly the change. The change's files under docs/ are:")
+    if not docs:
+        return [said + " none."]
+    lines = [f"- {'removed: ' if p in removed else ''}{json.dumps(hidden_text.shown_path(p), ensure_ascii=False)}"      # quoted: a name may read as a sentence
+             for p in docs[:DOCS_LISTED]]
+    return [said, *lines] + ([f"- and {len(docs) - DOCS_LISTED} more"] if len(docs) > DOCS_LISTED else [])
 
 
 def head(cfg: dict, task: dict) -> str:
@@ -173,9 +196,20 @@ def body(doc: dict, sha256: str) -> str:
              f"Repository: {doc['repo']}", f"Base ← head: {doc['base']} ← {doc['head']}",
              f"Commit: one commit, made by the code provider with your own git and signature, over {doc['project_commit']}",
              f"Title: {doc['title']}", "Body:", doc["body"].rstrip("\n"), "", "Files:"]
+    if doc.get("project_moved"):      # said above the title, and part of the document the hash covers
+        lines.insert(lines.index(f"Title: {doc['title']}"), phrases.en("RUN_PROJECT_MOVED"))
     lines += [f"- {f['path']}" + (" (executable)" if f["executable"] else "") + f" sha256 {f['sha256']}" for f in doc["files"]]
     if doc["removed"]:
         lines += ["Removed:"] + [f"- {rel}" for rel in doc["removed"]]
+    if doc.get("left_out"):
+        lines += ["", phrases.en("RUN_FILES_LEFT_OUT")]
+        lines += [f"- {changesets.CARD_WORDS[item['state']]}: {hidden_text.shown_path(item['path'])}" for item in doc["left_out"][:50]]
+        if len(doc["left_out"]) > 50:
+            lines.append(f"- and {len(doc['left_out']) - 50} more")
+    if doc.get("left_in_project"):
+        lines += ["", phrases.en("PR_DOCUMENTS_STAY")]
+        lines += [f"- {rel}" if rel.isprintable() else f"- {rel.encode('unicode_escape').decode('ascii')}"
+                  for rel in doc["left_in_project"]]
     lines += ["", f"Hash of this effect: {sha256}",
               "Approve exactly this: " + operations.command_line(
                   "approve", "<project>", pending_id="<this pending decision's id>", sha256=sha256),
@@ -203,8 +237,9 @@ def verify(doc: dict, changeset: dict, facts: dict, protected) -> dict:
 def execute(doc: dict, changeset_dir: str, work_dir: str, provider: str, key_prefix: str, run=None) -> dict:
     """Run the code provider's verbs, as runtime/handlers/social_vote.py starts the same verb (the interpreter the script's header asks for, then the verb): the
     runtime passes no credential, the provider reads its own. In order: write the commit message, the title and the
-    body into work_dir (a private folder); a dry run of commit-files, whose base commit must be the document's
-    project_commit and whose branch must not exist yet (unless the key already committed); commit-files, one commit
+    body into work_dir (a private folder); a dry run of commit-files from the document's project_commit, which must
+    still be in the base branch's history with no path of the change touched since (the provider checks it again in
+    the confirmed call, before its push), and whose branch must not exist yet (unless the key already committed); commit-files, one commit
     of exactly the change set's files, modes and removals; then, only when it succeeded, open-pr. Each verb has its
     own idempotency key (<key_prefix>-commit, <key_prefix>-pr): approving again after a failure replays what was
     done. Returns {"commit", "pushed", "pull_request": {"number", "url"}, "replayed"}. Raises EffectError."""
@@ -215,7 +250,7 @@ def execute(doc: dict, changeset_dir: str, work_dir: str, provider: str, key_pre
         with open(files[name], "w", encoding="utf-8") as f:
             f.write(text)
     commit = ["commit-files", "--repo", doc["repo"], "--branch", doc["head"], "--from-branch", doc["base"],
-              "--message-file", files["message.txt"]]
+              "--from-commit", doc["project_commit"], "--message-file", files["message.txt"]]
     for item in doc["files"]:
         commit += ["--file", f"{item['path']}={os.path.join(changeset_dir, 'files', *item['path'].split('/'))}",
                    "--mode", f"{item['path']}={'755' if item['executable'] else '644'}"]
@@ -226,9 +261,14 @@ def execute(doc: dict, changeset_dir: str, work_dir: str, provider: str, key_pre
     commit += ["--idempotency-key", f"{key_prefix}-commit"]
     seen = effects.provider_call(provider, commit + ["--dry-run"], run)
     if seen.get("existing_status") != "committed":
-        if seen.get("base_commit") != doc["project_commit"]:
-            raise EffectError("deviation", "the base branch moved since the change was made: it is at "
-                                           f"{seen.get('base_commit')}, the change was made against {doc['project_commit']}")
+        # A key the provider did not print refuses: nothing is taken as fine by its absence.
+        if seen.get("base_commit") != doc["project_commit"] or seen.get("on_base") is not True:
+            raise EffectError("deviation", "the base branch moved since the change was made: the change was made against "
+                                           f"{doc['project_commit']}, which is not in the history of {doc['base']}")
+        if seen.get("moved_paths") != []:
+            named = ", ".join(str(p) for p in seen.get("moved_paths") or []) or "the code provider did not say which"
+            raise EffectError("deviation", "the base branch moved since the change was made, over files of the change: "
+                                           f"{named}")
         if seen.get("branch_exists"):
             raise EffectError("deviation", f"the branch {doc['head']} already exists on the remote and is not this request's")
     made = effects.provider_call(provider, commit + ["--confirmed"], run)

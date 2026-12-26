@@ -13,6 +13,7 @@
 
 import { h } from "../dom.js";
 import { createTour, spotlight } from "../blocks/tour.js";
+import { scrollIn as scrollNear } from "../blocks/scroll-in.js";
 import { createDesktopFrame, createPhoneFrame, backdropOf } from "./frame.js";
 
 /**
@@ -363,23 +364,9 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     return { x: (left - L.left) / L.scale, y: (top - L.top) / L.scale, w: (right - left) / L.scale, h: (bottom - top) / L.scale };
   }
 
-  /** Bring an element that lies in a scrolled panel into view by the panel body's `scrollTop`, never by `scrollIntoView`. @param {HTMLElement} node @param {Scope} scope */
+  /** Bring an element that lies in a scrolled panel into view. @param {HTMLElement} node @param {Scope} scope */
   function scrollIn(node, scope) {
-    const g = /** @type {any} */ (globalThis);
-    if (!scope.panel || !scope.panel.contains(node) || typeof g.getComputedStyle !== "function") return;
-    const r = rectOf(node);
-    if (!r) return;
-    for (let a = up(node); a; a = up(a)) {
-      const overflow = g.getComputedStyle(a).overflowY;
-      if ((overflow === "auto" || overflow === "scroll") && a.scrollHeight > a.clientHeight) {
-        const b = rectOf(a);
-        if (!b) return;
-        if (r.top < b.top) a.scrollTop += r.top - (b.top + 8);
-        else if (r.bottom > b.bottom) a.scrollTop += Math.max(0, Math.min(r.bottom - b.bottom + 8, r.top - (b.top + 8)));
-        return;
-      }
-      if (a === scope.panel) return;
-    }
+    if (scope.panel && scope.panel.contains(node)) scrollNear(node, scope.panel);
   }
 
   /**

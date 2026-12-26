@@ -6,11 +6,12 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { avatar, nameLink, section, rowList, commandBlock } from "./agent-parts.js";
 import { decisionRow } from "./agent-now.js";
+import { loadingLine } from "./spinner.js";
 
 /** @typedef {import("./agent-parts.js").LookOf} LookOf */
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
 /**
- * @typedef {{ id: number, from: "person", text: string, time: string, status?: "queued" | "not sent" }
+ * @typedef {{ id: number, from: "person", text: string, time: string, status?: "queued" | "not sent" | "not answered" }
  *   | { id: number, from: "agent", text: string, time: string, clamped?: boolean, decisions?: import("./agent-now.js").Decision[] }
  *   | { id: number, from: "system", text: string }} Message
  */
@@ -27,8 +28,9 @@ export const COMPOSER_MAX_ROWS = 6;
 export function messageLine(message, agent, handlers) {
   if (message.from === "system") return h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-msg-system", text: message.text });
   if (message.from === "person") {
-    const status = message.status ? h("span", { class: message.status === "not sent" ? "wb-blk-agd-msg-state is-error" : "wb-blk-agd-msg-state" },
-      icon(message.status === "not sent" ? "circle-alert" : "clock", 12), h("span", { text: message.status })) : null;
+    const failed = message.status === "not sent" || message.status === "not answered";
+    const status = message.status ? h("span", { class: failed ? "wb-blk-agd-msg-state is-error" : "wb-blk-agd-msg-state" },
+      icon(failed ? "circle-alert" : "clock", 12), h("span", { text: message.status })) : null;
     return h("div", { class: "wb-blk-agd-msg is-person", role: "group", "aria-label": "You" }, h("span", { class: "wb-blk-agd-sr", text: "You:" }),
       h("p", { class: "wb-blk-agd-msg-text", text: message.text }), h("div", { class: "wb-blk-agd-msg-foot" }, status, h("span", { text: message.time })));
   }
@@ -48,12 +50,18 @@ export function messageLine(message, agent, handlers) {
   return h("div", { class: "wb-blk-agd-msg" }, ...parts);
 }
 
-/** The Chat tab's one section: the messages newest last, or the empty line. @param {Message[]} messages @param {{ name: string, state?: string }} agent @param {ChatHandlers} handlers */
-export function chatSection(messages, agent, handlers) {
+/**
+ * The Chat tab's one section: the messages newest last, or, with none, what is known of the conversation: that it is being read, that the read failed, or that
+ * it is empty.
+ * @param {Message[]} messages @param {{ name: string, state?: string, reception?: boolean }} agent @param {ChatHandlers} handlers
+ * @param {boolean} [unread] the conversation is not read @param {boolean} [sending] a line is on its way @param {boolean} [failed] its read failed
+ */
+export function chatSection(messages, agent, handlers, unread = false, sending = false, failed = false) {
   const content = messages.length
     ? h("ul", { class: "pui-list wb-blk-agd-chat" }, ...messages.map((m) => h("li", { class: m.from === "person" ? "pui-list-item wb-blk-agd-li is-person" : "pui-list-item wb-blk-agd-li" }, messageLine(m, agent, handlers))))
-    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: `No message with ${agent.name} yet.` }));
-  return section("Chat", [content], { heading: false });
+    : sending ? null : unread && !failed ? loadingLine("Loading the conversation...")
+    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: failed ? "The read failed." : agent.reception ? "Nothing was asked here yet. Write to Reception what you need." : `No message with ${agent.name} yet.` }));
+  return section("Chat", content ? [content] : [], { heading: false });
 }
 
 /**

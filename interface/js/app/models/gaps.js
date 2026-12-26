@@ -20,6 +20,21 @@ export function routeMissing(error) {
   return !message || message === error.word || message === NO_ROUTE;
 }
 
+/** The two sentences the store gives, with 409, for a task or a decision it does not hold (providers/store/sqlite.py). */
+const NOT_HELD = /^no (task|pending decision) \d+$/;
+
+/**
+ * Whether an error says that the thing asked for is not there: a 404 with a sentence of its own (not a missing route), or a 409 whose whole message
+ * is one of the store's two sentences.
+ * @param {{ status?: unknown, word?: unknown, message?: unknown } | null | undefined} error
+ * @returns {boolean}
+ */
+export function notHeld(error) {
+  if (!error || typeof error !== "object") return false;
+  if (error.status === 404) return !routeMissing(error);
+  return error.status === 409 && typeof error.message === "string" && NOT_HELD.test(error.message);
+}
+
 /**
  * Whether the page may read and write the threads of G-32 (the team channel and every agent's own thread but the planning agent's). Only a client
  * that says so with a function `threadsOpen` returning exactly `true` opens them; a client that does not say (a test's stand-in, a Proxy that answers

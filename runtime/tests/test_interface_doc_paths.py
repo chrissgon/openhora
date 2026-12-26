@@ -10,6 +10,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_doc_paths.p
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from test_interface_blocks import INTERFACE
 
@@ -77,3 +78,9 @@ def test_the_runtime_contract_describes_no_control_the_page_does_not_have():
     assert "api.request(" not in app and ".request(p" not in app, "the page sends a request with a form again: describe it in contracts/runtime.md"
     assert "flowSave" not in app, "the page saves a plan as a flow again: describe the control in contracts/runtime.md"
     assert "The page draws no request form" in contract and "The page draws no control for it" in contract
+
+
+def test_the_settings_page_does_not_say_the_page_shows_example_data():
+    text = (Path(__file__).resolve().parents[2] / "docs" / "project-settings.md").read_text(encoding="utf-8")
+    assert "example data" not in text
+    assert "**The platform's page shows your project. For most of the settings below it can only show what is set, or nothing.**" in text

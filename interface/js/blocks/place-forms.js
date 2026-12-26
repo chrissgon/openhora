@@ -124,7 +124,7 @@ export function routinesView(model, handlers) {
  */
 
 /** The sentence that stands for the upload and the download on the LAN page. */
-export const LAN_LINE = "A recording, its still and the video are sent only through this computer's own page (127.0.0.1).";
+export const LAN_LINE = "Recordings, stills and videos are added, seen and downloaded only on the page opened where the platform runs.";
 
 /**
  * The videos: a new video from a recording and a post, then each video with its state and what it offers. On the LAN page the upload and the download

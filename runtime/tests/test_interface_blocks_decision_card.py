@@ -29,6 +29,9 @@ RULES = [
     ('.wb-blk-dcd-id > .wb-blk-icon-sm', 'flex: none;'),
     ('.wb-blk-dcd-body', 'display: flex; flex-direction: column; gap: 12px; flex: 1 1 auto; min-height: 0; padding: 14px 16px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent;'),
     ('.wb-blk-dcd-title-row', 'display: flex; align-items: center; gap: 8px; min-width: 0;'),
+    ('.wb-blk-dcd-reqhost', 'position: relative; flex: none; min-width: 0; margin: -8px 0 0;'),
+    ('.wb-blk-dcd-request', 'display: block; min-width: 0; margin: 0; font-size: 12px; line-height: 1.5; color: var(--pui-text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'),
+    ('.wb-blk-dcd-stops > .wb-blk-note-text > span', 'display: block;'),
     ('.wb-blk-dcd-tiphost', 'position: relative; flex: 1 1 auto; min-width: 0; display: block;'),
     ('.wb-blk-dcd-title', 'display: block; min-width: 0; margin: 0; font-size: 15px; line-height: 1.4; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;'),
     ('.wb-blk-dcd-plain', 'flex: none; height: 28px; box-sizing: border-box; padding: 0 10px; font-size: 12px;'),
@@ -78,7 +81,7 @@ RULES = [
     ('.wb-blk-dcd-disc[open] > summary > .wb-icon', 'rotate: 90deg;'),
     ('.wb-blk-dcd-disc > .wb-blk-block, .wb-blk-dcd-disc > .wb-blk-actions', 'margin-top: 4px;'),
     ('.wb-blk-dcd-verdicts', 'justify-content: flex-start;'),
-    ('.wb-blk-dcd-tbox', 'box-sizing: border-box; width: 100%; max-width: 100%; overflow-x: auto; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent;'),
+    ('.wb-blk-dcd-tbox', 'box-sizing: border-box; flex: none; width: 100%; max-width: 100%; container-type: inline-size; overflow-x: auto; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background-color: var(--wb-raised); scrollbar-width: thin; scrollbar-color: var(--pui-text-muted) transparent;'),
     ('.wb-blk-dcd-table', 'width: max-content; min-width: 100%; font-size: 12px; line-height: 1.5;'),
     ('.wb-blk-dcd-table th, .wb-blk-dcd-table td', 'box-sizing: border-box; padding: 7px 8px; white-space: pre-wrap; vertical-align: middle;'),
     ('.wb-blk-dcd-num', 'text-align: end; font-variant-numeric: tabular-nums;'),
@@ -108,6 +111,21 @@ RULES = [
     ('.wb-blk-dcd-tip', 'position: absolute; position-area: none; inset: auto; margin: 0; z-index: 4; top: calc(100% + 8px); left: 0; display: block; box-sizing: border-box; width: max-content; max-width: min(20rem, 90vw); white-space: normal; overflow-wrap: anywhere; background-color: var(--pui-bg); box-shadow: var(--wb-elev); font-size: 12px; line-height: 1.4;'),
     ('.wb-blk-dcd-tip.is-end', 'left: auto; right: 0;'),
     ('.wb-blk-dcd-tip::after', 'content: ""; position: absolute; left: 16px; top: -5px; width: 8px; height: 8px; box-sizing: border-box; background-color: var(--pui-bg); rotate: 45deg; border-left: 1px solid var(--pui-border); border-top: 1px solid var(--pui-border);'),
+]
+
+# The plan's table in a narrow card: each row a block, every column drawn, its name before the values of the last three.
+NARROW = [
+    '@container (width <= 560px) { .wb-blk-dcd-table { display: block; width: 100%; min-width: 0; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table thead { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table tbody { display: block; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px; row-gap: 2px; padding: 7px 8px; border-bottom: 1px solid var(--pui-border); } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table tr:last-child { border-bottom: 0; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table tbody tr::after { content: ""; order: 1; flex-basis: 100%; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table td { display: block; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table td:nth-child(2) { flex: 1 1 calc(100% - 40px); font-weight: 600; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table td:nth-child(n+5) { order: 2; color: var(--pui-text-muted); } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table td:nth-child(5)::before { content: attr(data-label) " "; } }',
+    '@container (width <= 560px) { .wb-blk-dcd-table td:nth-child(n+6)::before { content: "\\00b7  " attr(data-label) " "; } }',
 ]
 
 WRAPPER = '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'
@@ -144,7 +162,8 @@ def ub15_section() -> str:
 
 def test_the_decision_card_rules():
     section = strip_comments(ub15_section())
-    lines = [ln for ln in section.splitlines() if ln.strip()]
+    lines = [ln for ln in section.splitlines() if ln.strip() and not ln.startswith("@container")]
+    assert [ln for ln in section.splitlines() if ln.startswith("@container")] == NARROW
     assert [ln.split(" {", 1)[0] for ln in lines] == [s for s, _ in RULES], "the section holds exactly the rules of the table, in order"
     for selector, text in RULES:
         assert rule(selector) == declarations(text), selector
@@ -169,7 +188,7 @@ def test_the_modules_draw_with_icon_files_and_reach_nothing():
     card = (BLOCKS / "decision-card.js").read_text(encoding="utf-8")
     model = (BLOCKS / "decision-card-model.js").read_text(encoding="utf-8")
     assert "<svg" not in card and "innerHTML" not in card and "innerHTML" not in model
-    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./inbox-model.js", "./hidden-text.js", "./decision-card-model.js"]
+    assert re.findall(r"""from\s+["']([^"']+)["']""", card) == ["../dom.js", "../frame/icons.js", "./spinner.js", "./bust.js", "./children.js", "./scroll-in.js", "./inbox-model.js", "./hidden-text.js", "./decision-card-model.js"]
     assert re.findall(r"""from\s+["']([^"']+)["']""", model) == ["../format.js"]
     assert not re.search(r"\bdocument\.[a-z]", model) and "../dom.js" not in model, "the model is pure"
     assert "location" not in card and "fetch" not in card
@@ -207,8 +226,8 @@ def test_the_buttons_and_the_words_of_the_model(tmp_path):
     assert o["question"] == [["answered", "Send answer", "Sending...", True]]
     assert o["unknown"] == o["effect"] and o["kind"] == [] and o["none"] == []
     assert o["withheld"] == [["rejected", "Reject", "Rejecting...", False]] and o["lan"] == o["withheld"]
-    assert o["lines"] == ["Turned off for the page: approve. Use the terminal.", "Turned off for the page: approve, reject. Use the terminal.",
-                          "Turned off for the page: approve. Use the terminal.", ""]
+    assert o["lines"] == ["The project's settings do not allow this on the page: approve.", "The project's settings do not allow this on the page: approve, reject.",
+                          "The project's settings do not allow this on the page: approve.", ""]
     assert o["jobs"] == [True, False, True, False, True]
     assert o["results"] == ["Effect approved", "Question answered", "Review released", "Request routed", "Request cancelled"]
     assert o["next"] == ["Next decision (1 left)", "Next decision (4 left)"]
@@ -366,9 +385,9 @@ out.flight = { buttons: btns(el), working: q(el, ".wb-blk-dcd-working") ? [q(el,
   spin: q(el, "[aria-busy] .wb-blk-spin").attrs.class, note: q(el, "input").disabled };
 el = draw(effect({ busy: "rejected" }));
 out.reject = { buttons: btns(el), working: Boolean(q(el, ".wb-blk-dcd-working")) };
-el = draw(effect({ failure: { text: "The service had an internal error. The details are in its terminal." } }));
+el = draw(effect({ failure: { text: "Something went wrong and the result is not known. Load the page again to see whether it was taken." } }));
 out.failure = { notes: notes(el), order: order(el), buttons: btns(el), icon: q(el, ".wb-blk-note .wb-icon").attrs.class };
-el = draw(effect({ failure: { text: "Not sent: the project's configuration is not accepted yet. Accept it in the terminal.", command: "openhora accept-config --project northwind-site" } }));
+el = draw(effect({ failure: { text: "Not sent: this project's settings changed and wait to be accepted.", command: "openhora accept-config --project northwind-site" } }));
 q(el, ".wb-blk-dcd-copy").click();
 out.config = { notes: notes(el), order: order(el), code: q(el, ".wb-blk-dcd-command code").textContent, copy: [q(el, ".wb-blk-dcd-copy").textContent, q(el, ".wb-blk-dcd-copy").attrs["aria-label"]] };
 el = draw(effect({ withheld: ["approved"] }));
@@ -419,17 +438,17 @@ def test_every_state_of_the_boards(tmp_path):
     assert f["working"] == ["Working...", "status"] and f["spin"] == "wb-blk-spin wb-blk-spin-12" and f["note"] is True
     assert [b["text"] for b in o["reject"]["buttons"]] == ["Rejecting...", "Approve this content"] and o["reject"]["working"] is False
     # the failure line above the buttons, which are enabled again (REQ-25); the configuration's refusal with its command and Copy (REQ-56)
-    assert o["failure"]["notes"] == [["alert", "The service had an internal error. The details are in its terminal."]]
+    assert o["failure"]["notes"] == [["alert", "Something went wrong and the result is not known. Load the page again to see whether it was taken."]]
     assert o["failure"]["order"][-2:] == ["wb-blk-note pui-soft pui-error", "wb-blk-actions wb-blk-dcd-actions"] and not any(b["disabled"] for b in o["failure"]["buttons"])
     assert o["failure"]["icon"] == "wb-icon wb-icon-circle-alert wb-i16"
     c = o["config"]
-    assert c["notes"] == [["alert", "Not sent: the project's configuration is not accepted yet. Accept it in the terminal."]]
+    assert c["notes"] == [["alert", "Not sent: this project's settings changed and wait to be accepted."]]
     assert c["order"][-3:] == ["wb-blk-note pui-soft pui-error", "wb-blk-dcd-command", "wb-blk-actions wb-blk-dcd-actions"]
     assert c["code"] == "openhora accept-config --project northwind-site" and c["copy"] == ["Copy", "Copy: Accept the configuration"]
     # the policy line under the remaining controls (REQ-23); the LAN page's sentence in the content's flow, with Reject left (only for a delivery)
-    assert o["withheld"]["buttons"] == ["Reject"] and o["withheld"]["line"] == ["Turned off for the page: approve. Use the terminal.", "note"]
+    assert o["withheld"]["buttons"] == ["Reject"] and o["withheld"]["line"] == ["The project's settings do not allow this on the page: approve.", "note"]
     assert o["withheld"]["order"][-2:] == ["wb-blk-actions wb-blk-dcd-actions", "wb-blk-dcd-withheld"]
-    assert o["lan"] == {"buttons": ["Reject"], "lines": ["Approve the delivery on this computer's own page (127.0.0.1): a video is never approved over the local network."], "withheld": False}
+    assert o["lan"] == {"buttons": ["Reject"], "lines": ["A video is approved only on the page opened where the platform runs, never from another device."], "withheld": False}
     assert o["lanPublish"] == ["Reject", "Approve this content"]
     # resolved: the sunken line, the success chip, the muted title, then "Next decision (n left)" with the arrow-right icon (REQ-26, REQ-57)
     r = o["resolved"]
@@ -488,7 +507,7 @@ const keys = (el, k, extra) => (el.listeners.keydown || []).forEach((fn) => fn({
 keys(area, "Enter", {});
 keys(area, "Enter", { ctrlKey: true });
 keys(q(c.el, "textarea"), "Enter", { metaKey: true });
-c.set(question({ failure: { text: "The service had an internal error. The details are in its terminal." } }));
+c.set(question({ failure: { text: "Something went wrong and the result is not known. Load the page again to see whether it was taken." } }));
 out.kept = q(c.el, "textarea").value;
 c.set(question({ id: 45 }));
 out.fresh = q(c.el, "textarea").value;
@@ -742,7 +761,7 @@ c.set({ ...route(false), id: 52 });
 out.closed = q(c.el, "details").open;
 // a failure drawn again by a redraw is not announced again; a new one is
 c = createDecisionCard(handlers);
-const fail = { text: "The service had an internal error. The details are in its terminal." };
+const fail = { text: "Something went wrong and the result is not known. Load the page again to see whether it was taken." };
 c.set(question({ failure: fail }));
 const roles = [q(c.el, ".wb-blk-note").attrs.role || null];
 c.set(question({ failure: fail }));
@@ -920,3 +939,133 @@ def test_a_field_of_the_card_that_holds_typed_text_keeps_escape(tmp_path):
     assert o["emptied"] == [True, [["close"]]], "an empty field lets Escape through: the card closes and takes the press"
     assert o["note"] == [False, 0], "a typed note keeps Escape too"
     assert o["outside"] == [True, [["back"]]], "Escape anywhere else goes back to the opener"
+
+
+# --- a plan that will stop, the card's place, a new refusal, the narrow table (LIVE-FIX, issue 1298) ---------------------------------------------
+
+STOPS = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const withMissing = (c = {}) => plan({ plan: { ...plan().plan, missing: [{ task: "Write the caption", file: "profile.md" }], cycles: false, ...c } });
+const draw = (model) => { const c = createDecisionCard(handlers); c.set(model); return c.el; };
+const seen = (el) => {
+  const order = [...el.walk()];
+  const note = q(el, ".wb-blk-dcd-stops");
+  return note ? { role: note.attrs.role, cls: note.attrs.class, text: note.textContent, before: order.indexOf(note) < order.indexOf(q(el, "[data-word]")),
+    afterTable: order.indexOf(note) > order.indexOf(q(el, ".wb-blk-dcd-tbox")), approve: q(el, '[data-word="approved"]').disabled,
+    above: q(el, ".wb-blk-dcd-body").children.map((n) => n.attrs.class).indexOf(note.attrs.class) === q(el, ".wb-blk-dcd-body").children.map((n) => n.attrs.class).indexOf("pui-field-group wb-blk-dcd-fld") - 1 } : null;
+};
+console.log(JSON.stringify({ stops: seen(draw(withMissing())), cycles: seen(draw(plan({ plan: { ...plan().plan, missing: [], cycles: true } }))),
+  ordinary: seen(draw(plan({ plan: { ...plan().plan, missing: [], cycles: false } }))),
+  hidden: draw(withMissing({ missing: [{ task: "Write\u200b it", file: "a.md" }] })).textContent.includes("cannot be seen"),
+  request: (() => { const el = draw(plan({ request: "For request #8: A caption for a rainy day" })); const line = q(el, ".wb-blk-dcd-request"); return [line.textContent, line.attrs.title, el.attrs["aria-label"]]; })(),
+  noRequest: Boolean(q(draw(plan()), ".wb-blk-dcd-request")) }));
+"""
+
+
+@needs_node
+def test_a_plan_that_will_stop_says_so_above_the_buttons(tmp_path):
+    o = run_node(tmp_path, STOPS.replace("@MODELS@", MODELS))
+    assert o["stops"] == {"role": "note", "cls": "wb-blk-note pui-soft pui-warn wb-blk-dcd-stops",
+                          "text": "If you approve this plan as it is, it stops before the end. A file it needs does not exist yet:Write the caption: profile.md",
+                          "before": True, "afterTable": True, "approve": False, "above": True}
+    assert o["cycles"]["text"] == "Some tasks wait for each other, so their order was left open."
+    assert o["ordinary"] is None
+    assert o["hidden"] is True, "a task's title in the note takes the sentence of the characters nobody can see"
+    assert o["request"] == ["For request #8: A caption for a rainy day", "For request #8: A caption for a rainy day", "Plan from Reception, Northwind site"]
+    assert o["noRequest"] is False
+
+
+PLACE = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const out = {};
+const c = createDecisionCard(handlers);
+c.set(plan());
+const body = () => q(c.el, ".wb-blk-dcd-body");
+const first = body();
+first.scrollTop = 155;
+c.set(plan({ age: "26 min" }));
+out.same = [body() === first, body().scrollTop, q(c.el, ".wb-blk-dcd-age").textContent];
+c.set(plan({ id: 52 }));
+out.other = [body() === first, body().scrollTop];
+out.hash = [c.el.attrs["data-hash"], (() => { q(c.el, '[data-word="approved"]').click(); return calls.at(-1)[3].hash; })()];
+c.set(plan({ id: 52, hash: "h-52" }));
+out.later = c.el.attrs["data-hash"];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_redraw_of_the_same_decision_keeps_its_place_and_another_starts_at_the_top(tmp_path):
+    o = run_node(tmp_path, PLACE.replace("@MODELS@", MODELS))
+    assert o["same"] == [True, 155, "26 min"], "the scrolling element stays, and so does where the person is in it"
+    assert o["other"] == [True, 0]
+
+
+@needs_node
+def test_the_hash_in_the_markup_is_still_the_drawn_one_after_a_redraw(tmp_path):
+    o = run_node(tmp_path, PLACE.replace("@MODELS@", MODELS))
+    assert o["hash"] == ["h-47", "h-47"] and o["later"] == "h-47", "a changed decision read again is not drawn over what is being read, nor its hash (REQ-20)"
+
+
+VIEW = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const cls = (n) => (n.attrs && n.attrs.class) || "";
+globalThis.getComputedStyle = (n) => ({ overflowY: cls(n).includes("wb-blk-dcd-body") ? "auto" : "visible" });
+Object.assign(FakeNode.prototype, {
+  getBoundingClientRect() { return cls(this).includes("pui-error") ? { left: 0, top: 920, bottom: 960 } : { left: 0, top: 100, bottom: 900 }; },
+});
+const c = createDecisionCard(handlers);
+c.set(plan());
+const body = q(c.el, ".wb-blk-dcd-body");
+body.scrollHeight = 1400; body.clientHeight = 800; body.scrollTop = 0;
+const refused = { text: "the plan changed: nothing was approved", word: "approved" };
+c.set(plan({ failure: refused }));
+const first = body.scrollTop;
+body.scrollTop = 0;
+c.set(plan({ failure: refused, age: "26 min" }));
+const again = body.scrollTop;
+c.set(plan({ busy: "approved" }));
+c.set(plan({ failure: refused }));
+console.log(JSON.stringify({ first, again, anew: body.scrollTop }));
+"""
+
+
+@needs_node
+def test_a_new_refusal_is_brought_into_view_once(tmp_path):
+    o = run_node(tmp_path, VIEW.replace("@MODELS@", MODELS).replace('import "@FAKE@";', 'import { FakeNode } from "@FAKE@";'))
+    assert o == {"first": 68, "again": 0, "anew": 68}
+
+
+def test_the_plans_table_stacks_in_a_narrow_card_and_hides_no_column():
+    section = strip_comments(ub15_section())
+    assert rule(".wb-blk-dcd-tbox")["container-type"] == "inline-size"
+    narrow = [ln for ln in section.splitlines() if ln.startswith("@container (width <= 560px)")]
+    assert any(".wb-blk-dcd-table tr { display: flex;" in ln for ln in narrow), "each row is a block in a narrow card"
+    assert any("content: attr(data-label)" in ln for ln in narrow), "with the column's name before its value"
+    assert not any("display: none" in ln for ln in narrow), "no column is hidden"
+    assert rule(".wb-blk-dcd-tbox")["flex"] == "none", "the card's body scrolls, never a short box of rows inside it"
+
+
+@needs_node
+def test_the_plans_cells_carry_their_column_and_the_table_keeps_its_roles(tmp_path):
+    o = run_node(tmp_path, KINDS_TABLE.replace("@MODELS@", MODELS))
+    from_columns = ["#", "Task", "Skill", "Agent", "After", "Milestone", "Web"]
+    assert o["labels"] == [from_columns, from_columns]
+    assert o["roles"] == ["table", ["rowgroup", "rowgroup"], ["row", "row", "row"], ["columnheader"] * 7, ["cell"] * 14]
+
+
+KINDS_TABLE = r"""
+import "@FAKE@";
+import { createDecisionCard } from "@JS@/blocks/decision-card.js";
+@MODELS@
+const c = createDecisionCard(handlers); c.set(plan());
+const t = q(c.el, ".wb-blk-dcd-table");
+console.log(JSON.stringify({ labels: qa(t, "tbody tr").map((tr) => tr.children.map((td) => td.attrs["data-label"])),
+  roles: [t.attrs.role, [q(t, "thead"), q(t, "tbody")].map((n) => n.attrs.role), qa(t, "tr").map((n) => n.attrs.role), qa(t, "th").map((n) => n.attrs.role), qa(t, "td").map((n) => n.attrs.role)] }));
+"""

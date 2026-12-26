@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_said_and_li
 from __future__ import annotations
 
 import sys
+import re
 from pathlib import Path
 
 from test_interface_steps_running import KIT
@@ -120,3 +121,58 @@ def test_every_kind_of_effect_is_listed_by_a_plain_name_with_its_place_and_remov
     assert len(captions.EFFECT_KINDS) == len(names), "a new kind of effect needs a plain name"
     assert got["lines"] == [f"{name} over words {n} to {n + 1}" for n, name in enumerate(names)]
     assert got["sent"] == [[{"op": "effect", "id": "e1", "remove": True}]]
+
+
+# ---- LIVE-FIX 3 (fault 11): no sentence sends a person to a terminal, or names "this machine", but the listed ones ---------------------
+
+# why each stays: the token is read where the platform runs (#1303); what only the person who looks after the platform does, with the command the
+# README records (#1308); the sound library's two lines (W2-165)
+WHY_ENTRY, WHY_THERE, WHY_SOUND = "#1303", "#1308", "W2-165"
+TERMINAL_EXCEPTIONS = {
+    "app/models/board.js": {WHY_THERE: ["The eval image is not on this machine.", "run it from the terminal (run-next or run-step)", "Run the next task from the terminal",
+                                         "Get past it from the terminal"]},
+    "app/models/control.js": {WHY_THERE: ['"the terminal"']},
+    "app/models/drawer.js": {WHY_THERE: ["accept it in the terminal with accept-config", '"terminal"', "Run in the terminal"]},
+    "app/models/tour.js": {WHY_THERE: ["the consent to give in the terminal"]},
+    "app/mount/longform.js": {WHY_THERE: ["in the terminal"]},
+    "blocks/agent-settings.js": {WHY_THERE: ["It is ended in the terminal.", "A wider mode is set in the terminal", "Consent, given in the terminal"]},
+    "blocks/audit-model.js": {WHY_THERE: ['"terminal"']},
+    "blocks/copy.js": {WHY_ENTRY: ["run it in a terminal", "It prints the token in the terminal"]},
+    "screens/entry_gate.js": {WHY_ENTRY: ["Run this in a terminal"]},
+    "blocks/place-channel.js": {WHY_THERE: ["It is accepted in the terminal."]},
+    "screens/control_connections.js": {WHY_THERE: ["It is accepted in the terminal."]},
+    "blocks/place-new-source.js": {WHY_THERE: ['"This computer"']},
+    "control-model.js": {WHY_THERE: ['"this machine"']},
+    "longform/lobby-captions-model.js": {WHY_SOUND: ["Add a sound in the terminal"]},
+    "longform/lobby-instructions.js": {WHY_THERE: ["is done in the terminal"]},
+    "longform/lobby-routines.js": {WHY_THERE: ["done in the terminal"]},
+    "permissions.js": {WHY_THERE: ["a wider mode is a terminal command to copy"]},
+}
+STRINGS = re.compile(r'"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`|\'(?:[^\'\\]|\\.)*\'')
+
+
+def said_of_the_computer() -> list:
+    """(file, string) of every string of the page's modules that names a terminal or the computer; the demo's and the old page's own modules are left out."""
+    root = Path(__file__).resolve().parents[2] / "interface" / "js"
+    found = []
+    for path in sorted(root.rglob("*.js")):
+        name = path.relative_to(root).as_posix()
+        if name.split("/")[0] in ("mocks", "vendor"):
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            code = line.strip()
+            if code.startswith(("//", "*", "/*")):
+                continue
+            code = re.sub(r"/\*.*?\*/", "", re.sub(r"(?<![:\\])//.*$", "", code))
+            found += [(name, s) for s in STRINGS.findall(code) if re.search(r"terminal|this machine|this computer|127\.0\.0\.1", s, re.I)
+                      and s.strip("\"'`") != "127.0.0.1"]
+    return found
+
+
+def test_no_sentence_of_the_page_sends_a_person_to_a_terminal_but_the_listed_ones():
+    found = said_of_the_computer()
+    listed = [(name, part) for name, reasons in TERMINAL_EXCEPTIONS.items() for parts in reasons.values() for part in parts]
+    unlisted = [(name, s) for name, s in found if not any(n == name and part in s for n, part in listed)]
+    assert unlisted == [], "change the sentence, or list it here with the issue that keeps it"
+    stale = [(name, part) for name, part in listed if not any(n == name and part in s for n, s in found)]
+    assert stale == [], "a listed exception the page no longer says"

@@ -195,7 +195,7 @@ def test_the_tab_draws_every_section_of_the_board(tmp_path):
 
     lane = p["lane"]
     for words in ("Quick conversation", "not measured", "The quick conversation does not answer yet.", "Cause: the route’s text changed since you accepted it.",
-                  "provider-one", "example-model-a", "What leaves this machine, kind by kind:", "The route keeps requests for 30 days.",
+                  "provider-one", "example-model-a", "What leaves the platform, kind by kind:", "The route keeps requests for 30 days.",
                   "Turn it off for the whole project", "openhora lane-off --project northwind-site"):
         assert words in lane["text"], words
     assert len(lane["items"]) == 3 and lane["copy"] == ["Copy: Turn it off for the whole project"]

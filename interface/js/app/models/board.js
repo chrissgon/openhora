@@ -15,6 +15,7 @@
 // `floor-model.js` HELD_SENTENCES, which the switch deletes): the task detail draws them in its Held block (`models/detail.js`).
 
 import { PLANNING, RECEPTION, TURN_REASONS, areaOf, shownName } from "./chrome.js";
+import { requestLineOf } from "./request-name.js";
 
 /**
  * @typedef {import("../../blocks/place-board.js").BoardModel} BoardModel
@@ -197,7 +198,7 @@ export function boardOf({ id, status, agents, errors = [], clock = null, histori
   /** @type {BoardRow[]} */
   const waiting = decisions.map((d) => ({
     id: `${ROW.decision}${d.id}`, title: d.title || `Decision ${d.id}`, agent: shownName(ownerOf(d)), state: "waiting for you",
-    extra: d.kind ? `waits for you: ${d.kind}` : null,
+    extra: [requestLineOf(status, d.task_id), d.kind ? `waits for you: ${d.kind}` : null].filter(Boolean).join(" · ") || null,
   }));
   /** @type {BoardRow[]} */
   const todo = [];
