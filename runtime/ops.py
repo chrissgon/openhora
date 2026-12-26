@@ -555,7 +555,7 @@ def pending(project: str, pending_id: int | None = None, channel: str | None = N
     return {"pending": [_listed(item, ctx["store"], agents) for item in core._stored(ctx, ctx["store"].pending_list)]}
 
 
-COMMENTS_LINE = "Comments left on the platform:"
+COMMENTS_LINE = ops_runs.COMMENTS_LINE
 # An answer that is only one of these words would reach the resumed skill as its "yes": an effect is approved by hash.
 APPROVAL_WORDS = re.compile(r"(?i)(yes|y|ok|okay|approved|approve|proceed|go)\.?")
 

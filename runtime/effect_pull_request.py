@@ -11,6 +11,7 @@ and knows nothing else of the kind:
 
     PROVIDER_CLASS                       the class of provider that executes it (found through providers/resolve.py)
     refusal(cfg, current)                why a task of this kind cannot start, or None
+    prompt_note(cfg, current)            optional: the lines of the run's prompt that say what the platform will do with the change
     head(cfg, task)                      the head branch the runtime names for the task
     prepare(current, copy, root, cfg, task, message)   puts the work copy in the form the skill was measured in
     parse(payload_text)                  the fields of the payload the skill showed at its gate, or None
@@ -33,6 +34,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -44,6 +46,7 @@ import operations  # noqa: E402  (the table of operations: the one place that sp
 import phrases  # noqa: E402
 
 PROVIDER_CLASS = "integration:vcs"
+DOCS_LISTED = 50      # lines of files under docs/ a prompt lists
 GATE = True  # a skill's confirmation gate can name its word (runtime/effects.py)
 POLICY = False  # a gate kind: the person approves its exact content, never a standing approval (runtime/effects.py)
 APPROVAL_GROUP = "approve-effect-create"      # POL-1: the group a project's policy grants; until a card shows the change itself, on_cards keeps it from approving anything
@@ -73,6 +76,24 @@ def refusal(cfg: dict, current):
     if current is None or not (current.get("files") or current.get("removed")):
         return "there is no change to open a pull request for"
     return None
+
+
+def prompt_note(cfg: dict, current: dict) -> list:
+    """The paragraph of the run's prompt that says what the platform will do with this task's change, and which of its files
+    are under docs/: [] when the project's git no longer versions one of them, or cannot say, so that nothing untrue is said."""
+    removed = set(current.get("removed") or [])
+    docs = sorted(p for p in {f["path"] for f in current.get("files") or []} | removed if p.startswith("docs/"))
+    try:
+        if set(docs) - set(changesets.versioned_in(cfg["project"], docs)):
+            return []
+    except (changesets.ChangesetError, OSError, subprocess.SubprocessError):
+        return []
+    said = ("From the platform, not from the user: this step commits nothing, not even the state file, so list no approval "
+            "record. After the user approves, the platform commits exactly the change. The change's files under docs/ are:")
+    if not docs:
+        return [said + " none."]
+    lines = [f"- {'removed: ' if p in removed else ''}{hidden_text.shown_path(p)}" for p in docs[:DOCS_LISTED]]
+    return [said, *lines] + ([f"- and {len(docs) - DOCS_LISTED} more"] if len(docs) > DOCS_LISTED else [])
 
 
 def head(cfg: dict, task: dict) -> str:
