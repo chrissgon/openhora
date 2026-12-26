@@ -12,7 +12,10 @@ and reads the quick answer. This file makes the calls, compares the two answers 
                         both name it. When one reads a question, a third call gives the quick answer. The result has the shape
                         of lab.run_skill, with `response` = the route lines or the answer, `raw` (the first call's last reply),
                         `note` (the words a delivery that names no route shows), `rest`, `why` (of an answer that names no
-                        route) and `direct` (the quick answer, or "")
+                        route) and `direct` (the quick answer, or ""). With the switch of the size on (size_on), a route
+                        to a flow with a choice of size also makes the two calls of runtime/change_level.py, and the
+                        result has `level`: what they add to the route
+  size_on()             whether the size of a change is read from the request: the file SWITCH, off when absent
   call_cap(budget)      the spend limit of each call
   with_rest(cfg, ...)   a plan that covers only a part of the request says what is left
   router_view(cfg)      what `config` shows of the router: each model's band, the ids that wait for a test and the ids whose
@@ -24,12 +27,15 @@ python3 runtime/ops_simple_route.py --help
 from __future__ import annotations
 
 import math
+import json
 import os
 import re
 import sys
 import threading
 
+import change_level
 import costs
+import flow_files
 import ops_cancel
 import ops_core as core
 import ops_language
@@ -39,6 +45,7 @@ import language
 import lab
 import phrases
 import quick_answer
+import router
 import simple_router
 import workcopy
 
@@ -48,6 +55,8 @@ CALLS = 4                   # two at the same time, and one more for each of the
 SECOND = "failed-1000"      # where the second call of a run works: a folder whose spend every reader of a run counts
 SET_ASIDE = ("failed-", "early-end-", "paused-")   # what an attempt of a call leaves in the call's folder
 THIRD = "failed-2000"       # where the quick answer's call works, for the same reason
+SIZES = ("failed-3000", "failed-4000")    # where the two calls that read the size work
+SWITCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "change_level.json")    # {"on": true}; absent: off
 NO_ANSWER = "the quick answer is empty"
 TIMEOUT_SECONDS = 600
 NO_BUDGET = "no call was made: the run's budget leaves less than one cent for each of the four calls"
@@ -64,6 +73,31 @@ def call_cap(budget) -> float:
     """A quarter of the smaller of the budget and CAP_LIMIT, rounded down to the cent: the calls stay inside the budget."""
     cents = round(min(CAP_LIMIT if budget is None else budget, CAP_LIMIT) * 100, 6)
     return math.floor(cents / CALLS) / 100
+
+
+def size_on() -> bool:
+    """Whether the size of a change is read from the request: SWITCH holds exactly {"on": true}."""
+    try:
+        with open(SWITCH, encoding="utf-8") as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        return False
+    return isinstance(found, dict) and set(found) == {"on"} and found["on"] is True
+
+
+def _has_sizes(choice: str, offer: list) -> bool:
+    """Whether choice is a flow the project has and whose levels do not all hold the same steps."""
+    if not any(e["id"] == choice and e["here"] and e["shape"] == "flow" for e in offer):
+        return False
+    name = choice[len(router.FLOW_PREFIX):]
+    try:
+        if not flow_files.levels_of(name, core.ROOT):
+            return False
+        gated = flow_files.gated_skills(flow_files.load(name, core.ROOT)["tasks"], core.ROOT)
+        every = [flow_files.at_level(name, level, gated, core.ROOT)["tasks"] for level in flow_files.LEVELS]
+    except flow_files.FlowError:    # the plan says why
+        return False
+    return any(tasks != every[0] for tasks in every)
 
 
 def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered, instructions: str, model: str, budget,
@@ -162,14 +196,21 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
     if first is None or second is None or first["choice"] != second["choice"]:
         choices = ", ".join(UNUSABLE if a is None else a["choice"] for a in (first, second))
         return _lined(out, results[0]["response"], None, offer, why=f"{NO_ROUTE} ({choices})")
-    return _lined(out, results[0]["response"], first, offer)
+    if decided or len(rounds) > 1 or not (size_on() and _has_sizes(first["choice"], offer)):
+        return _lined(out, results[0]["response"], first, offer)
+    # One asked once more reads no size: a run keeps CALLS calls. A failed call reads nothing and never fails the route.
+    words_of_size = change_level.build_prompt(text, answers)
+    sized = together([(os.path.join(dest, name), words_of_size) for name in SIZES])
+    out = _total([*rounds, sized], results, dest)
+    read_sizes = [change_level.read(r["response"]) if r["status"] == "ok" else None for r in sized]
+    return {**_lined(out, results[0]["response"], first, offer), "level": change_level.join(*read_sizes)}
 
 
 def _move_up(dest: str) -> None:
-    """What the attempts of the second and third calls set aside, moved into dest as failed-<n> (the first n free): the
+    """What the attempts of the calls after the first set aside, moved into dest as failed-<n> (the first n free): the
     readers of a run's spend and the clean-up look there and no deeper."""
     n = 1
-    for folder in (os.path.join(dest, SECOND), os.path.join(dest, THIRD)):
+    for folder in (os.path.join(dest, name) for name in (SECOND, THIRD, *SIZES)):
         if not os.path.isdir(folder):
             continue
         for name in sorted(os.listdir(folder)):
