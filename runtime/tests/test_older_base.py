@@ -197,6 +197,19 @@ def test_a_file_the_change_itself_stops_ignoring_does_not_stop_the_next_task(tre
     assert "dist/keep.txt" in {f["path"] for f in changeset.load(out["run_dir"])["files"]}
 
 
+def test_a_later_commit_with_no_gitignore_does_not_ask_that_every_path_is_still_versioned(tree):
+    path = git_project(tree)
+    commit(git, tree["project"], [("write", ".gitignore", ".workbench-local/\ndist/*\n")])
+    code(tree, 'case "$1" in\n 1) echo "!dist/keep.txt" >> .gitignore; mkdir -p dist; echo k > dist/keep.txt ;;\n'
+               ' 2) echo seen > seen.txt ;;\nesac\n')
+    ops.request(path, "Change the app.", "code-demo")
+    ops.release(path, ops.run_next(path)["pending_id"])
+    commit(git, tree["project"], [("write", "other.txt", "unrelated\n")])
+    out = ops.run_next(path)
+    assert out["status"] == "ok", out["failure"]
+    assert "dist/keep.txt" in {f["path"] for f in changeset.load(out["run_dir"])["files"]}
+
+
 def test_an_ignore_line_of_the_persons_own_with_no_commit_does_not_stop_the_next_task(tree):
     path = git_project(tree)
     code(tree, TWO)
