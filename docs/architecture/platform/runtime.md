@@ -99,6 +99,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/effect_write.py` | The effect kind of writing a document back to the platform that holds the project's documents (package P8, decision D17, direction 2): the text a step task prepared replaces, whole, a document that lives on the platform (a Notion page today), after the person approved the exact content. |
 | `runtime/effects.py` | The external effects of the task runtime: what a skill with a confirmation gate showed at its gate, recovered from what the run left, and (stage 4, WP-4.8) its execution by code once the person approved its hash. |
 | `runtime/endings.py` | How a run ended, for a run that did not fail: the classifier of endings. |
+| `runtime/error_place.py` | An error nobody expected, said by its type and place and never by its message, which can quote a request, a file or an answer (RUN-OUT-2 and RUN-OUT-3). |
 | `runtime/event_card.py` | What the model is shown of the card of an event that waits (limit L63): the fixed text added to the interpreter's prompt, its hash, the five fields of the card and the two messages. |
 | `runtime/event_created.py` | The events this platform itself created in the person's calendar (slice S16): the ledger read behind "remove the haircut for tomorrow" when no calendar source holds it. |
 | `runtime/event_lookup.py` | An event of the person's own calendar named by its words (slice S6): "remove the haircut for tomorrow", "move the dentist to 3 pm". |
