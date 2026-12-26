@@ -190,6 +190,7 @@ import phone_errors
 import phone_refusal
 import phrases
 import shell_kit
+import typed_command
 
 CHANNEL = "messaging"
 CARDS_PER_TICK = 10
@@ -312,8 +313,7 @@ def queueable(text) -> bool:
     text = (text or "").strip()
     if not text.startswith("/"):
         return bool(text)
-    word = text[1:].split(None, 1)
-    return bool(word) and word[0].split("@", 1)[0].lower() in QUEUE_COMMANDS
+    return typed_command.split(typed_command.unaddressed(text))[0] in QUEUE_COMMANDS
 
 
 # The typed commands that stop work, or undo a stop (#1414): each calls no model, so its job takes no model slot and it runs while the planning agent answers.

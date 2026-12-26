@@ -81,6 +81,9 @@ import shlex
 import sys
 import unicodedata
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import typed_command  # noqa: E402  (the same folder: the word of a typed command)
+
 TERMINAL = "python3 runtime/cli.py"             # the relative form, in a text stored before it is shown (no checkout to name)
 KEYRING_PIN = "keyring==25.7.0"                 # the secret-store library the providers pin (providers/secrets/resolver.py)
 UV_PREFIX = f"uv run --with {KEYRING_PIN}"
@@ -1958,11 +1961,12 @@ def parse_chat(line: str):
     the help and runs nothing. ("help", rest) and ("new", text) are the conversation's own; (name, kwargs) is an
     operation of the table that lists the chat channel, kwargs being the function's parameters. The arguments are
     read in the row's order, one word each; an integer is digits only; the last argument that is not an integer takes
-    the rest of the line; anything left over, or a required argument missing, is None."""
-    word, _, rest = line.partition(" ")
-    if not word.startswith("/"):
+    the rest of the line; anything left over, or a required argument missing, is None. The command word is read in any case
+    and ends at any blank (runtime/typed_command.py); `@name` on it is not read here (#1435)."""
+    typed = typed_command.split(line)
+    if typed is None:
         return None
-    name, rest = word[1:], rest.strip()
+    name, rest = typed
     if name == "help":
         return ("help", rest)
     if name == "new":

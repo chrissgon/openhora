@@ -48,6 +48,7 @@ import card_words  # noqa: E402  (the same folder: the first line of an e-mail r
 import natural  # noqa: E402  (the same folder: a line in the person's own words, matched by code to an operation; package NR-1)
 import natural_writes  # noqa: E402  (the same folder: the pairs of quotes, `unquoted`, which the number of a list reads too)
 import phrases  # noqa: E402  (the same folder: the sentences, in the project's language; the bridge says them, this module only names them)
+import typed_command  # noqa: E402  (the same folder: the word of a typed command)
 import reminders  # noqa: E402  (the same folder: the pure part of a reminder, which reads the words after /remind)
 
 USAGE = ("approve", "reject", "release", "answer", "add", "discard", "forget")      # the commands that need a number; how each is written is its key USAGE_<NAME>
@@ -111,9 +112,8 @@ def parse(update: dict) -> dict:
     if not text:
         return {"kind": "ignore"}
     if text.startswith("/"):
-        pieces = text.split(None, 1)       # the command word ends at any blank (a line end, a no-break space), so `/remind\n15:00 x` is a command and never a line for a model
-        word, rest = pieces[0], (pieces[1] if len(pieces) > 1 else "")
-        name, rest = word[1:].split("@", 1)[0].lower(), rest.strip()
+        text = typed_command.unaddressed(text)      # the line goes on without the bot's name, so whatever reads it later reads the plain form (#1435)
+        name, rest = typed_command.split(text)      # the word ends at any blank (a line end, a no-break space), so `/remind\n15:00 x` is a command and never a line for a model
         if name in USAGE:
             number = _id(rest)
             tail = rest.split(None, 1)[1].strip() if len(rest.split(None, 1)) > 1 else ""
