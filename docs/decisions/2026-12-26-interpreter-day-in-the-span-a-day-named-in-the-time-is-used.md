@@ -1,0 +1,21 @@
+## 2026-12-26: a day named inside the time span is taken from the model, and no longer asked again (interpreter-day-in-the-span, #968, no model call)
+
+**What was wrong.** In a language with no time table (Spanish, French, German, Italian), a line that names its own day ("tomorrow at 10") was asked again when some other word of it was also in the Portuguese or English tables.
+
+**Decided**, by the maintainer's supervisor on 2026-12-26. When the time span itself holds a day word of `runtime/interpreter_day_words.json`, and the rest of the line holds none, the date the model read is used and shown on the card. The card still waits for the person's yes. This narrows TIME-GUARD (2026-10-21, #505): the line names the day, so code is not choosing its own clock's day, and the card shows the date. A span that is an hour alone ("at 15:00") is asked as before.
+
+**Proof by replay** of step 0a's recorded answers (`dev-cards-v1`, 400 lines, one model, one run, not blind):
+
+| | right | asked | wrong cards | missed | wrong reads | wrong reminder |
+|---|---|---|---|---|---|---|
+| before | 323 | 59 | 12 | 3 | 2 | 1 |
+| after | 346 | 36 | 12 | 3 | 2 | 1 |
+
+**Cost.**
+
+- 3 lines of older recorded sets get worse, from asked to a wrong card: 1 in the replay gate, 1 in each of the two earlier blind sets.
+- A wrong day that agrees with the weekday the model itself gave is now on the card: no table can check the day word. The person's yes is what stands between it and the calendar. `test_interpreter_time_guard.py` writes this limit down.
+
+**It merges only together with the new prompt (pull request 1501)**, which is to close the case of a line that has no act.
+
+**Rejected.** Adding time tables for the four languages: far more code than this, for the same lines.

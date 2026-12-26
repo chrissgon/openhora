@@ -668,6 +668,14 @@ def _unread_day(found: dict, dated: bool) -> bool:
     return not dated and any(w.isdigit() and 1 <= int(w) <= 31 for w in tokens)
 
 
+def _day_in_span(piece: str, seen: str) -> bool:
+    """Whether the time span itself holds a day word of `interpreter_day_words.json` and the rest of the line holds none: the day is named, in a language code has no table for."""
+    def named(text):
+        tokens = re.findall(r"[a-z0-9]+", nt.normalise(text)[0])
+        return any(tokens[i:i + len(phrase)] == list(phrase) for phrase in DAY_PHRASES for i in range(len(tokens)))
+    return bool(piece) and named(piece) and not named(seen.replace(piece, " ", 1))
+
+
 CLOCK_SHAPE_RE = re.compile(r"(?<![0-9])([0-9]{1,2}) ?(?::|h|\.|uhr) ?([0-9]{2})(?![0-9])")          # folded: an hour with its minutes ("15:30", "8h15", "14.30", "9 uhr 30")
 NUMERIC_DAY_RE = re.compile(r"(?<![0-9])([0-9]{1,2})[./-]([0-9]{1,2})(?![0-9])")          # folded: a day and a month written as numbers ("14.11", "9/1")
 HOUR_NUMBER_RE = re.compile(r"(?<![0-9])[0-9]{1,2}(?![0-9])")          # folded: a whole number that may be an hour
@@ -720,7 +728,7 @@ def _classify(span: str, line: str, now_local):
     tables, hits = found["tables"], found["hits"]
     flagged = nt.doubt(seen)
     if not hits:
-        return ("ask", None) if flagged or _known(seen, tables) else ("model", None)
+        return ("ask", None) if flagged or (_known(seen, tables) and not _day_in_span(piece, seen)) else ("model", None)
     if flagged or not _cover(seen, piece, found) or nt.leftover_doubt(found, None, tables, unknown=False):
         return "ask", None          # a time phrase outside the span, or a date word the engine did not read: asked, as the NR-1 guard shows and confirms
     parsed, whole = nt.parse(piece, now_local), nt.parse(seen, now_local)
@@ -733,6 +741,8 @@ def _classify(span: str, line: str, now_local):
     if not reading.get("dated") and nt.leftover_doubt(found, None, tables, unknown=True):
         if not _known_outside(found):
             return "model", reading          # code read an hour only, the line holds words no table has and none that a table does (a language without tables): the model's date, the code's hour
+        if _day_in_span(piece, seen):
+            return "model", reading
         if _hour_without_day_is_asked(hits) and not _connector_beside_hour(found):
             return "ask", None          # an hour with no day, no trigger word of a table beside it and words no table has ("el jueves a las 15:00 en el calendario"): code never takes the clock's own day for a day the line may name
     if _unread_day(found, bool(reading.get("dated"))):
