@@ -28,13 +28,12 @@ COLOUR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(")
 UNSTYLED = "no old sheet styled it when L-1 moved the modules: the element takes its look from the other classes it carries"
 HOOKS = {name: UNSTYLED for name in (
     "wb-at-add", "wb-at-discard", "wb-at-note",
-    "wb-cr-audio", "wb-cr-candidate", "wb-cr-credit", "wb-cr-director-field", "wb-cr-director-left", "wb-cr-director-mark", "wb-cr-director-note",
+    "wb-cr-audio", "wb-cr-candidate", "wb-cr-credit", "wb-cr-director-left", "wb-cr-director-mark", "wb-cr-director-note",
     "wb-cr-director-sent", "wb-cr-director-why", "wb-cr-draft", "wb-cr-draft-label", "wb-cr-explain-by", "wb-cr-explain-finding", "wb-cr-explain-slot",
     "wb-cr-explain-text", "wb-cr-explain-words", "wb-cr-fetch-words", "wb-cr-follow", "wb-cr-look", "wb-cr-look-hint", "wb-cr-look-span", "wb-cr-look-video", "wb-cr-looks",
     "wb-cr-media-slot", "wb-cr-media-words", "wb-cr-no-picture", "wb-cr-notice", "wb-cr-own", "wb-cr-page", "wb-cr-missing", "wb-cr-provided", "wb-cr-running", "wb-cr-scan-clean", "wb-cr-sound-line", "wb-cr-typed", "wb-cr-scan-head",
     "wb-cr-scan-scope", "wb-cr-sheet", "wb-cr-slot-look", "wb-cr-slot-still", "wb-cr-warning", "wb-cr-web", "wb-cr-web-words",
     "wb-in-add", "wb-in-ask", "wb-in-dismiss", "wb-in-reload", "wb-in-save",
-    "wb-input",
     "wb-rt-approve", "wb-rt-consent",
     "wb-sb", "wb-sb-advisory", "wb-sb-beat", "wb-sb-error", "wb-sb-line", "wb-sb-list", "wb-sb-note", "wb-sb-result", "wb-sb-sheet", "wb-sb-still",
     "wb-vd-checklist", "wb-vd-checklist-items", "wb-vd-file", "wb-vd-file-box", "wb-vd-link", "wb-vd-post", "wb-vd-stage-name",

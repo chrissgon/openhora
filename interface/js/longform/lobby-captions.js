@@ -20,7 +20,7 @@ import {
 } from "./lobby-captions-model.js";
 
 export const TITLE = "Check the captions";
-export const TERMINAL_LINE = "Change the face box, the cover, the theme or a slot in the terminal with the captions-edit command";
+export const FIXED_LINE = "The face area, the cover and the theme cannot be changed on this page yet.";
 export const STALE_TEXT = "The captions changed; they were read again.";
 export const NO_REVIEW = "There is no review waiting for this video.";
 export const GATE_LINE = "The delivery card was answered by your edit: the video renders again when you run it.";
@@ -84,11 +84,6 @@ function sampleLine(entry) {
   else if (first !== null && first !== undefined) values = [first];
   const text = values.filter((v) => v !== null && v !== undefined && typeof v !== "object").map(String).join(", ");
   return text ? `Sample: ${text}` : "";
-}
-
-function valueText(value) {
-  if (value === null || value === undefined) return "not set";
-  return typeof value === "string" ? value : JSON.stringify(value);
 }
 
 /** A press that only brought a preview back, with nothing run: said at the button. */
@@ -1003,7 +998,7 @@ export function createCaptionReview(env) {
     const box = h("li", { class: "wb-cr-item wb-cr-media-slot" }, h("p", { class: "wb-cr-line", text: `Slot ${s.slot}${s.description ? `: ${s.description}` : ""}` }));
     const words = h("input", { class: "pui-input wb-field-input wb-cr-field", type: "text", maxlength: "60", "aria-label": `Search words for ${s.slot}` });
     words.value = typed.search;
-    const want = h("select", { class: "wb-select wb-cr-field", "aria-label": `Kind for ${s.slot}` }, ...WANT_KINDS.map((k) => h("option", { value: k }, k)));
+    const want = h("select", { class: "pui-input wb-field-input wb-cr-field", "aria-label": `Kind for ${s.slot}` }, ...WANT_KINDS.map((k) => h("option", { value: k }, k)));
     want.value = typed.want;
     words.disabled = busy;
     want.disabled = busy;
@@ -1031,8 +1026,8 @@ export function createCaptionReview(env) {
       for (const c of list) {
         const web = isWebCandidate(c);
         const lines = web ? webLines(c) : [];
-        const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, h("p", { class: "wb-cr-line", text: `Picture ${c.col}: ${web ? lines[0] : candidateText(c)}${c.title ? `, "${c.title}"` : ""}` }));
-        for (const line of lines.slice(1)) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-web", text: line }));      // what the page claims: text from the web, never a link and never checked
+        const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, withMarks(h("p", { class: "wb-cr-line" }), `Picture ${c.col}: ${web ? lines[0] : candidateText(c)}${c.title ? `, "${c.title}"` : ""}`));
+        for (const line of lines.slice(1)) li.append(withMarks(h("p", { class: "wb-steps-note wb-cr-note wb-cr-web" }), line));      // what the page claims: text from the web, never a link and never checked
         if (c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // the page address is text, never a link and never an image from another host
         li.append(h("div", { class: "wb-cr-actions" }, button(s.pick === c.pick ? "Picked" : "Pick this", () => sendEdit(slotAssetEdit(s.slot, c.pick)), { disabled: s.pick === c.pick })));
         ul.append(li);
@@ -1051,11 +1046,11 @@ export function createCaptionReview(env) {
     const graded = looks.stills && looks.stills.slots[s.slot];
     if (graded && lookUrls[graded]) parts.push(h("img", { class: "wb-cr-still wb-cr-look-still wb-cr-slot-still", src: lookUrls[graded], alt: `The picture of ${s.slot} with the look ${name}` }));
     if (editable()) {
-      const box = h("input", { type: "checkbox", class: "wb-cr-follow", "aria-label": `Follow the look for ${s.slot}` });
+      const box = h("input", { type: "checkbox", class: "pui-checkbox wb-cr-follow", "aria-label": `Follow the look for ${s.slot}` });
       box.checked = s.follow === true;
       box.disabled = busy;
       box.addEventListener("change", () => sendEdit(slotGradeEdit(s.slot, !s.follow)));
-      parts.push(h("label", { class: "wb-cr-label" }, box, " Follow the look"));
+      parts.push(h("label", { class: "wb-cr-label wb-cr-check" }, box, " Follow the look"));
     }
     return parts;
   }
@@ -1065,7 +1060,7 @@ export function createCaptionReview(env) {
   }
 
   function pickOf(label, current, choices, onPick) {
-    const select = h("select", { class: "wb-select wb-cr-field", "aria-label": label }, h("option", { value: "" }, "none"), ...choices.map((i) => h("option", { value: i.id }, i.id)));
+    const select = h("select", { class: "pui-input wb-field-input wb-cr-field", "aria-label": label }, h("option", { value: "" }, "none"), ...choices.map((i) => h("option", { value: i.id }, i.id)));
     select.value = choices.some((i) => i.id === current) ? current : "";
     select.disabled = busy;
     select.addEventListener("change", () => { pressedKeys = []; onPick(select.value); });
@@ -1147,7 +1142,7 @@ export function createCaptionReview(env) {
   /** The search of one kind of sound on the internet (VQ-P5-3b): words, a preview of what would be sent, the candidates with the warning of their source, Listen and Keep. */
   function soundSearchParts(kind, label) {
     const parts = [];
-    const input = h("input", { class: "wb-input wb-cr-field", type: "text", maxlength: "80", "aria-label": `Words to search ${label} online`, value: soundTyped[kind] });
+    const input = h("input", { class: "pui-input wb-field-input wb-cr-field", type: "text", maxlength: "60", "aria-label": `Words to search ${label} online`, value: soundTyped[kind] });
     input.disabled = busy;
     input.addEventListener("input", () => { soundTyped[kind] = input.value; });
     parts.push(h("label", { class: "wb-cr-label" }, `Find ${label} online`, input));
@@ -1163,7 +1158,7 @@ export function createCaptionReview(env) {
       if (list.length) {
         const ul = h("ul", { class: "wb-cr-list", "aria-label": `Sounds found for ${label}` });
         for (const c of list) {
-          const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, h("p", { class: "wb-cr-line", text: soundCandidateLine(c) }));
+          const li = h("li", { class: "wb-cr-item wb-cr-candidate" }, withMarks(h("p", { class: "wb-cr-line" }), soundCandidateLine(c)));
           if (typeof c.page === "string" && c.page) li.append(h("p", { class: "wb-steps-note wb-cr-note wb-cr-page", text: `Page: ${c.page}` }));      // text, never a link
           li.append(h("div", { class: "wb-cr-actions" }, button("Listen", () => fetchSound(c.candidate), { key: `listen-${c.candidate}` })));
           if (soundStep && soundStep.candidate === c.candidate) {
@@ -1537,7 +1532,7 @@ export function createCaptionReview(env) {
     out.push(h("p", { class: "wb-steps-note wb-cr-note wb-cr-director-sent", text: view.sent }));
     out.push(h("div", { class: "wb-cr-actions" }, button(view.button, () => proposeEdit(""))));
     if (view.revisable) {
-      const field = h("input", { class: "wb-cr-director-field", type: "text", maxlength: "1000", "aria-label": "What to change" });
+      const field = h("input", { class: "pui-input wb-field-input wb-cr-field wb-cr-director-field", type: "text", maxlength: "1000", "aria-label": "What to change" });
       field.value = reviseText;
       // off while the field is empty: with no words it would start a whole new proposal, which is paid for
       const revise = button(view.reviseButton, () => { if (reviseText.trim()) proposeEdit(reviseText.trim()); }, { disabled: !reviseText.trim() });
@@ -1622,7 +1617,7 @@ export function createCaptionReview(env) {
     show.value = layoutExtra.show;
     const search = h("input", { class: "pui-input wb-field-input wb-cr-field", type: "text", maxlength: "60", "aria-label": "Search words (English)" });
     search.value = layoutExtra.search;
-    const want = h("select", { class: "wb-select wb-cr-field", "aria-label": "Looking for" }, ...WANT_KINDS.map((k) => h("option", { value: k }, k)));
+    const want = h("select", { class: "pui-input wb-field-input wb-cr-field", "aria-label": "Looking for" }, ...WANT_KINDS.map((k) => h("option", { value: k }, k)));
     want.value = layoutExtra.want;
     for (const node of [show, search, want]) node.disabled = busy;
     const keep = () => { layoutExtra = { show: show.value, search: search.value, want: want.value }; };
@@ -1647,7 +1642,7 @@ export function createCaptionReview(env) {
       const label = h("label", { class: "wb-cr-label" }, `${f.name}${f.required ? " (required)" : ""}`);
       let input;
       if (f.type === "choice") {
-        input = h("select", { class: "wb-select wb-cr-field" }, ...(f.required ? [] : [h("option", { value: "" }, "(none)")]), ...f.values.map((v) => h("option", { value: v }, v)));
+        input = h("select", { class: "pui-input wb-field-input wb-cr-field" }, ...(f.required ? [] : [h("option", { value: "" }, "(none)")]), ...f.values.map((v) => h("option", { value: v }, v)));
         input.value = typed[f.name] !== undefined ? typed[f.name] : (f.required && f.values.length ? f.values[0] : "");
         if (f.required && typed[f.name] === undefined && f.values.length) typed[f.name] = f.values[0];
       } else {
@@ -1697,12 +1692,12 @@ export function createCaptionReview(env) {
 
   function fixedSection(view) {
     const slots = Array.isArray(view.slots) ? view.slots : [];
-    return section("Fixed in the terminal",
-      h("p", { class: "wb-steps-note wb-cr-note", text: `Face box: ${valueText(view.face_box)}` }),
-      h("p", { class: "wb-steps-note wb-cr-note", text: `Cover: ${view.cover_offset_ms === null || view.cover_offset_ms === undefined ? "not set" : `${view.cover_offset_ms} ms`}` }),
-      h("p", { class: "wb-steps-note wb-cr-note", text: `Theme: ${valueText(view.theme)}` }),
+    return section("Set when the video was made",
+      h("p", { class: "wb-steps-note wb-cr-note", text: `Face area: ${view.face_box ? "set" : "not set"}` }),
+      h("p", { class: "wb-steps-note wb-cr-note", text: `Cover: ${Number.isFinite(view.cover_offset_ms) ? `${view.cover_offset_ms / 1000} s into the video` : "not set"}` }),
+      h("p", { class: "wb-steps-note wb-cr-note", text: `Theme: ${typeof view.theme === "string" ? view.theme : "not set"}` }),
       ...slots.map((s) => h("p", { class: "wb-steps-note wb-cr-note", text: `Slot ${s.slot}: ${s.type}, beat ${s.beat}${s.description ? `, ${s.description}` : ""}` })),
-      h("p", { class: "wb-steps-note wb-cr-note", text: TERMINAL_LINE }));
+      h("p", { class: "wb-steps-note wb-cr-note", text: FIXED_LINE }));
   }
 
   function footer() {
