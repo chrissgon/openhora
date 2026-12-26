@@ -37,6 +37,7 @@ import ops_flows
 import ops_instructions
 import ops_language
 import ops_models
+import ops_plan_level
 import ops_runs
 import ops_say
 import ops_simple_route
@@ -222,6 +223,8 @@ def _route_run(ctx: dict, request: dict) -> dict:
                 combined = _combined(ctx, request, [{"item": request["text"], "route": route_read, "reply": body}])
                 if combined["plan"] is not None:
                     decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
+                    decision = ops_plan_level.kept(decision, [{"item": request["text"], "route": route_read, "reply": body,
+                                                               "rest": call["rest"]}])
                 else:  # the route was valid and the plan was not: the one delivery was left out (plan.combine says why)
                     why = combined["unrouted"][0]["why"] if combined["unrouted"] else why
                     refused = combined["unrouted"][0].get("not_runnable") if combined["unrouted"] else None
@@ -309,6 +312,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         combined, why = None, f"no plan can be built from the routes: {e}"
     if combined is not None and combined["plan"] is not None:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
+        decision = ops_plan_level.kept(decision, routed)
         decision["payload"] = {**decision["payload"], **call["common"], "router_runs": runs}
         planned = {d["item"] for d in combined["deliveries"]}   # a delivery left out is shown whole, with no rest of it
         left = [(n, e["rest"]) for n, e in enumerate(routed, 1) if e["item"] in planned]

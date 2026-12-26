@@ -24,7 +24,7 @@ R = extend("natural_table.R", {"status", "progress", "pending", "task", "agents"
      "reminders", "flows", "flow-check", "connections", "commands", "items", "file-read", "research", "agenda"})      # P5: agenda, the events of the calendar (a read the dispatcher runs as items); NR-5 (Q6): items, the numbered messages and events; S8: file-read, the text of a file by its name
 N = extend("natural_table.N", {"remind", "reminder-forget", "reminder-restore"})
 W = extend("natural_table.W", {"cancel", "stop-task", "retry", "routine-pause", "routine-cancel", "routine-create", "routine-change", "attachment-add", "attachment-discard"})
-D = {"approve", "reject", "release", "answer", "go-ahead"}
+D = extend("natural_table.D", {"approve", "reject", "release", "answer", "go-ahead"})
 E = extend("natural_table.E", {"event-create", "event-change", "event-cancel", "mail-send", "mail-reply", "mail-draft", "mail-archive", "mail-move", "mail-mark", "mail-trash",
      "file-create", "file-replace", "file-save", "file-trash"})
 WORK = extend("natural_table.WORK", {"say", "request", "route", "ask"})

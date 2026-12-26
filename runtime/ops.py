@@ -202,6 +202,8 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
+import ops_plan_level  # noqa: E402  (the level of a plan: `plan-level`, and the refusal of a replaced plan; #1450)
+from ops_plan_level import plan_level  # noqa: E402,F401  (the operation `plan-level`)
 import ops_question  # noqa: E402  (a question turned down is closed with its request: reject on a question)
 import ops_cancel  # noqa: E402  (cancel and stop-task at any moment; a run asks it whether it was stopped; re-exported below)
 import ops_reads  # noqa: E402  (the reads of the interface; this file re-exports them at its end)
@@ -1134,7 +1136,8 @@ def _plan_pending(ctx: dict, request: dict, tasks: list, route_read, source: str
     ops_flows.vet(ctx, tasks)    # a step kind that vets its files (a project script) is checked when the plan is built (PlanError)
     tasks = language_rules.with_language([dict(t) for t in tasks], request.get("language"))   # the person's choice is a field of each task: the hash covers it
     built = plan.build(request, tasks, route_read, source, limits, past, flow=flow, bound=bound,
-                       project_language=ops_language.project_of(ctx["cfg"]))
+                       project_language=ops_language.project_of(ctx["cfg"]),
+                       levels=ops_plan_level.named(request, flow) if source == "named" else None)
     return ops_waits.annotate(ctx, request, {"kind": "plan", **built})
 
 
@@ -1199,6 +1202,7 @@ def approve(project: str, pending_id: int, sha256: str | None = None, channel: s
     ops_actor.require(channel, sender)
     ctx = core.context(project)
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    ops_plan_level.refuse_replaced(ctx, item)
     facts = ops_grants.effect_facts(ctx, item) if item["kind"] == "effect" else None   # the effect's word and whether all of it fits on a card
     actor = ops_actor.label(ctx["cfg"], channel, sender)
     ops_waits.only_on_plans(item, go_ahead, sha256, channel, ctx["cfg"]["channels"], facts, sender)
@@ -1299,6 +1303,7 @@ def reject(project: str, pending_id: int, note: str | None = None, channel: str 
     ops_actor.guard(ctx, "reject", channel, sender)
     actor = ops_actor.label(ctx["cfg"], channel, sender)
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    ops_plan_level.refuse_replaced(ctx, item)
     if item["kind"] == "plan":
         said = core._text(note, "the note") if note is not None else None
         out = core._stored(ctx, ctx["store"].plan_reject, pending_id, by="user", note=said, actor=actor)

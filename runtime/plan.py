@@ -491,8 +491,22 @@ def plan_hash(tasks: list) -> str:
     return hashlib.sha256(json.dumps(tasks, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
 
 
+def level_line(entry: dict, say=phrases.en) -> str:
+    """The sentence of one entry of a plan's `levels`: the size, when there is a choice of it, and why. `say` gives a phrase
+    in the reader's language (the stored body is English)."""
+    size = [say("LEVEL_" + entry["level"].upper())] if entry.get("offers") else []
+    return " ".join(size + [say(entry["reason"])])
+
+
+def level_lines(payload: dict, say=phrases.en) -> list:
+    """level_line of each entry of a plan's `levels`, each named by its delivery when the request lists several."""
+    levels = payload.get("levels") or []
+    several = len(payload.get("deliveries") or []) + len(payload.get("unrouted") or []) > 1
+    return [(f"{v['delivery']}. " if several else "") + level_line(v, say) for v in levels]
+
+
 def build(request: dict, tasks: list, route, source: str, limits: dict, past: list, flow=None, deliveries=None,
-          unrouted=None, bound=None, project_language=None) -> dict:
+          unrouted=None, bound=None, project_language=None, levels=None) -> dict:
     """{"title", "body", "payload"} of the pending decision of kind `plan`. request is the request's row; route the
     route read from the router's reply (None for a flow the person named); source `router` or `named`; limits from
     the gate file; past the rows of task_runs of the plan's skills in this store. deliveries and unrouted (stage 6,
@@ -515,6 +529,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
                "estimate": {"tasks": len(tasks), "runs_at_least": runs, "past": estimate_past},
                "plan_sha256": digest, "project_language": project_language or language.DEFAULT}
     several = deliveries is not None and len(deliveries) + len(unrouted or []) > 1
+    if levels:   # per delivery of a flow with levels: {"delivery", "item", "level", "reason", "by", "security", "offers"}
+        payload["levels"] = levels
     if bound:
         payload["bound"] = bound
     if deliveries is not None:
@@ -527,6 +543,7 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
         said = ('the router, ' + route['line'] if source == 'router' and route else 'the flow you named') + \
                (f"; flow file flows/{flow}.json" if flow and flow != DELIVERIES_FLOW else "")
     lines = [f"Plan for request {request['id']}: {request_title(request)}", f"Source: {said}", language.payload_line(payload), ""]
+    lines[2:2] = [f"Level: {line}" for line in level_lines(payload)]   # after `Source:`
     if several:
         lines += ["Deliveries (a delivery starts after an earlier one only when it reads what that one writes):"]
         lines += [f"- {d['item']}: {d['route']} -> {', '.join(d['tasks'])}"
@@ -777,13 +794,17 @@ def passes_line(tasks: list) -> str:
     return "A draft with questions passes to the next task: " + ", ".join(passing) + "." if passing else ""
 
 
-def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bool) -> list:
+def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bool, level=None) -> list:
     """The plan tasks of one routed delivery k (route: router.read_route() with "checked": router.check_route()).
     A flow route: its tasks as from_flow gives them; a capability: the one task from_skill gives, keyed by the skill;
-    the brief skill: one task keyed "brief", a milestone. With prefix, every key and dependency gets "d<k>-"."""
+    the brief skill: one task keyed "brief", a milestone. With prefix, every key and dependency gets "d<k>-". With level, a
+    flow that has levels is planned at that one (flow_files.at_level); None is the whole flow."""
     checked = route["checked"]
     if "flow" in checked:
-        tasks = from_flow(flows[checked["flow"]], root, pack)
+        flow = flows[checked["flow"]]
+        if level and flow_files.levels_of(checked["flow"], root):
+            flow = flow_files.at_level(checked["flow"], level, flow_files.gated_skills(flow["tasks"], root), root)
+        tasks = from_flow(flow, root, pack)
     elif checked["skill"] == BRIEF_SKILL:
         tasks = [dict(from_skill(BRIEF_SKILL, "Brief", root)[0], key="brief", milestone=True)]
     else:
@@ -791,6 +812,29 @@ def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bo
     if prefix:
         tasks = [dict(t, key=f"d{k}-{t['key']}", depends_on=[f"d{k}-{d}" for d in t["depends_on"]]) for t in tasks]
     return tasks
+
+
+def level_of(route: dict, flow: dict, root: str) -> dict:
+    """The level of one routed delivery of a flow with `by_level`: {"level", "reason", "by", "security", "offers"}. The level
+    is the route's, else `standard`; nothing reads it from the request yet, so the reason says that the size is not known.
+    Hard limit: `small` is offered and taken only when the route's `security` is exactly False. offers lists the levels the
+    person may choose, one per different set of tasks (empty when there is only one)."""
+    security = route.get("security")
+    level = route.get("level") if route.get("level") in flow_files.LEVELS else "standard"
+    if level == "small" and security is not False:
+        level = "standard"
+    gated = flow_files.gated_skills(flow["tasks"], root)
+    allowed = [v for v in flow_files.LEVELS if v != "small" or security is False]
+    seen, offers = [], []
+    for name in sorted(allowed, key=lambda v: v != level):   # the level in force stands for the ones with the same tasks
+        tasks = flow_files.at_level(flow["flow"], name, gated, root)["tasks"]
+        if tasks not in seen:
+            seen.append(tasks)
+            offers.append(name)
+    person = route.get("level_by") == "person"
+    return {"level": level, "reason": "LEVEL_YOURS" if person else "LEVEL_NOT_READ", "by": "person" if person else "default",
+            "security": security,
+            "offers": [v for v in flow_files.LEVELS if v in offers] if len(offers) > 1 else []}
 
 
 def with_sources(tasks: list, chosen: dict, forced) -> str | None:
@@ -866,7 +910,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
     Returns {"plan": build(...) or None when no task, "tasks", "deliveries", "unrouted"}."""
     several = len(routed) > 1
     forced = list(forced or [])
-    tasks, deliveries, unrouted, routes, lists, refusals = [], [], [], [], [], []
+    tasks, deliveries, unrouted, routes, lists, refusals, levels = [], [], [], [], [], [], []
     for k, entry in enumerate(routed, 1):
         route = entry.get("route")
         checked = (route or {}).get("checked") or {}
@@ -877,7 +921,12 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
         route = dict(route, title=request_title(request) if not several else title_of(entry["item"]))
         asked = [t["skill"] for t in flows[checked["flow"]]["tasks"] if t.get("skill")] if "flow" in checked else [checked["skill"]]
         try:
-            mine = delivery_tasks(route, k, flows, root, pack, prefix=several)
+            level = None
+            if "flow" in checked and flow_files.levels_of(checked["flow"], root):
+                level = level_of(route, flows[checked["flow"]], root)
+            mine = delivery_tasks(route, k, flows, root, pack, prefix=several, level=level and level["level"])
+            if level:   # a step left out asks for nothing
+                asked = [t["skill"] for t in mine if t.get("skill")]
             record = _needed_refusal(asked, [t["skill"] for t in tasks if t.get("skill")], refusals, root, exists)
         except NotRunnable as e:    # this delivery alone is left out, with those that read what it writes: the others still get their plan
             mine, record = None, e.record()
@@ -897,6 +946,8 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
         deliveries.append({"item": entry["item"], "route": route["line"], "tasks": [t["key"] for t in mine],
                            "reroute_after": brief})
         tasks += mine
+        if level:
+            levels.append({"delivery": k, "item": entry["item"], **level})
         routes.append(route)
         lists.append(mine)
     _contract_deps(lists, _declared([t["skill"] for t in tasks if t.get("skill")], root))
@@ -908,7 +959,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
     built = None
     if tasks:
         built = build(request, tasks, shown, "router", full, past, flow=flow, deliveries=deliveries, unrouted=unrouted,
-                      project_language=project_language)
+                      project_language=project_language, levels=levels)
     return {"plan": built, "tasks": tasks, "deliveries": deliveries, "unrouted": unrouted, "limits": full}
 
 

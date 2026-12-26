@@ -273,7 +273,7 @@ def record_problems(rows) -> list:
             out.append(f"{name}: keys")
             continue
         orders.append((rec["since"], rec["order"]))
-        if rec["class"] not in CLASS_WORDS or rec["since"] not in (1, 2, 3, 4) or not isinstance(rec["order"], int) or isinstance(rec["order"], bool) or rec["order"] < 1:
+        if rec["class"] not in CLASS_WORDS or rec["since"] not in (1, 2, 3, 4, 5) or not isinstance(rec["order"], int) or isinstance(rec["order"], bool) or rec["order"] < 1:
             out.append(f"{name}: class, since or order")
         if rec["privacy"] not in PRIVACY_WORDS or rec["cost"] not in COST_WORDS:
             out.append(f"{name}: privacy or cost")

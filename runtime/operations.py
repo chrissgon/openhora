@@ -59,7 +59,7 @@ do, so that the generated tables and the shells cannot differ). A row:
                result that says the model did not answer is not a failure of the operation, and is still printed)
   natural      what a line in the person's own words may do with the operation: the REGISTRY (PLAN-BRAIN section 4.2, package CB-0). A pure literal on every row:
                  class     R, N, W, D, E, G or work (the classes below: the one literal that says what a line may do with the operation)
-                 since     the catalog version the row is served from (1, 2 or 3; see LINE_CATALOG)
+                 since     the catalog version the row is served from (see LINE_CATALOG); a number above it keeps the row out of every catalog, its class still holding
                  order     the place of the row in the served catalog and in `natural.NATURAL` (1 to 99 today, unique, frozen: the model reads the catalog in this order, and the
                            order is part of the hash an enabling entry pins; a new row takes the next number)
                  privacy   own (the platform's own state), account (the person's mail, calendar, files or tasks) or off-host (the line or the person's data leaves to a third
@@ -246,6 +246,16 @@ OPERATIONS = (
                  "what": "reject a decision (from its card)",
                  "about": "Reject a decision from its card; id is the card's number.",
                  "slots": {"id": {"kind": "int", "param": "pending_id", "since": 1}}}},
+    {"name": "plan-level", "call": "plan_level",
+     "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "sha256", "kind": "str", "required": True},
+              {"name": "level", "kind": "choice", "required": True, "choices": ("small", "standard", "large")},
+              {"name": "delivery", "kind": "int"}),
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
+     "help": "change the size of the change of a plan (small, standard or large; --delivery for a request of several): a new plan replaces the old one, which can no longer be approved",
+     "natural": {"class": "D", "since": 5, "order": 218, "privacy": "own", "cost": "none",
+                 "what": "change the size of a plan (from its card)",
+                 "about": "Change the size of the change of a plan, from its card; id is the card's number.",
+                 "slots": {}}},
     {"name": "retry", "call": "retry",
      "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},),
      "channels": ("terminal", "chat", "page", "messaging"), "model": False, "channel_arg": True,
@@ -1395,7 +1405,7 @@ GROUPS = {
     "talk": {"operations": ("say",), "kind": None},
     "answer": {"operations": ("answer",), "kind": None},
     "release": {"operations": ("release",), "kind": None},
-    "request": {"operations": ("request", "route"), "kind": None},
+    "request": {"operations": ("request", "route", "plan-level"), "kind": None},
     "approve-plans": {"operations": ("approve",), "kind": "plan"},
     "approve-acceptances": {"operations": ("approve",), "kind": "acceptance"},
     "approve-effects": {"operations": ("approve",), "kind": "effect"},   # the umbrella: every word, on the page alone; a messaging app takes the per-word groups below, as grants

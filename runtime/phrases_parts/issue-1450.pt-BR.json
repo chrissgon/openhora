@@ -1,0 +1,12 @@
+{"package": "issue-1450", "table": {
+  "LEVEL_SMALL": "Pequena: fazer a mudança e depois o pull request.",
+  "LEVEL_STANDARD": "Normal: os passos de sempre, sem uma revisão separada.",
+  "LEVEL_LARGE": "Grande: todos os passos, com uma revisão.",
+  "LEVEL_NOT_READ": "Tamanho não conhecido: os passos de sempre.",
+  "LEVEL_SECURITY": "Esta mudança mexe com segurança, então não pode ser pequena.",
+  "LEVEL_NO_SMALL": "Não é pequena: pode mexer com segurança.",
+  "LEVEL_NAMED": "Você escolheu este trabalho, então ele tem todos os passos.",
+  "LEVEL_YOURS": "Você escolheu o tamanho.",
+  "LEVEL_CHANGE": "Mudar o tamanho",
+  "PLAN_REPLACED": "Este plano foi trocado. Veja o novo."
+}, "same_as_english": []}

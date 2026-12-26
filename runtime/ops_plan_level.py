@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+# /// script
+# requires-python = ">=3.9"
+# dependencies = []
+# ///
+"""The level of a plan (issue #1450): the person changes how big the change is, and code plans it again.
+
+A sibling of runtime/ops.py, which exposes `plan_level` (the operation `plan-level`) and calls `refuse_replaced` before it
+approves or rejects, and `named` for the plan of a flow the person named; runtime/ops_requests.py calls `kept`. The routes
+of the plan are kept in its payload (`routed`), so a change runs no router: the same code builds the plan
+(ops_requests._combined, ops_waits.annotate, ops_simple_route.with_rest), and the store replaces the old decision by a new
+one in one transaction (`plan_replace`). A plan is never edited in place: the old id can no longer be approved.
+
+Usage: a library. Standard library only. Runs on Python 3.9.
+"""
+from __future__ import annotations
+
+import sys
+
+import ops_core as core
+import ops_actor
+import flow_files
+import phrases
+import plan
+
+REPLACED_BY = "plan-level"   # resolved_by of a plan a change replaced
+# the payload keys of the router's run, which a change keeps (the others are built again)
+RUN_KEYS = ("run_dir", "response_file", "kept", "routing", "use", "body_masked", "router_runs")
+
+
+def kept(decision: dict, routed: list) -> dict:
+    """The plan decision with the routes it was built from, when a delivery of it has a choice of level."""
+    if not any(v["offers"] for v in decision["payload"].get("levels") or []):
+        return decision
+    return {**decision, "payload": {**decision["payload"], "routed": routed}}
+
+
+def named(request: dict, flow: str):
+    """The `levels` of the plan of a flow the person named: every step, and no choice. None for a flow with no levels."""
+    if not flow_files.levels_of(flow, core.ROOT):
+        return None
+    return [{"delivery": 1, "item": request["text"], "level": flow_files.LEVELS[-1], "reason": "LEVEL_NAMED",
+             "by": "person", "security": None, "offers": []}]
+
+
+def refuse_replaced(ctx: dict, item: dict) -> None:
+    """Refuse an act on a plan that a change replaced, in the person's language."""
+    if item["kind"] == "plan" and item["status"] == "cancelled" and item.get("resolved_by") == REPLACED_BY:
+        raise core.OpsError(phrases.text("PLAN_REPLACED", ctx["cfg"]), 1)
+
+
+def _chosen(levels: list, delivery) -> dict:
+    """The entry of `levels` a change is for: the delivery named, else the only one with a choice."""
+    found = [v for v in levels if v["delivery"] == delivery] if delivery is not None else [v for v in levels if v["offers"]]
+    if len(found) == 1:
+        return found[0]
+    if delivery is None and found:
+        raise core.OpsError("several deliveries of this plan have a choice of size: name one with --delivery "
+                            + ", ".join(str(v["delivery"]) for v in found), 2)
+    raise core.OpsError("this plan has no choice of size" if delivery is None else
+                        f"delivery {delivery} of this plan has no size to change", 1)
+
+
+def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery: int | None = None,
+               channel: str | None = None, sender: str | None = None) -> dict:
+    """Plan an open plan again with another level for one of its deliveries, and replace it: {"pending_id" (the new one),
+    "request_id", "replaced", "plan_sha256", "level"}. sha256 is the plan's hash the person saw. `small` only when the
+    route's `security` is exactly False. No router runs, and no task exists before the new plan is approved. A plan that
+    cannot be built again leaves the old one open."""
+    # imported here: ops_requests imports this module for `kept`
+    import ops_requests
+    import ops_simple_route
+    import ops_waits
+
+    ctx = core.context(project)
+    ops_actor.guard(ctx, "plan-level", channel, sender)
+    actor = ops_actor.label(ctx["cfg"], channel, sender)
+    item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    refuse_replaced(ctx, item)
+    if item["kind"] != "plan" or item["status"] != "open":
+        raise core.OpsError(f"pending decision {pending_id} is not an open plan", 1)
+    payload = item.get("payload") or {}
+    if sha256 != payload.get("plan_sha256"):
+        raise core.OpsError(f"the plan's hash is {payload.get('plan_sha256')} and you typed {sha256}: nothing was changed", 1)
+    chosen = _chosen(payload.get("levels") or [], delivery)
+    if not chosen["offers"]:
+        raise core.OpsError("this plan has no choice of size", 1)
+    if level == "small" and chosen["security"] is not False:
+        raise core.OpsError(phrases.text("LEVEL_SECURITY" if chosen["security"] is True else "LEVEL_NO_SMALL", ctx["cfg"]), 1)
+    if level not in chosen["offers"]:
+        raise core.OpsError(f"the size {level} has the same steps as another: choose one of {', '.join(chosen['offers'])}", 1)
+    routed = [dict(entry) for entry in payload["routed"]]
+    one = routed[chosen["delivery"] - 1]
+    one["route"] = dict(one["route"], level=level, level_by="person")
+    request = core._stored(ctx, ctx["store"].task_get, item["task_id"])
+    try:
+        combined = ops_requests._combined(ctx, request, routed)
+    except (flow_files.FlowError, plan.PlanError, ValueError) as e:
+        raise core.OpsError(f"no plan can be built: {e}", 1) from None
+    before = [d["item"] for d in payload.get("deliveries") or []]
+    if combined["plan"] is None or [d["item"] for d in combined["deliveries"]] != before:
+        why = "; ".join(u["why"] for u in combined["unrouted"]) or "no task"
+        raise core.OpsError(f"no plan can be built: {why}", 1)
+    decision = kept(ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]}), routed)
+    several = len(routed) > 1
+    planned = {d["item"] for d in combined["deliveries"]}
+    left = [(n if several else None, e.get("rest", "")) for n, e in enumerate(routed, 1) if e["item"] in planned]
+    decision = ops_simple_route.with_rest(ctx["cfg"], decision, [rest for _, rest in left], [n for n, _ in left])
+    new = {**decision["payload"], **{k: payload[k] for k in RUN_KEYS if k in payload}}
+    done = core._stored(ctx, ctx["store"].plan_replace, pending_id, sha256=sha256, title=decision["title"],
+                        body=decision["body"], payload=new, by=REPLACED_BY, actor=actor)
+    return {**done, "plan_sha256": new["plan_sha256"], "level": level}
+
+
+if __name__ == "__main__":
+    print(__doc__.strip(), file=sys.stdout if sys.argv[1:] in (["--help"], ["-h"]) else sys.stderr)
+    sys.exit(0 if sys.argv[1:] in (["--help"], ["-h"]) else 2)
