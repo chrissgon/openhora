@@ -1459,14 +1459,17 @@ class Bridge(shell_kit.Jobs):
 
     def card_cancel(self, listed: list, chat: str, card: dict, text: str) -> bool:
         """A no or a cancel sent as a reply to `card`, which no kind of the frame took (CARD-CANCEL): the request of an open decision is cancelled as a cancel in words is (the sender's right to cancel, then "Shall I go
-        ahead?": `ops_turn.card_cancel`); a decision or a question that is closed, and a card with nothing to cancel, are said so. False, with nothing said, for a project that does not list the sender."""
+        ahead?": `ops_turn.card_cancel`); a decision or a question that is closed, and a card with nothing to cancel, are said so. False, with nothing said, for a project that does not list the sender, and for the
+        question of the plan that waits now."""
         project = next((p for p in listed if p["id"] == card["project"]), None)
         if project is None:
             return False
-        if card.get("pending_id") is None:
-            self.reply(chat, self.t("PLAN_GONE" if card.get("kind") in ("reminder", "plan-confirm") else "CARD_NO_CANCEL", project=project), project)
-            return True
         try:
+            if card.get("kind") == "plan-confirm" and (self.ops.plan_live(project["path"], self.key(chat)) or {}).get("item") == card.get("plan_item"):
+                return False      # the question of the plan that waits is not closed: the line is read with that plan, as any line sent as a reply to it
+            if card.get("pending_id") is None:
+                self.reply(chat, self.t("PLAN_GONE" if card.get("kind") in ("reminder", "plan-confirm") else "CARD_NO_CANCEL", project=project), project)
+                return True
             item = self.ops.pending(project["path"], pending_id=card["pending_id"])
             if item.get("status", "open") != "open":
                 self.reply(chat, self.t(self.closed_card_key(project, item), project=project), project)

@@ -223,3 +223,13 @@ def test_which_cards_a_pending_kind_reads_is_data():
     deaf = {name: [card for card in kinds if not turn_order.reads_card(name, card)] for name in turn_order.kinds()}
     assert {name for name, cards in deaf.items() if len(cards) == len(kinds)} == {"reminder-draft", "reminder-expired", "write-draft"}
     assert deaf["research-run"] == [card for card in kinds if card != "plan-confirm"], "a stop word sent as a reply to the question of a search stops that search"
+
+
+@pytest.mark.parametrize("card", ("plan", "effect"))
+@pytest.mark.parametrize("word", ("rejeita", "reject"))
+def test_a_word_of_the_cards_sent_to_the_question_of_the_plan_that_waits_is_not_told_that_it_is_closed(world, card, word):
+    """A word that decides a card but is no plain no: the plan's own question is open, so it is never said to be closed; the line is read with that plan, as any line sent as a reply to it."""
+    w = world(card, "plan")
+    w.refs["card"] = w.b.bridge.last_sent[ek.OWNER]
+    said = w.reply(word)
+    assert phrases.text("PLAN_GONE", {"language": "en"}) not in said and waiting(w)[1] == []
