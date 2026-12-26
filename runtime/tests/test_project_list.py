@@ -190,6 +190,21 @@ def test_a_project_that_was_read_again_and_then_fails_again_is_said_again(five):
     assert len([line for line in five.lines if "cannot be read" in line]) == 2
 
 
+def test_the_change_signal_answers_for_the_others_when_one_project_fails_in_a_way_nobody_expected(five, monkeypatch):
+    real = ops_reads.version
+
+    def version(path):
+        if path == five.projects[2]["path"]:
+            raise RuntimeError(PLANT)
+        return real(path)
+
+    monkeypatch.setattr(ops, "version", version)
+    status, _, body = call(five, "GET", "/api/v1/versions")
+    found = {p["name"]: body["versions"][p["id"]] for p in five.projects}
+    assert status == 200 and found[BROKEN] == {"error": "internal"} and all("version" in found[n] for n in NAMES if n != BROKEN)
+    assert PLANT not in json.dumps(body) + "".join(five.lines)
+
+
 def test_settings_that_wait_to_be_accepted_are_no_problem_and_keep_the_command(five):
     with config_of(five).open("ab") as file:
         file.write(b" ")
