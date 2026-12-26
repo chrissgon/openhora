@@ -310,10 +310,10 @@ def queueable(text) -> bool:
     """Whether a line may wait for the project: a plain line, or the slash command `new` or `ask` (with or without `@bot`). Any other command is an
     act of the table (`/approve`, `/progress`...) and is never kept: a busy project refuses it, except a command of `SLOT_FREE_COMMANDS`, which takes no
     slot (`slot_free`). A brake kept behind the run it should stop is of no use."""
-    text = (text or "").strip()
+    text = typed_command.unaddressed(text or "")
     if not text.startswith("/"):
         return bool(text)
-    return typed_command.split(typed_command.unaddressed(text))[0] in QUEUE_COMMANDS
+    return typed_command.split(text)[0] in QUEUE_COMMANDS
 
 
 # The typed commands that stop work, or undo a stop (#1414): each calls no model, so its job takes no model slot and it runs while the planning agent answers.

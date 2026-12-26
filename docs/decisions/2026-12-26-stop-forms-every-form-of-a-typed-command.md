@@ -10,7 +10,7 @@ It completes the entry of 2026-12-24 (`2026-12-24-brake-typed-commands-run-at-on
 
 **The phone's help** names `/cancel`, `/stop-task` and `/retry`: without them the answer to a mistyped brake would hide the command the person meant.
 
-**A retry with nothing to retry.** A task that is ready says it is already ready. Any other state that is neither failed nor blocked, a request's number, and a task whose stop is still ending the run, are told that the number cannot run again, and why in one rule: only a task that failed or was stopped can. A first wording said the task "did not fail and is not stuck", which is false for a request's number and for a stop still ending. Both in either language; every other error keeps its text on an English phone.
+**A retry with nothing to retry.** A task that is ready says it is already ready. Any other state that is neither failed nor blocked, a request's number, and a task whose stop is still ending the run, are told that the number cannot run again now, and why in one rule: only a task that failed or was stopped can. "Now", because the same `/retry` delivered twice can find the task already planned or running. A first wording said the task "did not fail and is not stuck", which is false for a request's number and for a stop still ending. Both in either language; every other error keeps its text on an English phone.
 
 **Rights.** No form has a check of its own: after the reading, the same name and arguments reach the same policy check and the same function.
 

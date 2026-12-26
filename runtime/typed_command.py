@@ -34,8 +34,8 @@ def split(line):
 
 
 def unaddressed(text: str) -> str:
-    """What the messaging bridge reads of a raw line: with a space in the place of each character of `CONTROL`, and with no `@name` on its command word."""
-    text = CONTROL.sub(" ", text)
+    """What the messaging bridge reads of a raw line: with a space in the place of each character of `CONTROL`, the ends trimmed, and with no `@name` on its command word."""
+    text = CONTROL.sub(" ", text).strip()
     found = NAMED.match(text)
     return found.group(1) + text[found.end():] if found else text
 

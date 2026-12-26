@@ -16,7 +16,7 @@ from closed_heads import closed_heads  # noqa: F401
 from test_ask import accept
 from test_calendar_write import world as calendar_world  # noqa: F401
 from test_cancel_running import make_request, running
-from test_commands_in_words import OTHER, OWNER, BARE, PROFILES2, SENDERS2, docs, op, rig, world  # noqa: F401
+from test_commands_in_words import OTHER, OWNER, BARE, PROFILES2, SENDERS2, docs, make_question, op, rig, status_of, world  # noqa: F401
 from test_file_read import drives  # noqa: F401
 from test_messaging import PLAN_HASH, SENDER, decision, world as bridge_world  # noqa: F401
 from test_messaging_brake_leg import deliver, hold_agent, until
@@ -24,6 +24,7 @@ from test_messaging_brake_typed import COMMANDS, UNLISTED, operations_recorded, 
 
 ops = st.load("ops")
 operations = st.load("operations")
+shell_kit = st.load("shell_kit")
 inbound = st.load("messaging_inbound")
 bridge = st.load("messaging_bridge")
 phrases = st.load("phrases")
@@ -239,6 +240,64 @@ def test_a_control_character_in_a_raw_line_is_a_space_to_the_bridge_as_to_the_op
     assert calls == []
 
 
+def test_a_command_that_is_understood_ends_a_waiting_question_without_the_note(rig, monkeypatch):
+    calls = operations_recorded(monkeypatch)
+    rig.line(OWNER, "para a tarefa 7" if rig.language == "pt-BR" else "stop task 7", model=op("stop-task", {"id": "7"}), confirm=False)
+    assert len(rig.plan_cards(OWNER)) == 1, texts(rig)
+    assert answers(rig, "/cancel 5") == [phrases.text("CMD_CANCELLED", {"language": rig.language}, n=5)] and calls == [("cancel", 5)]
+
+
+def test_a_command_not_understood_sent_as_a_reply_to_a_card_is_not_its_answer(rig):
+    question = make_question(rig)
+    rig.bridge.notify_project(rig.project)
+    card = [c for c in rig.bridge.ledger.data["cards"] if c["pending_id"] == question and c["chat"] == OWNER][-1]
+    sent = len(texts(rig))
+    rig.bridge.handle({"update_id": 1, "sender": OWNER, "chat": OWNER, "private": True, "text": "/cancle 5", "action": None, "action_ref": None, "reply_to": card["message_id"]})
+    assert until(lambda: len(texts(rig)) > sent and settled(rig), LINE_TAKES), texts(rig)
+    assert texts(rig)[sent:] == [not_understood(rig)] and status_of(rig, question) == "open"
+
+
+def test_the_help_a_command_not_understood_gets_is_in_the_senders_language(rig):
+    theirs = {"en": "pt-BR", "pt-BR": "en"}[rig.language]
+    policies(rig, owner={"groups": PROFILES2["owner"], "sentence_language": theirs})
+    cfg = {"language": theirs}
+    assert answers(rig, "/cancle 5") == [phrases.text("CMD_NOT_UNDERSTOOD", cfg) + "\n\n" + phrases.text("HELP", cfg)]
+
+
+def test_a_command_not_understood_is_answered_in_the_senders_current_project(bridge_world, tmp_path):
+    world = bridge_world
+    other = tmp_path / "other-shop"
+    other.mkdir()
+    world.projects.append({"id": shell_kit.project_id(str(other)), "name": "other-shop", "path": str(other), "data_dir": str(tmp_path / "data")})
+    world.bridge = world.make()
+    world.bridge.chosen[SENDER] = world.projects[1]["id"]
+    world.say("/cancle 5")
+    assert until(lambda: world.calls("say"), LINE_TAKES), world.texts()
+    assert [c[1] for c in world.calls("say")] == [str(other)]
+
+
+# A control character before the slash: the operations layer reads a command there, so the bridge does too.
+LEADING = ["\u0000", "\u007f", "\u001b"]
+
+
+def test_a_control_character_before_the_slash_is_read_as_the_operations_layer_reads_it(rig, monkeypatch):
+    calls = operations_recorded(monkeypatch)
+    plain = [phrases.text("CMD_CANCELLED", {"language": rig.language}, n=5)]
+    for count, mark in enumerate(LEADING, start=1):
+        assert inbound.parse({"text": f"{mark}/cancel 5"}) == inbound.parse({"text": "/cancel 5"}), ascii(mark)
+        assert bridge.queueable(f"{mark}/ask when") and not bridge.queueable(f"{mark}/cancel 5"), ascii(mark)
+        assert answers(rig, f"{mark}/cancel 5") == plain, ascii(mark)
+        assert calls == [("cancel", 5)] * count, ascii(mark)
+    let_go = hold_agent(rig)
+    try:
+        for mark in LEADING:
+            deliver(rig, f"{mark}/ask when is it")
+            assert until(lambda: len(rig.bridge.waiting) == 1), (ascii(mark), texts(rig))
+            rig.bridge.waiting = []
+    finally:
+        let_go()
+
+
 # --- 4: what takes the slot is still refused or kept while the agent works -------------------------------------------------------------------------------------
 
 
@@ -351,8 +410,8 @@ def test_a_typed_approve_in_a_form_is_bound_to_the_card_and_its_hash_as_the_plai
 # --- 7: a retry of a task that has nothing to retry ----------------------------------------------------------------------------------------------------------
 
 # The sentence holds for a task of any such state, for a request's number and while a stop is still ending the run: it says who can run again, never what happened to this one.
-CANNOT_RUN = {"en": "Number {} cannot run again: only a task that failed or was stopped can.",
-              "pt-BR": "O número {} não pode rodar de novo: só uma tarefa que falhou ou foi parada pode."}      # validate: allow english-only -- the Portuguese sentence under test
+CANNOT_RUN = {"en": "Number {} cannot run again now: only a task that failed or was stopped can.",
+              "pt-BR": "O número {} não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode."}      # validate: allow english-only -- the Portuguese sentence under test
 
 
 def test_a_second_retry_says_the_task_is_already_ready_and_any_other_state_says_there_is_nothing_to_run(rig, real):

@@ -1091,7 +1091,7 @@ REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
 REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
 REST_OF_REQUEST: o resto deste pedido
-RETRY_NOTHING: O número 12 não pode rodar de novo: só uma tarefa que falhou ou foi parada pode.
+RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode.
 RETRY_READY: A tarefa 12 já está pronta para rodar.
 REVIEW_ASKS_CHANGES: A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.

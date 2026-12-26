@@ -111,8 +111,9 @@ def parse(update: dict) -> dict:
         return {"kind": "forwarded"}          # before the "/" test and every matcher: a forwarded "/approve 12" or "remind me at 15:00" is nothing the person asked
     if not text:
         return {"kind": "ignore"}
-    if text.startswith("/"):
-        text = typed_command.unaddressed(text)      # the line goes on without the bot's name, so whatever reads it later reads the plain form (#1435)
+    read = typed_command.unaddressed(text)      # a control character before the "/" is a blank to the operations layer, so to this one too (#1435)
+    if read.startswith("/"):
+        text = read      # the line goes on without the bot's name, so whatever reads it later reads the plain form (#1435)
         name, rest = typed_command.split(text)      # the word ends at any blank (a line end, a no-break space), so `/remind\n15:00 x` is a command and never a line for a model
         if name in USAGE:
             number = _id(rest)
