@@ -93,11 +93,13 @@ def price_table(ctx: dict) -> tuple:
     return prices.load(), ctx["cfg"].get("price_max_age_days", prices.MAX_AGE_DEFAULT)
 
 
-def router_entry(cfg: dict, keys=None) -> dict:
+def router_entry(cfg: dict, keys=None, *, image: bool = False) -> dict:
     """The proof entry of the light router, built from the record of its test (runtime/simple_router.json): one pair for each
     model the gate file lists, as proof.row writes it. A model the record lacks, a model tested through another adapter, and
     every model when the router, the list or the quick answer is another one now, gets the word of a model with no test.
-    lab_models, which `auto` falls back on: a model with a key first, then a reliable one, then the cheapest."""
+    lab_models, which `auto` falls back on: a model with a key first, then a reliable one, then the cheapest.
+    image: name this machine's image for a model with no test, which only a route compares. Finding it starts the container program
+    three times, so what only shows the bands (`config`, and every shell that reads it) leaves it out."""
     try:
         record = simple_router.load()
         ours = (record["router_sha256"], record["list_sha256"], record["answer_sha256"]) == (
@@ -105,7 +107,7 @@ def router_entry(cfg: dict, keys=None) -> dict:
         tested = record["models"] if ours else {}
     except (simple_router.RecordError, simple_router.ListError, OSError):
         tested = {}
-    here = [d for d in (lab.image()["digest"],) if d]     # an untested pair has no image of its own to disagree with
+    here = [d for d in (lab.image()["digest"],) if d] if image else []     # an untested pair has no image of its own to disagree with
     pairs = []
     for model in lab.models():
         reference = lab.reference(model)
@@ -132,7 +134,7 @@ def router_entry(cfg: dict, keys=None) -> dict:
 def router_route(ctx: dict, keys) -> dict:
     """ops_models.route for the run of the light router, with the proof of its own record (router_entry): one rule holds,
     the one for skills (a named model runs, marked not proven unless reliable; `auto` takes the cheapest reliable one)."""
-    return route(ctx, router.ROUTER_SKILL, {}, keys, entry=router_entry(ctx["cfg"], keys))
+    return route(ctx, router.ROUTER_SKILL, {}, keys, entry=router_entry(ctx["cfg"], keys, image=True))
 
 
 def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, requested: str | None = None,
