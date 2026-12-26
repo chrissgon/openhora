@@ -167,6 +167,7 @@ ATT_WAITING_LINE: file #42 Ana Lima: /add 42 or /discard 42
 A_MESSAGING_APP: a messaging app
 BIDI_LEFT_OUT: A line with text-direction controls was left out.
 BOARD_NOT_RELEASED: This work could not be accepted from the board. Open it on the platform to see why, and answer it there.
+BOARD_RELEASE_WAITS: Accepted on the board. openhora still has to plan the next steps.
 BODY_CANNOT_YET: I can't do request move the review yet: openhora does not do this kind of work yet.
 BODY_KIND_NOT_YET: openhora does not do this kind of work yet.
 BODY_NOT_NAMED: The planning agent did not say how to do request move the review

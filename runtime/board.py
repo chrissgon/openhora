@@ -36,10 +36,11 @@ The three moves a person may make on the board:
   ready      on a task that is failed or blocked: it is retried (store.task_retry)
   cancelled  on a request that is not final: it is cancelled with what is open under it, at any moment, a task that runs
              stopped (ops_cancel.cancel_request, by "board")
-  done       on a task waiting on a review: the review read at this pull is released by "board", as one released on the platform,
-             with the steps that follow a release (ops_cancel.after_sync, after `sync` let the write lock go). Until then the item
-             goes back to waiting. A review nobody may release (changeset.held_back), or one refused for any other reason, stays
-             open, and the item's note says so while it is
+  done       on a task waiting on a review: the review the item showed (push keeps its id), and no newer one, is released by
+             "board" as one released on the platform, after `sync` let the write lock go (ops_cancel.after_sync, ops_board.py). A release that
+             is followed by a run of the router (a brief) is kept for `dispatch` instead (ops_board.py). Until it is
+             made the item goes back to waiting. A review nobody may release (changeset.held_back), or one refused for any other
+             reason, stays open. The item's note says which of the two while that review is open
 
 The bounds of the writes: they are the project configuration's task_board object, inside the file whose hash the
 person accepted (every operation checks it). A provider other than `local` is written to only until the day its
@@ -133,18 +134,29 @@ def _waiting_note(waits) -> str:
     return "waiting for " + ", ".join(named[:WAITS_SHOWN]) + more
 
 
-def not_released(pending_id: int) -> str:
-    """The store's cursor that holds the phrase key of why this review was not released from the board (ops_cancel.after_sync)."""
-    return f"board:not-released:{pending_id}"
+def release_note(pending_id: int) -> str:
+    """The store's cursor that holds the phrase key of this review's release from the board: BOARD_RELEASE_WAITS (kept for `dispatch`)
+    or BOARD_NOT_RELEASED (runtime/ops_board.py)."""
+    return f"board:release:{pending_id}"
 
 
-def item_payload(task: dict, pending, create: bool = False, waits=(), refused: str = "") -> dict:
+def shown_review(task_id: int) -> str:
+    """The store's cursor that holds the id of the review the task's item last showed: the only one `done` releases."""
+    return f"board:shown:{task_id}"
+
+
+def _shows(store, conn, task_id: int, pending) -> None:
+    if pending and pending["kind"] == "review" and store.cursor_peek(conn, shown_review(task_id)) != str(pending["id"]):
+        store.cursor_set(conn, shown_review(task_id), str(pending["id"]))
+
+
+def item_payload(task: dict, pending, create: bool = False, waits=(), released: str = "") -> dict:
     """What the runtime writes to a task's item: {"state", "shown": {...}}, every shown value one line of text;
     with create (the item does not exist yet), also its title and text, which are never written again. waits are the
     task's open waits (the store's waits_list rows): the item's note says what it waits for, before the task's own note.
-    refused is the sentence of why the open review was not released from the board: the note begins with it, so it is never cut."""
+    released is the sentence about the open review's release from the board: the note begins with it, so it is never cut."""
     waiting = f"{pending['kind']} {pending['id']}" if pending else ""
-    note = "; ".join(filter(None, [refused, _waiting_note(waits) if waits else "", task.get("note")]))
+    note = "; ".join(filter(None, [released, _waiting_note(waits) if waits else "", task.get("note")]))
     payload = {"state": task["state"], "shown": {
         "task": _line(task["id"]), "request": _line(task.get("parent_id")), "flow": _line(task.get("flow")),
         "key": _line(task.get("key")), "skill": _line(task.get("skill")),
@@ -318,6 +330,8 @@ def _take_state(ctx: dict, task: dict, state, later=None, releases=None):
         if state == "done" and task["state"] == "waiting":
             pending = _open_pending(ctx, task["id"])
             if pending and pending["kind"] == "review":
+                if store.cursor_peek(conn, shown_review(task["id"])) != str(pending["id"]):
+                    return f"task {task['id']} is not released: the board had not shown its review {pending['id']}: read it first"
                 if releases is not None:
                     releases.append([task["id"], pending["id"]])   # the review read now, never "what is open" later
                     return None
@@ -367,11 +381,13 @@ def push(ctx: dict, dry_run: bool = False) -> dict:
             continue
         exists = bool(task.get("remote_id"))
         pending = _open_pending(ctx, task["id"])
-        refused = store.cursor_peek(conn, not_released(pending["id"])) if pending and pending["kind"] == "review" else None
+        said = store.cursor_peek(conn, release_note(pending["id"])) if pending and pending["kind"] == "review" else None
         payload = item_payload(task, pending, create=not exists, waits=waiting.get(task["id"], ()),
-                               refused=phrases.text(refused, cfg) if refused else "")
+                               released=phrases.text(said, cfg) if said else "")
         digest = payload_hash(payload)
         if exists and digest == task.get("remote_written_sha256"):
+            if not dry_run:
+                _shows(store, conn, task["id"], pending)   # an item written before the cursor existed shows it too
             continue
         if bounds:
             out["failed"].append({"task": task["id"], "reason": bounds})
@@ -401,6 +417,7 @@ def push(ctx: dict, dry_run: bool = False) -> dict:
         except (KeyError, store.StoreError) as e:
             out["failed"].append({"task": task["id"], "reason": f"written, and not recorded: {e}"})
             continue
+        _shows(store, conn, task["id"], pending)
         out["pushed"].append(task["id"])
     return out
 

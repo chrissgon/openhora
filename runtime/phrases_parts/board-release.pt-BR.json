@@ -1,6 +1,7 @@
 {
   "package": "board-release",
   "table": {
-    "BOARD_NOT_RELEASED": "Não foi possível aceitar este trabalho pelo quadro. Abra-o na plataforma para ver o motivo e responda por lá."
+    "BOARD_NOT_RELEASED": "Não foi possível aceitar este trabalho pelo quadro. Abra-o na plataforma para ver o motivo e responda por lá.",
+    "BOARD_RELEASE_WAITS": "Aceito pelo quadro. O openhora ainda vai planejar os próximos passos."
   }
 }

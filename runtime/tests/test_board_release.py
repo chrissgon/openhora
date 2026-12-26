@@ -83,6 +83,24 @@ def delivered(tree, text=CLARIFY) -> dict:
     return {"request": out["request"], "task": ran["ran"], "pending": ran["pending_id"]}
 
 
+def said_on(tree, task_id, key, language="en") -> bool:
+    return phrases.text(key, {"language": language}) in item(tree, task_id).read_text(encoding="utf-8")
+
+
+def hold_router(tree, monkeypatch) -> int:
+    monkeypatch.setattr(ops_core, "ROUTE_LOCK_WAIT", 0.1)
+    return ops_core._try_lock(ops_core.context(tree["path"])["cfg"], "route.lock")
+
+
+def done_and_synced(tree, made) -> dict:
+    set_state(tree, made["task"], "done")
+    return ops.sync(tree["path"])["board"]
+
+
+def nothing_made(tree, calls) -> None:
+    assert ops.dispatch(tree["path"]).get("released", []) == [] and router_calls(tree) == calls
+
+
 def router_calls(tree) -> int:
     return len([c for c in st.calls(tree["adapter"]) if c.startswith("core-orchestrator")])
 
@@ -90,20 +108,30 @@ def router_calls(tree) -> int:
 # --- the same steps as on the platform -----------------------------------------------------------------------------------
 
 
-def test_a_brief_released_from_the_board_is_routed_again_as_on_the_platform(tree):
+@pytest.mark.parametrize("job", ["sync", "poll"])
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_a_brief_released_from_the_board_waits_for_dispatch_and_is_routed_there(plan_tree, tmp_path, job, language):
+    tree = add_board(plan_tree, tmp_path, language=language)
     made = delivered(tree)
+    calls = router_calls(tree)
     set_state(tree, made["task"], "done")
-    out = ops.sync(tree["path"])["board"]
-    assert out["refused"] == [] and "release_later" not in out
-    [released] = out["released"]
-    assert released["task_id"] == made["task"] and released["pending_id"] == made["pending"]
+    out = ops.sync(tree["path"])["board"] if job == "sync" else ops.poll(tree["path"])["synced"]["board"]
+    assert out["refused"] == [] and "release_later" not in out and "released" not in out
+    assert out["kept_for_dispatch"] == [{"task_id": made["task"], "pending_id": made["pending"]}]
+    assert router_calls(tree) == calls and status_of(tree, made["pending"]) == "open"
+    assert "State: waiting" in item(tree, made["task"]).read_text(encoding="utf-8")
+    assert said_on(tree, made["task"], "BOARD_RELEASE_WAITS", language)
+    [released] = ops.dispatch(tree["path"])["released"]
+    assert (released["task_id"], released["pending_id"], released["by"]) == (made["task"], made["pending"], "board")
     after = released["after"]["reroute"]
     assert after["routed"] is True
     card = ops.pending(tree["path"], after["pending_id"])
     assert card["kind"] == "acceptance" and card["payload"]["what"] == "subtasks"
     assert [t["key"] for t in card["payload"]["tasks"]] == ["d1-market", "d1-profile"]
     assert ops.pending(tree["path"], made["pending"])["resolved_by"] == "board"
-    assert "State: done" in item(tree, made["task"]).read_text(encoding="utf-8") and made["task"] in out["pushed"]
+    ops.sync(tree["path"])
+    assert "State: done" in item(tree, made["task"]).read_text(encoding="utf-8")
+    assert not said_on(tree, made["task"], "BOARD_RELEASE_WAITS", language)
 
 
 def test_a_backlog_released_from_the_board_creates_its_sub_tasks(tree):
@@ -126,8 +154,8 @@ def test_the_router_runs_with_the_write_lock_free(tree, monkeypatch):
         return real(*args, **kwargs)
 
     monkeypatch.setattr(simple_route, "run", run)
-    set_state(tree, made["task"], "done")
-    ops.sync(tree["path"])
+    done_and_synced(tree, made)
+    ops.dispatch(tree["path"])
     assert taken == [0]
 
 
@@ -161,79 +189,122 @@ def test_work_that_nobody_may_release_stays_waiting_and_the_item_says_so(code_tr
         ops.sync(path)
 
 
-def test_a_busy_router_leaves_the_review_open_and_the_next_done_works(tree, monkeypatch):
+def test_a_busy_router_keeps_the_release_for_the_next_dispatch(tree, monkeypatch):
     made = delivered(tree)
-    monkeypatch.setattr(ops_core, "ROUTE_LOCK_WAIT", 0.1)
-    held = ops_core._try_lock(ops_core.context(tree["path"])["cfg"], "route.lock")
+    done_and_synced(tree, made)
+    held = hold_router(tree, monkeypatch)
     try:
-        set_state(tree, made["task"], "done")
-        out = ops.sync(tree["path"])["board"]
+        assert ops.dispatch(tree["path"]).get("released", []) == []
     finally:
         ops_cancel.os.close(held)
-    assert [(r["task"], r["state"]) for r in out["refused"]] == [(made["task"], "done")] and "released" not in out
-    text = item(tree, made["task"]).read_text(encoding="utf-8")
-    assert "State: waiting" in text and pk.said(text.split("note: ", 1)[1].splitlines()[0], "RUN_BUSY")
-    assert status_of(tree, made["pending"]) == "open"
+    ops.sync(tree["path"])
+    assert status_of(tree, made["pending"]) == "open" and said_on(tree, made["task"], "BOARD_RELEASE_WAITS")
+    [released] = ops.dispatch(tree["path"])["released"]
+    assert released["after"]["reroute"]["routed"] is True
+
+
+def test_a_missing_key_releases_nothing_and_the_item_says_so(tree, monkeypatch):
+    made = delivered(tree)
+    done_and_synced(tree, made)
+    calls, models = router_calls(tree), st.load("ops_models")
+    real = models.router_route
+    monkeypatch.setattr(models, "router_route", lambda ctx, keys: {**real(ctx, keys), "key_missing": True})
+    nothing_made(tree, calls)
+    ops.sync(tree["path"])
+    assert status_of(tree, made["pending"]) == "open" and said_on(tree, made["task"], "BOARD_NOT_RELEASED")
+    monkeypatch.setattr(models, "router_route", real)
+    nothing_made(tree, calls)   # the person was told to answer on the platform: not made behind their back
     set_state(tree, made["task"], "done")
-    again = ops.sync(tree["path"])["board"]
-    assert again["refused"] == [] and again["released"][0]["after"]["reroute"]["routed"] is True
+    ops.sync(tree["path"])
+    assert len(ops.dispatch(tree["path"])["released"]) == 1
+
+
+@pytest.mark.parametrize("then", ["cancelled", "answered", "newer review"])
+def test_a_kept_release_is_dropped_when_its_review_is_no_longer_open(tree, then):
+    made = delivered(tree)
+    done_and_synced(tree, made)
+    if then == "cancelled":
+        ops.cancel(tree["path"], made["request"])
+    else:
+        ops.answer(tree["path"], made["pending"], "Say more about clinics.")
+    newer = ops.run_next(tree["path"])["pending_id"] if then == "newer review" else None
+    nothing_made(tree, router_calls(tree))
+    if newer:
+        assert status_of(tree, newer) == "open"
+        ops.sync(tree["path"])
+        assert not said_on(tree, made["task"], "BOARD_RELEASE_WAITS")
+
+
+# --- only the review the board showed ------------------------------------------------------------------------------------
+
+
+def test_done_is_taken_only_for_the_review_the_board_showed(tree):
+    made = delivered(tree, BACKLOG)
+    set_state(tree, made["task"], "done")
+    ops.answer(tree["path"], made["pending"], "Say more about clinics.")
+    newer = ops.run_next(tree["path"])["pending_id"]
+    out = ops.sync(tree["path"])["board"]
+    assert [r["task"] for r in out["refused"]] == [made["task"]] and "released" not in out
+    assert status_of(tree, newer) == "open" and state_of(tree, made["task"]) == "waiting"
+    assert "State: waiting" in item(tree, made["task"]).read_text(encoding="utf-8")
+    again = done_and_synced(tree, made)
+    assert [r["pending_id"] for r in again["released"]] == [newer]
+
+
+# --- between the pull and the release -------------------------------------------------------------------------------------
 
 
 def test_a_review_answered_between_the_pull_and_the_release_is_refused_and_the_newer_one_stays_open(tree, monkeypatch):
-    made = delivered(tree)
+    made = delivered(tree, BACKLOG)
     set_state(tree, made["task"], "done")
-    real, newer, calls = ops_cancel.after_sync, [], router_calls(tree)
+    real, newer = ops_cancel.after_sync, []
 
-    def after_sync(ctx, out):
+    def after_sync(ctx, out, release):
         ops.answer(tree["path"], made["pending"], "Say more about clinics.")
         newer.append(ops.run_next(tree["path"])["pending_id"])
-        return real(ctx, out)
+        return real(ctx, out, release)
 
     monkeypatch.setattr(ops_cancel, "after_sync", after_sync)
     out = ops.sync(tree["path"])["board"]
     assert [r["task"] for r in out["refused"]] == [made["task"]] and "released" not in out
     assert newer[0] != made["pending"] and status_of(tree, newer[0]) == "open"
-    assert state_of(tree, made["task"]) == "waiting" and router_calls(tree) == calls
-    text = item(tree, made["task"]).read_text(encoding="utf-8")
-    assert phrases.en("BOARD_NOT_RELEASED") not in text   # the refusal was of the older review
+    assert state_of(tree, made["task"]) == "waiting"
+    assert not said_on(tree, made["task"], "BOARD_NOT_RELEASED")   # the refusal was of the older review
 
 
 def test_a_request_cancelled_with_its_task_done_is_cancelled_and_the_router_does_not_run(tree):
     made = delivered(tree)
     calls = router_calls(tree)
     set_state(tree, made["task"], "done")
-    request = item(tree, made["request"])
-    text = request.read_text(encoding="utf-8")
-    state = state_of(tree, made["request"])
-    request.write_text(text.replace(f"State: {state}", "State: cancelled", 1), encoding="utf-8")
+    set_state(tree, made["request"], "cancelled", old=state_of(tree, made["request"]))
     out = ops.sync(tree["path"])["board"]
     assert state_of(tree, made["request"]) == "cancelled" and state_of(tree, made["task"]) == "cancelled"
-    assert router_calls(tree) == calls and "released" not in out
+    assert "released" not in out
+    nothing_made(tree, calls)
 
 
 def test_the_second_release_is_made_when_the_first_is_refused(tree, monkeypatch):
-    first = delivered(tree)
-    reply(tree, WRITES)
-    other = routed(tree, "Choose the invented profile.")
-    approve(tree, other["pending_id"])
-    second = ops.run_next(tree["path"])
-    assert second["pending_id"], second
-    ops.sync(tree["path"])
-    monkeypatch.setattr(ops_core, "ROUTE_LOCK_WAIT", 0.1)
-    held = ops_core._try_lock(ops_core.context(tree["path"])["cfg"], "route.lock")
-    try:
-        set_state(tree, first["task"], "done")
-        set_state(tree, second["ran"], "done")
-        out = ops.sync(tree["path"])["board"]
-    finally:
-        ops_cancel.os.close(held)
+    first = delivered(tree, BACKLOG)
+    second = delivered(tree, WRITES)
+    set_state(tree, first["task"], "done")
+    set_state(tree, second["task"], "done")
+    real = ops_round._release
+
+    def release(ctx, pending_id, by, actor=None):
+        if pending_id == first["pending"]:
+            raise ops_core.OpsError("refused here", 1)
+        return real(ctx, pending_id, by, actor)
+
+    monkeypatch.setattr(ops_round, "_release", release)
+    out = ops.sync(tree["path"])["board"]
     assert [r["task"] for r in out["refused"]] == [first["task"]]
-    assert [r["task_id"] for r in out["released"]] == [second["ran"]]
-    assert status_of(tree, first["pending"]) == "open" and state_of(tree, second["ran"]) == "done"
+    assert [r["task_id"] for r in out["released"]] == [second["task"]]
+    assert status_of(tree, first["pending"]) == "open" and state_of(tree, second["task"]) == "done"
+    assert said_on(tree, first["task"], "BOARD_NOT_RELEASED")
 
 
 def test_a_stop_between_the_pull_and_the_release_leaves_the_board_waiting_and_the_review_open(tree, monkeypatch):
-    made = delivered(tree)
+    made = delivered(tree, BACKLOG)
     set_state(tree, made["task"], "done")
 
     def stop(*args, **kwargs):
@@ -244,3 +315,24 @@ def test_a_stop_between_the_pull_and_the_release_leaves_the_board_waiting_and_th
         ops.sync(tree["path"])
     assert "State: waiting" in item(tree, made["task"]).read_text(encoding="utf-8")
     assert status_of(tree, made["pending"]) == "open" and state_of(tree, made["task"]) == "waiting"
+
+
+@pytest.mark.parametrize("state", ["done", "cancelled"])
+def test_a_documents_platform_that_fails_does_not_lose_what_was_done_on_the_board(tree, monkeypatch, state):
+    made = delivered(tree, BACKLOG)
+    if state == "done":
+        set_state(tree, made["task"], "done")
+    else:
+        set_state(tree, made["request"], "cancelled", old=state_of(tree, made["request"]))
+
+    def fail(*args, **kwargs):
+        raise ops_core.OpsError("the documents platform: failed", 1)
+
+    monkeypatch.setattr(ops.documents, "enabled", lambda cfg: True)
+    monkeypatch.setattr(ops, "_documents", fail)
+    with pytest.raises(ops.OpsError, match="documents platform"):
+        ops.sync(tree["path"])
+    if state == "done":
+        assert status_of(tree, made["pending"]) == "resolved"
+    else:
+        assert state_of(tree, made["request"]) == "cancelled"
