@@ -22,6 +22,7 @@ ops_models = st.load("ops_models")
 ops_routines = st.load("ops_routines")
 ops_steps = st.load("ops_steps")
 routines = st.load("routines")
+flow_files = st.load("flow_files")
 autonomy = st.load("autonomy")
 lab = st.load("lab")
 cli = st.load("cli")
@@ -653,6 +654,27 @@ def test_a_refusal_that_reaches_the_tick_keeps_its_words(world, clock, monkeypat
         raise ops_core.OpsError("the project's store is busy: try again", code)
     monkeypatch.setattr(ops_routines, "fire", refuse)
     assert {"routine": "first", "error": kept} in tick(world, clock.to(minutes=61))
+
+
+SAID = "the flow has no such source: register it first"
+
+
+@pytest.mark.parametrize("made, kept", [
+    (lambda: ValueError("Zanzibar invoice"), "it cannot be planned now (ValueError): ValueError at "),
+    (lambda: plan.PlanRefusal(SAID), SAID), (lambda: plan.PlanError(SAID), SAID), (lambda: flow_files.FlowError(SAID), SAID),
+    (lambda: flow_files.ClockError(SAID), SAID), (lambda: skill_meta.SkillError(SAID), SAID), (lambda: lab.LabError("config", SAID), SAID),
+    (lambda: ops_core.OpsError(SAID, 1), SAID), (lambda: ops_core.OpsError(SAID, 3), ops_core.NOT_CONFIGURED)],
+    ids=["plain", "refusal", "plan", "flow", "clock", "skill", "lab", "ops", "config"])
+def test_a_routine_that_cannot_be_planned_asks_only_in_the_platforms_words(world, clock, monkeypatch, made, kept):
+    """RUN-OUT-2 (#1416): a plain ValueError quotes the value, so the question says its place."""
+    approve(world, make(world, name="first")["id"])
+
+    def refuse(*_args, **_kwargs):
+        raise made()
+    monkeypatch.setattr(flow_files, "bind", refuse)
+    [fired] = tick(world, clock.to(minutes=61))
+    assert fired["status"] == "asked" and kept in fired["reason"]
+    assert "Zanzibar" not in str(fired) + "\n".join(ctx_of(world)["conn"].iterdump())
 
 
 def test_an_unknown_step_kind_is_refused_by_the_limit_and_by_the_routine(world, clock):

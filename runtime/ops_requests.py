@@ -133,8 +133,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                                           model=routing["model"], budget=budget, decided=reroute, brief=brief)
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
-    except core.OpsError as e:  # a refusal the platform words, the store's say: its words stay, but those of the configuration (for_file)
-        return fail("internal", str(core.for_file(e)), getattr(e, "attempts", 0))
+    except core.OpsError as e:  # a refusal the platform words, the store's say: whole, as a question says it (ops_ask)
+        return fail("internal", str(e), getattr(e, "attempts", 0))
     except Exception as e:  # the run row never stays `running`: its type and place are recorded and shown, never its message (RUN-OUT-2)
         print(f"internal error: {core.place(e)}", file=sys.stderr)
         return fail("internal", core.place(e), getattr(e, "attempts", 0))
@@ -230,7 +230,7 @@ def _route_run(ctx: dict, request: dict) -> dict:
             else:
                 why = route_read["checked"]["why"]
         except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-            decision, why = None, f"no plan can be built from the route: {e}"
+            decision, why = None, f"no plan can be built from the route: {plan.why(e, core.place)}"
         if decision is not None:
             decision["payload"] = {**decision["payload"], **common}
             decision = ops_simple_route.with_rest(ctx["cfg"], decision, [call["rest"]])
@@ -308,7 +308,7 @@ def _route_deliveries(ctx: dict, request: dict, parts: dict) -> dict:
         combined = _combined(ctx, request, routed)
         why = None
     except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-        combined, why = None, f"no plan can be built from the routes: {e}"
+        combined, why = None, f"no plan can be built from the routes: {plan.why(e, core.place)}"
     if combined is not None and combined["plan"] is not None:
         decision = ops_waits.annotate(ctx, request, {"kind": "plan", **combined["plan"]})
         decision["payload"] = {**decision["payload"], **call["common"], "router_runs": runs}

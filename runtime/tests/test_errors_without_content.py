@@ -15,12 +15,13 @@ from test_ask import ask, tree, two  # noqa: F401  (the fixtures)
 from test_chat import tree as chat_tree  # noqa: F401
 from test_dispatcher_entry import STANDIN_OPS, setup, start  # noqa: F401
 from test_simple_route_runs import row, world  # noqa: F401
+from test_simple_route_runs import said as route_reply
 from test_simple_route_runs import request as asked
 
 MARK = "Zanzibar"
 lab, ops, ops_core, ops_simple, simple, changeset, deps = (
     st.load(name) for name in ("lab", "ops", "ops_core", "ops_simple_route", "simple_router", "changeset", "deps"))
-ops_sources = st.load("ops_sources")
+ops_sources, flow_files, plan = (st.load(name) for name in ("ops_sources", "flow_files", "plan"))
 
 
 def breaks(*_args, **_kwargs):
@@ -75,28 +76,73 @@ def by_list(world, monkeypatch):  # noqa: F811
 def test_a_router_run_that_breaks_keeps_the_type_and_place(world, monkeypatch, capsys, where):  # noqa: F811
     where(world, monkeypatch)
     out = ops.route(world["path"], asked(world))
-    clean(world["path"], capsys, out)
+    err = clean(world["path"], capsys, out)
     assert out["failure"]["kind"] == "internal" and row(world, out["run_id"])["error"] == out["failure"]["reason"]
+    if where is by_run:      # the run's own except says it on stderr too
+        assert "internal error: OSError ENOSPC at ops_requests.py:" in err
 
 
-def test_a_list_the_router_refuses_says_why(world, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(simple, "offered", lambda *a: (_ for _ in ()).throw(simple.ListError("the list is empty")))
+@pytest.mark.parametrize("made", [simple.ListError, flow_files.FlowError, plan.PlanError])
+def test_a_list_the_router_refuses_says_why(world, monkeypatch, made):  # noqa: F811
+    monkeypatch.setattr(simple, "offered", lambda *a: (_ for _ in ()).throw(made("the list is empty")))
     assert ops.route(world["path"], asked(world))["failure"]["reason"] == f"{simple.NO_LIST}: the list is empty"
 
 
 # --- a refusal the platform words, at the same places -----------------------------------------------------------------------------------------
 
-SAID = "the project's store is busy: try again"
+SAID = "the store is busy: try again"
 
 
-@pytest.mark.parametrize("code, kept", [(1, SAID), (3, ops_core.NOT_CONFIGURED)])
-def test_a_refusal_that_reaches_the_router_run_keeps_its_words(world, monkeypatch, code, kept):  # noqa: F811
-    """A refused configuration can quote its values: its closed sentence (ops_core.for_file)."""
+@pytest.mark.parametrize("code", [1, 3])
+def test_a_refusal_that_reaches_the_router_run_keeps_its_words(world, monkeypatch, code):  # noqa: F811
+    """As a question says it: whole, a refusal of the configuration too."""
     def refuse(*_args, **_kwargs):
         raise ops_core.OpsError(SAID, code)
     monkeypatch.setattr(ops_simple, "run", refuse)
     out = ops.route(world["path"], asked(world))
-    assert out["failure"]["reason"] == kept and row(world, out["run_id"])["error"] == kept
+    assert out["failure"]["reason"] == SAID and row(world, out["run_id"])["error"] == SAID
+
+
+def begun(error, attempts):
+    error.attempts = attempts
+    return error
+
+
+@pytest.mark.parametrize("target, made, recorded", [("run", lambda: OSError("x"), 2), ("run", lambda: ops_core.OpsError(SAID, 1), 2), ("call", lambda: OSError("x"), 4)])
+def test_a_router_run_that_breaks_records_the_attempts_that_began(world, monkeypatch, target, made, recorded):  # noqa: F811
+    """A run with 0 attempts proves that no model was reached: the count an error carries reaches the run's row (the two calls add theirs up)."""
+    def refuse(*_args, **_kwargs):
+        raise begun(made(), 2)
+    monkeypatch.setattr(*((ops_simple, "run") if target == "run" else (lab, "run_skill")), refuse)
+    assert row(world, ops.route(world["path"], asked(world))["run_id"])["attempts"] == recorded
+
+
+# --- a plan that cannot be built from the route -------------------------------------------------------------------------------------------------
+
+TWO = "For the studio:\n\n- the market\n- the customers"
+
+
+@pytest.mark.parametrize("text", [None, TWO], ids=["one delivery", "several"])
+@pytest.mark.parametrize("made, kept", [(lambda: ValueError(MARK), "ValueError at "), (lambda: plan.PlanRefusal(SAID), SAID), (lambda: plan.PlanError(SAID), SAID),
+                                        (lambda: flow_files.FlowError(SAID), SAID)], ids=["plain", "refusal", "plan", "flow"])
+def test_a_plan_that_cannot_be_built_says_why_only_in_the_platforms_words(world, monkeypatch, capsys, text, made, kept):  # noqa: F811
+    """int(), a JSON reader and a date raise a plain ValueError that quotes the value: it is said by its place."""
+    def refuse(*_args, **_kwargs):
+        raise made()
+    world["lab"].load([route_reply("demo-writes")] * 2)
+    monkeypatch.setattr(plan, "combine", refuse)
+    out = ops.route(world["path"], asked(world, **({"text": text} if text else {})))
+    printed = capsys.readouterr()
+    everything = stored(world["path"]) + printed.out + printed.err + json.dumps(out, default=str)
+    assert MARK not in everything and f"no plan can be built from the route{'s' if text else ''}: {kept}" in everything
+
+
+@pytest.mark.parametrize("refused", [lambda: plan.agent_of("demo-asks", {}), lambda: plan.split("\n".join(["- x"] * (plan.MAX_DELIVERIES + 1))),
+                                     lambda: plan.imported_owner({"skill": "demo-asks"}, {"a": ["demo-x"], "b": ["demo-y"]})],
+                         ids=["agent_of", "split", "imported_owner"])
+def test_the_refusals_the_plan_words_are_its_own_class(refused):
+    with pytest.raises(plan.PlanRefusal):
+        refused()
 
 
 def test_a_lab_refusal_between_the_rounds_of_a_router_run_keeps_its_words(world, monkeypatch):  # noqa: F811
@@ -128,6 +174,12 @@ def refused(tmp_path, **hooks):
     return error.value
 
 
+def raises(made):
+    def broken(*_args, **_kwargs):
+        raise made(MARK)
+    return broken
+
+
 @pytest.mark.parametrize("where, kind, begins", [("prepare", "copy", "the copy could not be prepared: "), ("finish", "copy", "what the run left could not be finished: "),
                                                  ("build", "container", "the run could not be prepared or started: ")])
 def test_an_error_the_lab_wraps_is_its_type_and_place(built, tmp_path, monkeypatch, where, kind, begins):
@@ -135,6 +187,15 @@ def test_an_error_the_lab_wraps_is_its_type_and_place(built, tmp_path, monkeypat
         monkeypatch.setattr(lab, "_copy_in", breaks)
     error = refused(tmp_path, **({} if where == "build" else {where: breaks}))
     assert error.kind == kind and error.reason.startswith(begins + "OSError ENOSPC at ") and MARK not in error.reason and error.attempts == 1
+
+
+@pytest.mark.parametrize("where, made", [("prepare", RuntimeError), ("prepare", ValueError), ("prepare", KeyError), ("finish", RuntimeError), ("finish", ValueError),
+                                         ("finish", KeyError), ("build", RuntimeError)])      # a ValueError or a KeyError of the build is not wrapped: it leaves as it is
+def test_an_error_of_any_other_class_the_lab_wraps_is_its_type_and_place(built, tmp_path, monkeypatch, where, made):
+    if where == "build":
+        monkeypatch.setattr(lab, "_copy_in", raises(made))
+    error = refused(tmp_path, **({} if where == "build" else {where: raises(made)}))
+    assert f": {made.__name__} at " in error.reason and MARK not in error.reason
 
 
 def executor_error(text):
@@ -168,3 +229,12 @@ def {function}(project, wait=False):
     done = start(setup, verb, "--project", str(setup["project"]), "--pin", str(setup["pin"]))
     assert done.returncode == 1 and done.stdout == "" and MARK not in done.stderr, done.stderr
     assert "error: internal error: OSError ENOSPC at dispatcher.py:" in done.stderr
+
+
+def test_a_refusal_of_a_scheduled_job_keeps_its_text_and_code(setup):  # noqa: F811
+    (setup["bench"] / "runtime" / "ops.py").write_text(STANDIN_OPS + """
+def poll(project):
+    raise OpsError("the store is busy: try again", 3)
+""", encoding="utf-8")
+    done = start(setup, "poll", "--project", str(setup["project"]), "--pin", str(setup["pin"]))
+    assert done.returncode == 3 and done.stderr.strip() == "error: the store is busy: try again"

@@ -96,7 +96,7 @@ def _unmark(path) -> None:
 
 def _verify_recording(entered: dict):
     """The `prepare` hook of the lab for a run bound to a recording: after the copy-in, each recording file in the copy must hold the very bytes `workcopy.entering` scanned (`entered["base"]`); a file
-    swapped between the scan and the copy-in refuses the run (a LabError `copy`: the lab keeps the words of a LabError and of no other error), and the case folder it was copied into is a temporary one that goes."""
+    swapped between the scan and the copy-in refuses the run (a LabError `copy`, whose words the lab keeps, as it does those of the classes of `lab.WORDED`; any other error it says by its type and place), and the case folder it was copied into is a temporary one that goes."""
     def check(copy_dir, root):
         for _source, rel in entered["files"]:
             if rel in path_rule.RECORDING_PATHS:
