@@ -47,7 +47,7 @@ def refuse_replaced(ctx: dict, item: dict) -> None:
 
 
 @contextlib.contextmanager
-def lost_race(ctx: dict, pending_id: int):
+def _lost_race(ctx: dict, pending_id: int):
     """Around a write on a plan: when it is refused because a change replaced the plan meanwhile, say so as
     `refuse_replaced` does, not in the store's words."""
     try:
@@ -55,6 +55,18 @@ def lost_race(ctx: dict, pending_id: int):
     except core.OpsError:
         refuse_replaced(ctx, core._stored(ctx, ctx["store"].pending_get, pending_id))
         raise
+
+
+def approve_plan(ctx: dict, item: dict, go_ahead, actor) -> dict:
+    """ops_waits.approve_plan for ops.approve, which says PLAN_REPLACED when a change won."""
+    with _lost_race(ctx, item["id"]):
+        return ops_waits.approve_plan(ctx, item, go_ahead, actor)
+
+
+def reject_plan(ctx: dict, pending_id: int, note, actor) -> dict:
+    """The store's plan_reject for ops.reject, which says PLAN_REPLACED when a change won."""
+    with _lost_race(ctx, pending_id):
+        return core._stored(ctx, ctx["store"].plan_reject, pending_id, by="user", note=note, actor=actor)
 
 
 def _chosen(levels: list, delivery) -> dict:
@@ -110,7 +122,7 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     left = [(n if several else None, e.get("rest", "")) for n, e in enumerate(routed, 1) if e["item"] in planned]
     decision = ops_simple_route.with_rest(ctx["cfg"], decision, [rest for _, rest in left], [n for n, _ in left])
     new = {**decision["payload"], **{k: payload[k] for k in RUN_KEYS if k in payload}}
-    with lost_race(ctx, pending_id):
+    with _lost_race(ctx, pending_id):
         done = core._stored(ctx, ctx["store"].plan_replace, pending_id, sha256=sha256, title=decision["title"],
                             body=decision["body"], payload=new, by=REPLACED_BY, actor=actor)
     return {**done, "plan_sha256": new["plan_sha256"], "level": level}

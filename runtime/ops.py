@@ -1217,8 +1217,7 @@ def approve(project: str, pending_id: int, sha256: str | None = None, channel: s
             raise core.OpsError(f"pending decision {pending_id}: its tasks do not have the hash it states; nothing was approved", 1)
         if sha256 is not None and sha256 != stated:
             raise core.OpsError(f"the plan's hash is {stated} and you typed {sha256}: nothing was approved", 1)
-        with ops_plan_level.lost_race(ctx, pending_id):
-            return {**ops_waits.approve_plan(ctx, item, go_ahead, actor), "plan_sha256": stated}
+        return {**ops_plan_level.approve_plan(ctx, item, go_ahead, actor), "plan_sha256": stated}
     if item["kind"] == "acceptance":
         return ops_waits.accept(ctx, item, actor)
     if item["kind"] == "effect":
@@ -1307,8 +1306,7 @@ def reject(project: str, pending_id: int, note: str | None = None, channel: str 
     ops_plan_level.refuse_replaced(ctx, item)
     if item["kind"] == "plan":
         said = core._text(note, "the note") if note is not None else None
-        with ops_plan_level.lost_race(ctx, pending_id):
-            out = core._stored(ctx, ctx["store"].plan_reject, pending_id, by="user", note=said, actor=actor)
+        out = ops_plan_level.reject_plan(ctx, pending_id, said, actor)
         ops_flows.discard_staged(ctx, item["task_id"])      # and the files handed over for it
         return out
     if item["kind"] == "acceptance":
