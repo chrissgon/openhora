@@ -492,9 +492,9 @@ def plan_hash(tasks: list) -> str:
 
 
 def level_line(entry: dict, say=phrases.en) -> str:
-    """The sentence of one entry of a plan's `levels`: the size, when there is a choice of it, and why. `say` gives a phrase
-    in the reader's language (the stored body is English)."""
-    size = [say("LEVEL_" + entry["level"].upper())] if entry.get("offers") else []
+    """The sentence of one entry of a plan's `levels`: the size, when there is a choice of it, and why. A size nobody read
+    is said once, by its reason alone. `say` gives a phrase in the reader's language (the stored body is English)."""
+    size = [say("LEVEL_" + entry["level"].upper())] if entry.get("offers") and entry["reason"] != "LEVEL_NOT_READ" else []
     return " ".join(size + [say(entry["reason"])])
 
 
@@ -816,13 +816,13 @@ def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bo
 
 def level_of(route: dict, flow: dict, root: str) -> dict:
     """The level of one routed delivery of a flow with `by_level`: {"level", "reason", "by", "security", "offers"}. The level
-    is the route's, else `standard`; nothing reads it from the request yet, so the reason says that the size is not known.
+    is the route's, else every step (`large`); nothing reads it from the request yet, and the reason says so.
     Hard limit: `small` is offered and taken only when the route's `security` is exactly False. offers lists the levels the
     person may choose, one per different set of tasks (empty when there is only one)."""
     security = route.get("security")
-    level = route.get("level") if route.get("level") in flow_files.LEVELS else "standard"
+    level = route.get("level") if route.get("level") in flow_files.LEVELS else flow_files.LEVELS[-1]
     if level == "small" and security is not False:
-        level = "standard"
+        level = flow_files.LEVELS[-1]
     gated = flow_files.gated_skills(flow["tasks"], root)
     allowed = [v for v in flow_files.LEVELS if v != "small" or security is False]
     seen, offers = [], []

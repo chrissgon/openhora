@@ -1,8 +1,8 @@
 {"package": "issue-1450", "table": {
   "LEVEL_SMALL": "Small: make the change, then the pull request.",
-  "LEVEL_STANDARD": "Standard: the usual steps, with no separate review.",
+  "LEVEL_STANDARD": "Standard: fewer steps, with no separate review.",
   "LEVEL_LARGE": "Large: every step, with a review.",
-  "LEVEL_NOT_READ": "Size not known: the usual steps.",
+  "LEVEL_NOT_READ": "Size not known: every step.",
   "LEVEL_SECURITY": "This change touches security, so it cannot be small.",
   "LEVEL_NO_SMALL": "Not small: it may touch security.",
   "LEVEL_NAMED": "You chose this work, so it has every step.",

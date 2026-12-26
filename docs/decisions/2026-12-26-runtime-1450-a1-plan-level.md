@@ -1,6 +1,6 @@
 ## 2026-12-26: #1450 A1, the plan has a level, and the person can change it
 
-**Decision.** The router's plan of a code flow holds only the steps of one level of the change (`small`, `standard`, `large`), says which and why, and the person can change it with `plan-level`. Until the level is read from the request (A2) it is `standard`, so a routed `build-feature`, `fix-bug` or `improve-code` now has no separate review and fewer steps than before; `large` gives them all back. A named flow, a routine and a rerouted delivery keep every step.
+**Decision.** The router's plan of a code flow holds only the steps of one level of the change (`small`, `standard`, `large`), says which and why, and the person can change it with `plan-level`. Until the level is read from the request (A2) it is `large`, so a plan keeps every step and its hash is what it was; the person may lower it to `standard`, which leaves out the design and its stop, the integration tests, the review and the documentation of `build-feature`, the review of `fix-bug`, and the choice of approach, its stop and the review of `improve-code`. The operation is a terminal command until the service has its route. A named flow, a routine and a rerouted delivery keep every step.
 
 **Why.** A small change planned with every step costs many runs for no measured gain (issue #1450).
 

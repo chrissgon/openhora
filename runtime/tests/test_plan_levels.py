@@ -201,35 +201,38 @@ def open_plans(path: str) -> list:
     return [p["id"] for p in ops.pending(path)["pending"] if p["kind"] == "plan"]
 
 
-def test_a_routed_flow_is_planned_at_standard_and_the_card_says_the_level_and_why(tree):
+def test_a_routed_flow_keeps_every_step_and_the_card_says_why_in_one_line(tree):
     path, pending_id, item = planned(tree)
-    assert keys(item) == ["a", "b"]
-    assert item["payload"]["levels"] == [{"delivery": 1, "item": "Tell me which market to go after first.", "level": "standard",
+    assert keys(item) == ["a", "b", "c"]
+    assert item["payload"]["levels"] == [{"delivery": 1, "item": "Tell me which market to go after first.", "level": "large",
                                           "reason": "LEVEL_NOT_READ", "by": "default", "security": None,
                                           "offers": ["standard", "large"]}]
     lines = item["body"].split("\n")
     at_source = next(n for n, line in enumerate(lines) if line.startswith("Source:"))
-    assert lines[at_source + 1] == ("Level: Standard: the usual steps, with no separate review. "
-                                    "Size not known: the usual steps.")
+    assert lines[at_source + 1] == "Level: Size not known: every step."
+    assert [line for line in lines if line.startswith("Level:")] == [lines[at_source + 1]]
 
 
 def test_the_conversations_reply_says_the_level_line_in_the_persons_language(tree):
     many.configure(tree, {**many.AGENTS, "planning": {"pack": "planning", "max_runs_per_day": 10}})
     path = str(tree["project"])
     out = ops.say(path, "Tell me which market to go after first.")
-    assert "Standard: the usual steps, with no separate review. Size not known: the usual steps." in out["reply"].split("\n")
+    assert "Size not known: every step." in out["reply"].split("\n")
+    assert "Large: every step, with a review." not in out["reply"]
     pt = {"language": "pt-BR"}
-    line = plan.level_line({"level": "standard", "reason": "LEVEL_NOT_READ", "offers": ["standard", "large"]},
-                           lambda key: phrases.text(key, pt))
-    assert line == "Normal: os passos de sempre, sem uma revisão separada. Tamanho não conhecido: os passos de sempre."  # validate: allow english-only -- the decided sentences
+    say = lambda key: phrases.text(key, pt)   # noqa: E731
+    line = plan.level_line({"level": "large", "reason": "LEVEL_NOT_READ", "offers": ["standard", "large"]}, say)
+    assert line == "Tamanho não conhecido: todos os passos."  # validate: allow english-only -- the decided sentence
+    line = plan.level_line({"level": "standard", "reason": "LEVEL_YOURS", "offers": ["standard", "large"]}, say)
+    assert line == "Normal: menos passos, sem uma revisão separada. Você escolheu o tamanho."  # validate: allow english-only -- the decided sentences
 
 
 def test_the_new_sentences_are_the_decided_ones():
     wanted = {
         "LEVEL_SMALL": "Small: make the change, then the pull request.",
-        "LEVEL_STANDARD": "Standard: the usual steps, with no separate review.",
+        "LEVEL_STANDARD": "Standard: fewer steps, with no separate review.",
         "LEVEL_LARGE": "Large: every step, with a review.",
-        "LEVEL_NOT_READ": "Size not known: the usual steps.",
+        "LEVEL_NOT_READ": "Size not known: every step.",
         "LEVEL_SECURITY": "This change touches security, so it cannot be small.",
         "LEVEL_NO_SMALL": "Not small: it may touch security.",
         "LEVEL_NAMED": "You chose this work, so it has every step.",
@@ -246,23 +249,23 @@ def test_the_new_sentences_are_the_decided_ones():
 
 def test_the_person_changes_the_level_and_the_new_plan_runs(tree):
     path, old, item = planned(tree)
-    out = ops.plan_level(path, old, item["payload"]["plan_sha256"], "large")
+    out = ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard")
     new = out["pending_id"]
     assert new != old and open_plans(path) == [new]
     after = ops.pending(path, new)
-    assert keys(after) == ["a", "b", "c"] and after["payload"]["plan_sha256"] == out["plan_sha256"] != item["payload"]["plan_sha256"]
+    assert keys(after) == ["a", "b"] and after["payload"]["plan_sha256"] == out["plan_sha256"] != item["payload"]["plan_sha256"]
     [level] = after["payload"]["levels"]
-    assert (level["level"], level["reason"], level["by"], level["offers"]) == ("large", "LEVEL_YOURS", "person", ["standard", "large"])
-    assert "Level: Large: every step, with a review. You chose this size." in after["body"].split("\n")
+    assert (level["level"], level["reason"], level["by"], level["offers"]) == ("standard", "LEVEL_YOURS", "person", ["standard", "large"])
+    assert "Level: Standard: fewer steps, with no separate review. You chose this size." in after["body"].split("\n")
     assert after["payload"]["run_dir"] == item["payload"]["run_dir"]                  # the run's own facts stay
     ops.approve(path, new, after["payload"]["plan_sha256"])
-    assert [t["key"] for t in ops.status(path)["requests"][0]["tasks"]] == ["a", "b", "c"]
+    assert [t["key"] for t in ops.status(path)["requests"][0]["tasks"]] == ["a", "b"]
 
 
 def test_a_change_runs_no_router(tree):
     path, old, item = planned(tree)
     before = st.calls(tree["adapter"])
-    ops.plan_level(path, old, item["payload"]["plan_sha256"], "large")
+    ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard")
     assert st.calls(tree["adapter"]) == before
 
 
@@ -270,20 +273,20 @@ def test_a_change_runs_no_router(tree):
 def test_the_old_card_is_never_approved_after_a_change(tree, with_hash):
     path, old, item = planned(tree)
     sha = item["payload"]["plan_sha256"]
-    ops.plan_level(path, old, sha, "large")
+    ops.plan_level(path, old, sha, "standard")
     with pytest.raises(ops_core.OpsError, match="This plan was replaced. Look at the new one."):
         ops.approve(path, old, sha if with_hash else None)
     with pytest.raises(ops_core.OpsError, match="This plan was replaced"):
         ops.reject(path, old)
     with pytest.raises(ops_core.OpsError, match="This plan was replaced"):
-        ops.plan_level(path, old, sha, "large")
+        ops.plan_level(path, old, sha, "standard")
     assert ops.status(path)["requests"][0]["tasks"] == [] and len(open_plans(path)) == 1
 
 
 def test_a_wrong_hash_changes_nothing(tree):
     path, old, _ = planned(tree)
     with pytest.raises(ops_core.OpsError, match="hash"):
-        ops.plan_level(path, old, "0" * 64, "large")
+        ops.plan_level(path, old, "0" * 64, "standard")
     assert open_plans(path) == [old]
 
 
@@ -292,8 +295,8 @@ def test_an_approval_and_a_change_one_wins(tree):
     sha = item["payload"]["plan_sha256"]
     ops.approve(path, old, sha)
     with pytest.raises(ops_core.OpsError):
-        ops.plan_level(path, old, sha, "large")
-    assert open_plans(path) == [] and [t["key"] for t in ops.status(path)["requests"][0]["tasks"]] == ["a", "b"]
+        ops.plan_level(path, old, sha, "standard")
+    assert open_plans(path) == [] and [t["key"] for t in ops.status(path)["requests"][0]["tasks"]] == ["a", "b", "c"]
 
 
 def test_two_changes_at_once_one_wins(tree):
@@ -324,7 +327,7 @@ def test_a_new_plan_that_fails_leaves_the_old_one_open(tree, monkeypatch):
 
     monkeypatch.setattr(plan, "combine", fails)
     with pytest.raises(ops_core.OpsError, match="no plan can be built"):
-        ops.plan_level(path, old, item["payload"]["plan_sha256"], "large")
+        ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard")
     assert open_plans(path) == [old]
     assert ops.pending(path, old)["status"] == "open"
 
@@ -352,15 +355,16 @@ def test_small_is_offered_and_taken_when_security_is_false(tree, monkeypatch):
     assert keys(ops.pending(path, new)) == ["a"]
 
 
-def test_a_route_that_says_small_while_security_is_not_false_is_planned_at_standard():
-    routed = [{"item": "x", "reply": "", "route": {"kind": "route", "line": "r", "level": "small", "security": "false",
+@pytest.mark.parametrize("security", [None, 0, "", "false", True])
+def test_a_route_that_says_small_while_security_is_not_false_keeps_every_step(security):
+    routed = [{"item": "x", "reply": "", "route": {"kind": "route", "line": "r", "level": "small", "security": security,
                                                    "checked": {"ok": True, "flow": "code-change"}}}]
     out = plan.combine({"id": 1, "title": "x", "text": "x"}, routed,
                        {"code-change": flow_files.load("code-change", ROOT)}, {}, ROOT,
                        pack=["eng-implement", GATE_SKILL], limits={"max_running": 1, "timeout_seconds": 60, "retries": 0},
                        past=[], imported={})
     [level] = out["plan"]["payload"]["levels"]
-    assert level["level"] == "standard" and level["offers"] == [], "code-change has one set of steps: no choice"
+    assert level["level"] == "large" and level["offers"] == [], "code-change has one set of steps: no choice"
 
 
 def test_a_flow_the_person_named_keeps_every_step_and_offers_no_change(tree):
@@ -380,14 +384,14 @@ def test_two_deliveries_one_changed_the_other_and_the_links_stay(tree):
     many.reply(tree, many.FLOW, "reply-alpha.md")
     many.reply(tree, many.WRITES, "reply-beta.md")
     path, old, item = planned(tree, many.TWO)
-    assert keys(item) == ["d1-a", "d1-b", "d2-demo-writes"]
+    assert keys(item) == ["d1-a", "d1-b", "d1-c", "d2-demo-writes"]
     assert [v["delivery"] for v in item["payload"]["levels"]] == [1]                  # a skill has no level
-    new = ops.plan_level(path, old, item["payload"]["plan_sha256"], "large", delivery=1)["pending_id"]
+    new = ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard", delivery=1)["pending_id"]
     after = ops.pending(path, new)
-    assert keys(after) == ["d1-a", "d1-b", "d1-c", "d2-demo-writes"]
+    assert keys(after) == ["d1-a", "d1-b", "d2-demo-writes"]
     other = lambda i: dict(next(t for t in i["payload"]["tasks"] if t["key"] == "d2-demo-writes"))   # noqa: E731
     was, now = other(item), other(after)
-    assert set(was.pop("depends_on")) <= set(now.pop("depends_on")) and now == was      # it also waits for the new step
+    assert set(now.pop("depends_on")) <= set(was.pop("depends_on")) and now == was      # it no longer waits for the left out step
     assert [d["item"] for d in after["payload"]["deliveries"]] == [d["item"] for d in item["payload"]["deliveries"]]
 
 
@@ -395,16 +399,16 @@ def test_the_not_planned_lines_stay_after_a_change(tree):
     many.reply(tree, many.FLOW, "reply-alpha.md")
     many.reply(tree, many.PROSE, "reply-beta.md")
     path, old, item = planned(tree, many.TWO)
-    new = ops.plan_level(path, old, item["payload"]["plan_sha256"], "large")["pending_id"]     # one delivery has a choice
+    new = ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard")["pending_id"]  # one delivery has a choice
     after = ops.pending(path, new)
     assert after["payload"]["unrouted"] == item["payload"]["unrouted"] != []
     assert [line for line in after["body"].split("\n") if line.startswith("Not planned")] == \
            [line for line in item["body"].split("\n") if line.startswith("Not planned")]
 
 
-def test_the_operation_is_the_terminals_and_the_pages_of_the_group_request():
+def test_the_operation_is_the_terminals_of_the_group_request():
     row = next(r for r in operations.OPERATIONS if r["name"] == "plan-level")
-    assert row["channels"] == ("terminal", "page") and row["natural"]["class"] == "D" and row["model"] is False
+    assert row["channels"] == ("terminal",) and row["natural"]["class"] == "D" and row["model"] is False
     assert "plan-level" in operations.GROUPS["request"]["operations"]
 
 
@@ -413,3 +417,119 @@ def test_a_rerouted_delivery_keeps_every_step():
     flow = flow_files.load("build-feature", ROOT)
     pack = [t["skill"] for t in flow["tasks"]]
     assert plan.delivery_tasks(route, 1, {"build-feature": flow}, ROOT, pack, False) == plan.from_flow(flow, ROOT, pack)
+
+
+# --- after the review ---------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("name", FLOWS)
+def test_with_a_size_nobody_read_the_plan_and_its_hash_are_todays(monkeypatch, name):
+    flow = flow_files.load(name, ROOT)
+    pack = [t["skill"] for t in flow["tasks"]]
+
+    def combined() -> dict:
+        routed = [{"item": "x", "reply": "", "route": {"kind": "route", "line": "r", "checked": {"ok": True, "flow": name}}}]
+        return plan.combine({"id": 1, "title": "x", "text": "x"}, routed, {name: flow}, {}, ROOT, pack=pack,
+                            limits={"max_running": 1, "timeout_seconds": 60, "retries": 0}, past=[], imported={})["plan"]["payload"]
+
+    with_levels = combined()
+    monkeypatch.setattr(flow_files, "levels_of", lambda *_a, **_k: None)   # the planning of before this change
+    today = combined()
+    assert with_levels["levels"] and "levels" not in today
+    assert (with_levels["tasks"], with_levels["plan_sha256"]) == (today["tasks"], today["plan_sha256"])
+
+
+TOKEN = "ghp_" + "a1B2c3D4e5F6g7H8i9J0" * 2      # security-scan: allow secrets -- an invented token, the value under test
+
+
+def with_a_rest(monkeypatch, rest: str) -> None:
+    """The router's answer also leaves `rest` of the request out (the stand-in's answer never does)."""
+    route = st.load("ops_simple_route")
+    real = route.run
+    monkeypatch.setattr(route, "run", lambda *a, **k: dict(real(*a, **k), rest=rest))
+
+
+@pytest.mark.parametrize("text", ["Tell me which market to go after first.", many.TWO])
+def test_a_credential_in_what_is_left_out_is_never_stored(tree, monkeypatch, text):
+    with_a_rest(monkeypatch, f"also use {TOKEN}")
+    path, old, item = planned(tree, text)
+    assert "routed" in item["payload"] and TOKEN not in json.dumps(item)
+    new = ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard", delivery=1)["pending_id"]
+    assert TOKEN not in json.dumps([ops.pending(path, old), ops.pending(path, new)])
+
+
+def test_a_credential_in_a_quick_answer_is_never_stored(tree):
+    many.reply(tree, many.FLOW, "reply-alpha.md")
+    many.reply(tree, f"Route: demo-asks (direct)\nWhy: short\nNext: use {TOKEN}\n", "reply-beta.md")
+    _, _, item = planned(tree, many.TWO)
+    assert "routed" in item["payload"] and TOKEN not in json.dumps(item)
+
+
+def test_what_is_left_out_stays_after_a_change(tree, monkeypatch):
+    with_a_rest(monkeypatch, "send the invented letter")
+    path, old, item = planned(tree)
+    new = ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard")["pending_id"]
+    after = ops.pending(path, new)
+    assert "Not planned: send the invented letter" in after["body"].split("\n")
+    assert after["payload"]["unrouted"] == item["payload"]["unrouted"] != [] and "a part" in after["title"]
+
+
+def test_a_change_records_who_made_it(tree):
+    path, old, item = planned(tree)
+    ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard", channel="terminal")
+    ctx = ops_core.context(path)
+    assert ctx["store"].pending_get(ctx["conn"], old)["actor"] == "terminal"
+
+
+def test_a_messaging_app_cannot_change_the_size(tree):
+    path, old, item = planned(tree)
+    with pytest.raises(ops_core.OpsError):
+        ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard", channel="messaging", sender="telegram:1")
+    assert open_plans(path) == [old]
+
+
+@pytest.mark.parametrize("act", ["approve", "reject", "change"])
+def test_an_act_that_loses_the_race_says_the_plan_was_replaced_in_the_persons_language(tree, monkeypatch, act):
+    path, old, item = planned(tree)
+    sha = item["payload"]["plan_sha256"]
+    real_context = ops_core.context
+
+    def portuguese(project):
+        ctx = real_context(project)
+        ctx["cfg"]["language"] = "pt-BR"
+        return ctx
+
+    monkeypatch.setattr(ops_core, "context", portuguese)
+    ctx = real_context(path)
+    done = []
+
+    def first_the_other(module, name):
+        real = getattr(module, name)
+
+        def wrapped(*a, **k):
+            if not done:
+                done.append(1)
+                ops.plan_level(path, old, sha, "standard")
+            return real(*a, **k)
+
+        monkeypatch.setattr(module, name, wrapped)
+
+    if act == "approve":
+        first_the_other(st.load("ops_waits"), "approve_plan")
+    elif act == "reject":
+        first_the_other(ctx["store"], "plan_reject")
+    else:
+        first_the_other(ctx["store"], "plan_replace")
+    with pytest.raises(ops_core.OpsError, match="Este plano foi trocado. Veja o novo."):  # validate: allow english-only -- the decided sentence
+        if act == "approve":
+            ops.approve(path, old, sha)
+        elif act == "reject":
+            ops.reject(path, old)
+        else:
+            ops.plan_level(path, old, sha, "standard")
+    assert len(open_plans(path)) == 1 and ops.status(path)["requests"][0]["tasks"] == []
+
+
+def test_a_gated_skill_that_cannot_be_read_is_not_left_out_of_a_level():
+    tasks = [{"key": "a", "skill": "invented-skill-that-is-not-there"}]
+    assert flow_files.gated_skills(tasks, ROOT) == {"invented-skill-that-is-not-there"}

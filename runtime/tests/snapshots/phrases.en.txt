@@ -616,11 +616,11 @@ LABEL_SAVE_MICROSOFT: Save to OneDrive
 LEVEL_CHANGE: Change the size
 LEVEL_LARGE: Large: every step, with a review.
 LEVEL_NAMED: You chose this work, so it has every step.
-LEVEL_NOT_READ: Size not known: the usual steps.
+LEVEL_NOT_READ: Size not known: every step.
 LEVEL_NO_SMALL: Not small: it may touch security.
 LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
-LEVEL_STANDARD: Standard: the usual steps, with no separate review.
+LEVEL_STANDARD: Standard: fewer steps, with no separate review.
 LEVEL_YOURS: You chose this size.
 LP_AND: and
 LP_DAY_OR_POSITION: That can be the day (6) or 2 of the list (7). Say its number.

@@ -206,10 +206,17 @@ def _combined(ctx: dict, request: dict, routed: list) -> dict:
 
 def with_routes(decision: dict, routed: list) -> dict:
     """The plan decision with the routes it was built from (payload `routed`), when a delivery of it has a choice of level:
-    `plan-level` (runtime/ops_plan_level.py) plans them again."""
+    `plan-level` (runtime/ops_plan_level.py) plans them again. What a route holds of the model's own words (`rest`, a quick
+    answer's `next`) is stored masked, as the plan shows it."""
     if not any(v["offers"] for v in decision["payload"].get("levels") or []):
         return decision
-    return {**decision, "payload": {**decision["payload"], "routed": routed}}
+    kept = []
+    for entry in routed:
+        route = entry.get("route")
+        if route and isinstance(route.get("next"), str):
+            route = dict(route, next=workcopy.masked_reply(route["next"])[0])
+        kept.append(dict(entry, route=route, rest=workcopy.masked_reply(entry.get("rest", ""))[0]))
+    return {**decision, "payload": {**decision["payload"], "routed": kept}}
 
 
 def _route_run(ctx: dict, request: dict) -> dict:

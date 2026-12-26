@@ -1,6 +1,7 @@
 {"package": "issue-1450", "add": {
   "operations_table.PUBLIC_MODULES": ["ops_plan_level"],
-  "operations_table.NOT_OPERATIONS": ["named", "refuse_replaced"],
+  "operations_table.NOT_OPERATIONS": ["lost_race", "named", "refuse_replaced"],
   "natural_table.D": ["plan-level"],
-  "interpreter_coverage.NOT_SERVED": ["plan-level"]
+  "interpreter_coverage.NOT_SERVED": ["plan-level"],
+  "mcp.CHANNEL_ARG": ["plan-level"]
 }}

@@ -250,7 +250,7 @@ OPERATIONS = (
      "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "sha256", "kind": "str", "required": True},
               {"name": "level", "kind": "choice", "required": True, "choices": ("small", "standard", "large")},
               {"name": "delivery", "kind": "int"}),
-     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
+     "channels": ("terminal",), "model": False, "channel_arg": True,
      "help": "change the size of the change of a plan (small, standard or large; --delivery for a request of several): a new plan replaces the old one, which can no longer be approved",
      "natural": {"class": "D", "since": 5, "order": 218, "privacy": "own", "cost": "none",
                  "what": "change the size of a plan (from its card)",

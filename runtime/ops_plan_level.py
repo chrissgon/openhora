@@ -15,6 +15,7 @@ Usage: a library. Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import contextlib
 import sys
 
 import ops_core as core
@@ -43,6 +44,17 @@ def refuse_replaced(ctx: dict, item: dict) -> None:
     """Refuse an act on a plan that a change replaced, in the person's language."""
     if item["kind"] == "plan" and item["status"] == "cancelled" and item.get("resolved_by") == REPLACED_BY:
         raise core.OpsError(phrases.text("PLAN_REPLACED", ctx["cfg"]), 1)
+
+
+@contextlib.contextmanager
+def lost_race(ctx: dict, pending_id: int):
+    """Around a write on a plan: when it is refused because a change replaced the plan meanwhile, say so as
+    `refuse_replaced` does, not in the store's words."""
+    try:
+        yield
+    except core.OpsError:
+        refuse_replaced(ctx, core._stored(ctx, ctx["store"].pending_get, pending_id))
+        raise
 
 
 def _chosen(levels: list, delivery) -> dict:
@@ -98,8 +110,9 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     left = [(n if several else None, e.get("rest", "")) for n, e in enumerate(routed, 1) if e["item"] in planned]
     decision = ops_simple_route.with_rest(ctx["cfg"], decision, [rest for _, rest in left], [n for n, _ in left])
     new = {**decision["payload"], **{k: payload[k] for k in RUN_KEYS if k in payload}}
-    done = core._stored(ctx, ctx["store"].plan_replace, pending_id, sha256=sha256, title=decision["title"],
-                        body=decision["body"], payload=new, by=REPLACED_BY, actor=actor)
+    with lost_race(ctx, pending_id):
+        done = core._stored(ctx, ctx["store"].plan_replace, pending_id, sha256=sha256, title=decision["title"],
+                            body=decision["body"], payload=new, by=REPLACED_BY, actor=actor)
     return {**done, "plan_sha256": new["plan_sha256"], "level": level}
 
 

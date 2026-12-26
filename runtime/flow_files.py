@@ -245,14 +245,15 @@ def _level_problems(masks, keys: list) -> list:
 
 def gated_skills(tasks: list, root: str = ROOT) -> set:
     """The skills of these tasks that have a confirmation gate (a skill that declares a side effect has one): a task of one
-    runs at every level. A skill that cannot be read is left out here: the plan that would hold it refuses it."""
+    runs at every level. A skill that cannot be read counts as one, so that no level drops it silently: the plan that holds
+    it refuses it."""
     out = set()
     for name in {t.get("skill") for t in tasks if isinstance(t, dict) and isinstance(t.get("skill"), str)}:
         try:
             if skill_meta.declared(os.path.join(root, "skills", name))["side_effects"]:
                 out.add(name)
         except skill_meta.SkillError:
-            continue
+            out.add(name)
     return out
 
 
