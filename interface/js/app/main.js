@@ -425,7 +425,7 @@ export function createApp(env) {
         const { hash, agent, tab } = notice;
         go(hash);
         // as `open-chat.js`: the shell draws in a microtask queued by `go`, before this one
-        if (agent && tab) Promise.resolve().then(() => { if (overlay && overlay.mounted.showTab) overlay.mounted.showTab(agent, tab, tab === "Chat"); });
+        if (agent && tab) Promise.resolve().then(() => { if (overlay && overlay.mounted.showTab) overlay.mounted.showTab(agent, tab, true); });
       },
       onRetry: () => { if (reads) reads.reload("retry"); },
       agentHref: (agent, id) => routes.agentHash(id, agent),

@@ -844,7 +844,7 @@ endProfile(new ApiError(409, "refused", "REFUSAL OF THE PROFILE")); await settle
 endRules(new ApiError(409, "refused", "REFUSAL OF THE RULES")); await settle();
 const first = noticed();
 await act("Open");
-const profileThere = { tab: tabbed(), why: said("REFUSAL OF THE PROFILE"), field: value(profile()), next: noticed() };
+const profileThere = { focused: one(".wb-blk-agd").contains(document.activeElement), tab: tabbed(), why: said("REFUSAL OF THE PROFILE"), field: value(profile()), next: noticed() };
 await act("Open");
 console.log(JSON.stringify({ first, profileThere, rules: { field: field(), why: words("REFUSAL OF THE RULES"), notices: noticed().length, hash: win.location.hash } }));
 """, extra=LATE + r"""
@@ -858,6 +858,7 @@ const field = () => value(area());
     assert len(out["first"]) == 1 and out["first"][0]["title"] == "Your text was not saved", out
     assert f"It is the profile of " in out["first"][0]["words"] and ", in " in out["first"][0]["words"], out
     there = out["profileThere"]
+    assert there["focused"], "the panel takes the focus the notice's button held"
     assert there["tab"] == "Profile" and there["why"] and there["field"] == "My profile words", out
     assert len(there["next"]) == 1 and "It is the instructions, in " in there["next"][0]["words"], out
     assert out["rules"]["why"] and out["rules"]["field"] == "My rules" and out["rules"]["notices"] == 0 and "/object/instructions/" in out["rules"]["hash"], out

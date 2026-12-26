@@ -113,7 +113,7 @@ export function mount(first) {
   let handles = emptyHandles();
   /** @type {DrawerMemory} */
   let memory = {};
-  /** The focus is asked into the message field, which may not be drawn yet. */
+  /** The focus is asked into the drawer: the message field on Chat, which may not be drawn yet, else the tab shown. */
   let toWrite = false;
   /** The drawer was taken away: an answer that comes back late draws nothing. */
   let gone = false;
@@ -540,6 +540,10 @@ export function mount(first) {
     const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
     drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;
     screen.set({ drawer: out.drawer, dialog: memory.dialog || null, chatMemories: out.chatMemories });
+    if (toWrite && memory.tab && memory.tab !== "Chat") {
+      const shownTab = screen.drawer.tabs.find((t) => t.textContent === memory.tab);
+      if (shownTab && shownTab.isConnected) { toWrite = false; shownTab.focus(); }
+    }
     const written = toWrite ? screen.drawer.composer() : null;
     if (written && written.el.isConnected) { toWrite = false; written.field.focus(); }
   }
@@ -557,7 +561,7 @@ export function mount(first) {
     update,
     /**
      * The tour or a link shows a tab of the drawer (it presses nothing and sends nothing): false while the drawer does not hold that agent. `write`: the
-     * focus goes to the message field, once it is there.
+     * focus goes into the drawer, to the message field on Chat once it is there, else to the tab.
      * @param {string} name @param {"Chat" | "Profile" | "Settings"} tab @param {boolean} [write]
      */
     showTab(name, tab, write) {
