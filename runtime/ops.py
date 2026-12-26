@@ -234,6 +234,7 @@ import deps as deps_sets  # noqa: E402  (the operation `deps` would hide the mod
 import dispatcher  # noqa: E402
 import documents  # noqa: E402
 import drop  # noqa: E402
+import earlier_answers  # noqa: E402
 import effects  # noqa: E402
 import endings  # noqa: E402
 import flow_files  # noqa: E402
@@ -555,7 +556,7 @@ def pending(project: str, pending_id: int | None = None, channel: str | None = N
     return {"pending": [_listed(item, ctx["store"], agents) for item in core._stored(ctx, ctx["store"].pending_list)]}
 
 
-COMMENTS_LINE = ops_runs.COMMENTS_LINE
+COMMENTS_LINE = earlier_answers.COMMENTS_LINE
 # An answer that is only one of these words would reach the resumed skill as its "yes": an effect is approved by hash.
 APPROVAL_WORDS = re.compile(r"(?i)(yes|y|ok|okay|approved|approve|proceed|go)\.?")
 
