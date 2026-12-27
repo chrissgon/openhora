@@ -53,6 +53,8 @@ def five(tree, tmp_path, monkeypatch):  # noqa: F811
     lines = []
     svc = service.Service(ops, projects, TOKEN, PORT, None, log=lines.append)
     monkeypatch.setattr(subprocess, "Popen", no_program)
+    for name in ("LIST_WAIT", "SIGNAL_WAIT"):      # these tests are about what is read, not when: a loaded machine makes no read late here (test_late_project.py)
+        monkeypatch.setattr(shell_kit, name, 30.0)
     monkeypatch.setattr(lab, "image", no_program)
     return types.SimpleNamespace(svc=svc, projects=projects, lines=lines, tmp=tmp_path)
 
@@ -302,7 +304,8 @@ def test_the_list_reads_each_projects_settings_once_with_its_state_and_keeps_no_
     monkeypatch.setattr(ops, "config", lambda path: pytest.fail("the list read the router's bands"))
     listed(five)
     listed(five)
-    assert seen == [p["path"] for p in five.projects] * 2
+    assert sorted(seen) == sorted([p["path"] for p in five.projects] * 2)
+    assert not [e for e in listed(five).values() if "problem" in e] and not five.lines      # `config` above fails in a reader's thread: it shows here
 
 
 def test_the_plain_sentences_say_no_path_no_command_and_no_word_of_the_code():

@@ -10,6 +10,7 @@ mode (runtime/mcp.py). One source for the pieces both used to carry as copies, a
   - STATUS_OF_CODE, status_of: the one mapping of an OpsError code to the status and the word a shell answers with;
   - EXPOSED_KINDS: the argument kinds of a row of the table that a shell can carry in JSON;
   - Jobs: the job registry (start, poll, keep, end the runs) and the project list of the `projects` answer;
+  - Readers: each project read in a thread of its own, so that a store that does not answer holds nobody else;
   - Busy, Stopping: what a start of a job raises, for a shell to turn into its own answer.
 
 It holds no rule about the work (which words a decision takes, what a state leads to, which channel may approve an
@@ -22,6 +23,7 @@ import ops.py and this module only. Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import datetime
+import functools
 import hashlib
 import os
 import sys
@@ -133,6 +135,68 @@ def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
 
 
+LIST_WAIT = 2.0        # seconds the list of projects waits for a project that does not answer (a locked store holds its own reader for the store's 10 s)
+NEXT_READ = 0.05       # seconds a read is waited for before the next project's begins beside it
+SIGNAL_WAIT = 0.5      # the same for the change signal, which is asked again a second later
+OLD_AFTER = 30.0       # seconds a read may run before the answer of the read before it is no longer given, whatever holds it
+
+
+class Readers:
+    """One read at a time of each project, in a thread of its own: a store that does not answer keeps its own reader waiting and nobody else. The store's wait is not
+    shortened, so a store that is only slow is never called busy: it is late, and until its read ends the last answer stands."""
+
+    def __init__(self, log):
+        self.log = log
+        self.moved = threading.Condition()
+        self.of = {}      # key -> {"begun", "ended", "wanted" (numbers of reads), "since" (when the last one began), "running", "answer" (of the last read that ended)}
+
+    def ask(self, reads: dict, wait: float, late: set | None = None) -> dict:
+        """{key: answer} of `reads` {key: a function that returns the answer and never raises}. Each answer is of a read that BEGAN after this call, so it holds what was
+        written before it; a read that does not end in `wait` seconds leaves the last answer, whose key is put in `late`, or None when there is none yet or the read has run
+        over OLD_AFTER seconds."""
+        until, mine = time.monotonic() + wait, {}
+        pace = min(NEXT_READ, wait / (2 * max(1, len(reads))))      # the paces together take at most half of the wait
+        with self.moved:
+            for key, read in reads.items():
+                one = self.of.setdefault(key, {"begun": 0, "ended": 0, "wanted": 0, "since": 0.0, "running": False, "answer": None})
+                mine[key] = one["wanted"] = one["begun"] + 1
+                if not one["running"]:
+                    threading.Thread(target=self._read, args=(one, read), daemon=True).start()
+                    one["running"] = True
+                self.moved.wait_for(lambda: one["ended"] >= mine[key], pace)      # one after the other while they are quick: side by side, threads that work slow each other
+            self.moved.wait_for(lambda: all(self.of[key]["ended"] >= number for key, number in mine.items()), max(0.0, until - time.monotonic()))
+            out, now_ = {}, time.monotonic()
+            for key in reads:
+                one = self.of[key]
+                out[key] = one["answer"]
+                if one["ended"] < mine[key]:
+                    if one["begun"] > one["ended"] and now_ - one["since"] > OLD_AFTER:
+                        out[key] = None
+                    elif out[key] is not None and late is not None:
+                        late.add(key)
+            return out
+
+    def _read(self, one: dict, read) -> None:
+        while True:
+            with self.moved:
+                if one["begun"] >= one["wanted"]:
+                    one["running"] = False
+                    return
+                one["begun"] += 1
+                one["since"] = time.monotonic()
+            try:
+                answer = read()
+            except BaseException as e:      # `read` answers its own failures: this is a fault. Whatever it is, the read ends: else the project is never read again
+                answer = None
+                try:
+                    self.log(f"a read failed: {trail(e)}")
+                except Exception:      # a log that fails (a full disk) ends no reader
+                    pass
+            with self.moved:
+                one.update(ended=one["begun"], answer=answer)
+                self.moved.notify_all()
+
+
 class PressRefused(Exception):
     """A press id that was used for something else, or that the asker was told had started nothing."""
 
@@ -158,6 +222,7 @@ class Jobs:
         self.exclusive = {}      # project id -> what holds the project's model slot
         self.threads = []
         self.stopping = threading.Event()
+        self.readers = Readers(self.log)
         self.unread = {}         # a project id, or ("version", id) -> what the log last said of a read of it that failed
 
     def running(self, project: str, ignoring=()) -> bool:
@@ -350,30 +415,54 @@ class Jobs:
         `running_task` is the oldest, kept for a page that reads one) and the request a router run holds (`routing_request`, from `routing` of each request of `status`; null when none). A project whose
         configuration is not accepted (or cannot be read) is listed with accepted false, the operation's refusal as
         `message` and no counts: never refused. A project that cannot be read at all is listed too, marked (_unread), and the others are whole.
-        `more(found)`, when given, adds keys to a project whose settings were read, from the same read."""
+        `more(found)`, when given, adds keys to a project whose settings were read, from the same read. The projects are read side by side; one that does not answer
+        within LIST_WAIT is listed as it was last read, with `late` true, while its read goes on (Readers); no other entry has that key."""
+        older = set()
+        found = self.readers.ask({("list", p["id"]): functools.partial(self._listed, p, more) for p in self.projects}, LIST_WAIT, older)
         out = []
         for project in self.projects:
-            entry = {"id": project["id"], "name": project["name"], "folder": project["path"], "config": {"accepted": False}}
-            out.append(entry)
-            try:
-                found = self._settings(project["path"])
-            except Exception as e:
-                self._unread(entry, e)
-                continue
-            entry["config"] = {"sha256": found["sha256"], "accepted": bool(found["accepted"])}
-            try:
-                state = self.ops.status(project["path"])
-            except Exception as e:
-                if type(e).__name__ != "NotAccepted":
-                    self._unread(entry, e)
-                    continue
-                entry["message"] = str(e)
+            key = ("list", project["id"])
+            if found[key] is None:      # nothing can be said of it: it is busy, never whole
+                out.append({**self._entry(project), "problem": "busy", "message": UNREAD["busy"]})
             else:
-                entry["open_pending"] = len(state["pending"])
-                entry["running_tasks"] = sorted(t["id"] for r in state["requests"] for t in r["tasks"] if t["state"] == "running")
-                entry["running_task"] = entry["running_tasks"][0] if entry["running_tasks"] else None
-                entry["routing_request"] = next((r["id"] for r in state["requests"] if r.get("routing")), None)
-            self.unread.pop(project["id"], None)
-            if more:
-                entry.update(more(found))
+                out.append({**found[key], "late": True} if key in older else found[key])
         return {"projects": out}
+
+    @staticmethod
+    def _entry(project: dict) -> dict:
+        return {"id": project["id"], "name": project["name"], "folder": project["path"], "config": {"accepted": False}}
+
+    def _listed(self, project: dict, more) -> dict:
+        """The entry of one project (projects_list), read now. It never raises: an error past the reads marks this project too, so that no reader is left with no answer,
+        which would say busy."""
+        try:
+            return self._read_entry(project, more)
+        except Exception as e:
+            entry = self._entry(project)
+            self._unread(entry, e)
+            return entry
+
+    def _read_entry(self, project: dict, more) -> dict:
+        entry = self._entry(project)
+        try:
+            found = self._settings(project["path"])
+        except Exception as e:
+            self._unread(entry, e)
+            return entry
+        entry["config"] = {"sha256": found["sha256"], "accepted": bool(found["accepted"])}
+        try:
+            state = self.ops.status(project["path"])
+        except Exception as e:
+            if type(e).__name__ != "NotAccepted":
+                self._unread(entry, e)
+                return entry
+            entry["message"] = str(e)
+        else:
+            entry["open_pending"] = len(state["pending"])
+            entry["running_tasks"] = sorted(t["id"] for r in state["requests"] for t in r["tasks"] if t["state"] == "running")
+            entry["running_task"] = entry["running_tasks"][0] if entry["running_tasks"] else None
+            entry["routing_request"] = next((r["id"] for r in state["requests"] if r.get("routing")), None)
+        if more:
+            entry.update(more(found))
+        self.unread.pop(project["id"], None)
+        return entry

@@ -191,6 +191,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import functools
 import hashlib
 import hmac
 import io
@@ -823,18 +824,21 @@ def _job_get(service: Service, params: dict) -> tuple:
 def _versions(service: Service) -> dict:
     """{"versions": {project id: {"version", "changed_at"}}}: the `version` operation of every project, so that a page that
     shows several asks once a second whatever their number. A project the operation cannot read is {"error": the word of the
-    refusal, such as not_configured} (the sentence is in the project's own routes) and hides none of the others."""
-    out = {}
-    for project in service.projects:
+    refusal, such as not_configured} (the sentence is in the project's own routes) and hides none of the others. One that does not answer within SIGNAL_WAIT is
+    as it was last read, so that a slow store moves nothing on the page and holds no other project; "busy" before its first answer."""
+    def signal_of(project):
         try:
-            out[project["id"]] = service.ops.version(project["path"])
+            found = service.ops.version(project["path"])
             service.unread.pop(("version", project["id"]), None)
+            return found
         except service.ops.OpsError as e:
-            out[project["id"]] = {"error": status_of(e)[1]}
+            return {"error": status_of(e)[1]}
         except Exception as e:      # this read alone may fail: it says so itself, the list of projects may read the project well
-            out[project["id"]] = {"error": "internal"}
             service.say_once(("version", project["id"]), f"project {project['id']}: the change signal failed: {shell_kit.trail(e)}")
-    return {"versions": out}
+            return {"error": "internal"}
+
+    found = service.readers.ask({("version", p["id"]): functools.partial(signal_of, p) for p in service.projects}, shell_kit.SIGNAL_WAIT)
+    return {"versions": {p["id"]: found["version", p["id"]] or {"error": "busy"} for p in service.projects}}
 
 
 def _upload(service: Service, project: dict, row: dict, route: dict, params: dict, given: dict) -> tuple:

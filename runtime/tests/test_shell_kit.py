@@ -90,7 +90,7 @@ def test_the_kit_imports_two_modules_of_the_runtime_and_otherwise_only_the_stand
     imported = _imports(st.RUNTIME / "shell_kit.py")
     local = {p.stem for p in st.RUNTIME.glob("*.py")}
     assert imported & local == {"error_place", "known_projects"}, imported & local
-    assert imported <= {"__future__", "datetime", "hashlib", "os", "sys", "threading", "time", "error_place", "known_projects"}
+    assert imported <= {"__future__", "datetime", "functools", "hashlib", "os", "sys", "threading", "time", "error_place", "known_projects"}
     assert not imported & {"providers", "evals", "adapters", "scripts", "sqlite3"}
 
 
