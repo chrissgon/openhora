@@ -298,10 +298,10 @@ export function createLeftList(handlers, layout = {}) {
    * @param {number} other what the other tab would show
    */
   function emptyState(tab, other) {
-    const clear = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Clear search and filters" });
+    const clear = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Clear search and filters", "data-key": "clear search" });
     clear.addEventListener("click", () => onClear());
     if (other > 0) {
-      const link = h("button", { class: "pui-btn pui-link pui-surface wb-blk-ll-other", type: "button", text: otherTabWords(tab, other) });
+      const link = h("button", { class: "pui-btn pui-link pui-surface wb-blk-ll-other", type: "button", text: otherTabWords(tab, other), "data-key": "other tab" });
       link.addEventListener("click", () => onTab(tab === "rooms" ? "places" : "rooms"));
       return h("div", { class: "wb-blk-ll-empty", role: "status" }, link, clear);
     }

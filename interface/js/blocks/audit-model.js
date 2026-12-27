@@ -11,7 +11,7 @@ import { dollars } from "../format.js";
  * @typedef {"person" | "agent" | "external"} Provenance
  * @typedef {{ by: "agent", agent: Agent } | { by: "delegation", agent: Agent, delegation: string }} Resolution
  * @typedef {{ title: string, href: string }} WaitingCard
- * @typedef {{ from: Agent, to: Agent, kind: Kind, time: string, text: string, provenance: Provenance, level?: string, resolution?: Resolution, paths?: string[], waiting?: WaitingCard, belongs?: string }} Message
+ * @typedef {{ id?: string, from: Agent, to: Agent, kind: Kind, time: string, text: string, provenance: Provenance, level?: string, resolution?: Resolution, paths?: string[], waiting?: WaitingCard, belongs?: string }} Message
  * @typedef {{ starter: string, hops: number, hopLimit: number, spend: number, budget: number, stop?: "hops" | "budget" | null }} Chain
  * @typedef {{ value: string, label: string, group?: "request" | "chain", agent?: string }} FilterOption
  * @typedef {{ key: FilterKey, name: string }} FilterDef

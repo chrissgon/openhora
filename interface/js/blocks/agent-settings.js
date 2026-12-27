@@ -11,7 +11,7 @@ import { BAND_TONES, approvalLine, chainsSentence } from "./agent-model.js";
 
 /** @typedef {import("./agent-parts.js").HrefOf} HrefOf */
 /**
- * @typedef {{ name: string, covers: boolean, bounds: string, expires: string, actions: number, why?: string, command: string }} Approval
+ * @typedef {{ id?: string, name: string, covers: boolean, bounds: string, expires: string, actions: number, why?: string, command: string }} Approval
  * @typedef {{ name: string, how: string, date: string }} Ended
  * `approvalsNote`, when given, is said in place of the standing approvals (their read failed or is under way), never "No standing approval is active."
  * @typedef {{ mode: string, description: string, narrower: string[], wider: { mode: string, command: string }[], approvals: Approval[], approveCommand?: string, ended: Ended[], endedOpen?: boolean, approvalsNote?: string }} ModeData
@@ -48,7 +48,7 @@ function approvalRow(a, handlers) {
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-appr-sub", title: approvalLine(a), text: approvalLine(a) }),
     a.why ? h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-appr-sub", title: `Why not now: ${a.why}`, text: `Why not now: ${a.why}` }) : null,
     muted("It is ended in the terminal."), commandBlock(a.command, handlers.onCopy));
-  rowKeys(row, `approval ${a.name}`);
+  rowKeys(row, `approval ${a.id ?? `${a.name} ${a.bounds} ${a.expires}`}`);
   return row;
 }
 

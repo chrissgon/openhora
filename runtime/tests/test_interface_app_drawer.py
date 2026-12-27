@@ -243,7 +243,7 @@ def test_the_parts_of_the_routes_the_service_lacks_draw_their_answers(tmp_path):
     active = g["standingList"]["agents"][0]["active"]
     assert [a["name"] for a in mode["approvals"]] == [a["policy"] for a in active] and [a["covers"] for a in mode["approvals"]] == [True, False]
     assert mode["approvals"][0] == {"name": "open-pull-request", "covers": True, "bounds": "docs/bounds.md", "expires": "2026-10-05", "actions": 2,
-                                    "command": active[0]["end"]["command"]}
+                                    "command": active[0]["end"]["command"], "id": str(active[0]["id"])}
     assert mode["approvals"][1]["why"] == active[1]["why"]
     assert mode["ended"] == [{"name": "post-telegram", "how": "ended by you", "date": "2026-09-28"}] and "approvalsNote" not in mode
     # autonomous work (G-35) and the holders of agent-chains (G-34)

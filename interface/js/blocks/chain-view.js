@@ -55,7 +55,7 @@ export function nameOf(agent, links, role = "agent") {
 }
 
 /** What a message is, for the keys of its links: when, from whom, to whom and of which kind. */
-export const messageKey = (/** @type {Message} */ m) => `message ${m.time} ${m.from.id} ${m.to.id} ${m.kind}`;
+export const messageKey = (/** @type {Message} */ m) => `message ${m.id ?? m.time} ${m.from.id} ${m.to.id} ${m.kind}`;
 
 /** The "→" between the sender and the receiver, named "to". */
 export function arrow() {

@@ -10,6 +10,7 @@ import json
 
 import pytest
 
+import test_interface_app_approvals_longform as longform
 import test_interface_app_card as cards
 import test_interface_app_states_review as review
 from test_interface_app_reads import needs_node
@@ -230,3 +231,100 @@ win.location.hash = """ + json.dumps(card) + r"""; await settle(); await reload(
 console.log(JSON.stringify({ text: place().textContent, words: all("[data-word]", place()).map((b) => b.getAttribute("data-word")), written: written().length }));
 """)
     assert seen["written"] == 1 and "answered" not in seen["words"] and "Question answered" in seen["text"], seen
+
+
+# What a browser does and the fake document does not: a node taken out of the page or moved loses the focus, and nothing inside a closed `details` takes it.
+AS_A_BROWSER = r"""
+{
+  const proto = Object.getPrototypeOf(document.createElement("div"));
+  const lose = (n) => { if (n && n.contains && document.activeElement && n.contains(document.activeElement)) document.activeElement = null; };
+  const { focus, remove, replaceChildren, append, insertBefore } = proto;
+  proto.focus = function () { for (let at = this.parent; at; at = at.parent) if (at.tagName === "DETAILS" && !at.open && this.tagName !== "SUMMARY") return; focus.call(this); };
+  proto.remove = function () { if (this.parent) lose(this); remove.call(this); };
+  proto.replaceChildren = function (...items) { this.children.forEach(lose); replaceChildren.apply(this, items); };
+  proto.append = function (...items) { items.forEach((n) => { if (n && n.parent) lose(n); }); append.apply(this, items); };
+  proto.insertBefore = function (node, ref) { if (node.parent) lose(node); insertBefore.call(this, node, ref); };
+}
+"""
+
+
+@needs_node
+def test_a_form_of_a_place_panel_keeps_the_focus_and_the_text_when_it_is_drawn_again(tmp_path):
+    seen = run_node(tmp_path, r"""
+import "@FAKE@";
+import { createPlacePanel } from "@JS@/blocks/place-panel.js";
+import { h } from "@JS@/dom.js";
+""" + AS_A_BROWSER + r"""
+const panel = createPlacePanel({ onClose() {} });
+const form = h("input", { "data-key": "name" });
+const view = (rows) => ({ title: "Routines", name: "Routines", body: [h("p", { text: rows }), form] });
+panel.set(view("one"));
+form.focus();
+form.value = "brief";
+panel.set(view("two"));
+console.log(JSON.stringify({ focused: document.activeElement === form, value: form.value }));
+""")
+    assert seen == {"focused": True, "value": "brief"}
+
+
+@needs_node
+def test_new_routine_keeps_the_focus_and_the_text_when_a_routine_arrives(tmp_path):
+    out = longform.keys(tmp_path, longform.preview_of(longform.ROUTINES[0], longform.HASH_A), AS_A_BROWSER + r"""
+const details = () => panel().querySelector("details");
+details().querySelector("summary").click();
+details().open = true;
+const name = [...details().walk()].find((n) => n.tagName === "INPUT");
+name.focus();
+type(name, "brief");
+S.answers.routines = { routines: [{ ...S.answers.routines.routines[0], id: 70, name: "aaa" }, ...S.answers.routines.routines] };
+await reads.reload("write");
+await settle();
+out.arrived = Boolean(rowOf(panel(), "aaa"));
+out.focused = document.activeElement === name;
+out.value = name.value;
+""")
+    assert out["arrived"], out
+    assert out["focused"] and out["value"] == "brief", out
+
+
+@needs_node
+def test_two_rows_of_one_minute_never_share_a_key(tmp_path):
+    seen = run_node(tmp_path, r"""
+import "@FAKE@";
+import { createTeam } from "@JS@/blocks/team.js";
+import { teamItems } from "@JS@/app/models/team.js";
+import { createChainView } from "@JS@/blocks/chain-view.js";
+import { messageOf } from "@JS@/app/models/chain.js";
+import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
+import { timelineOf } from "@JS@/app/models/drawer.js";
+""" + NAMED + r"""
+const none = () => {};
+const out = {};
+const after = (set, first, next, find) => { set(first); find().focus(); const before = named(); set(next); return [before, named()]; };
+const at = (second) => `2026-12-27T10:00:0${second}Z`;
+{
+  const team = createTeam({ onErase: none, onSend: none, agentHref: (a) => "#" + a });
+  const m = (id) => ({ id, role: "assistant", author: "ada", text: `line ${id}`, created_at: at(id) });
+  const model = (...rows) => ({ project: "p", items: teamItems({ messages: rows }, { agents: ["ada"] }) });
+  out.team = after((x) => team.set(x), model(m(1), m(2)), model(m(1), m(2), m(3)), () => team.el.querySelector("a"));
+}
+{
+  const view = createChainView({ onClose: none, onBack: none, onRetry: none, agentHref: (a) => "#" + a, pathHref: (a) => "#" + a });
+  const row = (id) => ({ id, sender: "ada", receiver: "bruno", kind: "request", text: `t${id}`, created_at: at(id), artifacts: [], provenance: "agent" });
+  const model = (...rows) => ({ state: "ready", chain: { starter: "x", hops: 1, hopLimit: 5, spend: 0, budget: 1, stop: null },
+    messages: rows.map((r) => messageOf(r, { project: "p", states: null })) });
+  out.chain = after((x) => view.set(x), model(row(1), row(2)), model(row(1), row(2), row(3)), () => view.el.querySelector("li a"));
+}
+{
+  const drawer = createAgentDrawer({ onClose: none, onTab: none, onFollow: none, onPause: none, onResume: none, onOpenDecision: none, onOpenTask: none,
+    onReadAgain: none, onSend: none, onText: none, onCopy: none, onShowMore: none, href: (kind, id) => `#${kind}-${id}`, textOf: () => null });
+  const entry = (second) => ({ agent: "ada", state: "working", room: "reception", at: at(second), step_kind: "read", step_target: `f${second}` });
+  const model = (...rows) => ({ scope: "p", state: "ready", tab: "Now", agent: { name: "ada", role: "r", state: "working" }, now: { needs: [],
+    now: { state: "working", since: "", slots: { used: 0, total: 1 } }, tasks: [],
+    timeline: timelineOf("ada", { value: { day: "2026-12-27", entries: rows, opening: [] } }, new Date()) } });
+  out.timeline = after((x) => drawer.set(x), model(entry(1), entry(2)), model(entry(1), entry(2), entry(3)), () => drawer.el.querySelector(".wb-blk-agd-tl a"));
+}
+console.log(JSON.stringify(out));
+""")
+    for where, (before, now) in seen.items():
+        assert before == now and before not in ("close", "body"), (where, seen)

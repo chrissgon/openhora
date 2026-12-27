@@ -2,7 +2,8 @@
 that key and by nothing else.
 
 The fixtures of the demo are drawn by the blocks themselves, over a fake document, in a copy of the interface whose `holdFocus` also hands each
-part drawn again to the test: the demo frames of every screen and the galleries' cells are drawn.
+part drawn again to the test: the demo frames of every screen are drawn, and every function of a gallery that draws its cells is called. A gallery the
+walk calls nothing of fails the test.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_focus_keys.py
 """
@@ -33,7 +34,7 @@ globalThis.__keys = (root, nodes) => {
     else found.set(key, el);
   }
 };
-const out = { problems: [], roots: [], failed: [] };
+const out = { problems: [], roots: [], failed: [], called: [] };
 @BODY@
 out.problems = [...problems.keys()];
 out.roots = [...seen];
@@ -70,13 +71,20 @@ const backdrop = (layout) => { const n = document.createElement("div"); n.setAtt
 for (const name of """ + json.dumps(demos) + r""") {
   let module = null;
   try { module = await import(`@DEMO@/${name}.js`); } catch (e) { out.failed.push(`${name}: ${String(e).slice(0, 200)}`); continue; }
-  for (const value of [module, ...Object.values(module)]) {
-    try {
-      if (typeof value.frames === "function") value.frames({ backdrop });
-      else if (value && typeof value.draw === "function") value.draw(document.createElement("div"));
-    } catch (e) { out.failed.push(`${name}: ${String(e).slice(0, 200)}`); }
+  // what draws: a screen's `frames`, a gallery's block (`draw`) and its functions `ubNN` and `drawDecisionCard`
+  const draws = [module, ...Object.values(module)].map((v) => (typeof v?.frames === "function" ? () => v.frames({ backdrop })
+    : typeof v?.draw === "function" ? () => v.draw(document.createElement("div")) : null)).filter(Boolean);
+  for (const [word, fn] of Object.entries(module)) {
+    if (/^ub\d+$/.test(word)) draws.push(() => fn(document.createElement("div")));
+    if (word === "drawDecisionCard") draws.push(() => fn(document.createElement("div"), (id, caption, node) => node));
+  }
+  for (const draw of draws) {
+    try { draw(); out.called.push(name); }
+    catch (e) { out.failed.push(`${name}: ${String(e).slice(0, 200)}`); }
   }
 }
 """)
     assert len(seen["roots"]) > 8, seen
+    missed = [name for name in demos if name.startswith("gallery-") and name not in seen["called"]]
+    assert not missed, f"galleries the walk calls nothing of: {missed}; not drawn: {seen['failed']}"
     assert not seen["problems"], f'{chr(10).join(seen["problems"])}\nnot drawn: {seen["failed"]}'

@@ -17,8 +17,8 @@ import { feedAvatar } from "./feed-avatar.js";
 
 /**
  * One row of the channel. An agent's row: `agentId`, the agent's id as the service gives it, the key of the avatar's look (the name when not given).
- * @typedef {{ kind: "person", parts: TextPart[], time: string, status?: "queued" | "not-sent" }
- *   | { kind: "agent", agent: string, agentId?: string, state: import("./feed-model.js").AgentState, time: string, parts: TextPart[] }
+ * @typedef {{ kind: "person", parts: TextPart[], time: string, status?: "queued" | "not-sent", key?: string }
+ *   | { kind: "agent", agent: string, agentId?: string, state: import("./feed-model.js").AgentState, time: string, parts: TextPart[], key?: string }
  *   | { kind: "system", text: string, href?: string }
  *   | { kind: "tomb", text: string }} TeamItem
  */
@@ -77,7 +77,8 @@ function textOf(parts, agentHref) {
  */
 function row(item, handlers) {
   const made = said(item, handlers);
-  rowKeys(made, `said ${"time" in item ? item.time : item.kind === "system" ? item.text : ""} ${"agent" in item ? item.agent : item.kind}`);
+  const thing = "key" in item && item.key ? item.key : `${"time" in item ? item.time : item.kind === "system" ? item.text : ""} ${"agent" in item ? item.agent : item.kind}`;
+  rowKeys(made, `said ${thing}`);
   return made;
 }
 

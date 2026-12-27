@@ -13,7 +13,7 @@ import { STEP_ICONS, STATE_ICONS, TASK_TONES, stateWord, lineWord, slotsWords, t
 /** @typedef {{ id: number, kind: string, title: string, age?: string, label?: string }} Decision `label`: the row's accessible name when it is more than the title */
 /** @typedef {{ id: number, title: string, age: string, mark: string, step?: { kind: string, target: string } }} Running */
 /** @typedef {{ id: number, state: string, title: string, age: string, held?: boolean }} Task */
-/** @typedef {{ agent: string, state: string, room: string, time: string, task?: { id: number, title: string }, step?: { kind: string, target: string }, with?: { agent: string, state: string } }} Entry */
+/** @typedef {{ id?: string, agent: string, state: string, room: string, time: string, task?: { id: number, title: string }, step?: { kind: string, target: string }, with?: { agent: string, state: string } }} Entry */
 /** @typedef {{ state: string, since: string, slots?: { used: number, total: number }, acting?: { mode: string, configured: string }, running?: Running[], held?: { reason: string, label?: string, command?: string } }} NowData */
 /** @typedef {{ onOpenDecision: (id: number) => void, onOpenTask: (id: number) => void, onShowMore: () => void, onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf, lookOf?: LookOf }} NowHandlers */
 
@@ -110,7 +110,7 @@ export function timelineEntry(entry, { href, lookOf }) {
   const row = h("li", { class: "pui-checkpoint" }, h("span", { class: failed ? "pui-checkpoint-icon pui-error pui-soft" : "pui-checkpoint-icon" }, icon(marker, 12)),
     h("div", { class: "wb-blk-agd-tl-text" }, line,
       entry.task ? h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn wb-blk-agd-tl-task", href: href("task", String(entry.task.id)), "data-key": "task", title: task }, h("span", { text: task })) : null, sub));
-  rowKeys(row, `entry ${entry.time} ${entry.agent} ${entry.task ? entry.task.id : ""}`);
+  rowKeys(row, `entry ${entry.id ?? entry.time} ${entry.agent} ${entry.task ? entry.task.id : ""}`);
   return row;
 }
 

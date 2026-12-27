@@ -328,6 +328,7 @@ export function modeOf(agent, error, standing = GONE) {
     /** @type {import("../../blocks/agent-settings.js").Approval} */
     const approval = { name: String(a.policy || ""), covers: a.covers_now === true, bounds: String(a.bounds_file || ""), expires: dayOf(a.expires_at),
       actions: num(a.actions_today), command: String((a.end && a.end.command) || "") };
+    if (a.id !== undefined && a.id !== null) approval.id = String(a.id);
     if (a.covers_now !== true && typeof a.why === "string" && a.why) approval.why = a.why;
     return approval;
   });
@@ -459,12 +460,12 @@ export function timelineOf(agent, read, now) {
   /** @type {import("../../blocks/agent-now.js").Entry[]} */
   const entries = listOf(answer.entries).filter((e) => e && e.agent === agent).reverse().map((e) => {
     /** @type {import("../../blocks/agent-now.js").Entry} */
-    const entry = { agent, state: String(e.state || ""), room: roomWords(e.room), time: clock(e.at) };
+    const entry = { agent, id: String(e.id ?? e.at), state: String(e.state || ""), room: roomWords(e.room), time: clock(e.at) };
     if (typeof e.step_kind === "string" && e.step_kind) entry.step = { kind: e.step_kind, target: String(e.step_target || "") };
     return entry;
   });
   for (const o of listOf(answer.opening).filter((row) => row && row.agent === agent)) {
-    entries.push({ agent, state: String(o.state || ""), room: roomWords(o.room), time: clock(o.since) });
+    entries.push({ agent, id: String(o.since), state: String(o.state || ""), room: roomWords(o.room), time: clock(o.since) });
   }
   const day = String(answer.day || "");
   return { days: [{ label: day && day === localDay(now) ? "Today" : day, entries }] };

@@ -8,7 +8,7 @@
 import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
-import { syncChildren, keepFocus } from "./children.js";
+import { syncChildren, holdFocus } from "./children.js";
 import { spinner, loadingLine, heedRetry } from "./spinner.js";
 
 /** @typedef {HTMLElement | null | undefined | false} Part */
@@ -71,6 +71,7 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
 
   /** @param {PanelView} view */
   function set(view) {
+    const giveBack = holdFocus(el);   // before the body is built: a node the view keeps (a form) is moved into it, and a moved node loses the focus
     back = view.back || null;
     const sheet = view.sheet || null;
     el.setAttribute("class", sheet ? "wb-blk pui-card wb-blk-pl wb-blk-pl-sheet" : "wb-blk pui-card wb-blk-drawer wb-blk-pl");
@@ -105,7 +106,8 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
     const body = h("div", { class: "pui-card-content wb-blk-pl-body" }, ...view.body.filter(Boolean));
     const parts = [...(sheet ? [grip] : []), head, ...(view.under ? [view.under] : []), body];
     if (view.foot) parts.push(view.foot);
-    keepFocus(el, () => syncChildren(el, parts));   // the body is rebuilt as a whole: a control in it keeps the focus at the same place
+    syncChildren(el, parts);
+    giveBack();
   }
 
   /** Move the focus into the panel, as a panel the person opens takes it: on "Back to <opener>" when the panel has one, else on Close. */
