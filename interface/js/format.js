@@ -23,6 +23,9 @@ export function shownAgent(name) {
   return name === "planning" ? RECEPTION_NAME : name;
 }
 
+/** The sentence of a read that failed with no reason a person can use: written here alone, so that it is worded again in one line. */
+export const READ_FAILED = "This could not be read.";
+
 /** "$3.82": a dollar amount with two decimals; a value that is not a number is "$0.00". */
 export function dollars(value) {
   const n = typeof value === "number" && Number.isFinite(value) ? value : 0;

@@ -93,7 +93,7 @@ def test_the_modules_are_checked_and_reach_nothing():
         assert text.startswith("// @ts-check"), name
         assert "<svg" not in text and "innerHTML" not in text and "outerHTML" not in text, name
         for spec in re.findall(r'from "([^"]+)"', text):
-            assert spec in {"../dom.js", "../frame/icons.js"} or re.fullmatch(r"\./[a-z-]+\.js", spec), (name, spec)
+            assert spec in {"../dom.js", "../format.js", "../frame/icons.js"} or re.fullmatch(r"\./[a-z-]+\.js", spec), (name, spec)
 
 
 # --- the pure words ---------------------------------------------------------------------------------------------------------------

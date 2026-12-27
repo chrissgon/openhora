@@ -191,7 +191,7 @@ EXPECTED_STATES += [
     "ub-15/computer", "ub-15/phone", "ub-15/phone-question", "ub-15/phone-resolved",
 ]
 EXPECTED_STATES += [  # UB-16 task detail and the day's decisions, drawn after UB-15
-    *(f"ub-16/{s}" for s in ("head-feed", "head-back", "head-room", "head-long", "head-back-focus", "open-16", "run-done", "run-running", "run-cancelled", "read-failed", "run-failed", "run-failed-no-command", "copy-focus", "retry", "retry-sending", "retry-refused", "retry-withheld", "held", "failed", "held-drawer", "done", "error", "cancelled", "withheld", "blocked", "after-retry", "running", "request", "request-chosen", "request-head-back", "steps", "steps-hover-focus", "links-focus", "request-error", "in-place-computer", "in-place-phone", "day-lead", "day-section-head", "day-item-review", "day-item-delegated", "day-item-hover", "day-item-focus", "day-item-long", "card-reopen-refused", "day-past-ten", "card-head", "card-back-focus", "card-reopen-focus", "card-reopened", "card-reopen-withheld", "day-list", "day-loading", "day-empty", "day-error", "day-in-place-computer", "day-in-place-phone")),
+    *(f"ub-16/{s}" for s in ("head-feed", "head-back", "head-room", "head-long", "head-back-focus", "open-16", "run-done", "run-running", "run-cancelled", "read-failed", "run-failed", "run-failed-no-command", "copy-focus", "retry", "retry-sending", "retry-refused", "retry-withheld", "held", "failed", "held-drawer", "done", "cancelled", "withheld", "blocked", "after-retry", "running", "request", "request-chosen", "request-head-back", "steps", "steps-hover-focus", "links-focus", "in-place-computer", "in-place-phone", "day-lead", "day-section-head", "day-item-review", "day-item-delegated", "day-item-hover", "day-item-focus", "day-item-long", "card-reopen-refused", "day-past-ten", "card-head", "card-back-focus", "card-reopen-focus", "card-reopened", "card-reopen-withheld", "day-list", "day-loading", "day-empty", "day-error", "day-in-place-computer", "day-in-place-phone")),
 ]
 EXPECTED_STATES += [  # UB-17 audit (test_interface_blocks_audit.py)
     "ub-17/chain-head", "ub-17/chain-back", "ub-17/chain-head-focus", "ub-17/chain-figures", "ub-17/msg-answered", "ub-17/msg-delivery",
@@ -380,7 +380,10 @@ def test_the_focus_ring_of_a_block_is_the_theme_ring():
 
 def test_the_panel_and_the_loading_line_rules():
     assert rule(".wb-blk-panel") == declarations("background: var(--wb-raised); border: 1px solid var(--pui-border); border-radius: var(--pui-radius); box-shadow: var(--wb-elev);")
-    assert rule(".wb-blk-loading") == declarations("display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 12px; text-align: center; color: var(--pui-text-muted); font-size: 14px; line-height: 1.5;")
+    assert rule(".wb-blk-loading") == declarations("display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 12px; text-align: center; color: var(--pui-text-muted); font-size: 14px; line-height: 1.5; visibility: hidden; animation: wb-blk-late 0s 300ms forwards !important;")
+    # the line waits 300 ms before it shows or is told, so that a quick read shows none; with reduced motion too
+    css = CSS.read_text(encoding="utf-8")
+    assert "@keyframes wb-blk-late { to { visibility: visible; } }" in css
 
 
 def test_the_spinner_turns_in_0_9_s_and_stands_still_under_reduced_motion():

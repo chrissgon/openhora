@@ -43,7 +43,7 @@ import { roomTabs, roomFrame } from "./control_skills-room.js";
 /** @typedef {{ label: string, name?: string, paired: string, last: string, expires: string, state: "active" | "expired", command: string }} PhoneRow */
 
 /**
- * What the tab shows. `state` "error": the read failed; the tab shows the failure (the service's `message`, else "The read failed.") and Try again, and
+ * What the tab shows. `state` "error": the read failed; the tab shows the failure (the service's `message`, else READ_FAILED of `format.js`) and Try again, and
  * nothing older. `widening` is null when no widening waits; `phones` empty draws "No phone is paired." with "Pair a phone".
  * @typedef {{
  *   state: "ready" | "error", message?: string | null,

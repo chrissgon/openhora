@@ -6,13 +6,14 @@
 // older ones), the filters of the route sent with it; the delegations are the read of runtime-delegations (`GET …/delegations`, G-36, F-48), of which
 // the screen lists those in force with their ready Remove command. The screen draws "loading" while the project list or the record is read, the
 // messages under each day's heading, newest first, and "empty" when the record holds none. A failed record draws the error state, worded by
-// `models/chain.js` `noticeOf` (a route the service does not have: the one sentence of the plan's Q-1, no Try again); a delegations read that failed
+// `models/panel-state.js`; a delegations read that failed
 // draws no Delegations section. The route's filters are kept and drawn on the bar (the block keeps its bar over a failed or empty read when a filter is
 // chosen), so that a copied link keeps them. The filters' values come from the reads: the agents of the `agents` read, the chains, levels and days of
 // the messages read.
 
 import { shownName } from "./chrome.js";
-import { agentOf, messageOf, noticeOf } from "./chain.js";
+import { agentOf, messageOf } from "./chain.js";
+import { panelStateOf } from "./panel-state.js";
 
 /**
  * @typedef {import("../../screens/audit.js").AuditScreenModel} AuditScreenModel
@@ -25,7 +26,6 @@ import { agentOf, messageOf, noticeOf } from "./chain.js";
  * @typedef {import("../reads.js").ReadState} ReadState
  * @typedef {import("./chain.js").MessageRow} MessageRow
  * @typedef {import("./chain.js").PendingRow} PendingRow
- * @typedef {import("./chain.js").Notice} Notice
  * @typedef {{ messages?: MessageRow[], next_before?: number | null }} MessagesAnswer
  * @typedef {{ id: string, agent: string, words: string, in_force: boolean, remove_command?: { label?: string, command?: string } | null }} DelegationRow
  * @typedef {{ delegations?: DelegationRow[] }} DelegationsAnswer
@@ -119,16 +119,17 @@ function keepChosen(list, value, option) {
  * read), `pending` the project's pending decisions. `before` is the cursor of the next older page, or null when the record holds no older message.
  * @param {{ project: string, filters: Filters | null, service: ServiceState, agents?: AgentsAnswer | null, read?: ReadState | null, older?: ReadState[],
  *   delegations?: ReadState | null, states?: Map<string, string> | null, pending?: PendingRow[], now?: Date }} input
- * @returns {AuditScreenModel & { notice: Notice | null, before: number | null }}
+ * @returns {AuditScreenModel & { notice: import("./panel-state.js").PanelState | null, before: number | null }}
  */
 export function auditView({ project, filters, service, agents = null, read = null, older = [], delegations = null, states = null, pending = [], now = new Date() }) {
   /** @type {Record<string, FilterOption[]>} */
   const options = agents ? { agent: agentOptions(agents) } : {};
   const chosen = { ...(filters || {}) };
   const base = { project, chosen, options, days: [], delegations: [], older: false, notice: null, before: null };
-  if (service.state === "loading" || !read || !read.loaded) return { ...base, state: "loading" };
-  const answer = /** @type {MessagesAnswer | null} */ (read.value && !(read.error && read.error.status === 404) ? read.value : null);
-  if (!answer) return { ...base, state: "error", notice: noticeOf(read.error) };
+  const said = service.state === "loading" ? { kind: "loading" } : panelStateOf(service, [read || {}]);
+  if (said && said.kind === "loading") return { ...base, state: "loading" };
+  if (said) return { ...base, state: "error", notice: /** @type {import("./panel-state.js").PanelState} */ (said) };
+  const answer = /** @type {MessagesAnswer} */ (/** @type {ReadState} */ (read).value);
   // the first page, then each older page that answered, in order: the cursor is the last answered page's
   /** @type {MessagesAnswer[]} */
   const pages = [answer];

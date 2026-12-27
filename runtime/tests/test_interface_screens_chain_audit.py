@@ -103,7 +103,7 @@ const backed = { text: back.textContent, calls: [...calls], open: !overlay.hidde
 calls.length = 0;
 screen.set({ state: "error", auditHref: CHAIN.auditHref });
 Array.from(screen.view.el.querySelectorAll("button")).find((b) => b.textContent === "Try again").click();
-const failed = { alert: screen.view.el.querySelector("[role]") && screen.view.el.textContent.includes("The read failed."), label: screen.view.el.attrs["aria-label"],
+const failed = { alert: screen.view.el.querySelector("[role]") && screen.view.el.textContent.includes("This could not be read."), label: screen.view.el.attrs["aria-label"],
   lines: texts(screen.view.el, ".wb-blk-cv-text").length, calls: [...calls] };
 calls.length = 0;
 screen.set({ ...CHAIN, open: false });

@@ -8,7 +8,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, keepFocus } from "./children.js";
 import { spinner } from "./spinner.js";
-import { panel, createHead, title, stateBadge, section, commandBox, errorNote, absentNote, waitsNote, withheldLine } from "./task-detail-parts.js";
+import { panel, createHead, title, stateBadge, section, commandBox, errorNote, withheldLine } from "./task-detail-parts.js";
 import { WORDS, costWord, retryOffered, retryName, copyName, runName, taskRegionName } from "./task-detail-model.js";
 
 /**
@@ -113,45 +113,37 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
   el.append(head.el, body);
 
   /**
-   * @param {{ state: "ready" | "error" | "absent" | "not-accepted", task: import("./task-detail-model.js").Task, back?: string | null, note?: string | null,
+   * @param {{ task: import("./task-detail-model.js").Task, back?: string | null,
    *   retry?: { permitted: boolean, status?: "idle" | "sending" | "refused", refusal?: string } }} model
    * `back`: the opener's name when the detail was opened from another drawer content ("Ada", "Engineering"), else null.
    * `retry.permitted`: the page's permissions allow `retry`; without it the withheld line stands where Retry would be.
    */
-  function set({ state, task, back: opener = null, retry: offer = { permitted: true }, note = null }) {
+  function set({ task, back: opener = null, retry: offer = { permitted: true } }) {
     current = task;
     hasBack = Boolean(opener);
-    el.setAttribute("aria-label", taskRegionName(state, task, size));
+    el.setAttribute("aria-label", taskRegionName(task, size));
     // the title names the task when the read gave one; the state is drawn for every task read, with a title or without
-    const heading = state === "ready" && task.title ? title(task.title) : title("Task ", task.id);
-    head.set({ heading, opener, state: state === "ready" ? stateLine(task) : null });
+    const heading = task.title ? title(task.title) : title("Task ", task.id);
+    head.set({ heading, opener, state: stateLine(task) });
 
     /** @type {HTMLElement[]} */
     const wanted = [];
-    if (state === "absent") {
-      wanted.push(absentNote(`There is no task #${task.id} in this project.`));
-    } else if (state === "not-accepted") {
-      wanted.push(waitsNote(note));
-    } else if (state === "error") {
-      wanted.push(errorNote(WORDS.readFailed));
-    } else {
-      if (retryOffered(task.state)) {
-        const status = offer.status || "idle";
-        sending = status === "sending";
-        if (offer.permitted) {
-          retryButton(task.id, status, retry);
-          if (status === "refused" && offer.refusal) {
-            if (offer.refusal !== refusal.text || !refusal.note) refusal = { text: offer.refusal, note: errorNote(offer.refusal) };
-          } else refusal = { text: "", note: null };
-          syncChildren(actions, refusal.note ? [retry, refusal.note] : [retry]);
-        } else {
-          syncChildren(actions, [withheldLine(WORDS.retryWithheld)]);
-        }
-        wanted.push(actions);
+    if (retryOffered(task.state)) {
+      const status = offer.status || "idle";
+      sending = status === "sending";
+      if (offer.permitted) {
+        retryButton(task.id, status, retry);
+        if (status === "refused" && offer.refusal) {
+          if (offer.refusal !== refusal.text || !refusal.note) refusal = { text: offer.refusal, note: errorNote(offer.refusal) };
+        } else refusal = { text: "", note: null };
+        syncChildren(actions, refusal.note ? [retry, refusal.note] : [retry]);
+      } else {
+        syncChildren(actions, [withheldLine(WORDS.retryWithheld)]);
       }
-      if (task.held) wanted.push(heldBlock(task.held, onCopy));
-      wanted.push(runsBlock(task.runs || [], onCopy));
+      wanted.push(actions);
     }
+    if (task.held) wanted.push(heldBlock(task.held, onCopy));
+    wanted.push(runsBlock(task.runs || [], onCopy));
     keepFocus(body, () => syncChildren(body, wanted));
   }
   return { el, set, grip };

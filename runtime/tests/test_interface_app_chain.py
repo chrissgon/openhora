@@ -5,7 +5,7 @@ The view draws the chain read (`api.chain`, G-34: the chain's head and its messa
 (`interface/js/mocks/world.js`, the page's one fictional dataset, read through its own handler, never typed): the model turns chain 1 of the
 northwind site into the head's figures and its four messages, oldest first. A failed read draws the error state: a route the service does not have
 (a 404 with no sentence of its own, or the service's default one) the plan's Q-1 sentence, "This needs a newer openhora service.", with no Try again;
-another 404 its own sentence; any other failure "The read failed." with Try again. The mount registers the one read, sends nothing, stands in the base's
+another 404 its own sentence; any other failure "This could not be read." with Try again. The mount registers the one read, sends nothing, stands in the base's
 frame (the drawer on a computer, the sheet on a phone) and closes once on Close and Escape. Last, the shell opens a chain's route in the building's drawer.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_chain.py
@@ -42,16 +42,17 @@ await fromWorld("chains/1");     // the world builds its state on its first answ
 @needs_node
 def test_the_model_draws_the_chain_reads_head_and_its_messages_oldest_first(tmp_path):
     out = node(tmp_path, WORLD + r"""
-import { chainView, NOT_AVAILABLE, WAITS_FOR } from "@JS@/app/models/chain.js";
+import { chainView, WAITS_FOR } from "@JS@/app/models/chain.js";
+import { NEWER } from "@JS@/app/models/panel-state.js";
 const PID = "000000000000";
 const answer = await fromWorld("chains/1");
 const read = { loaded: true, value: answer, error: null };
 const states = new Map([["planning", "idle"], ["ada", "working"], ["bruno", "waiting"], ["clara", "idle"]]);
 console.log(JSON.stringify({ answer, view: chainView({ project: PID, chain: 1, read, states }), loading: chainView({ project: PID, chain: 1 }),
-  noStates: chainView({ project: PID, chain: 1, read }).messages[0].from, NOT_AVAILABLE, WAITS_FOR }));
+  noStates: chainView({ project: PID, chain: 1, read }).messages[0].from, NEWER, WAITS_FOR }));
 """)
     answer, view = out["answer"], out["view"]
-    assert view["state"] == "ready" and view["notice"] is None and view["auditHref"] == "#/p/000000000000/audit?chain=1"
+    assert view["state"] == "ready" and "notice" not in view and view["auditHref"] == "#/p/000000000000/audit?chain=1"
     assert view["chain"] == {"starter": answer["starter"], "hops": answer["hop_count"], "hopLimit": answer["hop_limit"], "spend": answer["spent_usd"],
                              "budget": answer["budget_usd"], "stop": None}
     rows = sorted(answer["messages"], key=lambda m: m["id"])
@@ -63,28 +64,31 @@ console.log(JSON.stringify({ answer, view: chainView({ project: PID, chain: 1, r
     first = view["messages"][0]
     assert first["from"] == {"id": "planning", "name": "Reception", "state": "idle"} and first["to"] == {"id": "bruno", "name": "bruno", "state": "waiting"}
     assert out["noStates"]["state"] == "idle", "with the agents not read, no agent is drawn as gone"
-    assert out["loading"] == {"open": True, "state": "ready", "back": None, "auditHref": "#/p/000000000000/audit?chain=1", "messages": [], "notice": None}
-    assert out["NOT_AVAILABLE"] == NOT_AVAILABLE and out["WAITS_FOR"] == ["G-33", "G-34"]
+    assert out["loading"] is None, "with no answer there is no view: the mount says why"
+    assert out["NEWER"] == NOT_AVAILABLE and out["WAITS_FOR"] == ["G-33", "G-34"]
 
 
 @needs_node
 def test_a_failed_read_says_not_available_only_for_a_route_the_service_lacks(tmp_path):
     out = node(tmp_path, WORLD + r"""
-import { chainView, noticeOf, NO_SUCH_ROUTE } from "@JS@/app/models/chain.js";
+import { chainView } from "@JS@/app/models/chain.js";
+import { failureOf } from "@JS@/app/models/panel-state.js";
 const PID = "000000000000";
-const failed = (status, word, message) => chainView({ project: PID, chain: 3, read: { loaded: true, value: null, error: { status, word, message } } });
+const failed = (status, word, message) => failureOf({ status, word, message });
 let missing = null;
 try { await fromWorld("chains/3"); } catch (e) { missing = { status: e.status, word: e.word, message: e.message }; }
 const kept = chainView({ project: PID, chain: 1, read: { loaded: true, value: await fromWorld("chains/1"), error: { status: 0, word: "network", message: "lost" } } });
-console.log(JSON.stringify({ bare: failed(404, "not_found", "not_found"), route: failed(404, "not_found", NO_SUCH_ROUTE), missing, chain3: failed(404, missing.word, missing.message),
-  other: failed(500, "internal", "boom"), kept: [kept.state, kept.messages.length], none: noticeOf(null) }));
+console.log(JSON.stringify({ bare: failed(404, "not_found", "not_found"), route: failed(404, "not_found", "no such route, project or file"), missing,
+  chain3: failed(404, missing.word, missing.message), other: failed(500, "internal", "boom"), kept: [kept.state, kept.messages.length],
+  none: chainView({ project: PID, chain: 3, read: { loaded: true, value: null, error: missing } }) }));
 """)
-    assert out["bare"]["state"] == "error" and out["bare"]["notice"] == {"text": NOT_AVAILABLE, "retry": False}
-    assert out["route"]["notice"] == {"text": NOT_AVAILABLE, "retry": False}, "the service's default 404 sentence is an unknown path: a route it lacks"
-    assert out["missing"]["status"] == 404 and out["chain3"]["notice"] == {"text": out["missing"]["message"], "retry": False}, "no such chain: its own sentence"
-    assert out["other"]["state"] == "error" and out["other"]["notice"] is None, "any other failure: The read failed. and Try again"
+    newer = {"kind": "newer", "text": NOT_AVAILABLE, "retry": False}
+    assert out["bare"] == newer
+    assert out["route"] == newer, "the service's default 404 sentence is an unknown path: a route it lacks"
+    assert out["missing"]["status"] == 404 and out["chain3"] == {"kind": "gone", "text": out["missing"]["message"], "retry": False}, "no such chain: its own sentence"
+    assert out["other"] == {"kind": "failed", "text": "This could not be read.", "retry": True}, "any other failure: its own words are not drawn, and Try again"
     assert out["kept"] == ["ready", 4], "a later failure keeps the last answer drawn"
-    assert out["none"] is None
+    assert out["none"] is None, "a chain that is not there has no view"
 
 
 @needs_node
@@ -156,11 +160,11 @@ m.update(context(at, { frame }));
 await settle();
 m.update(context(at, { frame }));
 const el = frame.overlay.children[0];
-console.log(JSON.stringify({ note: el.querySelector(".wb-blk-tfail .wb-blk-note-text").textContent,
-  shown: el.querySelectorAll(".wb-blk-tfail button").filter((b) => !b.hidden).length, text: el.textContent }));
+console.log(JSON.stringify({ note: el.querySelector(".wb-blk-pl-empty").textContent,
+  shown: el.querySelectorAll("button").filter((b) => b.textContent === "Try again" && !b.hidden).length, text: el.textContent }));
 """)
     assert out["note"] == NOT_AVAILABLE and out["shown"] == 0, "Q-1: one sentence, no command and no Try again"
-    assert "The read failed." not in out["text"]
+    assert "This could not be read." not in out["text"]
 
 
 @needs_node
@@ -182,7 +186,7 @@ await settle();
 m.update(context(at, { frame }));
 console.log(JSON.stringify({ note, shown: retry.length, calls: calls.length, after: frame.overlay.children[0].querySelectorAll(".pui-checkpoint").length }));
 """)
-    assert out == {"note": "The read failed.", "shown": 1, "calls": 2, "after": 4}
+    assert out == {"note": "This could not be read.", "shown": 1, "calls": 2, "after": 4}
 
 
 @needs_node
@@ -212,6 +216,6 @@ app.start();
 await settle();
 const s = app.state();
 const drawer = one(".wb-scr-overlay");
-console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.attrs.class, note: drawer.querySelector(".wb-blk-note-text").textContent }));
+console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.attrs.class, note: drawer.querySelector(".wb-blk-pl-empty").textContent }));
 """)
     assert out == {"base": "world", "overlay": "chain", "place": "wb-scr-overlay is-drawer", "note": NOT_AVAILABLE}

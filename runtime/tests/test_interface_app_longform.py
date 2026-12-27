@@ -196,6 +196,7 @@ def node(tmp_path, scenario: dict, body: str, mount_path=MOUNT) -> dict:
 MODEL_RUN = r"""
 import "@FAKE@";
 import * as model from "@JS@/app/models/longform.js";
+import { panelStateOf } from "@JS@/app/models/panel-state.js";
 const A = @ANSWERS@;
 const loaded = (value) => ({ value, error: null, loaded: true });
 const out = {
@@ -205,9 +206,9 @@ const out = {
   absent: model.instructionsModel({ state: loaded(A.absent), answer: A.absent }),
   absentBase: model.instructionsBase(A.absent),
   sent: model.instructionsModel({ state: loaded(A.present), answer: A.present, text: "my text", refused: "refused because" }),
-  failed: model.instructionsModel({ state: { value: undefined, error: { status: 0, word: "network", message: "The service did not answer.", next: null }, loaded: true }, answer: null }),
+  failed: panelStateOf({ state: "ready" }, [{ value: undefined, error: { status: 0, word: "network", message: "The service did not answer.", next: null }, loaded: true }]),
   held: model.heldModel({ state: loaded(A.attachments), notes: { h1: "The service refused it." } }),
-  heldFailed: model.heldModel({ state: { value: undefined, error: { status: 500, word: "internal", message: "", next: null }, loaded: true } }),
+  heldFailed: panelStateOf({ state: "ready" }, [{ value: undefined, error: { status: 500, word: "internal", message: "", next: null }, loaded: true }]),
   routines: model.routinesModel({ state: loaded(A.listed), preview: model.routinePreview(A.one), canWrite: true }),
   preview: model.routinePreview(A.one),
   noPreview: model.routinePreview({ ...A.one, approve: undefined }),
@@ -254,7 +255,7 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     assert out["presentBase"] == present["sha256"] and out["absentBase"] == "none", "a Save's base is the answer's sha256, or the word for no file"
     assert out["absent"] == {"state": "ready", "text": "", "refused": None}
     assert out["sent"] == {"state": "ready", "text": "my text", "refused": "refused because"}, "the text sent and its refusal are drawn"
-    assert out["failed"] == {"state": "error", "error": "The service did not answer.", "text": ""}
+    assert out["failed"] == {"kind": "failed", "text": "This could not be read.", "retry": True}, "a read that failed before any answer draws no form"
 
     held = out["held"]
     assert held["state"] == "ready" and [f["id"] for f in held["files"]] == [r["id"] for r in attachments["held"]]
@@ -265,7 +266,7 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     assert "never added as a source" in picture["line"] and "profile staff" in picture["line"], "a picture is only saved; the profile is named"
     assert len(held["decisions"]) == 5 and held["decisions"][0] == "old-1.pdf: added as old-1, version 1" and held["decisions"][1] == "old-2.pdf: refused (too_big)"
     assert "4040404040" not in json.dumps(held), "a row never carries the sender's id"
-    assert out["heldFailed"] == {"state": "error", "error": "The read failed.", "files": [], "decisions": []}
+    assert out["heldFailed"] == {"kind": "failed", "text": "This could not be read.", "retry": True}
 
     rows = out["routines"]["routines"]
     names = [r["name"] for r in listed["routines"]]
@@ -621,7 +622,7 @@ press(p, "Try again");
 await settle();
 console.log(JSON.stringify({ failed, reads: sent("attachments").length, now: textOf(panel()) }));
 """)
-    assert "The store could not be read." in out["failed"] and out["reads"] == 2
+    assert "This could not be read." in out["failed"] and "The store could not be read." not in out["failed"] and out["reads"] == 2
     assert "price-list.pdf" in out["now"]
 
 

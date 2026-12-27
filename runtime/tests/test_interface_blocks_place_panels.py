@@ -225,7 +225,7 @@ def test_the_parts_command_copy_leaves_failure_section(tmp_path):
     assert o["held"] == "Copy: the held task"
     assert o["label"] == "Start" and o["code"] == "openhora serve --project northwind-site --messaging telegram"
     assert o["leaves"] == ["What leaves the platform", ["Leaves", "Never leaves"], ["A", "B", "C"]]
-    assert o["fail"] == ["alert", "The read failed.Try again", "The read failed: the service did not answer in time.Try again", "Try again"]
+    assert o["fail"] == ["alert", "This could not be read.Try again", "The read failed: the service did not answer in time.Try again", "Try again"]
     assert o["sect"] == ["SECTION", "Sources", "Sources4", "pui-badge pui-soft pui-theme pui-rounded-full", "What the section holds, in one muted line.",
                          ["Platform", "State"], "Telegram"]
     assert o["empty"] == ["status"]
@@ -290,7 +290,7 @@ def test_the_channel_panel_sections_words_and_states(tmp_path):
     assert o["emptySections"] == ["Details", "Commands", "What leaves the platform", "Senders", "Interpreter"]
     assert o["emptyText"] == "No sender is listed, so the bridge skips this channel."
     assert o["emptyLine"] == "The interpreter does not read this channel's lines."
-    assert o["err"] == "The read failed.Try again" and o["calls"][-1] == "retry"
+    assert o["err"] == "This could not be read.Try again" and o["calls"][-1] == "retry"
     warn = [["wb-blk-note pui-soft pui-warn", None, t] for t in ("Telegram is not delivering messages.", "A message was not delivered.")]
     got = o["undelivered"]
     assert got["ready"] == warn and got["first"] == "wb-blk-note pui-soft pui-warn", "the notes come first in Details, with no alert role"
@@ -643,7 +643,7 @@ def test_the_room_board_columns_rows_held_and_keys(tmp_path):
     assert o["held"] == ["held: slots full", "wb-icon wb-icon-pin wb-i12", "Copy: the held task", "openhora tasks --held --project northwind-site"]
     assert o["empty"] == ["Design board, empty", "No task in this room yet.", "status"]
     assert o["reception"] == [["To do"], "Plan the Harbor app release, no agent, requested", "no agentrequested"]
-    assert o["err"] == "The read failed.Try again"
+    assert o["err"] == "This could not be read.Try again"
 
 
 # --- the long forms ------------------------------------------------------------------------------------------------------------
