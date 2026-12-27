@@ -729,7 +729,8 @@ export function mount(first) {
         store().show(shower, [key_], heard);
         // a description has no hash: the text read, trimmed, is what a Save was sent over
         const { dropped } = store().settle(key_, described(), described().trim(), (a, b) => a.trim() === b.trim(), (_, from) => described().trim() !== from);
-        if (dropped) memory = { ...memory, line: null };
+        // read as saved, also where its answer was lost: the editor closes, as the long texts do
+        if (dropped) { memory = { ...memory, line: null, editing: false, heldBack: false }; last = ""; }
         const entry = store().get(key_);
         const written = typeof entry?.text === "string" ? { draft: entry.text, began: entry.base ?? null } : {};
         const shownMemory = { ...memory, ...written, editing: Boolean(memory.editing || written.draft !== undefined), line: memory.line || entry?.refused || null };

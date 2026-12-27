@@ -279,6 +279,8 @@ export function createReads(options = {}) {
   let watcher = null;
   let generation = 0;
   let reloads = 0;
+  /** After `stop()`, a list or a reload that was waiting its turn does not begin; `watch()` starts the cache again. */
+  let stopped = false;
 
   /** @param {string | null} project @param {string} read @param {unknown[]} args */
   const idOf = (project, read, args) => JSON.stringify([project, read, args]);
@@ -428,13 +430,17 @@ export function createReads(options = {}) {
    * first time gets its `pending` read here. A list that fails keeps the last one, and the watcher reads everything again after its retry time.
    */
   const listAgain = coalesce(async () => {
+    if (stopped) return false;
     const mine = generation;
     /** @type {string[]} */
     const changed = [];
     await load(projectsEntry, changed);
     if (mine !== generation) return false;
     syncPending();
-    for (const entry of entries.values()) if (entry.read === "pending" && entry.pinned && !entry.loaded && !entry.flight) loadNow(entry);
+    // a new project's first read of its decisions that fails is read again after the retry time, as the list
+    for (const entry of entries.values()) {
+      if (entry.read === "pending" && entry.pinned && !entry.loaded && !entry.flight) loadNow(entry).then((ok) => { if (!ok && mine === generation && watcher) watcher.missed(); });
+    }
     sayFailure(changed);
     notify(changed);
     if (listMissed() && watcher) watcher.missed();
@@ -465,6 +471,7 @@ export function createReads(options = {}) {
    * @returns {Promise<boolean>}
    */
   async function run(reason) {
+    if (stopped) return false;
     const mine = generation;
     /** @type {string[]} */
     const changed = [];
@@ -655,6 +662,7 @@ export function createReads(options = {}) {
      */
     watch(timers) {
       if (watcher) watcher.stop();
+      stopped = false;
       watcher = /** @type {Watcher} */ (createWatcher({ ...timers, read: signal, reload }));
       return watcher;
     },
@@ -759,6 +767,7 @@ export function createReads(options = {}) {
 
     /** Stop everything: the watcher, the jobs followed, and any reload in flight draws nothing. */
     stop() {
+      stopped = true;
       generation += 1;
       if (watcher) watcher.stop();
       watcher = null;

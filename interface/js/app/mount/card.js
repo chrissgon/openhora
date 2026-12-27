@@ -118,8 +118,8 @@ export function createDecision({ redraw, onNext }) {
   let statusHandle = null;
   /** Whether what the person typed on this decision before was given back: once after each aim, never over what is typed next. */
   let restored = false;
-  /** The read after an answer failed, so what was drawn from the answer is not confirmed: the next read that answers judges it. */
-  let unconfirmed = false;
+  /** The read cache's mark of the answer a write gave (`state.done`): only a read asked after it may take that word back. */
+  let answered = 0;
   /** Each aim at a decision, and the dispose, start a new generation: an answer that comes back for an earlier one draws nothing. */
   let generation = 0;
   const state = {
@@ -169,7 +169,6 @@ export function createDecision({ redraw, onNext }) {
     id = d;
     state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false; state.handed = null;
     restored = false;
-    unconfirmed = false;
     if (p && d !== null && typeof next.api.status === "function") statusHandle = next.reads.use({ project: p, read: "status" }, next.api.status, p);
     // a client without the read (a stand-in of a test) draws no card, as a decision not read yet
     if (p && d !== null && typeof next.api.pendingItem === "function") handle = next.reads.use({ project: p, read: "pending-item" }, next.api.pendingItem, p, d);
@@ -243,7 +242,8 @@ export function createDecision({ redraw, onNext }) {
     const listed = flows();
     const flowsFailed = flowsHandle ? flowsHandle.state().error : null;
     const reading = state.choosing && listed === null && !flowsFailed;
-    if (unconfirmed && !error()) judge(it);
+    // what was read wins over what the answer of a write said: a read asked after it that shows the decision open draws it open
+    if (state.done && isOpen(it) && handle?.since(answered)) state.done = null;
     const lan = !onLoopback(hostOf(c.address));
     localReads(c, p, it, lan);
     const before = typedBefore(it);
@@ -278,22 +278,13 @@ export function createDecision({ redraw, onNext }) {
     return api.cancel(p, request.task);
   }
 
-  /** What was read wins over what the answer of a write said: a decision read as still open is drawn open. @param {PendingItem} it */
-  function judge(it) {
-    unconfirmed = false;
-    if (isOpen(it)) state.done = null;
-  }
-
   /**
-   * Read the decision again (the card after an answer, a failure or an out-of-date click), then draw. A read that fails leaves the answer standing,
-   * until a later one answers. @param {number} mine
+   * Read the decision again (the card after an answer, a failure or an out-of-date click), then draw. A read that fails or never comes leaves the
+   * answer standing, until a later one answers. @param {number} mine
    */
   async function reread(mine) {
     if (handle) await handle.fresh();     // a read asked after the answer: one already on its way was asked before the write and would undo it
     if (mine !== generation) return;
-    const it = item();
-    if (error()) unconfirmed = Boolean(state.done);
-    else if (it) judge(it);
     redraw();
   }
 
@@ -336,7 +327,7 @@ export function createDecision({ redraw, onNext }) {
     if (mine !== generation) return;
     state.busy = null;
     state.failure = failure;
-    if (!failure) state.done = word;
+    if (!failure) { state.done = word; answered = handle ? handle.mark() : 0; }
     redraw();
     await reread(mine);
   }
