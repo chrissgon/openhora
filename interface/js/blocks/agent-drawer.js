@@ -22,7 +22,7 @@ import { settingsTab } from "./agent-settings.js";
  * @typedef {{ name: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
  * @typedef {{ state: "loading" | "ready" | "not-accepted", agent: AgentHead, tab?: string,
  *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean, failed?: boolean, sending?: boolean },
- *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0] }} DrawerModel
+ *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0], note?: string }} DrawerModel `note`: the service's sentence of a project it cannot read
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
  *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string,
  *     textOf?: (place: "chat" | "profile" | "memory") => ({ text?: string | null, base?: string | null } | null),
@@ -151,7 +151,7 @@ export function createAgentDrawer(handlers) {
     if (view !== shown) { body.scrollTop = 0; shown = view; }
     if (keeperFor !== agent.name) { keeper = createFieldKeeper(); keeperFor = agent.name; }
     // the body is drawn again only when what it shows changed (`key`): a poll that changes the head alone keeps the body as it is
-    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", loading || refused ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
+    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", refused ? model.note || null : loading ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
     const redraw = key !== drawn;
     drawn = key;
     body.classList.toggle("is-chat", !loading && !refused && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));
@@ -168,7 +168,7 @@ export function createAgentDrawer(handlers) {
       if (redraw) content.push(loadingLine(`Loading ${agent.name}...`));
       parts.push(body);
     } else if (refused) {
-      if (redraw) content.push(note("warn", WAITS_ACCEPTANCE));
+      if (redraw) content.push(note("warn", model.note || WAITS_ACCEPTANCE));
       parts.push(body);
     } else if (!inConfig) {
       // agents EDGE-5: no state, Follow or Pause; Needs you still lists the open decision so that it can be reached

@@ -410,3 +410,11 @@ def test_an_error_in_the_cancel_of_a_card_is_not_read_as_a_new_line(world, monke
     monkeypatch.setattr(w.b.bridge, "say", lambda project, chat, text: heard.append(text))
     w.reply("cancel")
     assert not heard and not plans_of() and state(w, w.number)[0] == "open"
+
+
+def test_a_cancel_replied_to_a_review_that_may_go_back_asks_and_after_it_went_back_says_the_card_is_closed(world):
+    w = world("review")
+    ctx = ek.ops_core.context(w.path)
+    ctx["conn"].execute("UPDATE pending_decisions SET status='resolved', resolution='sent_back' WHERE id=?", (w.number,))
+    ctx["conn"].commit()
+    assert w.reply("cancel") == [phrases.text("TAP_CLOSED", {"language": "en"})] and not plans_of() and state(w, w.number)[2] != "cancelled"

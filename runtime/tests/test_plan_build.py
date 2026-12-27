@@ -10,6 +10,7 @@ import pytest
 
 import standin_tree as st
 
+phrases = st.load("phrases")
 plan = st.load("plan")
 flow_files = st.load("flow_files")
 ops = st.load("ops")
@@ -118,3 +119,16 @@ def test_the_brand_flow_plans_five_tasks_and_only_the_strategy_is_ready_at_first
     assert [(t["key"], t["state"]) for t in added["tasks"]] == [
         ("strategy", "ready"), ("name", "planned"), ("identity", "planned"), ("voice", "planned"),
         ("guidelines", "planned")]
+
+
+def test_the_plan_says_the_round_and_keeps_its_hash():
+    """#1449: a review with code work before it makes the plan say the one round; the tasks, and so their hash, are what they were."""
+    tasks = [
+        {"key": "implement", "skill": "eng-implement", "title": "Implement", "text": "a", "depends_on": [], "milestone": False, "web": False},
+        {"key": "review", "skill": "eng-code-review", "title": "Review", "text": "b", "depends_on": ["implement"], "milestone": False, "web": False}]
+    made = plan.build(REQUEST, tasks, None, "named", LIMITS, [])
+    assert made["payload"]["repair_rounds"] == 1 and phrases.en("PLAN_REPAIR_ROUND") in made["body"]
+    assert made["payload"]["plan_sha256"] == plan.plan_hash(tasks) and made["payload"]["tasks"] == tasks
+    for without in ([tasks[1] | {"depends_on": []}], [tasks[0] | {"skill": "eng-docs"}, tasks[1]], [tasks[0]]):
+        other = plan.build(REQUEST, without, None, "named", LIMITS, [])
+        assert "repair_rounds" not in other["payload"] and phrases.en("PLAN_REPAIR_ROUND") not in other["body"], without

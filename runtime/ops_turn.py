@@ -404,10 +404,15 @@ def asked_open(project: str, sender) -> dict:
     plan = plan_confirm.live(project, sender)
     if plan is not None:
         found["plan"] = plan.get("order", 0)
-    ctx = ops_say.core.context(project)
-    if ops_say.may_talk(ctx, "messaging", sender) and ops_say._open_question(ctx, "messaging", sender) is not None:
-        item = ops_say.pending_items.find(ops_say._binding_key(ctx, sender), "router")
-        found["router"] = item.get("order", 0) if item else 0
+    if not found:      # the router's question alone needs no choice: the store is not read
+        return found
+    try:
+        ctx = ops_say.core.context(project)
+        if ops_say.may_talk(ctx, "messaging", sender) and ops_say._open_question(ctx, "messaging", sender) is not None:
+            item = ops_say.pending_items.find(ops_say._binding_key(ctx, sender), "router")
+            found["router"] = item.get("order", 0) if item else 0
+    except Exception:      # noqa: BLE001  (a store that cannot be read: the line's moment says UNREAD, and no router question is answered)
+        pass
     return found
 
 

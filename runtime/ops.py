@@ -202,6 +202,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
+import brand_texts  # noqa: E402  (#1453: an answer that holds a credential is refused before the card closes)
 import ops_plan_level  # noqa: E402  (the level of a plan: `plan-level`, and the refusal of a replaced plan; #1450)
 from ops_plan_level import plan_level  # noqa: E402,F401  (the operation `plan-level`)
 import ops_question  # noqa: E402  (a question turned down is closed with its request: reject on a question)
@@ -210,6 +211,7 @@ import ops_reads  # noqa: E402  (the reads of the interface; this file re-export
 import ops_requests  # noqa: E402  (the router's run on a request: `route` calls it as ops_requests.<name>, and so does ops_round._reroute; 44-C3)
 import ops_runs  # noqa: E402  (the runs of tasks and the dispatcher's round; this file re-exports `run_task`, `dispatch` and `reap`)
 import ops_task_run  # noqa: E402  (the start and the body of a run and the gate that turns its effect into a pending approval, 44-C4a; this file re-exports the names at its end)
+import ops_send_back  # noqa: E402  (a review that asks for changes sends the work back, #1449: `release` calls it)
 import ops_round  # noqa: E402  (the dispatcher's round and the releases a mode makes, 44-C4b; this file re-exports the names at its end)
 from ops_conversation import conversation_closed, conversation_command, conversation_company, conversation_holds, conversation_state, conversation_told, exact_answer, notice_state  # noqa: E402,F401  (1b: what the messaging bridge asks about the conversation)
 import ops_say  # noqa: E402  (the conversation and its queue; this file re-exports `say` at its end)
@@ -516,7 +518,7 @@ def _actions(store, item: dict) -> list:
         return words
     if kind == "your_document":
         return []
-    return [word for word in store.RESOLUTIONS if word != "released" or kind in store.RELEASABLE_KINDS]
+    return ops_send_back.actions(item, [word for word in store.RESOLUTIONS if word != "released" or kind in store.RELEASABLE_KINDS])
 
 
 def _agent_by_task(rows: list) -> dict:
@@ -585,10 +587,10 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
         # PB24: a reply question that lapsed was asked again as a new card; the reply to the old one is refused with one line that points to the new one
         newer = [d for d in core._stored(ctx, ctx["store"].pending_list, "open", before["task_id"]) if (d.get("payload") or {}).get("reply") is True]
         raise core.OpsError(phrases.text("ASK_STALE" if newer else "ASK_CLOSED", ctx["cfg"]), 2)
-    if before["kind"] == "effect" and \
-            APPROVAL_WORDS.fullmatch(said.strip()):
+    if before["kind"] == "effect" and APPROVAL_WORDS.fullmatch(said.strip()):
         raise core.OpsError(f"pending decision {pending_id} is an effect: an approval is given with approve --id {pending_id} "
                        "--sha256 <its hash>, never as an answer (the next run would read it as the skill's yes)", 2)
+    brand_texts.refuse(ctx, before, said)
     used = []
     if with_comments:
         item = core._stored(ctx, ctx["store"].pending_get, pending_id)
@@ -644,15 +646,15 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
     return {**out, "state": {"written": True}}
 
 
-def release(project: str, pending_id: int, channel: str | None = None, sender: str | None = None) -> dict:
+def release(project: str, pending_id: int, channel: str | None = None, sender: str | None = None, send_back: bool = False) -> dict:
     """Release a delivery (a pending decision of kind review). The task is done; the tasks that depended on it
     become ready. The delivery stays a draft: releasing is not approving. What a release starts (stage 6,
     _after_release) follows in the same call: the brief's delivery routed again (one run of the router, holding the
     route lock, so the release is refused while the router answers another request), the backlog's sub-tasks; its result is
-    under "after"."""
+    under "after". With send_back (#1449) nothing is released: the work goes back to be repaired (runtime/ops_send_back.py)."""
     ctx = core.context(project)
     ops_actor.guard(ctx, "release", channel, sender)
-    return ops_round._release(ctx, pending_id, by="user", actor=ops_actor.label(ctx["cfg"], channel, sender))
+    return (ops_send_back.send_back if send_back else ops_round._release)(ctx, pending_id, by="user", actor=ops_actor.label(ctx["cfg"], channel, sender))
 
 
 def retry(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:

@@ -198,7 +198,7 @@ def env(tmp_path, monkeypatch):
         shutil.copy(REPO / "runtime" / name, wb / "runtime" / name)
     shutil.copytree(REPO / "runtime" / "registry", wb / "runtime" / "registry")  # the word lists the registry reads when `ops` imports its siblings (44-B: `event_lookup` is imported at the top)
     roles = json.loads((REPO / "runtime" / "roles.json").read_text())  # which it checks against the skills and packs it names
-    for skill in (roles["router"], roles["brief"], roles["subtask"], roles["review"], roles["design"], *([roles["answer"]] if "answer" in roles else [])):
+    for skill in (roles["router"], roles["brief"], roles["subtask"], roles["review"], roles["design"], roles["repair"], *roles["code_writers"], *([roles["answer"]] if "answer" in roles else [])):
         (wb / "skills" / skill).mkdir(parents=True, exist_ok=True)
         (wb / "skills" / skill / "SKILL.md").write_text(f"---\nname: {skill}\n---\n")
     (wb / "packs").mkdir()
@@ -653,6 +653,19 @@ def test_a_childs_broken_traceback_keeps_its_type_and_reads_no_file_from_the_mes
     assert said(seven) == "unexpected error E3, then E4, then E5, then E6, then E7"      # the last five of a chain, with the error that broke
     long = top + "".join(f'  File "/a/b.py", line {n}, in f\n' for n in range(1, 13)) + "KeyError: 'Zanzibar'\n"
     assert said(long) == "unexpected error KeyError at " + " > ".join(f"b.py:{n}" for n in range(5, 13))      # the last eight calls
+
+
+def test_a_broken_child_is_said_without_its_message_when_the_shared_reader_is_not_at_hand(monkeypatch):
+    """The reader is providers/resolve.py's; a snapshot without that file still keeps the message out."""
+    social = social_module()
+    def nowhere(workbench):
+        raise social.Fail("providers/resolve.py not found", 3)
+    monkeypatch.setattr(social, "load_resolution", nowhere)
+    assert social.without_message(f"reading\nTraceback (most recent call last):\nKeyError: '{MARK}'\n") == "reading\nunexpected error"
+    assert social.without_message("403 not enough permissions") == "403 not enough permissions"
+    assert social.without_message(f'reading\n  File "/a/b.py", line 1\n    "{MARK}\nSyntaxError: unterminated\n') == "reading\nunexpected error"      # no header
+    monkeypatch.setattr(social, "load_resolution", lambda workbench: object())      # an older copy of the reader, with no such function
+    assert social.without_message(f"reading\nTraceback (most recent call last):\nKeyError: '{MARK}'\n") == "reading\nunexpected error"
 
 
 def test_an_unexpected_error_in_an_event_is_type_and_place_in_the_note_the_run_and_the_log(env, monkeypatch, capsys):

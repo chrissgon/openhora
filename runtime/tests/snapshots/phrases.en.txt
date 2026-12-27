@@ -177,6 +177,11 @@ BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\nIn <beats> par
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nNo picture was made to show where the face is.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_STILL: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nA picture was made to show where the face is.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_STILL_ONE: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nA picture was made to show where the face is.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
+BRAND_TEXTS_ASKED: Send texts the brand itself wrote, three or more if you can: posts, replies, emails or site pages. Put them all in one reply, without private data. Say if someone else wrote any. If there are none, release this step to go on without them.
+BRAND_TEXTS_ASKED_AGAIN: This step ended without writing how the brand speaks. See why below. Reply here, or release it to go on as it is.
+BRAND_TEXTS_SECRET: The texts were not saved: one of them seems to hold a password or key. Take it out and reply again.
+BRAND_TEXTS_TITLE: Texts the brand wrote
+BRAND_VOICE_NOT_DEFINED: How the brand speaks is not defined yet. Say this in the guide, and make up no rule and no example.
 CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replying "yes" or "no" (with no question mark) while it is the last message.
 CAN_YES: Yes, I can do that from here: just ask. Nothing is changed before you approve it.
 CARD_ACCOUNT: Account: ana@mail.example (ana@mail.example)
@@ -307,6 +312,7 @@ CARD_MAIL_SEND: The platform sends this e-mail from your own account when you ap
 CARD_MAIL_SUBJECT: Subject: Lunch on Friday
 CARD_MAIL_SUBJECT_REPLY: Subject: Lunch on Friday
 CARD_MAIL_TO: To: ana@mail.example, bruno@mail.example
+CARD_NO_CANCEL: There is nothing to cancel in that message, so nothing was changed.
 CARD_TODO_ADD: The platform adds this task when you approve, and nothing else.
 CARD_TODO_DONE: The platform marks this task as completed when you approve, only if it is still as read at Wed 21/10/2026 12:00.
 CARD_TODO_LIST: List: one, two, three (Example Calendar)
@@ -725,6 +731,7 @@ NOT_OPEN: Pending decision 12 is pending, not open.
 NOT_OPEN_DONE: Decision #12 is not open any more. Result: pending.
 NOT_REJECTABLE: Pending decision 12 is a plan: reject takes a plan, an acceptance, an effect or a question.
 NOT_RELEASABLE: Pending decision 12 is a plan: it is answered, not released.
+NOT_SENT_BACK: #12 cannot go back to be fixed. Only code that a review did not approve can, while that review is open.
 NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was done.
 NO_CARD: Act on the card sent to you (send /pending).
 NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
@@ -980,6 +987,7 @@ PLAN_NOT_LAST: To confirm, reply "yes" to the question that ends in "Shall I go 
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.
 PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
 PLAN_READING: I am reading your newer message first, so I did nothing with this answer. If my question still stands, answer it again.
+PLAN_REPAIR_ROUND: If a review asks for changes, the work may go back once to be fixed and reviewed again, without you where your settings allow it. That is two more runs for each review. After that, you decide.
 PLAN_REPLACED: This plan was replaced. Look at the new one.
 PLAN_REPLY_HOW_ACCOUNT: Reply with the name of the account.
 PLAN_REPLY_HOW_EMAIL: Reply "yes" to this message to confirm.
@@ -1106,7 +1114,9 @@ REST_OF_REQUEST: the rest of this request
 RETRY_NOTHING: Number 12 cannot run again now: only a task that failed or was stopped can.
 RETRY_READY: Task 12 is already ready to run.
 REVIEW_ASKS_CHANGES: The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_ASKS_CHANGES_AUTO: The review asked for changes. See below what it found. Where your settings allow it, the work goes back without you to be fixed and reviewed again. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_REPAIR_FAILED: The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
 RM_BEING_SENT: Reminder 3 is being sent now.
@@ -1186,6 +1196,7 @@ RV_NOT_REVISABLE: To change this card, reject it and ask again.
 RV_RECIPIENTS: I can change who receives this e-mail only when this card has one recipient and the line holds just the request and the whole new address, with no name, copy or other change. The card stays as it was.
 RV_REPLACED: That card was replaced by a newer one. Change the newer card, or ask again.
 SEND_LINE: Send one line of text
+SENT_BACK: #42: the work went back to be fixed. Then it will be reviewed again.
 SKIPPED: Not read, too large for one question: Ana Lima.
 SNAPSHOT_HERE: Questions about your e-mail and calendar are not answered here. Ask on the platform's page. Nothing was done.
 SOURCE_REFUSED: I could not use one of the sources: it is the only free slot Nothing was done.

@@ -1,0 +1,11 @@
+{
+  "package": "runtime-1449-2",
+  "table": {
+    "PLAN_REPAIR_ROUND": "Se uma revisão pedir mudanças, o trabalho pode voltar uma vez para ser corrigido e revisado de novo, sem você se as suas configurações permitirem. São mais duas execuções por revisão. Depois disso, você decide.",
+    "REVIEW_ASKS_CHANGES_AUTO": "A revisão pediu mudanças. Veja abaixo o que ela encontrou. Se as suas configurações permitirem, o trabalho volta sem você para ser corrigido e revisado de novo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.",
+    "REVIEW_REPAIR_FAILED": "O trabalho voltou depois da revisão, mas a correção não terminou, então ele parou aqui. Veja abaixo o que a revisão encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.",
+    "SENT_BACK": "#{id}: o trabalho voltou para ser corrigido. Depois ele será revisado de novo.",
+    "NOT_SENT_BACK": "#{number} não pode voltar para ser corrigido. Só pode voltar código que uma revisão não aprovou, enquanto essa revisão estiver aberta."
+  },
+  "same_as_english": []
+}

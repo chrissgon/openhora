@@ -44,6 +44,7 @@ import threading
 import time
 
 import ops_core as core
+import ops_send_back
 import ops_waits
 import autonomy
 import dispatcher
@@ -640,6 +641,7 @@ def run_next(project: str, requested=None) -> dict:
     ctx = core.context(project)
     cfg, store = ctx["cfg"], ctx["store"]
     recovered = _recover(ctx)
+    ops_send_back.given_up(ctx)      # a failed repair gives its review back, with or without area agents (#1449)
     pulled = None
     if documents.enabled(cfg):
         # Before the task is claimed, so that a refusal leaves no task running (decision D11).
@@ -992,6 +994,7 @@ def dispatch(project: str, budget_seconds=None, wait: bool = True) -> dict:
         upkeep.run_quietly(ctx)   # retention and orphan containers, once an hour, before any run of this round (package P-OPS)
         fired = _fire_routines(ctx)   # the routines whose slot is due make their requests now, before the round decides what starts (P6b)
         lapsed = _lapse_waits(ctx)   # PB24: reply questions past their time become ready again, before the round decides what starts
+        ops_send_back.given_up(ctx)      # before the return for no area agents: such a project gets its review back too (#1449)
         if not cfg["area_agents"]:
             rows = core._stored(ctx, ctx["store"].tasks_list)
             ready = [t for t in rows if t["state"] == "ready" and t["parent_id"] is not None]
@@ -1106,6 +1109,7 @@ def _pass(ctx: dict, project: str, out: dict, state: dict, began: float, budget:
             except ctx["store"].StoreError as e:
                 raise core.OpsError(str(e), e.code) from None
     while True:
+        ops_send_back.given_up(ctx)      # before each snapshot: a repair that failed in this round (#1449)
         snapshot = rounds._snapshot(ctx, state["keys"])
         decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
         out["held"] = decided["held"]

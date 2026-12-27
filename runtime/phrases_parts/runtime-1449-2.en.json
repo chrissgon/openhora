@@ -1,0 +1,10 @@
+{
+  "package": "runtime-1449-2",
+  "table": {
+    "PLAN_REPAIR_ROUND": "If a review asks for changes, the work may go back once to be fixed and reviewed again, without you where your settings allow it. That is two more runs for each review. After that, you decide.",
+    "REVIEW_ASKS_CHANGES_AUTO": "The review asked for changes. See below what it found. Where your settings allow it, the work goes back without you to be fixed and reviewed again. You can release it anyway, cancel the request, or answer here to have the review done again.",
+    "REVIEW_REPAIR_FAILED": "The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.",
+    "SENT_BACK": "#{id}: the work went back to be fixed. Then it will be reviewed again.",
+    "NOT_SENT_BACK": "#{number} cannot go back to be fixed. Only code that a review did not approve can, while that review is open."
+  }
+}

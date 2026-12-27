@@ -113,12 +113,12 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
   el.append(head.el, body);
 
   /**
-   * @param {{ state: "ready" | "error" | "absent" | "not-accepted", task: import("./task-detail-model.js").Task, back?: string | null,
+   * @param {{ state: "ready" | "error" | "absent" | "not-accepted", task: import("./task-detail-model.js").Task, back?: string | null, note?: string | null,
    *   retry?: { permitted: boolean, status?: "idle" | "sending" | "refused", refusal?: string } }} model
    * `back`: the opener's name when the detail was opened from another drawer content ("Ada", "Engineering"), else null.
    * `retry.permitted`: the page's permissions allow `retry`; without it the withheld line stands where Retry would be.
    */
-  function set({ state, task, back: opener = null, retry: offer = { permitted: true } }) {
+  function set({ state, task, back: opener = null, retry: offer = { permitted: true }, note = null }) {
     current = task;
     hasBack = Boolean(opener);
     el.setAttribute("aria-label", taskRegionName(state, task, size));
@@ -131,7 +131,7 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
     if (state === "absent") {
       wanted.push(absentNote(`There is no task #${task.id} in this project.`));
     } else if (state === "not-accepted") {
-      wanted.push(waitsNote());
+      wanted.push(waitsNote(note));
     } else if (state === "error") {
       wanted.push(errorNote(WORDS.readFailed));
     } else {

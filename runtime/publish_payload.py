@@ -36,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import effect_send  # noqa: E402  (read_project_file: the one reader of a project file with no link on the way)
 import isolated  # noqa: E402
+import project_config  # noqa: E402  (the resolver of this checkout, whose `without_message` reads what the builder printed)
 import publish_document  # noqa: E402
 
 SKILL, SCRIPT = "mkt-publish", "payload.py"
@@ -186,7 +187,8 @@ def build(root: str, project: str, content: str, platform: str, work_dir=None, r
         except (OSError, subprocess.SubprocessError) as e:
             raise PayloadError(f"the payload builder could not run ({type(e).__name__})") from None
         if done.returncode != 0:
-            raise PayloadError("the publishing skill's payload builder refused this post: " + " ".join((done.stderr or "").split())[-300:])
+            said = project_config.resolver(root).without_message(done.stderr or "")      # before it is cut: the message of a builder that broke can quote the post
+            raise PayloadError("the publishing skill's payload builder refused this post: " + " ".join(said.split())[-300:])
         try:
             answer = json.loads(done.stdout)
         except ValueError:

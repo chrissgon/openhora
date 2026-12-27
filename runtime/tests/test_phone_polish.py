@@ -266,6 +266,37 @@ def test_a_failed_approval_is_told_by_the_words_of_its_cause_and_never_by_the_en
     assert failed_with(said, key, fields, PT) and said != english and guard.find(said) == [] and "hash" not in said and "effect stays open" not in said and text not in said, said
 
 
+@pytest.mark.parametrize("crash", [
+    "unexpected error KeyError at gdrive.py:512",
+    "unexpected error RuntimeError at gdrive.py:88 > _google.py:403",
+    "gdrive.py:40 > gdrive.py:77 > http.py:401, then ValueError at json.py:503",      # the cut took the first words away
+    "internal error: OSError at effect_files.py:401",
+])
+def test_a_crash_is_an_unknown_outcome_and_its_line_numbers_say_nothing_of_the_service(crash):
+    said = failure.from_error(ops.OpsError(f"nothing was written: create: {crash}; the effect stays open", 1), PT, word="files", account="google")
+    assert pk.said(said, "FAIL_UNKNOWN", PT, place=phrases.text("FAIL_LOOK_FILES", PT)), said
+
+
+@pytest.mark.parametrize("text", [
+    "create: unexpected error",
+    "create: unexpected error KeyError",                                  # a crash that names no file
+    "create: unexpected error json.decoder.JSONDecodeError",
+    "create: the provider did not print one JSON object",                  # it ended well and said nothing: it may have written
+    "create: exit -9",
+    "create: exit -15: uploading 401 bytes",
+    "create: exit 137",                                                    # killed under `uv run`
+])
+def test_a_writer_that_broke_or_said_nothing_is_an_unknown_outcome(text):
+    said = failure.from_error(ops.OpsError(f"nothing was written: {text}; the effect stays open", 1), PT, word="files", account="google")
+    assert pk.said(said, "FAIL_UNKNOWN", PT, place=phrases.text("FAIL_LOOK_FILES", PT)), said
+
+
+def test_a_refusal_worded_with_the_same_two_words_keeps_its_cause():
+    error = ops.OpsError("nothing was written: 403 not authorized: An unexpected error occurred; the effect stays open", 1)
+    said = failure.from_error(error, PT, word="files", account="google")
+    assert pk.said(said, "FAIL_NOT_AUTHORIZED", PT, service=phrases.text("FAIL_SERVICE_FILES_GOOGLE", PT)), said
+
+
 @pytest.mark.parametrize("cfg", [None, PT])
 def test_an_account_the_caller_cannot_name_is_said_without_a_name_and_never_twice(cfg):
     error = ops.OpsError("nothing was written: the account is not authorized", 3)

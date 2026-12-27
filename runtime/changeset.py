@@ -418,6 +418,14 @@ def newest(run_dirs, task_id=None):
     return next((s for s in _sets(run_dirs) if task_id is None or s.get("task") == task_id), None)
 
 
+def of_task(run_dirs, task_id: int):
+    """[(set, before)] for each stored set of one task, newest first: `before` is the newest unblocked set of the request
+    stored before it, of any task, or None. What a review changed, run by run (runtime/ops_send_back.py)."""
+    found = list(_sets(run_dirs))
+    return [(made, next((s for s in found[n + 1:] if not s.get("blocked")), None))
+            for n, made in enumerate(found) if made.get("task") == task_id]
+
+
 def kept(run_dirs, task_id: int):
     """The blocked set this task starts from, whole, or None: its newest kept one, with no unblocked set and no set of
     another task stored after it."""

@@ -31,7 +31,7 @@ import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
 import { PLANNING } from "../models/chrome.js";
 import { threadsOpen } from "../models/gaps.js";
-import { DECIDE_ON_CARD, chatKey, drawerOf, fixedRow, isNarrower, modelWord, profileBase, typedDecision } from "../models/drawer.js";
+import { DECIDE_ON_CARD, chatKey, drawerOf, fixedRow, isNarrower, modelWord, profileBase, sentLeft, typedDecision } from "../models/drawer.js";
 import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
 
 /**
@@ -203,27 +203,71 @@ export function mount(first) {
   /** @param {string} op */
   const allowed = (op) => ctx.can(op);
 
+  /** The read of the conversation as the cache holds it now, or null (none held, or a client that has no conversation). */
+  function conversationRead() {
+    const held = handles.conversation;
+    return held && "since" in held ? /** @type {import("../reads.js").ReadHandle} */ (held) : null;
+  }
+
   /**
-   * Follow a chat line's job to its end; when it failed, the line goes back among the unsent ones of the chat it was sent to, shown or not, with the
-   * job's sentence under it. A poll that failed, or stopped, says nothing of the line: the conversation read shows whether it was stored.
+   * Let go the lines the service took that the conversation read answers for. A line whose send or job ended while no conversation was held counts from
+   * now; a job's end asks one read more, which then says what was stored. A line whose job could not be followed waits for such a read too: when that
+   * read lacks it, it is given back as not sent, so that no line goes without being in the conversation or with the person; a later read that holds it
+   * after all takes it away.
+   */
+  function settleSent() {
+    const read = conversationRead();
+    const key = keyOf("chat");
+    let lines = store().get(key)?.lines || [];
+    if (!read || !lines.some((l) => l.sent || l.lost)) return;
+    const fresh = lines.some((l) => l.ended === true || l.lost === true);
+    if (fresh || lines.some((l) => l.sent === true)) {
+      const mark = read.mark();
+      lines = lines.map((l) => ({ ...l, ...(l.sent === true ? { sent: mark } : {}), ...(l.ended === true ? { ended: mark } : {}), ...(l.lost === true ? { lost: mark } : {}) }));
+      store().put(key, { lines });
+      if (fresh) read.fresh().then(() => draw());
+    }
+    const lost = new Set(lines.filter((l) => typeof l.lost === "number" && read.since(l.lost)).map((l) => l.job));
+    const left = sentLeft(lines, /** @type {import("../models/drawer.js").ConversationAnswer | null} */ (stateOf(read).value), (mark) => read.since(mark));
+    const back = (left || lines).filter((l) => l.sent && lost.has(l.job));
+    if (back.length) {
+      const given = (left || lines).map((l) => (back.includes(l) ? { ...l, sent: undefined } : l));
+      store().put(key, { lines: given, note: NO_ANSWER_WORDS, unanswered: given[(left || lines).indexOf(back[0])] });
+    } else if (left) store().put(key, { lines: left });
+  }
+
+  /**
+   * Follow a chat line's job to its end; when it failed, the line goes back at once among the unsent ones of the chat it was sent to, shown or not,
+   * with the job's sentence under it (the job's answer does not say whether the line was stored: a stored one takes its place when a read holds it).
+   * A poll that failed, or stopped, says nothing of the line: the next conversation read shows whether it was stored (`settleSent`).
    * @param {import("../reads.js").Job} job @param {string} key the store's key of the chat the line was sent to @param {{ text: string, after: number }} line
    */
   async function follow(job, key, line) {
+    const own = String(job.job);
     const kept = store();
     const trip = kept.begin(key);
     /** @type {import("../reads.js").Job | null} */
     let last = null;
     try {
-      last = await ctx.reads.follow(job);
+      last = await ctx.reads.follow(job, { wait: false });     // the refusal waits for no read
     } catch (e) {
       last = null;
     }
+    const lines = kept.get(key)?.lines || [];
     if (!last || last.state !== "failed") {
-      trip.unknown({ onWay: false });
+      // ended, or no longer followed: the next read of the conversation says what was stored
+      const how = last ? { ended: /** @type {const} */ (true) } : { lost: /** @type {const} */ (true) };
+      const patch = lines.some((l) => l.job === own) ? { lines: lines.map((l) => (l.job === own ? { ...l, ...how } : l)) } : {};
+      trip.unknown({ onWay: false, ...patch });
     } else {
       const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
       const words = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
-      trip.refused(words, { onWay: false, lines: [...(kept.get(key)?.lines || []), line], note: words });
+      // where it stands now: after the stored line that answered for an earlier send of the same words, and before a later send of them
+      const held = lines.find((l) => l.job === own);
+      const failed = { ...line, after: held?.after ?? line.after, ...(held?.until === undefined ? {} : { until: held.until }) };
+      trip.refused(words, { onWay: false, lines: [...lines.filter((l) => l.job !== own), failed], note: words });
+      // one read of its own: the reload a job's end asks may wait behind another read, and a stored line reads "not sent" until this one comes
+      if (keyOf("chat") === key) conversationRead()?.fresh().then(() => draw());
     }
     draw();
   }
@@ -320,7 +364,7 @@ export function mount(first) {
           if (!gone) return;
           const rest = lines.filter((line) => line !== gone);
           // the reason goes with the last refused line it was said for
-          const spent = !rest.some((line) => line.refused) && (gone.refused || !rest.length);
+          const spent = !rest.some((line) => line.refused) && (gone.refused || !rest.some((line) => !line.sent));     // a line on its way says nothing of it
           store().put(key, spent ? { lines: rest, note: null, refused: null, late: null } : { lines: rest });
           draw();
           screen.drawer.composer()?.field.focus();
@@ -438,7 +482,9 @@ export function mount(first) {
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
             const polled = typeof id === "string" || typeof id === "number";
             // taken: a refused line with the same words was this one, sent again
-            trip.taken({ posting: false, onWay: polled, lines: (kept.get(key)?.lines || []).filter((l) => !(l.refused && l.text.trim() === text.trim())) });
+            // drawn from this answer, until the conversation read holds it
+            const taken = { ...line, sent: conversationRead()?.mark() ?? /** @type {const} */ (true), ...(polled ? { job: String(id) } : { ended: /** @type {const} */ (true) }) };
+            trip.taken({ posting: false, onWay: polled, lines: [...(kept.get(key)?.lines || []).filter((l) => !(l.refused && l.text.trim() === text.trim())), taken] });
             if (polled) follow({ .../** @type {object} */ (job), job: String(id), project: p }, key, line);
           }, (words, error) => {
             if (unauthorized(error)) { trip.unknown({ posting: false, onWay: false }); return; }
@@ -568,11 +614,12 @@ export function mount(first) {
     store().show(shower, tab === "Chat" ? [keyOf("chat")] : tab === "Profile" ? [keyOf("profile"), keyOf("memory")] : [], draw);
     const reads = saved();
     seenAfterAll();
+    settleSent();
     const chat = store().get(keyOf("chat"));
     const profiled = store().get(keyOf("profile"));
     const edited = store().get(keyOf("memory"));
     const out = drawerOf({
-      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
+      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, note: ctx.service.problem ? ctx.service.message : null, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
       agents: stateOf(handles.agents), status: stateOf(handles.status), profile: reads.profile, conversation: stateOf(handles.conversation),
       timeline: stateOf(handles.timeline), memories: reads.memories, standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),

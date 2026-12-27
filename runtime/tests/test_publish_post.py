@@ -1131,3 +1131,15 @@ def test_payload_py_runs_isolated_and_the_project_is_its_working_folder(world, t
     built.cleanup()
     assert seen["script"].endswith("skills/mkt-publish/scripts/payload.py") and seen["cwd"] == world["path"]
     assert "--publisher" not in seen["args"] and seen["args"][:1] == ["build"]
+
+
+def test_a_payload_builder_that_breaks_is_said_without_its_message(world, tmp_path):
+    """RUN-OUT-3: its message can quote the post. A refusal of the builder keeps its words."""
+    breaks, refuses = tmp_path / "payload.py", tmp_path / "refuses.py"
+    breaks.write_text("def build():\n    raise KeyError('Zanzibar owes us' + ' Zanzibar' * 100)\nbuild()\n", encoding="utf-8")
+    refuses.write_text("import sys\nsys.exit('error: the post is over the limit')\n", encoding="utf-8")
+    for script, said in ((breaks, "unexpected error KeyError at payload.py:3 > payload.py:2"), (refuses, "error: the post is over the limit")):
+        with pytest.raises(publish_payload.PayloadError) as refused:
+            publish_payload.build(str(world["tree"]), world["path"], CONTENT, "linkedin", work_dir=str(tmp_path),
+                                  run_script=lambda _script, args, cwd, timeout, s=script: st.load("isolated").run_script(str(s), args, cwd=cwd, timeout=timeout))
+        assert refused.value.reason == "the publishing skill's payload builder refused this post: " + said

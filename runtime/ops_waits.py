@@ -50,6 +50,8 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import autonomy  # noqa: E402  (the review skill: a repair and its review wait for no other request, #1449)
+import brand_texts  # noqa: E402  (the one input a card asks the person for)
 import operations  # noqa: E402  (the table: the channel policy, operations.permitted)
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
@@ -102,7 +104,18 @@ def _graph(rows: list) -> tuple:
     """(nodes, open requests, after_of) of the store's task rows: every task that is not final, the requests that are not
     done or cancelled, and each request's `after_request`."""
     stuck = _stuck(rows)
-    nodes = [{"ref": t["id"], "request": t["parent_id"], "skill": t.get("skill"), "candidate": t["state"] in LIVE,
+    keys = {(t["parent_id"], t.get("key")): t for t in rows}
+    repairs = {}      # {a repair's id: its review's id}: the whole shape of the key, and that review in the same request (#1449)
+    for t in rows:
+        found = plan.REPAIR_KEY.fullmatch(t.get("key") or "")
+        review = keys.get((t["parent_id"], found.group(1))) if found else None
+        if review is not None and review.get("skill") == autonomy.REVIEW_SKILL:
+            repairs[t["id"]] = review["id"]
+
+    def of_round(t):      # a repair, or the review that ran and waits for it: neither ever waits for another request
+        return t["id"] in repairs or any(repairs.get(d) == t["id"] for d in t.get("depends_on") or [])
+
+    nodes = [{"ref": t["id"], "request": t["parent_id"], "skill": t.get("skill"), "candidate": t["state"] in LIVE and not of_round(t),
               "depends_on": list(t.get("depends_on") or []), "stuck": t["id"] in stuck}
              for t in rows if t["parent_id"] is not None and t["state"] not in FINAL]
     requests = [t for t in rows if t["parent_id"] is None]
@@ -158,7 +171,7 @@ def for_plan(ctx: dict, tasks: list, after, go_ahead=(), request=None) -> dict:
             "shown": [{"task_key": w["ref"][1], "task_id": w["awaited"] if w["kind"] == plan.WAIT_INPUT else None,
                        "reason": w["reason"]} for w in got["waits"]],
             "missing": [{"task_key": m["ref"][1], **{k: m[k] for k in ("skill", "path", "owner", "sentence")}}
-                        for m in got["missing"]],
+                        for m in got["missing"] if not brand_texts.asked_for(m["skill"], m["path"])],
             "cycles": [{"task_key": c["ref"][1], "sentence": c["sentence"]} for c in got["cycles"]]}
 
 

@@ -241,7 +241,7 @@ def check_edit(root: str, project: str, entry: dict, rel: str, markdown) -> tupl
             except OSError as e:
                 return False, f"{check[0]} could not be run: {e.strerror or e}"
             if done.returncode != 0:
-                said = (done.stdout + done.stderr).strip()[:OUTPUT_CHARS]
+                said = (done.stdout + project_config.resolver(root).without_message(done.stderr)).strip()[:OUTPUT_CHARS]
                 return False, f"{check[0]} failed: {said or f'exit {done.returncode}'}"
         return True, ""
     finally:
