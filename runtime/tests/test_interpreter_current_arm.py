@@ -287,8 +287,8 @@ def install(w, monkeypatch):
     monkeypatch.setattr(messaging_remind.Reminders, "question", question)
     real_remind_answer = messaging_remind.Reminders.answer
 
-    def remind_answer(self, project, chat, kind, text, reply_to=None):
-        done = real_remind_answer(self, project, chat, kind, text, reply_to)
+    def remind_answer(self, project, chat, kind, text, reply_to=None, keep=None):
+        done = real_remind_answer(self, project, chat, kind, text, reply_to, keep=keep)
         if done:
             rec.add("answer", item=w.remind_item, via="remind", said=text)
         return done
@@ -304,7 +304,7 @@ def install(w, monkeypatch):
     # the dispatcher of the natural requests (every other channel, and the reads of messaging)
     real_run = ops_natural.run
 
-    def run(project, ctx, name, args, said, channel, sender, extras, when=None, routed=False):
+    def run(project, ctx, name, args, said, channel, sender, extras, when=None, routed=False, confirmed=False):
         cls = natural.class_of(name)
         slots = {slot: str(args[spec[1]]) for slot, spec in natural.NATURAL[name]["slots"].items() if spec[1] in args}
         if cls == "R" or name == "ask":
@@ -313,13 +313,13 @@ def install(w, monkeypatch):
             rec.add("refuse_d")
         elif cls == "G":
             rec.add("refuse_g")
-        return real_run(project, ctx, name, args, said, channel, sender, extras, when=when, routed=routed)
+        return real_run(project, ctx, name, args, said, channel, sender, extras, when=when, routed=routed, confirmed=confirmed)
     monkeypatch.setattr(ops_natural, "run", run)
     real_state = ops_say.state_reply
 
-    def state_reply(project, proposed=None, cfg=None, channel=None):
+    def state_reply(project, cfg=None, channel=None):
         rec.add("read", op="status", slots={})          # a question about the state is answered by code from `status` and `progress`
-        return real_state(project, proposed, cfg, channel)
+        return real_state(project, cfg=cfg, channel=channel)
     monkeypatch.setattr(ops_say, "state_reply", state_reply)
     real_complete = ops_natural._complete
 
@@ -613,7 +613,7 @@ def world(tmp_path, monkeypatch):
 # What today's code does with the 40-item sample (seed 20261024) and with 18 more dev items that reach the answer, forward and reminder paths: the category of each (both runs),
 # written here so that a change of today's code, of the scorer or of the dev file is noticed. The reasons, in short: most plain lines go to the router (a request code does not
 # read as an operation is `wrong_route`); the reminders' questions show a reading of their own (`wrong_reminder_reading` when it is not the gold's); an answer is bound to the one
-# draft today's code keeps (`wrong_item_binding` when the line was another request).
+# draft today's code keeps (`wrong_item_binding` when the line was another request). No test compares these two tables with a run today.
 SAMPLE_CATEGORIES = {
     "dev-de-00000": "wrong_route", "dev-de-00004": "wrong_item_binding", "dev-de-00007": "wrong_route", "dev-de-00012": "wrong_route", "dev-de-00018": "wrong_route",
     "dev-de-00026": "wrong_route", "dev-de-00028": "wrong_item_binding", "dev-en-00002": "wrong_route", "dev-en-00005": "wrong_route", "dev-en-00012": "correct",
@@ -694,6 +694,23 @@ def test_the_state_is_the_same_before_every_run(world):
     run_line(world, line_item("me lembra amanhã às 9h de regar as plantas"))  # validate: allow english-only -- a fictional Portuguese line or word, the input under test
     reset(world)
     assert table_rows(world) == before and drafts.count() == 0
+
+
+# The lines that answer a reminder question of the bridge (the ones that crashed with a recorder behind its signature, issue 1539), run with the extra ids.
+ANSWER_IDS = ("dev-fr-00027", "dev-en-00025", "dev-en-00064", "dev-pt-br-00024", "dev-pt-br-00072", "dev-pt-br-00073", "dev-de-00016")
+
+
+def test_no_run_of_the_reminder_and_answer_items_crashes(world):
+    items = dev_items(list(dict.fromkeys((*EXTRA_CATEGORIES, *ANSWER_IDS))))
+    counts = measure_current(world, items, runs=1)[3]
+    assert counts["crashed"] == 0, f"{counts['crashed']} runs crashed"
+
+
+def test_the_recorders_take_what_the_product_passes(world):
+    ctx = ops_core.context(world.path)
+    ops_say.state_reply(world.path, cfg=ctx["cfg"], channel="page")          # as ops_turn and ops_natural call it
+    ops_natural.run(world.path, ctx, "status", {}, "status", "page", None, {}, confirmed=True)          # as a confirmed plan calls it
+    assert [kind for kind, _ in world.rec.events].count("read") >= 2
 
 
 def test_the_same_scorer_scores_this_arm(world):

@@ -4,7 +4,7 @@ model, no network, no key; fictional corpus.
 
 Every item of a 60-item sample of evals/interpreter/dev.jsonl (seed 20261024) is `correct` except a literal allow-list of ids, each with the reason the pipeline, not the echo,
 decides it differently (the code reads a time and wins over the echo's `time_iso`; tier 1 decides before the model; a private line asking for work is asked back). With
-WB_FULL_FUZZ=1 the whole dev file, and the scope-full items of dev-relabelled.jsonl, run the same way. The echo is also the model of the replay and CLI tests.
+WB_FULL_FUZZ=1 the whole dev file runs the same way; the scope-full items of dev-relabelled.jsonl always do. The echo is also the model of the replay and CLI tests.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interpreter_echo.py
 """
@@ -226,12 +226,15 @@ def test_the_echo_model_over_the_whole_dev_file_is_wrong_only_where_listed():
     assert set(off_the_mark(load(DEV))) == set(ALLOWED)
 
 
-# The scope-full items of the relabelled file whose echo is not `correct` (a literal list, as ALLOWED is). It is empty: an answer to a reminder question with a bare whole hour
+# The scope-full items of the relabelled file whose echo is not `correct` (a literal list, as ALLOWED is). An answer to a reminder question with a bare whole hour
 # ("remind me at 12 to eat", "as 12", "ao meio-dia e meia", "a meia-noite") is read as code, the connector being part of the hour's phrase (R1).
-RELABELLED_ALLOWED = {}
+# The two listed say an hour in words in a language with no time table, so the time is asked (docs/decisions/2026-12-26-interpreter-hour-shown-time-asked.md, "Limits").
+RELABELLED_ALLOWED = {
+    "dev-es-10500": "the hour is said in words (noon) and Spanish has no time table, so the time is asked",
+    "dev-fr-10512": "the hour is said in words (noon) and French has no time table, so the time is asked",
+}
 
 
-@pytest.mark.skipif(not FULL, reason="the relabelled file runs with WB_FULL_FUZZ=1")
 def test_the_echo_model_over_the_scope_full_items_of_the_relabelled_file_is_wrong_only_where_listed():
     items = load(RELABELLED)
     assert set(RELABELLED_ALLOWED) <= {i["id"] for i in items} and all(len(reason) > 20 for reason in RELABELLED_ALLOWED.values())
@@ -240,7 +243,7 @@ def test_the_echo_model_over_the_scope_full_items_of_the_relabelled_file_is_wron
 
 def test_a_bare_hour_answer_with_its_connector_is_correct_and_without_one_it_is_asked():
     """Vacuity of the check above: the four answers that were asked back are correct, and the same answer with the connector taken away (`remind me 12 to eat` has none, and
-    `remind Dana 3pm to eat` neither) is off the mark, so the oracle does see a time-ask and an empty list is not an oracle that sees nothing."""
+    `remind Dana 3pm to eat` neither) is off the mark, so the oracle does see a time-ask."""
     by_id = {i["id"]: i for i in load(RELABELLED)}
     four = [by_id[k] for k in ("dev-en-10259", "dev-pt-br-10207", "dev-pt-br-10209", "dev-pt-br-10223")]
     assert off_the_mark(four) == {}
