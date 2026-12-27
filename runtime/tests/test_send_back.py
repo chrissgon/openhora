@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_send_back.py
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -700,3 +701,65 @@ def test_sending_back_from_a_messaging_app_needs_the_right_to_release(tree, who)
     with pytest.raises(ops_core.OpsError):
         ops.release(path, card["id"], send_back=True, channel="messaging", sender=STAFF_KEY if who != "no sender" else None)
     assert "review-repair-1" not in states(path, request) and review_card(path)["status"] == "open"
+
+
+def test_a_sibling_that_ran_on_the_review_s_edit_does_not_hide_it(tree):
+    name = flow(tree, "side", [("change", IMPLEMENT, []), ("review", REVIEW, ["change"]), ("side", IMPLEMENT, ["change"])])
+    (tree["adapter"] / f"{IMPLEMENT}.1.sh").write_text("echo v2 > src/app.py\n")
+    (tree["adapter"] / f"{IMPLEMENT}.2.sh").write_text("echo side > side.txt\n")
+    reviews(tree, 1, page("request changes"), extra="echo sneaky >> src/app.py")
+    reviews(tree, 2, page("request changes", more="second look\n"))
+    path, request = start(tree, name, caps={"max_parallel": 3})
+    go(path)
+    assert states(path, request) == {"change": "done", "review": "waiting", "side": "done"}      # the sibling started from the review's edit
+    ops.answer(path, review_card(path)["id"], "Look again.")
+    go(path)
+    card = review_card(path)
+    assert card["payload"]["verdict"] == "request changes" and card["payload"]["send_back"] == "person", card["payload"]
+    assert "review-repair-1" not in states(path, request)
+
+
+def test_an_older_run_folder_that_is_gone_ends_the_review_s_run_and_leaves_it_to_the_person(tree):
+    path, request = repairing(tree, first=page("request changes", "-"))
+    reviews(tree, 2, page("request changes", more="second look\n"))
+    go(path)
+    first = review_card(path)
+    ctx = ops_core.context(path)
+    run = ctx["store"].task_runs_list(ctx["conn"], tasks(path, request)["implement"]["id"])[0]
+    shutil.rmtree(run["run_dir"])
+    ops.answer(path, first["id"], "Look again.")
+    go(path)
+    card = review_card(path)
+    assert card and card["id"] != first["id"] and card["payload"]["send_back"] == "person", states(path, request)
+
+
+def test_a_review_whose_change_set_is_blocked_is_never_sent_back(tree):
+    path, request = repairing(tree, mode="supervised")
+    card = until_review(path)
+    ctx = ops_core.context(path)
+    payload = json.loads(ctx["conn"].execute("SELECT payload FROM pending_decisions WHERE id = ?", (card["id"],)).fetchone()[0])
+    payload["changeset"]["blocked"] = True
+    ctx["conn"].execute("UPDATE pending_decisions SET payload = ? WHERE id = ?", (json.dumps(payload), card["id"]))
+    ctx["conn"].commit()
+    refused(path, card["id"])
+    assert "review-repair-1" not in states(path, request)
+
+
+def test_the_findings_are_the_card_s_reply_when_the_run_wrote_no_review_file(tmp_path):
+    text = ops_send_back.findings({"payload": {"run_dir": str(tmp_path), "review_files": []}, "body": "The reply names the fault."})
+    assert text == "> The reply names the fault."
+
+
+def test_a_blocked_set_is_never_what_a_review_is_held_against(tmp_path):
+    changeset = st.load("changeset")
+
+    def stored(name: str, task: int, blocked: bool) -> str:
+        folder = tmp_path / name / changeset.FOLDER
+        folder.mkdir(parents=True)
+        made = {"files": [], "removed": [name], "sha256": changeset.canonical_sha256([], [name]), "task": task, "blocked": blocked}
+        (folder / changeset.JSON_FILE).write_text(json.dumps(made), encoding="utf-8")
+        return str(tmp_path / name)
+
+    old, bad, mine = stored("old", 1, False), stored("bad", 2, True), stored("mine", 3, False)
+    assert [(s["removed"], before["removed"]) for s, before in changeset.of_task([mine, bad, old], 3)] == [(["mine"], ["old"])]
+    assert changeset.of_task([mine], 3)[0][1] is None and changeset.of_task([old], 3) == []

@@ -92,13 +92,15 @@ def _planned_with_the_round(ctx: dict, task: dict) -> bool:
     return bool(found) and bool(found[-1]["payload"].get("repair_rounds"))
 
 
-def changed(outputs, made, start) -> list:
-    """The paths the review task changed, outside its declared outputs, in any of its runs: what the run's change set
-    `made` holds differently from `start`, the newest one another task stored (changeset.of_others)."""
-    was = {f["path"]: (f["sha256"], f["executable"]) for f in (start or {}).get("files") or []}
-    now = {f["path"]: (f["sha256"], f["executable"]) for f in made["files"]}
-    moved = {p for p in set(was) | set(now) if was.get(p) != now.get(p)}
-    moved |= set((start or {}).get("removed") or []) ^ set(made["removed"])
+def changed(outputs, pairs) -> list:
+    """The paths the review task changed, outside its declared outputs, in any of its runs: for each (change set, the one
+    it is held against) of `pairs`, what the first holds differently from the second."""
+    moved = set()
+    for made, start in pairs:
+        was = {f["path"]: (f["sha256"], f["executable"]) for f in (start or {}).get("files") or []}
+        now = {f["path"]: (f["sha256"], f["executable"]) for f in made["files"]}
+        moved |= {p for p in set(was) | set(now) if was.get(p) != now.get(p)}
+        moved |= set((start or {}).get("removed") or []) ^ set(made["removed"])
     return sorted(p for p in moved if not skill_meta.matches(outputs, p))
 
 

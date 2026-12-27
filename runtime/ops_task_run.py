@@ -400,8 +400,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 and made is not None and not changeset.held_back(made["summary"]):
             review_files, texts = _written_texts(result, meta)
             current = (code or {}).get("current")
-            others = changeset.of_others(_request_run_dirs(ctx, task["parent_id"]), task["id"]) if task["parent_id"] else None
-            back = ops_send_back.offered(ctx, task, verdict, texts, ops_send_back.changed(meta["outputs"], made, others), current)
+            try:      # this run's work, and that of each earlier run of this review
+                earlier = changeset.of_task(_request_run_dirs(ctx, task["parent_id"]), task["id"]) if task["parent_id"] else []
+                touched = ops_send_back.changed(meta["outputs"], [(made, current), *earlier])
+            except changeset.ChangesetError:      # an older run's folder is gone: not known, so only the person sends it back
+                touched = None
+            back = ops_send_back.offered(ctx, task, verdict, texts, touched, current)
             # A card that waits for the person whatever the mode (runtime/autonomy.py review_action) promises no round.
             if back == "auto" and (ending != "done" or made["summary"].get("left_out") or known.get("mandatory_milestone")):
                 back = "person"

@@ -418,10 +418,12 @@ def newest(run_dirs, task_id=None):
     return next((s for s in _sets(run_dirs) if task_id is None or s.get("task") == task_id), None)
 
 
-def of_others(run_dirs, task_id: int):
-    """The newest unblocked set of the request that another task stored, or None: what a review's work is held against,
-    so that code any of its own runs changed counts (runtime/ops_send_back.py)."""
-    return next((s for s in _sets(run_dirs) if s.get("task") != task_id and not s.get("blocked")), None)
+def of_task(run_dirs, task_id: int):
+    """[(set, before)] for each stored set of one task, newest first: `before` is the newest unblocked set of the request
+    stored before it, of any task, or None. What a review changed, run by run (runtime/ops_send_back.py)."""
+    found = list(_sets(run_dirs))
+    return [(made, next((s for s in found[n + 1:] if not s.get("blocked")), None))
+            for n, made in enumerate(found) if made.get("task") == task_id]
 
 
 def kept(run_dirs, task_id: int):
