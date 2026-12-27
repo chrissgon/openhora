@@ -47,6 +47,7 @@ import ops_reply
 import ops_runs
 import ops_sources
 import autonomy
+import brand_texts
 import changeset
 import costs
 import deps as deps_sets  # the name ops.py gives it: its operation `deps` would hide the module; the bodies read it so
@@ -133,7 +134,7 @@ def _earlier_answers(ctx: dict, task: dict, web: bool) -> list:
             continue
         items = [p for p in core._stored(ctx, store.pending_list, "resolved", row["id"])
                  if p["kind"] in ("question", "review") and p["resolution"] == "answered" and p["resolved_by"] == "user"
-                 and (p.get("payload") or {}).get("reply") is not True]
+                 and (p.get("payload") or {}).get("reply") is not True and not brand_texts.texts_only(p)]
         if items:
             title = web or ops_reply.handed(ctx, row) is not None
             found += [(p["resolved_at"] or "", p["id"], {"said": row["title"] if title else _said(p), "answer": p["answer"] or ""}) for p in items]
@@ -238,6 +239,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                         sourced=sourced["files"])
         except workcopy.CopyError as e:
             return fail("internal", f"the copy could not be built: {e}")
+        answered = [p for p in core._stored(ctx, store.pending_list, "resolved", task["id"]) if p["resolution"] == "answered"]
+        texts = brand_texts.answers(task, entered, prepared_dir, answered)
+        brand_texts.without(ctx, task, entered, prepared_dir)
         ops_sources.record_copies(ctx, run_id, task, sourced["records"])   # only the copies the run received (entering() took them all)
         if sourced["records"]:   # a task with no source returns what it always returned
             out["sources"] = [{k: r[k] for k in ("source", "version", "sha256")} for r in sourced["records"]]
@@ -247,7 +251,6 @@ def _run_body(ctx: dict, started: dict) -> dict:
         base_state = _read(os.path.join(cfg["project"], *path_rule.STATE.split("/")))
         request = core._stored(ctx, store.task_get, task["parent_id"])
         request_text = request["text"] if reply is None else reply["text"]
-        answered = [p for p in core._stored(ctx, store.pending_list, "resolved", task["id"]) if p["resolution"] == "answered"]
         earlier = [r for r in core._stored(ctx, store.task_runs_list, task["id"]) if r["id"] != run_id]
         given = [] if reply is not None else _earlier_answers(ctx, task, routing["web"])      # a run fed by the numbers gets none
         edited = [rel for rel in documents.imported_since(cfg, earlier[-1]["started_at"] if earlier else None)
@@ -279,8 +282,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             if refused:
                 return fail("internal", refused)
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
-        prompt = ops_runs.task_prompt(request_text, task["text"], answered,
-                             handed=[rel for _source, rel in handed if rel in entered_rels], edited=edited,
+        prompt = ops_runs.task_prompt(request_text, task["text"], [p for p in answered if not brand_texts.texts_only(p)],
+                             handed=[rel for _source, rel in handed if rel in entered_rels] + texts, edited=edited,
                              sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
                              instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
                              unseen=entered["undeclared"],
@@ -377,7 +380,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                       tokens=every.get("tokens", number("total_tokens", int)), duration_ms=number("duration_ms", int),
                       skill_loaded=ops_runs._skill_loaded(timing, skill),
                       image_digest=result["image_digest"], run_dir=dest, redactions=ops_runs._count(counts.get("redactions")))
-        if ending == "blocked":
+        no_voice = brand_texts.note(skill, ending, _written_texts(result, meta)[0], cfg["project"], body, answered)
+        if ending == "blocked" and no_voice is None:
             # The skill stopped on a missing input that another skill writes: the task is blocked, with no pending
             # decision; the note is the first sentence of the masked reply that names the missing input (else its start),
             # and `retry` makes the task ready again.
@@ -395,6 +399,10 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
+        if no_voice:
+            notes.append([no_voice, {}])
+            why = f"{why}; no voice was written, the reply is {'hidden' if no_voice == brand_texts.ASK else 'shown'}"
+            body = "" if no_voice == brand_texts.ASK else body
         summary = (made or {}).get("summary") or {}
         if not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
             # whether the next run of this task goes on from the good files
@@ -427,7 +435,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         # draft) or answers it, and the next run is given the answer. A run that stopped at its confirmation gate
         # (ending `gate`) opens a review too until stage 4 of the platform plan turns it into an `effect`.
         decision = {"kind": "question" if ending == "question" else "review",
-                    "title": f"{skill}: {ending.replace('_', ' ')}",
+                    "title": brand_texts.title(cfg) if no_voice else f"{skill}: {ending.replace('_', ' ')}",
                     "body": body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore") if cut else body,
                     "payload": {"ending": ending, "why": why, "returned": returned, "kept": kept, "run_dir": dest,
                                 "entered": out["entered"], "left_out": out["left_out"], "state": out["state"],
