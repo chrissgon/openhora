@@ -6,28 +6,31 @@
 """What the two network-free shells of the operations layer share: the local service (runtime/service.py) and the MCP
 mode (runtime/mcp.py). One source for the pieces both used to carry as copies, and nothing else:
 
-  - project_id, projects_of: the id a project has in a URL or a tool argument, and the project list checked at start;
+  - project_id, projects_of: the id a project has in a URL or a tool argument, and the project list read at start;
   - STATUS_OF_CODE, status_of: the one mapping of an OpsError code to the status and the word a shell answers with;
   - EXPOSED_KINDS: the argument kinds of a row of the table that a shell can carry in JSON;
   - Jobs: the job registry (start, poll, keep, end the runs) and the project list of the `projects` answer;
+  - Readers: each project read in a thread of its own, so that a store that does not answer holds nobody else;
   - Busy, Stopping: what a start of a job raises, for a shell to turn into its own answer.
 
 It holds no rule about the work (which words a decision takes, what a state leads to, which channel may approve an
 effect are the operations layer's and the store's), no request rule of a shell (the service's Host, Origin and token
-checks, the MCP mode's channel) and reads no project file. It imports nothing of the runtime but one leaf,
-error_place.py, whose two names the shells that write a log read from here (`trail`, `quiet`): the operations object a
-shell works with (the module ops, or a stand-in) is given to it, and the layer map lets a shell import ops.py and this
-module only. Standard library only. Runs on Python 3.9.
+checks, the MCP mode's channel) and reads no project file. It imports nothing of the runtime but two modules,
+error_place.py, a leaf whose two names the shells that write a log read from here (`trail`, `quiet`), and known_projects.py (the ids of the projects read well):
+the operations object a shell works with (the module ops, or a stand-in) is given to it, and the layer map lets a shell
+import ops.py and this module only. Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
 import datetime
+import functools
 import hashlib
 import os
 import sys
 import threading
 import time
 
+import known_projects  # (a leaf: which folders were read well before)
 from error_place import quiet, trail  # noqa: F401  (a leaf; the shells read both from here)
 
 JOBS_KEPT = 200                                           # finished jobs kept in memory
@@ -61,22 +64,57 @@ def status_of(error) -> tuple:
     return STATUS_OF_CODE.get(getattr(error, "code", None), (500, "internal"))
 
 
-def projects_of(paths, ops_module) -> list:
-    """[{"id", "name", "path", "data_dir"}] for the project folders, each checked with the `config` operation (an
-    unaccepted configuration is not a refusal). Raises the operations layer's OpsError for a folder that is not a
-    configured project."""
-    out, seen = [], set()
+def projects_of(paths, ops_module, log=None, state_dir=None) -> list:
+    """[{"id", "name", "path", "data_dir"}] for the project folders, each read once with the `config` operation (an unaccepted configuration is not a refusal).
+    A project that cannot be read is damaged, and is in the list with `unread` (the error) and no data_dir, when a fact says that it is a project: its folder holds a
+    settings file (whatever is wrong with it), or a shell read it well before (known_projects). Any other path is no project, such as a mistyped one: the operations
+    layer's OpsError is raised, and so is a store no provider serves (no project's own fault). The error's words decide nothing. `state_dir` is the state folder the shell was given (None: the common one)."""
+    log = log or default_log
+    out, seen, known = [], set(), None
     for given in paths:
         path = os.path.abspath(given)
-        if project_id(path) in seen:
+        ident = project_id(path)
+        if ident in seen:
             continue
-        found = ops_module.config(path)
-        seen.add(project_id(path))
-        out.append({"id": project_id(path), "name": os.path.basename(os.path.realpath(path)) or path, "path": path,
-                    "data_dir": found.get("data_dir")})
+        seen.add(ident)
+        entry = {"id": ident, "name": os.path.basename(os.path.realpath(path)) or path, "path": path, "data_dir": None}
+        try:
+            entry["data_dir"] = ops_module.config(path).get("data_dir")
+        except Exception as e:
+            if known is None:
+                known = known_projects.read(log, state_dir)
+            if getattr(e, "of_platform", False) or not (_has_settings(path, ops_module) or ident in known):
+                raise
+            entry["unread"] = e
+        out.append(entry)
+    known_projects.add([p["id"] for p in out if "unread" not in p], log, state_dir)
     return out
 
 
+def _has_settings(path: str, ops_module) -> bool:
+    """Whether the folder has something at the place of the settings file: a file, a folder or a link that leads nowhere."""
+    place = getattr(getattr(ops_module, "project_config", None), "path", None)
+    return bool(place) and os.path.lexists(place(path))
+
+
+def problem_of(error: Exception, folder: str, ops_error) -> str:
+    """Why a project cannot be read, a word of UNREAD, by the error's class and marks and by whether the folder is there. `ops_error` is the operations layer's OpsError."""
+    refusal = isinstance(error, ops_error)
+    of_store, code = getattr(error, "of_store", False), getattr(error, "code", None)
+    of_database = any(kind.__module__ == "sqlite3" for kind in type(error).__mro__)      # the kit opens no database and imports none
+    if not os.path.isdir(folder):
+        return "folder"
+    if of_database and type(error).__name__ == "OperationalError" and "is locked" in str(error):
+        return "busy"
+    if (getattr(error, "of_platform", False) or (of_store and code == 1)      # code 1 of a store that opens: a newer version made it
+            or not (refusal or of_database or isinstance(error, OSError) or type(error).__name__ in DAMAGED_ROW)):
+        return "fault"
+    return "settings" if refusal and code == 3 and not of_store else "store"
+
+
+CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # for the absolute command a damaged project's hint gives
+# What a hint says of a project whose damage no command would explain (the terminal would end in a traceback), by its `problem`.
+BROKEN = {"store": "its saved work cannot be read", "busy": "it is busy and did not answer", "fault": "something went wrong while reading it"}
 # What the list of projects says of one that cannot be read, by its `problem`.
 UNREAD = {
     "folder": "The folder of this project was not found. It may have been moved, renamed or deleted.",
@@ -95,6 +133,68 @@ def default_log(line: str) -> None:
 
 def now() -> str:
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+
+LIST_WAIT = 2.0        # seconds the list of projects waits for a project that does not answer (a locked store holds its own reader for the store's 10 s)
+NEXT_READ = 0.05       # seconds a read is waited for before the next project's begins beside it
+SIGNAL_WAIT = 0.5      # the same for the change signal, which is asked again a second later
+OLD_AFTER = 30.0       # seconds a read may run before the answer of the read before it is no longer given, whatever holds it
+
+
+class Readers:
+    """One read at a time of each project, in a thread of its own: a store that does not answer keeps its own reader waiting and nobody else. The store's wait is not
+    shortened, so a store that is only slow is never called busy: it is late, and until its read ends the last answer stands."""
+
+    def __init__(self, log):
+        self.log = log
+        self.moved = threading.Condition()
+        self.of = {}      # key -> {"begun", "ended", "wanted" (numbers of reads), "since" (when the last one began), "running", "answer" (of the last read that ended)}
+
+    def ask(self, reads: dict, wait: float, late: set | None = None) -> dict:
+        """{key: answer} of `reads` {key: a function that returns the answer and never raises}. Each answer is of a read that BEGAN after this call, so it holds what was
+        written before it; a read that does not end in `wait` seconds leaves the last answer, whose key is put in `late`, or None when there is none yet or the read has run
+        over OLD_AFTER seconds."""
+        until, mine = time.monotonic() + wait, {}
+        pace = min(NEXT_READ, wait / (2 * max(1, len(reads))))      # the paces together take at most half of the wait
+        with self.moved:
+            for key, read in reads.items():
+                one = self.of.setdefault(key, {"begun": 0, "ended": 0, "wanted": 0, "since": 0.0, "running": False, "answer": None})
+                mine[key] = one["wanted"] = one["begun"] + 1
+                if not one["running"]:
+                    threading.Thread(target=self._read, args=(one, read), daemon=True).start()
+                    one["running"] = True
+                self.moved.wait_for(lambda: one["ended"] >= mine[key], pace)      # one after the other while they are quick: side by side, threads that work slow each other
+            self.moved.wait_for(lambda: all(self.of[key]["ended"] >= number for key, number in mine.items()), max(0.0, until - time.monotonic()))
+            out, now_ = {}, time.monotonic()
+            for key in reads:
+                one = self.of[key]
+                out[key] = one["answer"]
+                if one["ended"] < mine[key]:
+                    if one["begun"] > one["ended"] and now_ - one["since"] > OLD_AFTER:
+                        out[key] = None
+                    elif out[key] is not None and late is not None:
+                        late.add(key)
+            return out
+
+    def _read(self, one: dict, read) -> None:
+        while True:
+            with self.moved:
+                if one["begun"] >= one["wanted"]:
+                    one["running"] = False
+                    return
+                one["begun"] += 1
+                one["since"] = time.monotonic()
+            try:
+                answer = read()
+            except BaseException as e:      # `read` answers its own failures: this is a fault. Whatever it is, the read ends: else the project is never read again
+                answer = None
+                try:
+                    self.log(f"a read failed: {trail(e)}")
+                except Exception:      # a log that fails (a full disk) ends no reader
+                    pass
+            with self.moved:
+                one.update(ended=one["begun"], answer=answer)
+                self.moved.notify_all()
 
 
 class PressRefused(Exception):
@@ -122,6 +222,7 @@ class Jobs:
         self.exclusive = {}      # project id -> what holds the project's model slot
         self.threads = []
         self.stopping = threading.Event()
+        self.readers = Readers(self.log)
         self.unread = {}         # a project id, or ("version", id) -> what the log last said of a read of it that failed
 
     def running(self, project: str, ignoring=()) -> bool:
@@ -273,25 +374,38 @@ class Jobs:
     def _unread(self, entry: dict, error: Exception) -> None:
         """Mark a project of the list that could not be read: `problem`, a word of UNREAD, and that word's sentence, never the error's own message, which can
         quote a path, a value of the settings or a row. It is listed as not accepted, so nothing else of it is asked. The log gets the error's place, once while it repeats."""
-        refusal = isinstance(error, self.ops.OpsError)
-        of_store, code = getattr(error, "of_store", False), getattr(error, "code", None)
-        of_database = any(kind.__module__ == "sqlite3" for kind in type(error).__mro__)      # the kit opens no database and imports none
-        if not os.path.isdir(entry["folder"]):
-            word = "folder"
-        elif of_database and type(error).__name__ == "OperationalError" and "is locked" in str(error):
-            word = "busy"
-        elif (getattr(error, "of_platform", False) or (of_store and code == 1)      # code 1 of a store that opens: a newer version made it
-              or not (refusal or of_database or isinstance(error, OSError) or type(error).__name__ in DAMAGED_ROW)):
-            word = "fault"
-        else:
-            word = "settings" if refusal and code == 3 and not of_store else "store"
+        word = problem_of(error, entry["folder"], self.ops.OpsError)
         entry.update(config={"accepted": False}, problem=word, message=UNREAD[word])
-        self.say_once(entry["id"], f"project {entry['id']} cannot be read ({word}): {trail(error)}")
+        self.say_broken(entry["id"], word, error)
 
-    def say_once(self, key, line: str) -> None:
-        """Log `line` unless it is the last one said of `key`. Whoever reads `key` well again takes it out of `unread`."""
-        if self.unread.get(key) != line:
-            self.unread[key] = line
+    def say_broken(self, project: str, word: str, error: Exception) -> None:
+        self.say_once(project, f"project {project} cannot be read ({word}): {trail(error)}", (word, type(error).__name__))
+
+    def say_damaged(self, found: list, bridge: bool = False) -> None:
+        """At the start: for each project of `projects_of` that is damaged, the line of its error and a hint. The hint is the terminal's command that says why, when
+        that command answers with a sentence; else one sentence of what is broken. `bridge`: the messaging bridge, which lists nothing and which a store can still end."""
+        damaged = sum("unread" in p for p in found)
+        others = "" if damaged == len(found) else ", and the other projects work" if damaged == 1 else ", and the projects that can be read work"
+        for project in found:
+            if "unread" not in project:
+                continue
+            error = project["unread"]
+            word = problem_of(error, project["path"], self.ops.OpsError)
+            self.say_broken(project["id"], word, error)
+            name, marked = project["name"], "is left aside until it can be read" if bridge else "is listed and marked"
+            if word in ("folder", "settings") or (word == "fault" and isinstance(error, self.ops.OpsError)):
+                why = self.ops.operations.command_line("config", project["path"], checkout=CHECKOUT, uv=False)      # config reads no secret
+                self.log(f"{name} {marked}{others}; to see why: {why}")
+            elif bridge:
+                self.log(f"{name} cannot be used: {BROKEN[word]}. While this lasts the bridge may stop: correct it, then start the bridge again.")
+            else:
+                self.log(f"{name} {marked}{others}: {BROKEN[word]}; it comes back by itself when it can be read again.")
+
+    def say_once(self, key, line: str, what=None) -> None:
+        """Log `line` unless `what` (by default the line) is the last thing said of `key`. Whoever reads `key` well again takes it out of `unread`."""
+        what = what or line
+        if self.unread.get(key) != what:
+            self.unread[key] = what
             self.log(line)
 
     def projects_list(self, more=None) -> dict:
@@ -301,30 +415,54 @@ class Jobs:
         `running_task` is the oldest, kept for a page that reads one) and the request a router run holds (`routing_request`, from `routing` of each request of `status`; null when none). A project whose
         configuration is not accepted (or cannot be read) is listed with accepted false, the operation's refusal as
         `message` and no counts: never refused. A project that cannot be read at all is listed too, marked (_unread), and the others are whole.
-        `more(found)`, when given, adds keys to a project whose settings were read, from the same read."""
+        `more(found)`, when given, adds keys to a project whose settings were read, from the same read. The projects are read side by side; one that does not answer
+        within LIST_WAIT is listed as it was last read, with `late` true, while its read goes on (Readers); no other entry has that key."""
+        older = set()
+        found = self.readers.ask({("list", p["id"]): functools.partial(self._listed, p, more) for p in self.projects}, LIST_WAIT, older)
         out = []
         for project in self.projects:
-            entry = {"id": project["id"], "name": project["name"], "folder": project["path"], "config": {"accepted": False}}
-            out.append(entry)
-            try:
-                found = self._settings(project["path"])
-            except Exception as e:
-                self._unread(entry, e)
-                continue
-            entry["config"] = {"sha256": found["sha256"], "accepted": bool(found["accepted"])}
-            try:
-                state = self.ops.status(project["path"])
-            except Exception as e:
-                if type(e).__name__ != "NotAccepted":
-                    self._unread(entry, e)
-                    continue
-                entry["message"] = str(e)
+            key = ("list", project["id"])
+            if found[key] is None:      # nothing can be said of it: it is busy, never whole
+                out.append({**self._entry(project), "problem": "busy", "message": UNREAD["busy"]})
             else:
-                entry["open_pending"] = len(state["pending"])
-                entry["running_tasks"] = sorted(t["id"] for r in state["requests"] for t in r["tasks"] if t["state"] == "running")
-                entry["running_task"] = entry["running_tasks"][0] if entry["running_tasks"] else None
-                entry["routing_request"] = next((r["id"] for r in state["requests"] if r.get("routing")), None)
-            self.unread.pop(project["id"], None)
-            if more:
-                entry.update(more(found))
+                out.append({**found[key], "late": True} if key in older else found[key])
         return {"projects": out}
+
+    @staticmethod
+    def _entry(project: dict) -> dict:
+        return {"id": project["id"], "name": project["name"], "folder": project["path"], "config": {"accepted": False}}
+
+    def _listed(self, project: dict, more) -> dict:
+        """The entry of one project (projects_list), read now. It never raises: an error past the reads marks this project too, so that no reader is left with no answer,
+        which would say busy."""
+        try:
+            return self._read_entry(project, more)
+        except Exception as e:
+            entry = self._entry(project)
+            self._unread(entry, e)
+            return entry
+
+    def _read_entry(self, project: dict, more) -> dict:
+        entry = self._entry(project)
+        try:
+            found = self._settings(project["path"])
+        except Exception as e:
+            self._unread(entry, e)
+            return entry
+        entry["config"] = {"sha256": found["sha256"], "accepted": bool(found["accepted"])}
+        try:
+            state = self.ops.status(project["path"])
+        except Exception as e:
+            if type(e).__name__ != "NotAccepted":
+                self._unread(entry, e)
+                return entry
+            entry["message"] = str(e)
+        else:
+            entry["open_pending"] = len(state["pending"])
+            entry["running_tasks"] = sorted(t["id"] for r in state["requests"] for t in r["tasks"] if t["state"] == "running")
+            entry["running_task"] = entry["running_tasks"][0] if entry["running_tasks"] else None
+            entry["routing_request"] = next((r["id"] for r in state["requests"] if r.get("routing")), None)
+        if more:
+            entry.update(more(found))
+        self.unread.pop(project["id"], None)
+        return entry

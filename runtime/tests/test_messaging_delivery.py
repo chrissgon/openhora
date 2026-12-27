@@ -219,7 +219,7 @@ def test_the_bridge_s_shell_gives_the_record_to_the_session_it_opens(lab, monkey
     messenger = messaging.providers.Messenger(APP)
     monkeypatch.setattr(messaging.providers, "ListenSession", Session)
     monkeypatch.setattr(messenger, "capabilities", lambda: {"listen": True})
-    monkeypatch.setattr(messaging.shell_kit, "projects_of", lambda paths, ops: [{"id": "p", "name": "p", "path": lab.folder, "data_dir": lab.folder}])
+    monkeypatch.setattr(messaging.shell_kit, "projects_of", lambda paths, ops, *more: [{"id": "p", "name": "p", "path": lab.folder, "data_dir": lab.folder}])
     monkeypatch.setattr(messaging.messaging_stop.StopBridge, "serve_loop", lambda self, *a: None)
     assert messaging.serve([lab.folder], APP, messenger=messenger, log=lab.logs.append, state_dir=lab.folder, out=open(os.devnull, "w")) == 0
     assert opened and given["deliveries"].take(fail()) and len(delivery.failing(lab.folder, APP)) == 1
