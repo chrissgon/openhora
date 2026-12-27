@@ -54,7 +54,7 @@ export function coalesce(run) {
 /**
  * options: {read() -> Promise<string> (the signal, equal while nothing was written), reload(reason) -> Promise (false: it failed), hidden() -> boolean,
  * setTimer(fn, ms) -> id, clearTimer(id), now() -> ms, every, safety, retry}. Returns {start() -> Promise (the first read, the
- * baseline), stop(), visibilityChanged(), reloaded(key)}; `reloaded(key)` is called by the page after any reload, whatever asked for it,
+ * baseline), stop(), visibilityChanged(), reloaded(key), missed()}; `reloaded(key)` is called by the page after any reload, whatever asked for it,
  * so that the safety net counts from the last one; `key` is the signal the reload read before it read its data, which becomes the
  * baseline: a write that the reload already covers (the page's own, after it answered) is not reloaded a second time, and one that
  * came after that read is still seen by the next read.
@@ -166,6 +166,12 @@ export function createWatcher(options) {
     reloaded(key) {
       lastReload = options.now();
       if (key !== undefined && key !== null) baseline = key;
+    },
+    /** A read made beside the reloads failed: everything is read again after `retry`, as after a reload that failed. */
+    missed() {
+      if (stopped) return;
+      failed = true;
+      if (timer !== null) schedule(retry);
     },
   };
 }

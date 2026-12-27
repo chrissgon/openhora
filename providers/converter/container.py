@@ -227,7 +227,7 @@ def convert(input_path: str, kind: str, out_dir: str, timeout: int = DEFAULT_TIM
     except box.ContainerError as e:
         raise ProviderError(f"the conversion did not finish ({e.code})") from None
     if done.returncode != 0:
-        tail = " ".join((done.stderr or "").split())[-300:]
+        tail = box.last_words(done)
         raise ProviderError(f"the conversion failed: {tail or 'exit ' + str(done.returncode)}",
                             EXIT_REFUSED if done.returncode == INNER_REFUSED else EXIT_FAILED)
     outputs = parse_frames(done.stdout)

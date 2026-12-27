@@ -152,7 +152,7 @@ export const READ_FAMILIES = Object.freeze({
 /** The timers and the visibility the watcher is given (the page's, or a test's clock). @typedef {{ hidden: () => boolean, setTimer: (fn: () => void, ms: number) => unknown,
  *   clearTimer: (id: unknown) => void, now: () => number, every?: number, safety?: number, retry?: number }} WatchOptions */
 
-/** The watcher `watch.js` builds. @typedef {{ start(): Promise<void>, stop(): void, visibilityChanged(): void, reloaded(key?: string | null): void }} Watcher */
+/** The watcher `watch.js` builds. @typedef {{ start(): Promise<void>, stop(): void, visibilityChanged(): void, reloaded(key?: string | null): void, missed(): void }} Watcher */
 
 /** @param {unknown} value @returns {value is Record<string, unknown>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -273,10 +273,14 @@ export function createReads(options = {}) {
   const running = new Map();
   /** @type {ReadError | null} */
   let failure = null;
+  /** @type {ReadError | null} the last reload's own part of it, without the project list's */
+  let lost = null;
   /** @type {Watcher | null} */
   let watcher = null;
   let generation = 0;
   let reloads = 0;
+  /** After `stop()`, a list or a reload that was waiting its turn does not begin; `watch()` starts the cache again. */
+  let stopped = false;
 
   /** @param {string | null} project @param {string} read @param {unknown[]} args */
   const idOf = (project, read, args) => JSON.stringify([project, read, args]);
@@ -408,6 +412,41 @@ export function createReads(options = {}) {
     return list.filter(isObject);
   }
 
+  /** The list's last read failed in a way that a later read may mend. */
+  const listMissed = () => Boolean(projectsEntry.error && !settled(projectsEntry.error));
+
+  /**
+   * Say what could not be reached: a read of the last reload, else the project list. @param {string[]} changed
+   */
+  function sayFailure(changed) {
+    const listLost = listMissed() && /** @type {ReadError} */ (projectsEntry.error).status === 0 ? projectsEntry.error : null;
+    const next = lost || listLost;
+    if (!same(failure, next)) changed.push("failure");
+    failure = next;
+  }
+
+  /**
+   * Read the project list again beside the reloads, one read at a time: once it was read, no reload waits for it. A project it lists as accepted for the
+   * first time gets its `pending` read here. A list that fails keeps the last one, and the watcher reads everything again after its retry time.
+   */
+  const listAgain = coalesce(async () => {
+    if (stopped) return false;
+    const mine = generation;
+    /** @type {string[]} */
+    const changed = [];
+    await load(projectsEntry, changed);
+    if (mine !== generation) return false;
+    syncPending();
+    // a new project's first read of its decisions that fails is read again after the retry time, as the list
+    for (const entry of entries.values()) {
+      if (entry.read === "pending" && entry.pinned && !entry.loaded && !entry.flight) loadNow(entry).then((ok) => { if (!ok && mine === generation && watcher) watcher.missed(); });
+    }
+    sayFailure(changed);
+    notify(changed);
+    if (listMissed() && watcher) watcher.missed();
+    return !listMissed();
+  });
+
   /** Keep one `pending` read for every project listed as accepted, and drop the others' that no mount holds. */
   function syncPending() {
     const wanted = new Set();
@@ -425,12 +464,14 @@ export function createReads(options = {}) {
   }
 
   /**
-   * One reload: the signal first (what is written after it is read by the next reload), then the project list, then every other read the reason asks
-   * for, all at once and each once, each answer told to the listeners as it comes. Returns false when it failed (the watcher reads again after 10 s).
+   * One reload: the signal first (what is written after it is read by the next reload), then every read the reason asks for, all at once and each once,
+   * each answer told to the listeners as it comes. The project list comes before the others only until it was read once: later it is read beside the
+   * reload, which does not wait for it (`listAgain`). Returns false when it failed (the watcher reads again after 10 s).
    * @param {string} [reason]
    * @returns {Promise<boolean>}
    */
   async function run(reason) {
+    if (stopped) return false;
     const mine = generation;
     /** @type {string[]} */
     const changed = [];
@@ -439,9 +480,8 @@ export function createReads(options = {}) {
       answer = await api.versions();
     } catch (e) {
       if (mine !== generation) return false;
-      const error = errorOf(e);
-      if (!same(failure, error)) changed.push("failure");
-      failure = error;
+      lost = errorOf(e);
+      sayFailure(changed);
       flush();
       notify(changed);
       if (watcher && mine === generation) watcher.reloaded(null);
@@ -461,6 +501,7 @@ export function createReads(options = {}) {
     /** @param {Entry} entry */
     const wanted = (entry) => {
       if (!entry.loaded) return true;
+      if (entry === projectsEntry && listMissed()) return true;
       const never = READ_FAMILIES[entry.read] === NEVER;
       if (never) return safety;
       if (!change) return true;
@@ -476,9 +517,10 @@ export function createReads(options = {}) {
       else if (!clean.has(entry.project)) clean.set(entry.project, true);
     };
 
-    // 1. the project list (the pending reads follow it), then 2. every other read the reason asks for
+    // 1. the project list the first time (the pending reads follow it), beside the reload later, then 2. every other read the reason asks for
     const cross = [...entries.values()].filter((entry) => entry.project === null);
-    const first = cross.filter((entry) => entry === projectsEntry && wanted(entry));
+    const first = cross.filter((entry) => entry === projectsEntry && !entry.loaded);
+    if (!first.length && wanted(projectsEntry)) listAgain(reason);
     // each answer is told as it comes (a slow read does not hold back the screens of the fast ones); the reload's own state is told at its end
     /** @param {Entry} entry @returns {Promise<"ok" | "settled" | "failed">} */
     const told = (entry) => {
@@ -498,18 +540,18 @@ export function createReads(options = {}) {
     rest.forEach((entry, i) => record(entry, outcomes[i]));
 
     // what the reload read at becomes the baseline, project by project, unless one of the project's reads failed (the next reload reads it again)
-    const ok = ![...clean.values()].includes(false);   // the project list's own failure is the entry of no project (null)
+    const ok = ![...clean.values()].includes(false) && !listMissed();
     for (const id of [...baseline.keys()]) if (!now.has(id)) baseline.delete(id);
     for (const [id, entry] of now) if (clean.get(id) !== false) baseline.set(id, entry);
-    let lost = null;
-    for (const entry of [...first, ...rest]) {
+    lost = null;
+    for (const entry of rest) {
       if (entry.error && entry.error.status === 0 && clean.get(entry.project) === false) lost = entry.error;
     }
-    if (!same(failure, lost)) changed.push("failure");
-    failure = lost;
+    sayFailure(changed);
     reloads += 1;
     notify(changed);
     if (watcher && mine === generation) watcher.reloaded(ok ? key : null);      // a reload that failed rebases nothing
+    if (first.length && listMissed() && watcher) watcher.missed();   // the first list too is read again after the retry time, not at the safety net
     return ok;
   }
 
@@ -620,6 +662,7 @@ export function createReads(options = {}) {
      */
     watch(timers) {
       if (watcher) watcher.stop();
+      stopped = false;
       watcher = /** @type {Watcher} */ (createWatcher({ ...timers, read: signal, reload }));
       return watcher;
     },
@@ -680,11 +723,12 @@ export function createReads(options = {}) {
 
     /**
      * Follow a job a write answered with (202) to its end with `api.pollJob`, then reload once: its own writes are read after it ends. Resolves with
-     * its last state; a job already done or failed is not asked again. The same job followed twice is polled once.
-     * @param {Job} job @param {{ every?: number, onUpdate?: (job: Job) => void }} [options]
+     * its last state; a job already done or failed is not asked again. The same job followed twice is polled once. `wait: false` gives the last state
+     * before that reload ends: for a caller that draws what the job answered.
+     * @param {Job} job @param {{ every?: number, onUpdate?: (job: Job) => void, wait?: boolean }} [options]
      * @returns {Promise<Job>}
      */
-    async follow(job, { every = 1000, onUpdate } = {}) {
+    async follow(job, { every = 1000, onUpdate, wait = true } = {}) {
       if (!isObject(job) || typeof job.job !== "string" || !job.job) throw new TypeError("This is not a job of the service.");
       const id = job.job;
       const mine = generation;
@@ -705,7 +749,8 @@ export function createReads(options = {}) {
       } finally {
         if (running.get(id) === held) running.delete(id);
         notify([`job:${id}`]);
-        if (mine === generation) await reload("job");
+        const after = mine === generation ? reload("job") : null;
+        if (wait) await after;
       }
     },
 
@@ -722,6 +767,7 @@ export function createReads(options = {}) {
 
     /** Stop everything: the watcher, the jobs followed, and any reload in flight draws nothing. */
     stop() {
+      stopped = true;
       generation += 1;
       if (watcher) watcher.stop();
       watcher = null;

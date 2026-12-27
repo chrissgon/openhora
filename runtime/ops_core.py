@@ -122,7 +122,9 @@ def store_module():
     try:
         found = resolve.resolve(STORE_CLASS, root=ROOT)
     except (resolve.UnknownClass, resolve.Unresolved) as e:
-        raise OpsError(f"the store does not resolve: {e}", 3) from None
+        refused = OpsError(f"the store does not resolve: {e}", 3)
+        refused.of_platform = True      # the machine and the checkout choose the provider, never a project's settings
+        raise refused from None
     return _load("workbench_store_" + found["implementation"], found["path"])
 
 
@@ -140,6 +142,8 @@ def _config_of(project: str) -> dict:
         cfg = project_config.load(project)
     except project_config.ConfigError as e:
         raise OpsError(str(e), 3) from None
+    except (ValueError, RecursionError) as e:      # a path with a zero byte, or JSON nested past what is read: a refusal of the settings too
+        raise OpsError(f"{project_config.path(project)} cannot be read: {type(e).__name__}", 3) from e
     if cfg["workbench"] != os.path.realpath(ROOT):
         raise OpsError(f"{cfg['path']} names the workbench checkout {cfg['workbench']}, and this command runs from "
                        f"{os.path.realpath(ROOT)}: run it from the checkout the project names, or correct the file", 3)
@@ -195,10 +199,17 @@ def _widening(cfg: dict, store, conn, accepted):
         return None
 
 
+def _store_refusal(cfg: dict, error) -> OpsError:
+    """The refusal of a project's store, marked `of_store`: a store can refuse with the code of a refused configuration, and the list of projects says which of the two."""
+    refused = OpsError(f"the store at {cfg['store_db']}: {error}", error.code)
+    refused.of_store = True
+    return refused
+
+
 def context(project: str, *, check_config: bool = True) -> dict:
     """What every operation starts from: {"cfg", "store", "conn"}. The store is created or migrated here
     (idempotent), so the first operation on a project needs no separate setup step. With check_config (every
-    operation but accept_config, config and service_check; version passes False only to make a store that does not
+    operation but accept_config, config, service_check and the list of projects' ops_reads.settings; version passes False only to make a store that does not
     exist yet, and checks the hash itself on every call), the configuration's hash must be the one the person
     accepted last."""
     cfg = _config_of(project)
@@ -207,12 +218,12 @@ def context(project: str, *, check_config: bool = True) -> dict:
         store.init_db(cfg["store_db"])
         conn = store.open_db(cfg["store_db"])
     except store.StoreError as e:
-        raise OpsError(f"the store at {cfg['store_db']}: {e}", e.code) from None
+        raise _store_refusal(cfg, e) from None
     if check_config:
         try:
             accepted = store.cursor_get(conn, project_config.ACCEPTED)
         except store.StoreError as e:
-            raise OpsError(f"the store at {cfg['store_db']}: {e}", e.code) from None
+            raise _store_refusal(cfg, e) from None
         _accepted(cfg, accepted, None if accepted == cfg["sha256"] else _widening(cfg, store, conn, accepted))
     return {"cfg": cfg, "store": store, "conn": conn, "root": ROOT}
 

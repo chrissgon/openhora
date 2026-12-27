@@ -188,6 +188,20 @@ const out = {};
   await clock.advance(60000);
   out.stopped = { moreReads: log.reads.length - reads, timers: clock.pending() };
 }
+// 8c. a read made beside the reloads that fails after stop(): nothing is armed, and a later start begins clean
+{
+  const { clock, log, watcher } = rig();
+  watcher.start();
+  await clock.advance(1000);
+  watcher.stop();
+  watcher.missed();
+  const armed = clock.pending();
+  const reloads = log.reloads.length;
+  watcher.start();
+  await clock.advance(2000);
+  out.missedAfterStop = { armed, more: log.reloads.length - reloads };
+  watcher.stop();
+}
 // 8b. a reload that read the signal before its data rebases the watcher: the page's own write, answered and reloaded at once, is not
 // reloaded a second time by the next read; a write after that read still is
 {
@@ -322,3 +336,8 @@ def test_calls_to_reload_made_during_a_reload_make_one_more_and_every_caller_wai
     assert got["midway"]["runs"] == ["a", "c"] and got["midway"]["done"] == ["first"], "the second run is started when the first ends"
     assert got["runs"] == ["a", "c"] and got["max"] == 1, "never two at once; the second call is merged into the third"
     assert sorted(got["done"]) == ["first", "second", "third"]
+
+
+@needs_node
+def test_a_read_that_is_missed_after_stop_arms_nothing(tmp_path):
+    assert run_node(tmp_path, WATCH)["missedAfterStop"] == {"armed": 0, "more": 0}
