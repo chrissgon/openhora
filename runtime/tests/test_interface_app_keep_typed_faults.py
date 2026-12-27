@@ -190,6 +190,28 @@ console.log(JSON.stringify({ why: words("ANSWER LOST"), mark: words("Not saved y
     assert out == {"why": False, "mark": False, "saved": "My words"}, out
 
 
+@needs_node
+def test_a_description_whose_lost_answer_arrives_before_the_read_closes_when_it_is_read_as_saved(tmp_path):
+    out = drive(tmp_path, SOURCE, r"""
+await pencil(); type(desc(), "My words"); await press_on("Save");
+const lost = { why: words("ANSWER LOST"), open: opened() };
+writeHook({ method: "POST" }); await again();
+console.log(JSON.stringify({ lost, why: words("ANSWER LOST"), mark: words("Not saved yet."), open: opened(), saved: DESC[A] }));
+""", extra=OTHERS + r"""
+api.sourceDescribe = async (p, id, text) => { DESC[p] = text; throw new ApiError(0, "unreachable", "ANSWER LOST"); };
+""")
+    assert out == {"lost": {"why": True, "open": True}, "why": False, "mark": False, "open": False, "saved": "My words"}, out
+
+
+@needs_node
+def test_a_description_read_as_saved_before_its_lost_answer_arrives_keeps_no_refusal(tmp_path):
+    out = drive(tmp_path, SOURCE, r"""
+await pencil(); type(desc(), "My words"); await press_on("Save"); await again(); await again();
+console.log(JSON.stringify({ why: words("ANSWER LOST"), mark: words("Not saved yet."), open: opened(), saved: DESC[A] }));
+""", extra=OTHERS + LOST)
+    assert out == {"why": False, "mark": False, "open": False, "saved": "My words"}, out
+
+
 # --- discarded while the save is on its way -----------------------------------------------------------------------------------------------------
 
 

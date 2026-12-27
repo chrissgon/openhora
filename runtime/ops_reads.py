@@ -84,9 +84,14 @@ def version(project: str) -> dict:
     cfg = core._config_of(project)
     store = core.store_module()
     db = cfg["store_db"]
-    if not os.path.isfile(db):
-        core.context(project, check_config=False)
-    conn = store.connect(db)
+    try:
+        if not os.path.isfile(db):
+            core.context(project, check_config=False)
+        conn = store.connect(db)
+    except core.OpsError:
+        raise
+    except Exception as e:      # the store cannot be opened or made
+        raise core.OpsError(f"the store at {db}: {core.place(e)}", 1) from None
     try:
         accepted = store.cursor_peek(conn, project_config.ACCEPTED)      # a plain read: no write lock, no queue behind a writer
         number = store.change_counter(conn)

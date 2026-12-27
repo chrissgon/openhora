@@ -383,6 +383,24 @@ console.log(JSON.stringify({ before, after: reads("flows"), options, writes: wri
 
 
 @needs_node
+def test_a_route_the_service_then_holds_as_decided_says_request_routed(tmp_path):
+    q = copy.deepcopy(ITEMS["question"])
+    q["payload"]["actions"] = ["choose-flow", "cancel"]
+    out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{q['id']}", items={PID: {str(q["id"]): q}}) + r"""
+const route = api.route;
+api.route = async (...args) => { Object.assign(ITEMS[args[0]][""" + f'"{q["id"]}"' + r"""], { status: "resolved", resolution: "answered" }); return route(...args); };
+app.start();
+await settle();
+word("choose-flow").click();
+await settle();
+word("route").click();
+await settle();
+console.log(JSON.stringify({ chip: one(".wb-blk-dcd-chip").textContent }));
+""")
+    assert out == {"chip": "Request routed"}
+
+
+@needs_node
 def test_a_decision_the_service_does_not_hold_falls_back_to_the_building_and_a_link_has_no_opener(tmp_path):
     missing = max(int(k) for k in items_of(*KINDS)[PID]) + 1
     out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{missing}") + r"""
