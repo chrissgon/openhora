@@ -86,11 +86,11 @@ def test_the_two_shells_hold_the_kits_own_objects_not_copies():
     assert mcp._projects_of is kit.projects_of
 
 
-def test_the_kit_imports_one_leaf_of_the_runtime_and_otherwise_only_the_standard_library():
+def test_the_kit_imports_two_modules_of_the_runtime_and_otherwise_only_the_standard_library():
     imported = _imports(st.RUNTIME / "shell_kit.py")
     local = {p.stem for p in st.RUNTIME.glob("*.py")}
-    assert imported & local == {"error_place"}, imported & local
-    assert imported <= {"__future__", "datetime", "hashlib", "os", "sys", "threading", "time", "error_place"}
+    assert imported & local == {"error_place", "known_projects"}, imported & local
+    assert imported <= {"__future__", "datetime", "hashlib", "os", "sys", "threading", "time", "error_place", "known_projects"}
     assert not imported & {"providers", "evals", "adapters", "scripts", "sqlite3"}
 
 
@@ -134,6 +134,21 @@ def test_the_project_list_is_checked_once_per_real_path_and_a_folder_that_is_not
     assert [p["name"] for p in found] == ["a"] and len(calls) == 1 and found[0]["data_dir"].endswith("/a/data")
     with pytest.raises(ops.OpsError):
         kit.projects_of([str(tmp_path / "bad")], Fake())
+
+
+def test_a_store_no_provider_serves_ends_the_start_whatever_the_folder_holds(tmp_path):
+    class Unserved:
+        OpsError = ops.OpsError
+        project_config = type("Config", (), {"path": staticmethod(lambda folder: folder + "/runtime.json"), "load": staticmethod(lambda folder: {})})
+
+        def config(self, path):
+            error = ops.OpsError("no provider serves the store", 3)
+            error.of_platform = True
+            raise error
+
+    (tmp_path / "runtime.json").write_text("{}")
+    with pytest.raises(ops.OpsError):
+        kit.projects_of([str(tmp_path)], Unserved(), lambda line: None)
 
 
 class Ops:

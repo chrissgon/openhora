@@ -36,6 +36,7 @@ def no_test_reaches_the_real_secret_store(monkeypatch, tmp_path):
     is installed, gets its null backend, and the answer kept between two tests is dropped."""
     monkeypatch.setenv("PYTHON_KEYRING_BACKEND", "keyring.backends.null.Keyring")
     monkeypatch.setenv("OPENHORA_CREDENTIALS_DIR", str(tmp_path / "no-credentials-directory"))   # never the home folder's real one
+    monkeypatch.setenv("OPENHORA_STATE_DIR", str(tmp_path / "no-state-directory"))   # never the person's real state folder (SERVICE-STARTS: the shells remember there which projects they read)
     monkeypatch.delenv("CREDENTIALS_DIRECTORY", raising=False)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "no-config-directory"))   # never the person's real password-manager mapping file (S16)
     monkeypatch.delenv("WB_EVAL_CONTAINER", raising=False)

@@ -58,9 +58,9 @@ def state_dir(flag=None, environment=None) -> str:
     return os.path.join(os.path.expanduser("~"), ".local", "state", "openhora")
 
 
-def prepare_state_dir(flag=None) -> str:
+def prepare_state_dir(flag=None, other="use --state-dir") -> str:
     """Create the state folder (0700) and check it: a real directory (not a link), owned by this user, with no access
-    for the group or others. StateError, naming the path, otherwise."""
+    for the group or others. StateError, naming the path, otherwise; `other` is what it says the person may do in place of a link, in the words of the program that asks."""
     path = state_dir(flag)
     try:
         os.makedirs(path, mode=0o700, exist_ok=True)
@@ -68,7 +68,7 @@ def prepare_state_dir(flag=None) -> str:
     except OSError as e:
         raise StateError(f"the state folder {path} cannot be made ({e.strerror or e.__class__.__name__})") from None
     if not stat.S_ISDIR(found.st_mode):
-        raise StateError(f"the state folder {path} is not a real directory (a link or a file); remove it or use --state-dir")
+        raise StateError(f"the state folder {path} is not a real directory (a link or a file); remove it or {other}")
     if found.st_uid != os.getuid():
         raise StateError(f"the state folder {path} is not owned by this user")
     if found.st_mode & 0o077:

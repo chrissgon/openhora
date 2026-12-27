@@ -128,6 +128,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/isolated.py` | Skill code the runtime runs on the host, as an isolated subprocess with a scrubbed environment. |
 | `runtime/item_refs.py` | References to one item of a mail or calendar snapshot (package SNAP-IDX, SPEC-SECRETARY-WRITES 3.4). |
 | `runtime/items_mail.py` | The mail half of the list a phone reads (slice S15b, beside runtime/ops_items.py): what a person needs of a message in one line, and "the last e-mail" with the start of its text. |
+| `runtime/known_projects.py` | Which project folders the shells have read well before (SERVICE-STARTS, #1532): the one fact that tells a project whose folder or settings file is gone from a path that was mistyped. |
 | `runtime/lab.py` | The lab facade: the one file of runtime/ that talks to the lab (evals/execution.py, the execution kit). |
 | `runtime/language.py` | The language artifacts are written in: the tag rule, the order that decides it, and the words a run, a plan card and a refusal use. |
 | `runtime/lease.py` | Two hosts do not write the sources folder within one lease window, and no database or lock lives in a synced folder (package P-OPS, finding I4). |

@@ -29,7 +29,8 @@ started without it finds no credential and starts no task (it says so at its sta
 serves the pages and the reads all the same.
 
   --project        a project folder (runtime/project_config.py); repeat for several. Each is checked at start with the
-                   `config` operation: a folder that is not a configured project ends the start (exit 3), a configuration
+                   `config` operation: a path that is no project ends the start (exit 3), one damaged project does not
+                   (it is listed and marked, shell_kit.projects_of), and a configuration
                    you did not accept yet does not (the project is listed with "accepted": false, and every route of it
                    answers 412 until `accept-config` is typed in the terminal)
   --port           the port on 127.0.0.1 (default 8765; 0 lets the system choose). The service listens on 127.0.0.1 only,
@@ -46,7 +47,8 @@ serves the pages and the reads all the same.
                    for every ready task (this service's own fact: it does not know of a scheduler job that dispatches).
                    Give it when the project already has the scheduler's two jobs (contracts/runtime.md, "The
                    dispatcher's two jobs"), so that two dispatchers do not run. It cannot be given with --dispatch-every
-  --token-file     where the token is written (default: service.token in the data folder of the first project)
+  --token-file     where the token is written (default: service.token in the data folder of the first project; when that project cannot
+                   be read at the start, service-<its id>.token in the per-user state folder)
   --lan [<ip>]     off by default; a risk the person accepts, to open the page on a phone on the same wifi. The service also
                    listens on one private LAN address (the IPv4 address of the default route, found without sending a packet,
                    or the <ip> given: only 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 169.254.0.0/16 are taken; a public
@@ -182,7 +184,7 @@ When it stops (SIGINT or SIGTERM) it ends the runs a job started (ops.stop_runs)
 a second signal while it stops is ignored.
 
 Exit codes: 0 stopped by a signal, 1 the port (or the LAN address) could not be bound, 2 usage error (a refused --lan address
-included), 3 a project is not configured.
+included), 3 a path given is no project (a damaged project is not one).
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
@@ -228,6 +230,7 @@ LAN_WARNING = (
 )
 DISPATCH_EVERY = 30.0                     # seconds between two rounds of `dispatch` unless --dispatch-every or --no-dispatch says otherwise
 QUEUE_EVERY = 5.0                         # seconds between two looks of `route_queued` at the lines and requests that wait for the end of a run
+CHECK_AGAIN = 30.0                        # seconds between two looks at the projects that could not be read at the start
 MODEL_LOOPS = ("route_queued",)  # the loops that hold the project's model slot while they run (`dispatch` starts processes and holds none)
 PLATFORM = re.compile(r"[a-z0-9][a-z0-9-]*")  # --messaging names a lock and a ledger file: a lowercase word
 MAX_MESSAGING = 6  # platforms one service starts bridges for
@@ -510,6 +513,14 @@ def write_token(path: str, token: str) -> None:
         os.write(fd, (token + "\n").encode("ascii"))
     finally:
         os.close(fd)
+
+
+def token_place(first: dict) -> str:
+    """Where the token goes without --token-file: the first project's data folder; when that project is damaged, in any way, the per-user state folder, under a name with
+    the project's id, so that it is never the file of another service. A damaged project's settings are not trusted to say where the token goes."""
+    if "unread" not in first:
+        return os.path.join(first["data_dir"], TOKEN_NAME)
+    return os.path.join(service_bridge.messaging_ledger.prepare_state_dir(other="set OPENHORA_STATE_DIR"), f"service-{first['id']}.token")
 
 
 def headers_of(pairs):
@@ -1275,6 +1286,20 @@ def check_projects(ops_module, projects, dispatch_every, log) -> None:
             log("  problem      " + CONTROL.sub(" ", str(problem))[:300])
 
 
+def check_later(service: Service, left: list, dispatch_every, stop) -> None:
+    """The check of the start, for the projects that could not be read then: each once, when it reads well again. The rest of the service reads a project at each use,
+    so a repaired one needs no new start."""
+    while left and not stop.wait(CHECK_AGAIN):
+        for project in list(left):
+            try:
+                service._settings(project["path"])
+            except Exception:      # still damaged: the list says so
+                continue
+            left.remove(project)
+            service.log(f"project {project['id']} can be read again")
+            check_projects(service.ops, [project], dispatch_every, service.log)
+
+
 def serve(projects, port=8765, poll_every=60.0, dispatch_every=DISPATCH_EVERY, token_file=None, interface_dir=None,
           ops_module=None, stop=None, ready=None, log=None, out=None, server_class=None, lan=None, messaging=None,
           notice_every=None, environment=None, bridge_argv=None, bridge_stop_wait=service_bridge.BRIDGE_STOP_WAIT) -> int:
@@ -1294,7 +1319,7 @@ def serve(projects, port=8765, poll_every=60.0, dispatch_every=DISPATCH_EVERY, t
     log = log or shell_kit.default_log
     out = out or sys.stdout
     try:
-        found = shell_kit.projects_of(projects, ops_module)
+        found = shell_kit.projects_of(projects, ops_module, log)
         if not found:
             raise ops_module.OpsError("no project was given", 2)
     except ops_module.OpsError as e:
@@ -1308,7 +1333,11 @@ def serve(projects, port=8765, poll_every=60.0, dispatch_every=DISPATCH_EVERY, t
             print(f"error: --lan: {e}", file=sys.stderr)
             return 2
     token = new_token()
-    target = token_file or os.path.join(found[0]["data_dir"], TOKEN_NAME)
+    try:
+        target = token_file or token_place(found[0])
+    except service_bridge.messaging_ledger.StateError as e:
+        print(f"error: {e}: give --token-file", file=sys.stderr)
+        return 1
     interface_dir = interface_dir if interface_dir is not None else os.path.join(ROOT, "interface")
     try:
         server = (server_class or Server)((HOST, int(port)), http.server.BaseHTTPRequestHandler)
@@ -1365,6 +1394,9 @@ def serve(projects, port=8765, poll_every=60.0, dispatch_every=DISPATCH_EVERY, t
                       (QUEUE_EVERY if hasattr(ops_module, "route_queued") else 0, "route_queued")):
         if every:
             threads.append(threading.Thread(target=dispatch_loop, args=(service, float(every), stop, op), daemon=True))
+    damaged = [p for p in found if "unread" in p]
+    if damaged:
+        threads.append(threading.Thread(target=check_later, args=(service, damaged, dispatch_every, stop), daemon=True))
     try:
         shown = {"url": f"http://{HOST}:{service.port}/"}
         if lan_ip:  # the warning first, before any thread listens, then the address to open, then the one JSON line
@@ -1382,7 +1414,8 @@ def serve(projects, port=8765, poll_every=60.0, dispatch_every=DISPATCH_EVERY, t
                           **({"messaging": messaging} if messaging else {})}), file=out, flush=True)
         if child is not None:  # after the sockets are bound and the line is printed
             child.start()
-        check_projects(ops_module, found, dispatch_every, log)
+        service.say_damaged(found)
+        check_projects(ops_module, [p for p in found if "unread" not in p], dispatch_every, log)
         if ready:
             ready(service)
         while not stop.wait(0.5):
