@@ -391,7 +391,11 @@ def decision_card_word_applies(bridge, turn):
 
 def decision_card_word_take(bridge, turn, word):
     """A reply names the card it means (`Bridge.word_reply`); on e-mail a typed act is a reply to the card; otherwise the card must be the LAST message (`Bridge.word_last`). Every condition of L64 that this
-    checks is checked again by `Bridge.word_act` against the ledger and the decision as they are now."""
+    checks is checked again by `Bridge.word_act` against the ledger and the decision as they are now. No word (`None`, from the row `frame`): a bare word with more than one thing waiting and none of them
+    last (CARD-CANCEL) is answered by one sentence, and nothing is done."""
+    if word is None:
+        bridge.reply(turn.chat, bridge.t("TWO_WAIT", project=turn.project), turn.project)
+        return True
     replied = turn.update.get("reply_to")
     if replied:
         return bridge.word_reply(turn.listed, turn.chat, word, turn.replied_record if isinstance(replied, str) else None)
@@ -499,9 +503,8 @@ def frame(bridge, turn) -> bool:
     card = turn.of_card
     one = _one_question(turn)
     if one == "none":
-        bridge.reply(turn.chat, bridge.t("TWO_WAIT", project=turn.project), turn.project)
-        turn.frame_kind = "decision-card-word"      # the two-question guard (L64): no kind read the line, so no question is dropped
-        return True
+        turn.frame_kind = "decision-card-word"      # the two-question guard (L64): no other kind reads the line, so no question is dropped
+        return KINDS[turn.frame_kind].take(bridge, turn, None)
     if one not in (None, "alone"):
         bridge.scope.only = one      # `Bridge.arrived`: the line reaches the operations layer with that question only
     for name in turn_order.kinds():
