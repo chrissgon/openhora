@@ -141,16 +141,18 @@ def test_a_task_is_done_today_since_the_moment_the_runtimes_day_began_and_what_i
     mine = [t for t in tasks if t["agent"] == agent][:1] * 3
     row = lambda n, at: {**mine[0], "id": 900 + n, "title": f"Task {n}", "state": "done", "done_at": at}
     status["requests"] = [{**status["requests"][0], "tasks": [row(1, "2026-07-01T04:00:00.000000Z"), row(2, "2026-07-01T03:59:59.999999Z"), row(3, None),
-                                                       row(4, "2026-07-02T03:59:59.999999Z"), row(5, "2026-07-02T04:00:00.000000Z")]}]
+                                                       row(4, "2026-07-02T03:59:59.999999Z"), row(5, "2026-07-02T04:00:00.000000Z"),
+                                                       row(6, "2026-07-02T04:00:00Z")]}]
     status["pending"] = []
     room = next(k for k, name in rooms() if expected(k, STATUS)["state"] == "ready" and any(f"task:{t['id']}" in str(expected(k, STATUS)) for t in tasks if t["agent"] == agent))
     out = node(tmp_path, r"""
 import { boardOf, DONE_WORDS } from "@JS@/app/models/board.js";
 const input = { id: """ + json.dumps(room) + r""", status: """ + json.dumps(status) + r""", agents: """ + json.dumps(AGENTS) + r""" };
 const clock = { day: "2026-07-01", day_start: "2026-07-01T04:00:00.000000Z", day_end: "2026-07-02T04:00:00.000000Z" };
-console.log(JSON.stringify({ known: boardOf({ ...input, clock }), asked: boardOf(input), lost: boardOf({ ...input, clockError: true }), words: DONE_WORDS }));
+console.log(JSON.stringify({ known: boardOf({ ...input, clock }), asked: boardOf(input), held: boardOf({ ...input, clock, clockError: true }), lost: boardOf({ ...input, clockError: true }), words: DONE_WORDS }));
 """)
     assert [t["id"] for t in out["known"]["done"]] == ["task:901", "task:904"] and out["known"]["doneNote"] == out["words"]["noTime"]
+    assert out["held"] == out["known"], "a clock already read is used when a later read of it fails: no note says it could not be read"
     assert out["asked"]["done"] == [] and out["lost"]["done"] == [] and out["lost"]["doneNote"] == out["words"]["noClock"]
 
 

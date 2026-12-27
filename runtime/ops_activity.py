@@ -91,9 +91,9 @@ def _known_end(row: dict):
 
 
 def _with_done(ctx: dict, channel: str | None, tasks: list, requests: list) -> list:
-    """The requests of `status`, for the page alone with `done_at` on each task done today: one whose last change is inside the machine's local day, so that the
-    answer of an old project does not grow (`tasks` are the store's whole rows). It is when the task was done, None when no record says: a task is done by its
-    last change, and one that is on the task board by the decision that ended it. A done task without the key was not done today. No other reader's answer changes."""
+    """The requests of `status`, for the page alone with `done_at` on each done task whose last change is inside the machine's local day, so that the answer of an old
+    project does not grow (`tasks` are the store's whole rows). It is when the task was done, None when no record says: a task is done by its last change, and one
+    that is on the task board by the decision that ended it, which may be of an earlier day. A done task without the key was not done today. No other reader's answer changes."""
     if channel != "page":
         return requests
     _, start, end = _edges(None)
@@ -128,19 +128,28 @@ def task_history(project: str, task_id: int) -> dict:
         cancelled_at = core._stored(ctx, ctx["store"].task_get, task["parent_id"]).get("stop_requested_at")
         decisions = [d for d in rows["decisions"] if d["kind"] in DECIDING]
         opened = {d["run_id"] for d in decisions}
+        last = max(decisions, key=lambda d: d["id"], default=None)
+        runs = sorted(rows["runs"], key=lambda r: r["id"])
 
         def decided(found: list) -> None:
             nonlocal unknown
+            before = None      # the decision of the same run before this one
             for d in found:
+                if before is not None:      # the run's wait began again: a review given back after its repair failed (#1449)
+                    out.append((DECIDED.get(before["resolution"]), "waiting", d["created_at"]))
+                before = d
+                if task["state"] == "cancelled" and d is last and d["status"] == "cancelled" and (
+                        d["resolved_at"] == row["updated_at"] or row["mirrored"] and d["resolved_by"] != "code"):      # cancelled while it waited
+                    out.append(("waiting", "cancelled", d["resolved_at"]))
                 if d["resolution"] in DECIDED:
                     out.append(("waiting", DECIDED[d["resolution"]], d["resolved_at"]))
                 unknown = unknown or d["resolution"] not in (None, *DECIDED)
 
-        for r in sorted(rows["runs"], key=lambda r: r["id"]):
+        for r in runs:
             out.append(("ready", "running", r["started_at"]))
             to = "waiting" if r["id"] in opened else "failed" if r["status"] == "failed" else "blocked" if r["ending"] == "blocked" else None
-            if r["status"] == "cancelled":      # stopped by the person: the whole request (cancelled), or this task alone (blocked)
-                to = "cancelled" if cancelled_at and r["ended_at"] >= cancelled_at else "blocked"
+            if r["status"] == "cancelled":      # stopped by the person: this task alone (blocked), or, the last run only, with the whole request
+                to = "cancelled" if r is runs[-1] and cancelled_at and r["ended_at"] >= cancelled_at else "blocked"
             if r["ended_at"] and to:
                 out.append(("running", to, r["ended_at"]))
             decided(sorted((d for d in decisions if d["run_id"] == r["id"]), key=lambda d: d["id"]))

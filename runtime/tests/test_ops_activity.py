@@ -210,6 +210,59 @@ def test_a_history_after_the_clock_was_set_back_keeps_the_order_the_rows_were_wr
                                                             ("running", "11:05"), ("waiting", "11:10"), ("done", "11:20")]
 
 
+def test_a_second_decision_on_one_run_is_a_second_wait_as_when_a_failed_repair_gives_its_review_back(desk):
+    ask = desk.task("Bread", state="planned")
+    review = desk.task("Review", day("12:00"), day("13:10"), ask)
+    run = desk.run(review, day("12:10"), day("12:20"))
+    desk.decision(review, day("12:20"), "review", day("12:30"), "sent_back", "user", run)
+    desk.decision(review, day("13:00"), "review", day("13:10"), "released", "user", run)      # given back, then released by the person
+    assert told(desk, review)[0] == [(None, "planned", "12:00"), ("ready", "running", "12:10"), ("running", "waiting", "12:20"), ("waiting", "planned", "12:30"),
+                                     ("planned", "waiting", "13:00"), ("waiting", "done", "13:10")]
+
+
+def test_a_task_cancelled_while_it_waited_is_told_at_its_decision_also_on_a_task_board(desk):
+    ask = desk.task("Bread", state="planned")
+    for name, moved, board in (("Prices", day("12:30"), {}), ("Door", day("18:00"), {"remote_id": "d"})):
+        task = desk.task(name, day("12:00"), moved, ask, "cancelled", **board)
+        run = desk.run(task, day("12:10"), day("12:20"))
+        desk.decision(task, day("12:20"), "review", day("12:30"), None, "user", run, "cancelled")
+        assert told(desk, task) == ([(None, "planned", "12:00"), ("ready", "running", "12:10"), ("running", "waiting", "12:20"), ("waiting", "cancelled", "12:30")], ["states"]), name
+    step = desk.task("Post", day("12:00"), day("18:00"), ask, "cancelled", step_kind="reply", remote_id="p")
+    desk.decision(step, day("12:10"), "question", day("12:15"), None, "code", status="cancelled")      # replaced by a later wait: not the task's cancel
+    assert told(desk, step) == ([(None, "planned", "12:00"), ("running", "waiting", "12:10")], ["states", "ends"])
+
+
+def test_only_the_last_run_is_told_cancelled_when_the_clock_was_set_back_before_a_whole_cancel(desk):
+    gone = desk.task("Old bread", day("12:00"), day("12:06"), state="cancelled", stop_requested_at=day("12:05"))
+    cut = desk.task("Window", day("12:00"), day("12:06"), gone, "cancelled")
+    desk.run(cut, day("12:10"), day("12:15"), "cancelled")      # stopped alone, then the clock was set back
+    desk.run(cut, day("12:02"), day("12:06"), "cancelled")
+    assert [t for _, t, _ in told(desk, cut)[0]] == ["planned", "running", "blocked", "running", "cancelled"]
+
+
+def test_a_lapsed_question_a_mirrored_stopped_step_and_a_broken_step_state(desk):
+    ask = desk.task("Bread", state="planned")
+    asked = desk.task("Reply", day("12:00"), day("12:30"), ask, "ready", step_kind="reply")
+    desk.decision(asked, day("12:10"), "question", day("12:30"), "lapsed", "runtime")
+    assert told(desk, asked) == ([(None, "planned", "12:00"), ("running", "waiting", "12:10"), ("waiting", "ready", "12:30")], ["states"])
+    stopped = desk.task("Ring", day("12:00"), day("18:00"), ask, "blocked", step_kind="reply", stop_requested_at=day("12:15"), remote_id="r")
+    assert told(desk, stopped) == ([(None, "planned", "12:00")], ["states", "ends"])      # the row's time is the board's
+    for broken in ("{not json", '"words"', '{"failure": 1}'):
+        failed = desk.task("Post", day("12:00"), day("12:50"), ask, "failed", step_kind="reply", step_state=broken)
+        ctx = ops_core.context(desk.path)      # the read the page's feed is drawn from: a state it cannot read gives no time, never an error
+        assert ctx["store"].moments(ctx["conn"], "", "~", failed)["tasks"][0]["failed_at"] is None, broken
+
+
+def test_the_pages_status_reads_the_zone_again(desk, monkeypatch):
+    desk.now("2026-07-01T18:00:00")
+    ask = desk.task("Bread", state="planned")
+    desk.task("Flour", end=day("02:00"), parent=ask)      # July 1 in Kolkata, June 30 in New York
+    said = lambda: [t.get("done_at") for t in ops.status(desk.path, channel="page")["requests"][0]["tasks"]]
+    assert said() == [None]
+    monkeypatch.setenv("TZ", "Asia/Kolkata")      # no tzset here
+    assert said() == [day("02:00")]
+
+
 # --- on the service ----------------------------------------------------------
 
 @pytest.fixture
