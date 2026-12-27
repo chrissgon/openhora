@@ -64,9 +64,9 @@ export function createRequestDetail({ onClose, onBack = () => {}, stepHref, deci
   el.append(head.el, body);
 
   /**
-   * @param {{ state: "ready" | "error" | "absent" | "not-accepted", request: import("./task-detail-model.js").Request, back?: string | null }} model
+   * @param {{ state: "ready" | "error" | "absent" | "not-accepted", request: import("./task-detail-model.js").Request, back?: string | null, note?: string | null }} model
    */
-  function set({ state, request, back = null }) {
+  function set({ state, request, back = null, note = null }) {
     hasBack = Boolean(back);
     el.setAttribute("aria-label", requestRegionName(state, request));
     const named = state === "ready";
@@ -74,7 +74,7 @@ export function createRequestDetail({ onClose, onBack = () => {}, stepHref, deci
     const wanted = named
       ? [section(WORDS.steps, (request.steps || []).length, stepList(request, stepHref, lookOf)),
         h("section", { class: "wb-blk-tk-sect", "aria-label": "Links" }, requestLinks(request.waiting || 0, decisionsHref, messagesHref))]
-      : [state === "not-accepted" ? waitsNote() : state === "absent" ? absentNote(`There is no request #${request.number} in this project.`) : errorNote(WORDS.readFailed)];
+      : [state === "not-accepted" ? waitsNote(note) : state === "absent" ? absentNote(`There is no request #${request.number} in this project.`) : errorNote(WORDS.readFailed)];
     keepFocus(body, () => syncChildren(body, wanted));
   }
   return { el, set, grip };

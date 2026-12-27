@@ -23,7 +23,7 @@ import {
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook  called with the agent's id, unchanged
  * @typedef {{
  *   state?: "ready" | "loading" | "not-accepted", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
- *   projects: Project[], chosen?: string | null, group?: string | null, counters?: Counters | null, selected?: string | null, back?: boolean,
+ *   projects: Project[], chosen?: string | null, group?: string | null, counters?: Counters | null, selected?: string | null, back?: boolean, note?: string,
  * }} ListModel
  * `group`: the project whose group is open in the accordion (agents REQ-58): none given, the chosen project's; null, no group.
  * `back`: whether "Back to the city" is drawn; none given, the layout's (the world's city mode leaves it out, CITY-WORLD 7.5).
@@ -312,7 +312,7 @@ export function createLeftList(handlers, layout = {}) {
   function bodyParts(model) {
     const tab = model.tab || "rooms";
     if (model.state === "loading") return [loadingLine("Loading the agents...")];
-    if (model.state === "not-accepted") return [h("p", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: WAITS_ACCEPTANCE }))];
+    if (model.state === "not-accepted") return [h("p", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: model.note || WAITS_ACCEPTANCE }))];
     const view = listView({ tab, query: model.query, stateFilters: model.stateFilters, projectFilters: model.projectFilters, projects: model.projects, chosen: model.chosen, group: model.group });
     // the empty state when the search or a state filter leaves the open project nothing (a match in a collapsed project does not count); a project that
     // holds nothing with nothing narrowed keeps its header and the others, so another can be chosen
@@ -327,6 +327,7 @@ export function createLeftList(handlers, layout = {}) {
       const id = group.project.id;
       const bodyId = `${prefix}${part(id)}`;
       parts.push(keyed(projectHeader(group.project, group.expanded, () => onGroup(id), bodyId, view.narrowed), `project:${id}`));
+      if (group.project.note) parts.push(h("p", { class: "wb-blk-note pui-soft pui-warn" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: group.project.note })));
       // the group's body: always drawn, hidden while the group is closed, so the header's aria-controls names an element
       const inner = h("div", { class: "wb-blk-ll-group", id: bodyId });
       inner.hidden = !group.expanded;

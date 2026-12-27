@@ -143,7 +143,8 @@ export function avatar({ agent, state, lookOf, small = true }) {
     art, h("span", { class: mark ? `wb-blk-avatar-mark ${mark}` : "wb-blk-avatar-mark", "aria-hidden": "true" }));
 }
 
-/** The note of a project whose settings wait to be accepted: the list's and the agent drawer's sentence, in place of a read that was refused. */
-export function waitsNote() {
-  return h("div", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: WAITS_ACCEPTANCE }));
+/** The note of a project whose settings wait to be accepted: the list's and the agent drawer's sentence, in place of a read that was refused; `said` is the service's own
+ * of a project it cannot read. @param {string | null} [said] */
+export function waitsNote(said) {
+  return h("div", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: said || WAITS_ACCEPTANCE }));
 }

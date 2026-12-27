@@ -12,7 +12,7 @@
  * @typedef {{ name: string, agents: Agent[] }} Area
  * @typedef {{ key: string, name: string, icon?: string, logo?: string, warn?: boolean, unread?: boolean }} Place
  *   `unread`: a channel row without the platforms read; `icon`: a name of frame/icons.js; `logo`: a channel whose own logo the row shows (OPEN: drawn as an empty slot until the logos have a home).
- * @typedef {{ id: string, name: string, areas?: Area[], places?: Place[] }} Project
+ * @typedef {{ id: string, name: string, areas?: Area[], places?: Place[], note?: string }} Project `note`: the service's sentence of a project it cannot read
  * @typedef {"rooms" | "places"} Tab
  * @typedef {{ rooms: number | null, agents: number | null, working: number | null }} Counters
  * @typedef {{ project: Project, expanded: boolean, areas: Area[], places: Place[] }} Group

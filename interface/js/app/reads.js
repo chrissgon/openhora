@@ -260,6 +260,8 @@ export function createReads(options = {}) {
   const parked = new Map();
   /** @type {Map<string, VersionEntry>} the last `/versions` answer read (by a reload or by the watcher's signal), by project */
   let latest = new Map();
+  /** @type {unknown} the answer of the watcher's last signal that no reload has followed yet */
+  let opening = null;
   /** Whether a `/versions` answer was read yet. */
   let signalled = false;
   /** @type {Set<{ entry: Entry, resolve: (ok: boolean) => void }>} the registrations waiting for the next reload (`defer()`) */
@@ -476,8 +478,11 @@ export function createReads(options = {}) {
     /** @type {string[]} */
     const changed = [];
     let answer;
+    // the page's first reload reads at the signal the watcher just read (a locked store holds each signal for seconds)
+    const taken = reason === "start" ? opening : null;
+    opening = null;
     try {
-      answer = await api.versions();
+      answer = taken ?? await api.versions();
     } catch (e) {
       if (mine !== generation) return false;
       lost = errorOf(e);
@@ -575,6 +580,7 @@ export function createReads(options = {}) {
   /** The change signal for the watcher: `GET /versions` as one string. @returns {Promise<string>} */
   async function signal() {
     const answer = await api.versions();
+    opening = answer;
     saw(answer);
     return signalKey(answer, families);
   }
