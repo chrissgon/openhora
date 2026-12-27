@@ -25,6 +25,8 @@ export function shownAgent(name) {
 
 /** The sentence of a read that failed with no reason a person can use: written here alone, so that it is worded again in one line. */
 export const READ_FAILED = "This could not be read.";
+/** What the page says of an address that names a project the service does not have: over the city and in a panel. */
+export const NO_PROJECT = "The service has no such project.";
 
 /** "$3.82": a dollar amount with two decimals; a value that is not a number is "$0.00". */
 export function dollars(value) {

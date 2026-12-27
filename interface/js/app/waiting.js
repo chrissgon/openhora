@@ -5,16 +5,19 @@
 
 import { createPlacePanel, stateParts } from "../blocks/place-panel.js";
 import { panelFocus, shows, heldLast, restingPlace } from "../screens/frame.js";
-import { keepEscape } from "./mount/detail.js";
+import { keepEscape } from "./keys.js";
 import { LOADING } from "./models/panel-state.js";
+
+/** Whether `node` is a field someone types in: the focus on it says nothing of what was pressed. @param {Element} node */
+const typed = (node) => node.tagName === "INPUT" || node.tagName === "TEXTAREA" || Boolean(/** @type {HTMLElement} */ (node).isContentEditable);
 
 /** How long a read is out before Try again says so, as a loading line waits (css/blocks.css). */
 const SLOW = 300;
 
 /**
- * `title`: the head's words; `name`: the region's name, the title when left out; `back`: "Back to <back>"; `sheet`: how the phone's sheet opens it, the
+ * `of`: what the panel is for (the project and the thing), the same word the mount gives `give`; `title`: the head's words; `name`: the region's name, the title when left out; `back`: "Back to <back>"; `sheet`: how the phone's sheet opens it, the
  * kind and the view of the mount's own panel, so that the sheet stays where the person put it.
- * @typedef {{ title: string, name?: string, back?: string | null, sheet?: { kind?: string, view?: string }, state: import("./models/panel-state.js").PanelState }} Waiting
+ * @typedef {{ of: string, title: string, name?: string, back?: string | null, sheet?: { kind?: string, view?: string }, state: import("./models/panel-state.js").PanelState }} Waiting
  */
 
 /**
@@ -30,6 +33,8 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
   let from = null;
   /** @type {Waiting | null} */
   let last = null;
+  /** @type {{ el: Element, of: string } | null} the mount's own panel drawn last, and what it was for */
+  let gave = null;
   /** the drawing whose Try again is out */
   let asked = "";
   const panel = createPlacePanel({ onClose: () => close(true), onBack });
@@ -76,21 +81,21 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
 
   /** @param {Waiting} waiting */
   function show(waiting) {
-    const { title, name = title, back = null, sheet = {}, state } = waiting;
+    const { of, title, name = title, back = null, sheet = {}, state } = waiting;
     const here = open && shows(frame, panel.el);
     const key = JSON.stringify([title, name, back, state]);
     if (here && key === drawn) return;      // the same state drawn again would be told again, and its sign would start over
     drawn = key;
+    if (asked !== key) asked = "";      // another thing's panel: its Try again is its own
     last = waiting;
     const at = document.activeElement;
     const old = standing();
     // the mount's own panel of the same thing stands there: this one takes its place, which is no opening
-    const replaces = !here && Boolean(old && old !== panel.el
-      && (phone ? phone.shell.sheet.content()?.name : old.getAttribute("aria-label")) === name);
+    const replaces = !here && Boolean(gave && old === gave.el && of === gave.of);
     // a focus inside the panel that leaves (a link in it opened this one), or on the Try again just pressed, stays in this one
     const inside = panel.el.contains(at) || Boolean(at && old && old.contains(at));      // the sheet's handle is no part of it
     const onItsClose = Boolean(at) && at === closeIn(old);
-    if (!here) from = replaces ? null : at;
+    if (!here) from = replaces || (at && typed(at)) ? null : at;
     panel.set({ title, name, back, body: stateParts(state, retry) });
     // the sheet has the name and the position of what stands in it: another thing's panel takes it again
     if (!here || (phone && phone.shell.sheet.content()?.name !== name)) {
@@ -105,8 +110,9 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
       panel.el.setAttribute("tabindex", "-1");
       panel.el.focus({ preventScroll: true });
     } else if (!replaces && (!here || at === from)) {
-      // the focus waits for something to read: a loading panel leaves it where it was and only keeps what opened it, for its Close to give back
-      focus.opened(panel.el, state.kind === "loading" ? () => {} : panel.focus);
+      // the focus waits for something to read: a loading panel leaves it where it was and only keeps what opened it, for its Close to give back.
+      // So does a panel opened under who types (the browser's Back): the field keeps the focus
+      focus.opened(panel.el, state.kind === "loading" || (at && typed(at)) ? () => {} : panel.focus);
     }
   }
 
@@ -116,9 +122,9 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
     /**
      * Draw the mount's own panel, in this one's place when this one stands. A focus held here goes back to what opened it, from where that panel takes it,
      * or to that panel's Close. A focus that stands elsewhere is there again after the drawing.
-     * @param {() => void} draw
+     * @param {() => void} draw @param {string} of what is drawn, as `show` names it
      */
-    give(draw) {
+    give(draw, of) {
       const stands = open && shows(frame, panel.el);
       const at = /** @type {HTMLElement | null} */ (document.activeElement);
       const held = stands && panel.el.contains(at);
@@ -130,6 +136,8 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
       drawn = "";
       from = null;
       draw();
+      const mine = standing();
+      gave = mine && mine !== panel.el ? { el: mine, of } : null;
       if (held) {
         const next = standing();
         if (next && at === panel.el) {

@@ -4,7 +4,7 @@
 
 import { WAITS_ACCEPTANCE } from "../../blocks/left-list-model.js";
 import { notHeld, routeMissing } from "./gaps.js";
-import { READ_FAILED } from "../../format.js";
+import { NO_PROJECT, READ_FAILED } from "../../format.js";
 
 /**
  * `kind`: "loading" (no answer yet), "closed" (the project cannot be read, or its settings wait to be accepted), "gone" (the thing is not there), "newer"
@@ -50,6 +50,7 @@ export function failureOf(error, gone = "", accepted = false) {
  */
 export function panelStateOf(service, reads, { gone = "" } = {}) {
   if (service.problem) return { kind: "closed", text: service.message || CANNOT_BE_READ, retry: false };
+  if (service.state === "unknown-project") return { kind: "gone", text: NO_PROJECT, retry: false };
   const open = reads.filter((read) => !answered(read));
   if (!open.length) return null;
   if (service.state === "not-accepted" && !service.accepted) return { kind: "closed", text: WAITS_ACCEPTANCE, retry: false };

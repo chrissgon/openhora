@@ -135,9 +135,9 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       const sheet = pocket.shell.sheet;
       const now = sheet.content();
       if (!now || now.el !== el) sheet.open({ el, name: sheetName(detail), kind: "panel", view: `task_detail-${detail.kind}` });
-    } else if (desk && desk.overlay.firstElementChild !== el) {
+    } else if (desk && desk.overlay.children[0] !== el) {
       // a panel that takes another's place keeps its opener, unless something else was just pressed
-      opener = openerIn(desk) || (desk.overlay.firstElementChild ? opener : null);
+      opener = openerIn(desk) || (desk.overlay.children[0] ? opener : null);
       desk.setOverlay(el, "drawer");
     }
   }

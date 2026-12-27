@@ -58,17 +58,6 @@ export async function copyText(text) {
 }
 
 /**
- * Mark an Escape the screen's own block took (it closed its view and told the mount) as handled, so that the shell's key handler does not close a second
- * layer with the same press: the listener stands after the block's on the same element.
- * @param {HTMLElement} el
- */
-export function keepEscape(el) {
-  el.addEventListener("keydown", (/** @type {{ key?: string, preventDefault?: () => void }} */ event) => {
-    if (event && event.key === "Escape" && typeof event.preventDefault === "function") event.preventDefault();
-  });
-}
-
-/**
  * A focused field that holds typed text keeps Escape (`layers.keepsEscape`, the plan's section 2.3, world-layout REQ-19): the press stops at `el` in the
  * capture phase, before the block inside closes its view, so a draft is never thrown away by the key. The shell's own Escape would leave it alone too.
  * Returns the function that takes the listener away.
@@ -268,14 +257,16 @@ export function mount(first) {
     holds.end();
     if (!ctx.frame) return;
     if (!waiting) waiting = createWaiting(ctx.frame, { onClose, onBack, onRetry: () => again() });
+    const task = route.name === "task";
+    const title = task ? `Task ${route.task}` : `Request #${route.request}`;
+    const of = `${project}/${title}`;
     if (state || !detail) {
-      const task = route.name === "task";
-      if (state) waiting.show({ title: task ? `Task ${route.task}` : `Request #${route.request}`, back: task && opener ? opener.name : null, state,
+      if (state) waiting.show({ of, title, back: task && opener ? opener.name : null, state,
         sheet: { kind: "panel", view: `task_detail-${route.name}` } });
       return;
     }
     const own = detail;
-    waiting.give(() => { const screen = screenFor(project, route.name === "request" ? route.request : null); if (screen) screen.set({ detail: own }); });
+    waiting.give(() => { const screen = screenFor(project, route.name === "request" ? route.request : null); if (screen) screen.set({ detail: own }); }, of);
   }
 
   return {
@@ -290,6 +281,7 @@ export function mount(first) {
       if (built) built.screen.set({ detail: null });
       built = null;
       if (waiting) waiting.dispose();
+      waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too
     },
   };
 }

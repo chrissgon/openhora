@@ -9,7 +9,8 @@ import { createScreen } from "../../screens/chain_audit.js";
 import { agentHash } from "../routes.js";
 import { chainView } from "../models/chain.js";
 import { goneWords, panelStateOf } from "../models/panel-state.js";
-import { createHolds, keepEscape } from "./detail.js";
+import { keepEscape } from "../keys.js";
+import { createHolds } from "./detail.js";
 import { createWaiting } from "../waiting.js";
 
 /** @typedef {import("./index.js").MountContext} MountContext */
@@ -83,12 +84,13 @@ export function mount(first) {
     const read = handle.state();
     if (!waiting) waiting = createWaiting(ctx.frame, { onClose, onRetry: () => handle?.reload() });
     const state = panelStateOf(ctx.service, [read], { gone: goneWords("chain", chain) });
-    if (state) { waiting.show({ title: "Messages of this chain", state, sheet: { kind: "list" } }); return; }
+    const of = `${project}/chain/${chain}`;
+    if (state) { waiting.show({ of, title: "Messages of this chain", state, sheet: { kind: "list" } }); return; }
     waiting.give(() => {
       const screen = screenFor(project);
       const view = chainView({ project, chain, read, states: statesOf(ctx), pending: pendingOf(ctx, project) });
       if (screen && view) screen.set(view);
-    });
+    }, of);
   }
 
   return {
@@ -103,6 +105,7 @@ export function mount(first) {
       if (built) built.screen.set({ open: false, auditHref: "#" });
       built = null;
       if (waiting) waiting.dispose();
+      waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too
     },
   };
 }

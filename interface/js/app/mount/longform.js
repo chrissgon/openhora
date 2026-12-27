@@ -420,7 +420,7 @@ export function mount(first) {
     const state = panelStateOf(ctx.service, reads);
     if (!state || !form || !waiting) return false;
     drawn = null;
-    waiting.show({ title: TITLES[form], state, sheet: { kind: "form", view: `long-form/${form}` } });
+    waiting.show({ of: `${project}/${form}`, title: TITLES[form], state, sheet: { kind: "form", view: `long-form/${form}` } });
     return true;
   }
 
@@ -436,7 +436,7 @@ export function mount(first) {
     if (signature === drawn) return false;
     drawn = signature;
     const own = screen;
-    if (waiting) waiting.give(() => own.set({ form: shown })); else own.set({ form: shown });
+    if (waiting) waiting.give(() => own.set({ form: shown }), `${project}/${shown.kind}`); else own.set({ form: shown });
     return true;
   }
 
@@ -839,6 +839,7 @@ export function mount(first) {
       if (captions) captions.el.remove();
       dropDiscard();
       if (waiting) waiting.dispose();
+      waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too
       if (screen) {
         quiet = true;
         screen.set({ form: null });
