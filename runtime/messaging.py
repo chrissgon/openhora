@@ -52,9 +52,11 @@ the provider confirmed in that chat, PB19), with the card's hash.
 
 A project whose configuration is not accepted, or whose accepted configuration lists no sender for the platform, is skipped
 (one log line naming it and why, when its state changes) and looked at again every notice period; it is served from its
-accepted file the moment it is ready. With every project skipped the bridge keeps running.
+accepted file the moment it is ready. With every project skipped the bridge keeps running. A project whose settings cannot be
+read does not end the start and is skipped in the same way; a store that cannot be read or is locked still ends the bridge
+after its start (a traceback by its type and place), until the bridge sets such a project aside.
 
-Exit codes: 0 stopped, 2 usage error (also a state folder that is not safe), 3 a folder given is not a configured project, or
+Exit codes: 0 stopped, 2 usage error (also a state folder that is not safe), 3 a path given is no project (a damaged project is not one), or
 the messenger provider is not configured (also: another program reads the same bot's updates, or a webhook is set; the
 error above says which), 4 another bridge already serves the platform for this user.
 Standard library only. Runs on Python 3.9.
@@ -126,7 +128,7 @@ def parse(argv) -> dict:
 
 def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVERY, ops_module=None, messenger=None,
           log=None, stop=None, poll: int = bridge.POLL_SECONDS, out=None, state_dir: str = None) -> int:
-    """Check that each folder is a configured project, open the ledger in `state_dir` (the state folder; main() made and
+    """Read each project once (a path that is no project ends the start), open the ledger in `state_dir` (the state folder; main() made and
     locked it; None: the default one, made and checked here), print the start line, then poll and notify until `stop` is
     set or a signal arrives (Stop); a project not yet ready is skipped and looked at again each notice period. Then end the
     runs the bridge started (ops.stop_runs, waited for). Returns the exit code."""
@@ -135,7 +137,7 @@ def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVE
     out = out or sys.stdout
     stop = stop or threading.Event()
     try:
-        found = shell_kit.projects_of(argv_projects, ops_module)
+        found = shell_kit.projects_of(argv_projects, ops_module, log, state_dir)
         if not found:
             raise ops_module.OpsError("no project was given", 2)
         state_dir = state_dir or ledgers.prepare_state_dir()
@@ -157,6 +159,7 @@ def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVE
     try:   # the start line is inside the try: a signal that lands right after it still ends the runs in the finally
         print(json.dumps({"platform": platform, "projects": [{"id": p["id"], "name": p["name"]} for p in found]}), file=out, flush=True)
         getattr(messenger, "open_session", lambda log: None)(log)   # a provider that listens is started here, once
+        server.say_damaged(found, bridge=True)      # before the loop: a store may still end it, and the person has read which project it is
         server.serve_loop(stop, notice_every, poll)
     except Stop:
         pass

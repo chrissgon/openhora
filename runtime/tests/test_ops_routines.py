@@ -10,6 +10,7 @@ from __future__ import annotations
 import datetime
 import json
 import os
+import re
 
 import pytest
 
@@ -464,8 +465,41 @@ def test_the_dispatchers_round_carries_the_fire_and_a_failure_of_a_routine_never
     clock.to(minutes=61)
     [one] = ops_runs._fire_routines(ctx)
     assert one["status"] == "created"
-    monkeypatch.setattr(ops_routines, "tick", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("boom")))
-    assert ops_runs._fire_routines(ctx) == [{"error": "RuntimeError: boom"}]
+    for error, said in ((RuntimeError("Zanzibar owes us"), r"internal error: RuntimeError at ops_runs\.py:\d+ > .+"), (ops_core.OpsError("the routine is paused", 1), "the routine is paused"),
+                        (ops_core.OpsError("runtime.json: Zanzibar", 3), re.escape(ops_core.NOT_CONFIGURED))):      # RUN-OUT-3: the dispatcher prints it into a kept file
+        monkeypatch.setattr(ops_routines, "tick", lambda *a, e=error, **k: (_ for _ in ()).throw(e))
+        [one] = ops_runs._fire_routines(ctx)
+        assert set(one) == {"error"} and re.fullmatch(said, one["error"]), one
+
+
+def test_the_lapsed_questions_that_cannot_be_read_and_a_push_that_breaks_leave_no_message(world, monkeypatch):
+    """RUN-OUT-3: the first is printed by the dispatcher into a kept file, the second is in the answer of a run."""
+    ops_runs, ctx = st.load("ops_runs"), ctx_of(world)
+
+    def breaks(*_args, **_kwargs):
+        raise KeyError("Zanzibar owes us")
+    monkeypatch.setattr(ops_runs, "_now_iso", breaks)
+    [lapsed] = ops_runs._lapse_waits(ctx)
+    long = "the routine is paused " * 15      # longer than the 300 the place was once cut to
+    for error, kept in ((ops_core.OpsError(long, 1), long), (ops_core.OpsError("runtime.json: Zanzibar", 3), ops_core.NOT_CONFIGURED)):
+        monkeypatch.setattr(ops_runs, "_now_iso", lambda e=error: (_ for _ in ()).throw(e))
+        assert ops_runs._lapse_waits(ctx) == [{"error": kept}]
+    monkeypatch.setattr(ops_runs.documents, "push", breaks)
+    [failed] = ops_runs._push_after_run(ctx, {"returned": [{"path": "docs/a.md", "class": "document"}]})["failed"]
+    assert failed["path"] == "docs/a.md"
+    for said in (lapsed["error"], failed["reason"]):
+        assert re.fullmatch(r"internal error: KeyError at ops_runs\.py:\d+ > test_ops_routines\.py:\d+", said), said
+
+
+def test_a_failed_push_keeps_the_words_of_the_documents_and_of_the_store(world, monkeypatch):
+    """RUN-OUT-3: neither is an OpsError, and both say what the person acts on; a failed push is told to whoever typed the run, a dispatcher's child keeps a count."""
+    ops_runs, ctx = st.load("ops_runs"), ctx_of(world)
+    errors = (ops_runs.documents.DocumentsError("failed", "demo-writes: the runtime manifest is not valid JSON"),
+              ops_runs.documents.DocumentsError("not configured", "the variable of the provider's token is not set"), ctx["store"].StoreError("no database: run init first"))
+    configuration = ops_core.OpsError("runtime.json: Zanzibar", 3)      # it can quote the configuration's values: the fixed sentence, as everywhere for_file answers
+    for error, said in [*((e, str(e)) for e in errors), (configuration, ops_core.NOT_CONFIGURED)]:
+        monkeypatch.setattr(ops_runs.documents, "push", lambda *a, e=error, **k: (_ for _ in ()).throw(e))
+        assert ops_runs._push_after_run(ctx, {"returned": [{"path": "docs/a.md", "class": "document"}]})["failed"] == [{"path": "docs/a.md", "reason": said}]
 
 
 def test_the_list_says_for_each_routine_whether_its_hash_is_the_approved_one_and_its_last_fire(world, clock):

@@ -87,6 +87,7 @@ import isolated  # noqa: E402
 import language  # noqa: E402  (the same folder: the requested language of a task and the plan's language line)
 import manifest  # noqa: E402
 import phrases  # noqa: E402
+import project_config  # noqa: E402  (its resolver: providers/resolve.py, which reads what a script that broke printed)
 import roles  # noqa: E402
 import skill_meta  # noqa: E402
 import steps  # noqa: E402  (the step engine's registry: the kinds a plan task may name, and their footprints)
@@ -137,6 +138,13 @@ def why(error: Exception, place, *also) -> str:
     classes of `also`); any other error by `place(error)` (ops_core.place), never its message."""
     worded = (PlanError, PlanRefusal, flow_files.FlowError, flow_files.ClockError, skill_meta.SkillError, *also)
     return str(error) if isinstance(error, worded) else place(error)
+
+
+def _last_line(done) -> str:
+    """The last line a script of the checkout printed on standard error, else its exit code. A traceback's last line is its message, which can
+    quote what the person wrote: it is read first, by its class and place (providers/resolve.py without_message, RUN-OUT-3)."""
+    said = project_config.resolver(CHECKOUT).without_message(done.stderr)
+    return (said.strip().splitlines() or [f"exit {done.returncode}"])[-1]
 
 
 def pack_skills(project_cfg: dict, root: str) -> list:
@@ -206,8 +214,7 @@ def _resolve_pack_run(pack: str, root: str) -> list:
     except ValueError:
         found = None
     if not isinstance(found, list):
-        reason = (done.stderr.strip().splitlines() or [f"exit {done.returncode}"])[-1]
-        raise PlanError(f"the pack {pack} could not be resolved: {reason}")
+        raise PlanError(f"the pack {pack} could not be resolved: {_last_line(done)}")
     return list(found)
 
 
@@ -1024,8 +1031,7 @@ def _read_task(script: str, backlog_path: str, ident: str):
     except ValueError:
         found = None
     if not isinstance(found, dict):
-        said = (done.stderr.strip().splitlines() or [f"exit {done.returncode}"])[-1]
-        raise ValueError(f"task {ident} of the backlog could not be read: {said}")
+        raise PlanRefusal(f"task {ident} of the backlog could not be read: {_last_line(done)}")
     return found
 
 

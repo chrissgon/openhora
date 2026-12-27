@@ -234,7 +234,8 @@ ALLOWED = (
     # (CLOUD-FAILED: and it reads what the bridge recorded as not delivered, through two of the bridge's modules that import nothing else of the runtime)
     ("runtime/service_bridge.py", ("runtime/messaging.py", "runtime/messaging_ledger.py", "runtime/messaging_delivery.py")),
     ("runtime/mcp.py", ("runtime/ops.py", "runtime/shell_kit.py")),
-    ("runtime/shell_kit.py", ("runtime/error_place.py",)),
+    ("runtime/shell_kit.py", ("runtime/error_place.py", "runtime/known_projects.py")),
+    ("runtime/known_projects.py", ("runtime/messaging_ledger.py",)),
     ("runtime/error_place.py", ()),
     # the messaging bridge (MSG-1): a shell over ops.py and the kit, with its own modules; the modules reach the kit and the
     # resolver of providers (the one function that runs a messenger provider's verb), never ops.py
@@ -422,7 +423,7 @@ def test_the_rules_the_diagram_states_hold_for_the_code_as_it_is():
         if file in ("runtime/messaging_ledger.py", "runtime/messaging_delivery.py"):  # what the service's child module imports reaches nothing further
             assert False, (file, target)
         if file == "runtime/shell_kit.py":  # the kit imports nothing of the runtime: it is handed the operations object
-            assert target == "runtime/error_place.py" or not target.startswith("runtime/"), (file, target)
+            assert target in ("runtime/error_place.py", "runtime/known_projects.py") or not target.startswith("runtime/"), (file, target)
         if file.startswith("runtime/handlers/") and (file, target) not in TOLERATED:
             assert target in ("providers/resolve.py", "runtime/cli.py", "scripts/redact.py") \
                 or target.startswith("runtime/handlers/"), (file, target)

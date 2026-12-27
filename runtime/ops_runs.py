@@ -54,6 +54,7 @@ import hidden_text  # noqa: E402  (a path as a person reads it)
 import imported
 import lab
 import parallel
+import project_config
 import refusal_note
 import skill_meta
 import upkeep
@@ -269,7 +270,8 @@ def _push_after_run(ctx: dict, out: dict) -> dict:
     try:
         return documents.push(ctx, rels)
     except Exception as e:  # a failed push never fails the task; the next sync tries again
-        return {**documents.result(), "failed": [{"path": rel, "reason": f"{type(e).__name__}: {e}"} for rel in rels]}
+        said = str(e if isinstance(e, (documents.DocumentsError, ctx["store"].StoreError)) else core.for_file(e))      # ours, and no OpsError; a dispatcher's child keeps a count
+        return {**documents.result(), "failed": [{"path": rel, "reason": said} for rel in rels]}
 
 
 def _midnight_utc() -> str:
@@ -346,8 +348,10 @@ def _recorder() -> str:
 
 
 def _record(args: list) -> "subprocess.CompletedProcess":
-    return subprocess.run([sys.executable, _recorder(), "record", *args], capture_output=True, text=True,
-                          timeout=RECORDER_TIMEOUT, check=False)
+    done = subprocess.run([sys.executable, _recorder(), "record", *args], capture_output=True, text=True, timeout=RECORDER_TIMEOUT, check=False)
+    if done.returncode:      # a recorder that broke printed a message (runtime/ops.py reads this text too)
+        done.stderr = project_config.resolver(core.ROOT).without_message(done.stderr)
+    return done
 
 
 def _use_start(ctx: dict, run_id: int, skill: str, routing: dict, instructions=None, quiet: bool = False):
@@ -1018,7 +1022,7 @@ def _fire_routines(ctx: dict) -> list:
     try:
         return importlib.import_module("ops_routines").tick(ctx)
     except Exception as e:
-        return [{"error": f"{type(e).__name__}: {e}"[:300]}]
+        return [{"error": str(core.for_file(e))[:500]}]      # eight calls fit
 
 
 def _lapse_waits(ctx: dict) -> list:
@@ -1041,7 +1045,7 @@ def _lapse_waits(ctx: dict) -> list:
             lapsed.append(item["id"])
         return lapsed
     except Exception as e:
-        return [{"error": f"{type(e).__name__}: {e}"[:300]}]
+        return [{"error": str(core.for_file(e))[:500]}]      # eight calls fit
 
 
 def _round(ctx: dict, project: str, budget: float, wait: bool, out: dict) -> dict:

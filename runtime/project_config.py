@@ -200,6 +200,8 @@ def load(project: str) -> dict:
     if not os.path.isdir(project):
         raise ConfigError(f"{project} is not a folder")
     file = path(project)
+    if os.path.exists(file) and not os.path.isfile(file):      # a pipe would hold whoever opens it for ever
+        raise ConfigError(f"{file} is not a regular file")
     try:
         with open(file, "rb") as f:
             data = f.read()

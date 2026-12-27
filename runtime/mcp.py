@@ -16,10 +16,10 @@ Usage:
   python3 runtime/mcp.py --help
 
   --project   a project folder (runtime/project_config.py); repeat for several. Each is checked at start with the
-              `config` operation exactly as the local service does: a folder that is not a configured project ends the
-              start (exit 3); a configuration you did not accept yet does not (the project is listed with
-              "accepted": false, and every tool of it is refused with the status 412 "not_configured" until
-              `accept-config` is typed in the terminal)
+              `config` operation exactly as the local service does: a path that is no project ends the start
+              (exit 3), one damaged project does not (it is listed and marked); a configuration you did not accept
+              yet does not (the project is listed with "accepted": false, and every tool of it is refused with the status
+              412 "not_configured" until `accept-config` is typed in the terminal)
 
 The client starts this process and speaks to it on its standard input and output: one JSON-RPC 2.0 message per line,
 UTF-8, no line break inside a message (the protocol's stdio transport). Nothing but those messages is ever written to
@@ -72,7 +72,7 @@ an unknown tool or a bad argument -32602, a request before `initialize` -32002.
 When it stops (standard input closed, SIGINT or SIGTERM) it ends the runs a job started (ops.stop_runs) and does not exit
 before that returns; a second signal while it stops is ignored.
 
-Exit codes: 0 stopped (input closed or a signal), 2 usage error, 3 a project is not configured.
+Exit codes: 0 stopped (input closed or a signal), 2 usage error, 3 a path given is no project (a damaged project is not one).
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
@@ -197,7 +197,8 @@ def tool_of(row: dict, ids: list) -> dict:
 def own_tools() -> list:
     return [
         {"name": "projects", "description": "the projects this server serves, with whether each configuration is accepted, "
-                                            "the number of decisions that wait and the task that runs",
+                                            "the number of decisions that wait and the task that runs; an entry with late true did not "
+                                            "answer in time and says these as they were last read",
          "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False}},
         {"name": "job", "description": "a job a tool returned, asked for again: state running, done or failed; the result "
                                        "or the error when it ended",
@@ -539,13 +540,14 @@ def serve(projects, stdin=None, stdout=None, ops_module=None, log=None, grace: f
     ops_module = ops_module or ops
     log = log or shell_kit.default_log
     try:
-        found = _projects_of(projects, ops_module)
+        found = _projects_of(projects, ops_module, log)
         if not found:
             raise ops_module.OpsError("no project was given", 2)
     except ops_module.OpsError as e:
         print(f"error: {e}", file=sys.stderr)
         return e.code
     server = Server(ops_module, found, log, grace)
+    server.say_damaged(found)
     log(f"serving {len(found)} project(s) over standard input and output")
     try:
         serve_stream(server, stdin if stdin is not None else sys.stdin.buffer, stdout if stdout is not None else sys.stdout)
