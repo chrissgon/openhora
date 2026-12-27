@@ -205,7 +205,8 @@ export function mount(first) {
   function screenFor(project, request) {
     const key = `${project}/${request === null ? "" : request}`;
     if (built && built.key === key) return built.screen;
-    if (built) built.screen.set({ detail: null });
+    if (built) { built.screen.set({ detail: null }); built.screen.dispose(); }
+    built = null;
     if (!ctx.frame) return null;
     const screen = createScreen({
       frame: ctx.frame, agentLook: ctx.agentLook,
@@ -278,7 +279,7 @@ export function mount(first) {
     dispose() {
       alive = false;
       holds.release();
-      if (built) built.screen.set({ detail: null });
+      if (built) { built.screen.set({ detail: null }); built.screen.dispose(); }
       built = null;
       if (waiting) waiting.dispose();
       waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too

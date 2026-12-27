@@ -843,6 +843,7 @@ export function mount(first) {
       if (screen) {
         quiet = true;
         screen.set({ form: null });
+        screen.dispose();
       }
     },
   };

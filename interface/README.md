@@ -198,7 +198,7 @@ After any write the page sends it reloads at once, when the answer returns (`api
 
 ## Errors and states
 
-A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js` gives the words and `js/app/waiting.js` the panel, under the title of what was opened, in place of the panel opened before. A panel a press opened takes the focus from the control pressed. It takes none from a field someone types in (the browser's Back opens a panel with no press), and a panel that takes the place of the one drawn for the same thing takes it from inside that one only. It does so for a task, a request, a chain and the panels of the instructions, the held files, the routines and the videos; the audit screen, the agent drawer, the control room, the setup guide, the list, the inbox and a phone's building draw it in their own frame, with words from the same model.
+A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js` gives the words and `js/app/waiting.js` the panel, under the title of what was opened, in place of the panel opened before. A panel a press opened takes the focus from the control pressed. It takes none from a field someone types in (the browser's Back opens a panel with no press), and a panel that takes the place of the one drawn for the same thing takes it from inside that one only. It does so for a task, a request, a chain, a decision card and the panels of the instructions, the held files, the routines and the videos; the audit screen, the agent drawer, the control room, the setup guide, the list, the inbox and a phone's building draw it in their own frame, with words from the same model.
 
 | Case | What the page draws |
 |---|---|
@@ -213,7 +213,7 @@ A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js`
 | A read the service forbids (403) | The service's sentence, with no Try again. |
 | A project the service's list does not hold | "The service has no such project." (`NO_PROJECT` of `js/format.js`, the sentence over the city too) in these panels, with no Try again. |
 | A read the service lacks (404) | The part's "not available" state: "This needs a newer openhora service." The setup guide alone says how to start instead (W2-166). |
-| A task or a request the project does not have | "There is no task #2 in this project." (or request) in the drawer, under its title in a plain box, no alert. |
+| A task, a request or a decision the project does not have | "There is no task #2 in this project." (or request, or decision) in the drawer, under its title in a plain box, no alert; a decision's card stays open with it, and Close goes to the building. |
 | A day of spend the page does not know, or with runs that have no cost | The spend button says "Spend not known", "at least $1.42 today" or "10 runs today", and the popover says why (W2-172). |
 | No canvas | The line and the world's twin list in full. |
 | A project the service does not hold | The building's band and the camera controls alone. |

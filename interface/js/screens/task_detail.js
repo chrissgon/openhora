@@ -114,7 +114,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   const request = createRequestDetail({ onClose: close, onBack: () => on.onBack(), stepHref: on.stepHref || (() => "#"), decisionsHref: on.decisionsHref || "#",
     messagesHref: on.messagesHref || "#", lookOf: agentLook });
   // the sheet went down (its handle, a drag, Escape, or Close above): the caller hears it once, when it held this detail
-  if (pocket) pocket.onSheetClose(() => { if (heldLast(pocket, task.el) || heldLast(pocket, request.el)) closed(); });
+  const unhook = pocket ? pocket.onSheetClose(() => { if (heldLast(pocket, task.el) || heldLast(pocket, request.el)) closed(); }) : none;
 
   /** @param {TaskDetailModel} model */
   function set({ detail }) {
@@ -142,5 +142,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     }
   }
 
-  return { el: built.el, set, frame: built, task, request };
+  /** For a mount that ends: the frame hears this screen no more. */
+  const dispose = () => unhook();
+
+  return { el: built.el, set, frame: built, task, request, dispose };
 }

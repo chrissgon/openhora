@@ -22,9 +22,10 @@ import { cardOf, failureOf, handedLine, hashOf, isJobRequest, isOpen, jobFailure
 import { plainFileName } from "../models/upload-name.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
-import { notHeld } from "../models/gaps.js";
+import { failureOf as readFailureOf, goneWords, panelStateOf } from "../models/panel-state.js";
 import { requestLineOf } from "../models/request-name.js";
 import { renderMarkdown } from "../../markdown.js";
+import { createWaiting } from "../waiting.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -233,7 +234,8 @@ export function createDecision({ redraw, onNext }) {
       const p = project;
       const err = error();
       const loading = loadingCardOf(row(), { projectName: extra.projectName, now: extra.now || new Date(), back: extra.back || null,
-        stateOf: (agent) => agentStateIn(c, p, agent), failure: err && err.status !== 404 && !notHeld(err) ? failureOf(err) : null });
+        stateOf: (agent) => agentStateIn(c, p, agent), // the card's own words for a write are not a read's (models/panel-state.js): the service's sentence is drawn for a 403 only
+        failure: err ? { text: readFailureOf(err, goneWords("decision", id || 0), acceptedOf(c, p)).text } : null });
       return loading ? { ...loading, project: p } : null;
     }
     if (!it || !ctx || !project) return null;
@@ -463,6 +465,8 @@ export function createDecision({ redraw, onNext }) {
 
   return {
     aim, item, error, model, handlers,
+    /** Read the decision again. */
+    reload() { return handle ? handle.reload() : undefined; },
     /** The decision held: its project and id. */
     target: () => ({ project, id }),
     dispose() {
@@ -473,6 +477,12 @@ export function createDecision({ redraw, onNext }) {
       id = null;
     },
   };
+}
+
+/** Whether the projects list says the project's settings are accepted. @param {MountContext} ctx @param {string} project */
+function acceptedOf(ctx, project) {
+  const entry = /** @type {{ config?: { accepted?: unknown } } | null} */ (/** @type {unknown} */ (ctx.reads.project(project)));
+  return Boolean(entry && entry.config && entry.config.accepted === true);
 }
 
 /**
@@ -489,7 +499,6 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   let closing = false;
-  let gone = false;
   /** @type {Opener | null} */
   let opener = null;
   /** @type {string | null} the card's route the opener belongs to */
@@ -506,6 +515,9 @@ export function mount(first) {
   });
   // the card's own Escape (Back, or Close) is the card's: the block marks the press it takes (preventDefault), so the shell does not close a second layer
   // for it; a press a typed field of the card keeps is left unmarked, and the shell's field rule (layers.keepsEscape) keeps it too (decisions REQ-19)
+
+  /** The panel of a decision that cannot be drawn. */
+  const waiting = first.frame ? createWaiting(first.frame, { onClose: () => close(), onBack: () => back(), onRetry: () => decision.reload() }) : null;
 
   /** Close the card to its parent route, once. */
   function close() {
@@ -534,20 +546,21 @@ export function mount(first) {
   function draw() {
     const { project, id } = decision.target();
     if (!project || id === null) { shape = ""; screen.set({ card: null }); return; }
-    const err = decision.error();
-    // a decision that is not there: the service answers 409 with its own sentence, an unknown project or route 404
-    if (!decision.item() && err && (err.status === 404 || notHeld(err)) && !gone) {
-      // the decision is not there: the route falls back to its building
-      gone = true;
-      Promise.resolve().then(() => close());
-    }
     const entry = ctx.reads.project(project);
     const name = entry && typeof entry.name === "string" && entry.name ? entry.name : project;
     const model = decision.model({ projectName: name, back: opener ? opener.name : null, left: othersOf(ctx, project, id).length });
+    // a decision not read yet draws its loading card when the list gave its title; anything else that cannot be drawn says why in its place
+    const state = !model || ctx.service.problem || (!decision.item() && decision.error())
+      ? panelStateOf(ctx.service, [{ value: decision.item(), error: decision.error(), loaded: true }], { gone: goneWords("decision", id) }) : null;
+    if (state && waiting) {
+      shape = "";
+      waiting.show({ of: `${project} decision ${id}`, title: `Decision #${id}`, back: opener ? opener.name : null, state, sheet: { kind: "card" } });
+      return;
+    }
     const now = model ? JSON.stringify(model) : "";
     if (model && now === shape && screen.card.el.isConnected) return;
     shape = now;
-    screen.set({ card: model });
+    if (waiting) waiting.give(() => screen.set({ card: model }), `${project} decision ${id}`); else screen.set({ card: model });
   }
 
   /** @param {MountContext} next */
@@ -563,7 +576,6 @@ export function mount(first) {
       moving = false;
       openedAt = hash;
       closing = false;
-      gone = false;
     }
     decision.aim(next, route.project, route.decision);
     draw();
@@ -576,6 +588,7 @@ export function mount(first) {
     dispose() {
       decision.dispose();
       screen.set({ card: null });
+      if (waiting) waiting.dispose();
     },
   };
 }

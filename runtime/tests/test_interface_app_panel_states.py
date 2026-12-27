@@ -10,12 +10,14 @@ import json
 import pytest
 
 import test_interface_app_card as cards
+import test_interface_app_chain as chain
 import test_interface_app_detail as detail
 from test_interface_app_reads import needs_node
 
 # each panel's address and the words of its head, in the order the walk opens them
 PANELS = {
-    "/task/2": "Task 2", "/request/4": "Request #4", "/chain/1": "Messages of this chain", "/object/instructions/project": "Instructions",
+    "/task/2": "Task 2", "/request/4": "Request #4", "/chain/1": "Messages of this chain", "/card/13": "Decision #13",
+    "/object/instructions/project": "Instructions",
     "/object/held-files/project": "Held files", "/object/routines/project": "Routines", "/object/videos/project": "Videos",
     "/agent/planning": "Reception", "/control": "Control room", "/control/costs": "Control room", "/control/connections": "Control room",
     "/guide": "Setup guide",
@@ -26,7 +28,7 @@ WAITS = "This project's settings wait to be accepted. Until then its agents do n
 CLOSED = "this project does not let the page read this"
 SAID = "The settings of this project cannot be read. Nothing new starts in it until they are corrected."
 INSIDE = ("internal error", "no such route", "/a/path", "accept-config", "[object")   # what no panel says
-NOT_THERE = {"/task/2": "There is no task #2 in this project."}
+NOT_THERE = {"/task/2": "There is no task #2 in this project.", "/card/13": "There is no decision #13 in this project."}
 # what an older service still lets two of them say
 OLDER = {"/guide": ""}
 ANSWERS = {
@@ -830,3 +832,104 @@ console.log(JSON.stringify({ text: panel().textContent, inside: panel().contains
 """, phone=phone)
     # what stands now is the tab itself; a part whose own read is still out keeps its failure
     assert {"/control": "Imported", "/control/costs": "Live figures", "/control/connections": "Requirement classes"}[tail] in seen["text"] and seen["inside"], seen
+
+
+# --- the decision card ------------------------------------------------------------------------------------------------------------------------
+
+QUESTION = json.loads(json.dumps(cards.ITEMS["question"]))
+CARD = f"/card/{QUESTION['id']}"
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+def test_try_again_of_a_card_reads_the_decision_and_keeps_the_focus_in_it(tmp_path, phone):
+    seen = scene(tmp_path, "broke", r"""
+const panel = () => one(""" + json.dumps(".wb-blk-psheet" if phone else ".wb-scr-overlay") + r""");
+await go(""" + json.dumps(CARD) + r""");
+const again = button("Try again", panel());
+again.focus();
+const before = NOW.asked.filter((name) => name === "pendingItem").length;
+NOW.answer = null; NOW.ok = { ...READY, pendingItem: """ + json.dumps(QUESTION) + r""", projects: ANSWERS.projects };
+again.click();
+await settle(); free(); await settle();
+console.log(JSON.stringify({ reads: NOW.asked.filter((name) => name === "pendingItem").length - before, card: Boolean(one(".wb-blk-dcd", panel())),
+  inside: panel().contains(at()) }));
+""", phone=phone)
+    assert seen == {"reads": 1, "card": True, "inside": True}
+
+
+@needs_node
+def test_a_mark_and_its_end_keep_what_was_typed_on_the_card_and_move_no_focus_to_close(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go(""" + json.dumps(CARD) + r""");
+NOW.answer = null; NOW.ok = { ...READY, pendingItem: """ + json.dumps(QUESTION) + r""" }; free(); await settle();
+const field = () => one("input", desk()) || one("textarea", desk());
+field().focus(); type(field(), "two loaves");
+const entry = ANSWERS.projects.projects[0];
+await markedNow();
+const said = desk().textContent;
+const closed = at() === closeOf();
+ANSWERS.projects = { projects: [{ ...entry }] }; delete ANSWERS.projects.projects[0].problem;
+NOW.answer = null; NOW.ok = { ...READY, pendingItem: """ + json.dumps(QUESTION) + r""" }; await reload(); free(); await settle();
+console.log(JSON.stringify({ said, closed, typed: field() ? field().value : null }));
+""")
+    assert SAID in seen["said"] and f"Decision #{QUESTION['id']}" in seen["said"] and not seen["closed"], seen
+    assert seen["typed"] == "two loaves", seen
+
+
+@needs_node
+def test_the_card_of_a_decision_that_is_not_there_closes_to_the_building(tmp_path):
+    seen = scene(tmp_path, "gone", PRESSED + r"""
+await go("/card/13");
+const out = { stays: win.location.hash.endsWith("/card/13"), text: desk().textContent };
+closeOf().click(); await settle();
+console.log(JSON.stringify({ ...out, after: win.location.hash, shut: desk().hidden }));
+""")
+    assert seen["stays"] and "There is no decision #13 in this project." in seen["text"], seen
+    assert seen["after"] == f"#/p/{cards.PID}" and seen["shut"], seen
+
+
+@needs_node
+def test_a_loading_card_says_no_words_of_the_service(tmp_path):
+    """The inbox draws the card from its row of the list while its own read fails."""
+    out = cards.node(tmp_path, r"""
+import { createDecision } from "@JS@/app/mount/card.js";
+const ROW = { id: 7, kind: "question", title: "Which bread?", created_at: "2026-12-27T08:00:00Z" };
+const drawn = (error) => {
+  const d = createDecision({ redraw() {}, onNext() {} });
+  d.aim({ reads: { use: () => ({ state: () => ({ value: undefined, error, loaded: true }), release() {}, reload: async () => {} }), can: () => true,
+    pending: () => ({ value: { pending: [ROW] } }), project: () => ({ config: { accepted: true } }) }, api: { pendingItem: () => {} }, address: "127.0.0.1:1", chrome: null }, "p", ROW.id);
+  const failure = d.model({ projectName: "P", left: 0 }).failure;
+  return failure ? failure.text : null;
+};
+console.log(JSON.stringify([500, 409, 412].map((status) => drawn({ status, word: "refused", message: "the store at /a/path/tasks.sqlite is locked" }))));
+""")
+    assert out == [FAILED] * 3
+
+
+@needs_node
+@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/chain/1"], ids=["task", "long-form", "chain"])
+def test_a_panel_of_the_phone_that_left_is_not_kept_by_the_frame(tmp_path, tail):
+    """The frame hears a screen for as long as the page lives: a mount that ends takes its hook off, or every opening keeps a panel."""
+    seen = scene(tmp_path, "held", r"""
+import v8 from "node:v8";
+import vm from "node:vm";
+v8.setFlagsFromString("--expose-gc");
+const collect = vm.runInNewContext("gc");
+import { createWorld } from """ + json.dumps((cards.INTERFACE / "js" / "mocks" / "world.js").as_uri()) + r""";
+const world = createWorld();
+const CHAIN = (await world.handle("GET", "/api/v1/projects/""" + chain.NORTHWIND + r"""/chains/1", new URLSearchParams(), null)).body;
+NOW.answer = null; NOW.ok = { ...READY, chain: CHAIN };
+const sheet = () => one(".wb-blk-psheet");
+await go(""" + json.dumps(tail) + r""");
+free(); await settle(); free(); await settle();
+let node = all('[role="region"]', sheet()).find((n) => (n.attrs["aria-label"] || "").startsWith(""" + json.dumps(PANELS[tail].split(" 2")[0]) + r""") && !n.textContent.includes("Loading...")) || null;
+const ref = node ? new WeakRef(node) : null;
+node = null;
+await go("");
+await go("/object/held-files/project");
+document.activeElement = null;
+await settle(); collect(); await settle(); collect();
+console.log(JSON.stringify({ stood: Boolean(ref), kept: Boolean(ref && ref.deref())}));
+""", phone=True)
+    assert seen == {"stood": True, "kept": False}

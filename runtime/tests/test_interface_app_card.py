@@ -401,17 +401,20 @@ console.log(JSON.stringify({ chip: one(".wb-blk-dcd-chip").textContent }));
 
 
 @needs_node
-def test_a_decision_the_service_does_not_hold_falls_back_to_the_building_and_a_link_has_no_opener(tmp_path):
+def test_a_decision_the_service_does_not_hold_says_so_and_a_link_has_no_opener(tmp_path):
     missing = max(int(k) for k in items_of(*KINDS)[PID]) + 1
     out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{missing}") + r"""
+const held = api.pendingItem;
+api.pendingItem = async (p, id) => { if (id === """ + str(missing) + r""") throw new ApiError(404, "not_found", "no such decision"); return held(p, id); };
 app.start();
 await settle();
-const gone = { hash: win.location.hash, card: Boolean(card()) };
+const gone = { hash: win.location.hash, card: Boolean(card()), text: one(".wb-scr-overlay").textContent };
 app.go(routes.cardHash(START.slice(4, 16), """ + str(ITEMS["effect"]["id"]) + r"""));
 await settle();
 console.log(JSON.stringify({ gone, back: all(".wb-blk-dcd-back").length, exact: one(".wb-blk-dcd-exact").textContent }));
 """)
-    assert out["gone"] == {"hash": f"#/p/{PID}", "card": False}, "a 404 is a decision that is not there: the route falls back to its building"
+    assert out["gone"]["hash"] == f"#/p/{PID}/card/{missing}" and not out["gone"]["card"], "a 404 is a decision that is not there: the address stays"
+    assert f"There is no decision #{missing} in this project." in out["gone"]["text"]
     assert out["back"] == 0, "a card opened from a link has no opener: Close only"
     assert out["exact"] == ITEMS["effect"]["body"], "an effect's exact content is drawn whole as a named tab stop"
 
@@ -628,14 +631,14 @@ console.log(JSON.stringify({ byRequest: requestNameOf(STATUS, R), byTask: reques
 
 
 @needs_node
-def test_a_decision_the_service_answers_409_for_also_falls_back_to_the_building(tmp_path):
+def test_a_decision_the_service_answers_409_for_also_says_that_it_is_not_there(tmp_path):
     missing = max(int(k) for k in items_of(*KINDS)[PID]) + 1
     out = node(tmp_path, app_prelude(f"#/p/{PID}/card/{missing}", failing={"pendingItem": [409, "refused", f"no pending decision {missing}"]}) + r"""
 app.start();
 await settle();
-console.log(JSON.stringify({ hash: win.location.hash, card: Boolean(card()) }));
+console.log(JSON.stringify({ hash: win.location.hash, card: Boolean(card()), text: one(".wb-scr-overlay").textContent }));
 """)
-    assert out == {"hash": f"#/p/{PID}", "card": False}
+    assert out["hash"] == f"#/p/{PID}/card/{missing}" and not out["card"] and f"There is no decision #{missing} in this project." in out["text"], out
 
 
 @needs_node
@@ -875,7 +878,7 @@ const ctx = (error) => ({ reads: { use: () => ({ state: () => ({ value: undefine
 const drawn = (error) => { const d = createDecision({ redraw() {}, onNext() {} }); d.aim(ctx(error), "p", ROW.id); return d.model({ projectName: "P", left: 0 }).failure; };
 console.log(JSON.stringify({ gone: drawn({ status: 409, word: "refused", message: `no pending decision ${ROW.id}` }), other: Boolean(drawn({ status: 500, word: "internal", message: "boom" })) }));
 """)
-    assert out == {"gone": None, "other": True}
+    assert out == {"gone": {"text": f"There is no decision #{q['id']} in this project."}, "other": True}
 
 
 @needs_node
