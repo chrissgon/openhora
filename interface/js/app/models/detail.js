@@ -43,8 +43,8 @@ export const ENDING = Object.freeze({
 
 /** The failure words of a run: the runtime's closed list (`providers/store/sqlite.py` RUN_FAILURES), in today's words. */
 export const FAILURE = Object.freeze({
-  timeout: "Timed out", refused: "Refused", auth: "Credential refused", adapter: "The adapter failed", early_end: "Ended early",
-  settings: "A setting is wrong", stopped: "Stopped", internal: "Internal error",
+  timeout: "Timed out", refused: "Refused", auth: "Credential refused", adapter: "Stopped by an error", early_end: "Ended early",
+  settings: "A setting is wrong", stopped: "Stopped", internal: "An error in openhora",
 });
 
 /** A run's status as the run block's state word: the store's `ok` is "done". */

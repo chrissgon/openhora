@@ -65,7 +65,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   const mobile = "shell" in built ? built : null;
   const desk = "shell" in built ? null : built;
   // the sheet went down (its handle, a drag, Escape, or Close below): the caller hears it once, when it held this card
-  if (mobile) mobile.onSheetClose(() => { if (heldLast(mobile, card.el)) closed(); });
+  const unhook = mobile ? mobile.onSheetClose(() => { if (heldLast(mobile, card.el)) closed(); }) : () => {};
 
   const card = createDecisionCard({
     onBack: none, onAnswer: none, onStale: none, agentHref: () => "#", ...own, agentLook: own.agentLook || agentLook,
@@ -119,5 +119,5 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     try { hide(); } finally { quiet = false; }
   }
 
-  return { el: built.el, set, frame: built, card };
+  return { el: built.el, set, frame: built, card, dispose: () => unhook() };      // `dispose`: the hosting frame hears this screen no more
 }

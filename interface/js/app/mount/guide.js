@@ -108,7 +108,8 @@ export function mount(first) {
     const pending = ctx.reads && typeof ctx.reads.pending === "function" ? ctx.reads.pending(id) : null;
     const rows = pending && pending.value ? /** @type {{ pending?: unknown[] }} */ (pending.value).pending : null;
     const waiting = Array.isArray(rows) ? rows.length : (entry && entry.open_pending) || 0;
-    const refused = (entry && entry.config && entry.config.accepted === false) || ctx.service.state === "not-accepted";
+    const refused = (entry && entry.config && entry.config.accepted === false) || ctx.service.state === "not-accepted"
+      || Boolean(ctx.chrome && ctx.chrome.list && ctx.chrome.list.state === "failed");   // its agents could not be read: no answer is on the way
     /** @type {boolean | null | undefined} */
     const reception = listed && listed.areas ? listed.areas.some((a) => a.agents.some((r) => r.reception)) : refused ? null : undefined;
     return { reception, waiting, say: ctx.can("say") };
@@ -134,7 +135,7 @@ export function mount(first) {
   function draw() {
     if (!screen || !frame || closing || touring) return;
     hold();
-    data = guideOf(handle ? handle.state() : null, at, undefined, heldOf());
+    data = guideOf(handle ? handle.state() : null, at, undefined, heldOf(), ctx.service);
     const key = JSON.stringify(data);
     if (key === drawn && !focus && shows(frame, screen.guide.el)) return;
     drawn = key;

@@ -63,7 +63,7 @@ export const FEED_WORDS = Object.freeze({
 export function createTabs(onTab) {
   const el = h("div", { class: "wb-blk-feed-tabs", role: "tablist", "aria-label": FEED_WORDS.tablist });
   const tabs = FEED_WORDS.tabs.map(([key, word]) => {
-    const tab = h("button", { class: "pui-btn pui-link pui-surface wb-blk-feed-tab", type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-tab": key },
+    const tab = h("button", { class: "pui-btn pui-link pui-surface wb-blk-feed-tab", type: "button", role: "tab", "aria-selected": "false", tabindex: "-1", "data-tab": key, "data-key": `tab ${key}` },
       key === "replay" ? icon("clock", 16) : null, word);
     tab.addEventListener("click", () => onTab(key));
     return tab;
@@ -99,7 +99,7 @@ export function createTabs(onTab) {
  */
 export function newPill(count, onJump) {
   const words = pillWords(count);
-  const pill = h("button", { class: "pui-chip pui-soft pui-theme wb-blk-feed-pill", type: "button", "aria-label": words.name, text: words.text });
+  const pill = h("button", { class: "pui-chip pui-soft pui-theme wb-blk-feed-pill", type: "button", "aria-label": words.name, text: words.text, "data-key": "new" });
   pill.addEventListener("click", () => onJump());
   return pill;
 }
@@ -188,24 +188,24 @@ export function createFeedColumn(handlers) {
     if (feed.state === "error") {
       const said = feed.error || FEED_WORDS.readFailed;
       if (readFailed.textContent !== said) readFailed = note("error", said, "div");
-      const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.tryAgain });
+      const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.tryAgain, "data-key": "again" });
       retry.addEventListener("click", () => onRetry());
       return [readFailed, h("div", { class: "wb-blk-feed-empty" }, retry)];
     }
-    const list = (lines = feed.lines) => {
-      const ul = h("ul", { class: `pui-list wb-blk-feed-list${feed.notAccepted ? " is-dim" : ""}`, "aria-label": FEED_WORDS.lines },
+    const list = (lines = feed.lines, of = "") => {
+      const ul = h("ul", { class: `pui-list wb-blk-feed-list${feed.notAccepted ? " is-dim" : ""}`, "aria-label": FEED_WORDS.lines, tabindex: "-1", "data-key": `lines ${of}` },
         ...lines.map((line) => feedLine(line, { onOpen: onOpenLine, agentLook })));
       arrowNav(ul, ".wb-blk-feed-line");
       return ul;
     };
     const heading = (text = feed.heading || "") => h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text });
     if (feed.groups && feed.groups.length && !feed.notAccepted) {
-      for (const group of feed.groups) out.push(heading(group.heading), list(group.lines));
+      for (const group of feed.groups) out.push(heading(group.heading), list(group.lines, group.heading));
       return out;
     }
     if (feed.notAccepted) {
       const command = feed.notAccepted.command;
-      const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-copy", type: "button", text: FEED_WORDS.copy });
+      const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-copy", type: "button", text: FEED_WORDS.copy, "data-key": "copy" });
       copy.addEventListener("click", () => onCopy(command));
       if (feed.lines.length) out.push(heading(), list());
       out.push(notAccepted, h("div", { class: "wb-blk-feed-cmd" }, h("code", { class: "wb-blk-t-code wb-blk-feed-cmd-code", text: command }), copy));
@@ -222,7 +222,7 @@ export function createFeedColumn(handlers) {
     if (feed.search) return [h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: FEED_WORDS.noMatch }))];
     const empty = h("div", { class: "wb-blk-feed-empty", role: "status" }, h("p", { text: FEED_WORDS.emptyDay }));
     if (feed.days.length && feed.day === feed.days[0].value) return [empty];   // today itself is empty: there is no day to go back to
-    const back = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.backToToday });
+    const back = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-feed-btn", type: "button", text: FEED_WORDS.backToToday, "data-key": "today" });
     back.addEventListener("click", () => onBackToToday());
     empty.append(back);
     return [empty];
@@ -264,9 +264,11 @@ export function createFeed(handlers) {
     const pill = newCount > 0 ? newPill(newCount, onJumpNew) : null;
     const newest = feed.lines.find((line) => line.kind !== "summary") || feed.lines[0];
     const line = view === "closed" && newest ? marquee(newest, { agentHref, agentLook }) : null;
-    keepFocus(head, () => syncChildren(head, [tabs.el, ...(pill ? [pill] : []), line || gap]));
     column.set(feed);
     team.set(teamModel);
+    // the pill goes once the newest line is reached: a focus on it goes to the lines, else to the chosen tab, never to the head itself
+    keepFocus(head, () => syncChildren(head, [tabs.el, ...(pill ? [pill] : []), line || gap]), (key) => (key === "new"
+      ? /** @type {HTMLElement | null} */ ((view === "open" && column.el.querySelector(".wb-blk-feed-list")) || tabs.el.querySelector('[aria-selected="true"]')) : null));
     // two columns that would say the same sentence in place of their content: only the chosen tab's stands, and says it once
     const twice = typeof teamModel.unavailable === "string" && feed.state === "error" && feed.error === teamModel.unavailable;
     const [first, other] = tab === "team" ? [team.el, feedCol] : [feedCol, team.el];

@@ -5,7 +5,7 @@
 /**
  * @typedef {"done" | "running" | "waiting" | "ready" | "failed"} StepState
  * @typedef {"working" | "waiting" | "idle"} AgentState
- * @typedef {{ title: string, agent: string, room: string, state: StepState, agentState: AgentState }} Step
+ * @typedef {{ id?: number, title: string, agent: string, room: string, state: StepState, agentState: AgentState }} Step
  * @typedef {{ id: number, title: string }} TrackedRequest
  * @typedef {{ request: TrackedRequest | null, open: number, steps: Step[], now: string[] }} FollowModel
  *   `open`: how many requests are open (previous and next show from 2); `steps`: every step of the request, oldest first; `now`: the rooms of its

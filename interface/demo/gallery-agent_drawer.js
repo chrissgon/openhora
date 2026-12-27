@@ -112,7 +112,7 @@ const APPROVAL = { name: "telegram-posts", bounds: "policies/telegram-posts.json
 const MODE = {
   mode: "autonomous", description: "Reviews are released when the skill is proven, effects still ask you", narrower: ["milestones", "supervised", "stopped"],
   wider: [{ mode: "autonomous-with-policy", command: "openhora set-mode ada autonomous-with-policy" }],
-  approvals: [{ ...APPROVAL, covers: true }, { ...APPROVAL, covers: false, why: "Outside the hours of the bounds file" }], ended: ENDED,
+  approvals: [{ ...APPROVAL, id: "7", covers: true }, { ...APPROVAL, id: "9", covers: false, why: "Outside the hours of the bounds file" }], ended: ENDED,
 };
 const MODE_STOPPED = {
   mode: "stopped", description: "Off, starts nothing", narrower: [],

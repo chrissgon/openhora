@@ -59,7 +59,7 @@ export function mount(first) {
   /** The screen of the route's project (its agents' links name the project). @param {string} project */
   function screenFor(project) {
     if (built && built.project === project) return built.screen;
-    if (built) built.screen.set({ open: false, auditHref: "#" });
+    if (built) { built.screen.set({ open: false, auditHref: "#" }); built.screen.dispose(); }
     built = null;
     if (!ctx.frame) return null;
     const screen = createScreen({
@@ -102,7 +102,7 @@ export function mount(first) {
       alive = false;
       holds.release();
       handle = null;
-      if (built) built.screen.set({ open: false, auditHref: "#" });
+      if (built) { built.screen.set({ open: false, auditHref: "#" }); built.screen.dispose(); }
       built = null;
       if (waiting) waiting.dispose();
       waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too

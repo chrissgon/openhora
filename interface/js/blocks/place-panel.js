@@ -8,8 +8,8 @@
 import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
-import { syncChildren, keepFocus } from "./children.js";
-import { spinner, loadingLine } from "./spinner.js";
+import { syncChildren, holdFocus } from "./children.js";
+import { spinner, loadingLine, heedRetry } from "./spinner.js";
 
 /** @typedef {HTMLElement | null | undefined | false} Part */
 /** @typedef {"success" | "error" | "warn" | "theme" | "muted"} Tone */
@@ -40,18 +40,18 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
   });
 
   // the head's parts are made once: a re-render never takes the focused Close or Back button out of the page
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close", "data-key": "close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   const backText = h("span", { class: "wb-blk-pl-back-t" });
-  const backBtn = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-back", type: "button" }, icon("arrow-left", 16), backText);
+  const backBtn = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-back", type: "button", "data-key": "back" }, icon("arrow-left", 16), backText);
   backBtn.addEventListener("click", () => { if (onBack) onBack(); });
-  const title = h("h2", { class: "wb-blk-t-title wb-blk-pl-title" });
+  const title = h("h2", { class: "wb-blk-t-title wb-blk-pl-title", "data-key": "title" });
   const tip = h("span", { class: "pui-tooltip wb-blk-pl-tip", role: "tooltip", id: tipId, hidden: true });
   const titleWrap = h("span", { class: "wb-blk-pl-tipwrap" }, title);
   const gap = h("span", { class: "wb-blk-head-gap" });
   const backRow = h("div", { class: "wb-blk-pl-backrow" });
   const head = h("div", { class: "pui-card-header wb-blk-card-head wb-blk-pl-head" });
-  const grip = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-grip", type: "button" }, h("span", { class: "wb-blk-pl-grip-bar" }));
+  const grip = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-grip", type: "button", "data-key": "size" }, h("span", { class: "wb-blk-pl-grip-bar" }));
   grip.addEventListener("click", () => { if (onGrip) onGrip(); });
 
   /** @param {boolean} shown */
@@ -71,6 +71,7 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
 
   /** @param {PanelView} view */
   function set(view) {
+    const giveBack = holdFocus(el);   // before the body is built: a node the view keeps (a form) is moved into it, and a moved node loses the focus
     back = view.back || null;
     const sheet = view.sheet || null;
     el.setAttribute("class", sheet ? "wb-blk pui-card wb-blk-pl wb-blk-pl-sheet" : "wb-blk pui-card wb-blk-drawer wb-blk-pl");
@@ -105,7 +106,8 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
     const body = h("div", { class: "pui-card-content wb-blk-pl-body" }, ...view.body.filter(Boolean));
     const parts = [...(sheet ? [grip] : []), head, ...(view.under ? [view.under] : []), body];
     if (view.foot) parts.push(view.foot);
-    keepFocus(el, () => syncChildren(el, parts));   // the body is rebuilt as a whole: a control in it keeps the focus at the same place
+    syncChildren(el, parts);
+    giveBack();
   }
 
   /** Move the focus into the panel, as a panel the person opens takes it: on "Back to <opener>" when the panel has one, else on Close. */
@@ -155,12 +157,13 @@ export function badge(word, tone) {
  * A button of the library: outline (the default), solid in the theme, or a link.
  * @param {string} word
  * @param {(() => void) | undefined} onPress
+ * `key` says what the button is for and of which thing (`keepFocus`); a `name` that holds the thing's id serves as one. With neither it has no key.
  * With `busy` (its in-flight words, such as "Adding...") the button reads them with the small spinner, is disabled and is marked `aria-busy`.
- * @param {{ kind?: "outline" | "solid" | "link", glyph?: string, name?: string, disabled?: boolean, cls?: string, busy?: string | null }} [options]
+ * @param {{ kind?: "outline" | "solid" | "link", glyph?: string, name?: string, disabled?: boolean, cls?: string, busy?: string | null, key?: string }} [options]
  */
-export function button(word, onPress, { kind = "outline", glyph, name, disabled = false, cls = "", busy = null } = {}) {
+export function button(word, onPress, { kind = "outline", glyph, name, disabled = false, cls = "", busy = null, key } = {}) {
   const look = kind === "solid" ? "pui-btn pui-solid pui-theme" : kind === "link" ? "pui-btn pui-link pui-surface" : "pui-btn pui-outline pui-surface";
-  const node = h("button", { class: `${look}${cls ? ` ${cls}` : ""}`, type: "button", "aria-label": name, "aria-busy": busy ? "true" : null, disabled: disabled || Boolean(busy) },
+  const node = h("button", { class: `${look}${cls ? ` ${cls}` : ""}`, type: "button", "aria-label": name, "data-key": key || name || null, "aria-busy": busy ? "true" : null, disabled: disabled || Boolean(busy) },
     busy ? spinner(12) : glyph ? icon(glyph, 16) : null, h("span", { text: busy || word }));
   if (onPress) node.addEventListener("click", () => onPress());
   return node;
@@ -172,7 +175,7 @@ export function button(word, onPress, { kind = "outline", glyph, name, disabled 
  * @param {(() => void) | undefined} onPress
  */
 export function linkButton(word, onPress) {
-  return button(word, onPress, { kind: "link", glyph: "arrow-right", cls: "wb-blk-pl-link" });
+  return button(word, onPress, { kind: "link", glyph: "arrow-right", cls: "wb-blk-pl-link", key: `open ${word}` });
 }
 
 /** The time "Copied" stays on a Copy button, in milliseconds. */
@@ -183,11 +186,11 @@ export const COPIED_MS = 2000;
  * owns the clipboard) and answers false when it could not; `copied` draws the button as just pressed.
  * @param {string} label
  * @param {string} text
- * @param {{ onCopy?: (text: string) => unknown, copied?: boolean, name?: string }} [options]
+ * @param {{ onCopy?: (text: string) => unknown, copied?: boolean, name?: string, key?: string }} [options]
  */
-export function command(label, text, { onCopy, copied = false, name } = {}) {
+export function command(label, text, { onCopy, copied = false, name, key } = {}) {
   const copyName = name || `Copy: ${label}`;
-  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-pl-copy", type: "button" });
+  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-pl-copy", type: "button", "data-key": key || copyName });
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;
   /** @param {boolean} done */
@@ -235,9 +238,12 @@ export function note(tone, text, ...extra) {
  * A read that failed: the failure notice with the service's message, else READ_FAILED of `format.js`, and Try again. Nothing is drawn from old data.
  * @param {string | null | undefined} message
  * @param {(() => void) | undefined} onRetry
+ * @param {string} [of] the thing whose read it asks again, where one panel serves more than one
  */
-export function failure(message, onRetry) {
-  return h("div", { class: "wb-blk-tfail" }, note("error", message || READ_FAILED), button("Try again", onRetry));
+export function failure(message, onRetry, of = "") {
+  const again = button("Try again", undefined, { key: `again ${of}` });
+  heedRetry(again, onRetry);
+  return h("div", { class: "wb-blk-tfail" }, note("error", message || READ_FAILED), again);
 }
 
 /**
@@ -297,10 +303,11 @@ export function statusLine(text, ...extra) {
  */
 export function field({ label, control, help = null, error = null, count = null, info = null, id }) {
   control.setAttribute("id", id);
+  if (control.getAttribute("data-key") === null) control.setAttribute("data-key", id);
   if (error) control.setAttribute("aria-invalid", "true");
   const described = [help ? `${id}-help` : null, error ? `${id}-err` : null].filter(Boolean).join(" ");
   if (described) control.setAttribute("aria-describedby", described);
-  const tipMark = info ? h("span", { class: "wb-blk-pl-info", role: "img", tabindex: "0", "aria-label": info, title: info }, icon("info", 14)) : null;
+  const tipMark = info ? h("span", { class: "wb-blk-pl-info", role: "img", tabindex: "0", "data-key": `about ${id}`, "aria-label": info, title: info }, icon("info", 14)) : null;
   return h("div", { class: `pui-field-group wb-blk-pl-fld${error ? " is-invalid" : ""}` },
     label ? h("label", { class: "wb-blk-pl-label", for: id }, h("span", { text: label }), tipMark) : null,
     control,
@@ -328,7 +335,7 @@ export function foot(status, action) {
  */
 export function disclosure(word, count, open, ...children) {
   const chevron = h("span", { class: "wb-blk-pl-chev" });
-  const toggle = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-about-btn", type: "button" },
+  const toggle = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-about-btn", type: "button", "data-key": `disclose ${word}` },
     h("span", { class: "wb-blk-pl-about-w" }, h("span", { text: word }), count === null ? null : h("span", { class: "pui-badge pui-soft pui-theme pui-rounded-full", text: String(count) })), chevron);
   const body = h("div", { class: "wb-blk-pl-about-body" }, ...children);
   /** @param {boolean} shown */

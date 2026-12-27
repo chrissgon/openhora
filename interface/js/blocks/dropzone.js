@@ -17,7 +17,7 @@ import { icon } from "../frame/icons.js";
  * @param {((name: string) => void) | undefined} onRemove
  */
 export function fileRow(file, onRemove) {
-  const remove = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": `Remove ${file.name}`, title: `Remove ${file.name}` }, icon("x", 16));
+  const remove = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": `Remove ${file.name}`, "data-key": `remove ${file.name}`, title: `Remove ${file.name}` }, icon("x", 16));
   remove.addEventListener("click", () => { if (onRemove) onRemove(file.name); });
   return h("div", { class: "wb-blk-pl-file" }, icon(file.glyph || "file-text", 16),
     h("span", { class: "wb-blk-pl-file-n", title: file.name, text: file.name }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: file.size }), remove);
@@ -33,7 +33,7 @@ export function fileRow(file, onRemove) {
  */
 export function dropZone({ id, label, hint, multiple = false, over = false, error = null, files = [], onFiles, onRemove }) {
   const errId = `${id}-err`;
-  const input = h("input", { class: "wb-blk-pl-drop-in", type: "file", id, multiple, "aria-label": label ? null : "File" });
+  const input = h("input", { class: "wb-blk-pl-drop-in", type: "file", id, "data-key": `file ${id}`, multiple, "aria-label": label ? null : "File" });
   input.addEventListener("change", () => {
     const chosen = /** @type {HTMLInputElement} */ (input).files;
     if (chosen && chosen.length && onFiles) onFiles(chosen);

@@ -418,6 +418,25 @@ export function createReads(options = {}) {
   /** The list's last read failed in a way that a later read may mend. */
   const listMissed = () => Boolean(projectsEntry.error && !settled(projectsEntry.error));
 
+  /** @type {WatchOptions | null} the page's timers, once it watches */
+  let clock = null;
+  /** @type {unknown} the one wait for a project listed as it was last read, or null */
+  let lateWait = null;
+  /**
+   * A project listed as it was last read (`late`) is not as it is now: the list alone is asked again after 10 s, on a timer of its own, until nothing is
+   * late. The change signal of the others keeps its pace.
+   */
+  function askLate() {
+    const late = projects().some((project) => project.late === true);
+    if (!late) { dropLate(); return; }
+    if (!clock || lateWait !== null) return;
+    lateWait = clock.setTimer(() => { lateWait = null; if (!stopped && !clock?.hidden()) listAgain(); else askLate(); }, 10000);
+  }
+  function dropLate() {
+    if (lateWait !== null) clock?.clearTimer(lateWait);
+    lateWait = null;
+  }
+
   /**
    * Say what could not be reached: a read of the last reload, else the project list. @param {string[]} changed
    */
@@ -447,6 +466,7 @@ export function createReads(options = {}) {
     sayFailure(changed);
     notify(changed);
     if (listMissed() && watcher) watcher.missed();
+    askLate();
     return !listMissed();
   });
 
@@ -558,6 +578,7 @@ export function createReads(options = {}) {
     notify(changed);
     if (watcher && mine === generation) watcher.reloaded(ok ? key : null);      // a reload that failed rebases nothing
     if (first.length && listMissed() && watcher) watcher.missed();   // the first list too is read again after the retry time, not at the safety net
+    askLate();
     return ok;
   }
 
@@ -670,6 +691,8 @@ export function createReads(options = {}) {
     watch(timers) {
       if (watcher) watcher.stop();
       stopped = false;
+      dropLate();
+      clock = timers;
       watcher = /** @type {Watcher} */ (createWatcher({ ...timers, read: signal, reload }));
       return watcher;
     },
@@ -778,6 +801,7 @@ export function createReads(options = {}) {
       generation += 1;
       if (watcher) watcher.stop();
       watcher = null;
+      dropLate();
       for (const held of running.values()) held.controller.abort();
       running.clear();
     },

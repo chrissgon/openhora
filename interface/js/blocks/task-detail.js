@@ -6,7 +6,7 @@
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { syncChildren, keepFocus } from "./children.js";
+import { syncChildren, holdFocus } from "./children.js";
 import { spinner } from "./spinner.js";
 import { panel, createHead, title, stateBadge, section, commandBox, errorNote, withheldLine } from "./task-detail-parts.js";
 import { WORDS, costWord, retryOffered, retryName, copyName, runName, taskRegionName } from "./task-detail-model.js";
@@ -74,9 +74,10 @@ function stateLine(task) {
  * The retry button of a task: "Retry", or "Retrying..." with the 12 px spinner while it is sent, disabled until the answer.
  * @param {string} id @param {"idle" | "sending" | "refused"} status @param {HTMLButtonElement} [button]
  */
-export function retryButton(id, status, button) {
+export function retryButton(id, status, button, scope = "") {
   const b = button || /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-outline pui-surface wb-blk-tk-retry", type: "button" }));
   b.setAttribute("aria-label", retryName(id));
+  b.setAttribute("data-key", `retry ${scope}/${id}`);   // the same node serves every task: its key says whose it is now
   if (status === "sending") {
     b.replaceChildren(spinner(12), WORDS.retrying);
     b.setAttribute("aria-busy", "true");
@@ -113,12 +114,13 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
   el.append(head.el, body);
 
   /**
-   * @param {{ task: import("./task-detail-model.js").Task, back?: string | null,
+   * @param {{ task: import("./task-detail-model.js").Task, back?: string | null, scope?: string,
    *   retry?: { permitted: boolean, status?: "idle" | "sending" | "refused", refusal?: string } }} model
    * `back`: the opener's name when the detail was opened from another drawer content ("Ada", "Engineering"), else null.
    * `retry.permitted`: the page's permissions allow `retry`; without it the withheld line stands where Retry would be.
    */
-  function set({ task, back: opener = null, retry: offer = { permitted: true } }) {
+  function set({ task, back: opener = null, retry: offer = { permitted: true }, scope = "" }) {
+    const giveBack = holdFocus(body);   // read before Retry is given the key of the task drawn
     current = task;
     hasBack = Boolean(opener);
     el.setAttribute("aria-label", taskRegionName(task, size));
@@ -132,7 +134,7 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
       const status = offer.status || "idle";
       sending = status === "sending";
       if (offer.permitted) {
-        retryButton(task.id, status, retry);
+        retryButton(task.id, status, retry, scope);
         if (status === "refused" && offer.refusal) {
           if (offer.refusal !== refusal.text || !refusal.note) refusal = { text: offer.refusal, note: errorNote(offer.refusal) };
         } else refusal = { text: "", note: null };
@@ -144,7 +146,8 @@ export function createTaskDetail({ onClose, onBack = () => {}, onRetry, onCopy, 
     }
     if (task.held) wanted.push(heldBlock(task.held, onCopy));
     wanted.push(runsBlock(task.runs || [], onCopy));
-    keepFocus(body, () => syncChildren(body, wanted));
+    syncChildren(body, wanted);
+    giveBack();
   }
   return { el, set, grip };
 }

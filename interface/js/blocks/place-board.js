@@ -51,7 +51,7 @@ export function taskName(task) {
  */
 export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook }) {
   const base = { title: model.room, name: `${model.room} board`, back: model.back, sheet: model.sheet };
-  if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
+  if (model.state === "error") return { ...base, body: [failure(model.error, onRetry, model.room)] };
   const columns = COLUMNS.map((c) => ({ ...c, tasks: /** @type {TaskRow[]} */ (model[/** @type {"waiting" | "todo" | "doing" | "done"} */ (c.key)] || []) }));
   const doneNote = model.doneNote ? h("p", { class: "wb-blk-t-small wb-blk-t-muted", role: "status", text: model.doneNote }) : null;
   if (!columns.some((c) => c.tasks.length) && !doneNote) return { ...base, name: `${model.room} board, empty`, body: [emptyBlock("No task in this room yet.")] };
@@ -72,11 +72,11 @@ export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook }) {
     meta.append(h("span", { class: `wb-blk-t-small wb-blk-pl-sw ${look}`, text: task.state }));
     if (task.held) meta.append(h("span", { class: "wb-blk-pl-held" }, icon("pin", 12), h("span", { text: `held: ${task.held.reason}` })));
     if (task.extra) meta.append(h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-cut", text: task.extra }));
-    const button = h("button", { class: `wb-blk-pl-task${look === "is-waiting" ? " is-waiting" : ""}`, type: "button", "aria-label": taskName(task), title: task.title, "data-id": task.id },
+    const button = h("button", { class: `wb-blk-pl-task${look === "is-waiting" ? " is-waiting" : ""}`, type: "button", "aria-label": taskName(task), title: task.title, "data-id": task.id, "data-key": `task ${task.id}` },
       h("span", { class: "wb-blk-pl-task-t", text: task.title }), meta);
     button.addEventListener("click", () => { if (onOpenTask) onOpenTask(task.id); });
     return h("li", { class: "pui-list-item wb-blk-pl-task-li" }, button,
-      task.held ? command("", task.held.command, { onCopy, name: "Copy: the held task" }) : null);
+      task.held ? command("", task.held.command, { onCopy, name: "Copy: the held task", key: `copy ${task.id}` }) : null);
   };
   // a column with no task is not drawn; a task that waits for the person is in progress too, so In progress counts it and says so
   const waiting = columns[0].tasks.length;

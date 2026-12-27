@@ -22,9 +22,11 @@ import { cardOf, failureOf, handedLine, hashOf, isJobRequest, isOpen, jobFailure
 import { plainFileName } from "../models/upload-name.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
+import { failureOf as readFailureOf, goneWords, panelStateOf } from "../models/panel-state.js";
 import { notHeld } from "../models/gaps.js";
 import { requestLineOf } from "../models/request-name.js";
 import { renderMarkdown } from "../../markdown.js";
+import { createWaiting } from "../waiting.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -93,6 +95,9 @@ async function copy(value) {
 
 /** @param {unknown} value @returns {value is Record<string, any>} */
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+/** The words taken on decisions in this page's life, by the page (its `typed`) and then by project and decision. @type {WeakMap<object, Map<string, string>>} */
+const TAKEN = new WeakMap();
 
 /**
  * The controller of one decision: its read, its card's model and the requests of its words. `redraw` is the host's (it builds the model again with
@@ -174,9 +179,14 @@ export function createDecision({ redraw, onNext }) {
     if (p && d !== null && typeof next.api.pendingItem === "function") handle = next.reads.use({ project: p, read: "pending-item" }, next.api.pendingItem, p, d);
   }
 
-  /** The decision as it was last read, or null. @returns {PendingItem | null} */
+  /** What was taken here on the decision held, kept for as long as the page lives (`ctx.typed` stands for the page), or nothing. */
+  const takenHere = () => (ctx && ctx.typed ? TAKEN.get(ctx.typed)?.get(JSON.stringify([project, id])) : undefined);
+
+  /** The decision as it was last read, or null. A read that says it is not there leaves nothing of it, but what was taken here. @returns {PendingItem | null} */
   function item() {
-    const value = handle ? handle.state().value : null;
+    const read = handle ? handle.state() : null;
+    if (read && read.error && notHeld(read.error) && !state.done && !takenHere()) return null;
+    const value = read ? read.value : null;
     return isObject(value) && typeof value.id === "number" ? /** @type {PendingItem} */ (value) : null;
   }
 
@@ -233,7 +243,8 @@ export function createDecision({ redraw, onNext }) {
       const p = project;
       const err = error();
       const loading = loadingCardOf(row(), { projectName: extra.projectName, now: extra.now || new Date(), back: extra.back || null,
-        stateOf: (agent) => agentStateIn(c, p, agent), failure: err && err.status !== 404 && !notHeld(err) ? failureOf(err) : null });
+        stateOf: (agent) => agentStateIn(c, p, agent), // the card's own words for a write are not a read's (models/panel-state.js): the service's sentence is drawn for a 403 only
+        failure: err ? { text: readFailureOf(err, goneWords("decision", id || 0), acceptedOf(c, p)).text } : null });
       return loading ? { ...loading, project: p } : null;
     }
     if (!it || !ctx || !project) return null;
@@ -242,8 +253,14 @@ export function createDecision({ redraw, onNext }) {
     const listed = flows();
     const flowsFailed = flowsHandle ? flowsHandle.state().error : null;
     const reading = state.choosing && listed === null && !flowsFailed;
+    // opened again while its read fails: what was taken here stands, with what the read says
+    const unread = error();
+    if (!state.done && unread) state.done = takenHere() || null;
     // what was read wins over what the answer of a write said: a read asked after it that shows the decision open draws it open
-    if (state.done && isOpen(it) && handle?.since(answered)) state.done = null;
+    if (state.done && isOpen(it) && handle?.since(answered)) {
+      state.done = null;
+      if (c.typed) TAKEN.get(c.typed)?.delete(JSON.stringify([p, it.id]));
+    }
     const lan = !onLoopback(hostOf(c.address));
     localReads(c, p, it, lan);
     const before = typedBefore(it);
@@ -252,7 +269,8 @@ export function createDecision({ redraw, onNext }) {
       projectName: extra.projectName, now: extra.now || new Date(), lan, can,
       credits: creditsHandle ? creditsHandle.state().value : null, scan: scanHandle ? scanHandle.state().value : null,
       stateOf: (agent) => agentStateIn(c, p, agent), back: extra.back || null, left: extra.left, busy: reading ? "choose-flow" : state.busy,
-      failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null), flows: listed, choosing: state.choosing,
+      failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null)
+        || (state.done && unread ? { text: readFailureOf(unread, goneWords("decision", it.id), acceptedOf(c, p)).text } : null), flows: listed, choosing: state.choosing,
       plain: state.plain, done: state.done, reopened: state.reopened, handed: state.handed,
     });
     if (card && before) card.typed = before;
@@ -323,7 +341,11 @@ export function createDecision({ redraw, onNext }) {
     } catch (e) {
       failure = failureOf(e, word);
     }
-    if (!failure && c.typed) c.typed.delete(JSON.stringify([p, it.id, it.created_at || "", hashOf(it)]));
+    if (!failure && c.typed) {
+      c.typed.delete(JSON.stringify([p, it.id, it.created_at || "", hashOf(it)]));
+      const taken = TAKEN.get(c.typed) || new Map();
+      TAKEN.set(c.typed, taken.set(JSON.stringify([p, it.id]), word));
+    }
     if (mine !== generation) return;
     state.busy = null;
     state.failure = failure;
@@ -432,7 +454,10 @@ export function createDecision({ redraw, onNext }) {
     if (mine !== generation) return;
     state.busy = null;
     state.failure = failure;
-    if (!failure) state.reopened = true;
+    if (!failure) {
+      state.reopened = true;
+      if (c.typed) TAKEN.get(c.typed)?.delete(JSON.stringify([p, it.id]));
+    }
     redraw();
   }
 
@@ -463,6 +488,8 @@ export function createDecision({ redraw, onNext }) {
 
   return {
     aim, item, error, model, handlers,
+    /** Read the decision again. */
+    reload() { return handle ? handle.reload() : undefined; },
     /** The decision held: its project and id. */
     target: () => ({ project, id }),
     dispose() {
@@ -473,6 +500,12 @@ export function createDecision({ redraw, onNext }) {
       id = null;
     },
   };
+}
+
+/** Whether the projects list says the project's settings are accepted. @param {MountContext} ctx @param {string} project */
+function acceptedOf(ctx, project) {
+  const entry = /** @type {{ config?: { accepted?: unknown } } | null} */ (/** @type {unknown} */ (ctx.reads.project(project)));
+  return Boolean(entry && entry.config && entry.config.accepted === true);
 }
 
 /**
@@ -489,7 +522,6 @@ export function mount(first) {
   /** @type {MountContext} */
   let ctx = first;
   let closing = false;
-  let gone = false;
   /** @type {Opener | null} */
   let opener = null;
   /** @type {string | null} the card's route the opener belongs to */
@@ -506,6 +538,9 @@ export function mount(first) {
   });
   // the card's own Escape (Back, or Close) is the card's: the block marks the press it takes (preventDefault), so the shell does not close a second layer
   // for it; a press a typed field of the card keeps is left unmarked, and the shell's field rule (layers.keepsEscape) keeps it too (decisions REQ-19)
+
+  /** The panel of a decision that cannot be drawn. */
+  const waiting = first.frame ? createWaiting(first.frame, { onClose: () => close(), onBack: () => back(), onRetry: () => decision.reload() }) : null;
 
   /** Close the card to its parent route, once. */
   function close() {
@@ -534,20 +569,21 @@ export function mount(first) {
   function draw() {
     const { project, id } = decision.target();
     if (!project || id === null) { shape = ""; screen.set({ card: null }); return; }
-    const err = decision.error();
-    // a decision that is not there: the service answers 409 with its own sentence, an unknown project or route 404
-    if (!decision.item() && err && (err.status === 404 || notHeld(err)) && !gone) {
-      // the decision is not there: the route falls back to its building
-      gone = true;
-      Promise.resolve().then(() => close());
-    }
     const entry = ctx.reads.project(project);
     const name = entry && typeof entry.name === "string" && entry.name ? entry.name : project;
     const model = decision.model({ projectName: name, back: opener ? opener.name : null, left: othersOf(ctx, project, id).length });
+    // a decision not read yet draws its loading card when the list gave its title; anything else that cannot be drawn says why in its place
+    const state = !model || ctx.service.problem || (!decision.item() && decision.error())
+      ? panelStateOf(ctx.service, [{ value: decision.item(), error: decision.error(), loaded: true }], { gone: goneWords("decision", id) }) : null;
+    if (state && waiting) {
+      shape = "";
+      waiting.show({ of: `${project} decision ${id}`, title: `Decision #${id}`, back: opener ? opener.name : null, state, sheet: { kind: "card" } });
+      return;
+    }
     const now = model ? JSON.stringify(model) : "";
     if (model && now === shape && screen.card.el.isConnected) return;
     shape = now;
-    screen.set({ card: model });
+    if (waiting) waiting.give(() => screen.set({ card: model }), `${project} decision ${id}`); else screen.set({ card: model });
   }
 
   /** @param {MountContext} next */
@@ -563,7 +599,6 @@ export function mount(first) {
       moving = false;
       openedAt = hash;
       closing = false;
-      gone = false;
     }
     decision.aim(next, route.project, route.decision);
     draw();
@@ -576,6 +611,8 @@ export function mount(first) {
     dispose() {
       decision.dispose();
       screen.set({ card: null });
+      screen.dispose();
+      if (waiting) waiting.dispose();
     },
   };
 }

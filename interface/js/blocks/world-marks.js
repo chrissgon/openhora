@@ -52,9 +52,9 @@ export function emptyCard(text, { width = 160, link } = {}) {
   return h("div", { class: width === 160 ? "pui-card wb-blk-wp-empty" : `pui-card wb-blk-wp-empty is-w${width}` }, h("p", { text }), next);
 }
 
-/** The card of a building's next step, announced when it comes. @param {{ text: string, link?: { label: string, href: string, onOpen?: () => void } | null }} invite */
+/** The card of a building's next step, announced when it comes. `late`: a loading sign, which waits before it shows. @param {{ text: string, late?: boolean, link?: { label: string, href: string, onOpen?: () => void } | null }} invite */
 export function inviteCard(invite) {
-  return h("div", { role: "status" }, emptyCard(invite.text, { width: 220, ...(invite.link ? { link: invite.link } : {}) }));
+  return h("div", { role: "status", ...(invite.late ? { class: "wb-blk-late" } : {}) }, emptyCard(invite.text, { width: 220, ...(invite.link ? { link: invite.link } : {}) }));
 }
 
 /** The caption that stands where a piece the art lacks would be drawn: a piece is never drawn by hand. @param {string} text @returns {HTMLElement} */

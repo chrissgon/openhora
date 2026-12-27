@@ -4,6 +4,7 @@
 // header kept, the spinner and one line), empty (the dashed block and its sentence), error (the read failed, with Try again; never the empty state).
 // No row is selected and no column is sorted: the row hover is a reading aid. A skill row opens a row for each model. It draws and calls its handlers.
 
+import { rowKeys } from "./children.js";
 import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
@@ -12,7 +13,7 @@ import { loadingLine } from "./spinner.js";
 
 /** @typedef {{ head: string, num?: boolean, time?: boolean, srOnly?: boolean }} Column */
 /** @typedef {Node | string | null} Cell */
-/** @typedef {{ cells: Cell[], kind?: "skill" | "model", hover?: boolean }} Row */
+/** @typedef {{ cells: Cell[], kind?: "skill" | "model", hover?: boolean, key?: string }} Row  `key`: what the row is of, for the keys of its links and buttons */
 /** @typedef {{ label: string, span: number, cells: Cell[] }} Foot */
 
 /**
@@ -39,6 +40,7 @@ export function toolbar(...fields) {
 export function selectField({ id, label, options, value, onChange }) {
   const select = /** @type {HTMLSelectElement} */ (h("select", { id, class: "pui-input wb-blk-select wb-blk-edge" },
     ...options.map((o) => h("option", { value: o, selected: o === (value ?? options[0]), text: o }))));
+  select.setAttribute("data-key", `filter ${id}`);
   if (onChange) select.addEventListener("change", () => onChange(select.value));
   return h("div", { class: "pui-field-group wb-blk-fld" }, h("label", { for: id, text: label }), select);
 }
@@ -48,7 +50,7 @@ export function selectField({ id, label, options, value, onChange }) {
  * @param {{ id: string, label: string, placeholder: string, onInput?: (value: string) => void }} field
  */
 export function searchField({ id, label, placeholder, onInput }) {
-  const input = /** @type {HTMLInputElement} */ (h("input", { id, class: "pui-input", type: "search", "aria-label": label, placeholder }));
+  const input = /** @type {HTMLInputElement} */ (h("input", { id, class: "pui-input", type: "search", "aria-label": label, "data-key": `filter ${id}`, placeholder }));
   if (onInput) input.addEventListener("input", () => onInput(input.value));
   return h("div", { class: "pui-field-group wb-blk-fld" }, h("label", { for: id, text: label }),
     h("label", { class: "pui-input-group wb-blk-search wb-blk-edge" }, h("span", { class: "pui-addon", "aria-hidden": "true" }, icon("search", 16)), input));
@@ -78,11 +80,12 @@ export function tableBox({ label, caption, columns, rows, foot }) {
     c.srOnly ? h("span", { class: "wb-blk-sr-only", text: c.head }) : c.head)));
   const body = rows.map((row) => h("tr", { class: [row.kind ? `wb-blk-trow-${row.kind}` : "", row.hover ? "is-hover" : ""].filter(Boolean).join(" ") || undefined },
     ...row.cells.map((cell, i) => h("td", { class: align(i) }, cell))));
+  rows.forEach((row, i) => { if (row.key) rowKeys(body[i], row.key); });   // two rows may hold the same link or the same words
   const table = h("table", { class: "pui-table pui-hoverable wb-blk-table" },
     h("caption", { class: "wb-blk-sr-only", text: caption }), h("thead", {}, head), h("tbody", {}, ...body),
     foot ? h("tfoot", {}, h("tr", {}, h("th", { scope: "row", colspan: String(foot.span), text: foot.label }),
       ...foot.cells.map((cell, i) => h("td", { class: align(foot.span + i) }, cell)))) : null);
-  return h("div", { class: "wb-blk-tbox", tabindex: "0", role: "region", "aria-label": `${label}, scrolls sideways` }, table);
+  return h("div", { class: "wb-blk-tbox", tabindex: "0", role: "region", "aria-label": `${label}, scrolls sideways`, "data-key": `box ${label}` }, table);
 }
 
 /**
@@ -108,7 +111,7 @@ export function mutedPara(text) {
  * @param {{ icon?: "circle-alert" | "circle-x" }} [opts]
  */
 export function readFailed(onRetry, { icon: glyph = "circle-alert" } = {}) {
-  const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
+  const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again", "data-key": "again" });
   retry.addEventListener("click", () => onRetry());
   return h("div", { class: "wb-blk-tfail" },
     h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon(glyph, 16), h("span", { class: "wb-blk-note-text", text: READ_FAILED })), retry);
@@ -141,7 +144,7 @@ export function keyValues(rows) {
 export function skillName(name, { expanded, onToggle }) {
   const button = h("button", {
     class: "pui-btn pui-link pui-surface wb-blk-tdisc", type: "button", "aria-expanded": String(expanded),
-    "aria-label": `${expanded ? "Hide" : "Show"} the models of ${name}`, title: expanded ? "Hide the models" : "Show the models",
+    "aria-label": `${expanded ? "Hide" : "Show"} the models of ${name}`, "data-key": `models ${name}`, title: expanded ? "Hide the models" : "Show the models",
   }, icon("chevron-right", 12));
   button.addEventListener("click", () => onToggle(name));
   return h("span", { class: "wb-blk-trow-name" }, button, h("span", { text: name }));

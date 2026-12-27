@@ -20,12 +20,13 @@
 const NO_RAIL = Object.freeze({ project: "", agents: [], accepted: true, statesRead: true, selected: null });
 
 /**
- * Whether the column is dimmed: the service cannot be reached, or the project is not accepted (with its command or without it).
+ * Whether the column is dimmed: the service cannot be reached, so what stands is the last reading. A project that is not accepted or cannot be read says why
+ * in the building's place and in each panel, and half ink would make that hard to read.
  * @param {ServiceState} service
  * @returns {boolean}
  */
 export function dimmedOf(service) {
-  return service.state === "unreachable" || service.state === "not-accepted";
+  return service.state === "unreachable";
 }
 
 /**

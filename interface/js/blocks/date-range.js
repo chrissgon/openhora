@@ -31,7 +31,7 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
 
   const errorId = `${id}-d`;
   const text = h("span", { class: "wb-blk-cut wb-blk-cut-l" });
-  const field = h("button", { type: "button", id, class: "pui-input wb-blk-daterange wb-blk-edge", "aria-haspopup": "dialog", "aria-expanded": "false" }, text, icon("calendar", 16));
+  const field = h("button", { type: "button", id, "data-key": `range ${id}`, class: "pui-input wb-blk-daterange wb-blk-edge", "aria-haspopup": "dialog", "aria-expanded": "false" }, text, icon("calendar", 16));
   const message = h("small", { id: errorId, class: "is-error", hidden: true });
   const cal = h("div", { class: phone ? "wb-blk-cal is-phone" : "wb-blk-cal", role: "dialog", "aria-label": "Choose the dates", hidden: true });
   const el = h("div", { class: "pui-field-group wb-blk wb-blk-fld wb-blk-fld-range wb-blk-dates" }, h("label", { for: id, text: label }), field, message, cal);
@@ -64,7 +64,7 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
 
   // the presets, the month's head and the foot are made once, so a redraw never takes the focus from one of them; the grid is redrawn
   const presets = model.PRESETS.map(({ key, label: word }) => {
-    const button = h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-blk-toggle", "data-preset": key, text: word });
+    const button = h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-blk-toggle", "data-preset": key, "data-key": `preset ${key}`, text: word });
     button.addEventListener("mouseenter", () => { preview = model.presetRange(key, today); drawCal(); });
     button.addEventListener("mouseleave", () => { preview = null; drawCal(); });
     button.addEventListener("click", () => {
@@ -78,15 +78,15 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
     return button;
   });
   const presetRow = h("div", { class: "wb-blk-cal-presets", role: "group", "aria-label": "Presets" }, ...presets);
-  const prev = h("button", { type: "button", class: "pui-btn pui-link pui-surface wb-blk-pg", "aria-label": "Previous month" }, icon("chevron-left", 12));
-  const next = h("button", { type: "button", class: "pui-btn pui-link pui-surface wb-blk-pg", "aria-label": "Next month" }, icon("chevron-right", 12));
+  const prev = h("button", { type: "button", class: "pui-btn pui-link pui-surface wb-blk-pg", "aria-label": "Previous month", "data-key": "previous month" }, icon("chevron-left", 12));
+  const next = h("button", { type: "button", class: "pui-btn pui-link pui-surface wb-blk-pg", "aria-label": "Next month", "data-key": "next month" }, icon("chevron-right", 12));
   prev.addEventListener("click", () => { month = model.shiftMonth(month, -1); focusDay = model.isoOf(month.y, month.m, 1); drawCal(); });
   next.addEventListener("click", () => { month = model.shiftMonth(month, 1); focusDay = model.isoOf(month.y, month.m, 1); drawCal(); });
   const title = h("h4", { class: "wb-blk-t-section" });
   const head = h("div", { class: "wb-blk-cal-head" }, prev, title, next);
   const hint = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-cal-hint", role: "status", text: "Pick the end day." });
-  const clear = h("button", { type: "button", class: "pui-btn pui-outline pui-surface", text: "Clear" });
-  const apply = h("button", { type: "button", class: "pui-btn pui-solid pui-theme", text: "Apply" });
+  const clear = h("button", { type: "button", class: "pui-btn pui-outline pui-surface", "data-key": "clear", text: "Clear" });
+  const apply = h("button", { type: "button", class: "pui-btn pui-solid pui-theme", "data-key": "apply", text: "Apply" });
   clear.addEventListener("click", () => { draft = { from: null, to: null }; draw(); });
   apply.addEventListener("click", () => {
     applied = draft.from ? { from: draft.from, to: draft.to || draft.from } : { from: null, to: null };
@@ -101,7 +101,7 @@ export function createDateRange({ id, today, onApply, label = "Dates", phone = f
     const isToday = day === today;
     const button = h("button", {
       type: "button", class: `pui-btn ${look.solid ? "pui-solid pui-theme" : "pui-link pui-surface"} wb-blk-day${isToday ? " is-today" : ""}`,
-      "aria-label": `${model.longDay(day)}${look.suffix}`, "aria-current": isToday ? "date" : undefined, tabindex: day === focusDay ? "0" : "-1",
+      "aria-label": `${model.longDay(day)}${look.suffix}`, "data-key": `day ${day}`, "aria-current": isToday ? "date" : undefined, tabindex: day === focusDay ? "0" : "-1",
       text: String(Number(day.slice(8))),
     });
     button.addEventListener("click", () => {
