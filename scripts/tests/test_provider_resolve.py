@@ -689,3 +689,45 @@ def test_the_config_file_is_still_written_when_there_is_no_stdin(tmp_path):
     root = stand_in_workbench(tmp_path)
     out = resolve.call("integration:vcs", "list", [], root=root, config={"a": 1}, env={}, stdin=None)
     assert out["config"]["mode"] == 0o600 and not Path(out["config"]["path"]).exists()
+
+
+MARK = "Zanzibar"      # planted in the message of an error: nothing that repeats what a program printed may hold it
+TOP = "Traceback (most recent call last):\n"
+BROKEN = """# /// script
+# dependencies = []
+# ///
+import json, sys
+print("reading the account", file=sys.stderr)
+def send():
+    try:
+        json.loads("Zanzibar owes us")
+    except ValueError as cause:
+        raise RuntimeError("Zanzibar owes us\\nchanged: Zanzibar" + " Zanzibar" * 100) from cause
+send()
+"""
+
+
+def test_a_provider_that_breaks_is_said_by_class_files_and_lines(tmp_path):
+    """RUN-OUT-3: the reason, the tail and the last line hold no message, and the exit code and the kind are what they were."""
+    script = tmp_path / "broken.py"
+    script.write_text(BROKEN, encoding="utf-8")
+    with pytest.raises(resolve.ProviderCallError) as caught:
+        resolve.invoke(str(script), "send", [])
+    e = caught.value
+    assert (e.kind, e.exit_code) == ("failed", 1)
+    assert MARK not in str(e) + e.reason + e.stderr_tail + e.stderr_last
+    assert "RuntimeError at broken.py:11 > broken.py:10" in e.reason and "unexpected error " in e.stderr_tail and "changed:" not in e.stderr_last
+
+
+def test_what_a_program_printed_keeps_its_own_words_and_no_message_of_a_traceback():
+    said = resolve.without_message
+    for own in ("", "error: changed: the task is not at the etag\n", "403 not enough permissions"):
+        assert said(own) == own
+    frame = '  File "/a/b.py", line 2, in f\n    f()\n'
+    assert said("reading\n" + TOP + frame + f"KeyError: '{MARK}'\n403 for {MARK}\n") == "reading\nunexpected error KeyError at b.py:2"
+
+
+def test_a_traceback_whose_lines_a_program_joined_gives_no_word_after_its_header():
+    """A child that quotes the end of its own child's traceback on one line: what follows it, on that line or on the next, is the message."""
+    joined = f"error: the gate failed: {TOP.strip()} File \"/a/b.py\", line 2, in f KeyError: '{MARK}'\n{MARK}: owes\n"
+    assert resolve.without_message(joined) == "error: the gate failed: unexpected error"

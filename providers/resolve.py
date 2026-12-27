@@ -60,6 +60,7 @@ Otherwise nothing resolves (exit 3): the message names the variable to set and t
 From code, `call(cls, verb, args, ...)` does the whole job (resolve, interpreter, start, parse) and is the one
 function a caller of the runtime uses to run a provider's verb; see "Calling a provider from code" in
 providers/CONTRACT.md.
+`without_message(err)` is what a program printed on standard error, a traceback in it said by its class, files and lines.
 A name from the environment or the caller is accepted only when it is an implementation shipped
 in the class's folder (and, for a class with a parameter, one that serves the platform asked);
 it is never used as a path.
@@ -374,6 +375,12 @@ def secret_resolver(root=None, env=None) -> Path:
 NO_DEPENDENCIES = re.compile(r"^# dependencies = \[\]\s*$", re.M)
 HEADER_BYTES = 4096
 STDERR_TAIL = 300
+# A traceback as Python prints it: one call, the line it begins with, the drawing before that line for a group, what joins two, a plain class name.
+CALL = re.compile(r'^  File "(?:[^"\n]*/)?([\w.-]{1,56}\.py)", line (\d+)', re.M)      # one call of a traceback another program printed
+HEADER = "Traceback (most recent call last):"
+GROUP = "  + Exception Group "
+CHAINED = re.compile(r"^(?:The above exception was the direct cause of the following exception:|During handling of the above exception, another exception occurred:)\n\n(?=(?:  \+ Exception Group )?Traceback \(most recent call last\):\n)", re.M)
+CLASS = re.compile(r"(?:[A-Za-z_]\w{0,59}\.){0,8}[A-Za-z_]\w{0,59}")
 
 
 class ProviderCallError(Exception):
@@ -387,6 +394,36 @@ class ProviderCallError(Exception):
         self.exit_code = exit_code
         self.stderr_tail = stderr_tail
         self.stderr_last = stderr_last     # the last non-empty line of stderr, trimmed, at most 200 characters (the tail has lost its line ends)
+
+
+def _said_of(traced: str) -> str:
+    """One traceback from the end of its header line: the class its exception line names, when that is a plain one, and the files and lines of its calls.
+    Nothing is read past the first line that is not indented, which is that exception line: what follows is its message. Nothing is read either when the
+    header does not end its line: a program that joined the lines of another's traceback printed it."""
+    calls, kind = [], ""
+    rest, *lines = traced.split("\n")
+    for line in [] if rest.strip() else lines:
+        if line and not line[0].isspace():
+            kind = line.partition(":")[0]
+            break
+        calls += CALL.findall(line)
+    at = " > ".join(f"{name}:{number}" for name, number in calls[-8:])
+    return " ".join(filter(None, (kind if CLASS.fullmatch(kind) else "", f"at {at}" if at else "")))
+
+
+def without_message(err: str) -> str:
+    """What a program printed on standard error (`err`), as whoever started it may repeat it. When it printed a traceback, the traceback becomes its class
+    and the files and lines it names, never the messages, and so does each one chained to it, in the order Python printed them. What came before stays;
+    everything else after the first header goes, what the program printed afterwards included, since nothing says where the message under a traceback
+    ends. Call it on the whole text, before it is cut or its lines are joined."""
+    before, broke, traced = err.partition(HEADER)
+    if not broke:
+        return err
+    parts = CHAINED.split(traced)
+    chain = [(before, parts[0])] + [part.partition(HEADER)[::2] for part in parts[1:]]      # (what leads to each header, what follows it)
+    said = ", then ".join(filter(None, (_said_of(re.sub(r"^  \| ?", "", text, flags=re.M) if lead.endswith(GROUP) else text)      # a group is drawn behind a bar
+                                        for lead, text in chain[-5:])))
+    return before.removesuffix(GROUP) + "unexpected error" + (f" {said}" if said else "")
 
 
 def interpreter_for(path) -> list:
@@ -444,8 +481,9 @@ def invoke(path, verb, args, *, config=None, timeout=600, env=None, run=None, st
                 os.unlink(config_file)
             except OSError:
                 pass
-    tail = " ".join((done.stderr or "").split())[-STDERR_TAIL:]
-    last = next((line.strip()[:200] for line in reversed((done.stderr or "").splitlines()) if line.strip()), "")
+    stderr = without_message(done.stderr or "")
+    tail = " ".join(stderr.split())[-STDERR_TAIL:]
+    last = next((line.strip()[:200] for line in reversed(stderr.splitlines()) if line.strip()), "")
     if done.returncode != 0:
         kind = {2: "usage", 3: "not-configured"}.get(done.returncode, "failed")
         raise ProviderCallError(kind, tail or f"exit {done.returncode}", done.returncode, tail, last)
