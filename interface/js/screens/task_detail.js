@@ -9,7 +9,7 @@
 // Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the detail stands in that frame's drawer place
 // or sheet, the frame's handlers stay the host's, and the screen takes away only the detail it put there.
 
-import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast, restingPlace } from "./frame.js";
 import { createTaskDetail } from "../blocks/task-detail.js";
 import { createRequestDetail } from "../blocks/request-detail.js";
 
@@ -52,14 +52,7 @@ function focusBack(frame, opener) {
   const at = document.activeElement;
   if (!at || !frame.overlay.contains(at)) return;
   const usable = (/** @type {HTMLElement | null | undefined} */ node) => Boolean(node) && frame.el.contains(/** @type {Node} */ (node)) && !frame.overlay.contains(/** @type {Node} */ (node));
-  const tabs = frame.panel && !frame.el.classList.contains("is-panel-hidden") ? frame.panel.tabs.tabs : [];
-  const tab = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
-  /** @type {HTMLElement} */
-  let target = frame.el;
-  if (usable(opener)) target = /** @type {HTMLElement} */ (opener);
-  else if (usable(tab)) target = tab;
-  else frame.el.setAttribute("tabindex", "-1");
-  target.focus({ preventScroll: true });
+  (usable(opener) ? /** @type {HTMLElement} */ (opener) : restingPlace(frame)).focus({ preventScroll: true });
 }
 
 /**
@@ -143,7 +136,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       const now = sheet.content();
       if (!now || now.el !== el) sheet.open({ el, name: sheetName(detail), kind: "panel", view: `task_detail-${detail.kind}` });
     } else if (desk && desk.overlay.firstElementChild !== el) {
-      if (!desk.overlay.firstElementChild) opener = openerIn(desk);
+      // a panel that takes another's place keeps its opener, unless something else was just pressed
+      opener = openerIn(desk) || (desk.overlay.firstElementChild ? opener : null);
       desk.setOverlay(el, "drawer");
     }
   }

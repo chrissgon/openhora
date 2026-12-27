@@ -247,7 +247,7 @@ export function mount(first) {
     let state = null;
     if (route.name === "task" && route.task !== null) {
       const task = holds.use(project, "task", api.task, project, route.task);
-      again = () => { task.reload(); };
+      again = () => task.reload();
       state = panelStateOf(ctx.service, [task.state()], { gone: goneWords("task", route.task) });
       detail = taskView({
         answer: /** @type {TaskAnswer | null} */ (valueOf(task)), status: statusAnswer,
@@ -257,7 +257,7 @@ export function mount(first) {
     } else if (route.name === "request" && route.request !== null) {
       const agents = holds.use(project, "agents", api.agents, project);
       const live = typeof api.agentStates === "function" ? holds.use(project, "agent-states", api.agentStates, project) : null;
-      again = () => { status.reload(); };
+      again = () => status.reload();
       detail = requestView({
         id: route.request, status: statusAnswer, agents: /** @type {AgentsAnswer | null} */ (valueOf(agents)),
         accepted: ctx.service.state !== "not-accepted",

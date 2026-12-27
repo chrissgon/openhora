@@ -1,14 +1,14 @@
 // @ts-check
 // The mount of SCREEN-9, the audit view of one chain (`#/p/<id>/chain/<n>`, FLOW-15), in the base's frame (its drawer on a computer, its sheet at full
 // on a phone; D-2). It registers one read, the chain (`api.chain`, G-34: the chain's head and its messages, G-33), and draws it with the agents' state
-// words of the rail and the project's pending decisions the chrome already reads (`reads.pending`, never a read of its own). A failed read draws the
-// error state, worded by `models/chain.js` (a route the service does not have: the one sentence of the plan's Q-1, no Try again). It sends nothing.
+// words of the rail and the project's pending decisions the chrome already reads (`reads.pending`, never a read of its own). While the chain cannot
+// be drawn, the waiting panel says why (`app/waiting.js`, worded by `models/panel-state.js`). It sends nothing.
 // Close, Escape and the sheet put down close the view to its parent route.
 
 import { createScreen } from "../../screens/chain_audit.js";
 import { agentHash } from "../routes.js";
 import { chainView } from "../models/chain.js";
-import { panelStateOf } from "../models/panel-state.js";
+import { goneWords, panelStateOf } from "../models/panel-state.js";
 import { createHolds, keepEscape } from "./detail.js";
 import { createWaiting } from "../waiting.js";
 
@@ -81,8 +81,8 @@ export function mount(first) {
     handle = holds.use(route.project, "chain", ctx.api.chain, route.project, route.chain);
     holds.end();
     const read = handle.state();
-    if (!waiting) waiting = createWaiting(ctx.frame, { onClose, onRetry: () => { if (handle) handle.reload(); } });
-    const state = panelStateOf(ctx.service, [read]);
+    if (!waiting) waiting = createWaiting(ctx.frame, { onClose, onRetry: () => handle?.reload() });
+    const state = panelStateOf(ctx.service, [read], { gone: goneWords("chain", chain) });
     if (state) { waiting.show({ title: "Messages of this chain", state, sheet: { kind: "list" } }); return; }
     waiting.give(() => {
       const screen = screenFor(project);

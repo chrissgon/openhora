@@ -197,7 +197,7 @@ After any write the page sends it reloads at once, when the answer returns (`api
 
 ## Errors and states
 
-A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js` gives the words and `js/app/waiting.js` the panel, under the title of what was opened, in place of the panel opened before. It does so for a task, a request, a chain and the panels of the instructions, the held files, the routines and the videos; the audit screen takes its words from the same model.
+A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js` gives the words and `js/app/waiting.js` the panel, under the title of what was opened, in place of the panel opened before. It moves the focus only when the focus is still on what opened the panel, or inside the panel it replaces. It does so for a task, a request, a chain and the panels of the instructions, the held files, the routines and the videos; the audit screen takes its words from the same model.
 
 | Case | What the page draws |
 |---|---|
@@ -207,9 +207,9 @@ A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js`
 | 409, refused or busy | The service's sentence in the control that sent it; what the person typed stays, and both come back when the control is opened again (for the places of "Unsent and unsaved text" above). |
 | A refusal that arrives when its place is not on screen | One card in the toasts stack, in the terminal toast's place and after it: "Your message did not go through" or "Your text was not saved", the text and the project, Dismiss and Open. The service's sentence stays at the place; reaching the place another way takes the card away. |
 | A project the service cannot read (marked in the projects list) | The service's sentence of it, or "This project cannot be read now." when it gives none: under the project's name in the left list, in the panels (the agent, the task, the request, the chain, the long forms, the messages between agents) and in the feed. Nothing read before is drawn, there is no command to copy, and the other projects stay whole. |
-| A read that is out | "Loading..." under the title of what was opened, shown and told after 300 ms; a shorter read shows no sign. A loading panel takes no focus. |
-| A read that failed | "This could not be read." (`READ_FAILED` of `js/format.js`, the one place it is written) and Try again; the service's own words of a 5xx or of a 412 are never drawn by these panels. |
-| A read the service refuses (4xx) | The service's sentence, with no Try again after a 403. |
+| A read that is out | "Loading..." under the title of what was opened, shown and told after 300 ms; a shorter read shows no sign. A loading panel takes no focus. While the read of a Try again is out, the button is off, keeps its place and reads "Loading..." after 300 ms; the same failure again is told once more. |
+| A read that failed | "This could not be read." (`READ_FAILED` of `js/format.js`, the one place it is written) and Try again. This is every failure but the ones of the rows below: the service's own words, which may hold a path or a command of the machine, are not drawn, also not those of a 412 of an accepted project that gives no command to accept its settings. |
+| A read the service forbids (403) | The service's sentence, with no Try again. |
 | A read the service lacks (404) | The part's "not available" state: "This needs a newer openhora service." The setup guide alone says how to start instead (W2-166). |
 | A task or a request the project does not have | "There is no task #2 in this project." (or request) in the drawer, under its title in a plain box, no alert. |
 | A day of spend the page does not know, or with runs that have no cost | The spend button says "Spend not known", "at least $1.42 today" or "10 runs today", and the popover says why (W2-172). |

@@ -72,20 +72,20 @@ console.log(JSON.stringify({ answer, view: chainView({ project: PID, chain: 1, r
 def test_a_failed_read_says_not_available_only_for_a_route_the_service_lacks(tmp_path):
     out = node(tmp_path, WORLD + r"""
 import { chainView } from "@JS@/app/models/chain.js";
-import { failureOf } from "@JS@/app/models/panel-state.js";
+import { failureOf, goneWords } from "@JS@/app/models/panel-state.js";
 const PID = "000000000000";
 const failed = (status, word, message) => failureOf({ status, word, message });
 let missing = null;
 try { await fromWorld("chains/3"); } catch (e) { missing = { status: e.status, word: e.word, message: e.message }; }
 const kept = chainView({ project: PID, chain: 1, read: { loaded: true, value: await fromWorld("chains/1"), error: { status: 0, word: "network", message: "lost" } } });
 console.log(JSON.stringify({ bare: failed(404, "not_found", "not_found"), route: failed(404, "not_found", "no such route, project or file"), missing,
-  chain3: failed(404, missing.word, missing.message), other: failed(500, "internal", "boom"), kept: [kept.state, kept.messages.length],
+  chain3: failureOf(missing, goneWords("chain", 3)), other: failed(500, "internal", "boom"), kept: [kept.state, kept.messages.length],
   none: chainView({ project: PID, chain: 3, read: { loaded: true, value: null, error: missing } }) }));
 """)
     newer = {"kind": "newer", "text": NOT_AVAILABLE, "retry": False}
     assert out["bare"] == newer
     assert out["route"] == newer, "the service's default 404 sentence is an unknown path: a route it lacks"
-    assert out["missing"]["status"] == 404 and out["chain3"] == {"kind": "gone", "text": out["missing"]["message"], "retry": False}, "no such chain: its own sentence"
+    assert out["missing"]["status"] == 404 and out["chain3"] == {"kind": "gone", "text": "There is no chain #3 in this project.", "retry": False}, "no such chain: the page's words"
     assert out["other"] == {"kind": "failed", "text": "This could not be read.", "retry": True}, "any other failure: its own words are not drawn, and Try again"
     assert out["kept"] == ["ready", 4], "a later failure keeps the last answer drawn"
     assert out["none"] is None, "a chain that is not there has no view"

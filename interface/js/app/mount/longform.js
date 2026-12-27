@@ -805,7 +805,7 @@ export function mount(first) {
     if (!next.frame || !route.project || !want) return;
     if (!screen) {
       screen = createScreen({ frame: next.frame, handlers });
-      waiting = createWaiting(next.frame, { onClose: panelClosed, onRetry: () => { for (const handle of handles.values()) handle.reload(); } });
+      waiting = createWaiting(next.frame, { onClose: panelClosed, onRetry: () => Promise.all([...handles.values()].map((handle) => handle.reload())) });
       keepFieldEscape(screen.panel.el);   // the instructions or a routine's fields, typed in, keep Escape: the panel does not close on it
     }
     if (route.project !== project || want !== form) show(route.project, want);

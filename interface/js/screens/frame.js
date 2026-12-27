@@ -240,6 +240,19 @@ export function panelFocus(root) {
 }
 
 /**
+ * Where the focus goes when a drawer on a computer closes and what opened it is gone: the selected tab of the side panel, else the frame itself.
+ * @param {ReturnType<typeof createDesktopFrame>} frame
+ * @returns {HTMLElement}
+ */
+export function restingPlace(frame) {
+  const tabs = frame.panel && !frame.el.classList.contains("is-panel-hidden") ? frame.panel.tabs.tabs : [];
+  const tab = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
+  if (tab && !frame.overlay.contains(tab)) return tab;
+  frame.el.setAttribute("tabindex", "-1");
+  return frame.el;
+}
+
+/**
  * What stands open over the phone's column from its icon bar: nothing, the left list as a drawer from the left (`list`), or every meter in the sheet at half
  * (`spend`). One at a time: opening one closes the other.
  * @typedef {"none" | "list" | "spend"} PhoneOpen
