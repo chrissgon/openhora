@@ -50,6 +50,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import brand_texts  # noqa: E402  (the one input a card asks the person for)
 import operations  # noqa: E402  (the table: the channel policy, operations.permitted)
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
@@ -158,7 +159,7 @@ def for_plan(ctx: dict, tasks: list, after, go_ahead=(), request=None) -> dict:
             "shown": [{"task_key": w["ref"][1], "task_id": w["awaited"] if w["kind"] == plan.WAIT_INPUT else None,
                        "reason": w["reason"]} for w in got["waits"]],
             "missing": [{"task_key": m["ref"][1], **{k: m[k] for k in ("skill", "path", "owner", "sentence")}}
-                        for m in got["missing"]],
+                        for m in got["missing"] if not brand_texts.asked_for(m["skill"], m["path"])],
             "cycles": [{"task_key": c["ref"][1], "sentence": c["sentence"]} for c in got["cycles"]]}
 
 

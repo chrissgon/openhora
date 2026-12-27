@@ -1,0 +1,10 @@
+{
+  "package": "runtime-1453",
+  "table": {
+    "BRAND_TEXTS_TITLE": "Textos que a marca escreveu",
+    "BRAND_TEXTS_ASKED": "Envie textos que a própria marca escreveu, três ou mais se puder: posts, respostas, e-mails ou páginas do site. Mande todos em uma só resposta, sem dados pessoais. Diga se outra pessoa escreveu algum. Se não houver nenhum, libere para seguir sem eles.",
+    "BRAND_TEXTS_ASKED_AGAIN": "Ainda não foi escrito como a marca fala. Veja o motivo abaixo. Responda aqui, ou libere para seguir sem isso.",
+    "BRAND_VOICE_NOT_DEFINED": "Ainda não está definido como a marca fala: não havia nenhum texto escrito pela marca para aprender. Diga isso no guia, e não invente nenhuma regra nem exemplo.",
+    "BRAND_TEXTS_SECRET": "Os textos não foram guardados: um deles parece ter uma senha ou chave. Tire essa parte e responda de novo."
+  }
+}
