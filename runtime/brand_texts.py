@@ -40,7 +40,10 @@ In this project "the person" is the brand itself, so the brand's own writing is 
 One exception: a text is not a sample when any answer, in any language, says that someone else wrote it or that it is not certain who did. It then stays out of every section of the guide, also as a habit to drop, an example of what does not fit or a phrase to ban, and is only listed as excluded.
 
 A question or a remark is not a text. A remark is about the texts sent with it or before it, also when it is in another language than they are: "I am not sure about the last one" takes out the last text sent, never the remark itself."""
-NAMED = re.compile(r"[\w./-]*\w\.[A-Za-z]{2,4}\b")      # a file name, with its path when it has one
+NAMED = re.compile(r"[\w./-]*\w\.[A-Za-z]{2,10}\b|(?:[\w.-]+/)+(?![\w.-])")      # a file name, with its path when it has one, or a folder ("a/b/")
+EXPECTED |= {"docs/brand/", "docs/workbench/"}      # the folders of those files
+# A mark of a question in any script (the Greek one is also written as ";" after a Greek letter), or a numbered line.
+MAY_ASK = re.compile("[?\uff1f\u061f\u037e]|[\u0370-\u03ff\u1f00-\u1fff];|(?m:^[ \\t>*_#-]*\\d{1,3}(?:[.)](?=[\\s*_])|[\u3001\uff09]))")
 
 
 def _here(project: str, rel: str) -> bool:
@@ -71,10 +74,12 @@ def asked_for(skill, path) -> bool:
 
 
 def _plain_stop(reply: str, project: str) -> bool:
-    """The skill's own stop on no text at all (its Stop rule 1), in any language: the project has no profile, and the reply names the
-    skill of the profile, asks nothing, and names no file, existing or not, but the three of the brand and the state file. Read from names, never from
-    sentences; anything else is shown to the person."""
-    return not _here(project, PROFILE) and PROFILE_SKILL in reply and "?" not in reply and set(NAMED.findall(reply)) <= EXPECTED
+    """The skill's own stop on no text at all (its Stop rule 1), in any language: the project has no profile and no voice, and the reply
+    names the skill of the profile, holds no mark of a question and no numbered line, and names no file or folder, existing or not, but the
+    three of the brand, the state file and their folders. Read from names and marks, never from words; anything else is shown to the
+    person. A request written with no mark stays a miss."""
+    return not _here(project, PROFILE) and not _here(project, VOICE) and PROFILE_SKILL in reply and not MAY_ASK.search(reply) \
+        and set(NAMED.findall(reply)) <= EXPECTED
 
 
 def note(skill, ending, written, project, reply, answered):
@@ -86,7 +91,7 @@ def note(skill, ending, written, project, reply, answered):
 
 
 def refuse(ctx, item, said) -> None:
-    """An answer to this step that holds a credential is refused before the card closes: it would reach the model."""
+    """An answer to this step that holds a recognised credential format is refused before the card closes: it would reach the model."""
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
     if task["skill"] == SKILL and workcopy.scan(said.encode("utf-8")):
         raise core.OpsError(phrases.text("BRAND_TEXTS_SECRET", ctx["cfg"]), 2)

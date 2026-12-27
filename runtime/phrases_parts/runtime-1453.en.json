@@ -3,8 +3,8 @@
   "table": {
     "BRAND_TEXTS_TITLE": "Texts the brand wrote",
     "BRAND_TEXTS_ASKED": "Send texts the brand itself wrote, three or more if you can: posts, replies, emails or site pages. Put them all in one reply, without private data. Say if someone else wrote any. If there are none, release this step to go on without them.",
-    "BRAND_TEXTS_ASKED_AGAIN": "How the brand speaks is not written yet. See why below. Reply here, or release this step to go on without it.",
-    "BRAND_VOICE_NOT_DEFINED": "How the brand speaks is not defined yet: there was no text written by the brand to learn from. Say this in the guide, and make up no rule and no example.",
+    "BRAND_TEXTS_ASKED_AGAIN": "This step ended without writing how the brand speaks. See why below. Reply here, or release it to go on as it is.",
+    "BRAND_VOICE_NOT_DEFINED": "How the brand speaks is not defined yet. Say this in the guide, and make up no rule and no example.",
     "BRAND_TEXTS_SECRET": "The texts were not saved: one of them seems to hold a password or key. Take it out and reply again."
   }
 }

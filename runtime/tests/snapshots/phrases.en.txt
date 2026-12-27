@@ -178,10 +178,10 @@ BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\nIn <beats>
 BODY_VIDEO_REVIEW_STILL: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nA picture was made to show where the face is.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_STILL_ONE: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nA picture was made to show where the face is.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
 BRAND_TEXTS_ASKED: Send texts the brand itself wrote, three or more if you can: posts, replies, emails or site pages. Put them all in one reply, without private data. Say if someone else wrote any. If there are none, release this step to go on without them.
-BRAND_TEXTS_ASKED_AGAIN: How the brand speaks is not written yet. See why below. Reply here, or release this step to go on without it.
+BRAND_TEXTS_ASKED_AGAIN: This step ended without writing how the brand speaks. See why below. Reply here, or release it to go on as it is.
 BRAND_TEXTS_SECRET: The texts were not saved: one of them seems to hold a password or key. Take it out and reply again.
 BRAND_TEXTS_TITLE: Texts the brand wrote
-BRAND_VOICE_NOT_DEFINED: How the brand speaks is not defined yet: there was no text written by the brand to learn from. Say this in the guide, and make up no rule and no example.
+BRAND_VOICE_NOT_DEFINED: How the brand speaks is not defined yet. Say this in the guide, and make up no rule and no example.
 CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replying "yes" or "no" (with no question mark) while it is the last message.
 CAN_YES: Yes, I can do that from here: just ask. Nothing is changed before you approve it.
 CARD_ACCOUNT: Account: ana@mail.example (ana@mail.example)

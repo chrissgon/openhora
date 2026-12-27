@@ -28,7 +28,7 @@ STOP_PT = "Nada foi escrito: nenhum texto est\u00e1 marcado como da marca. A ski
 ASKS_PT = "Li os textos. Faltam os limites.\n\n1. Quantos emojis por post? Recomendado: 1, porque os textos usam um."
 TEXTS = "Our order left today.\n---\nWe close at five.\n---\nSmall batches."
 KEY = "key AKIA" + "ABCDEFGHIJKLMNOP"
-FIRST_FORM, SECOND_FORM = "Send texts the brand itself wrote", "How the brand speaks is not written yet"
+FIRST_FORM, SECOND_FORM = "Send texts the brand itself wrote", "This step ended without writing how the brand speaks"
 
 # What the stand-in model does for the skills of the brand flow. The voice step says what the test put in `voice-says-<n>` (run n) or
 # `voice.txt`; given a file of answers and nothing to say, it copies the file aside and writes the guide of the voice.
@@ -38,7 +38,8 @@ STANDIN = '''case "$skill" in
     elif ls "$cwd"/.workbench-local/drop/*/answers-*.md >/dev/null 2>&1; then cat "$cwd"/.workbench-local/drop/*/answers-*.md > "$here/voice-read-$n.txt"
       echo "# Voice" > "$cwd/docs/brand/voice.md"; echo "The voice is written." > "$out/response.md"
     else cp "$here/voice.txt" "$out/response.md"; fi ;;
-  brand-guidelines) cp "$cwd/docs/brand/voice.md" "$here/guide-read.txt"; echo "# Guide" > "$cwd/docs/brand/guidelines.md"; echo "The guide is written." > "$out/response.md" ;;
+  brand-guidelines) cp "$prompt" "$here/guide-prompt.txt"; cp "$cwd/docs/brand/voice.md" "$here/guide-read.txt"
+    if [ -f "$here/guide-edits-voice" ]; then echo "edited by the guide run" >> "$cwd/docs/brand/voice.md"; fi; echo "# Guide" > "$cwd/docs/brand/guidelines.md"; echo "The guide is written." > "$out/response.md" ;;
   brand-*) mkdir -p "$cwd/docs/brand"
     if [ -f "$here/$skill-says" ]; then cp "$here/$skill-says" "$out/response.md"; else echo "# x" > "$cwd/docs/brand/${skill#brand-}.md"; echo "Written." > "$out/response.md"; fi ;;
   demo-asks)'''
@@ -228,6 +229,49 @@ def test_why_says_whether_the_reply_was_hidden(tree):
     assert "shown" in card(path)["payload"]["why"]
 
 
+@pytest.mark.parametrize("said", [
+    STOP_EN + " Did you send any already? I found none.",
+    STOP_PT + " \u54ea\u4e9b\u6587\u672c\uff1f .",
+    STOP_PT + " \u0623\u064a \u0646\u0635\u0648\u0635\u061f .",
+    STOP_EN + " \u03a0\u03bf\u03b9\u03b1\u037e .",
+    STOP_EN + " \u03a0\u03bf\u03b9\u03b1; .",
+    STOP_EN + "\n\n1. Send the posts of the shop.",
+    STOP_EN + "\n\n**2)** Send the posts of the shop.",
+    "Nothing was written: the limits are not decided. `brand-strategy` decides them: run it first.",
+    STOP_EN + " The texts in docs/posts/ name no author.",
+    STOP_EN + " See posts/nossos.markdown for what is there."],
+    ids=["mark", "fullwidth", "arabic", "greek", "greek-semicolon", "numbered", "bold-numbered", "no-profile-skill", "folder", "long-extension"])
+def test_a_reply_that_may_say_more_is_shown(tree, said):
+    says(tree, said)
+    path, _, _ = start(tree)
+    rounds(path)
+    item = card(path)
+    assert item["body"].startswith(SECOND_FORM) and "shown" in item["payload"]["why"]
+
+
+def test_the_brands_folders_and_a_semicolon_in_prose_are_still_the_plain_stop(tree):
+    says(tree, STOP_EN + " `docs/brand/` holds only the strategy; `docs/workbench/` holds the state.")
+    path, _, _ = start(tree)
+    rounds(path)
+    assert card(path)["body"].startswith(FIRST_FORM)
+
+
+def test_with_a_voice_in_the_project_the_reply_is_always_shown(tree):
+    path, _, _ = start(tree)
+    put(path, "docs/brand/voice.md", "# mine\n")
+    rounds(path)
+    item = card(path)
+    assert item["body"].startswith(SECOND_FORM) and "brand-profile" in item["body"] and voice(path).read_text() == "# mine\n"
+
+
+def test_a_voice_run_that_leaves_an_existing_voice_as_it_is_opens_no_such_card(tree):
+    says(tree, "The voice is already written, so nothing was changed.")
+    path, _, _ = start(tree)
+    put(path, "docs/brand/voice.md", "# mine\n")
+    rounds(path)
+    assert "Texts the brand wrote" not in [ops.pending(path, p["id"])["title"] for p in ops.pending(path)["pending"]]
+
+
 # --- the answers ------------------------------------------------------------------------------------------------------------------------------------
 def test_the_texts_reach_the_run_in_a_file_and_no_prompt_repeats_them(tree):
     path, request = answer_first_card(tree)
@@ -319,6 +363,62 @@ def test_voice_md_of_the_person_is_never_changed(tree):
     ops.release(path, item["id"])
     rounds(path)
     assert voice(path).read_text() == "# mine\n" and "mine" in (tree["adapter"] / "guide-read.txt").read_text()
+
+
+def test_an_edit_of_the_not_defined_voice_never_enters_the_project(tree):
+    (tree["adapter"] / "guide-edits-voice").write_text("")
+    path, request, _ = start(tree)
+    rounds(path)
+    ops.release(path, card(path)["id"])
+    to_the_end(path)
+    assert states(path, request)["guidelines"] == "done" and not voice(path).exists()
+
+
+def test_a_later_step_does_not_repeat_the_answer_of_the_first_card(tree):
+    path, request = answer_first_card(tree)
+    assert done(path, request) and "Small batches" not in (tree["adapter"] / "guide-prompt.txt").read_text()
+
+
+def test_a_reply_on_the_phone_answers_the_second_card(tree, tmp_path, monkeypatch):
+    says(tree, "Nothing was written: the limits are not decided. `brand-profile` writes it: run it first. docs/posts.md names no author.")
+    path, _, _ = start(tree)
+    rounds(path)
+    item = card(path)
+    assert item["body"].startswith(SECOND_FORM)
+    speak(path, "en", policies={"mine": {"groups": ["read", "talk", "answer", "release"]}}, channels={"messaging": "mine"},
+          messaging={"senders": {"telegram": [SENDER]}, "notices": "text", "page_url": None})
+    made, project, _ = make_bridge({"path": path}, tmp_path, monkeypatch)
+    monkeypatch.setattr(st.load("messaging_bridge").Bridge, "say", lambda self, p, chat, text: None)
+    assert made.send_card(project, made.settings(project), ops.pending(path, item["id"]), SENDER)
+    [kept] = [c for c in made.ledger.data["cards"] if c["pending_id"] == item["id"]]
+    made.handle({"kind": "reply", "sender": SENDER, "chat": SENDER, "text": "the shop posts them", "reply_to": kept["message_id"], "private": True, "update_id": 1})
+    assert ops.pending(path, item["id"])["status"] == "resolved"
+
+
+def test_the_answers_of_another_skill_are_as_today(tree):
+    (tree["adapter"] / "brand-strategy-says").write_text("Which market comes first?")
+    path, request, _ = start(tree)
+    rounds(path)
+    item = card(path)
+    assert item["kind"] == "question"
+    (tree["adapter"] / "brand-strategy-says").unlink()
+    script = tree["adapter"] / "run-prompt.sh"
+    script.write_text(script.read_text().replace('brand-*) mkdir -p "$cwd/docs/brand"', 'brand-*) mkdir -p "$cwd/docs/brand"; cp "$prompt" "$here/$skill-prompt.txt"'))
+    ops.answer(path, item["id"], KEY)      # not refused: only the voice step's answers are scanned here
+    rounds(path, 2)
+    assert ".workbench-local/drop/" not in (tree["adapter"] / "brand-strategy-prompt.txt").read_text()
+
+
+def test_another_missing_input_of_the_voice_stays_in_the_plan(tree):
+    skill = tree["tree"] / "skills" / "brand-voice" / "SKILL.md"
+    text = skill.read_text()
+    changed = text.replace("claim rules, languages | no |", "claim rules, languages | yes |")
+    assert changed != text
+    skill.write_text(changed)
+    put(str(tree["project"]), "docs/workbench/flows/voice-only.json", json.dumps({"flow": "voice-only", "title": "V", "tasks": [
+        {"key": "v", "skill": "brand-voice", "title": "V", "text": "write the voice.", "depends_on": [], "milestone": False}]}))
+    _, _, planned = start(tree, "voice-only", "Write how our brand speaks.")
+    assert "docs/brand/strategy.md" in planned["body"] and "docs/brand/profile.md" not in planned["body"]
 
 
 # --- the other ways around --------------------------------------------------------------------------------------------------------------------------
