@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -491,3 +492,39 @@ def test_the_reply_to_a_line_that_is_planned_says_the_review_s_round(tree, monke
     configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "autonomous", "max_runs_per_day": 60, "max_usd_per_day": 9.0}})
     out = ops.say(str(tree["project"]), "Add the page for every group.")
     assert phrases.en("PLAN_REPAIR_ROUND") in json.dumps(out), out
+
+
+# exit 2: the reader takes exit 1, which an error nobody caught gives, as "no such task"
+BREAKS = "import sys, traceback\ntry:\n    raise KeyError('Zanzibar owes us')\nexcept KeyError:\n    traceback.print_exc()\n    sys.exit(2)\n"
+WORDED = "import sys\nprint('error: no such thing', file=sys.stderr)\nsys.exit(2)\n"
+
+
+@pytest.mark.parametrize("text, said", [(BREAKS, "unexpected error KeyError at {name}:3"), (WORDED, "error: no such thing")])
+def test_the_two_scripts_the_plan_reads_are_said_without_their_message_when_they_break(tmp_path, text, said):
+    """RUN-OUT-3: the last line of a traceback is its message. What a script words itself stays."""
+    (tmp_path / "scripts").mkdir()
+    script = tmp_path / "scripts" / "select_skills.py"
+    script.write_text(text, encoding="utf-8")
+    with pytest.raises(plan.PlanError) as pack:
+        plan._resolve_pack_run("demo", str(tmp_path))
+    assert str(pack.value) == "the pack demo could not be resolved: " + said.format(name="select_skills.py")
+    with pytest.raises(ValueError) as task:
+        plan._read_task(str(script), str(tmp_path / "backlog.md"), "T-ex-1")
+    assert str(task.value) == "task T-ex-1 of the backlog could not be read: " + said.format(name="select_skills.py")
+
+
+def test_a_second_route_whose_plan_breaks_leaves_no_message_in_the_answer_or_on_the_card(tree, monkeypatch):
+    """RUN-OUT-3: a release by a mode prints the answer into a file of the dispatcher that is kept for days."""
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = routed(tree, "Make the invented studio known.")
+    approve(tree, out["pending_id"])
+
+    def breaks(*_args, **_kwargs):
+        raise ValueError("Zanzibar owes us")
+    monkeypatch.setattr(st.load("plan"), "delivery_tasks", breaks)
+    after = run_and_release(tree)["after"]["reroute"]
+    assert after["routed"] is False
+    assert re.fullmatch(r"no task can be planned from the route: ValueError at ops_round\.py:\d+ > test_plan_deliveries\.py:\d+", after["why"]), after["why"]
+    assert "Zanzibar" not in json.dumps(ops.pending(path, after["pending_id"]), default=str).split("The router's reply, whole:")[0]

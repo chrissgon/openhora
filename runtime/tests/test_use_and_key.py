@@ -253,6 +253,22 @@ def test_a_use_that_cannot_be_recorded_does_not_stop_the_run(tree, capsys):
     assert "could not be recorded" in capsys.readouterr().err
 
 
+def test_a_recorder_that_breaks_is_said_without_its_message(tree, tmp_path, monkeypatch, capsys):
+    """RUN-OUT-3: on the start of a run (the terminal, or the service's log) and on a verdict."""
+    ops_runs = st.load("ops_runs")
+    run = ops.run_next(tree["path"])["run_id"]
+    broken = tmp_path / "broken_recorder.py"
+    broken.write_text("def record():\n    raise KeyError('Zanzibar owes us' + ' Zanzibar' * 100)\nrecord()\n", encoding="utf-8")
+    monkeypatch.setattr(ops_runs, "_recorder", lambda: str(broken))
+    said = "unexpected error KeyError at broken_recorder.py:3 > broken_recorder.py:2"
+    with pytest.raises(ops.OpsError) as refused:
+        ops.verdict(tree["path"], run, "worked")
+    assert str(refused.value) == said
+    capsys.readouterr()
+    ops_runs._use_start(ops_core.context(tree["path"]), run, "demo-asks", {"model": "m", "adapter": "h"})
+    assert capsys.readouterr().err.strip() == f"the use of run {run} could not be recorded: {said}"
+
+
 def test_the_persons_verdict_is_recorded_on_the_use_of_that_run_and_only_once(tree):
     out = ops.run_next(tree["path"])
     got = ops.verdict(tree["path"], out["run_id"], "corrected")
