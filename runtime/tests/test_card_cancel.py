@@ -10,9 +10,9 @@ import time
 
 import pytest
 
-import entry_kit as ek
 import standin_tree as st
 
+ek = st.load("entry_kit")
 operations, phrases, turn_order = st.load("operations"), st.load("phrases"), st.load("turn_order")
 OPENS = ("router", "write", "reminder", "plan", "account")
 FREE_LINE = "leave the blue colour"
