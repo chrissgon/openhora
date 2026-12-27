@@ -128,7 +128,7 @@ export function mount(first) {
   const tabOf = (/** @type {MountContext} */ c) => /** @type {ControlTab} */ (c.route.tab && CONTROL_TABS.includes(/** @type {ControlTab} */ (c.route.tab)) ? c.route.tab : "skills");
   const states = () => [...handles.values()].map((h) => h.state());
   const partStates = () => Object.fromEntries([...partHandles].map(([name, h]) => [name, h.state()]));
-  const retry = () => { for (const handle of [...handles.values(), ...partHandles.values()]) if (handle.state().error) handle.reload(); };
+  const retry = () => Promise.all([...handles.values(), ...partHandles.values()].filter((handle) => handle.state().error).map((handle) => handle.reload()));
   const onClose = () => { if (quiet) return; left = true; ctx.close(); };
   const onTab = (/** @type {string} */ tab) => { if (project && CONTROL_TABS.includes(/** @type {ControlTab} */ (tab))) ctx.replace(controlHash(project, /** @type {ControlTab} */ (tab))); };
   /** An agent's drawer: the cells name the planning agent the Reception, as the page does (agents REQ-85). @param {string} name */
@@ -222,8 +222,11 @@ export function mount(first) {
     const at = /** @type {HTMLElement | null} */ (document.activeElement);
     const word = at && room.panel.el.contains(at) ? at.textContent || "" : null;
     room.draw();
-    if (word === null || room.panel.el.contains(document.activeElement)) return;
-    const again = word === "Try again" ? Array.from(room.panel.el.querySelectorAll("button")).find((button) => button.textContent === word) : null;
+    if (word === null) return;
+    // the parts drawn over the tab come after the screen's own drawing, so the focus may stand on Close already: the new Try again takes it back
+    const tried = ["Try again", "Loading..."];
+    const again = tried.includes(word) ? Array.from(room.panel.el.querySelectorAll("button")).find((button) => tried.includes(button.textContent || "")) : null;
+    if (!again && room.panel.el.contains(document.activeElement)) return;
     /** @type {HTMLElement | null} */ (again || room.panel.el.querySelector("[aria-label=Close]"))?.focus({ preventScroll: true });
   }
 

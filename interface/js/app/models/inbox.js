@@ -114,7 +114,7 @@ export function inboxModelOf(read, { chosen, now, expanded, statusOf = () => nul
       keys.set(id, { project: row.project, id: row.id });
       if (sameKey(expanded, row)) expandedId = id;
       const request = requestLineOf(statusOf(row.project), row.taskId);
-      items.push({ id, project: row.project, projectName: row.projectName, kind: row.kind, title: row.title, agent: row.agent, createdAt: row.createdAt,
+      items.push({ id, key: `${row.project}/${row.id}`, project: row.project, projectName: row.projectName, kind: row.kind, title: row.title, agent: row.agent, createdAt: row.createdAt,
         ...(request ? { request } : {}) });
     });
   }

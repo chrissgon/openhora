@@ -477,15 +477,15 @@ await r.reload("start");
 if (""" + json.dumps(not first) + r""") { s.projects = LATE; s.versions[P].version = 2; await r.reload("change"); }
 const wait = () => new Promise((res) => setTimeout(res, 40));
 await wait();
-const after = timers[timers.length - 1].ms;
+const after = timers.filter((t) => t.ms === 10000).length;
 s.projects = NOW;
 const mark = s.log.length;
-timers.pop().fn();
+timers.splice(timers.findIndex((t) => t.ms === 10000), 1)[0].fn();
 await wait();
 r.stop();
-console.log(JSON.stringify({ after, again: asked(s, mark)["/projects"] || 0, late: r.projects()[0].late === true, then: timers[timers.length - 1].ms }));
+console.log(JSON.stringify({ after, again: asked(s, mark)["/projects"] || 0, late: r.projects()[0].late === true, pace: Math.min(...timers.map((t) => t.ms)) }));
 """)
-    assert out == {"after": 10000, "again": 1, "late": False, "then": 1000}
+    assert out == {"after": 1, "again": 1, "late": False, "pace": 1000}
 
 
 @needs_node

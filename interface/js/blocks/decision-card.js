@@ -22,7 +22,7 @@ import { fill, h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { loadingLine, spinner } from "./spinner.js";
 import { bust } from "./bust.js";
-import { keepFocus, syncChildren } from "./children.js";
+import { keepFocus, safePlace, stampKeys, syncChildren } from "./children.js";
 import { scrollIn } from "./scroll-in.js";
 import { kindLower } from "./inbox-model.js";
 import { findHidden, withMarks } from "./hidden-text.js";
@@ -592,7 +592,7 @@ export function createDecisionCard(handlers) {
       // the body is made once, since it is what scrolls: a redraw of the same decision stays where the person is in it
       const at = drawnId === keyOf(m) ? body.scrollTop || 0 : 0;
       drawnId = keyOf(m);
-      keepFocus(el, () => { fill(body, ...parts); syncChildren(el, [head(m), body]); });
+      keepFocus(el, () => { fill(body, ...parts); syncChildren(el, [head(m), body]); stampKeys(el, keyOf(m)); });
       body.scrollTop = at;
       el.setAttribute("data-hash", m.hash);   // bound to the card in its markup, never shown (REQ-20)
     } catch (error) {
@@ -643,7 +643,7 @@ export function createDecisionCard(handlers) {
    * Draw the card for a decision as the screen read it. A new decision (another id) starts with nothing typed; the same decision read again keeps what
    * the person typed and the card's own out-of-date line. The same open decision read again with another hash or another exact content keeps the
    * content drawn (and its hash in the markup): the next click is refused as out of date and draws it as read. When the card turns resolved with the
-   * focus inside it, the focus goes to the first button under the resolved line ("Next decision (n left)" or "Reopen").
+   * focus inside it, the focus goes to "Next decision (n left)", else to the panel's Close, never to Reopen.
    * @param {CardModel} next
    */
   function set(next) {
@@ -670,8 +670,9 @@ export function createDecisionCard(handlers) {
       : next;
     render();
     if (wasOpen && next.resolved && inside) {
-      const first = /** @type {HTMLElement | null} */ (el.querySelector(".wb-blk-dcd-actions button"));
-      if (first) first.focus({ preventScroll: true });
+      // to "Next decision" when it is there, which only shows another one; never to Reopen, which a second Enter would press
+      const onward = /** @type {HTMLElement | null} */ (el.querySelector('[data-word="next"]'));
+      (onward || safePlace(el)).focus({ preventScroll: true });
     }
   }
 

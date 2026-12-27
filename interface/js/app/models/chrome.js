@@ -93,7 +93,7 @@ import { CANNOT_BE_READ, failureOf } from "./panel-state.js";
  */
 
 /**
- * @typedef {{ projects: ProjectsAnswer | null, reads?: Record<string, ProjectReads>, chosen?: string | null, city?: boolean, memory?: ChromeMemory, prefs: PrefValues }} ChromeInput
+ * @typedef {{ projects: ProjectsAnswer | null, reads?: Record<string, ProjectReads>, chosen?: string | null, city?: boolean, unreachable?: boolean, memory?: ChromeMemory, prefs: PrefValues }} ChromeInput
  */
 
 /** The planning agent's service name: the reception (agents REQ-6, REQ-85). A task, a request or a decision with no agent is the reception's. */
@@ -631,13 +631,13 @@ export function agentRowHash(projects, project, shown) {
 }
 
 /**
- * Every part of the chrome from the answers and the page's memory. `top` and `phone` carry the chosen project's credential meters and live figure when
+ * Every part of the chrome from the answers and the page's memory. `unreachable`: the projects list was never read and its read failed. `top` and `phone` carry the chosen project's credential meters and live figure when
  * their reads answered (G-20, G-19), and none otherwise; `spend` holds the day's figures of every accepted project, for the shell. `controls.canEdit` is
  * false: the page has no editor mount yet, so the editor is not offered.
  * @param {ChromeInput} input
  * @returns {ChromeModel}
  */
-export function chromeOf({ projects, reads = {}, chosen = null, city = false, memory = {}, prefs }) {
+export function chromeOf({ projects, reads = {}, chosen = null, city = false, unreachable = false, memory = {}, prefs }) {
   const entries = listOf(projects && projects.projects);
   const entry = entries.find((p) => p.id === chosen) || null;
   const own = entry ? reads[entry.id] : undefined;
@@ -658,10 +658,10 @@ export function chromeOf({ projects, reads = {}, chosen = null, city = false, me
   const failed = entry && accepted && own && !own.agents && own.agentsError ? failureOf(own.agentsError, "", true) : null;
   /** @type {ListModel} */
   const list = {
-    state: entry && !accepted ? "not-accepted" : failed ? "failed" : !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
+    state: entry && !accepted ? "not-accepted" : failed || unreachable ? "failed" : !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
     query: memory.query || "", stateFilters: [...(memory.stateFilters || [])], projectFilters: [...(memory.projectFilters || [])],
     projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry && accepted && !failed ? countersOf(own, accepted) : null,
-    ...(entry && entry.problem ? { note: entry.message || CANNOT_BE_READ } : failed ? { note: failed.kind === "failed" ? AGENTS_FAILED : failed.text } : {}),
+    ...(entry && entry.problem ? { note: entry.message || CANNOT_BE_READ } : failed || unreachable ? { note: !failed || failed.kind === "failed" ? AGENTS_FAILED : failed.text } : {}),
     selected: memory.selected ? shownName(memory.selected) : null,
   };
   const follow = entry ? followOf(own, memory.follow, accepted) : followOf(undefined, null);

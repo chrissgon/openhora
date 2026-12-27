@@ -9,6 +9,7 @@ import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { keepFocus, syncChildren } from "./children.js";
+import { heedRetry } from "./spinner.js";
 import { bust } from "./bust.js";
 import { gripButton } from "./task-detail-parts.js";
 import { KIND_TONES, PROVENANCE_WORDS, STOP_WORDS, avatarName, chainFigures, markClass, resolutionWords } from "./audit-model.js";
@@ -196,7 +197,7 @@ export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref,
     const body = h("div", { class: "pui-card-content wb-blk-drawer-body wb-blk-cv-body" });
     if (state === "error") {
       const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
-      retry.addEventListener("click", () => onRetry());
+      heedRetry(retry, onRetry);
       body.append(h("div", { class: "wb-blk-tfail" },
         h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: READ_FAILED })), retry));
     } else {

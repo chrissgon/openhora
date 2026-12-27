@@ -16,7 +16,7 @@
 
 import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format.js";
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
-import { heldBlock } from "./board.js";
+import { SENTENCE_NEXT, heldBlock } from "./board.js";
 import { decisionIdsOf } from "./chat-decisions.js";
 import { failureOf } from "./panel-state.js";
 
@@ -739,7 +739,7 @@ export function drawerOf(input) {
   const state = states.get(name) || "idle";
   const stopped = agent.mode === "stopped";
   /** @type {AgentHead} */
-  const head = { name, role: area.name, state, stopped, reception: area.reception };
+  const head = { name, ...(shownName(name) !== name ? { shown: shownName(name) } : {}), role: area.name, state, stopped, reception: area.reception };
 
   // Now: Needs you, the state line with the slots, the acting mode, the running tasks and the held reason; the agent's tasks; the timeline (G-23)
   const requests = listOf(status && status.requests);
@@ -758,7 +758,12 @@ export function drawerOf(input) {
   if (agent.acting_mode && agent.mode && agent.acting_mode !== agent.mode) nowData.acting = { mode: agent.acting_mode, configured: agent.mode };
   if (running.length) nowData.running = running;
   const reason = held.find((h) => typeof h.next === "string" && h.next);
-  if (reason) nowData.held = { reason: heldBlock(reason).reason, label: "Run in the terminal", command: String(reason.next) };
+  // a `next` that is a sentence (a missing credential) is said with the reason, once; the command is then one the runtime gives, when it gives one
+  if (reason) {
+    const block = heldBlock(reason);
+    const command = SENTENCE_NEXT.includes(String(reason.reason)) ? block.commands[0]?.command : String(reason.next);
+    nowData.held = { reason: block.reason, ...(command ? { label: "Run in the terminal", command } : {}) };
+  }
   /** @type {Task[]} */
   const taskRows = tasks.map((t) => {
     /** @type {Task} */

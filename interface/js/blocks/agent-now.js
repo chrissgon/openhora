@@ -13,7 +13,7 @@ import { STEP_ICONS, STATE_ICONS, TASK_TONES, stateWord, lineWord, slotsWords, t
 /** @typedef {{ id: number, title: string, age: string, mark: string, step?: { kind: string, target: string } }} Running */
 /** @typedef {{ id: number, state: string, title: string, age: string, held?: boolean }} Task */
 /** @typedef {{ agent: string, state: string, room: string, time: string, task?: { id: number, title: string }, step?: { kind: string, target: string }, with?: { agent: string, state: string } }} Entry */
-/** @typedef {{ state: string, since: string, slots?: { used: number, total: number }, acting?: { mode: string, configured: string }, running?: Running[], held?: { reason: string, label: string, command: string } }} NowData */
+/** @typedef {{ state: string, since: string, slots?: { used: number, total: number }, acting?: { mode: string, configured: string }, running?: Running[], held?: { reason: string, label?: string, command?: string } }} NowData */
 /** @typedef {{ onOpenDecision: (id: number) => void, onOpenTask: (id: number) => void, onShowMore: () => void, onCopy: (text: string) => boolean | Promise<boolean>, href: HrefOf, lookOf?: LookOf }} NowHandlers */
 
 /** A Needs you row: the kind, the title, the age (design system, Drawer row). @param {Decision} item @param {(id: number) => void} onOpen */
@@ -72,7 +72,7 @@ export function nowSection(now, handlers) {
   }
   if (now.held) {
     parts.push(h("p", { class: "wb-blk-agd-held", text: now.held.reason }));
-    parts.push(labelledCommand(now.held.label, commandBlock(now.held.command, handlers.onCopy)));
+    if (now.held.command) parts.push(labelledCommand(now.held.label || "", commandBlock(now.held.command, handlers.onCopy)));
   }
   return section("Now", parts);
 }

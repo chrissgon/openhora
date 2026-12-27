@@ -745,7 +745,7 @@ def test_keep_focus_counts_every_focusable_and_follows_the_node_or_its_key(tmp_p
     o = run_node(tmp_path, KEEP_FOCUS)
     assert [o["textarea"], o["select"], o["summary"]] == ["textarea:new", "select:new", "summary:new"]
     assert o["moved"] is True, "a node kept by the rebuild gets the focus back, wherever it moved"
-    assert o["byKey"] == "y2" and o["byPlace"] == "w"
+    assert o["byKey"] == "y2" and o["byPlace"] != "w", "a button with no key is never followed by its place"
 
 
 LOOK_KEY = r"""

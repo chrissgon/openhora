@@ -53,6 +53,8 @@ export function mount(first) {
     expanded: null,
     /** @type {InboxRow | null} its row, kept while its card stays (answered here, it leaves the pending list at the next reload) */
     kept: null,
+    /** @type {DecisionKey | null} the decision that was expanded when its project was marked or set to wait */
+    away: null,
   };
   /** @type {Map<number, DecisionKey>} the decision of each row's number, as last drawn */
   let keys = new Map();
@@ -108,7 +110,10 @@ export function mount(first) {
   function rowsNow() {
     const read = inboxRowsOf(listedProjects(ctx), (id) => ctx.reads.pending(id), { failed: ctx.service.state === "unreachable" && !ctx.projects.length });
     const target = decision.target();
-    const keep = Boolean(memory.expanded && memory.kept && sameKey(target.project && target.id !== null ? { project: target.project, id: target.id } : null,
+    // a project that is marked or waits has no card above its note; what was typed on it is kept, and its card comes back with it
+    const entry = memory.expanded ? /** @type {Record<string, any> | null} */ (ctx.reads.project(memory.expanded.project)) : null;
+    const shut = Boolean(entry && (entry.problem || (entry.config && entry.config.accepted === false)));
+    const keep = !shut && Boolean(memory.expanded && memory.kept && sameKey(target.project && target.id !== null ? { project: target.project, id: target.id } : null,
       memory.expanded) && decision.item());
     const listed = memory.expanded ? read.rows.some((row) => sameKey(memory.expanded, row)) : false;
     const rows = keep && !listed && memory.kept ? [...read.rows, memory.kept] : read.rows;
@@ -142,6 +147,12 @@ export function mount(first) {
     const chosen = ctx.route.project;
     const { read, kept } = rowsNow();
     if (read.state === "ready") {
+      // the decision that left because its project was shut is expanded again when it is listed again, unless the person is in another card
+      const was = memory.away;
+      if (was && read.rows.some((r) => sameKey(was, r)) && !card.el.contains(document.activeElement)) { memory.expanded = was; memory.away = null; }
+      const open = memory.expanded;
+      const entry = open ? /** @type {Record<string, any> | null} */ (ctx.reads.project(open.project)) : null;
+      if (open && entry && (entry.problem || (entry.config && entry.config.accepted === false))) memory.away = open;
       memory.expanded = expandedOf(read.rows, chosen, memory.expanded, kept);
       const row = memory.expanded ? read.rows.find((r) => sameKey(memory.expanded, r)) || null : null;
       memory.kept = row;

@@ -64,17 +64,16 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
     if (tell) onClose();
   }
 
+  /** The handler of the Try again of the thing drawn. */
+  let retried = { of: "", run: () => retry() };
+
+  /** The same answer again is drawn again, so that it is told once more (the button itself shows that it works, `blocks/spinner.js`). */
   function retry() {
     const key = drawn;
-    if (asked === key) return;      // one read at a time
+    if (asked === key) return undefined;      // one read at a time
     asked = key;
-    const button = /** @type {HTMLElement} */ (Array.from(panel.el.querySelectorAll("button")).find((node) => node.textContent === "Try again"));
-    button.setAttribute("aria-disabled", "true");
-    const late = setTimeout(() => { const word = button.querySelector("span"); if (word) word.textContent = LOADING; }, SLOW);
-    Promise.resolve(onRetry()).finally(() => {
-      clearTimeout(late);
+    return Promise.resolve(onRetry()).finally(() => {
       asked = "";
-      // the same answer again: drawn again, so that it is told once more and the button reads as before
       if (open && drawn === key && last) { drawn = ""; show(last); }
     });
   }
@@ -88,6 +87,7 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
     drawn = key;
     if (asked !== key) asked = "";      // another thing's panel: its Try again is its own
     last = waiting;
+    if (of !== retried.of) retried = { of, run: () => retry() };      // a Try again of another thing is not off for this one's read
     const at = document.activeElement;
     const old = standing();
     // the mount's own panel of the same thing stands there: this one takes its place, which is no opening
@@ -96,7 +96,7 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
     const inside = panel.el.contains(at) || Boolean(at && old && old.contains(at));      // the sheet's handle is no part of it
     const onItsClose = Boolean(at) && at === closeIn(old);
     if (!here) from = replaces || (at && typed(at)) ? null : at;
-    panel.set({ title, name, back, body: stateParts(state, retry) });
+    panel.set({ title, name, back, body: stateParts(state, retried.run) });
     // the sheet has the name and the position of what stands in it: another thing's panel takes it again
     if (!here || (phone && phone.shell.sheet.content()?.name !== name)) {
       open = true;

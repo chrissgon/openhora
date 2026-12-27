@@ -670,7 +670,7 @@ export function createApp(env) {
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;
     chrome = chromeOf({
-      projects: answer, reads: own, chosen, city: !route.project,
+      projects: answer, reads: own, chosen, city: !route.project, unreachable: Boolean(!answer && list.error && list.error.status !== 401),
       memory: {
         tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, group: memory.group, open: memory.open,
         selected: route.name === "agent" ? route.agent : null, inboxOpen: route.name === "inbox", follow: memory.follow, baseline, closed: memory.closed,
@@ -696,7 +696,7 @@ export function createApp(env) {
     const ctxOf = (frame) => ({
       route, layout, reads: /** @type {NonNullable<typeof reads>} */ (reads), api, prefs, service, chrome: /** @type {ChromeModel} */ (chrome), panel,
       projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
-      go, replace, close, reload: () => { if (reads) reads.reload("retry"); }, typed, unsent,
+      go, replace, close, reload: () => (reads ? reads.reload("retry") : undefined), typed, unsent,
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
       follow: (project, agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(project, agent); },
       // the tour's hooks (onboarding REQ-35): they only show what is already there

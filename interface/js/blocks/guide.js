@@ -8,7 +8,7 @@ import * as format from "../format.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren } from "./children.js";
-import { loadingLine } from "./spinner.js";
+import { loadingLine, heedRetry } from "./spinner.js";
 import { bust } from "./bust.js";
 import { STATE_WORDS } from "./cells.js";
 import { STATES, LANE, guideTabs, openTab, tabName, partName, titleOf, hasText, hasTour, profileLine, guideName, startOf } from "./guide-model.js";
@@ -245,7 +245,7 @@ export function createGuide(handlers) {
       // a project that cannot be read, or waits, is the soft note every panel draws (`app/models/panel-state.js`); Try again only where it may help
       const closed = said && said.kind === "closed";
       const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-gd-retry", type: "button", text: "Try again" });
-      retry.addEventListener("click", () => handlers.onRetry());
+      heedRetry(retry, handlers.onRetry);
       syncChildren(el, [...top, h("div", { class: "pui-card-content wb-blk-gd-body" }, h("div", { class: "wb-blk-tfail" },
         h("p", { class: `wb-blk-note pui-soft pui-${closed ? "warn" : "error"}`, role: closed ? "status" : "alert" }, icon("circle-alert", 16),
           h("span", { class: "wb-blk-note-text", text: said ? said.text : format.READ_FAILED })), said && !said.retry ? null : retry))]);

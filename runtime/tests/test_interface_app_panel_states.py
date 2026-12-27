@@ -908,7 +908,7 @@ console.log(JSON.stringify([500, 409, 412].map((status) => drawn({ status, word:
 
 
 @needs_node
-@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/chain/1"], ids=["task", "long-form", "chain"])
+@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/chain/1", "/card/13"], ids=["task", "long-form", "chain", "card"])
 def test_a_panel_of_the_phone_that_left_is_not_kept_by_the_frame(tmp_path, tail):
     """The frame hears a screen for as long as the page lives: a mount that ends takes its hook off, or every opening keeps a panel."""
     seen = scene(tmp_path, "held", r"""
@@ -923,7 +923,7 @@ NOW.answer = null; NOW.ok = { ...READY, chain: CHAIN };
 const sheet = () => one(".wb-blk-psheet");
 await go(""" + json.dumps(tail) + r""");
 free(); await settle(); free(); await settle();
-let node = all('[role="region"]', sheet()).find((n) => (n.attrs["aria-label"] || "").startsWith(""" + json.dumps(PANELS[tail].split(" 2")[0]) + r""") && !n.textContent.includes("Loading...")) || null;
+let node = all('[role="region"]', sheet()).find((n) => (n.attrs["aria-label"] || "").startsWith(""" + json.dumps(PANELS[tail].split(" 2")[0]) + r""") && (""" + json.dumps(tail.startswith("/card")) + r""" || !n.textContent.includes("Loading..."))) || null;
 const ref = node ? new WeakRef(node) : null;
 node = null;
 await go("");

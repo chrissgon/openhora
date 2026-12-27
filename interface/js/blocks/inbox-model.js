@@ -5,7 +5,8 @@ import * as format from "../format.js";
 
 /**
  * @typedef {{ label: string, name: string, text: string, actions: [string, string][] }} Content
- * @typedef {{ id: number, project: string, projectName: string, kind: string, title: string, agent: string, createdAt: string, content?: Content, request?: string }} InboxItem
+ * @typedef {{ id: number, project: string, projectName: string, kind: string, title: string, agent: string, createdAt: string, content?: Content, request?: string, key?: string }} InboxItem
+ * `key`: the decision the row stands for (its project and number); `id` is only its number in the drawing.
  * @typedef {{ project: string, projectName: string, items: InboxItem[] }} InboxGroup
  */
 

@@ -5,10 +5,10 @@
 // drew) in place of the block's own card, so the block draws no action button of its own there.
 
 import * as format from "../format.js";
-import { syncChildren, keepFocus } from "./children.js";
+import { syncChildren, keepFocus, stampKeys } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { loadingLine } from "./spinner.js";
+import { loadingLine, heedRetry } from "./spinner.js";
 import { bust } from "./bust.js";
 import { inboxGroups, expandedOf, kindLower, rowName, cardName, drawerName } from "./inbox-model.js";
 
@@ -53,7 +53,9 @@ function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
     h("p", { class: "wb-blk-t-name wb-blk-dcard-title", title: item.title, text: item.title }),
     h("div", { class: "wb-blk-exact" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: content.label }), h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": content.name, text: content.text })),
     h("div", { class: "wb-blk-actions" }, ...buttons));
-  return h("article", { class: "pui-card wb-blk-dcard", "aria-label": cardName(item) }, head, body);
+  const article = h("article", { class: "pui-card wb-blk-dcard", "aria-label": cardName(item) }, head, body);
+  stampKeys(article, `item ${item.key || item.id}`);   // each control is known by what it is for, never by its place
+  return article;
 }
 
 /**
@@ -136,8 +138,8 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
     body.setAttribute("class", "pui-card-content wb-blk-drawer-body");
     /** @type {HTMLElement[]} */
     const parts = [];
-    const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
-    retry.addEventListener("click", () => onRetry());
+    const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again", "data-key": "again" });
+    heedRetry(retry, onRetry);
     if (state === "loading") {
       parts.push(loadingLine("Loading the projects..."));
     } else if (state === "error") {
@@ -160,7 +162,7 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
         if (!left.length) return;
         parts.push(h("ul", { class: "pui-list wb-blk-rows" }, ...left.map((item) => {
           const title = h("span", { class: "wb-blk-row-title", title: item.title, text: item.title });
-          const row = h("button", { class: "wb-blk-inbox-row wb-blk-inset-focus", type: "button", "aria-label": rowName(item, now) },
+          const row = h("button", { class: "wb-blk-inbox-row wb-blk-inset-focus", type: "button", "aria-label": rowName(item, now), "data-key": `row ${item.key || item.id}` },
             h("span", { class: "pui-badge pui-soft pui-warn", text: kindLower(item.kind) }),
             item.request ? h("span", { class: "wb-blk-inbox-main" }, title, h("span", { class: "wb-blk-row-title wb-blk-t-small wb-blk-t-muted", title: item.request, text: item.request })) : title,
             h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: format.age(item.createdAt, now) }), icon("chevron-right", 16));
@@ -174,13 +176,11 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
         parts.push(h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: projectName }),
           h("div", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text })));
       }
-      if (failed) parts.push(retry);
+      // the last note and Try again stand in one block, with the gap the other panels have
+      if (failed) parts.push(h("div", { class: "wb-blk-tfail" }, /** @type {HTMLElement} */ (parts.pop()), retry));
     }
-    // the body's content is rebuilt, the hosted card kept in place: a button in it keeps the focus at the same place
-    const held = el.contains(document.activeElement);
+    // the body's content is rebuilt, the hosted card kept in place; what is focused and goes (a Try again that answered) leaves the focus on Close
     keepFocus(el, () => { syncChildren(body, parts); syncChildren(el, [head, body]); });
-    // a Try again that answered takes its button away: a focus it held stays in the drawer, on its Close
-    if (held && !el.contains(document.activeElement)) close.focus({ preventScroll: true });
     // decided by the maintainer on 2026-12-17: at 0 the drawer stays open in its empty state; it never closes by itself
   }
   return { el, set };

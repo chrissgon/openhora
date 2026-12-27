@@ -401,7 +401,7 @@ out.writes = writes();
 mounted.dispose();
 out.after = frame.overlay.children.length;
 """)
-    assert o["inOverlay"] is True and o["label"] == f"{PLANNING}, agent drawer, Now"
+    assert o["inOverlay"] is True and o["label"] == "Reception, agent drawer, Now"
     assert o["reads"] == sorted(["agents", "conversation", "pending", "profile", "status"]), "the drawer's reads, each once (a client with no gap function)"
     assert o["writes"] == [], "opening the drawer sends nothing"
     assert o["after"] == 0, "disposed, the drawer leaves the frame's drawer place"

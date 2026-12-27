@@ -19,7 +19,7 @@ import { profileTab, createFieldKeeper } from "./agent-profile.js";
 import { settingsTab } from "./agent-settings.js";
 
 /**
- * @typedef {{ name: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
+ * @typedef {{ name: string, shown?: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
  * @typedef {{ state: "loading" | "ready" | "closed", agent: AgentHead, tab?: string,
  *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean, failed?: boolean, sending?: boolean },
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0], said?: Parameters<typeof stateParts>[0] }} DrawerModel `said`: why a closed drawer cannot be drawn
@@ -103,6 +103,9 @@ export function createAgentDrawer(handlers) {
 
   /** @param {DrawerModel} model */
   function set(model) {
+    // the head is built anew around the same buttons, which drops the focus of the one that held it before anything can keep it
+    const held = [close, follow, pause].find((b) => b === document.activeElement);
+    const giveBack = () => { if (held && !el.contains(document.activeElement)) (el.contains(held) ? held : close).focus({ preventScroll: true }); };
     const agent = model.agent;
     const tab = TABS.includes(model.tab || "") ? /** @type {string} */ (model.tab) : TABS[0];
     const loading = model.state === "loading";
@@ -110,12 +113,12 @@ export function createAgentDrawer(handlers) {
     const inConfig = agent.inConfig !== false;
     current = tab;
     stopped = Boolean(agent.stopped);
-    el.setAttribute("aria-label", drawerName({ name: agent.name, tab, loading, paused: stopped, outside: !inConfig }));
+    el.setAttribute("aria-label", drawerName({ name: agent.shown || agent.name, tab, loading, paused: stopped, outside: !inConfig }));
     if (loading) el.setAttribute("aria-busy", "true"); else el.removeAttribute("aria-busy");
     const look = lookOf ? lookOf(agent.name) : undefined;
 
     // the head: the identity row, then (when the agent is in the configuration and read) Follow and Pause or Resume, then the reception's links
-    const nameEl = h("h2", { class: "wb-blk-t-title wb-blk-agd-name", title: loading ? null : agent.name, text: agent.name });
+    const nameEl = h("h2", { class: "wb-blk-t-title wb-blk-agd-name", title: loading ? null : agent.shown || agent.name, text: agent.shown || agent.name });
     /** @type {HTMLElement} */
     let who;
     if (loading || refused) who = h("div", { class: "wb-blk-agd-who" }, nameEl);
@@ -197,7 +200,7 @@ export function createAgentDrawer(handlers) {
         parts.push(foot);
       }
     }
-    if (!redraw) { keepFocus(el, () => syncChildren(el, parts)); return; }
+    if (!redraw) { keepFocus(el, () => syncChildren(el, parts)); giveBack(); return; }
     // the Ended disclosure keeps the state the person gave it while the view stays the same
     const ended = /** @type {HTMLDetailsElement | null} */ (body.querySelector(".wb-blk-agd-ended"));
     const endedOpen = ended && view === endedView ? ended.open : null;
@@ -209,6 +212,7 @@ export function createAgentDrawer(handlers) {
       typing.field.focus({ preventScroll: true });
       if (typeof typing.field.setSelectionRange === "function") typing.field.setSelectionRange(typing.from, typing.to);
     }
+    giveBack();
   }
   /** The message field shows what is kept for it: written only when it differs, so that what is being typed is never touched. */
   function mirror() {

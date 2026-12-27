@@ -9,7 +9,7 @@ import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, keepFocus } from "./children.js";
-import { spinner, loadingLine } from "./spinner.js";
+import { spinner, loadingLine, heedRetry } from "./spinner.js";
 
 /** @typedef {HTMLElement | null | undefined | false} Part */
 /** @typedef {"success" | "error" | "warn" | "theme" | "muted"} Tone */
@@ -237,7 +237,9 @@ export function note(tone, text, ...extra) {
  * @param {(() => void) | undefined} onRetry
  */
 export function failure(message, onRetry) {
-  return h("div", { class: "wb-blk-tfail" }, note("error", message || READ_FAILED), button("Try again", onRetry));
+  const again = button("Try again", undefined);
+  heedRetry(again, onRetry);
+  return h("div", { class: "wb-blk-tfail" }, note("error", message || READ_FAILED), again);
 }
 
 /**
