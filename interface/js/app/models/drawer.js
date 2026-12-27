@@ -95,7 +95,8 @@ import { decisionIdsOf } from "./chat-decisions.js";
  * from the page's store (`unsent.js`).
  * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
  * (the screen's own spec of it, so that a redraw keeps it standing).
- * @typedef {{ text: string, after: number, until?: number, sent?: number | true, ended?: number | true, job?: string }} Unsent a line the service did not take, the newest line of the conversation when it was pressed, and, once the same words were pressed again, the newest line then: a later one is the new press's
+ * @typedef {{ text: string, after: number, until?: number, sent?: number | true, ended?: number | true, lost?: number | true,
+ *   job?: string }} Unsent a line the service did not take, the newest line of the conversation when it was pressed, and, once the same words were pressed again, the newest line then: a later one is the new press's
   *   A line the service took (`sent`) has the read cache's mark of that answer, `true` while there is none to take; `job`, the job that handles it, and
   *   `ended`, the mark of that job's end
  * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: Unsent[], sayNote?: string | null,

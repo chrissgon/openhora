@@ -178,7 +178,7 @@ export function mount(first) {
     if (searched && typeof c.api.feedSearch !== "function") found = MISSING;
     else if (searchHeld && searched === query) found = searchHeld.handle.state();
     const view = feeds.feedView({
-      state: c.service.state, command: c.service.command, search: memory.search, day: memory.day,
+      state: c.service.state, command: c.service.command, problem: c.service.problem ? c.service.message : null, search: memory.search, day: memory.day,
       read: feedHeld ? feedHeld.read.state() : (typeof c.api.feedDay === "function" ? null : MISSING),
       summary: feedHeld && feedHeld.summary ? feedHeld.summary.state() : null, found,
       clock: feedHeld && feedHeld.clock ? feedHeld.clock.state().value : null,

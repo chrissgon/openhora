@@ -24,7 +24,7 @@ import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
 import { createUnsent } from "./unsent.js";
 import { agentLook } from "./world.js";
-import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, lateNoticeOf, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
+import { CANNOT_BE_READ, PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, lateNoticeOf, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
 import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
@@ -130,7 +130,7 @@ export function serviceStateOf({ route, list, failure, errors = [], agents = fal
   const entry = projects.find((p) => p.id === route.project);
   if (!entry) return { state: "unknown-project", command: null, message: null };
   // a project the service cannot read: its own sentence, and no command, whatever its reads answered
-  if (entry.problem) return { state: "not-accepted", command: null, message: entry.message || null, problem: true };
+  if (entry.problem) return { state: "not-accepted", command: null, message: entry.message || CANNOT_BE_READ, problem: true };
   const refused = errors.find((e) => Boolean(e && e.status === 412)) || null;
   if (refused || !(entry.config && entry.config.accepted)) {
     const message = refused ? refused.message : (typeof (/** @type {{ message?: unknown }} */ (entry)).message === "string"

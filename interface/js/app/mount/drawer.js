@@ -211,27 +211,34 @@ export function mount(first) {
 
   /**
    * Let go the lines the service took that the conversation read answers for. A line whose send or job ended while no conversation was held counts from
-   * now; a job's end asks one read more, which then says what was stored.
+   * now; a job's end asks one read more, which then says what was stored. A line whose job could not be followed waits for such a read too: when that
+   * read lacks it, it is given back as not sent, so that no line goes without being in the conversation or with the person.
    */
   function settleSent() {
     const read = conversationRead();
     const key = keyOf("chat");
     let lines = store().get(key)?.lines || [];
     if (!read || !lines.some((l) => l.sent)) return;
-    if (lines.some((l) => l.sent === true || l.ended === true)) {
+    const fresh = lines.some((l) => l.ended === true || l.lost === true);
+    if (fresh || lines.some((l) => l.sent === true)) {
       const mark = read.mark();
-      const ended = lines.some((l) => l.ended === true);
-      lines = lines.map((l) => ({ ...l, ...(l.sent === true ? { sent: mark } : {}), ...(l.ended === true ? { ended: mark } : {}) }));
+      lines = lines.map((l) => ({ ...l, ...(l.sent === true ? { sent: mark } : {}), ...(l.ended === true ? { ended: mark } : {}), ...(l.lost === true ? { lost: mark } : {}) }));
       store().put(key, { lines });
-      if (ended) read.fresh().then(() => draw());
+      if (fresh) read.fresh().then(() => draw());
     }
+    const lost = new Set(lines.filter((l) => typeof l.lost === "number" && read.since(l.lost)).map((l) => l.job));
     const left = sentLeft(lines, /** @type {import("../models/drawer.js").ConversationAnswer | null} */ (stateOf(read).value), (mark) => read.since(mark));
-    if (left) store().put(key, { lines: left });
+    const back = (left || lines).filter((l) => l.sent && lost.has(l.job));
+    if (back.length) {
+      const given = (left || lines).map((l) => (back.includes(l) ? { text: l.text, after: l.after, ...(l.until === undefined ? {} : { until: l.until }) } : l));
+      store().put(key, { lines: given, note: NO_ANSWER_WORDS, unanswered: given[(left || lines).indexOf(back[0])] });
+    } else if (left) store().put(key, { lines: left });
   }
 
   /**
-   * Follow a chat line's job to its end; when it failed, the line goes back among the unsent ones of the chat it was sent to, shown or not, with the
-   * job's sentence under it. A poll that failed, or stopped, says nothing of the line: the conversation read shows whether it was stored.
+   * Follow a chat line's job to its end; when it failed, the line goes back at once among the unsent ones of the chat it was sent to, shown or not,
+   * with the job's sentence under it (the job's answer does not say whether the line was stored: a stored one takes its place when a read holds it).
+   * A poll that failed, or stopped, says nothing of the line: the next conversation read shows whether it was stored (`settleSent`).
    * @param {import("../reads.js").Job} job @param {string} key the store's key of the chat the line was sent to @param {{ text: string, after: number }} line
    */
   async function follow(job, key, line) {
@@ -241,21 +248,23 @@ export function mount(first) {
     /** @type {import("../reads.js").Job | null} */
     let last = null;
     try {
-      last = await ctx.reads.follow(job);
+      last = await ctx.reads.follow(job, { wait: false });     // the refusal waits for no read
     } catch (e) {
       last = null;
     }
     const lines = kept.get(key)?.lines || [];
     if (!last || last.state !== "failed") {
       // ended, or no longer followed: the next read of the conversation says what was stored
-      const patch = lines.some((l) => l.job === own) ? { lines: lines.map((l) => (l.job === own ? { ...l, ended: /** @type {const} */ (true) } : l)) } : {};
+      const how = last ? { ended: /** @type {const} */ (true) } : { lost: /** @type {const} */ (true) };
+      const patch = lines.some((l) => l.job === own) ? { lines: lines.map((l) => (l.job === own ? { ...l, ...how } : l)) } : {};
       trip.unknown({ onWay: false, ...patch });
     } else {
       const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
       const words = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
-      // where it stands now: after the stored line that answered for an earlier send of the same words
-      const after = lines.find((l) => l.job === own)?.after ?? line.after;
-      trip.refused(words, { onWay: false, lines: [...lines.filter((l) => l.job !== own), { ...line, after }], note: words });
+      // where it stands now: after the stored line that answered for an earlier send of the same words, and before a later send of them
+      const held = lines.find((l) => l.job === own);
+      const failed = { ...line, after: held?.after ?? line.after, ...(held?.until === undefined ? {} : { until: held.until }) };
+      trip.refused(words, { onWay: false, lines: [...lines.filter((l) => l.job !== own), failed], note: words });
     }
     draw();
   }

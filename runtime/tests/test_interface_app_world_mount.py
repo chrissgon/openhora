@@ -656,3 +656,20 @@ current = `#/p/${A}/agent/planning`; await tick(500);
 console.log(JSON.stringify({ closed, open: seen() }));
 """, pre="STATES[`${A}|agents`] = answered(REC);".replace("REC", json.dumps(only_reception(AGENTS))))
     assert "This project has only Reception so far." in out["closed"] and out["open"] == "", "nothing of the building's own under Reception's drawer"
+
+
+@needs_node
+def test_a_project_the_service_cannot_read_is_drawn_with_nothing_read_before(tmp_path):
+    # its agents and decisions were read while it was healthy (the fixture's, still held): the city's list of buildings says nothing of them. The entry
+    # carries only `problem` here, so that nothing but the mount's own guard stands between those answers and the city
+    listing = two_projects()
+    listing["projects"][1].update({"problem": "store", "message": "The saved work of this project cannot be read."})
+    out = stage(tmp_path, "#/", r"""
+document.createElement = ((make) => (tag) => { const n = make(tag); if (tag === "canvas") n.getContext = () => null; return n; })(document.createElement);
+const city = mount(put("#/city"));
+city.update(put("#/city"));
+await settle();
+console.log(JSON.stringify({ text: all(city.el, ".wb-scr-03-state")[0].textContent }));
+""", listing=listing)
+    healthy, marked = out["text"].split("Second shop", 1)
+    assert "a decision waits" in healthy and marked == "", out["text"]

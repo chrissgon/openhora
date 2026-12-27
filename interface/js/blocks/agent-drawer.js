@@ -151,7 +151,7 @@ export function createAgentDrawer(handlers) {
     if (view !== shown) { body.scrollTop = 0; shown = view; }
     if (keeperFor !== agent.name) { keeper = createFieldKeeper(); keeperFor = agent.name; }
     // the body is drawn again only when what it shows changed (`key`): a poll that changes the head alone keeps the body as it is
-    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", loading || refused ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
+    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", refused ? model.note || null : loading ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
     const redraw = key !== drawn;
     drawn = key;
     body.classList.toggle("is-chat", !loading && !refused && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));

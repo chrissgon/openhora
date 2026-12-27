@@ -294,3 +294,59 @@ out.times = times();
 out.unsent = unsent();
 """)
     assert out == {"times": 2, "unsent": 1}, "the first is stored, the second was not"
+
+
+@needs_node
+def test_a_failed_job_is_said_at_once_while_the_reads_after_it_are_held(tmp_path):
+    out = drive(tmp_path, r"""
+reads.subscribe(() => { Promise.resolve().then(() => mounted.update(ctx())); });
+await send("Please check the pricing page.");
+let release = holdReads();
+await finish(1, "failed", "The model call failed."); for (let i = 0; i < 5; i++) await drawn();
+out.held = { unsent: unsent(), why: times("The model call failed.") >= 1 };
+await release(); await drawn();
+out.released = { times: times(), unsent: unsent() };
+// stored by the service before the job failed: "not sent" only until the read that holds it
+await send("Look at the delivery dates.");
+store("Look at the delivery dates.");
+release = holdReads();
+await finish(2, "failed", "The model call failed."); for (let i = 0; i < 5; i++) await drawn();
+await release(); await drawn();
+out.stored = { times: times("Look at the delivery dates."), answered: times("not answered") };
+""")
+    assert out == {"held": {"unsent": 1, "why": True}, "released": {"times": 1, "unsent": 1}, "stored": {"times": 1, "answered": 1}}
+
+
+@needs_node
+def test_a_lost_poll_of_a_line_the_next_read_lacks_gives_the_line_back(tmp_path):
+    out = drive(tmp_path, r"""
+reads.subscribe(() => { Promise.resolve().then(() => mounted.update(ctx())); });
+await send("Please check the pricing page.");
+failing = true;                                  // no read comes: the line stays, not yet judged
+await lose(1); for (let i = 0; i < 5; i++) await drawn();
+out.unread = { times: times(), unsent: unsent() };
+failing = false;
+await read();
+out.back = { times: times(), unsent: unsent(), said: times("No answer came.") >= 1, discard: !!byText(body(), "Discard") };
+store("Please check the pricing page.");         // it had arrived after all
+await read();
+out.arrived = { times: times(), unsent: unsent(), said: times("No answer came.") };
+""")
+    assert out["unread"] == {"times": 1, "unsent": 0}
+    assert out["back"] == {"times": 1, "unsent": 1, "said": True, "discard": True}
+    assert out["arrived"] == {"times": 1, "unsent": 0, "said": 0}
+
+
+@needs_node
+def test_a_failed_line_is_not_taken_for_the_same_words_sent_after_it(tmp_path):
+    out = drive(tmp_path, r"""
+reads.subscribe(() => { Promise.resolve().then(() => mounted.update(ctx())); });
+await send("Please check the pricing page.");
+await send("Please check the pricing page.");
+await finish(1, "failed", "The model call failed."); await drawn();
+out.failed = { times: times(), unsent: unsent() };
+store("Please check the pricing page.");         // the second's line, its job still running
+await read();
+out.second = { times: times(), unsent: unsent(), answered: times("not answered") };
+""")
+    assert out == {"failed": {"times": 2, "unsent": 1}, "second": {"times": 2, "unsent": 1, "answered": 0}}

@@ -119,3 +119,32 @@ console.log(JSON.stringify({ state: model.list.state, projects: model.list.proje
 """)
     assert out["state"] == "ready"
     assert [p.get("note") for p in out["projects"]] == [None, SAID]
+
+
+@needs_node
+def test_a_marked_project_s_feed_says_its_sentence_and_loads_nothing(tmp_path):
+    out = cards.node(tmp_path, page("", marked()) + r"""
+one(".wb-blk-feed-handle").click();
+await settle();
+console.log(JSON.stringify({ feed: one(".wb-blk-feedcol").textContent }));
+""")
+    assert SAID in out["feed"] and "Loading" not in out["feed"], out["feed"]
+
+
+@needs_node
+def test_a_marked_project_without_a_sentence_of_the_service_has_one_of_the_page(tmp_path):
+    entry = marked()
+    del entry["message"]
+    out = cards.node(tmp_path, page("/agent/planning", entry) + "console.log(JSON.stringify(seen()));")
+    own = "This project cannot be read now."
+    assert out["list"].count(own) == 1 and out["text"].count(own) >= 2 and WAITS not in out["text"], out["text"]
+
+
+@needs_node
+def test_the_city_s_list_draws_the_sentence_under_the_name(tmp_path):
+    out = cards.node(tmp_path, cards.app_prelude("#/", projects={"projects": [cards.ENTRY, marked()]}) + r"""
+app.start();
+await settle();
+console.log(JSON.stringify({ list: one(".wb-blk-ll").textContent }));
+""")
+    assert out["list"].count(SAID) == 1, out["list"]
