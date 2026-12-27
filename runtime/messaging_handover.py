@@ -62,6 +62,7 @@ class Handovers:
             return
         for project in bridge.projects:
             try:
+                bridge.marks.settle(project)
                 settings = bridge.settings(project)
                 if not settings or not settings["senders"]:
                     continue
@@ -91,7 +92,7 @@ class Handovers:
         bridge = self.bridge
         reached = [bridge.key(chat) for chat in chats if self.hand_over(project, chat, entry["id"], settings)]
         if reached:
-            bridge.ops.handover_sent(project["path"], entry["id"], sent_to=reached, late=entry["phase"] == "send-late", channel=CHANNEL)
+            bridge.marks.mark(project, lambda: bridge.ops.handover_sent(project["path"], entry["id"], sent_to=reached, late=entry["phase"] == "send-late", channel=CHANNEL))
 
     def remind(self, project: dict, chats: list, entry: dict, settings: dict) -> None:
         """One reminder, to each chat the hand-over was sent to (and that still may receive it), once: the record is marked when at least one went out."""
@@ -108,7 +109,7 @@ class Handovers:
                     raise
                 bridge.log(f"a hand-over reminder could not be sent ({e.kind})")
         if told:
-            bridge.ops.handover_reminded(project["path"], entry["id"], channel=CHANNEL)
+            bridge.marks.mark(project, lambda: bridge.ops.handover_reminded(project["path"], entry["id"], channel=CHANNEL))
 
     # --- one hand-over to one chat -------------------------------------------------------------------------------------
 

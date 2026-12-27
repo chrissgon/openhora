@@ -633,6 +633,7 @@ LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
 LEVEL_YOURS: You chose this size.
+LINE_BROKE: Something went wrong, and I may not have finished what you asked. Before you send it again, send "/pending" to see what waits for you.
 LP_AND: and
 LP_DAY_OR_POSITION: That can be the day (6) or 2 of the list (7). Say its number.
 LP_LAST_NOT_SHOWN: The list has more than I showed; say its number.
@@ -1024,6 +1025,8 @@ PQ_NAME_FLOW_WEBSITE: the website flow
 PQ_NAME_MKT_PUBLISH: the publishing step
 PROFILE_PROPOSED: There is a proposed change to the profile of planner. Read it and accept it on the platform's page, or with this command:
 PROFILE_TEMPLATE: # Ana Lima\n\n## Role\nOne sentence: what this agent does for the project.\n\n## How it speaks\nThe tone, the length of its replies, the words it prefers.\n\n## Never\nWhat it must never do or say.\n\n## Appearance\nHow the office draws it.\n
+PROJECT_ASIDE: I can't open the project "Ana Lima" right now, so I did nothing with your message. Please send it again later.
+PROJECT_ASIDE_OTHERS: Your other projects work as usual: to use one, send "/project <name>".
 PROJECT_NONE: No such project. Projects: Acme Launch, Beta Site.
 PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.

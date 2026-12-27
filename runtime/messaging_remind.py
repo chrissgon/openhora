@@ -276,6 +276,7 @@ class Reminders:
         self.sweep()
         for project in bridge.projects:
             try:
+                bridge.marks.settle(project)
                 due = bridge.ops.reminders_due(project["path"], bridge.platform)
             except Exception as e:
                 bridge.log(f"reminders could not be read ({e.__class__.__name__})")
@@ -292,7 +293,7 @@ class Reminders:
                     continue
                 try:
                     if sent is True:
-                        bridge.ops.reminders_sent(project["path"], item["id"])
+                        bridge.marks.mark(project, lambda path=project["path"], ident=item["id"]: bridge.ops.reminders_sent(path, ident))
                     else:
                         bridge.ops.reminders_retry(project["path"], item["id"])
                 except Exception as e:

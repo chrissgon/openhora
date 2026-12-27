@@ -1,0 +1,8 @@
+{
+ "package": "service-starts",
+ "table": {
+  "PROJECT_ASIDE": "I can't open the project \"{name}\" right now, so I did nothing with your message. Please send it again later.",
+  "PROJECT_ASIDE_OTHERS": "Your other projects work as usual: to use one, send \"/project <name>\".",
+  "LINE_BROKE": "Something went wrong, and I may not have finished what you asked. Before you send it again, send \"/pending\" to see what waits for you."
+ }
+}

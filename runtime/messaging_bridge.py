@@ -166,6 +166,7 @@ import greeting
 import line_card
 import line_received
 import messaging_ack as ack
+import messaging_aside as aside
 import messaging_attach as attach
 import messaging_cards as cards
 import messaging_failure as failure
@@ -336,11 +337,11 @@ def not_understood(operations, text) -> bool:
 
 def reason_of(error) -> str:
     """Why a configuration cannot be read, for the log: the refusal of runtime.json (a sentence about a key, never a sender: digits of eight or more are
-    masked all the same), else nothing."""
+    masked all the same, and so is what it quotes, a value of the file), else nothing."""
     text = " ".join(str(error).split())
     if not text.startswith("runtime.json "):
         return ""
-    return ": " + re.sub(r"\d{8,}", "<digits>", text)[:200]
+    return ": " + re.sub(r"\d{8,}", "<digits>", re.sub(r"""(['"]).*?\1""", "<value>", text))[:200]
 
 
 class Fatal(Exception):
@@ -361,6 +362,8 @@ class Bridge(shell_kit.Jobs):
             natural_time.languages()      # the language tables are read and checked once, here: a table that breaks the schema stops the bridge with a sentence (NR-1)
         except ValueError as e:
             raise Fatal(f"the natural-request language tables are not valid: {e}") from None
+        self.aside = aside.Aside(self, CHANNEL)      # SERVICE-STARTS: the projects that cannot be read now
+        self.marks = aside.Marks(self)
         self.attach = attach.Attachments(self)
         self.notice = notice.Notices(self)      # 1c: the notice to each sender, and the line it holds
         self.wall = time.time      # the clock of the moment a line was received and of the notice's delivery (a test moves it)
@@ -406,7 +409,16 @@ class Bridge(shell_kit.Jobs):
 
     def settings(self, project: dict):
         """The accepted settings of a project for this platform, or None when its configuration is not accepted."""
-        found = self.ops.config(project["path"])
+        if project["id"] in self.aside.why and not getattr(self.scope, "looking", False):
+            raise self.ops.OpsError(UNREADABLE_WHY, 3)
+        try:
+            found = self.ops.config(project["path"])
+        except Exception as e:      # whatever the store or the file raises: this project is set aside, and the others go on (SERVICE-STARTS)
+            self.aside.put(project, e)
+            if isinstance(e, self.ops.OpsError):
+                raise
+            raise self.ops.OpsError(UNREADABLE_WHY, 3) from e      # the log says where (`recheck`); no sentence of it names a file
+        self.aside.back(project, found)
         if not found.get("accepted"):
             return None
         messaging = found.get("messaging") or {}
@@ -437,6 +449,8 @@ class Bridge(shell_kit.Jobs):
                 return {}
             if cache is not None and project["id"] in cache:
                 return cache[project["id"]]
+            if project["id"] in self.aside.why:
+                return (self.aside.known.get(project["id"]) or {}).get("cfg") or {}
             read = self.ops.config(project["path"])
             page_url = (read.get("messaging") or {}).get("page_url")
             found = {"language": read.get("language"), **({"page_url": page_url} if page_url else {}), **({"text_limit": read["text_limit"]} if read.get("text_limit") else {})}
@@ -485,6 +499,8 @@ class Bridge(shell_kit.Jobs):
                 project = next(iter(self.projects_for(chat)), None)
             if project is None:
                 return None
+            if project["id"] in self.aside.why:
+                return ((self.aside.known.get(project["id"]) or {}).get("said") or {}).get(chat)
             cache = getattr(self.scope, "cache", None)
             key = ("sentences", project["id"], chat)
             if cache is not None and key in cache:
@@ -549,21 +565,27 @@ class Bridge(shell_kit.Jobs):
             return None
         return sender if self.ops.operations.permitted("pending", CHANNEL, settings["policy"], None, self.key(sender)) else None
 
-    def recheck(self) -> None:
+    def recheck(self, again=True) -> None:
         """Look at every project again: serve those with an accepted configuration that lists a sender for the platform,
-        skip the others. One log line when a project's state changes, none otherwise."""
+        skip the others. One log line when a project's state changes, none otherwise. Without `again`, a project whose store did not answer is not asked now."""
         ready = []
         for project in self.everyone:
+            if self.aside.just_waited(project) or (not again and self.aside.why.get(project["id"], ("",))[0] == "busy"):
+                continue
+            self.scope.looking, place = True, ""
             try:
                 found = self.settings(project)
                 why = NOT_ACCEPTED_WHY if found is None else (None if found["senders"] else NO_SENDER_WHY.format(platform=self.platform))
             except self.ops.OpsError as e:
-                why = UNREADABLE_WHY + reason_of(e)
+                why = UNREADABLE_WHY + (reason_of(e) or f" ({self.aside.why.get(project['id'], ('fault',))[0]})")
+                place = "" if e.__cause__ is None else ": " + shell_kit.trail(e.__cause__)
+            finally:
+                self.scope.looking = False
             if why is None:
                 ready.append(project)
             if self.skipped.get(project["id"]) != why:
                 if why:
-                    self.log(f"skipping {project['name']}: {why}")
+                    self.log(f"skipping {project['name']}: {why}{place}")
                     self.skipped[project["id"]] = why
                 else:
                     self.log(f"{project['name']} is ready: now served")
@@ -589,9 +611,11 @@ class Bridge(shell_kit.Jobs):
         if not (update.get("private") and chat == sender and ((update.get("text") or "").strip() or update.get("action") or update.get("attachments") or update.get("text_length"))):
             return
         for project in self.everyone:
+            if project["id"] in self.aside.why:
+                continue
             try:
                 found = self.ops.config(project["path"])
-            except self.ops.OpsError:
+            except Exception:      # it is set aside at the next look
                 continue
             listed = ((found.get("messaging") or {}).get("senders") or {}).get(self.platform) or []
             key = (chat, found.get("sha256"))
@@ -910,15 +934,31 @@ class Bridge(shell_kit.Jobs):
         with self.read_once():
             self._tick()
 
+    def tick_safely(self) -> None:
+        """A tick of the loop: whatever a project or the messenger raises, the loop goes on, and the next tick tries again."""
+        try:
+            self.tick()
+        except Fatal:
+            raise
+        except provider.MessengerError as e:
+            self.log(f"a notice could not be sent ({e.kind})")
+        except Exception as e:
+            self.say_once("tick", f"the notices failed: {shell_kit.trail(e)}", type(e).__name__)
+        else:
+            self.unread.pop("tick", None)
+
     def _tick(self) -> None:
         self.recheck()
         for project in self.projects:
             try:
                 left = self.notify_project(project)
                 settings = self.settings(project)
-            except self.ops.OpsError as e:
-                self.log(f"a project could not be read for notices ({e.__class__.__name__})")
+            except (Fatal, provider.MessengerError):
+                raise
+            except Exception as e:      # this project alone has no notice in this tick
+                self.say_once(("notices", project["id"]), f"a project could not be read for notices: {project['id']}: {shell_kit.trail(e)}", type(e).__name__)
                 continue
+            self.unread.pop(("notices", project["id"]), None)
             for chat in (self.hears_count(settings, c) for c in (settings["senders"] if settings else [])):
                 if chat is None:
                     continue
@@ -930,11 +970,22 @@ class Bridge(shell_kit.Jobs):
                         sent = self.reply(chat, phrases.text("MORE_LINE", settings, n=left), project)
                     if sent is not None:
                         self.more[key] = left      # a deferred line is not recorded: it is tried again at the next notice period
-        self.notice.sweep()
-        self.remind.deliver()
-        self.publications.deliver()
-        self.handovers.deliver()      # PB29: the hand-over of each post of a week published by hand, `lead_minutes` before its slot (this tick is its timer: no scheduler job)
-        self.notify_unread()
+        self.part("sweep", self.notice.sweep)
+        self.part("reminders", self.remind.deliver)
+        self.part("publications", self.publications.deliver)
+        self.part("hand-overs", self.handovers.deliver)      # PB29: the hand-over of each post of a week published by hand, `lead_minutes` before its slot (this tick is its timer: no scheduler job)
+        self.part("skipped messages", self.notify_unread)
+
+    def part(self, name: str, call) -> None:
+        """One part of a tick: a fault in it is logged, and the parts after it still run."""
+        try:
+            call()
+        except (Fatal, provider.MessengerError):
+            raise
+        except Exception as e:
+            self.say_once(("tick", name), f"a part of the notices failed ({name}): {shell_kit.trail(e)}", type(e).__name__)
+        else:
+            self.unread.pop(("tick", name), None)
 
     def hearers(self) -> set:
         """The chats that may be told about a skipped or too-large message NOW: for every served project, the senders `hears_count` returns under the accepted
@@ -990,7 +1041,12 @@ class Bridge(shell_kit.Jobs):
     def _handle(self, update: dict) -> None:
         """One update in. The order in which it is claimed is the table `turn_order.ORDER` (stage `bridge`), dispatched by runtime/messaging_turn.py; the rows hold the conditions and the calls."""
         sender, chat = str(update.get("sender")), str(update.get("chat"))
-        listed = self.projects_for(sender) if update.get("private") and chat == sender else []
+        own = bool(update.get("private")) and chat == sender
+        if own:
+            self.aside.look(sender)
+        listed = self.projects_for(sender) if own else []
+        if own and self.aside.answer(update, sender, chat, listed):
+            return
         with self.sentences_for(sender, self.project_of(sender, listed) if listed else None):      # TT-2: the sender's `sentence_language`, for every sentence of this line
             try:
                 messaging_turn.dispatch(self, messaging_turn.Turn(update=update, sender=sender, chat=chat, listed=listed))
@@ -1147,6 +1203,10 @@ class Bridge(shell_kit.Jobs):
         (the record is this chat's, the sender is listed) came before."""
         self.plan_decide(project, chat, rec, word, phrases.text("NT_BTN_YES", self.cfg(project, chat)) if word == "yes" or word.startswith("pick:") else "")
 
+    def unseen(self, project: dict, error: Exception) -> None:
+        """What waits in one project could not be read while a word was weighed: it is logged by its place, once while it repeats, and the other projects are still read."""
+        self.say_once(("waits", project["id"]), f"what waits in a project could not be read: {project['id']}: {shell_kit.trail(error)}", type(error).__name__)
+
     def plan_waits(self, listed: list, chat: str) -> bool:
         """Whether a question of a plan whose plan still waits (live: inside its 600 s and neither taken nor dropped) has been sent to this chat (D5, the two-question guard of L64): then a bare word
         on a decision card decides nothing, because it may be meant for either. No "before the card" condition: `last_sent` follows the order sends START and a ledger record is added when its send
@@ -1159,7 +1219,8 @@ class Bridge(shell_kit.Jobs):
                 continue
             try:
                 live = self.ops.plan_live(target["path"], self.key(chat))
-            except self.ops.OpsError:
+            except Exception as e:      # noqa: BLE001 - that project's question is not seen; the others are
+                self.unseen(target, e)
                 continue
             if live is not None and live["item"] == rec.get("plan_item"):
                 return True
@@ -1195,7 +1256,8 @@ class Bridge(shell_kit.Jobs):
                 continue
             try:
                 item = self.ops.pending(project["path"], pending_id=rec["pending_id"])
-            except self.ops.OpsError:
+            except Exception as e:      # noqa: BLE001
+                self.unseen(project, e)
                 continue
             if item.get("status", "open") == "open":
                 found.append((project, rec, item))
@@ -1237,8 +1299,8 @@ class Bridge(shell_kit.Jobs):
             try:
                 if self.ops.pending(target["path"], pending_id=rec["pending_id"]).get("status", "open") == "open":
                     return True
-            except self.ops.OpsError:
-                continue
+            except Exception as e:      # noqa: BLE001
+                self.unseen(target, e)
         return False
 
     def asks_last(self, listed: list, chat: str, last) -> bool:
@@ -1501,7 +1563,8 @@ class Bridge(shell_kit.Jobs):
         for target in listed if found is not None else ():
             try:
                 mine = found(target["path"], self.key(chat))
-            except self.ops.OpsError:
+            except Exception as e:      # noqa: BLE001
+                self.unseen(target, e)
                 continue
             for name, of in mine.items():
                 waits[(name, None if name == "draft" else target["id"])] = of
@@ -1798,7 +1861,10 @@ class Bridge(shell_kit.Jobs):
         return f"#{listed['id']} {phrases.kind_word(listed['kind'], settings)}: {phrases.heading(listed['title'], settings)}"
 
     def oops(self, chat: str, error, project: dict) -> None:
-        """Say an error of the operations layer to the chat: its precise text on an English phone, the language's sentence on any other (phone_errors)."""
+        """Say an error of the operations layer to the chat: its precise text on an English phone, the language's sentence on any other (phone_errors). An error of a project
+        that cannot be read is never said: the chat is told that the project cannot be used."""
+        if self.aside.failed(project, chat, error):
+            return
         self.reply(chat, phone_errors.said(str(error), self.cfg(project, chat), failure=True), project, guard=True)
 
     def act(self, project: dict, chat: str, op: str, pending_id: int, card=None, note=None, text=None, typed_hash=None) -> None:
@@ -2070,7 +2136,7 @@ class Bridge(shell_kit.Jobs):
                     self.turn_next[chat] = max(self.turn_next.get(chat, 1), number + 1)
                     self.turn_lock.notify_all()
         try:
-            self.start_job(project["id"], "say", self.inherit(call), slot=False)
+            self.start_job(project["id"], "say", self.inherit(self.aside.told(project, chat, call)), slot=False)
         except BaseException as e:      # a job that does not start leaves no number behind: the lines after it must not wait for it
             with self.turn_lock:
                 self.turn_next[chat] = max(self.turn_next.get(chat, 1), number + 1)
@@ -2107,7 +2173,7 @@ class Bridge(shell_kit.Jobs):
         held = False
         if not mine:
             try:
-                self.start_job(project["id"], "say", self.inherit(self.line(project, chat, text, None, route_pass=route_pass, moment=moment)))
+                self.start_job(project["id"], "say", self.inherit(self.aside.told(project, chat, self.line(project, chat, text, None, route_pass=route_pass, moment=moment))))
                 return
             except shell_kit.Busy:
                 held = True
@@ -2259,11 +2325,12 @@ class Bridge(shell_kit.Jobs):
                     try:
                         settings = self.settings(project)
                     except self.ops.OpsError:
-                        settings = None
+                        self.aside.tell(project, chat)      # it was set aside as the line began: nothing was done, and the person knows
+                        return
                     if settings is None or chat not in settings["senders"]:
                         self.log(DROPPED)
                         return
-                shown = acked = None
+                shown = acked = result = None
                 seen = text if plan_ok is None else PLAN_TEXT      # the person's "yes" is a card word: neither the indicator nor the acknowledgement serves it, and a research they confirmed must tell them the word that stops it
                 try:
                     try:
@@ -2327,6 +2394,8 @@ class Bridge(shell_kit.Jobs):
             except Refused as e:
                 self.refuse(project, chat, str(e), moment, guard=True)
             except self.ops.OpsError as e:
+                if self.aside.failed(project, chat, e, done=result is not None):
+                    return
                 again = getattr(e, "again", None) or {}      # LINE-ONCE: the passes of a line that was stored before it was refused; a refusal at the first look has none, and the ones this try did not use stay good
                 if type(e).__name__ != "RunBusy":
                     self.refuse(project, chat, f"error: {e}", moment, guard=True)
@@ -2506,7 +2575,7 @@ class Bridge(shell_kit.Jobs):
                     self.waiting = [e for e in self.waiting if not any(e is x for x in expired)]
                 told += [(e["chat"], "QUEUE_EXPIRED", e["project"]) for e in expired]
                 ready = self.session_ready is None or self.session_ready()
-                seen = []
+                seen = list(self.aside.why)      # the lines of a project set aside wait for it, until they expire
                 while ready:
                     with self.queue_lock:
                         oldest = next((e for e in self.waiting if e["project"]["id"] not in seen), None)
@@ -2518,7 +2587,7 @@ class Bridge(shell_kit.Jobs):
                         oldest["starting"] = True
                     try:
                         with line_received.hold(oldest.get("received")), self.sentences_for(oldest["chat"], oldest["project"]):      # TT-2: the job says its sentences in the language of the chat's sender; 1c: it keeps the line's moment
-                            job = self.inherit(self.line(oldest["project"], oldest["chat"], oldest["text"], oldest, route_pass=oldest.get("route_pass"), stored_line=oldest.get("stored_line"), moment=oldest.get("moment")))
+                            job = self.inherit(self.aside.told(oldest["project"], oldest["chat"], self.line(oldest["project"], oldest["chat"], oldest["text"], oldest, route_pass=oldest.get("route_pass"), stored_line=oldest.get("stored_line"), moment=oldest.get("moment"))))
                         self.start_job(oldest["project"]["id"], "say", job)
                     except shell_kit.Stopping:
                         self.leave(oldest)
@@ -2575,7 +2644,7 @@ class Bridge(shell_kit.Jobs):
         """A call that may take minutes runs in a thread; a model call takes the project's slot, one at a time. `moment` is that of the line the call reads: a line that is not started ends its plan. True
         when the job started."""
         try:
-            self.start_job(project["id"], op, self.inherit(call), slot=slot)
+            self.start_job(project["id"], op, self.inherit(self.aside.told(project, chat, call)), slot=slot)
             return True
         except shell_kit.Busy:
             self.refuse(project, chat, self.t("STILL_WORKING", project=project), moment)
@@ -2595,6 +2664,8 @@ class Bridge(shell_kit.Jobs):
             raise
         except Exception:  # one update never ends the bridge; the class says what failed, never the content
             self.log("an update failed: " + traceback.format_exc().strip().splitlines()[-1].split(":")[0])
+            if update.get("private") and str(update.get("chat")) == str(update.get("sender")):
+                self.aside.broke(str(update.get("chat")))
 
     def poll_once(self, timeout: int) -> int:
         """One receive and the handling of what it returned. Returns the number of updates handled."""
@@ -2621,10 +2692,7 @@ class Bridge(shell_kit.Jobs):
                 seen, due = session.generation, 0.0
             now = time.monotonic()
             if now >= due and session.is_ready():
-                try:
-                    self.tick()
-                except provider.MessengerError as e:
-                    self.log(f"a notice could not be sent ({e.kind})")
+                self.tick_safely()
                 due = time.monotonic() + notice_every
             wait = min(poll, 1.0, max(0.0, due - time.monotonic())) if session.is_ready() else min(poll, 1.0)
             self.drain_safely()
@@ -2653,10 +2721,7 @@ class Bridge(shell_kit.Jobs):
         while not stop.is_set():
             now = time.monotonic()
             if now >= due:
-                try:
-                    self.tick()
-                except provider.MessengerError as e:
-                    self.log(f"a notice could not be sent ({e.kind})")
+                self.tick_safely()
                 due = time.monotonic() + notice_every
             wait = max(1, min(poll, int(due - time.monotonic())))
             self.drain_safely()
