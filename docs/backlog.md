@@ -79,7 +79,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - PAGE-SAYS: What the service says to the page, in plain words, and the facts it does not give (#1493, `backlog: runtime`)
 - CARD-CANCEL: "cancel" as a reply to a card is about that card, not another request's question (#1495, `backlog: runtime`)
 - RUN-OUT-3: The service's log and the last places keep no words of the content in an error (#1496, `backlog: runtime`)
-- PAGE-SPEED: The list of projects is quick, and one damaged project does not hide the others (#1510, `backlog: runtime`)
 - PAGE-STATES: Each read of the page says loading, failed, empty or not known, and never a zero it does not know (#1511, `backlog: runtime`)
 - PAGE-GAPS: The 48 functions of the page that the service has no route for, grouped and put in order (#1512, `backlog: runtime`)
 - PAGE-TODAY: The page shows what happened today, from what the runtime already stores (#1522, `backlog: runtime`)

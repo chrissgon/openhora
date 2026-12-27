@@ -231,11 +231,11 @@ export function summaryLineOf(summary, today) {
  * The Feed column's model and what each line opens. `read` is the feed day read's state for the day picked (null while it is not asked yet: loading),
  * `summary` the day's activity summary, `found` the search's (null while it is not asked yet), `clock` the clock read's answer, `agents`
  * the rail's agents (each line's area and state mark). A project whose configuration is not accepted, with the service's command, draws the band.
- * @param {{ state: string, command?: string | null, search?: string, day?: string, read?: ReadState | null, summary?: ReadState | null,
+ * @param {{ state: string, command?: string | null, problem?: string | null, search?: string, day?: string, read?: ReadState | null, summary?: ReadState | null,
  *   found?: ReadState | null, clock?: unknown, agents?: RailAgent[] }} input `state` and `command` are the shell's service state for the route
  * @returns {{ feed: FeedModel, refs: Record<string, LineRef> }}
  */
-export function feedView({ state, command = null, search = "", day = "", read = null, summary = null, found = null, clock = null, agents = [] }) {
+export function feedView({ state, command = null, problem = null, search = "", day = "", read = null, summary = null, found = null, clock = null, agents = [] }) {
   const { today, offset } = clockOf(clock);
   const answer = read && isObject(read.value) ? read.value : null;
   const shownDay = day || today || (answer && typeof answer.day === "string" ? answer.day : "");
@@ -247,6 +247,8 @@ export function feedView({ state, command = null, search = "", day = "", read = 
   const sum = summary && !summary.error ? summaryLineOf(summary.value, today || shownDay) : null;
   if (sum) { drawn.lines.push(sum.line); drawn.refs[sum.line.id] = sum.ref; }
   const heading = shownDay ? dayWord(shownDay, today || shownDay) : "Today";
+  // a project the service cannot read: its sentence, and no day is waited for
+  if (problem) return { feed: { state: "error", ...base, lines: [], error: problem }, refs: {} };
   if (state === "not-accepted" && command) return { feed: { state: "ready", ...base, lines: drawn.lines, heading, notAccepted: { command } }, refs: drawn.refs };
   /** @param {ReadState | null} r @returns {FeedModel | null} */
   const failed = (r) => {

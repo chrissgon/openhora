@@ -43,7 +43,8 @@ import { channelName, openDelivery } from "./delivery.js";
 /**
  * The service's answers, as far as the chrome reads them (`api.projects`, `api.status`, `api.agents`, `api.pending`, `api.costs`). Every field is optional:
  * an older or a newer service may leave one out, and a missing field reads as nothing.
- * @typedef {{ id: string, name?: string, config?: { accepted?: boolean } | null, open_pending?: number, running_tasks?: number[] }} ProjectEntry
+ * @typedef {{ id: string, name?: string, config?: { accepted?: boolean } | null, open_pending?: number, running_tasks?: number[],
+ *   problem?: string, message?: string }} ProjectEntry `problem`: the service cannot read the project, and `message` is its sentence of it
  * @typedef {{ projects?: ProjectEntry[] }} ProjectsAnswer
  * @typedef {{ id: number, title?: string, agent?: string | null, state?: string, waiting_for?: unknown[] }} TaskRow
  * @typedef {{ id: number, title?: string, state?: string, routing?: unknown, tasks?: TaskRow[] }} RequestRow
@@ -99,6 +100,9 @@ export const PLANNING = "planning";
 
 /** The phone bar's title away from a project. */
 export const CITY_TITLE = "City";
+
+/** What the page says of a project the service cannot read when the service gives no sentence of it. */
+export const CANNOT_BE_READ = "This project cannot be read now.";
 /** The reception's row name (agents REQ-85) and its room's key (the board route's id, `routes.js` OBJECT_RULES.board). */
 export const RECEPTION = Object.freeze({ name: "Reception", key: "reception" });
 
@@ -339,6 +343,7 @@ export function newestSteps(reads) {
 export function listProjectOf(entry, reads, messaging = null) {
   const name = entry.name || entry.id;
   const agents = listOf(reads && reads.agents && reads.agents.agents);
+  if (entry.problem) return { id: entry.id, name, note: entry.message || CANNOT_BE_READ };
   if (!reads || !reads.agents) return { id: entry.id, name };
   const states = agentStates(reads, isAccepted(entry, reads));
   const decisions = openDecisions(reads);
@@ -654,6 +659,7 @@ export function chromeOf({ projects, reads = {}, chosen = null, city = false, me
     state: entry && !accepted ? "not-accepted" : !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
     query: memory.query || "", stateFilters: [...(memory.stateFilters || [])], projectFilters: [...(memory.projectFilters || [])],
     projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry && accepted ? countersOf(own, accepted) : null,
+    ...(entry && entry.problem ? { note: entry.message || CANNOT_BE_READ } : {}),
     selected: memory.selected ? shownName(memory.selected) : null,
   };
   const follow = entry ? followOf(own, memory.follow, accepted) : followOf(undefined, null);

@@ -456,3 +456,20 @@ console.log(JSON.stringify({ quiet, moved, after, every: timers.length ? timers[
         "the watcher's change reloads the moved project's reads alone"
     assert out["after"] == {"asked": {"/versions": 1}, "reloads": 0}, "the reload rebased the watcher: the same change is not read twice"
     assert out["every"] == 1000
+
+
+@needs_node
+def test_the_first_load_asks_the_change_signal_once(tmp_path):
+    out = run_node(tmp_path, r"""
+const s = service();
+s.versions = { [P]: { version: 1 } };
+const r = reads.createReads();
+const watching = r.watch({ hidden: () => false, setTimer: () => 1, clearTimer: () => {}, now: () => 0 });
+await watching.start();
+await r.reload("start");
+const first = asked(s)["/versions"];
+await r.reload("start");
+console.log(JSON.stringify({ first, next: asked(s)["/versions"] }));
+watching.stop();
+""")
+    assert out == {"first": 1, "next": 2}, "a locked store holds each signal for seconds: one load asks once"

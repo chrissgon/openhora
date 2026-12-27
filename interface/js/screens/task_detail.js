@@ -20,11 +20,11 @@ import { createRequestDetail } from "../blocks/request-detail.js";
 /**
  * The task's own half: the read of one task, the opener's name when it was opened from another drawer content ("Ada", "Engineering"), and whether the page
  * may retry it.
- * @typedef {{ kind: "task", state: "ready" | "error" | "absent" | "not-accepted", task: Task, back?: string | null, retry?: RetryOffer }} TaskView
+ * @typedef {{ kind: "task", state: "ready" | "error" | "absent" | "not-accepted", task: Task, back?: string | null, note?: string | null, retry?: RetryOffer }} TaskView
  */
 /**
  * The request's half: the read of one request with its steps.
- * @typedef {{ kind: "request", state: "ready" | "error" | "absent" | "not-accepted", request: Request, back?: string | null }} RequestView
+ * @typedef {{ kind: "request", state: "ready" | "error" | "absent" | "not-accepted", request: Request, back?: string | null, note?: string | null }} RequestView
  */
 /**
  * The screen's model: the detail it shows, or null when nothing is open (the building alone).
@@ -132,9 +132,9 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       return;
     }
     if (detail.kind === "task") {
-      task.set({ state: detail.state, task: detail.task, back: detail.back || null, retry: detail.retry || { permitted: true } });
+      task.set({ state: detail.state, task: detail.task, back: detail.back || null, note: detail.note || null, retry: detail.retry || { permitted: true } });
     } else {
-      request.set({ state: detail.state, request: detail.request, back: detail.back || null });
+      request.set({ state: detail.state, request: detail.request, back: detail.back || null, note: detail.note || null });
     }
     const el = detail.kind === "task" ? task.el : request.el;
     shown = detail.kind;

@@ -619,3 +619,19 @@ some.set({ state: "ready", agent: ADA, tab: "Now", now: NOW });
 console.log(JSON.stringify([d.el.textContent.includes("No task yet."), some.el.textContent.includes("No task yet.")]));
 """)
     assert out == [True, False]
+
+
+@needs_node
+def test_a_note_that_arrives_after_the_drawer_opened_replaces_the_first(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
+const d = createAgentDrawer({ href: () => "#" });
+const model = { state: "not-accepted", agent: { name: "Ada" }, tab: "Chat" };
+d.set(model);
+const before = d.el.textContent;
+d.set({ ...model, note: "The saved work of this project cannot be read." });
+console.log(JSON.stringify({ before, after: d.el.textContent }));
+""")
+    assert "wait to be accepted" in out["before"]
+    assert "cannot be read" in out["after"] and "wait to be accepted" not in out["after"], out["after"]

@@ -351,6 +351,7 @@ export function mountWith(first, makeHost) {
     const out = {};
     for (const entry of next.projects) {
       const id = String(entry.id);
+      if (entry.problem) { out[id] = {}; continue; }      // a project the service cannot read: nothing read before is drawn
       /** @type {ProjectReads} */
       const own = {};
       const pending = next.reads.pending(id);
