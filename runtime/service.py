@@ -815,10 +815,12 @@ def _versions(service: Service) -> dict:
     for project in service.projects:
         try:
             out[project["id"]] = service.ops.version(project["path"])
+            service.unread.pop(("version", project["id"]), None)
         except service.ops.OpsError as e:
             out[project["id"]] = {"error": status_of(e)[1]}
-        except Exception:      # said once by the list of projects, which reads the same store (shell_kit._unread)
+        except Exception as e:      # this read alone may fail: it says so itself, the list of projects may read the project well
             out[project["id"]] = {"error": "internal"}
+            service.say_once(("version", project["id"]), f"project {project['id']}: the change signal failed: {shell_kit.trail(e)}")
     return {"versions": out}
 
 

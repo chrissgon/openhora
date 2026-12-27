@@ -122,7 +122,9 @@ def store_module():
     try:
         found = resolve.resolve(STORE_CLASS, root=ROOT)
     except (resolve.UnknownClass, resolve.Unresolved) as e:
-        raise OpsError(f"the store does not resolve: {e}", 3) from None
+        refused = OpsError(f"the store does not resolve: {e}", 3)
+        refused.of_platform = True      # the machine and the checkout choose the provider, never a project's settings
+        raise refused from None
     return _load("workbench_store_" + found["implementation"], found["path"])
 
 

@@ -128,6 +128,13 @@ def another_shape(world):
     con.close()
 
 
+def in_the_store(world, *statements):
+    con = sqlite3.connect(str(store_of(world)), isolation_level=None)
+    for statement in statements:
+        con.execute(statement)
+    con.close()
+
+
 def bad_value(world):
     config = config_of(world)
     config.write_text(json.dumps({**json.loads(config.read_text()), "area_agents": {PLANT: {"pack": "nope"}}}))
@@ -145,6 +152,8 @@ BREAK = {
     "the store is not a store": ("store", not_a_store),
     "the store is a folder": ("store", a_folder_for_a_store),
     "a table of the store has another shape": ("store", another_shape),
+    "a table the state is read from is gone": ("store", lambda w: in_the_store(w, "PRAGMA foreign_keys = OFF", "DROP TABLE tasks")),
+    "the store was made by a newer version": ("fault", lambda w: in_the_store(w, f"INSERT INTO schema_version VALUES (9999, 'x', '{PLANT}')")),
 }
 
 
@@ -191,18 +200,57 @@ def test_a_project_that_was_read_again_and_then_fails_again_is_said_again(five):
 
 
 def test_the_change_signal_answers_for_the_others_when_one_project_fails_in_a_way_nobody_expected(five, monkeypatch):
-    real = ops_reads.version
+    real, broken = ops_reads.version, [True]
 
     def version(path):
-        if path == five.projects[2]["path"]:
+        if broken[0] and path == five.projects[2]["path"]:
             raise RuntimeError(PLANT)
         return real(path)
 
+    def asked():
+        status, _, body = call(five, "GET", "/api/v1/versions")
+        assert status == 200 and PLANT not in json.dumps(body) + "".join(five.lines)
+        return {p["name"]: body["versions"][p["id"]] for p in five.projects}
+
+    def said():
+        return [line for line in five.lines if "change signal" in line]
+
     monkeypatch.setattr(ops, "version", version)
-    status, _, body = call(five, "GET", "/api/v1/versions")
-    found = {p["name"]: body["versions"][p["id"]] for p in five.projects}
-    assert status == 200 and found[BROKEN] == {"error": "internal"} and all("version" in found[n] for n in NAMES if n != BROKEN)
-    assert PLANT not in json.dumps(body) + "".join(five.lines)
+    found = asked()
+    assert found[BROKEN] == {"error": "internal"} and all("version" in found[n] for n in NAMES if n != BROKEN)
+    listed(five)      # a list that reads the project takes back nothing the change signal said
+    asked()
+    assert len(said()) == 1 and five.projects[2]["id"] in said()[0] and "RuntimeError at " in said()[0] and str(five.tmp) not in said()[0]
+    for now in (False, True):
+        broken[0] = now
+        asked()
+    assert len(said()) == 2, "said again after it answered"
+
+
+def raising(error):
+    def fail(*a, **k):
+        raise error
+    return fail
+
+
+@pytest.mark.parametrize("module, name", ((ops_reads, "settings"), (ops, "status")))
+def test_a_fault_of_the_platform_is_not_said_as_damaged_work(five, monkeypatch, module, name):
+    monkeypatch.setattr(module, name, raising(KeyError(PLANT)))
+    broken = listed(five)[BROKEN]
+    assert (broken["problem"], broken["message"], broken["config"]) == ("fault", shell_kit.UNREAD["fault"], {"accepted": False})
+    assert PLANT not in json.dumps(broken) + "".join(five.lines)
+
+
+def test_a_store_that_no_provider_serves_is_a_fault_of_the_platform(five, monkeypatch):
+    resolve = ops_core._load("workbench_provider_resolve", os.path.join(ops_core.ROOT, "providers", "resolve.py"))
+    monkeypatch.setattr(resolve, "resolve", raising(resolve.Unresolved(PLANT)))
+    found = listed(five)
+    assert {entry["problem"] for entry in found.values()} == {"fault"}
+
+
+def test_only_a_lock_is_busy_whatever_a_name_holds(five, monkeypatch):
+    monkeypatch.setattr(ops, "status", raising(sqlite3.OperationalError("no such column: locked")))
+    assert listed(five)[BROKEN]["problem"] == "store"
 
 
 def test_settings_that_wait_to_be_accepted_are_no_problem_and_keep_the_command(five):

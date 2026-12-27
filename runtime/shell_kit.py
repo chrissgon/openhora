@@ -80,9 +80,10 @@ def projects_of(paths, ops_module) -> list:
 # What the list of projects says of one that cannot be read, by its `problem`.
 UNREAD = {
     "folder": "The folder of this project was not found. It may have been moved, renamed or deleted.",
-    "settings": "The settings of this project cannot be read. Nothing runs in it until they are corrected.",
-    "store": "The saved work of this project cannot be read. Nothing runs in it until this is fixed.",
+    "settings": "The settings of this project cannot be read. Nothing new starts in it until they are corrected.",
+    "store": "The saved work of this project cannot be read. Nothing new starts in it until this is fixed.",
     "busy": "This project is busy and did not answer. Try again in a moment.",
+    "fault": "Something went wrong while reading this project. Try again in a moment. If it stays, openhora needs to be restarted.",
 }
 
 
@@ -119,7 +120,7 @@ class Jobs:
         self.exclusive = {}      # project id -> what holds the project's model slot
         self.threads = []
         self.stopping = threading.Event()
-        self.unread = {}         # project id -> what the log last said of a project the list could not read
+        self.unread = {}         # a project id, or ("version", id) -> what the log last said of a read of it that failed
 
     def running(self, project: str, ignoring=()) -> bool:
         """True when a job of the project is running; the jobs of the operations named in `ignoring` do not count."""
@@ -270,17 +271,25 @@ class Jobs:
     def _unread(self, entry: dict, error: Exception, of_settings: bool) -> None:
         """Mark a project of the list that could not be read: `problem`, a word of UNREAD, and that word's sentence, never the error's own message, which can
         quote a path, a value of the settings or a row. It is listed as not accepted, so nothing else of it is asked. The log gets the error's place, once while it repeats."""
+        refusal = isinstance(error, self.ops.OpsError)
+        of_store, code = getattr(error, "of_store", False), getattr(error, "code", None)
+        of_database = any(kind.__module__ == "sqlite3" for kind in type(error).__mro__)      # the kit opens no database and imports none
         if not os.path.isdir(entry["folder"]):
             word = "folder"
-        elif type(error).__name__ == "OperationalError" and "locked" in str(error):
+        elif of_database and type(error).__name__ == "OperationalError" and "is locked" in str(error):
             word = "busy"
+        elif (getattr(error, "of_platform", False) or (of_store and code == 1)      # code 1 of a store that opens: a newer version made it
+              or not (refusal or of_database or isinstance(error, OSError))):
+            word = "fault"
         else:
-            refused = isinstance(error, self.ops.OpsError) and getattr(error, "code", None) == 3 and not getattr(error, "of_store", False)
-            word = "settings" if of_settings and refused else "store"
+            word = "settings" if of_settings and refusal and code == 3 and not of_store else "store"
         entry.update(config={"accepted": False}, problem=word, message=UNREAD[word])
-        line = f"project {entry['id']} cannot be read ({word}): {trail(error)}"
-        if self.unread.get(entry["id"]) != line:
-            self.unread[entry["id"]] = line
+        self.say_once(entry["id"], f"project {entry['id']} cannot be read ({word}): {trail(error)}")
+
+    def say_once(self, key, line: str) -> None:
+        """Log `line` unless it is the last one said of `key`. Whoever reads `key` well again takes it out of `unread`."""
+        if self.unread.get(key) != line:
+            self.unread[key] = line
             self.log(line)
 
     def projects_list(self, more=None) -> dict:
