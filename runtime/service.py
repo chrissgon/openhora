@@ -815,8 +815,12 @@ def _versions(service: Service) -> dict:
     for project in service.projects:
         try:
             out[project["id"]] = service.ops.version(project["path"])
+            service.unread.pop(("version", project["id"]), None)
         except service.ops.OpsError as e:
             out[project["id"]] = {"error": status_of(e)[1]}
+        except Exception as e:      # this read alone may fail: it says so itself, the list of projects may read the project well
+            out[project["id"]] = {"error": "internal"}
+            service.say_once(("version", project["id"]), f"project {project['id']}: the change signal failed: {shell_kit.trail(e)}")
     return {"versions": out}
 
 
@@ -889,15 +893,9 @@ def _policy_refusal(service: Service, project: dict, row: dict, route: dict, par
         raise service.ops.OpsError(refused, 1)
 
 
-def _permissions(service: Service, entry: dict):
-    """The page's permissions of one project of GET /projects: {"channel": "page", "allowed": [...]} (operations.permissions),
-    or None when the configuration is not accepted now (nothing is permitted yet) or cannot be read."""
-    if not (entry.get("config") or {}).get("accepted"):
-        return None
-    try:
-        found = service.ops.config(entry["folder"])
-    except service.ops.OpsError:
-        return None
+def _permissions(service: Service, found: dict):
+    """The page's permissions of one project of GET /projects, from the settings the list just read: {"channel": "page", "allowed": [...]}
+    (operations.permissions), or None when they are not the accepted ones (nothing is permitted yet)."""
     if not found.get("accepted"):
         return None
     out = {"channel": "page", "allowed": service.ops.operations.permissions("page", found.get("channels"))}
@@ -1065,8 +1063,8 @@ def handle(service: Service, method: str, path: str, headers: dict, body: bytes,
         if route["own"] == "projects":
             if query:
                 raise Usage("this route takes no query")
-            listed = service.projects_list()
-            listed["projects"] = [{**entry, "permissions": _permissions(service, entry)} for entry in listed["projects"]]
+            listed = service.projects_list(lambda found: {"permissions": _permissions(service, found)})
+            listed["projects"] = [{"permissions": None, **entry} for entry in listed["projects"]]
             return _json(200, {**listed, "messaging": service.messaging_state()})
         if route["own"] == "versions":
             if query:

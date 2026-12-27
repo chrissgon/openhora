@@ -66,7 +66,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - LIST-FILTERS: The count, days, kind, account and folder of a read, and the document a question means, come from the model (#1382, `backlog: runtime`)
 - INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
 - TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
-- UI-LIVE: The page shows the project's real data, one screen at a time (#1298, `backlog: runtime`)
 - ONLINE-SIGNIN: A person signs in to the platform (#1303, `backlog: runtime`)
 - ONLINE-SETTINGS: The page shows and accepts a change of the settings (#1304, `backlog: runtime`)
 - ONLINE-PEOPLE: People and permissions on the page (#1305, `backlog: runtime`)
@@ -78,9 +77,13 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
 - ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
 - PAGE-SAYS: What the service says to the page, in plain words, and the facts it does not give (#1493, `backlog: runtime`)
-- KEEP-TYPED: What was typed on the page and not sent comes back, and a late refusal is seen (#1494, `backlog: runtime`)
 - CARD-CANCEL: "cancel" as a reply to a card is about that card, not another request's question (#1495, `backlog: runtime`)
 - RUN-OUT-3: The service's log and the last places keep no words of the content in an error (#1496, `backlog: runtime`)
+- PAGE-SPEED: The list of projects is quick, and one damaged project does not hide the others (#1510, `backlog: runtime`)
+- PAGE-STATES: Each read of the page says loading, failed, empty or not known, and never a zero it does not know (#1511, `backlog: runtime`)
+- PAGE-GAPS: The 48 functions of the page that the service has no route for, grouped and put in order (#1512, `backlog: runtime`)
+- PAGE-TODAY: The page shows what happened today, from what the runtime already stores (#1522, `backlog: runtime`)
+- PAGE-HALVES: Set a reminder on the page, and open any version of a source (#1523, `backlog: runtime`)
 
 ## Website
 

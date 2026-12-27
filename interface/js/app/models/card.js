@@ -338,7 +338,9 @@ export function cardOf(item, options) {
   const route = isUnrecognised(item);
   const resolver = isOpen(item) ? null : resolverOf(item);
   // a decision an agent took offers Reopen (the service's reopen, G-26) until the person reopened it on this card
-  const actions = route ? [] : resolver ? (options.reopened ? [] : ["reopen"]) : actionsOf(item);
+  // the service took the word pressed, and the decision is not read again yet: the card says so from that answer
+  const taken = isOpen(item) && options.done ? options.done : "";
+  const actions = route || taken ? [] : resolver ? (options.reopened ? [] : ["reopen"]) : actionsOf(item);
   /** @type {CardModel} */
   const model = {
     id: item.id, kind, title: text(item.title), hash: hashOf(item), agent: agentOf(item, states(text(item.agent) || PLANNING)),
@@ -358,9 +360,9 @@ export function cardOf(item, options) {
   else if (kind === "review") { const review = reviewOf(item); if (options.handed) review.handed = options.handed; model.review = review; model.text = text(item.body); }
   else if (route) model.route = { reply: text(item.body), choosing: Boolean(options.choosing && options.flows), flows: options.flows || [] };
   else model.text = text(item.body);
-  if (!isOpen(item)) {
+  if (taken || !isOpen(item)) {
     const outcome = route && options.done === "route" ? "routed" : route && options.done === "cancel-request" ? "cancelled"
-      : text(item.resolution) || text(item.status);
+      : text(item.resolution) || taken || text(item.status);
     model.resolved = { outcome, left: Math.max(0, options.left || 0) };
     if (resolver) model.resolved.by = { how: "agent", agent: agentOf({ id: 0, agent: resolver }, states(resolver)) };
     if (options.reopened) model.resolved.reopened = true;

@@ -181,3 +181,38 @@ def test_the_secrets_report_names_the_store_service_that_answered(monkeypatch):
     assert "(legacy)" not in json.dumps(list(rows.values()))
     assert "zz-not-a-real-value-41" not in json.dumps(list(rows.values()))
 
+
+
+def test_root_must_be_a_folder_with_providers(tmp_path):
+    for root, words in ((tmp_path / "nope", "not a folder"), (tmp_path, "no providers/")):
+        r = subprocess.run([sys.executable, str(SCRIPT), "--root", str(root)], capture_output=True, text=True)
+        assert r.returncode == 2 and words in r.stderr
+    assert subprocess.run([sys.executable, str(SCRIPT), "--root"], capture_output=True, text=True).returncode == 2
+
+
+def test_root_wins_over_the_variable(tmp_path):
+    (tmp_path / "providers").mkdir()
+    env = {**__import__("os").environ, "WORKBENCH_ROOT": str(tmp_path / "nope")}
+    r = subprocess.run([sys.executable, str(SCRIPT), "--root", str(tmp_path), "--json"], env=env, capture_output=True, text=True)
+    assert json.loads(r.stdout)["workbench_root"] == str(tmp_path)
+    bad = subprocess.run([sys.executable, str(SCRIPT)], env=env, capture_output=True, text=True)
+    assert bad.returncode == 2 and "not a folder" in bad.stderr
+
+
+def test_no_root_checks_this_checkout():
+    r = subprocess.run([sys.executable, str(SCRIPT), "--json"], capture_output=True, text=True,
+                       env={k: v for k, v in __import__("os").environ.items() if k != "WORKBENCH_ROOT"})
+    assert json.loads(r.stdout)["workbench_root"] == str(SCRIPT.parents[1])
+
+
+def test_an_empty_root_is_an_error_and_not_this_checkout():
+    r = subprocess.run([sys.executable, str(SCRIPT), "--root", "", "--json"], capture_output=True, text=True)
+    assert r.returncode == 2 and "--root is empty" in r.stderr and not r.stdout
+
+
+def test_a_relative_variable_is_an_error_as_it_is_for_a_skill(tmp_path):
+    """providers/resolve.py refuses a relative WORKBENCH_ROOT, so the doctor must not report the root as fine."""
+    (tmp_path / "providers").mkdir()
+    env = {**__import__("os").environ, "WORKBENCH_ROOT": "."}
+    r = subprocess.run([sys.executable, str(SCRIPT), "--json"], env=env, capture_output=True, text=True, cwd=tmp_path)
+    assert r.returncode == 2 and "must be an absolute path" in r.stderr
