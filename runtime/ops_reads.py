@@ -111,6 +111,15 @@ def version(project: str) -> dict:
     return {"version": number, "changed_at": changed}
 
 
+def settings(project: str) -> dict:
+    """What a list of projects asks of one: {"sha256", "accepted", "channels"}, read now, like `config`, an unaccepted file included. It leaves out what only
+    `config` shows, the router's bands and the ids that wait for a test, which cost a read of every skill of the checkout."""
+    ctx = core.context(project, check_config=False)
+    cfg = ctx["cfg"]
+    accepted = core._stored(ctx, ctx["store"].cursor_get, project_config.ACCEPTED)
+    return {"sha256": cfg["sha256"], "accepted": accepted == cfg["sha256"], "channels": cfg["channels"]}
+
+
 def commands(project: str) -> dict:
     """The commands of the conversation as rows: {"commands": [{"command", "arguments", "help"}]}, the lines `/help` prints
     in the order it prints them (operations.chat_command_rows, built from the table `/help` is built from). The page lists
