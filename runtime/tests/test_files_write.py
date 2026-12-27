@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import sys
 from pathlib import Path
@@ -395,6 +396,20 @@ def test_a_lost_answer_is_unknown_and_approving_again_finds_the_file_and_writes_
     done = approve(world, started)
     assert done["task_state"] == "done" and done["result"]["replayed"] is True
     assert len([m for m in gd.files.values() if m["name"] == "CV 2026.md"]) == 1 and [m for m, _ in reads(gd.requests)].count("POST") == 1
+
+
+def test_a_writer_that_breaks_after_it_wrote_is_an_unknown_outcome_on_a_phone(world):
+    """RUN-OUT-3: the line of the crash ends in 503, which is no answer of the service."""
+    writer = world["tree"] / "providers" / "writer" / "gdrive.py"
+    body = writer.read_text(encoding="utf-8").partition('\nif __name__ == "__main__":')[0]
+    head = body + '\nif __name__ == "__main__":\n    if main() == 0 and "--confirmed" in sys.argv:\n'
+    writer.write_text(head + "\n" * ((502 - head.count("\n")) % 1000) + "        raise KeyError('after the write')\n", encoding="utf-8")
+    started = ops.file_create(world["path"], "google", "CV 2026.md", content=TEXT)
+    with pytest.raises(ops.OpsError) as broke:
+        approve(world, started)
+    assert [m["name"] for m in world["gd"].files.values()].count("CV 2026.md") == 1 and re.search(r"gdrive\.py:\d*503\b", str(broke.value)), str(broke.value)
+    said = st.load("messaging_failure").from_error(broke.value, PT, word="files", account="google")
+    assert pk.said(said, "FAIL_UNKNOWN", PT, place=phrases.text("FAIL_LOOK_FILES", PT)), said
 
 
 # --- replace ------------------------------------------------------------------------------------------------------------------------------

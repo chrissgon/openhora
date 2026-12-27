@@ -266,6 +266,17 @@ def test_a_failed_approval_is_told_by_the_words_of_its_cause_and_never_by_the_en
     assert failed_with(said, key, fields, PT) and said != english and guard.find(said) == [] and "hash" not in said and "effect stays open" not in said and text not in said, said
 
 
+@pytest.mark.parametrize("crash", [
+    "unexpected error KeyError at gdrive.py:512",
+    "unexpected error RuntimeError at gdrive.py:88 > _google.py:403",
+    "gdrive.py:40 > gdrive.py:77 > http.py:401, then ValueError at json.py:503",      # the cut took the first words away
+    "internal error: OSError at effect_files.py:401",
+])
+def test_a_crash_is_an_unknown_outcome_and_its_line_numbers_say_nothing_of_the_service(crash):
+    said = failure.from_error(ops.OpsError(f"nothing was written: create: {crash}; the effect stays open", 1), PT, word="files", account="google")
+    assert pk.said(said, "FAIL_UNKNOWN", PT, place=phrases.text("FAIL_LOOK_FILES", PT)), said
+
+
 @pytest.mark.parametrize("cfg", [None, PT])
 def test_an_account_the_caller_cannot_name_is_said_without_a_name_and_never_twice(cfg):
     error = ops.OpsError("nothing was written: the account is not authorized", 3)

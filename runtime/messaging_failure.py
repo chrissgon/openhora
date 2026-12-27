@@ -10,6 +10,7 @@ and a sentence written for a terminal. A phone is told instead what failed and w
 terminal, the page and the stored note keep the full English text. This module maps the closed codes of a step failure (`from_step`) and, for a write that failed after the
 approval, the code and the words of the operations layer's error (`from_error`), to those keys. The mapping of an error by its words is best effort: the providers' own
 sentences are free text, so a word list picks quota, size, name, network and authorization, and anything else is the plain "It was not done" (a test holds each).
+A provider that broke is an outcome that is not known.
 
   from_step(kind, account, code, field, folder, cfg)   the sentence for a failed preparation (account_start.start)
   from_error(error, cfg, word=None, account=None)      the sentence for a failed approval (the bridge)
@@ -41,6 +42,9 @@ AUTH = re.compile(r"not authori[sz]ed|authori[sz]e|unauthori[sz]ed|credential|to
 # The words of an outcome that is not known: the effects' UNKNOWN_NEXT ("the outcome is unknown: look in ..."), the writer's "may or may not have been made", and a provider that
 # exits with code 4 (the outcome is not known). An unknown outcome is never told as "nothing was done": the write may have landed.
 UNKNOWN = re.compile(r"outcome is unknown|may or may not|whether .* (was|is) (written|made)|not known|exit(?:ed)?(?: with)?(?: status)?(?: code)? 4\b", re.I)
+# A program that broke, said by class, files and lines (`without_message` of providers/resolve.py, runtime/error_place.py): it may have broken after the write, and the
+# line numbers in it are no answer of a service. The second form is what is left when the end of a long text was cut.
+CRASHED = re.compile(r"unexpected error|(?:\bat|>) [\w.-]+\.py:\d+")
 
 
 def _family(kind=None, word=None):
@@ -100,7 +104,7 @@ def from_error(error, cfg, word=None, account=None) -> str:
     service = _service(_family(None, word), account, cfg)
     if "api_disabled:" in text:
         return phrases.text("FAIL_TASKS_API_OFF", cfg)
-    if UNKNOWN.search(text):
+    if UNKNOWN.search(text) or CRASHED.search(text):
         return phrases.text("FAIL_UNKNOWN", cfg, place=phrases.text(PLACE_OF_WORD.get(word, "FAIL_LOOK_ANY"), cfg))
     if QUOTA.search(text):
         return phrases.text("FAIL_QUOTA", cfg, service=service)
