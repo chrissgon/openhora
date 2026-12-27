@@ -387,11 +387,11 @@ class Bridge(shell_kit.Jobs):
         self.resent = {}                      # (project id, chat, decision) -> when its card was last sent again to that chat (NR-2: at most once in RESEND_EVERY seconds)
         self.last_sent = {}                   # chat -> the id of the last message of any kind sent to it (memory only; S2, limit L64): a word decides a card only while the card is it
         self.sent_ids = {}                    # chat -> the ids of the last SENT_IDS messages sent to it (memory only): on e-mail a stop word of a research must reply to one of them
+        self.last_at = {}                     # chat -> when a message last went out to it (`wall`; memory only): a line received before that was written without it (CARD-CANCEL)
         self.send_seq = {}                    # chat -> how many sends to it have started (memory only): `last_sent` is stored only by the send that started last
         self.send_lock = threading.Lock()     # guards `send_seq` and `last_sent`: the update thread and the job threads all send
         self.card_lists = {}                  # chat -> the numbered list of cards last sent: {"message_id", "at" (monotonic), "cards": [(project id, pending id, content hash)]} (memory only)
         self.list_message = {}                # chat -> the id of the message that showed the chat a numbered list the operations layer still holds (memory only): a list is open only while it is the last message (ACEITE-37)
-        self.card_asked = {}                  # id of a card's message -> when it went out (the count of `drafts.stamp`; memory only)
         self.last_message = {}                # chat -> the id of the last message sent to it (memory only): the question a draft asked is answered by a reply to it
         self.waiting = []                     # the lines kept for a busy project, oldest first (memory only): {"n", "project", "chat", "text", "since", "after"}
         self.ticket = 0
@@ -633,6 +633,7 @@ class Bridge(shell_kit.Jobs):
             if self.send_seq.get(chat) == seq:      # a send that started later decides what the last message is, whichever of the two the platform finished first
                 self.last_sent[chat] = str(sent) if sent else None
             if sent:
+                self.last_at[chat] = self.wall()
                 self.sent_ids.setdefault(chat, []).append(str(sent))
                 del self.sent_ids[chat][:-SENT_IDS]
         return sent
@@ -648,7 +649,7 @@ class Bridge(shell_kit.Jobs):
             done = self.send_reply(chat, text, project, guard, attachment)
             return done
         finally:
-            drafts.sent(CHANNEL, self.key(chat), text, done is True, self.wall())
+            drafts.sent(CHANNEL, self.key(chat), text, done is True, self.wall(), getattr(self.scope, "replied", None))
 
     def send_reply(self, chat: str, text: str, project=None, guard=False, attachment=None):
         """Send a reply. True when every piece went out, False when a send failed (logged), None when the platform deferred it
@@ -817,9 +818,6 @@ class Bridge(shell_kit.Jobs):
         # `whole` is recorded true only for a text that arrived: no file travelled in this message, or the provider confirmed the one that did.
         # A plain str (a provider that never said) is not a confirmation. A card sent while it was not approvable carries its file inline.
         confirmed = not message.get("document") or getattr(message_id, "document_failed", True) is False
-        self.card_asked[str(message_id)] = drafts.stamp()
-        while len(self.card_asked) > SENT_IDS:
-            del self.card_asked[next(iter(self.card_asked))]
         try:
             self.ledger.add({"project": project["id"], "pending_id": item["id"], "kind": item["kind"],
                              "content_sha256": card["content_sha256"], "chat": chat, "message_id": message_id,
@@ -1228,13 +1226,13 @@ class Bridge(shell_kit.Jobs):
             return self.word_act(newest[0], chat, newest[1], word["op"], last=last) or False
         return True
 
-    def question_waits(self, listed: list, chat: str) -> bool:
-        """Whether the card of a question, still open, was sent to this chat: a bare word may be its answer, and the operations layer reads it next (ACEITE-37)."""
+    def question_waits(self, listed: list, chat: str, but=None) -> bool:
+        """Whether the card of a question, still open, was sent to this chat: a bare word may be its answer, and the operations layer reads it next (ACEITE-37). `but`: a question (its project's id, its number) that is not looked at."""
         with self.ledger.lock:
             records = [dict(c) for c in self.ledger.data["cards"] if self.ledger._mine(c) and c.get("chat") == chat and c.get("kind") == "question" and c.get("pending_id") is not None]
         for rec in records:
             target = next((p for p in listed if p["id"] == rec.get("project")), None)
-            if target is None:
+            if target is None or (rec["project"], rec["pending_id"]) == but:
                 continue
             try:
                 if self.ops.pending(target["path"], pending_id=rec["pending_id"]).get("status", "open") == "open":
@@ -1497,29 +1495,40 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, self.command_sentence(project, done.get("typed") or "", done["reply"]), project, guard=True)
         return True
 
-    def asked_last(self, listed: list, chat: str, cards: bool = True):
-        """Which of what waits for a yes or a no was asked last, when a choice has to be made: "draft" (a question about a reminder or a write), "plan" or "router"; None when one question at most waits.
-        "two" when a decision card went out after a draft's question and after all the others: a card the machine sent takes no bare word from the person's own question, and the line decides
-        neither (`two_wait`). With `cards` False (e-mail: a bare word acts on no card there) no card is looked at."""
-        found, newest = getattr(self.ops, "asked_open", None), {}
-        for target in listed if found is not None else ():
+    def one_question(self, turn):
+        """The one question a bare word acts on (CARD-CANCEL, limit L64). None: read as it always was, since nothing of the person's own waits (a question about a reminder or a write, a plan, the
+        router's question), or a plan alone does (its word has its own rules, L65), or the notice of the conversation is the last message. "alone": one question waits and no card: the same, but the stop of
+        a search gives way to it. More wait: the one that is the chat's LAST message ("draft", "plan", "router"), or the message the line replies to; else "none", and nothing is done (`TWO_WAIT`). A card
+        never takes the word while such a question waits, and a word received before the last message went out acts on nothing."""
+        chat, replied, found = turn.chat, turn.update.get("reply_to"), getattr(self.ops, "asked_open", None)
+        waits = {}      # (what, the project) -> the id of its message
+        for target in turn.listed if found is not None else ():
             try:
-                for name, at in found(target["path"], self.key(chat)).items():
-                    newest[name] = max(at, newest.get(name, 0))
+                mine = found(target["path"], self.key(chat))
             except self.ops.OpsError:
                 continue
-        if not newest:
+            for name, of in mine.items():
+                waits[(name, None if name == "draft" else target["id"])] = of
+        if not waits or not replied and not turn.email and (turn.last_record or {}).get("kind") == "conversation-notice":
             return None
-        if "draft" in newest and cards:      # a card and a plan have their own guard (L64: the two questions)
-            cards_at = max((self.card_asked.get(str(rec["message_id"]), 0) for _, rec, _ in self.word_cards(listed, chat, every=True)), default=0)
-            if cards_at > max(newest.values()):
-                return "two"
-        return max(newest, key=newest.get) if len(newest) > 1 else None
-
-    def two_wait(self, listed: list, chat: str) -> None:
-        """Say that nothing was done with a bare word that a question about a reminder or a write and a card sent after it could both take (`asked_last` "two"). Both stay open."""
-        project = self.word_cards(listed, chat, every=True)[-1][0]
-        self.reply(chat, self.t("IX_ASK_AGAIN", project=project), project)
+        with self.ledger.lock:
+            records = [dict(c) for c in self.ledger.data["cards"] if self.ledger._mine(c) and c.get("chat") == chat]
+        asks = {("plan", c["project"], c.get("plan_item")) if c.get("kind") == "plan-confirm" else ("router", c["project"], c.get("pending_id")): c.get("message_id") for c in records if c.get("kind") in ("plan-confirm", "question")}
+        last = self.last_sent.get(chat)
+        if len(waits) == 1:
+            (name, where), of = next(iter(waits.items()))
+            if name == "plan":
+                return None
+            if turn.email or not (self.word_cards(turn.listed, chat, every=True) or self.question_waits(turn.listed, chat, but=(where, of)) or self.asks_last(turn.listed, chat, last)):
+                return "alone"
+        received = turn.update.get("received")
+        if not replied and type(received) in (int, float) and received <= self.last_at.get(chat, received - 1):
+            return "none"
+        shown = replied or last
+        for (name, where), of in waits.items():
+            if shown and str(shown) == str(of if name == "draft" else asks.get((name, where, of))):
+                return "none" if name == "plan" and turn.email or name == "router" and where != turn.project["id"] else name
+        return "none"
 
     @contextlib.contextmanager
     def about_card(self, card):

@@ -172,12 +172,12 @@ def test_the_adjacent_pairs_are_the_ones_the_tests_below_say():
     assert SEEN | DISJOINT == set(PAIRS) and not SEEN & DISJOINT
 
 
-def without_asked_last(hook):
-    """`hook`, with nothing known about which question was asked last: with both a write question and a plan open, `Bridge.asked_last` picks one whatever the order (CARD-CANCEL), so the order of
-    the two kinds is seen only without it."""
+def without_one_question(hook):
+    """`hook`, with nothing said about the one question a bare word acts on: with both a write question and a plan open, `Bridge.one_question` picks one or none whatever the order (CARD-CANCEL),
+    so the order of the two kinds is seen only without it."""
     def both(mp):
         hook(mp)
-        mp.setattr(messaging_bridge.Bridge, "asked_last", lambda self, listed, chat, cards=True: None)
+        mp.setattr(messaging_bridge.Bridge, "one_question", lambda self, turn: None)
     return both
 
 
@@ -195,10 +195,15 @@ def test_where_both_kinds_apply_the_first_wins_and_swapping_them_changes_an_outc
         if not {first, second} <= set(applying(s, tmp_path)):
             continue
         both.append(s["id"])
+        if (first, second) == ("write-draft", "plan-confirm"):      # the golden was recorded with the one question said, so the two orders are compared with each other, both without it
+            as_is, swapped = (rp.replay(s, tmp_path, without_one_question(hook)) for hook in (lambda mp: None, swapping(first, second)))
+            if rp.differences(as_is, swapped):
+                return
+            continue
         if KIT[first] not in recorded[s["id"]]["trace"]:
             continue
         first_wins.append(s["id"])
-        if to.changed(without_asked_last(swapping(first, second)) if (first, second) == ("write-draft", "plan-confirm") else swapping(first, second), [s], tmp_path):
+        if to.changed(swapping(first, second), [s], tmp_path):
             return
     assert both, f"the corpus holds lines that both {first} and {second} read"
     assert first_wins, f"in the golden, {KIT[first]} takes at least one line that {second} also reads"

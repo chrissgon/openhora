@@ -151,9 +151,9 @@ def names(stage: str) -> tuple:
     return tuple(row["name"] for row in ORDER if row["stage"] == stage)
 
 
-# The pending kinds a yes or a no with no reply does not reach, by what was asked last (`Bridge.asked_last`): their question is older, and waits.
+# The pending kinds that do not read a bare word, by the one question it acts on (`Bridge.one_question`): what else is open waits. "alone": one question waits, and only the stop of a search gives way to it.
 _DRAFT_KINDS = ("reminder-draft", "reminder-expired", "write-draft")
-OLDER_THAN = {"draft": ("plan-confirm",), "plan": _DRAFT_KINDS, "router": (*_DRAFT_KINDS, "plan-confirm")}
+DEAF = {"alone": ("research-run",), "draft": ("plan-confirm", "research-run"), "plan": (*_DRAFT_KINDS, "research-run"), "router": (*_DRAFT_KINDS, "plan-confirm", "research-run")}
 
 
 def kinds() -> tuple:

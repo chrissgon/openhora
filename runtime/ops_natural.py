@@ -619,7 +619,7 @@ def _ask_draft(ctx: dict, asked: dict, channel, sender, how: str, extras=None) -
     draft = asked["ask"]
     sentence, keep = natural.question(draft, cfg, channel != "messaging" or _notices_text(cfg), how)
     if keep:
-        drafts.put(*_slot(channel, sender), dict(draft, project=project_key(ctx["cfg"]["project"]), at=monotonic(), message_id=None), "remind")
+        drafts.put(*_slot(channel, sender), dict(draft, question=sentence, project=project_key(ctx["cfg"]["project"]), at=monotonic(), message_id=None), "remind")
         if extras is not None and channel == "messaging" and draft.get("need") in ("confirm", "forget"):
             extras["ask_yes"] = True      # review C2-d: the bridge sends this question with the one-tap Yes button and binds it in the ledger, as it does for a typed /remind
     return sentence

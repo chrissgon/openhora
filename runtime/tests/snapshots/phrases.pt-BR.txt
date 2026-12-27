@@ -1282,6 +1282,7 @@ TOO_LARGE_ONE: Uma mensagem grande enviada a este canal (mais de 1 MB) não foi 
 TOO_LONG: Longo demais para aprovar aqui. Aprove on the platform's page
 TOO_LONG_LINE: Longo demais para aprovar aqui: aprove na página da plataforma.
 TOO_MANY: Uma pergunta lê no máximo 10 fontes, e você indicou 3.
+TWO_WAIT: Mais de uma coisa espera a sua resposta, então não fiz nada. Responda à mensagem certa.
 UNCHECKED: Esta resposta não está na forma esperada; confira com as fontes.
 UNDERSTOOD_AGENTS: mostrar os agentes e o uso de hoje
 UNDERSTOOD_ALL_ACCOUNTS: de todas as contas

@@ -395,25 +395,21 @@ def card_cancel(project: str, sender, task_id: int, line: str) -> dict:
 
 
 def asked_open(project: str, sender) -> dict:
-    """What waits for a yes or a no of this messaging sender, and when each was asked (the one count, `drafts.stamp`): any of "draft" (a question about a reminder or a write), "plan" and "router".
-    Reads, changes nothing. Not an operation of the table."""
+    """What waits for a yes or a no of this messaging sender, each with what names its message: "draft" (a question about a reminder or a write: the id of its message, None when it did not go out),
+    "plan" (the item of the plan) and "router" (the number of the decision). Reads, changes nothing. Not an operation of the table."""
     found = {}
     draft = ops_natural._live(ops_natural._slot("messaging", sender))
     if draft is not None and ops_natural._owner(draft) != "ops":      # the choice of a file takes a number, never a yes or a no
-        found["draft"] = drafts.asked("messaging", sender) or 0
+        found["draft"] = draft.get("message_id")
     plan = plan_confirm.live(project, sender)
     if plan is not None:
-        found["plan"] = plan.get("order", 0)
-    if not found:      # the router's question alone needs no choice: the store is not read
-        return found
+        found["plan"] = plan["id"]
     try:
         ctx = ops_say.core.context(project)
-        if ops_say.may_talk(ctx, "messaging", sender) and ops_say._open_question(ctx, "messaging", sender) is not None:
-            item = ops_say.pending_items.find(ops_say._binding_key(ctx, sender), "router")
-            found["router"] = item.get("order", 0) if item else 0
+        question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
     except Exception:      # noqa: BLE001  (a store that cannot be read: the line's moment says UNREAD, and no router question is answered)
-        pass
-    return found
+        question = None
+    return found if question is None else {**found, "router": question}
 
 
 UNREAD = "?"      # the router's question of a moment whose store could not be read: whatever waits when the line is read is not what it answers
@@ -437,7 +433,7 @@ def arrived(project: str, ctx, sender, line: str, later: bool = False, of_card=N
         moment.update(plan=None, asked=None)
     if of_card:      # CARD-CANCEL: the line is a reply to a card (the item of the plan it asks about, or True): it answers and ends nothing else that is open
         draft = question = None
-    if only is not None:      # a yes or a no with no reply reaches what was asked last (`asked_open`); what is older waits
+    if only is not None:      # a yes or a no with no reply reaches the one question it acts on (`Bridge.one_question`); what else is open waits
         draft = draft if only == "draft" else None
         question = question if only == "router" else None
     return {**moment, "n": line_received.tick(), "draft": draft, "question": question}

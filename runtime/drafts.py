@@ -18,7 +18,7 @@ Three kinds of owner keep a draft here, and each sees only its own:
   "write"    the open question of a write to the person's own accounts asked in words (package NR-5, runtime/ops_natural_writes.py): the slots read so far, the question and
              the person's lines (for the check that no slot was guessed); memory only, ten minutes, one per channel and sender, so it replaces a reminder question and the other way round
 
-`put(channel, sender, draft, owner)`, `get(channel, sender, owner)`, `pop(channel, sender, owner)` and `drop(channel, sender)`; for a write's question, `turn(channel, sender)` and `sent(channel, sender, text, ok, at)`;
+`put(channel, sender, draft, owner)`, `get(channel, sender, owner)`, `pop(channel, sender, owner)` and `drop(channel, sender)`; for a write's question, `turn(channel, sender)` and `sent(channel, sender, text, ok, at, message_id)`;
 which line answers it is the rule of `line_received.newer` (DRAFT-ONCE). A draft
 carries its own clock (`at`, a monotonic time) when its owner keeps one; the operations layer's drafts carry `expires`, and `get` treats an expired one as
 gone. A test replaces `clock`.
@@ -39,22 +39,6 @@ clock = time.monotonic   # a test replaces it
 _LOCK = threading.RLock()
 _DRAFTS = {}            # (channel, sender) -> {"owner", "draft": {...}}
 _TURNS = {}             # (channel, sender) -> [its lock, how many threads hold or wait for it]; gone when that is none
-_ASKED = 0              # the count of what was asked (CARD-CANCEL): the order of the questions that wait for a yes or a no
-
-
-def stamp() -> int:
-    """The next number of the order in which questions were asked: a draft takes one when it is kept, and so do a plan, the router's binding and a card (their callers)."""
-    global _ASKED
-    with _LOCK:
-        _ASKED += 1
-        return _ASKED
-
-
-def asked(channel: str, sender: str):
-    """When the sender's draft was asked (`stamp`), or None."""
-    with _LOCK:
-        entry = _DRAFTS.get((channel, sender))
-        return None if entry is None or _gone(entry) else entry["asked"]
 
 
 def _gone(entry) -> bool:
@@ -62,8 +46,8 @@ def _gone(entry) -> bool:
     return expires is not None and expires <= clock()
 
 
-def put(channel: str, sender: str, draft: dict, owner: str, ttl=None, asked=None) -> None:
-    """Keep `draft` for this sender, replacing any draft they have. With `ttl` it expires then (seconds from now). With `asked` (the stamp it had) a draft that is kept, not asked again."""
+def put(channel: str, sender: str, draft: dict, owner: str, ttl=None) -> None:
+    """Keep `draft` for this sender, replacing any draft they have. With `ttl` it expires then (seconds from now)."""
     if owner not in OWNERS:
         raise ValueError(f"no such owner of a draft: {owner!r}")
     with _LOCK:
@@ -72,7 +56,7 @@ def put(channel: str, sender: str, draft: dict, owner: str, ttl=None, asked=None
         while len(_DRAFTS) >= MAX and (channel, sender) not in _DRAFTS:
             del _DRAFTS[next(iter(_DRAFTS))]
         _DRAFTS.pop((channel, sender), None)
-        _DRAFTS[(channel, sender)] = {"owner": owner, "draft": dict(draft, **({"expires": clock() + ttl} if ttl else {})), "asked": stamp() if asked is None else asked}
+        _DRAFTS[(channel, sender)] = {"owner": owner, "draft": dict(draft, **({"expires": clock() + ttl} if ttl else {}))}
 
 
 def get(channel: str, sender: str, owner=None):
@@ -111,12 +95,18 @@ class turn:
                 del _TURNS[self.key]
 
 
-def sent(channel: str, sender: str, text: str, ok: bool, at: float) -> None:
+def sent(channel: str, sender: str, text: str, ok: bool, at: float, message_id=None) -> None:
     """A message to the sender ended its send, well (`ok`, at `at`, the bridge's wall clock) or not. It counts when it holds the question of their write draft: the first good send is when the
-    question went out ("shown"); a failed one before that marks it as not shown ("failed")."""
+    question went out ("shown"); a failed one before that marks it as not shown ("failed"). The draft keeps the id of the last message that asked it, a reminder question of the operations layer too
+    (CARD-CANCEL: a bare word with two things open acts on the last message only)."""
     with _LOCK:
-        draft = get(channel, sender, "write")
-        if draft is None or draft.get("shown") is not None or not draft.get("question") or draft["question"] not in (text or ""):
+        draft = get(channel, sender)
+        question = (draft or {}).get("question") or (draft or {}).get("sentence")
+        if not question or question not in (text or ""):
+            return
+        if ok:
+            draft["message_id"] = message_id
+        if get(channel, sender, "write") is None or draft.get("shown") is not None:
             return
         draft.update({"shown": at, "failed": False} if ok else {"failed": True})
 
@@ -128,7 +118,6 @@ def again(channel: str, sender: str, n: int, at: float) -> None:
         draft = get(channel, sender, "write")
         if draft is not None and draft.get("failed"):
             draft.update({"n": n, "kept": at})
-            _DRAFTS[(channel, sender)]["asked"] = stamp()
 
 
 def pop(channel: str, sender: str, owner=None):
@@ -172,13 +161,6 @@ class View(collections.abc.MutableMapping):
 
     def __setitem__(self, chat, draft):
         put(self.channel, self.key(chat), draft, self.owner)
-
-    def asked(self, chat):
-        return asked(self.channel, self.key(chat))
-
-    def keep(self, chat, draft, stamped) -> None:
-        """`draft` back as it was, asked when `asked` said."""
-        put(self.channel, self.key(chat), draft, self.owner, asked=stamped)
 
     def __delitem__(self, chat):
         if pop(self.channel, self.key(chat), self.owner) is None:

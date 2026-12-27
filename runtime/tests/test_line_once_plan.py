@@ -605,7 +605,7 @@ def test_a_locked_store_never_stops_the_line_nor_leaves_the_plan_closed(desk, mo
 
 
 def test_a_no_to_a_question_that_could_not_be_read_says_so(desk, monkeypatch):
-    once_broken(monkeypatch, ops_say, "_open_question", sqlite3.OperationalError("database is locked"))
+    once_broken(monkeypatch, ops_say, "_open_question", sqlite3.OperationalError("database is locked"), times=2)      # what waits is read first (CARD-CANCEL), then the line's moment
     desk.brig.say("no", sender=OWNER)
     assert desk.brig.idle() and desk.brig.texts()[-1] in phrases.every("QUESTION_UNREAD") and requests(desk.world) == []
 

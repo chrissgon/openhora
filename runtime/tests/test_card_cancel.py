@@ -14,6 +14,7 @@ import standin_tree as st
 
 ek = st.load("entry_kit")
 operations, phrases, turn_order = st.load("operations"), st.load("phrases"), st.load("turn_order")
+TWO_WAIT = phrases.text("TWO_WAIT", {"language": "en"})
 OPENS = ("router", "write", "reminder", "plan", "account")
 FREE_LINE = "leave the blue colour"
 
@@ -183,8 +184,8 @@ def test_a_reply_to_a_card_is_never_the_answer_to_the_question_of_the_router(wor
 
 
 def test_a_line_that_is_no_reply_and_a_reply_to_a_message_that_is_no_card_are_read_as_before(world):
-    w = world("effect", "write")
-    assert w.reply("cancel", reply_to="nothing") == [phrases.text("NW_CANCELLED", {"language": "en"})] and waiting(w)[0] == [] and state(w, w.number)[0] == "open"
+    w = world("nocard", "write")
+    assert w.reply("cancel", reply_to="nothing") == [phrases.text("NW_CANCELLED", {"language": "en"})] and waiting(w)[0] == []
 
 
 def test_a_person_who_may_not_cancel_is_refused_as_without_the_open_question(world, monkeypatch):
@@ -249,7 +250,7 @@ def test_a_no_sent_as_a_reply_to_the_question_about_a_reminder_that_is_open_is_i
     assert len(said) == 1 and phrases.text("PLAN_GONE", {"language": "en"}) not in said and waiting(w)[0] == [] and state(w, w.number)[0] == "open"
 
 
-# --- a bare yes or no with no reply answers the question that was asked last (review of CARD-CANCEL) -------------------------------------------------------
+# --- a bare word with two things open acts on the question that is the chat's last message, else on nothing (review of CARD-CANCEL) -------------------------------------------------------
 
 
 def drafts_of():
@@ -290,13 +291,177 @@ def test_a_no_after_a_cancel_asked_refuses_the_cancel_and_not_the_older_question
     assert drafts_of() == before and not plans_of() and state(w, w.number)[0] == "open"
 
 
-def test_a_question_asked_last_is_still_the_answered_one_when_another_message_followed_it(world):
+@pytest.mark.parametrize("word", ("yes", "no", "sim, cancela", "sim?"))
+def test_a_message_after_the_question_leaves_two_things_open_and_a_bare_word_does_nothing(world, word):
+    w = world("review", "reminder")
+    w.reply("cancel")
+    w.b.bridge.reply(ek.OWNER, "A sentence after the question.")
+    before = waiting(w), outside(w)
+    assert w.reply(word, None)[-1] == TWO_WAIT and (waiting(w), outside(w)) == before
+
+
+@pytest.mark.parametrize("word", ("yes", "no"))
+@pytest.mark.parametrize("question", ("reminder cancel", "write", "router"))
+def test_with_one_question_open_a_message_that_came_after_it_changes_nothing(world, question, word):
+    """The rule for a line that asks nothing (a progress line, a receipt, a reminder that was delivered): nothing else the word could answer is known, so it is read as it was before CARD-CANCEL."""
+    w = world("nocard")
+    {**ASK, **DRAFTS}[question](w)
+    before = json.dumps([str(e["draft"]) for e in ek.drafts._DRAFTS.values()]), router_of(w)
+    w.b.bridge.reply(ek.OWNER, "Reminder: call Ana.")
+    assert TWO_WAIT not in w.reply(word, None) and (json.dumps([str(e["draft"]) for e in ek.drafts._DRAFTS.values()]), router_of(w)) != before
+
+
+@pytest.mark.parametrize("word", ("yes", "no"))
+@pytest.mark.parametrize("card", ("effect", "acceptance"))
+def test_a_card_that_came_after_the_question_of_the_router_takes_no_bare_word(world, card, word):
+    w = world("nocard", "router")
+    SENT_BY_THE_MACHINE["delivery" if card == "acceptance" else card](w)
+    before = waiting(w), outside(w)
+    assert w.reply(word, None)[-1] == TWO_WAIT and (waiting(w), outside(w)) == before
+
+
+@pytest.mark.parametrize("last", ("question", "file"))
+def test_a_question_of_a_run_and_a_file_that_came_after_the_question_about_a_reminder_ask_something_too(world, last):
+    w = world("nocard", "reminder")
+    draft = ek.drafts.get("messaging", ek.OWNER_KEY)
+    decision(w, "question") if last == "question" else card_file(w)
+    ek.drafts.put("messaging", ek.OWNER_KEY, draft, "remind")      # the file that came dropped it; both live at once, as the stores hold them
+    before = waiting(w)
+    assert w.reply("no", None)[-1] == TWO_WAIT and waiting(w) == before
+
+
+def test_the_notice_of_the_conversation_that_is_the_last_message_takes_the_word_beside_two_things_open(world, monkeypatch):
+    w, heard = world("effect", "reminder"), []
+    record(w, "conversation-notice", delivered=1.0)
+    w.b.bridge.last_sent[ek.OWNER] = "777"
+    monkeypatch.setattr(w.b.bridge.notice, "answer", lambda project, chat, rec, word: heard.append(word))
+    before = waiting(w)
+    w.b.bridge.handle(update_of(w, "no", 2.0))
+    assert heard == ["off"] and waiting(w) == before
+
+
+def test_a_word_said_before_the_last_question_went_out_acts_on_neither(world):
+    w = world("review", "reminder")
+    ask_router(w)
+    before, went = waiting(w), w.b.bridge.last_at[ek.OWNER]
+    w.b.bridge.handle(update_of(w, "yes", went - 1))
+    ek.settle(w)
+    assert waiting(w) == before and ek.sent_rows(w)[-1]["message"]["text"] == TWO_WAIT
+    w.b.bridge.handle(update_of(w, "yes", w.b.bridge.last_at[ek.OWNER] + 1))
+    ek.settle(w)
+    assert waiting(w) == before, "the last message is the sentence now: a word goes on doing nothing until it is a reply"
+
+
+def update_of(w, text, received):
+    return {"id": "9001", "sender": ek.OWNER, "chat": ek.OWNER, "private": True, "text": text, "action": None, "reply_to": None, "received": received}
+
+
+@pytest.mark.parametrize("word", ("yes", "no"))
+def test_a_question_that_did_not_go_out_takes_no_bare_word_beside_another(world, monkeypatch, word):
+    w = world("nocard", "plan")
+
+    def broken(*args, **more):
+        raise ek.providers.MessengerError("network", "down")
+    with monkeypatch.context() as patched:
+        patched.setattr(w.b.bridge.messenger, "send", broken)
+        ask_forget(w)
+    before = waiting(w)
+    assert before[0] and before[1] and w.reply(word, None)[-1] == TWO_WAIT and waiting(w) == before
+
+
+@pytest.mark.parametrize("word", ("cancel", "sim, cancela", "sim?", "yes"))
+def test_a_bare_word_in_any_reader_acts_on_the_plan_asked_after_the_question_about_a_reminder(world, word):
+    """What the count let through: the two readers do not take the same words, and the older question's took what the newer one's did not."""
     w = world("review", "reminder")
     before = drafts_of()
     w.reply("cancel")
+    w.reply(word, None)
+    assert drafts_of() == before
+
+
+def test_a_question_asked_again_is_the_last_message(world):
+    w = world("nocard", "account")
+    asked = w.b.bridge.last_sent[ek.OWNER]
+    ask_forget(w)
+    before, w.refs["asked"] = drafts_of(), asked
+    w.reply("yes", "asked")      # the account is asked again
+    w.reply("no", None)
+    assert drafts_of() == before and not plans_of()
+
+
+@pytest.mark.parametrize("question", ("reminder", "write"))
+def test_a_bare_word_sent_as_a_reply_to_the_sentence_does_nothing_and_one_to_the_question_answers_it(world, question):
+    w = world("effect", question)
     w.b.bridge.reply(ek.OWNER, "A sentence after the question.")
-    assert w.reply("yes", None)[-1] == phrases.text("PLAN_NOT_LAST", {"language": "en"})
-    assert drafts_of() == before and plans_of() and state(w, w.number)[0] == "open"
+    before = waiting(w)
+    w.refs["asked"] = drafts_of() and next(iter(ek.drafts._DRAFTS.values()))["draft"]["message_id"]
+    w.reply("no", None)
+    w.refs["said"] = w.b.bridge.last_sent[ek.OWNER]
+    assert w.reply("no", "said")[-2:] == [TWO_WAIT, TWO_WAIT] and waiting(w) == before
+    w.reply("no", "asked")
+    assert not drafts_of() and state(w, w.number)[0] == "open"
+
+
+def test_a_reminder_question_of_the_operations_layer_keeps_the_id_of_its_message():
+    who = ("messaging", "telegram:1")
+    ek.drafts.put(*who, {"need": "time", "question": "At what time?", "message_id": None}, "remind")
+    try:
+        ek.drafts.sent(*who, "Note. At what time?", True, 1.0, "m7")
+        assert ek.drafts.get(*who)["message_id"] == "m7"
+        ek.drafts.sent(*who, "Another sentence.", True, 2.0, "m8")
+        ek.drafts.sent(*who, "At what time?", False, 3.0, "m9")
+        assert ek.drafts.get(*who)["message_id"] == "m7"
+    finally:
+        ek.drafts.drop(*who)
+
+
+@pytest.mark.parametrize("word", ("yes", "no"))
+def test_on_email_two_questions_and_a_bare_word_with_no_reply(world, word):
+    """There the OK of a plan is a reply to its question (rule 50): the word acts on the last message only when it is another question."""
+    w = world("nocard", "plan", platform="email")
+    ask_forget(w)
+    before = plans_of()
+    w.reply(word, None)
+    assert plans_of() == before and not drafts_of()
+    ask_forget(w)
+    draft = ek.drafts.get("messaging", ek.OWNER_KEY)
+    w.b.ask(ek.PLAN_LINE)
+    ek.drafts.put("messaging", ek.OWNER_KEY, draft, "remind")      # the line dropped it; both live at once, as the stores hold them
+    before = waiting(w)
+    assert before[0] and w.reply(word, None)[-1] == TWO_WAIT and waiting(w) == before
+
+
+def test_the_question_of_another_project_counts_and_takes_no_word_said_in_this_one(world, monkeypatch):
+    w = world("nocard", "reminder")
+    other, real = {**w.b.project, "id": "other", "name": "other", "path": "other"}, w.b.bridge.ops.asked_open
+    monkeypatch.setattr(w.b.bridge, "projects_for", lambda sender: [w.b.project, other])
+    monkeypatch.setattr(w.b.bridge.ops, "asked_open", lambda project, sender: {"router": 5} if project == "other" else real(project, sender))
+    record(w, "question", project="other", pending_id=5)
+    w.b.bridge.last_sent[ek.OWNER] = "777"
+    before = drafts_of()
+    assert w.reply("no", None)[-1] == TWO_WAIT and drafts_of() == before
+
+
+@pytest.mark.parametrize("who", ("telegram:2", "whatsapp:" + ek.OWNER))
+def test_the_question_of_another_person_or_app_does_not_count(world, who):
+    w = world("nocard", "plan")
+    ek.drafts.put("messaging", who, {"kind": "write", "question": "Which?", "message_id": "1"}, "write")
+    try:
+        assert w.reply("no", None)[-1] == phrases.text("PLAN_DROPPED", {"language": "en"})
+        assert ek.drafts.get("messaging", who) is not None
+    finally:
+        ek.drafts.drop("messaging", who)
+
+
+@pytest.mark.parametrize("question", (None, "router", "plan"))
+def test_a_no_stops_the_search_only_when_no_question_waits(world, monkeypatch, question):
+    w, stopped = world("nocard", question), []
+    monkeypatch.setattr(w.b.bridge.ops, "research_stop", lambda project, sender: stopped.append(sender) or True)
+    before = waiting(w)
+    w.reply("no", None)
+    assert (waiting(w) == before) is (question is None) and bool(stopped) is (question is None)
+    w.reply("para a pesquisa", None)
+    assert stopped, "a line that says what to stop always stops it"
 
 
 @pytest.mark.parametrize("word", ("yes", "no"))
@@ -331,7 +496,7 @@ def test_a_yes_after_a_card_was_changed_answers_neither_the_older_question_nor_t
     was, start = outside(w), len(ek.sent_rows(w))
     w.reply(word, None)
     assert outside(w) == was and drafts_of() == before
-    assert [r["message"]["text"] for r in ek.sent_rows(w)[start:]] == [phrases.text("IX_ASK_AGAIN", {"language": "en"})]
+    assert [r["message"]["text"] for r in ek.sent_rows(w)[start:]] == [TWO_WAIT]
 
 
 def test_a_yes_after_a_card_was_changed_with_nothing_else_open_answers_the_new_card(world):
@@ -386,7 +551,7 @@ def test_a_card_that_the_machine_sent_after_a_question_takes_no_bare_word(world,
     assert before
     w.reply(word, None)
     assert outside(w) == was and drafts_of() == before
-    assert [r["message"]["text"] for r in ek.sent_rows(w)[start:]] == [phrases.text("IX_ASK_AGAIN", {"language": "en"})]
+    assert [r["message"]["text"] for r in ek.sent_rows(w)[start:]] == [TWO_WAIT]
 
 
 @pytest.mark.parametrize("card", SENT_BY_THE_MACHINE)
@@ -499,3 +664,56 @@ def test_a_cancel_replied_to_a_review_that_went_back_says_the_card_is_closed(wor
     ctx["conn"].execute("UPDATE pending_decisions SET status='resolved', resolution='sent_back' WHERE id=?", (w.number,))
     ctx["conn"].commit()
     assert w.reply("cancel") == [phrases.text("TAP_CLOSED", {"language": "en"})] and not plans_of() and state(w, w.number)[2] != "cancelled"
+
+
+def test_the_choice_of_a_file_takes_a_number_and_is_no_question_for_a_bare_word(world):
+    w = world("nocard", "plan")
+    ek.drafts.put("messaging", ek.OWNER_KEY, {"kind": "which", "question": "Which file?", "message_id": "1"}, "ops")
+    w.b.bridge.reply(ek.OWNER, "A sentence after the question.")      # neither is the last message
+    assert w.reply("no", None)[-1] == phrases.text("PLAN_DROPPED", {"language": "en"})
+
+
+def test_a_forwarded_word_is_no_bare_word_of_the_person(world):
+    w = world("review", "reminder")
+    w.reply("cancel")
+    w.b.bridge.reply(ek.OWNER, "A sentence after the question.")
+    start = len(ek.sent_rows(w))
+    w.b.bridge.handle({**update_of(w, "yes", w.b.bridge.last_at[ek.OWNER] + 1), "forwarded": True})
+    ek.settle(w)
+    assert TWO_WAIT not in [row["message"]["text"] for row in ek.sent_rows(w)[start:]] and plans_of()
+
+
+def test_a_word_in_question_form_to_the_plan_that_is_last_never_reaches_the_older_question_of_the_router(world, monkeypatch):
+    w, offered, real = world("review", "router"), [], ek.ops_turn.arrived
+    w.reply("cancel")      # asks "Shall I go ahead?": the plan is now the last message, and the question of the router waits
+    assert router_of(w) is not None and plans_of()
+
+    def seen(*args, **more):
+        moment = real(*args, **more)
+        offered.append(moment["question"])
+        return moment
+    monkeypatch.setattr(ek.ops_turn, "arrived", seen)
+    w.reply("sim?", None)
+    assert offered == [None]
+
+
+def test_the_question_of_the_router_that_is_the_last_message_is_given_the_word(world, monkeypatch):
+    w, offered, real = world("effect", "reminder"), [], ek.ops_turn.arrived
+    ask_router(w)
+    assert drafts_of(), "two things wait"
+
+    def seen(*args, **more):
+        moment = real(*args, **more)
+        offered.append(moment["question"])
+        return moment
+    monkeypatch.setattr(ek.ops_turn, "arrived", seen)
+    asked = router_of(w)
+    w.reply("yes", None)
+    assert offered == [asked]
+
+
+def test_the_one_question_of_a_line_is_not_kept_for_the_next(world):
+    w = world("review", "reminder")
+    w.reply("cancel")
+    w.reply("yes", None)
+    assert getattr(w.b.bridge.scope, "only", None) is None

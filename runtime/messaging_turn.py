@@ -484,13 +484,11 @@ KINDS = {
 }
 
 
-def _asked_last(turn):
-    """For a bare yes or no with no reply: which of what waits was asked last (`Bridge.asked_last`), else None."""
-    if turn.kind not in FREE or turn.forwarded or turn.update.get("reply_to") or natural.confirm_kind(turn.first_line) is None:
+def _one_question(turn):
+    """For a bare word (`natural.only_answers`) that is no reply to a card: the one question it acts on (`Bridge.one_question`), else None."""
+    if turn.kind not in FREE or turn.forwarded or turn.of_card or not natural.only_answers(turn.first_line):
         return None
-    if card_words.question_form(turn.first_line) or greeting.as_question(turn.first_line):
-        return None
-    return turn.bridge.asked_last(turn.listed, turn.chat, cards=not turn.email)
+    return turn.bridge.one_question(turn)
 
 
 def frame(bridge, turn) -> bool:
@@ -499,18 +497,18 @@ def frame(bridge, turn) -> bool:
     turn.bridge = bridge
     bridge.remind.discarded.discard(turn.chat)
     card = turn.of_card
-    newest = _asked_last(turn)
-    if newest == "two":
-        bridge.two_wait(turn.listed, turn.chat)
-        turn.frame_kind = "decision-card-word"      # the guard of a card's word (L64): no kind read the line, so no question is dropped
+    one = _one_question(turn)
+    if one == "none":
+        bridge.reply(turn.chat, bridge.t("TWO_WAIT", project=turn.project), turn.project)
+        turn.frame_kind = "decision-card-word"      # the two-question guard (L64): no kind read the line, so no question is dropped
         return True
-    if newest is not None:
-        bridge.scope.only = newest      # `Bridge.arrived`: the line reaches the operations layer with what was asked last only
+    if one not in (None, "alone"):
+        bridge.scope.only = one      # `Bridge.arrived`: the line reaches the operations layer with that question only
     for name in turn_order.kinds():
         if card is not None and not turn_order.reads_card(name, card.get("kind")):
             continue      # CARD-CANCEL: a reply to a card is about that card
-        if newest is not None and name in turn_order.OLDER_THAN.get(newest, ()):
-            continue      # a yes or a no with no reply answers what was asked last; what is older waits
+        if name in turn_order.DEAF.get(one, ()):
+            continue
         kind = KINDS[name]
         found = kind.applies(bridge, turn)
         if found and kind.take(bridge, turn, found):
