@@ -58,6 +58,7 @@ sys.path.insert(0, HERE)
 import autonomy  # noqa: E402  (the same folder: the class of targets)
 import effects  # noqa: E402
 import isolated  # noqa: E402
+import project_config  # noqa: E402  (the resolver of this checkout, whose `without_message` reads what the gate printed)
 import workcopy  # noqa: E402  (the credential formats, loaded from this checkout)
 
 PROVIDER_CLASS = "publisher:<platform>"
@@ -259,7 +260,8 @@ def policy_judgement(root: str, project: str, doc: dict, run_script, policy_file
     except (OSError, subprocess.SubprocessError) as e:
         return False, f"the engagement gate could not run ({type(e).__name__}): nothing was sent", {}
     if done.returncode != 0:
-        return False, "the engagement gate failed: " + " ".join((done.stderr or "").split())[-300:], {}
+        said = project_config.resolver(root).without_message(done.stderr or "")      # before it is cut: the message of a gate that broke can quote the comment or the reply
+        return False, "the engagement gate failed: " + " ".join(said.split())[-300:], {}
     try:
         answer = json.loads(done.stdout)
     except ValueError:

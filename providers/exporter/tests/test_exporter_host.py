@@ -12,7 +12,6 @@ import json
 import os
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 
 import pytest
 
@@ -40,7 +39,7 @@ def frames(*files, end=b"END\n"):
 INFO = json.dumps({"counts": {"rows": 2}, "tool_versions": {"openpyxl": "3.0.9"}}).encode()
 
 
-def stand_in(output=b"a,b\n", fmt="csv", info=INFO, code=0, seen=None):
+def stand_in(output=b"a,b\n", fmt="csv", info=INFO, code=0, seen=None, stderr="the tail", truncated=False):
     def run(command, name, timeout, stdout_cap=None):
         if seen is not None:
             seen.update(command=command, name=name, timeout=timeout, cap=stdout_cap)
@@ -49,7 +48,7 @@ def stand_in(output=b"a,b\n", fmt="csv", info=INFO, code=0, seen=None):
             if mount:
                 path = mount.split(":")[0]
                 seen["input_during_run"] = Path(path).read_bytes()
-        return SimpleNamespace(returncode=code, stdout=frames((f"output.{fmt}", output), ("info.json", info)), stderr="the tail")
+        return box.Finished(code, stderr, truncated, frames((f"output.{fmt}", output), ("info.json", info)))
     return run
 
 
@@ -207,3 +206,12 @@ def test_the_verbs_refuse_what_they_should(tmp_path, capsys):
     assert render.main(["build", "--dry-run"]) == 0
     printed = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert printed["dry_run"] is True and printed["would"]["tag"] == render.image_tag()
+
+
+def test_a_container_that_breaks_is_said_without_its_message(tmp_path):
+    """RUN-OUT-3: a traceback is its class, files and lines. Of more than the cap, nothing: the line a traceback begins with may have been dropped."""
+    trace = "Traceback (most recent call last):\n  File \"/opt/_inner.py\", line 9, in main\n    main()\nValueError: Zanzibar owes us" + " Zanzibar" * 100 + "\n"      # longer than the cut: it must be read first
+    for n, (stderr, cut, said) in enumerate(((trace, False, "failed: unexpected error ValueError at _inner.py:9"), ("Zanzibar owes us", True, "failed: exit 1"))):
+        with pytest.raises(render.ProviderError) as refused:
+            render.render("csv", b"a\n", run=stand_in(code=1, stderr=stderr, truncated=cut), image=IMAGE)
+        assert str(refused.value).endswith(said) and "Zanzibar" not in str(refused.value), str(refused.value)

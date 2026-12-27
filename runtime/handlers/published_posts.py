@@ -151,7 +151,7 @@ def _cli(argv: list, what: str) -> dict:
     except ValueError:
         printed = None
     if not isinstance(printed, dict):
-        tail = " ".join(done.stderr.strip().split())[-300:]
+        tail = " ".join(_resolver().without_message(done.stderr).split())[-300:]
         raise failed(f"{what} failed (exit {done.returncode}): {tail}")
     return printed
 

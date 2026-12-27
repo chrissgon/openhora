@@ -677,3 +677,13 @@ def test_the_resolver_finds_the_class_and_one_implementation_and_gives_it_the_mi
     assert "script" in resolver.ROLES and "script:project" not in resolver.LISTED
     planted = {"OPENAI_API_KEY": "planted-" + "a1" * 10, "NOTION_TOKEN": "planted-" + "b2" * 10, "PATH": "/bin", "SCRIPT_PROVIDER": "container"}
     assert resolver.provider_environment("script:project", planted) == {"PATH": "/bin", "SCRIPT_PROVIDER": "container"}
+
+
+def test_a_container_that_breaks_is_said_without_its_message(tmp_path, quiet):
+    """RUN-OUT-3: a traceback is its class, files and lines. Of more than the cap, nothing: the line a traceback begins with may have been dropped."""
+    trace = "Traceback (most recent call last):\n  File \"/opt/_inner.py\", line 9, in main\n    main()\nValueError: Zanzibar owes us" + " Zanzibar" * 100 + "\n"      # longer than the cut: it must be read first
+    script, out = script_file(tmp_path)
+    for stderr, cut, said in ((trace, False, "failed: unexpected error ValueError at _inner.py:9"), ("Zanzibar owes us", True, "failed: exit 1")):
+        with pytest.raises(host.ProviderError) as refused:
+            host.run_script(script, "py", out, run=lambda *a, **k: box.Finished(1, stderr, cut, b""), docker=FakeDocker(), base=IMAGE, platform="darwin")
+        assert str(refused.value).endswith(said) and "Zanzibar" not in str(refused.value), str(refused.value)

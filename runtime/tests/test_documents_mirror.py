@@ -729,3 +729,12 @@ def test_a_persons_edit_after_the_runtimes_own_write_is_still_rejected_on_a_read
 def test_the_manifests_of_the_real_checkout_never_break_the_mirror():
     entries = docs._entries(str(st.REPO))  # a new partial manifest of a skill outside the packs in use must not fail it
     assert entries and all("path" in e and "machine_files" in e for e in entries)
+
+
+def test_a_checker_that_breaks_is_said_without_its_message(tree):
+    """RUN-OUT-3: the reason goes to the record, to the person and to a notice on the page; a checker that broke quotes the edit."""
+    checker = tree["tree"] / "skills" / "demo-asks" / "scripts" / "check_doc.py"
+    checker.write_text("print('1 row read')\ndef check():\n    raise KeyError('Zanzibar owes us')\ncheck()\n", encoding="utf-8")
+    entry = docs.entry_for(str(tree["tree"]), MARKET)
+    ok, why = docs.check_edit(str(tree["tree"]), str(tree["project"]), entry, MARKET, "# An edit\n")
+    assert ok is False and why == "check_doc.py failed: 1 row read\nunexpected error KeyError at check_doc.py:4 > check_doc.py:3"

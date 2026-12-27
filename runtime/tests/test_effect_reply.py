@@ -507,6 +507,20 @@ def test_the_gate_sending_the_reply_to_the_inbox_runs_nothing_and_the_reasons_ar
     assert all(c[0] == "posts" for c in publisher_calls(tree))  # not even the dry run
 
 
+def test_a_gate_that_breaks_is_said_without_its_message_and_one_that_refuses_keeps_its_words(tree):
+    """RUN-OUT-3: the message of a broken gate can quote the comment or the reply, and `why` goes to the inbox item, the project's inbox file and the engagement log."""
+    approve(tree)
+    gate = tree["tree"] / "skills" / "mkt-engage" / "scripts" / "policy_gate.py"
+    for text, why in (("def judge():\n    raise KeyError('Zanzibar owes us' + ' Zanzibar' * 100)\njudge()\n",
+                       "the engagement gate failed: unexpected error KeyError at policy_gate.py:3 > policy_gate.py:2"),
+                      ("import sys\nprint('error: --log: line 3 is not JSON', file=sys.stderr)\nsys.exit(2)\n",
+                       "the engagement gate failed: error: --log: line 3 is not JSON")):
+        gate.write_text(text, encoding="utf-8")
+        out = execute(tree)
+        assert out["executed"] is False and out["why"] == why
+    assert sent(tree) == [] and actions(tree) == []
+
+
 def test_both_conditions_hold_the_gates_auto_alone_sends_nothing(tree):
     # No standing approval: the gate (which also reads the state file) cannot make the operation send.
     out = execute(tree)

@@ -577,7 +577,7 @@ def run_script(script_path: str, kind: str, out_dir: str, *, image=None, lock_sh
     except box.ContainerError as e:
         raise ProviderError(e.code, f"the script did not finish ({e.code})") from None
     if done.returncode != 0:
-        tail = " ".join((done.stderr or "").split())[-300:]
+        tail = box.last_words(done)
         raise ProviderError("container_failed", f"the container failed: {tail or 'exit ' + str(done.returncode)}")
     outputs = parse_frames(done.stdout)
     try:

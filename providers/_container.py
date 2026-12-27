@@ -21,6 +21,7 @@
                           only its first `stdout_cap` bytes are kept: a container that writes more is killed and removed
                           (output_too_large). A job whose result is a stream (the converter's frames) takes it this way,
                           out of a memory-backed folder of its own, and the host decides what to write from it;
+  last_words(finished)    the end of what a container that failed printed on standard error, for a refusal: a traceback without its message;
   remove(name), stop(name)    end a container by name; never raise;
   require_local_daemon()  refuse a docker client that talks to a daemon that is not on this machine (a unix socket);
   reap(label)             remove every container, and every network, of the run label whose deadline label has passed (what a
@@ -426,6 +427,13 @@ def run(command: Sequence[str], name: str, timeout: float, *, stdout_cap: Option
             remove(name)
         for sig, handler in previous:
             signal.signal(sig, handler)
+
+
+def last_words(done: Finished, limit: int = 300) -> str:
+    """The end of what a container that failed printed on standard error, on one line, for the refusal of the provider that ran it. A traceback is its class,
+    files and lines (`without_message` of providers/resolve.py): its message can quote the document. Nothing when more than STDERR_CAP bytes were
+    printed: the line a traceback begins with may be in the part that was dropped."""
+    return "" if done.truncated else " ".join(_resolver().without_message(done.stderr or "").split())[-limit:]
 
 
 def create_network(name: str, internal: bool, label: str, deadline: int) -> None:
