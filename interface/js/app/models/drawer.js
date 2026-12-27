@@ -95,7 +95,9 @@ import { decisionIdsOf } from "./chat-decisions.js";
  * from the page's store (`unsent.js`).
  * The memory item in edit (its id, and the service's refusal of the last save), the external-content filter of Memory, and the erase dialog open now
  * (the screen's own spec of it, so that a redraw keeps it standing).
- * @typedef {{ text: string, after: number, until?: number }} Unsent a line the service did not take, the newest line of the conversation when it was pressed, and, once the same words were pressed again, the newest line then: a later one is the new press's
+ * @typedef {{ text: string, after: number, until?: number, sent?: number | true, ended?: number | true, job?: string }} Unsent a line the service did not take, the newest line of the conversation when it was pressed, and, once the same words were pressed again, the newest line then: a later one is the new press's
+  *   A line the service took (`sent`) has the read cache's mark of that answer, `true` while there is none to take; `job`, the job that handles it, and
+  *   `ended`, the mark of that job's end
  * @typedef {{ tab?: string, chosen?: string | null, settingsError?: string | null, profileError?: string | null, unsent?: Unsent[], sayNote?: string | null,
  *   editing?: { id: number, error?: string | null } | null, filter?: boolean, dialog?: import("../../screens/agent_drawer.js").EraseDialog | null,
  *   memoryError?: string | null, onWay?: boolean }} DrawerMemory
@@ -548,8 +550,54 @@ export function profileOf(read, states, error) {
 }
 
 /**
+ * The text the service stores for a typed line (runtime/ops_core.py `_text`): line ends as \n, no other control character, nothing at its ends.
+ * @param {unknown} text
+ */
+const storedText = (text) => String(text || "").replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, " ").trim();
+
+/**
+ * The person's lines of a conversation that are the lines the service took, each stored line answering for one: the id of each, by its line. `taken`
+ * gets those ids.
+ * @param {Unsent[]} lines @param {{ id: number, text: string }[]} stored the person's lines of the conversation @param {Set<number>} taken
+ */
+function storedOf(lines, stored, taken) {
+  /** @type {Map<Unsent, number>} */
+  const found = new Map();
+  for (const line of lines) {
+    if (!line.sent) continue;
+    const at = stored.find((m) => !taken.has(m.id) && m.id > line.after && storedText(m.text) === storedText(line.text));
+    if (!at) continue;
+    taken.add(at.id);
+    found.set(line, at.id);
+  }
+  return found;
+}
+
+/**
+ * The lines the page keeps once the conversation read answered for some the service took, or null when it answered for none. A line goes when a read asked
+ * after the answer of its send holds it, or when a read asked after its job ended came, whatever that read holds (the service may keep other words for
+ * it). A read asked before takes nothing away. A later line with the same words is then stored after the one that answered.
+ * @param {Unsent[]} lines @param {ConversationAnswer | null | undefined} answer @param {(mark: number) => boolean} since
+ * @returns {Unsent[] | null}
+ */
+export function sentLeft(lines, answer, since) {
+  const rows = listOf(answer && answer.messages).filter((m) => m.role === "user" || m.author === "person")
+    .map((m) => ({ id: num(m.id), text: String(m.text || "") }));
+  const found = storedOf(lines, rows, new Set());
+  const after = (/** @type {unknown} */ mark) => typeof mark === "number" && since(mark);
+  const gone = new Set(lines.filter((line) => line.sent && ((found.has(line) && after(line.sent)) || after(line.ended))));
+  if (!gone.size) return null;
+  return lines.filter((line) => !gone.has(line)).map((line) => {
+    if (!line.sent) return line;
+    let newest = line.after;
+    for (const other of gone) if (storedText(other.text) === storedText(line.text)) newest = Math.max(newest, found.get(other) || 0);
+    return newest === line.after ? line : { ...line, after: newest };
+  });
+}
+
+/**
  * The Chat tab: the agent's conversation (G-32; the planning agent's is the project conversation, D-10): the person's lines and the agent's, oldest
- * first, then the lines the page could not send. A conversation read the service lacks (404) draws the one sentence.
+ * first, then the lines the page sent and the read does not hold yet, and those it could not send. A conversation read the service lacks (404) draws the one sentence.
  * An agent's answer that names open decisions carries their rows (chat-decisions.js).
  * @param {string} agent @param {Read<ConversationAnswer>} read @param {Unsent[]} unsent @param {boolean} [closed] the thread is not open to the page (G-32): nothing is read
  * @param {Decision[]} [open] every open decision of the project
@@ -574,17 +622,20 @@ export function chatOf(agent, read, unsent, closed = false, open = []) {
   // the service stores a line before it fails to answer it: a stored line with the same words, written after the press and with no answer under it, is that
   // line and is drawn once; each stored line answers for one. An answer under the second of two person lines in a row may be the first one's.
   const taken = new Set();
+  // a line the service took and the conversation does not hold yet is the person's, without a word; the stored one takes its place
+  const held = storedOf(unsent, messages.filter((m) => m.from === "person"), taken);
   const left = unsent.filter((line) => {
+    if (line.sent) return !held.has(line);
     const answered = (/** @type {number} */ i) => Boolean(messages[i + 1] && messages[i + 1].from === "agent" && !(messages[i - 1] && messages[i - 1].from === "person"));
     const at = messages.findIndex((m, i) => m.from === "person" && !taken.has(m.id) && m.id > line.after && (line.until === undefined || m.id <= line.until)
-      && m.text.trim() === line.text.trim() && !answered(i));
+      && storedText(m.text) === storedText(line.text) && !answered(i));
     if (at < 0) return true;
     taken.add(messages[at].id);
     messages[at] = /** @type {Message} */ ({ ...messages[at], status: "not answered" });
     return false;
   });
   // a line's id names its place in `unsent`, which its Discard gives back
-  left.forEach((line) => messages.push({ id: -(unsent.indexOf(line) + 1), from: "person", text: line.text, time: "", status: "not sent" }));
+  left.forEach((line) => messages.push({ id: -(unsent.indexOf(line) + 1), from: "person", text: line.text, time: "", ...(line.sent ? {} : { status: "not sent" }) }));
   // `unread`: an empty list that is not yet the conversation's; `failed`: nor will it be until it is read again
   return { messages, lane: null, ...(read.value ? {} : read.error ? { unread: true, failed: true } : { unread: true }) };
 }

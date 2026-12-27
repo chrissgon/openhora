@@ -11,7 +11,8 @@ export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "m
 
 /**
  * @typedef {typeof PLACES[number]} Place
- * @typedef {{ text: string, after: number, until?: number, refused?: boolean }} Line a chat line the service did not take (`models/drawer.js`)
+ * @typedef {{ text: string, after: number, until?: number, refused?: boolean, sent?: number | true, ended?: number | true, job?: string }} Line a chat line the service did
+ *   not take, or (`sent`) took and the conversation read does not hold yet (`models/drawer.js`)
  * @typedef {{
  *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null, from?: string | null, wait?: number | null, written?: string | null, was?: number | null,
  *   unanswered?: { text: string, after: number } | null, created?: boolean | null,

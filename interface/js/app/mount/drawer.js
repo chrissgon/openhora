@@ -31,7 +31,7 @@ import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
 import { PLANNING } from "../models/chrome.js";
 import { threadsOpen } from "../models/gaps.js";
-import { DECIDE_ON_CARD, chatKey, drawerOf, fixedRow, isNarrower, modelWord, profileBase, typedDecision } from "../models/drawer.js";
+import { DECIDE_ON_CARD, chatKey, drawerOf, fixedRow, isNarrower, modelWord, profileBase, sentLeft, typedDecision } from "../models/drawer.js";
 import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
 
 /**
@@ -203,12 +203,39 @@ export function mount(first) {
   /** @param {string} op */
   const allowed = (op) => ctx.can(op);
 
+  /** The read of the conversation as the cache holds it now, or null (none held, or a client that has no conversation). */
+  function conversationRead() {
+    const held = handles.conversation;
+    return held && "since" in held ? /** @type {import("../reads.js").ReadHandle} */ (held) : null;
+  }
+
+  /**
+   * Let go the lines the service took that the conversation read answers for. A line whose send or job ended while no conversation was held counts from
+   * now; a job's end asks one read more, which then says what was stored.
+   */
+  function settleSent() {
+    const read = conversationRead();
+    const key = keyOf("chat");
+    let lines = store().get(key)?.lines || [];
+    if (!read || !lines.some((l) => l.sent)) return;
+    if (lines.some((l) => l.sent === true || l.ended === true)) {
+      const mark = read.mark();
+      const ended = lines.some((l) => l.ended === true);
+      lines = lines.map((l) => ({ ...l, ...(l.sent === true ? { sent: mark } : {}), ...(l.ended === true ? { ended: mark } : {}) }));
+      store().put(key, { lines });
+      if (ended) read.fresh().then(() => draw());
+    }
+    const left = sentLeft(lines, /** @type {import("../models/drawer.js").ConversationAnswer | null} */ (stateOf(read).value), (mark) => read.since(mark));
+    if (left) store().put(key, { lines: left });
+  }
+
   /**
    * Follow a chat line's job to its end; when it failed, the line goes back among the unsent ones of the chat it was sent to, shown or not, with the
    * job's sentence under it. A poll that failed, or stopped, says nothing of the line: the conversation read shows whether it was stored.
    * @param {import("../reads.js").Job} job @param {string} key the store's key of the chat the line was sent to @param {{ text: string, after: number }} line
    */
   async function follow(job, key, line) {
+    const own = String(job.job);
     const kept = store();
     const trip = kept.begin(key);
     /** @type {import("../reads.js").Job | null} */
@@ -218,12 +245,17 @@ export function mount(first) {
     } catch (e) {
       last = null;
     }
+    const lines = kept.get(key)?.lines || [];
     if (!last || last.state !== "failed") {
-      trip.unknown({ onWay: false });
+      // ended, or no longer followed: the next read of the conversation says what was stored
+      const patch = lines.some((l) => l.job === own) ? { lines: lines.map((l) => (l.job === own ? { ...l, ended: /** @type {const} */ (true) } : l)) } : {};
+      trip.unknown({ onWay: false, ...patch });
     } else {
       const error = /** @type {{ error?: { message?: unknown } }} */ (last).error;
       const words = error && typeof error.message === "string" && error.message ? error.message : "The service refused it.";
-      trip.refused(words, { onWay: false, lines: [...(kept.get(key)?.lines || []), line], note: words });
+      // where it stands now: after the stored line that answered for an earlier send of the same words
+      const after = lines.find((l) => l.job === own)?.after ?? line.after;
+      trip.refused(words, { onWay: false, lines: [...lines.filter((l) => l.job !== own), { ...line, after }], note: words });
     }
     draw();
   }
@@ -438,7 +470,9 @@ export function mount(first) {
             const id = job && typeof job === "object" ? /** @type {{ job?: unknown }} */ (job).job : undefined;
             const polled = typeof id === "string" || typeof id === "number";
             // taken: a refused line with the same words was this one, sent again
-            trip.taken({ posting: false, onWay: polled, lines: (kept.get(key)?.lines || []).filter((l) => !(l.refused && l.text.trim() === text.trim())) });
+            // drawn from this answer, until the conversation read holds it
+            const taken = { ...line, sent: conversationRead()?.mark() ?? /** @type {const} */ (true), ...(polled ? { job: String(id) } : { ended: /** @type {const} */ (true) }) };
+            trip.taken({ posting: false, onWay: polled, lines: [...(kept.get(key)?.lines || []).filter((l) => !(l.refused && l.text.trim() === text.trim())), taken] });
             if (polled) follow({ .../** @type {object} */ (job), job: String(id), project: p }, key, line);
           }, (words, error) => {
             if (unauthorized(error)) { trip.unknown({ posting: false, onWay: false }); return; }
@@ -568,6 +602,7 @@ export function mount(first) {
     store().show(shower, tab === "Chat" ? [keyOf("chat")] : tab === "Profile" ? [keyOf("profile"), keyOf("memory")] : [], draw);
     const reads = saved();
     seenAfterAll();
+    settleSent();
     const chat = store().get(keyOf("chat"));
     const profiled = store().get(keyOf("profile"));
     const edited = store().get(keyOf("memory"));
