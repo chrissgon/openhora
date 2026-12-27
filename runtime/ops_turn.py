@@ -371,10 +371,10 @@ def confirmed(project: str, ctx: dict, said: str, sender, can_send, plan_ok) -> 
     return _walk(tuple(name for name in turn_order.names("ops") if name == EARLY), state)
 
 
-def line_arrived(project: str, sender, line: str, of_card=None) -> dict:
+def line_arrived(project: str, sender, line: str, of_card=None, only=None) -> dict:
     """The moment of a line of a messaging sender (`arrived`), for `say`: the bridge takes it when the line arrives, before it waits or is read. `unseen`: the question of the plan had not
     gone out when the line was received (the clock of the poll, held by the thread). Not an operation of the table."""
-    moment = arrived(project, None, sender, line, of_card=of_card)
+    moment = arrived(project, None, sender, line, of_card=of_card, only=only)
     received = line_received.current()
     moment["unseen"] = moment["plan"] is not None and (moment["shown"] is None or (received is not None and received <= moment["shown"]))
     return moment
@@ -394,10 +394,27 @@ def card_cancel(project: str, sender, task_id: int, line: str) -> dict:
     return {"reply": reply, "plan_confirm": asked, "typed": extras.get("typed")}
 
 
+def asked_open(project: str, sender) -> dict:
+    """What waits for a yes or a no of this messaging sender, and when each was asked (the one count, `drafts.stamp`): any of "draft" (a question about a reminder or a write), "plan" and "router".
+    Reads, changes nothing. Not an operation of the table."""
+    found = {}
+    draft = ops_natural._live(ops_natural._slot("messaging", sender))
+    if draft is not None and ops_natural._owner(draft) != "ops":      # the choice of a file takes a number, never a yes or a no
+        found["draft"] = drafts.asked("messaging", sender) or 0
+    plan = plan_confirm.live(project, sender)
+    if plan is not None:
+        found["plan"] = plan.get("order", 0)
+    ctx = ops_say.core.context(project)
+    if ops_say.may_talk(ctx, "messaging", sender) and ops_say._open_question(ctx, "messaging", sender) is not None:
+        item = ops_say.pending_items.find(ops_say._binding_key(ctx, sender), "router")
+        found["router"] = item.get("order", 0) if item else 0
+    return found
+
+
 UNREAD = "?"      # the router's question of a moment whose store could not be read: whatever waits when the line is read is not what it answers
 
 
-def arrived(project: str, ctx, sender, line: str, later: bool = False, of_card=None) -> dict:
+def arrived(project: str, ctx, sender, line: str, later: bool = False, of_card=None, only=None) -> dict:
     """The moment of a line of a messaging sender (LINE-ONCE-2), made when it arrives, before it waits or is read: what was open then (the module's text). Memory only, never logged.
     `later`: a later leg or try of a line whose moment did not come with it: what is open now is newer than the line, so it touches no plan. The plan is closed first,
     in memory: a store that cannot be read now (`UNREAD`) never leaves an old question open beside the line."""
@@ -410,11 +427,14 @@ def arrived(project: str, ctx, sender, line: str, later: bool = False, of_card=N
         question = ops_say._open_question(ctx, "messaging", sender) if ops_say.may_talk(ctx, "messaging", sender) else None
     except Exception:      # noqa: BLE001  (a locked store raises its own error: whatever it is, the line goes on, with a question it does not answer)
         question = UNREAD
-    if later or (of_card and moment["plan"] != of_card):
+    if later or (of_card and moment["plan"] != of_card) or only not in (None, "plan"):
         plan_confirm.settle(moment, keep=True)
         moment.update(plan=None, asked=None)
     if of_card:      # CARD-CANCEL: the line is a reply to a card (the item of the plan it asks about, or True): it answers and ends nothing else that is open
         draft = question = None
+    if only is not None:      # a yes or a no with no reply reaches what was asked last (`asked_open`); what is older waits
+        draft = draft if only == "draft" else None
+        question = question if only == "router" else None
     return {**moment, "n": line_received.tick(), "draft": draft, "question": question}
 
 

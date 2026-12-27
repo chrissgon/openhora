@@ -8,6 +8,9 @@
 - A no or a cancel, with the words code already knows, on an open decision that no word decides (a review; a card that did not offer the act) asks "Shall I go ahead?" about the cancel of that card's request: the same right, the same question and the same call as a cancel in words. No model reads it.
 - A closed decision, and an older question, are said to be closed, with the sentences there were. A card with nothing to cancel (a file that was sent) has one new sentence, `CARD_NO_CANCEL`.
 - A reply to a question card, and to a review that says "answer here", stays its answer, "no" and "yes" included (#1449, #1437); "cancel" on such a review asks about its request.
+- A bare yes or no with no reply answers the question that was asked last: a question about a reminder or a write, a plan's "Shall I go ahead?", the router's question or a decision card that went out after them. An older one stays open and is answered by its button or by a reply to it. When the newest cannot take the word, nothing is done. The order is one count in memory, lost on a restart with the questions it orders. Without this, the older question that now stays open took the "yes" meant for the cancel just asked.
+- A negation with a cancel word ("don't cancel", and the same in the other languages the words are read in) is never a cancel. A cancel sent as a reply to a card of a project that does not list the sender is answered by nothing and made nowhere.
+- With the conversation off, a no or a cancel sent as a reply to a card is still read by code, and the cancel it asks for is confirmed by "yes".
 
 This replaces, in `2026-12-26-refusal-reply-a-reply-to-the-card-of-a-refused-pull-request-answers-it.md`, that another choice drops the write question and is offered to the router's question, and that hand-over and video cards are not covered. In `2026-12-26-draft-once-a-line-answers-the-question-it-was-written-for.md` the follow-up about an older question stays for writes only.
 
@@ -15,6 +18,8 @@ This replaces, in `2026-12-26-refusal-reply-a-reply-to-the-card-of-a-refused-pul
 
 **Limits.**
 
+- A card that arrives by itself after a question about a reminder or a write is the newest question: a "yes" with no reply is the card's, and the older question is answered by a reply or its button.
+- A negation and a cancel word in one line are read as no cancel also when the person meant "no, cancel": nothing is cancelled, and the line goes on as a sentence.
 - One person has one "Shall I go ahead?" at a time (L65): the question of this cancel takes the place of a plan that waited, and says that the older question no longer waits.
 - A sentence sent as a reply to a card is a new line; a question it makes takes the place of an open one of the same kind, as any new line does.
 - "reject", which decides a card but is no plain no, sent to the question of the plan that waits is read with that plan, as any sentence: the question is open, so it is never told that it is closed.

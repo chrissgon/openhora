@@ -64,6 +64,7 @@ sys.path.insert(0, HERE)
 import card_words  # noqa: E402
 import greeting  # noqa: E402
 import interpreter_enable  # noqa: E402
+import line_received  # noqa: E402
 import mail_revise  # noqa: E402
 import natural  # noqa: E402
 import natural_writes  # noqa: E402
@@ -130,7 +131,7 @@ def _recognised(ctx: dict, line: str, sender, event: bool = False) -> bool:
     # the card that waits, and `ops_natural.recognises` now holds those private words. CANDIDATE-OUT: what is left to ask here is the code guard `turn_gate.new_request` (bare reading included, as the
     # old claim named it), which holds the reminders' and the closed forms' words; the interpreter's own word for a new request is not read here.
     new = turn_gate.new_request(line)
-    return (card_words.card_shape(line) is not None or ops_natural.peek(ctx, line, CHANNEL, sender, claim=False) or (new is not None and not (event and new in CODE_OWNED))
+    return (card_words.card_shape(line) is not None or (natural.decision(line) is not None if line_received.to_card() else ops_natural.peek(ctx, line, CHANNEL, sender, claim=False)) or (new is not None and not (event and new in CODE_OWNED))
             or greeting.is_greeting(line, helps=True))
 
 

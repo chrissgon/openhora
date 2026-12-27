@@ -165,6 +165,7 @@ class Reminders:
         update, a command, a file or a line that is not an answer, drops the question and is handled as a new one (False). A question older than DRAFT_SECONDS,
         or asked about another project, is already forgotten."""
         bridge = self.bridge
+        asked = self.drafts.asked(chat)
         draft = self.drafts.pop(chat, None)
         if draft is None:
             return False
@@ -174,7 +175,7 @@ class Reminders:
         if self.finish(project, chat, draft, kind, text, reply_to):
             return True
         if keep is not None and kind in ("text", "natural", "reply") and not text.lstrip().startswith("/") and keep():
-            self.drafts[chat] = draft          # 1b: a line that is refused drops nothing: the question waits for its answer
+            self.drafts.keep(chat, draft, asked)          # 1b: a line that is refused drops nothing: the question waits for its answer, and was not asked again
             return False
         self.discarded.add(chat)          # the line does not answer the question: a question it asks says the previous one was discarded
         return False

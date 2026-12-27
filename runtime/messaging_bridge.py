@@ -391,6 +391,7 @@ class Bridge(shell_kit.Jobs):
         self.send_lock = threading.Lock()     # guards `send_seq` and `last_sent`: the update thread and the job threads all send
         self.card_lists = {}                  # chat -> the numbered list of cards last sent: {"message_id", "at" (monotonic), "cards": [(project id, pending id, content hash)]} (memory only)
         self.list_message = {}                # chat -> the id of the message that showed the chat a numbered list the operations layer still holds (memory only): a list is open only while it is the last message (ACEITE-37)
+        self.card_asked = {}                  # id of a card's message -> when it went out (the count of `drafts.stamp`; memory only)
         self.last_message = {}                # chat -> the id of the last message sent to it (memory only): the question a draft asked is answered by a reply to it
         self.waiting = []                     # the lines kept for a busy project, oldest first (memory only): {"n", "project", "chat", "text", "since", "after"}
         self.ticket = 0
@@ -816,6 +817,9 @@ class Bridge(shell_kit.Jobs):
         # `whole` is recorded true only for a text that arrived: no file travelled in this message, or the provider confirmed the one that did.
         # A plain str (a provider that never said) is not a confirmation. A card sent while it was not approvable carries its file inline.
         confirmed = not message.get("document") or getattr(message_id, "document_failed", True) is False
+        self.card_asked[str(message_id)] = drafts.stamp()
+        while len(self.card_asked) > SENT_IDS:
+            del self.card_asked[next(iter(self.card_asked))]
         try:
             self.ledger.add({"project": project["id"], "pending_id": item["id"], "kind": item["kind"],
                              "content_sha256": card["content_sha256"], "chat": chat, "message_id": message_id,
@@ -990,7 +994,10 @@ class Bridge(shell_kit.Jobs):
         sender, chat = str(update.get("sender")), str(update.get("chat"))
         listed = self.projects_for(sender) if update.get("private") and chat == sender else []
         with self.sentences_for(sender, self.project_of(sender, listed) if listed else None):      # TT-2: the sender's `sentence_language`, for every sentence of this line
-            messaging_turn.dispatch(self, messaging_turn.Turn(update=update, sender=sender, chat=chat, listed=listed))
+            try:
+                messaging_turn.dispatch(self, messaging_turn.Turn(update=update, sender=sender, chat=chat, listed=listed))
+            finally:
+                self.scope.only = None      # what `frame` chose was for this line only
 
     def greets(self, project: dict, chat: str, text: str) -> bool:
         """S5: whether a help line in words ("ajuda", "what can you do") is a greeting that `say` answers with the summary of what this sender may do: the whole line is a greeting or
@@ -1110,7 +1117,7 @@ class Bridge(shell_kit.Jobs):
         if found is None:
             return None
         try:
-            return found(project["path"], self.key(chat), text, **({"of_card": self.scope.of_card} if getattr(self.scope, "of_card", None) else {}))
+            return found(project["path"], self.key(chat), text, **{name: value for name in ("of_card", "only") if (value := getattr(self.scope, name, None))})
         except Exception as e:      # noqa: BLE001  (whatever it is, it never stops the line)
             self.log(f"what waited when a line came could not be read ({e.__class__.__name__})")
             return None
@@ -1395,7 +1402,12 @@ class Bridge(shell_kit.Jobs):
         if told == "told":
             self.notice.read_normally(project, chat)
         moment = self.arrived(project, chat, text)
-        self.start(project, chat, "event-create", lambda: self.revise_now(project, chat, card, text, kind, moment), moment)          # the label of a row that takes no model slot: the model here is the daily route's
+        to_card = card if getattr(self.scope, "of_card", None) else None
+
+        def revise():
+            with self.about_card(to_card):
+                self.revise_now(project, chat, card, text, kind, moment)
+        self.start(project, chat, "event-create", revise, moment)          # the label of a row that takes no model slot: the model here is the daily route's
         return True
 
     def revise_now(self, project: dict, chat: str, card: dict, text: str, kind: str, moment=None) -> None:
@@ -1459,11 +1471,12 @@ class Bridge(shell_kit.Jobs):
 
     def card_cancel(self, listed: list, chat: str, card: dict, text: str) -> bool:
         """A no or a cancel sent as a reply to `card`, which no kind of the frame took (CARD-CANCEL): the request of an open decision is cancelled as a cancel in words is (the sender's right to cancel, then "Shall I go
-        ahead?": `ops_turn.card_cancel`); a decision or a question that is closed, and a card with nothing to cancel, are said so. False, with nothing said, for a project that does not list the sender, and for the
-        question of the plan that waits now."""
+        ahead?": `ops_turn.card_cancel`); a decision or a question that is closed, and a card with nothing to cancel, are said so. A card of a project that does not list the sender gets no answer and is made nowhere.
+        False, with nothing said, for the question of the plan that waits now."""
         project = next((p for p in listed if p["id"] == card["project"]), None)
         if project is None:
-            return False
+            self.log(DROPPED)      # the card's project does not list the sender (any more): nothing is made, here or in another project
+            return True
         try:
             if card.get("kind") == "plan-confirm" and (self.ops.plan_live(project["path"], self.key(chat)) or {}).get("item") == card.get("plan_item"):
                 return False      # the question of the plan that waits is not closed: the line is read with that plan, as any line sent as a reply to it
@@ -1484,12 +1497,31 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, self.command_sentence(project, done.get("typed") or "", done["reply"]), project, guard=True)
         return True
 
+    def asked_last(self, listed: list, chat: str):
+        """Which of what waits for a yes or a no was asked last, when a choice has to be made: "draft" (a question about a reminder or a write), "plan", "router" or "card" (a decision card that went
+        out after a draft's question and after all the others); None when one question at most waits and no card came after a draft's."""
+        found, newest = getattr(self.ops, "asked_open", None), {}
+        for target in listed if found is not None else ():
+            try:
+                for name, at in found(target["path"], self.key(chat)).items():
+                    newest[name] = max(at, newest.get(name, 0))
+            except self.ops.OpsError:
+                continue
+        if not newest:
+            return None
+        if "draft" in newest:      # a card and a plan have their own guard (L64: the two questions); only a draft's question would take a word meant for a card that went out after it
+            cards_at = max((self.card_asked.get(str(rec["message_id"]), 0) for _, rec, _ in self.word_cards(listed, chat)), default=0)
+            if cards_at > max(newest.values()):
+                return "card"
+        return max(newest, key=newest.get) if len(newest) > 1 else None
+
     @contextlib.contextmanager
     def about_card(self, card):
         """`say` for a line that is a reply to `card` (None: it is not): what was open when it came is not offered the line, and waits (`arrived`), but for the plan whose own question the card is."""
         self.scope.of_card = None if card is None else card.get("plan_item") or True
         try:
-            yield
+            with contextlib.nullcontext() if card is None else line_received.reply_to_card():
+                yield
         finally:
             self.scope.of_card = None
 

@@ -484,15 +484,29 @@ KINDS = {
 }
 
 
+def _asked_last(turn):
+    """For a bare yes or no with no reply: which of what waits was asked last (`Bridge.asked_last`), else None."""
+    if turn.kind not in FREE or turn.forwarded or turn.update.get("reply_to") or natural.confirm_kind(turn.first_line) is None:
+        return None
+    if card_words.question_form(turn.first_line) or greeting.as_question(turn.first_line):
+        return None
+    return turn.bridge.asked_last(turn.listed, turn.chat)
+
+
 def frame(bridge, turn) -> bool:
     """The row `frame`: the first kind of `turn_order.kinds()` that reads the line and takes it ends the row, and `turn.frame_kind` names it. A new line begins with no write question dropped by it
     (`remind.discarded`), before any kind reads it. A kind whose `take` returns False has done what it does with a line that is not its answer (the write kind drops its question), and the next kind reads it."""
     turn.bridge = bridge
     bridge.remind.discarded.discard(turn.chat)
     card = turn.of_card
+    newest = _asked_last(turn)
+    if newest is not None:
+        bridge.scope.only = newest      # `Bridge.arrived`: the line reaches the operations layer with what was asked last only
     for name in turn_order.kinds():
         if card is not None and not turn_order.reads_card(name, card.get("kind")):
             continue      # CARD-CANCEL: a reply to a card is about that card
+        if newest is not None and name in turn_order.OLDER_THAN.get(newest, ()):
+            continue      # a yes or a no with no reply answers what was asked last; what is older waits
         kind = KINDS[name]
         found = kind.applies(bridge, turn)
         if found and kind.take(bridge, turn, found):
@@ -639,12 +653,18 @@ def _answers_card(bridge, card, text: str) -> bool:
     return _asks_answer(bridge, card) and (card["kind"] == "question" or not natural.other_choice(card_words.reply_line(text)))
 
 
+NEGATORS = frozenset(("nao", "no", "not", "don", "never", "nunca", "jamais"))
+
+
 def _ends_card(turn, card) -> bool:
     """Whether the reply is, whole, a no or a cancel, as code reads them today (`natural.confirm_kind`, `card_words.card_word`), and no question; for a question about a reminder, which is closed here, also a yes."""
     said = card_words.reply_line(turn.said)
     word, kind = card_words.card_word(said), natural.confirm_kind(said)
     if card_words.question_form(said):
         return False
+    words = card_words.normal(said).split()
+    if len(words) > 1 and NEGATORS.intersection(words) and any(w.startswith("cancel") for w in words):
+        return False      # a negation with a cancel word is never a cancel
     return kind == "no" or (kind == "yes" and card.get("kind") == "reminder") or (word is not None and word["op"] == "reject" and word["n"] is None and not word["all"])
 
 

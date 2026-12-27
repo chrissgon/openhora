@@ -39,6 +39,22 @@ clock = time.monotonic   # a test replaces it
 _LOCK = threading.RLock()
 _DRAFTS = {}            # (channel, sender) -> {"owner", "draft": {...}}
 _TURNS = {}             # (channel, sender) -> [its lock, how many threads hold or wait for it]; gone when that is none
+_ASKED = 0              # the count of what was asked (CARD-CANCEL): the order of the questions that wait for a yes or a no
+
+
+def stamp() -> int:
+    """The next number of the order in which questions were asked: a draft takes one when it is kept, and so do a plan, the router's binding and a card (their callers)."""
+    global _ASKED
+    with _LOCK:
+        _ASKED += 1
+        return _ASKED
+
+
+def asked(channel: str, sender: str):
+    """When the sender's draft was asked (`stamp`), or None."""
+    with _LOCK:
+        entry = _DRAFTS.get((channel, sender))
+        return None if entry is None or _gone(entry) else entry["asked"]
 
 
 def _gone(entry) -> bool:
@@ -46,8 +62,8 @@ def _gone(entry) -> bool:
     return expires is not None and expires <= clock()
 
 
-def put(channel: str, sender: str, draft: dict, owner: str, ttl=None) -> None:
-    """Keep `draft` for this sender, replacing any draft they have. With `ttl` it expires then (seconds from now)."""
+def put(channel: str, sender: str, draft: dict, owner: str, ttl=None, asked=None) -> None:
+    """Keep `draft` for this sender, replacing any draft they have. With `ttl` it expires then (seconds from now). With `asked` (the stamp it had) a draft that is kept, not asked again."""
     if owner not in OWNERS:
         raise ValueError(f"no such owner of a draft: {owner!r}")
     with _LOCK:
@@ -56,7 +72,7 @@ def put(channel: str, sender: str, draft: dict, owner: str, ttl=None) -> None:
         while len(_DRAFTS) >= MAX and (channel, sender) not in _DRAFTS:
             del _DRAFTS[next(iter(_DRAFTS))]
         _DRAFTS.pop((channel, sender), None)
-        _DRAFTS[(channel, sender)] = {"owner": owner, "draft": dict(draft, **({"expires": clock() + ttl} if ttl else {}))}
+        _DRAFTS[(channel, sender)] = {"owner": owner, "draft": dict(draft, **({"expires": clock() + ttl} if ttl else {})), "asked": stamp() if asked is None else asked}
 
 
 def get(channel: str, sender: str, owner=None):
@@ -112,6 +128,7 @@ def again(channel: str, sender: str, n: int, at: float) -> None:
         draft = get(channel, sender, "write")
         if draft is not None and draft.get("failed"):
             draft.update({"n": n, "kept": at})
+            _DRAFTS[(channel, sender)]["asked"] = stamp()
 
 
 def pop(channel: str, sender: str, owner=None):
@@ -155,6 +172,13 @@ class View(collections.abc.MutableMapping):
 
     def __setitem__(self, chat, draft):
         put(self.channel, self.key(chat), draft, self.owner)
+
+    def asked(self, chat):
+        return asked(self.channel, self.key(chat))
+
+    def keep(self, chat, draft, stamped) -> None:
+        """`draft` back as it was, asked when `asked` said."""
+        put(self.channel, self.key(chat), draft, self.owner, asked=stamped)
 
     def __delitem__(self, chat):
         if pop(self.channel, self.key(chat), self.owner) is None:

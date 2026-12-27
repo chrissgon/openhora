@@ -31,6 +31,8 @@ import sys
 import threading
 import time
 
+import drafts
+
 MAX_ITEMS = 200            # items in memory (this spec's choice, not measured): the oldest goes first
 ROUTER_WINDOW = 3600       # seconds a bound router question may be answered by its asker's plain line (the maintainer's, 2026-10-20: one hour)
 KINDS = ("router", "plan-confirm", "research-run")
@@ -62,8 +64,10 @@ def new_item(kind: str, project: str, channel: str, sender, *, subject=None, sta
                 break
         else:  # pragma: no cover  (sixteen million ids, two hundred items)
             raise RuntimeError("no free item id")
-    return Item(id=item_id, kind=kind, project=project, channel=channel, sender=sender or "", subject=subject, asked_at=when, expires_at=None,
+    item = Item(id=item_id, kind=kind, project=project, channel=channel, sender=sender or "", subject=subject, asked_at=when, expires_at=None,
                 state=state if state is not None else {}, origin="memory")
+    item["order"] = drafts.stamp()      # when it was asked, in the one count (CARD-CANCEL)
+    return item
 
 
 def put(item: dict, limit=None):

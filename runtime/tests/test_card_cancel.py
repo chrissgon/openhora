@@ -247,3 +247,166 @@ def test_a_no_sent_as_a_reply_to_the_question_about_a_reminder_that_is_open_is_i
     w.b.bridge.remind.drafts[ek.OWNER]["message_id"] = w.refs["card"]
     said = w.reply("no")
     assert len(said) == 1 and phrases.text("PLAN_GONE", {"language": "en"}) not in said and waiting(w)[0] == [] and state(w, w.number)[0] == "open"
+
+
+# --- a bare yes or no with no reply answers the question that was asked last (review of CARD-CANCEL) -------------------------------------------------------
+
+
+def drafts_of():
+    return [(key, entry["owner"], entry["draft"].get("need") or entry["draft"].get("op")) for key, entry in ek.drafts._DRAFTS.items()]
+
+
+def router_of(w):
+    return ek.ops_say._open_question(ek.ops_core.context(w.path), "messaging", ek.OWNER_KEY)
+
+
+def plans_of():
+    return [item for item in ek.plan_items() if item["kind"] == "plan-confirm"]
+
+
+def ask_router(w):
+    """The router's question, asked by a line sent as a reply to the card, so that what was open before it stays."""
+    (w.world["adapter"] / "router-reply.md").write_text(ek.ROUTER_TEMPLATE, encoding="utf-8")
+    w.reply(ek.ROUTER_LINE)
+    assert router_of(w) is not None
+
+
+@pytest.mark.parametrize("word", ("yes", "sim", "\u0069sso"))
+@pytest.mark.parametrize("older", ("reminder", "write"))
+def test_a_yes_after_a_cancel_asked_answers_the_cancel_and_not_the_older_question(world, older, word):
+    w = world("review", older)
+    before = drafts_of()
+    assert w.reply("cancel")[-1].startswith("I understood: cancel request #")
+    w.reply(word, None)
+    assert state(w, w.number)[2] == "cancelled" and drafts_of() == before and not plans_of()
+
+
+@pytest.mark.parametrize("older", ("reminder", "write"))
+def test_a_no_after_a_cancel_asked_refuses_the_cancel_and_not_the_older_question(world, older):
+    w = world("review", older)
+    before = drafts_of()
+    w.reply("cancel")
+    assert w.reply("no", None)[-1] == phrases.text("PLAN_DROPPED", {"language": "en"})
+    assert drafts_of() == before and not plans_of() and state(w, w.number)[0] == "open"
+
+
+def test_a_question_asked_last_is_still_the_answered_one_when_another_message_followed_it(world):
+    w = world("review", "reminder")
+    before = drafts_of()
+    w.reply("cancel")
+    w.b.bridge.reply(ek.OWNER, "A sentence after the question.")
+    assert w.reply("yes", None)[-1] == phrases.text("PLAN_NOT_LAST", {"language": "en"})
+    assert drafts_of() == before and plans_of() and state(w, w.number)[0] == "open"
+
+
+@pytest.mark.parametrize("word", ("yes", "no"))
+@pytest.mark.parametrize("newer", ("reminder", "write"))
+def test_a_word_answers_the_question_about_a_reminder_or_a_write_asked_after_the_plan(world, newer, word):
+    w = world("review", "plan")
+    before = plans_of()
+    ASK[newer](w)
+    w.reply(word, None)
+    assert plans_of() == before
+
+
+@pytest.mark.parametrize("word", ("yes", "no"))
+@pytest.mark.parametrize("older", ("reminder", "write", "plan"))
+def test_a_word_answers_the_question_of_the_router_asked_after_the_other(world, older, word):
+    w = world("review", older)
+    before = drafts_of(), plans_of()
+    ask_router(w)
+    asked = router_of(w)
+    w.reply(word, None)
+    assert (drafts_of(), plans_of()) == before and router_of(w) != asked
+
+
+@pytest.mark.parametrize("word", ("yes", "\u0069sso"))
+@pytest.mark.parametrize("older", ("reminder", "write"))
+def test_a_yes_after_a_card_was_changed_never_answers_the_older_question(world, older, word):
+    w = world("effect", older)
+    before = drafts_of()
+    w.reply("muda para as 10h")
+    changed = w.b.bridge.ledger.by_message(ek.OWNER, w.b.bridge.last_sent[ek.OWNER])
+    assert changed["pending_id"] not in (None, w.number), "the change made a new card"
+    said = w.reply(word, None)
+    assert drafts_of() == before, said
+    assert ("not connected" in said[-1]) is (word == "yes"), "a yes approves the new card (this world has no account to apply it with); a word of no card does nothing"
+
+
+def test_a_question_asked_after_a_card_is_the_one_a_word_answers(world):
+    w = world("effect", "reminder")
+    w.reply("yes", None)
+    assert state(w, w.number)[0] == "open", "the word was the question's about the reminder"
+
+
+NEGATED = ("n\u00e3o cancela", "nao cancele \u0069sso", "don't cancel", "do not cancel", "no canceles", "cancela n\u00e3o", "never cancel")
+
+
+@pytest.mark.parametrize("line", NEGATED)
+@pytest.mark.parametrize("card", ("review", "plan", "acceptance"))
+def test_a_cancel_word_after_a_negation_cancels_nothing(world, monkeypatch, card, line):
+    w, heard = world(card, "reminder"), []
+    monkeypatch.setattr(w.b.bridge, "say", lambda project, chat, text: heard.append(text))
+    before = waiting(w)
+    w.reply(line)
+    assert heard == [line] and waiting(w) == before and state(w, w.number)[0] == "open"
+
+
+@pytest.mark.parametrize("question", (None, "reminder", "write"))
+def test_a_change_sent_as_a_reply_to_an_event_card_reaches_it_beside_an_open_question(world, monkeypatch, question):
+    w, read = world("effect", question), []
+    monkeypatch.setattr(w.b.bridge, "revise_now", lambda project, chat, card, text, kind, moment: read.append((card["pending_id"], text)))
+    before = drafts_of()
+    w.reply("\u00e0s 10h")
+    assert read == [(w.number, "\u00e0s 10h")] and drafts_of() == before
+
+
+# --- the lines the tests did not hold ----------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("line", ("reject 2", "reject all"))
+def test_a_reject_of_a_number_or_of_all_sent_as_a_reply_is_not_the_end_of_that_card(world, monkeypatch, line):
+    w, heard = world("review"), []
+    monkeypatch.setattr(w.b.bridge, "say", lambda project, chat, text: heard.append(text))
+    w.reply(line)
+    assert heard == [line] and state(w, w.number)[0] == "open" and not plans_of()
+
+
+def test_a_yes_sent_as_a_reply_to_a_review_cancels_nothing(world):
+    w = world("review")
+    w.reply("yes")
+    assert state(w, w.number)[0] == "open" and not plans_of()
+
+
+@pytest.mark.parametrize("line", ("cancel", "n\u00e3o"))
+def test_a_card_of_a_project_that_does_not_list_the_sender_makes_nothing_elsewhere(world, monkeypatch, line):
+    w, heard = world("review"), []
+    next(c for c in w.b.bridge.ledger.data["cards"] if c.get("pending_id") == w.number)["project"] = "another-project"
+    monkeypatch.setattr(w.b.bridge, "say", lambda project, chat, text: heard.append(text))
+    assert w.reply(line) == [] and not heard and not plans_of() and state(w, w.number)[0] == "open"
+
+
+def test_the_mark_of_a_reply_to_a_card_does_not_stay_on_the_thread(world, monkeypatch):
+    w = world("review", "reminder")
+
+    def broken(*args):
+        raise RuntimeError("the line could not be read")
+    with monkeypatch.context() as patched:
+        patched.setattr(w.b.bridge, "say", broken)
+        with pytest.raises(RuntimeError):
+            with w.b.bridge.about_card({}):
+                w.b.bridge.say(w.b.project, ek.OWNER, FREE_LINE)
+    assert getattr(w.b.bridge.scope, "of_card", None) is None
+    w.reply("cancel")
+    assert getattr(w.b.bridge.scope, "of_card", None) is None
+
+
+def test_an_error_in_the_cancel_of_a_card_is_not_read_as_a_new_line(world, monkeypatch):
+    w, heard = world("review"), []
+
+    def broken(*args, **more):
+        raise w.b.bridge.ops.OpsError("the store is locked")
+    monkeypatch.setattr(w.b.bridge.ops, "card_cancel", broken)
+    monkeypatch.setattr(w.b.bridge, "say", lambda project, chat, text: heard.append(text))
+    w.reply("cancel")
+    assert not heard and not plans_of() and state(w, w.number)[0] == "open"

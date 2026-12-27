@@ -151,6 +151,11 @@ def names(stage: str) -> tuple:
     return tuple(row["name"] for row in ORDER if row["stage"] == stage)
 
 
+# The pending kinds a yes or a no with no reply does not reach, by what was asked last (`Bridge.asked_last`): their question is older, and waits.
+_DRAFT_KINDS = ("reminder-draft", "reminder-expired", "write-draft")
+OLDER_THAN = {"draft": ("plan-confirm",), "plan": _DRAFT_KINDS, "router": (*_DRAFT_KINDS, "plan-confirm"), "card": _DRAFT_KINDS}
+
+
 def kinds() -> tuple:
     """The names of the pending kinds of the row `frame`, in the order they read a line (read at each call, as `names` is)."""
     return tuple(kind["name"] for kind in FRAME_KINDS)
