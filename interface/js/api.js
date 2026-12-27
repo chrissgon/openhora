@@ -814,7 +814,7 @@ export function standingList(p, options) {
   return mocked("standingList", () => send("GET", `/projects/${enc(p)}/standing`, options));
 }
 
-/** GET /clock: {zone, approximate, offset_minutes, now, day, day_start}, the runtime's zone, the time now, today's date and the moment today began (day and night, the seasons). */
+/** GET /clock: {zone, approximate, offset_minutes, now, day, day_start, day_end}, the runtime's zone, the time now, today's date and the moments today began and ends (day and night, the seasons). */
 export function clock(options) {
   return mocked("clock", () => send("GET", "/clock", options));
 }

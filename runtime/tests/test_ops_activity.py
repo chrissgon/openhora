@@ -66,15 +66,48 @@ def test_today_is_the_day_of_the_machine_and_not_of_utc(desk):
     desk.now("2026-07-02T02:30:00")                       # 22:30 of July 1 in New York
     clock = ops.clock()
     assert (clock["day"], clock["day_start"], clock["offset_minutes"], clock["zone"]) == ("2026-07-01", "2026-07-01T04:00:00.000000Z", -240, "America/New_York")
+    assert (clock["day_end"], clock["approximate"]) == ("2026-07-02T04:00:00.000000Z", False)
     desk.now("2026-11-01T20:00:00")                       # after the clock went back: the day began at the offset it had then
+    assert ops.clock()["day_end"] == "2026-11-02T05:00:00.000000Z"      # 25 hours
     assert (ops.clock()["day_start"], ops.clock()["offset_minutes"]) == ("2026-11-01T04:00:00.000000Z", -300)
     desk.now("2026-03-08T20:00:00")                       # and after it went forward
     assert (ops.clock()["day_start"], ops.clock()["offset_minutes"]) == ("2026-03-08T05:00:00.000000Z", -240)
+    assert ops.clock()["day_end"] == "2026-03-09T04:00:00.000000Z"      # 23 hours
+
+
+@pytest.mark.parametrize("rules, zone, approximate, offset", [
+    ("Asia/Kolkata", "Asia/Kolkata", False, 330),
+    ("EST5EDT", "EST5EDT", True, -240),          # rules and no place
+    ("<-03>3", None, True, -180),                # rules that are no name at all
+    ("", None, True, 0),
+    ("Mars/Olympus", "Mars/Olympus", True, 0),   # a name no zone file has: the machine reads UTC
+])
+def test_the_clocks_zone_offset_and_day_come_from_one_source(desk, monkeypatch, rules, zone, approximate, offset):
+    desk.now("2026-07-02T02:30:00")
+    monkeypatch.setenv("TZ", rules)       # no tzset here: a service that runs for days sees a changed zone only if the read asks for it
+    clock = ops.clock()
+    assert (clock["zone"], clock["approximate"], clock["offset_minutes"]) == (zone, approximate, offset)
+    day = (datetime.datetime(2026, 7, 2, 2, 30) + datetime.timedelta(minutes=offset)).date()
+    assert clock["day"] == day.isoformat()
+
+
+def test_status_gives_done_at_to_a_task_done_today_and_to_no_other(desk):
+    desk.now("2026-07-01T18:00:00")       # the day is 04:00 of July 1 to 04:00 of July 2
+    ask = desk.task("Bread", state="planned")
+    edges = ["2026-07-01T03:59:59.999999Z", "2026-07-01T04:00:00.000000Z", "2026-07-02T03:59:59.999999Z", "2026-07-02T04:00:00.000000Z", "2030-01-01T00:00:00.000000Z"]
+    for n, end in enumerate(edges):
+        desk.task(f"Task {n}", end=end, parent=ask)
+    desk.task("Old board", end=edges[0], parent=ask, remote_id="old")
+    sent = desk.task("Send", end="2026-07-01T14:00:00.000000Z", parent=ask, remote_id="sent")
+    desk.decision(sent, "2026-07-01T12:20:00.000000Z", "effect", "2026-07-01T12:30:00.000000Z", "approved", "user")
+    said = [t.get("done_at", "no key") for t in ops.status(desk.path, channel="page")["requests"][0]["tasks"]]
+    assert said == ["no key", edges[1], edges[2], "no key", "no key", "no key", "2026-07-01T12:30:00.000000Z"]
 
 
 # --- one task ----------------------------------------------------------------
 
 def test_the_pages_status_says_when_a_task_was_done_and_nothing_when_the_task_board_moved_its_time(desk):
+    desk.now("2026-07-01T18:00:00")
     ask = desk.task("Bread", state="planned")
     end = "2026-07-01T14:00:00.000000Z"
     desk.task("Flour", end=end, parent=ask)
@@ -115,6 +148,66 @@ def test_a_history_ends_at_the_decision_that_ended_the_task_and_says_when_no_rec
     assert last(sent) == ("waiting", "done", "12:30") and last(dropped) == ("waiting", "cancelled", "12:40")
     assert said(sent)["left_out"] == ["states"] == said(dropped)["left_out"]
     assert [c["to"] for c in said(silent)["changes"]] == ["planned"] and said(silent)["left_out"] == ["states", "ends"]
+
+
+def told(desk, task):
+    answer = ops.task_history(desk.path, task)
+    return [(c["from"], c["to"], c["at"][11:16]) for c in answer["changes"]], answer["left_out"]
+
+
+def day(hhmm):
+    return f"2026-07-01T{hhmm}:00.000000Z"
+
+
+def test_a_history_says_a_run_that_left_the_task_blocked_and_a_stop_by_the_person(desk):
+    ask = desk.task("Bread", state="planned")
+    stuck = desk.task("Prices", day("12:00"), day("12:20"), ask, "blocked")
+    desk.run(stuck, day("12:10"), day("12:20"), ending="blocked")
+    assert told(desk, stuck) == ([(None, "planned", "12:00"), ("ready", "running", "12:10"), ("running", "blocked", "12:20")], ["states"])
+    stopped = desk.task("Shelves", day("12:00"), day("12:30"), ask, "blocked")
+    desk.run(stopped, day("12:10"), day("12:30"), "cancelled")
+    assert told(desk, stopped)[0][-1] == ("running", "blocked", "12:30")
+    gone = desk.task("Old bread", day("12:00"), state="cancelled", end=day("12:40"), stop_requested_at=day("12:35"))
+    cut = desk.task("Window", day("12:00"), day("12:40"), gone, "cancelled")
+    desk.run(cut, day("12:05"), day("12:15"), "cancelled")      # stopped alone, before the request was cancelled
+    desk.run(cut, day("12:20"), day("12:40"), "cancelled")
+    assert [(f, t) for f, t, _ in told(desk, cut)[0]] == [(None, "planned"), ("ready", "running"), ("running", "blocked"), ("ready", "running"), ("running", "cancelled")]
+    board = desk.task("Door", day("12:00"), day("18:00"), ask, "blocked", remote_id="d")      # a status no row says it arrived at
+    assert told(desk, board) == ([(None, "planned", "12:00")], ["states", "ends"])
+
+
+def test_a_history_says_the_stops_of_a_step_task_and_its_failure(desk):
+    ask = desk.task("Bread", state="planned")
+    step = desk.task("Reply", day("12:00"), day("12:30"), ask, "ready", step_kind="reply")
+    desk.decision(step, day("12:10"), "question", day("12:30"), "answered", "user")
+    assert told(desk, step) == ([(None, "planned", "12:00"), ("running", "waiting", "12:10"), ("waiting", "ready", "12:30")], ["states"])
+    failed = desk.task("Post", day("12:00"), day("12:50"), ask, "failed", step_kind="reply", step_state=json.dumps({"failure": {"at": day("12:45")}}))
+    assert told(desk, failed) == ([(None, "planned", "12:00"), ("running", "failed", "12:45")], ["states"])
+    stopped = desk.task("Ring", day("12:00"), day("12:20"), ask, "blocked", step_kind="reply", stop_requested_at=day("12:15"))
+    assert told(desk, stopped)[0][-1] == ("running", "blocked", "12:20")
+
+
+def test_a_review_sent_back_is_told_and_an_unknown_resolution_is_named(desk):
+    ask = desk.task("Bread", state="planned")
+    review = desk.task("Review", day("12:00"), day("12:30"), ask, "planned")
+    run = desk.run(review, day("12:10"), day("12:20"))
+    desk.decision(review, day("12:20"), "review", day("12:30"), "sent_back", "user", run)
+    assert told(desk, review)[0][-1] == ("waiting", "planned", "12:30") and told(desk, review)[1] == ["states"]
+    other = desk.task("Prices", day("12:00"), day("12:30"), ask, "planned")
+    run = desk.run(other, day("12:10"), day("12:20"))
+    desk.decision(other, day("12:20"), "review", day("12:30"), "a_new_word", "user", run)
+    assert told(desk, other)[0][-1] == ("running", "waiting", "12:20") and told(desk, other)[1] == ["states", "resolutions"]
+
+
+def test_a_history_after_the_clock_was_set_back_keeps_the_order_the_rows_were_written_in(desk):
+    ask = desk.task("Bread", state="planned")
+    task = desk.task("Prices", day("15:00"), day("11:20"), ask)
+    first = desk.run(task, day("15:10"), day("15:20"))
+    desk.decision(task, day("15:20"), "question", day("11:00"), "answered", "user", first)
+    second = desk.run(task, day("11:05"), day("11:10"))
+    desk.decision(task, day("11:10"), "review", day("11:20"), "released", "user", second)
+    assert [(t, at) for _, t, at in told(desk, task)[0]] == [("planned", "15:00"), ("running", "15:10"), ("waiting", "15:20"), ("ready", "11:00"),
+                                                            ("running", "11:05"), ("waiting", "11:10"), ("done", "11:20")]
 
 
 # --- on the service ----------------------------------------------------------

@@ -140,16 +140,17 @@ def test_a_task_is_done_today_since_the_moment_the_runtimes_day_began_and_what_i
     agent = tasks[0]["agent"]
     mine = [t for t in tasks if t["agent"] == agent][:1] * 3
     row = lambda n, at: {**mine[0], "id": 900 + n, "title": f"Task {n}", "state": "done", "done_at": at}
-    status["requests"] = [{**status["requests"][0], "tasks": [row(1, "2026-07-01T04:00:00.000000Z"), row(2, "2026-07-01T03:59:59.999999Z"), row(3, None)]}]
+    status["requests"] = [{**status["requests"][0], "tasks": [row(1, "2026-07-01T04:00:00.000000Z"), row(2, "2026-07-01T03:59:59.999999Z"), row(3, None),
+                                                       row(4, "2026-07-02T03:59:59.999999Z"), row(5, "2026-07-02T04:00:00.000000Z")]}]
     status["pending"] = []
     room = next(k for k, name in rooms() if expected(k, STATUS)["state"] == "ready" and any(f"task:{t['id']}" in str(expected(k, STATUS)) for t in tasks if t["agent"] == agent))
     out = node(tmp_path, r"""
 import { boardOf, DONE_WORDS } from "@JS@/app/models/board.js";
 const input = { id: """ + json.dumps(room) + r""", status: """ + json.dumps(status) + r""", agents: """ + json.dumps(AGENTS) + r""" };
-const clock = { day: "2026-07-01", day_start: "2026-07-01T04:00:00.000000Z" };
+const clock = { day: "2026-07-01", day_start: "2026-07-01T04:00:00.000000Z", day_end: "2026-07-02T04:00:00.000000Z" };
 console.log(JSON.stringify({ known: boardOf({ ...input, clock }), asked: boardOf(input), lost: boardOf({ ...input, clockError: true }), words: DONE_WORDS }));
 """)
-    assert [t["id"] for t in out["known"]["done"]] == ["task:901"] and out["known"]["doneNote"] == out["words"]["noTime"]
+    assert [t["id"] for t in out["known"]["done"]] == ["task:901", "task:904"] and out["known"]["doneNote"] == out["words"]["noTime"]
     assert out["asked"]["done"] == [] and out["lost"]["done"] == [] and out["lost"]["doneNote"] == out["words"]["noClock"]
 
 
@@ -273,3 +274,23 @@ const AGENTS = """ + json.dumps(AGENTS) + r""";
 console.log(JSON.stringify(boardOf({ id: "reception", status: STATUS, agents: AGENTS }).waiting.map((r) => r.extra)));
 """)
     assert out == [f"For request #{request['id']}: {request['title']} · waits for you: plan", "waits for you: plan"]
+
+
+@needs_node
+def test_a_failed_clock_read_is_said_on_the_board_drawn_from_the_mount_also_when_the_room_is_empty(tmp_path):
+    empty = {**copy.deepcopy(STATUS), "requests": [], "pending": [], "held": []}
+    texts = []
+    for status in (STATUS, empty):
+        out = node(tmp_path, prelude(status=status, failing={"clock": [404, "not_found", "No such route."]}) + r"""
+import { mount } from "@JS@/app/mount/board.js";
+import { DONE_WORDS } from "@JS@/app/models/board.js";
+const at = `#/p/${PID}/object/board/reception`;
+const frame = createDesktopFrame({ backdrop });
+const m = mount(context(at, { frame }));
+m.update(context(at, { frame }));
+await settle();
+m.update(context(at, { frame }));
+console.log(JSON.stringify({ text: frame.overlay.children[0].textContent, words: DONE_WORDS.noClock }));
+""")
+        texts.append(out)
+    assert all(out["words"] in out["text"] for out in texts), "the note is drawn under the columns and under the empty board"

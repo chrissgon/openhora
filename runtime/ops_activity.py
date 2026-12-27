@@ -5,16 +5,18 @@
 # ///
 """What happened, and when (PAGE-TODAY, #1522): the reads a room's board and the city's day are drawn from.
 
-  clock(project)                  the time now, its zone, today's date and the moment today began, by the clock of the computer that runs openhora
+  clock(project)                  the time now, its zone, today's date and the moments today began and ends, by the clock of the computer that runs openhora
   task_history(project, task_id)  the changes of one task that have a record: it was created, ran, waited, ended
 
 Every change comes from a row of the store that holds its time. A change no row records is left out and never guessed; `left_out` says which kinds are:
 
-  states     a planned task that became ready, and an earlier end that a later change replaced
-  ends       something ended and its time is not known, because the task board's own writes move the only time its row has
+  states       a planned task that became ready, and an earlier end that a later change replaced
+  ends         no record says when the task arrived at the state it has: the task board's own writes move the only time its row has
+  resolutions  a decision ended with a word this version does not know
 
-A day is the machine's local day, by the rules of its zone on that day (ops_reminders.local_at): 23 or 25 hours when the clock changes. A stored time is told as it
-was stored, also when the clock was wrong that day.
+A day is the machine's local day, by the rules of its zone on that day (ops_reminders.local_at): 23 or 25 hours when the clock changes. The zone is read again at
+each read (time.tzset), so that a service that runs for days follows a machine that changed its zone. A stored time is told as it was stored, also when the clock
+was wrong that day, and the changes of a task keep the order their rows were written in.
 
 Sibling of runtime/ops.py, which exposes the two under their names and passes its `status` through _with_done. It reads and writes nothing else. Standard library only. Runs on Python 3.9.
 """
@@ -24,6 +26,7 @@ import datetime
 import os
 import re
 import sys
+import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import calendar_document  # noqa: E402  (the same folder: the name of the machine's zone)
@@ -32,16 +35,43 @@ import ops_reminders as local  # noqa: E402  (now, local_of, local_at: the machi
 
 UTC = datetime.timezone.utc
 DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+# The state a task takes when a decision of these kinds ends so. A review sent back (#1449) makes the review wait for its repair.
+DECIDED = {"answered": "ready", "lapsed": "ready", "released": "done", "approved": "done", "rejected": "cancelled", "sent_back": "planned"}
+DECIDING = ("question", "review", "effect", "your_document")      # a plan and an acceptance are decisions on a request
+ARRIVED = ("waiting", "blocked", "failed", "done", "cancelled")      # a task in one of these states has a change that says it got there, or `ends`
 
 
 def _iso(moment: datetime.datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
+def _machine() -> datetime.datetime:
+    """The time now by the zone the machine has now: without tzset a running process keeps the rules it started with, and the zone's name would not agree with the
+    offset. It is safe beside other threads: the C library locks its zone around tzset and around every read of local time, and Python holds its own lock."""
+    if hasattr(time, "tzset"):      # not on Windows, where the C library has no such call
+        time.tzset()
+    return local.now()
+
+
+def _zone(now: datetime.datetime) -> tuple:
+    """(the name, whether it only says roughly) of the zone the C library reads: TZ when it is set, else the machine's local-time file. A name is a place only
+    when a zone file has it: TZ may hold rules (EST5EDT, <-03>3) or a name the machine does not know, and then it is told as it is, or not at all."""
+    rules = os.environ.get("TZ")
+    found = (os.path.realpath("/etc/localtime") if rules is None else rules).lstrip(":")
+    name = found.partition("zoneinfo/")[2] or found
+    plain = bool(calendar_document.ZONE.fullmatch(name)) and not name.startswith("/")
+    if plain and "/" in name and os.path.isfile(os.path.join(os.environ.get("TZDIR") or "/usr/share/zoneinfo", name)):
+        return name, False
+    if rules is not None:
+        return (name if plain else None), True
+    minutes = int(now.utcoffset().total_seconds() // 60)
+    return f"UTC{'+' if minutes >= 0 else '-'}{abs(minutes) // 60:02d}:{abs(minutes) % 60:02d}", True
+
+
 def _edges(day) -> tuple:
     """(the day, its first moment, the next day's first moment) of `day` (YYYY-MM-DD; None is today), the moments as the store writes them."""
     if day is None:
-        date = local.now().date()
+        date = _machine().date()
     else:
         try:
             date = datetime.date.fromisoformat(day) if DAY.fullmatch(day) else None
@@ -61,55 +91,73 @@ def _known_end(row: dict):
 
 
 def _with_done(ctx: dict, channel: str | None, tasks: list, requests: list) -> list:
-    """The requests of `status`, for the page alone with `done_at` on each done task: when it was done, None when no record says (`tasks` are the store's whole rows). A task is done
-    by its last change, and one that is on the task board by the decision that ended it. No other reader's answer changes."""
+    """The requests of `status`, for the page alone with `done_at` on each task done today: one whose last change is inside the machine's local day, so that the
+    answer of an old project does not grow (`tasks` are the store's whole rows). It is when the task was done, None when no record says: a task is done by its
+    last change, and one that is on the task board by the decision that ended it. A done task without the key was not done today. No other reader's answer changes."""
     if channel != "page":
         return requests
-    done = [t for t in tasks if t["state"] == "done"]
+    _, start, end = _edges(None)
+    done = [t for t in tasks if t["state"] == "done" and start <= t["updated_at"] < end]
     said = core._stored(ctx, ctx["store"].ends_by_decision) if any(t.get("remote_id") for t in done) else {}
     at = {t["id"]: said.get(t["id"]) if t.get("remote_id") else t["updated_at"] for t in done}
     return [{**r, "tasks": [{**t, "done_at": at[t["id"]]} if t["id"] in at else t for t in r["tasks"]]} for r in requests]
 
 
 def clock(project: str | None = None) -> dict:
-    """{"zone", "approximate", "offset_minutes", "now", "day", "day_start"}: the clock of the computer that runs openhora. `zone` is a name such as Europe/Lisbon, or
-    the offset when the machine gives no name (`approximate` is then true); `now` and `day_start` are moments in UTC, `day` is today's local date. The project
-    changes nothing: the clock is the machine's."""
-    now = local.now()
-    zone = calendar_document.zone_name()
-    day, start, _ = _edges(now.date().isoformat())
-    return {"zone": zone, "approximate": "/" not in zone, "offset_minutes": int(now.utcoffset().total_seconds() // 60), "now": _iso(now), "day": day, "day_start": start}
+    """{"zone", "approximate", "offset_minutes", "now", "day", "day_start", "day_end"}: the clock of the computer that runs openhora. `zone` is a name such as
+    Europe/Lisbon; when the machine gives no such name `approximate` is true and `zone` is what it gives: the rules in TZ, the offset, or null. `now`,
+    `day_start` and `day_end` (the next day's start) are moments in UTC, `day` is today's local date. The project changes nothing: the clock is the machine's."""
+    now = _machine()
+    zone, approximate = _zone(now)
+    day, start, end = _edges(now.date().isoformat())
+    return {"zone": zone, "approximate": approximate, "offset_minutes": int(now.utcoffset().total_seconds() // 60), "now": _iso(now), "day": day,
+            "day_start": start, "day_end": end}
 
 
 def task_history(project: str, task_id: int) -> dict:
-    """{"changes": [{"task", "from", "to", "at"}], "left_out"} of one task or request, oldest first. `from` is the state the change requires, None when the record
-    does not say it. Every change has a record that holds its time: the row was made, a run began or ended, a decision was made."""
+    """{"changes": [{"task", "from", "to", "at"}], "left_out"} of one task or request, in the order the rows were written (not by their times, which a clock set
+    back puts out of order). `from` is the state the change requires, None when the record does not say it. Every change has a record that holds its time: the
+    row was made, a run began or ended, a decision was opened or made."""
     ctx = core.context(project)
     task = core._stored(ctx, ctx["store"].task_get, task_id)
     rows = core._stored(ctx, ctx["store"].moments, "", "~", task_id)
-    request = task["parent_id"] is None
-    out = [] if request else [(task["created_at"], 0, None, "planned")]      # every task of a plan is stored `planned`; a request's first state has no record
+    row, request = rows["tasks"][0], task["parent_id"] is None
+    out, unknown = [], False      # (from, to, at)
     if not request:
-        opened = {d["run_id"] for d in rows["decisions"]}
-        for r in rows["runs"]:
-            out.append((r["started_at"], 4, "ready", "running"))
+        out.append((None, "planned", task["created_at"]))      # every task of a plan is stored `planned`; a request's first state has no record
+        cancelled_at = core._stored(ctx, ctx["store"].task_get, task["parent_id"]).get("stop_requested_at")
+        decisions = [d for d in rows["decisions"] if d["kind"] in DECIDING]
+        opened = {d["run_id"] for d in decisions}
+
+        def decided(found: list) -> None:
+            nonlocal unknown
+            for d in found:
+                if d["resolution"] in DECIDED:
+                    out.append(("waiting", DECIDED[d["resolution"]], d["resolved_at"]))
+                unknown = unknown or d["resolution"] not in (None, *DECIDED)
+
+        for r in sorted(rows["runs"], key=lambda r: r["id"]):
+            out.append(("ready", "running", r["started_at"]))
             to = "waiting" if r["id"] in opened else "failed" if r["status"] == "failed" else "blocked" if r["ending"] == "blocked" else None
+            if r["status"] == "cancelled":      # stopped by the person: the whole request (cancelled), or this task alone (blocked)
+                to = "cancelled" if cancelled_at and r["ended_at"] >= cancelled_at else "blocked"
             if r["ended_at"] and to:
-                out.append((r["ended_at"], 1, "running", to))
-        for d in rows["decisions"]:
-            to = {"answered": "ready", "lapsed": "ready", "released": "done", "approved": "done", "rejected": "cancelled"}.get(d["resolution"])
-            if to and d["kind"] in ("question", "review", "effect", "your_document") and not (task["step_kind"] and to == "ready"):
-                out.append((d["resolved_at"], 2, "waiting", to))
-    row = rows["tasks"][0]
+                out.append(("running", to, r["ended_at"]))
+            decided(sorted((d for d in decisions if d["run_id"] == r["id"]), key=lambda d: d["id"]))
+        for d in sorted((d for d in decisions if d["run_id"] is None), key=lambda d: d["id"]):
+            if task["step_kind"]:      # a step task has no run: its decision holds when it began to wait and when it stopped
+                out.append(("running", "waiting", d["created_at"]))
+            decided([d])
+        if task["step_kind"] and task["state"] == "blocked" and task.get("stop_requested_at") and not row["mirrored"]:
+            out.append(("running", "blocked", row["updated_at"]))
     if row.get("failed_at"):
-        out.append((row["failed_at"], 3, "running", "failed"))
+        out.append(("running", "failed", row["failed_at"]))
     end = _known_end(row)
-    known = [c for c in out if c[3] == task["state"]]
-    if end and not (known and known[-1][0] == end):
-        out.append((end, 3, None, task["state"]))
-    changes = [{"task": task_id, "from": a, "to": b, "at": at} for at, _, a, b in sorted(out, key=lambda c: c[:2])]
-    ended = task["state"] not in ("done", "cancelled") or any(c["to"] == task["state"] for c in changes)
-    return {"changes": changes, "left_out": ["states", *([] if ended else ["ends"])]}
+    if end and not (out and out[-1][1:] == (task["state"], end)):
+        out.append((None, task["state"], end))
+    changes = [{"task": task_id, "from": a, "to": b, "at": at} for a, b, at in out]
+    ended = task["state"] not in ARRIVED or bool(out) and out[-1][1] == task["state"]
+    return {"changes": changes, "left_out": ["states", *([] if ended else ["ends"]), *(["resolutions"] if unknown else [])]}
 
 
 if __name__ == "__main__":

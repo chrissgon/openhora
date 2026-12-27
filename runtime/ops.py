@@ -1031,7 +1031,7 @@ def status(project: str, channel: str | None = None, sender: str | None = None) 
     "agent", "skill", "state", "note", "waiting_for"}], "after", "routing"}], "pending": [... each with "agent" and "actions"], "documents": [{"path", "status", "note", "on_platform"}],
     "board": {"left_out_final"} or None, "held": [{"task_id", "agent", "reason", "at", "next"}]}: everything from the
     store's records. A task's "holds_slot" says whether it holds a slot of its agent now (running, waiting for the person, or
-    ready after the person answered: runtime/parallel.py). For the page alone (`channel` "page"), a done task has "done_at": when it was done, None when no record says. "left_out_final" is the number of tasks the board never mirrors because they were final when it
+    ready after the person answered: runtime/parallel.py). For the page alone (`channel` "page"), a task done today has "done_at": when it was done, None when no record says. "left_out_final" is the number of tasks the board never mirrors because they were final when it
     was configured (runtime/board.py). A task's "title" and "agent" are the store's: the agent is None when the project
     has no area agents. A request's "title" is plan.request_title: the one given, else its first sentence, else its
     first line cut at a word. "held" lists the ready tasks the last dispatcher round did not start, each with its

@@ -1453,12 +1453,22 @@
       "type": "integer"
      },
      "zone": {
-      "type": "string"
+      "any": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
      },
      "day": {
       "type": "string"
      },
      "day_start": {
+      "type": "string"
+     },
+     "day_end": {
       "type": "string"
      }
     },
@@ -1468,7 +1478,8 @@
      "offset_minutes",
      "now",
      "day",
-     "day_start"
+     "day_start",
+     "day_end"
     ],
     "type": "object"
    },

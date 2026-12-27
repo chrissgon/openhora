@@ -8,7 +8,7 @@
 // - Waiting for you: each open decision of `status.pending` whose agent stands in the room; the row opens its card.
 // - To do: the tasks that are ready, planned, blocked or failed; a held ready task carries the pin, its reason and the command that gets past it.
 // - In progress: the tasks that run, and a task that waits for the person whose decision is not among the open ones read.
-// - Done (today): each done task of the room whose `done_at` is not before the moment the runtime's day began (`day_start` of the clock read, G-6). A task
+// - Done (today): each done task of the room whose `done_at` is inside the runtime's day (`day_start` to `day_end` of the clock read, G-6). A task
 //   whose end has no record is never counted as today's on a guess (D-4 of the interface plan): the column says that one may be missing. While the clock is
 //   not read the column says that it could not be told.
 // The held sentences are the runtime's closed list of the dispatcher's reasons (`runtime/dispatcher.py` REASONS), in today's words (the old page's
@@ -29,7 +29,7 @@ import { requestLineOf } from "./request-name.js";
  * @typedef {{ task_id?: number, agent?: string | null, reason?: string, next?: string | null, commands?: HeldCommandRow[] }} HeldRow
  * @typedef {{ requests?: RequestRow[], pending?: PendingRow[], held?: HeldRow[] }} StatusAnswer
  * @typedef {{ status: number, word: string, message: string, next: string | null }} ReadError
- * @typedef {{ day_start?: string }} ClockAnswer
+ * @typedef {{ day_start?: string, day_end?: string }} ClockAnswer
  */
 
 /** What a held reason means, in today's words; a reason the list does not hold is shown as it came. */
@@ -141,13 +141,14 @@ export const DONE_WORDS = Object.freeze({
 });
 
 /**
- * Whether a done task was done since the runtime's day began. Null when no record says when, or the clock is not read.
+ * Whether a done task was done in the runtime's day. Null when no record says when, or the clock is not read.
  * @param {TaskRow} task @param {ClockAnswer | null | undefined} clock
  */
 export function doneToday(task, clock) {
   const start = clock && typeof clock.day_start === "string" ? Date.parse(clock.day_start) : NaN;
+  const end = clock && typeof clock.day_end === "string" ? Date.parse(clock.day_end) : NaN;
   const at = typeof task.done_at === "string" ? Date.parse(task.done_at) : NaN;
-  return Number.isFinite(start) && Number.isFinite(at) ? at >= start : null;
+  return Number.isFinite(start) && Number.isFinite(end) && Number.isFinite(at) ? at >= start && at < end : null;
 }
 
 /**
