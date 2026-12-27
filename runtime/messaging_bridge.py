@@ -1495,22 +1495,34 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, self.command_sentence(project, done.get("typed") or "", done["reply"]), project, guard=True)
         return True
 
-    def one_question(self, turn):
-        """The one question a bare word acts on (CARD-CANCEL, limit L64). None: read as it always was, since nothing of the person's own waits (a question about a reminder or a write, a plan, the
-        router's question), or a plan alone does (its word has its own rules, L65), or the notice of the conversation is the last message. "alone": one question waits and no card: the same, but the stop of
-        a search gives way to it. More wait: the one that is the chat's LAST message ("draft", "plan", "router"), or the message the line replies to; else "none", and nothing is done (`TWO_WAIT`). A card
-        never takes the word while such a question waits, and a word received before the last message went out acts on nothing."""
-        chat, replied, found = turn.chat, turn.update.get("reply_to"), getattr(self.ops, "asked_open", None)
-        waits = {}      # (what, the project) -> the id of its message
-        for target in turn.listed if found is not None else ():
+    def asked(self, listed: list, chat: str) -> dict:
+        """{(what, the project): the id of its message} of what waits for this sender in the operations layer (`asked_open`): "draft" (one for the person, project None), "plan" and "router"."""
+        found, waits = getattr(self.ops, "asked_open", None), {}
+        for target in listed if found is not None else ():
             try:
                 mine = found(target["path"], self.key(chat))
             except self.ops.OpsError:
                 continue
             for name, of in mine.items():
                 waits[(name, None if name == "draft" else target["id"])] = of
-        if not waits or not replied and not turn.email and (turn.last_record or {}).get("kind") == "conversation-notice":
+        return waits
+
+    def asks(self, listed: list, chat: str, record, message: str) -> bool:
+        """Whether the message a line replies to (`record`: the ledger's, when it holds one) asks the person something."""
+        return (record or {}).get("kind") in ("plan-confirm", "question") or str(self.asked(listed, chat).get(("draft", None))) == message
+
+    def one_question(self, turn):
+        """The one question a bare word acts on (CARD-CANCEL, limit L64). None: read as it always was, since nothing of the person's own waits (a question about a reminder or a write, a plan, the
+        router's question), or a plan alone does (its word has its own rules, L65). "notice": the notice of the conversation is the last message, so the word is the notice's answer or nobody's. "alone": one question waits and no card: the same, but the stop of
+        a search gives way to it. More wait: the one that is the chat's LAST message ("draft", "plan", "router"), or the message the line replies to; else "none", and nothing is done (`TWO_WAIT`). A card
+        never takes the word while such a question waits, and a word received before the last message went out acts on nothing."""
+        chat, replied = turn.chat, turn.update.get("reply_to")
+        waits = self.asked(turn.listed, chat)
+        if not waits:
             return None
+        newest = (turn.last_record or {}).get("kind")      # the kind of the ledger's record of the chat's last message
+        if not replied and not turn.email and newest == "conversation-notice":
+            return "notice"
         with self.ledger.lock:
             records = [dict(c) for c in self.ledger.data["cards"] if self.ledger._mine(c) and c.get("chat") == chat]
         asks = {("plan", c["project"], c.get("plan_item")) if c.get("kind") == "plan-confirm" else ("router", c["project"], c.get("pending_id")): c.get("message_id") for c in records if c.get("kind") in ("plan-confirm", "question")}
@@ -1519,7 +1531,9 @@ class Bridge(shell_kit.Jobs):
             (name, where), of = next(iter(waits.items()))
             if name == "plan":
                 return None
-            if turn.email or not (self.word_cards(turn.listed, chat, every=True) or self.question_waits(turn.listed, chat, but=(where, of)) or self.asks_last(turn.listed, chat, last)):
+            own = str(of if name == "draft" else asks.get((name, where, of)))
+            closed = newest not in (None, "reminder", "handover") and str(last) != own      # the last message asked something else, closed elsewhere since: the word was not said to this question
+            if turn.email or not (self.word_cards(turn.listed, chat, every=True) or self.question_waits(turn.listed, chat, but=(where, of)) or self.asks_last(turn.listed, chat, last) or closed):
                 return "alone"
         received = turn.update.get("received")
         if not replied and type(received) in (int, float) and received <= self.last_at.get(chat, received - 1):

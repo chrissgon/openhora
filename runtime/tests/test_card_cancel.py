@@ -717,3 +717,161 @@ def test_the_one_question_of_a_line_is_not_kept_for_the_next(world):
     w.reply("cancel")
     w.reply("yes", None)
     assert getattr(w.b.bridge.scope, "only", None) is None
+
+
+STOPS = ("stop", "Stop!", "Pare", "pare", "parar", "chega", "stop the search")      # "Stop" and "Pare" are the words the search's own message teaches; no "no" and no "cancel" among them
+
+
+def searching(w, monkeypatch):
+    stopped = []
+    monkeypatch.setattr(w.b.bridge.ops, "research_stop", lambda project, sender: stopped.append(sender) or True)
+    return stopped
+
+
+@pytest.mark.parametrize("line", STOPS)
+@pytest.mark.parametrize("card,question", [("nocard", None), ("nocard", "reminder"), ("nocard", "write"), ("nocard", "plan"), ("nocard", "router"), ("review", "reminder"), ("review", "router"), ("effect", "plan")])
+def test_a_stop_word_stops_the_search_whatever_else_is_open(world, monkeypatch, card, question, line):
+    w = world(card, question)
+    stopped, before = searching(w, monkeypatch), (waiting(w), outside(w))
+    said = w.reply(line, None)
+    assert stopped and (waiting(w), outside(w)) == before and TWO_WAIT not in said
+
+
+@pytest.mark.parametrize("question", (None, "reminder", "router"))
+def test_a_stop_sent_as_a_reply_to_the_message_of_the_search_stops_it(world, monkeypatch, question):
+    w = world("review", question)
+    w.b.bridge.reply(ek.OWNER, phrases.text("ACK_RESEARCH", {"language": "en"}))
+    w.refs["card"] = w.b.bridge.last_sent[ek.OWNER]
+    stopped, before = searching(w, monkeypatch), (waiting(w), outside(w))
+    said = w.reply("Stop")
+    assert stopped and (waiting(w), outside(w)) == before and TWO_WAIT not in said
+
+
+def test_a_stop_sent_as_a_reply_to_a_question_is_still_its_answer(world, monkeypatch):
+    w = world("nocard", "reminder")
+    w.refs["card"] = w.b.bridge.last_sent[ek.OWNER]
+    stopped = searching(w, monkeypatch)
+    w.reply("stop")
+    assert not stopped and not drafts_of()
+
+
+@pytest.mark.parametrize("word", ("yes", "no"))
+def test_a_last_card_closed_elsewhere_leaves_the_older_question_alone(world, word):
+    w, _, _ = card_after(world, "reminder cancel", "review")
+    ctx = ek.ops_core.context(w.path)
+    ctx["conn"].execute("UPDATE pending_decisions SET status='resolved', resolution='approved' WHERE id=?", (w.number,))
+    ctx["conn"].commit()
+    before = (drafts_of(), outside(w))
+    assert w.reply(word, None)[-1] == TWO_WAIT and (drafts_of(), outside(w)) == before
+
+
+@pytest.mark.parametrize("line", ("sim?", "sim, cancela", "obrigado"))
+@pytest.mark.parametrize("card,question", [("nocard", "reminder"), ("nocard", "router"), ("review", "reminder"), ("nocard", "write")])
+def test_with_the_notice_last_every_bare_word_leaves_the_older_question(world, card, question, line):
+    w = world(card, question)
+    record(w, "conversation-notice", delivered=1.0)
+    w.b.bridge.last_sent[ek.OWNER] = "777"
+    before = (json.dumps([str(e["draft"]) for e in ek.drafts._DRAFTS.values()]), router_of(w))
+    assert w.reply(line, None)[-1] == TWO_WAIT and (json.dumps([str(e["draft"]) for e in ek.drafts._DRAFTS.values()]), router_of(w)) == before
+
+
+@pytest.mark.parametrize("late,answers", [(0, False), (1, True)])
+def test_a_word_received_in_the_moment_the_last_message_went_out_acts_on_nothing(world, late, answers):
+    w = world("review", "reminder")
+    w.reply("cancel")
+    start = len(ek.sent_rows(w))
+    w.b.bridge.handle(update_of(w, "no", w.b.bridge.last_at[ek.OWNER] + late))
+    ek.settle(w)
+    assert (TWO_WAIT in [row["message"]["text"] for row in ek.sent_rows(w)[start:]]) is not answers
+
+
+def test_a_reply_is_not_timed_against_the_last_message(world):
+    w = world("review", "reminder")
+    w.reply("cancel")
+    asked, before = w.b.bridge.last_sent[ek.OWNER], plans_of()
+    w.b.bridge.handle({**update_of(w, "no", 1.0), "reply_to": asked})
+    ek.settle(w)
+    assert before and not plans_of() and drafts_of()
+
+
+def test_a_yes_to_the_plan_that_is_last_is_not_read_by_the_reminder_question_that_expired(world, monkeypatch):
+    w = world("nocard", "plan")
+    other, real = {**w.b.project, "id": "other", "name": "other", "path": "other"}, w.b.bridge.ops.asked_open
+    monkeypatch.setattr(w.b.bridge, "projects_for", lambda sender: [w.b.project, other])      # two things wait: the plan, the last message, and a question of the router elsewhere
+    monkeypatch.setattr(w.b.bridge.ops, "asked_open", lambda project, sender: {"router": 5} if project == "other" else real(project, sender))
+    w.b.bridge.remind.expired[ek.OWNER] = w.b.bridge.monotonic()
+    said = w.reply("yes", None)
+    assert not plans_of(), said
+
+
+def test_a_question_form_to_the_plan_that_is_last_ends_it_and_leaves_the_older_question(world):
+    w = world("nocard", "plan")
+    ek.drafts.put("messaging", ek.OWNER_KEY, {"kind": "which", "question": "Which?", "message_id": "1"}, "ops")
+    ek.drafts.put("messaging", ek.OWNER_KEY, {"kind": "write", "question": "Which?", "message_id": "1"}, "write")
+    assert plans_of()
+    w.reply("sim?", None)
+    assert not plans_of() and drafts_of()
+
+
+def test_a_cancel_asked_again_says_no_older_question_ended(world):
+    w = world("review")
+    w.reply("cancel")
+    said = w.reply("cancel")
+    assert said[-1].startswith("I understood: cancel request #") and phrases.text("PLAN_ENDED", {"language": "en"}) not in said[-1]
+
+
+def test_the_question_of_the_router_of_one_who_may_not_talk_does_not_count(world, monkeypatch):
+    w = world("nocard", "router")
+    assert "router" in ek.ops_turn.asked_open(w.path, ek.OWNER_KEY)
+    monkeypatch.setattr(ek.ops_turn.ops_say, "may_talk", lambda *a, **k: False)
+    assert "router" not in ek.ops_turn.asked_open(w.path, ek.OWNER_KEY)
+
+
+def test_a_project_that_cannot_be_read_hides_no_question_of_another(world, monkeypatch):
+    w, _, _ = card_after(world, "reminder cancel", "effect")
+    real = w.b.bridge.ops.asked_open
+
+    def asked(project, sender):
+        if project == "broken":
+            raise w.b.bridge.ops.OpsError("unreadable", 1)
+        return real(project, sender)
+    monkeypatch.setattr(w.b.bridge, "projects_for", lambda sender: [{**w.b.project, "id": "broken", "name": "broken", "path": "broken"}, w.b.project])
+    monkeypatch.setattr(w.b.bridge.ops, "asked_open", asked)
+    before = (drafts_of(), outside(w))
+    assert w.reply("yes", None)[-1] == TWO_WAIT and (drafts_of(), outside(w)) == before
+
+
+@pytest.mark.parametrize("line", ("reject 99", "approve all", "aprovo tudo"))
+def test_a_decision_said_on_the_card_of_an_event_is_no_change_of_it(world, line):
+    w = world("effect", "reminder")
+    was = [c["pending_id"] for c in w.b.bridge.ledger.data["cards"] if c.get("pending_id")]
+    w.reply(line)
+    assert [c["pending_id"] for c in w.b.bridge.ledger.data["cards"] if c.get("pending_id") and c["pending_id"] not in was] == [] and state(w, w.number)[0] == "open"
+
+
+def test_a_reply_to_a_question_is_not_timed_against_the_last_message(world):
+    w, asked, _ = card_after(world, "reminder cancel", "effect")
+    assert drafts_of()
+    w.b.bridge.handle({**update_of(w, "no", 1.0), "reply_to": asked})
+    ek.settle(w)
+    assert not drafts_of()
+
+
+def test_the_change_said_on_a_card_is_read_as_a_reply_to_that_card(world, monkeypatch):
+    w, read = world("effect", "reminder"), []
+    line_received = st.load("line_received")
+
+    def revise(*args, **more):
+        read.append(line_received.to_card())
+        return {"say": "x", "resend": None, "unread": True}
+    monkeypatch.setattr(w.b.bridge.ops, "card_revise", revise)
+    w.reply("\u00e0s 10h")
+    assert read == [True], "the job of the change holds the mark of the reply"
+
+
+def test_on_a_card_a_decision_is_codes_own_and_the_answer_to_another_question_is_not(world):
+    w = world("effect", "reminder")
+    ops_card_revise, line_received, ctx = st.load("ops_card_revise"), st.load("line_received"), ek.ops_core.context(w.path)
+    with line_received.reply_to_card():
+        assert ops_card_revise._recognised(ctx, "approve all", ek.OWNER_KEY, event=True)
+        assert not ops_card_revise._recognised(ctx, "tomorrow at 10", ek.OWNER_KEY, event=True)

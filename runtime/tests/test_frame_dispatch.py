@@ -210,6 +210,17 @@ def test_where_both_kinds_apply_the_first_wins_and_swapping_them_changes_an_outc
     pytest.fail(f"swapping {first} and {second} changes no scenario: the corpus does not see this order")
 
 
+def test_of_a_write_question_and_a_plan_the_one_asked_last_takes_the_bare_word_whatever_the_order(tmp_path):
+    """CARD-CANCEL: in `composite.plan_and_write_draft.01` the plan is the last message, so a "yes" is its OK, with the two kinds in either order. The write question asked last is in
+    runtime/tests/test_card_cancel.py (`test_a_word_answers_the_question_about_a_reminder_or_a_write_asked_after_the_plan`)."""
+    _, recorded = rp.golden()
+    s = next(s for s in rp.corpus() if s["id"] == "composite.plan_and_write_draft.01")
+    trace = recorded[s["id"]]["trace"]
+    assert KIT["plan-confirm"] in trace and KIT["write-draft"] not in trace
+    assert {"write-draft", "plan-confirm"} <= set(applying(s, tmp_path))
+    assert not to.changed(swapping("write-draft", "plan-confirm"), [s], tmp_path)
+
+
 def reminder_scenarios() -> list:
     states = ("reminder_draft", "reminder_expired", "reminder_and_expired", "expired_and_write_draft", "reminder_and_write_draft")
     return [s for s in rp.corpus() if s["channel"] == "messaging" and s["prestate"] in states]

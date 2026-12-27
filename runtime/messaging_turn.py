@@ -492,7 +492,23 @@ def _one_question(turn):
     """For a bare word (`natural.only_answers`) that is no reply to a card: the one question it acts on (`Bridge.one_question`), else None."""
     if turn.kind not in FREE or turn.forwarded or turn.of_card or not natural.only_answers(turn.first_line):
         return None
-    return turn.bridge.one_question(turn)
+    one = turn.bridge.one_question(turn)
+    if one == "notice":      # the notice of the conversation is the last message: its own answer is read, any other bare word ("sim?", "sim, cancela") does nothing
+        return None if KINDS["conversation-answer"].applies(turn.bridge, turn) else "none"
+    return one
+
+
+def _stop_of_a_search(bridge, turn):
+    """While a search of this sender runs, a stop word stops it, whatever else is open, typed or sent as a reply to a message that asks nothing, the search's own above all (CARD-CANCEL). A no and a
+    cancel are answers of what is open; "stop" is a no to code too, and the search's message tells the person to send it. Asked here, before the kinds, only when something waits that could take the
+    word (with nothing, the order of the kinds reaches the search): True when a search was cancelled, False when there was none and the line goes on, None when it was not asked."""
+    if turn.kind not in FREE or turn.of_card or not command_words.stop_form(turn.first_line) or natural.normal(turn.first_line) != "stop" and natural.confirm_kind(turn.first_line) is not None:
+        return None
+    replied = turn.update.get("reply_to")
+    if not bridge.asked(turn.listed, turn.chat) or replied and bridge.asks(turn.listed, turn.chat, turn.replied_record, str(replied)):
+        return None      # a reply to a question is that question's answer
+    stopper = KINDS["research-run"].applies(bridge, turn)
+    return None if not stopper else bool(KINDS["research-run"].take(bridge, turn, stopper))
 
 
 def frame(bridge, turn) -> bool:
@@ -501,6 +517,10 @@ def frame(bridge, turn) -> bool:
     turn.bridge = bridge
     bridge.remind.discarded.discard(turn.chat)
     card = turn.of_card
+    stopped = _stop_of_a_search(bridge, turn)
+    if stopped:
+        turn.frame_kind = "research-run"
+        return True
     one = _one_question(turn)
     if one == "none":
         turn.frame_kind = "decision-card-word"      # the two-question guard (L64): no other kind reads the line, so no question is dropped
@@ -510,7 +530,7 @@ def frame(bridge, turn) -> bool:
     for name in turn_order.kinds():
         if card is not None and not turn_order.reads_card(name, card.get("kind")):
             continue      # CARD-CANCEL: a reply to a card is about that card
-        if name in turn_order.DEAF.get(one, ()):
+        if name in turn_order.DEAF.get(one, ()) or name == "research-run" and stopped is False:
             continue
         kind = KINDS[name]
         found = kind.applies(bridge, turn)
