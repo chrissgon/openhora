@@ -135,6 +135,12 @@ def in_the_store(world, *statements):
     con.close()
 
 
+def a_row_holding(value):
+    """A request whose list of dependencies is `value`, an SQL expression."""
+    return lambda w: in_the_store(w, "INSERT INTO tasks (id, title, text, state, depends_on, created_at, updated_at) "
+                                     f"VALUES (77, 't', 't', 'requested', {value}, '2026', '2026')")
+
+
 def bad_value(world):
     config = config_of(world)
     config.write_text(json.dumps({**json.loads(config.read_text()), "area_agents": {PLANT: {"pack": "nope"}}}))
@@ -153,6 +159,11 @@ BREAK = {
     "the store is a folder": ("store", a_folder_for_a_store),
     "a table of the store has another shape": ("store", another_shape),
     "a table the state is read from is gone": ("store", lambda w: in_the_store(w, "PRAGMA foreign_keys = OFF", "DROP TABLE tasks")),
+    "a row of the store holds no JSON": ("store", a_row_holding(f"'{PLANT}'")),
+    "a row of the store holds bytes that are no text": ("store", a_row_holding("x'ff'")),
+    "a row of the store is nested past reading": ("store", a_row_holding("printf('%.100000c', '[')")),
+    "the store's folder is a file": ("store", lambda w: ((w.tmp / "a-file").write_text("x"), config_of(w).write_text(json.dumps(
+        {**json.loads(config_of(w).read_text()), "data_dir": str(w.tmp / "a-file"), "store_db": str(w.tmp / "a-file" / "tasks.sqlite")})))),
     "the store was made by a newer version": ("fault", lambda w: in_the_store(w, f"INSERT INTO schema_version VALUES (9999, 'x', '{PLANT}')")),
 }
 
@@ -233,9 +244,9 @@ def raising(error):
     return fail
 
 
-@pytest.mark.parametrize("module, name", ((ops_reads, "settings"), (ops, "status")))
-def test_a_fault_of_the_platform_is_not_said_as_damaged_work(five, monkeypatch, module, name):
-    monkeypatch.setattr(module, name, raising(KeyError(PLANT)))
+@pytest.mark.parametrize("module, name, error", ((ops_reads, "settings", KeyError), (ops, "status", KeyError), (ops, "status", ValueError)))
+def test_a_fault_of_the_platform_is_not_said_as_damaged_work(five, monkeypatch, module, name, error):
+    monkeypatch.setattr(module, name, raising(error(PLANT)))
     broken = listed(five)[BROKEN]
     assert (broken["problem"], broken["message"], broken["config"]) == ("fault", shell_kit.UNREAD["fault"], {"accepted": False})
     assert PLANT not in json.dumps(broken) + "".join(five.lines)
@@ -261,6 +272,29 @@ def test_settings_that_wait_to_be_accepted_are_no_problem_and_keep_the_command(f
     assert entry["config"]["sha256"] in entry["message"] and entry["permissions"] is None
 
 
+def test_settings_corrected_and_not_yet_accepted_after_a_mark_show_the_command(five):
+    config = config_of(five)
+    whole = config.read_bytes()
+    config.write_bytes(b"{")
+    assert listed(five)[BROKEN]["problem"] == "settings"
+    config.write_bytes(whole + b" ")
+    entry = listed(five)[BROKEN]
+    assert "problem" not in entry and entry["config"]["sha256"] in entry["message"] and "accept-config" in entry["message"]
+
+
+def test_settings_that_break_between_the_two_reads_of_the_list_are_said_of_the_settings(five, monkeypatch):
+    real = ops.status
+
+    def status(path):
+        if path == five.projects[2]["path"]:
+            config_of(five).write_bytes(b"{")
+        return real(path)
+
+    monkeypatch.setattr(ops, "status", status)
+    broken = listed(five)[BROKEN]
+    assert (broken["problem"], broken["message"], broken["config"]) == ("settings", shell_kit.UNREAD["settings"], {"accepted": False})
+
+
 def test_the_list_reads_each_projects_settings_once_with_its_state_and_keeps_no_answer(five, monkeypatch):
     seen = []
     real = ops_reads.settings
@@ -272,6 +306,7 @@ def test_the_list_reads_each_projects_settings_once_with_its_state_and_keeps_no_
 
 
 def test_the_plain_sentences_say_no_path_no_command_and_no_word_of_the_code():
+    assert shell_kit.UNREAD["store"] == "The saved work of this project cannot be read. Work in it may not start until this is fixed."      # part of the damage lets work go on
     for sentence in shell_kit.UNREAD.values():
         assert not any(word in sentence.lower() for word in ("/", "`", "sqlite", "store", "json", "configuration", "error", "computer"))
 
