@@ -11,8 +11,10 @@ from pathlib import Path
 
 import pytest
 
+from test_mcp import result_of, tool
 from test_project_list import BROKEN, call, five, listed, tree  # noqa: F401  (`tree` and `five` are fixtures)
 
+import mcp  # noqa: E402
 import ops  # noqa: E402
 import ops_reads  # noqa: E402
 import shell_kit  # noqa: E402
@@ -266,3 +268,57 @@ def test_a_fault_past_the_reads_marks_that_project_and_is_not_said_as_busy(five)
         entry = {e["name"]: e for e in five.svc.projects_list(more)["projects"]}[BROKEN]
         assert (entry["problem"], entry["message"], entry["config"]) == ("fault", shell_kit.UNREAD["fault"], {"accepted": False})
     assert len(five.lines) == 1 and "SECRETWORD" not in five.lines[0]
+
+
+def test_a_slow_store_that_answers_is_never_busy_however_long_its_reader_runs(monkeypatch):
+    monkeypatch.setattr(shell_kit, "OLD_AFTER", 1.0)
+    readers, reads = shell_kit.Readers(lambda line: None), {"p": lambda: time.sleep(0.2) or 7}
+    assert readers.ask(reads, 10) == {"p": 7}
+    until = time.monotonic() + 2.5      # one reader, one read after the other, well past OLD_AFTER
+    while time.monotonic() < until:
+        assert readers.ask(reads, 0) == {"p": 7}
+        time.sleep(0.01)
+
+
+def test_every_asker_is_woken_when_a_read_ends():
+    readers, gates, got = shell_kit.Readers(lambda line: None), {key: threading.Event() for key in "ab"}, {}
+    askers = {key: threading.Thread(target=lambda key=key: got.update(readers.ask({key: lambda: gates[key].wait(30)}, 20))) for key in "ab"}
+    for asker in askers.values():
+        asker.start()
+        time.sleep(0.3)
+    gates["b"].set()      # the second to wait: a wake of one asker alone would be the first's
+    askers["b"].join(10)
+    woken = not askers["b"].is_alive()
+    gates["a"].set()
+    askers["a"].join(10)
+    assert woken and got == {"a": True, "b": True}
+
+
+def test_an_answer_of_a_read_that_began_after_the_question_is_not_late_while_the_next_read_runs():
+    readers, gates, begun = shell_kit.Readers(lambda line: None), [threading.Event(), threading.Event()], []
+
+    def read():
+        begun.append(1)
+        number = len(begun)
+        gates[number - 1].wait(30)
+        return number
+    out = {name: (set(), []) for name in ("first", "second")}
+    askers = {name: threading.Thread(target=lambda name=name: out[name][1].append(readers.ask({"p": read}, 20, out[name][0]))) for name in out}
+    for asker in askers.values():
+        asker.start()
+        time.sleep(0.2)
+    gates[0].set()
+    askers["first"].join(10)      # the reader is in its second read now
+    gates[1].set()
+    askers["second"].join(10)
+    assert out == {"first": (set(), [{"p": 1}]), "second": (set(), [{"p": 2}])}
+
+
+def test_the_projects_tool_of_the_mcp_mode_says_late_too(held):
+    server = mcp.Server(held.svc.ops, held.projects, log=lambda line: None)
+
+    def projects():
+        return {e["name"]: e for e in result_of(tool(server, "projects"))["projects"]}
+    assert "late" not in projects()[BROKEN]
+    held.hold()
+    assert projects()[BROKEN]["late"] is True

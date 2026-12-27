@@ -197,7 +197,8 @@ def tool_of(row: dict, ids: list) -> dict:
 def own_tools() -> list:
     return [
         {"name": "projects", "description": "the projects this server serves, with whether each configuration is accepted, "
-                                            "the number of decisions that wait and the task that runs",
+                                            "the number of decisions that wait and the task that runs; an entry with late true did not "
+                                            "answer in time and says these as they were last read",
          "inputSchema": {"type": "object", "properties": {}, "required": [], "additionalProperties": False}},
         {"name": "job", "description": "a job a tool returned, asked for again: state running, done or failed; the result "
                                        "or the error when it ended",

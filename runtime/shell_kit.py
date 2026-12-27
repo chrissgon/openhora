@@ -161,7 +161,6 @@ class Readers:
                 one = self.of.setdefault(key, {"begun": 0, "ended": 0, "wanted": 0, "since": 0.0, "running": False, "answer": None})
                 mine[key] = one["wanted"] = one["begun"] + 1
                 if not one["running"]:
-                    one["since"] = time.monotonic()
                     threading.Thread(target=self._read, args=(one, read), daemon=True).start()
                     one["running"] = True
                 self.moved.wait_for(lambda: one["ended"] >= mine[key], pace)      # one after the other while they are quick: side by side, threads that work slow each other
