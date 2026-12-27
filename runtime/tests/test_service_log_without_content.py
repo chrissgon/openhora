@@ -363,15 +363,16 @@ def config(path):
     behind()
 
 ops.config = config
-sys.argv = [which, "--project", project]
+sys.argv = [which, "--project", project, *sys.argv[4:]]
 runpy.run_path(sys.path[0] + "/" + which + ".py", run_name="__main__")
 """
 
 
-@pytest.mark.parametrize("which", ("service", "mcp"))
+@pytest.mark.parametrize("which", ("service", "mcp", "messaging"))
 def test_the_real_start_of_a_shell_keeps_what_nothing_caught_without_words(tmp_path, which):
     """The main program, a thread and a finalizer: Python's own hooks print the message and the source line."""
-    done = subprocess.run([sys.executable, "-c", START.replace("MARK", MARK), str(st.RUNTIME), which, str(tmp_path)],
+    more = ["--platform", "chirp", "--state-dir", str(tmp_path / "state")] if which == "messaging" else []      # the bridge: its standard error is the service's log
+    done = subprocess.run([sys.executable, "-c", START.replace("MARK", MARK), str(st.RUNTIME), which, str(tmp_path), *more],
                           capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
     said = done.stderr.splitlines()
     assert done.returncode == 1 and done.stdout == "", done.stderr

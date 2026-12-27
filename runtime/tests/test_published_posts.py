@@ -390,3 +390,39 @@ def test_the_handler_lists_its_verbs_and_answers_a_bad_call_with_one_json_object
     refused = subprocess.run([sys.executable, str(HANDLER), "publish", "--project", str(env["project"])],
                              capture_output=True, text=True, timeout=60)
     assert refused.returncode == 2 and json.loads(refused.stdout)["status"] == "failed"
+
+
+BREAKS = f"""# /// script
+# dependencies = []
+# ///
+PLATFORMS = ({PLATFORM!r},)
+def broken():
+    raise KeyError("Zanzibar owes us\\nZanzibar: owes" + " Zanzibar" * 100)
+broken()
+"""
+
+
+@pytest.mark.parametrize("rel, what, place", (
+    ("runtime/cli.py", "runtime/cli.py execute-under-policy", "cli.py"),
+    ("providers/publisher/standin.py", "the publisher's posts", "standin.py"),
+))
+def test_a_program_that_breaks_under_the_handler_leaves_its_type_and_place_and_no_message(env, capsys, rel, what, place):
+    """RUN-OUT-3: the reason the handler records, for the command line it starts and for a provider."""
+    post(env, "2026-10-07-tidy-notes")
+    ledger(env, ("2026-10-07-tidy-notes", "2026-10-07T12:00:00Z"))
+    (env["bench"] / rel).write_text(BREAKS, encoding="utf-8")
+    code = env["module"].main(["tick", "--project", str(env["project"])], now=MONDAY)
+    out, err = capsys.readouterr()
+    assert code == 1 and json.loads(out)["status"] == "failed"
+    why = json.loads(out)["why"]
+    assert why.startswith(what) and why.endswith(f"failed (exit 1): unexpected error KeyError at {place}:7 > {place}:6"), why
+    assert "Zanzibar" not in out + err
+    assert store(env, "cursor-get", "--name", "routine:published-posts")["value"] is None
+
+
+def test_a_refusal_of_the_operations_layer_keeps_its_words(env, capsys):
+    post(env, "2026-10-07-tidy-notes")
+    ledger(env, ("2026-10-07-tidy-notes", "2026-10-07T12:00:00Z"))
+    (env["bench"] / "runtime/cli.py").write_text("import sys\nsys.exit('error: nothing was executed: the branch is protected')\n", encoding="utf-8")
+    code, out = run(env, capsys=capsys)
+    assert code == 1 and out["why"].endswith("failed (exit 1): error: nothing was executed: the branch is protected")
