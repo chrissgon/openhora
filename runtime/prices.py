@@ -19,6 +19,7 @@ Functions:
   load(path=None)                       the table: {"models": {id: entry}}; {"models": {}} when the file is missing or invalid
   find(table, names)                    (id, entry) of the first name that is an id or an alias of an entry, else (None, None)
   price_of(table, names)                the entry, or None
+  ceiling(price)                        the entry with each kind at the highest price it holds
   expected_cost(usage, price)           dollars for one run of this usage at this price, or None when a kind used has no price
   age_days(price, today)                whole days since the price was accessed, or None
   is_stale(price, today, max_days)      True when the price is older than max_days (or its date cannot be read)
@@ -87,6 +88,26 @@ def find(table: dict, names) -> tuple:
 def price_of(table: dict, names):
     """The entry of the model written under any of `names`, or None."""
     return find(table, names)[1]
+
+
+def ceiling(price, prompt_tokens=None):
+    """The entry with each kind at the highest price it holds: the base one, the one of a higher tier (`long_<kind>_usd_per_mtok`,
+    a model that costs more past a prompt size) and, for a cache write, the one-hour ones too. What a cost that must not be
+    understated is priced at; None stays None. prompt_tokens, when given, is all the prompt tokens of the requests together: at or
+    under the entry's `long_over_prompt_tokens`, no one request can have been over it, so the higher tier is left out."""
+    if not isinstance(price, dict):
+        return price
+    out = dict(price)
+    over = _number(price.get("long_over_prompt_tokens"))
+    tiers = ("",) if over is not None and prompt_tokens is not None and prompt_tokens <= over else ("", "long_")
+    for kind in KINDS:
+        names = [tier + field(kind) for tier in tiers]
+        if kind == "cache_write":
+            names += [tier + "cache_write_1h_usd_per_mtok" for tier in tiers]
+        known = [value for value in (_number(price.get(name)) for name in names) if value is not None]
+        if known:
+            out[field(kind)] = max(known)
+    return out
 
 
 def expected_cost(usage, price):
