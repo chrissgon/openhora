@@ -6,14 +6,14 @@
 // three tabs, Connections chosen (Skills and Costs are SCREEN-18 and SCREEN-19); its body, in the board's order: the widening review (its table, the sentence
 // that it is accepted in the terminal and the command with Copy), the groups, the requirement classes with their provider, the secrets by name (a value is
 // never shown), the system, the holders of agent-chains with the command that grants each, the quick conversation (UB-13's lane block) and the paired phones
-// with the command that revokes each and "Pair a phone". The tables are UB-10's. A read that failed shows the failure and Try again and nothing older; no
+// with the command that revokes each and "Pair a phone". The tables are UB-10's. A tab that cannot be drawn is drawn by the page over this screen; no
 // phone paired is the sentence and "Pair a phone" in the Phones section (UB-10b).
 // The screen draws and calls its handlers: it reaches no service, copies nothing itself and holds no data but what `set` gives it.
 // Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the room stands in that frame's wide drawer
 // or sheet, the frame's handlers stay the host's, and the screen takes away only the room it put there (control_skills-room.js, `roomFrame`).
 
 import { h } from "../dom.js";
-import { createPlacePanel, section, kv, command, button, emptyBlock, failure } from "../blocks/place-panel.js";
+import { createPlacePanel, section, kv, command, button, emptyBlock } from "../blocks/place-panel.js";
 import { tableBox } from "../blocks/table.js";
 import { badge, dash, commandCell } from "../blocks/cells.js";
 import { cutValue } from "../blocks/tip.js";
@@ -43,10 +43,8 @@ import { roomTabs, roomFrame } from "./control_skills-room.js";
 /** @typedef {{ label: string, name?: string, paired: string, last: string, expires: string, state: "active" | "expired", command: string }} PhoneRow */
 
 /**
- * What the tab shows. `state` "error": the read failed; the tab shows the failure (the service's `message`, else READ_FAILED of `format.js`) and Try again, and
- * nothing older. `widening` is null when no widening waits; `phones` empty draws "No phone is paired." with "Pair a phone".
+ * What the tab shows; what a tab that cannot be drawn says is the page's (`app/mount/control.js`). `widening` is null when no widening waits; `phones` empty draws "No phone is paired." with "Pair a phone".
  * @typedef {{
- *   state: "ready" | "error", message?: string | null,
  *   widening?: { items: WideningItem[], command: string } | null, groups?: GroupRow[], classes?: ClassRow[], secrets?: SecretRow[], system?: SystemModel | null,
  *   holders?: HolderRow[], lane?: Lane | null, phones?: PhoneRow[],
  * }} ConnectionsModel
@@ -58,10 +56,9 @@ import { roomTabs, roomFrame } from "./control_skills-room.js";
 /**
  * The screen's handlers. `onClose` is called once the control room has closed (Close, Escape, or the phone's sheet brought down); `onTab` with "skills" or
  * "costs" when another tab of the control room is chosen (the page opens SCREEN-18 or SCREEN-19); `onCopy` with each command a Copy button holds (the page
- * owns the clipboard and answers false when it could not copy); `onPair` when "Pair a phone" is pressed (the page opens the pairing, SCREEN-22); `onRetry`
- * reads the tab again after a failed read. `frame` is passed to the frame's blocks.
+ * owns the clipboard and answers false when it could not copy); `onPair` when "Pair a phone" is pressed (the page opens the pairing, SCREEN-22). `frame` is passed to the frame's blocks.
  * @typedef {{
- *   onClose?: () => void, onTab?: (tab: "skills" | "costs") => void, onCopy?: (command: string) => unknown, onPair?: () => void, onRetry?: () => void,
+ *   onClose?: () => void, onTab?: (tab: "skills" | "costs") => void, onCopy?: (command: string) => unknown, onPair?: () => void,
  *   frame?: FrameHandlers,
  * }} ConnectionsScreenHandlers
  */
@@ -161,7 +158,7 @@ function phonesSection(phones, onCopy, onPair) {
  *   frame?: import("./frame.js").Frame }} options
  */
 export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
-  const { onClose, onTab, onPair, onRetry } = handlers;
+  const { onClose, onTab, onPair } = handlers;
   const onCopy = (/** @type {string} */ text) => (handlers.onCopy ? handlers.onCopy(text) : undefined);
   const copyLane = (/** @type {string} */ text) => { onCopy(text); };
   const phone = host ? "shell" in host : layout === "phone";
@@ -175,7 +172,6 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
 
   /** @param {ConnectionsModel} model */
   function body(model) {
-    if (model.state === "error") return [failure(model.message, onRetry)];
     const lane = model.lane ? h("div", { class: "wb-scr-20-lane" }, laneBlock(model.lane, copyLane)) : null;
     return [
       model.widening && model.widening.items.length ? wideningSection(model.widening, onCopy) : null,

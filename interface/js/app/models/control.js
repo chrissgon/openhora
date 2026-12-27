@@ -15,8 +15,9 @@
 // Nothing is decided here: a band is the service's word, a score the service's number (null is "no run measured it", never 0.00), a price and a cost the
 // service's, a figure that is partly or wholly unknown is drawn as "at least" or "Unknown" with its reason, never as a smaller sure number.
 
-import { dollars, READ_FAILED } from "../../format.js";
+import { dollars } from "../../format.js";
 import { shownName } from "./chrome.js";
+import { NEWER, failureOf, panelStateOf } from "./panel-state.js";
 
 /**
  * @typedef {import("../../screens/control_skills.js").SkillsModel} SkillsModel
@@ -61,8 +62,8 @@ import { shownName } from "./chrome.js";
  * A part of a tab the mount covers: the section of the screen titled `section`, whose content after its heading is replaced by `text`. `insert` is set
  * for a part the screen draws no section of at all with the data it has (the widening review, the quick conversation): the mount adds the section, before
  * the section titled `insert.before`, or at the end when that is null. `kind` says why: the read is not in the service yet, there is nothing to show, the
- * read has not answered yet, or it failed (`text` is then the service's sentence, drawn with Try again).
- * @typedef {{ section: string, kind: "unavailable" | "empty" | "loading" | "error", text: string, insert?: { before: string | null } }} Part
+ * read has not answered yet, or it failed (`text` is then what a panel says of it; `retry` false when asking again cannot help).
+ * @typedef {{ section: string, kind: "unavailable" | "empty" | "loading" | "error", text: string, retry?: boolean, insert?: { before: string | null } }} Part
  */
 
 /**
@@ -76,14 +77,10 @@ import { shownName } from "./chrome.js";
  * @typedef {{ read: string, fn: string, service?: boolean }} PartRead
  */
 
-/**
- * A tab's state from its reads: `loading` before the first answer, `error` when the last read failed (the tab shows the failure and Try again, never
- * older data, UB-10b), `ready` otherwise.
- * @typedef {{ state: "loading" | "ready" | "error", message: string | null }} TabState
- */
+/** Why a tab cannot be drawn, or null. @typedef {import("./panel-state.js").PanelState | null} TabState */
 
 /** The one sentence of a part whose read the service does not answer yet (the plan's Q-1): no command. */
-export const UNAVAILABLE = "This needs a newer openhora service.";
+export const UNAVAILABLE = NEWER;
 
 /** The line under the kept tab bar while a tab's first read is out. */
 export const LOADING = Object.freeze(/** @type {Record<ControlTab, string>} */ ({
@@ -128,7 +125,11 @@ export function missingRoute(error) {
 export function partOf(state, section, insert) {
   const where = insert ? { insert } : {};
   if (!state || missingRoute(state.error)) return { section, kind: "unavailable", text: UNAVAILABLE, ...where };
-  if (state.error) return { section, kind: "error", text: word(state.error.message) || READ_FAILED, ...where };
+  if (state.error) {
+    // a part is drawn for an accepted project only; what asking again cannot change offers no Try again
+    const said = failureOf(state.error, "", true);
+    return { section, kind: "error", text: said.text, ...(said.retry ? {} : { retry: false }), ...where };
+  }
   if (!state.loaded) return { section, kind: "loading", text: PART_LOADING, ...where };
   return null;
 }
@@ -171,15 +172,13 @@ const finite = (v) => typeof v === "number" && Number.isFinite(v);
 const word = (v) => (typeof v === "string" && v ? v : "");
 
 /**
- * A tab's state from the states of its reads (`reads.use(...).state()`): an error wins over an older answer, then loading until each read answered.
- * @param {({ value: unknown, error: { status: number, message: string } | null, loaded: boolean } | null)[]} states
+ * A tab's state (`panel-state.js`) from the state of the service and of its reads (`reads.use(...).state()`): an error wins over an older answer, which a
+ * tab never draws (UB-10b).
+ * @param {Parameters<typeof panelStateOf>[0]} service @param {(ReadState | null)[]} states
  * @returns {TabState}
  */
-export function tabState(states) {
-  const failed = states.find((s) => s && s.error);
-  if (failed && failed.error) return { state: "error", message: word(failed.error.message) || null };
-  if (states.some((s) => !s || !s.loaded)) return { state: "loading", message: null };
-  return { state: "ready", message: null };
+export function tabState(service, states) {
+  return panelStateOf(service, states.map((s) => (s && s.error ? { error: s.error } : s || {})));
 }
 
 // --- Skills (SCREEN-18) ------------------------------------------------------------------------------------------------------------------------------
@@ -742,16 +741,20 @@ export function verdictsOf(service) {
   return { word: `${bad.length} not ok`, tone: "error", note: bad.join(" ") };
 }
 
+/** What a class that was not found says, in place of a note that names a setting of the service. */
+export const NOT_SET_UP = "Nothing is set up for this yet.";
+
+/** A class's note; one that names a setting (WORDS_LIKE_THIS) is for who sets the service up, and the page says the outcome. @param {{ found?: unknown, note?: unknown }} c */
+const classNote = (c) => (c.found !== true && /\b[A-Z]+_[A-Z_]+\b/.test(word(c.note)) ? NOT_SET_UP : word(c.note));
+
 /**
  * The Connections tab: the requirement classes, the secrets by name (never a value: the read holds none and none is read here), the system; the widening
  * review, the groups and the quick conversation, the holders of agent-chains and the phones from their reads (`reads`: `config-read`, `chain-holding`,
- * `devices`; a read not given is a route the service does not have); and the parts the mount covers. A failed `connections` read is the tab's error
- * state, with the service's sentence.
- * @param {{ connections: ConnectionsAnswer | null, state?: TabState, reads?: Record<string, ReadState | null> }} input
+ * `devices`; a read not given is a route the service does not have); and the parts the mount covers.
+ * @param {{ connections: ConnectionsAnswer | null, reads?: Record<string, ReadState | null> }} input
  * @returns {{ model: ConnectionsModel, parts: Part[] }}
  */
-export function connectionsModel({ connections, state = { state: "ready", message: null }, reads = {} }) {
-  if (state.state === "error") return { model: { state: "error", message: state.message }, parts: [] };
+export function connectionsModel({ connections, reads = {} }) {
   const answer = isObject(connections) ? connections : {};
   const image = isObject(answer.image) ? answer.image : {};
   const platform = isObject(answer.platform) ? answer.platform : {};
@@ -766,10 +769,10 @@ export function connectionsModel({ connections, state = { state: "ready", messag
   const devices = answerOf(reads.devices);
   /** @type {ConnectionsModel} */
   const model = {
-    state: "ready", widening: null, groups: [], holders: [], lane: null, phones: [],
+    widening: null, groups: [], holders: [], lane: null, phones: [],
     ...(config ? configOf(config) : {}), ...(holding ? { holders: holdersOf(holding) } : {}), ...(devices ? { phones: phonesOf(devices) } : {}),
     classes: listOf(answer.classes).filter((c) => isObject(c) && word(c.class)).map((c) => ({
-      name: word(c.class), provider: word(c.provider) || null, found: c.found === true, note: word(c.note), skills: listOf(c.skills).map(String),
+      name: word(c.class), provider: word(c.provider) || null, found: c.found === true, note: classNote(c), skills: listOf(c.skills).map(String),
     })),
     secrets: listOf(answer.secrets).filter((s) => isObject(s) && word(s.name)).map((s) => ({ name: word(s.name), found: s.found === true, where: word(s.where) || "-" })),
     system: {

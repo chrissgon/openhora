@@ -9,12 +9,12 @@
 // draws it; it reaches the service through no write: the room's only controls are its filters, its tabs, Copy, Try again, Pair a phone and Close. The
 // runs' filters choose among the rows of the page the runs read gave (no read is made again for a filter).
 // What the screens cannot draw from their model alone, the mount draws over the tab it drew (the plan's D-4, Q-1): the loading line under the tab bar
-// before the tab's first answer; the failure with the service's sentence and Try again when its read failed (never older data); and in each part
+// before the tab's first answer; what a panel says (`models/panel-state.js`) when the tab cannot be drawn (never older data); and in each part
 // whose read cannot draw (`parts` of the model): its loading line, its failure with Try again, or, for a route the service does not have, the one
 // sentence `UNAVAILABLE` in place of the section's content, adding the section when the screen draws none for it. The Skills screen redraws itself
 // when a filter changes or a skill opens; the mount draws again right after.
 
-import { section, failure, emptyBlock } from "../../blocks/place-panel.js";
+import { section, emptyBlock, stateParts } from "../../blocks/place-panel.js";
 import { mutedPara } from "../../blocks/table.js";
 import { loadingLine } from "../../blocks/spinner.js";
 import { createScreen as createSkills } from "../../screens/control_skills.js";
@@ -74,11 +74,13 @@ const sectionsOf = (panel) => Array.from(panel.children).filter((n) => n.tagName
  */
 export function coverPart(panel, part, retry) {
   const line = part.kind === "empty" ? emptyBlock(part.text) : part.kind === "loading" ? loadingLine(part.text)
-    : part.kind === "error" ? failure(part.text, retry) : mutedPara(part.text);
+    : part.kind === "error" ? stateParts({ kind: "failed", text: part.text, retry: part.retry !== false }, retry)[0] : mutedPara(part.text);
   const sections = sectionsOf(panel);
   const found = sections.find((s) => s.getAttribute("aria-label") === part.section);
   if (found) {
     const head = Array.from(found.children).find((n) => /^H[1-6]$/.test(n.tagName));
+    // the heading's count goes with the content: nothing was read, so there is no number to give
+    if (head) for (const count of Array.from(head.querySelectorAll(".pui-badge"))) count.remove();
     found.replaceChildren(...(head ? [head] : []), line);
     return;
   }
@@ -94,11 +96,7 @@ export function coverPart(panel, part, retry) {
 export function cover(room, tab, state, parts, retry) {
   const panel = room.el.querySelector('[role="tabpanel"]');
   if (!panel) return;
-  if (state.state === "loading") { panel.replaceChildren(loadingLine(LOADING[tab])); return; }
-  if (state.state === "error") {
-    if (tab !== "connections") panel.replaceChildren(failure(state.message, retry));   // the Connections screen draws its own failure
-    return;
-  }
+  if (state) { panel.replaceChildren(...stateParts(state.kind === "loading" ? { ...state, text: LOADING[tab] } : state, retry)); return; }
   for (const part of parts) coverPart(panel, part, retry);
 }
 
@@ -181,11 +179,11 @@ export function mount(first) {
     /** @type {Room} */
     let room;
     if (tab === "skills") {
-      const again = () => { queueMicrotask(() => { if (shown === room) room.draw(); }); };   // after the screen's own redraw
+      const again = () => { queueMicrotask(() => { if (shown === room) redraw(room); }); };   // after the screen's own redraw
       const screen = createSkills({ frame, agentLook, handlers: { onClose, onTab, onCopy: copy, agentHref,
         onFilter: () => again(), onToggle: (name, open) => { opened = open ? name : (opened === name ? null : opened); again(); } } });
       room = { tab, panel: screen.panel, close: () => screen.close(), draw() {
-        const state = tabState(states());
+        const state = tabState(ctx.service, states());
         const { model, parts } = skillsModel({ skills: valueOf("skills"), opened, reads: partStates(), states: statesOf(ctx) });
         screen.set(model);
         cover(screen.panel, tab, state, parts, retry);
@@ -193,26 +191,40 @@ export function mount(first) {
     } else if (tab === "costs") {
       const onFilter = (/** @type {"agent" | "model" | "billing" | "status"} */ name, /** @type {string} */ value) => {
         chosen = { ...chosen, [name]: value };
-        queueMicrotask(() => { if (shown === room) room.draw(); });
+        queueMicrotask(() => { if (shown === room) redraw(room); });
       };
       const screen = createCosts({ frame, agentLook, handlers: { onClose, onTab, agentHref, onFilter } });
       room = { tab, panel: screen.panel, close: () => screen.close(), draw() {
-        const state = tabState(states());
+        const state = tabState(ctx.service, states());
         const { model, parts } = costsModel({ costs: valueOf("costs"), agents: valueOf("agents"), states: statesOf(ctx), today: today(), reads: partStates(), chosen });
         screen.set(model);
         cover(screen.panel, tab, state, parts, retry);
       } };
     } else {
-      const screen = createConnections({ frame, agentLook, handlers: { onClose, onTab, onCopy: copy, onRetry: retry, onPair: () => openPair() } });
+      const screen = createConnections({ frame, agentLook, handlers: { onClose, onTab, onCopy: copy, onPair: () => openPair() } });
       room = { tab, panel: screen.panel, close: () => screen.set({ connections: null }), draw() {
-        const state = tabState(states());
-        const { model, parts } = connectionsModel({ connections: valueOf("connections"), state, reads: partStates() });
+        const state = tabState(ctx.service, states());
+        const { model, parts } = connectionsModel({ connections: valueOf("connections"), reads: partStates() });
         screen.set({ connections: model });
         cover(screen.panel, tab, state, parts, retry);
       } };
     }
     rooms[tab] = room;
     return room;
+  }
+
+  /**
+   * Draw a room. A focus it held stays in it when the drawing takes its control away (a Try again that answered, or that failed again): on the new Try
+   * again, else on its Close.
+   * @param {NonNullable<typeof shown>} room
+   */
+  function redraw(room) {
+    const at = /** @type {HTMLElement | null} */ (document.activeElement);
+    const word = at && room.panel.el.contains(at) ? at.textContent || "" : null;
+    room.draw();
+    if (word === null || room.panel.el.contains(document.activeElement)) return;
+    const again = word === "Try again" ? Array.from(room.panel.el.querySelectorAll("button")).find((button) => button.textContent === word) : null;
+    /** @type {HTMLElement | null} */ (again || room.panel.el.querySelector("[aria-label=Close]"))?.focus({ preventScroll: true });
   }
 
   /** @param {MountContext} next */
@@ -224,13 +236,13 @@ export function mount(first) {
     const tab = tabOf(next);
     if (id !== project || !shown || shown.tab !== tab) hold(id, tab);
     const room = roomOf(tab, frame);
-    const made = [room, project, opened, JSON.stringify(chosen), JSON.stringify(statesOf(next)),
+    const made = [room, project, opened, next.service.state, next.service.message, JSON.stringify(chosen), JSON.stringify(statesOf(next)),
       ...[...handles.values(), ...partHandles.values()].flatMap((h) => { const s = h.state(); return [s.value, s.error, s.loaded]; })];
     if (shown === room && made.length === drawn.length && made.every((v, i) => v === drawn[i])) return;
     drawn = made;
     const before = shown;
     shown = room;
-    room.draw();                     // the new tab takes the drawer or the sheet first, so that the one it leaves closes without telling anyone
+    redraw(room);                    // the new tab takes the drawer or the sheet first, so that the one it leaves closes without telling anyone
     if (before && before !== room) {
       quiet = true;
       try { before.close(); } finally { quiet = false; }

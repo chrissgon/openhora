@@ -16,6 +16,7 @@
 
 import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format.js";
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
+import { heldBlock } from "./board.js";
 import { decisionIdsOf } from "./chat-decisions.js";
 import { failureOf } from "./panel-state.js";
 
@@ -42,7 +43,7 @@ import { failureOf } from "./panel-state.js";
  * optional: an older or a newer service may leave one out, and a missing field reads as nothing.
  * @typedef {{ model: string, consent?: boolean, command?: string, band?: string | null, expected_cost?: number | null }} ModelCommand
  * @typedef {{ name: string, pack?: string | null, enabled?: boolean, mode?: string, acting_mode?: string | null, max_runs_per_day?: number,
- *   max_usd_per_day?: number, runs_today?: number, usd_today?: number, usd_recorded?: number, usd_reserved?: number, caps_in_use?: { runs?: boolean, spend?: boolean },
+ *   max_usd_per_day?: number, runs_today?: number, runs_total_today?: number, usd_today?: number, usd_recorded?: number, usd_reserved?: number, caps_in_use?: { runs?: boolean, spend?: boolean },
  *   max_parallel?: number, slots_held?: number, queued?: number, held?: number, wider?: { mode: string, command: string }[], model?: string | null,
  *   consent?: { model: string, mode: string } | null, config_sha256?: string, consent_in_force?: boolean, consent_warning?: string,
  *   model_commands?: ModelCommand[], recommended_model?: string | null }} AgentRow
@@ -272,8 +273,10 @@ export function statsOf(agent) {
   const runsCap = num(agent.max_runs_per_day);
   if (use.runs && runsCap > 0) {
     const runs = num(agent.runs_today);
+    const all = num(agent.runs_total_today);
     meters.push({ label: "Runs today", used: String(runs), cap: String(runsCap), value: `${runs} / ${runsCap}`, pct: `${pct(runs, runsCap)}%`,
-      parts: [{ share: pct(runs, runsCap), text: `${runs} on a subscription or free credential` }] });
+      // the runs the limit does not count are said too: an agent that worked all day must not read as one that did nothing
+      parts: [{ share: pct(runs, runsCap), text: all > runs ? `${runs} of ${all} runs count toward this limit` : `${runs} on a subscription or free credential` }] });
   }
   const usdCap = num(agent.max_usd_per_day);
   if (use.spend && usdCap > 0) {
@@ -755,7 +758,7 @@ export function drawerOf(input) {
   if (agent.acting_mode && agent.mode && agent.acting_mode !== agent.mode) nowData.acting = { mode: agent.acting_mode, configured: agent.mode };
   if (running.length) nowData.running = running;
   const reason = held.find((h) => typeof h.next === "string" && h.next);
-  if (reason) nowData.held = { reason: String(reason.reason || ""), label: "Run in the terminal", command: String(reason.next) };
+  if (reason) nowData.held = { reason: heldBlock(reason).reason, label: "Run in the terminal", command: String(reason.next) };
   /** @type {Task[]} */
   const taskRows = tasks.map((t) => {
     /** @type {Task} */

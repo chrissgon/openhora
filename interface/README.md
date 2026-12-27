@@ -198,7 +198,7 @@ After any write the page sends it reloads at once, when the answer returns (`api
 
 ## Errors and states
 
-A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js` gives the words and `js/app/waiting.js` the panel, under the title of what was opened, in place of the panel opened before. A panel a press opened takes the focus from the control pressed. It takes none from a field someone types in (the browser's Back opens a panel with no press), and a panel that takes the place of the one drawn for the same thing takes it from inside that one only. It does so for a task, a request, a chain and the panels of the instructions, the held files, the routines and the videos; the audit screen, the agent drawer, the setup guide, the list, the inbox and a phone's building draw it in their own frame, with words from the same model.
+A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js` gives the words and `js/app/waiting.js` the panel, under the title of what was opened, in place of the panel opened before. A panel a press opened takes the focus from the control pressed. It takes none from a field someone types in (the browser's Back opens a panel with no press), and a panel that takes the place of the one drawn for the same thing takes it from inside that one only. It does so for a task, a request, a chain and the panels of the instructions, the held files, the routines and the videos; the audit screen, the agent drawer, the control room, the setup guide, the list, the inbox and a phone's building draw it in their own frame, with words from the same model.
 
 | Case | What the page draws |
 |---|---|
@@ -217,6 +217,8 @@ A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js`
 | A day of spend the page does not know, or with runs that have no cost | The spend button says "Spend not known", "at least $1.42 today" or "10 runs today", and the popover says why (W2-172). |
 | No canvas | The line and the world's twin list in full. |
 | A project the service does not hold | The building's band and the camera controls alone. |
+| A count or a part the service did not give | No number: the badge leaves the heading of a part that was not read. A part whose own read failed says so as a panel does, with Try again only where it may help. A limit that counts only some runs says the others ("0 of 4 runs count toward this limit"). |
+| What is the service's own matter | A run that failed says "Stopped by an error" or "An error in openhora"; a service that starts no task by itself, "openhora is not starting tasks by itself now."; a requirement that was not found and whose note names a setting, "Nothing is set up for this yet.". |
 | Loading; no area agent | The building's `loading` state; `empty`, the rooms alone and a card with what is possible now and one link (W2-168). |
 | Agents that could not be read | They are said, not awaited: "The agents could not be read." (or the sentence of the row that fits) in the list and in a phone's building, with no count. |
 | A project the inbox could not ask | Its name and why ("The decisions could not be read.", or the sentence of the row that fits), after the decisions of the others, with one Try again when asking again may help. The inbox then never says "Nothing waits for you.". |

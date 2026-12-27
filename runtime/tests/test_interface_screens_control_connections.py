@@ -108,13 +108,6 @@ const phones = sectionOf(drawer, "Phones");
 const emptied = { sections: sections(drawer), head: head(phones), table: Boolean(phones.querySelector("table")), text: text(phones), status: all(phones).some((n) => n.attrs && n.attrs.role === "status"),
   pair: named(phones, "Pair a phone").length };
 named(phones, "Pair a phone")[0].click();
-// a failed read: the failure and Try again, nothing older; the tabs stay
-s.set({ connections: { ...CONNECTIONS, state: "error" } });
-const failed = { text: text(body(drawer)), tables: drawer.querySelectorAll("table").length, sections: all(body(drawer)).filter((n) => n.tagName === "SECTION").length, tabs: tabState(drawer).length,
-  alert: all(body(drawer)).some((n) => n.attrs && n.attrs.role === "alert") };
-named(drawer, "Try again")[0].click();
-s.set({ connections: { ...CONNECTIONS, state: "error", message: "The read failed: the service did not answer in time." } });
-const message = text(body(drawer)).includes("The read failed: the service did not answer in time.");
 const stateCalls = calls.splice(0);
 
 byName(cardHead, "Close").click();
@@ -126,7 +119,7 @@ const afterEscape = { hidden: s.frame.overlay.hidden };
 s.set({ connections: CONNECTIONS });
 s.set({ connections: null });
 const nulled = { hidden: s.frame.overlay.hidden };
-console.log(JSON.stringify({ before, opened, parts, clicked, focused, again, emptied, failed, message, stateCalls, afterClose, reopened, afterEscape, nulled, closes: calls }));
+console.log(JSON.stringify({ before, opened, parts, clicked, focused, again, emptied, stateCalls, afterClose, reopened, afterEscape, nulled, closes: calls }));
 """
 
 
@@ -231,12 +224,7 @@ def test_the_states_of_the_tab(tmp_path):
     assert e["sections"] == SECTIONS[1:], "no widening waits: no review section"
     assert e["head"] == ["Phones"] and e["table"] is False and e["status"], "no phone paired: no table and no count"
     assert "No phone is paired." in e["text"] and e["pair"] == 1
-    f = o["failed"]
-    assert f["text"] == "This could not be read.Try again" and f["alert"], "a failed read says so with Try again"
-    assert f["tables"] == 0 and f["sections"] == 0, "and shows nothing older, never the empty state"
-    assert f["tabs"] == 3, "the tabs stay"
-    assert o["message"], "the service's message is shown when it gives one"
-    assert o["stateCalls"] == ["pair", "retry"]
+    assert o["stateCalls"] == ["pair"]
     assert o["afterClose"]["hidden"] is True and o["afterClose"]["kids"] == 0 and "wb-scr-18-room" not in o["afterClose"]["cls"].split()
     assert o["reopened"] == {"overlay": "wb-scr-overlay is-wide", "sections": SECTIONS}
     assert o["afterEscape"] == {"hidden": True} and o["nulled"] == {"hidden": True}

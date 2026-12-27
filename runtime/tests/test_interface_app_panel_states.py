@@ -17,7 +17,8 @@ from test_interface_app_reads import needs_node
 PANELS = {
     "/task/2": "Task 2", "/request/4": "Request #4", "/chain/1": "Messages of this chain", "/object/instructions/project": "Instructions",
     "/object/held-files/project": "Held files", "/object/routines/project": "Routines", "/object/videos/project": "Videos",
-    "/agent/planning": "Reception", "/guide": "Setup guide",
+    "/agent/planning": "Reception", "/control": "Control room", "/control/costs": "Control room", "/control/connections": "Control room",
+    "/guide": "Setup guide",
 }
 NEWER = "This needs a newer openhora service."
 FAILED = "This could not be read."
@@ -731,3 +732,101 @@ const of = (status) => profileOf({ value: null, loaded: true, error: { status, m
 console.log(JSON.stringify([403, 404, 409, 412, 500].map((status) => of(status).error)));
 """)
     assert out == ["the store at /a/path/tasks.sqlite is locked", NEWER, FAILED, FAILED, FAILED], out
+
+
+# --- the control room, the counts it does not know, the words of the inside ----------------------------------------------------------------------
+
+
+@needs_node
+def test_a_count_that_was_not_read_has_no_number_in_its_head(tmp_path):
+    """Costs said "Runs 0" over nine runs, and Connections "Groups 0", where the service does not have that read."""
+    out = scene(tmp_path, "held", r"""
+NOW.ok = { agents: READY.agents, costs: { rows: [], totals: {}, caps: [] }, connections: { classes: [], secrets: [] } };
+for (const name of ["agentRuns", "runs", "configRead", "live"]) NOW.by = { ...(NOW.by || {}), [name]: [404, "not_found", "no such route, project or file"] };
+const heads = () => all("section", desk()).map((s) => ({ name: s.attrs["aria-label"], text: s.textContent, counts: all(".pui-badge", s.children[0]).length }));
+// the chrome's reads were asked before `by` stood: the held ones of those names are refused here
+const refuseBy = () => { for (const read of NOW.held.filter((r) => NOW.by[r.name])) { NOW.held.splice(NOW.held.indexOf(read), 1); read.no(new ApiError(...NOW.by[read.name])); } };
+const settled = async () => { refuseBy(); free(); await settle(); refuseBy(); free(); await settle(); };
+await go("/control/costs"); await settled();
+const costs = heads();
+await go("/control/connections"); await settled();
+console.log(JSON.stringify({ costs, connections: heads() }));
+""")
+    unread = [s for tab in out.values() for s in tab if NEWER in s["text"]]
+    assert {s["name"] for s in unread} >= {"Runs", "Groups"}, out
+    assert not [s for s in unread if s["counts"]], unread
+
+
+@needs_node
+def test_the_runs_a_limit_does_not_count_are_said_beside_it(tmp_path):
+    out = cards.node(tmp_path, r"""
+import { statsOf } from "@JS@/app/models/drawer.js";
+const agent = { name: "ivo", max_runs_per_day: 8, runs_today: 0, caps_in_use: { runs: true } };
+const text = (more) => statsOf({ ...agent, ...more }).meters[0].parts[0].text;
+console.log(JSON.stringify([text({ runs_total_today: 4 }), text({}), text({ runs_total_today: 0 }), text({ runs_today: 3, runs_total_today: 3 })]));
+""")
+    assert out == ["0 of 4 runs count toward this limit", "0 on a subscription or free credential", "0 on a subscription or free credential",
+                   "3 on a subscription or free credential"]
+
+
+@needs_node
+def test_a_note_for_who_sets_the_service_up_is_not_drawn_on_a_class_that_was_not_found(tmp_path):
+    out = cards.node(tmp_path, r"""
+import { connectionsModel } from "@JS@/app/models/control.js";
+const note = "set OPENHORA_IMAGE_KEY or add it to the store";
+const of = (found, note) => connectionsModel({ connections: { classes: [{ class: "image", found, note, skills: [] }] } }).model.classes[0].note;
+console.log(JSON.stringify([of(false, note), of(true, note), of(false, "no provider is chosen")]));
+""")
+    assert out == ["Nothing is set up for this yet.", "set OPENHORA_IMAGE_KEY or add it to the store", "no provider is chosen"]
+
+
+@needs_node
+def test_the_words_of_a_run_that_failed_name_nothing_of_the_inside(tmp_path):
+    out = cards.node(tmp_path, r"""
+import { FAILURE } from "@JS@/app/models/detail.js";
+import { heldSentence } from "@JS@/app/models/board.js";
+console.log(JSON.stringify([FAILURE.adapter, FAILURE.internal, heldSentence("dispatch off")]));
+""")
+    assert out == ["Stopped by an error", "An error in openhora", "openhora is not starting tasks by itself now."]
+
+
+@needs_node
+def test_an_agent_held_while_nothing_starts_says_so_in_the_pages_words(tmp_path):
+    out = cards.node(tmp_path, r"""
+import { drawerOf } from "@JS@/app/models/drawer.js";
+const read = (value) => ({ value, error: null, loaded: true });
+const agents = read({ agents: [{ name: "ivo", enabled: true, mode: "ask" }] });
+const status = read({ tasks: [{ id: 1, agent: "ivo", state: "ready", title: "Bake" }], requests: [], held: [{ task_id: 1, agent: "ivo", reason: "dispatch off", next: "openhora run-next" }] });
+const none = { value: null, error: null, loaded: false };
+const out = drawerOf({ project: "a", agent: "ivo", now: new Date(), agents, status, pending: read({ pending: [] }), profile: none, conversation: none, memory: {} });
+console.log(JSON.stringify(out.drawer.now.now.held || null));
+""")
+    assert out == {"reason": "openhora is not starting tasks by itself now.", "label": "Run in the terminal", "command": "openhora run-next"}
+
+
+@needs_node
+def test_a_part_of_a_tab_draws_no_words_of_the_service_and_offers_no_try_again_that_cannot_help(tmp_path):
+    out = cards.node(tmp_path, r"""
+import { partOf } from "@JS@/app/models/control.js";
+const of = (status, message) => partOf({ value: null, loaded: true, error: { status, message, next: null } }, "Imported");
+console.log(JSON.stringify([of(500, "/a/path is locked"), of(412, "the store at /a/path: no database"), of(409, "/a/path"), of(403, "the page may not read this")]));
+""")
+    assert out == [{"section": "Imported", "kind": "error", "text": FAILED}] * 3 + [{"section": "Imported", "kind": "error", "text": "the page may not read this", "retry": False}]
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+@pytest.mark.parametrize("tail", ["/control", "/control/costs", "/control/connections"])
+def test_try_again_that_succeeds_keeps_the_focus_inside_the_control_room(tmp_path, tail, phone):
+    seen = scene(tmp_path, "broke", r"""
+const panel = () => one(""" + json.dumps(".wb-blk-psheet" if phone else ".wb-scr-overlay") + r""");
+await go(""" + json.dumps(tail) + r""");
+const again = button("Try again", panel());
+again.focus();
+NOW.answer = null; NOW.ok = { ...READY, skills: { skills: [] }, costs: { rows: [], totals: {}, caps: [] }, connections: { classes: [], secrets: [] }, projects: ANSWERS.projects };
+again.click();
+await settle(); free(); await settle();
+console.log(JSON.stringify({ text: panel().textContent, inside: panel().contains(at()) }));
+""", phone=phone)
+    # what stands now is the tab itself; a part whose own read is still out keeps its failure
+    assert {"/control": "Imported", "/control/costs": "Live figures", "/control/connections": "Requirement classes"}[tail] in seen["text"] and seen["inside"], seen
