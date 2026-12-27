@@ -896,7 +896,8 @@ const json = (body) => ({ status: 200, body });
 
 /** A route of the whole service the service does not have yet, or null. `bare` is the path without /api/v1 (or the root path for the two LAN routes). */
 export function serviceRoute(ctx, state, method, bare, body) {
-  if (method === "GET" && bare === "/clock") return json({ zone: "UTC", approximate: false, offset_minutes: 0, now: iso(ctx) });
+  if (method === "GET" && bare === "/clock") return json({ zone: "UTC", approximate: false, offset_minutes: 0, now: iso(ctx), day: dayOf(ctx.now()), day_start: `${dayOf(ctx.now())}T00:00:00.000000Z`,
+    day_end: `${dayOf(ctx.now() + 86400000)}T00:00:00.000000Z` });
   if (method === "POST" && bare === "/pair-code") return json(pairCode(ctx, state));
   if (method === "GET" && bare === "/phone-access") return json(phoneAccess(ctx, state));
   if (method === "GET" && bare === "/devices") return json(devicesList(state));
@@ -963,7 +964,7 @@ export async function projectRoute(ctx, state, P, method, parts, query, body) {
     if (head === "tasks" && n === 3 && parts[2] === "history") {
       const t = P.tasks.find((x) => x.id === Number(parts[1]));
       if (!t) throw notFound(`no task ${parts[1]}`);
-      return json({ changes: changesOf(t) });
+      return json({ changes: changesOf(t), left_out: ["states"] });
     }
     if (head === "chains" && n === 2) return json(chainRead(ctx, P, Number(parts[1])));
     if (head === "source-browse" && n === 2) return json(sourceBrowse(ctx, parts[1], query));

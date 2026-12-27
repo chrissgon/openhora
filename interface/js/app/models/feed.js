@@ -120,6 +120,7 @@ export function clockOf(clock) {
   if (!isObject(clock)) return { today: "", offset: 0 };
   const offset = Number(clock.offset_minutes) || 0;
   const now = typeof clock.now === "string" ? Date.parse(clock.now) : NaN;
+  if (typeof clock.day === "string") return { today: clock.day, offset };
   return { today: Number.isFinite(now) ? new Date(now + offset * 60000).toISOString().slice(0, 10) : "", offset };
 }
 

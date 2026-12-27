@@ -545,6 +545,13 @@ OPERATIONS = (
                  "what": "the change signal of the store",
                  "about": "The change signal of the store.",
                  "slots": {}}},
+    # PAGE-TODAY: what a room's board and the city's day are drawn from (runtime/ops_activity.py). `since` 5: in no catalog of a line in words.
+    {"name": "clock", "call": "clock", "args": (), "channels": ("terminal", "page"), "model": False,
+     "help": "the time now, the zone and the day by the clock of the computer that runs openhora",
+     "natural": {"class": "G", "since": 5, "order": 219, "privacy": "own", "cost": "none", "what": "the time and the zone of the runtime", "about": "The time and the zone of the runtime.", "slots": {}}},
+    {"name": "task-history", "call": "task_history", "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},), "channels": ("terminal", "page"), "model": False,
+     "help": "the changes of one task or request that a record holds the time of: created, ran, waited, ended",
+     "natural": {"class": "G", "since": 5, "order": 220, "privacy": "own", "cost": "none", "what": "the changes of one task, each with its time", "about": "The changes of one task, each with its time.", "slots": {}}},
     {"name": "commands", "call": "commands", "args": (), "channels": ("page",), "model": False,
      "help": "the commands of the conversation as rows, command, arguments and help line, in the order /help prints them (the page lists them when the person types /)",
      "natural": {"class": "R", "since": 1, "order": 18, "privacy": "own", "cost": "none",
@@ -1399,7 +1406,8 @@ CHAT_OWN = (
 # covers the ceiling's share of it. Pure literals, like the table.
 GROUPS = {
     "read": {"operations": ("status", "progress", "pending", "task", "agents", "costs", "skills", "artifacts", "artifact",
-                            "flows", "flow-check", "routines", "instructions", "profile", "conversation", "connections", "version", "config", "commands", "artifact-raw", "items", "agenda"),
+                            "flows", "flow-check", "routines", "instructions", "profile", "conversation", "connections", "version", "config", "commands", "artifact-raw", "items", "agenda",
+                            "clock", "task-history"),
              "kind": None},
     # POL-2: what a limited reader sees on a messaging app: `read` without the spend (costs, agents' caps and spend), the connections and
     # the configuration, and without `task` and `progress`, which carry a run's cost. A profile lists `read` or `read-limited`, not both.

@@ -402,4 +402,4 @@ The demo asks the network for nothing but the page's own files: the built tree h
 `accept-config` is not a route: a configuration hash is accepted in the terminal only, so a page can never accept the
 change that widens what an agent may do. The same holds for `set-mode --accept`, the one terminal command that sets a wider mode and accepts it: the mode route takes the mode and nothing else, and the agent drawer's Settings tab only shows that command to copy. `run-next` is not a route either: the dispatcher decides what runs.
 
-The editor (SCREEN-23) is not mounted until the service reads and writes the stored layout of the world (its route draws the building), and the parts whose reads the service does not have yet draw their "not available" state until it delivers them; the clock of the world and the pairing of a phone are among them.
+The editor (SCREEN-23) is not mounted until the service reads and writes the stored layout of the world (its route draws the building), and the parts whose reads the service does not have yet draw their "not available" state until it delivers them; the pairing of a phone is among them.

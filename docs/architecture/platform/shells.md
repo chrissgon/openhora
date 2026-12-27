@@ -329,6 +329,8 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `connections` | - | `connections` |
 | `artifacts` | - | `artifacts` |
 | `artifact` | `--path` | `artifact` |
+| `clock` | - | `clock` |
+| `task-history` | `--task` | `task_history` |
 | `stop-runs` | `[--all]` | `stop_runs` |
 | `service-check` | `[--dispatch-every]` | `service_check` |
 | `source-add` | `--source` `--type` `--origin` `[--description]` | `source_add` |
@@ -535,6 +537,8 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/version` | `version` | - | none | - | - |
 | GET | `/projects/{p}/commands` | `commands` | - | none | - | - |
 | GET | `/versions` | the service's own `versions` | - | - | - | - |
+| GET | `/clock` | the service's own `clock` | - | - | - | - |
+| GET | `/projects/{p}/tasks/{id}/history` | `task-history` | `task_id` from `{id}` | none | - | - |
 | POST | `/projects/{p}/conversation` | `say` | - | every other argument | - | - |
 | POST | `/projects/{p}/ask` | `ask` | - | every other argument | - | - |
 | POST | `/projects/{p}/sync` | `sync` | - | every other argument | - | - |
@@ -656,3 +660,4 @@ Closed on 2026-10-27: later changes are in `docs/decisions/`, one file per entry
 - 2026-10-18: files in the person's own accounts (W4a): the terminal verbs `file-create`, `file-replace` and `file-save` and the page's routes `POST /projects/{p}/files`, `/files/replace` and `/files/save`; each only prepares a card, and the MCP mode has none of them.
 - 2026-12-20: the pages are the new interface (the switch X-1, the docs X-2): `index.html` loads `js/app/main.js`, the routes are those of `js/app/routes.js`, and the rules of the pages cite the tests that hold them now (`test_interface_watch.py`, the building's states, `test_interface_app_approvals_card.py`); the old router, scene, frame and views are gone.
 - 2026-12-26: `GET /projects` marks a project that cannot be read (`problem` and a fixed sentence), reads each project's settings once with `ops_reads.settings`, and `GET /versions` answers for the others (PAGE-SPEED, #1510).
+- 2026-12-26: the reads `clock` and `task-history`: the terminal verbs of those names and the page's routes `GET /clock` and `GET /projects/{p}/tasks/{id}/history`; no tool of the MCP mode and no conversation command.

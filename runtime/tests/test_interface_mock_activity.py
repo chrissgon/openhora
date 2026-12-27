@@ -384,9 +384,10 @@ def test_the_driver_keeps_no_timer():
 def test_the_demos_status_row_of_a_request_says_the_language_chosen_for_it(tmp_path):
     out = run_js(tmp_path, r"""
 const { status } = await import(`${JS}/mocks/world-reads.js`);
-const P = Object.values((await world.dump()).projects).find((p) => status(p).requests.length);
-const id = status(P).requests[0].id;
-const row = () => status(P).requests.find((r) => r.id === id);
+const ctx = { now: () => Date.parse("2026-05-12T13:30:00Z") };
+const P = Object.values((await world.dump()).projects).find((p) => status(ctx, p).requests.length);
+const id = status(ctx, P).requests[0].id;
+const row = () => status(ctx, P).requests.find((r) => r.id === id);
 out.without = row().language;
 P.tasks.find((t) => t.id === id).language = "pt-BR";
 out.with = row().language;

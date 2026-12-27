@@ -25,6 +25,7 @@
           "on_board": false,
           "open_comments": 0,
           "holds_slot": false,
+          "done_at": "2026-10-01T09:00:00Z",
           "waiting_for": []
         },
         {
@@ -38,6 +39,7 @@
           "on_board": false,
           "open_comments": 0,
           "holds_slot": false,
+          "done_at": "2026-10-01T09:00:00Z",
           "waiting_for": []
         }
       ],
@@ -65,6 +67,7 @@
           "on_board": false,
           "open_comments": 0,
           "holds_slot": false,
+          "done_at": "2026-10-01T09:00:00Z",
           "waiting_for": []
         },
         {

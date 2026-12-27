@@ -124,7 +124,7 @@ out.lateEve = dressOf({{ clock: {{ now: "2026-12-26T23:30:00Z", offset_minutes: 
 
 
 @needs_node
-def test_the_board_draws_todays_done_tasks_from_their_history_and_the_clock_and_none_without_them(tmp_path):
+def test_the_board_draws_todays_done_tasks_from_the_status_read_and_the_clock_and_none_without_it(tmp_path):
     got = run(tmp_path, f"""
 const board = await import("@JS@/app/models/board.js");
 const status = await api.status("{P}");
@@ -133,26 +133,19 @@ const clock = await api.clock();
 const rooms = ["reception", "engineering", "content", "design"];
 out.done = {{}};
 out.bare = {{}};
-out.ids = {{}};
 for (const id of rooms) {{
-  const ids = board.doneTasksOf({{ id, status, agents }});
-  const histories = new Map();
-  for (const t of ids) histories.set(t, await api.taskHistory("{P}", t));
-  out.ids[id] = ids;
-  const made = board.boardOf({{ id, status, agents, clock, histories }});
+  const made = board.boardOf({{ id, status, agents, clock }});
   out.done[id] = made && made.done ? made.done.map((r) => r.id) : null;
   const bare = board.boardOf({{ id, status, agents }});
   out.bare[id] = bare && bare.done ? bare.done.length : null;
 }}
 const yesterday = new Date(Date.parse(clock.now) - 86400000).toISOString();
-out.old = board.doneToday({{ changes: [{{ task: 1, from: "running", to: "done", at: yesterday }}] }}, clock);
-out.now = board.doneToday({{ changes: [{{ task: 1, from: "running", to: "done", at: clock.now }}] }}, clock);
+out.old = board.doneToday({{ done_at: yesterday }}, clock);
+out.now = board.doneToday({{ done_at: clock.now }}, clock);
 """, now=NOON)
     drawn = [i for ids in got["done"].values() if ids for i in ids]
     assert drawn, "the dataset's done tasks of today are drawn in their rooms' Done column"
-    assert all(n == 0 for n in got["bare"].values() if n is not None), "no clock or history: no Done row (v1)"
-    for room, ids in got["ids"].items():
-        assert got["done"][room] is None or set(got["done"][room]) <= {f"task:{i}" for i in ids}
+    assert all(n == 0 for n in got["bare"].values() if n is not None), "no clock: no Done row"
     assert got["old"] is False and got["now"] is True
 
 

@@ -132,6 +132,8 @@ Usage:
   python3 runtime/cli.py mail-mark --project <dir> --account google|microsoft --messages <source>#<n>[,...] --state read|unread
   python3 runtime/cli.py mail-trash --project <dir> --account google|microsoft --messages <source>#<n>[,...]
   python3 runtime/cli.py progress --project <dir> [--since 7d | <n>d | YYYY-MM-DD]
+  python3 runtime/cli.py clock --project <dir>
+  python3 runtime/cli.py task-history --project <dir> --task <task id>
   python3 runtime/cli.py approve-policy --project <dir> --file <docs/...> --agent <name> [--sha256 <hash> --expires <YYYY-MM-DD>] [--what <text>]
   python3 runtime/cli.py revoke-policy --project <dir> --id <approval id>
   python3 runtime/cli.py standing --project <dir> --policy <name>
@@ -619,6 +621,8 @@ progress  where the work stands (each open request, what waits for you, what is 
           period (default the last 7 days; --since <n>d or a date YYYY-MM-DD): deliveries, runs, the known cost and
           the runs without one, your decisions and those of an autonomy mode, the effects executed. Computed from
           the store's records; it calls no model. "text" holds the same as plain lines.
+clock     the time now, the zone, today's date and the moment today began, by the clock of this computer.
+task-history  the changes of one task or request that a record holds the time of, oldest first. "left_out" names what no record says.
 approve-policy  approves a policy file for one area agent (a standing approval). Without --sha256 it shows the
           file's bounds and hash and writes nothing; type the hash it shows with --expires, a date at most 365 days
           ahead. A bounds file (docs/workbench/policies/<policy>.json) is checked whole; any other file under docs/

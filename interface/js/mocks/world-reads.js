@@ -35,11 +35,12 @@ export function listRow(item) {
   return row;
 }
 
-function requestRow(P, request) {
+function requestRow(P, request, now) {
+  const today = (at) => at.slice(0, 10) === new Date(now).toISOString().slice(0, 10);
   const live = P.routing && P.routing.request === request.id ? fill(F["status-routing"].requests.find((r) => r.routing).routing, { run_id: P.routing.run_id, skill: P.routing.skill, started_at: P.routing.started_at }) : null;
   return fill(REQUEST, {
     id: request.id, flow: request.flow, state: request.state, model: request.model || null, language: request.language || null, title: request.title, on_board: false, open_comments: 0,
-    tasks: childrenOf(P, request.id).map((t) => fill(TASK_ROW, { id: t.id, key: t.key, title: t.title, agent: t.agent, skill: t.skill, state: t.state, note: t.note, on_board: false, open_comments: 0, holds_slot: holdsSlot(t), waiting_for: [] })),
+    tasks: childrenOf(P, request.id).map((t) => fill(TASK_ROW, { id: t.id, key: t.key, title: t.title, agent: t.agent, skill: t.skill, state: t.state, note: t.note, on_board: false, open_comments: 0, holds_slot: holdsSlot(t), waiting_for: [], done_at: t.state === "done" && today(t.updated_at) ? t.updated_at : undefined })),
     after: request.after, routing: request.state === "cancelled" ? null : live,
   });
 }
@@ -50,10 +51,10 @@ function heldRows(P) {
     .map((t) => ({ task_id: t.id, agent: t.agent, reason: P.held[t.id], at: P.changedAt, next: null, commands: [] }));
 }
 
-export function status(P) {
+export function status(ctx, P) {
   return fill(F.status, {
     config: { file: "runtime.json", sha256: P.configSha },
-    requests: requestsOf(P).map((r) => requestRow(P, r)), pending: openItems(P).map(listRow), documents: [], board: null, held: heldRows(P),
+    requests: requestsOf(P).map((r) => requestRow(P, r, ctx.now())), pending: openItems(P).map(listRow), documents: [], board: null, held: heldRows(P),
   });
 }
 
