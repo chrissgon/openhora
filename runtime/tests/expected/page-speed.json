@@ -1,0 +1,8 @@
+{
+  "package": "page-speed",
+  "add": {
+    "operations_table.NOT_OPERATIONS": [
+      "settings"
+    ]
+  }
+}

@@ -84,9 +84,14 @@ def version(project: str) -> dict:
     cfg = core._config_of(project)
     store = core.store_module()
     db = cfg["store_db"]
-    if not os.path.isfile(db):
-        core.context(project, check_config=False)
-    conn = store.connect(db)
+    try:
+        if not os.path.isfile(db):
+            core.context(project, check_config=False)
+        conn = store.connect(db)
+    except core.OpsError:
+        raise
+    except Exception as e:      # the store cannot be opened or made
+        raise core.OpsError(f"the store at {db}: {core.place(e)}", 1) from None
     try:
         accepted = store.cursor_peek(conn, project_config.ACCEPTED)      # a plain read: no write lock, no queue behind a writer
         number = store.change_counter(conn)
@@ -104,6 +109,15 @@ def version(project: str) -> dict:
         pass
     changed = datetime.datetime.fromtimestamp(max(stamps), datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
     return {"version": number, "changed_at": changed}
+
+
+def settings(project: str) -> dict:
+    """What a list of projects asks of one: {"sha256", "accepted", "channels"}, read now, like `config`, an unaccepted file included. It leaves out what only
+    `config` shows, the router's bands and the ids that wait for a test, which cost a read of every skill of the checkout."""
+    ctx = core.context(project, check_config=False)
+    cfg = ctx["cfg"]
+    accepted = core._stored(ctx, ctx["store"].cursor_get, project_config.ACCEPTED)
+    return {"sha256": cfg["sha256"], "accepted": accepted == cfg["sha256"], "channels": cfg["channels"]}
 
 
 def commands(project: str) -> dict:

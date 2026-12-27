@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import ast
 import threading
+from pathlib import Path
 import types
 
 import pytest
@@ -272,26 +273,34 @@ def test_ending_the_runs_calls_stop_runs_at_least_once_waits_for_the_threads_and
     assert jobs.end_runs([extra]) == 0
 
 
-def test_the_project_list_shows_each_projects_hash_and_counts_and_a_refused_project_only_its_message():
+def test_the_project_list_shows_each_projects_hash_and_counts_a_project_not_accepted_its_refusal_and_an_unreadable_one_a_fixed_sentence(tmp_path):
+    class NotAccepted(ops.OpsError):      # what ops_core raises for settings that wait to be accepted: it is known by this name
+        pass
+
+    good, bad, half = (str(tmp_path / name) for name in ("ok", "bad", "half"))
+    for folder in (good, bad, half):
+        Path(folder).mkdir()
+
     class Listed(Ops):
         def config(self, path):
-            if path == "/bad":
-                raise ops.OpsError("not accepted", 3)
+            if path == bad:
+                raise ops.OpsError(f"{path}: a value it holds", 3)
             return {"sha256": "a" * 64, "accepted": 1}
 
         def status(self, path):
-            if path == "/half":
-                raise ops.OpsError("no state", 3)
+            if path == half:
+                raise NotAccepted("accept it with this command", 3)
             return {"pending": [1, 2], "requests": [{"tasks": [{"id": 7, "state": "running"}]}]}
 
-    jobs = kit.Jobs(Listed(), [{"id": "1", "name": "ok", "path": "/ok"}, {"id": "2", "name": "bad", "path": "/bad"},
-                               {"id": "3", "name": "half", "path": "/half"}])
+    jobs = kit.Jobs(Listed(), [{"id": "1", "name": "ok", "path": good}, {"id": "2", "name": "bad", "path": bad},
+                               {"id": "3", "name": "half", "path": half}], log=lambda line: None)
     listed = jobs.projects_list()["projects"]
-    assert listed[0] == {"id": "1", "name": "ok", "folder": "/ok", "config": {"sha256": "a" * 64, "accepted": True},
+    assert listed[0] == {"id": "1", "name": "ok", "folder": good, "config": {"sha256": "a" * 64, "accepted": True},
                          "open_pending": 2, "running_task": 7, "running_tasks": [7], "routing_request": None}   # R4-L1: the new key, null while no router run holds a request
-    assert listed[1] == {"id": "2", "name": "bad", "folder": "/bad", "config": {"accepted": False}, "message": "not accepted"}
-    assert [e["folder"] for e in listed] == ["/ok", "/bad", "/half"], "A-34: every entry carries the folder, accepted or not"
-    assert listed[2]["message"] == "no state" and "open_pending" not in listed[2] and listed[2]["config"]["accepted"]
+    assert listed[1] == {"id": "2", "name": "bad", "folder": bad, "config": {"accepted": False}, "problem": "settings",
+                         "message": kit.UNREAD["settings"]}
+    assert [e["folder"] for e in listed] == [good, bad, half], "A-34: every entry carries the folder, accepted or not"
+    assert listed[2]["message"] == "accept it with this command" and "problem" not in listed[2] and "open_pending" not in listed[2] and listed[2]["config"]["accepted"]
 
 
 def test_the_shells_registries_differ_only_by_what_each_shell_adds():
