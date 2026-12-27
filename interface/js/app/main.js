@@ -24,7 +24,8 @@ import { createReads } from "./reads.js";
 import * as routes from "./routes.js";
 import { createUnsent } from "./unsent.js";
 import { agentLook } from "./world.js";
-import { CANNOT_BE_READ, PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, lateNoticeOf, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
+import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, lateNoticeOf, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
+import { CANNOT_BE_READ } from "./models/panel-state.js";
 import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
@@ -131,11 +132,14 @@ export function serviceStateOf({ route, list, failure, errors = [], agents = fal
   if (!entry) return { state: "unknown-project", command: null, message: null };
   // a project the service cannot read: its own sentence, and no command, whatever its reads answered
   if (entry.problem) return { state: "not-accepted", command: null, message: entry.message || CANNOT_BE_READ, problem: true };
-  const refused = errors.find((e) => Boolean(e && e.status === 412)) || null;
-  if (refused || !(entry.config && entry.config.accepted)) {
+  const accepted = Boolean(entry.config && entry.config.accepted);
+  // the refusal that gives the command to accept the settings is the one to tell, when there is one
+  const refused = errors.find((e) => Boolean(e && e.status === 412 && e.next)) || errors.find((e) => Boolean(e && e.status === 412)) || null;
+  if (refused || !accepted) {
     const message = refused ? refused.message : (typeof (/** @type {{ message?: unknown }} */ (entry)).message === "string"
       ? String((/** @type {{ message?: unknown }} */ (entry)).message) : null);
-    return { state: "not-accepted", command: refused && refused.next ? refused.next : null, message };
+    // `accepted`: listed as accepted and refused without that command, so what a panel could not read is not about acceptance
+    return { state: "not-accepted", command: refused && refused.next ? refused.next : null, message, ...(accepted && !refused?.next ? { accepted: true } : {}) };
   }
   return { state: agents ? "ready" : "loading", command: null, message: null };
 }

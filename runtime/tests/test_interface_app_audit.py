@@ -100,9 +100,9 @@ console.log(JSON.stringify({ route: failed(404, "no such route, project or file"
   one: [one.older, one.before, one.days.flatMap((d) => d.messages).length], two: [two.older, two.before, two.days.flatMap((d) => d.messages).length],
   waiting: [waiting.older, waiting.before], total: record.messages.length }));
 """)
-    assert out["route"]["state"] == "error" and out["route"]["notice"] == {"text": NOT_AVAILABLE, "retry": False}
-    assert out["bare"]["notice"] == {"text": NOT_AVAILABLE, "retry": False}
-    assert out["other"]["state"] == "error" and out["other"]["notice"] is None, "any other failure: The read failed. and Try again"
+    assert out["route"]["state"] == "error" and out["route"]["notice"] == {"kind": "newer", "text": NOT_AVAILABLE, "retry": False}
+    assert out["bare"]["notice"] == {"kind": "newer", "text": NOT_AVAILABLE, "retry": False}
+    assert out["other"]["state"] == "error" and out["other"]["notice"] == {"kind": "failed", "text": "This could not be read.", "retry": True}, "any other failure"
     assert out["one"][0] is True and out["one"][2] == 3
     assert out["two"] == [False, None, out["total"]], "the older page's rows follow, and its cursor (none) is the next"
     assert out["waiting"][0] is True, "an older page still read keeps the cursor of the last page that answered"

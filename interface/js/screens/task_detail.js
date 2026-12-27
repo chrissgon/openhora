@@ -9,7 +9,7 @@
 // Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the detail stands in that frame's drawer place
 // or sheet, the frame's handlers stay the host's, and the screen takes away only the detail it put there.
 
-import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast } from "./frame.js";
+import { createDesktopFrame, createPhoneFrame, backdropOf, shows, heldLast, restingPlace } from "./frame.js";
 import { createTaskDetail } from "../blocks/task-detail.js";
 import { createRequestDetail } from "../blocks/request-detail.js";
 
@@ -20,11 +20,11 @@ import { createRequestDetail } from "../blocks/request-detail.js";
 /**
  * The task's own half: the read of one task, the opener's name when it was opened from another drawer content ("Ada", "Engineering"), and whether the page
  * may retry it.
- * @typedef {{ kind: "task", state: "ready" | "error" | "absent" | "not-accepted", task: Task, back?: string | null, note?: string | null, retry?: RetryOffer }} TaskView
+ * @typedef {{ kind: "task", task: Task, back?: string | null, retry?: RetryOffer }} TaskView
  */
 /**
  * The request's half: the read of one request with its steps.
- * @typedef {{ kind: "request", state: "ready" | "error" | "absent" | "not-accepted", request: Request, back?: string | null, note?: string | null }} RequestView
+ * @typedef {{ kind: "request", request: Request, back?: string | null }} RequestView
  */
 /**
  * The screen's model: the detail it shows, or null when nothing is open (the building alone).
@@ -52,14 +52,7 @@ function focusBack(frame, opener) {
   const at = document.activeElement;
   if (!at || !frame.overlay.contains(at)) return;
   const usable = (/** @type {HTMLElement | null | undefined} */ node) => Boolean(node) && frame.el.contains(/** @type {Node} */ (node)) && !frame.overlay.contains(/** @type {Node} */ (node));
-  const tabs = frame.panel && !frame.el.classList.contains("is-panel-hidden") ? frame.panel.tabs.tabs : [];
-  const tab = tabs.find((t) => t.getAttribute("aria-selected") === "true") || tabs[0];
-  /** @type {HTMLElement} */
-  let target = frame.el;
-  if (usable(opener)) target = /** @type {HTMLElement} */ (opener);
-  else if (usable(tab)) target = tab;
-  else frame.el.setAttribute("tabindex", "-1");
-  target.focus({ preventScroll: true });
+  (usable(opener) ? /** @type {HTMLElement} */ (opener) : restingPlace(frame)).focus({ preventScroll: true });
 }
 
 /**
@@ -132,9 +125,9 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       return;
     }
     if (detail.kind === "task") {
-      task.set({ state: detail.state, task: detail.task, back: detail.back || null, note: detail.note || null, retry: detail.retry || { permitted: true } });
+      task.set({ task: detail.task, back: detail.back || null, retry: detail.retry || { permitted: true } });
     } else {
-      request.set({ state: detail.state, request: detail.request, back: detail.back || null, note: detail.note || null });
+      request.set({ request: detail.request, back: detail.back || null });
     }
     const el = detail.kind === "task" ? task.el : request.el;
     shown = detail.kind;
@@ -142,8 +135,9 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       const sheet = pocket.shell.sheet;
       const now = sheet.content();
       if (!now || now.el !== el) sheet.open({ el, name: sheetName(detail), kind: "panel", view: `task_detail-${detail.kind}` });
-    } else if (desk && desk.overlay.firstElementChild !== el) {
-      if (!desk.overlay.firstElementChild) opener = openerIn(desk);
+    } else if (desk && desk.overlay.children[0] !== el) {
+      // a panel that takes another's place keeps its opener, unless something else was just pressed
+      opener = openerIn(desk) || (desk.overlay.children[0] ? opener : null);
       desk.setOverlay(el, "drawer");
     }
   }

@@ -8,7 +8,6 @@ import { icon } from "../frame/icons.js";
 import { bust } from "./bust.js";
 import { syncChildren } from "./children.js";
 import { WORDS, backWord, gripName, avatarName, markOf, stateTone } from "./task-detail-model.js";
-import { WAITS_ACCEPTANCE } from "./left-list-model.js";
 
 /** @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} LookOf */
 
@@ -114,14 +113,9 @@ export function commandBox({ command, copyLabel, onCopy, label = null }) {
     h("div", { class: "wb-blk-tk-command" }, h("code", { class: "wb-blk-t-code wb-blk-tk-command-code", text: command }), copy));
 }
 
-/** The soft error note, announced: "The read failed.", or the service's sentence of a refusal. @param {string} text */
+/** The soft error note, announced: READ_FAILED of `format.js`, or the service's sentence of a refusal. @param {string} text */
 export function errorNote(text) {
   return h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text }));
-}
-
-/** What stands in the place of a task or a request the project does not have: a plain line, not an alert. @param {string} text */
-export function absentNote(text) {
-  return h("p", { class: "wb-blk-t-muted wb-blk-tk-absent", text });
 }
 
 /** The muted line that stands where a withheld control would be. @param {string} text */
@@ -141,10 +135,4 @@ export function avatar({ agent, state, lookOf, small = true }) {
   const name = avatarName(agent, state);
   return h("span", { class: small ? "wb-blk-avatar wb-blk-tk-avs" : "wb-blk-avatar", role: "img", "aria-label": name, title: name },
     art, h("span", { class: mark ? `wb-blk-avatar-mark ${mark}` : "wb-blk-avatar-mark", "aria-hidden": "true" }));
-}
-
-/** The note of a project whose settings wait to be accepted: the list's and the agent drawer's sentence, in place of a read that was refused; `said` is the service's own
- * of a project it cannot read. @param {string | null} [said] */
-export function waitsNote(said) {
-  return h("div", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: said || WAITS_ACCEPTANCE }));
 }

@@ -1052,7 +1052,7 @@ const drawer = createAgentDrawer({ href: () => "#" });
 const text = (chat) => { drawer.set({ state: "ready", agent, tab: "Chat", chat }); return drawer.el.querySelector(".wb-blk-agd-body").textContent; };
 console.log(JSON.stringify({ reading: text(reading), failed: text(failed), back: text(reading) }));
 """)
-    assert out == {"reading": "Loading the conversation...", "failed": "The read failed.", "back": "Loading the conversation..."}, out
+    assert out == {"reading": "Loading the conversation...", "failed": "This could not be read.", "back": "Loading the conversation..."}, out
 
 
 @needs_node

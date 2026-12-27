@@ -5,6 +5,7 @@
 // No row is selected and no column is sorted: the row hover is a reading aid. A skill row opens a row for each model. It draws and calls its handlers.
 
 import { h } from "../dom.js";
+import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren } from "./children.js";
 import { loadingLine } from "./spinner.js";
@@ -110,7 +111,7 @@ export function readFailed(onRetry, { icon: glyph = "circle-alert" } = {}) {
   const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
   retry.addEventListener("click", () => onRetry());
   return h("div", { class: "wb-blk-tfail" },
-    h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon(glyph, 16), h("span", { class: "wb-blk-note-text", text: "The read failed." })), retry);
+    h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon(glyph, 16), h("span", { class: "wb-blk-note-text", text: READ_FAILED })), retry);
 }
 
 /**

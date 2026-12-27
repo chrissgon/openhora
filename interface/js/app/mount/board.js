@@ -9,7 +9,8 @@ import { createScreen } from "../../screens/room_board.js";
 import { objectHash } from "../routes.js";
 import { boardOf, rowTarget } from "../models/board.js";
 import { openCard } from "./card.js";
-import { copyText, createHolds, keepEscape, openTask, valueOf } from "./detail.js";
+import { keepEscape } from "../keys.js";
+import { copyText, createHolds, openTask, valueOf } from "./detail.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext

@@ -239,7 +239,7 @@ console.log(JSON.stringify({ loading, error, ready, projectShape, copyLabel, pic
 def test_the_guide_draws_its_states_tabs_and_parts_in_the_boards_order(tmp_path):
     o = run_node(tmp_path, GUIDE)
     assert o["loading"] == {"label": "Setup guide, loading", "busy": "true", "text": "Setup guideLoading the setup guide...", "tabs": 0}
-    assert o["error"] == {"label": "Setup guide, the read failed", "text": "Setup guideThe read failed.Try again", "tabs": 0, "alert": 1}
+    assert o["error"] == {"label": "Setup guide, the read failed", "text": "Setup guideThis could not be read.Try again", "tabs": 0, "alert": 1}
     r = o["ready"]
     assert r["label"] == "Setup guide" and r["busy"] is None and r["head"] == "Setup guide" and r["tablist"] == "Setup guide parts"
     assert [t["label"] for t in r["tabs"]] == ["Basics, 1 not done", "Connections, 1 not done", "Agents’ work, 3 not done"]

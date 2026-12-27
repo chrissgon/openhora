@@ -139,7 +139,7 @@ const loading = { region: el.attrs["aria-label"], busy: el.attrs["aria-busy"], t
 desk.set({ day: { state: "ready", day: "2026-11-28" } });
 const empty = { region: el.attrs["aria-label"], text: el.textContent.includes("Agents took no decision on this day."), rows: rows(el).length };
 desk.set({ day: { state: "error", day: "2026-11-29" } });
-const error = { region: el.attrs["aria-label"], text: el.textContent.includes("The read failed.") };
+const error = { region: el.attrs["aria-label"], text: el.textContent.includes("This could not be read.") };
 desk.set({ day: null });
 const cleared = overlay().hidden;
 const deskCalls = calls.splice(0);

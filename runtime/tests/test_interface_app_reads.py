@@ -90,7 +90,8 @@ def test_the_module_is_type_checked_and_names_no_read_but_the_project_list_and_t
     text = READS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check\n")
     imports = re.findall(r'^import .* from "([^"]+)";$', text, re.M)
-    assert imports == ["../api.js", "../permissions.js", "../watch.js"], "it reads through the client and keeps time through the watcher only"
+    assert imports == ["../api.js", "../format.js", "../permissions.js", "../watch.js"], \
+        "it reads through the client and keeps time through the watcher only; format.js gives it the words of a failed read"
     code = re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
     assert set(re.findall(r"\bapi\.(?!js\b)(\w+)", code)) == {"versions", "projects", "pending", "pollJob"}, \
         "the module names no read of its own but the chrome's two, the signal and the job poll: a mount registers every other read"

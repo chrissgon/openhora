@@ -189,7 +189,6 @@ function states(col) {
       task({ task: TASK.preview })),
     cell("held-drawer", "Held: a ready task the dispatcher does not start; the runtime's reason and its command, then its earlier run. No Retry: the task is not failed or blocked", task({ task: TASK.held })),
     cell("done", "Done: one run with its ending; no Retry", task({ task: TASK.done })),
-    cell("error", "Error: the read failed. The head names the task by the id in its route, since the read gave no title", task({ state: "error", task: { id: "t-0415" } })),
     cell("cancelled", "Cancelled: one cancelled run; no Retry", task({ task: TASK.cancelled })),
     cell("withheld", "The same failed task opened from Ada's drawer, on a page whose permissions withhold retry: \"Back to Ada\" at the head, the withheld line in Retry's place",
       task({ task: TASK.previewBoth, back: "Ada", retry: { permitted: false } })),
@@ -223,8 +222,6 @@ function requests(col) {
       alone(hoverFocus)),
     cell("links-focus", "Links, keyboard focus: the ring on the decision link, then on the messages link (Tab order: Close, the steps, the decision link, the messages link)",
       alone(links(0), links(1))),
-    cell("request-error", "Error: the request read failed; the head names the request by its number, \"Request #12\", since the read gave no title",
-      request({ state: "error", request: { number: 12 } })),
   );
 }
 

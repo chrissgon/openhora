@@ -1,0 +1,639 @@
+"""Every panel of the page says its state (PAGE-STATES, #1511): one walk over the panels with each read held, refused, broken, not in the service, and of
+a project that is marked or waits to be accepted. Then what the panel does with the focus and with Try again. The harness of test_interface_app_card.py; no browser, no service, no model.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_panel_states.py
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+import test_interface_app_card as cards
+import test_interface_app_detail as detail
+from test_interface_app_reads import needs_node
+
+# each panel's address and the words of its head, in the order the walk opens them
+PANELS = {
+    "/task/2": "Task 2", "/request/4": "Request #4", "/chain/1": "Messages of this chain", "/object/instructions/project": "Instructions",
+    "/object/held-files/project": "Held files", "/object/routines/project": "Routines", "/object/videos/project": "Videos",
+}
+NEWER = "This needs a newer openhora service."
+FAILED = "This could not be read."
+WAITS = "This project's settings wait to be accepted. Until then its agents do not work."
+CLOSED = "this project does not let the page read this"
+SAID = "The settings of this project cannot be read. Nothing new starts in it until they are corrected."
+INSIDE = ("internal error", "no such route", "/a/path", "accept-config", "[object")   # what no panel says
+NOT_THERE = {"/task/2": "There is no task #2 in this project."}
+# what an older service still lets two of them say
+OLDER = {}
+ANSWERS = {
+    "held": None,
+    "refused": [403, "refused", CLOSED], "broke": [500, "internal", "internal error"], "absent": [404, "not_found", "no such route, project or file"],
+    "gone": [409, "refused", "no task 2"], "waits": [412, "not_configured", "the configuration /a/path/runtime.json is not accepted"],
+    "marked": [412, "not_configured", "/a/path/runtime.json is not valid JSON"],
+    # what the store says of itself, and a status with no words: neither is the page's to draw
+    "store": [409, "refused", "the store at /a/path/tasks.sqlite is at schema version 99: update the workbench"],
+    "no-database": [412, "not_configured", "the store at /a/path/tasks.sqlite: no database: run init first"],
+    "limited": [429, "usage", ""],
+    "unknown": [404, "not_found", "no such project"],
+}
+NO_PROJECT = "The service has no such project."
+ACCEPT = "openhora accept-config /a/path"      # the command the service gives with the 412 of settings that wait
+
+
+def page(state: str, start: str = "", *, phone: bool = False) -> str:
+    """The real shell with every read of the project in `state`, on a computer or a phone."""
+    entry = {**cards.ENTRY, **({"problem": "settings", "message": SAID, "config": {"accepted": False}} if state == "marked" else {})}
+    if state == "unknown":      # the address names a project the service's list does not hold
+        entry = {**entry, "id": "ffffffffffff"}
+    body = cards.app_prelude(f"#/p/{cards.PID}{start}", projects={"projects": [entry]})
+    # every function of the client that is not a list of projects answers the same: the panels' reads are not listed here, so a new one is walked too
+    body = body.replace("const root = document", "const ANSWER = " + json.dumps(ANSWERS[state] + [ACCEPT] if state == "waits" else ANSWERS[state]) + r""";
+const NOW = { answer: ANSWER, asked: [], ok: {}, held: [] };
+// the reads that are out, answered when a test says so: with what stands in `ok`, else with the failure that stands in `answer`
+const free = () => { for (const read of NOW.held.splice(0)) { if (NOW.answer) read.no(new ApiError(...NOW.answer)); else if (read.name in NOW.ok) read.ok(clone(NOW.ok[read.name])); else NOW.held.push(read); } };
+const KEPT = ["projects", "versions", "onAuthFailure", "onWrite", "tokenFile"];
+const every = new Proxy(api, { get: (all, name) => (KEPT.includes(String(name)) || typeof name !== "string" ? all[name]
+  : () => {
+    NOW.asked.push(name);
+    if (NOW.by && NOW.by[name]) return Promise.reject(new ApiError(...NOW.by[name]));
+    if (NOW.answer) return Promise.reject(new ApiError(...NOW.answer));
+    return name in NOW.ok ? Promise.resolve(clone(NOW.ok[name])) : new Promise((ok, no) => NOW.held.push({ name, ok, no }));
+  }) });
+const root = document""", 1).replace("api, token });", "api: every, token });", 1)
+    assert "api: every" in body
+    return (body.replace("const media = { matches: false", "const media = { matches: true", 1) if phone else body) + "app.start();\nawait settle();\n"
+
+
+def walk(tmp_path, state: str, routes: list[str], phone: bool) -> dict:
+    """What each panel draws, one opened after the other in one page."""
+    return cards.node(tmp_path, page(state, phone=phone) + r"""
+const out = {};
+for (const route of """ + json.dumps(routes) + r""") {
+  win.location.hash = `#/p/""" + cards.PID + r"""${route}`;
+  await settle();
+  const place = one(""" + json.dumps(".wb-blk-psheet" if phone else ".wb-scr-overlay") + r""");
+  const shown = place && !place.hidden ? place : null;
+  out[route] = shown ? { text: shown.textContent, again: all("button", shown).filter((b) => b.textContent === "Try again" && !b.hidden).length,
+    loading: all(".wb-blk-loading", shown).length, status: all('[role="status"]', shown).length, sheet: place.attrs["aria-label"] || "" } : null;
+}
+console.log(JSON.stringify(out));
+""")
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+@pytest.mark.parametrize("state", list(ANSWERS))
+def test_every_panel_says_its_state_under_its_own_name(tmp_path, state, phone):
+    routes = list(NOT_THERE) if state == "gone" else list(PANELS)
+    seen = walk(tmp_path, state, routes, phone)
+    for route in routes:
+        panel = seen[route]
+        assert panel, f"{route} draws nothing while its reads are {state}"
+        text, where = panel["text"], f"{route}, {state}: {panel['text']!r}"
+        assert PANELS[route] in text, where
+        assert not phone or PANELS[route].lower() in panel["sheet"].lower(), f"the sheet has the name of what stood in it before: {panel['sheet']!r}, {where}"
+        assert not [word for word in INSIDE if word in text], where
+        assert panel["loading"] == (1 if state == "held" else 0), where
+        if state == "held":
+            assert "Loading" in text and not panel["again"] and panel["status"] == 1, where
+        elif state in ("broke", "store", "no-database", "limited"):
+            assert FAILED in text and panel["again"], where
+        else:
+            words = {"refused": CLOSED, "absent": NEWER, "gone": NOT_THERE.get(route), "waits": WAITS, "marked": SAID, "unknown": NO_PROJECT}[state]
+            if state == "absent" and route in OLDER:
+                assert OLDER[route] in text, where
+                continue
+            assert words in text, where
+            assert state not in ("waits", "marked") or panel["status"] == 1, f"the note is told: {where}"
+            assert not panel["again"], f"asking again changes nothing: {where}"
+
+
+# a press on a control of the frame, as a person opens a panel: the focus is on it when the address changes
+PRESSED = r"""
+const opener = all("button", root).find((b) => !b.hidden);
+opener.focus();
+"""
+
+
+@needs_node
+def test_try_again_reads_again_and_the_focus_stays_in_the_panel(tmp_path):
+    seen = cards.node(tmp_path, page("broke") + PRESSED + r"""
+win.location.hash = `#/p/""" + cards.PID + r"""/task/2`;
+await settle();
+const place = one(".wb-scr-overlay");
+const at = () => place.contains(document.activeElement);
+const out = { opened: at(), before: NOW.asked.filter((name) => name === "task").length };
+NOW.answer = [403, "refused", "this project does not let the page read this"];
+const again = all("button", place).find((b) => b.textContent === "Try again");
+again.focus();
+again.click();
+await settle();
+console.log(JSON.stringify({ ...out, after: NOW.asked.filter((name) => name === "task").length, text: place.textContent, kept: at() }));
+""")
+    assert seen["opened"], "a panel a press opened and that says why it cannot be drawn takes the focus"
+    assert seen["after"] == seen["before"] + 1, seen
+    assert CLOSED in seen["text"] and FAILED not in seen["text"], seen
+    assert seen["kept"], "the button that was pressed is gone, and the focus stays in the panel"
+
+
+@needs_node
+def test_a_loading_panel_takes_no_focus_and_its_close_gives_it_back(tmp_path):
+    seen = cards.node(tmp_path, page("held") + PRESSED + r"""
+win.location.hash = `#/p/""" + cards.PID + r"""/task/2`;
+await settle();
+const place = one(".wb-scr-overlay");
+const out = { kept: document.activeElement === opener };
+const close = all("button", place).find((b) => b.attrs["aria-label"] === "Close");
+close.focus();
+close.click();
+await settle();
+console.log(JSON.stringify({ ...out, open: !place.hidden && place.textContent.includes("Task 2"), back: document.activeElement === opener }));
+""")
+    assert seen == {"kept": True, "open": False, "back": True}
+
+
+def test_the_sentence_of_a_failed_read_is_written_in_one_place():
+    """The maintainer may word it again: one line changes it everywhere the page draws it."""
+    held = {path.relative_to(cards.INTERFACE / "js").as_posix(): path.read_text(encoding="utf-8") for path in (cards.INTERFACE / "js").rglob("*.js")}
+    assert [name for name, text in sorted(held.items()) if f'"{FAILED}"' in text] == ["format.js"]
+    assert not [name for name, text in held.items() if "The read failed." in text]
+
+
+# --- after review 1 ----------------------------------------------------------------------------------------------------------------------
+
+TASK_ID = detail.TASK["task"]["id"]
+REQUEST = next(r for r in detail.STATUS["requests"] if r["tasks"])["id"]
+INSTRUCTIONS = {"present": True, "sha256": "a" * 64, "text": "Bake less.\n", "path": "INSTRUCTIONS.md", "characters": 11, "cap": 4000, "problem": None}
+
+# what the reads answer once they answer, and the helpers of the tests below
+KIT = r"""
+const READY = { status: """ + json.dumps(detail.STATUS) + r""", task: """ + json.dumps(detail.TASK) + r""", agents: """ + json.dumps(detail.AGENTS) + r""",
+  instructions: """ + json.dumps(INSTRUCTIONS) + r""" };
+const go = async (tail) => { win.location.hash = `#/p/""" + cards.PID + r"""${tail}`; await settle(); };
+const desk = () => one(".wb-scr-overlay");
+const button = (label, node = desk()) => all("button", node).find((b) => b.textContent === label);
+const closeOf = (node = desk()) => all("button", node).find((b) => b.attrs["aria-label"] === "Close");
+const at = () => document.activeElement;
+const answer = async (with_) => { NOW.answer = with_; NOW.ok = with_ ? {} : READY; free(); await settle(); };
+// a reload waits for the one before it: the reads still out are answered first, as the service's would be (the chrome's too, so with a failure)
+const reload = async () => {
+  const stands = NOW.answer;
+  NOW.answer = stands || [500, "internal", "internal error"];
+  for (const read of NOW.held.splice(0)) read.no(new ApiError(...NOW.answer));
+  NOW.answer = stands;
+  await settle(); writeHook({ method: "POST" }); await settle();
+};
+const markedNow = async () => { ANSWERS.projects = { projects: [{ ...ANSWERS.projects.projects[0], problem: "settings", message: """ + json.dumps(SAID) + r""",
+  config: { accepted: false } }] }; NOW.answer = ["""+ json.dumps(412) + r""", "not_configured", "/a/path/runtime.json is not valid JSON"]; await reload(); };
+const elsewhere = () => all("button", root).filter((b) => !b.hidden && b !== opener && !desk().contains(b))[0];
+"""
+
+
+def scene(tmp_path, state: str, body: str, *, start: str = "", phone: bool = False) -> dict:
+    return cards.node(tmp_path, page(state, start, phone=phone) + KIT + body)
+
+
+def model_of(tmp_path, body: str) -> dict:
+    return cards.node(tmp_path, 'import { panelStateOf, failureOf } from "@JS@/app/models/panel-state.js";\n' + body)
+
+
+@needs_node
+def test_only_a_403_has_the_services_own_sentence_drawn(tmp_path):
+    seen = model_of(tmp_path, r"""
+const drawn = [];
+for (let status = 400; status < 600; status++) {
+  if (status > 429 && status < 500) continue;
+  if (status === 403) continue;
+  for (const gone of ["", "There is no task #2 in this project."]) {
+    for (const next of [null, "openhora accept-config /a/path"]) {
+      const state = failureOf({ status, word: "refused", message: "the store at /a/path/tasks.sqlite", next }, gone);
+      if (state.text.includes("/a/path")) drawn.push(`${status} ${gone}`);
+    }
+  }
+}
+console.log(JSON.stringify({ drawn, said: failureOf({ status: 403, word: "refused", message: "not from this device" }) }));
+""")
+    assert seen["drawn"] == []
+    assert seen["said"] == {"kind": "refused", "text": "not from this device", "retry": False}
+
+
+@needs_node
+def test_a_412_is_about_acceptance_only_when_the_settings_wait(tmp_path):
+    seen = model_of(tmp_path, r"""
+const read = (error) => ({ value: undefined, error, loaded: true });
+const kept = { value: { tasks: [] }, error: null, loaded: true };
+const no = { status: 412, word: "not_configured", message: "no database", next: null };
+const accepted = { state: "not-accepted", accepted: true, message: "no database" };
+const waits = { state: "not-accepted", message: null };
+const ready = { state: "ready", message: null };       // no read of the chrome was refused: only the panel's own
+console.log(JSON.stringify({
+  accepted: panelStateOf(accepted, [read(no)]), own: panelStateOf(ready, [read(no)]), loading: panelStateOf(accepted, [{ value: undefined, error: null, loaded: false }]),
+  waits: panelStateOf(waits, [read(no)]), command: panelStateOf(accepted, [read({ ...no, next: "openhora accept-config /a/path" })]),
+  kept: panelStateOf(waits, [kept]),
+  gone: panelStateOf({ state: "ready" }, [{ value: { id: 1 }, error: { status: 404, word: "not_found", message: "no such task" }, loaded: true }], { gone: "Gone." }),
+}));
+""")
+    assert seen["accepted"] == {"kind": "failed", "text": FAILED, "retry": True}
+    assert seen["own"] == seen["accepted"], "a 412 of the panel's own read in a project that is ready"
+    assert seen["loading"]["kind"] == "loading"
+    assert seen["waits"]["text"] == WAITS and seen["command"]["text"] == WAITS
+    assert seen["kept"] is None, "settings that wait to be accepted leave what was read where it is"
+    assert seen["gone"] == {"kind": "gone", "text": "Gone.", "retry": False}, "a 404 after an answer: the thing is gone"
+
+
+@needs_node
+def test_the_shell_tells_a_412_of_an_accepted_project_from_settings_that_wait(tmp_path):
+    seen = cards.node(tmp_path, r"""
+import { serviceStateOf } from "@JS@/app/main.js";
+const of = (accepted, error) => serviceStateOf({ route: { project: "p" }, failure: null, errors: [error],
+  list: { value: { projects: [{ id: "p", config: { accepted } }] }, error: null, loaded: true } });
+const no = { status: 412, word: "not_configured", message: "no database", next: null };
+console.log(JSON.stringify([of(true, no), of(false, no), of(true, { ...no, next: "openhora accept-config /a/path" })]));
+""")
+    assert [bool(state.get("accepted")) for state in seen] == [True, False, False]
+
+
+@needs_node
+def test_close_gives_the_focus_back_to_what_opened_the_request(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/request/""" + str(REQUEST) + r"""");
+await answer(null);
+closeOf().focus(); closeOf().click(); await settle();
+console.log(JSON.stringify({ back: at() === opener, open: !desk().hidden }));
+""")
+    assert seen == {"back": True, "open": False}
+
+
+@needs_node
+@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/request/" + str(REQUEST)], ids=["task", "instructions", "request"])
+def test_the_focus_is_never_taken_from_who_stands_elsewhere(tmp_path, tail):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go(""" + json.dumps(tail) + r""");
+const other = elsewhere();
+other.focus();
+await answer([500, "internal", "internal error"]);
+const out = { failed: at() === other, text: desk().textContent.includes("could not be read") };
+button("Try again").click();
+other.focus();
+NOW.ok = READY; NOW.answer = null; free(); await reload();
+console.log(JSON.stringify({ ...out, drawn: !desk().textContent.includes("could not be read"), ready: at() === other }));
+""")
+    assert seen == {"failed": True, "text": True, "drawn": True, "ready": True}
+
+
+@needs_node
+def test_a_try_again_that_succeeds_keeps_the_focus_in_the_panel(tmp_path):
+    seen = scene(tmp_path, "broke", PRESSED + r"""
+await go("/object/instructions/project");
+const again = button("Try again");
+again.focus();
+NOW.answer = null; NOW.ok = READY;
+again.click(); await settle();
+console.log(JSON.stringify({ drawn: Boolean(one("textarea", desk())), inside: desk().contains(at()) }));
+""")
+    assert seen == {"drawn": True, "inside": True}
+    seen = scene(tmp_path, "broke", PRESSED + r"""
+await go("/request/""" + str(REQUEST) + r"""");
+const again = button("Try again");
+again.focus();
+NOW.answer = null; NOW.ok = READY;
+again.click(); await settle();
+const held = desk().contains(at()) && at().attrs["aria-label"];
+closeOf().click(); await settle();
+console.log(JSON.stringify({ held, back: at() === opener }));
+""")
+    assert seen == {"held": "Close", "back": True}
+
+
+@needs_node
+def test_try_again_says_that_it_reads_and_a_second_failure_is_told_once(tmp_path):
+    seen = scene(tmp_path, "broke", PRESSED + r"""
+await go("/request/""" + str(REQUEST) + r"""");
+const first = one(".wb-blk-tfail", desk());
+const press = button("Try again");
+press.focus();
+const count = () => NOW.asked.filter((name) => name === "status").length;
+NOW.answer = null;
+const before = count();
+press.click(); press.click(); await settle();
+const out = { asked: count() - before, disabled: press.attrs["aria-disabled"], kept: at() === press };
+await new Promise((r) => setTimeout(r, 400));
+out.late = press.textContent;
+NOW.answer = [500, "internal", "internal error"]; free(); await settle();
+const second = one(".wb-blk-tfail", desk());
+const button2 = button("Try again");
+console.log(JSON.stringify({ ...out, told: second !== first && all('[role="alert"]', desk()).length === 1, on: at() === button2,
+  ready: !button2.attrs["aria-disabled"] }));
+""")
+    assert seen == {"asked": 1, "disabled": "true", "kept": True, "late": "Loading...", "told": True, "on": True, "ready": True}
+
+
+@needs_node
+def test_a_waiting_panel_closed_with_no_opener_leaves_the_focus_on_the_page(tmp_path):
+    seen = scene(tmp_path, "broke", r"""
+await settle();
+const panel = desk().children[0];
+closeOf().focus(); closeOf().click(); await settle();
+console.log(JSON.stringify({ open: !desk().hidden, out: !panel.contains(at()), on: Boolean(at()) && root.contains(at()) }));
+""", start="/object/held-files/project")
+    assert seen == {"open": False, "out": True, "on": True}
+
+
+@needs_node
+def test_a_project_marked_while_the_person_types_never_puts_the_focus_on_close(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/object/instructions/project");
+await answer(null);
+one("textarea", desk()).focus();
+await markedNow();
+const out = { said: desk().textContent.includes(""" + json.dumps(SAID) + r"""), inside: desk().contains(at()), close: at() === closeOf() };
+// and when the project can be read again, with no press of the person
+delete ANSWERS.projects.projects[0].problem;
+ANSWERS.projects.projects[0].config = { accepted: true };
+NOW.answer = null; NOW.ok = READY;
+writeHook({ method: "POST" }); await settle();
+console.log(JSON.stringify({ ...out, form: Boolean(one("textarea", desk())), after: desk().contains(at()), onClose: at() === closeOf() }));
+""")
+    assert seen == {"said": True, "inside": True, "close": False, "form": True, "after": True, "onClose": False}
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/object/instructions/project");
+await answer(null);
+const other = elsewhere();
+other.focus();
+await markedNow();
+console.log(JSON.stringify({ said: desk().textContent.includes(""" + json.dumps(SAID) + r"""), kept: at() === other }));
+""")
+    assert seen == {"said": True, "kept": True}
+
+
+# --- what the review found no test for ------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_the_same_state_drawn_again_is_not_told_again(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/task/2");
+const line = one(".wb-blk-loading", desk());
+// every read but the panel's answers: the mount draws again with the panel's own still out
+const out_ = NOW.held.filter((read) => read.name !== "task");
+NOW.held = NOW.held.filter((read) => read.name === "task");
+for (const read of out_) read.no(new ApiError(500, "internal", "internal error"));
+await settle();
+console.log(JSON.stringify({ same: one(".wb-blk-loading", desk()) === line && Boolean(line) }));
+""")
+    assert seen == {"same": True}
+
+
+@needs_node
+def test_a_long_form_comes_back_after_a_wait_and_goes_when_the_project_is_marked(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/object/instructions/project");
+await answer(null);
+const was = desk().textContent;
+ANSWERS.projects = { projects: [{ ...ANSWERS.projects.projects[0], problem: "settings", message: "Marked." }] };
+await reload();
+const waited = desk().textContent.includes("Marked.");
+delete ANSWERS.projects.projects[0].problem;
+await reload();
+console.log(JSON.stringify({ waited, back: Boolean(one("textarea", desk())) }));
+""")
+    assert seen == {"waited": True, "back": True}
+    seen = scene(tmp_path, "held", PRESSED + r"""
+READY.mediaList = { recordings: [] };
+await go("/object/videos/project");
+await answer(null);
+await markedNow();
+console.log(JSON.stringify({ said: desk().textContent.includes(""" + json.dumps(SAID) + r""") }));
+""")
+    assert seen == {"said": True}
+
+
+@needs_node
+def test_on_the_phone_a_waiting_panel_put_down_closes_the_route(tmp_path):
+    seen = scene(tmp_path, "broke", r"""
+await go("/task/2");
+const sheet = () => one(".wb-blk-psheet");
+for (const fn of sheet().listeners.keydown) fn({ key: "Escape", stopPropagation() {}, preventDefault() {} });      // the sheet's own way down
+await settle();
+console.log(JSON.stringify({ hash: win.location.hash }));
+""", phone=True)
+    assert seen["hash"] == f"#/p/{cards.PID}"
+
+
+@needs_node
+@pytest.mark.parametrize("tail,read", [("/request/4", "status"), ("/chain/1", "chain"), ("/object/held-files/project", "attachments")])
+def test_try_again_of_each_panel_asks_for_its_read(tmp_path, tail, read):
+    seen = scene(tmp_path, "broke", PRESSED + r"""
+await go(""" + json.dumps(tail) + r""");
+const count = () => NOW.asked.filter((name) => name === """ + json.dumps(read) + r""").length;
+const before = count();
+button("Try again").click(); await settle();
+console.log(JSON.stringify({ more: count() - before }));
+""")
+    assert seen == {"more": 1}
+
+
+@needs_node
+def test_a_loading_task_keeps_the_way_back_and_a_route_with_no_panel_takes_it_away(tmp_path):
+    seen = scene(tmp_path, "held", r"""
+import { openTask } from "@JS@/app/mount/detail.js";
+openTask({ go: (h) => { win.location.hash = h; } }, """ + json.dumps(cards.PID) + r""", 2, { name: "the board", hash: `#/p/""" + cards.PID + r"""/object/board/project` });
+await settle();
+const out = { back: Boolean(button("Back to the board")) };
+await go("");
+console.log(JSON.stringify({ ...out, left: desk().textContent.includes("Task 2") }));
+""")
+    assert seen == {"back": True, "left": False}
+
+
+@needs_node
+def test_on_the_phone_the_focus_on_the_sheets_handle_stays_there(tmp_path):
+    seen = scene(tmp_path, "held", r"""
+await go("/task/2");
+const grip = all("button", one(".wb-blk-psheet")).find((b) => (b.attrs["aria-label"] || "").startsWith("Panel size"));
+grip.focus();
+NOW.answer = [500, "internal", "internal error"]; free(); await settle();
+console.log(JSON.stringify({ said: one(".wb-blk-psheet").textContent.includes("could not be read"), kept: at() === grip }));
+""", phone=True)
+    assert seen == {"said": True, "kept": True}
+
+
+# --- after review 2 ----------------------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+@pytest.mark.parametrize("tail", ["/task/2", "/request/" + str(REQUEST), "/object/instructions/project"], ids=["task", "request", "instructions"])
+def test_a_mark_while_the_person_stands_elsewhere_moves_no_focus_from_a_drawn_panel(tmp_path, tail):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go(""" + json.dumps(tail) + r""");
+await answer(null);
+const other = elsewhere();
+other.focus();
+await markedNow();
+console.log(JSON.stringify({ said: desk().textContent.includes(""" + json.dumps(SAID) + r"""), kept: at() === other }));
+""")
+    assert seen == {"said": True, "kept": True}
+
+
+@needs_node
+def test_a_404_of_a_drawn_task_moves_no_focus_from_who_stands_elsewhere(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/task/2");
+await answer(null);
+const other = elsewhere();
+other.focus();
+NOW.by = { task: [404, "not_found", "no such task"] };
+await reload();
+console.log(JSON.stringify({ said: desk().textContent.includes("There is no task #2"), kept: at() === other }));
+""")
+    assert seen == {"said": True, "kept": True}
+
+
+@needs_node
+def test_try_again_works_on_a_panel_left_with_its_read_out_and_opened_again(tmp_path):
+    seen = scene(tmp_path, "broke", PRESSED + r"""
+await go("/task/2");
+await go("/task/3");
+await go("/task/2");
+NOW.answer = null;
+button("Try again").click();
+await go("/task/3");
+await go("/task/2");
+const again = button("Try again");
+const before = again.attrs["aria-disabled"] || null;
+again.click(); await settle();
+console.log(JSON.stringify({ before, pressed: again.attrs["aria-disabled"] || null }));
+""")
+    assert seen == {"before": None, "pressed": "true"}
+
+
+@needs_node
+@pytest.mark.parametrize("field", ["input", "textarea"])
+def test_a_panel_opened_under_who_types_takes_no_focus(tmp_path, field):
+    """The browser's Back opens a panel without a press: a field someone types in is not what opened it."""
+    seen = scene(tmp_path, "broke", r"""
+await settle();
+const typed = document.createElement(""" + json.dumps(field) + r""");
+root.children[0].append(typed);
+typed.focus();
+await go("/task/2");
+const out = { failed: at() === typed };
+await go("");
+typed.focus();
+NOW.answer = null; NOW.ok = {};
+await go("/request/""" + str(REQUEST) + r"""");
+await answer(null);
+console.log(JSON.stringify({ ...out, drawn: desk().textContent.includes("#""" + str(REQUEST) + r""""), slow: at() === typed }));
+""")
+    assert seen == {"failed": True, "drawn": True, "slow": True}
+
+
+@needs_node
+@pytest.mark.parametrize("tail", ["/task/2", "/chain/1", "/object/instructions/project"], ids=["task", "chain", "instructions"])
+def test_a_route_with_no_panel_takes_the_waiting_one_off_and_keeps_none(tmp_path, tail):
+    """The frame hears a screen for as long as the page lives, so what a mount keeps stays: the panel of a mount that ended is not part of it."""
+    seen = scene(tmp_path, "broke", r"""
+import v8 from "node:v8";
+import vm from "node:vm";
+v8.setFlagsFromString("--expose-gc");
+const collect = vm.runInNewContext("gc");
+await go(""" + json.dumps(tail) + r""");
+const sheet = () => one(".wb-blk-psheet");
+let panel = all(".wb-blk-pl", sheet()).find((node) => node.textContent.includes("could not be read"));
+const ref = new WeakRef(panel);
+const out = { stood: Boolean(panel) };
+panel = null;
+// read again: the mount draws its own panel, which the frame hears from then on
+NOW.answer = null; NOW.ok = READY;
+// (pressed with no name kept here: a button holds its panel)
+if (""" + json.dumps(tail != "/chain/1") + r""") { all("button", sheet()).find((b) => b.textContent === "Try again").click(); await settle(); }
+await go("");
+// the sheet keeps what it held last until something else is opened in it
+await go(""" + json.dumps("/object/held-files/project" if tail != "/object/instructions/project" else "/task/3") + r""");
+document.activeElement = null;
+await settle(); collect(); await settle(); collect();
+console.log(JSON.stringify({ ...out, kept: Boolean(ref.deref()) }));
+""", phone=True)
+    assert seen == {"stood": True, "kept": False}
+
+
+def test_the_waiting_panel_imports_no_mount():
+    text = (cards.INTERFACE / "js" / "app" / "waiting.js").read_text(encoding="utf-8")
+    assert "./mount/" not in text
+
+
+# --- what review 2 found no test for --------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_a_mark_while_the_focus_is_on_close_leaves_it_on_close(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/object/instructions/project");
+await answer(null);
+closeOf().focus();
+await markedNow();
+console.log(JSON.stringify({ close: at() === closeOf() }));
+""")
+    assert seen == {"close": True}
+
+
+@needs_node
+def test_close_returns_to_the_opener_of_a_panel_answered_while_the_person_stood_elsewhere(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/request/""" + str(REQUEST) + r"""");
+const other = elsewhere();
+other.focus();
+await answer(null);
+closeOf().focus(); closeOf().click(); await settle();
+console.log(JSON.stringify({ back: at() === opener }));
+""")
+    assert seen == {"back": True}
+
+
+@needs_node
+def test_a_task_that_comes_back_after_a_wait_still_closes_to_its_opener(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/task/2");
+await answer(null);
+let gone = true;
+// twice: what the waiting panel itself remembers of the opener is used up the first time
+for (let i = 0; i < 2; i++) {
+  closeOf().focus();
+  NOW.by = { task: [404, "not_found", "no such task"] };
+  await reload();
+  gone = gone && desk().textContent.includes("There is no task #2");
+  delete NOW.by;
+  await reload();
+}
+closeOf().focus(); closeOf().click(); await settle();
+console.log(JSON.stringify({ gone, back: at() === opener }));
+""")
+    assert seen == {"gone": True, "back": True}
+
+
+@needs_node
+def test_on_the_phone_a_waiting_panel_closed_with_no_opener_leaves_the_focus_on_the_handle(tmp_path):
+    seen = scene(tmp_path, "broke", r"""
+await go("/task/2");
+const sheet = () => one(".wb-blk-psheet");
+const grip = all("button", sheet()).find((b) => (b.attrs["aria-label"] || "").startsWith("Panel size"));
+closeOf(sheet()).focus(); closeOf(sheet()).click(); await settle();
+console.log(JSON.stringify({ grip: at() === grip }));
+""", phone=True)
+    assert seen == {"grip": True}
+
+
+@needs_node
+def test_the_command_to_accept_is_told_when_any_read_gives_it_and_a_marked_project_always_has_a_sentence(tmp_path):
+    seen = cards.node(tmp_path, r"""
+import { serviceStateOf } from "@JS@/app/main.js";
+import { panelStateOf } from "@JS@/app/models/panel-state.js";
+const no = { status: 412, word: "not_configured", message: "no database", next: null };
+console.log(JSON.stringify({ shell: serviceStateOf({ route: { project: "p" }, failure: null, errors: [no, { ...no, message: "not accepted", next: "openhora accept-config /a/path" }],
+  list: { value: { projects: [{ id: "p", config: { accepted: true } }] }, error: null, loaded: true } }),
+  marked: panelStateOf({ state: "not-accepted", problem: true, message: null }, []) }));
+""")
+    assert seen["shell"] == {"state": "not-accepted", "command": "openhora accept-config /a/path", "message": "not accepted"}
+    assert seen["marked"] == {"kind": "closed", "text": "This project cannot be read now.", "retry": False}

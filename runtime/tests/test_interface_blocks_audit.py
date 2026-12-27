@@ -384,7 +384,7 @@ def test_the_way_back_escape_close_the_stop_line_and_the_error(tmp_path):
     # Escape does what Back to does; without a way back it closes the view
     assert o["calls"] == ["back", "back", "close", "close", "retry"]
     assert o["afterKids"] == ["pui-card-header wb-blk-card-head", "pui-card-content wb-blk-drawer-body wb-blk-cv-body"]
-    assert o["err"] == {"label": "Messages of this chain, the read failed", "body": ["wb-blk-tfail"], "note": "alert", "text": "The read failed.",
+    assert o["err"] == {"label": "Messages of this chain, the read failed", "body": ["wb-blk-tfail"], "note": "alert", "text": "This could not be read.",
                         "icon": "wb-icon wb-icon-circle-alert wb-i16", "retry": "Try again", "lists": 0, "link": 0}
     assert o["closeDropped"] == 0, "Close is never taken out of the page by a re-render"
     assert o["label"] == "Messages of this chain"
@@ -651,7 +651,7 @@ def test_the_audit_screens_states_and_the_phone(tmp_path):
     o = run_node(tmp_path, STATES_JS)
     assert o["loading"] == {"busy": "true", "kids": 1, "cls": "wb-blk-loading", "role": "status", "text": "Loading...", "filters": 0}
     assert o["empty"] == {"busy": None, "kids": 1, "cls": "wb-blk-au-empty", "role": None, "text": "No message between agents yet.", "filters": 0}
-    assert o["error"] == {"busy": None, "kids": 1, "cls": "wb-blk-tfail", "role": None, "text": "The read failed.Try again", "filters": 0}
+    assert o["error"] == {"busy": None, "kids": 1, "cls": "wb-blk-tfail", "role": None, "text": "This could not be read.Try again", "filters": 0}
     assert o["calls"] == ["retry"]
     assert o["phone"] == ["pui-card-content wb-blk-drawer-body wb-blk-au-body is-phone", "wb-blk-au-dels is-phone", "wb-blk-au-filters is-phone", ["wb-blk-au-list is-phone"] * 2]
     assert o["computer"] == ["pui-card-content wb-blk-drawer-body wb-blk-au-body", "wb-blk-au-dels", "wb-blk-au-filters"]
@@ -730,7 +730,7 @@ def test_the_gallery_draws_every_state_of_the_boards(tmp_path):
         assert s("chain-default")["entries"] == 3 and s("chain-default")["stop"] == []
         assert s("chain-external-waiting")["entries"] == 3
         assert s("chain-stopped")["entries"] == 2 and s("chain-stopped")["stop"] == ["chain stopped: budget reached"]
-        assert s("chain-error")["error"] == ["The read failed."] and s("chain-error")["entries"] == 0
+        assert s("chain-error")["error"] == ["This could not be read."] and s("chain-error")["entries"] == 0
         assert s("chain-phone-back")["back"] == ["Back to #13 · Write the launch post"]
         assert s("filter-buttons")["triggers"] == ["Agent", "Agent: Clara", "Kind"] and s("filter-buttons")["focus"] == ["Kind"]
         for key, menu in (("filter-agent-open", "Agent"), ("filter-kind-open", "Kind"), ("filter-chain-open", "Chain or request"), ("filter-provenance-open", "Provenance"),

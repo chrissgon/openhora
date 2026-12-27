@@ -13,6 +13,7 @@
 
 import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
 import { channelName, openDelivery } from "./delivery.js";
+import { CANNOT_BE_READ } from "./panel-state.js";
 
 /**
  * @typedef {import("../../blocks/left-list-model.js").Agent} ListAgent
@@ -101,8 +102,6 @@ export const PLANNING = "planning";
 /** The phone bar's title away from a project. */
 export const CITY_TITLE = "City";
 
-/** What the page says of a project the service cannot read when the service gives no sentence of it. */
-export const CANNOT_BE_READ = "This project cannot be read now.";
 /** The reception's row name (agents REQ-85) and its room's key (the board route's id, `routes.js` OBJECT_RULES.board). */
 export const RECEPTION = Object.freeze({ name: "Reception", key: "reception" });
 

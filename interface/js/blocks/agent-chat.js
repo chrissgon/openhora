@@ -3,6 +3,7 @@
 // It draws and calls its handlers; a message's text is set as text.
 
 import { h } from "../dom.js";
+import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { avatar, nameLink, section, rowList, commandBlock } from "./agent-parts.js";
 import { decisionRow } from "./agent-now.js";
@@ -66,7 +67,7 @@ export function chatSection(messages, agent, handlers, unread = false, sending =
   const content = messages.length
     ? h("ul", { class: "pui-list wb-blk-agd-chat" }, ...messages.map((m) => h("li", { class: m.from === "person" ? "pui-list-item wb-blk-agd-li is-person" : "pui-list-item wb-blk-agd-li" }, messageLine(m, agent, handlers))))
     : sending ? null : unread && !failed ? loadingLine("Loading the conversation...")
-    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: failed ? "The read failed." : agent.reception ? "Nothing was asked here yet. Write to Reception what you need." : `No message with ${agent.name} yet.` }));
+    : h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: failed ? READ_FAILED : agent.reception ? "Nothing was asked here yet. Write to Reception what you need." : `No message with ${agent.name} yet.` }));
   return section("Chat", content ? [content] : [], { heading: false });
 }
 

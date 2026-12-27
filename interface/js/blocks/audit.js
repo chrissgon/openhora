@@ -7,6 +7,7 @@
 // set as text.
 
 import { h } from "../dom.js";
+import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { keepFocus, syncChildren } from "./children.js";
 import { loadingLine } from "./spinner.js";
@@ -307,7 +308,7 @@ export function auditState(state, onRetry) {
   const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
   retry.addEventListener("click", () => onRetry());
   return h("div", { class: "wb-blk-tfail" },
-    h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The read failed." })), retry);
+    h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: READ_FAILED })), retry);
 }
 
 /**

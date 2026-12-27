@@ -15,7 +15,7 @@
 // Nothing is decided here: a band is the service's word, a score the service's number (null is "no run measured it", never 0.00), a price and a cost the
 // service's, a figure that is partly or wholly unknown is drawn as "at least" or "Unknown" with its reason, never as a smaller sure number.
 
-import { dollars } from "../../format.js";
+import { dollars, READ_FAILED } from "../../format.js";
 import { shownName } from "./chrome.js";
 
 /**
@@ -128,7 +128,7 @@ export function missingRoute(error) {
 export function partOf(state, section, insert) {
   const where = insert ? { insert } : {};
   if (!state || missingRoute(state.error)) return { section, kind: "unavailable", text: UNAVAILABLE, ...where };
-  if (state.error) return { section, kind: "error", text: word(state.error.message) || "The read failed.", ...where };
+  if (state.error) return { section, kind: "error", text: word(state.error.message) || READ_FAILED, ...where };
   if (!state.loaded) return { section, kind: "loading", text: PART_LOADING, ...where };
   return null;
 }

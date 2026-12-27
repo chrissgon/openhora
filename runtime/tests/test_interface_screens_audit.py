@@ -186,7 +186,7 @@ console.log(JSON.stringify({ loading, empty, error, copied, calls }));
 """)
     assert "Loading..." in out["loading"]["text"] and out["loading"]["busy"] == "true" and out["loading"]["filters"] == 0
     assert out["empty"] == "No message between agents yet."
-    assert out["error"] == "The read failed."
+    assert out["error"] == "This could not be read."
     assert out["copied"] == "Copied"
     assert out["calls"] == [["retry"], ["older"], ["copy", "openhora delegation-remove --id bruno-1 --accept"], ["close"], ["close"]], \
         "Try again, Show older, Copy, then Close and Escape each close the view"

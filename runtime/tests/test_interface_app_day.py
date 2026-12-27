@@ -91,7 +91,7 @@ const page = root.textContent;
 const closeButton = all(root, 'button[aria-label="Close"]')[0];
 closeButton.click();
 await settle();
-console.log(JSON.stringify({ text: page.includes("This needs a newer openhora service."), failed: page.includes("The read failed."),
+console.log(JSON.stringify({ text: page.includes("This needs a newer openhora service."), failed: page.includes("This could not be read."),
   heading: page.includes("Decisions agents took on"), hash: win.location.hash, overlay: app.state().overlay }))
 """)
     assert out["heading"] and out["text"] and not out["failed"], "the list says the read is not there, with the sentence of Q-1 and no command"
@@ -103,6 +103,6 @@ def test_a_failed_summary_read_says_the_blocks_own_sentence(tmp_path):
     out = run_node(tmp_path, day_prelude(failing={"activitySummary": [500, "internal", "it broke"]}) + r"""
 app.start();
 await settle();
-console.log(JSON.stringify({ failed: root.textContent.includes("The read failed."), newer: root.textContent.includes("This needs a newer openhora service.") }));
+console.log(JSON.stringify({ failed: root.textContent.includes("This could not be read."), newer: root.textContent.includes("This needs a newer openhora service.") }));
 """)
     assert out == {"failed": True, "newer": False}

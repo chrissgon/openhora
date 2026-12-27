@@ -6,6 +6,7 @@
 // came from data is set as text.
 
 import { h } from "../dom.js";
+import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { keepFocus, syncChildren } from "./children.js";
 import { bust } from "./bust.js";
@@ -197,7 +198,7 @@ export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref,
       const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
       retry.addEventListener("click", () => onRetry());
       body.append(h("div", { class: "wb-blk-tfail" },
-        h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The read failed." })), retry));
+        h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: READ_FAILED })), retry));
     } else {
       body.append(h("a", { class: "pui-btn pui-link wb-blk-link-row wb-blk-cv-audit", href: auditHref }, icon("message-square", 16), h("span", { text: "Messages between agents" })));
       if (chain) body.append(chainHead(chain));

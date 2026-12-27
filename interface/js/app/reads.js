@@ -35,6 +35,7 @@
 // watcher is given the page's timers (`watch(...)`), and a test drives everything through a stand-in `fetch` and a clock of its own.
 
 import * as realApi from "../api.js";
+import { READ_FAILED } from "../format.js";
 import { can as permitted } from "../permissions.js";
 import { coalesce, createWatcher } from "../watch.js";
 
@@ -228,7 +229,7 @@ function errorOf(e) {
   if (found.name === "ApiError" && typeof found.status === "number") {
     return { status: found.status, word: String(found.word || "internal"), message: String(found.message || found.word || ""), next: typeof found.next === "string" ? found.next : null };
   }
-  return { status: 0, word: "internal", message: typeof found.message === "string" ? found.message : "The read failed.", next: null };
+  return { status: 0, word: "internal", message: typeof found.message === "string" ? found.message : READ_FAILED, next: null };
 }
 
 /**

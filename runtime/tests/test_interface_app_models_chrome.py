@@ -122,7 +122,8 @@ def test_the_module_is_type_checked_and_pure():
     assert text.startswith("// @ts-check\n"), "a new module of js/app carries the pragma"
     code = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith(("//", "*", "/**")))
     imports = re.findall(r'^\s*import\b.*?from\s+"([^"]+)"', code, re.M)
-    assert imports == ["../routes.js", "./delivery.js"], "the chrome imports only the pure routes, to build the Places rows' hashes, and the pure rows of what is not delivered"
+    assert imports == ["../routes.js", "./delivery.js", "./panel-state.js"], \
+        "the chrome imports only the pure routes, to build the Places rows' hashes, the pure rows of what is not delivered and the pure words of a panel's state"
     for word in ("document", "window", "location", "history", "localStorage", "sessionStorage", "fetch(", "setTimeout", "addEventListener", "api."):
         assert word not in code, f"the chrome's models are pure: `{word}` is the shell's or a mount's"
 

@@ -238,7 +238,7 @@ export function createGuide(handlers) {
       const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-gd-retry", type: "button", text: "Try again" });
       retry.addEventListener("click", () => handlers.onRetry());
       syncChildren(el, [...top, h("div", { class: "pui-card-content wb-blk-gd-body" },
-        h("p", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The read failed." })), retry)]);
+        h("p", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: format.READ_FAILED })), retry)]);
       return;
     }
     if (state === "start") {

@@ -232,7 +232,7 @@ def test_the_states_of_the_tab(tmp_path):
     assert e["head"] == ["Phones"] and e["table"] is False and e["status"], "no phone paired: no table and no count"
     assert "No phone is paired." in e["text"] and e["pair"] == 1
     f = o["failed"]
-    assert f["text"] == "The read failed.Try again" and f["alert"], "a failed read says so with Try again"
+    assert f["text"] == "This could not be read.Try again" and f["alert"], "a failed read says so with Try again"
     assert f["tables"] == 0 and f["sections"] == 0, "and shows nothing older, never the empty state"
     assert f["tabs"] == 3, "the tabs stay"
     assert o["message"], "the service's message is shown when it gives one"

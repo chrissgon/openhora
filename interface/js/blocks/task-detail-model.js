@@ -65,7 +65,7 @@ export const WORDS = Object.freeze({
   retryWithheld: "The project's settings do not allow this on the page: retry.",
   reopen: "Reopen",
   reopenWithheld: "The project's settings do not allow this on the page: reopen.",
-  readFailed: "The read failed.",
+  readFailed: format.READ_FAILED,
   failure: "Failure",
   ending: "Ending",
   duration: "Duration",
@@ -100,20 +100,20 @@ export const copyName = (label) => `Copy: ${label}`;
 export const gripName = (size) => `${WORDS.panelSize}, ${size}`;
 
 /**
- * The task drawer's name: "Task t-0415, failed", "Task t-0416, ready, held", "Task t-0415, the read failed"; on the phone's sheet ", half" follows.
- * @param {"ready" | "error" | "absent" | "not-accepted"} state @param {Task} task @param {string | null} [size]
+ * The task drawer's name: "Task t-0415, failed", "Task t-0416, ready, held"; on the phone's sheet ", half" follows.
+ * @param {Task} task @param {string | null} [size]
  */
-export function taskRegionName(state, task, size) {
-  const base = state === "error" ? `Task ${task.id}, the read failed` : state === "absent" || state === "not-accepted" ? `Task ${task.id}` : `Task ${task.id}, ${task.state || ""}${task.held ? ", held" : ""}`;
+export function taskRegionName(task, size) {
+  const base = `Task ${task.id}, ${task.state || ""}${task.held ? ", held" : ""}`;
   return size ? `${base}, ${size}` : base;
 }
 
 /** "Run #88, failed". @param {Run} run */
 export const runName = (run) => `Run #${run.number}, ${run.state}`;
 
-/** The request drawer's name: "Request #12, running"; when the read failed, "Request #12". @param {"ready" | "error" | "absent" | "not-accepted"} state @param {Request} request */
-export function requestRegionName(state, request) {
-  return state !== "ready" ? `Request #${request.number}` : `Request #${request.number}, ${request.state || ""}`;
+/** The request drawer's name: "Request #12, running". @param {Request} request */
+export function requestRegionName(request) {
+  return `Request #${request.number}, ${request.state || ""}`;
 }
 
 /** The request's title as its head writes it: "#12 · Add the pricing page"; with no title, "Request #12". @param {Request} request */

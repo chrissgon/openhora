@@ -17,6 +17,7 @@
 // frame draws the model as ready.
 
 import { h } from "../dom.js";
+import { NO_PROJECT } from "../format.js";
 import { createCameraControl } from "../office/camera-control.js";
 import { attachInput, keyAction } from "../blocks/world-input.js";
 import { WORLD_WORDS, inviteCard } from "../blocks/world-marks.js";
@@ -261,7 +262,7 @@ export function buildingBackdrop({ world, paint, handlers }) {
 export const BUILDING_WORDS = Object.freeze({
   unreachable: NOTICE_WORDS.unreachable,
   notAccepted: NOTICE_WORDS.notAccepted,
-  unknownProject: "The service has no such project.",
+  unknownProject: NO_PROJECT,
   noAreaAgent: WORLD_WORDS.noAreaAgent,
 });
 

@@ -133,10 +133,10 @@ def test_a_task_read_becomes_the_task_view_with_its_runs_newest_first_and_no_ret
 import { taskView } from "@JS@/app/models/detail.js";
 const TASK = """ + json.dumps(TASK) + r""";
 const started = Date.parse(TASK.runs[0].started_at);
-const view = taskView({ id: TASK.task.id, answer: TASK, status: null, permitted: true, now: new Date(started + 4 * 60000) });
+const view = taskView({ answer: TASK, status: null, permitted: true, now: new Date(started + 4 * 60000) });
 console.log(JSON.stringify(view));
 """)
-    assert out["kind"] == "task" and out["state"] == "ready" and out["back"] is None
+    assert out["kind"] == "task" and "state" not in out and out["back"] is None
     assert out["task"]["id"] == str(TASK["task"]["id"]) and out["task"]["title"] == TASK["task"]["title"] and out["task"]["state"] == TASK["task"]["state"]
     assert out["task"]["held"] is None, "no held record in the status given"
     runs = out["task"]["runs"]
@@ -203,7 +203,7 @@ console.log(JSON.stringify({ views: STATUS.requests.map((r) => requestView({ id:
         tasks = sorted(request["tasks"], key=lambda t: t["id"])
         own = {request["id"], *(t["id"] for t in tasks)}
         got = view["request"]
-        assert view["state"] == "ready" and got["number"] == request["id"] and got["title"] == request["title"] and got["state"] == request["state"]
+        assert "state" not in view and got["number"] == request["id"] and got["title"] == request["title"] and got["state"] == request["state"]
         assert got["total"] == len(tasks) and got["done"] == sum(t["state"] == "done" for t in tasks)
         assert got["waiting"] == sum(1 for d in STATUS["pending"] if d.get("task_id") in own), "the decisions open on the request or one of its tasks"
         assert [s["taskId"] for s in got["steps"]] == [str(t["id"]) for t in tasks] and [s["n"] for s in got["steps"]] == list(range(1, len(tasks) + 1))
@@ -211,7 +211,7 @@ console.log(JSON.stringify({ views: STATUS.requests.map((r) => requestView({ id:
         assert [s["state"] for s in got["steps"]] == [("waiting for you" if t["state"] == "waiting" else t["state"]) for t in tasks]
         running = next((t for t in tasks if t["state"] == "running"), None)
         assert got.get("room") == (area_name(running["agent"] or PLANNING) if running else None), "now in the room of its running step"
-    assert out["missing"] == {"kind": "request", "state": "absent", "request": {"number": 999999999}}, "a request status does not hold: said as absent"
+    assert out["missing"] is None, "a request status does not hold has no view: the mount says it (below)"
     assert out["unread"] is None, "nothing drawn before status answered"
 
 
@@ -367,21 +367,22 @@ console.log(JSON.stringify({ region: el.attrs["aria-label"], text: el.textConten
 def test_a_task_that_does_not_exist_is_said_as_such(tmp_path):
     for status, word, sentence in ((409, "refused", "no task 424242"), (404, "not_found", "No such task.")):
         out = node(tmp_path, prelude(failing={"task": [status, word, sentence]}) + ABSENT.replace("@WHAT@", "task"))
-        assert "There is no task #424242 in this project." in out["text"] and "read failed" not in out["text"] + out["region"] and out["alert"] is False, out
+        assert "There is no task #424242 in this project." in out["text"] and "could not be read" not in out["text"] + out["region"] and out["alert"] is False, out
 
 
 @needs_node
 def test_a_read_that_failed_is_not_said_as_absent(tmp_path):
     out = node(tmp_path, prelude(failing={"task": [500, "internal", "boom"]}) + ABSENT.replace("@WHAT@", "task"))
-    assert out["region"] == "Task 424242, the read failed" and out["note"] == "The read failed." and "no task" not in out["text"]
+    assert out["region"] == "Task 424242" and out["note"] == "This could not be read." and "Try again" in out["text"] and "no task" not in out["text"]
+    assert "boom" not in out["text"], "the service's words of its own failure are not drawn"
 
 
 @needs_node
 def test_a_request_the_status_does_not_hold_is_said_as_such(tmp_path):
     out = node(tmp_path, prelude() + ABSENT.replace("@WHAT@", "request"))
-    assert "There is no request #424242 in this project." in out["text"] and "read failed" not in out["text"] + out["region"] and out["alert"] is False, out
+    assert "There is no request #424242 in this project." in out["text"] and "could not be read" not in out["text"] + out["region"] and out["alert"] is False, out
     out = node(tmp_path, prelude(failing={"status": [500, "internal", "boom"]}) + ABSENT.replace("@WHAT@", "request"))
-    assert out["note"] == "The read failed." and "no request" not in out["text"]
+    assert out["note"] == "This could not be read." and "no request" not in out["text"]
 
 
 @needs_node
@@ -433,8 +434,8 @@ console.log(JSON.stringify({ base: s.base, overlay: s.overlay, place: drawer.att
 
 @needs_node
 def test_a_task_or_a_request_of_a_project_whose_settings_wait_to_be_accepted_says_so_and_not_that_the_read_failed(tmp_path):
-    refused = [412, "not_configured", "the configuration has no accepted hash"]
+    refused = [412, "not_configured", "the configuration has no accepted hash", "openhora accept-config /a/path"]   # the service gives the command with it
     for what, read, name in (("task", "task", "Task 424242"), ("request", "status", "Request #424242")):
         out = node(tmp_path, prelude(failing={read: refused}) + ABSENT.replace("@WHAT@", what))
         assert out["note"] == "This project's settings wait to be accepted. Until then its agents do not work.", out
-        assert out["region"] == name and out["alert"] is False and "read failed" not in out["text"] and f"no {what}" not in out["text"], out
+        assert out["region"] == name and out["alert"] is False and "could not be read" not in out["text"] and f"no {what}" not in out["text"], out
