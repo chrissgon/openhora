@@ -1827,6 +1827,18 @@ def _task(conn: sqlite3.Connection, task_id: int) -> dict:
     return row_dict(row, TASK_JSON)
 
 
+REPAIR_KEY = re.compile(r"(.+)-repair-[0-9]+")      # the key of a repair: its review's key, then `-repair-<n>`
+
+
+def _given_back(conn: sqlite3.Connection, request_id: int, key, state: str) -> bool:
+    """Whether a task is a repair that review_give_back ended: cancelled, keyed `<review key>-repair-<n>`, and that review, of the
+    same request and not cancelled, has a decision resolved `sent_back`. A cancelled request still counts it."""
+    found = REPAIR_KEY.fullmatch(key or "") if state == "cancelled" else None
+    return bool(found) and conn.execute(
+        "SELECT 1 FROM tasks r JOIN pending_decisions d ON d.task_id = r.id WHERE r.parent_id = ? AND r.key = ? "
+        "AND r.state != 'cancelled' AND d.resolution = 'sent_back'", (request_id, found.group(1))).fetchone() is not None
+
+
 def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
     """Inside a transaction: a request whose tasks are all done becomes done; a planned request whose tasks are all
     cancelled and at least one of which was cancelled by a rejected `effect` becomes cancelled (the person turned the
@@ -1835,10 +1847,12 @@ def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
     resolving transaction runs this, the same rule ends a request an earlier rejection left planned. A wait ends
     (cleared) when its awaited row is done or cancelled, or when the task that waited is (a cancelled task waits for
     nothing), a planned task whose dependencies are all done and that has no open wait becomes ready.
+    A repair that was given back (`cancelled`, its review sent back: _given_back) does not keep its request open.
     Returns (ids made ready, ids of the requests completed)."""
     ready, completed = [], []
     for row in conn.execute("SELECT id FROM tasks WHERE state = 'planned' AND parent_id IS NULL ORDER BY id").fetchall():
-        states = [r["state"] for r in conn.execute("SELECT state FROM tasks WHERE parent_id = ?", (row["id"],))]
+        states = [r["state"] for r in conn.execute("SELECT id, key, state FROM tasks WHERE parent_id = ?", (row["id"],)).fetchall()
+                  if not _given_back(conn, row["id"], r["key"], r["state"])]
         if states and all(state == "done" for state in states):
             conn.execute("UPDATE tasks SET state = 'done', updated_at = ? WHERE id = ?", (now, row["id"]))
             completed.append(row["id"])
@@ -2190,6 +2204,67 @@ def pending_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution: st
         ready, completed = _refresh(conn, now)
     return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": state, "ready": ready,
             "completed": completed}
+
+
+def review_send_back(conn: sqlite3.Connection, pending_id: int, *, repair: dict, by: str, actor: str | None = None) -> dict:
+    """The work of an open review goes back to be repaired (issue #1449): in one transaction the decision is resolved
+    `sent_back`, `repair` (one task, as tasks_add reads it; its dependencies are keys of the request's tasks) is added to the
+    request, and the review task, which waited, goes back to `planned` with the repair among its dependencies, so that the same
+    task runs again when the repair is done and what depends on it still waits for the second review. It releases, approves,
+    sends and publishes nothing. Refused unless the decision is an open review, its task waits, the request is not being
+    cancelled and no task of it has the repair's key. Returns {"pending_id", "task_id" (the review), "repair_id",
+    "repair_state", "ready", "completed"}."""
+    by = text_arg(by, "by", LABEL_MAX)
+    actor = text_arg(actor, "actor", ACTOR_MAX, required=False)
+    now = iso(utcnow())
+    with write(conn):
+        row = conn.execute("SELECT task_id, kind, status FROM pending_decisions WHERE id = ?", (pending_id,)).fetchone()
+        if row is None:
+            raise StoreError(f"no pending decision {pending_id}")
+        if row["status"] != "open" or row["kind"] != "review":
+            raise StoreError(f"pending decision {pending_id} is a {row['status']} {row['kind']}: only an open review is sent back")
+        task = _task(conn, row["task_id"])
+        if task["parent_id"] is None or task["state"] != "waiting":
+            raise StoreError(f"task {row['task_id']} is not a waiting task of a request: the decision is not recorded")
+        if stop_of(conn, task["parent_id"]) is not None:
+            raise StoreError(f"request {task['parent_id']} is being cancelled: its tasks are not sent back")
+        known = {r["key"]: r["id"] for r in conn.execute("SELECT id, key FROM tasks WHERE parent_id = ? ORDER BY id",
+                                                           (task["parent_id"],)).fetchall() if r["key"] is not None}
+        plan = _plan_items([repair], known=tuple(known))      # refuses a key the request already has
+        repair_id = _insert_plan(conn, task["parent_id"], task["flow"], plan, now, known)[0]
+        _resolve(conn, pending_id, "sent_back", by, now, None, actor)
+        conn.execute("UPDATE tasks SET state = 'planned', depends_on = ?, note = NULL, updated_at = ? WHERE id = ?",
+                     (json.dumps([*task["depends_on"], repair_id]), now, task["id"]))
+        _revoke_pending_execution(conn, pending_id, now)
+        ready, completed = _refresh(conn, now)
+        state = conn.execute("SELECT state FROM tasks WHERE id = ?", (repair_id,)).fetchone()["state"]
+    return {"pending_id": pending_id, "task_id": task["id"], "repair_id": repair_id, "repair_state": state, "ready": ready,
+            "completed": completed}
+
+
+def review_give_back(conn: sqlite3.Connection, repair_id: int, review_id: int, run_id: int | None, *, pending: dict) -> dict:
+    """A repair that failed gives its review back to the person, in one transaction: the repair becomes `cancelled` and leaves
+    the review's dependencies, and the review waits again with a new decision (`pending`, a review, of the run `run_id`).
+    Refused unless the repair is `failed`, none of its runs is `ok` (else it is retried), the review is `planned` and waits on
+    it, and the request is not being cancelled. Returns {"task_id" (the review), "repair_id", "pending_id"}."""
+    item, now = _pending_item(pending), iso(utcnow())
+    if item[0] != "review":
+        raise StoreError("a review is given back with a review decision", EXIT_USAGE)
+    with write(conn):
+        repair, review = _task(conn, repair_id), _task(conn, review_id)
+        if repair["state"] != "failed" or review["state"] != "planned" or repair_id not in review["depends_on"]:
+            raise StoreError(f"task {repair_id} is {repair['state']} and task {review_id} is {review['state']}: the review is not given back")
+        if conn.execute("SELECT 1 FROM task_runs WHERE task_id = ? AND status = 'ok'", (repair_id,)).fetchone():
+            raise StoreError(f"task {repair_id} has a run that ended well: it is retried")
+        if stop_of(conn, review["parent_id"]) is not None:
+            raise StoreError(f"request {review['parent_id']} is being cancelled")
+        conn.execute("UPDATE tasks SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, repair_id))
+        conn.execute("UPDATE tasks SET state = 'waiting', depends_on = ?, updated_at = ? WHERE id = ?",
+                     (json.dumps([d for d in review["depends_on"] if d != repair_id]), now, review_id))
+        new = conn.execute("INSERT INTO pending_decisions (task_id, run_id, kind, title, body, payload, payload_sha256, created_at) "
+                           "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", (review_id, run_id, *item, now)).lastrowid
+        _refresh(conn, now)
+    return {"task_id": review_id, "repair_id": repair_id, "pending_id": new}
 
 
 def pending_lapse(conn: sqlite3.Connection, pending_id: int, *, now: str) -> dict:

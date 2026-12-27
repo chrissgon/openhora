@@ -254,6 +254,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/ops_routines.py` | The operations over routines (package P6b; decisions D23, D24, D31 to D35, findings S3, S10, I5, F4, F12) and the tick that fires them. |
 | `runtime/ops_runs.py` | The runs of tasks: one task run (`run_task`), the person's verb that picks one (`run_next`), the dispatcher's round (`dispatch`), and the processes the round starts. |
 | `runtime/ops_say.py` | The conversation with the planning agent: one turn of it (`say`) and the memory a plain line carries to the router. |
+| `runtime/ops_send_back.py` | A review that asks for changes sends the work back once to be repaired, and the same review task runs again (issue #1449). |
 | `runtime/ops_simple_route.py` | The run of the simple router on a request (package SR-3): what is only its own, beside runtime/ops_requests.py. |
 | `runtime/ops_sources.py` | The operations over a project's sources (P4): register a source, import a version, refresh it, list the catalog, and set a description; and the three small pieces the rest of the operations layer asks of them: the catalog block the planner reads, the sources a request's @mentions force, and the copies a task receives when it starts. |
 | `runtime/ops_step_decision.py` | The `design_decision` service of a step kind (package PB23): `DesignDecisions`, what the step kind `design-decision` (runtime/step_design_decision.py) asks to add its record task and to know that every post it waits for was approved. |
@@ -785,7 +786,7 @@ The limit's text and the stage that built it come from the contract's table; the
 | `progress` | `[--since]` | `progress` |
 | `pending` | `[--id]` | `pending` |
 | `answer` | `--id` `--text \| --text-file` `[--with-comments]` | `answer_proposing` |
-| `release` | `--id` | `release` |
+| `release` | `--id` `[--send-back]` | `release` |
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
 | `plan-level` | `--id` `--sha256` `--level` `[--delivery]` | `plan_level` |

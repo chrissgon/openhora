@@ -22,6 +22,7 @@ lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 plan = st.load("plan")
+phrases = st.load("phrases")
 router = st.load("router")
 
 FIXTURE_BACKLOG = Path(__file__).resolve().parent / "fixtures" / "backlog.md"
@@ -459,3 +460,34 @@ def test_a_brief_that_fails_a_check_is_not_read(tmp_path, fault):
         (project / rel).write_bytes(b"\xff\xfe\x00 not text")
     text, why = ops_round._brief_text(str(project), rel)
     assert text == "" and why.startswith(f"the brief {rel} was not read: ")
+
+
+# --- the review's one round, said before the person approves (#1449) ------------------------------------------------
+
+
+def with_a_review(tree, monkeypatch) -> None:
+    """The stand-in flow is code work and then its review, so its plan says the review may send the work back."""
+    st.skill(tree["tree"], "eng-code-review", "docs/workbench/state.md", "", area="engineering")
+    monkeypatch.setattr(plan, "resolve_pack", lambda pack, root: [*PACKS[pack], *(["eng-code-review"] if pack == "code" else [])])
+    (tree["tree"] / "flows" / "demo.json").write_text(json.dumps({"flow": "demo", "title": "Demo", "tasks": [
+        {"key": "change", "skill": "eng-implement", "title": "Change", "text": "do it.", "depends_on": []},
+        {"key": "review", "skill": "eng-code-review", "title": "Review", "text": "do it.", "depends_on": ["change"]}]}), encoding="utf-8")
+
+
+def test_the_acceptance_card_of_a_delivery_routed_again_says_the_review_s_round(tree, monkeypatch):
+    with_a_review(tree, monkeypatch)
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = ops.route(path, ops.request(path, "Make the invented studio known.", title="Invented request")["request"])
+    approve(tree, out["pending_id"])
+    accept = ops.pending(path, run_and_release(tree)["after"]["reroute"]["pending_id"])
+    assert accept["payload"]["repair_rounds"] == 1 and phrases.en("PLAN_REPAIR_ROUND") in accept["body"].splitlines(), accept["body"]
+
+
+def test_the_reply_to_a_line_that_is_planned_says_the_review_s_round(tree, monkeypatch):
+    with_a_review(tree, monkeypatch)
+    reply(tree, FLOW)
+    configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "autonomous", "max_runs_per_day": 60, "max_usd_per_day": 9.0}})
+    out = ops.say(str(tree["project"]), "Add the page for every group.")
+    assert phrases.en("PLAN_REPAIR_ROUND") in json.dumps(out), out

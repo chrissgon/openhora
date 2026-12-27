@@ -225,7 +225,7 @@ OPERATIONS = (
                  "about": "Answer a question a task asked, from its card; id is the card's number.",
                  "slots": {"id": {"kind": "int", "param": "pending_id", "since": 1}}}},
     {"name": "release", "call": "release",
-     "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"},),
+     "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "send_back", "kind": "flag", "flag": "send-back"}),
      "channels": ("terminal", "chat", "page", "mcp", "messaging"), "model": False, "channel_arg": True, "job": True,
      "help": "release a delivery (it stays a draft)",
      "natural": {"class": "D", "since": 1, "order": 36, "privacy": "own", "cost": "none",
