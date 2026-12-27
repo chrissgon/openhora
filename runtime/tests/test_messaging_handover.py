@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import time
 from pathlib import Path
 
@@ -310,3 +311,50 @@ def test_a_reminder_of_a_hand_over_whose_mark_met_busy_files_goes_once(rig, monk
     close()
     rig.bridge.tick_safely()
     assert len([t for t in rig.texts() if t.startswith("No address yet")]) == 1 and record(rig)["reminded_at"] is not None
+
+
+def of_store():
+    error = ops.OpsError("the store at x: database is locked", 1)
+    error.of_store = True
+    return error
+
+
+@pytest.mark.parametrize("error", [sqlite3.OperationalError("database is locked"), of_store()], ids=["raw", "refusal of the store"])
+def test_a_hand_over_cut_between_two_chats_reaches_the_second_later_and_nobody_twice(rig, monkeypatch, error):
+    prepare(rig.world)
+    set_clock(monkeypatch, IN_WINDOW)
+    real, fail = ops.handover_parts, [error]
+
+    def parts(*a, **kw):
+        if kw["sender"].endswith(B) and fail:
+            raise fail.pop()
+        return real(*a, **kw)
+    monkeypatch.setattr(ops, "handover_parts", parts)
+    rig.bridge.handovers.deliver()
+    first = len(rig.cards(A))
+    assert first and not rig.cards(B) and record(rig)["state"] == "waiting"
+    rig.bridge.handovers.deliver()
+    assert len(rig.cards(A)) == first and rig.cards(B) and record(rig)["state"] == "sent"
+    assert record(rig)["sent_to"] == [f"telegram:{A}", f"telegram:{B}"]
+
+
+def test_the_first_mark_of_a_hand_over_waits_a_short_time_only(rig, monkeypatch):
+    prepare(rig.world)
+    set_clock(monkeypatch, IN_WINDOW)
+    close = held_files(rig, monkeypatch, wait=40.0)
+    began = time.monotonic()
+    rig.bridge.tick_safely()
+    took = time.monotonic() - began
+    close()
+    assert rig.cards(A) and took < 15
+
+
+def test_the_first_mark_of_a_reminder_of_a_hand_over_waits_a_short_time_only(rig, monkeypatch):
+    ready(rig, monkeypatch)
+    set_clock(monkeypatch, "2027-10-11T21:00:00-03:00")
+    close = held_files(rig, monkeypatch, wait=40.0)
+    began = time.monotonic()
+    rig.bridge.tick_safely()
+    took = time.monotonic() - began
+    close()
+    assert took < 15 and record(rig)["reminded_at"] is None

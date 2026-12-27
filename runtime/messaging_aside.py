@@ -96,19 +96,22 @@ class Aside:
         if any(self.why.get(p["id"], ("busy",))[0] != "busy" for p in self.of(sender)):
             self.bridge.recheck(again=False)
 
-    def said_to(self, update: dict, chat: str):
-        """The ledger's record of the card this update was said to, or None: the card tapped, the card replied to, or, for a bare word, the card that is the chat's last message."""
+    def said_to(self, update: dict, chat: str, read=None):
+        """The ledger's record of the card this update was said to, or None: the card tapped, the card replied to, or, for a bare word, the card that is the chat's last message.
+        `read` is the line's own reader of a message's record (`messaging_turn.Turn.record`), so that a line reads each record once."""
         ledger = self.bridge.ledger
         if update.get("action"):
             return ledger.by_action(chat, update["action"])
         if update.get("reply_to"):
-            return ledger.by_message(chat, str(update["reply_to"]))
+            return read(str(update["reply_to"]))
         text, last = update.get("text") or "", self.bridge.last_sent.get(chat)
-        return ledger.by_message(chat, last) if last and (natural.only_answers(text) or card_words.card_word(text)) else None
+        return read(last) if last and (natural.only_answers(text) or card_words.card_word(text)) else None
 
-    def meant(self, update: dict, sender: str, chat: str, listed: list):
+    def meant(self, update: dict, sender: str, chat: str, listed: list, read):
         """The project set aside that this update is for, or None: the one of the card it was said to, else the one `/project` names, else the one the sender chose, else the first."""
-        card = self.said_to(update, chat)
+        if not self.why:
+            return None      # nothing is aside: the ledger is not read here, so that a line reads each record once
+        card = self.said_to(update, chat, read)
         if card is not None:      # an answer to a card is about that card's project and no other, whoever is listed now
             return next((p for p in self.bridge.everyone if p["id"] == card["project"] and p["id"] in self.why), None)
         held = self.of(sender)
@@ -134,11 +137,11 @@ class Aside:
             text = self.sentence(project)
             self.bridge.reply(chat, text + (" " + phrases.text("PROJECT_ASIDE_OTHERS", known.get("cfg") or {}) if others else ""))
 
-    def answer(self, update: dict, sender: str, chat: str, listed: list) -> bool:
+    def answer(self, update: dict, sender: str, chat: str, listed: list, read) -> bool:
         """Whether the update was for a project set aside: nothing is done with it, and its sender is told. A sender the project no longer lists is told nothing."""
         if not ((update.get("text") or "").strip() or update.get("action") or update.get("attachments") or update.get("text_length")):
             return False      # nothing to answer
-        project = self.meant(update, sender, chat, listed)
+        project = self.meant(update, sender, chat, listed, read)
         if project is None:
             return False
         if update.get("action_ref"):
@@ -197,18 +200,18 @@ class Aside:
 
 
 class Marks:
-    """What went out and could not be marked as sent, because the project failed in between: it is marked before anything else of the project is sent, so that nothing
-    goes out twice. Memory only: a bridge that ends before the project is repaired sends those once more."""
+    """What went out and could not be marked as sent, because the project failed in between: no reminder and no hand-over of the project goes out before it is marked,
+    so that none goes out twice; cards and publications still go out. Memory only: a bridge that ends before the project is repaired sends those once more."""
 
     def __init__(self, bridge):
         self.bridge, self.left = bridge, {}      # project id -> [a call that marks one]
 
-    def mark(self, project: dict, call, again=None) -> None:
-        """`call` now; when it fails, `again` (else `call`) is what the later ticks try."""
+    def mark(self, project: dict, call) -> None:
+        """`call` now; when it fails, the later ticks try it."""
         try:
             call()
         except Exception:
-            self.left.setdefault(project["id"], []).append(again or call)
+            self.left.setdefault(project["id"], []).append(call)
             raise
 
     def settle(self, project: dict) -> None:
@@ -221,6 +224,7 @@ class Marks:
                 if e.code != 1 or getattr(e, "busy", False):      # busy files refuse nothing: the mark waits
                     raise
                 self.bridge.settings(project)      # raises while the project cannot be read: the mark waits. Else it was refused: the item is no longer there to mark
+                self.bridge.log("what went out could not be marked: the project refused the record")
             waiting.pop(0)
 
 

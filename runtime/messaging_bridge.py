@@ -1047,11 +1047,12 @@ class Bridge(shell_kit.Jobs):
         if own:
             self.aside.look(sender)
         listed = self.projects_for(sender) if own else []
-        if own and self.aside.answer(update, sender, chat, listed):
+        turn = messaging_turn.Turn(update=update, sender=sender, chat=chat, listed=listed, bridge=self)
+        if own and self.aside.answer(update, sender, chat, listed, turn.record):
             return
         with self.sentences_for(sender, self.project_of(sender, listed) if listed else None):      # TT-2: the sender's `sentence_language`, for every sentence of this line
             try:
-                messaging_turn.dispatch(self, messaging_turn.Turn(update=update, sender=sender, chat=chat, listed=listed))
+                messaging_turn.dispatch(self, turn)
             finally:
                 self.scope.only = None      # what `frame` chose was for this line only
 

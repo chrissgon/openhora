@@ -517,6 +517,8 @@ def frame(bridge, turn) -> bool:
     turn.bridge = bridge
     bridge.remind.discarded.discard(turn.chat)
     card = turn.of_card
+    if card is not None and all(p["id"] != card["project"] for p in turn.listed):
+        return False      # SERVICE-STARTS: its project does not serve this sender now: no kind reads it, the row `reply` drops it
     stopped = _stop_of_a_search(bridge, turn)
     if stopped:
         turn.frame_kind = "research-run"

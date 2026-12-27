@@ -257,6 +257,8 @@ def test_a_mark_that_is_refused_by_a_project_that_reads_well_blocks_nothing(two)
         two.bridge.marks.mark(two.first, refused)
     two.bridge.marks.settle(two.first)
     assert not two.bridge.marks.left[two.first["id"]]
+    dropped = [line for line in two.log if "could not be marked" in line]
+    assert len(dropped) == 1 and "reminder 3" not in dropped[0] and two.first["name"] not in dropped[0]
 
 
 def test_the_reminders_of_the_other_project_go_out_while_one_is_set_aside(two):
@@ -422,3 +424,93 @@ def test_a_stop_owes_a_word_to_the_senders_of_a_project_set_aside(stopping):
 def test_the_log_quotes_no_key_of_the_settings_that_nobody_knows(two):
     said = bridges.reason_of(ops.OpsError("runtime.json area agent garden: unknown key hunter two (known: pack, mode)", 3))
     assert "hunter" not in said and "unknown key" in said and "known: pack, mode" in said
+
+
+@pytest.mark.parametrize("how", ["waits to be accepted", "no longer lists the sender"])
+def test_a_no_to_a_card_of_a_project_that_does_not_serve_the_sender_stops_no_search_of_another(two, how):
+    stops = []
+    two.fake.research_stop = lambda path, key: stops.append(path) or True
+    card_of(two, two.first, kind="plan-confirm")
+    per_project(two, accepted=False) if how == "waits to be accepted" else per_project(two, senders=[OTHER])
+    two.bridge.recheck()
+    two.say("no", reply_to="9")
+    ran(two)
+    assert stops == [] and done(two) == []
+
+
+def test_every_mark_left_of_a_project_is_tried_in_one_settle(two):
+    marked = []
+
+    def later(n):
+        def call():
+            if not marked and n == 0 and not two.ready:
+                raise LOCKED
+            marked.append(n)
+        return call
+    two.ready = False
+    for n in (0, 1):
+        two.bridge.marks.left.setdefault(two.first["id"], []).append(later(n))
+    two.ready = True
+    two.bridge.marks.settle(two.first)
+    assert marked == [0, 1]
+
+
+def test_only_the_project_of_the_card_says_that_it_waits_to_be_accepted(two):
+    third = two.tmp / "tin-kettle"
+    third.mkdir()
+    two.projects.append({**two.second, "id": shell_kit.project_id(str(third)), "name": "tin-kettle", "path": str(third)})
+    card_of(two, two.second)
+    good = two.fake.config_answer
+
+    def config(path):
+        found = good(path)
+        if path == two.second["path"]:
+            return {**found, "messaging": {**found["messaging"], "senders": {"telegram": [OTHER]}}}
+        return {**found, "accepted": False} if path == two.first["path"] else found
+    two.fake.config_answer = config
+    send = two.bridge.messenger.send
+    two.bridge = two.make()
+    two.bridge.messenger.send = send
+    two.bridge.recheck()
+    assert [p["name"] for p in two.bridge.projects] == ["paper-boats", "tin-kettle"]
+    two.say("Tuesday", reply_to="9")
+    assert two.said == []
+
+
+def test_a_project_set_aside_does_not_say_that_it_waits_to_be_accepted(two):
+    two.damage[two.first["path"]] = BROKEN
+    two.bridge.recheck()
+    two.damage.clear()
+    per_project(two, accepted=False)
+    two.bridge.config_pending({"private": True, "text": "hello"}, SENDER, SENDER)
+    assert two.said == []
+
+
+def test_the_senders_of_a_settings_file_are_read_when_they_are_given_as_objects(two):
+    two.fake.project_config = SimpleNamespace(load=lambda path: {"raw": {"messaging": {"senders": {"telegram": [{"id": SENDER}]}}}})
+    two.bridge = two.make()
+    two.damage[two.first["path"]] = BROKEN
+    two.bridge.recheck()
+    assert [p["name"] for p in two.bridge.aside.of(SENDER)] == ["northwind-shop"]
+
+
+def test_a_sender_with_no_other_project_is_told_of_no_other(two):
+    good = two.fake.config_answer
+    two.fake.config_answer = lambda path: good(path) if path == two.first["path"] else {**good(path), "messaging": {**good(path)["messaging"], "senders": {"telegram": [OTHER]}}}
+    two.bridge.recheck()
+    two.damage[two.first["path"]] = BROKEN
+    two.bridge.recheck()
+    two.say("what is new?")
+    assert two.said == [(SENDER, ASIDE)]
+
+
+def test_a_button_that_cannot_be_acknowledged_is_still_answered(two):
+    card_of(two, two.first)
+
+    def ack(ref):
+        raise providers.MessengerError("deferred", "no")
+    two.bridge.messenger.ack = ack
+    two.damage[two.first["path"]] = BROKEN
+    two.bridge.recheck()
+    two.say(None, action="9:approve", action_ref="r1")
+    assert two.said and two.said[0][1].startswith(ASIDE)
