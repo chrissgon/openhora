@@ -350,3 +350,110 @@ await read();
 out.second = { times: times(), unsent: unsent(), answered: times("not answered") };
 """)
     assert out == {"failed": {"times": 2, "unsent": 1}, "second": {"times": 2, "unsent": 1, "answered": 0}}
+
+
+@needs_node
+def test_a_given_back_line_the_service_stored_after_all_is_that_one_line(tmp_path):
+    out = drive(tmp_path, r"""
+reads.subscribe(() => { Promise.resolve().then(() => mounted.update(ctx())); });
+await send("Please check the pricing page.");
+await lose(1); await drawn();
+out.given = { times: times(), unsent: unsent() };
+store("Please check the pricing page.");         // stored late
+await read();
+store("Here is the page.", PID, "assistant");    // and answered
+await read(); await drawn();
+out.late = { times: times(), unsent: unsent(), said: times("No answer came.") };
+// stored and answered between the read that lacked it and the next
+await send("Look at the delivery dates.");
+await lose(2); await drawn();
+store("Look at the delivery dates."); store("Here are the dates.", PID, "assistant");
+await read(); await drawn();
+out.between = { times: times("Look at the delivery dates."), unsent: unsent(), said: times("No answer came.") };
+""")
+    assert out["given"] == {"times": 1, "unsent": 1}
+    assert out["late"] == {"times": 1, "unsent": 0, "said": 0}
+    assert out["between"] == {"times": 1, "unsent": 0, "said": 0}
+
+
+@needs_node
+def test_a_given_back_line_is_not_taken_for_the_same_words_sent_after_it(tmp_path):
+    out = drive(tmp_path, r"""
+reads.subscribe(() => { Promise.resolve().then(() => mounted.update(ctx())); });
+await send("Please check the pricing page.");
+await send("Please check the pricing page.");
+await lose(1); await drawn();
+store("Please check the pricing page.");         // the second's line, its job still running
+await read(); await read();
+out.second = { times: times(), unsent: unsent() };
+""")
+    assert out["second"] == {"times": 2, "unsent": 1}
+
+
+@needs_node
+def test_a_lost_poll_ends_the_sending(tmp_path):
+    out = drive(tmp_path, r"""
+const onWay = () => Boolean(UNSENT.get(UNSENT.key(PID, "chat", AGENT))?.onWay);
+await send("Please check the pricing page.");
+out.before = onWay();
+await lose(1); await drawn();
+out.after = onWay();
+""")
+    assert out == {"before": True, "after": False}
+
+
+@needs_node
+def test_an_answer_without_a_job_is_drawn_until_a_read_after_it(tmp_path):
+    out = drive(tmp_path, r"""
+client.say = () => Promise.resolve({});
+failing = true;
+await send("Please check the pricing page.");
+out.sent = { times: times(), unsent: unsent(), onWay: Boolean(UNSENT.get(UNSENT.key(PID, "chat", AGENT))?.onWay) };
+failing = false;
+await read();
+out.read = times();
+""")
+    assert out == {"sent": {"times": 1, "unsent": 0, "onWay": False}, "read": 0}
+
+
+@needs_node
+def test_a_stored_line_of_a_failed_job_is_read_at_once_though_a_reload_hangs(tmp_path):
+    out = drive(tmp_path, r"""
+reads.subscribe(() => { Promise.resolve().then(() => mounted.update(ctx())); });
+await send("Please check the pricing page.");
+reads.use({ project: PID, read: "slow" }, () => new Promise(() => {}));
+reads.reload("write"); await settle();           // a reload that does not end: the job's own waits behind it
+store("Please check the pricing page.");
+await finish(1, "failed", "The model call failed."); for (let i = 0; i < 10; i++) await drawn();
+out.times = times(); out.unsent = unsent(); out.answered = times("not answered");
+""")
+    assert out == {"times": 1, "unsent": 0, "answered": 1}
+
+
+@needs_node
+def test_discarding_a_failed_line_while_another_is_on_its_way_leaves_no_failure_sentence(tmp_path):
+    out = drive(tmp_path, r"""
+await send("Please check the pricing page.");
+await send("Look at the delivery dates.");
+await finish(1, "failed", "The model call failed."); await drawn();
+out.said = times("The model call failed.") >= 1;
+byText(body(), "Discard").click(); await drawn();
+out.after = { why: times("The model call failed."), first: times(), second: times("Look at the delivery dates.") };
+""")
+    assert out == {"said": True, "after": {"why": 0, "first": 0, "second": 1}}
+
+
+@needs_node
+def test_each_stored_text_is_cleaned_once_however_many_lines_are_kept(tmp_path):
+    script = r"""
+import { chatOf } from "@JS@/app/models/drawer.js";
+const messages = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, role: "user", text: `stored ${i}` }));
+const unsent = Array.from({ length: 40 }, (_, i) => ({ text: `line ${i}`, after: 0, ...(i % 2 ? { sent: 1 } : {}) }));
+let cleaned = 0;
+const real = String.prototype.replace;
+String.prototype.replace = function (find, put) { if (find instanceof RegExp && find.source === "\\r\\n?") cleaned += 1; return real.call(this, find, put); };
+chatOf("planning", { value: { messages }, error: null }, unsent);
+String.prototype.replace = real;
+console.log(JSON.stringify({ cleaned }));
+"""
+    assert run_node(tmp_path, script)["cleaned"] <= 140, "one cleaning per stored message and per kept line"

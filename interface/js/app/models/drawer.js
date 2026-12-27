@@ -556,17 +556,31 @@ export function profileOf(read, states, error) {
  */
 const storedText = (text) => String(text || "").replace(/\r\n?/g, "\n").replace(/[\x00-\x08\x0b-\x1f\x7f]/g, " ").trim();
 
+/** `storedText`, each text cleaned once: a draw compares every kept line with every stored one. @returns {(text: string) => string} */
+function cleaner() {
+  /** @type {Map<string, string>} */
+  const seen = new Map();
+  return (text) => {
+    let clean = seen.get(text);
+    if (clean === undefined) seen.set(text, (clean = storedText(text)));
+    return clean;
+  };
+}
+
 /**
  * The person's lines of a conversation that are the lines the service took, each stored line answering for one: the id of each, by its line. `taken`
  * gets those ids.
+ * A line given back (`lost`, no longer `sent`) answers too, but not with what was stored for a later send of the same words.
  * @param {Unsent[]} lines @param {{ id: number, text: string }[]} stored the person's lines of the conversation @param {Set<number>} taken
+ * @param {(text: string) => string} clean
  */
-function storedOf(lines, stored, taken) {
+function storedOf(lines, stored, taken, clean) {
   /** @type {Map<Unsent, number>} */
   const found = new Map();
   for (const line of lines) {
-    if (!line.sent) continue;
-    const at = stored.find((m) => !taken.has(m.id) && m.id > line.after && storedText(m.text) === storedText(line.text));
+    if (!line.sent && line.lost === undefined) continue;
+    const last = line.sent || line.until === undefined ? Infinity : line.until;
+    const at = stored.find((m) => !taken.has(m.id) && m.id > line.after && m.id <= last && clean(m.text) === clean(line.text));
     if (!at) continue;
     taken.add(at.id);
     found.set(line, at.id);
@@ -584,14 +598,15 @@ function storedOf(lines, stored, taken) {
 export function sentLeft(lines, answer, since) {
   const rows = listOf(answer && answer.messages).filter((m) => m.role === "user" || m.author === "person")
     .map((m) => ({ id: num(m.id), text: String(m.text || "") }));
-  const found = storedOf(lines, rows, new Set());
+  const clean = cleaner();
+  const found = storedOf(lines, rows, new Set(), clean);
   const after = (/** @type {unknown} */ mark) => typeof mark === "number" && since(mark);
-  const gone = new Set(lines.filter((line) => line.sent && ((found.has(line) && after(line.sent)) || after(line.ended))));
+  const gone = new Set(lines.filter((line) => (line.sent ? (found.has(line) && after(line.sent)) || after(line.ended) : found.has(line) && after(line.lost))));
   if (!gone.size) return null;
   return lines.filter((line) => !gone.has(line)).map((line) => {
     if (!line.sent) return line;
     let newest = line.after;
-    for (const other of gone) if (storedText(other.text) === storedText(line.text)) newest = Math.max(newest, found.get(other) || 0);
+    for (const other of gone) if (clean(other.text) === clean(line.text)) newest = Math.max(newest, found.get(other) || 0);
     return newest === line.after ? line : { ...line, after: newest };
   });
 }
@@ -624,12 +639,13 @@ export function chatOf(agent, read, unsent, closed = false, open = []) {
   // line and is drawn once; each stored line answers for one. An answer under the second of two person lines in a row may be the first one's.
   const taken = new Set();
   // a line the service took and the conversation does not hold yet is the person's, without a word; the stored one takes its place
-  const held = storedOf(unsent, messages.filter((m) => m.from === "person"), taken);
+  const clean = cleaner();
+  const held = storedOf(unsent.filter((line) => line.sent), messages.filter((m) => m.from === "person"), taken, clean);
   const left = unsent.filter((line) => {
     if (line.sent) return !held.has(line);
     const answered = (/** @type {number} */ i) => Boolean(messages[i + 1] && messages[i + 1].from === "agent" && !(messages[i - 1] && messages[i - 1].from === "person"));
     const at = messages.findIndex((m, i) => m.from === "person" && !taken.has(m.id) && m.id > line.after && (line.until === undefined || m.id <= line.until)
-      && storedText(m.text) === storedText(line.text) && !answered(i));
+      && clean(m.text) === clean(line.text) && !answered(i));
     if (at < 0) return true;
     taken.add(messages[at].id);
     messages[at] = /** @type {Message} */ ({ ...messages[at], status: "not answered" });

@@ -212,13 +212,14 @@ export function mount(first) {
   /**
    * Let go the lines the service took that the conversation read answers for. A line whose send or job ended while no conversation was held counts from
    * now; a job's end asks one read more, which then says what was stored. A line whose job could not be followed waits for such a read too: when that
-   * read lacks it, it is given back as not sent, so that no line goes without being in the conversation or with the person.
+   * read lacks it, it is given back as not sent, so that no line goes without being in the conversation or with the person; a later read that holds it
+   * after all takes it away.
    */
   function settleSent() {
     const read = conversationRead();
     const key = keyOf("chat");
     let lines = store().get(key)?.lines || [];
-    if (!read || !lines.some((l) => l.sent)) return;
+    if (!read || !lines.some((l) => l.sent || l.lost)) return;
     const fresh = lines.some((l) => l.ended === true || l.lost === true);
     if (fresh || lines.some((l) => l.sent === true)) {
       const mark = read.mark();
@@ -230,7 +231,7 @@ export function mount(first) {
     const left = sentLeft(lines, /** @type {import("../models/drawer.js").ConversationAnswer | null} */ (stateOf(read).value), (mark) => read.since(mark));
     const back = (left || lines).filter((l) => l.sent && lost.has(l.job));
     if (back.length) {
-      const given = (left || lines).map((l) => (back.includes(l) ? { text: l.text, after: l.after, ...(l.until === undefined ? {} : { until: l.until }) } : l));
+      const given = (left || lines).map((l) => (back.includes(l) ? { ...l, sent: undefined } : l));
       store().put(key, { lines: given, note: NO_ANSWER_WORDS, unanswered: given[(left || lines).indexOf(back[0])] });
     } else if (left) store().put(key, { lines: left });
   }
@@ -265,6 +266,8 @@ export function mount(first) {
       const held = lines.find((l) => l.job === own);
       const failed = { ...line, after: held?.after ?? line.after, ...(held?.until === undefined ? {} : { until: held.until }) };
       trip.refused(words, { onWay: false, lines: [...lines.filter((l) => l.job !== own), failed], note: words });
+      // one read of its own: the reload a job's end asks may wait behind another read, and a stored line reads "not sent" until this one comes
+      if (keyOf("chat") === key) conversationRead()?.fresh().then(() => draw());
     }
     draw();
   }
@@ -361,7 +364,7 @@ export function mount(first) {
           if (!gone) return;
           const rest = lines.filter((line) => line !== gone);
           // the reason goes with the last refused line it was said for
-          const spent = !rest.some((line) => line.refused) && (gone.refused || !rest.length);
+          const spent = !rest.some((line) => line.refused) && (gone.refused || !rest.some((line) => !line.sent));     // a line on its way says nothing of it
           store().put(key, spent ? { lines: rest, note: null, refused: null, late: null } : { lines: rest });
           draw();
           screen.drawer.composer()?.field.focus();
