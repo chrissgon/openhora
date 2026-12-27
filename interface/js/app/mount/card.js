@@ -18,7 +18,7 @@
 import { createScreen } from "../../screens/decision_card.js";
 import { agentHash, cardHash } from "../routes.js";
 import { onLoopback } from "../../cards/deliver.js";
-import { cardOf, failureOf, handedLine, hashOf, isJobRequest, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
+import { cardOf, failureOf, handedLine, hashOf, isJobRequest, isOpen, jobFailureOf, loadingCardOf, localReadsOf, openRows, requestOf } from "../models/card.js";
 import { plainFileName } from "../models/upload-name.js";
 import { COPY } from "../../blocks/decision-card-model.js";
 import { lineText } from "../../permissions.js";
@@ -118,6 +118,8 @@ export function createDecision({ redraw, onNext }) {
   let statusHandle = null;
   /** Whether what the person typed on this decision before was given back: once after each aim, never over what is typed next. */
   let restored = false;
+  /** The read cache's mark of the answer a write gave (`state.done`): only a read asked after it may take that word back. */
+  let answered = 0;
   /** Each aim at a decision, and the dispose, start a new generation: an answer that comes back for an earlier one draws nothing. */
   let generation = 0;
   const state = {
@@ -240,6 +242,8 @@ export function createDecision({ redraw, onNext }) {
     const listed = flows();
     const flowsFailed = flowsHandle ? flowsHandle.state().error : null;
     const reading = state.choosing && listed === null && !flowsFailed;
+    // what was read wins over what the answer of a write said: a read asked after it that shows the decision open draws it open
+    if (state.done && isOpen(it) && handle?.since(answered)) state.done = null;
     const lan = !onLoopback(hostOf(c.address));
     localReads(c, p, it, lan);
     const before = typedBefore(it);
@@ -274,10 +278,14 @@ export function createDecision({ redraw, onNext }) {
     return api.cancel(p, request.task);
   }
 
-  /** Read the decision again (the card after an answer, a failure or an out-of-date click), then draw. @param {number} mine */
+  /**
+   * Read the decision again (the card after an answer, a failure or an out-of-date click), then draw. A read that fails or never comes leaves the
+   * answer standing, until a later one answers. @param {number} mine
+   */
   async function reread(mine) {
-    if (handle) await handle.reload();
-    if (mine === generation) redraw();
+    if (handle) await handle.fresh();     // a read asked after the answer: one already on its way was asked before the write and would undo it
+    if (mine !== generation) return;
+    redraw();
   }
 
   /**
@@ -307,7 +315,7 @@ export function createDecision({ redraw, onNext }) {
       const result = await send(c, p, it, found.request);
       let last = isObject(result) ? result : null;
       if (isJobRequest(found.request) && last && last.job !== undefined && last.job !== null) {
-        last = await c.reads.follow({ ...last, job: String(last.job), project: p });
+        last = await c.reads.follow({ ...last, job: String(last.job), project: p }, { wait: false });     // what the job answered is drawn, not the reload after it
       } else if (last) {
         last = { state: "done", result: last };
       }
@@ -319,7 +327,7 @@ export function createDecision({ redraw, onNext }) {
     if (mine !== generation) return;
     state.busy = null;
     state.failure = failure;
-    if (!failure) state.done = word;
+    if (!failure) { state.done = word; answered = handle ? handle.mark() : 0; }
     redraw();
     await reread(mine);
   }
