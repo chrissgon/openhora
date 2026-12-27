@@ -22,7 +22,7 @@ import { fill, h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { loadingLine, spinner } from "./spinner.js";
 import { bust } from "./bust.js";
-import { keepFocus, syncChildren } from "./children.js";
+import { keepFocus, safePlace, stampKeys, syncChildren } from "./children.js";
 import { scrollIn } from "./scroll-in.js";
 import { kindLower } from "./inbox-model.js";
 import { findHidden, withMarks } from "./hidden-text.js";
@@ -150,9 +150,9 @@ export function createDecisionCard(handlers) {
       art, h("span", { class: `wb-blk-avatar-mark${mark}`, "aria-hidden": "true" }));
   }
 
-  /** @param {CardAgent} agent @param {string} [extra] */
-  function nameLink(agent, extra = "") {
-    return h("a", { class: `wb-blk-name-link${extra}`, href: handlers.agentHref(agent.key), title: extra ? agent.name : null, text: agent.name });
+  /** @param {CardAgent} agent @param {string} key what the link is in the card @param {string} [extra] */
+  function nameLink(agent, key, extra = "") {
+    return h("a", { class: `wb-blk-name-link${extra}`, href: handlers.agentHref(agent.key), "data-key": key, title: extra ? agent.name : null, text: agent.name });
   }
 
   /**
@@ -161,6 +161,7 @@ export function createDecisionCard(handlers) {
    */
   function withTip(which, node, text, hostClass, tipClass) {
     const tip = h("span", { class: `pui-tooltip wb-blk-dcd-tip${tipClass}`, role: "tooltip", id: `${uid}-tip-${which}`, hidden: true, text });
+    node.setAttribute("data-key", `cut ${which}`);
     const entry = { node, tip, text, cut: false };
     tips[which] = entry;
     const show = (/** @type {boolean} */ on) => { tip.hidden = !(on && entry.cut); };
@@ -190,19 +191,19 @@ export function createDecisionCard(handlers) {
 
   /** @param {CardModel} m */
   function head(m) {
-    const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": COPY.close, title: COPY.close }, icon("x", 16));
+    const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": COPY.close, title: COPY.close, "data-key": "close" }, icon("x", 16));
     close.addEventListener("click", () => handlers.onClose());
     const project = h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-proj", text: `· ${m.projectName}` });
     const bare = Boolean(handlers.bare);
     const row = h("div", { class: "wb-blk-dcd-id" },
       h("span", { class: "pui-badge pui-soft pui-warn wb-blk-dcd-kind", text: kindLower(m.kind) }),
-      h("span", { class: "wb-blk-dcd-who" }, avatar(m.agent), nameLink(m.agent),
+      h("span", { class: "wb-blk-dcd-who" }, avatar(m.agent), nameLink(m.agent, "asker"),
         bare ? null : withTip("project", project, m.projectName, "wb-blk-dcd-proj-host", " is-end")),
       h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-age", text: m.age }),
       bare ? null : close);
     let back = null;
     if (m.back) {
-      back = h("button", { class: "pui-btn pui-link pui-surface wb-blk-dcd-back", type: "button" }, icon("arrow-left", 16), h("span", { text: `Back to ${m.back}` }));
+      back = h("button", { class: "pui-btn pui-link pui-surface wb-blk-dcd-back", type: "button", "data-key": "back" }, icon("arrow-left", 16), h("span", { text: `Back to ${m.back}` }));
       back.addEventListener("click", () => handlers.onBack());
     }
     return h("div", { class: "pui-card-header wb-blk-dcd-head" }, back, row);
@@ -238,7 +239,7 @@ export function createDecisionCard(handlers) {
 
   /** @param {boolean} on */
   function plainToggle(on) {
-    const button = h("button", { class: on ? "pui-btn pui-soft pui-theme wb-blk-dcd-plain" : "pui-btn pui-outline pui-surface wb-blk-dcd-plain", type: "button", "aria-pressed": String(on), text: COPY.plain });
+    const button = h("button", { class: on ? "pui-btn pui-soft pui-theme wb-blk-dcd-plain" : "pui-btn pui-outline pui-surface wb-blk-dcd-plain", type: "button", "aria-pressed": String(on), text: COPY.plain, "data-key": "plain" });
     button.addEventListener("click", () => { if (handlers.onPlain) handlers.onPlain(!on); });
     return button;
   }
@@ -285,6 +286,7 @@ export function createDecisionCard(handlers) {
       : h("textarea", { id, rows: "3", class: "pui-input wb-blk-dcd-textarea wb-blk-dcd-edge", "aria-keyshortcuts": key === "answer" ? "Control+Enter Meta+Enter" : null });
     const input = /** @type {HTMLInputElement} */ (control);
     input.value = typed[key];
+    control.setAttribute("data-key", `field ${key}`);
     input.disabled = busy;
     control.addEventListener("input", () => {
       typed[key] = input.value;
@@ -317,7 +319,7 @@ export function createDecisionCard(handlers) {
     if (role) alertNode = note;
     if (!failure.command) return [note];
     const command = failure.command;
-    const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-dcd-copy", type: "button", "aria-label": COPY.copyAccept, text: COPY.copy });
+    const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-dcd-copy", type: "button", "aria-label": COPY.copyAccept, text: COPY.copy, "data-key": "copy" });
     copy.addEventListener("click", () => { if (handlers.onCopy) handlers.onCopy(command); });
     const code = withMarks(h("code", { class: "wb-blk-t-code wb-blk-dcd-command-code" }), command);
     return [note, hidden("The command to copy", false, [command], "marked"), h("div", { class: "wb-blk-dcd-command" }, code, copy)];
@@ -355,12 +357,12 @@ export function createDecisionCard(handlers) {
   /** @param {string} label @param {string} name @param {string} value */
   function exactBlock(label, name, value) {
     return h("div", { class: "wb-blk-dcd-sec" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: label }),
-      hidden("This text", false, [value], "marked"), withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": name }), value));
+      hidden("This text", false, [value], "marked"), withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "data-key": `block ${name}`, "aria-label": name }), value));
   }
 
   /** @param {string} summary @param {HTMLElement} inside */
   function disclosure(summary, inside) {
-    const node = /** @type {HTMLDetailsElement} */ (h("details", { class: "wb-blk-dcd-disc" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: summary })), inside));
+    const node = /** @type {HTMLDetailsElement} */ (h("details", { class: "wb-blk-dcd-disc" }, h("summary", { "data-key": `open ${summary}` }, icon("chevron-right", 16), h("span", { text: summary })), inside));
     if (opened.has(summary)) node.open = true;
     node.addEventListener("toggle", () => { if (node.open) opened.add(summary); else opened.delete(summary); });
     return node;
@@ -403,13 +405,13 @@ export function createDecisionCard(handlers) {
     const busy = Boolean(m.busy);
     const cell = (/** @type {PlanRow} */ row, /** @type {string} */ key, /** @type {string} */ label) => {
       const attrs = { role: "cell", "data-label": label };
-      if (key === "agent") return h("td", attrs, row.agent ? h("span", { class: "wb-blk-dcd-twho" }, avatar(row.agent), nameLink(row.agent, " wb-blk-t-name")) : "-");
+      if (key === "agent") return h("td", attrs, row.agent ? h("span", { class: "wb-blk-dcd-twho" }, avatar(row.agent), nameLink(row.agent, `task ${row.n}`, " wb-blk-t-name")) : "-");
       if (key === "n") return h("td", { ...attrs, class: "wb-blk-dcd-num", text: row.n });
       if (key === "skill") return withMarks(h("td", { ...attrs, class: "wb-blk-t-code" }), row.skill);
       return withMarks(h("td", attrs), /** @type {Record<string, string>} */ (/** @type {unknown} */ (row))[key]);
     };
     // the roles are written out: a narrow card draws the rows as blocks (`blocks.css`), and a table drawn as blocks loses the roles it had
-    const table = h("div", { class: "wb-blk-dcd-tbox", tabindex: "0", role: "region", "aria-label": COPY.planTasks },
+    const table = h("div", { class: "wb-blk-dcd-tbox", tabindex: "0", role: "region", "aria-label": COPY.planTasks, "data-key": "tasks" },
       h("table", { class: "pui-table wb-blk-dcd-table", role: "table" },
         h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, ...PLAN_COLUMNS.map(([key, label]) => h("th", { scope: "col", role: "columnheader", class: key === "n" ? "wb-blk-dcd-num" : null, text: label })))),
         h("tbody", { role: "rowgroup" }, ...plan.rows.map((row) => h("tr", { role: "row" }, ...PLAN_COLUMNS.map(([key, label]) => cell(row, key, label)))))));
@@ -420,7 +422,7 @@ export function createDecisionCard(handlers) {
         h("strong", { class: "wb-blk-t-name", id: headId, text: COPY.waitsTitle }),
         h("ul", { class: "wb-blk-dcd-wlist" }, ...plan.waits.map((wait) => {
           const id = `${uid}-go-${wait.key}`;
-          const box = /** @type {HTMLInputElement} */ (h("input", { id, type: "checkbox", class: "pui-checkbox" }));
+          const box = /** @type {HTMLInputElement} */ (h("input", { id, type: "checkbox", class: "pui-checkbox", "data-key": `go ${wait.key}` }));
           box.checked = goAhead.has(wait.key);
           box.disabled = busy;
           box.addEventListener("change", () => { if (box.checked) goAhead.add(wait.key); else goAhead.delete(wait.key); });
@@ -442,16 +444,16 @@ export function createDecisionCard(handlers) {
     const busy = m.busy || null;
     // the planning agent's reply, rendered as the old card drew it; with no renderer (or under Plain text) the text exactly as it came
     const rendered = handlers.markdown && !m.plain ? handlers.markdown(route.reply) : null;
-    if (rendered) { rendered.setAttribute("tabindex", "0"); rendered.setAttribute("aria-label", COPY.replyName); }
+    if (rendered) { rendered.setAttribute("data-key", "reply"); rendered.setAttribute("tabindex", "0"); rendered.setAttribute("aria-label", COPY.replyName); }
     const reply = disclosure(COPY.reply, rendered ? h("div", { class: "wb-blk-block wb-blk-dcd-md" }, rendered)
-      : withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "aria-label": COPY.replyName }), route.reply));
+      : withMarks(h("pre", { class: "wb-blk-block wb-blk-dcd-exact", tabindex: "0", "data-key": "reply", "aria-label": COPY.replyName }), route.reply));
     const said = hidden("The agent's reply", false, [route.reply], rendered ? "plain" : "");
     const [cancel, choose] = [ROUTE_BUTTONS.cancel, ROUTE_BUTTONS.choose];
     const first = actionsRow([button(cancel[0], cancel[1], cancel[2], "pui-outline pui-surface", busy), button(choose[0], choose[1], choose[2], "pui-outline pui-theme", busy)], false);
     if (!route.choosing) return [titleRow(m), text(m), said, reply, ...failureOf(failure), first];
     const id = `${uid}-flow`;
     if (!typed.flow) typed.flow = route.flow || route.flows[0] || "";
-    const select = /** @type {HTMLSelectElement} */ (h("select", { id, class: "pui-input wb-blk-dcd-input wb-blk-dcd-edge" },
+    const select = /** @type {HTMLSelectElement} */ (h("select", { id, "data-key": "flow", class: "pui-input wb-blk-dcd-input wb-blk-dcd-edge" },
       ...route.flows.map((flow) => h("option", { value: flow, selected: flow === typed.flow, text: flow }))));
     select.value = typed.flow;
     select.disabled = Boolean(busy);
@@ -467,7 +469,7 @@ export function createDecisionCard(handlers) {
   function dropZone(m) {
     const review = /** @type {ReviewContent} */ (m.review);
     const errId = `${uid}-drop-err`;
-    const input = /** @type {HTMLInputElement} */ (h("input", { type: "file", class: "wb-blk-dcd-drop-in", "aria-label": COPY.handOver,
+    const input = /** @type {HTMLInputElement} */ (h("input", { type: "file", class: "wb-blk-dcd-drop-in", "aria-label": COPY.handOver, "data-key": "file",
       "aria-invalid": drop === "refused" ? "true" : null, "aria-describedby": drop === "refused" ? errId : null }));
     input.disabled = Boolean(m.busy);
     const words = h("span", { class: "wb-blk-dcd-drop-t", text: drop === "over" ? COPY.dropOver : COPY.dropIdle });
@@ -510,7 +512,7 @@ export function createDecisionCard(handlers) {
     const paths = (/** @type {string[]} */ list, /** @type {boolean} */ open) => h("ul", { class: "wb-blk-dcd-paths" }, ...list.map((path) => {
       let link = null;
       if (open) {
-        link = h("a", { class: "wb-blk-dcd-textlink", href: "#", "aria-label": `${COPY.open} ${path}`, text: COPY.open });
+        link = h("a", { class: "wb-blk-dcd-textlink", href: "#", "aria-label": `${COPY.open} ${path}`, "data-key": `path ${path}`, text: COPY.open });
         link.addEventListener("click", (/** @type {Event} */ event) => { event.preventDefault(); if (handlers.onOpenPath) handlers.onOpenPath(path); });
       }
       return h("li", { class: "wb-blk-dcd-path" }, withMarks(h("code", { class: "wb-blk-t-code", title: path }), path), link);
@@ -549,8 +551,8 @@ export function createDecisionCard(handlers) {
     /** @type {(HTMLElement | string)[]} */
     let by = [];
     if (done.by && done.by.how === "peers") by = [COPY.peers];
-    else if (done.by && done.by.agent && done.by.how === "delegation") by = ["decided by ", avatar(done.by.agent, true), nameLink(done.by.agent), ` under delegation "${done.by.delegation || ""}"`];
-    else if (done.by && done.by.agent) by = ["answered by agent ", avatar(done.by.agent, true), nameLink(done.by.agent)];
+    else if (done.by && done.by.agent && done.by.how === "delegation") by = ["decided by ", avatar(done.by.agent, true), nameLink(done.by.agent, "decider"), ` under delegation "${done.by.delegation || ""}"`];
+    else if (done.by && done.by.agent) by = ["answered by agent ", avatar(done.by.agent, true), nameLink(done.by.agent, "decider")];
     const box = h("div", { class: "wb-blk-dcd-resolved", role: "status" },
       h("div", { class: "wb-blk-dcd-resolved-top" },
         h("span", { class: "pui-chip pui-success pui-soft wb-blk-dcd-chip", text: resultText(m.kind, done.outcome) }),
@@ -592,7 +594,7 @@ export function createDecisionCard(handlers) {
       // the body is made once, since it is what scrolls: a redraw of the same decision stays where the person is in it
       const at = drawnId === keyOf(m) ? body.scrollTop || 0 : 0;
       drawnId = keyOf(m);
-      keepFocus(el, () => { fill(body, ...parts); syncChildren(el, [head(m), body]); });
+      keepFocus(el, () => { fill(body, ...parts); syncChildren(el, [head(m), body]); stampKeys(el, keyOf(m)); });
       body.scrollTop = at;
       el.setAttribute("data-hash", m.hash);   // bound to the card in its markup, never shown (REQ-20)
     } catch (error) {
@@ -643,7 +645,7 @@ export function createDecisionCard(handlers) {
    * Draw the card for a decision as the screen read it. A new decision (another id) starts with nothing typed; the same decision read again keeps what
    * the person typed and the card's own out-of-date line. The same open decision read again with another hash or another exact content keeps the
    * content drawn (and its hash in the markup): the next click is refused as out of date and draws it as read. When the card turns resolved with the
-   * focus inside it, the focus goes to the first button under the resolved line ("Next decision (n left)" or "Reopen").
+   * focus inside it, the focus goes to "Next decision (n left)", else to the panel's Close, never to Reopen.
    * @param {CardModel} next
    */
   function set(next) {
@@ -670,8 +672,9 @@ export function createDecisionCard(handlers) {
       : next;
     render();
     if (wasOpen && next.resolved && inside) {
-      const first = /** @type {HTMLElement | null} */ (el.querySelector(".wb-blk-dcd-actions button"));
-      if (first) first.focus({ preventScroll: true });
+      // to "Next decision" when it is there, which only shows another one; never to Reopen, which a second Enter would press
+      const onward = /** @type {HTMLElement | null} */ (el.querySelector('[data-word="next"]'));
+      (onward || safePlace(el)).focus({ preventScroll: true });
     }
   }
 

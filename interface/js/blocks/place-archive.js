@@ -50,7 +50,7 @@ export function sourceMatches(source, query) {
  * @returns {import("./place-panel.js").PanelView}
  */
 export function archiveView(model, handlers) {
-  const actions = model.canWrite ? [button("New source", handlers.onNewSource, { glyph: "plus", cls: "wb-blk-pl-head-btn" })] : [];
+  const actions = model.canWrite ? [button("New source", handlers.onNewSource, { glyph: "plus", cls: "wb-blk-pl-head-btn", key: "new source" })] : [];
   const base = { title: "Archive", name: "Archive", actions, sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
 
@@ -66,7 +66,7 @@ export function archiveView(model, handlers) {
 
   const lines = [
     model.added ? statusLine(`Source added: ${model.added}.`) : null,
-    model.removed ? statusLine(`${model.removed} was removed.`, button("Undo", handlers.onUndo, { kind: "link", cls: "wb-blk-pl-inline" })) : null,
+    model.removed ? statusLine(`${model.removed} was removed.`, button("Undo", handlers.onUndo, { kind: "link", cls: "wb-blk-pl-inline", key: `undo ${model.removed}` })) : null,
     model.line ? statusLine(model.line) : null,
   ];
   if (!total) {
@@ -76,10 +76,10 @@ export function archiveView(model, handlers) {
   }
 
   const count = h("span", { class: "pui-badge pui-soft pui-theme pui-rounded-full" });
-  const input = h("input", { class: "pui-input", type: "search", placeholder: "Search sources", "aria-label": "Search sources", value: model.query || null });
+  const input = h("input", { class: "pui-input", type: "search", placeholder: "Search sources", "aria-label": "Search sources", "data-key": "search", value: model.query || null });
   const search = h("label", { class: "pui-input-group wb-blk-pl-search" }, h("span", { class: "pui-addon", "aria-hidden": "true" }, icon("search", 16)), input);
   const items = sources.map((source) => {
-    const row = h("button", { class: `wb-blk-pl-row wb-blk-inset-focus${source.isNew ? " is-new" : ""}`, type: "button", "aria-label": sourceRowName(source), title: source.id, "data-id": source.id },
+    const row = h("button", { class: `wb-blk-pl-row wb-blk-inset-focus${source.isNew ? " is-new" : ""}`, type: "button", "aria-label": sourceRowName(source), title: source.id, "data-id": source.id, "data-key": `source ${source.id}` },
       icon(SOURCE_ICONS[source.type] || "file-text", 16), h("span", { class: "wb-blk-pl-row-t", text: source.id }),
       source.isNew ? badge("just added", "theme") : null, badge(source.status, SOURCE_TONES[source.status] || "muted"), source.stale ? badge("stale", "muted") : null,
       h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: source.date }), icon("chevron-right", 16));
@@ -106,7 +106,7 @@ export function archiveView(model, handlers) {
     if (handlers.onSearch) handlers.onSearch("");
     input.focus();
   };
-  const noMatch = h("div", { class: "wb-blk-pl-nomatch" }, noMatchText, button("Clear search", clear, { kind: "link", cls: "wb-blk-pl-inline" }));
+  const noMatch = h("div", { class: "wb-blk-pl-nomatch" }, noMatchText, button("Clear search", clear, { kind: "link", cls: "wb-blk-pl-inline", key: "clear search" }));
 
   // the search filters in the page, with no request: the rows that do not match are hidden and the count reads "<shown> of <all>"; the screen hears of a
   // search the person typed or cleared (onSearch), never of the model's own query the view is built with

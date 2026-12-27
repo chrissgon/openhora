@@ -38,7 +38,7 @@ export function roomTabs(current, onTab) {
   const tabs = ROOM_TABS.map(([key, word]) => {
     const on = key === current;
     const tab = h("button", { class: "pui-btn pui-link pui-surface wb-scr-18-tab", type: "button", role: "tab", id: `${prefix}-tab-${key}`,
-      "aria-selected": on ? "true" : "false", "aria-controls": on ? panelId : null, tabindex: on ? "0" : "-1", "data-tab": key, text: word });
+      "aria-selected": on ? "true" : "false", "aria-controls": on ? panelId : null, tabindex: on ? "0" : "-1", "data-tab": key, "data-key": `tab ${key}`, text: word });
     tab.addEventListener("click", () => choose(key));
     return tab;
   });

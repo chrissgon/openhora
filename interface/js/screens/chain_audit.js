@@ -110,7 +110,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     const frame = host && "shell" in host ? host : createPhoneFrame({ backdrop: backdropOf(backdrop), agentLook, parts: { toasts: false }, handlers });
     if (!host) frame.el.classList.add("wb-scr-09");
     // the sheet going down, however it comes (Close, its handle, a drag, Escape), tells the caller once, when it held this view
-    frame.onSheetClose(() => {
+    const unhook = frame.onSheetClose(() => {
       if (!shown || !heldLast(frame, view.el)) return;
       shown = false;
       chainOn.onClose();
@@ -123,7 +123,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       if (shown && shows(frame, view.el)) hide(); else { shown = false; chainOn.onClose(); }
       frame.shell.sheet.grip.focus({ preventScroll: true });
     };
-    return { el: frame.el, frame, view, set: setter(show, hide, () => shows(frame, view.el)) };
+    return { el: frame.el, frame, view, set: setter(show, hide, () => shows(frame, view.el)), dispose: () => unhook() };
   }
 
   const frame = host && !("shell" in host) ? host : createDesktopFrame({ backdrop: backdropOf(backdrop), agentLook, handlers });
@@ -137,5 +137,5 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     hide();
     chainOn.onClose();
   };
-  return { el: frame.el, frame, view, set: setter(show, hide, () => shows(frame, view.el)) };
+  return { el: frame.el, frame, view, set: setter(show, hide, () => shows(frame, view.el)), dispose: () => {} };      // a computer has no sheet to hear
 }

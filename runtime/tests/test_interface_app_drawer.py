@@ -232,7 +232,7 @@ def test_the_parts_of_the_routes_the_service_lacks_draw_their_answers(tmp_path):
     assert live[1]["source"] == "a chat summary" and live[1]["writer"] == {"word": "review"} and "external" not in live[1]
     assert [i["tomb"] for i in memory["items"] if "tomb" in i] == ["A memory erased 30 min ago"]
     edited = g["memories"]["items"][0]
-    assert memory["filter"] is True and memory["editing"] == {"text": edited["text"], "base": edited["sha256"], "error": "refused"}
+    assert memory["filter"] is True and memory["editing"] == {"id": edited["id"], "text": edited["text"], "base": edited["sha256"], "error": "refused"}
     assert out["memories"] == [{"id": m["id"], "sha256": m["sha256"], "text": m["text"]} for m in g["memories"]["items"] if m["state"] == "live"], \
         "what Memory drew, with each item's hash: the edit and the erase send these"
     assert out["chatMemories"] == 1, "one memory was made from the agent's own chat"
@@ -243,7 +243,7 @@ def test_the_parts_of_the_routes_the_service_lacks_draw_their_answers(tmp_path):
     active = g["standingList"]["agents"][0]["active"]
     assert [a["name"] for a in mode["approvals"]] == [a["policy"] for a in active] and [a["covers"] for a in mode["approvals"]] == [True, False]
     assert mode["approvals"][0] == {"name": "open-pull-request", "covers": True, "bounds": "docs/bounds.md", "expires": "2026-10-05", "actions": 2,
-                                    "command": active[0]["end"]["command"]}
+                                    "command": active[0]["end"]["command"], "id": str(active[0]["id"])}
     assert mode["approvals"][1]["why"] == active[1]["why"]
     assert mode["ended"] == [{"name": "post-telegram", "how": "ended by you", "date": "2026-09-28"}] and "approvalsNote" not in mode
     # autonomous work (G-35) and the holders of agent-chains (G-34)
@@ -272,7 +272,7 @@ def test_a_part_whose_read_the_service_lacks_draws_the_one_sentence_and_a_failed
     assert d["chat"]["messages"] == [{"id": 0, "from": "system", "text": NOT_AVAILABLE}], "a conversation read the service lacks"
     assert "delegations" not in d["profile"]["profile"]
     refused = o["gapsRefused"]["drawer"]
-    assert refused["now"]["timeline"]["days"][0]["label"] == "The store is locked." and refused["settings"]["mode"]["approvalsNote"] == "The store is locked."
+    assert refused["now"]["timeline"]["days"][0]["label"] == "This could not be read." and refused["settings"]["mode"]["approvalsNote"] == "This could not be read."
     loading = o["gapsLoading"]["drawer"]
     assert loading["now"]["timeline"] == {"days": []} and loading["profile"]["memory"] == {"items": [{"tomb": "Loading"}]}
     assert loading["settings"]["mode"]["approvalsNote"] == "Loading" and loading["settings"]["autonomy"]["estimateNote"] == "Loading"
@@ -401,7 +401,7 @@ out.writes = writes();
 mounted.dispose();
 out.after = frame.overlay.children.length;
 """)
-    assert o["inOverlay"] is True and o["label"] == f"{PLANNING}, agent drawer, Now"
+    assert o["inOverlay"] is True and o["label"] == "Reception, agent drawer, Now"
     assert o["reads"] == sorted(["agents", "conversation", "pending", "profile", "status"]), "the drawer's reads, each once (a client with no gap function)"
     assert o["writes"] == [], "opening the drawer sends nothing"
     assert o["after"] == 0, "disposed, the drawer leaves the frame's drawer place"
@@ -867,14 +867,15 @@ def test_the_drawer_of_a_project_not_accepted_says_so_and_never_loads(tmp_path):
     out = run_node(tmp_path, r"""
 import "@FAKE@";
 import { drawerOf } from "@JS@/app/models/drawer.js";
+import { panelStateOf } from "@JS@/app/models/panel-state.js";
 import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
 const none = { value: null, error: null, loaded: false };
-const built = drawerOf({ project: "3f9a1c07d2b4", agent: "planning", accepted: false, now: new Date(), agents: none, status: none, pending: none, memory: {} });
+const built = drawerOf({ project: "3f9a1c07d2b4", agent: "planning", said: panelStateOf({ state: "not-accepted" }, [{}]), now: new Date(), agents: none, status: none, pending: none, memory: {} });
 const drawer = createAgentDrawer({ href: () => "#" });
 drawer.set(built.drawer);
 console.log(JSON.stringify({ state: built.drawer.state, text: drawer.el.textContent, busy: drawer.el.attrs["aria-busy"] || null }));
 """)
-    assert out["state"] == "not-accepted" and out["busy"] is None and "Loading" not in out["text"]
+    assert out["state"] == "closed" and out["busy"] is None and "Loading" not in out["text"]
     assert "This project's settings wait to be accepted. Until then its agents do not work." in out["text"]
 
 

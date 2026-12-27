@@ -30,10 +30,10 @@ export function avatar({ name, state, look, small = false, hidden = false }) {
 
 /**
  * An agent's name as a link to its drawer (design system, Agent name link).
- * @param {string} name @param {string} href @param {{ strong?: boolean, title?: boolean }} [opts]
+ * @param {string} name @param {string} href @param {{ strong?: boolean, title?: boolean, key?: string }} [opts]
  */
-export function nameLink(name, href, { strong = true, title = true } = {}) {
-  return h("a", { class: strong ? "wb-blk-t-name wb-blk-name-link" : "wb-blk-name-link", href, title: title ? name : null, text: name });
+export function nameLink(name, href, { strong = true, title = true, key } = {}) {
+  return h("a", { class: strong ? "wb-blk-t-name wb-blk-name-link" : "wb-blk-name-link", href, "data-key": key, title: title ? name : null, text: name });
 }
 
 /**
@@ -53,10 +53,10 @@ export function badge(tone, text, extra = "") {
 
 /**
  * A drawer row (design system, Drawer row): a button one control high with a badge, the title cut with an ellipsis, the "held" mark, the age and a chevron.
- * @param {{ label: string, badge: HTMLElement, title: string, age?: string, held?: boolean, onOpen: () => void }} spec
+ * @param {{ label: string, badge: HTMLElement, title: string, age?: string, held?: boolean, onOpen: () => void, key: string }} spec `key`: what it opens
  */
-export function drawerRow({ label, badge: lead, title, age, held = false, onOpen }) {
-  const row = h("button", { class: "wb-blk-agd-row wb-blk-inset-focus", type: "button", "aria-label": label },
+export function drawerRow({ label, badge: lead, title, age, held = false, onOpen, key }) {
+  const row = h("button", { class: "wb-blk-agd-row wb-blk-inset-focus", type: "button", "aria-label": label, "data-key": key },
     lead, h("span", { class: "wb-blk-row-title", title, text: title }), held ? badge("muted", "held") : null,
     age === undefined ? null : h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-age", text: age }),
     icon("chevron-right", 16));

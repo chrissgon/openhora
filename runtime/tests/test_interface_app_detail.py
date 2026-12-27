@@ -183,7 +183,7 @@ console.log(JSON.stringify({ off: heldOf({ held: """ + json.dumps(held) + r""" }
   credential: heldOf({ held: """ + json.dumps(credential) + r""" }, """ + str(tid) + r"""),
   turn: heldOf({ held: """ + json.dumps(turn) + r""" }, """ + str(tid) + r"""), other: heldOf({ held: """ + json.dumps(held) + r""" }, -1) }));
 """)
-    assert out["off"] == {"reason": "The service is not dispatching tasks.", "commands": [{"label": "Run the next task from the terminal", "command": command}]}
+    assert out["off"] == {"reason": "openhora is not starting tasks by itself now.", "commands": [{"label": "Run the next task from the terminal", "command": command}]}
     assert out["credential"]["reason"].endswith(credential[0]["next"]), "a credential's `next` is a sentence, said after the reason"
     assert out["credential"]["commands"] == [{"label": "Store KEY", "command": "store KEY"}], "a command the runtime does not give is never drawn"
     assert out["turn"] is None, "a task that only waits its turn is queued, not held (activity REQ-42)"

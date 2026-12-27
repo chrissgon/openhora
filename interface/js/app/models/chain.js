@@ -64,6 +64,7 @@ const PROVENANCES = new Set(["person", "agent", "external"]);
 export function messageOf(row, { project, states, pending = [], delegations = [], belongs = false }) {
   /** @type {Message} */
   const message = {
+    id: String(row.id ?? `${row.created_at} ${row.sender}`),
     from: agentOf(row.sender, states), to: agentOf(row.receiver, states),
     kind: /** @type {Message["kind"]} */ (KINDS.has(row.kind) ? row.kind : "notice"),
     time: clock(row.created_at), text: String(row.text || ""),

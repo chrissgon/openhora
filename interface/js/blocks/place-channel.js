@@ -30,7 +30,7 @@ export function channelView(model, { onCopy, onRetry, onOpenHolders, onOpenConne
   const title = model.title || model.platform;
   const base = { title, name: `${title} channel`, back: model.back, sheet: model.sheet };
   const notes = (model.undelivered || []).map((text) => note("warn", text));      // no alert role: it is not news at each redraw
-  if (model.state === "error") return { ...base, body: [...notes, failure(model.error, onRetry)] };
+  if (model.state === "error") return { ...base, body: [...notes, failure(model.error, onRetry, model.platform)] };
   if (model.state === "older") return { ...base, body: [...notes, para(model.line || "")] };      // the app runs: nothing failed, so nothing to try again
 
   const word = model.channel || "not started";
@@ -44,7 +44,7 @@ export function channelView(model, { onCopy, onRetry, onOpenHolders, onOpenConne
     command(model.command.label, model.command.text, { onCopy, copied: model.copied })) : null;
 
   const senders = model.senders || [];
-  const table = h("div", { class: "wb-blk-pl-tbox", tabindex: "0", role: "region", "aria-label": "Senders" },
+  const table = h("div", { class: "wb-blk-pl-tbox", tabindex: "0", role: "region", "aria-label": "Senders", "data-key": `senders ${model.platform}` },
     h("table", { class: "pui-table pui-hoverable wb-blk-pl-table" },
       h("caption", { class: "wb-blk-pl-sr", text: "Who speaks through the channel, by profile" }),
       h("colgroup", {}, h("col", { class: "wb-blk-pl-c-profile" }), h("col", { class: "wb-blk-pl-c-num" }), h("col", {})),

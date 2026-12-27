@@ -25,7 +25,7 @@ import * as routes from "./routes.js";
 import { createUnsent } from "./unsent.js";
 import { agentLook } from "./world.js";
 import { PLANNING, agentIdOf, agentRowHash, chromeOf, decisionKey, decisionKeys, isAccepted, keptNotices, nextRequest, placeHash, lateNoticeOf, terminalNoticeOf, trackedRequest } from "./models/chrome.js";
-import { CANNOT_BE_READ } from "./models/panel-state.js";
+import { CANNOT_BE_READ, waitsAcceptance } from "./models/panel-state.js";
 import { openRows } from "./models/card.js";
 import { BASES, ENTRY, OVERLAYS, PARTS, baseKey, besideDrawer, overlayKey } from "./mount/index.js";
 import { REFUSED } from "./mount/entry.js";
@@ -602,19 +602,24 @@ export function createApp(env) {
       const pending = reads.pending(id);
       /** @type {ProjectReads} */
       const own = { pending: pending && pending.loaded ? /** @type {ProjectReads["pending"]} */ (pending.value || null) : null };
-      if (pending && pending.error && pending.error.status === 412) own.notAccepted = true;
+      // a 412 of a project listed as accepted speaks of acceptance only with the command that accepts (models/panel-state.js)
+      const listed = Boolean(entry.config && /** @type {{ accepted?: unknown }} */ (entry.config).accepted === true);
+      /** @param {{ error: ReadError | null } | null | undefined} state */
+      const waits = (state) => Boolean(state && state.error && waitsAcceptance(state.error, listed));
+      if (waits(pending)) own.notAccepted = true;
       if (id === projectReads.project) {
         for (const [name, handle] of projectReads.handles) {
           const state = handle.state();
-          if (state.error && state.error.status === 412) own.notAccepted = true;
+          if (waits(state)) own.notAccepted = true;
           if (state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
+          else if (name === "agents") own.agentsError = state.error;
         }
       } else if (typeof reads.held === "function") {
         // another project: the rows' reads a group of the list or a mount (the city's) holds
         for (const [name, read] of [["agents", "agents"], ["status", "status"], ["agentStates", "agent-states"], ["doingNow", "doing-now"],
           ["platforms", "platforms"], ["configRead", "config-read"]]) {
           const state = reads.held({ project: id, read }, id);
-          if (state && state.error && state.error.status === 412) own.notAccepted = true;
+          if (waits(state)) own.notAccepted = true;
           if (state && state.loaded && state.value) /** @type {Record<string, unknown>} */ (own)[name] = state.value;
         }
       }
@@ -665,7 +670,7 @@ export function createApp(env) {
     if (answer && memory.baseline === null && pendingRead(answer, own)) memory.baseline = decisionKeys(answer, own);
     const baseline = memory.baseline === null ? decisionKeys(answer, own) : memory.baseline;
     chrome = chromeOf({
-      projects: answer, reads: own, chosen, city: !route.project,
+      projects: answer, reads: own, chosen, city: !route.project, unreachable: Boolean(!answer && list.error && list.error.status !== 401),
       memory: {
         tab: memory.tab, query: memory.query, stateFilters: memory.stateFilters, projectFilters: memory.projectFilters, group: memory.group, open: memory.open,
         selected: route.name === "agent" ? route.agent : null, inboxOpen: route.name === "inbox", follow: memory.follow, baseline, closed: memory.closed,
@@ -691,7 +696,7 @@ export function createApp(env) {
     const ctxOf = (frame) => ({
       route, layout, reads: /** @type {NonNullable<typeof reads>} */ (reads), api, prefs, service, chrome: /** @type {ChromeModel} */ (chrome), panel,
       projects: answer ? answer.projects || [] : [], address: win.location.host || "", frame, handlers, agentLook,
-      go, replace, close, reload: () => { if (reads) reads.reload("retry"); }, typed, unsent,
+      go, replace, close, reload: () => (reads ? reads.reload("retry") : undefined), typed, unsent,
       can: (op, kind) => Boolean(reads && route.project && reads.can(route.project, op, kind)),
       follow: (project, agent) => { if (base && base.mounted.camera) base.mounted.camera.follow(project, agent); },
       // the tour's hooks (onboarding REQ-35): they only show what is already there

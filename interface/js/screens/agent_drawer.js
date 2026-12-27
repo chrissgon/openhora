@@ -227,7 +227,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
         if (view !== sheetFor || !shows(frame, drawer.el)) {
           sheetFor = view;
           // one view for every agent and tab: the sheet stays where the person last put it when a tab changes or the drawer opens again
-          sheet.open({ el: drawer.el, name: `${d.agent.name}, agent drawer`, kind: sheetKind(tab), view: SHEET_VIEW });
+          sheet.open({ el: drawer.el, name: `${d.agent.shown || d.agent.name}, agent drawer`, kind: sheetKind(tab), view: SHEET_VIEW });
         }
         if (model.sheet && sheet.position() !== model.sheet) sheet.setPosition(model.sheet);
       } else if (sheetFor) {

@@ -43,7 +43,7 @@ import { meterOf, liveOf } from "../blocks/spend-model.js";
  */
 /**
  * One run of the per-run table. `skill` null: the run had no skill ("-"). `price` null: no price is known ("no price known"); `stale`: the mark's reason.
- * @typedef {{ start: string, kind: string, agent: AgentRef, skill: { name: string, version: string } | null, model: string, adapter: string, credential: string,
+ * @typedef {{ id?: number | string, start: string, kind: string, agent: AgentRef, skill: { name: string, version: string } | null, model: string, adapter: string, credential: string,
  *   provider: string, billing: string, status: "done" | "failed", attempts: string, duration: string, input: Figure, output: Figure, cacheRead: Figure,
  *   cacheWrite: Figure, price: { text: string, stale?: string } | null, recorded: Figure, recomputed: Figure }} Run
  */
@@ -139,7 +139,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   function liveSection(live) {
     const rows = live.rows.map((r) => {
       const figures = r.usdPerMin === null || r.tokPerMin === null ? null : liveOf({ usdPerMin: r.usdPerMin, tokPerMin: r.tokPerMin }, 0);
-      return { cells: [who(r.agent), figures ? figures.rate : noFigure(NO_LIVE), figures ? figures.tokens : noFigure(NO_LIVE)] };
+      return { key: `agent ${r.agent}`, cells: [who(r.agent), figures ? figures.rate : noFigure(NO_LIVE), figures ? figures.tokens : noFigure(NO_LIVE)] };
     });
     const notLive = liveOf({ usdPerMin: 0, tokPerMin: 0 }, live.notLive);
     return section("Live figures", {}, tableBox({ label: "Live figures", caption: "Live figures", columns: LIVE_COLUMNS, rows }),
@@ -176,7 +176,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     return section("Runs", { count: runs.total },
       toolbar(filter("agent", "Agent", runs.filters.agents), filter("model", "Model", runs.filters.models), filter("billing", "Billing", runs.filters.billing),
         filter("status", "Status", runs.filters.statuses), dates.el),
-      tableBox({ label: "Runs", caption: "Runs", columns: [...RUN_COLUMNS], rows: runs.rows.map((run) => ({ cells: runCells(run) })), foot }),
+      tableBox({ label: "Runs", caption: "Runs", columns: [...RUN_COLUMNS], rows: runs.rows.map((run) => ({ key: `run ${run.id ?? `${run.start} ${run.agent ? run.agent.name : ""}`}`, cells: runCells(run) })), foot }),
       pager.el);
   }
 
@@ -185,7 +185,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
 
   /** @param {SummaryRow[]} summary */
   function summarySection(summary) {
-    const rows = summary.map((r) => ({ cells: [r.by, summaryName(r), r.runs, r.tokens, figureCell(r.recorded), figureCell(r.recomputed), r.unknown] }));
+    const rows = summary.map((r) => ({ key: `summary ${r.by} ${r.name}`, cells: [r.by, summaryName(r), r.runs, r.tokens, figureCell(r.recorded), figureCell(r.recomputed), r.unknown] }));
     return section("Summary", {}, tableBox({ label: "Summary", caption: "Summary", columns: SUMMARY_COLUMNS, rows }));
   }
 

@@ -15,7 +15,7 @@ import * as format from "../format.js";
  * @typedef {{ n: number, title: string, agent: string, agentState: string, state: string, taskId: string }} Step
  * @typedef {{ number: number, title?: string | null, state?: string, done?: number, total?: number, room?: string, chosen?: string, steps?: Step[], waiting?: number }} Request
  * @typedef {{ id: number, kind: string, title: string, time: string, task?: string, agent?: string, agentState?: string, delegation?: string }} DayItem
- * @typedef {{ kind: string, asker: string, askerState: string, project: string, age: string, title: string, outcome: string, agent: string, agentState: string,
+ * @typedef {{ id?: number, kind: string, asker: string, askerState: string, project: string, age: string, title: string, outcome: string, agent: string, agentState: string,
  *   delegation: string }} Decided
  */
 

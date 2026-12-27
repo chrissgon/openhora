@@ -7,7 +7,7 @@
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { arrowNav } from "../frame/arrows.js";
-import { syncChildren, keepFocus } from "./children.js";
+import { syncChildren, keepFocus, holdFocus } from "./children.js";
 import { loadingLine } from "./spinner.js";
 import { kindLower } from "./inbox-model.js";
 import { panel, createHead, title, section, errorNote, withheldLine, avatar, backButton, closeButton } from "./task-detail-parts.js";
@@ -36,7 +36,7 @@ export function dayRow(item, onOpen, lookOf) {
     ? h("span", { class: "wb-blk-tk-row-meta" }, avatar({ agent: item.agent || "", state: item.agentState || "", lookOf }),
       h("span", { class: "wb-blk-name-link", text: item.agent || "" }), h("span", { text: underDelegation(item.delegation) }))
     : h("span", { class: "wb-blk-tk-row-meta" }, h("span", { text: item.task || "" }));
-  const row = h("button", { class: "wb-blk-tk-row wb-blk-inset-focus", type: "button", "aria-label": dayItemName(item) },
+  const row = h("button", { class: "wb-blk-tk-row wb-blk-inset-focus", type: "button", "aria-label": dayItemName(item), "data-key": `decision ${item.id}` },
     h("span", { class: "pui-badge pui-soft pui-muted", text: kindLower(item.kind) }),
     h("span", { class: "wb-blk-tk-row-main" }, titleEl, meta),
     h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-time", text: item.time }),
@@ -131,7 +131,7 @@ export function createDecidedCard({ onBack, onClose, onReopen, agentHref, lookOf
   const id = h("div", { class: "wb-blk-tk-cd-id" });
   const head = h("div", { class: "pui-card-header wb-blk-tk-head" }, back, id);
   const body = h("div", { class: "pui-card-content wb-blk-tk-body" });
-  const reopen = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-tk-reopen", type: "button" }, icon("undo", 16), WORDS.reopen);
+  const reopen = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-tk-reopen", type: "button", "data-key": "reopen" }, icon("undo", 16), WORDS.reopen);
   reopen.addEventListener("click", () => onReopen());
   const actions = h("div", { class: "wb-blk-tk-actions" });
   const inner = h("div", { class: "wb-blk-tk-cd-body" });
@@ -145,18 +145,21 @@ export function createDecidedCard({ onBack, onClose, onReopen, agentHref, lookOf
    */
   function set({ card, reopen: status, refusal = "" }) {
     el.setAttribute("aria-label", decidedName(card));
+    const giveBack = holdFocus(body);   // read before Reopen is given the key of the decision drawn
+    const which = card.id ?? `${card.kind} ${card.title}`;   // a decided record's own words never change
     syncChildren(id, [
       h("span", { class: "pui-badge pui-soft pui-warn", text: kindLower(card.kind) }),
       h("span", { class: "wb-blk-tk-cd-who" }, avatar({ agent: card.asker, state: card.askerState, lookOf, small: false }),
-        h("a", { class: "wb-blk-name-link", href: agentHref(card.asker), text: card.asker }),
+        h("a", { class: "wb-blk-name-link", href: agentHref(card.asker), text: card.asker, "data-key": "asker" }),
         h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-cd-proj", title: card.project, text: `· ${card.project}` })),
       h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-cd-age", text: card.age }),
       close]);
+    reopen.setAttribute("data-key", `reopen ${which}`);
     const resolved = h("div", { class: "wb-blk-tk-res", role: "status" },
       h("div", { class: "wb-blk-tk-res-top" }, h("span", { class: "pui-chip pui-success pui-soft wb-blk-tk-res-chip", text: resultChip(card) }),
         h("span", { class: "wb-blk-tk-res-title", title: card.title, text: card.title })),
       h("p", { class: "wb-blk-tk-res-by" }, "decided by ", avatar({ agent: card.agent, state: card.agentState, lookOf }),
-        h("a", { class: "wb-blk-name-link", href: agentHref(card.agent), text: card.agent }), ` ${underDelegation(card.delegation)}`),
+        h("a", { class: "wb-blk-name-link", href: agentHref(card.agent), text: card.agent, "data-key": "decider" }), ` ${underDelegation(card.delegation)}`),
       status === "reopened" ? h("p", { class: "wb-blk-tk-reversal", text: reversalLine(card.kind) }) : null);
     if (status === "refused" && refusal) {
       if (refusal !== refused.text || !refused.note) refused = { text: refusal, note: errorNote(refusal) };
@@ -164,7 +167,8 @@ export function createDecidedCard({ onBack, onClose, onReopen, agentHref, lookOf
     if (status === "offer") syncChildren(actions, [reopen]);
     else if (status === "refused") syncChildren(actions, refused.note ? [reopen, refused.note] : [reopen]);
     else if (status === "withheld") syncChildren(actions, [withheldLine(WORDS.reopenWithheld)]);
-    keepFocus(body, () => syncChildren(inner, status === "reopened" ? [resolved] : [resolved, actions]));
+    syncChildren(inner, status === "reopened" ? [resolved] : [resolved, actions]);
+    giveBack();
   }
   return { el, set };
 }

@@ -13,7 +13,6 @@ import { CHROME, dressDesk, dressPhone, agentLook } from "./screens-data.js";
 /** The tab as the boards draw it. */
 /** @type {ConnectionsModel} */
 export const CONNECTIONS = {
-  state: "ready",
   widening: {
     items: [
       { place: "Telegram", channel: "messaging", group: "approve-effect-send, for the profile owner", meaning: "approves an effect that sends" },

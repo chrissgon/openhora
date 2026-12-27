@@ -31,6 +31,7 @@ import { openCard } from "./card.js";
 import { keepFieldEscape, openTask } from "./detail.js";
 import { PLANNING } from "../models/chrome.js";
 import { threadsOpen } from "../models/gaps.js";
+import { panelStateOf } from "../models/panel-state.js";
 import { DECIDE_ON_CARD, chatKey, drawerOf, fixedRow, isNarrower, modelWord, profileBase, sentLeft, typedDecision } from "../models/drawer.js";
 import { ERASE_CANCELLED } from "../../blocks/agent-profile.js";
 
@@ -372,6 +373,7 @@ export function mount(first) {
         onFollow: () => { if (ctx.follow) ctx.follow(project(), agent()); },
         onShowMore: () => {},
         // a decision or a task opened from the drawer names the drawer: its head shows "Back to <agent>", and Back or Escape returns here (FLOW-4 step 7)
+        onReadAgain: () => ctx.reload(),
         onOpenDecision: (id) => openCard(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),
         onOpenTask: (id) => openTask(ctx, project(), id, { name: agent(), hash: agentHash(project(), agent()) }),
         onPause: () => {
@@ -618,8 +620,13 @@ export function mount(first) {
     const chat = store().get(keyOf("chat"));
     const profiled = store().get(keyOf("profile"));
     const edited = store().get(keyOf("memory"));
+    // a project not accepted gives no agents, whatever was read before
+    const accepted = ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false);
+    // settings that wait give no agents, whatever was read before; a 412 with no command of an accepted project says only that the read failed
+    const waits = !accepted && !(/** @type {{ accepted?: boolean }} */ (ctx.service).accepted);
+    const said = panelStateOf(waits ? { ...ctx.service, state: "not-accepted" } : ctx.service, waits ? [{}] : [stateOf(handles.agents)]);
     const out = drawerOf({
-      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, note: ctx.service.problem ? ctx.service.message : null, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
+      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, said: said && said.kind !== "loading" ? said : null, now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
       agents: stateOf(handles.agents), status: stateOf(handles.status), profile: reads.profile, conversation: stateOf(handles.conversation),
       timeline: stateOf(handles.timeline), memories: reads.memories, standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),
@@ -629,8 +636,8 @@ export function mount(first) {
         profileError: memory.profileError || profiled?.refused || null, editing: edited?.item ? { id: edited.item, error: edited.refused || null } : null }, threadClosed: agent() !== PLANNING && !threadsOpen(ctx.api),
       sayWithheld: ctx.can("say") ? null : lineText(["say"]),
     });
-    const said = /** @type {{ messages?: { id?: unknown }[] } | null} */ (stateOf(handles.conversation).value);
-    newestLine = (said && Array.isArray(said.messages) ? said.messages : []).reduce((most, m) => Math.max(most, Number(m.id) || 0), 0);
+    const talk = /** @type {{ messages?: { id?: unknown }[] } | null} */ (stateOf(handles.conversation).value);
+    newestLine = (talk && Array.isArray(talk.messages) ? talk.messages : []).reduce((most, m) => Math.max(most, Number(m.id) || 0), 0);
     drawnConsent = out.consent;
     drawnProfile = out.profile;
     drawnMemories = out.memories;
@@ -640,7 +647,7 @@ export function mount(first) {
     chatMemories = out.chatMemories;
     const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
     drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;
-    screen.set({ drawer: out.drawer, dialog: memory.dialog || null, chatMemories: out.chatMemories });
+    screen.set({ drawer: out.drawer && { ...out.drawer, scope: p }, dialog: memory.dialog || null, chatMemories: out.chatMemories });
     if (toWrite && memory.tab && memory.tab !== "Chat") {
       const shownTab = screen.drawer.tabs.find((t) => t.textContent === memory.tab);
       if (shownTab && shownTab.isConnected) { toWrite = false; shownTab.focus(); }

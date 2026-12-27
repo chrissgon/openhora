@@ -15,8 +15,10 @@
 // `agents` by the chrome's precedence (`agentStates`), so that the drawer and the rail say one word.
 
 import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format.js";
-import { PLANNING, agentStates, areaOf } from "./chrome.js";
+import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
+import { SENTENCE_NEXT, heldBlock } from "./board.js";
 import { decisionIdsOf } from "./chat-decisions.js";
+import { failureOf } from "./panel-state.js";
 
 /**
  * @typedef {import("../../blocks/agent-drawer.js").DrawerModel} DrawerModel
@@ -41,7 +43,7 @@ import { decisionIdsOf } from "./chat-decisions.js";
  * optional: an older or a newer service may leave one out, and a missing field reads as nothing.
  * @typedef {{ model: string, consent?: boolean, command?: string, band?: string | null, expected_cost?: number | null }} ModelCommand
  * @typedef {{ name: string, pack?: string | null, enabled?: boolean, mode?: string, acting_mode?: string | null, max_runs_per_day?: number,
- *   max_usd_per_day?: number, runs_today?: number, usd_today?: number, usd_recorded?: number, usd_reserved?: number, caps_in_use?: { runs?: boolean, spend?: boolean },
+ *   max_usd_per_day?: number, runs_today?: number, runs_total_today?: number, usd_today?: number, usd_recorded?: number, usd_reserved?: number, caps_in_use?: { runs?: boolean, spend?: boolean },
  *   max_parallel?: number, slots_held?: number, queued?: number, held?: number, wider?: { mode: string, command: string }[], model?: string | null,
  *   consent?: { model: string, mode: string } | null, config_sha256?: string, consent_in_force?: boolean, consent_warning?: string,
  *   model_commands?: ModelCommand[], recommended_model?: string | null }} AgentRow
@@ -125,13 +127,13 @@ import { decisionIdsOf } from "./chat-decisions.js";
 
 /**
  * @typedef {{
- *   project: string, projectName?: string, agent: string, accepted?: boolean, now: Date, canConsent: boolean, canSetMode?: boolean,
+ *   project: string, projectName?: string, agent: string, now: Date, canConsent: boolean, canSetMode?: boolean,
  *   agents: Read<AgentsAnswer>, status: Read<StatusAnswer>, pending: Read<PendingAnswer>, profile: Read<ProfileAnswer>, conversation: Read<ConversationAnswer>,
  *   timeline?: Read<TimelineAnswer>, memories?: Read<MemoriesAnswer>, standing?: Read<StandingAnswer>, autonomy?: Read<AutonomyAnswer>,
  *   delegations?: Read<DelegationsAnswer>, holding?: Read<HoldingAnswer>, states?: Read<StatesAnswer>,
  *   memory?: DrawerMemory,
  *   threadClosed?: boolean,
- *   note?: string | null, sayWithheld?: string | null,
+ *   said?: import("./panel-state.js").PanelState | null, sayWithheld?: string | null,
  * }} DrawerInput
  * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null, memories: DrawnMemory[], chatMemories: number }} DrawerOutput
  */
@@ -171,9 +173,10 @@ export function chatKey(agent) {
   return agent === PLANNING ? "project" : `agent:${agent}`;
 }
 
-/** The one sentence of a read that failed: the "not available" sentence for a route the service lacks (404), else the service's own. @param {{ status: number, message: string }} error */
+/** The one sentence of a read that failed: the "not available" sentence for a route the service lacks (404), else what a panel says (`panel-state.js`). @param {{ status: number, message: string }} error */
 export function failedWords(error) {
-  return error.status === 404 ? NOT_AVAILABLE : error.message || NOT_AVAILABLE;
+  // the drawer draws its parts for an accepted project only
+  return error.status === 404 ? NOT_AVAILABLE : failureOf(error, "", true).text;
 }
 
 /** The day of a Date in the browser's time zone, "YYYY-MM-DD". @param {Date} now */
@@ -270,8 +273,10 @@ export function statsOf(agent) {
   const runsCap = num(agent.max_runs_per_day);
   if (use.runs && runsCap > 0) {
     const runs = num(agent.runs_today);
+    const all = num(agent.runs_total_today);
     meters.push({ label: "Runs today", used: String(runs), cap: String(runsCap), value: `${runs} / ${runsCap}`, pct: `${pct(runs, runsCap)}%`,
-      parts: [{ share: pct(runs, runsCap), text: `${runs} on a subscription or free credential` }] });
+      // the runs the limit does not count are said too: an agent that worked all day must not read as one that did nothing
+      parts: [{ share: pct(runs, runsCap), text: all > runs ? `${runs} of ${all} runs count toward this limit` : `${runs} on a subscription or free credential` }] });
   }
   const usdCap = num(agent.max_usd_per_day);
   if (use.spend && usdCap > 0) {
@@ -323,6 +328,7 @@ export function modeOf(agent, error, standing = GONE) {
     /** @type {import("../../blocks/agent-settings.js").Approval} */
     const approval = { name: String(a.policy || ""), covers: a.covers_now === true, bounds: String(a.bounds_file || ""), expires: dayOf(a.expires_at),
       actions: num(a.actions_today), command: String((a.end && a.end.command) || "") };
+    if (a.id !== undefined && a.id !== null) approval.id = String(a.id);
     if (a.covers_now !== true && typeof a.why === "string" && a.why) approval.why = a.why;
     return approval;
   });
@@ -454,12 +460,12 @@ export function timelineOf(agent, read, now) {
   /** @type {import("../../blocks/agent-now.js").Entry[]} */
   const entries = listOf(answer.entries).filter((e) => e && e.agent === agent).reverse().map((e) => {
     /** @type {import("../../blocks/agent-now.js").Entry} */
-    const entry = { agent, state: String(e.state || ""), room: roomWords(e.room), time: clock(e.at) };
+    const entry = { agent, id: String(e.id ?? e.at), state: String(e.state || ""), room: roomWords(e.room), time: clock(e.at) };
     if (typeof e.step_kind === "string" && e.step_kind) entry.step = { kind: e.step_kind, target: String(e.step_target || "") };
     return entry;
   });
   for (const o of listOf(answer.opening).filter((row) => row && row.agent === agent)) {
-    entries.push({ agent, state: String(o.state || ""), room: roomWords(o.room), time: clock(o.since) });
+    entries.push({ agent, id: String(o.since), state: String(o.state || ""), room: roomWords(o.room), time: clock(o.since) });
   }
   const day = String(answer.day || "");
   return { days: [{ label: day && day === localDay(now) ? "Today" : day, entries }] };
@@ -511,7 +517,7 @@ export function memoryOf(agent, read, memory, now) {
   if (memory.filter) data.filter = true;
   const editing = memory.editing ? drawn.find((d) => memory.editing && d.id === memory.editing.id) : undefined;
   if (memory.editing && editing) {
-    data.editing = { text: editing.text, base: editing.sha256 };
+    data.editing = { id: editing.id, text: editing.text, base: editing.sha256 };
     if (memory.editing.error) data.editing.error = memory.editing.error;
   }
   const key = chatKey(agent);
@@ -528,7 +534,7 @@ export function memoryOf(agent, read, memory, now) {
 export function profileOf(read, states, error) {
   const answer = read.value;
   if (!answer) {
-    const missing = read.error && read.error.status === 404 ? NOT_AVAILABLE : read.error ? read.error.message : "";
+    const missing = read.error ? failedWords(read.error) : "";
     const shown = error || missing;
     return { profile: shown ? { text: "", error: shown } : { text: "" }, drawn: null };
   }
@@ -545,7 +551,8 @@ export function profileOf(read, states, error) {
   if (open) {
     const by = proposerOf(open.by);
     const state = states.get(by);
-    profile.proposal = state ? { by, state, text: String(open.text) } : { by, text: String(open.text) };
+    const id = String(open.sha256);
+    profile.proposal = state ? { id, by, state, text: String(open.text) } : { id, by, text: String(open.text) };
   }
   return { profile, drawn: { base, proposal: open ? String(open.sha256) : null } };
 }
@@ -716,9 +723,8 @@ export function drawerOf(input) {
     return { id, kind, title: named, label: `${kind} ${named}` };
   };
   const needs = decisions.filter((d) => ownerOf(d) === name).map(rowOf);
-  // a project not accepted gives no agents: nothing to load
-  if (input.accepted === false) return { drawer: { state: "not-accepted", agent: { name, role: "" }, tab, ...(input.note ? { note: input.note } : {}) }, consent: null, profile: null, memories: [], chatMemories: 0 };
-  if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
+  if (input.said) return { drawer: { state: "closed", agent: { name: shownName(name), role: "" }, tab, said: input.said }, consent: null, profile: null, memories: [], chatMemories: 0 };
+  if (!answer) return { drawer: { state: "loading", agent: { name: shownName(name), role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
 
   const agents = listOf(answer.agents);
   const agent = agents.find((a) => a && a.name === name);
@@ -735,7 +741,7 @@ export function drawerOf(input) {
   const state = states.get(name) || "idle";
   const stopped = agent.mode === "stopped";
   /** @type {AgentHead} */
-  const head = { name, role: area.name, state, stopped, reception: area.reception };
+  const head = { name, ...(shownName(name) !== name ? { shown: shownName(name) } : {}), role: area.name, state, stopped, reception: area.reception };
 
   // Now: Needs you, the state line with the slots, the acting mode, the running tasks and the held reason; the agent's tasks; the timeline (G-23)
   const requests = listOf(status && status.requests);
@@ -754,7 +760,12 @@ export function drawerOf(input) {
   if (agent.acting_mode && agent.mode && agent.acting_mode !== agent.mode) nowData.acting = { mode: agent.acting_mode, configured: agent.mode };
   if (running.length) nowData.running = running;
   const reason = held.find((h) => typeof h.next === "string" && h.next);
-  if (reason) nowData.held = { reason: String(reason.reason || ""), label: "Run in the terminal", command: String(reason.next) };
+  // a `next` that is a sentence (a missing credential) is said with the reason, once; the command is then one the runtime gives, when it gives one
+  if (reason) {
+    const block = heldBlock(reason);
+    const command = SENTENCE_NEXT.includes(String(reason.reason)) ? block.commands[0]?.command : String(reason.next);
+    nowData.held = { reason: block.reason, ...(command ? { label: "Run in the terminal", command } : {}) };
+  }
   /** @type {Task[]} */
   const taskRows = tasks.map((t) => {
     /** @type {Task} */

@@ -71,7 +71,7 @@ function wireCopy({ button, status, command, draw, copy, later }) {
  * @returns {{ el: HTMLElement, button: HTMLButtonElement, status: HTMLElement, setState: (state: CopyState) => void }}
  */
 export function createCopyField({ command, sentence, name, copy = clipboardCopy, later = setTimeout }) {
-  const button = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-blk-copy" }));
+  const button = /** @type {HTMLButtonElement} */ (h("button", { type: "button", class: "pui-btn pui-outline pui-surface wb-blk-copy", "data-key": `copy ${command}` }));
   const status = h("p", { class: "wb-blk-copy-status", role: "status" });
   /** @param {boolean} copied */
   const draw = (copied) => {
