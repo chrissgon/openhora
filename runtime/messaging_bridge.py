@@ -1178,9 +1178,9 @@ class Bridge(shell_kit.Jobs):
             acts.add("approve")
         return acts & {"approve", "reject"}
 
-    def word_cards(self, listed: list, chat: str) -> list:
+    def word_cards(self, listed: list, chat: str, every: bool = False) -> list:
         """[(project, record, decision)], oldest first, of the decision cards of this chat that a word could decide: the newest ledger record of each decision that is open now,
-        sent whole, offering approve or reject, in a project that lists the sender. A question, a reminder and a file are not decision cards."""
+        sent whole, offering approve or reject, in a project that lists the sender. A question, a reminder and a file are not decision cards. With `every`, also the cards that take no word."""
         with self.ledger.lock:
             records = [dict(c) for c in self.ledger.data["cards"] if self.ledger._mine(c) and c.get("chat") == chat]
         newest = {}
@@ -1193,7 +1193,7 @@ class Bridge(shell_kit.Jobs):
         found = []
         for rec in newest.values():
             project = next((p for p in listed if p["id"] == rec["project"]), None)
-            if project is None or rec.get("whole") is not True or not self.offers(rec):
+            if project is None or not every and (rec.get("whole") is not True or not self.offers(rec)):
                 continue
             try:
                 item = self.ops.pending(project["path"], pending_id=rec["pending_id"])
@@ -1497,9 +1497,10 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, self.command_sentence(project, done.get("typed") or "", done["reply"]), project, guard=True)
         return True
 
-    def asked_last(self, listed: list, chat: str):
-        """Which of what waits for a yes or a no was asked last, when a choice has to be made: "draft" (a question about a reminder or a write), "plan", "router" or "card" (a decision card that went
-        out after a draft's question and after all the others); None when one question at most waits and no card came after a draft's."""
+    def asked_last(self, listed: list, chat: str, cards: bool = True):
+        """Which of what waits for a yes or a no was asked last, when a choice has to be made: "draft" (a question about a reminder or a write), "plan" or "router"; None when one question at most waits.
+        "two" when a decision card went out after a draft's question and after all the others: a card the machine sent takes no bare word from the person's own question, and the line decides
+        neither (`two_wait`). With `cards` False (e-mail: a bare word acts on no card there) no card is looked at."""
         found, newest = getattr(self.ops, "asked_open", None), {}
         for target in listed if found is not None else ():
             try:
@@ -1509,11 +1510,16 @@ class Bridge(shell_kit.Jobs):
                 continue
         if not newest:
             return None
-        if "draft" in newest:      # a card and a plan have their own guard (L64: the two questions); only a draft's question would take a word meant for a card that went out after it
-            cards_at = max((self.card_asked.get(str(rec["message_id"]), 0) for _, rec, _ in self.word_cards(listed, chat)), default=0)
+        if "draft" in newest and cards:      # a card and a plan have their own guard (L64: the two questions)
+            cards_at = max((self.card_asked.get(str(rec["message_id"]), 0) for _, rec, _ in self.word_cards(listed, chat, every=True)), default=0)
             if cards_at > max(newest.values()):
-                return "card"
+                return "two"
         return max(newest, key=newest.get) if len(newest) > 1 else None
+
+    def two_wait(self, listed: list, chat: str) -> None:
+        """Say that nothing was done with a bare word that a question about a reminder or a write and a card sent after it could both take (`asked_last` "two"). Both stay open."""
+        project = self.word_cards(listed, chat, every=True)[-1][0]
+        self.reply(chat, self.t("IX_ASK_AGAIN", project=project), project)
 
     @contextlib.contextmanager
     def about_card(self, card):

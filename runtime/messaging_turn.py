@@ -490,7 +490,7 @@ def _asked_last(turn):
         return None
     if card_words.question_form(turn.first_line) or greeting.as_question(turn.first_line):
         return None
-    return turn.bridge.asked_last(turn.listed, turn.chat)
+    return turn.bridge.asked_last(turn.listed, turn.chat, cards=not turn.email)
 
 
 def frame(bridge, turn) -> bool:
@@ -500,6 +500,10 @@ def frame(bridge, turn) -> bool:
     bridge.remind.discarded.discard(turn.chat)
     card = turn.of_card
     newest = _asked_last(turn)
+    if newest == "two":
+        bridge.two_wait(turn.listed, turn.chat)
+        turn.frame_kind = "decision-card-word"      # the guard of a card's word (L64): no kind read the line, so no question is dropped
+        return True
     if newest is not None:
         bridge.scope.only = newest      # `Bridge.arrived`: the line reaches the operations layer with what was asked last only
     for name in turn_order.kinds():

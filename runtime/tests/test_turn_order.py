@@ -180,7 +180,7 @@ class Double:
         self.last_sent = {"1": "m1"}      # the question the "sim" would answer is the last message: the kind reads its record
         self.scope = SimpleNamespace()
 
-    def asked_last(self, listed, chat):      # CARD-CANCEL: nothing waits but what each test says
+    def asked_last(self, listed, chat, cards=True):      # CARD-CANCEL: nothing waits but what each test says
         return None
 
     def log(self, text):

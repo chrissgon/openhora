@@ -23,8 +23,8 @@ def world(tmp_path, monkeypatch):
     """`world(card, question)`: a chat with that card and, after it, that open question of another request. `.reply(text)` answers the card's message with the reply gesture; `.sent` is what was said since."""
     made = []
 
-    def make(card, question=None):
-        scenario = {"id": "card-cancel.x", "channel": "messaging", "platform": "buttons", "sender": "owner", "prestate": "none", "text": "x", "reply_to": "card", "forwarded": False, "kind": "text", "action": None}
+    def make(card, question=None, platform="buttons"):
+        scenario = {"id": "card-cancel.x", "channel": "messaging", "platform": platform, "sender": "owner", "prestate": "none", "text": "x", "reply_to": "card", "forwarded": False, "kind": "text", "action": None}
         w = ek.open_world(scenario, tmp_path, monkeypatch)
         monkeypatch.setattr(ek.natural, "understand", ek.old_claim.understand)      # as the replay of the entry corpus does: the questions are opened by their own rows
         made.append(w)
@@ -322,15 +322,96 @@ def test_a_word_answers_the_question_of_the_router_asked_after_the_other(world, 
 
 @pytest.mark.parametrize("word", ("yes", "\u0069sso"))
 @pytest.mark.parametrize("older", ("reminder", "write"))
-def test_a_yes_after_a_card_was_changed_never_answers_the_older_question(world, older, word):
+def test_a_yes_after_a_card_was_changed_answers_neither_the_older_question_nor_the_new_card(world, older, word):
     w = world("effect", older)
     before = drafts_of()
     w.reply("muda para as 10h")
     changed = w.b.bridge.ledger.by_message(ek.OWNER, w.b.bridge.last_sent[ek.OWNER])
     assert changed["pending_id"] not in (None, w.number), "the change made a new card"
-    said = w.reply(word, None)
+    was, start = outside(w), len(ek.sent_rows(w))
+    w.reply(word, None)
+    assert outside(w) == was and drafts_of() == before
+    assert [r["message"]["text"] for r in ek.sent_rows(w)[start:]] == [phrases.text("IX_ASK_AGAIN", {"language": "en"})]
+
+
+def test_a_yes_after_a_card_was_changed_with_nothing_else_open_answers_the_new_card(world):
+    w = world("effect")
+    w.reply("muda para as 10h")
+    assert "not connected" in w.reply("yes", None)[-1], "a yes approves the new card (this world has no account to apply it with)"
+
+
+def ask_create(w):
+    w.b.bridge.remind.natural(w.b.project, ek.OWNER, {"kind": "natural", "op": "remind", "how": "trigger", "text": "me lembra de ligar para o dentista"})
+    ek.settle(w)
+    w.reply("friday 3 pm", None)      # the question is now "Confirm? (yes / another time)"
+
+
+def ask_forget(w):
+    remind = w.b.bridge.remind
+    remind.created(w.b.project, ek.OWNER, {"when": "2026-10-19 15:00", "text": "ligar para a Ana"})
+    ek.settle(w)
+    remind.question(w.b.project, ek.OWNER, "Cancel this reminder?", {"need": "forget", "how": "trigger", "ids": [1], "line": "cancela o lembrete 1", "text": "", "readings": [], "day": None, "doubt": False})
+    ek.settle(w)
+
+
+DRAFTS = {"reminder create": ask_create, "reminder cancel": ask_forget, "write": ek.prestate_write_draft_title}
+SENT_BY_THE_MACHINE = {"effect": card_effect, "review": CARDS["review"], "delivery": CARDS["acceptance"], "document": lambda w: decision(w, "your_document")}
+CARDS["nocard"] = lambda w: w.refs.__setitem__("card", "999")
+
+
+def outside(w):
+    """What a yes or a no can change: the decisions, the requests and the reminders."""
+    ctx = ek.ops_core.context(w.path)
+    pending = sorted((p["id"], p["status"], p.get("resolution")) for status in ("open", "resolved", "cancelled") for p in ctx["store"].pending_list(ctx["conn"], status))
+    reminders = ctx["conn"].execute("SELECT name FROM sqlite_master WHERE name='reminders'").fetchone()
+    return (pending, [tuple(r) for r in ctx["conn"].execute("SELECT id, state FROM tasks ORDER BY id")],
+            [tuple(r) for r in ctx["conn"].execute("SELECT * FROM reminders")] if reminders else [])
+
+
+def card_after(world, older, card, platform="buttons"):
+    """A question about a reminder or a write, and then a card that the machine sent: (world, the question's message, the card's message)."""
+    w = world("nocard", platform=platform)
+    DRAFTS[older](w)
+    asked = w.b.bridge.last_sent[ek.OWNER]
+    w.number = SENT_BY_THE_MACHINE[card](w) or w.number
+    return w, asked, [c["message_id"] for c in w.b.bridge.ledger.data["cards"] if c.get("pending_id") == w.number][0]
+
+
+@pytest.mark.parametrize("word", ("yes", "no", "sim", "n\u00e3o", "ok"))
+@pytest.mark.parametrize("card", SENT_BY_THE_MACHINE)
+@pytest.mark.parametrize("older", DRAFTS)
+def test_a_card_that_the_machine_sent_after_a_question_takes_no_bare_word(world, older, card, word):
+    w, _, _ = card_after(world, older, card)
+    was, before, start = outside(w), drafts_of(), len(ek.sent_rows(w))
+    assert before
+    w.reply(word, None)
+    assert outside(w) == was and drafts_of() == before
+    assert [r["message"]["text"] for r in ek.sent_rows(w)[start:]] == [phrases.text("IX_ASK_AGAIN", {"language": "en"})]
+
+
+@pytest.mark.parametrize("card", SENT_BY_THE_MACHINE)
+@pytest.mark.parametrize("older", DRAFTS)
+def test_after_the_two_a_reply_to_each_acts_on_it(world, older, card):
+    w, asked, sent = card_after(world, older, card)
+    w.reply("yes", None)
+    was, before, start = outside(w), drafts_of(), len(ek.sent_rows(w))
+    w.refs.update(card=sent, asked=asked)
+    w.reply("reject")
+    said = [r["message"]["text"] for r in ek.sent_rows(w)[start:]]
     assert drafts_of() == before, said
-    assert ("not connected" in said[-1]) is (word == "yes"), "a yes approves the new card (this world has no account to apply it with); a word of no card does nothing"
+    if card in ("effect", "delivery"):
+        assert outside(w)[0] != was[0], said
+    else:      # a review and a document take no word: the reply asks before it cancels their request (CARD-CANCEL)
+        assert said[-1].startswith("I understood: cancel request #"), said
+    was = outside(w)
+    w.reply("no" if older != "write" else "1", "asked")
+    assert drafts_of() != before and outside(w)[0][:len(was[0])] == was[0], "the question's reply decided no card"
+
+
+def test_on_email_a_bare_word_is_the_questions_since_a_card_takes_no_bare_word_there(world):
+    w, _, _ = card_after(world, "reminder cancel", "effect", platform="email")
+    w.reply("no", None)
+    assert not drafts_of()
 
 
 def test_a_question_asked_after_a_card_is_the_one_a_word_answers(world):
@@ -412,7 +493,7 @@ def test_an_error_in_the_cancel_of_a_card_is_not_read_as_a_new_line(world, monke
     assert not heard and not plans_of() and state(w, w.number)[0] == "open"
 
 
-def test_a_cancel_replied_to_a_review_that_may_go_back_asks_and_after_it_went_back_says_the_card_is_closed(world):
+def test_a_cancel_replied_to_a_review_that_went_back_says_the_card_is_closed(world):
     w = world("review")
     ctx = ek.ops_core.context(w.path)
     ctx["conn"].execute("UPDATE pending_decisions SET status='resolved', resolution='sent_back' WHERE id=?", (w.number,))

@@ -177,7 +177,7 @@ def without_asked_last(hook):
     the two kinds is seen only without it."""
     def both(mp):
         hook(mp)
-        mp.setattr(messaging_bridge.Bridge, "asked_last", lambda self, listed, chat: None)
+        mp.setattr(messaging_bridge.Bridge, "asked_last", lambda self, listed, chat, cards=True: None)
     return both
 
 
