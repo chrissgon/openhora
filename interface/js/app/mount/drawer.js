@@ -572,7 +572,7 @@ export function mount(first) {
     const profiled = store().get(keyOf("profile"));
     const edited = store().get(keyOf("memory"));
     const out = drawerOf({
-      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
+      project: p, projectName: entry && entry.name ? entry.name : p, agent: name, note: ctx.service.problem ? ctx.service.message : null, accepted: ctx.service.state !== "not-accepted" && !(entry && entry.config && entry.config.accepted === false), now: new Date(),
       canConsent: Boolean(subtleOf()) && ctx.can("give-consent"),
       agents: stateOf(handles.agents), status: stateOf(handles.status), profile: reads.profile, conversation: stateOf(handles.conversation),
       timeline: stateOf(handles.timeline), memories: reads.memories, standing: stateOf(handles.standing), autonomy: stateOf(handles.autonomy),

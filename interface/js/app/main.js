@@ -129,6 +129,8 @@ export function serviceStateOf({ route, list, failure, errors = [], agents = fal
   if (!route.project) return { state: projects.length ? "ready" : "empty", command: null, message: null };
   const entry = projects.find((p) => p.id === route.project);
   if (!entry) return { state: "unknown-project", command: null, message: null };
+  // a project the service cannot read: its own sentence, and no command, whatever its reads answered
+  if (entry.problem) return { state: "not-accepted", command: null, message: entry.message || null, problem: true };
   const refused = errors.find((e) => Boolean(e && e.status === 412)) || null;
   if (refused || !(entry.config && entry.config.accepted)) {
     const message = refused ? refused.message : (typeof (/** @type {{ message?: unknown }} */ (entry)).message === "string"
@@ -591,6 +593,8 @@ export function createApp(env) {
     if (!reads) return out;
     for (const entry of reads.projects()) {
       const id = String(entry.id);
+      // of a project the service cannot read, what was read before is not drawn: the list's entry says what there is to say
+      if (entry.problem) { out[id] = {}; continue; }
       const pending = reads.pending(id);
       /** @type {ProjectReads} */
       const own = { pending: pending && pending.loaded ? /** @type {ProjectReads["pending"]} */ (pending.value || null) : null };

@@ -128,7 +128,7 @@ import { decisionIdsOf } from "./chat-decisions.js";
  *   delegations?: Read<DelegationsAnswer>, holding?: Read<HoldingAnswer>, states?: Read<StatesAnswer>,
  *   memory?: DrawerMemory,
  *   threadClosed?: boolean,
- *   sayWithheld?: string | null,
+ *   note?: string | null, sayWithheld?: string | null,
  * }} DrawerInput
  * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null, memories: DrawnMemory[], chatMemories: number }} DrawerOutput
  */
@@ -649,7 +649,7 @@ export function drawerOf(input) {
   };
   const needs = decisions.filter((d) => ownerOf(d) === name).map(rowOf);
   // a project not accepted gives no agents: nothing to load
-  if (input.accepted === false) return { drawer: { state: "not-accepted", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
+  if (input.accepted === false) return { drawer: { state: "not-accepted", agent: { name, role: "" }, tab, ...(input.note ? { note: input.note } : {}) }, consent: null, profile: null, memories: [], chatMemories: 0 };
   if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
 
   const agents = listOf(answer.agents);

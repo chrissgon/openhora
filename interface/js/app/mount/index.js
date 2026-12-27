@@ -64,8 +64,9 @@ import * as world from "./world.js";
  * answered (or, on a building, before the project's agents answered); `unreachable` when the last reload could not reach the service; `not-accepted` when
  * the route's project is listed as not accepted or one of its reads answered 412 (`command` is the service's `next`, the terminal command that accepts
  * it, or null when no read gave it yet); `unknown-project` when the list answered and does not hold the route's project; `empty` on the city when the
- * service holds no project; `ready` otherwise. `message` is the service's own sentence of the refusal, when it gave one.
- * @typedef {{ state: "loading" | "ready" | "empty" | "unreachable" | "not-accepted" | "unknown-project", command: string | null, message: string | null }}
+ * service holds no project; `ready` otherwise. `message` is the service's own sentence of the refusal, when it gave one; `problem` that it is what the panels
+ * say in place of "wait to be accepted": the project cannot be read, and there is nothing to accept.
+ * @typedef {{ state: "loading" | "ready" | "empty" | "unreachable" | "not-accepted" | "unknown-project", command: string | null, message: string | null, problem?: boolean }}
  *   ServiceState
  */
 

@@ -254,6 +254,8 @@ export function mount(first) {
         liveStates: live ? /** @type {import("../models/chrome.js").AgentStatesAnswer | null} */ (valueOf(live)) : null,
       });
     }
+    // a project the service cannot read: its sentence, in place of the read's own refusal and of what was read before
+    if (detail && ctx.service.problem) detail = { ...detail, state: "not-accepted", note: ctx.service.message };
     holds.end();
     const screen = screenFor(project, route.name === "request" ? route.request : null);
     if (!screen) return;
