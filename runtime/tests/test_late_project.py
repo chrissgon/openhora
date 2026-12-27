@@ -53,7 +53,9 @@ def test_the_list_and_the_signal_answer_with_the_last_known_and_the_others_fresh
     before, number = listed(held), signal(held)
     held.hold()
     began = time.monotonic()
-    assert listed(held) == before and signal(held) == number
+    again = listed(held)
+    again[BROKEN].pop("late", None)
+    assert again == before and signal(held) == number
     assert time.monotonic() - began < 10      # the gate holds for 20 s
     asked = held.reads
     for _ in range(3):
@@ -130,17 +132,123 @@ def test_one_thread_reads_a_project_however_many_ask_while_its_store_does_not_an
     gate.set()
 
 
-def test_readers_that_wait_already_do_not_add_up_to_the_wait():
-    """The wait of a question is its bound however many projects are late: a reader already held at its store is not waited for again before the next begins."""
-    readers, gate = shell_kit.Readers(lambda line: None), threading.Event()
-    reads = {number: (lambda: gate.wait(30)) for number in range(40)}
-    readers.ask(reads, 0)
-    time.sleep(shell_kit.NEXT_READ * 2)
+def stuck(number: int) -> tuple:
+    """`number` reads that do not end, and the gate that ends them."""
+    gate = threading.Event()
+    return {n: (lambda: gate.wait(30)) for n in range(number)}, gate
+
+
+def test_many_late_projects_do_not_make_the_wait_longer():
+    reads, gate = stuck(40)
     began = time.monotonic()
-    assert readers.ask(reads, 0.1) == {number: None for number in range(40)}
+    assert shell_kit.Readers(lambda line: None).ask(reads, 0.1) == {n: None for n in range(40)}
     took = time.monotonic() - began
     gate.set()
-    assert took < 1
+    assert took < 1      # 40 paces of 0.05 s would be 2 s
+
+
+def test_the_wait_counts_from_the_question_and_not_from_the_last_read_begun():
+    reads, gate = stuck(40)
+    began = time.monotonic()
+    shell_kit.Readers(lambda line: None).ask(reads, 4)
+    took = time.monotonic() - began
+    gate.set()
+    assert 3.9 < took < 5.5
+
+
+def test_quick_reads_go_one_after_the_other(monkeypatch):
+    monkeypatch.setattr(shell_kit, "NEXT_READ", 5.0)
+    lock, running, most = threading.Lock(), [0], [0]
+
+    def read():
+        with lock:
+            running[0] += 1
+            most[0] = max(most[0], running[0])
+        time.sleep(0.01)
+        with lock:
+            running[0] -= 1
+        return 1
+    assert set(shell_kit.Readers(lambda line: None).ask({n: read for n in range(5)}, 60).values()) == {1} and most == [1]
+
+
+def test_a_reader_is_a_daemon_so_that_a_read_that_hangs_holds_no_stop():
+    assert shell_kit.Readers(lambda line: None).ask({"p": lambda: threading.current_thread().daemon}, 5) == {"p": True}
+
+
+def test_a_thread_that_cannot_start_leaves_the_project_readable(monkeypatch):
+    readers, real = shell_kit.Readers(lambda line: None), threading.Thread.start
+
+    def refused(thread):
+        monkeypatch.setattr(threading.Thread, "start", real)
+        raise RuntimeError("no more threads")
+    monkeypatch.setattr(threading.Thread, "start", refused)
+    with pytest.raises(RuntimeError):
+        readers.ask({"p": lambda: 7}, 5)
+    assert readers.ask({"p": lambda: 7}, 5) == {"p": 7}
+
+
+def test_a_fault_does_not_keep_the_answer_of_before():
+    readers = shell_kit.Readers(lambda line: None)
+    assert readers.ask({"p": lambda: 7}, 5) == {"p": 7}
+    assert readers.ask({"p": lambda: 1 / 0}, 5) == {"p": None}
+
+
+def test_a_log_that_fails_leaves_the_project_readable():
+    def log(line):
+        raise OSError(28, "No space left on device")
+    readers = shell_kit.Readers(log)
+    assert readers.ask({"p": lambda: 1 / 0}, 5) == {"p": None}
+    assert readers.ask({"p": lambda: 7}, 5) == {"p": 7}
+
+
+def test_the_signal_comes_back_after_a_read_whose_log_failed(five, monkeypatch):  # noqa: F811
+    real, broken = ops.version, [True]
+
+    def version(path):
+        if broken[0] and path == five.projects[2]["path"]:
+            raise PermissionError(13, "no")
+        return real(path)
+
+    def log(line):
+        if broken[0]:
+            raise OSError(28, "No space left on device")
+    monkeypatch.setattr(ops, "version", version)
+    five.svc.log = five.svc.readers.log = log
+    signal(five)
+    broken[0] = False
+    assert "version" in signal(five)[five.projects[2]["id"]]
+
+
+def test_the_signal_waits_its_own_wait(held, monkeypatch):
+    signal(held)
+    held.hold()
+    monkeypatch.setattr(shell_kit, "LIST_WAIT", 30.0)
+    began = time.monotonic()
+    signal(held)
+    assert time.monotonic() - began < 10
+
+
+def test_only_an_entry_of_an_older_read_says_that_it_is_late(held):
+    assert not [e for e in listed(held).values() if "late" in e]
+    held.hold()
+    found = listed(held)
+    assert found[BROKEN]["late"] is True
+    held.gate.set()
+    shell_kit.LIST_WAIT = 30.0      # (the fixture's monkeypatch puts it back)
+    assert not [e for e in listed(held).values() if "late" in e]
+
+
+def test_a_read_that_runs_too_long_is_busy_and_shows_no_rights_of_before(held, monkeypatch):
+    before = listed(held)[BROKEN]
+    signal(held)
+    held.hold()
+    assert listed(held)[BROKEN]["permissions"] == before["permissions"] is not None
+    assert "version" in signal(held)[held.projects[2]["id"]]
+    monkeypatch.setattr(shell_kit, "OLD_AFTER", 0.3)
+    time.sleep(0.4)
+    entry = listed(held)[BROKEN]
+    assert (entry["problem"], entry["permissions"], entry["config"]) == ("busy", None, {"accepted": False}) and "late" not in entry
+    assert signal(held)[held.projects[2]["id"]] == {"error": "busy"}
 
 
 def test_a_fault_past_the_reads_marks_that_project_and_is_not_said_as_busy(five):  # noqa: F811

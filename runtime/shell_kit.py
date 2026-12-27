@@ -138,6 +138,7 @@ def now() -> str:
 LIST_WAIT = 2.0        # seconds the list of projects waits for a project that does not answer (a locked store holds its own reader for the store's 10 s)
 NEXT_READ = 0.05       # seconds a read is waited for before the next project's begins beside it
 SIGNAL_WAIT = 0.5      # the same for the change signal, which is asked again a second later
+OLD_AFTER = 30.0       # seconds a read may run before the answer of the read before it is no longer given, whatever holds it
 
 
 class Readers:
@@ -149,10 +150,12 @@ class Readers:
         self.moved = threading.Condition()
         self.of = {}      # key -> {"begun", "ended", "wanted" (numbers of reads), "since" (when the last one began), "running", "answer" (of the last read that ended)}
 
-    def ask(self, reads: dict, wait: float) -> dict:
+    def ask(self, reads: dict, wait: float, late: set | None = None) -> dict:
         """{key: answer} of `reads` {key: a function that returns the answer and never raises}. Each answer is of a read that BEGAN after this call, so it holds what was
-        written before it; a read that does not end in `wait` seconds leaves the last answer, or None when there is none yet."""
+        written before it; a read that does not end in `wait` seconds leaves the last answer, whose key is put in `late`, or None when there is none yet or the read has run
+        over OLD_AFTER seconds."""
         until, mine = time.monotonic() + wait, {}
+        pace = min(NEXT_READ, wait / (2 * max(1, len(reads))))      # the paces together take at most half of the wait
         with self.moved:
             for key, read in reads.items():
                 one = self.of.setdefault(key, {"begun": 0, "ended": 0, "wanted": 0, "since": 0.0, "running": False, "answer": None})
@@ -161,10 +164,18 @@ class Readers:
                     one["since"] = time.monotonic()
                     threading.Thread(target=self._read, args=(one, read), daemon=True).start()
                     one["running"] = True
-                # One after the other while they are quick: side by side, threads that work slow each other. A reader that is held already is not waited for again.
-                self.moved.wait_for(lambda: one["ended"] >= mine[key], max(0.0, one["since"] + NEXT_READ - time.monotonic()))
+                self.moved.wait_for(lambda: one["ended"] >= mine[key], pace)      # one after the other while they are quick: side by side, threads that work slow each other
             self.moved.wait_for(lambda: all(self.of[key]["ended"] >= number for key, number in mine.items()), max(0.0, until - time.monotonic()))
-            return {key: self.of[key]["answer"] for key in reads}
+            out, now_ = {}, time.monotonic()
+            for key in reads:
+                one = self.of[key]
+                out[key] = one["answer"]
+                if one["ended"] < mine[key]:
+                    if one["begun"] > one["ended"] and now_ - one["since"] > OLD_AFTER:
+                        out[key] = None
+                    elif out[key] is not None and late is not None:
+                        late.add(key)
+            return out
 
     def _read(self, one: dict, read) -> None:
         while True:
@@ -178,7 +189,10 @@ class Readers:
                 answer = read()
             except BaseException as e:      # `read` answers its own failures: this is a fault. Whatever it is, the read ends: else the project is never read again
                 answer = None
-                self.log(f"a read failed: {trail(e)}")
+                try:
+                    self.log(f"a read failed: {trail(e)}")
+                except Exception:      # a log that fails (a full disk) ends no reader
+                    pass
             with self.moved:
                 one.update(ended=one["begun"], answer=answer)
                 self.moved.notify_all()
@@ -403,12 +417,17 @@ class Jobs:
         configuration is not accepted (or cannot be read) is listed with accepted false, the operation's refusal as
         `message` and no counts: never refused. A project that cannot be read at all is listed too, marked (_unread), and the others are whole.
         `more(found)`, when given, adds keys to a project whose settings were read, from the same read. The projects are read side by side; one that does not answer
-        within LIST_WAIT is listed as it was last read, while its read goes on (Readers)."""
-        def late(project):      # nothing is known of it yet: it is said to be busy, never whole
-            return {**self._entry(project), "problem": "busy", "message": UNREAD["busy"]}
-
-        found = self.readers.ask({("list", p["id"]): functools.partial(self._listed, p, more) for p in self.projects}, LIST_WAIT)
-        return {"projects": [found["list", p["id"]] or late(p) for p in self.projects]}
+        within LIST_WAIT is listed as it was last read, with `late` true, while its read goes on (Readers); no other entry has that key."""
+        older = set()
+        found = self.readers.ask({("list", p["id"]): functools.partial(self._listed, p, more) for p in self.projects}, LIST_WAIT, older)
+        out = []
+        for project in self.projects:
+            key = ("list", project["id"])
+            if found[key] is None:      # nothing can be said of it: it is busy, never whole
+                out.append({**self._entry(project), "problem": "busy", "message": UNREAD["busy"]})
+            else:
+                out.append({**found[key], "late": True} if key in older else found[key])
+        return {"projects": out}
 
     @staticmethod
     def _entry(project: dict) -> dict:
