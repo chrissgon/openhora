@@ -116,32 +116,34 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
   let drawn = null;
 
   /**
-   * @param {{ state: "ready" | "loading" | "error", items: import("./inbox-model.js").InboxItem[], chosen: string | null, now: Date, expandedId?: number | null }} model
+   * @param {{ state: "ready" | "loading" | "error", items: import("./inbox-model.js").InboxItem[], chosen: string | null, now: Date, expandedId?: number | null,
+   *   notes?: { projectName: string, text: string }[], failed?: boolean }} model
+   * `notes`: the projects whose decisions are not known, said under their names after the others; `failed`: Try again stands under them.
    * `expandedId`: undefined expands the first decision when it has content (or when the caller hosts it); an id expands that decision; null expands none.
    */
-  function set({ state, items, chosen, now, expandedId }) {
+  function set({ state, items, chosen, now, expandedId, notes = [], failed = false }) {
     const count = state === "ready" ? items.length : 0;
     const shownTarget = state === "ready" && items.length && hosted ? hostedTarget(inboxGroups(items, chosen), expandedId) : null;
     const shownSlot = shownTarget && hosted ? hosted(shownTarget.id) : null;
-    const key = JSON.stringify({ state, items, chosen, expandedId, ages: items.map((item) => format.age(item.createdAt, now)), slot: shownSlot ? shownTarget && shownTarget.id : null });
+    const key = JSON.stringify({ state, items, chosen, expandedId, notes, failed, ages: items.map((item) => format.age(item.createdAt, now)), slot: shownSlot ? shownTarget && shownTarget.id : null });
     if (key === drawn && el.contains(body)) return;
     drawn = key;
-    el.setAttribute("aria-label", drawerName(state, count));
+    el.setAttribute("aria-label", drawerName(state, count, notes.length > 0));
     if (state === "loading") el.setAttribute("aria-busy", "true"); else el.removeAttribute("aria-busy");
     let badge = null;
-    if (state === "ready") badge = h("span", { class: count >= 1 ? "pui-badge pui-soft pui-theme pui-rounded-full" : "pui-badge pui-soft pui-muted pui-rounded-full", text: String(count) });
+    if (state === "ready" && (count || !notes.length)) badge = h("span", { class: count >= 1 ? "pui-badge pui-soft pui-theme pui-rounded-full" : "pui-badge pui-soft pui-muted pui-rounded-full", text: String(count) });
     syncChildren(head, [title, ...(badge ? [badge] : []), gap, close]);   // the head and the Close button stay in place
     body.setAttribute("class", "pui-card-content wb-blk-drawer-body");
     /** @type {HTMLElement[]} */
     const parts = [];
+    const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
+    retry.addEventListener("click", () => onRetry());
     if (state === "loading") {
       parts.push(loadingLine("Loading the projects..."));
     } else if (state === "error") {
-      const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
-      retry.addEventListener("click", () => onRetry());
       parts.push(h("div", { class: "wb-blk-tfail" },
         h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: "The decisions could not be read." })), retry));
-    } else if (!items.length) {
+    } else if (!items.length && !notes.length) {
       body.setAttribute("class", "pui-card-content wb-blk-drawer-body is-empty");
       parts.push(h("p", { class: "wb-blk-empty", text: "Nothing waits for you." }));
     } else {
@@ -167,8 +169,18 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
         })));
       });
     }
+    if (state === "ready" && notes.length) {
+      for (const { projectName, text } of notes) {
+        parts.push(h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "3", text: projectName }),
+          h("div", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text })));
+      }
+      if (failed) parts.push(retry);
+    }
     // the body's content is rebuilt, the hosted card kept in place: a button in it keeps the focus at the same place
+    const held = el.contains(document.activeElement);
     keepFocus(el, () => { syncChildren(body, parts); syncChildren(el, [head, body]); });
+    // a Try again that answered takes its button away: a focus it held stays in the drawer, on its Close
+    if (held && !el.contains(document.activeElement)) close.focus({ preventScroll: true });
     // decided by the maintainer on 2026-12-17: at 0 the drawer stays open in its empty state; it never closes by itself
   }
   return { el, set };

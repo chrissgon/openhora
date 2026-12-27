@@ -13,6 +13,7 @@ import { twinEntries } from "../../screens/building_view.js";
 import { createWorldTwin } from "../../blocks/world-twin.js";
 import { canvasFallback, noProjectCard } from "../../blocks/world-states.js";
 import { inviteCard, WORLD_WORDS } from "../../blocks/world-marks.js";
+import { WAITS_ACCEPTANCE } from "../../blocks/left-list-model.js";
 import { controlHash } from "../routes.js";
 import { phoneOf } from "../models/phone.js";
 import { mountWith, worldHandlers } from "./world.js";
@@ -82,12 +83,21 @@ function phoneHost(first, link) {
       }
       const command = city && state === "empty" ? model.startCommand || "" : "";
       const step = !city && view === "default" && (state === "ready" || state === "empty") && invite ? invite : null;
-      const sign = `${state}|${command}|${refusedAt && own ? "both" : "city"}|${step ? `${step.text}|${step.link ? step.link.href : ""}` : ""}`;
+      // the list, which says it on a computer, is closed on a phone: the building says it
+      const list = next.chrome.list;
+      const here = !city && view === "default" && state !== "no-canvas";
+      const said = here && (list.state === "not-accepted" || list.state === "failed") ? list.note || WAITS_ACCEPTANCE : "";
+      const waits = here && list.state === "loading";
+      const sign = `${said}|${waits}|${state}|${command}|${refusedAt && own ? "both" : "city"}|${step ? `${step.text}|${step.link ? step.link.href : ""}` : ""}`;
       if (sign !== placed) {
         placed = sign;
         if (state === "empty" && city) {
           if (!card || card.command !== command) card = { command, el: noProjectCard({ command, ...(handlersOf.copy ? { copy: handlersOf.copy } : {}), ...(handlersOf.later ? { later: handlersOf.later } : {}) }) };
           place.replaceChildren(card.el);
+        } else if (said) {
+          place.replaceChildren(inviteCard({ text: said }));
+        } else if (waits) {
+          place.replaceChildren(inviteCard({ text: "Loading the agents...", late: true }));   // on a card: the world behind it has any colour
         } else if (step) {
           place.replaceChildren(inviteCard(step));
         } else if (state === "no-canvas") {
@@ -101,7 +111,7 @@ function phoneHost(first, link) {
         } else {
           place.replaceChildren();
         }
-        place.hidden = !(state === "no-canvas" || (state === "empty" && city) || step);
+        place.hidden = !(state === "no-canvas" || (state === "empty" && city) || step || said || waits);
       }
     },
     extra: {

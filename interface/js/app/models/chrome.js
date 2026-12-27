@@ -13,7 +13,7 @@
 
 import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
 import { channelName, openDelivery } from "./delivery.js";
-import { CANNOT_BE_READ } from "./panel-state.js";
+import { CANNOT_BE_READ, failureOf } from "./panel-state.js";
 
 /**
  * @typedef {import("../../blocks/left-list-model.js").Agent} ListAgent
@@ -78,7 +78,7 @@ import { CANNOT_BE_READ } from "./panel-state.js";
 /**
  * One project's answers. A read not made yet is left out (or null); `notAccepted` is set when a read of the project answered 412. The reads of the routes
  * the service does not have yet (G-1, G-9, G-15, G-19, G-20, G-21, G-24) are left out while they are not read or failed.
- * @typedef {{ status?: StatusAnswer | null, agents?: AgentsAnswer | null, pending?: PendingAnswer | null, costs?: CostsAnswer | null, notAccepted?: boolean,
+ * @typedef {{ status?: StatusAnswer | null, agents?: AgentsAnswer | null, agentsError?: { status: number, message: string } | null, pending?: PendingAnswer | null, costs?: CostsAnswer | null, notAccepted?: boolean,
  *   agentStates?: AgentStatesAnswer | null, doingNow?: DoingNowAnswer | null, platforms?: PlatformsAnswer | null, credentials?: CredentialsAnswer | null,
  *   live?: LiveAnswer | null, configRead?: ConfigAnswer | null, clock?: ClockAnswer | null, feedDay?: FeedDayAnswer | null }} ProjectReads
  */
@@ -102,6 +102,8 @@ export const PLANNING = "planning";
 /** The phone bar's title away from a project. */
 export const CITY_TITLE = "City";
 
+/** What the page says in place of a project's agents when their read failed. */
+export const AGENTS_FAILED = "The agents could not be read.";
 /** The reception's row name (agents REQ-85) and its room's key (the board route's id, `routes.js` OBJECT_RULES.board). */
 export const RECEPTION = Object.freeze({ name: "Reception", key: "reception" });
 
@@ -653,12 +655,13 @@ export function chromeOf({ projects, reads = {}, chosen = null, city = false, me
   const top = { projects: switcher, selected, day, credentials, live, notLive, inbox, inboxOpen: Boolean(memory.inboxOpen), settings };
   const messaging = projects ? /** @type {{ messaging?: unknown }} */ (projects).messaging : null;
   const listProjects = entries.map((p) => listProjectOf(p, reads[p.id], messaging));
+  const failed = entry && accepted && own && !own.agents && own.agentsError ? failureOf(own.agentsError, "", true) : null;
   /** @type {ListModel} */
   const list = {
-    state: entry && !accepted ? "not-accepted" : !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
+    state: entry && !accepted ? "not-accepted" : failed ? "failed" : !projects || (entry && (!own || !own.agents)) ? "loading" : "ready", open: memory.open !== false, tab: memory.tab || "rooms",
     query: memory.query || "", stateFilters: [...(memory.stateFilters || [])], projectFilters: [...(memory.projectFilters || [])],
-    projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry && accepted ? countersOf(own, accepted) : null,
-    ...(entry && entry.problem ? { note: entry.message || CANNOT_BE_READ } : {}),
+    projects: listProjects, chosen: selected, ...(memory.group !== undefined ? { group: memory.group } : {}), counters: entry && accepted && !failed ? countersOf(own, accepted) : null,
+    ...(entry && entry.problem ? { note: entry.message || CANNOT_BE_READ } : failed ? { note: failed.kind === "failed" ? AGENTS_FAILED : failed.text } : {}),
     selected: memory.selected ? shownName(memory.selected) : null,
   };
   const follow = entry ? followOf(own, memory.follow, accepted) : followOf(undefined, null);

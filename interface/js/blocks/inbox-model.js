@@ -71,9 +71,10 @@ export function cardName(item) {
   return `${kindLower(item.kind)} from ${format.agentWord(item.agent)} in ${item.projectName}`;
 }
 
-/** @param {"ready" | "loading" | "error"} state @param {number} count @returns {string} */
-export function drawerName(state, count) {
+/** `partial`: some project could not be asked, so that none is not said. @param {"ready" | "loading" | "error"} state @param {number} count @param {boolean} [partial] @returns {string} */
+export function drawerName(state, count, partial = false) {
   if (state === "loading") return "Waiting for you, loading";
   if (state === "error") return "Waiting for you, the decisions could not be read";
+  if (!count && partial) return "Waiting for you";
   return count === 1 ? "Waiting for you, 1 decision" : `Waiting for you, ${count} decisions`;
 }

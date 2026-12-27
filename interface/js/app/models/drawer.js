@@ -15,8 +15,9 @@
 // `agents` by the chrome's precedence (`agentStates`), so that the drawer and the rail say one word.
 
 import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format.js";
-import { PLANNING, agentStates, areaOf } from "./chrome.js";
+import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { decisionIdsOf } from "./chat-decisions.js";
+import { failureOf } from "./panel-state.js";
 
 /**
  * @typedef {import("../../blocks/agent-drawer.js").DrawerModel} DrawerModel
@@ -125,13 +126,13 @@ import { decisionIdsOf } from "./chat-decisions.js";
 
 /**
  * @typedef {{
- *   project: string, projectName?: string, agent: string, accepted?: boolean, now: Date, canConsent: boolean, canSetMode?: boolean,
+ *   project: string, projectName?: string, agent: string, now: Date, canConsent: boolean, canSetMode?: boolean,
  *   agents: Read<AgentsAnswer>, status: Read<StatusAnswer>, pending: Read<PendingAnswer>, profile: Read<ProfileAnswer>, conversation: Read<ConversationAnswer>,
  *   timeline?: Read<TimelineAnswer>, memories?: Read<MemoriesAnswer>, standing?: Read<StandingAnswer>, autonomy?: Read<AutonomyAnswer>,
  *   delegations?: Read<DelegationsAnswer>, holding?: Read<HoldingAnswer>, states?: Read<StatesAnswer>,
  *   memory?: DrawerMemory,
  *   threadClosed?: boolean,
- *   note?: string | null, sayWithheld?: string | null,
+ *   said?: import("./panel-state.js").PanelState | null, sayWithheld?: string | null,
  * }} DrawerInput
  * @typedef {{ drawer: DrawerModel, consent: DrawnConsent | null, profile: DrawnProfile | null, memories: DrawnMemory[], chatMemories: number }} DrawerOutput
  */
@@ -171,9 +172,10 @@ export function chatKey(agent) {
   return agent === PLANNING ? "project" : `agent:${agent}`;
 }
 
-/** The one sentence of a read that failed: the "not available" sentence for a route the service lacks (404), else the service's own. @param {{ status: number, message: string }} error */
+/** The one sentence of a read that failed: the "not available" sentence for a route the service lacks (404), else what a panel says (`panel-state.js`). @param {{ status: number, message: string }} error */
 export function failedWords(error) {
-  return error.status === 404 ? NOT_AVAILABLE : error.message || NOT_AVAILABLE;
+  // the drawer draws its parts for an accepted project only
+  return error.status === 404 ? NOT_AVAILABLE : failureOf(error, "", true).text;
 }
 
 /** The day of a Date in the browser's time zone, "YYYY-MM-DD". @param {Date} now */
@@ -528,7 +530,7 @@ export function memoryOf(agent, read, memory, now) {
 export function profileOf(read, states, error) {
   const answer = read.value;
   if (!answer) {
-    const missing = read.error && read.error.status === 404 ? NOT_AVAILABLE : read.error ? read.error.message : "";
+    const missing = read.error ? failedWords(read.error) : "";
     const shown = error || missing;
     return { profile: shown ? { text: "", error: shown } : { text: "" }, drawn: null };
   }
@@ -716,9 +718,8 @@ export function drawerOf(input) {
     return { id, kind, title: named, label: `${kind} ${named}` };
   };
   const needs = decisions.filter((d) => ownerOf(d) === name).map(rowOf);
-  // a project not accepted gives no agents: nothing to load
-  if (input.accepted === false) return { drawer: { state: "not-accepted", agent: { name, role: "" }, tab, ...(input.note ? { note: input.note } : {}) }, consent: null, profile: null, memories: [], chatMemories: 0 };
-  if (!answer) return { drawer: { state: "loading", agent: { name, role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
+  if (input.said) return { drawer: { state: "closed", agent: { name: shownName(name), role: "" }, tab, said: input.said }, consent: null, profile: null, memories: [], chatMemories: 0 };
+  if (!answer) return { drawer: { state: "loading", agent: { name: shownName(name), role: "" }, tab }, consent: null, profile: null, memories: [], chatMemories: 0 };
 
   const agents = listOf(answer.agents);
   const agent = agents.find((a) => a && a.name === name);

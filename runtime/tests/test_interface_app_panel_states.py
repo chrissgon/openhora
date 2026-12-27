@@ -17,6 +17,7 @@ from test_interface_app_reads import needs_node
 PANELS = {
     "/task/2": "Task 2", "/request/4": "Request #4", "/chain/1": "Messages of this chain", "/object/instructions/project": "Instructions",
     "/object/held-files/project": "Held files", "/object/routines/project": "Routines", "/object/videos/project": "Videos",
+    "/agent/planning": "Reception", "/guide": "Setup guide",
 }
 NEWER = "This needs a newer openhora service."
 FAILED = "This could not be read."
@@ -26,7 +27,7 @@ SAID = "The settings of this project cannot be read. Nothing new starts in it un
 INSIDE = ("internal error", "no such route", "/a/path", "accept-config", "[object")   # what no panel says
 NOT_THERE = {"/task/2": "There is no task #2 in this project."}
 # what an older service still lets two of them say
-OLDER = {}
+OLDER = {"/guide": ""}
 ANSWERS = {
     "held": None,
     "refused": [403, "refused", CLOSED], "broke": [500, "internal", "internal error"], "absent": [404, "not_found", "no such route, project or file"],
@@ -637,3 +638,96 @@ console.log(JSON.stringify({ shell: serviceStateOf({ route: { project: "p" }, fa
 """)
     assert seen["shell"] == {"state": "not-accepted", "command": "openhora accept-config /a/path", "message": "not accepted"}
     assert seen["marked"] == {"kind": "closed", "text": "This project cannot be read now.", "retry": False}
+
+
+# --- the lists, the drawer and the guide ------------------------------------------------------------------------------------------------------
+
+
+@needs_node
+@pytest.mark.parametrize("state, said", [("refused", CLOSED), ("broke", "The agents could not be read."), ("absent", NEWER), ("waits", WAITS), ("marked", SAID),
+                                         ("unknown", ""), ("held", "Loading the agents...")])
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+def test_a_building_whose_agents_cannot_be_read_says_why_and_counts_nothing(tmp_path, state, said, phone):
+    out = cards.node(tmp_path, page(state, phone=phone) + r"""
+const list = one(".wb-blk-ll");
+console.log(JSON.stringify({ text: root.textContent, list: list ? list.textContent : "" }));
+""")
+    assert said in out["text"] and (state == "held" or "Loading the agents" not in out["text"]), out["text"]
+    assert not [word for word in INSIDE if word in out["list"]], out["list"]
+    if not phone and state not in ("held", "unknown"):
+        assert said in out["list"] and out["list"].startswith("Back to the city---"), f"nothing was counted: {out['list']!r}"
+
+
+@needs_node
+@pytest.mark.parametrize("state, said", [("refused", CLOSED), ("broke", "The decisions could not be read."), ("store", "The decisions could not be read."),
+                                         ("waits", WAITS), ("marked", SAID), ("no-database", "The decisions could not be read.")])
+def test_the_inbox_names_the_project_it_could_not_ask_and_never_says_that_nothing_waits(tmp_path, state, said):
+    out = cards.node(tmp_path, page(state, "/inbox") + r"""
+const panel = one(".wb-scr-overlay");
+console.log(JSON.stringify({ text: panel.textContent, again: all("button", panel).filter((b) => b.textContent === "Try again").length }));
+""")
+    assert said in out["text"] and cards.ENTRY["name"] in out["text"] and "Nothing waits" not in out["text"], out["text"]
+    assert not [word for word in INSIDE if word in out["text"]], out["text"]
+    assert out["again"] == (1 if said == "The decisions could not be read." else 0), out
+
+
+@needs_node
+def test_a_412_of_an_accepted_project_with_no_command_is_not_about_acceptance_in_the_list(tmp_path):
+    out = cards.node(tmp_path, page("no-database") + r"""
+console.log(JSON.stringify({ list: one(".wb-blk-ll").textContent }));
+""")
+    assert "The agents could not be read." in out["list"] and WAITS not in out["list"], out["list"]
+
+
+@needs_node
+def test_the_loading_drawer_is_drawn_again_for_another_agent(tmp_path):
+    seen = scene(tmp_path, "held", r"""
+await go("/agent/planning");
+const first = desk().textContent;
+await go("/agent/ivo");
+console.log(JSON.stringify({ first, next: desk().textContent }));
+""")
+    assert "Loading Reception..." in seen["first"], seen
+    assert "Loading ivo..." in seen["next"] and "Loading Reception" not in seen["next"], seen
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+@pytest.mark.parametrize("route", ["/inbox", "/agent/planning", "/guide"], ids=["inbox", "drawer", "guide"])
+def test_try_again_that_succeeds_keeps_the_focus_inside_the_panel_of_a_list(tmp_path, route, phone):
+    seen = scene(tmp_path, "broke", r"""
+const panel = () => one(""" + json.dumps(".wb-blk-psheet" if phone else ".wb-scr-overlay") + r""");
+await go(""" + json.dumps(route) + r""");
+const again = button("Try again", panel());
+again.focus();
+NOW.answer = null; NOW.ok = { ...READY, pending: { pending: [] }, setup: { parts: [], quick_conversation: null }, projects: ANSWERS.projects };
+again.click();
+await settle(); free(); await settle();
+console.log(JSON.stringify({ gone: !button("Try again", panel()), inside: panel().contains(at()) }));
+""", phone=phone)
+    assert seen["gone"] and seen["inside"], seen
+
+
+@needs_node
+def test_a_panel_of_another_thing_is_opened_not_put_in_the_place_of_the_one_drawn(tmp_path):
+    """Task 2 drawn, a control outside pressed, a failing task 3 opened: the focus goes to the new panel, as for any press."""
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go("/task/2");
+await answer(null);
+const other = elsewhere();
+other.focus();
+NOW.by = { task: [500, "internal", "internal error"] };
+await go("/task/3");
+console.log(JSON.stringify({ inside: desk().contains(at()) }));
+""")
+    assert seen == {"inside": True}
+
+
+@needs_node
+def test_a_profile_that_could_not_be_read_says_nothing_of_the_services_own_words(tmp_path):
+    out = cards.node(tmp_path, r"""
+import { profileOf } from "@JS@/app/models/drawer.js";
+const of = (status) => profileOf({ value: null, loaded: true, error: { status, message: "the store at /a/path/tasks.sqlite is locked", next: null } }, new Map(), null).profile;
+console.log(JSON.stringify([403, 404, 409, 412, 500].map((status) => of(status).error)));
+""")
+    assert out == ["the store at /a/path/tasks.sqlite is locked", NEWER, FAILED, FAILED, FAILED], out

@@ -220,12 +220,19 @@ export function createGuide(handlers) {
     h("span", { class: "wb-blk-gd-grip-bar" })) : null;
   if (grip) grip.addEventListener("click", () => { if (handlers.onGrip) handlers.onGrip(); });
 
-  /** @type {{ state: "ready" | "loading" | "error" | "start", parts: Part[], lane?: Lane | null, reception?: boolean | null, waiting?: number, say?: boolean }} */
+  /** @type {{ state: "ready" | "loading" | "error" | "start", parts: Part[], lane?: Lane | null, said?: { kind: string, text: string, retry: boolean }, reception?: boolean | null, waiting?: number, say?: boolean }} */
   let model = { state: "loading", parts: [] };
   let selected = "basics";
 
   function render() {
-    const { state, parts, lane } = model;
+    // a Try again that answered takes its button away: a focus it held stays in the guide, on its Close
+    const held = el.contains(document.activeElement);
+    drawBody();
+    if (held && !el.contains(document.activeElement)) /** @type {HTMLElement | null} */ (head.querySelector("[aria-label=Close]"))?.focus({ preventScroll: true });
+  }
+
+  function drawBody() {
+    const { state, parts, lane, said } = model;
     el.setAttribute("aria-label", guideName(state, sheet));
     if (state === "loading") el.setAttribute("aria-busy", "true"); else el.removeAttribute("aria-busy");
     /** @type {HTMLElement[]} */
@@ -235,10 +242,13 @@ export function createGuide(handlers) {
       return;
     }
     if (state === "error") {
+      // a project that cannot be read, or waits, is the soft note every panel draws (`app/models/panel-state.js`); Try again only where it may help
+      const closed = said && said.kind === "closed";
       const retry = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-gd-retry", type: "button", text: "Try again" });
       retry.addEventListener("click", () => handlers.onRetry());
       syncChildren(el, [...top, h("div", { class: "pui-card-content wb-blk-gd-body" },
-        h("p", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: format.READ_FAILED })), retry)]);
+        h("p", { class: `wb-blk-note pui-soft pui-${closed ? "warn" : "error"}`, role: closed ? "status" : "alert" }, icon("circle-alert", 16),
+          h("span", { class: "wb-blk-note-text", text: said ? said.text : format.READ_FAILED })), said && !said.retry ? null : retry)]);
       return;
     }
     if (state === "start") {
@@ -272,11 +282,11 @@ export function createGuide(handlers) {
   /**
    * Draw the guide. The open tab is chosen again at each `set`: the tab of `at` (the part a tour started from) when given, else the first tab with a part not
    * done, else Basics; `tab` names one directly.
-   * @param {{ state: "ready" | "loading" | "error" | "start", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string, reception?: boolean | null,
+   * @param {{ state: "ready" | "loading" | "error" | "start", parts?: Part[], lane?: Lane | null, at?: string | null, tab?: string, said?: { kind: string, text: string, retry: boolean }, reception?: boolean | null,
    *   waiting?: number, say?: boolean }} next
    */
   function set(next) {
-    model = { state: next.state, parts: next.parts || [], lane: next.lane, reception: next.reception, waiting: next.waiting, say: next.say };
+    model = { state: next.state, parts: next.parts || [], lane: next.lane, said: next.said, reception: next.reception, waiting: next.waiting, say: next.say };
     if (next.state === "ready") selected = next.tab || openTab(guideTabs(model.parts), next.at);
     render();
   }

@@ -48,8 +48,8 @@ console.log(JSON.stringify({
   city: { title: city.model.phone.title, word: CITY_TITLE, follow: city.model.follow, items: city.model.toasts.items.length, projects: city.model.list.projects.length, listed: ctx.chrome.list.projects.length },
 }));
 """)
-    assert out["dims"] == [True, True, True, False, False, False], \
-        "the column is dimmed for the service unreachable and for a project not accepted (with or without its command); the notice itself is the toasts'"
+    assert out["dims"] == [True, False, False, False, False, False], \
+        "the column is dimmed for the service unreachable only: a project not accepted says why in the building's place, at full ink"
     assert out["view"] == "list" and out["defaultView"] == "default" and out["dim"] is False
     assert out["follow"] and out["untracked"] is None, "the follow bar only while a request is tracked"
     assert out["title"] is True, "at a building the icon bar keeps the project's name"
@@ -117,7 +117,7 @@ console.log(JSON.stringify({ figures, world, meters, spendView, spendKept, opene
         "the list drawer stays open across a draw of the same route and closes on a move to another"
     assert out["lost"]["dim"] and "Cannot reach the service at 127.0.0.1:8765." in out["lost"]["toast"] and "Try again" not in out["lost"]["toast"], \
         "the service unreachable: the column dimmed, the terminal toast in the toasts place with the address and no Try again (the phone polls)"
-    assert out["refusedNotice"]["dim"] and "not accepted" in out["refusedNotice"]["toast"] and "openhora accept-config --project /x" in out["refusedNotice"]["toast"], \
+    assert not out["refusedNotice"]["dim"] and "not accepted" in out["refusedNotice"]["toast"] and "openhora accept-config --project /x" in out["refusedNotice"]["toast"], \
         "a project not accepted: the toast with its command to copy"
     assert out["back"] is False, "when the state ends the column is clear and the toast leaves"
     assert out["focus"] is None and out["log"] == [], "a project the list does not hold: the camera fits the city, never another project's building, and the route is left alone"

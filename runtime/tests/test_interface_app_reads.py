@@ -460,6 +460,35 @@ console.log(JSON.stringify({ quiet, moved, after, every: timers.length ? timers[
 
 
 @needs_node
+@pytest.mark.parametrize("first", [True, False], ids=["first-read", "later-read"])
+def test_a_list_that_answers_a_project_late_is_read_again_after_the_retry_time(tmp_path, first):
+    """A `late` entry is the project as it was last read (SERVICE-STARTS): it is not left drawn until the safety net."""
+    out = run_node(tmp_path, r"""
+const s = service();
+const LATE = [{ id: P, name: "North", config: { accepted: true }, late: true }];
+const NOW = [{ id: P, name: "North", config: { accepted: true } }];
+s.versions = { [P]: { version: 1 } };
+s.projects = """ + ("LATE" if first else "NOW") + r""";
+const r = reads.createReads();
+const timers = [];
+const w = r.watch({ hidden: () => false, setTimer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {}, now: () => 0 });
+await w.start();
+await r.reload("start");
+if (""" + json.dumps(not first) + r""") { s.projects = LATE; s.versions[P].version = 2; await r.reload("change"); }
+const wait = () => new Promise((res) => setTimeout(res, 40));
+await wait();
+const after = timers[timers.length - 1].ms;
+s.projects = NOW;
+const mark = s.log.length;
+timers.pop().fn();
+await wait();
+r.stop();
+console.log(JSON.stringify({ after, again: asked(s, mark)["/projects"] || 0, late: r.projects()[0].late === true, then: timers[timers.length - 1].ms }));
+""")
+    assert out == {"after": 10000, "again": 1, "late": False, "then": 1000}
+
+
+@needs_node
 def test_the_first_load_asks_the_change_signal_once(tmp_path):
     out = run_node(tmp_path, r"""
 const s = service();

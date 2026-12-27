@@ -112,7 +112,7 @@ export function mount(first) {
       memory.expanded) && decision.item());
     const listed = memory.expanded ? read.rows.some((row) => sameKey(memory.expanded, row)) : false;
     const rows = keep && !listed && memory.kept ? [...read.rows, memory.kept] : read.rows;
-    return { read: { state: read.state, rows }, kept: keep && !listed };
+    return { read: { ...read, rows }, kept: keep && !listed };
   }
 
   /** "Next decision (n left)": the next decision of the drawer's order is expanded. */

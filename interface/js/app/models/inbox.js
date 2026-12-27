@@ -9,7 +9,9 @@
 // expanded decision is the decision card block the mount hosts in its place (decisions REQ-48, the plan's 7.3 path 2).
 
 import { inboxGroups } from "../../blocks/inbox-model.js";
+import { WAITS_ACCEPTANCE } from "../../blocks/left-list-model.js";
 import { isAccepted } from "./chrome.js";
+import { CANNOT_BE_READ, failureOf, waitsAcceptance } from "./panel-state.js";
 import { requestLineOf } from "./request-name.js";
 
 /**
@@ -19,8 +21,9 @@ import { requestLineOf } from "./request-name.js";
  * @typedef {{ project: string, id: number }} DecisionKey a decision across projects
  * @typedef {{ project: string, projectName: string, id: number, kind: string, title: string, agent: string, createdAt: string, taskId?: number | null }} InboxRow
  *   one open decision as the inbox lists it, with its own project's id
- * @typedef {{ state: "ready" | "loading" | "error", rows: InboxRow[] }} InboxRows
- * @typedef {{ state: "ready" | "loading" | "error", items: InboxItem[], chosen: string | null, now: Date, expandedId?: number | null }} InboxBlockModel
+ * `notes`: the projects whose decisions are not known, each with the sentence that says why; `failed`: reading again may help one of them.
+ * @typedef {{ state: "ready" | "loading" | "error", rows: InboxRow[], notes?: { projectName: string, text: string }[], failed?: boolean }} InboxRows
+ * @typedef {{ state: "ready" | "loading" | "error", items: InboxItem[], chosen: string | null, now: Date, expandedId?: number | null, notes?: InboxRows["notes"], failed?: boolean }} InboxBlockModel
  */
 
 /** @param {unknown} value @returns {value is Record<string, any>} */
@@ -29,6 +32,9 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 /** @param {unknown} value @returns {string} */
 const text = (value) => (typeof value === "string" ? value : "");
 
+/** What the drawer says, as one project's note too, of decisions whose read failed. */
+const DECISIONS_FAILED = "The decisions could not be read.";
+
 /** Two keys name the same decision. @param {DecisionKey | null | undefined} a @param {DecisionKey | null | undefined} b */
 export function sameKey(a, b) {
   return Boolean(a && b && a.project === b.project && a.id === b.id);
@@ -36,8 +42,8 @@ export function sameKey(a, b) {
 
 /**
  * The open decisions of every accepted project, in the projects list's order, and the drawer's state: `loading` while the project list or an accepted
- * project's pending decisions are not read yet; `error` when the list could not be read or an accepted project's pending decisions could not be read (a
- * project that answers 412 is not accepted, and is left out like one the list says is not accepted); `ready` otherwise.
+ * project's pending decisions are not read yet; `error` when the list could not be read; `ready` otherwise, with a note for each project that could not be
+ * asked: marked, not accepted, or its read refused or failed.
  * @param {ProjectEntry[] | null} projects the projects of the list, or null while the list has not answered; `failed` when it could not be read
  * @param {(project: string) => ReadState | null} pendingOf
  * @param {{ failed?: boolean }} [options]
@@ -48,23 +54,34 @@ export function inboxRowsOf(projects, pendingOf, { failed = false } = {}) {
   /** @type {InboxRow[]} */
   const rows = [];
   let loading = false;
-  let error = false;
+  /** @type {NonNullable<InboxRows["notes"]>} */
+  const notes = [];
+  let again = false;
   for (const entry of projects) {
     if (!isObject(entry) || typeof entry.id !== "string") continue;
     const read = pendingOf(entry.id);
-    const notAccepted = Boolean(read && read.error && read.error.status === 412);
-    if (!isAccepted(entry, { notAccepted })) continue;
+    const listed = Boolean(entry.config && entry.config.accepted === true);
+    const notAccepted = Boolean(read && read.error && waitsAcceptance(read.error, listed));
+    const projectName = text(entry.name) || entry.id;
+    if (!isAccepted(entry, { notAccepted })) {
+      notes.push({ projectName, text: entry.problem ? entry.message || CANNOT_BE_READ : WAITS_ACCEPTANCE });
+      continue;
+    }
     if (!read || (!read.loaded && !read.error)) { loading = true; continue; }
     const value = isObject(read.value) && Array.isArray(read.value.pending) ? read.value.pending : null;
-    if (!value) { if (read.error) error = true; else loading = true; continue; }
-    const projectName = text(entry.name) || entry.id;
+    if (!value) {
+      const said = read.error ? failureOf(read.error, "", listed) : null;
+      if (said) notes.push({ projectName, text: said.kind === "failed" ? DECISIONS_FAILED : said.text }); else loading = true;
+      if (said && said.retry) again = true;
+      continue;
+    }
     for (const d of value) {
       if (!isObject(d) || typeof d.id !== "number") continue;
       rows.push({ project: entry.id, projectName, id: d.id, kind: text(d.kind), title: text(d.title), agent: text(d.agent) || "planning",
         createdAt: text(d.created_at), taskId: typeof d.task_id === "number" ? d.task_id : null });
     }
   }
-  return { state: error ? "error" : loading ? "loading" : "ready", rows };
+  return { state: loading ? "loading" : "ready", rows, notes, failed: again };
 }
 
 /**
@@ -101,7 +118,7 @@ export function inboxModelOf(read, { chosen, now, expanded, statusOf = () => nul
         ...(request ? { request } : {}) });
     });
   }
-  return { model: { state: read.state, items, chosen, now, expandedId }, keys };
+  return { model: { state: read.state, items, chosen, now, expandedId, notes: read.notes || [], failed: Boolean(read.failed) }, keys };
 }
 
 /**

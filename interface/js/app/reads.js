@@ -418,6 +418,9 @@ export function createReads(options = {}) {
   /** The list's last read failed in a way that a later read may mend. */
   const listMissed = () => Boolean(projectsEntry.error && !settled(projectsEntry.error));
 
+  /** The list is to be read again soon: its last read missed, or it answered a project as it was last read (`late`), so not as it is now. */
+  const listStale = () => listMissed() || projects().some((project) => project.late === true);
+
   /**
    * Say what could not be reached: a read of the last reload, else the project list. @param {string[]} changed
    */
@@ -446,7 +449,7 @@ export function createReads(options = {}) {
     }
     sayFailure(changed);
     notify(changed);
-    if (listMissed() && watcher) watcher.missed();
+    if (listStale() && watcher) watcher.missed();
     return !listMissed();
   });
 
@@ -557,7 +560,7 @@ export function createReads(options = {}) {
     reloads += 1;
     notify(changed);
     if (watcher && mine === generation) watcher.reloaded(ok ? key : null);      // a reload that failed rebases nothing
-    if (first.length && listMissed() && watcher) watcher.missed();   // the first list too is read again after the retry time, not at the safety net
+    if (first.length && listStale() && watcher) watcher.missed();   // the first list too is read again after the retry time, not at the safety net
     return ok;
   }
 

@@ -13,18 +13,18 @@ import { avatar, section, rowList } from "./agent-parts.js";
 import { note } from "./dialog.js";
 import { TABS, stateWord, drawerName, tabForKey } from "./agent-model.js";
 import { nowTab, decisionRow } from "./agent-now.js";
-import { WAITS_ACCEPTANCE } from "./left-list-model.js";
+import { stateParts } from "./place-panel.js";
 import { chatSection, laneLines, createComposer } from "./agent-chat.js";
 import { profileTab, createFieldKeeper } from "./agent-profile.js";
 import { settingsTab } from "./agent-settings.js";
 
 /**
  * @typedef {{ name: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
- * @typedef {{ state: "loading" | "ready" | "not-accepted", agent: AgentHead, tab?: string,
+ * @typedef {{ state: "loading" | "ready" | "closed", agent: AgentHead, tab?: string,
  *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean, failed?: boolean, sending?: boolean },
- *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0], note?: string }} DrawerModel `note`: the service's sentence of a project it cannot read
+ *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0], said?: Parameters<typeof stateParts>[0] }} DrawerModel `said`: why a closed drawer cannot be drawn
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
- *   & { onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string,
+ *   & { onReadAgain?: () => void, onClose: () => void, onFollow: () => void, onPause: () => void, onResume: () => void, onTab: (tab: string) => void, onSend: (text: string) => void, id?: string,
  *     textOf?: (place: "chat" | "profile" | "memory") => ({ text?: string | null, base?: string | null } | null),
  *     onText?: (place: "chat" | "profile" | "memory", text: string, base?: string | null) => void }} DrawerHandlers
  */
@@ -106,7 +106,7 @@ export function createAgentDrawer(handlers) {
     const agent = model.agent;
     const tab = TABS.includes(model.tab || "") ? /** @type {string} */ (model.tab) : TABS[0];
     const loading = model.state === "loading";
-    const refused = model.state === "not-accepted";
+    const refused = model.state === "closed";
     const inConfig = agent.inConfig !== false;
     current = tab;
     stopped = Boolean(agent.stopped);
@@ -147,11 +147,11 @@ export function createAgentDrawer(handlers) {
       t.setAttribute("tabindex", on ? "0" : "-1");
     });
 
-    const view = loading ? "loading" : refused ? "not-accepted" : `${agent.name} ${tab}`;
+    const view = loading ? `loading ${agent.name}` : refused ? "closed" : `${agent.name} ${tab}`;
     if (view !== shown) { body.scrollTop = 0; shown = view; }
     if (keeperFor !== agent.name) { keeper = createFieldKeeper(); keeperFor = agent.name; }
     // the body is drawn again only when what it shows changed (`key`): a poll that changes the head alone keeps the body as it is
-    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", refused ? model.note || null : loading ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
+    const key = JSON.stringify([view, inConfig, tab === "Chat" ? agent.state : "", refused ? model.said || null : loading ? null : !inConfig ? (model.now ? model.now.needs : []) : tabData(model, tab)]);
     const redraw = key !== drawn;
     drawn = key;
     body.classList.toggle("is-chat", !loading && !refused && inConfig && tab === "Chat" && Boolean(model.chat && model.chat.messages.length));
@@ -168,7 +168,7 @@ export function createAgentDrawer(handlers) {
       if (redraw) content.push(loadingLine(`Loading ${agent.name}...`));
       parts.push(body);
     } else if (refused) {
-      if (redraw) content.push(note("warn", model.note || WAITS_ACCEPTANCE));
+      if (redraw && model.said) content.push(...stateParts(model.said, handlers.onReadAgain));
       parts.push(body);
     } else if (!inConfig) {
       // agents EDGE-5: no state, Follow or Pause; Needs you still lists the open decision so that it can be reached

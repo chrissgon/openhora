@@ -272,7 +272,7 @@ def test_a_part_whose_read_the_service_lacks_draws_the_one_sentence_and_a_failed
     assert d["chat"]["messages"] == [{"id": 0, "from": "system", "text": NOT_AVAILABLE}], "a conversation read the service lacks"
     assert "delegations" not in d["profile"]["profile"]
     refused = o["gapsRefused"]["drawer"]
-    assert refused["now"]["timeline"]["days"][0]["label"] == "The store is locked." and refused["settings"]["mode"]["approvalsNote"] == "The store is locked."
+    assert refused["now"]["timeline"]["days"][0]["label"] == "This could not be read." and refused["settings"]["mode"]["approvalsNote"] == "This could not be read."
     loading = o["gapsLoading"]["drawer"]
     assert loading["now"]["timeline"] == {"days": []} and loading["profile"]["memory"] == {"items": [{"tomb": "Loading"}]}
     assert loading["settings"]["mode"]["approvalsNote"] == "Loading" and loading["settings"]["autonomy"]["estimateNote"] == "Loading"
@@ -867,14 +867,15 @@ def test_the_drawer_of_a_project_not_accepted_says_so_and_never_loads(tmp_path):
     out = run_node(tmp_path, r"""
 import "@FAKE@";
 import { drawerOf } from "@JS@/app/models/drawer.js";
+import { panelStateOf } from "@JS@/app/models/panel-state.js";
 import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
 const none = { value: null, error: null, loaded: false };
-const built = drawerOf({ project: "3f9a1c07d2b4", agent: "planning", accepted: false, now: new Date(), agents: none, status: none, pending: none, memory: {} });
+const built = drawerOf({ project: "3f9a1c07d2b4", agent: "planning", said: panelStateOf({ state: "not-accepted" }, [{}]), now: new Date(), agents: none, status: none, pending: none, memory: {} });
 const drawer = createAgentDrawer({ href: () => "#" });
 drawer.set(built.drawer);
 console.log(JSON.stringify({ state: built.drawer.state, text: drawer.el.textContent, busy: drawer.el.attrs["aria-busy"] || null }));
 """)
-    assert out["state"] == "not-accepted" and out["busy"] is None and "Loading" not in out["text"]
+    assert out["state"] == "closed" and out["busy"] is None and "Loading" not in out["text"]
     assert "This project's settings wait to be accepted. Until then its agents do not work." in out["text"]
 
 
