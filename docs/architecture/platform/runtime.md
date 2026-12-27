@@ -185,6 +185,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/natural_writes_mail.py` | The mail family of the writes asked in words (package NR-5b, SPEC-NATURAL-WRITES 2 and 3.3 to 3.4): the closed forms of an e-mail sent, a reply, a draft, and the messages of the person's own mailbox archived, moved, marked or sent to the trash. |
 | `runtime/operations.py` | The table of operations: the one place that says what the operations layer (runtime/ops.py) offers to a shell. |
 | `runtime/ops.py` | The operations layer of the task runtime: every operation a person or a scheduler can perform, once. |
+| `runtime/ops_activity.py` | What happened, and when (PAGE-TODAY, #1522): the reads a room's board and the city's day are drawn from. |
 | `runtime/ops_actor.py` | Who acted (package POL-2), in the operations layer: the sender of a messaging app, the profile the accepted configuration gives that sender, and the record of both with a decision. |
 | `runtime/ops_any_question.py` | The answers to a question the interpreter read (ANY-QUESTION): a card's own lines, and how the person's recent cards ended. |
 | `runtime/ops_ask.py` | The answer from sources (package AQ-1): `ask`, one question answered from the converted text of the sources that code selected. |
@@ -823,6 +824,8 @@ The limit's text and the stage that built it come from the contract's table; the
 | `connections` | - | `connections` |
 | `artifacts` | - | `artifacts` |
 | `artifact` | `--path` | `artifact` |
+| `clock` | - | `clock` |
+| `task-history` | `--task` | `task_history` |
 | `stop-runs` | `[--all]` | `stop_runs` |
 | `service-check` | `[--dispatch-every]` | `service_check` |
 | `source-add` | `--source` `--type` `--origin` `[--description]` | `source_add` |
@@ -1004,6 +1007,8 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `artifact` | `artifact` | terminal, page, mcp, messaging | no | the text of one file under docs/ of the project, read-only |
 | `artifact_raw` | `artifact-raw` | page | no | the bytes of one image under docs/ of the project (png, jpeg, webp or svg, by its magic number), read-only; the service answers them with their media type |
 | `version` | `version` | page, mcp | no | the change signal of the project's store: a number that grows on every write, and about when the store was last written (the time can move with no write) |
+| `clock` | `clock` | terminal, page | no | the time now, the zone and the day by the clock of the computer that runs openhora |
+| `task_history` | `task-history` | terminal, page | no | the changes of one task or request that a record holds the time of: created, ran, waited, ended |
 | `commands` | `commands` | page | no | the commands of the conversation as rows, command, arguments and help line, in the order /help prints them (the page lists them when the person types /) |
 | `stop_runs` | `stop-runs` | terminal | no | end the runs this process started (the local service calls it before it exits); with --all, every task run of the project that a live process holds |
 | `service_check` | `service-check` | terminal | no | what the local service checks at its start: the secret store, the credential, docker, the eval image and whether it dispatches (the service calls it for each project) |
@@ -1200,3 +1205,5 @@ Closed on 2026-10-27: later changes are in `docs/decisions/`, one file per entry
 - 2026-10-20: the interpreter experiment's interfaces (IX-C0): `runtime/gated_ops.json`, `runtime/interpreter_catalog.py` and its served snapshot, `runtime/interpreter_protocol.json` and the data of `evals/interpreter/`; no operation, no limit and no behaviour changed.
 - 2026-10-22: `file-trash` (R2-A): the operation of `runtime/ops_file_trash.py` (class E, the group `files-trash`, which needs `read-files`), the operation `trash` of the effect kind `files` (`runtime/files_document.py`, `step_files.py`, `effect_files.py`), the `trash` verb of the two writers of files (Drive: `trashed` true; OneDrive: `DELETE` with `If-Match`, a move to the recycle bin) and `ops_step_seams.FileGrant`; `ops_file_read.py` gains `locate` (the grant asked again by the walk of the search). Limit L57 keeps its meaning: nothing is deleted for good.
 - 2026-10-27: the registry (CB-0, PLAN-BRAIN section 4.2): every row of `runtime/operations.py` carries the record `natural` (class, catalog version `since`, `order`, `what`, `about`, slots with kind, parameter and version, privacy and cost classes); `natural.CLASSES` and `natural.NATURAL` became views of it; `runtime/registry.py` is the one reader; `operations.LINE_CATALOG` (1) says which catalog version a line reaches and `interpreter_catalog.generate(version)` builds from the rows; `plan_confirm.ALWAYS` is derived. At version 1 the served catalog and the entry replay are unchanged (a test holds them to the pinned hashes); no limit changed.
+- 2026-12-26: PAGE-TODAY (#1522), part 1: the reads `clock` and `task-history` (`runtime/ops_activity.py`), and `done_at` on the done tasks of the page's `status`. No change of the store.
+- 2026-12-27: PAGE-TODAY, review 1 of part 1: `done_at` only on a task done today; `task-history` tells stops, blocks and a step task's waiting, in row order; `clock` reads the zone again (`time.tzset`) and says `day_end`.

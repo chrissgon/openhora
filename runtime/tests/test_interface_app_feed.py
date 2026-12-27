@@ -42,7 +42,7 @@ def feed_line(at: str, kind: str, event: str, agent, id_: int, title, **more) ->
     return line
 
 
-CLOCK = {"zone": "UTC", "approximate": False, "offset_minutes": 0, "now": f"{DAY}T12:00:00.000Z"}
+CLOCK = {"zone": "UTC", "approximate": False, "offset_minutes": 0, "now": f"{DAY}T12:00:00.000Z", "day": DAY, "day_start": f"{DAY}T00:00:00.000000Z", "day_end": f"{DAY}T23:59:59.999999Z"}
 FEED_LINES = [
     feed_line("09:00", "request", "created", AGENTS[0], 7, "Add the pricing page"),
     feed_line("09:05", "task", "running", A1, 41, "Write the pricing copy"),
@@ -486,3 +486,12 @@ console.log(JSON.stringify({ before, opened, underDrawer, backAgain, ownClose, w
     assert out["underDrawer"] is False and out["backAgain"] is True, "a drawer content takes the sheet; closing it gives the sheet back to the feed"
     assert out["ownClose"] == {"column": False, "hash": f"#/p/{PID}"}, "the sheet closed by the person stays closed on the next draws"
     assert out["writes"] == []
+
+
+@needs_node
+def test_today_is_the_day_the_runtime_said_and_not_one_worked_out_from_its_moment(tmp_path):
+    got = node(tmp_path, r"""
+const f = await import("@JS@/app/models/feed.js");
+console.log(JSON.stringify(f.clockOf({ now: "2026-12-26T23:30:00Z", offset_minutes: 0, day: "2026-12-27" })));
+""")
+    assert got == {"today": "2026-12-27", "offset": 0}

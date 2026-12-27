@@ -44,14 +44,14 @@ NOT_MOCKED = {"onAuthFailure", "onWrite", "tokenFile", "pollJob", "threadsOpen"}
 
 # The functions of the routes the service does not have yet: their gap, method and route (the plan's section 5 and the designs' route tables).
 GAPS = {
-    "configRead": ("G-1", "GET", "/projects/{p}/config"), "standingList": ("G-2", "GET", "/projects/{p}/standing"), "clock": ("G-6", "GET", "/clock"),
+    "configRead": ("G-1", "GET", "/projects/{p}/config"), "standingList": ("G-2", "GET", "/projects/{p}/standing"),
     "setup": ("G-7", "GET", "/projects/{p}/setup"), "emptyPlaces": ("G-8", "GET", "/projects/{p}/empty-places"),
     "platforms": ("G-9", "GET", "/projects/{p}/platforms"), "whatLeaves": ("G-10", "GET", "/projects/{p}/what-leaves"),
     "reminderRecipients": ("G-11", "GET", "/projects/{p}/reminder-recipients"), "importedSkills": ("G-13", "GET", "/projects/{p}/imported"),
-    "interpreterStatus": ("G-14", "GET", "/projects/{p}/interpreter"), "feedDay": ("G-15", "GET", "/projects/{p}/feed"),
-    "feedSearch": ("G-16", "POST", "/projects/{p}/feed/search"), "requestLines": ("G-17", "GET", "/projects/{p}/requests/{id}/lines"),
+    "interpreterStatus": ("G-14", "GET", "/projects/{p}/interpreter"),
+    "feedDay": ("G-15", "GET", "/projects/{p}/feed"), "feedSearch": ("G-16", "POST", "/projects/{p}/feed/search"), "requestLines": ("G-17", "GET", "/projects/{p}/requests/{id}/lines"),
     "runs": ("G-18", "GET", "/projects/{p}/runs"), "live": ("G-19", "GET", "/projects/{p}/live"), "credentials": ("G-20", "GET", "/projects/{p}/credentials"),
-    "agentStates": ("G-21", "GET", "/projects/{p}/agent-states"), "taskHistory": ("G-22", "GET", "/projects/{p}/tasks/{id}/history"),
+    "agentStates": ("G-21", "GET", "/projects/{p}/agent-states"),
     "timeline": ("G-23", "GET", "/projects/{p}/timeline"), "doingNow": ("G-24", "GET", "/projects/{p}/doing-now"),
     "activitySummary": ("G-25", "GET", "/projects/{p}/activity/summary"), "reopen": ("G-26", "POST", "/projects/{p}/pending/{id}/reopen"),
     "layout": ("G-27", "GET", "/projects/{p}/layout"), "layoutSet": ("G-27", "POST", "/projects/{p}/layout"),
@@ -70,7 +70,7 @@ GAPS = {
 }
 
 # API-B1: the reads whose route the service has, and every gap line (their routes answer 404 on today's service: the page draws Q-1's sentence).
-LIVE_READS = {"projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
+LIVE_READS = {"clock", "taskHistory", "projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
     "sources", "attachments", "reminders", "task", "progress", "agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact",
     "artifactRaw", "mediaList", "captionsRead", "videoDownload", "videoStill", "videoCatalogue", "videoChecklist", "videoLookStillFile",
     "videoStoryboardFile", "videoWatch", "videoMediaFile", "videoCredits", "videoRenderScan", "audioList", "audioListenFile", "commands", "job"}
@@ -564,7 +564,7 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 40 and len(GAPS) == 48 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
+    assert len(LIVE_READS) == 42 and len(GAPS) == 46 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]

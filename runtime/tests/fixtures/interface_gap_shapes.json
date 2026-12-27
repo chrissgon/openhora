@@ -1453,6 +1453,22 @@
       "type": "integer"
      },
      "zone": {
+      "any": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "day": {
+      "type": "string"
+     },
+     "day_start": {
+      "type": "string"
+     },
+     "day_end": {
       "type": "string"
      }
     },
@@ -1460,7 +1476,10 @@
      "zone",
      "approximate",
      "offset_minutes",
-     "now"
+     "now",
+     "day",
+     "day_start",
+     "day_end"
     ],
     "type": "object"
    },
@@ -7048,10 +7067,22 @@
        "type": "object"
       },
       "type": "array"
+     },
+     "left_out": {
+      "items": {
+       "enum": [
+        "messages",
+        "steps",
+        "states",
+        "ends"
+       ]
+      },
+      "type": "array"
      }
     },
     "required": [
-     "changes"
+     "changes",
+     "left_out"
     ],
     "type": "object"
    },

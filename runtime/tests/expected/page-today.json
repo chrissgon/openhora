@@ -1,0 +1,9 @@
+{
+  "package": "page-today",
+  "add": {
+    "interpreter_coverage.INTERNAL": [
+      "clock",
+      "task-history"
+    ]
+  }
+}

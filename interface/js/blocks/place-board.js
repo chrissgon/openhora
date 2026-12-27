@@ -40,7 +40,7 @@ export function taskName(task) {
 /**
  * @typedef {{ id: string, title: string, agent: string | null, state: string, extra?: string | null, held?: { reason: string, command: string } | null }} TaskRow
  * @typedef {{ state: "ready" | "error", error?: string | null, room: string, waiting?: TaskRow[], todo?: TaskRow[], doing?: TaskRow[], done?: TaskRow[],
- *   back?: string | null, sheet?: "half" | "full" | null }} BoardModel
+ *   doneNote?: string | null, back?: string | null, sheet?: "half" | "full" | null }} BoardModel
  */
 
 /**
@@ -53,7 +53,8 @@ export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook }) {
   const base = { title: model.room, name: `${model.room} board`, back: model.back, sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   const columns = COLUMNS.map((c) => ({ ...c, tasks: /** @type {TaskRow[]} */ (model[/** @type {"waiting" | "todo" | "doing" | "done"} */ (c.key)] || []) }));
-  if (!columns.some((c) => c.tasks.length)) return { ...base, name: `${model.room} board, empty`, body: [emptyBlock("No task in this room yet.")] };
+  const doneNote = model.doneNote ? h("p", { class: "wb-blk-t-small wb-blk-t-muted", role: "status", text: model.doneNote }) : null;
+  if (!columns.some((c) => c.tasks.length) && !doneNote) return { ...base, name: `${model.room} board, empty`, body: [emptyBlock("No task in this room yet.")] };
 
   /** @param {TaskRow} task */
   const row = (task) => {
@@ -84,7 +85,7 @@ export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook }) {
     return section(c.title, { count: c.tasks.length + (doing ? waiting : 0), note: doing && !waiting ? null : c.note },
       h("ul", { class: "pui-list pui-hoverable wb-blk-pl-tasks" }, ...c.tasks.map(row)));
   });
-  const holder = h("div", { class: "wb-blk-pl-board" }, ...body);
+  const holder = h("div", { class: "wb-blk-pl-board" }, ...body, doneNote);
   // one list for the keys: the arrows move through every row of the board, Enter opens one (the button's own)
   arrowNav(holder, ".wb-blk-pl-task");
   return { ...base, body: [holder] };

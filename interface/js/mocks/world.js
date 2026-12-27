@@ -122,7 +122,7 @@ export function createWorld({ now = () => Date.now(), later = (fn, ms) => setTim
     if (method === "GET") {
       if (parts.length === 1) {
         switch (parts[0]) {
-          case "status": return get(reads.status(P));
+          case "status": return get(reads.status(ctx, P));
           case "pending": return get(reads.pending(P));
           case "agents": return get(reads.agents(P));
           case "conversation": return get(reads.conversation(P, query));

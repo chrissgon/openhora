@@ -1032,7 +1032,7 @@ def status(project: str, channel: str | None = None, sender: str | None = None) 
     "agent", "skill", "state", "note", "waiting_for"}], "after", "routing"}], "pending": [... each with "agent" and "actions"], "documents": [{"path", "status", "note", "on_platform"}],
     "board": {"left_out_final"} or None, "held": [{"task_id", "agent", "reason", "at", "next"}]}: everything from the
     store's records. A task's "holds_slot" says whether it holds a slot of its agent now (running, waiting for the person, or
-    ready after the person answered: runtime/parallel.py). "left_out_final" is the number of tasks the board never mirrors because they were final when it
+    ready after the person answered: runtime/parallel.py). For the page alone (`channel` "page"), a done task changed today has "done_at": when it was done, None when no record says. "left_out_final" is the number of tasks the board never mirrors because they were final when it
     was configured (runtime/board.py). A task's "title" and "agent" are the store's: the agent is None when the project
     has no area agents. A request's "title" is plan.request_title: the one given, else its first sentence, else its
     first line cut at a word. "held" lists the ready tasks the last dispatcher round did not start, each with its
@@ -1053,7 +1053,7 @@ def status(project: str, channel: str | None = None, sender: str | None = None) 
                             "holds_slot": t["id"] in holders}
                            for t in rows if t["parent_id"] == r["id"]]}
                 for r in rows if r["parent_id"] is None]
-    return {"config": {"file": os.path.basename(ctx["cfg"]["path"]), "sha256": ctx["cfg"]["sha256"]}, "requests": ops_reads.with_routing(ctx, ops_waits.in_status(ctx, requests, rows, ops_grants.tag_of(ctx, channel, sender))),
+    return {"config": {"file": os.path.basename(ctx["cfg"]["path"]), "sha256": ctx["cfg"]["sha256"]}, "requests": _with_done(ctx, channel, rows, ops_reads.with_routing(ctx, ops_waits.in_status(ctx, requests, rows, ops_grants.tag_of(ctx, channel, sender)))),
             "pending": [_listed(item, ctx["store"], agents) for item in core._stored(ctx, ctx["store"].pending_list)],
             "documents": [{"path": d["path"], "status": d["status"], "note": d["note"], "on_platform": bool(d["remote_id"])}
                           for d in core._stored(ctx, ctx["store"].documents_list)],
@@ -1518,6 +1518,7 @@ from ops_sources import (  # noqa: E402,F401
 )
 # The files sent through a messaging app (runtime/ops_attachments.py): the held list, the hold, the add and the discard.
 from ops_attachments import attachment_add, attachment_discard, attachment_hold, attachments  # noqa: E402,F401
+from ops_activity import _with_done, clock, task_history  # noqa: E402,F401  (PAGE-TODAY: what happened, and when)
 # Reminders (runtime/ops_reminders.py): the three operations, and what the messaging bridge asks of the store to send them.
 from ops_reminders import (  # noqa: E402,F401
     remind,
