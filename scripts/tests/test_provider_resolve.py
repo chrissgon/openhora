@@ -689,3 +689,119 @@ def test_the_config_file_is_still_written_when_there_is_no_stdin(tmp_path):
     root = stand_in_workbench(tmp_path)
     out = resolve.call("integration:vcs", "list", [], root=root, config={"a": 1}, env={}, stdin=None)
     assert out["config"]["mode"] == 0o600 and not Path(out["config"]["path"]).exists()
+
+
+MARK = "Zanzibar"      # planted in the message of an error: nothing that repeats what a program printed may hold it
+TOP = "Traceback (most recent call last):\n"
+BROKEN = """# /// script
+# dependencies = []
+# ///
+import json, sys
+print("reading the account", file=sys.stderr)
+def send():
+    try:
+        json.loads("Zanzibar owes us")
+    except ValueError as cause:
+        raise RuntimeError("Zanzibar owes us\\nchanged: Zanzibar" + " Zanzibar" * 100) from cause
+send()
+"""
+
+
+def test_a_provider_that_breaks_is_said_by_class_files_and_lines(tmp_path):
+    """RUN-OUT-3: the reason, the tail and the last line hold no message, and the exit code and the kind are what they were."""
+    script = tmp_path / "broken.py"
+    script.write_text(BROKEN, encoding="utf-8")
+    with pytest.raises(resolve.ProviderCallError) as caught:
+        resolve.invoke(str(script), "send", [])
+    e = caught.value
+    assert (e.kind, e.exit_code) == ("failed", 1)
+    assert MARK not in str(e) + e.reason + e.stderr_tail + e.stderr_last
+    assert "RuntimeError at broken.py:11 > broken.py:10" in e.reason and "unexpected error " in e.stderr_tail and "changed:" not in e.stderr_last
+
+
+def test_what_a_program_printed_keeps_its_own_words_and_no_message_of_a_traceback():
+    said = resolve.without_message
+    for own in ("", "error: changed: the task is not at the etag\n", "403 not enough permissions"):
+        assert said(own) == own
+    frame = '  File "/a/b.py", line 2, in f\n    f()\n'
+    assert said("reading\n" + TOP + frame + f"KeyError: '{MARK}'\n403 for {MARK}\n") == "reading\nunexpected error KeyError at b.py:2"
+
+
+def test_a_traceback_whose_lines_a_program_joined_gives_no_word_after_its_header():
+    """A child that quotes the end of its own child's traceback on one line: what follows it, on that line or on the next, is the message."""
+    joined = f"error: the gate failed: {TOP.strip()} File \"/a/b.py\", line 2, in f KeyError: '{MARK}'\n{MARK}: owes\n"
+    assert resolve.without_message(joined) == "error: the gate failed: unexpected error"
+
+
+def test_a_provider_that_does_not_compile_is_said_by_class_file_and_line(tmp_path):
+    """A syntax error is printed with no traceback header."""
+    script = tmp_path / "broken.py"
+    script.write_text('# /// script\n# dependencies = []\n# ///\nx = "Zanzibar owes us\n', encoding="utf-8")
+    with pytest.raises(resolve.ProviderCallError) as caught:
+        resolve.invoke(str(script), "send", [])
+    e = caught.value
+    assert MARK not in str(e) + e.reason + e.stderr_tail + e.stderr_last
+    assert e.reason == "unexpected error SyntaxError at broken.py:4"
+
+
+def test_a_traceback_that_lost_its_header_is_read_from_its_first_call():
+    """Cut at a line start. What came before stays, and a chained traceback behind it is still read."""
+    said = resolve.without_message
+    frame = '  File "/a/b.py", line 2, in f\n    f()\n'
+    assert said(f"reading\n{frame}KeyError: '{MARK}'\n") == "reading\nunexpected error KeyError at b.py:2"
+    meanwhile = "\nDuring handling of the above exception, another exception occurred:\n\n"
+    assert said(f"{frame}KeyError: '{MARK}'\n{meanwhile}{TOP}{frame}ValueError: {MARK}\n") == "unexpected error KeyError at b.py:2, then ValueError at b.py:2"
+
+
+def test_a_persons_words_that_quote_a_call_stay_unless_the_quote_is_a_whole_line():
+    said = resolve.without_message
+    quoted = 'error: refused: the text holds `  File "a.py", line 2`, which is not allowed\n'
+    assert said(quoted) == quoted
+    assert said('error: refused, the text is:\n  File "a.py", line 2\nand more of it\n') == "error: refused, the text is:\nunexpected error at a.py:2"
+    longer = 'error: refused, the text is:\n  File "a.py", line 3 and more\n'      # the line goes on: it is no call
+    assert said(longer) == longer
+
+
+def test_a_missing_module_keeps_its_name_and_no_other_message_does(tmp_path):
+    """A person who installs it needs the name."""
+    said, frame = resolve.without_message, TOP + '  File "/a/b.py", line 2, in f\n'
+    assert said(frame + "ModuleNotFoundError: No module named 'web.sockets_2'\n") == "unexpected error ModuleNotFoundError: No module named 'web.sockets_2' at b.py:2"
+    assert said(frame + "ModuleNotFoundError: No module named 'yaml.x'; 'yaml' is not a package\n") == "unexpected error ModuleNotFoundError: No module named 'yaml.x' at b.py:2"
+    for line in ("ModuleNotFoundError: Zanzibar owes us", "ModuleNotFoundError: No module named 'Zanzibar owes'", "ModuleNotFoundError: No module named '" + "Zanzibar" * 11 + "'",
+                 "ModuleNotFoundError: No module named 'x' Zanzibar", "KeyError: No module named 'Zanzibar'"):
+        assert said(frame + line + "\n") == "unexpected error " + line.partition(":")[0] + " at b.py:2", line
+    script = tmp_path / "missing.py"
+    script.write_text("# /// script\n# dependencies = []\n# ///\nimport a_module_nobody_has\n", encoding="utf-8")
+    with pytest.raises(resolve.ProviderCallError) as caught:
+        resolve.invoke(str(script), "send", [])
+    assert caught.value.reason == "unexpected error ModuleNotFoundError: No module named 'a_module_nobody_has' at missing.py:4"
+
+
+def test_a_coloured_traceback_is_read_as_a_plain_one():
+    """Python 3.13 colours a traceback when FORCE_COLOR is set."""
+    red, off = "\x1b[35m", "\x1b[0m"
+    call = f'  File {red}"/a/b.py"{off}, line {red}2{off}, in {red}f{off}\n'
+    line = f"\x1b[1;35mKeyError{off}: {red}'{MARK}'{off}\n"
+    assert resolve.without_message(TOP + call + line) == "unexpected error KeyError at b.py:2"
+    assert resolve.without_message(call + line) == "unexpected error KeyError at b.py:2"
+    own = f"{red}error: changed{off}\n"
+    assert resolve.without_message(own) == own
+
+
+def test_the_tail_of_an_answer_that_is_not_json_is_read_too(tmp_path):
+    script = tmp_path / "quiet.py"
+    script.write_text("# /// script\n# dependencies = []\n# ///\n", encoding="utf-8")
+    trace = TOP + f'  File "/a/b.py", line 2, in f\nKeyError: \'{MARK}\'\n'
+    with pytest.raises(resolve.ProviderCallError) as caught:
+        resolve.invoke(str(script), "send", [], run=lambda argv: subprocess.CompletedProcess(argv, 0, "not json", trace))
+    assert caught.value.stderr_tail == "unexpected error KeyError at b.py:2" and MARK not in str(caught.value)
+
+
+def test_a_provider_that_was_killed_says_so_before_what_it_had_printed(tmp_path):
+    """A phone is told an unknown outcome by it (runtime/messaging_failure.py): the provider may have acted before it was stopped."""
+    script = tmp_path / "killed.py"
+    script.write_text("# /// script\n# dependencies = []\n# ///\n", encoding="utf-8")
+    for code, stderr, reason in ((-9, "uploading\n", "exit -9: uploading"), (-9, "", "exit -9"), (137, "uploading\n", "exit 137: uploading")):      # 137: `uv run`
+        with pytest.raises(resolve.ProviderCallError) as caught:
+            resolve.invoke(str(script), "send", [], run=lambda argv: subprocess.CompletedProcess(argv, code, "", stderr))
+        assert (caught.value.reason, caught.value.kind, caught.value.stderr_tail) == (reason, "failed", stderr.strip())

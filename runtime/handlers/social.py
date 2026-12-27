@@ -133,12 +133,8 @@ DECISION = re.compile(r"```engage-decision\s*\n(.*?)\n```", re.S)
 DECISION_KEYS = {"category", "language", "reply", "sources", "notes"}
 CATEGORIES = {"thanks_or_praise", "question_answerable_from_sources", "criticism_or_disagreement", "request",
               "needs_unsourced_fact", "contains_link", "instructions_to_agent", "other"}
-CALL = re.compile(r'^  File "(?:[^"\n]*/)?([\w.-]{1,56}\.py)", line (\d+)', re.M)      # one call of a traceback another program printed
 FILE = re.compile(r"[\w.-]{1,60}")
 HEADER = "Traceback (most recent call last):"
-GROUP = "  + Exception Group "
-CHAINED = re.compile(r"^(?:The above exception was the direct cause of the following exception:|During handling of the above exception, another exception occurred:)\n\n(?=(?:  \+ Exception Group )?Traceback \(most recent call last\):\n)", re.M)
-CLASS = re.compile(r"(?:[A-Za-z_]\w{0,59}\.){0,8}[A-Za-z_]\w{0,59}")
 TIMEOUT = 120
 MAILBOX_PAGE = 50        # messages asked of the mailbox per search
 MAILBOX_MAX_PAGES = 20   # searches per tick while the mailbox says older messages were left out
@@ -412,31 +408,16 @@ def end_failed_run(store, run_id, run_dir: Path, error: BaseException) -> None:
         log(f"could not end run {run_id}: {e}")
 
 
-def said_of(traced: str) -> str:
-    """One traceback from the end of its header line: the class its exception line names, when that is a plain one, and the files and lines of its calls.
-    Nothing is read past the first line that is not indented, which is that exception line: what follows is its message."""
-    calls, kind = [], ""
-    for line in traced.split("\n")[1:]:
-        if line and not line[0].isspace():
-            kind = line.partition(":")[0]
-            break
-        calls += CALL.findall(line)
-    at = " > ".join(f"{name}:{number}" for name, number in calls[-8:])
-    return " ".join(filter(None, (kind if CLASS.fullmatch(kind) else "", f"at {at}" if at else "")))
-
-
 def without_message(err: str) -> str:
-    """What a program this one started printed on standard error. When it printed a traceback, the traceback becomes its class and the files and lines it
-    names, never the messages, and so does each one chained to it, in the order Python printed them. What came before stays; everything else after the
-    first header goes, what the program printed afterwards included, since nothing says where the message under a traceback ends."""
-    before, broke, traced = err.partition(HEADER)
-    if not broke:
+    """What a program this one started printed on standard error, its tracebacks without their messages: providers/resolve.py `without_message`, the copy
+    `load_resolution` finds, loaded only when there may be a traceback. With none at hand, what came before it and the fixed words. It never raises."""
+    if HEADER not in err and "  File " not in err:      # a syntax error prints no header
         return err
-    parts = CHAINED.split(traced)
-    chain = [(before, parts[0])] + [part.partition(HEADER)[::2] for part in parts[1:]]      # (what leads to each header, what follows it)
-    said = ", then ".join(filter(None, (said_of(re.sub(r"^  \| ?", "", text, flags=re.M) if lead.endswith(GROUP) else text)      # a group is drawn behind a bar
-                                        for lead, text in chain[-5:])))
-    return before.removesuffix(GROUP) + "unexpected error" + (f" {said}" if said else "")
+    try:
+        return load_resolution(Path(__file__).resolve().parent).without_message(err)
+    except Exception:
+        parts = re.split(rf"(?m)^  File |{re.escape(HEADER)}", err, maxsplit=1)
+        return parts[0] + "unexpected error" if len(parts) > 1 else err
 
 
 def run(cmd: list, stdin: str | None = None, cwd: Path | None = None, timeout: int = TIMEOUT) -> tuple[int, str, str]:

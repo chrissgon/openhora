@@ -36,7 +36,8 @@ another bridge of the same platform and user exits 4 with the lock's path.
 
 The person starts this process and it runs until SIGINT or SIGTERM; it then stops polling and ends the runs it started
 (ops.stop_runs). One JSON line is printed at the start: the platform and the projects (their ids and names), never a sender
-or a token. Standard error gets a log of events with no sender id, no text and no result.
+or a token. Standard error gets a log of events with no sender id, no text and no result; an error that
+no code caught is its type and place there, never its message.
 
 A message that comes while the bridge stops is not answered: its sender is told to send it again at the next start
 (runtime/messaging_stop.py).
@@ -226,4 +227,5 @@ def main(argv=None) -> int:
 
 
 if __name__ == "__main__":
+    shell_kit.quiet(shell_kit.default_log)
     sys.exit(main())
