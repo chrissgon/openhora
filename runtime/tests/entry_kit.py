@@ -681,6 +681,7 @@ class StandInModel:
 
     def __init__(self):
         self.calls = 0
+        self.looks = []      # which of the calls (1 is the first of the world) were second looks (act_look); every other call reads or writes the line
         self.lines = []
         self.use_gold = False      # S41-11: true for a guard, composite or reply scenario: a line its pre-state also says is answered with its gold, in both places
         self.setup = False      # S41-11: true while a pre-state runs its own lines (the fixed lines of a fixture): the cover answers are for the lines under test, never for the fixture's
@@ -688,6 +689,7 @@ class StandInModel:
     def complete(self, route_id, system, user, **kw):
         self.calls += 1
         if system in [st.load("act_look").prompt_template(act) for act in st.load("act_look").ANSWERS]:      # the second look before a card: the scenarios' lines ask for the act now
+            self.looks.append(self.calls)
             return {"ok": True, "text": json.dumps({"v": 1, "look": "now"}), "finish": "stop", "usage": {}, "latency_ms": 5, "upstream": "deepinfra"}
         line = user.rsplit("\nline: ", 1)[-1] if "\nline: " in user else ""
         self.lines.append(line)
@@ -1700,9 +1702,10 @@ def outcome(w, before, returned):
             "jobs": sorted(recorder.jobs), "model_calls": w.model.calls - before["model"], "provider_calls": w.provider_starts.value}
 
 
-def run_scenario(scenario, tmp_path, monkeypatch, line_hook=None) -> dict:
+def run_scenario(scenario, tmp_path, monkeypatch, line_hook=None, looks=None) -> dict:
     """Build the world, put it in the scenario's pre-state, deliver the line, settle every thread and return the outcome. One scenario, one world, nothing shared. `line_hook(monkeypatch)`
-    patches the code under test after the pre-state is built and before the line is delivered (the sensitivity checks of test_entry_replay.py: a claimer that takes nothing, two that swap places)."""
+    patches the code under test after the pre-state is built and before the line is delivered (the sensitivity checks of test_entry_replay.py: a claimer that takes nothing, two that swap places).
+    `looks`, a list, receives which of the line's model calls were second looks (1 is its first call); the outcome does not say it."""
     w = open_world(scenario, tmp_path, monkeypatch)
     w.monkeypatch.setattr(natural, "understand", old_claim.understand)      # S41-11 PR 2b: a draft a pre-state builds has the way `trigger`, which the product no longer makes; the old reading answers it (the same function for the other ways)
     try:
@@ -1734,6 +1737,8 @@ def run_scenario(scenario, tmp_path, monkeypatch, line_hook=None) -> dict:
                 w.release.set()
                 settle(w)
         w.recorder.live = False
+        if looks is not None:
+            looks.extend(n - before["model"] for n in w.model.looks if n > before["model"])
         return outcome(w, before, returned or {})
     finally:
         w.recorder.live = False

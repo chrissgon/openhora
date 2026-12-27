@@ -96,14 +96,14 @@ def shard_of(scenarios: list, shard: int) -> list:
     return [s for index, s in enumerate(scenarios) if index % SHARDS == shard]
 
 
-def replay(scenario: dict, tmp_path: Path, hooks=None) -> dict:
+def replay(scenario: dict, tmp_path: Path, hooks=None, looks=None) -> dict:
     """The outcome of one scenario in a world of its own: a scratch folder, a fresh set of patches, undone at the end, and the folder removed. `hooks(monkeypatch)` patches the code under
     test once the pre-state is built and before the line is delivered: a claimer disabled for the line only, so that the pre-state is the one the golden was recorded in."""
     folder = tmp_path / "w"
     folder.mkdir()
     try:
         with pytest.MonkeyPatch.context() as mp:
-            return ek.run_scenario(scenario, folder, mp, line_hook=hooks)
+            return ek.run_scenario(scenario, folder, mp, line_hook=hooks, looks=looks)
     finally:
         time.tzset()      # the world pinned TZ; the patch is undone, the process zone follows
         shutil.rmtree(folder, ignore_errors=True)
@@ -508,6 +508,27 @@ def test_sensitivity_two_claimers_that_swap_places_change_a_scenario(tmp_path):
 # --- the full fuzz: every line, with the invariants ---------------------------------------------------------------------------------------------------
 
 
+def calls_allowed(calls: int, looks: list) -> bool:
+    """A line costs at most one reading by the model, then at most one second look (act_look): `looks` says which of its `calls` were second looks."""
+    return calls <= 1 and not looks or calls == 2 and looks == [2]
+
+
+@pytest.mark.skipif(RECORDING, reason="recording")
+def test_a_line_that_is_read_twice_is_not_allowed(tmp_path):
+    _, recorded = golden()
+    scenario = next(s for s in corpus() if recorded[s["id"]]["model_calls"] == 1 and "interpreter" in recorded[s["id"]]["trace"])
+    route = st.load("interpreter_route")
+
+    def twice(monkeypatch):
+        once = route.complete
+        monkeypatch.setattr(route, "complete", lambda *a, **k: (once(*a, **k), once(*a, **k))[1])
+    looks = []
+    found = replay(scenario, tmp_path, twice, looks=looks)
+    assert (found["model_calls"], looks) == (2, []) and not calls_allowed(found["model_calls"], looks)
+    assert calls_allowed(2, [2]) and calls_allowed(1, []) and calls_allowed(0, [])
+    assert not any(calls_allowed(*wrong) for wrong in ((1, [1]), (2, [1]), (2, [1, 2]), (3, [2]), (3, [2, 3])))
+
+
 @pytest.mark.skipif(RECORDING or not FULL, reason="WB_FULL_FUZZ=1: every line of the sampled corpora")
 @pytest.mark.parametrize("shard", range(SHARDS))
 def test_full_fuzz_every_line_makes_a_trace_and_no_call(shard, tmp_path):
@@ -516,7 +537,8 @@ def test_full_fuzz_every_line_makes_a_trace_and_no_call(shard, tmp_path):
     scenarios = [s for s in build.generate(True)[0] if s["id"] not in known]
     bad = []
     for scenario in shard_of(scenarios, shard):
-        found = replay(scenario, tmp_path)
-        if found["provider_calls"] or not found["trace"] or found["model_calls"] > 1:
-            bad.append(f"{scenario['id']}: trace {found['trace']}, provider {found['provider_calls']}, model {found['model_calls']}")
+        looks = []
+        found = replay(scenario, tmp_path, looks=looks)
+        if found["provider_calls"] or not found["trace"] or not calls_allowed(found["model_calls"], looks):
+            bad.append(f"{scenario['id']}: trace {found['trace']}, provider {found['provider_calls']}, model {found['model_calls']}, second looks at {looks}")
     assert not bad, "\n".join(bad[:MAX_SHOWN])
