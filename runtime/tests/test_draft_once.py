@@ -433,12 +433,8 @@ def test_a_line_that_is_refused_takes_no_question_that_never_went_out(desk, monk
     assert cards(desk.new(n)) == [] and not [t for t in desk.new(n) if t.startswith(TITLE)]
 
 
-def test_a_reply_to_a_card_that_asks_is_not_taken_by_a_question_that_never_went_out(monkeypatch):
-    turns, wrote = st.load("messaging_turn"), []
-    monkeypatch.setattr(turns, "_asks_answer", lambda bridge, card: True)
-    stand = SimpleNamespace(write_unsent=lambda chat: True, holds_line=lambda *a: False, write=lambda *a, **k: wrote.append(a), write_forget=lambda *a: False)
-    turn = SimpleNamespace(kind="reply", intent={"reply_to": "1"}, record=lambda ref: {}, project={}, chat="1", raw="yes please")
-    assert turns.write_draft_take(stand, turn, True) is False and wrote == []
+def test_a_question_that_never_went_out_does_not_read_a_reply_to_a_card():
+    assert not st.load("turn_order").reads_card("write-draft", "review")
 
 
 def test_the_next_question_has_its_own_moment(desk):

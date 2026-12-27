@@ -312,6 +312,7 @@ CARD_MAIL_SEND: A plataforma envia este e-mail da sua própria conta quando voc�
 CARD_MAIL_SUBJECT: Assunto: Lunch on Friday
 CARD_MAIL_SUBJECT_REPLY: Assunto: Lunch on Friday
 CARD_MAIL_TO: Para: ana@mail.example, bruno@mail.example
+CARD_NO_CANCEL: Não há nada para cancelar nessa mensagem, então nada mudou.
 CARD_TODO_ADD: A plataforma adiciona esta tarefa quando você aprovar, e nada mais.
 CARD_TODO_DONE: A plataforma marca esta tarefa como concluída quando você aprovar, só se ela ainda estiver como foi lida em Wed 21/10/2026 12:00.
 CARD_TODO_LIST: Lista: one, two, three (Example Calendar)
@@ -1281,6 +1282,7 @@ TOO_LARGE_ONE: Uma mensagem grande enviada a este canal (mais de 1 MB) não foi 
 TOO_LONG: Longo demais para aprovar aqui. Aprove on the platform's page
 TOO_LONG_LINE: Longo demais para aprovar aqui: aprove na página da plataforma.
 TOO_MANY: Uma pergunta lê no máximo 10 fontes, e você indicou 3.
+TWO_WAIT: Mais de uma coisa espera a sua resposta, então não fiz nada. Responda à mensagem certa.
 UNCHECKED: Esta resposta não está na forma esperada; confira com as fontes.
 UNDERSTOOD_AGENTS: mostrar os agentes e o uso de hoje
 UNDERSTOOD_ALL_ACCOUNTS: de todas as contas

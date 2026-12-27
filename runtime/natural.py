@@ -1018,6 +1018,14 @@ def confirm_kind(said, languages=None):
     return "no" if kinds and not rest else None
 
 
+def only_answers(said, languages=None) -> bool:
+    """Whether the whole line is a yes, a no, a cancel or a courtesy, in the words any reader of an open question takes ("sim, cancela", "sim?"): the bare word of CARD-CANCEL."""
+    if confirm_kind(said, languages) is not None:
+        return True
+    kinds, rest = _only(said, _tables(languages), kinds=("yes", "other", "cancel", "thanks"))
+    return bool(kinds) and not rest
+
+
 def _numbers(line: str) -> set:
     return {int(n) for n in re.findall(r"[0-9]+", unicodedata.normalize("NFKC", line)) if len(n) <= 9}
 

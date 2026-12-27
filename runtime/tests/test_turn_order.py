@@ -178,6 +178,10 @@ class Double:
         self.remind = SimpleNamespace(discarded=set(), drafts={}, expired={})
         self.messenger = SimpleNamespace(capabilities=lambda: {})
         self.last_sent = {"1": "m1"}      # the question the "sim" would answer is the last message: the kind reads its record
+        self.scope = SimpleNamespace()
+
+    def one_question(self, turn):      # CARD-CANCEL: nothing waits but what each test says
+        return None
 
     def log(self, text):
         self.log_lines.append(text)

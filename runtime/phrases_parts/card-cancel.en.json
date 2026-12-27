@@ -1,0 +1,7 @@
+{
+  "package": "card-cancel",
+  "table": {
+    "CARD_NO_CANCEL": "There is nothing to cancel in that message, so nothing was changed.",
+    "TWO_WAIT": "More than one thing waits for your answer, so I did nothing. Reply to the message you mean."
+  }
+}
