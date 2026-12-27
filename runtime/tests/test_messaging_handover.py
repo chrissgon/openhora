@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import shutil
 import time
 from pathlib import Path
@@ -33,6 +34,9 @@ WAIT = 20.0
 IN_WINDOW = "2027-10-11T08:50:00-03:00"
 GOOD = "https://www.instagram.com/p/Cabc123xyz/"
 ID = "instagram/2027-10-11-launch"
+
+
+ops_core = st.load("ops_core")
 
 
 def wait_for(condition, seconds=WAIT):
@@ -268,3 +272,41 @@ def test_a_reply_to_a_message_of_another_chat_goes_to_say(rig, monkeypatch):
     assert record(rig)["state"] == "sent" and record(rig)["address"] is None
     assert not (Path(data_dir(rig.world)) / "published-by-hand").exists()
     assert said == [(B, GOOD)], "the ledger is chat-scoped: it is no hand-over message here, so it is an ordinary line"
+
+
+# --- a mark while another writer holds the project's files (SERVICE-STARTS, #1532) ----------------------------------------------------------------------
+
+
+def held_files(rig, monkeypatch, wait=0.2):
+    """The write lock of the project, held: `close()` lets it go. `wait` is what a writer waits for it."""
+    monkeypatch.setattr(ops_core, "WRITE_LOCK_WAIT", wait)
+    fd = ops_core._try_lock(ops_core.context(rig.project["path"])["cfg"], "write.lock")
+    assert fd is not None
+    return lambda: os.close(fd)
+
+
+def test_a_hand_over_whose_mark_met_busy_files_is_not_sent_again_and_is_marked_later(rig, monkeypatch):
+    prepare(rig.world)
+    set_clock(monkeypatch, IN_WINDOW)
+    close = held_files(rig, monkeypatch)
+    rig.bridge.tick_safely()
+    sent = len(rig.cards(A))
+    monkeypatch.setattr(ops_core, "WRITE_LOCK_WAIT", 40.0)      # the try of a later tick waits its own short time, never this one
+    began = time.monotonic()
+    rig.bridge.tick_safely()
+    assert time.monotonic() - began < 15 and sent and len(rig.cards(A)) == sent and record(rig)["state"] == "waiting"
+    close()
+    rig.bridge.tick_safely()
+    assert record(rig)["state"] == "sent" and len(rig.cards(A)) == sent
+
+
+def test_a_reminder_of_a_hand_over_whose_mark_met_busy_files_goes_once(rig, monkeypatch):
+    ready(rig, monkeypatch)
+    set_clock(monkeypatch, "2027-10-11T21:00:00-03:00")
+    close = held_files(rig, monkeypatch)
+    for _ in range(2):
+        rig.bridge.tick_safely()
+    assert len([t for t in rig.texts() if t.startswith("No address yet")]) == 1 and record(rig)["reminded_at"] is None
+    close()
+    rig.bridge.tick_safely()
+    assert len([t for t in rig.texts() if t.startswith("No address yet")]) == 1 and record(rig)["reminded_at"] is not None

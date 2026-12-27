@@ -704,8 +704,10 @@ def reply(bridge, turn) -> bool:
             return True
         bridge.handovers.replied(target, turn.chat, card, turn.first_line)
         return True
-    if card and card["project"] in bridge.aside.why:      # SERVICE-STARTS: a card of a project set aside is never read as another project's (`messaging_aside.Aside.answer` tells its sender first)
-        bridge.log(bridge.DROPPED)
+    if card and (card["project"] in bridge.aside.why or all(p["id"] != card["project"] for p in turn.listed)):      # SERVICE-STARTS: a card is never read as another project's than its own
+        bridge.log(bridge.DROPPED)      # its project does not serve this sender now: nothing is done there either
+        if any(p["id"] == card["project"] for p in bridge.everyone):
+            bridge.config_pending(turn.update, turn.sender, turn.chat, of=card["project"])      # a project that waits to be accepted has its own sentence
         return True
     asks = _answers_card(bridge, card, turn.intent["text"])
     target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and (asks or card["kind"] == "effect") else None

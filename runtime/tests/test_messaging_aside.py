@@ -1,6 +1,7 @@
 """One project that the messaging bridge cannot read is set aside, and the others are served whole (SERVICE-STARTS, #1532)."""
 import sqlite3
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -277,3 +278,147 @@ def test_a_reply_that_reaches_the_rows_never_goes_to_another_project(two, monkey
     two.say(line, reply_to="9")
     ran(two)
     assert done(two) == [] and two.said == []
+
+
+# --- what the first review asked for -------------------------------------------------------------------------------------------------------------------
+
+
+def per_project(two, accepted=(), senders=None):
+    """The settings of the first project changed: `accepted` False, or another list of senders."""
+    good = two.fake.config_answer
+
+    def config(path):
+        found = good(path)
+        if path == two.first["path"]:
+            found = {**found, **({"accepted": False} if accepted is False else {}),
+                     **({"messaging": {**found["messaging"], "senders": {"telegram": senders}}} if senders is not None else {})}
+        return found
+    two.fake.config_answer = config
+
+
+@pytest.mark.parametrize("line", ["Tuesday", "no", "a word about it"])
+@pytest.mark.parametrize("kind", ["question", "plan", "effect"])
+@pytest.mark.parametrize("how", ["waits to be accepted", "no longer lists the sender"])
+def test_a_reply_to_a_card_of_a_project_that_does_not_serve_the_sender_reaches_no_other(two, how, kind, line):
+    card_of(two, two.first, kind=kind)
+    per_project(two, accepted=False) if how == "waits to be accepted" else per_project(two, senders=[OTHER])
+    two.bridge.recheck()
+    two.say(line, reply_to="9")
+    ran(two)
+    assert done(two) == []
+    assert [t for _, t in two.said] == ([phrases.en("CONFIG_PENDING")] if how == "waits to be accepted" else [])
+
+
+def test_a_late_read_that_succeeds_does_not_end_the_time_aside(two):
+    """A job's thread began to read before the project was set aside, and got its answer after: the project stays aside until a look of the bridge reads it."""
+    good = two.fake.config_answer
+
+    def config(path):
+        if path == two.first["path"]:
+            two.bridge.aside.put(two.first, LOCKED)
+        return good(path)
+    two.fake.config_answer = config
+    two.bridge.settings(two.first)
+    assert two.first["id"] in two.bridge.aside.why and [p["name"] for p in two.bridge.projects] == ["paper-boats"]
+    two.fake.config_answer = good
+    two.bridge.aside.why[two.first["id"]] = ("busy", 0.0)
+    two.bridge.recheck()
+    assert two.bridge.aside.why == {} and len(two.bridge.projects) == 2
+
+
+def test_a_part_of_a_tick_that_fails_stops_no_other_part(two, monkeypatch):
+    ran_parts = []
+
+    def fails():
+        raise BROKEN
+    monkeypatch.setattr(two.bridge.remind, "deliver", fails)
+    monkeypatch.setattr(two.bridge.handovers, "deliver", lambda: ran_parts.append("hand-overs"))
+    two.bridge.tick()
+    assert ran_parts == ["hand-overs"]
+
+
+def test_the_notices_of_one_project_that_fail_stop_no_other(two, monkeypatch):
+    looked = []
+
+    def notify(project, *a, **k):
+        looked.append(project["name"])
+        if project["id"] == two.first["id"]:
+            raise BROKEN
+        return 0
+    monkeypatch.setattr(two.bridge, "notify_project", notify)
+    two.bridge.tick()
+    assert looked == ["northwind-shop", "paper-boats"]
+
+
+def test_a_kept_line_whose_project_fails_as_it_starts_is_not_dropped_in_silence(two):
+    two.bridge.keep(two.first, SENDER, "what is new?")
+    two.damage[two.first["path"]] = BROKEN
+    two.bridge.drain_safely()
+    ran(two)
+    assert [t for _, t in two.said] == [ASIDE] and done(two) == []
+
+
+def test_a_project_that_is_busy_is_not_read_again_for_a_line(two, monkeypatch):
+    """Also while another project of the sender, broken and not busy, is read again for that same line."""
+    monkeypatch.setattr(bridges.aside, "AGAIN", 0.0)
+    two.damage[two.first["path"]], two.damage[two.second["path"]] = LOCKED, BROKEN
+    two.bridge.recheck()
+    two.reads.clear()
+    for _ in range(3):
+        two.say("what is new?")
+    assert two.reads.count(two.first["path"]) == 0 and two.reads.count(two.second["path"]) == 3
+    two.damage.pop(two.second["path"])
+    two.bridge.aside.why.pop(two.second["id"])
+    two.reads.clear()
+    two.say("what is new?")
+    assert two.reads.count(two.first["path"]) == 0
+
+
+def test_a_sender_of_an_unaccepted_file_is_not_remembered(two):
+    good = two.fake.config_answer
+    per_project(two, accepted=False, senders=[OTHER])
+    two.bridge.recheck()
+    two.fake.config_answer = good
+    two.damage[two.first["path"]] = BROKEN
+    two.bridge.recheck()
+    two.bridge.handle_safely({"private": True, "chat": OTHER, "sender": OTHER, "text": "hello"})
+    assert two.said == []
+
+
+@pytest.fixture
+def stopping(world):  # noqa: F811
+    """A bridge that stops, over one project that is set aside, with a session that holds what arrived."""
+    stop = st.load("messaging_stop")
+    broken = []
+    good = world.fake.config_answer
+
+    def config(path):
+        if broken:
+            raise BROKEN
+        return good(path)
+    world.fake.config_answer = config
+    plain = world.make()
+    bridge = stop.StopBridge(world.fake, world.projects, plain.messenger, plain.ledger, "telegram", world.log.append, state_dir=str(world.tmp))
+    bridge.recheck()
+    broken.append(True)
+    bridge.recheck()
+    bridge.messenger.session = SimpleNamespace(inbox=[], inbox_cv=threading.Condition(), generation=1)
+    bridge.messenger.send = lambda chat, message: "1"
+    assert bridge.projects == []
+    return bridge
+
+
+def test_a_message_missed_from_a_sender_of_a_project_set_aside_is_owed_a_word(stopping):
+    stopping.missed(SENDER)
+    assert list(stopping.untold) == [SENDER]
+
+
+def test_a_stop_owes_a_word_to_the_senders_of_a_project_set_aside(stopping):
+    stopping.messenger.session.inbox.append({"chat": SENDER, "sender": SENDER, "text": "hello"})
+    stopping.finish()
+    assert list(stopping.untold) == [SENDER]
+
+
+def test_the_log_quotes_no_key_of_the_settings_that_nobody_knows(two):
+    said = bridges.reason_of(ops.OpsError("runtime.json area agent garden: unknown key hunter two (known: pack, mode)", 3))
+    assert "hunter" not in said and "unknown key" in said and "known: pack, mode" in said

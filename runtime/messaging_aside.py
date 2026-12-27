@@ -7,11 +7,11 @@
 
 A project is set aside when its settings cannot be read, whatever the error, and is looked at again at every notice period, and when one of its senders writes. While
 it is aside nothing is read of it (a locked store costs its wait once, not once per message), nothing is done in it, and its waiting lines wait. A line, a tap or a reply
-that is for it is answered with one sentence, and is never given to another project of the same person.
+that is for it is answered with one sentence, and is never given to another project of the same person, except where nothing says who its people are (below).
 
 Who is told is a sender the settings listed when they were last read well, or, for a store that is damaged since the start, a sender the settings file lists. That list
 is memory only, and it only decides who reads a sentence with the project's name: every right is read from the accepted settings, as before. When neither can be read,
-a card of the project that the chat was sent is the one thing that names a reader: a tap or a reply to it is answered.
+a card of the project that the chat was sent is the one thing that names a reader: a tap or a reply to it is answered, and a typed line of that sender goes to their other project.
 
 What an answer was said to decides the project (CARD-CANCEL): the card that is tapped or replied to, and, for a bare word, the card that is the chat's last message.
 
@@ -55,7 +55,8 @@ class Aside:
         if found.get("accepted"):
             self.known[project["id"]] = self.facts(found)
         with self.lock:
-            self.why.pop(project["id"], None)
+            if getattr(self.bridge.scope, "looking", False):      # only a look of the bridge ends the time aside: a read that was late would leave the project told as fine and not served
+                self.why.pop(project["id"], None)
 
     def facts(self, found: dict) -> dict:
         messaging, bridge = found.get("messaging") or {}, self.bridge
@@ -202,11 +203,12 @@ class Marks:
     def __init__(self, bridge):
         self.bridge, self.left = bridge, {}      # project id -> [a call that marks one]
 
-    def mark(self, project: dict, call) -> None:
+    def mark(self, project: dict, call, again=None) -> None:
+        """`call` now; when it fails, `again` (else `call`) is what the later ticks try."""
         try:
             call()
         except Exception:
-            self.left.setdefault(project["id"], []).append(call)
+            self.left.setdefault(project["id"], []).append(again or call)
             raise
 
     def settle(self, project: dict) -> None:
@@ -216,7 +218,7 @@ class Marks:
             try:
                 waiting[0]()
             except self.bridge.ops.OpsError as e:
-                if e.code != 1:
+                if e.code != 1 or getattr(e, "busy", False):      # busy files refuse nothing: the mark waits
                     raise
                 self.bridge.settings(project)      # raises while the project cannot be read: the mark waits. Else it was refused: the item is no longer there to mark
             waiting.pop(0)

@@ -165,12 +165,12 @@ def handover_parts(project: str, handover_id: str, channel=None, sender=None) ->
             "image_sha256": record["image"]["sha256"] if record["image"] else None}
 
 
-def handover_sent(project: str, handover_id: str, sent_to: list, late: bool, channel=None) -> None:
-    """The record is `sent` (only from `waiting`) to these chats (`<platform>:<id>` keys, at most manual_document.SENT_TO_MAX), late or not."""
+def handover_sent(project: str, handover_id: str, sent_to: list, late: bool, channel=None, wait=None) -> None:
+    """The record is `sent` (only from `waiting`) to these chats (`<platform>:<id>` keys, at most manual_document.SENT_TO_MAX), late or not. `wait`: the seconds another writer of the project's files is waited for, else the usual ones."""
     _channel(channel)
     ctx = core.context(project)
     chats = [c for c in (sent_to if isinstance(sent_to, list) else []) if isinstance(c, str) and manual_document.CHAT_KEY.fullmatch(c)]
-    with core._write_lock(ctx["cfg"]):
+    with core._write_lock(ctx["cfg"], **({} if wait is None else {"wait": wait})):
         record = _record(ctx, handover_id)
         if record["state"] != "waiting":
             return
@@ -178,11 +178,11 @@ def handover_sent(project: str, handover_id: str, sent_to: list, late: bool, cha
         handover_record.write(ctx["cfg"]["data_dir"], {**record, "state": "sent", "sent_at": _now(), "late": bool(late), "sent_to": merged})
 
 
-def handover_reminded(project: str, handover_id: str, channel=None) -> None:
+def handover_reminded(project: str, handover_id: str, channel=None, wait=None) -> None:
     """The reminder of the record was sent: once only."""
     _channel(channel)
     ctx = core.context(project)
-    with core._write_lock(ctx["cfg"]):
+    with core._write_lock(ctx["cfg"], **({} if wait is None else {"wait": wait})):
         record = _record(ctx, handover_id)
         if record["reminded_at"] is None:
             handover_record.write(ctx["cfg"]["data_dir"], {**record, "reminded_at": _now()})

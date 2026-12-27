@@ -23,6 +23,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import functools
 import os
 import sys
 
@@ -35,6 +36,7 @@ import messaging_provider as provider  # noqa: E402
 import phrases  # noqa: E402
 
 CHANNEL = "messaging"
+SETTLE_WAIT = 1.0      # seconds a later try of a mark waits for the project's files, so that the loop is not held (SERVICE-STARTS)
 KIND = "handover"      # the kind of a ledger record that is a message of a hand-over
 EFFECT_KIND = "effect:publish"
 REFUSED = "address_refused: "
@@ -61,8 +63,9 @@ class Handovers:
         if due is None:
             return
         for project in bridge.projects:
+            if bridge.marks.left.get(project["id"]):
+                continue      # something that went out is not marked yet (`Reminders.deliver`, earlier in the tick, tries it once): nothing is sent again
             try:
-                bridge.marks.settle(project)
                 settings = bridge.settings(project)
                 if not settings or not settings["senders"]:
                     continue
@@ -92,7 +95,8 @@ class Handovers:
         bridge = self.bridge
         reached = [bridge.key(chat) for chat in chats if self.hand_over(project, chat, entry["id"], settings)]
         if reached:
-            bridge.marks.mark(project, lambda: bridge.ops.handover_sent(project["path"], entry["id"], sent_to=reached, late=entry["phase"] == "send-late", channel=CHANNEL))
+            mark = functools.partial(bridge.ops.handover_sent, project["path"], entry["id"], sent_to=reached, late=entry["phase"] == "send-late", channel=CHANNEL)
+            bridge.marks.mark(project, mark, functools.partial(mark, wait=SETTLE_WAIT))
 
     def remind(self, project: dict, chats: list, entry: dict, settings: dict) -> None:
         """One reminder, to each chat the hand-over was sent to (and that still may receive it), once: the record is marked when at least one went out."""
@@ -109,7 +113,8 @@ class Handovers:
                     raise
                 bridge.log(f"a hand-over reminder could not be sent ({e.kind})")
         if told:
-            bridge.marks.mark(project, lambda: bridge.ops.handover_reminded(project["path"], entry["id"], channel=CHANNEL))
+            mark = functools.partial(bridge.ops.handover_reminded, project["path"], entry["id"], channel=CHANNEL)
+            bridge.marks.mark(project, mark, functools.partial(mark, wait=SETTLE_WAIT))
 
     # --- one hand-over to one chat -------------------------------------------------------------------------------------
 

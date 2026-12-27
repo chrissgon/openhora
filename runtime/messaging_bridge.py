@@ -341,7 +341,9 @@ def reason_of(error) -> str:
     text = " ".join(str(error).split())
     if not text.startswith("runtime.json "):
         return ""
-    return ": " + re.sub(r"\d{8,}", "<digits>", re.sub(r"""(['"]).*?\1""", "<value>", text))[:200]
+    text = re.sub(r"""(['"]).*?\1""", "<value>", text)
+    text = re.sub(r"(unknown key )(?!<value>).*?(?= \(known|$)", r"\1<value>", text)      # a key of the file that a sentence does not quote
+    return ": " + re.sub(r"\d{8,}", "<digits>", text)[:200]
 
 
 class Fatal(Exception):
@@ -603,15 +605,15 @@ class Bridge(shell_kit.Jobs):
                 out.append(project)
         return out
 
-    def config_pending(self, update: dict, sender: str, chat: str) -> None:
+    def config_pending(self, update: dict, sender: str, chat: str, of=None) -> None:
         """A sender whose line cannot be served because the project's configuration is not accepted is told so, once per chat and per hash of the file (S12): one plain sentence
         in the project's language, with no hash, path or command (limit L62; those are in the terminal and in the log). The line is never acted on. Who is told is read from the
         file itself (the senders it lists for this platform), the one read of an unaccepted file: the sentence says nothing of the project; a chat that is not the sender's own
-        private chat, an empty update and a sender no file lists are told nothing."""
+        private chat, an empty update and a sender no file lists are told nothing. `of`: the id of the one project that may speak (the line is a reply to its card)."""
         if not (update.get("private") and chat == sender and ((update.get("text") or "").strip() or update.get("action") or update.get("attachments") or update.get("text_length"))):
             return
         for project in self.everyone:
-            if project["id"] in self.aside.why:
+            if project["id"] in self.aside.why or (of is not None and project["id"] != of):
                 continue
             try:
                 found = self.ops.config(project["path"])
