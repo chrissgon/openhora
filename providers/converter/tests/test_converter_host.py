@@ -183,14 +183,15 @@ def test_the_command_of_a_conversion_carries_every_limit_of_the_shared_helper(mo
 class Run:
     """A stand-in for the container's run: records the command and the cap, returns what a container would have printed."""
 
-    def __init__(self, stdout=GOOD, code=0, stderr="", fail=None):
+    def __init__(self, stdout=GOOD, code=0, stderr="", fail=None, truncated=False):
+        self.truncated = truncated
         self.stdout, self.code, self.stderr, self.fail, self.calls = stdout, code, stderr, fail, []
 
     def __call__(self, command, name, timeout, stdout_cap=None):
         self.calls.append({"command": command, "name": name, "timeout": timeout, "stdout_cap": stdout_cap})
         if self.fail:
             raise self.fail
-        return box.Finished(self.code, self.stderr, False, self.stdout)
+        return box.Finished(self.code, self.stderr, self.truncated, self.stdout)
 
 
 def make_input(tmp_path, data=b"%PDF-1.4 fake"):
@@ -307,3 +308,12 @@ def test_the_class_resolves_to_this_provider_and_no_skill_may_require_it():
     assert resolve.implementations("converter:document", root=REPO, env={}) == ["container"], "_inner.py is the container's program, not an implementation"
     assert "converter:document" not in resolve.LISTED
     assert "converter" in resolve.ROLES
+
+
+def test_a_container_that_breaks_is_said_without_its_message(tmp_path):
+    """RUN-OUT-3: a traceback is its class, files and lines. Of more than the cap, nothing: the line a traceback begins with may have been dropped."""
+    trace = "Traceback (most recent call last):\n  File \"/opt/_inner.py\", line 9, in main\n    main()\nValueError: Zanzibar owes us\n"
+    for n, (stderr, cut, said) in enumerate(((trace, False, "failed: unexpected error ValueError at _inner.py:9"), ("Zanzibar owes us", True, "failed: exit 1"))):
+        with pytest.raises(container.ProviderError) as refused:
+            container.convert(make_input(tmp_path), "pdf", make_out(tmp_path, f"out-{n}"), run=Run(code=1, stderr=stderr, truncated=cut), image="sha256:" + "b" * 64)
+        assert str(refused.value).endswith(said) and "Zanzibar" not in str(refused.value), str(refused.value)
