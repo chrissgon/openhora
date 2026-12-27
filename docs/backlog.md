@@ -41,7 +41,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - R14: Standard flows for common requests (#881, `backlog: runtime`)
 - R16: Every skill reachable from the interface (#882, `backlog: runtime`)
 - R17: A task's footprint names its own files, so tasks of one area run together (#883, `backlog: runtime`)
-- CONFIG-PIPE: A named pipe in the place of a project's settings file holds every start for ever (`backlog: runtime`; found in the review of #1532, issue to open)
 - R23: The interface as a virtual office: Habblaud as inspiration, and possibly as the agents' interface (#884, `backlog: runtime`)
 - UI-E2E: End-to-end tests of the interface against a mocked backend (#975, `backlog: runtime`)
 - A11Y-BROWSER: A browser accessibility check of the decision blocks of the interface (#1039, `backlog: runtime`)

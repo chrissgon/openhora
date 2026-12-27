@@ -64,10 +64,9 @@ def status_of(error) -> tuple:
 
 def projects_of(paths, ops_module, log=None, state_dir=None) -> list:
     """[{"id", "name", "path", "data_dir"}] for the project folders, each read once with the `config` operation (an unaccepted configuration is not a refusal).
-    A project that cannot be read is damaged, and is in the list with `unread` (the error), when a fact says that it is a project: its folder holds a
+    A project that cannot be read is damaged, and is in the list with `unread` (the error) and no data_dir, when a fact says that it is a project: its folder holds a
     settings file (whatever is wrong with it), or a shell read it well before (known_projects). Any other path is no project, such as a mistyped one: the operations
-    layer's OpsError is raised, and so is a store no provider serves (no project's own fault). The error's words decide nothing. A damaged project has a data_dir when
-    its settings file still reads well (the damage is elsewhere), else None. `state_dir` is the state folder the shell was given (None: the common one)."""
+    layer's OpsError is raised, and so is a store no provider serves (no project's own fault). The error's words decide nothing. `state_dir` is the state folder the shell was given (None: the common one)."""
     log = log or default_log
     out, seen, known = [], set(), None
     for given in paths:
@@ -85,10 +84,6 @@ def projects_of(paths, ops_module, log=None, state_dir=None) -> list:
             if getattr(e, "of_platform", False) or not (_has_settings(path, ops_module) or ident in known):
                 raise
             entry["unread"] = e
-            try:
-                entry["data_dir"] = ops_module.project_config.load(path)["data_dir"]
-            except Exception:      # the settings are what is damaged
-                pass
         out.append(entry)
     known_projects.add([p["id"] for p in out if "unread" not in p], log, state_dir)
     return out
@@ -324,7 +319,8 @@ class Jobs:
     def say_damaged(self, found: list, bridge: bool = False) -> None:
         """At the start: for each project of `projects_of` that is damaged, the line of its error and a hint. The hint is the terminal's command that says why, when
         that command answers with a sentence; else one sentence of what is broken. `bridge`: the messaging bridge, which lists nothing and which a store can still end."""
-        others = ", and the other projects work" if any("unread" not in p for p in found) else ""
+        damaged = sum("unread" in p for p in found)
+        others = "" if damaged == len(found) else ", and the other projects work" if damaged == 1 else ", and the projects that can be read work"
         for project in found:
             if "unread" not in project:
                 continue

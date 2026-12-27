@@ -47,8 +47,8 @@ serves the pages and the reads all the same.
                    for every ready task (this service's own fact: it does not know of a scheduler job that dispatches).
                    Give it when the project already has the scheduler's two jobs (contracts/runtime.md, "The
                    dispatcher's two jobs"), so that two dispatchers do not run. It cannot be given with --dispatch-every
-  --token-file     where the token is written (default: service.token in the data folder of the first project; when its settings cannot
-                   be read at the start, or that folder is not one, service-<its id>.token in the per-user state folder)
+  --token-file     where the token is written (default: service.token in the data folder of the first project; when that project cannot
+                   be read at the start, service-<its id>.token in the per-user state folder)
   --lan [<ip>]     off by default; a risk the person accepts, to open the page on a phone on the same wifi. The service also
                    listens on one private LAN address (the IPv4 address of the default route, found without sending a packet,
                    or the <ip> given: only 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 and 169.254.0.0/16 are taken; a public
@@ -516,11 +516,11 @@ def write_token(path: str, token: str) -> None:
 
 
 def token_place(first: dict) -> str:
-    """Where the token goes without --token-file: the first project's data folder, also when the project is damaged and its settings still say which folder that is;
-    else the per-user state folder, under a name with the project's id, so that it is never the file of another service (whose first project may be the second one here)."""
-    if first["data_dir"] and ("unread" not in first or os.path.isdir(first["data_dir"])):
+    """Where the token goes without --token-file: the first project's data folder; when that project is damaged, in any way, the per-user state folder, under a name with
+    the project's id, so that it is never the file of another service. A damaged project's settings are not trusted to say where the token goes."""
+    if "unread" not in first:
         return os.path.join(first["data_dir"], TOKEN_NAME)
-    return os.path.join(service_bridge.messaging_ledger.prepare_state_dir(), f"service-{first['id']}.token")
+    return os.path.join(service_bridge.messaging_ledger.prepare_state_dir(other="set OPENHORA_STATE_DIR"), f"service-{first['id']}.token")
 
 
 def headers_of(pairs):
