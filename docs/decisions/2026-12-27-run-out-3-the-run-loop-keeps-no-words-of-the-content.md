@@ -12,4 +12,6 @@
 
 **The cost.** The message of a script, of the recorder or of an error in these places is lost, for a person at the terminal too. The type, the file and the line stay.
 
-**Limits.** A line a backlog's reader words itself is no longer in the answer of a release: `plan._read_task` raises a plain `ValueError`, so it is its type and place, as a routine says it. A reader that breaks exits 1, which `plan._read_task` reads as "no such task"; only a traceback with another exit code was ever quoted.
+**The reader of a backlog's task words its own refusal** (`plan._read_task`, a `PlanRefusal`): the task and the last line of the reader, or its exit code, stay in the answer of a release. Only `_backlog_subtasks` calls it.
+
+**Limits.** A line the reader printed itself is quoted. A reader that breaks exits 1, which `plan._read_task` reads as "no such task"; only a traceback with another exit code was ever quoted.

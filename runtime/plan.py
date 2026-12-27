@@ -1031,7 +1031,7 @@ def _read_task(script: str, backlog_path: str, ident: str):
     except ValueError:
         found = None
     if not isinstance(found, dict):
-        raise ValueError(f"task {ident} of the backlog could not be read: {_last_line(done)}")
+        raise PlanRefusal(f"task {ident} of the backlog could not be read: {_last_line(done)}")
     return found
 
 

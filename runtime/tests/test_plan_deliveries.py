@@ -552,6 +552,7 @@ def test_a_router_that_cannot_start_says_a_refusal_of_the_lab_whole_and_no_messa
     with pytest.raises(ops_core.OpsError) as refused:
         routed(tree, "Make the invented studio known.")
     assert re.fullmatch(r"the router \(core-orchestrator\) could not start: " + said, str(refused.value)), str(refused.value)
+    assert refused.value.code == 1      # 3 would be read as a missing key: a release by a mode would hold the task and record "credential"
 
 
 @pytest.mark.parametrize("error, said", [(ValueError("Zanzibar owes us"), r"ValueError at ops_round\.py:\d+ > .+"),
@@ -564,3 +565,18 @@ def test_the_backlog_says_a_refusal_of_the_platform_whole_and_no_message_of_anot
     monkeypatch.setattr(plan_module, "backlog_tasks", lambda *a, **k: (_ for _ in ()).throw(error))
     answer = run_and_release(tree)["after"]["subtasks"]
     assert set(answer) == {"error"} and re.fullmatch(said, answer["error"]), answer
+
+
+@pytest.mark.parametrize("text, said", [
+    (None, r".*can't open file .*"),                                   # no task.py
+    ("import sys\nprint('Error: unreadable backlog', file=sys.stderr)\nsys.exit(2)\n", r"Error: unreadable backlog"),
+    ("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n", r"exit -9"),
+    ("print('not JSON')\n", r"exit 0")])
+def test_a_reader_of_a_backlog_s_task_that_fails_is_a_refusal_of_the_platform(tmp_path, text, said):
+    """The sentence is the platform's (PlanRefusal), so plan.why keeps it where a release says it."""
+    script = tmp_path / "task.py"
+    if text is not None:
+        script.write_text(text, encoding="utf-8")
+    with pytest.raises(plan.PlanRefusal) as refused:
+        plan._read_task(str(script), str(tmp_path / "backlog.md"), "T-app-1")
+    assert re.fullmatch(r"task T-app-1 of the backlog could not be read: " + said, str(refused.value)), str(refused.value)
