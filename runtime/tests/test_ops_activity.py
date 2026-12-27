@@ -103,6 +103,20 @@ def test_the_history_of_a_task_says_each_change_a_record_holds(desk):
         ops.task_history(desk.path, 999)
 
 
+def test_a_history_ends_at_the_decision_that_ended_the_task_and_says_when_no_record_does(desk):
+    ask = desk.task("Bread", state="planned")
+    end = "2026-07-01T14:00:00.000000Z"      # the task board's mirror wrote the row later than the task ended
+    sent, silent = (desk.task(t, end=end, parent=ask, remote_id=t) for t in ("Send", "Shelves"))
+    desk.decision(sent, "2026-07-01T12:20:00.000000Z", "effect", "2026-07-01T12:30:00.000000Z", "approved", "user")
+    dropped = desk.task("Window", end=end, parent=ask, state="cancelled", remote_id="w")
+    desk.decision(dropped, "2026-07-01T12:20:00.000000Z", "effect", "2026-07-01T12:40:00.000000Z", "rejected", "user")
+    said = lambda task: ops.task_history(desk.path, task)
+    last = lambda task: tuple((c["from"], c["to"], c["at"][11:16]) for c in said(task)["changes"])[-1]
+    assert last(sent) == ("waiting", "done", "12:30") and last(dropped) == ("waiting", "cancelled", "12:40")
+    assert said(sent)["left_out"] == ["states"] == said(dropped)["left_out"]
+    assert [c["to"] for c in said(silent)["changes"]] == ["planned"] and said(silent)["left_out"] == ["states", "ends"]
+
+
 # --- on the service ----------------------------------------------------------
 
 @pytest.fixture
