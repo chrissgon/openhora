@@ -663,6 +663,9 @@ def test_a_broken_child_is_said_without_its_message_when_the_shared_reader_is_no
     monkeypatch.setattr(social, "load_resolution", nowhere)
     assert social.without_message(f"reading\nTraceback (most recent call last):\nKeyError: '{MARK}'\n") == "reading\nunexpected error"
     assert social.without_message("403 not enough permissions") == "403 not enough permissions"
+    assert social.without_message(f'reading\n  File "/a/b.py", line 1\n    "{MARK}\nSyntaxError: unterminated\n') == "reading\nunexpected error"      # no header
+    monkeypatch.setattr(social, "load_resolution", lambda workbench: object())      # an older copy of the reader, with no such function
+    assert social.without_message(f"reading\nTraceback (most recent call last):\nKeyError: '{MARK}'\n") == "reading\nunexpected error"
 
 
 def test_an_unexpected_error_in_an_event_is_type_and_place_in_the_note_the_run_and_the_log(env, monkeypatch, capsys):

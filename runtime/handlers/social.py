@@ -410,14 +410,14 @@ def end_failed_run(store, run_id, run_dir: Path, error: BaseException) -> None:
 
 def without_message(err: str) -> str:
     """What a program this one started printed on standard error, its tracebacks without their messages: providers/resolve.py `without_message`, the copy
-    `load_resolution` finds, loaded only when there is a traceback. With none at hand, what came before the traceback and the fixed words. It never raises."""
-    before, broke, _ = err.partition(HEADER)
-    if not broke:
+    `load_resolution` finds, loaded only when there may be a traceback. With none at hand, what came before it and the fixed words. It never raises."""
+    if HEADER not in err and "  File " not in err:      # a syntax error prints no header
         return err
     try:
         return load_resolution(Path(__file__).resolve().parent).without_message(err)
     except Exception:
-        return before + "unexpected error"
+        parts = re.split(rf"(?m)^  File |{re.escape(HEADER)}", err, maxsplit=1)
+        return parts[0] + "unexpected error" if len(parts) > 1 else err
 
 
 def run(cmd: list, stdin: str | None = None, cwd: Path | None = None, timeout: int = TIMEOUT) -> tuple[int, str, str]:

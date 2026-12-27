@@ -60,7 +60,8 @@ Otherwise nothing resolves (exit 3): the message names the variable to set and t
 From code, `call(cls, verb, args, ...)` does the whole job (resolve, interpreter, start, parse) and is the one
 function a caller of the runtime uses to run a provider's verb; see "Calling a provider from code" in
 providers/CONTRACT.md.
-`without_message(err)` is what a program printed on standard error, a traceback in it said by its class, files and lines.
+`without_message(err)` is what a program printed on standard error, a traceback in it said by its class, files and lines (and the name of a module
+that is missing).
 A name from the environment or the caller is accepted only when it is an implementation shipped
 in the class's folder (and, for a class with a parameter, one that serves the platform asked);
 it is never used as a path.
@@ -381,6 +382,10 @@ HEADER = "Traceback (most recent call last):"
 GROUP = "  + Exception Group "
 CHAINED = re.compile(r"^(?:The above exception was the direct cause of the following exception:|During handling of the above exception, another exception occurred:)\n\n(?=(?:  \+ Exception Group )?Traceback \(most recent call last\):\n)", re.M)
 CLASS = re.compile(r"(?:[A-Za-z_]\w{0,59}\.){0,8}[A-Za-z_]\w{0,59}")
+# A call with no header before it (a syntax error prints none, and a cut can lose it): the line must be whole, so that words which only quote one stay
+LONE_CALL = re.compile(r'^  File "[^"\n]*", line \d+(?:, in [^\n]*)?\r?$', re.M)
+MODULE = re.compile(r" No module named '([\w.]{1,80})'(?:;.*)?\r?")      # the one message kept: whoever installs needs the name
+COLOUR = re.compile(r"\x1b\[[0-9;]*m")                                  # Python 3.13 colours a traceback under FORCE_COLOR
 
 
 class ProviderCallError(Exception):
@@ -399,25 +404,33 @@ class ProviderCallError(Exception):
 def _said_of(traced: str) -> str:
     """One traceback from the end of its header line: the class its exception line names, when that is a plain one, and the files and lines of its calls.
     Nothing is read past the first line that is not indented, which is that exception line: what follows is its message. Nothing is read either when the
-    header does not end its line: a program that joined the lines of another's traceback printed it."""
-    calls, kind = [], ""
+    header does not end its line: a program that joined the lines of another's traceback printed it. Of the message, only the name of a missing module stays."""
+    calls, kind, message = [], "", ""
     rest, *lines = traced.split("\n")
     for line in [] if rest.strip() else lines:
         if line and not line[0].isspace():
-            kind = line.partition(":")[0]
+            kind, _, message = line.partition(":")
             break
         calls += CALL.findall(line)
     at = " > ".join(f"{name}:{number}" for name, number in calls[-8:])
-    return " ".join(filter(None, (kind if CLASS.fullmatch(kind) else "", f"at {at}" if at else "")))
+    missing = MODULE.fullmatch(message) if kind == "ModuleNotFoundError" else None
+    named = f"{kind}: No module named '{missing[1]}'" if missing else kind if CLASS.fullmatch(kind) else ""
+    return " ".join(filter(None, (named, f"at {at}" if at else "")))
 
 
 def without_message(err: str) -> str:
     """What a program printed on standard error (`err`), as whoever started it may repeat it. When it printed a traceback, the traceback becomes its class
-    and the files and lines it names, never the messages, and so does each one chained to it, in the order Python printed them. What came before stays;
-    everything else after the first header goes, what the program printed afterwards included, since nothing says where the message under a traceback
-    ends. Call it on the whole text, before it is cut or its lines are joined."""
-    before, broke, traced = err.partition(HEADER)
-    if not broke:
+    and the files and lines it names, never the messages (the name of a missing module excepted), and so does each one chained to it, in the order Python
+    printed them. A traceback begins at its header, or at the first whole `File` line when none stands before it (a syntax error, a cut). What came before
+    stays; everything else goes, what the program printed afterwards included, since nothing says where the message under a traceback ends. Call it on the
+    whole text, before it is cut or its lines are joined."""
+    plain = COLOUR.sub("", err)
+    start, lone = plain.find(HEADER), LONE_CALL.search(plain)
+    if lone and (start < 0 or lone.start() < start):
+        before, traced = plain[:lone.start()], "\n" + plain[lone.start():]
+    elif start >= 0:
+        before, traced = plain[:start], plain[start + len(HEADER):]
+    else:
         return err
     parts = CHAINED.split(traced)
     chain = [(before, parts[0])] + [part.partition(HEADER)[::2] for part in parts[1:]]      # (what leads to each header, what follows it)

@@ -8,11 +8,15 @@
 
 **What keeps its words.** Everything a program prints that is not a traceback: `error: changed: ...`, `403 not enough permissions`, a limit of the platform. The exit code and the kind of the error are as they were, so what a caller decides is too. One case differs: a provider that broke with the word `changed:` or `taken:` inside the message of its traceback was read as that refusal, by accident, and is now a failure of the provider.
 
+**What is read as a traceback.** The text from its header, or, when none stands before it, from the first whole line `  File "...", line N` (with `, in <name>` or not): a syntax error prints no header, and a cut can lose it. Words that quote such a line inside a sentence stay; when they are a whole line of their own, what was before stays and the rest is replaced. The colour codes of a coloured traceback are removed first.
+
+**The one message kept.** `No module named 'x'` of a `ModuleNotFoundError`, when the name is letters, digits, dots and underscores, at most 80: whoever installs needs it. The logs of part 1 (`runtime/error_place.py`) do not keep it.
+
 **The cost.** The message is lost at these places, for a person who types the command too. The class, the file and the line stay. To read the message, run the program that broke by hand: the reason names it.
 
 **A container that printed more than 64 KiB** is said by its exit code: the line a traceback begins with may be in the part that was dropped.
 
-**Limits.** A program that prints an error's message itself, without a traceback, is quoted (`error: <message>`). A child that joins its own child's traceback into one line is quoted up to that traceback's header; when it cut the header off, its message passes, so the cut must come after the reading. A scheduled tick keeps its old copies of `social.py` and `providers/resolve.py` until it is scheduled again; with no `resolve.py` at hand it says `unexpected error` alone. The kept output files of a scheduled job hold what the job printed. A program that does not compile prints the line it failed at and its message with no traceback header, and is quoted: that line is code, not content.
+**Limits.** A program that prints an error's message itself, without a traceback, is quoted (`error: <message>`). So is what is printed before a traceback: a warning, or what asyncio prints above one (`future: <Task ... exception=...>`), which holds the message. A text cut so that neither the header nor a `File` line is left passes. A refusal a container worded itself is lost, with the rest, when it printed more than 64 KiB. A child that joins its own child's traceback into one line is quoted up to that traceback's header; when it cut the header off, its message passes, so the cut must come after the reading. A scheduled tick keeps its old copies of `social.py` and `providers/resolve.py` until it is scheduled again; with no `resolve.py` at hand it says `unexpected error` alone. The kept output files of a scheduled job hold what the job printed.
 
 **Rejected.** The function in the runtime's leaf and a copy in the others: three copies. The exit code alone for a program that broke: the file and the line are what finds the fault. A closed code, as the transcriber does: these reasons are read by a person who repairs.
 

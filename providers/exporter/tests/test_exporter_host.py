@@ -210,7 +210,7 @@ def test_the_verbs_refuse_what_they_should(tmp_path, capsys):
 
 def test_a_container_that_breaks_is_said_without_its_message(tmp_path):
     """RUN-OUT-3: a traceback is its class, files and lines. Of more than the cap, nothing: the line a traceback begins with may have been dropped."""
-    trace = "Traceback (most recent call last):\n  File \"/opt/_inner.py\", line 9, in main\n    main()\nValueError: Zanzibar owes us\n"
+    trace = "Traceback (most recent call last):\n  File \"/opt/_inner.py\", line 9, in main\n    main()\nValueError: Zanzibar owes us" + " Zanzibar" * 100 + "\n"      # longer than the cut: it must be read first
     for n, (stderr, cut, said) in enumerate(((trace, False, "failed: unexpected error ValueError at _inner.py:9"), ("Zanzibar owes us", True, "failed: exit 1"))):
         with pytest.raises(render.ProviderError) as refused:
             render.render("csv", b"a\n", run=stand_in(code=1, stderr=stderr, truncated=cut), image=IMAGE)
