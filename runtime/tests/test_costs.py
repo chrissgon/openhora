@@ -262,3 +262,86 @@ def test_an_attempt_set_aside_with_a_request_under_way_flags_the_run(tmp_path, u
     rows = costs.summary([{"started_at": "2026-10-01T12:00:00Z", "agent": "x", "model": "m", "adapter": "h", "cost_usd": None,
                            "tokens": None, "run_dir": run}], table(m=PRICE))
     assert rows[0]["lower_bound_runs"] == 1
+
+
+def test_attempt_cost_takes_the_larger_and_never_guesses(tmp_path):
+    def folder(name, reported=None, counted=None):
+        outputs = tmp_path / name / "outputs"
+        outputs.mkdir(parents=True)
+        if reported is not None:
+            (outputs / "timing.json").write_text(json.dumps({"cost_usd": reported}), encoding="utf-8")
+        if counted is not None:
+            (outputs / "meter.json").write_text(json.dumps(counted), encoding="utf-8")
+        return str(tmp_path / name)
+
+    counted = meter(input=100000, output=0, cache_read=0, cache_write=0)  # 0.30 at PRICE
+    assert costs.attempt_cost(folder("reported", reported=0.2), PRICE) == 0.2
+    assert costs.attempt_cost(folder("counted", counted=counted), PRICE) == pytest.approx(0.3)  # a killed adapter leaves no timing.json
+    assert costs.attempt_cost(folder("more-counted", reported=0.2, counted=counted), PRICE) == pytest.approx(0.3)
+    assert costs.attempt_cost(folder("more-reported", reported=0.4, counted=counted), PRICE) == 0.4
+    zeros = meter(input=0, output=0, cache_read=0, cache_write=0)
+    assert costs.attempt_cost(folder("zeros", counted=zeros), None) == 0
+    assert costs.attempt_cost(folder("neither"), PRICE) is None
+    assert costs.attempt_cost(folder("lower-bound", reported=0.4, counted=meter(unknown=1)), PRICE) is None
+    assert costs.attempt_cost(folder("lost", reported=0.4, counted={"lost": True}), PRICE) is None
+    assert costs.attempt_cost(folder("no-price", reported=0.4, counted=counted), None) is None
+    for name, odd in (("true", True), ("negative", -1), ("text", "0.2"), ("nan", float("nan"))):
+        assert costs.attempt_cost(folder(name, reported=odd), PRICE) is None
+
+
+def test_attempt_cost_reads_a_start_that_never_reached_the_model_as_nothing(tmp_path):
+    def folder(name, log="\nError: cannot create the run's network\n", **files):
+        outputs = tmp_path / name / "outputs"
+        outputs.mkdir(parents=True)
+        (outputs / "error.log").write_text(log, encoding="utf-8")
+        for file, text in files.items():
+            (outputs / file.replace("_", ".")).write_text(text, encoding="utf-8")
+        return str(tmp_path / name)
+
+    assert costs.attempt_cost(folder("never"), None) == 0
+    assert costs.attempt_cost(folder("timeout", log="stopped after --timeout 1s\n"), PRICE) is None
+    assert costs.attempt_cost(folder("said-something", log="ran\nError: later\n"), PRICE) is None
+    assert costs.attempt_cost(folder("streamed", stream_jsonl="{}"), PRICE) is None
+    assert costs.attempt_cost(folder("timed", timing_json="{}"), PRICE) is None
+    assert costs.attempt_cost(folder("metered", meter_json='{"lost": true}'), PRICE) is None
+
+
+def test_attempt_cost_prices_a_count_with_no_figure_of_the_adapter_at_the_highest_tier(tmp_path):
+    price = dict(PRICE, cache_write_1h_usd_per_mtok=6.0, long_input_usd_per_mtok=15.0)
+    counted = meter(input=100000, output=0, cache_read=0, cache_write=100000)
+
+    def folder(name, reported=None):
+        outputs = tmp_path / name / "outputs"
+        outputs.mkdir(parents=True)
+        (outputs / "meter.json").write_text(json.dumps(counted), encoding="utf-8")
+        if reported is not None:
+            (outputs / "timing.json").write_text(json.dumps({"cost_usd": reported}), encoding="utf-8")
+        return str(tmp_path / name)
+
+    assert costs.attempt_cost(folder("silent"), price) == pytest.approx(1.5 + 0.6)
+    assert costs.attempt_cost(folder("said", reported=0.1), price) == pytest.approx(0.3 + 0.375)  # the base tier, as before
+    assert costs.attempt_cost(folder("huge", reported=10 ** 400), price) is None
+    assert costs.attempt_cost(folder("most", reported=10000), price) == 10000
+    assert costs.attempt_cost(folder("absurd", reported=10001), price) is None
+
+
+@pytest.mark.parametrize("prompt, cost", [
+    ((40000, 30000, 30000), 40000 * 1.0 + 30000 * 0.1 + 30000 * 2.0),          # 100,000 together: no request was over it
+    ((40000, 30000, 30001), 40000 * 5.0 + 30000 * 0.5 + 30001 * 10.0),         # one token over: a request may have been
+], ids=["at the threshold", "over it"])
+def test_the_higher_tier_is_priced_only_when_the_prompts_together_are_over_its_threshold(tmp_path, prompt, cost):
+    price = {"input_usd_per_mtok": 1.0, "output_usd_per_mtok": 2.0, "cache_read_usd_per_mtok": 0.1, "cache_write_usd_per_mtok": 1.25,
+             "cache_write_1h_usd_per_mtok": 2.0, "long_over_prompt_tokens": 100000, "long_input_usd_per_mtok": 5.0,
+             "long_output_usd_per_mtok": 10.0, "long_cache_read_usd_per_mtok": 0.5, "long_cache_write_usd_per_mtok": 6.0,
+             "long_cache_write_1h_usd_per_mtok": 10.0}
+    outputs = tmp_path / "failed-1" / "outputs"
+    outputs.mkdir(parents=True)
+    counted = meter(input=prompt[0], output=0, cache_read=prompt[1], cache_write=prompt[2])
+    (outputs / "meter.json").write_text(json.dumps(counted), encoding="utf-8")
+    assert costs.attempt_cost(str(tmp_path / "failed-1"), price) == pytest.approx(cost / 1_000_000)
+
+
+def test_the_table_holds_the_higher_tier_its_note_states():
+    entry = costs.price_table.load()["models"]["anthropic/claude-haiku-5-5"]
+    assert [entry[f"long_{k}_usd_per_mtok"] for k in ("input", "output", "cache_read", "cache_write", "cache_write_1h")] == [0.5, 2.5, 0.05, 0.625, 1]
+    assert entry["long_over_prompt_tokens"] == 100000
