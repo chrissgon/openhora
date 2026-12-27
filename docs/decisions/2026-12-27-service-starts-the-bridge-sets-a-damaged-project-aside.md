@@ -1,0 +1,11 @@
+## 2026-12-27: the messaging bridge sets a damaged project aside and tells its senders (SERVICE-STARTS; #1532)
+
+**The decision.** Any error of a project's settings or store, as the bridge reads its settings, sets that project aside, and the others are served whole. The person who writes to it is told that it cannot be used and that nothing was done; their line never goes to another project of theirs. An answer is for the project of what it was said to (`2026-12-26-card-cancel-a-reply-to-a-card-is-about-that-card.md`): the card tapped or replied to, and, for a bare word, the card that is the chat's last message. The list of who is told is the one the settings held when they were last read, in memory only, and decides nothing but that sentence; when no settings were ever read, a card the chat was sent names its reader. A waiting line stays until its project is back or until it expires, which is told. A line that breaks in the middle is told as not certain, because it may have been done.
+
+A reminder or a hand-over that went out while the store could not record it is remembered and recorded first, so that it does not go out twice. A record that the project refuses while it reads well is given up, so that it blocks nothing.
+
+The reason in the log no longer quotes a value of the settings file. This corrects the limit "a project whose store cannot be read still ends the bridge" of `2026-12-27-service-starts-a-damaged-project-stops-no-entry.md`.
+
+**Rejected.** Making every error of the store an ordinary refusal in the operations layer (several places read a refusal as "nothing is open", and a damaged store would then look empty). Doing the line later by itself (the person may have done it another way by then).
+
+**Limits.** Settings that cannot be read since the start name nobody: only a tap or a reply to a card is answered. A bridge that ends while a sent reminder is not recorded sends it once more. A locked store holds the messages of the others for its 10 s once in each notice period. A project whose settings are read well and whose saved work fails in part (one row, one table) is not set aside: a line of it may be told that something went wrong, or get the refusal of the operations layer, as before.
