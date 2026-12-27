@@ -321,8 +321,27 @@ def test_attempt_cost_prices_a_count_with_no_figure_of_the_adapter_at_the_highes
     assert costs.attempt_cost(folder("silent"), price) == pytest.approx(1.5 + 0.6)
     assert costs.attempt_cost(folder("said", reported=0.1), price) == pytest.approx(0.3 + 0.375)  # the base tier, as before
     assert costs.attempt_cost(folder("huge", reported=10 ** 400), price) is None
+    assert costs.attempt_cost(folder("most", reported=10000), price) == 10000
+    assert costs.attempt_cost(folder("absurd", reported=10001), price) is None
+
+
+@pytest.mark.parametrize("prompt, cost", [
+    ((40000, 30000, 30000), 40000 * 1.0 + 30000 * 0.1 + 30000 * 2.0),          # 100,000 together: no request was over it
+    ((40000, 30000, 30001), 40000 * 5.0 + 30000 * 0.5 + 30001 * 10.0),         # one token over: a request may have been
+], ids=["at the threshold", "over it"])
+def test_the_higher_tier_is_priced_only_when_the_prompts_together_are_over_its_threshold(tmp_path, prompt, cost):
+    price = {"input_usd_per_mtok": 1.0, "output_usd_per_mtok": 2.0, "cache_read_usd_per_mtok": 0.1, "cache_write_usd_per_mtok": 1.25,
+             "cache_write_1h_usd_per_mtok": 2.0, "long_over_prompt_tokens": 100000, "long_input_usd_per_mtok": 5.0,
+             "long_output_usd_per_mtok": 10.0, "long_cache_read_usd_per_mtok": 0.5, "long_cache_write_usd_per_mtok": 6.0,
+             "long_cache_write_1h_usd_per_mtok": 10.0}
+    outputs = tmp_path / "failed-1" / "outputs"
+    outputs.mkdir(parents=True)
+    counted = meter(input=prompt[0], output=0, cache_read=prompt[1], cache_write=prompt[2])
+    (outputs / "meter.json").write_text(json.dumps(counted), encoding="utf-8")
+    assert costs.attempt_cost(str(tmp_path / "failed-1"), price) == pytest.approx(cost / 1_000_000)
 
 
 def test_the_table_holds_the_higher_tier_its_note_states():
     entry = costs.price_table.load()["models"]["anthropic/claude-haiku-5-5"]
     assert [entry[f"long_{k}_usd_per_mtok"] for k in ("input", "output", "cache_read", "cache_write", "cache_write_1h")] == [0.5, 2.5, 0.05, 0.625, 1]
+    assert entry["long_over_prompt_tokens"] == 100000

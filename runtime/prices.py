@@ -90,17 +90,20 @@ def price_of(table: dict, names):
     return find(table, names)[1]
 
 
-def ceiling(price):
+def ceiling(price, prompt_tokens=None):
     """The entry with each kind at the highest price it holds: the base one, the one of a higher tier (`long_<kind>_usd_per_mtok`,
     a model that costs more past a prompt size) and, for a cache write, the one-hour ones too. What a cost that must not be
-    understated is priced at; None stays None."""
+    understated is priced at; None stays None. prompt_tokens, when given, is all the prompt tokens of the requests together: at or
+    under the entry's `long_over_prompt_tokens`, no one request can have been over it, so the higher tier is left out."""
     if not isinstance(price, dict):
         return price
     out = dict(price)
+    over = _number(price.get("long_over_prompt_tokens"))
+    tiers = ("",) if over is not None and prompt_tokens is not None and prompt_tokens <= over else ("", "long_")
     for kind in KINDS:
-        names = [field(kind), "long_" + field(kind)]
+        names = [tier + field(kind) for tier in tiers]
         if kind == "cache_write":
-            names += ["cache_write_1h_usd_per_mtok", "long_cache_write_1h_usd_per_mtok"]
+            names += [tier + "cache_write_1h_usd_per_mtok" for tier in tiers]
         known = [value for value in (_number(price.get(name)) for name in names) if value is not None]
         if known:
             out[field(kind)] = max(known)
