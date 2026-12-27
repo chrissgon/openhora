@@ -107,6 +107,9 @@ BACKLOG = "docs/product/backlog.md"
 DONE_WITHOUT = ("AGENTS.md",)
 SUBTASK_SKILL = roles.load()["subtask"]  # runtime/roles.json: the one skill a sub-task runs in this stage (a product-backlog task)
 SUBTASKS_PER_PLAN = 20
+REPAIR_SKILL = roles.load()["repair"]      # it repairs what a review found (runtime/ops_send_back.py)
+CODE_WRITERS = tuple(roles.load()["code_writers"])      # work a review can send back: a task of one of these before it
+REPAIR_KEY = re.compile(r"(.+)-repair-([0-9]+)")      # the key of a repair: its review's key, then `-repair-<n>`
 DESIGN_SKILL = roles.load()["design"]  # runtime/roles.json: it designs from the code and the brief, which a run with the web never receives (L3)
 DELIVERIES_FLOW = "deliveries"   # the flow label of a plan of several deliveries: no flow file has this name
 RUNS_PER_TASK = 2
@@ -449,6 +452,26 @@ def from_flow(flow: dict, root: str, pack, refuse: bool = True) -> list:
     return tasks
 
 
+def code_before(task: dict, by_key: dict):
+    """The nearest earlier task of `task` whose skill is one of CODE_WRITERS, through `depends_on` (keys of by_key), or None."""
+    seen, queue = set(), list(task.get("depends_on") or [])
+    while queue:
+        key = queue.pop(0)
+        if key in seen or key not in by_key:
+            continue
+        if by_key[key].get("skill") in CODE_WRITERS:
+            return by_key[key]
+        seen.add(key)
+        queue += by_key[key].get("depends_on") or []
+    return None
+
+
+def repairable(tasks: list) -> bool:
+    """Whether a plan holds a review with code work before it: its work may be sent back (issue #1449), which the plan says."""
+    by = {t["key"]: t for t in tasks}
+    return any(t.get("skill") == autonomy.REVIEW_SKILL and code_before(t, by) is not None for t in tasks)
+
+
 def from_skill(skill: str, title: str, root: str) -> list:
     """A plan of one task: the key is the skill's name, the text is empty (the run's prompt is the plain request),
     no dependency."""
@@ -602,6 +625,9 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
             for t in limited) + "."]
     if passes_line(tasks):
         lines += ["", passes_line(tasks)]
+    if repairable(tasks):      # the plan says the round, and only a plan that said it starts one by itself
+        payload["repair_rounds"] = 1
+        lines += ["", phrases.en("PLAN_REPAIR_ROUND")]
     pace = f"Up to {limits['max_running']} tasks at a time; each" if limits.get("max_running") else "Each"
     lines += ["", f"{pace} run at most {limits.get('timeout_seconds')} s, retried at most "
                   f"{limits.get('retries')} times. At least {runs} runs.",

@@ -43,7 +43,7 @@ autonomous-with-policy whose approval expired acts as autonomous: its effects as
                                                 spend reads it (usd_metered = usd_recorded + usd_reserved, exactly)
   may_start(name, agents, facts, spent, billing)   (True, "") or (False, why): stopped, a cap reached for the billing of
                                                 the run about to start, or a billing nobody knows
-  review_action(task, pending, facts, proven, mandatory, consent=False)   "release" or "hold": whether a mode releases a review
+  review_action(task, pending, facts, proven, mandatory, consent=False)   "release", "send-back" or "hold": whether a mode releases a review, or sends its work back
   covers(approval, policy_sha256, effect, executed_today, now, resolved=None)   (True, "") or (False, why): whether a
                                                 standing approval covers one effect, inside every bound; a target
                                                 that is a class word is covered only by what the caller resolved
@@ -402,14 +402,15 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
        work is left out of it: hold;
     4b. its task's skill is the review skill (REVIEW_SKILL) and its recorded verdict (payload "verdict", from
        endings.review_verdict) is not in PASSING: hold, in every mode, whatever the proof or the consent. A review
-       opened before the verdict was recorded has none, so it is held;
+       opened before the verdict was recorded has none, so it is held; unless rule 9 sends it back;
     5. the pair that ran is not proven and the person gave no consent for it: hold. proven is lab or local evidence on the
        model that ran; consent is the person's consent (decision D38) for the agent's fixed model, true only for a run on
        that model recorded as autonomy by consent. Community evidence alone is neither: its output is reviewed;
     6. a mandatory milestone: hold, in every mode;
     7. the agent is not enabled, or its checkpoints are every-phase: hold;
     8. checkpoints milestones and the task is a milestone: hold;
-    9. otherwise release."""
+    9. otherwise release; a review that asked for changes and may be sent back by itself (payload "send_back" `auto`,
+       runtime/ops_send_back.py), which passed 1 to 8 as it stands, is "send-back" instead: it is never released by a mode."""
     if pending.get("kind") != "review":
         return "hold"
     payload = pending.get("payload") or {}
@@ -423,7 +424,8 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     made = payload.get("changeset") or {}
     if made.get("blocked") or "error" in made or made.get("left_out"):      # what an earlier try lost is for a person to check
         return "hold"
-    if task.get("skill") == REVIEW_SKILL and payload.get("verdict") not in PASSING:
+    back = task.get("skill") == REVIEW_SKILL and payload.get("verdict") == "request changes" and payload.get("send_back") == "auto"
+    if task.get("skill") == REVIEW_SKILL and payload.get("verdict") not in PASSING and not back:
         return "hold"
     if not (proven or consent) or mandatory:
         return "hold"
@@ -431,7 +433,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
         return "hold"
     if f["checkpoints"] == "milestones" and task.get("milestone"):
         return "hold"
-    return "release"
+    return "send-back" if back else "release"
 
 
 def _path_matches(path: str, pattern: str) -> bool:

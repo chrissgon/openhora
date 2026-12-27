@@ -16,6 +16,7 @@ import pytest
 import standin_tree as st
 import test_service as ts
 from test_interface_mocks import SHAPES, check_shape
+from test_send_back import failed_repair, review_card, tasks, tree  # noqa: F401  (`tree` is a fixture)
 
 lab, ops, ops_core, local = (st.load(n) for n in ("lab", "ops", "ops_core", "ops_reminders"))
 UTC = datetime.timezone.utc
@@ -261,6 +262,17 @@ def test_the_pages_status_reads_the_zone_again(desk, monkeypatch):
     assert said() == [None]
     monkeypatch.setenv("TZ", "Asia/Kolkata")      # no tzset here
     assert said() == [day("02:00")]
+
+
+def test_a_real_send_back_and_the_review_given_back_after_its_repair_failed_are_told(tree):
+    path, request = failed_repair(tree)      # the review asks for changes, the mode sends the work back, the repair fails
+    rows = tasks(path, request)
+    said = lambda key: [(c["from"], c["to"]) for c in ops.task_history(path, rows[key]["id"])["changes"]]
+    asked = [(None, "planned"), ("ready", "running"), ("running", "waiting"), ("waiting", "planned"), ("planned", "waiting")]
+    assert said("review") == asked and ops.task_history(path, rows["review"]["id"])["left_out"] == ["states"]
+    assert said("review-repair-1")[-2:] == [("running", "failed"), (None, "cancelled")]
+    ops.release(path, review_card(path)["id"])
+    assert said("review") == [*asked, ("waiting", "done")]
 
 
 # --- on the service ----------------------------------------------------------

@@ -730,6 +730,7 @@ NOT_OPEN: A decisão pendente 12 tem o status pending: não está aberta.
 NOT_OPEN_DONE: A decisão #12 não está mais aberta. Resultado: pending.
 NOT_REJECTABLE: A decisão pendente 12 é do tipo plan: rejeitar vale só para um plano, um aceite, uma ação ou uma pergunta.
 NOT_RELEASABLE: A decisão pendente 12 é do tipo plan: ela se responde, não se libera.
+NOT_SENT_BACK: #12 não pode voltar para ser corrigido. Só pode voltar código que uma revisão não aprovou, enquanto essa revisão estiver aberta.
 NOT_STARTED: O agente planner não pode começar agora: it is the only free slot. Nada foi feito.
 NO_CARD: Decida pela mensagem que enviei a você. Para vê-la de novo, envie /pending.
 NO_MATCH: Nenhuma fonte deste projeto parece falar disso. Se você sabe qual é, escreva @ e o nome dela: 41, 42.
@@ -985,6 +986,7 @@ PLAN_NOT_LAST: Para confirmar, responda "sim" à pergunta que termina em "Posso?
 PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou responda a ela, ou peça de novo.
 PLAN_NOT_PLANNED: Não planejado 3: the first item. O que o agente de planejamento disse:
 PLAN_READING: Estou lendo primeiro a sua mensagem mais nova, então não fiz nada com esta resposta. Se a minha pergunta ainda valer, responda de novo.
+PLAN_REPAIR_ROUND: Se uma revisão pedir mudanças, o trabalho pode voltar uma vez para ser corrigido e revisado de novo, sem você se as suas configurações permitirem. São mais duas execuções por revisão. Depois disso, você decide.
 PLAN_REPLACED: Este plano foi trocado. Veja o novo.
 PLAN_REPLY_HOW_ACCOUNT: Responda com o nome da conta.
 PLAN_REPLY_HOW_EMAIL: Responda "sim" a esta mensagem para confirmar.
@@ -1111,7 +1113,9 @@ REST_OF_REQUEST: o resto deste pedido
 RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode.
 RETRY_READY: A tarefa 12 já está pronta para rodar.
 REVIEW_ASKS_CHANGES: A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_ASKS_CHANGES_AUTO: A revisão pediu mudanças. Veja abaixo o que ela encontrou. Se as suas configurações permitirem, o trabalho volta sem você para ser corrigido e revisado de novo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_REPAIR_FAILED: O trabalho voltou depois da revisão, mas a correção não terminou, então ele parou aqui. Veja abaixo o que a revisão encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.
 RM_BEING_SENT: O lembrete 3 está sendo enviado agora.
@@ -1191,6 +1195,7 @@ RV_NOT_REVISABLE: Para mudar este pedido de aprovação, rejeite-o e peça a mud
 RV_RECIPIENTS: Só consigo trocar quem recebe quando este pedido de aprovação tem um destinatário e a sua mensagem traz só a troca e o novo endereço completo, sem nome, cópia ou outro ajuste. Ele continua como estava.
 RV_REPLACED: Esse pedido de aprovação foi trocado por um mais novo. Ajuste o mais novo, ou peça de novo.
 SEND_LINE: Envie one line of text
+SENT_BACK: #42: o trabalho voltou para ser corrigido. Depois ele será revisado de novo.
 SKIPPED: Não lidas, grandes demais para uma pergunta: Ana Lima.
 SNAPSHOT_HERE: Perguntas sobre os seus e-mails e a sua agenda não são respondidas por aqui. Pergunte na página da plataforma. Nada foi feito.
 SOURCE_REFUSED: Não consegui usar uma das fontes: it is the only free slot Nada foi feito.

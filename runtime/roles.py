@@ -10,6 +10,9 @@ The runtime's wiring to named skills is one file, not a constant in four modules
   router         the skill that routes a request (runtime/router.py)
   brief          the skill whose route plans one brief task (runtime/plan.py)
   subtask        the skill a product-backlog task runs in (runtime/plan.py)
+  review         the skill whose verdict code reads (runtime/autonomy.py)
+  repair         the skill that repairs what a review found (runtime/ops_send_back.py)
+  code_writers   the skills whose task, before a review, is work a review can send back (runtime/plan.py, runtime/ops_send_back.py)
   design         the skill that designs from the project's code, so a plan of it alone runs without the web (runtime/plan.py)
   code_areas     the skill areas whose tasks change versioned files (runtime/workcopy.py)
   packs_in_use   the packs whose skills must have a whole runtime manifest (runtime/manifest.py)
@@ -40,8 +43,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 FILE = os.path.join(HERE, "roles.json")
-SKILL_KEYS = ("router", "brief", "subtask", "review", "design")
-KEYS = SKILL_KEYS + ("code_areas", "packs_in_use")
+SKILL_KEYS = ("router", "brief", "subtask", "review", "repair", "design")
+KEYS = SKILL_KEYS + ("code_writers", "code_areas", "packs_in_use")
 OPTIONAL_SKILL_KEYS = ("answer",)   # present only when a skill of the checkout answers from the sources (AQ-1 reads it; the skill is AQ-2)
 AREAS = ("business", "product", "brand", "design", "engineering", "delivery", "marketing", "ai", "core", "assistant")
 
@@ -84,6 +87,11 @@ def load(root=None, file=None) -> dict:
         name = data[key]
         if not isinstance(name, str) or not os.path.isfile(os.path.join(root, "skills", str(name), "SKILL.md")):
             raise RolesError(f"roles: `{key}` is {name!r}, which is not a folder of skills/ with a SKILL.md")
+    if not _texts(data["code_writers"]):
+        raise RolesError("roles: `code_writers` is not a non-empty list of texts")
+    for name in data["code_writers"]:
+        if not os.path.isfile(os.path.join(root, "skills", name, "SKILL.md")):
+            raise RolesError(f"roles: `code_writers` holds {name!r}, which is not a folder of skills/ with a SKILL.md")
     if not _texts(data["code_areas"]):
         raise RolesError("roles: `code_areas` is not a non-empty list of texts")
     for area in data["code_areas"]:
