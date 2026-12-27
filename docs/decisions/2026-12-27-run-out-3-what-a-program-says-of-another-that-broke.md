@@ -1,0 +1,19 @@
+## 2026-12-27: what a program says of another that broke keeps no words of the content (RUN-OUT-3, part 2a; #1496)
+
+**The decision.** `docs/decisions/2026-12-26-run-out-3-the-logs-keep-no-words-of-the-content.md` left the places where a program keeps the end of the standard error of one it started. When that program broke, its standard error ends in the message of its traceback, which can quote a comment, a post, a document or an answer. One function, `without_message` of `providers/resolve.py`, now reads that text before it is cut: a traceback is its class, files and lines, and what follows its first line is dropped. It was the social handler's (part 1), which now calls it.
+
+**Where.** Every provider's verb (`resolve.invoke`: the reason, the tail and the last line of a `ProviderCallError`); `_cli` of `runtime/handlers/published_posts.py`; the engagement gate in `runtime/effect_reply.py`, whose `why` goes to the inbox item, the project's inbox file and the engagement log; the payload builder (`runtime/publish_payload.py`); a document's checker (`runtime/documents.py`); the containers of the converter, the exporter and the script runner (`last_words` of `providers/_container.py`). The start of `runtime/messaging.py` sends what no code caught to its log as its type and place, as the service and the MCP server do.
+
+**Why `providers/resolve.py`.** The handlers, the runtime and the containers' providers all reach it already, it is one file a scheduled tick may carry in its snapshot, and it is itself the largest of these places. `runtime/error_place.py` cannot hold it: a provider never reads the runtime.
+
+**What keeps its words.** Everything a program prints that is not a traceback: `error: changed: ...`, `403 not enough permissions`, a limit of the platform. The exit code and the kind of the error are as they were, so what a caller decides is too. One case differs: a provider that broke with the word `changed:` or `taken:` inside the message of its traceback was read as that refusal, by accident, and is now a failure of the provider.
+
+**The cost.** The message is lost at these places, for a person who types the command too. The class, the file and the line stay. To read the message, run the program that broke by hand: the reason names it.
+
+**A container that printed more than 64 KiB** is said by its exit code: the line a traceback begins with may be in the part that was dropped.
+
+**Limits.** A program that prints an error's message itself, without a traceback, is quoted (`error: <message>`). A child that joins its own child's traceback into one line is quoted up to that traceback's header; when it cut the header off, its message passes, so the cut must come after the reading. A scheduled tick keeps its old copies of `social.py` and `providers/resolve.py` until it is scheduled again; with no `resolve.py` at hand it says `unexpected error` alone. The kept output files of a scheduled job hold what the job printed. A program that does not compile prints the line it failed at and its message with no traceback header, and is quoted: that line is code, not content.
+
+**Rejected.** The function in the runtime's leaf and a copy in the others: three copies. The exit code alone for a program that broke: the file and the line are what finds the fault. A closed code, as the transcriber does: these reasons are read by a person who repairs.
+
+**Left for part 2b**, in files other packages hold: `runtime/ops_runs.py` (its three places and the recorder's standard error, planned with this part), `runtime/ops_round.py`, `runtime/cli.py`, `runtime/ops_task_run.py`, three lines of `runtime/messaging_bridge.py`, `handler_call` of `runtime/ops.py`, two scripts read by `runtime/plan.py`, and `runtime/handlers/social_vote_job.py`, a scheduled copy that stands alone.
