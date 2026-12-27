@@ -402,7 +402,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
        work is left out of it: hold;
     4b. its task's skill is the review skill (REVIEW_SKILL) and its recorded verdict (payload "verdict", from
        endings.review_verdict) is not in PASSING: hold, in every mode, whatever the proof or the consent. A review
-       opened before the verdict was recorded has none, so it is held;
+       opened before the verdict was recorded has none, so it is held; unless rule 9 sends it back;
     5. the pair that ran is not proven and the person gave no consent for it: hold. proven is lab or local evidence on the
        model that ran; consent is the person's consent (decision D38) for the agent's fixed model, true only for a run on
        that model recorded as autonomy by consent. Community evidence alone is neither: its output is reviewed;

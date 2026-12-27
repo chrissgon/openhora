@@ -14,7 +14,8 @@ Sending back releases, approves, sends and publishes nothing: what waited on the
       set up and none owns the repair. "auto" only when all hold: the verdict is "request changes"; the card that planned this
       task said the round (`repair_rounds`); it is the task's first round; the review changed no code (`changed`); and a
       blocking or high finding names a line of a file of the request's change set (`points`). The caller offers nothing for a
-      review whose change set is blocked or was not read.
+      review whose change set is blocked or was not read, and turns "auto" into "person" when the card waits for the person
+      anyway: an ending other than `done`, work of an earlier try left out, a mandatory milestone.
   send_back(ctx, pending_id, by, actor)
       the send-back itself (store review_send_back): the decision resolved `sent_back`, a repair task of the role `repair`
       added, the review waiting on it. The repair keeps the milestone, model, language, limits and `web_off` of the code task
@@ -92,8 +93,8 @@ def _planned_with_the_round(ctx: dict, task: dict) -> bool:
 
 
 def changed(outputs, made, start) -> list:
-    """The paths the run itself changed, outside its declared outputs: what its change set `made` holds differently from
-    `start`, the one it was made from."""
+    """The paths the review task changed, outside its declared outputs, in any of its runs: what the run's change set
+    `made` holds differently from `start`, the newest one another task stored (changeset.of_others)."""
     was = {f["path"]: (f["sha256"], f["executable"]) for f in (start or {}).get("files") or []}
     now = {f["path"]: (f["sha256"], f["executable"]) for f in made["files"]}
     moved = {p for p in set(was) | set(now) if was.get(p) != now.get(p)}

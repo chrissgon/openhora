@@ -418,6 +418,12 @@ def newest(run_dirs, task_id=None):
     return next((s for s in _sets(run_dirs) if task_id is None or s.get("task") == task_id), None)
 
 
+def of_others(run_dirs, task_id: int):
+    """The newest unblocked set of the request that another task stored, or None: what a review's work is held against,
+    so that code any of its own runs changed counts (runtime/ops_send_back.py)."""
+    return next((s for s in _sets(run_dirs) if s.get("task") != task_id and not s.get("blocked")), None)
+
+
 def kept(run_dirs, task_id: int):
     """The blocked set this task starts from, whole, or None: its newest kept one, with no unblocked set and no set of
     another task stored after it."""

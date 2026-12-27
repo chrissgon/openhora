@@ -75,7 +75,7 @@ def test_the_same_key_is_never_added_twice(conn):
     assert store.pending_get(conn, second)["status"] == "open"      # nothing was recorded
 
 
-def test_an_answered_or_cancelling_review_is_not_sent_back(conn):
+def test_an_answered_review_is_not_sent_back(conn):
     request, ids, pending_id, _ = waiting_review(conn)
     store.pending_resolve(conn, pending_id, resolution="answered", by="user", answer="look again")
     with pytest.raises(store.StoreError):
@@ -118,3 +118,25 @@ def test_a_task_that_only_looks_like_a_repair_keeps_its_request_open(conn):
     store.task_stop(conn, ids["review-repair-1"], by="user")
     store.task_stopped(conn, ids["review-repair-1"])
     assert store.task_get(conn, request["request"])["state"] != "done"      # no decision was sent back
+
+
+def being_cancelled(conn, request) -> None:
+    conn.execute("UPDATE tasks SET stop_requested_at = updated_at, stop_requested_by = 'user' WHERE id = ?", (request,))
+
+
+def test_a_request_being_cancelled_is_not_sent_back(conn):
+    request, ids, pending_id, _ = waiting_review(conn)
+    being_cancelled(conn, request)
+    with pytest.raises(store.StoreError, match="being cancelled"):
+        store.review_send_back(conn, pending_id, repair=REPAIR, by="user")
+    assert store.pending_get(conn, pending_id)["status"] == "open" and "review-repair-1" not in by_key(conn, request)
+
+
+def test_a_request_being_cancelled_gets_no_review_back(conn):
+    request, ids, pending_id, run_id = waiting_review(conn)
+    out = store.review_send_back(conn, pending_id, repair=REPAIR, by="user")
+    run_to(conn, out["repair_id"], status="failed")
+    being_cancelled(conn, request)
+    with pytest.raises(store.StoreError, match="being cancelled"):
+        again(conn, ids["review"], run_id, out["repair_id"])
+    assert by_key(conn, request)["review"]["state"] == "planned"

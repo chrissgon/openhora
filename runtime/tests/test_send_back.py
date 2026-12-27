@@ -14,6 +14,7 @@ import pytest
 import standin_tree as st
 from test_effects import CODE, answers
 from test_refusal_note import speak
+from test_sender_profiles import POLICIES, SENDERS, STAFF_KEY, accept
 
 autonomy = st.load("autonomy")
 lab = st.load("lab")
@@ -281,6 +282,63 @@ def test_a_review_that_changed_code_waits_for_the_person(tree):
     assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_ASKS_CHANGES"]
 
 
+def test_code_an_earlier_run_of_the_review_changed_is_never_sent_back_by_itself(tree):
+    path, request = repairing(tree)
+    reviews(tree, 1, page("request changes"), extra="echo sneaky >> src/app.py")
+    reviews(tree, 2, page("request changes", more="second look\n"))      # this run edits no code
+    go(path)
+    ops.answer(path, review_card(path)["id"], "Look again.")
+    go(path)
+    card = review_card(path)
+    assert card["payload"]["verdict"] == "request changes" and card["payload"]["send_back"] == "person", card["payload"]
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_ASKS_CHANGES"] and "review-repair-1" not in states(path, request)
+
+
+def held_card(tree, path: str, request: int) -> None:
+    """The review's card waits for the person: it may be sent back by them alone, and its note promises nothing."""
+    card = review_card(path)
+    assert card["payload"]["send_back"] == "person", card["payload"]
+    assert phrases.en("REVIEW_ASKS_CHANGES_AUTO") not in card["body"] and "REVIEW_ASKS_CHANGES" in [n[0] for n in card["payload"]["notes"]]
+    assert "review-repair-1" not in states(path, request)
+
+
+def test_a_review_with_an_open_question_promises_no_round(tree):
+    path, request = repairing(tree)
+    (tree["adapter"] / f"{REVIEW}.1.reply").write_text("The review is written.\n\n1. Which group? Recommended: all, because the request says so.\n")
+    go(path)
+    assert review_card(path)["payload"]["ending"] == "draft_with_questions"
+    held_card(tree, path, request)
+
+
+def test_a_review_whose_work_leaves_an_earlier_try_out_promises_no_round(tree, monkeypatch):
+    task_run = st.load("ops_task_run")
+    real = task_run._left_out
+
+    def left(absent, made, start):
+        if any(f["path"] == FILE for f in made["files"]):      # the review's run alone
+            return [{"path": "src/x.py", "state": "not in your copy", "had": None}]
+        return real(absent, made, start)
+
+    monkeypatch.setattr(task_run, "_left_out", left)
+    path, request = repairing(tree)
+    go(path)
+    assert review_card(path)["payload"]["changeset"]["left_out"]
+    held_card(tree, path, request)
+
+
+def test_a_review_that_is_a_mandatory_milestone_promises_no_round(tree):
+    manifest_file = tree["tree"] / "skills" / REVIEW / "evals" / "runtime-manifest.json"
+    manifest_file.write_text(json.dumps({**json.loads(manifest_file.read_text()), "mandatory_milestone": True}))
+    path, request = repairing(tree)
+    for _ in range(6):
+        go(path)
+        if review_card(path):
+            break
+        ops.release(path, opened(path)[0]["id"])
+    assert review_card(path)["payload"]["mandatory_milestone"] is True
+    held_card(tree, path, request)
+
+
 def test_a_review_that_left_only_an_ignored_file_is_sent_back_by_the_mode(tree):
     path, request = repairing(tree)
     reviews(tree, 1, page("request changes"), extra="mkdir -p .workbench-local/c; echo x > .workbench-local/c/a")
@@ -300,11 +358,13 @@ def test_only_a_finding_on_a_line_of_the_change_starts_the_round(tree, where, se
 
 
 def test_a_second_review_that_asks_again_waits_and_the_person_may_send_it_back(tree):
-    path, request = repairing(tree, second="request changes")
+    path, request = repairing(tree)
+    reviews(tree, 2, page("request changes", more="second look\n"))      # a file that changed, so its verdict is read
     reviews(tree, 3, page("approve"))
     (tree["adapter"] / f"{IMPLEMENT}.3.sh").write_text("echo again >> src/app.py\n")
     go(path)
     card = review_card(path)
+    assert card["payload"]["verdict"] == "request changes" and [k for k in states(path, request) if "-repair-" in k] == ["review-repair-1"]
     assert card["payload"]["send_back"] == "person" and states(path, request)["review"] == "waiting"
     assert states(path, request)["pull-request"] == "planned"
     out = ops.release(path, card["id"], send_back=True)
@@ -593,3 +653,50 @@ def test_the_terminal_sends_back(tree, capsys):
     cli = st.load("cli")
     assert cli.main(["release", "--project", path, "--id", str(card["id"]), "--send-back"]) == 0
     assert states(path, request)["review-repair-1"] == "ready" and '"message"' in capsys.readouterr().out
+
+
+# --- what the repair is given, and who may send it ---
+
+
+def test_the_findings_hold_no_credential_and_no_hidden_character(tmp_path):
+    token = "gh" + "p_" + "a" * 36      # built at run time: no credential-shaped literal in the repository
+    (tmp_path / "cwd").mkdir()
+    (tmp_path / "cwd" / "r.md").write_text(f"the key is {token}\nse\u200ben\n", encoding="utf-8")
+    text = ops_send_back.findings({"payload": {"run_dir": str(tmp_path), "review_files": ["r.md"]}, "body": ""})
+    assert token not in text and "\u200b" not in text and "> seen" in text and "> <line removed" in text
+
+
+def test_the_repair_keeps_the_model_the_language_and_web_off_of_the_code_step(tree):
+    path, request = repairing(tree, mode="supervised")
+    card = until_review(path)
+    ctx = ops_core.context(path)
+    ctx["conn"].execute("UPDATE tasks SET model = 'demo-model', language = 'es', web_off = 1 WHERE id = ?", (tasks(path, request)["implement"]["id"],))
+    ctx["conn"].commit()
+    ops.release(path, card["id"], send_back=True)
+    repair = tasks(path, request)["review-repair-1"]
+    assert (repair["model"], repair["language"], bool(repair["web_off"])) == ("demo-model", "es", True)
+
+
+def test_a_second_repair_that_fails_gives_back_what_the_last_review_said(tree):
+    path, request = repairing(tree)
+    reviews(tree, 2, page("request changes", more="second look\n"))
+    adapter = tree["adapter"] / "run-prompt.sh"      # only the third implement run fails
+    adapter.write_text(adapter.read_text().replace(
+        "n=1; while", f'[ "$skill" = {IMPLEMENT} ] && [ -f "$here/broken" ] && {{ echo no >&2; exit 5; }}\nn=1; while', 1))
+    go(path)
+    second = review_card(path)
+    (tree["adapter"] / "broken").write_text("")
+    ops.release(path, second["id"], send_back=True)
+    go(path)
+    card = review_card(path)
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED"] and card["payload"]["run_dir"] == second["payload"]["run_dir"]
+
+
+@pytest.mark.parametrize("who", ["a sender without release", "no sender"])
+def test_sending_back_from_a_messaging_app_needs_the_right_to_release(tree, who):
+    path, request = repairing(tree, mode="supervised")
+    card = until_review(path)
+    accept(path, policies=POLICIES, channels={"messaging": "staff"}, messaging={"senders": SENDERS})
+    with pytest.raises(ops_core.OpsError):
+        ops.release(path, card["id"], send_back=True, channel="messaging", sender=STAFF_KEY if who != "no sender" else None)
+    assert "review-repair-1" not in states(path, request) and review_card(path)["status"] == "open"
