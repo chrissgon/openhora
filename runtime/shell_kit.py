@@ -77,6 +77,18 @@ def projects_of(paths, ops_module) -> list:
     return out
 
 
+# What the list of projects says of one that cannot be read, by its `problem`.
+UNREAD = {
+    "folder": "The folder of this project was not found. It may have been moved, renamed or deleted.",
+    "settings": "The settings of this project cannot be read. Nothing new starts in it until they are corrected.",
+    "store": "The saved work of this project cannot be read. Work in it may not start until this is fixed.",
+    "busy": "This project is busy and did not answer. Try again in a moment.",
+    "fault": "Something went wrong while reading this project. Try again in a moment. If it stays, openhora needs to be restarted.",
+}
+# What the store's code raises for a row it cannot read (the JSON of a column): damaged saved work, though no class of SQLite's. A plain ValueError is not one.
+DAMAGED_ROW = ("JSONDecodeError", "UnicodeDecodeError", "RecursionError")
+
+
 def default_log(line: str) -> None:
     print(line, file=sys.stderr, flush=True)
 
@@ -110,6 +122,7 @@ class Jobs:
         self.exclusive = {}      # project id -> what holds the project's model slot
         self.threads = []
         self.stopping = threading.Event()
+        self.unread = {}         # a project id, or ("version", id) -> what the log last said of a read of it that failed
 
     def running(self, project: str, ignoring=()) -> bool:
         """True when a job of the project is running; the jobs of the operations named in `ignoring` do not count."""
@@ -252,31 +265,66 @@ class Jobs:
             for thread in alive:
                 thread.join(0.5)
 
-    def projects_list(self) -> dict:
+    def _settings(self, path: str) -> dict:
+        """The settings of one project as they are now: the light read of the operations layer (ops_reads.settings), or `config` where a stand-in has none."""
+        light = getattr(getattr(self.ops, "ops_reads", None), "settings", None)
+        return light(path) if light else self.ops.config(path)
+
+    def _unread(self, entry: dict, error: Exception) -> None:
+        """Mark a project of the list that could not be read: `problem`, a word of UNREAD, and that word's sentence, never the error's own message, which can
+        quote a path, a value of the settings or a row. It is listed as not accepted, so nothing else of it is asked. The log gets the error's place, once while it repeats."""
+        refusal = isinstance(error, self.ops.OpsError)
+        of_store, code = getattr(error, "of_store", False), getattr(error, "code", None)
+        of_database = any(kind.__module__ == "sqlite3" for kind in type(error).__mro__)      # the kit opens no database and imports none
+        if not os.path.isdir(entry["folder"]):
+            word = "folder"
+        elif of_database and type(error).__name__ == "OperationalError" and "is locked" in str(error):
+            word = "busy"
+        elif (getattr(error, "of_platform", False) or (of_store and code == 1)      # code 1 of a store that opens: a newer version made it
+              or not (refusal or of_database or isinstance(error, OSError) or type(error).__name__ in DAMAGED_ROW)):
+            word = "fault"
+        else:
+            word = "settings" if refusal and code == 3 and not of_store else "store"
+        entry.update(config={"accepted": False}, problem=word, message=UNREAD[word])
+        self.say_once(entry["id"], f"project {entry['id']} cannot be read ({word}): {trail(error)}")
+
+    def say_once(self, key, line: str) -> None:
+        """Log `line` unless it is the last one said of `key`. Whoever reads `key` well again takes it out of `unread`."""
+        if self.unread.get(key) != line:
+            self.unread[key] = line
+            self.log(line)
+
+    def projects_list(self, more=None) -> dict:
         """{"projects": [...]}: each project with its `folder` (the absolute path the shell was given, which is the word
         a `--project` takes: the page writes the restart line with it), its configuration's hash and whether it was
         accepted, and, when it was, the number of pending decisions, the tasks that run (`running_tasks`, their ids;
         `running_task` is the oldest, kept for a page that reads one) and the request a router run holds (`routing_request`, from `routing` of each request of `status`; null when none). A project whose
         configuration is not accepted (or cannot be read) is listed with accepted false, the operation's refusal as
-        `message` and no counts: never refused."""
+        `message` and no counts: never refused. A project that cannot be read at all is listed too, marked (_unread), and the others are whole.
+        `more(found)`, when given, adds keys to a project whose settings were read, from the same read."""
         out = []
         for project in self.projects:
             entry = {"id": project["id"], "name": project["name"], "folder": project["path"], "config": {"accepted": False}}
+            out.append(entry)
             try:
-                found = self.ops.config(project["path"])
-            except self.ops.OpsError as e:
-                entry["message"] = str(e)
-                out.append(entry)
+                found = self._settings(project["path"])
+            except Exception as e:
+                self._unread(entry, e)
                 continue
             entry["config"] = {"sha256": found["sha256"], "accepted": bool(found["accepted"])}
             try:
                 state = self.ops.status(project["path"])
-            except self.ops.OpsError as e:
+            except Exception as e:
+                if type(e).__name__ != "NotAccepted":
+                    self._unread(entry, e)
+                    continue
                 entry["message"] = str(e)
             else:
                 entry["open_pending"] = len(state["pending"])
                 entry["running_tasks"] = sorted(t["id"] for r in state["requests"] for t in r["tasks"] if t["state"] == "running")
                 entry["running_task"] = entry["running_tasks"][0] if entry["running_tasks"] else None
                 entry["routing_request"] = next((r["id"] for r in state["requests"] if r.get("routing")), None)
-            out.append(entry)
+            self.unread.pop(project["id"], None)
+            if more:
+                entry.update(more(found))
         return {"projects": out}
