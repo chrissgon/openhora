@@ -54,7 +54,7 @@ A project whose configuration is not accepted, or whose accepted configuration l
 (one log line naming it and why, when its state changes) and looked at again every notice period; it is served from its
 accepted file the moment it is ready. With every project skipped the bridge keeps running.
 
-Exit codes: 0 stopped, 2 usage error (also a state folder that is not safe), 3 a folder given is not a configured project, or
+Exit codes: 0 stopped, 2 usage error (also a state folder that is not safe), 3 a path given is no project (a damaged project is not one), or
 the messenger provider is not configured (also: another program reads the same bot's updates, or a webhook is set; the
 error above says which), 4 another bridge already serves the platform for this user.
 Standard library only. Runs on Python 3.9.
@@ -135,7 +135,7 @@ def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVE
     out = out or sys.stdout
     stop = stop or threading.Event()
     try:
-        found = shell_kit.projects_of(argv_projects, ops_module)
+        found = shell_kit.projects_of(argv_projects, ops_module, log)
         if not found:
             raise ops_module.OpsError("no project was given", 2)
         state_dir = state_dir or ledgers.prepare_state_dir()
