@@ -44,7 +44,7 @@ function meterRow(m, unit, href) {
     else first = h("span", {});
     parts.push(h("div", { class: "wb-blk-meter-line wb-blk-meter-sub" }, first, h("span", { class: "wb-blk-meter-pct", text: `${m.pct}%` })));
   }
-  return /** @type {HTMLElement} */ (h("a", { class: "wb-blk-meter-row", href, "aria-label": m.label }, ...parts));
+  return /** @type {HTMLElement} */ (h("a", { class: "wb-blk-meter-row", href, "data-key": `credential ${m.name}`, "aria-label": m.label }, ...parts));
 }
 
 /**

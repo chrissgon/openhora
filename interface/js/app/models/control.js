@@ -539,7 +539,7 @@ export function runsOf(answer, states, chosen, today) {
     const price = isRec(r.price) ? r.price : null;
     const stale = items(r.marks).includes("stale");
     return {
-      start: whenWords(r.started_at), kind: word(r.lane_kind) || word(r.row_kind) || "-", agent: agentRef(r.agent, states),
+      id: r.id, start: whenWords(r.started_at), kind: word(r.lane_kind) || word(r.row_kind) || "-", agent: agentRef(r.agent, states),
       skill: word(r.skill) ? { name: word(r.skill), version: word(r.skill_version) } : null, model: word(r.model) || "-", adapter: word(r.adapter) || "-",
       credential: word(r.credential) || "-", provider: word(r.provider) || "-", billing: word(r.billing) || "unknown",
       status: /** @type {"done" | "failed"} */ (runStatus(r.status)), attempts: finite(r.attempts) ? String(r.attempts) : "-", duration: durationWords(r.duration_ms),

@@ -52,7 +52,7 @@ const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSi
  * @param {((name: string) => void) | undefined} onEditShort
  */
 function shortRow(name, short, onEditShort) {
-  const edit = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": `Edit the short name of ${name}`, title: "Edit the short name" }, icon("pencil", 14));
+  const edit = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": `Edit the short name of ${name}`, "data-key": `short ${name}`, title: "Edit the short name" }, icon("pencil", 14));
   edit.addEventListener("click", () => { if (onEditShort) onEditShort(name); });
   return h("div", { class: "wb-blk-pl-short" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "Short name" }), h("code", { class: "wb-blk-t-code", text: short }), edit);
 }
@@ -86,9 +86,9 @@ function oneFields(one, prefix) {
  */
 export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
   const place = model.place || null;
-  const backRow = h("div", { class: "wb-blk-pl-backrow" }, button("Back to sources", handlers.onBack, { kind: "link", glyph: "arrow-left", cls: "wb-blk-pl-back" }));
+  const backRow = h("div", { class: "wb-blk-pl-backrow" }, button("Back to sources", handlers.onBack, { kind: "link", glyph: "arrow-left", cls: "wb-blk-pl-back", key: "back to sources" }));
   const cards = h("div", { class: "wb-blk-pl-cards", role: "group", "aria-label": "Where is it?" }, ...PLACES.map((p) => {
-    const card = h("button", { class: `wb-blk-pl-card${p.key === place ? " is-sel" : ""}`, type: "button", "aria-pressed": p.key === place ? "true" : "false" },
+    const card = h("button", { class: `wb-blk-pl-card${p.key === place ? " is-sel" : ""}`, type: "button", "aria-pressed": p.key === place ? "true" : "false", "data-key": `place ${p.key}` },
       h("span", { class: "wb-blk-pl-card-t" }, icon(p.glyph, 16), h("span", { text: p.name })), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: p.line }));
     card.addEventListener("click", () => { if (handlers.onPlace) handlers.onPlace(p.key); });
     return card;
@@ -117,7 +117,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
       const made = oneFields(model.one, prefix);
       fields = made;
       pick = [dropZone({ id: `${prefix}-file`, label: "File", hint: `${TYPES} each`, files: [{ name: files[0].name, size: files[0].size }], onFiles: handlers.onFiles, onRemove: handlers.onRemoveFile }), ...made.nodes];
-      footer = foot(null, button("Add source", addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
+      footer = foot(null, button("Add source", addOne, { kind: "solid", key: "add", busy: model.busy ? "Adding..." : null }));
     } else {
       const kept = files.filter((f) => !f.refused).length;
       pick = [dropZone({ id: `${prefix}-files`, label: "Files", hint: `${TYPES} each`, multiple: true, over: model.over, onFiles: handlers.onFiles })];
@@ -125,7 +125,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
         pick.push(h("ul", { class: "wb-blk-pl-uplist", "aria-label": "Chosen files" }, ...files.map((f) => h("li", { class: `wb-blk-pl-up${f.refused ? " is-refused" : ""}` },
           fileRow({ name: f.name, size: f.size }, handlers.onRemoveFile),
           f.refused ? h("small", { class: "wb-blk-pl-error", role: "alert", text: f.refused }) : shortRow(f.name, f.short || "", handlers.onEditShort)))));
-        footer = foot(kept === 1 ? "1 file" : `${kept} files`, button(addWord(kept), addOne, { kind: "solid", disabled: kept === 0, busy: model.busy ? "Adding..." : null }));
+        footer = foot(kept === 1 ? "1 file" : `${kept} files`, button(addWord(kept), addOne, { kind: "solid", key: "add", disabled: kept === 0, busy: model.busy ? "Adding..." : null }));
       }
     }
   } else {
@@ -139,20 +139,20 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
       const crumbs = picker.crumbs || [];
       const nav = spec.root ? h("nav", { class: "wb-blk-pl-crumb", "aria-label": "Location" }, ...crumbs.flatMap((c, i) => {
         if (i === crumbs.length - 1) return [h("span", { class: "wb-blk-pl-crumb-here", "aria-current": "location", text: c })];
-        const b = button(c, () => { if (handlers.onCrumb) handlers.onCrumb(i); }, { kind: "link", cls: "wb-blk-pl-crumb-b" });
+        const b = button(c, () => { if (handlers.onCrumb) handlers.onCrumb(i); }, { kind: "link", cls: "wb-blk-pl-crumb-b", key: `folder ${i} ${c}` });
         return [b, h("span", { class: "wb-blk-t-muted", "aria-hidden": "true", text: "/" })];
       })) : null;
-      const input = h("input", { class: "pui-input", type: "search", placeholder: spec.search, "aria-label": spec.search, value: picker.query || null });
+      const input = h("input", { class: "pui-input", type: "search", placeholder: spec.search, "aria-label": spec.search, "data-key": "search", value: picker.query || null });
       input.addEventListener("input", () => { if (handlers.onSearch) handlers.onSearch(/** @type {HTMLInputElement} */ (input).value); });
       const items = picker.items || [];
       const rows = items.map((item) => {
         if (item.kind === "folder") {
-          const open = h("button", { class: "wb-blk-pl-row wb-blk-pl-pick wb-blk-inset-focus", type: "button", "aria-label": `Open the folder ${item.name}` },
+          const open = h("button", { class: "wb-blk-pl-row wb-blk-pl-pick wb-blk-inset-focus", type: "button", "aria-label": `Open the folder ${item.name}`, "data-key": `folder ${item.name}` },
             icon("folder", 16), h("span", { class: "wb-blk-pl-row-t", text: item.name }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: item.date }), icon("chevron-right", 16));
           open.addEventListener("click", () => { if (handlers.onOpenFolder) handlers.onOpenFolder(item.name); });
           return h("li", { class: "pui-list-item wb-blk-pl-li" }, open);
         }
-        const box = h("input", { type: "checkbox", class: "pui-checkbox", "aria-label": item.name, checked: Boolean(item.checked), disabled: Boolean(item.disabled) });
+        const box = h("input", { type: "checkbox", class: "pui-checkbox", "aria-label": item.name, "data-key": `pick ${item.name}`, checked: Boolean(item.checked), disabled: Boolean(item.disabled) });
         box.addEventListener("change", () => { if (handlers.onPick) handlers.onPick(item.name, /** @type {HTMLInputElement} */ (box).checked); });
         const label = h("label", { class: `wb-blk-pl-row wb-blk-pl-pick${item.checked ? " is-sel" : ""}${item.disabled ? " is-off" : ""}` }, box, icon(item.glyph || "file-text", 16),
           h("span", { class: "wb-blk-pl-pick-t" }, h("span", { class: "wb-blk-pl-row-t", title: item.name, text: item.name }), item.sub ? h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: item.sub }) : null),
@@ -167,9 +167,9 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
         const made = oneFields(model.one, prefix);
         fields = made;
         pick.push(...made.nodes);
-        footer = foot(null, button("Add source", addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
+        footer = foot(null, button("Add source", addOne, { kind: "solid", key: "add", busy: model.busy ? "Adding..." : null }));
       } else if (chosen > 1) {
-        footer = foot(`${chosen} selected`, button(addWord(chosen), addOne, { kind: "solid", busy: model.busy ? "Adding..." : null }));
+        footer = foot(`${chosen} selected`, button(addWord(chosen), addOne, { kind: "solid", key: "add", busy: model.busy ? "Adding..." : null }));
       }
     }
   }

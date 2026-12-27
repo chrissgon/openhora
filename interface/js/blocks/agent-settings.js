@@ -2,6 +2,7 @@
 // The Settings tab of the agent drawer (UB-08): Mode (the narrower modes as controls, the wider ones as commands, the standing approvals and the closed
 // Ended heading), Model (the fixed model, the rows with band and cost, the consent) and Autonomous work. Each draws and calls its handlers.
 
+import { rowKeys } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { section, badge, commandBlock, labelledCommand, kv, muted, reading, linkRow } from "./agent-parts.js";
@@ -33,7 +34,7 @@ export const AUTONOMY_WARNING = "Reviews of this agent's work are made by other 
 /** The closed "Ended" heading with its count, its muted line and one compact row for each ended approval. @param {Ended[]} ended @param {boolean} [open] */
 export function endedBlock(ended, open = false) {
   return h("details", { class: "wb-blk-agd-ended", open },
-    h("summary", {}, icon("chevron-right", 16), h("span", { text: "Ended" }), h("span", { class: "pui-badge pui-soft pui-muted pui-rounded-full", text: String(ended.length) })),
+    h("summary", { "data-key": "ended" }, icon("chevron-right", 16), h("span", { text: "Ended" }), h("span", { class: "pui-badge pui-soft pui-muted pui-rounded-full", text: String(ended.length) })),
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-ended-note", text: "Standing approvals this agent no longer holds" }),
     h("ul", { class: "pui-list wb-blk-agd-ended-list" }, ...ended.map((e) => h("li", { class: "pui-list-item wb-blk-agd-ended-row", "aria-label": `Ended standing approval ${e.name}` },
       h("span", { class: "wb-blk-t-name wb-blk-row-title", title: e.name, text: e.name }),
@@ -42,11 +43,13 @@ export function endedBlock(ended, open = false) {
 
 /** A standing approval row (design system, Standing approval row). @param {Approval} a @param {SettingsHandlers} handlers */
 function approvalRow(a, handlers) {
-  return h("div", { class: "wb-blk-agd-appr", role: "group", "aria-label": `Standing approval ${a.name}` },
+  const row = h("div", { class: "wb-blk-agd-appr", role: "group", "aria-label": `Standing approval ${a.name}` },
     h("div", { class: "wb-blk-agd-appr-line" }, h("span", { class: "wb-blk-t-name wb-blk-row-title", title: a.name, text: a.name }), badge(a.covers ? "theme" : "muted", a.covers ? "covers now" : "does not cover now")),
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-appr-sub", title: approvalLine(a), text: approvalLine(a) }),
     a.why ? h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-appr-sub", title: `Why not now: ${a.why}`, text: `Why not now: ${a.why}` }) : null,
     muted("It is ended in the terminal."), commandBlock(a.command, handlers.onCopy));
+  rowKeys(row, `approval ${a.name}`);
+  return row;
 }
 
 /** Mode. @param {ModeData} mode @param {SettingsHandlers} handlers */
@@ -55,7 +58,7 @@ export function modeSection(mode, handlers) {
   const parts = [h("dl", { class: "wb-blk-agd-kv" }, h("dt", { text: "Mode" }), h("dd", {}, h("strong", { text: mode.mode }))), muted(mode.description)];
   if (mode.narrower.length) {
     parts.push(h("div", { class: "wb-blk-agd-btns", role: "group", "aria-label": "Narrower modes" }, ...mode.narrower.map((word) => {
-      const b = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-agd-mode", type: "button", text: word });
+      const b = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-agd-mode", type: "button", text: word, "data-key": `mode ${word}` });
       b.addEventListener("click", () => handlers.onMode(word));
       return b;
     })));
@@ -81,7 +84,7 @@ export function modelSection(model, handlers) {
   const group = `wb-blk-agd-model-${radioGroups}`;
   /** @param {string} id @param {HTMLElement | null} mark @param {HTMLElement | null} sub */
   const row = (id, mark, sub) => {
-    const radio = h("input", { class: "pui-radio", type: "radio", name: group, "aria-label": id, checked: model.chosen === id });
+    const radio = h("input", { class: "pui-radio", type: "radio", name: group, "aria-label": id, "data-key": `model ${id}`, checked: model.chosen === id });
     radio.addEventListener("change", () => { if (handlers.onPick) handlers.onPick(id); });   // a pick, by a click or an arrow key, only picks: the Fix press writes
     return h("label", { class: "wb-blk-agd-row wb-blk-agd-model" }, radio,
       h("span", { class: "wb-blk-agd-model-line" }, h("span", { class: "wb-blk-t-code wb-blk-row-title", title: id, text: id }), mark),
@@ -98,7 +101,7 @@ export function modelSection(model, handlers) {
   /** @type {HTMLElement[]} */
   const parts = [kv([["Fixed model", model.fixed, true]]), h("div", { class: "wb-blk-agd-models", role: "radiogroup", "aria-label": "Model" }, ...rows)];
   if (model.fix) {
-    const fix = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: model.fix.label });
+    const fix = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: model.fix.label, "data-key": "fix" });
     fix.addEventListener("click", () => handlers.onModel(model.chosen));
     parts.push(muted(model.fix.note), fix);
   }
@@ -106,7 +109,7 @@ export function modelSection(model, handlers) {
   else if (model.consent) {
     parts.push(note("warn", model.consent.warning));
     if (model.consent.button) {
-      const consent = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: "I consent" });
+      const consent = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: "I consent", "data-key": "consent" });
       consent.addEventListener("click", () => handlers.onConsent());
       parts.push(consent);
     }

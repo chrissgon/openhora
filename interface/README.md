@@ -224,7 +224,7 @@ A panel that cannot be drawn says why in one way: `js/app/models/panel-state.js`
 | A project the inbox could not ask | Its name and why ("The decisions could not be read.", or the sentence of the row that fits), after the decisions of the others, with one Try again when asking again may help. The inbox then never says "Nothing waits for you.". |
 | A service unreachable at the first load | The terminal toast, and the list on a computer and the phone's building say what could not be read, never "Loading...". |
 | A decision taken on this page, or no longer there, opened again | The card says what was taken, or "There is no decision #13 in this project.", with why it cannot be read now; no word that decides is offered again. |
-| Where the focus goes when what held it is drawn again | A control is known by what it is for, never by its place: when its thing is gone the focus goes to the panel's Close, from a field to the panel, never to a control that acts. |
+| Where the focus goes when what held it is drawn again | It is given back by a key and by nothing else: every control of a panel that is drawn again carries a `data-key` made of what it is for and of the id of its thing (the agent, the task, the decision, the message), never of a text that changes. A control with no key, or whose thing is gone: the panel's Close, from a field the panel; never a control that acts on something else. The feed's "N new" pill, once it is gone, gives the focus to the lines, or to the chosen tab while the feed is closed. |
 | A list of projects that answers one as it was last read (`late`) | It is drawn, and the list alone is read again after 10 s, on a timer of its own, until none is late; the change signal of the others keeps its pace. |
 
 ## The phone layout

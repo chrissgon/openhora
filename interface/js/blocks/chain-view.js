@@ -5,6 +5,7 @@
 // It draws and calls its handlers: it answers, approves, releases, rejects, edits and deletes nothing, reads nothing and holds nothing. Every word that
 // came from data is set as text.
 
+import { rowKeys } from "./children.js";
 import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
@@ -45,13 +46,16 @@ export function avatar(agent, { agentLook, small = false, decorative = false } =
  * @param {Links} links
  * @returns {HTMLElement[]}
  */
-export function nameOf(agent, links) {
+export function nameOf(agent, links, role = "agent") {
   if (agent.state === "gone") {
     return [avatar(agent, links), h("span", { class: "wb-blk-t-name wb-blk-au-gone-name", title: agent.name, text: agent.name }),
       h("span", { class: "pui-badge pui-outline pui-muted", text: "no longer configured" })];
   }
-  return [avatar(agent, links), h("a", { class: "wb-blk-name-link wb-blk-t-name", href: links.agentHref(agent.id), title: agent.name, text: agent.name })];
+  return [avatar(agent, links), h("a", { class: "wb-blk-name-link wb-blk-t-name", href: links.agentHref(agent.id), "data-key": role, title: agent.name, text: agent.name })];
 }
+
+/** What a message is, for the keys of its links: when, from whom, to whom and of which kind. */
+export const messageKey = (/** @type {Message} */ m) => `message ${m.time} ${m.from.id} ${m.to.id} ${m.kind}`;
 
 /** The "→" between the sender and the receiver, named "to". */
 export function arrow() {
@@ -79,7 +83,7 @@ export function metaParts(message, links) {
     const words = resolutionWords(message.resolution);
     const who = message.resolution.agent;
     parts.push(h("span", { class: "wb-blk-cv-res" }, `${words.before} `, avatar(who, { agentLook: links.agentLook, small: true }),
-      h("a", { class: "wb-blk-name-link wb-blk-t-name", href: links.agentHref(who.id), title: who.name, text: who.name }), words.after ? ` ${words.after}` : null));
+      h("a", { class: "wb-blk-name-link wb-blk-t-name", href: links.agentHref(who.id), "data-key": "resolver", title: who.name, text: who.name }), words.after ? ` ${words.after}` : null));
   }
   return parts;
 }
@@ -91,7 +95,7 @@ export function metaParts(message, links) {
  */
 export function waitingLine(card, extra = "") {
   return h("div", { class: `wb-blk-t-small wb-blk-cv-wait ${extra}`.trim() }, h("span", { class: "wb-blk-cv-waitword", text: "waiting for you" }),
-    h("a", { class: "wb-blk-au-textlink", href: card.href, title: card.title, text: card.title }));
+    h("a", { class: "wb-blk-au-textlink", href: card.href, "data-key": `card ${card.href}`, title: card.title, text: card.title }));
 }
 
 /**
@@ -114,16 +118,18 @@ export function chainHead(chain) {
 export function messageEntry(message, links) {
   const paths = (message.paths || []).map((path) => h("a", { class: "wb-blk-cv-path", href: links.pathHref(path), title: `Open ${path} in the viewer` },
     icon("file", 12), h("span", { text: path })));
-  return h("li", { class: "pui-checkpoint" },
+  const entry = h("li", { class: "pui-checkpoint" },
     h("span", { class: "pui-checkpoint-icon" }, icon("message-square", 12)),
     h("div", { class: "wb-blk-cv-entry" },
       h("div", { class: "wb-blk-cv-line" },
-        h("span", { class: "wb-blk-au-who" }, ...nameOf(message.from, links)), arrow(), h("span", { class: "wb-blk-au-who" }, ...nameOf(message.to, links)),
+        h("span", { class: "wb-blk-au-who" }, ...nameOf(message.from, links, "from")), arrow(), h("span", { class: "wb-blk-au-who" }, ...nameOf(message.to, links, "to")),
         kindBadge(message.kind), h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-cv-time", text: message.time })),
       h("p", { class: "wb-blk-cv-text", text: message.text }),
       ...paths,
       h("div", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-cv-meta" }, ...metaParts(message, links)),
       message.waiting ? waitingLine(message.waiting) : null));
+  rowKeys(entry, messageKey(message));
+  return entry;
 }
 
 /**
@@ -177,10 +183,10 @@ export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref,
 
   // the way back, the head and its Close are made once: a re-render never takes a focused control out of the page
   const backLabel = h("span", { text: "" });
-  const backButton = h("button", { class: "pui-btn pui-link wb-blk-link-row wb-blk-cv-backlink", type: "button" }, icon("arrow-left", 16), backLabel);
+  const backButton = h("button", { class: "pui-btn pui-link wb-blk-link-row wb-blk-cv-backlink", type: "button", "data-key": "back" }, icon("arrow-left", 16), backLabel);
   backButton.addEventListener("click", () => onBack());
   const back = h("div", { class: "wb-blk-cv-back" }, backButton);
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close", "data-key": "close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   const head = h("div", { class: "pui-card-header wb-blk-card-head" }, h("h2", { class: "wb-blk-t-title", text: "Messages of this chain" }), h("span", { class: "wb-blk-head-gap" }), close);
   const grip = size ? gripButton(size, onGrip) : null;
@@ -196,12 +202,12 @@ export function createChainView({ onClose, onBack, onRetry, agentHref, pathHref,
     el.setAttribute("aria-label", size ? `${name}, ${size}` : name);
     const body = h("div", { class: "pui-card-content wb-blk-drawer-body wb-blk-cv-body" });
     if (state === "error") {
-      const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
+      const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again", "data-key": "again" });
       heedRetry(retry, onRetry);
       body.append(h("div", { class: "wb-blk-tfail" },
         h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: READ_FAILED })), retry));
     } else {
-      body.append(h("a", { class: "pui-btn pui-link wb-blk-link-row wb-blk-cv-audit", href: auditHref }, icon("message-square", 16), h("span", { text: "Messages between agents" })));
+      body.append(h("a", { class: "pui-btn pui-link wb-blk-link-row wb-blk-cv-audit", href: auditHref, "data-key": "audit" }, icon("message-square", 16), h("span", { text: "Messages between agents" })));
       if (chain) body.append(chainHead(chain));
       body.append(messageList(messages, links));
       if (chain && chain.stop) body.append(stopLine(chain.stop));

@@ -34,21 +34,21 @@ export function panel({ size = null, onGrip, onEscape, extra = "" }) {
  * @param {string} size @param {() => void} [onGrip]
  */
 export function gripButton(size, onGrip) {
-  const grip = h("button", { class: "pui-btn pui-link pui-surface wb-blk-tk-grip", type: "button", "aria-label": gripName(size), title: gripName(size) }, h("span", { class: "wb-blk-tk-bar" }));
+  const grip = h("button", { class: "pui-btn pui-link pui-surface wb-blk-tk-grip", type: "button", "aria-label": gripName(size), title: gripName(size), "data-key": "size" }, h("span", { class: "wb-blk-tk-bar" }));
   grip.addEventListener("click", () => { if (onGrip) onGrip(); });
   return grip;
 }
 
 /** The Close button of a head (the library's link-style icon button). @param {() => void} onClose */
 export function closeButton(onClose) {
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": WORDS.close, title: WORDS.close }, icon("x", 16));
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": WORDS.close, title: WORDS.close, "data-key": "close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   return close;
 }
 
 /** The link-style button "Back to <opener>", one control high, its text whole. @param {string} opener @param {() => void} onBack */
 export function backButton(opener, onBack) {
-  const back = h("button", { class: "pui-btn pui-link pui-surface wb-blk-tk-back", type: "button" }, icon("arrow-left", 16), h("span", { text: backWord(opener) }));
+  const back = h("button", { class: "pui-btn pui-link pui-surface wb-blk-tk-back", type: "button", "data-key": "back" }, icon("arrow-left", 16), h("span", { text: backWord(opener) }));
   back.addEventListener("click", () => onBack());
   return back;
 }
@@ -107,7 +107,7 @@ export function section(/** @type {string} */ name, /** @type {number | null} */
  * @param {{ command: string, copyLabel: string, onCopy: (command: string) => void, label?: string | null }} options
  */
 export function commandBox({ command, copyLabel, onCopy, label = null }) {
-  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-tk-copy", type: "button", "aria-label": copyLabel, text: WORDS.copy });
+  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-tk-copy", type: "button", "aria-label": copyLabel, "data-key": copyLabel, text: WORDS.copy });
   copy.addEventListener("click", () => onCopy(command));
   return h("div", { class: "wb-blk-tk-cmd" }, label ? h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: label }) : null,
     h("div", { class: "wb-blk-tk-command" }, h("code", { class: "wb-blk-t-code wb-blk-tk-command-code", text: command }), copy));

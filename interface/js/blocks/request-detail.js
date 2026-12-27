@@ -21,7 +21,7 @@ import { WORDS, requestRegionName, requestTitle, progressLine, stepsName, stepNa
 export function stepList(request, stepHref, lookOf) {
   const list = h("ol", { class: "pui-list pui-hoverable wb-blk-tk-steps", "aria-label": stepsName(request) }, ...(request.steps || []).map((step) => {
     const done = step.state === "done";
-    const row = h("a", { class: "wb-blk-tk-step wb-blk-inset-focus", href: stepHref(step.taskId), "aria-label": stepName(step), title: step.title },
+    const row = h("a", { class: "wb-blk-tk-step wb-blk-inset-focus", href: stepHref(step.taskId), "aria-label": stepName(step), title: step.title, "data-key": `step ${step.taskId}` },
       h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-step-n" }, done ? icon("check", 12) : String(step.n)),
       h("span", { class: "wb-blk-tk-step-t", text: step.title }),
       h("span", { class: "wb-blk-tk-step-m" },
@@ -41,8 +41,8 @@ export function stepList(request, stepHref, lookOf) {
 export function requestLinks(waiting, decisionsHref, messagesHref) {
   const count = waiting > 0 ? h("span", { class: "pui-badge pui-soft pui-warn pui-rounded-full", "aria-label": waitingName(waiting), text: String(waiting) }) : null;
   return h("div", { class: "wb-blk-tk-links" },
-    h("a", { class: "pui-btn pui-link pui-theme wb-blk-tk-link", href: decisionsHref }, icon("inbox", 16), h("span", { text: WORDS.decisionsLink }), count),
-    h("a", { class: "pui-btn pui-link pui-theme wb-blk-tk-link", href: messagesHref }, icon("message-square", 16), h("span", { text: WORDS.messagesLink })));
+    h("a", { class: "pui-btn pui-link pui-theme wb-blk-tk-link", href: decisionsHref, "data-key": "decisions" }, icon("inbox", 16), h("span", { text: WORDS.decisionsLink }), count),
+    h("a", { class: "pui-btn pui-link pui-theme wb-blk-tk-link", href: messagesHref, "data-key": "messages" }, icon("message-square", 16), h("span", { text: WORDS.messagesLink })));
 }
 
 /** The head's state line: the badge and the progress; under it, what the person chose for the request, when something was. @param {import("./task-detail-model.js").Request} request */

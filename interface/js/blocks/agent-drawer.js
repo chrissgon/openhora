@@ -7,7 +7,7 @@
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { syncChildren, keepFocus } from "./children.js";
+import { syncChildren, holdFocus, stampKeys } from "./children.js";
 import { loadingLine } from "./spinner.js";
 import { avatar, section, rowList } from "./agent-parts.js";
 import { note } from "./dialog.js";
@@ -20,7 +20,7 @@ import { settingsTab } from "./agent-settings.js";
 
 /**
  * @typedef {{ name: string, shown?: string, role: string, state?: string, stopped?: boolean, reception?: boolean, inConfig?: boolean }} AgentHead
- * @typedef {{ state: "loading" | "ready" | "closed", agent: AgentHead, tab?: string,
+ * @typedef {{ scope?: string, state: "loading" | "ready" | "closed", agent: AgentHead, tab?: string,
  *   now?: Parameters<typeof nowTab>[0], chat?: { messages: import("./agent-chat.js").Message[], lane?: import("./agent-chat.js").Lane | null, closed?: boolean, unread?: boolean, failed?: boolean, sending?: boolean },
  *   profile?: Parameters<typeof profileTab>[0], settings?: Parameters<typeof settingsTab>[0], said?: Parameters<typeof stateParts>[0] }} DrawerModel `said`: why a closed drawer cannot be drawn
  * @typedef {import("./agent-now.js").NowHandlers & import("./agent-chat.js").ChatHandlers & import("./agent-profile.js").ProfileHandlers & import("./agent-settings.js").SettingsHandlers
@@ -64,7 +64,7 @@ export function createAgentDrawer(handlers) {
   });
 
   // made once: a re-render never takes the focused Close, Pause or tab out of the page
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close", "data-key": "close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   const follow = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-agd-act", type: "button" }, icon("eye", 16), h("span", { text: "Follow" }));
   follow.addEventListener("click", () => onFollow());
@@ -72,7 +72,7 @@ export function createAgentDrawer(handlers) {
   let stopped = false;
   pause.addEventListener("click", () => (stopped ? onResume() : onPause()));
   const tabs = TABS.map((word) => {
-    const tab = h("button", { class: "pui-btn pui-link pui-surface wb-blk-agd-tab wb-blk-inset-focus", type: "button", role: "tab", text: word });
+    const tab = h("button", { class: "pui-btn pui-link pui-surface wb-blk-agd-tab wb-blk-inset-focus", type: "button", role: "tab", text: word, "data-key": `tab ${word}` });
     tab.addEventListener("click", () => onTab(word));
     return tab;
   });
@@ -103,10 +103,10 @@ export function createAgentDrawer(handlers) {
 
   /** @param {DrawerModel} model */
   function set(model) {
-    // the head is built anew around the same buttons, which drops the focus of the one that held it before anything can keep it
-    const held = [close, follow, pause].find((b) => b === document.activeElement);
-    const giveBack = () => { if (held && !el.contains(document.activeElement)) (el.contains(held) ? held : close).focus({ preventScroll: true }); };
+    // read before anything is built: the head is built anew around the same buttons and the body takes the kept fields, which both drop the focus
+    const giveBack = holdFocus(el);
     const agent = model.agent;
+    const whose = model.scope ? `${model.scope}/${agent.name}` : agent.name;   // two projects may hold agents of one name
     const tab = TABS.includes(model.tab || "") ? /** @type {string} */ (model.tab) : TABS[0];
     const loading = model.state === "loading";
     const refused = model.state === "closed";
@@ -134,12 +134,14 @@ export function createAgentDrawer(handlers) {
     const rows = [id];
     if (!loading && !refused && inConfig) {
       follow.setAttribute("aria-label", `Follow ${agent.name}`);
+      follow.setAttribute("data-key", `follow ${whose}`);   // the same node serves every agent: its key says whose it is now
+      pause.setAttribute("data-key", `pause ${whose}`);
       pause.setAttribute("aria-label", `${stopped ? "Resume" : "Pause"} ${agent.name}`);
       pause.replaceChildren(icon(stopped ? "play" : "pause", 16), h("span", { text: stopped ? "Resume" : "Pause" }));
       rows.push(h("div", { class: "wb-blk-agd-bar" }, follow, pause));
       if (agent.reception) {
         rows.push(h("div", { class: "wb-blk-agd-links wb-blk-agd-links-row", role: "group", "aria-label": "Reception links" },
-          ...RECEPTION_LINKS.map(([word, glyph, kind, full]) => h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-link", href: href(kind, agent.name), "aria-label": full, title: full }, icon(glyph, 16), h("span", { text: word })))));
+          ...RECEPTION_LINKS.map(([word, glyph, kind, full]) => h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-link", href: href(kind, agent.name), "aria-label": full, title: full, "data-key": `${word} ${whose}` }, icon(glyph, 16), h("span", { text: word })))));
       }
     }
     syncChildren(head, rows);
@@ -200,11 +202,15 @@ export function createAgentDrawer(handlers) {
         parts.push(foot);
       }
     }
-    if (!redraw) { keepFocus(el, () => syncChildren(el, parts)); giveBack(); return; }
+    // every control of the body and of the foot is one agent's
+    const stamp = () => { stampKeys(body, `agent ${whose}`); stampKeys(foot, `agent ${whose}`); };
+    if (!redraw) { syncChildren(el, parts); stamp(); giveBack(); return; }
     // the Ended disclosure keeps the state the person gave it while the view stays the same
     const ended = /** @type {HTMLDetailsElement | null} */ (body.querySelector(".wb-blk-agd-ended"));
     const endedOpen = ended && view === endedView ? ended.open : null;
-    keepFocus(el, () => { body.replaceChildren(...content); syncChildren(el, parts); });
+    body.replaceChildren(...content);
+    syncChildren(el, parts);
+    stamp();
     endedView = view;
     const nextEnded = /** @type {HTMLDetailsElement | null} */ (body.querySelector(".wb-blk-agd-ended"));
     if (nextEnded && endedOpen !== null) nextEnded.open = endedOpen;

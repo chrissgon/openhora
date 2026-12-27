@@ -243,6 +243,7 @@ export function mount(first) {
         answer: /** @type {TaskAnswer | null} */ (valueOf(task)), status: statusAnswer,
         permitted: ctx.can("retry"), retry: retries.get(`${project}/${route.task}`) || null, now: new Date(),
       });
+      if (detail) detail = { ...detail, scope: project };
       if (detail && opener) detail = { ...detail, back: opener.name };
     } else if (route.name === "request" && route.request !== null) {
       const agents = holds.use(project, "agents", api.agents, project);

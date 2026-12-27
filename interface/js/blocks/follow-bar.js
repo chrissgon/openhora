@@ -7,7 +7,7 @@
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { arrowNav } from "../frame/arrows.js";
-import { syncChildren, keepFocus } from "./children.js";
+import { syncChildren, keepFocus, holdFocus } from "./children.js";
 import { bust } from "./bust.js";
 import {
   stepState, agentState, countWords, chipName, roomsShown, roomWords, moreWords, menuWords, stepName, stepWhere, avatarName, firstFocus,
@@ -26,7 +26,7 @@ let counter = 0;
 /** A room chip: pressing it moves the camera to that room (through `onRoom`). @param {string} room @param {(room: string) => void} onRoom */
 export function roomChip(room, onRoom) {
   const words = roomWords(room);
-  const chip = h("button", { class: "pui-chip pui-soft pui-theme wb-blk-chip-btn", type: "button", title: words.text, "aria-label": words.name }, h("span", { text: words.text }));
+  const chip = h("button", { class: "pui-chip pui-soft pui-theme wb-blk-chip-btn", type: "button", title: words.text, "aria-label": words.name, "data-key": `room ${room}` }, h("span", { text: words.text }));
   chip.addEventListener("click", () => onRoom(room));
   return chip;
 }
@@ -60,7 +60,7 @@ export function stepsContent(request, steps, { onStep, agentLook }) {
   if (!steps.length) return [head, h("p", { class: "wb-blk-steps-empty wb-blk-t-muted", text: menuWords(request).empty })];
   const items = steps.map((step, index) => {
     const state = stepState(step.state);
-    const link = h("a", { class: "wb-blk-step-text", href: "#", "aria-label": stepName(step), title: step.title },
+    const link = h("a", { class: "wb-blk-step-text", href: "#", "aria-label": stepName(step), title: step.title, "data-key": `step ${step.id ?? step.title}` },
       h("strong", { class: "wb-blk-step-title", text: step.title }),
       h("span", { class: "wb-blk-step-sub" }, avatar(step, agentLook),
         h("span", { class: "wb-blk-row-title" }, h("span", { class: "wb-blk-name-link", text: step.agent }), stepWhere(step))));
@@ -91,10 +91,10 @@ export function createFollowBar({ onPrevious, onNext, onRoom, onStep, requestHre
   let opened = false;
 
   // made once: a re-render never takes the focused chip, title or arrow out of the page
-  const previous = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-step", type: "button", "aria-label": "Previous request", title: "Previous request" }, icon("chevron-left", 12));
-  const next = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-step", type: "button", "aria-label": "Next request", title: "Next request" }, icon("chevron-right", 12));
+  const previous = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-step", type: "button", "aria-label": "Previous request", title: "Previous request", "data-key": "previous" }, icon("chevron-left", 12));
+  const next = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-step", type: "button", "aria-label": "Next request", title: "Next request", "data-key": "next" }, icon("chevron-right", 12));
   // a disclosure (aria-expanded and aria-controls), not a menu button: the steps menu is a region of links, so the chip carries no aria-haspopup
-  const chip = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-chip", type: "button", "aria-expanded": "false", "aria-controls": menuId, title: "Show the steps" });
+  const chip = h("button", { class: "pui-btn pui-surface pui-outline wb-blk-req-chip", type: "button", "aria-expanded": "false", "aria-controls": menuId, title: "Show the steps", "data-key": "steps" });
   // the chip always lives in the select, previous and next hidden while one request is open: a change of the count never moves the chip
   const select = h("span", { class: "wb-blk-req-select" }, previous, chip, next);
   const title = h("a", { class: "wb-blk-follow-title", href: "#" });
@@ -165,23 +165,24 @@ export function createFollowBar({ onPrevious, onNext, onRoom, onStep, requestHre
       return;
     }
     el.hidden = false;
+    const giveBack = holdFocus(bar);   // read before the title link is given the key of the request drawn
     chip.setAttribute("aria-label", chipName(request, model.open, model.steps.length));
     chip.replaceChildren(`#${request.id}`, icon("chevron-down", 12));
     const href = requestHref(request.id);
     if (!href.startsWith("#")) throw new Error("a link on this page is a hash link");   // the rule h() keeps for every other link
     title.setAttribute("href", href);
     title.setAttribute("title", request.title);
+    title.setAttribute("data-key", `request ${request.id}`);   // the same link serves every request
     title.textContent = request.title;
     count.textContent = countWords(model.steps);
     const several = model.open >= 2;
     previous.hidden = !several;
     next.hidden = !several;
     const shown = roomsShown(model.now);
-    // the select, the title and the count stay in place; the room chips are drawn again, and a focused one hands its focus to the chip at its place
-    keepFocus(bar, () => {
-      syncChildren(bar, [select, title, count]);
-      bar.append(...shown.rooms.map((room) => roomChip(room, onRoom)), ...(shown.more ? [moreChip(shown.more)] : []));
-    });
+    // the select, the title and the count stay in place; the room chips are drawn again, and a focused one is found by its room
+    syncChildren(bar, [select, title, count]);
+    bar.append(...shown.rooms.map((room) => roomChip(room, onRoom)), ...(shown.more ? [moreChip(shown.more)] : []));
+    giveBack();
     drawMenu();
   }
 

@@ -76,7 +76,7 @@ const muted = (text) => h("span", { class: "wb-scr-20-muted", text });
  */
 function wideningSection(widening, onCopy) {
   const box = tableBox({ label: "Widening items", caption: "Widening review", columns: [{ head: "Place" }, { head: "Channel" }, { head: "Group" }, { head: "Meaning" }],
-    rows: widening.items.map((w) => ({ cells: [w.place, w.channel, w.group, w.meaning] })) });
+    rows: widening.items.map((w) => ({ key: `widening ${w.place} ${w.channel} ${w.group}`, cells: [w.place, w.channel, w.group, w.meaning] })) });
   return section("Widening review", { count: widening.items.length }, box,
     h("p", { class: "wb-scr-20-note", text: "It is accepted in the terminal." }),
     command("", widening.command, { onCopy, name: "Copy the command for the widening review" }));
@@ -86,7 +86,7 @@ function wideningSection(widening, onCopy) {
 function groupsSection(groups) {
   const box = tableBox({ label: "Groups of the page and its channels", caption: "Groups, with their channel and meaning",
     columns: [{ head: "Group" }, { head: "Channel" }, { head: "Meaning" }, { head: "Notice" }],
-    rows: groups.map((g) => ({ cells: [g.group, g.channels, g.meaning, g.notice || dash()] })) });
+    rows: groups.map((g) => ({ key: `group ${g.group}`, cells: [g.group, g.channels, g.meaning, g.notice || dash()] })) });
   return section("Groups", { count: groups.length }, box);
 }
 
@@ -94,7 +94,7 @@ function groupsSection(groups) {
 function classesSection(classes) {
   const box = tableBox({ label: "Requirement classes", caption: "Requirement classes with their provider",
     columns: [{ head: "Class" }, { head: "Provider" }, { head: "Found" }, { head: "Note" }, { head: "Skills that need it" }],
-    rows: classes.map((c) => ({ cells: [cutValue(c.name, { size: classSize(c.name), code: true }), c.provider || dash(),
+    rows: classes.map((c) => ({ key: `class ${c.name}`, cells: [cutValue(c.name, { size: classSize(c.name), code: true }), c.provider || dash(),
       c.found ? badge("found", "success") : badge("missing", "error"), cutValue(c.note, { size: "s" }), cutValue(c.skills.join(", "), { size: "m" })] })) });
   return section("Requirement classes", { count: classes.length }, box);
 }
@@ -102,7 +102,7 @@ function classesSection(classes) {
 /** @param {SecretRow[]} secrets */
 function secretsSection(secrets) {
   const box = tableBox({ label: "Secrets by name", caption: "Secrets by name; a value is never shown", columns: [{ head: "Name" }, { head: "Found" }, { head: "Where" }],
-    rows: secrets.map((s) => ({ cells: [cutValue(s.name, { size: "s", code: true }), s.found ? badge("found", "success") : badge("missing", "error"), s.where] })) });
+    rows: secrets.map((s) => ({ key: `secret ${s.name}`, cells: [cutValue(s.name, { size: "s", code: true }), s.found ? badge("found", "success") : badge("missing", "error"), s.where] })) });
   return section("Secrets", { count: secrets.length }, box);
 }
 
@@ -128,7 +128,7 @@ function systemSection(system) {
  */
 function holdersSection(holders, onCopy) {
   const box = tableBox({ label: "Holders of agent-chains", caption: "Holders of the group agent-chains", columns: [{ head: "Starter" }, { head: "Holds agent-chains" }, { head: "Command" }],
-    rows: holders.map((r) => ({ cells: [cutValue([`${r.starter} `, { text: r.kind, muted: true }], { size: "m" }),
+    rows: holders.map((r) => ({ key: `holder ${r.starter}`, cells: [cutValue([`${r.starter} `, { text: r.kind, muted: true }], { size: "m" }),
       r.holds ? badge("holds", "theme") : badge("does not hold", "muted", { outline: true }),
       r.command ? commandCell(r.command, { copyLabel: `Copy the command for ${r.starter}`, onCopy }) : dash()] })) });
   return section("Holders of agent-chains", {}, box);
@@ -141,11 +141,11 @@ function holdersSection(holders, onCopy) {
  * @param {() => void} onPair
  */
 function phonesSection(phones, onCopy, onPair) {
-  const pair = button("Pair a phone", onPair);
+  const pair = button("Pair a phone", onPair, { key: "pair a phone" });
   if (!phones.length) return section("Phones", {}, emptyBlock("No phone is paired.", pair));
   const box = tableBox({ label: "Paired phones", caption: "Paired phones with the command that revokes each",
     columns: [{ head: "Label" }, { head: "Paired" }, { head: "Last activity" }, { head: "Expires" }, { head: "State" }, { head: "Command" }],
-    rows: phones.map((p) => ({ cells: [cutValue(p.label, { size: "s" }), p.paired, p.last, p.expires,
+    rows: phones.map((p) => ({ key: `phone ${p.label}`, cells: [cutValue(p.label, { size: "s" }), p.paired, p.last, p.expires,
       p.state === "active" ? badge("active", "success") : badge("expired", "muted"),
       commandCell(p.command, { copyLabel: `Copy the revoke command for ${p.name || p.label}`, onCopy })] })) });
   return section("Phones", { count: phones.length }, box, h("div", { class: "wb-scr-20-pair" }, pair));

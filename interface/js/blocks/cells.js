@@ -107,7 +107,7 @@ export function price(text, { size = "l", stale } = {}) {
  * @param {{ copyLabel?: string, onCopy: (command: string) => void, size?: import("./tip.js").CutSize }} opts `copyLabel`: the button's name when a table holds more than one
  */
 export function commandCell(command, { copyLabel, onCopy, size = "l" }) {
-  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-copy wb-blk-hit", type: "button", "aria-label": copyLabel, text: "Copy" });
+  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-copy wb-blk-hit", type: "button", "aria-label": copyLabel, "data-key": copyLabel || `copy ${command}`, text: "Copy" });
   copy.addEventListener("click", () => onCopy(command));
   return h("span", { class: "wb-blk-td-cmd" }, cutValue(command, { size, code: true }), copy);
 }

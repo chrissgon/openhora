@@ -33,12 +33,13 @@ export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onR
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   const area = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "8", maxlength: String(INSTRUCTIONS_MAX), text: model.text });
   const counted = (/** @type {string} */ t) => `${t.length} of ${INSTRUCTIONS_MAX} characters`;
+  area.setAttribute("data-key", "instructions");
   const made = field({ label: "Standing instructions of the project", control: area, error: model.refused || null, count: counted(model.text), id: `${prefix}-text` });
   const count = /** @type {HTMLElement} */ (made.querySelector(".wb-blk-pl-count"));
   const written = /** @type {HTMLTextAreaElement} */ (area);
   written.value = model.text;
   area.addEventListener("input", () => { count.textContent = counted(written.value); });
-  const row = h("div", { class: "wb-blk-actions wb-blk-pl-btns is-end" }, button("Save", () => { if (onSave) onSave(written.value); }, { kind: "solid" }));
+  const row = h("div", { class: "wb-blk-actions wb-blk-pl-btns is-end" }, button("Save", () => { if (onSave) onSave(written.value); }, { kind: "solid", key: "save instructions" }));
   /** @type {HTMLElement | null} */
   let after = null;
   const saved = model.saved;
@@ -89,7 +90,7 @@ export function heldFilesView(model, { onDiscard, onAdd, onRetry }) {
       h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: f.name }), " ", h("span", { class: "wb-blk-t-muted", text: f.what })),
       h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-file-l", text: f.line }),
       h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
-        button("Discard", () => { if (onDiscard) onDiscard(f.id); }), button("Add as a source", () => { if (onAdd) onAdd(f.id); }, { kind: "solid" })))))) : null;
+        button("Discard", () => { if (onDiscard) onDiscard(f.id); }, { key: `discard ${f.id}` }), button("Add as a source", () => { if (onAdd) onAdd(f.id); }, { kind: "solid", key: `add ${f.id}` })))))) : null;
   const decisions = model.decisions.length ? section("Latest decisions", { count: model.decisions.length, note: "What was decided about held files, newest first." },
     h("ul", { class: "wb-blk-pl-bullets" }, ...model.decisions.map((d) => h("li", { text: d })))) : null;
   return { ...base, body: [
@@ -116,16 +117,16 @@ export function routinesView(model, handlers) {
   const base = { title: "Routines", name: "Routines", sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const canWrite = Boolean(model.canWrite);
-  const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new", "data-part": "new-routine" }, h("summary", {}, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
+  const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new", "data-part": "new-routine" }, h("summary", { "data-key": "new routine" }, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
   if (!model.routines.length) {
     return { ...base, body: [emptyBlock("No routine yet. A routine starts a flow on a schedule, after you approve its exact content."), newRoutine] };
   }
   const call = (/** @type {((name: string) => void) | undefined} */ fn, /** @type {string} */ name) => () => { if (fn) fn(name); };
   const rows = model.routines.map((r) => {
-    const buttons = [button("Cancel", call(handlers.onCancel, r.name))];
-    if (r.draft) { if (canWrite) buttons.push(button("Review and approve", call(handlers.onReview, r.name))); }
-    else if (r.paused) { if (canWrite) buttons.push(button("Resume", call(handlers.onResume, r.name))); }
-    else buttons.push(button("Pause", call(handlers.onPause, r.name)));
+    const buttons = [button("Cancel", call(handlers.onCancel, r.name), { key: `cancel ${r.name}` })];
+    if (r.draft) { if (canWrite) buttons.push(button("Review and approve", call(handlers.onReview, r.name), { key: `review ${r.name}` })); }
+    else if (r.paused) { if (canWrite) buttons.push(button("Resume", call(handlers.onResume, r.name), { key: `pause ${r.name}` })); }
+    else buttons.push(button("Pause", call(handlers.onPause, r.name), { key: `pause ${r.name}` }));
     return h("li", { class: "pui-list-item wb-blk-pl-filerow" },
       h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: r.name }), " ", h("span", { class: "wb-blk-t-muted", text: `· ${r.flow} · ${r.schedule}` })),
       h("p", { class: "wb-blk-t-small wb-blk-pl-rt-s", text: r.state }),
@@ -134,15 +135,15 @@ export function routinesView(model, handlers) {
   });
   const p = canWrite ? model.preview || null : null;
   const preview = p ? h("div", { class: "wb-blk-pl-preview", "data-part": "routine-preview", role: "group", "aria-label": `Approve ${p.name}` },
-    p.changed ? h("div", { role: "status", tabindex: "-1" }, note("warn", "The content changed. Read it again before you approve.")) : null,
+    p.changed ? h("div", { role: "status", tabindex: "-1", "data-key": `changed ${p.name}` }, note("warn", "The content changed. Read it again before you approve.")) : null,
     h("p", { class: "wb-blk-pl-preview-t" }, h("b", { text: `Approve ${p.name}` })),
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: `${p.schedule} · flow ${p.flow} · model ${p.model}` }),
     h("p", { class: "wb-blk-pl-sub", text: "What the approval covers" }),
     kv(p.covers),
     p.warning ? note("warn", p.warning) : null,
     h("div", { class: "wb-blk-actions wb-blk-pl-btns is-wrap" },
-      button("Close", handlers.onClosePreview), p.warning ? button("Give this routine's consent", call(handlers.onConsent, p.name)) : null,
-      button("Approve this content", call(handlers.onApprove, p.name), { kind: "solid" }))) : null;
+      button("Close", handlers.onClosePreview, { key: `close preview ${p.name}` }), p.warning ? button("Give this routine's consent", call(handlers.onConsent, p.name), { key: `consent ${p.name}` }) : null,
+      button("Approve this content", call(handlers.onApprove, p.name), { kind: "solid", key: `approve ${p.name}` }))) : null;
   return { ...base, body: [h("ul", { class: "pui-list wb-blk-pl-files" }, ...rows), preview, newRoutine] };
 }
 
@@ -169,8 +170,9 @@ export function videosView(model, handlers, prefix = "wb-blk-vid") {
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const lanLine = () => h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-lan", text: LAN_LINE });
   const select = h("select", { class: "pui-input wb-blk-pl-select" }, ...model.posts.map((p) => h("option", { text: p })), h("option", { value: "", text: "Choose a post" }));
+  select.setAttribute("data-key", "post");
   const post = field({ label: "Post", control: select, id: `${prefix}-post` });
-  const start = button("Upload and start", () => { if (handlers.onStart) handlers.onStart(/** @type {HTMLSelectElement} */ (select).value); }, { kind: "solid" });
+  const start = button("Upload and start", () => { if (handlers.onStart) handlers.onStart(/** @type {HTMLSelectElement} */ (select).value); }, { kind: "solid", key: "upload and start" });
   const recording = model.recording || null;
   const newVideo = section("New video", {},
     model.lan ? lanLine() : dropZone({ id: `${prefix}-rec`, label: "Recording", hint: `MP4 or MOV · up to ${byteSize(RECORDING_MAX_BYTES, true)}`, files: recording ? [recording] : [],
@@ -181,7 +183,7 @@ export function videosView(model, handlers, prefix = "wb-blk-vid") {
   const list = model.videos.length ? section("Videos, newest first", { count: model.videos.length },
     h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.videos.map((v) => {
       const offered = model.lan ? v.actions.filter((a) => !sendsFile(a) && a !== "Watch the video") : v.actions;
-      const buttons = offered.map((a) => button(a, () => { if (handlers.onVideoAction) handlers.onVideoAction(v.title, a); }));
+      const buttons = offered.map((a) => button(a, () => { if (handlers.onVideoAction) handlers.onVideoAction(v.title, a); }, { key: `${a} ${v.title}` }));
       return h("li", { class: "pui-list-item wb-blk-pl-filerow" },
         h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: v.title })),
         v.waiting ? h("p", { class: "wb-blk-t-small" }, h("span", { class: "wb-blk-pl-sw is-waiting", text: v.state })) : h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: v.state }),

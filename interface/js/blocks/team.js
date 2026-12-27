@@ -4,6 +4,7 @@
 // lines), the error notes, and the composer (a text field and the Send icon button, disabled while the field is empty), or the line that says the page may not
 // send. It draws and calls its handlers: it sends nothing and stores nothing. Every word that came from data is set as text.
 
+import { rowKeys } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, keepFocus } from "./children.js";
@@ -74,7 +75,17 @@ function textOf(parts, agentHref) {
  * @param {TeamItem} item
  * @param {{ agentHref: (agent: string) => string, agentLook?: import("./feed-avatar.js").LookOf }} handlers
  */
-function row(item, { agentHref, agentLook }) {
+function row(item, handlers) {
+  const made = said(item, handlers);
+  rowKeys(made, `said ${"time" in item ? item.time : item.kind === "system" ? item.text : ""} ${"agent" in item ? item.agent : item.kind}`);
+  return made;
+}
+
+/**
+ * @param {TeamItem} item
+ * @param {{ agentHref: (agent: string) => string, agentLook?: import("./feed-avatar.js").LookOf }} handlers
+ */
+function said(item, { agentHref, agentLook }) {
   if (item.kind === "person") {
     const foot = h("div", { class: "wb-blk-tmsg-foot" });
     if (item.status === "queued") foot.append(h("span", { class: "wb-blk-tmsg-state" }, icon("clock", 12), h("span", { text: TEAM_WORDS.queued })));
@@ -104,13 +115,13 @@ function row(item, { agentHref, agentLook }) {
  */
 export function createTeam({ onErase, onSend, onDraft, agentHref, agentLook }, { head: withHead = true } = {}) {
   const el = h("div", { class: "wb-blk-feed-col wb-blk-team", role: "region", "aria-label": TEAM_WORDS.title });
-  const erase = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": TEAM_WORDS.erase, title: TEAM_WORDS.erase }, icon("trash-2", 16));
+  const erase = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": TEAM_WORDS.erase, title: TEAM_WORDS.erase, "data-key": "erase" }, icon("trash-2", 16));
   erase.addEventListener("click", () => onErase());
   const head = h("div", { class: "wb-blk-feed-tools wb-blk-team-head" }, h("span", { class: "wb-blk-t-name", text: TEAM_WORDS.title }), h("span", { class: "wb-blk-head-gap" }), erase);
 
   // the composer is made once: a re-render never takes the field the person types in out of the page
-  const field = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-tcomp-text", rows: "1", placeholder: TEAM_WORDS.placeholder, "aria-label": TEAM_WORDS.placeholder }));
-  const send = /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-solid pui-theme wb-blk-icon-btn wb-blk-tcomp-send", type: "button", "aria-label": TEAM_WORDS.send, title: TEAM_WORDS.send }, icon("send", 16)));
+  const field = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-tcomp-text", rows: "1", placeholder: TEAM_WORDS.placeholder, "aria-label": TEAM_WORDS.placeholder, "data-key": "message" }));
+  const send = /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-solid pui-theme wb-blk-icon-btn wb-blk-tcomp-send", type: "button", "aria-label": TEAM_WORDS.send, title: TEAM_WORDS.send, "data-key": "send" }, icon("send", 16)));
   const composer = h("div", { class: "wb-blk-tcomp", role: "group", "aria-label": TEAM_WORDS.placeholder }, field, send);
   const sync = () => { send.disabled = !String(field.value || "").trim(); };
   field.addEventListener("input", () => { sync(); grow(); if (onDraft) onDraft(String(field.value || "")); });

@@ -20,7 +20,7 @@ import { createRequestDetail } from "../blocks/request-detail.js";
 /**
  * The task's own half: the read of one task, the opener's name when it was opened from another drawer content ("Ada", "Engineering"), and whether the page
  * may retry it.
- * @typedef {{ kind: "task", task: Task, back?: string | null, retry?: RetryOffer }} TaskView
+ * @typedef {{ kind: "task", task: Task, back?: string | null, retry?: RetryOffer, scope?: string }} TaskView
  */
 /**
  * The request's half: the read of one request with its steps.
@@ -125,7 +125,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       return;
     }
     if (detail.kind === "task") {
-      task.set({ task: detail.task, back: detail.back || null, retry: detail.retry || { permitted: true } });
+      task.set({ task: detail.task, scope: detail.scope, back: detail.back || null, retry: detail.retry || { permitted: true } });
     } else {
       request.set({ request: detail.request, back: detail.back || null });
     }

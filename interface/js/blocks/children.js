@@ -34,35 +34,6 @@ function focusables(/** @type {HTMLElement} */ root) {
   return found;
 }
 
-/** Whether a node may be given the focus by its place alone: never a button or an input, which decide, send or start. */
-const byPlace = (/** @type {HTMLElement} */ el) => el.getAttribute("role") === "tab" || !["BUTTON", "INPUT"].includes(el.tagName);
-
-/** What an element says of itself. */
-const ownName = (/** @type {Element} */ el) => el.getAttribute("aria-label") || el.getAttribute("name") || el.getAttribute("id") || el.getAttribute("href") || el.textContent || "";
-
-/** The heading a section or a panel starts with, or nothing. @param {Element} el */
-function headingOf(el) {
-  const found = el.querySelector("h2") || el.querySelector("h3");
-  return (found && found.textContent) || "";
-}
-
-/**
- * What a button or an input with no key is for: its own name, with what stands around it: the names of the regions it is in, the whole text of its row and
- * the headings of its sections and panel. A node of another row or another thing never reads the same.
- * @param {HTMLElement} el @param {HTMLElement} root
- */
-function purposeOf(el, root) {
-  const parts = [el.tagName, ownName(el)];
-  for (let at = el.parentElement; at && at !== root; at = at.parentElement) {
-    const label = at.getAttribute("aria-label");
-    if (label) parts.push(label);
-    if (["LI", "TR", "ARTICLE"].includes(at.tagName)) parts.push(at.textContent || "");
-    if (at.tagName === "SECTION") parts.push(headingOf(at));
-  }
-  parts.push(root.getAttribute("aria-label") || "", headingOf(root));
-  return JSON.stringify(parts);
-}
-
 /** Whether `el` is a panel or a part of one. */
 const isBlock = (/** @type {Element} */ el) => String(el.getAttribute("class") || "").split(" ").includes("wb-blk");
 
@@ -81,44 +52,73 @@ export function safePlace(/** @type {HTMLElement} */ root, /** @type {boolean} *
 }
 
 /**
- * Gives every node of `root` that can take the focus and has no key one that says what it is for: the thing drawn (`scope`: a task, a decision) and the node's
- * own name. Called inside a `keepFocus` rebuild, so that a button of the same thing is found again and a button of another never is.
- * @param {HTMLElement} root @param {string} scope
+ * Puts the id of a row in the key of every node of `row` that can take the focus, for a part whose things are stamped as a whole afterwards (`stampKeys`):
+ * two rows of one list may link to the same place.
+ * @param {HTMLElement} row @param {string} thing
  */
-export function stampKeys(root, scope) {
-  for (const el of focusables(root)) {
-    if (el.getAttribute("data-key") !== null) continue;
-    const name = el.getAttribute("data-word") || el.getAttribute("data-verdict") || el.getAttribute("aria-label") || el.getAttribute("id") || el.getAttribute("href") || el.textContent;
-    el.setAttribute("data-key", `${scope} ${el.tagName} ${name}`);
+export function rowKeys(row, thing) {
+  for (const el of focusables(row)) {
+    const named = ["data-key", "data-word", "data-value", "href", "id"].map((name) => el.getAttribute(name)).find(Boolean);
+    if (named) el.setAttribute("data-key", `${thing} ${named}`);
   }
 }
 
 /**
- * Runs `rebuild`, which replaces or reorders what is inside `root`, and keeps the keyboard focus where the person left it when it was inside: on the same node
- * when the rebuild kept it; else on the new node with the same `data-key` (a block puts on what it rebuilds a key that says what the node is for, with the
- * thing it acts on). A button or an input with no key is found by what it is for (`purposeOf`), when one node before and one after read the same; any other
- * node with no key (a link, a tab, a text area) by its place. A button is never found by its place, so that a second Enter cannot press what belongs to
- * something else: the focus then goes to the panel's Close, or to `root`.
+ * Puts the id of a thing in the key of every node of `root` that can take the focus (a task, a decision, a row): each is keyed by what it is for, its
+ * `data-key` or else an attribute that names it (never its words or its label, which change), after `scope`. Stamping the same nodes again is safe.
+ * @param {HTMLElement} root @param {string} scope
+ */
+export function stampKeys(root, scope) {
+  for (const el of focusables(root)) {
+    let base = el.getAttribute("data-base");
+    if (base === null) {
+      base = ["data-key", "data-word", "data-verdict", "data-value", "data-tab", "data-preset", "href", "id"].map((name) => el.getAttribute(name)).find(Boolean) || null;
+      if (base === null) continue;   // nothing says what it is for: it stays with no key
+      el.setAttribute("data-base", base);
+    }
+    el.setAttribute("data-key", `${scope} ${base}`);
+  }
+}
+
+/**
+ * Takes note of where the keyboard focus is inside `root`, before anything is built or moved, and returns the step that gives it back once `root` is drawn
+ * again. The focus is given back by a key and by nothing else: to the node that carries the `data-key` the focused one carried (every control of a panel
+ * drawn again has one, made of what it is for and of the id of its thing). With no key, with its thing gone or with two nodes of that key, the focus goes to
+ * the panel's Close, from a field to `root` (`safePlace`), or where `instead` says.
+ * @param {HTMLElement} root
+ * @param {(key: string | null) => HTMLElement | null} [instead]
+ * @returns {() => void}
+ */
+export function holdFocus(root, instead) {
+  const active = /** @type {HTMLElement | null} */ (document.activeElement);
+  if (!active || active === root || !root.contains(active)) return () => {};
+  const key = active.getAttribute("data-key");
+  const typing = ["INPUT", "TEXTAREA"].includes(active.tagName);
+  const field = /** @type {HTMLInputElement} */ (active);
+  const caret = typing ? { from: field.selectionStart, to: field.selectionEnd, value: field.value } : null;
+  return () => {
+    // the node itself when it stayed and is still for the same thing (a moved node loses the focus in a browser, so it is given back)
+    let found = key !== null && root.contains(active) && active.getAttribute("data-key") === key ? active : null;
+    if (!found && key !== null) {
+      const same = focusables(root).filter((el) => el.getAttribute("data-key") === key);
+      if (same.length === 1) found = same[0];
+    }
+    if (found && document.activeElement === found) return;
+    (found || (instead && instead(key)) || safePlace(root, typing)).focus({ preventScroll: true });
+    // a field built anew with the same text keeps the person's place in it (a field of a kind that has no selection has none to keep)
+    const made = /** @type {HTMLInputElement | null} */ (found);
+    if (made && caret && caret.from !== null && caret.to !== null && made.value === caret.value) made.setSelectionRange?.(caret.from, caret.to);
+  };
+}
+
+/**
+ * Runs `rebuild`, which replaces or reorders what is inside `root`, and keeps the keyboard focus where the person left it when it was inside (`holdFocus`).
  * @param {HTMLElement} root
  * @param {() => void} rebuild
+ * @param {(key: string | null) => HTMLElement | null} [instead] where the focus goes when its key is gone, for a node whose place is not the panel's Close
  */
-export function keepFocus(root, rebuild) {
-  const active = /** @type {HTMLElement | null} */ (document.activeElement);
-  const before = active && root.contains(active) ? focusables(root) : [];
-  const at = active ? before.indexOf(active) : -1;
-  const key = at >= 0 && active ? active.getAttribute("data-key") : null;
-  const reads = (/** @type {HTMLElement[]} */ nodes, /** @type {string} */ purpose) => nodes.filter((el) => el.getAttribute("data-key") === null && !byPlace(el) && purposeOf(el, root) === purpose);
-  const mark = at >= 0 && active && key === null && !byPlace(active) ? purposeOf(active, root) : null;
-  const alone = mark !== null && reads(before, mark).length === 1;
+export function keepFocus(root, rebuild, instead) {
+  const giveBack = holdFocus(root, instead);
   rebuild();
-  if (at < 0 || !active) return;
-  if (root.contains(active)) {   // kept by the rebuild: a moved node loses the focus in a browser, so it is given back
-    if (document.activeElement !== active) active.focus({ preventScroll: true });
-    return;
-  }
-  const now = focusables(root);
-  const same = alone && mark !== null ? reads(now, mark) : [];
-  const found = key !== null ? now.find((el) => el.getAttribute("data-key") === key)
-    : mark !== null ? (same.length === 1 ? same[0] : undefined) : now[at] && byPlace(now[at]) ? now[at] : undefined;
-  (found || safePlace(root, ["INPUT", "TEXTAREA"].includes(active.tagName))).focus({ preventScroll: true });
+  giveBack();
 }

@@ -158,7 +158,7 @@ function newRoutineForm(onCreate, onType) {
     busy = false;
     if (refused) said.replaceChildren(note("error", refused));
     else if (refused === null) said.replaceChildren(formLine(CREATED));
-  }, { kind: "solid" });
+  }, { kind: "solid", key: "create routine" });
   const fields = h("div", {},
     field({ label: "Name", control: name, help: NAME_HINT, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
     field({ label: "Every", control: every, id: id("every") }), field({ label: "At (HH:MM)", control: at, id: id("at") }),

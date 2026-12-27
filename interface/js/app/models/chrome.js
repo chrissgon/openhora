@@ -526,7 +526,7 @@ export function followOf(reads, choice, accepted = true) {
     const row = agents.find((a) => a.name === owner) || { name: owner };
     const state = states.get(owner);
     /** @type {Step} */
-    const step = { title: task.title || `#${task.id}`, agent: shownName(owner), room: areaOf(row, (reads && reads.configRead) || null).name, state: stepState(task.state),
+    const step = { id: task.id, title: task.title || `#${task.id}`, agent: shownName(owner), room: areaOf(row, (reads && reads.configRead) || null).name, state: stepState(task.state),
       agentState: state === "working" ? "working" : state === "waiting" ? "waiting" : "idle" };
     return step;
   });

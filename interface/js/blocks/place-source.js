@@ -52,7 +52,7 @@ export const CHANGED_DESCRIPTION = "The description changed after you started wr
  */
 export function sourceView(model, handlers, prefix = "wb-blk-src") {
   const base = { title: model.id, name: `Source ${model.id}`, back: model.back, sheet: model.sheet };
-  if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
+  if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry, model.id)] };
   const isFile = model.type === "file";
   const canWrite = Boolean(model.canWrite);
 
@@ -68,9 +68,10 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   const first = typeof model.saved === "string" ? model.description || "" : saved;
   const area = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "2", text: first }));
   area.value = first;
+  area.setAttribute("data-key", `description ${model.id}`);
   const row = h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
-    button("Save", () => { if (handlers.onSaveDescription) handlers.onSaveDescription(area.value); }, { kind: "solid" }),
-    button("Cancel", () => { edit(false); if (pencil) pencil.focus(); if (handlers.onCancelDescription) handlers.onCancelDescription(); }));
+    button("Save", () => { if (handlers.onSaveDescription) handlers.onSaveDescription(area.value); }, { kind: "solid", key: `save ${model.id}` }),
+    button("Cancel", () => { edit(false); if (pencil) pencil.focus(); if (handlers.onCancelDescription) handlers.onCancelDescription(); }, { key: `cancel ${model.id}` }));
   const unsaved = createUnsaved({
     area, row, label: "The new version of the description",
     written: () => area.value.trim() !== began.trim() && area.value.trim() !== saved.trim(),
@@ -85,7 +86,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   /** @param {boolean} open */
   const edit = (open) => { desc.hidden = open; editor.hidden = !open; };
   // the pencil and the editor's Cancel each hide themselves: the focus goes to the text, and back to the pencil
-  const pencil = canWrite ? h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Edit description", title: "Edit description" }, icon("pencil", 14)) : null;
+  const pencil = canWrite ? h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Edit description", title: "Edit description", "data-key": `edit ${model.id}` }, icon("pencil", 14)) : null;
   if (pencil) {
     pencil.addEventListener("click", () => { edit(true); area.focus(); });
     desc.append(pencil);
@@ -93,7 +94,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   edit(canWrite && Boolean(model.editing));
 
   const acts = h("div", { class: "wb-blk-pl-acts" });
-  if (model.canOpen) acts.append(button("Open", handlers.onOpen, { glyph: "external-link" }));
+  if (model.canOpen) acts.append(button("Open", handlers.onOpen, { glyph: "external-link", key: `open ${model.id}` }));
   const upload = model.upload || {};
   /** @type {HTMLElement | null} */
   let uploadBox = null;
@@ -105,17 +106,17 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
       file && upload.error ? h("small", { class: "wb-blk-pl-error", role: "alert", text: upload.error }) : null,
       upload.warning ? note("warn", upload.warning) : null,
       para("The earlier versions stay. Agents read the newest one.", "wb-blk-t-small wb-blk-t-muted"),
-      h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, button("Upload", handlers.onUploadSend, { kind: "solid", disabled: !file || Boolean(upload.error), busy: upload.busy ? "Uploading..." : null }),
-        button("Cancel", () => { show(false); opener.focus(); if (handlers.onUploadCancel) handlers.onUploadCancel(); })));
+      h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, button("Upload", handlers.onUploadSend, { kind: "solid", disabled: !file || Boolean(upload.error), busy: upload.busy ? "Uploading..." : null, key: `upload ${model.id}` }),
+        button("Cancel", () => { show(false); opener.focus(); if (handlers.onUploadCancel) handlers.onUploadCancel(); }, { key: `cancel upload ${model.id}` })));
     const box = /** @type {HTMLElement} */ (uploadBox);
     /** @param {boolean} open */
     const show = (open) => { box.hidden = !open; };
     show(Boolean(upload.open));
     // the upload's Cancel hides itself with the box: the focus goes back to the button that opened it
-    const opener = button("Upload new version", () => show(true), { glyph: "upload" });
+    const opener = button("Upload new version", () => show(true), { glyph: "upload", key: `new version ${model.id}` });
     acts.append(opener);
   } else if (!isFile) {
-    acts.append(button("Check for updates", handlers.onCheck, { glyph: "refresh-cw" }));
+    acts.append(button("Check for updates", handlers.onCheck, { glyph: "refresh-cw", key: `check ${model.id}` }));
   }
   const summary = h("section", { class: "wb-blk-pl-sect wb-blk-pl-sum", "aria-label": "Summary" },
     h("p", { class: "wb-blk-pl-sumline" }, badges, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: summaryLine(model) })),
@@ -123,7 +124,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
     model.openRefused ? h("p", { class: "wb-blk-pl-para wb-blk-pl-openerr", role: "alert", text: `${model.id} could not be opened. Try again.` }) : null,
     !isFile ? para(model.lastChecked ? `Last checked ${model.lastChecked}` : "Not checked yet.", "wb-blk-t-small wb-blk-t-muted") : null,
     model.staleLine ? h("p", { class: "wb-blk-t-small wb-blk-pl-stale", text: model.staleLine }) : null,
-    model.changed && canWrite ? note("warn", "The file changed outside openhora.", button(`Keep as version ${model.changed}`, handlers.onKeep, { kind: "solid", cls: "wb-blk-pl-small-btn" })) : null);
+    model.changed && canWrite ? note("warn", "The file changed outside openhora.", button(`Keep as version ${model.changed}`, handlers.onKeep, { kind: "solid", cls: "wb-blk-pl-small-btn", key: `keep ${model.id}` })) : null);
 
   const newest = model.newest || null;
   const details = section("Details", {}, kv([["Type", model.type || ""], ["Origin", h("span", { class: "wb-blk-t-code", title: model.origin || "", text: model.origin || "" })]]),
@@ -136,7 +137,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
     let end = null;
     if (v.gone) end = h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "file missing" });
     else if (model.canOpen) {
-      const open = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-ver-b", type: "button", "aria-label": `Open ${v.name}` }, h("span", { text: "Open" }), icon("external-link", 14));
+      const open = h("button", { class: "pui-btn pui-link pui-surface wb-blk-pl-ver-b", type: "button", "aria-label": `Open ${v.name}`, "data-key": `open ${model.id} ${v.name}` }, h("span", { text: "Open" }), icon("external-link", 14));
       open.addEventListener("click", () => { if (handlers.onOpenVersion) handlers.onOpenVersion(v.name); });
       end = open;
     }
@@ -154,7 +155,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
       const open = first.querySelector("button");
       if (open) open.focus();
       else { first.setAttribute("tabindex", "-1"); first.focus(); }
-    }, { kind: "link", cls: "wb-blk-pl-inline" });
+    }, { kind: "link", cls: "wb-blk-pl-inline", key: `versions ${model.id}` });
     all = more;
   }
   const versionsSection = section("Versions", {}, versions.length ? list : para("No versions yet.", "wb-blk-t-small wb-blk-t-muted"), all);
@@ -162,7 +163,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   const cmd = model.command ? section("Commands", {}, command(model.command.label, model.command.text, { onCopy: handlers.onCopy })) : null;
   // Remove from Archive is drawn where the page may write the source and, when the model says, remove it (`canRemove`)
   const remove = canWrite && model.canRemove !== false ? h("section", { class: "wb-blk-pl-sect", "aria-label": "Remove from Archive" },
-    button("Remove from Archive", handlers.onRemove, { glyph: "trash-2", cls: "wb-blk-pl-remove" }),
+    button("Remove from Archive", handlers.onRemove, { glyph: "trash-2", cls: "wb-blk-pl-remove", key: `remove ${model.id}` }),
     para("Agents stop reading it. Its files stay, and you can bring it back from Removed in the Archive.", "wb-blk-t-small wb-blk-t-muted")) : null;
 
   return { ...base, body: [summary, details, versionsSection, leaves(model.leave || [], model.never || []), cmd, remove] };

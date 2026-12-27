@@ -51,7 +51,7 @@ export function commandField(cmd, onCopy) {
   if (cmd.command === null) return h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-gd-sentence", text: cmd.sentence || "" });
   const command = cmd.command;
   const label = cmd.label || "";
-  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-gd-copy", type: "button", "aria-label": `Copy: ${label}`, text: "Copy" });
+  const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-gd-copy", type: "button", "aria-label": `Copy: ${label}`, "data-key": `copy ${label}`, text: "Copy" });
   copy.addEventListener("click", () => onCopy(command, label));
   return h("div", { class: "wb-blk-gd-cmd" },
     h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: label }),

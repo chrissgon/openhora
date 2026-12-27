@@ -647,7 +647,7 @@ export function mount(first) {
     chatMemories = out.chatMemories;
     const answer = /** @type {AgentsAnswer | null} */ (stateOf(handles.agents).value);
     drawnAgent = answer && Array.isArray(answer.agents) ? answer.agents.find((a) => a && a.name === name) || null : null;
-    screen.set({ drawer: out.drawer, dialog: memory.dialog || null, chatMemories: out.chatMemories });
+    screen.set({ drawer: out.drawer && { ...out.drawer, scope: p }, dialog: memory.dialog || null, chatMemories: out.chatMemories });
     if (toWrite && memory.tab && memory.tab !== "Chat") {
       const shownTab = screen.drawer.tabs.find((t) => t.textContent === memory.tab);
       if (shownTab && shownTab.isConnected) { toWrite = false; shownTab.focus(); }

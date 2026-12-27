@@ -104,11 +104,11 @@ export function skillRows(skills, open, onToggle) {
   const blanks = () => Array.from({ length: SKILL_COLUMNS.length - 4 }, () => null);
   return skills.flatMap((s) => {
     const expanded = open.has(s.name);
-    const head = { kind: /** @type {const} */ ("skill"), cells: [skillName(s.name, { expanded, onToggle }), s.version, s.area, band(s.band), ...blanks()] };
+    const head = { kind: /** @type {const} */ ("skill"), key: `skill ${s.name}`, cells: [skillName(s.name, { expanded, onToggle }), s.version, s.area, band(s.band), ...blanks()] };
     if (!expanded) return [head];
     return [head, ...s.models.map((m) => ({
       kind: /** @type {const} */ ("model"),
-      cells: [modelName(cutValue(m.model, { size: "l", code: true }), m.marks || []), null, null, band(m.band), cutValue(m.cause, { size: "m" }),
+      key: `skill ${s.name} ${m.model}`, cells: [modelName(cutValue(m.model, { size: "l", code: true }), m.marks || []), null, null, band(m.band), cutValue(m.cause, { size: "m" }),
         m.score ?? noFigure("no run measured it yet"), m.mean ?? noFigure("no run measured it yet"), m.runs, m.evidence, price(m.price, { size: "s" }),
         m.cost ?? noFigure("no price is known for this model")],
     }))];
@@ -200,7 +200,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       return section("Imported", {}, emptyBlock("No imported skill yet."),
         m.importCommand ? command("", m.importCommand, { onCopy, name: "Copy the command that brings in a skill" }) : null);
     }
-    const rows = m.imported.map((s) => ({ cells: [
+    const rows = m.imported.map((s) => ({ key: `imported ${s.name}`, cells: [
       cutValue(s.name, { size: "s" }), cutValue(s.origin, { size: "m" }), cutValue(s.commit, { size: "s", code: true }), s.step, badge(s.audit.word, s.audit.tone),
       s.keys, s.area, agentCell({ name: s.owner.name, state: s.owner.state, href: agentHref(s.owner.name), look: agentLook ? agentLook(s.owner.name) : undefined }),
       h("span", { class: "wb-scr-18-marks" }, cutValue(s.band.model, { size: "m", code: true }), band(s.band.band), ...s.band.marks.map((w) => badge(w, "muted", { outline: true }))),
@@ -216,7 +216,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
 
   /** @param {Interpreter} it */
   function interpreterSection(it) {
-    const rows = it.bands.map((b) => ({ cells: [cutValue(b.model, { size: "m", code: true }), b.route, b.language, badge(b.band, b.tone)] }));
+    const rows = it.bands.map((b) => ({ key: `band ${b.model} ${b.route} ${b.language}`, cells: [cutValue(b.model, { size: "m", code: true }), b.route, b.language, badge(b.band, b.tone)] }));
     return section("Interpreter", {},
       keyValues([
         ["Status", badge(it.status.word, it.status.tone), " ", after(it.status.language)],

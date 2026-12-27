@@ -41,7 +41,7 @@ function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
     h("span", { class: "wb-blk-t-small", text: format.age(item.createdAt, now) }));
   if (onCollapse) {
     // optional, for a screen that lets a row open into its card and back: the card of the pilot's inbox has no collapse control of its own
-    const collapse = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Collapse", title: "Collapse" }, icon("chevron-up", 16));
+    const collapse = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Collapse", title: "Collapse", "data-key": "collapse" }, icon("chevron-up", 16));
     collapse.addEventListener("click", () => onCollapse(item.id));
     head.append(collapse);
   }
@@ -51,7 +51,7 @@ function card(item, now, { onAnswer, agentHref, onCollapse, agentLook }) {
   buttons.forEach((b) => b.addEventListener("click", () => onAnswer(item.id, /** @type {string} */ (b.getAttribute("data-value")))));
   const body = h("div", { class: "pui-card-content wb-blk-dcard-body" },
     h("p", { class: "wb-blk-t-name wb-blk-dcard-title", title: item.title, text: item.title }),
-    h("div", { class: "wb-blk-exact" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: content.label }), h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": content.name, text: content.text })),
+    h("div", { class: "wb-blk-exact" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: content.label }), h("div", { class: "wb-blk-block", tabindex: "0", "data-key": "exact", "aria-label": content.name, text: content.text })),
     h("div", { class: "wb-blk-actions" }, ...buttons));
   const article = h("article", { class: "pui-card wb-blk-dcard", "aria-label": cardName(item) }, head, body);
   stampKeys(article, `item ${item.key || item.id}`);   // each control is known by what it is for, never by its place
@@ -106,7 +106,7 @@ export function createInbox({ onClose, onOpenItem, onAnswer, onRetry, agentHref,
   el.addEventListener("keydown", (/** @type {{ key: string }} */ event) => { if (event.key === "Escape") onClose(); });
 
   // the head, its title and the Close button are made once: a re-render never takes the focused Close button out of the page
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close", "data-key": "close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   const title = h("h2", { class: "wb-blk-t-title", text: "Waiting for you" });
   const gap = h("span", { class: "wb-blk-head-gap" });

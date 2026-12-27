@@ -2,6 +2,7 @@
 // The Now tab of the agent drawer (UB-08): Needs you, Now (the state line, the slots, the acting mode, Running now, the held reason), Tasks and Timeline.
 // Each section is a function of its data and its handlers, so a screen draws the tab and the gallery draws a section alone.
 
+import { rowKeys } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { avatar, nameLink, section, badge, drawerRow, rowList, commandBlock, labelledCommand } from "./agent-parts.js";
@@ -18,7 +19,7 @@ import { STEP_ICONS, STATE_ICONS, TASK_TONES, stateWord, lineWord, slotsWords, t
 
 /** A Needs you row: the kind, the title, the age (design system, Drawer row). @param {Decision} item @param {(id: number) => void} onOpen */
 export function decisionRow(item, onOpen) {
-  return drawerRow({ label: item.label || item.title, badge: badge("warn", item.kind), title: item.title, age: item.age, onOpen: () => onOpen(item.id) });
+  return drawerRow({ label: item.label || item.title, badge: badge("warn", item.kind), title: item.title, age: item.age, key: `decision ${item.id}`, onOpen: () => onOpen(item.id) });
 }
 
 /** Needs you: the title with its count right after it, a muted 0 and no row when nothing waits. @param {Decision[]} items @param {(id: number) => void} onOpen */
@@ -43,7 +44,7 @@ function stepLine(step) {
 /** A running task row (design system, Running task row). @param {Running} run @param {HrefOf} href */
 export function runRow(run, href) {
   return h("div", { class: "wb-blk-agd-run", role: "group", "aria-label": `running task, ${run.title}` },
-    h("a", { class: "wb-blk-agd-run-title", href: href("task", String(run.id)), title: run.title, text: run.title }),
+    h("a", { class: "wb-blk-agd-run-title", href: href("task", String(run.id)), "data-key": `run ${run.id}`, title: run.title, text: run.title }),
     h("div", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-run-meta" }, h("span", { class: "wb-blk-agd-run-when", text: `#${run.id} · ${run.age}` }), badge("muted", run.mark)),
     run.step ? stepLine(run.step) : null);
 }
@@ -80,7 +81,7 @@ export function nowSection(now, handlers) {
 /** A task row: the state badge in its tone, the title, the held mark of a ready task the status read lists as held, the age. @param {Task} task @param {(id: number) => void} onOpen */
 export function taskRow(task, onOpen) {
   const tone = /** @type {Record<string, string>} */ (TASK_TONES)[task.state] || "muted";
-  return drawerRow({ label: taskRowName(task), badge: badge(tone, task.state, "wb-blk-agd-state-badge"), title: task.title, age: task.age, held: task.held, onOpen: () => onOpen(task.id) });
+  return drawerRow({ label: taskRowName(task), badge: badge(tone, task.state, "wb-blk-agd-state-badge"), title: task.title, age: task.age, held: task.held, key: `task ${task.id}`, onOpen: () => onOpen(task.id) });
 }
 
 /** Tasks. @param {Task[]} tasks @param {(id: number) => void} onOpen */
@@ -96,7 +97,7 @@ export function timelineEntry(entry, { href, lookOf }) {
   const marker = failed ? STATE_ICONS.failed
     : entry.step ? /** @type {Record<string, string>} */ (STEP_ICONS)[entry.step.kind] || "activity" : /** @type {Record<string, string>} */ (STATE_ICONS)[entry.state] || "circle";
   const line = h("div", { class: "wb-blk-agd-tl-line" },
-    h("span", { class: "wb-blk-agd-tl-who" }, avatar({ name: entry.agent, state: entry.state, look: look(entry.agent) }), nameLink(entry.agent, href("agent", entry.agent))),
+    h("span", { class: "wb-blk-agd-tl-who" }, avatar({ name: entry.agent, state: entry.state, look: look(entry.agent) }), nameLink(entry.agent, href("agent", entry.agent), { key: "who" })),
     h("span", { class: `wb-blk-t-small wb-blk-agd-tl-state is-${entry.state}` }, h("span", { class: "wb-blk-agd-tl-word", text: stateWord(entry.state) })),
     h("span", { class: "pui-chip pui-soft pui-muted wb-blk-agd-chip", text: entry.room }),
     h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-age", text: entry.time }));
@@ -105,10 +106,12 @@ export function timelineEntry(entry, { href, lookOf }) {
   const step = entry.step ? [entry.step.kind, entry.step.target].filter(Boolean).join(" ") : "";
   const sub = entry.step ? h("div", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-agd-tl-sub", title: [step, withAgent ? withAgent.agent : ""].filter(Boolean).join(" ") },
     h("span", { class: "wb-blk-agd-tl-step", text: step }),
-    withAgent ? h("span", { class: "wb-blk-agd-tl-with" }, avatar({ name: withAgent.agent, state: withAgent.state, look: look(withAgent.agent) }), nameLink(withAgent.agent, href("agent", withAgent.agent))) : null) : null;
-  return h("li", { class: "pui-checkpoint" }, h("span", { class: failed ? "pui-checkpoint-icon pui-error pui-soft" : "pui-checkpoint-icon" }, icon(marker, 12)),
+    withAgent ? h("span", { class: "wb-blk-agd-tl-with" }, avatar({ name: withAgent.agent, state: withAgent.state, look: look(withAgent.agent) }), nameLink(withAgent.agent, href("agent", withAgent.agent), { key: "with" })) : null) : null;
+  const row = h("li", { class: "pui-checkpoint" }, h("span", { class: failed ? "pui-checkpoint-icon pui-error pui-soft" : "pui-checkpoint-icon" }, icon(marker, 12)),
     h("div", { class: "wb-blk-agd-tl-text" }, line,
-      entry.task ? h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn wb-blk-agd-tl-task", href: href("task", String(entry.task.id)), title: task }, h("span", { text: task })) : null, sub));
+      entry.task ? h("a", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn wb-blk-agd-tl-task", href: href("task", String(entry.task.id)), "data-key": "task", title: task }, h("span", { text: task })) : null, sub));
+  rowKeys(row, `entry ${entry.time} ${entry.agent} ${entry.task ? entry.task.id : ""}`);
+  return row;
 }
 
 /** A list of timeline entries. @param {Entry[]} entries @param {{ href: HrefOf, lookOf?: LookOf }} handlers */
@@ -124,7 +127,7 @@ export function timelineSection(timeline, handlers) {
     parts.push(h("div", { class: "wb-blk-group-label", role: "heading", "aria-level": "4", text: day.label }), timelineList(day.entries, handlers));
   }
   if (timeline.more) {
-    const more = h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkrow", type: "button", text: "Show more" });
+    const more = h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkrow", type: "button", text: "Show more", "data-key": "more" });
     more.addEventListener("click", () => handlers.onShowMore());
     parts.push(more);
   }

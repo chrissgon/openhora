@@ -516,7 +516,7 @@ export function memoryOf(agent, read, memory, now) {
   if (memory.filter) data.filter = true;
   const editing = memory.editing ? drawn.find((d) => memory.editing && d.id === memory.editing.id) : undefined;
   if (memory.editing && editing) {
-    data.editing = { text: editing.text, base: editing.sha256 };
+    data.editing = { id: editing.id, text: editing.text, base: editing.sha256 };
     if (memory.editing.error) data.editing.error = memory.editing.error;
   }
   const key = chatKey(agent);
@@ -550,7 +550,8 @@ export function profileOf(read, states, error) {
   if (open) {
     const by = proposerOf(open.by);
     const state = states.get(by);
-    profile.proposal = state ? { by, state, text: String(open.text) } : { by, text: String(open.text) };
+    const id = String(open.sha256);
+    profile.proposal = state ? { id, by, state, text: String(open.text) } : { id, by, text: String(open.text) };
   }
   return { profile, drawn: { base, proposal: open ? String(open.sha256) : null } };
 }
