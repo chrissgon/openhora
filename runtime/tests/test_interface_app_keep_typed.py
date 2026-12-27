@@ -107,7 +107,7 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_store_keeps_by_project_place_and_id_in_memory_only(tmp_path):
     o = run_node(tmp_path, STORE)
-    assert o["places"] == ["chat", "profile", "memory", "instructions", "description", "routine"] and o["frozen"]
+    assert o["places"] == ["chat", "profile", "memory", "instructions", "description", "routine", "reminder"] and o["frozen"]
     assert o["refusedKeys"] == [True, True, True, True], "no token, no pairing code, and no key without a project"
     assert o["apart"] and o["put"] == [{"text": "half"}, None, 0], "typing tells nobody"
     assert o["cleared"] == {"text": ""} and o["emptied"] is None and o["merged"] == {"text": "kept", "lines": [{"text": "l"}]} and o["dropped"] is None
@@ -999,3 +999,111 @@ const act = async (w) => { all("button", notices()[0]).filter((b) => b.textConte
     assert out["routine"]["why"] and out["routine"]["fields"][0] == "mine", out
     assert len(out["second"]) == 1 and "It is the description of prices, in " in out["second"][0], out
     assert out["source"] == {"why": True, "text": "My words", "notices": 0}, out
+
+
+# --- New reminder (#1523) ----------------------------------------------------------------------------------------------------------------
+
+
+REMINDER = OTHERS + r"""
+const PEOPLE = { recipients: [{ ref: "aaaaaaaaaaaaaaaa", shown: "Telegram 1", profile: "staff" }, { ref: "bbbbbbbbbbbbbbbb", shown: "Telegram 2", profile: "staff" }], listed: 2 };
+const WAITING = [];
+api.reminders = async () => ({ now: "2026-10-18 14:02", zone: "BRT", open: WAITING.slice(), not_sent: [], limits: {} });
+api.reminderRecipients = async () => PEOPLE;
+api.remind = async (p, when, text, options) => { calls.push(["remind", p, when, text, options]); WAITING.push({ id: 1, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text }); writeHook({ method: "POST" }); return { reminder: { id: 1, for: "Telegram 2 (staff)" }, reply: "Reminder #1 set for 2026-10-19 10:00 (BRT)." }; };
+const reminders_ = async (p = A) => { await go(routes.objectHash(p, "reminders", "project")); };
+const box = (end) => all("input").concat(all("textarea"), all("select")).find((n) => String(n.attrs.id || "").endsWith(`rem-${end}`));
+const chosenOf = (n) => { const o = n.querySelectorAll("option").find((x) => x.attrs.selected !== undefined); return o ? o.attrs.value : ""; };
+const three = () => [box("time").attrs.value ?? "", box("text").textContent, chosenOf(box("to"))];
+const writeForm = async (values) => { ["time", "text", "to"].forEach((e, i) => { const n = box(e); n.value = values[i]; (n.listeners.input || []).forEach((f) => f({ target: n })); }); await settle(); };
+"""
+REMINDERS_ROUTE = f"#/p/{PID}/object/reminders/project"
+
+
+@needs_node
+def test_new_reminder_comes_back_after_back_a_close_a_project_change_and_the_token_and_goes_once_it_is_set(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Back to reminders"); await press_on("New reminder");
+const back = three();
+await gone(); await reminders_(); await press_on("New reminder");
+const closed = three();
+await reminders_(B); await press_on("New reminder");
+const other = three();
+await reminders_(); await token2(); await press_on("New reminder");
+const asked = three();
+await writeForm(asked);      // the stand-in document gives a field drawn with a value none of its own
+await press_on("Set reminder"); await again();
+const told = words("It goes to Telegram 2 (staff).");
+await press_on("New reminder");
+console.log(JSON.stringify({ back, closed, other, asked, said: told, sent: sent("remind"), after: three() }));
+""", extra=REMINDER)
+    mine = ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]
+    for name in ("back", "closed", "asked"):
+        assert out[name] == mine, (name, out)
+    assert out["other"] == ["", "", ""] and out["after"] == ["", "", ""], out
+    assert out["said"] and out["sent"] == [["remind", PID, "10:00", "Call the supplier.", {"to": "bbbbbbbbbbbbbbbb"}]], out
+
+
+@needs_node
+def test_a_late_refusal_of_a_reminder_raises_no_notice_yet_and_opens_the_form_with_what_was_typed(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+let end;
+api.remind = () => new Promise((resolve, reject) => { end = reject; });
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Set reminder"); await gone();
+end(new ApiError(409, "refused", "REFUSAL OF THE REMINDER")); await settle();
+const told = all(".wb-blk-toast-term").map((n) => n.textContent).filter((t) => /not (confirmed|saved)/.test(t));
+await reminders_(); await settle();
+console.log(JSON.stringify({ told, why: words("REFUSAL OF THE REMINDER"), fields: three() }));
+""", extra=REMINDER)
+    assert out["told"] == [], "no notice can name a reminder yet, and one that names something else is never shown"
+    assert out["why"] and out["fields"] == ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"], out
+
+
+@needs_node
+def test_one_reminder_is_sent_while_the_first_press_is_out_also_after_a_close(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+let end;
+api.remind = (p, when, text, options) => { calls.push(["remind", p, when, text, options]); return new Promise((resolve) => { end = resolve; }); };
+const button_ = () => all("button").filter((b) => b.textContent === "Set reminder").pop();
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Set reminder"); await press_on("Set reminder");
+await gone(); await reminders_(); await press_on("New reminder");
+await writeForm(three());
+const off = "disabled" in button_().attrs;
+await press_on("Set reminder");
+WAITING.push({ id: 1, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text: "Call the supplier." });
+end({ reminder: { id: 1, for: "Telegram 2 (staff)" }, reply: "Reminder #1 set for 2026-10-19 10:00 (BRT)." }); await again();
+const told = words("It goes to Telegram 2 (staff).");
+await press_on("New reminder");
+console.log(JSON.stringify({ off, sent: sent("remind").length, told, after: three() }));
+""", extra=REMINDER)
+    assert out["off"] and out["sent"] == 1, out
+    assert out["told"] and out["after"] == ["", "", ""], out
+
+
+@needs_node
+def test_a_reminder_with_no_answer_for_60_seconds_says_it_may_be_set_and_is_not_sent_again(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+const held = [];
+const real = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...rest) => (ms === 60000 ? (held.push(fn), 0) : real(fn, ms, ...rest));
+let end;
+api.remind = (p, when, text, options) => { calls.push(["remind", p, when, text, options]); return new Promise((resolve) => { end = resolve; }); };
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Set reminder");
+held.forEach((fn) => fn()); await again();
+const maybe = words("No answer came, so the reminder may have been set. Look under Waiting before you set it again.");
+const kept = three();
+WAITING.push({ id: 1, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text: "Call the supplier." });
+end({ reminder: { id: 1, for: "Telegram 2 (staff)" }, reply: "Reminder #1 set for 2026-10-19 10:00 (BRT)." }); await again();
+const told = words("It goes to Telegram 2 (staff).");
+await press_on("New reminder");
+console.log(JSON.stringify({ waited: held.length, maybe, kept, told, sent: sent("remind").length, after: three() }));
+""", extra=REMINDER)
+    assert out["waited"] and out["maybe"] and out["kept"] == ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"], out
+    assert out["sent"] == 1 and out["told"] and out["after"] == ["", "", ""], "an answer that comes late says so and empties the form"

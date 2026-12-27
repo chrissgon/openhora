@@ -5128,15 +5128,8 @@
       "items": {
        "closed": true,
        "keys": {
-        "ordinal": {
-         "any": [
-          {
-           "type": "integer"
-          },
-          {
-           "type": "null"
-          }
-         ]
+        "profile": {
+         "type": "string"
         },
         "ref": {
          "type": "string"
@@ -5148,15 +5141,19 @@
        "required": [
         "ref",
         "shown",
-        "ordinal"
+        "profile"
        ],
        "type": "object"
       },
       "type": "array"
+     },
+     "listed": {
+      "type": "integer"
      }
     },
     "required": [
-     "recipients"
+     "recipients",
+     "listed"
     ],
     "type": "object"
    },

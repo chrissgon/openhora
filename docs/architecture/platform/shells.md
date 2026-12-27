@@ -556,6 +556,7 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | POST | `/projects/{p}/attachments/{id}/add` | `attachment-add` | `attachment_id` from `{id}` | every other argument | - | - |
 | POST | `/projects/{p}/attachments/{id}/discard` | `attachment-discard` | `attachment_id` from `{id}` | every other argument | - | - |
 | GET | `/projects/{p}/reminders` | `reminders` | - | none | - | - |
+| GET | `/projects/{p}/reminder-recipients` | `reminder-recipients` | - | none | - | - |
 | POST | `/projects/{p}/reminders` | `remind` | - | every other argument | - | - |
 | POST | `/projects/{p}/reminders/{id}/forget` | `reminder-forget` | `reminder_id` from `{id}` | every other argument | - | - |
 | POST | `/projects/{p}/reminders/{id}/restore` | `reminder-restore` | `reminder_id` from `{id}` | every other argument | - | - |

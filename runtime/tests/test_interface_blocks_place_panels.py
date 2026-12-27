@@ -800,7 +800,7 @@ console.log(JSON.stringify({ head: v.actions.map((x) => x.textContent), tablist:
   withheld: [withheld.actions.length, w.querySelectorAll("button").map((x) => x.textContent)],
   empty: e.querySelector(".wb-blk-pl-empty").textContent,
   form: [f.name, f.actions || null, fb.querySelectorAll("label").map((l) => l.textContent), fb.querySelectorAll(".wb-blk-pl-help").map((x) => x.textContent), disabled0, disabled1, ready],
-  refused: [rb.querySelector(".wb-blk-pl-error").textContent, rb.querySelector("textarea").attrs["aria-invalid"], rb.querySelector(".wb-blk-pl-count").textContent,
+  refused: [rb.querySelector(".wb-blk-pl-err").textContent, rb.querySelector(".wb-blk-pl-err").attrs.role, "aria-invalid" in rb.querySelector("textarea").attrs, rb.querySelector(".wb-blk-pl-count").textContent,
     "disabled" in rb.querySelectorAll("button").find((x) => x.textContent === "Set reminder").attrs],
   unset: [unset.actions.length, u.querySelector(".wb-blk-pl-empty").textContent, u.textContent.includes("New reminders cannot be set here yet."),
     u.querySelectorAll("button").filter((x) => x.textContent === "Restore").length],
@@ -824,8 +824,8 @@ def test_the_reminders_tabs_rows_about_and_the_form(tmp_path):
     assert o["withheld"] == [0, ["About reminders"]], "without the write permission: no New reminder, no Forget and no Restore"
     assert o["empty"] == "No reminder yet. Set one with New reminder.New reminder"
     assert o["form"] == ["Reminders, new reminder", None, ["Time", "Text", "Recipient"],
-                         ["HH:MM, YYYY-MM-DD HH:MM, or in <n>m, h or d.", "Only senders that hold the group reminders are listed."], True, True, [False, "32 / 300"]]
-    assert o["refused"] == ["The chat of owner on Telegram already has 30 reminders for today.", "true", "32 / 300", False]
+                         ['Type "14:30", "2027-01-31 09:00" or "in 2h". A time that has passed today means tomorrow.', "The people this project may send a reminder to. It goes to their private chat."], True, True, [False, "32 / 300"]]
+    assert o["refused"] == ["The chat of owner on Telegram already has 30 reminders for today.", "alert", False, "32 / 300", False]
     assert o["unset"] == [0, "No reminder yet.", True, 1], "no way to set one: no New reminder, the line says so, Restore stays"
     assert o["sets"] == [{"time": "in 30m", "text": "Send the pricing review to Dana.", "recipient": "owner, Telegram"}]
     assert o["calls"] == ["tab notSent", "tab waiting", "forget 7", "forget 8", "restore 6", "new", "back"]

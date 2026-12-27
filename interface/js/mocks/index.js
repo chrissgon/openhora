@@ -30,7 +30,7 @@
 // Since API-B5b the consents and the schedules go to the service too: an agent's consent and a routine's (each with the sha256 of the warning text
 // the page drew), a routine's approval (with the hash of the content its preview drew) and its resume.
 // Since API-B6a a video's local work goes to the service too (a recording sent, started and run, its captions saved, the looks and the storyboard drawn),
-// and so do the writes no control sends today (a new reminder, until the recipients read exists, and three of the audio library). `sync` and `dispatch`
+// and so do a new reminder and the three writes of the audio library no control sends today. `sync` and `dispatch`
 // are no longer functions of the client: each comes back with a control of its own.
 // Since API-B6b the rest of a video's writes go to the service too (the searches and the downloads, the director, the web search and the explanation,
 // which spend model money, and the four approvals by hash). The table is EMPTY: every request of the page reaches the service, and the world answers

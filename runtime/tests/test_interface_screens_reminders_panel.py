@@ -167,7 +167,7 @@ def test_on_a_computer_the_panel_stands_in_the_right_drawer_as_the_board_draws_i
 
     f = o["form"]
     assert f["region"] == "Reminders, new reminder" and f["title"] == "Reminders" and f["back"] == 1 and f["tabs"] == 0
-    assert f["labels"] == ["Time", "Text", "Recipient"] and f["options"] == ["owner, Telegram", "owner, WhatsApp"]
+    assert f["labels"] == ["Time", "Text", "Recipient"] and f["options"] == ["Choose a person", "owner, Telegram", "owner, WhatsApp"]
     assert f["disabled"], "Set reminder is disabled until the time, the text and the recipient are given"
     assert f["overlay"] == "wb-scr-overlay is-drawer", "the form is the same panel, in the same drawer"
     assert o["ready"], "Set reminder is enabled once the three are given"

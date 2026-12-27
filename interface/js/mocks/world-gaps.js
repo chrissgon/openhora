@@ -642,9 +642,9 @@ function sourceBrowse(ctx, provider, query) {
   };
 }
 
-// --- the reminders (G-11, G-12) ----------------------------------------------------------------------------------------------------------
+// --- the reminders (G-12) ----------------------------------------------------------------------------------------------------------
 
-const RECIPIENTS = [{ ref: "4be1c0a9d273", shown: "Demo Person on Telegram", ordinal: null }, { ref: "9f02d6e81b5c", shown: "The support team on Telegram", ordinal: null }];
+const RECIPIENTS = [{ ref: "4be1c0a9d2734be1", shown: "Telegram 1", profile: "staff" }, { ref: "9f02d6e81b5c9f02", shown: "Telegram 2", profile: "staff" }];
 const clockText = (ms) => new Date(ms).toISOString().slice(0, 16).replace("T", " ");
 
 function whenOf(ctx, text) {
@@ -674,11 +674,10 @@ export function remind(ctx, P, body) {
   const text = typeof body.text === "string" ? body.text.trim() : "";
   if (!text) throw usage("the reminder's words are text");
   if (text.length > 300) throw usage("a reminder holds at most 300 characters");
-  const to = body.recipient ? RECIPIENTS.find((r) => r.ref === body.recipient) : null;
-  if (body.recipient && !to) throw refused(`there is no recipient ${body.recipient}: read the list again`);
-  if (!to && !body.to) throw usage("a reminder names its recipient");
+  const to = RECIPIENTS.find((r) => r.ref === body.to);
+  if (!to) throw refused("That person can no longer get a reminder from this project. Nothing was set. Choose the person again.");
   const due = whenOf(ctx, body.when);
-  const r = { id: Math.max(0, ...P.reminders.map((x) => x.id)) + 1, due, status: "open", why: null, text, for: to ? to.shown : "staff on telegram" };
+  const r = { id: Math.max(0, ...P.reminders.map((x) => x.id)) + 1, due, status: "open", why: null, text, for: `${to.shown} (${to.profile})` };
   P.reminders.push(r);
   return { reminder: reminderShown(ctx, r), reply: `I will remind you on ${clockText(due)} UTC.`, human: human(ctx, due) };
 }
@@ -927,7 +926,7 @@ export async function projectRoute(ctx, state, P, method, parts, query, body) {
         case "empty-places": return json(emptyPlaces(P));
         case "platforms": return json(platforms(P));
         case "what-leaves": return json(clone(WHAT_LEAVES));
-        case "reminder-recipients": return json({ recipients: clone(RECIPIENTS) });
+        case "reminder-recipients": return json({ recipients: clone(RECIPIENTS), listed: 3 });
         case "imported": return json(importedSkills(P));
         case "interpreter": return json(interpreterStatus(P));
         case "feed": {

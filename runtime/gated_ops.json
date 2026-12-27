@@ -98,5 +98,6 @@
  {"op": "video-media-set", "kind": "internal", "group": "media", "why": "reads back what was found and fetched for a new video from the stored set; searches and downloads nothing; not served in words"},
  {"op": "plan-level", "kind": "internal", "group": "request", "why": "changes the steps of a plan before the person approves it; terminal only until the page has a route; not served in words"},
  {"op": "clock", "kind": "internal", "group": "read", "why": "the time and the day of the machine, read by the page to draw its day; not served in words"},
- {"op": "task-history", "kind": "internal", "group": "read", "why": "the recorded changes of one task, read by the page and the terminal; not served in words"}
+ {"op": "task-history", "kind": "internal", "group": "read", "why": "the recorded changes of one task, read by the page and the terminal; not served in words"},
+ {"op": "reminder-recipients", "kind": "internal", "group": "reminders", "why": "who may get a reminder, by a reference and a short name, read by the page to draw its form; not served in words"}
 ]}

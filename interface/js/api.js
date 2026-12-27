@@ -435,12 +435,11 @@ export function reminders(p, options = {}) {
 }
 
 /**
- * POST /projects/{p}/reminders: {when, text, to?, recipient?}: a line of the person's own words that the messaging bridge sends once, at `when` (HH:MM,
- * YYYY-MM-DD HH:MM or in <n>m|h|d), to `to`, a listed sender (platform:id) that holds the group reminders, or to `recipient`, the `ref` of a row of
- * `reminderRecipients` (G-11: the recipient by reference, a key the service does not take yet): {reminder, reply, human}.
+ * POST /projects/{p}/reminders: {when, text, to}: a line of the person's own words that the messaging bridge sends once, at `when` (HH:MM, YYYY-MM-DD HH:MM
+ * or in <n>m|h|d), to the person whose `ref` in `reminderRecipients` is `to` (never an id: the page holds none): {reminder, reply, human}.
  */
-export function remind(p, when, text, { to, recipient, signal } = {}) {
-  return mocked("remind", () => send("POST", `/projects/${enc(p)}/reminders`, { body: { when, text, to, recipient }, signal }));
+export function remind(p, when, text, { to, signal } = {}) {
+  return mocked("remind", () => send("POST", `/projects/${enc(p)}/reminders`, { body: { when, text, to }, signal }));
 }
 
 /** POST /projects/{p}/reminders/{id}/forget: cancel a reminder that waits; one being sent or ended is not changed. */
@@ -849,8 +848,10 @@ export function whatLeaves(p, options) {
   return mocked("whatLeaves", () => send("GET", `/projects/${enc(p)}/what-leaves`, options));
 }
 
-// A route the service does not have yet: G-11.
-/** GET /projects/{p}/reminder-recipients: {recipients: [{ref, shown, ordinal}]}; `remind` names one by its `ref`. */
+/**
+ * GET /projects/{p}/reminder-recipients: {recipients: [{ref, shown, profile}], listed}: who may get a reminder, and how many people the project lists. `shown` is a
+ * short name such as "Telegram 1"; `ref` is good until the service stops, and `remind` names a person by it.
+ */
 export function reminderRecipients(p, options) {
   return mocked("reminderRecipients", () => send("GET", `/projects/${enc(p)}/reminder-recipients`, options));
 }

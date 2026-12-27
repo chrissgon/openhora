@@ -102,12 +102,13 @@ export function remindersView(model, handlers) {
 
 /**
  * `recipients`: the options, a reference with the words shown (or a word that is both).
- * @typedef {{ time?: string, text?: string, recipient?: string, recipients: Array<string | { value: string, label: string }>, error?: string | null, timeError?: string | null, recipientError?: string | null,
+ * @typedef {{ time?: string, text?: string, recipient?: string, recipients: Array<string | { value: string, label: string }>, error?: string | null, timeError?: string | null, recipientError?: string | null, zoneLine?: string | null, recipientHelp?: string | null, onWay?: boolean,
  *   sheet?: "half" | "full" | null }} ReminderFormModel
  */
 
 /**
- * The form of a new reminder, as its own view: Back to reminders, then Time, Text and Recipient, and Set reminder, disabled until the three are given.
+ * The form of a new reminder, as its own view: Back to reminders, then Time, Text and Recipient, and Set reminder, disabled until the three are given. With
+ * nobody chosen the list of people starts at "Choose a person": the first one is never taken for a choice.
  * Enter in a field sets it too. The form keeps what was typed when the service refuses it.
  * @param {ReminderFormModel} model
  * @param {{ onBack?: () => void, onSet?: (value: { time: string, text: string, recipient: string }) => void }} handlers
@@ -117,19 +118,21 @@ export function remindersView(model, handlers) {
 export function reminderFormView(model, { onBack, onSet }, prefix = "wb-blk-rem") {
   const time = h("input", { class: "pui-input", type: "text", value: model.time || null });
   const text = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "3", maxlength: String(REMINDER_MAX), text: model.text || "" });
+  const unchosen = model.recipient === "" || (!model.recipient && model.recipients.length > 1);
   const recipient = h("select", { class: "pui-input wb-blk-pl-select" },
+    unchosen && model.recipients.length ? h("option", { value: "", selected: true, text: "Choose a person" }) : null,
     ...model.recipients.map((r) => {
       const option = typeof r === "string" ? { value: r, label: r } : r;
       return h("option", { value: option.value, selected: option.value === model.recipient, text: option.label });
     }));
   const counted = (/** @type {string} */ t) => `${t.length} / ${REMINDER_MAX}`;
-  const textField = field({ label: "Text", control: text, error: model.error || null, count: counted(model.text || ""), id: `${prefix}-text` });
+  const textField = field({ label: "Text", control: text, count: counted(model.text || ""), id: `${prefix}-text` });
   const count = /** @type {HTMLElement} */ (textField.querySelector(".wb-blk-pl-count"));
   const value = () => ({
     time: /** @type {HTMLInputElement} */ (time).value.trim(), text: /** @type {HTMLTextAreaElement} */ (text).value.trim(),
     recipient: /** @type {HTMLSelectElement} */ (recipient).value,
   });
-  const ready = () => { const v = value(); return Boolean(v.time && v.text && v.recipient); };
+  const ready = () => { const v = value(); return Boolean(!model.onWay && v.time && v.text && v.recipient); };
   const submit = () => { if (ready() && onSet) onSet(value()); };
   const set = button("Set reminder", submit, { kind: "solid" });
   const update = () => {
@@ -142,14 +145,15 @@ export function reminderFormView(model, { onBack, onSet }, prefix = "wb-blk-rem"
   }
   time.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => { if (event.key === "Enter") { event.preventDefault(); submit(); } });
   // the given values are the model's, so the button's first state follows them
-  if (!(model.time && model.text && model.recipient)) set.setAttribute("disabled", "");
+  if (model.onWay || !(model.time && model.text && model.recipient)) set.setAttribute("disabled", "");
   const back = h("div", { class: "wb-blk-pl-backrow" }, button("Back to reminders", onBack, { kind: "link", glyph: "arrow-left", cls: "wb-blk-pl-back" }));
   return {
     title: "Reminders", name: "Reminders, new reminder", sheet: model.sheet,
     body: [back, section("New reminder", {},
-      field({ label: "Time", control: time, help: "HH:MM, YYYY-MM-DD HH:MM, or in <n>m, h or d.", error: model.timeError || null, id: `${prefix}-time` }),
+      field({ label: "Time", control: time, help: `Type "14:30", "2027-01-31 09:00" or "in 2h". A time that has passed today means tomorrow.${model.zoneLine ? ` ${model.zoneLine}` : ""}`, error: model.timeError || null, id: `${prefix}-time` }),
       textField,
-      field({ label: "Recipient", control: recipient, help: "Only senders that hold the group reminders are listed.", error: model.recipientError || null, id: `${prefix}-to` }),
+      field({ label: "Recipient", control: recipient, help: model.recipientHelp || "The people this project may send a reminder to. It goes to their private chat.", error: model.recipientError || null, id: `${prefix}-to` }),
+      model.error ? h("p", { class: "wb-blk-t-small wb-blk-pl-err", role: "alert", text: model.error }) : null,
       h("div", { class: "wb-blk-actions wb-blk-pl-btns is-end" }, set))],
   };
 }

@@ -391,7 +391,8 @@ ROUTES = (
     _route("POST", "/projects/{p}/attachments/{id}/add", "attachment-add", bind={"attachment_id": "id"}),
     _route("POST", "/projects/{p}/attachments/{id}/discard", "attachment-discard", bind={"attachment_id": "id"}),
     _route("GET", "/projects/{p}/reminders", "reminders", take=()),
-    _route("POST", "/projects/{p}/reminders", "remind"),
+    _route("GET", "/projects/{p}/reminder-recipients", "reminder-recipients", take=()),
+    _route("POST", "/projects/{p}/reminders", "remind"),      # `to` is a `ref` of the read above
     _route("POST", "/projects/{p}/reminders/{id}/forget", "reminder-forget", bind={"reminder_id": "id"}),
     _route("POST", "/projects/{p}/reminders/{id}/restore", "reminder-restore", bind={"reminder_id": "id"}),
     _route("POST", "/projects/{p}/events", "event-create"),

@@ -13,6 +13,8 @@ private chat, with text that sender (or the person at the terminal) wrote, and n
 
   remind(project, when, text[, to])     make a reminder. From a messaging app: for the sender who asks, in their own chat (`to` is refused). From the
                                         terminal or the page: for the listed sender `to` names (`<platform>:<id>`), who must hold the group `reminders`
+                                        (the terminal), or that a reference of `reminder_recipients` stands for (the page, which never holds an id)
+  reminder_recipients(project)          the page's list of who may get a reminder: a reference and a short name for each, never an id
   reminders_read(project)               the waiting reminders and the ones that did not go out in the last 7 days. From a messaging app, only the ones
                                         for the sender who asks, and no text when the project's notices are `count`
   reminder_forget(project, id)          cancel a waiting reminder (from a messaging app, one of yours)
@@ -38,7 +40,10 @@ It reaches no operation of ops.py. Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import datetime
+import hashlib
+import hmac
 import os
+import secrets
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -48,11 +53,15 @@ import ops_actor  # noqa: E402
 import natural  # noqa: E402  (the same folder: a request in the person's own words, package NR-1)
 import turn_gate  # noqa: E402  (the same folder: `complete_reminder`, the one home of the call to the reminder question engine, and the code guard it passes)
 import ops_core as core  # noqa: E402
+import messaging_delivery  # noqa: E402  (the name of an app as a person calls it)
 import person_text  # noqa: E402  (the limit of a person's text, asked before the line is read)
 import reminders as rm  # noqa: E402
 import workcopy  # noqa: E402
 
 MESSAGING = "messaging"
+PAGE = "page"
+REF_KEY = secrets.token_bytes(32)      # made once in each process and kept nowhere: a reference is good until the service stops, and no reader of the page can try ids against it
+REF_CHARS = 16
 UTC = datetime.timezone.utc
 
 
@@ -102,11 +111,54 @@ def _key(platform: str, chat: str) -> str:
     return operations.sender_key(platform, chat)
 
 
-def _shown(row: dict, cfg: dict, with_text: bool) -> dict:
-    """A reminder as a shell reads it: when, for whom (the profile and the platform, never the id), and the text only if `with_text`."""
+def _people(cfg: dict) -> list:
+    """The people the project lists, in the order of its settings: {"key": the sender key, "shown": "Telegram 1", the app and the place in that app's list,
+    "profile"}. The place counts everyone listed, so a person who may not get a reminder changes nobody's number; taking a person off the list moves the ones after."""
+    out, places = [], {}
+    for platform, idents in ((cfg.get("messaging") or {}).get("senders") or {}).items():
+        app = messaging_delivery.app_name(platform)
+        for ident in idents:
+            places[app] = places.get(app, 0) + 1
+            key = _key(platform, ident)
+            out.append({"key": key, "shown": f"{app} {places[app]}", "profile": ops_actor.profile_of(cfg, key)})
+    return out
+
+
+def _may_get(cfg: dict, key: str) -> bool:
+    return operations.permitted("remind", MESSAGING, cfg["channels"], None, key)
+
+
+def _ref(cfg: dict, key: str) -> str:
+    """The page's name for one listed person of one project: a keyed hash, so it says nothing of the id, and the same person of another project has another."""
+    return hmac.new(REF_KEY, f"{os.path.realpath(cfg['project'])}\0{key}".encode("utf-8"), hashlib.sha256).hexdigest()[:REF_CHARS]
+
+
+def reminder_recipients(project: str) -> dict:
+    """Who may get a reminder (#1523), for the page: {"recipients": [{"ref", "shown", "profile"}], "listed": how many people the project lists}. `remind` from the
+    page takes a `ref`. A listed person whose profile lacks the group `reminders` is left out; the count tells that from a project that lists nobody. No id is in it."""
+    cfg = core.context(project)["cfg"]
+    people = _people(cfg)
+    return {"recipients": [{"ref": _ref(cfg, p["key"]), "shown": p["shown"], "profile": p["profile"]} for p in people if _may_get(cfg, p["key"])], "listed": len(people)}
+
+
+def _of_ref(cfg: dict, ref) -> str:
+    """The sender key a reference of the page stands for now: read from the settings of this call, so a person taken off the list, or who lost the group, is refused.
+    The refusal repeats nothing of what was sent."""
+    if isinstance(ref, str):
+        for person in _people(cfg):
+            if hmac.compare_digest(_ref(cfg, person["key"]).encode(), ref.encode("utf-8", "replace")) and _may_get(cfg, person["key"]):
+                return person["key"]
+    raise _fail(rm.CHOOSE_AGAIN)
+
+
+def _shown(row: dict, cfg: dict, with_text: bool, channel=None) -> dict:
+    """A reminder as a shell reads it: when, for whom (the profile and the platform, never the id; on the page the name `reminder_recipients` gives, while the
+    person is listed), and the text only if `with_text`."""
     out = {"id": row["id"], "due": row["due_local"].replace("T", " "), "zone": row["zone"], "status": row["status"], "platform": row["platform"],
            "for": f"{ops_actor.profile_of(cfg, _key(row['platform'], row['chat']))} on {row['platform']}",
            "created_by": ops_actor.public(row["created_by"])}
+    if channel == PAGE:
+        out["for"] = next((f"{p['shown']} ({p['profile']})" for p in _people(cfg) if p["key"] == _key(row["platform"], row["chat"])), out["for"])
     if row.get("why"):
         out["why"] = row["why"]
     if with_text:
@@ -147,6 +199,8 @@ def remind(project: str, when: str | None = None, text: str | None = None, to: s
         platform, ident = ops_actor.split(sender)
         if ident not in _listed(cfg, platform):
             raise _fail(rm.NOT_LISTED)
+    elif channel == PAGE:      # the page never holds an id: `to` is a reference of `reminder_recipients`
+        platform, ident = ops_actor.split(_of_ref(cfg, to))
     else:
         platform, ident = ops_actor.split(to)
         if not platform:
@@ -202,7 +256,7 @@ def remind(project: str, when: str | None = None, text: str | None = None, to: s
     due_day = found["due"].date()
     human = {"date": due_day.isoformat(), "time": found["wall"][11:16], "zone": found["zone"], "rel": (due_day - clock.date()).days,
              "far": due_day.year != clock.date().year, "rolled": bool(rm.is_time_only(when)) and due_day > clock.date()}
-    return {"reminder": _shown(row, cfg, True), "reply": rm.SET.format(id=row["id"], wall=found["wall"].replace("T", " "), zone=found["zone"]), "human": human}
+    return {"reminder": _shown(row, cfg, True, channel), "reply": rm.SET.format(id=row["id"], wall=found["wall"].replace("T", " "), zone=found["zone"]), "human": human}
 
 
 def _add_row(ctx: dict, cfg: dict, clock: datetime.datetime, words: str, wall: str, due_utc: str, zone: str, platform: str, ident: str, label: str) -> dict:
@@ -237,7 +291,7 @@ def reminders_read(project: str, channel: str | None = None, sender: str | None 
     gone = core._stored(ctx, store.reminders_list, ("missed", "dropped"), platform, chat, since, rm.RECENT_MAX)
     with_text = channel != MESSAGING or _notices_text(cfg)
     return {"now": clock.strftime("%Y-%m-%d %H:%M"), "zone": rm.zone_name(clock),
-            "open": [_shown(r, cfg, with_text) for r in waiting], "not_sent": [_shown(r, cfg, with_text) for r in gone],
+            "open": [_shown(r, cfg, with_text, channel) for r in waiting], "not_sent": [_shown(r, cfg, with_text, channel) for r in gone],
             "limits": {"open": rm.OPEN_MAX, "per_chat_per_day": rm.DAY_MAX, "text_characters": rm.TEXT_MAX, "late_window_hours": rm.LATE_WINDOW // 3600}}
 
 
@@ -305,7 +359,7 @@ def reminder_forget(project: str, reminder_id: int | None = None, channel: str |
     except store.StoreError:      # it was claimed between the read and the end: the bridge is sending it
         raise _fail(rm.BEING_SENT.format(n=reminder_id)) from None
     human = {**natural.info_of(done["due_local"][:10], done["due_local"][11:16], now().date()), "zone": done["zone"]}
-    return {"reminder": _shown(done, cfg, with_text), "reply": rm.FORGOT.format(id=reminder_id), "human": human}
+    return {"reminder": _shown(done, cfg, with_text, channel), "reply": rm.FORGOT.format(id=reminder_id), "human": human}
 
 
 def reminder_restore(project: str, reminder_id: int | None = None, channel: str | None = None, sender: str | None = None) -> dict:
@@ -338,7 +392,7 @@ def reminder_restore(project: str, reminder_id: int | None = None, channel: str 
                    ops_actor.label(cfg, channel, sender) or "terminal")
     with_text = channel != MESSAGING or _notices_text(cfg)
     human = {**natural.info_of(row["due_local"][:10], row["due_local"][11:16], clock.date()), "zone": row["zone"], "rolled": False}
-    return {"reminder": _shown(new, cfg, with_text), "reply": rm.BACK.format(old=row["id"], new=new["id"]), "restored": row["id"], "human": human}
+    return {"reminder": _shown(new, cfg, with_text, channel), "reply": rm.BACK.format(old=row["id"], new=new["id"]), "restored": row["id"], "human": human}
 
 
 # --- what the bridge asks of the store ----------------------------------------------------------------------------------------------

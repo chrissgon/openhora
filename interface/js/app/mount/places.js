@@ -11,7 +11,7 @@
 //   - the source: `sources`, `source-versions` (G-29: Open → the version's original file) and `what-leaves`; Upload → `source-import` with the file;
 //     Check for updates and Keep as version → `source-refresh` with no body; the description's Save → `source-describe`; Remove from Archive →
 //     `source-remove` (G-28), then the Archive with the line and its Undo;
-//   - the reminders: `reminders` (with the recently cancelled, G-12) and `reminder-recipients` (G-11); Set reminder → `remind` with the recipient's
+//   - the reminders: `reminders` (with the recently cancelled, G-12) and `reminder-recipients`; Set reminder → `remind` with the recipient's
 //     reference (while the service lacks the recipients read, one line stands where New reminder would); Forget → `reminder-forget`; Restore →
 //     `reminder-restore`.
 // No route of the service is named here: every call goes through the client the shell gives (`ctx.api`), and nothing is written that the person did
@@ -71,6 +71,16 @@ function refusal(e) {
   const found = /** @type {{ message?: unknown }} */ (e && typeof e === "object" ? e : {});
   return typeof found.message === "string" && found.message ? found.message : "The service refused it.";
 }
+
+/** Set reminder with no answer after this long is given up: the person is told that it may be set, and nothing is sent again. */
+const REMIND_WAIT_MS = 60000;
+const NO_ANSWER = new Error("no answer to Set reminder");
+
+/** The answer of a send, or `NO_ANSWER`. @param {Promise<unknown>} sent */
+const answered = (sent) => new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(NO_ANSWER), REMIND_WAIT_MS);
+  sent.then(resolve, reject).finally(() => clearTimeout(timer));
+});
 
 /** A copy of `errors` without the row `id`'s. @param {Record<string, string>} errors @param {number} id */
 const without = (errors, id) => Object.fromEntries(Object.entries(errors).filter(([key]) => key !== String(id)));
@@ -762,13 +772,25 @@ export function mount(first) {
     let saved = null;
     /** @type {number | null} */
     let fresh = null;
-    /** @type {{ sent: { time: string, text: string, recipient: string } | null, error: string | null }} */
-    let form = { sent: null, error: null };
+    // what was typed and not set, and the refusal said beside it, are the page's store's (KEEP-TYPED): they come back after a close, never in another project
+    const formKey = () => store().key(project, "reminder");
+    const shower = {};
+    /** An answer or a refusal of Set reminder arrived while the panel is shown: the form is drawn with it. */
+    function heard() { formVersion += 1; draw(); }
+    /** Say once that a reminder was set: its line, over the list. */
+    function setSaid() {
+      const entry = project ? store().get(formKey()) : null;
+      if (!entry?.note) return;
+      saved = entry.note;
+      fresh = entry.item ?? null;
+      toView = "list";
+      store().put(formKey(), { note: null, item: null });
+    }
     // the form is given to the screen only when it changed (the screen keeps what the person typed otherwise), and the list's view after a set
     let formVersion = 1;
     let formDrawn = 0;
-    /** @type {"list" | null} */
-    let toList = null;
+    /** @type {"list" | "form" | null} */
+    let toView = project && store().get(formKey())?.refused ? "form" : null;
     let busy = false;
     let last = "";
 
@@ -795,16 +817,54 @@ export function mount(first) {
       onSet: (value) => {
         if (!project) return;
         const p = project;
-        // the recipient's reference of `reminder-recipients` (G-11): the form is offered only when that read exists
-        write(() => ctx.api.remind(p, value.time, value.text, { recipient: value.recipient }), (answer) => {
+        const kept = store();
+        const key = formKey();
+        // one press is out at a time, also after the panel was closed and opened again
+        if (kept.get(key)?.onWay) return;
+        kept.put(key, { values: value, refused: null, late: null, note: null, onWay: true });
+        const trip = kept.begin(key);
+        /** The reminder is set: said, and the form emptied, by whatever panel shows it now. @param {unknown} answer */
+        const taken = (answer) => {
           const a = isObject(answer) ? answer : {};
-          const made = isObject(a.reminder) && typeof a.reminder.id === "number" ? a.reminder.id : null;
-          saved = typeof a.reply === "string" ? a.reply : null;
-          fresh = made;
-          form = { sent: null, error: null };
+          const who = isObject(a.reminder) && a.reminder.for ? ` It goes to ${a.reminder.for}.` : "";
+          const item = isObject(a.reminder) && typeof a.reminder.id === "number" ? a.reminder.id : null;
+          return { onWay: false, note: typeof a.reply === "string" ? `${a.reply}${who}` : null, item };
+        };
+        /** Read both again, where the panel of this project still stands: the person may be gone from the list, a reminder with no answer may be in it. */
+        const again = () => {
           formVersion += 1;
-          toList = "list";
-        }, (sentence) => { form = { sent: value, error: sentence }; formVersion += 1; });
+          if (disposed || project !== p || !shown || shown.kind !== "reminders") return;
+          R.recipients().reload();
+          R.reminders().reload();
+          draw();
+        };
+        const sent = Promise.resolve(ctx.api.remind(p, value.time, value.text, { to: value.recipient }));
+        answered(sent).then((answer) => {
+          trip.taken(taken(answer));
+          kept.tell(key);
+        }, (e) => {
+          if (e === NO_ANSWER) {
+            trip.refused(M.MAYBE_SET, { onWay: false });
+            // an answer that comes late is said too, so the person does not press a second time
+            sent.then((answer) => {
+              const now = kept.get(key);
+              if (!now || now.onWay || now.refused !== M.MAYBE_SET) return;
+              const same = JSON.stringify(now.values) === JSON.stringify(value);
+              kept.put(key, { ...taken(answer), refused: null, late: null, ...(same ? { values: null } : {}) });
+              kept.tell(key);
+            }, () => {});
+          } else if (isObject(e) && e.status === 401) trip.unknown({ onWay: false });
+          else trip.refused(isObject(e) && e.status === 0 ? M.MAYBE_SET : refusal(e), { onWay: false });
+          again();
+        });
+        formVersion += 1;
+        draw();
+      },
+      onNew: () => { formVersion += 1; draw(); },
+      onType: (values) => {
+        if (!project) return;
+        // the entry stays while a press is out, also when the fields are emptied
+        store().put(formKey(), { values: values.time || values.text || values.recipient ? values : null });
       },
       onForget: (id) => {
         if (!project) return;
@@ -839,30 +899,33 @@ export function mount(first) {
     function draw() {
       if (disposed || !shown || shown.kind !== "reminders") return;
       drawing(() => {
+        setSaid();
         const state = stateOf(R.reminders());
         const recipients = stateOf(R.recipients());
         const reminders = M.remindersModel({ reminders: state.value, error: state.error, canWrite: ctx.can("reminder-forget") && ctx.can("reminder-restore"),
           canSet: ctx.can("remind"), unsettable: M.isMissing(recipients.error), memory: { forgotten, rowErrors, saved, fresh } });
         if (!reminders) return;
-        if (!recipients.value && !recipients.error) return;
         const people = JSON.stringify([recipients.value, recipients.error && recipients.error.word]);
         if (people !== recipientsDrawn) { recipientsDrawn = people; formVersion += 1; }
         const newForm = formVersion !== formDrawn;
         const key = JSON.stringify(reminders);
-        if (key === last && !newForm && !toList && shows(f, screen.panel.el)) return;
+        if (key === last && !newForm && !toView && shows(f, screen.panel.el)) return;
         last = key;
         /** @type {Parameters<typeof screen.set>[0]} */
         const model = { reminders };
         if (newForm) {
-          model.form = M.reminderFormModel({ recipients: recipients.value, recipientsError: recipients.error, sent: form.sent, error: form.error });
+          const kept = store().get(formKey());
+          model.form = M.reminderFormModel({ recipients: recipients.value, recipientsError: recipients.error, kept: kept?.values, error: kept?.refused, clock: state.value,
+            onWay: Boolean(kept?.onWay) });
           formDrawn = formVersion;
         }
-        if (toList) { model.view = toList; toList = null; }
+        if (toView) { model.view = toView; toView = null; }
+        store().show(shower, [formKey()], heard);
         screen.set(model);
       });
     }
 
-    return { kind: "reminders", draw, close() { screen.set({ reminders: null }); } };
+    return { kind: "reminders", draw, close() { store().show(shower, [], null); screen.set({ reminders: null }); } };
   }
 
   // --- the route ---------------------------------------------------------------------------------------------------------------------------
