@@ -655,6 +655,19 @@ def test_a_childs_broken_traceback_keeps_its_type_and_reads_no_file_from_the_mes
     assert said(long) == "unexpected error KeyError at " + " > ".join(f"b.py:{n}" for n in range(5, 13))      # the last eight calls
 
 
+def test_a_broken_child_is_said_without_its_message_when_the_shared_reader_is_not_at_hand(monkeypatch):
+    """The reader is providers/resolve.py's; a snapshot without that file still keeps the message out."""
+    social = social_module()
+    def nowhere(workbench):
+        raise social.Fail("providers/resolve.py not found", 3)
+    monkeypatch.setattr(social, "load_resolution", nowhere)
+    assert social.without_message(f"reading\nTraceback (most recent call last):\nKeyError: '{MARK}'\n") == "reading\nunexpected error"
+    assert social.without_message("403 not enough permissions") == "403 not enough permissions"
+    assert social.without_message(f'reading\n  File "/a/b.py", line 1\n    "{MARK}\nSyntaxError: unterminated\n') == "reading\nunexpected error"      # no header
+    monkeypatch.setattr(social, "load_resolution", lambda workbench: object())      # an older copy of the reader, with no such function
+    assert social.without_message(f"reading\nTraceback (most recent call last):\nKeyError: '{MARK}'\n") == "reading\nunexpected error"
+
+
 def test_an_unexpected_error_in_an_event_is_type_and_place_in_the_note_the_run_and_the_log(env, monkeypatch, capsys):
     social = social_module()
     monkeypatch.setattr(social, "task_text", chained)      # raises while the run's row is open

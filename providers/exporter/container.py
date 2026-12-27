@@ -220,7 +220,7 @@ def render(fmt: str, data: bytes, timeout: int = DEFAULT_TIMEOUT, run=None, imag
         except box.ContainerError as e:
             raise ProviderError(f"the render did not finish ({e.code})") from None
         if done.returncode != 0:
-            tail = " ".join((done.stderr or "").split())[-300:]
+            tail = box.last_words(done)
             raise ProviderError(f"the render failed: {tail or 'exit ' + str(done.returncode)}")
         parsed = parse_frames(done.stdout, fmt)
     finally:
