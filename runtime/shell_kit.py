@@ -62,11 +62,12 @@ def status_of(error) -> tuple:
     return STATUS_OF_CODE.get(getattr(error, "code", None), (500, "internal"))
 
 
-def projects_of(paths, ops_module, log=None) -> list:
+def projects_of(paths, ops_module, log=None, state_dir=None) -> list:
     """[{"id", "name", "path", "data_dir"}] for the project folders, each read once with the `config` operation (an unaccepted configuration is not a refusal).
-    A project that cannot be read is damaged, and is in the list with `unread` (the error) and no data_dir, when a fact says that it is a project: its folder holds a
+    A project that cannot be read is damaged, and is in the list with `unread` (the error), when a fact says that it is a project: its folder holds a
     settings file (whatever is wrong with it), or a shell read it well before (known_projects). Any other path is no project, such as a mistyped one: the operations
-    layer's OpsError is raised, and so is a store no provider serves (no project's own fault). The error's words decide nothing."""
+    layer's OpsError is raised, and so is a store no provider serves (no project's own fault). The error's words decide nothing. A damaged project has a data_dir when
+    its settings file still reads well (the damage is elsewhere), else None. `state_dir` is the state folder the shell was given (None: the common one)."""
     log = log or default_log
     out, seen, known = [], set(), None
     for given in paths:
@@ -80,12 +81,16 @@ def projects_of(paths, ops_module, log=None) -> list:
             entry["data_dir"] = ops_module.config(path).get("data_dir")
         except Exception as e:
             if known is None:
-                known = known_projects.read(log)
+                known = known_projects.read(log, state_dir)
             if getattr(e, "of_platform", False) or not (_has_settings(path, ops_module) or ident in known):
                 raise
             entry["unread"] = e
+            try:
+                entry["data_dir"] = ops_module.project_config.load(path)["data_dir"]
+            except Exception:      # the settings are what is damaged
+                pass
         out.append(entry)
-    known_projects.add([p["id"] for p in out if "unread" not in p], log)
+    known_projects.add([p["id"] for p in out if "unread" not in p], log, state_dir)
     return out
 
 
@@ -110,6 +115,9 @@ def problem_of(error: Exception, folder: str, ops_error) -> str:
     return "settings" if refusal and code == 3 and not of_store else "store"
 
 
+CHECKOUT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))      # for the absolute command a damaged project's hint gives
+# What a hint says of a project whose damage no command would explain (the terminal would end in a traceback), by its `problem`.
+BROKEN = {"store": "its saved work cannot be read", "busy": "it is busy and did not answer", "fault": "something went wrong while reading it"}
 # What the list of projects says of one that cannot be read, by its `problem`.
 UNREAD = {
     "folder": "The folder of this project was not found. It may have been moved, renamed or deleted.",
@@ -308,17 +316,29 @@ class Jobs:
         quote a path, a value of the settings or a row. It is listed as not accepted, so nothing else of it is asked. The log gets the error's place, once while it repeats."""
         word = problem_of(error, entry["folder"], self.ops.OpsError)
         entry.update(config={"accepted": False}, problem=word, message=UNREAD[word])
-        self.say_unread(entry["id"], word, error)
+        self.say_broken(entry["id"], word, error)
 
-    def say_unread(self, project: str, word: str, error: Exception) -> None:
+    def say_broken(self, project: str, word: str, error: Exception) -> None:
         self.say_once(project, f"project {project} cannot be read ({word}): {trail(error)}", (word, type(error).__name__))
 
-    def say_damaged(self, found: list) -> None:
-        """At the start: one line for each project of `projects_of` that is damaged, and the terminal's command that says why."""
+    def say_damaged(self, found: list, bridge: bool = False) -> None:
+        """At the start: for each project of `projects_of` that is damaged, the line of its error and a hint. The hint is the terminal's command that says why, when
+        that command answers with a sentence; else one sentence of what is broken. `bridge`: the messaging bridge, which lists nothing and which a store can still end."""
+        others = ", and the other projects work" if any("unread" not in p for p in found) else ""
         for project in found:
-            if "unread" in project:
-                self.say_unread(project["id"], problem_of(project["unread"], project["path"], self.ops.OpsError), project["unread"])
-                self.log(f"{project['name']} is listed and marked, and the other projects work; to see why: python3 runtime/cli.py config --project <its folder>")
+            if "unread" not in project:
+                continue
+            error = project["unread"]
+            word = problem_of(error, project["path"], self.ops.OpsError)
+            self.say_broken(project["id"], word, error)
+            name, marked = project["name"], "is left aside until it can be read" if bridge else "is listed and marked"
+            if word in ("folder", "settings") or (word == "fault" and isinstance(error, self.ops.OpsError)):
+                why = self.ops.operations.command_line("config", project["path"], checkout=CHECKOUT, uv=False)      # config reads no secret
+                self.log(f"{name} {marked}{others}; to see why: {why}")
+            elif bridge:
+                self.log(f"{name} cannot be used: {BROKEN[word]}. While this lasts the bridge may stop: correct it, then start the bridge again.")
+            else:
+                self.log(f"{name} {marked}{others}: {BROKEN[word]}; it comes back by itself when it can be read again.")
 
     def say_once(self, key, line: str, what=None) -> None:
         """Log `line` unless `what` (by default the line) is the last thing said of `key`. Whoever reads `key` well again takes it out of `unread`."""

@@ -136,6 +136,21 @@ def test_the_project_list_is_checked_once_per_real_path_and_a_folder_that_is_not
         kit.projects_of([str(tmp_path / "bad")], Fake())
 
 
+def test_a_store_no_provider_serves_ends_the_start_whatever_the_folder_holds(tmp_path):
+    class Unserved:
+        OpsError = ops.OpsError
+        project_config = type("Config", (), {"path": staticmethod(lambda folder: folder + "/runtime.json"), "load": staticmethod(lambda folder: {})})
+
+        def config(self, path):
+            error = ops.OpsError("no provider serves the store", 3)
+            error.of_platform = True
+            raise error
+
+    (tmp_path / "runtime.json").write_text("{}")
+    with pytest.raises(ops.OpsError):
+        kit.projects_of([str(tmp_path)], Unserved(), lambda line: None)
+
+
 class Ops:
     """The operations object a registry is given: the table's rows, OpsError, stop_runs."""
     OpsError = ops.OpsError

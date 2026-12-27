@@ -6,7 +6,7 @@
 """Which project folders the shells have read well before (SERVICE-STARTS, #1532): the one fact that tells a project whose folder or settings file is gone from a path
 that was mistyped. The local service, the MCP mode and the messaging bridge read it at their start (runtime/shell_kit.py, `projects_of`).
 
-One file, <state folder>/projects.json (runtime/messaging_ledger.py, `state_dir`), mode 0600: {"version": 1, "ids": [<project id>, ...]}, the newest last. An id is the
+One file, <state folder>/projects.json (runtime/messaging_ledger.py, `state_dir`; the bridge's --state-dir moves it), mode 0600: {"version": 1, "ids": [<project id>, ...]}, the newest last. An id is the
 first 12 characters of the sha256 of a folder's real path: the file holds no path, no name and no word of a project. It gives no right: a project named here is listed
 and marked when it cannot be read, and nothing starts in it. A file that cannot be read or written is one log line, and the start goes on as if it were empty.
 
@@ -29,10 +29,10 @@ MAX_BYTES = 1 << 16
 ID = re.compile(r"[0-9a-f]{12}")
 
 
-def read(log) -> list:
-    """The ids, oldest first; [] when there is no file, or none that can be read."""
+def read(log, folder=None) -> list:
+    """The ids, oldest first; [] when there is no file, or none that can be read. `folder` is the state folder a shell was given (None: the common one)."""
     try:
-        with os.fdopen(os.open(os.path.join(state.state_dir(), FILE), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        with os.fdopen(os.open(os.path.join(state.state_dir(folder), FILE), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
             data = json.loads(f.read(MAX_BYTES))
         return [i for i in data["ids"] if isinstance(i, str) and ID.fullmatch(i)]
     except FileNotFoundError:
@@ -42,15 +42,15 @@ def read(log) -> list:
         return []
 
 
-def add(ids, log) -> None:
+def add(ids, log, folder=None) -> None:
     """Remember these ids. Nothing is written when all are known. Two starts at once may lose one of the two additions: the next start adds it again."""
-    before = read(log)
+    before = read(log, folder)
     new = [i for i in ids if i not in before]
     if not new:
         return
     temporary = None
     try:
-        path = os.path.join(state.prepare_state_dir(), FILE)
+        path = os.path.join(state.prepare_state_dir(folder), FILE)
         temporary = f"{path}.{uuid.uuid4().hex}.tmp"
         with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w", encoding="utf-8") as f:
             json.dump({"version": VERSION, "ids": (before + new)[-KEPT:]}, f)

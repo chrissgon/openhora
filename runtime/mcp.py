@@ -72,7 +72,7 @@ an unknown tool or a bad argument -32602, a request before `initialize` -32002.
 When it stops (standard input closed, SIGINT or SIGTERM) it ends the runs a job started (ops.stop_runs) and does not exit
 before that returns; a second signal while it stops is ignored.
 
-Exit codes: 0 stopped (input closed or a signal), 2 usage error, 3 a project is not configured.
+Exit codes: 0 stopped (input closed or a signal), 2 usage error, 3 a path given is no project (a damaged project is not one).
 Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations

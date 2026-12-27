@@ -8,8 +8,11 @@ from __future__ import annotations
 import io
 import json
 import os
+import shlex
+import sqlite3
 import stat
 import subprocess
+import sys
 import threading
 import time
 
@@ -174,9 +177,104 @@ def test_a_project_repaired_while_the_service_runs_is_checked_then_and_needs_no_
         until = time.monotonic() + 10
         while five.projects[2]["path"] not in start.checked and time.monotonic() < until:
             time.sleep(0.02)
+        time.sleep(0.4)      # several looks more: the check is made once
         assert start.checked.count(five.projects[2]["path"]) == 1
         assert listed(five)[BROKEN].get("problem") is None
     finally:
         stop.set()
         run.join(20)
     assert not run.is_alive()
+
+
+# --- what the first review of part A asked for ------------------------------------------------------------------------------------------------------
+
+
+def hint_of(lines) -> str:
+    found = [line for line in lines if line.startswith(f"{BROKEN} ")]
+    assert len(found) == 1, lines
+    return found[0]
+
+
+def test_the_hint_of_damaged_settings_is_a_command_that_works_from_any_folder(five, start):  # noqa: F811
+    config_of(five).write_text("{")
+    hint = hint_of(start("mcp", paths_of(five))[1])
+    assert "the other projects work" in hint
+    command = shlex.split(hint.split("to see why: ", 1)[1])
+    assert command[0] == "python3" and command[-2:] == ["--project", five.projects[2]["path"]]
+    ran = subprocess.run([sys.executable, *command[1:]], cwd=str(five.tmp), capture_output=True, text=True, timeout=60)
+    assert ran.returncode == 3 and "Traceback" not in ran.stderr and "not valid JSON" in ran.stderr, ran.stderr
+
+
+@pytest.mark.parametrize("name", ["the store is not a store", "the store's folder is a file", "the store is a folder"])
+def test_the_hint_of_a_damaged_store_gives_no_command(five, start, name):  # noqa: F811
+    assert start("mcp", paths_of(five))[0] == 0
+    BREAK[name][1](five)
+    hint = hint_of(start("mcp", paths_of(five))[1])
+    assert "cli.py" not in hint and "saved work cannot be read" in hint and "comes back by itself" in hint
+
+
+def test_the_hint_says_nothing_of_other_projects_when_none_was_read(five, start):  # noqa: F811
+    config_of(five).write_text("{")
+    assert "other projects" not in hint_of(start("mcp", [five.projects[2]["path"]])[1])
+
+
+def test_the_bridge_names_a_damaged_project_before_its_store_ends_it(five, start):  # noqa: F811
+    assert start("bridge", paths_of(five))[0] == 0
+    BREAK["the store is not a store"][1](five)
+    lines, stop = [], threading.Event()
+    with pytest.raises(sqlite3.DatabaseError):      # until the bridge sets such a project aside (part C of the issue)
+        messaging.serve(paths_of(five), "telegram", messenger=Quiet(stop), log=lines.append, stop=stop, out=io.StringIO(), state_dir=os.environ["OPENHORA_STATE_DIR"])
+    hint = hint_of(lines)
+    assert "the bridge may stop" in hint and "comes back by itself" not in hint and "other projects work" not in hint
+    assert "a store that cannot be read or is locked still ends the bridge" in " ".join(messaging.__doc__.split())
+
+
+def test_the_bridge_keeps_what_it_read_in_the_state_folder_it_was_given(five, start):  # noqa: F811
+    own = five.tmp / "bridge-state"
+    own.mkdir(mode=0o700)
+    run = lambda: messaging.serve(paths_of(five), "telegram", messenger=Quiet(stop), log=lambda line: None, stop=stop, out=io.StringIO(), state_dir=str(own))  # noqa: E731
+    stop = threading.Event()
+    assert run() == 0
+    assert json.loads((own / known_projects.FILE).read_text())["ids"] == list(ids_of(five).values())
+    assert not os.path.exists(os.path.join(os.environ["OPENHORA_STATE_DIR"], known_projects.FILE))
+    BREAK["the folder is gone"][1](five)
+    stop = threading.Event()
+    assert run() == 0
+
+
+@pytest.mark.parametrize("name, kept", [("the store is not a store", True), ("the store is a folder", True), ("the store was made by a newer version", True),
+                                        ("the store's folder is a file", False), ("the settings are not JSON", False)])
+def test_the_token_stays_in_the_data_folder_while_the_settings_say_where_it_is(five, start, name, kept):  # noqa: F811
+    first = [five.projects[2]["path"], five.projects[0]["path"]]
+    assert start("service", first)[0] == 0
+    usual = start.token_file
+    BREAK[name][1](five)
+    assert start("service", first)[0] == 0
+    assert start.token_file == (usual if kept else os.path.join(os.environ["OPENHORA_STATE_DIR"], f"service-{ids_of(five)[BROKEN]}.token"))
+
+
+def test_a_settings_link_that_leads_nowhere_is_a_project_even_when_never_read(five, start):  # noqa: F811
+    BREAK["the settings are a link that leads nowhere"][1](five)
+    assert start("mcp", paths_of(five))[0] == 0
+
+
+def test_a_state_folder_open_to_others_takes_no_token(five, start, capsys):  # noqa: F811
+    config_of(five).write_text("{")
+    os.chmod(os.environ["OPENHORA_STATE_DIR"], 0o755)
+    assert start("service", [five.projects[2]["path"]])[0] == 1
+    assert "give --token-file" in capsys.readouterr().err
+    assert not [f for f in os.listdir(os.environ["OPENHORA_STATE_DIR"]) if f.endswith(".token")]
+
+
+def test_the_list_of_known_projects_is_never_read_through_a_link(start, tmp_path):
+    (tmp_path / "elsewhere.json").write_text(json.dumps({"version": 1, "ids": ["0123456789ab"]}))
+    os.symlink(tmp_path / "elsewhere.json", os.path.join(os.environ["OPENHORA_STATE_DIR"], known_projects.FILE))
+    assert known_projects.read(lambda line: None) == []
+
+
+def test_the_newest_ids_are_the_ones_kept(start, monkeypatch):
+    monkeypatch.setattr(known_projects, "KEPT", 3)
+    ids = [f"{n:012x}" for n in range(5)]
+    known_projects.add(ids[:2], lambda line: None)
+    known_projects.add(ids[2:], lambda line: None)
+    assert known_projects.read(lambda line: None) == ids[2:]
