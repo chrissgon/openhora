@@ -202,7 +202,8 @@ def test_a_reply_that_says_another_choice_of_the_card_is_no_answer(tree, tmp_pat
     said = []
     monkeypatch.setattr(st.load("messaging_bridge").Bridge, "say", lambda self, project, chat, text: said.append(text))
     path, _out, stored = replied(tree, tmp_path, monkeypatch, line)
-    assert said == [line] and ops.pending(path, stored["id"])["status"] == "open" and st.calls(tree["adapter"]) == [f"{SKILL} 1"]
+    heard = [] if line in ("cancel", "cancela") else [line]      # a bare cancel is about the card's request and no model reads it (CARD-CANCEL); this sender may not cancel, so nothing is asked
+    assert said == heard and ops.pending(path, stored["id"])["status"] == "open" and st.calls(tree["adapter"]) == [f"{SKILL} 1"]
 
 
 def unread(tree, monkeypatch) -> None:

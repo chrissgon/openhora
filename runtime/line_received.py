@@ -55,6 +55,21 @@ def tick() -> int:
 
 
 @contextlib.contextmanager
+def reply_to_card():
+    """Hold, while the block runs, that the line the calling thread reads is a reply to a card (CARD-CANCEL): it answers no question a draft keeps."""
+    before = to_card()
+    _local.card = True
+    try:
+        yield
+    finally:
+        _local.card = before
+
+
+def to_card() -> bool:
+    return getattr(_local, "card", False)
+
+
+@contextlib.contextmanager
 def line(number, stops=None):
     """Hold the number of the line the calling thread reads while the block runs, and `stops`; restore the earlier values on exit."""
     before = getattr(_local, "line", None), getattr(_local, "stops", None)

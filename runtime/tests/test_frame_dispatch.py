@@ -172,6 +172,15 @@ def test_the_adjacent_pairs_are_the_ones_the_tests_below_say():
     assert SEEN | DISJOINT == set(PAIRS) and not SEEN & DISJOINT
 
 
+def without_one_question(hook):
+    """`hook`, with nothing said about the one question a bare word acts on: with both a write question and a plan open, `Bridge.one_question` picks one or none whatever the order (CARD-CANCEL),
+    so the order of the two kinds is seen only without it."""
+    def both(mp):
+        hook(mp)
+        mp.setattr(messaging_bridge.Bridge, "one_question", lambda self, turn: None)
+    return both
+
+
 @pytest.mark.parametrize("first, second", sorted(SEEN))
 def test_where_both_kinds_apply_the_first_wins_and_swapping_them_changes_an_outcome(first, second, tmp_path):
     """L64 and L65. A scenario where both kinds read the line and the golden has the first take it: put in the other order, the second takes it (or the first no longer sees it) and the outcome differs.
@@ -186,6 +195,11 @@ def test_where_both_kinds_apply_the_first_wins_and_swapping_them_changes_an_outc
         if not {first, second} <= set(applying(s, tmp_path)):
             continue
         both.append(s["id"])
+        if (first, second) == ("write-draft", "plan-confirm"):      # the golden was recorded with the one question said, so the two orders are compared with each other, both without it
+            as_is, swapped = (rp.replay(s, tmp_path, without_one_question(hook)) for hook in (lambda mp: None, swapping(first, second)))
+            if rp.differences(as_is, swapped):
+                return
+            continue
         if KIT[first] not in recorded[s["id"]]["trace"]:
             continue
         first_wins.append(s["id"])
@@ -194,6 +208,17 @@ def test_where_both_kinds_apply_the_first_wins_and_swapping_them_changes_an_outc
     assert both, f"the corpus holds lines that both {first} and {second} read"
     assert first_wins, f"in the golden, {KIT[first]} takes at least one line that {second} also reads"
     pytest.fail(f"swapping {first} and {second} changes no scenario: the corpus does not see this order")
+
+
+def test_of_a_write_question_and_a_plan_the_one_asked_last_takes_the_bare_word_whatever_the_order(tmp_path):
+    """CARD-CANCEL: in `composite.plan_and_write_draft.01` the plan is the last message, so a "yes" is its OK, with the two kinds in either order. The write question asked last is in
+    runtime/tests/test_card_cancel.py (`test_a_word_answers_the_question_about_a_reminder_or_a_write_asked_after_the_plan`)."""
+    _, recorded = rp.golden()
+    s = next(s for s in rp.corpus() if s["id"] == "composite.plan_and_write_draft.01")
+    trace = recorded[s["id"]]["trace"]
+    assert KIT["plan-confirm"] in trace and KIT["write-draft"] not in trace
+    assert {"write-draft", "plan-confirm"} <= set(applying(s, tmp_path))
+    assert not to.changed(swapping("write-draft", "plan-confirm"), [s], tmp_path)
 
 
 def reminder_scenarios() -> list:

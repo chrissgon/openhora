@@ -387,6 +387,7 @@ class Bridge(shell_kit.Jobs):
         self.resent = {}                      # (project id, chat, decision) -> when its card was last sent again to that chat (NR-2: at most once in RESEND_EVERY seconds)
         self.last_sent = {}                   # chat -> the id of the last message of any kind sent to it (memory only; S2, limit L64): a word decides a card only while the card is it
         self.sent_ids = {}                    # chat -> the ids of the last SENT_IDS messages sent to it (memory only): on e-mail a stop word of a research must reply to one of them
+        self.last_at = {}                     # chat -> when a message last went out to it (`wall`; memory only): a line received before that was written without it (CARD-CANCEL)
         self.send_seq = {}                    # chat -> how many sends to it have started (memory only): `last_sent` is stored only by the send that started last
         self.send_lock = threading.Lock()     # guards `send_seq` and `last_sent`: the update thread and the job threads all send
         self.card_lists = {}                  # chat -> the numbered list of cards last sent: {"message_id", "at" (monotonic), "cards": [(project id, pending id, content hash)]} (memory only)
@@ -632,6 +633,7 @@ class Bridge(shell_kit.Jobs):
             if self.send_seq.get(chat) == seq:      # a send that started later decides what the last message is, whichever of the two the platform finished first
                 self.last_sent[chat] = str(sent) if sent else None
             if sent:
+                self.last_at[chat] = self.wall()
                 self.sent_ids.setdefault(chat, []).append(str(sent))
                 del self.sent_ids[chat][:-SENT_IDS]
         return sent
@@ -647,7 +649,7 @@ class Bridge(shell_kit.Jobs):
             done = self.send_reply(chat, text, project, guard, attachment)
             return done
         finally:
-            drafts.sent(CHANNEL, self.key(chat), text, done is True, self.wall())
+            drafts.sent(CHANNEL, self.key(chat), text, done is True, self.wall(), getattr(self.scope, "replied", None))
 
     def send_reply(self, chat: str, text: str, project=None, guard=False, attachment=None):
         """Send a reply. True when every piece went out, False when a send failed (logged), None when the platform deferred it
@@ -990,7 +992,10 @@ class Bridge(shell_kit.Jobs):
         sender, chat = str(update.get("sender")), str(update.get("chat"))
         listed = self.projects_for(sender) if update.get("private") and chat == sender else []
         with self.sentences_for(sender, self.project_of(sender, listed) if listed else None):      # TT-2: the sender's `sentence_language`, for every sentence of this line
-            messaging_turn.dispatch(self, messaging_turn.Turn(update=update, sender=sender, chat=chat, listed=listed))
+            try:
+                messaging_turn.dispatch(self, messaging_turn.Turn(update=update, sender=sender, chat=chat, listed=listed))
+            finally:
+                self.scope.only = None      # what `frame` chose was for this line only
 
     def greets(self, project: dict, chat: str, text: str) -> bool:
         """S5: whether a help line in words ("ajuda", "what can you do") is a greeting that `say` answers with the summary of what this sender may do: the whole line is a greeting or
@@ -1110,7 +1115,7 @@ class Bridge(shell_kit.Jobs):
         if found is None:
             return None
         try:
-            return found(project["path"], self.key(chat), text)
+            return found(project["path"], self.key(chat), text, **{name: value for name in ("of_card", "only") if (value := getattr(self.scope, name, None))})
         except Exception as e:      # noqa: BLE001  (whatever it is, it never stops the line)
             self.log(f"what waited when a line came could not be read ({e.__class__.__name__})")
             return None
@@ -1171,9 +1176,9 @@ class Bridge(shell_kit.Jobs):
             acts.add("approve")
         return acts & {"approve", "reject"}
 
-    def word_cards(self, listed: list, chat: str) -> list:
+    def word_cards(self, listed: list, chat: str, every: bool = False) -> list:
         """[(project, record, decision)], oldest first, of the decision cards of this chat that a word could decide: the newest ledger record of each decision that is open now,
-        sent whole, offering approve or reject, in a project that lists the sender. A question, a reminder and a file are not decision cards."""
+        sent whole, offering approve or reject, in a project that lists the sender. A question, a reminder and a file are not decision cards. With `every`, also the cards that take no word."""
         with self.ledger.lock:
             records = [dict(c) for c in self.ledger.data["cards"] if self.ledger._mine(c) and c.get("chat") == chat]
         newest = {}
@@ -1186,7 +1191,7 @@ class Bridge(shell_kit.Jobs):
         found = []
         for rec in newest.values():
             project = next((p for p in listed if p["id"] == rec["project"]), None)
-            if project is None or rec.get("whole") is not True or not self.offers(rec):
+            if project is None or not every and (rec.get("whole") is not True or not self.offers(rec)):
                 continue
             try:
                 item = self.ops.pending(project["path"], pending_id=rec["pending_id"])
@@ -1221,13 +1226,13 @@ class Bridge(shell_kit.Jobs):
             return self.word_act(newest[0], chat, newest[1], word["op"], last=last) or False
         return True
 
-    def question_waits(self, listed: list, chat: str) -> bool:
-        """Whether the card of a question, still open, was sent to this chat: a bare word may be its answer, and the operations layer reads it next (ACEITE-37)."""
+    def question_waits(self, listed: list, chat: str, but=None) -> bool:
+        """Whether the card of a question, still open, was sent to this chat: a bare word may be its answer, and the operations layer reads it next (ACEITE-37). `but`: a question (its project's id, its number) that is not looked at."""
         with self.ledger.lock:
             records = [dict(c) for c in self.ledger.data["cards"] if self.ledger._mine(c) and c.get("chat") == chat and c.get("kind") == "question" and c.get("pending_id") is not None]
         for rec in records:
             target = next((p for p in listed if p["id"] == rec.get("project")), None)
-            if target is None:
+            if target is None or (rec["project"], rec["pending_id"]) == but:
                 continue
             try:
                 if self.ops.pending(target["path"], pending_id=rec["pending_id"]).get("status", "open") == "open":
@@ -1395,7 +1400,12 @@ class Bridge(shell_kit.Jobs):
         if told == "told":
             self.notice.read_normally(project, chat)
         moment = self.arrived(project, chat, text)
-        self.start(project, chat, "event-create", lambda: self.revise_now(project, chat, card, text, kind, moment), moment)          # the label of a row that takes no model slot: the model here is the daily route's
+        to_card = card if getattr(self.scope, "of_card", None) else None
+
+        def revise():
+            with self.about_card(to_card):
+                self.revise_now(project, chat, card, text, kind, moment)
+        self.start(project, chat, "event-create", revise, moment)          # the label of a row that takes no model slot: the model here is the daily route's
         return True
 
     def revise_now(self, project: dict, chat: str, card: dict, text: str, kind: str, moment=None) -> None:
@@ -1456,6 +1466,93 @@ class Bridge(shell_kit.Jobs):
         if word["all"] or word["n"] is not None:
             return False
         return self.word_act(project, chat, card, word["op"])
+
+    def card_cancel(self, listed: list, chat: str, card: dict, text: str) -> bool:
+        """A no or a cancel sent as a reply to `card`, which no kind of the frame took (CARD-CANCEL): the request of an open decision is cancelled as a cancel in words is (the sender's right to cancel, then "Shall I go
+        ahead?": `ops_turn.card_cancel`); a decision or a question that is closed, and a card with nothing to cancel, are said so. A card of a project that does not list the sender gets no answer and is made nowhere.
+        False, with nothing said, for the question of the plan that waits now."""
+        project = next((p for p in listed if p["id"] == card["project"]), None)
+        if project is None:
+            self.log(DROPPED)      # the card's project does not list the sender (any more): nothing is made, here or in another project
+            return True
+        try:
+            if card.get("kind") == "plan-confirm" and (self.ops.plan_live(project["path"], self.key(chat)) or {}).get("item") == card.get("plan_item"):
+                return False      # the question of the plan that waits is not closed: the line is read with that plan, as any line sent as a reply to it
+            if card.get("pending_id") is None:
+                self.reply(chat, self.t("PLAN_GONE" if card.get("kind") in ("reminder", "plan-confirm") else "CARD_NO_CANCEL", project=project), project)
+                return True
+            item = self.ops.pending(project["path"], pending_id=card["pending_id"])
+            if item.get("status", "open") != "open":
+                self.reply(chat, self.t(self.closed_card_key(project, item), project=project), project)
+                return True
+            done = self.ops.card_cancel(project["path"], self.key(chat), item["task_id"], text)
+        except self.ops.OpsError as e:
+            self.oops(chat, e, project)
+            return True
+        if done.get("plan_confirm"):
+            self.ask_plan(project, chat, done["reply"], done["plan_confirm"])
+        else:
+            self.reply(chat, self.command_sentence(project, done.get("typed") or "", done["reply"]), project, guard=True)
+        return True
+
+    def asked(self, listed: list, chat: str) -> dict:
+        """{(what, the project): the id of its message} of what waits for this sender in the operations layer (`asked_open`): "draft" (one for the person, project None), "plan" and "router"."""
+        found, waits = getattr(self.ops, "asked_open", None), {}
+        for target in listed if found is not None else ():
+            try:
+                mine = found(target["path"], self.key(chat))
+            except self.ops.OpsError:
+                continue
+            for name, of in mine.items():
+                waits[(name, None if name == "draft" else target["id"])] = of
+        return waits
+
+    def asks(self, listed: list, chat: str, record, message: str) -> bool:
+        """Whether the message a line replies to (`record`: the ledger's, when it holds one) asks the person something."""
+        return (record or {}).get("kind") in ("plan-confirm", "question") or str(self.asked(listed, chat).get(("draft", None))) == message
+
+    def one_question(self, turn):
+        """The one question a bare word acts on (CARD-CANCEL, limit L64). None: read as it always was, since nothing of the person's own waits (a question about a reminder or a write, a plan, the
+        router's question), or a plan alone does (its word has its own rules, L65). "notice": the notice of the conversation is the last message, so the word is the notice's answer or nobody's. "alone": one question waits and no card: the same, but the stop of
+        a search gives way to it. More wait: the one that is the chat's LAST message ("draft", "plan", "router"), or the message the line replies to; else "none", and nothing is done (`TWO_WAIT`). A card
+        never takes the word while such a question waits, and a word received before the last message went out acts on nothing."""
+        chat, replied = turn.chat, turn.update.get("reply_to")
+        waits = self.asked(turn.listed, chat)
+        if not waits:
+            return None
+        newest = (turn.last_record or {}).get("kind")      # the kind of the ledger's record of the chat's last message
+        if not replied and not turn.email and newest == "conversation-notice":
+            return "notice"
+        with self.ledger.lock:
+            records = [dict(c) for c in self.ledger.data["cards"] if self.ledger._mine(c) and c.get("chat") == chat]
+        asks = {("plan", c["project"], c.get("plan_item")) if c.get("kind") == "plan-confirm" else ("router", c["project"], c.get("pending_id")): c.get("message_id") for c in records if c.get("kind") in ("plan-confirm", "question")}
+        last = self.last_sent.get(chat)
+        if len(waits) == 1:
+            (name, where), of = next(iter(waits.items()))
+            if name == "plan":
+                return None
+            own = str(of if name == "draft" else asks.get((name, where, of)))
+            closed = newest not in (None, "reminder", "handover") and str(last) != own      # the last message asked something else, closed elsewhere since: the word was not said to this question
+            if turn.email or not (self.word_cards(turn.listed, chat, every=True) or self.question_waits(turn.listed, chat, but=(where, of)) or self.asks_last(turn.listed, chat, last) or closed):
+                return "alone"
+        received = turn.update.get("received")
+        if not replied and type(received) in (int, float) and received <= self.last_at.get(chat, received - 1):
+            return "none"
+        shown = replied or last
+        for (name, where), of in waits.items():
+            if shown and str(shown) == str(of if name == "draft" else asks.get((name, where, of))):
+                return "none" if name == "plan" and turn.email or name == "router" and where != turn.project["id"] else name
+        return "none"
+
+    @contextlib.contextmanager
+    def about_card(self, card):
+        """`say` for a line that is a reply to `card` (None: it is not): what was open when it came is not offered the line, and waits (`arrived`), but for the plan whose own question the card is."""
+        self.scope.of_card = None if card is None else card.get("plan_item") or True
+        try:
+            with contextlib.nullcontext() if card is None else line_received.reply_to_card():
+                yield
+        finally:
+            self.scope.of_card = None
 
     def noted_review(self, card: dict) -> bool:
         """Whether the ledger's card is of a review that says "answer here" (ops.refusal_note.asks), so that a reply to it answers it."""

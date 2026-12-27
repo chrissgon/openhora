@@ -1,0 +1,8 @@
+{
+  "package": "card-cancel",
+  "table": {
+    "CARD_NO_CANCEL": "Não há nada para cancelar nessa mensagem, então nada mudou.",
+    "TWO_WAIT": "Mais de uma coisa espera a sua resposta, então não fiz nada. Responda à mensagem certa."
+  },
+  "same_as_english": []
+}
