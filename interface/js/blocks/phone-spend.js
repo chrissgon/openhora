@@ -59,7 +59,7 @@ export function createPhoneSpend({ onOpen }) {
  * @param {{ onClose: () => void, meterHref: (name: string) => string }} handlers
  */
 export function createPhoneMeters({ onClose, meterHref }) {
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close", "data-key": "close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   const figure = h("span", { class: "wb-blk-t-fig" });
   const rows = h("div", { class: "wb-blk-meters" });
@@ -92,7 +92,7 @@ export function createPhoneMeters({ onClose, meterHref }) {
         else first = h("span", {});
         parts.push(h("div", { class: "wb-blk-meter-line wb-blk-meter-sub" }, first, h("span", { class: "wb-blk-meter-pct", text: `${m.pct}%` })));
       }
-      return h("a", { class: "wb-blk-meter-row", href: meterHref(c.name), "aria-label": m.label }, ...parts);
+      return h("a", { class: "wb-blk-meter-row", href: meterHref(c.name), "data-key": `credential ${c.name}`, "aria-label": m.label }, ...parts);
     }));
     const figures = liveOf(live, notLive);
     /** @type {HTMLElement[]} */

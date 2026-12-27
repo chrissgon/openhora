@@ -27,15 +27,22 @@ export const goneWords = (kind, id) => `There is no ${kind} #${id} in this proje
 const answered = (read) => Boolean(read.loaded) && read.value !== undefined && read.value !== null && !(read.error && read.error.status === 404);
 
 /**
- * The state of a read that failed. The service's own sentence is drawn for a 403 only: every other one may carry a path or a command of the machine. A 412
- * says that the settings wait to be accepted, unless the project is `accepted` and the refusal gives no command to accept them. `gone`: the sentence of the
+ * Whether a failed read says that the project's settings wait to be accepted: a 412, unless the project is listed as `accepted` and the refusal gives no
+ * command to accept them.
+ * @param {{ status?: number, next?: string | null }} error @param {boolean} [accepted]
+ */
+export const waitsAcceptance = (error, accepted = false) => error.status === 412 && (!accepted || Boolean(error.next));
+
+/**
+ * The state of a read that failed. The service's own sentence is drawn for a 403 only: every other one may carry a path or a command of the machine.
+ * `gone`: the sentence of the
  * thing that is not there; without one, a thing not there is a read that failed.
  * @param {ReadError} error @param {string} [gone] @param {boolean} [accepted]
  * @returns {PanelState}
  */
 export function failureOf(error, gone = "", accepted = false) {
   const status = error.status || 0;
-  if (status === 412 && (!accepted || error.next)) return { kind: "closed", text: WAITS_ACCEPTANCE, retry: false };
+  if (waitsAcceptance(error, accepted)) return { kind: "closed", text: WAITS_ACCEPTANCE, retry: false };
   if (routeMissing(error)) return { kind: "newer", text: NEWER, retry: false };
   if (gone && notHeld(error)) return { kind: "gone", text: gone, retry: false };
   if (status === 403 && typeof error.message === "string" && error.message) return { kind: "refused", text: error.message, retry: false };

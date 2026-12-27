@@ -269,7 +269,6 @@ def test_with_no_run_since_the_first_day_the_summary_and_the_chart_say_so(tmp_pa
 def test_the_connections_model_holds_the_classes_the_secrets_by_name_and_the_system(tmp_path):
     out = model(tmp_path, "Object.assign(out, M.connectionsModel({ connections: C }));", C=CONNECTIONS)
     m = out["model"]
-    assert m["state"] == "ready"
     assert [c["name"] for c in m["classes"]] == [c["class"] for c in CONNECTIONS["classes"]]
     assert [c["found"] for c in m["classes"]] == [c["found"] for c in CONNECTIONS["classes"]]
     assert [c["skills"] for c in m["classes"]] == [c["skills"] for c in CONNECTIONS["classes"]]
@@ -292,13 +291,13 @@ def test_the_start_verdicts_are_the_services_and_a_failed_read_is_the_tabs_error
 out.none = M.verdictsOf(null);
 out.ok = M.verdictsOf({ secret_store: "ok", credential: "ok", docker: "ok", image: "ok", dispatch: "on", problems: [] });
 out.bad = M.verdictsOf({ secret_store: "ok", credential: "no credential for the default model", docker: "ok", image: "ok", dispatch: "off", problems: [] });
-out.error = M.connectionsModel({ connections: C, state: { state: "error", message: "The service could not read the connections." } });
-out.states = [M.tabState([]), M.tabState([{ value: null, error: null, loaded: false }]), M.tabState([{ value: 1, error: { status: 500, message: "no" }, loaded: true }])];
+const ready = { state: "ready" };
+out.states = [M.tabState(ready, []), M.tabState(ready, [{ value: null, error: null, loaded: false }]), M.tabState(ready, [{ value: 1, error: { status: 500, message: "no" }, loaded: true }])];
 """, C=CONNECTIONS)
     assert out["none"]["word"] == "not known" and out["ok"] == {"word": "ok", "tone": "success", "note": None}
     assert out["bad"]["word"] == "2 not ok" and "no credential for the default model" in out["bad"]["note"]
-    assert out["error"] == {"model": {"state": "error", "message": "The service could not read the connections."}, "parts": []}
-    assert [s["state"] for s in out["states"]] == ["ready", "loading", "error"], "an error wins over an older answer"
+    assert [s and s["kind"] for s in out["states"]] == [None, "loading", "failed"], "an error wins over an older answer"
+    assert out["states"][2]["text"] == "This could not be read."
 
 
 # --- the parts' reads (the gaps), from the mock world ----------------------------------------------------------------------------------------------
@@ -353,8 +352,8 @@ out.drawn = M.partOf({ value: { skills: [] }, error: null, loaded: true }, "Impo
 out.model = M.skillsModel({ skills: S, reads: { "imported-skills": { value: { skills: [] }, error: { status: 500, word: "internal", message: "The store is locked." }, loaded: true } } });
 """, S=SKILLS)
     assert out["route"] == out["bare"] == out["none"] == {"section": "Imported", "kind": "unavailable", "text": UNAVAILABLE}, "a real 404 still draws the sentence"
-    assert out["project"] == {"section": "Imported", "kind": "error", "text": "no such project"}, "a 404 with its own sentence is a failure"
-    assert out["failed"] == {"section": "Imported", "kind": "error", "text": "The store is locked."}
+    assert out["project"] == {"section": "Imported", "kind": "error", "text": "This could not be read."}, "a 404 with its own sentence is a failure"
+    assert out["failed"] == {"section": "Imported", "kind": "error", "text": "This could not be read."}
     assert out["loading"] == {"section": "Groups", "kind": "loading", "text": "Loading...", "insert": {"before": "Phones"}}
     assert out["drawn"] is None
     assert out["model"]["model"]["imported"] == [], "a failed read draws no older data"
@@ -607,7 +606,7 @@ const api = { skills() {}, costs() {}, agents() {}, connections() {} };
 const building = createScreen({ layout: "desk", backdrop: () => h("div"), handlers: {} });
 const moves = [];
 const ctxOf = (tab) => ({ route: { name: "control", project: PID, tab }, layout: "desk", reads, api, frame: building.frame, chrome: { rail: { agents: [] } },
-  agentLook: undefined, go: (x) => moves.push(["go", x]), replace: (x) => moves.push(["replace", x]), close: () => moves.push(["close"]), reload() {}, can: () => false });
+  agentLook: undefined, service: { state: "ready" }, go: (x) => moves.push(["go", x]), replace: (x) => moves.push(["replace", x]), close: () => moves.push(["close"]), reload() {}, can: () => false });
 const m = mount(ctxOf("skills"));
 m.update(ctxOf("skills"));
 const first = Object.fromEntries(held);
@@ -637,7 +636,7 @@ all(panel(), "button").find((b) => b.textContent === "Try again").click();
 await settle();
 console.log(JSON.stringify({ text, rows: all(root, ".wb-blk-trow-skill").length, again: calls.filter((c) => c[0] === "skills").length - before }));
 """)
-    assert "The proof cannot be read." in out["text"] and "Try again" in out["text"] and out["rows"] == 0, "the service's sentence and Try again, no table"
+    assert "This could not be read." in out["text"] and "Try again" in out["text"] and out["rows"] == 0, "the page's sentence and Try again, no table"
     assert out["again"] == 1, "Try again reads the tab's read once more"
 
 
@@ -724,6 +723,6 @@ console.log(JSON.stringify({ imported, interpreter, again: calls.filter((c) => c
   skillsAgain: calls.filter((c) => c[0] === "skills").length - skillsBefore, rows: all(root, ".wb-blk-trow-skill").length }));
 """)
     assert UNAVAILABLE in out["imported"], "a real 404 of a route the service lacks keeps the not-available sentence"
-    assert "The interpreter cannot be read." in out["interpreter"] and "Try again" in out["interpreter"] and UNAVAILABLE not in out["interpreter"]
+    assert "This could not be read." in out["interpreter"] and "Try again" in out["interpreter"] and UNAVAILABLE not in out["interpreter"]
     assert out["again"] == 1 and out["skillsAgain"] == 0, "Try again reads the failed read again, and only it"
     assert out["rows"] == len(SKILLS["skills"]), "a part's failure leaves the rest of the tab drawn"

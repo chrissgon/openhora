@@ -205,7 +205,8 @@ export function mount(first) {
   function screenFor(project, request) {
     const key = `${project}/${request === null ? "" : request}`;
     if (built && built.key === key) return built.screen;
-    if (built) built.screen.set({ detail: null });
+    if (built) { built.screen.set({ detail: null }); built.screen.dispose(); }
+    built = null;
     if (!ctx.frame) return null;
     const screen = createScreen({
       frame: ctx.frame, agentLook: ctx.agentLook,
@@ -242,6 +243,7 @@ export function mount(first) {
         answer: /** @type {TaskAnswer | null} */ (valueOf(task)), status: statusAnswer,
         permitted: ctx.can("retry"), retry: retries.get(`${project}/${route.task}`) || null, now: new Date(),
       });
+      if (detail) detail = { ...detail, scope: project };
       if (detail && opener) detail = { ...detail, back: opener.name };
     } else if (route.name === "request" && route.request !== null) {
       const agents = holds.use(project, "agents", api.agents, project);
@@ -278,7 +280,7 @@ export function mount(first) {
     dispose() {
       alive = false;
       holds.release();
-      if (built) built.screen.set({ detail: null });
+      if (built) { built.screen.set({ detail: null }); built.screen.dispose(); }
       built = null;
       if (waiting) waiting.dispose();
       waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too

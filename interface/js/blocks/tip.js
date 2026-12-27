@@ -66,6 +66,7 @@ export function withTip(value, text, { place = "above" } = {}) {
   const id = `wb-blk-tip-${counter}`;
   const tip = h("span", { class: `pui-tooltip wb-blk-tip is-${place}`, role: "tooltip", id, "data-place": place, hidden: true, text });
   value.setAttribute("aria-describedby", id);
+  if (value.getAttribute("data-key") === null) value.setAttribute("data-key", `cut ${text}`);   // it takes the focus: it is the value it shows
   const host = h("span", { class: "wb-blk-tip-host" }, value, tip);
   /** @type {ReturnType<typeof setTimeout> | null} */
   let timer = null;

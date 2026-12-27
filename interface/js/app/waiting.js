@@ -3,6 +3,7 @@
 // (`models/panel-state.js`): a loading line, or the sentence of why it cannot be drawn, with Try again when asking again may help. It stands where the
 // mount's own panel would, so the panel opened before never stays under another address, and the mount's own panel takes its place back when it is drawn.
 
+import { rowKeys } from "../blocks/children.js";
 import { createPlacePanel, stateParts } from "../blocks/place-panel.js";
 import { panelFocus, shows, heldLast, restingPlace } from "../screens/frame.js";
 import { keepEscape } from "./keys.js";
@@ -64,17 +65,16 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
     if (tell) onClose();
   }
 
+  /** The handler of the Try again of the thing drawn. */
+  let retried = { of: "", run: () => retry() };
+
+  /** The same answer again is drawn again, so that it is told once more (the button itself shows that it works, `blocks/spinner.js`). */
   function retry() {
     const key = drawn;
-    if (asked === key) return;      // one read at a time
+    if (asked === key) return undefined;      // one read at a time
     asked = key;
-    const button = /** @type {HTMLElement} */ (Array.from(panel.el.querySelectorAll("button")).find((node) => node.textContent === "Try again"));
-    button.setAttribute("aria-disabled", "true");
-    const late = setTimeout(() => { const word = button.querySelector("span"); if (word) word.textContent = LOADING; }, SLOW);
-    Promise.resolve(onRetry()).finally(() => {
-      clearTimeout(late);
+    return Promise.resolve(onRetry()).finally(() => {
       asked = "";
-      // the same answer again: drawn again, so that it is told once more and the button reads as before
       if (open && drawn === key && last) { drawn = ""; show(last); }
     });
   }
@@ -88,6 +88,7 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
     drawn = key;
     if (asked !== key) asked = "";      // another thing's panel: its Try again is its own
     last = waiting;
+    if (of !== retried.of) retried = { of, run: () => retry() };      // a Try again of another thing is not off for this one's read
     const at = document.activeElement;
     const old = standing();
     // the mount's own panel of the same thing stands there: this one takes its place, which is no opening
@@ -96,7 +97,9 @@ export function createWaiting(frame, { onClose, onRetry, onBack }) {
     const inside = panel.el.contains(at) || Boolean(at && old && old.contains(at));      // the sheet's handle is no part of it
     const onItsClose = Boolean(at) && at === closeIn(old);
     if (!here) from = replaces || (at && typed(at)) ? null : at;
-    panel.set({ title, name, back, body: stateParts(state, retry) });
+    const body = stateParts(state, retried.run);
+    for (const part of body) rowKeys(part, of);      // the Try again of another thing is another button
+    panel.set({ title, name, back, body });
     // the sheet has the name and the position of what stands in it: another thing's panel takes it again
     if (!here || (phone && phone.shell.sheet.content()?.name !== name)) {
       open = true;

@@ -107,14 +107,15 @@ export function teamItems(answer, { agents = [], state = "loading", states = {} 
   return messagesOf(answer).map((m) => {
     const text = typeof m.text === "string" ? m.text : "";
     const time = clock(m.created_at);
+    const key = String(m.id ?? `${m.created_at} ${m.author || m.role}`);   // what its controls are keyed by: two rows of one minute are two
     if (m.role === "user" || m.author === "person") {
       /** @type {TeamItem} */
-      const mine = { kind: "person", parts: partsOf(text, names), time };
+      const mine = { kind: "person", parts: partsOf(text, names), time, key };
       if (m.queued === true) mine.status = "queued";
       return mine;
     }
     const author = authorOf(m);
-    return { kind: "agent", agent: shownName(author), agentId: author, state: author === PLANNING ? state : states[author] || "loading", time, parts: partsOf(text, names) };
+    return { kind: "agent", agent: shownName(author), agentId: author, state: author === PLANNING ? state : states[author] || "loading", time, parts: partsOf(text, names), key };
   });
 }
 

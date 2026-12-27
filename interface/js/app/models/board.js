@@ -40,7 +40,7 @@ export const HELD_SENTENCES = Object.freeze({
   credential: "The credential of the model is not set.",
   "secret store": "The service cannot read the secret store.",
   image: "The eval image is not on this machine.",
-  "dispatch off": "The service is not dispatching tasks.",
+  "dispatch off": "openhora is not starting tasks by itself now.",
   "agent at max_parallel": "Every slot of this agent is held; it starts when one ends.",
   "project at max_running": "The project runs as many tasks as it allows at once; it starts when one ends.",
   "artifact in use": "Another running task writes the same document; it starts when that one ends.",

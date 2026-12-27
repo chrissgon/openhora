@@ -2,6 +2,7 @@
 // The Chat tab of the agent drawer (UB-08): the conversation with the agent and nothing else, and at the tab's foot the lane's one line and the composer.
 // It draws and calls its handlers; a message's text is set as text.
 
+import { rowKeys } from "./children.js";
 import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
@@ -36,10 +37,11 @@ export function messageLine(message, agent, handlers) {
     const status = message.status ? h("span", { class: failed ? "wb-blk-agd-msg-state is-error" : "wb-blk-agd-msg-state" },
       icon(failed ? "circle-alert" : "clock", 12), h("span", { text: message.status })) : null;
     const drop = message.status === "not sent" ? handlers.onDiscardLine : undefined;
-    const discard = drop ? h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn", type: "button", "aria-label": "Discard this message", text: "Discard" }) : null;
+    const discard = drop ? h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn", type: "button", "aria-label": "Discard this message", text: "Discard", "data-key": `discard ${message.id}` }) : null;
     if (discard && drop) discard.addEventListener("click", () => drop(message.id));
-    return h("div", { class: "wb-blk-agd-msg is-person", role: "group", "aria-label": "You" }, h("span", { class: "wb-blk-agd-sr", text: "You:" }),
+    const own = h("div", { class: "wb-blk-agd-msg is-person", role: "group", "aria-label": "You" }, h("span", { class: "wb-blk-agd-sr", text: "You:" }),
       h("p", { class: "wb-blk-agd-msg-text", text: message.text }), h("div", { class: "wb-blk-agd-msg-foot" }, status, discard, h("span", { text: message.time })));
+    return own;
   }
   const look = handlers.lookOf ? handlers.lookOf(agent.name) : undefined;
   /** @type {(HTMLElement | null)[]} */
@@ -49,12 +51,14 @@ export function messageLine(message, agent, handlers) {
     h("p", { class: message.clamped ? "wb-blk-agd-msg-text is-clamped" : "wb-blk-agd-msg-text", text: message.text }),
   ];
   if (message.clamped) {
-    const whole = h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn", type: "button", text: "Show the whole reply" });
+    const whole = h("button", { class: "pui-btn pui-link pui-theme wb-blk-agd-linkbtn", type: "button", text: "Show the whole reply", "data-key": "whole" });
     whole.addEventListener("click", () => handlers.onShowReply(message.id));
     parts.push(whole);
   }
   if (message.decisions && message.decisions.length) parts.push(rowList(message.decisions.map((d) => decisionRow(d, handlers.onOpenDecision))));
-  return h("div", { class: "wb-blk-agd-msg" }, ...parts);
+  const said = h("div", { class: "wb-blk-agd-msg" }, ...parts);
+  for (const part of [parts[0], parts[2]]) if (part) rowKeys(part, `message ${message.id}`);
+  return said;
 }
 
 /**
@@ -103,9 +107,9 @@ function setRows(field, lines) {
  * @returns {{ el: HTMLElement, field: HTMLTextAreaElement, send: HTMLButtonElement, fill: (text: string) => void, clear: () => void }}
  */
 export function createComposer({ name, onSend, onInput, text = "", rows }) {
-  const field = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-agd-composer-text", "aria-label": `Message to ${name}`, placeholder: `Message ${name}`, rows: "1", text }));
+  const field = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-agd-composer-text", "aria-label": `Message to ${name}`, "data-key": "message", placeholder: `Message ${name}`, rows: "1", text }));
   if (text) field.value = text;
-  const send = /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-send", type: "button", "aria-label": "Send", title: "Send" }, icon("send", 16)));
+  const send = /** @type {HTMLButtonElement} */ (h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-send", type: "button", "aria-label": "Send", title: "Send", "data-key": "send" }, icon("send", 16)));
   const sync = () => { send.disabled = !field.value.trim(); };
   const submit = () => {
     const value = field.value;

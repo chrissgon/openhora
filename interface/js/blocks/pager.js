@@ -61,7 +61,7 @@ export function rangeText(page, perPage, total) {
  * @param {{ label: string, onPage: (page: number) => void, onPerPage: (perPage: number) => void }} handlers `label`: the pager's name, as "Pages of runs"
  */
 export function createPager({ label, onPage, onPerPage }) {
-  const select = /** @type {HTMLSelectElement} */ (h("select", { class: "pui-input wb-blk-select-sm wb-blk-edge", "aria-label": "Per page" },
+  const select = /** @type {HTMLSelectElement} */ (h("select", { class: "pui-input wb-blk-select-sm wb-blk-edge", "aria-label": "Per page", "data-key": "per page" },
     ...PER_PAGE.map((n) => h("option", { value: String(n), text: String(n) }))));
   select.addEventListener("change", () => onPerPage(Number(select.value)));
   const count = h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pager-count" });
@@ -76,7 +76,7 @@ export function createPager({ label, onPage, onPerPage }) {
    */
   function pageButton(name, content, { current = false, disabled = false, go }) {
     const button = h("button", {
-      class: `pui-btn ${current ? "pui-soft pui-theme" : "pui-link pui-surface"} wb-blk-pg`, type: "button", "aria-label": name, "aria-current": current ? "page" : undefined, disabled,
+      class: `pui-btn ${current ? "pui-soft pui-theme" : "pui-link pui-surface"} wb-blk-pg`, type: "button", "aria-label": name, "data-key": name, "aria-current": current ? "page" : undefined, disabled,
     }, content);
     button.addEventListener("click", () => { if (!current) onPage(go); });
     return button;

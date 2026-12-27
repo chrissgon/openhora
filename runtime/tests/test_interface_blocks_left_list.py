@@ -712,22 +712,22 @@ import "@FAKE@";
 import { h } from "@JS@/dom.js";
 import { keepFocus, syncChildren } from "@JS@/blocks/children.js";
 const out = {};
-// a textarea, a select and a summary take the focus: they count in the place the focus is given back to
+// a textarea, a select and a summary take the focus: each is found again by its key
 for (const tag of ["textarea", "select", "summary"]) {
   const root = h("div", {});
-  root.append(h("button", { type: "button", text: "first" }), h(tag, { "data-n": "old" }));
+  root.append(h("button", { type: "button", text: "first" }), h(tag, { "data-n": "old", "data-key": "it" }));
   root.children[1].focus();
-  keepFocus(root, () => root.replaceChildren(h("button", { type: "button", text: "first" }), h(tag, { "data-n": "new" })));
+  keepFocus(root, () => root.replaceChildren(h("button", { type: "button", text: "first" }), h(tag, { "data-n": "new", "data-key": "it" })));
   out[tag] = document.activeElement.tagName.toLowerCase() + ":" + document.activeElement.attrs["data-n"];
 }
 // a node the rebuild keeps but moves keeps the focus, never the node that takes its old place
 const root = h("div", {});
-const a = h("button", { type: "button", text: "a" }), b = h("button", { type: "button", text: "b" }), c = h("button", { type: "button", text: "c" });
+const [a, b, c] = ["a", "b", "c"].map((key) => h("button", { type: "button", "data-key": key, text: key }));
 root.append(a, b, c);
 b.focus();
 keepFocus(root, () => { syncChildren(root, [c, a, b]); document.activeElement = null; });   // a browser drops the focus of a moved node
 out.moved = document.activeElement === b;
-// a key wins over the place; with no key, the place
+// the key alone finds a node; a key that is gone never gives the focus to the node at its place
 const keyed = h("div", {});
 keyed.append(h("button", { type: "button", "data-key": "x", text: "x" }), h("button", { type: "button", "data-key": "y", text: "y" }));
 keyed.children[1].focus();
@@ -741,11 +741,11 @@ console.log(JSON.stringify(out));
 
 
 @needs_node
-def test_keep_focus_counts_every_focusable_and_follows_the_node_or_its_key(tmp_path):
+def test_keep_focus_gives_the_focus_back_to_the_node_or_its_key(tmp_path):
     o = run_node(tmp_path, KEEP_FOCUS)
     assert [o["textarea"], o["select"], o["summary"]] == ["textarea:new", "select:new", "summary:new"]
     assert o["moved"] is True, "a node kept by the rebuild gets the focus back, wherever it moved"
-    assert o["byKey"] == "y2" and o["byPlace"] == "w"
+    assert o["byKey"] == "y2" and o["byPlace"] != "w", "a button is never followed by its place"
 
 
 LOOK_KEY = r"""

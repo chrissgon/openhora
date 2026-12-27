@@ -627,10 +627,11 @@ def test_a_note_that_arrives_after_the_drawer_opened_replaces_the_first(tmp_path
 import "@FAKE@";
 import { createAgentDrawer } from "@JS@/blocks/agent-drawer.js";
 const d = createAgentDrawer({ href: () => "#" });
-const model = { state: "not-accepted", agent: { name: "Ada" }, tab: "Chat" };
+const said = { kind: "closed", text: "This project's settings wait to be accepted. Until then its agents do not work.", retry: false };
+const model = { state: "closed", agent: { name: "Ada" }, tab: "Chat", said };
 d.set(model);
 const before = d.el.textContent;
-d.set({ ...model, note: "The saved work of this project cannot be read." });
+d.set({ ...model, said: { ...said, text: "The saved work of this project cannot be read." } });
 console.log(JSON.stringify({ before, after: d.el.textContent }));
 """)
     assert "wait to be accepted" in out["before"]

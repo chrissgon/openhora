@@ -6,14 +6,14 @@
 // three tabs, Connections chosen (Skills and Costs are SCREEN-18 and SCREEN-19); its body, in the board's order: the widening review (its table, the sentence
 // that it is accepted in the terminal and the command with Copy), the groups, the requirement classes with their provider, the secrets by name (a value is
 // never shown), the system, the holders of agent-chains with the command that grants each, the quick conversation (UB-13's lane block) and the paired phones
-// with the command that revokes each and "Pair a phone". The tables are UB-10's. A read that failed shows the failure and Try again and nothing older; no
+// with the command that revokes each and "Pair a phone". The tables are UB-10's. A tab that cannot be drawn is drawn by the page over this screen; no
 // phone paired is the sentence and "Pair a phone" in the Phones section (UB-10b).
 // The screen draws and calls its handlers: it reaches no service, copies nothing itself and holds no data but what `set` gives it.
 // Given a frame (`createScreen({ frame })`, the live page's one frame per base screen), the screen builds none: the room stands in that frame's wide drawer
 // or sheet, the frame's handlers stay the host's, and the screen takes away only the room it put there (control_skills-room.js, `roomFrame`).
 
 import { h } from "../dom.js";
-import { createPlacePanel, section, kv, command, button, emptyBlock, failure } from "../blocks/place-panel.js";
+import { createPlacePanel, section, kv, command, button, emptyBlock } from "../blocks/place-panel.js";
 import { tableBox } from "../blocks/table.js";
 import { badge, dash, commandCell } from "../blocks/cells.js";
 import { cutValue } from "../blocks/tip.js";
@@ -43,10 +43,8 @@ import { roomTabs, roomFrame } from "./control_skills-room.js";
 /** @typedef {{ label: string, name?: string, paired: string, last: string, expires: string, state: "active" | "expired", command: string }} PhoneRow */
 
 /**
- * What the tab shows. `state` "error": the read failed; the tab shows the failure (the service's `message`, else READ_FAILED of `format.js`) and Try again, and
- * nothing older. `widening` is null when no widening waits; `phones` empty draws "No phone is paired." with "Pair a phone".
+ * What the tab shows; what a tab that cannot be drawn says is the page's (`app/mount/control.js`). `widening` is null when no widening waits; `phones` empty draws "No phone is paired." with "Pair a phone".
  * @typedef {{
- *   state: "ready" | "error", message?: string | null,
  *   widening?: { items: WideningItem[], command: string } | null, groups?: GroupRow[], classes?: ClassRow[], secrets?: SecretRow[], system?: SystemModel | null,
  *   holders?: HolderRow[], lane?: Lane | null, phones?: PhoneRow[],
  * }} ConnectionsModel
@@ -58,10 +56,9 @@ import { roomTabs, roomFrame } from "./control_skills-room.js";
 /**
  * The screen's handlers. `onClose` is called once the control room has closed (Close, Escape, or the phone's sheet brought down); `onTab` with "skills" or
  * "costs" when another tab of the control room is chosen (the page opens SCREEN-18 or SCREEN-19); `onCopy` with each command a Copy button holds (the page
- * owns the clipboard and answers false when it could not copy); `onPair` when "Pair a phone" is pressed (the page opens the pairing, SCREEN-22); `onRetry`
- * reads the tab again after a failed read. `frame` is passed to the frame's blocks.
+ * owns the clipboard and answers false when it could not copy); `onPair` when "Pair a phone" is pressed (the page opens the pairing, SCREEN-22). `frame` is passed to the frame's blocks.
  * @typedef {{
- *   onClose?: () => void, onTab?: (tab: "skills" | "costs") => void, onCopy?: (command: string) => unknown, onPair?: () => void, onRetry?: () => void,
+ *   onClose?: () => void, onTab?: (tab: "skills" | "costs") => void, onCopy?: (command: string) => unknown, onPair?: () => void,
  *   frame?: FrameHandlers,
  * }} ConnectionsScreenHandlers
  */
@@ -79,7 +76,7 @@ const muted = (text) => h("span", { class: "wb-scr-20-muted", text });
  */
 function wideningSection(widening, onCopy) {
   const box = tableBox({ label: "Widening items", caption: "Widening review", columns: [{ head: "Place" }, { head: "Channel" }, { head: "Group" }, { head: "Meaning" }],
-    rows: widening.items.map((w) => ({ cells: [w.place, w.channel, w.group, w.meaning] })) });
+    rows: widening.items.map((w) => ({ key: `widening ${w.place} ${w.channel} ${w.group}`, cells: [w.place, w.channel, w.group, w.meaning] })) });
   return section("Widening review", { count: widening.items.length }, box,
     h("p", { class: "wb-scr-20-note", text: "It is accepted in the terminal." }),
     command("", widening.command, { onCopy, name: "Copy the command for the widening review" }));
@@ -89,7 +86,7 @@ function wideningSection(widening, onCopy) {
 function groupsSection(groups) {
   const box = tableBox({ label: "Groups of the page and its channels", caption: "Groups, with their channel and meaning",
     columns: [{ head: "Group" }, { head: "Channel" }, { head: "Meaning" }, { head: "Notice" }],
-    rows: groups.map((g) => ({ cells: [g.group, g.channels, g.meaning, g.notice || dash()] })) });
+    rows: groups.map((g) => ({ key: `group ${g.group}`, cells: [g.group, g.channels, g.meaning, g.notice || dash()] })) });
   return section("Groups", { count: groups.length }, box);
 }
 
@@ -97,7 +94,7 @@ function groupsSection(groups) {
 function classesSection(classes) {
   const box = tableBox({ label: "Requirement classes", caption: "Requirement classes with their provider",
     columns: [{ head: "Class" }, { head: "Provider" }, { head: "Found" }, { head: "Note" }, { head: "Skills that need it" }],
-    rows: classes.map((c) => ({ cells: [cutValue(c.name, { size: classSize(c.name), code: true }), c.provider || dash(),
+    rows: classes.map((c) => ({ key: `class ${c.name}`, cells: [cutValue(c.name, { size: classSize(c.name), code: true }), c.provider || dash(),
       c.found ? badge("found", "success") : badge("missing", "error"), cutValue(c.note, { size: "s" }), cutValue(c.skills.join(", "), { size: "m" })] })) });
   return section("Requirement classes", { count: classes.length }, box);
 }
@@ -105,7 +102,7 @@ function classesSection(classes) {
 /** @param {SecretRow[]} secrets */
 function secretsSection(secrets) {
   const box = tableBox({ label: "Secrets by name", caption: "Secrets by name; a value is never shown", columns: [{ head: "Name" }, { head: "Found" }, { head: "Where" }],
-    rows: secrets.map((s) => ({ cells: [cutValue(s.name, { size: "s", code: true }), s.found ? badge("found", "success") : badge("missing", "error"), s.where] })) });
+    rows: secrets.map((s) => ({ key: `secret ${s.name}`, cells: [cutValue(s.name, { size: "s", code: true }), s.found ? badge("found", "success") : badge("missing", "error"), s.where] })) });
   return section("Secrets", { count: secrets.length }, box);
 }
 
@@ -131,7 +128,7 @@ function systemSection(system) {
  */
 function holdersSection(holders, onCopy) {
   const box = tableBox({ label: "Holders of agent-chains", caption: "Holders of the group agent-chains", columns: [{ head: "Starter" }, { head: "Holds agent-chains" }, { head: "Command" }],
-    rows: holders.map((r) => ({ cells: [cutValue([`${r.starter} `, { text: r.kind, muted: true }], { size: "m" }),
+    rows: holders.map((r) => ({ key: `holder ${r.starter}`, cells: [cutValue([`${r.starter} `, { text: r.kind, muted: true }], { size: "m" }),
       r.holds ? badge("holds", "theme") : badge("does not hold", "muted", { outline: true }),
       r.command ? commandCell(r.command, { copyLabel: `Copy the command for ${r.starter}`, onCopy }) : dash()] })) });
   return section("Holders of agent-chains", {}, box);
@@ -144,11 +141,11 @@ function holdersSection(holders, onCopy) {
  * @param {() => void} onPair
  */
 function phonesSection(phones, onCopy, onPair) {
-  const pair = button("Pair a phone", onPair);
+  const pair = button("Pair a phone", onPair, { key: "pair a phone" });
   if (!phones.length) return section("Phones", {}, emptyBlock("No phone is paired.", pair));
   const box = tableBox({ label: "Paired phones", caption: "Paired phones with the command that revokes each",
     columns: [{ head: "Label" }, { head: "Paired" }, { head: "Last activity" }, { head: "Expires" }, { head: "State" }, { head: "Command" }],
-    rows: phones.map((p) => ({ cells: [cutValue(p.label, { size: "s" }), p.paired, p.last, p.expires,
+    rows: phones.map((p) => ({ key: `phone ${p.label}`, cells: [cutValue(p.label, { size: "s" }), p.paired, p.last, p.expires,
       p.state === "active" ? badge("active", "success") : badge("expired", "muted"),
       commandCell(p.command, { copyLabel: `Copy the revoke command for ${p.name || p.label}`, onCopy })] })) });
   return section("Phones", { count: phones.length }, box, h("div", { class: "wb-scr-20-pair" }, pair));
@@ -161,7 +158,7 @@ function phonesSection(phones, onCopy, onPair) {
  *   frame?: import("./frame.js").Frame }} options
  */
 export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
-  const { onClose, onTab, onPair, onRetry } = handlers;
+  const { onClose, onTab, onPair } = handlers;
   const onCopy = (/** @type {string} */ text) => (handlers.onCopy ? handlers.onCopy(text) : undefined);
   const copyLane = (/** @type {string} */ text) => { onCopy(text); };
   const phone = host ? "shell" in host : layout === "phone";
@@ -175,7 +172,6 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
 
   /** @param {ConnectionsModel} model */
   function body(model) {
-    if (model.state === "error") return [failure(model.message, onRetry)];
     const lane = model.lane ? h("div", { class: "wb-scr-20-lane" }, laneBlock(model.lane, copyLane)) : null;
     return [
       model.widening && model.widening.items.length ? wideningSection(model.widening, onCopy) : null,

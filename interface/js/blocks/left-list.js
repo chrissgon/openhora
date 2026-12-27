@@ -22,7 +22,7 @@ import {
  * @typedef {import("./left-list-model.js").Counters} Counters
  * @typedef {(agent: string) => import("../office/art/character/appearance.js").Appearance | undefined} AgentLook  called with the agent's id, unchanged
  * @typedef {{
- *   state?: "ready" | "loading" | "not-accepted", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
+ *   state?: "ready" | "loading" | "not-accepted" | "failed", open?: boolean, tab?: Tab, query?: string, stateFilters?: string[], projectFilters?: string[],
  *   projects: Project[], chosen?: string | null, group?: string | null, counters?: Counters | null, selected?: string | null, back?: boolean, note?: string,
  * }} ListModel
  * `group`: the project whose group is open in the accordion (agents REQ-58): none given, the chosen project's; null, no group.
@@ -298,10 +298,10 @@ export function createLeftList(handlers, layout = {}) {
    * @param {number} other what the other tab would show
    */
   function emptyState(tab, other) {
-    const clear = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Clear search and filters" });
+    const clear = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Clear search and filters", "data-key": "clear search" });
     clear.addEventListener("click", () => onClear());
     if (other > 0) {
-      const link = h("button", { class: "pui-btn pui-link pui-surface wb-blk-ll-other", type: "button", text: otherTabWords(tab, other) });
+      const link = h("button", { class: "pui-btn pui-link pui-surface wb-blk-ll-other", type: "button", text: otherTabWords(tab, other), "data-key": "other tab" });
       link.addEventListener("click", () => onTab(tab === "rooms" ? "places" : "rooms"));
       return h("div", { class: "wb-blk-ll-empty", role: "status" }, link, clear);
     }
@@ -312,7 +312,7 @@ export function createLeftList(handlers, layout = {}) {
   function bodyParts(model) {
     const tab = model.tab || "rooms";
     if (model.state === "loading") return [loadingLine("Loading the agents...")];
-    if (model.state === "not-accepted") return [h("p", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: model.note || WAITS_ACCEPTANCE }))];
+    if (model.state === "not-accepted" || model.state === "failed") return [h("p", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: model.note || WAITS_ACCEPTANCE }))];
     const view = listView({ tab, query: model.query, stateFilters: model.stateFilters, projectFilters: model.projectFilters, projects: model.projects, chosen: model.chosen, group: model.group });
     // the empty state when the search or a state filter leaves the open project nothing (a match in a collapsed project does not count); a project that
     // holds nothing with nothing narrowed keeps its header and the others, so another can be chosen

@@ -21,6 +21,7 @@
 // Instructions typed and not saved are kept in the page's store (`unsent.js`) with the sha256 they were typed over, so they come back after the panel
 // closed, the project changed or the token was asked again; "Save mine instead" sends the sha256 of the newer text the panel drew.
 
+import { keepFocus } from "../../blocks/children.js";
 import { h } from "../../dom.js";
 import { failureText } from "../../cards/plan-rows.js";
 import { button, field, note } from "../../blocks/place-panel.js";
@@ -158,7 +159,7 @@ function newRoutineForm(onCreate, onType) {
     busy = false;
     if (refused) said.replaceChildren(note("error", refused));
     else if (refused === null) said.replaceChildren(formLine(CREATED));
-  }, { kind: "solid" });
+  }, { kind: "solid", key: "create routine" });
   const fields = h("div", {},
     field({ label: "Name", control: name, help: NAME_HINT, id: id("name") }), field({ label: "Flow", control: flow, id: id("flow") }),
     field({ label: "Every", control: every, id: id("every") }), field({ label: "At (HH:MM)", control: at, id: id("at") }),
@@ -655,8 +656,9 @@ export function mount(first) {
     store().show(shower, [routineKey()], toldRoutine);
     const inPreview = () => screen?.panel.el.querySelector("[data-part=routine-preview]") || null;
     const held = Boolean(inPreview()?.contains(document.activeElement));      // asked before the drawing, which gives the focus to a new button
-    put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next);
-    reveal();
+    // New routine is shut in the panel just built until `reveal` opens it, and nothing inside a shut one takes the focus: held around both
+    const drawn = () => { put({ kind: "routines", model: model.routinesModel({ state, preview, canWrite, notes: rt.notes }) }, next); reveal(); };
+    if (screen) keepFocus(screen.panel.el, drawn); else drawn();
     rt.drawn = next;      // what the preview shows now: the approval and the consent send its hashes
     rt.seen = next || rt.seen;
     // other content is never one key press from its approval: the focus goes to the line that says it changed, or the line comes into view
@@ -843,6 +845,7 @@ export function mount(first) {
       if (screen) {
         quiet = true;
         screen.set({ form: null });
+        screen.dispose();
       }
     },
   };

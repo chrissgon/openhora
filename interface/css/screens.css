@@ -109,7 +109,7 @@
 .wb-scr-02-twin > * { max-height: 100%; overflow-y: auto; pointer-events: auto; }
 .wb-scr-02-state { position: absolute; z-index: 3; top: 240px; left: calc(2 * var(--wb-edge) + var(--wb-list-w)); }
 .wb-scr-02-city[data-state="no-canvas"] > .wb-scr-02-state { top: var(--wb-scr-top); }
-.wb-scr-02-city.is-phone > .wb-scr-02-twin, .wb-scr-02-city.is-phone > .wb-scr-02-state { top: 120px; left: var(--wb-edge); right: var(--wb-edge); }
+.wb-scr-02-city.is-phone > .wb-scr-02-twin, .wb-scr-02-city.is-phone > .wb-scr-02-state { top: 128px; left: var(--wb-edge); right: var(--wb-edge); }
 .wb-scr-02-twin[hidden], .wb-scr-02-state[hidden] { display: none; }
 
 

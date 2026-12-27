@@ -3,6 +3,7 @@
 // and Memory (the filter, the items, the editor, the erase controls), and the three erase dialogs (UB-09's dialog and erase body). Each draws and calls its
 // handlers. Where the caller keeps what was typed (`textOf`, `onText`, `onDiscardText`), a field is made with what it keeps and tells it what is typed.
 
+import { rowKeys } from "./children.js";
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { avatar, nameLink, section, badge, commandBlock, labelledCommand } from "./agent-parts.js";
@@ -15,12 +16,12 @@ import { meterName, cardsName, profileCount } from "./agent-model.js";
 /**
  * `base` is the hash that guards `text` (the profile's sha256, or `none` for a file not written yet): the Profile field keeps the one of the text it was
  * filled from, and Save gives that back, so that a save over a newer file is refused (the service's base check).
- * @typedef {{ text: string, base?: string, error?: string, newVersion?: string, proposal?: { by: string, state?: string, text: string }, delegations?: { names: string, command: string } }} ProfileData
+ * @typedef {{ text: string, base?: string, error?: string, newVersion?: string, proposal?: { id?: string, by: string, state?: string, text: string }, delegations?: { names: string, command: string } }} ProfileData
  * @typedef {{ label: string, used: string, cap: string, value: string, pct: string, split?: boolean, parts: { share: number, text: string }[] }} Meter
  * @typedef {{ meters: Meter[], cards: { icon: string, n: number, word: string }[] }} StatsData
  * @typedef {{ id: number, text: string, date: string, source: string, writer: { agent: string } | { word: string }, external?: boolean }} MemoryItem
  * `editing.base` is the hash of the item's text drawn.
- * @typedef {{ items: (MemoryItem | { tomb: string })[], filter?: boolean, editing?: { text: string, base?: string, error?: string } }} MemoryData
+ * @typedef {{ items: (MemoryItem | { tomb: string })[], filter?: boolean, editing?: { id?: number, text: string, base?: string, error?: string } }} MemoryData
  * @typedef {{ text?: string | null, base?: string | null, turn?: number }} KeptText what the caller keeps for a field: the text and the hash it was typed over, and
  * how often the saved text moved under it (a Save taken, or read)
  * @typedef {{ onSaveProfile: (text: string, base: string | null) => void, onAccept: () => void, onReject: () => void, onFilter: (on: boolean) => void, onEditMemory: (id: number) => void,
@@ -34,8 +35,8 @@ import { meterName, cardsName, profileCount } from "./agent-model.js";
  * A text field with the line under it (the count against 2,000 with `counted`, else a fixed help), in a library field group.
  * @param {string} label @param {string} text @param {number} rows @param {string} help @param {boolean} [counted]
  */
-function field(label, text, rows, help, counted = false) {
-  const area = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-agd-text", "aria-label": label, rows: String(rows), text }));
+function field(label, text, rows, help, counted = false, key = label) {
+  const area = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-agd-text", "aria-label": label, "data-key": key, rows: String(rows), text }));
   area.value = text;
   const small = h("small", { text: help });
   const count = () => {
@@ -72,7 +73,7 @@ export function createFieldKeeper() {
       const typed = own && typeof own.text === "string" ? own : null;
       const kept = fields.get(key);
       if (!kept) {
-        const made = /** @type {Kept} */ ({ ...field(label, typed ? String(typed.text) : text, rows, help, counted), base: text, guard: typed ? typed.base || null : guard, onInput: null, turn: own?.turn });
+        const made = /** @type {Kept} */ ({ ...field(label, typed ? String(typed.text) : text, rows, help, counted, key), base: text, guard: typed ? typed.base || null : guard, onInput: null, turn: own?.turn });
         made.area.addEventListener("input", () => { if (made.onInput) made.onInput(); });
         fields.set(key, made);
         return made;
@@ -96,10 +97,10 @@ export function createFieldKeeper() {
   };
 }
 
-/** A row of buttons at the right: each [word, style, handler]. @param {[string, string, () => void][]} buttons */
-function actions(buttons) {
+/** A row of buttons at the right: each [word, style, handler]. @param {string} of what they act on @param {[string, string, () => void][]} buttons */
+function actions(of, buttons) {
   return h("div", { class: "wb-blk-agd-actions" }, ...buttons.map(([word, style, fn]) => {
-    const b = h("button", { class: `pui-btn ${style}`, type: "button", text: word });
+    const b = h("button", { class: `pui-btn ${style}`, type: "button", text: word, "data-key": `${word} ${of}` });
     b.addEventListener("click", () => fn());
     return b;
   }));
@@ -134,7 +135,7 @@ export function profileSection(profile, handlers, keeper = createFieldKeeper()) 
   const text = keeper.field("profile", "Profile text", profile.text, 5, profileCount(profile.text), true, typeof profile.base === "string" ? profile.base : null,
     handlers.textOf ? handlers.textOf("profile") : null);
   // Save gives back the text with the hash of the text the field was filled from (its guard), never the newest answer's
-  const row = actions([["Save", "pui-solid pui-theme", () => handlers.onSaveProfile(text.area.value, text.guard)]]);
+  const row = actions("profile", [["Save", "pui-solid pui-theme", () => handlers.onSaveProfile(text.area.value, text.guard)]]);
   const discard = () => {
     text.area.value = profile.text;
     text.base = profile.text;
@@ -151,15 +152,15 @@ export function profileSection(profile, handlers, keeper = createFieldKeeper()) 
   const parts = [profile.error ? note("error", profile.error) : null, text.el, row, changed.after];
   if (profile.newVersion) {
     parts.push(h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: NEW_VERSION }),
-      h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": "The new version of the profile", text: profile.newVersion }));
+      h("div", { class: "wb-blk-block", tabindex: "0", "data-key": "new version", "aria-label": "The new version of the profile", text: profile.newVersion }));
   }
   if (profile.proposal) {
     const by = profile.proposal.by;
     parts.push(h("article", { class: "pui-card wb-blk-agd-card", "aria-label": `Proposal from ${by}` }, h("div", { class: "pui-card-content" },
       h("div", { class: "wb-blk-agd-by" }, h("span", { class: "wb-blk-t-name", text: "Proposed by" }),
         avatar({ name: by, state: profile.proposal.state, look: handlers.lookOf ? handlers.lookOf(by) : undefined, small: true }), nameLink(by, handlers.href("agent", by), { title: false })),
-      h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": "Proposed profile text", text: profile.proposal.text }),
-      actions([["Reject", "pui-outline pui-surface", handlers.onReject], ["Accept", "pui-solid pui-theme", handlers.onAccept]]))));
+      h("div", { class: "wb-blk-block", tabindex: "0", "data-key": "proposed text", "aria-label": "Proposed profile text", text: profile.proposal.text }),
+      actions(`proposal ${profile.proposal.id || by}`, [["Reject", "pui-outline pui-surface", handlers.onReject], ["Accept", "pui-solid pui-theme", handlers.onAccept]]))));
   }
   if (profile.delegations) parts.push(labelledCommand(`Delegations in force: ${profile.delegations.names}`, commandBlock(profile.delegations.command, handlers.onCopy)));
   return section("Profile", parts.filter((x) => x !== null).map((x) => /** @type {HTMLElement} */ (x)));
@@ -199,12 +200,14 @@ function memoryItem(item, handlers) {
   } else {
     meta.append(` ${item.writer.word}`);
   }
-  const edit = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Edit memory", title: "Edit" }, icon("pencil", 16));
-  const erase = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Erase memory", title: "Erase" }, icon("trash-2", 16));
+  const edit = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Edit memory", title: "Edit", "data-key": "edit" }, icon("pencil", 16));
+  const erase = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Erase memory", title: "Erase", "data-key": "erase" }, icon("trash-2", 16));
   edit.addEventListener("click", () => handlers.onEditMemory(item.id));
   erase.addEventListener("click", () => handlers.onEraseMemory(item.id));
-  return h("article", { class: "wb-blk-agd-mem" }, h("p", { class: "wb-blk-agd-mem-text", text: item.text }), meta,
+  const row = h("article", { class: "wb-blk-agd-mem" }, h("p", { class: "wb-blk-agd-mem-text", text: item.text }), meta,
     h("div", { class: "wb-blk-agd-mem-foot" }, item.external ? badge("muted", "from external content") : null, h("span", { class: "wb-blk-head-gap" }), edit, erase));
+  rowKeys(row, `memory ${item.id}`);
+  return row;
 }
 
 /**
@@ -218,7 +221,8 @@ export function memorySection(memory, agent, handlers, keeper = createFieldKeepe
     const { text: saved, base } = memory.editing;
     const edit = keeper.field("memory", "Memory text", saved, 3, "Saving erases the earlier text for good. No history is kept.", false, base ?? null,
       handlers.textOf ? handlers.textOf("memory") : null);
-    const row = actions([["Cancel", "pui-outline pui-surface", handlers.onCancelMemory], ["Save", "pui-solid pui-theme", () => handlers.onSaveMemory(edit.area.value, edit.guard)]]);
+    edit.area.setAttribute("data-key", `memory text ${memory.editing.id ?? base ?? ""}`);
+    const row = actions(`memory ${memory.editing.id ?? base ?? ""}`, [["Cancel", "pui-outline pui-surface", handlers.onCancelMemory], ["Save", "pui-solid pui-theme", () => handlers.onSaveMemory(edit.area.value, edit.guard)]]);
     const changed = unsaved("memory", edit, { text: saved, base }, row, handlers, "The new version of the memory",
       () => handlers.onSaveMemory(edit.area.value, base ?? null));
     /** @type {(HTMLElement | null)[]} */
@@ -227,7 +231,7 @@ export function memorySection(memory, agent, handlers, keeper = createFieldKeepe
   }
   if (!memory.items.length) return section("Memory", [h("div", { class: "wb-blk-agd-empty" }, h("p", { class: "wb-blk-agd-p", text: "This agent has no memory yet" }))]);
   const on = Boolean(memory.filter);
-  const toggle = h("button", { class: on ? "pui-chip pui-soft pui-theme wb-blk-agd-toggle" : "pui-chip pui-outline pui-surface wb-blk-agd-toggle", type: "button", "aria-pressed": String(on), text: "from external content" });
+  const toggle = h("button", { class: on ? "pui-chip pui-soft pui-theme wb-blk-agd-toggle" : "pui-chip pui-outline pui-surface wb-blk-agd-toggle", type: "button", "aria-pressed": String(on), text: "from external content", "data-key": "external" });
   toggle.addEventListener("click", () => handlers.onFilter(!on));
   const shown = on ? memory.items.filter((item) => !("tomb" in item) && item.external) : memory.items;
   const list = h("ul", { class: "pui-list wb-blk-agd-mem-list" }, ...shown.map((item) => h("li", { class: "pui-list-item wb-blk-agd-li" },
@@ -235,8 +239,8 @@ export function memorySection(memory, agent, handlers, keeper = createFieldKeepe
   /** @type {HTMLElement[]} */
   const parts = [toggle, list];
   if (!on) {
-    const chat = h("button", { class: "pui-btn pui-outline pui-error wb-blk-agd-btn", type: "button", text: `Erase the chat with ${agent.name}` });
-    const all = h("button", { class: "pui-btn pui-outline pui-error wb-blk-agd-btn", type: "button", text: "Erase all memories" });
+    const chat = h("button", { class: "pui-btn pui-outline pui-error wb-blk-agd-btn", type: "button", text: `Erase the chat with ${agent.name}`, "data-key": "erase chat" });
+    const all = h("button", { class: "pui-btn pui-outline pui-error wb-blk-agd-btn", type: "button", text: "Erase all memories", "data-key": "erase all" });
     chat.addEventListener("click", () => handlers.onEraseChat());
     all.addEventListener("click", () => handlers.onEraseAll());
     parts.push(h("div", { class: "wb-blk-agd-btns" }, chat, all));

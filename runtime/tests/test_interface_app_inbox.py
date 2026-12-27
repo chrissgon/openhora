@@ -63,16 +63,20 @@ const notAccepted = { ...TWO, projects: [TWO.projects[0], { ...TWO.projects[1], 
 console.log(JSON.stringify({
   noList: m.inboxRowsOf(null, pendingOf).state, lost: m.inboxRowsOf(null, pendingOf, { failed: true }).state,
   half: m.inboxRowsOf(TWO.projects, (id) => (id === second ? null : loaded(PENDING))).state,
-  error: m.inboxRowsOf(TWO.projects, (id) => (id === second ? { value: undefined, error: { status: 500, word: "internal", message: "m", next: null }, loaded: true } : loaded(PENDING))).state,
+  error: m.inboxRowsOf(TWO.projects, (id) => (id === second ? { value: undefined, error: { status: 500, word: "internal", message: "m", next: null }, loaded: true } : loaded(PENDING))),
   refused: m.inboxRowsOf(TWO.projects, (id) => (id === second ? { value: undefined, error: { status: 412, word: "not_configured", message: "m", next: "c" }, loaded: true } : loaded(PENDING))),
   listed: m.inboxRowsOf(notAccepted.projects, pendingOf).rows.map((r) => r.project),
   empty: m.inboxRowsOf(TWO.projects, () => loaded({ pending: [] })),
 }));
 """)
-    assert out["noList"] == "loading" and out["lost"] == "error" and out["half"] == "loading" and out["error"] == "error"
-    assert out["refused"]["state"] == "ready" and {r["project"] for r in out["refused"]["rows"]} == {PID}, "a project that answers 412 is left out"
+    assert out["noList"] == "loading" and out["lost"] == "error" and out["half"] == "loading" and out["error"]["state"] == "ready"
+    assert [n["text"] for n in out["error"]["notes"]] == ["The decisions could not be read."] and out["error"]["failed"] is True, \
+        "one project that failed hides no other: it is named, and asking again may help"
+    assert {r["project"] for r in out["error"]["rows"]} == {PID}
+    assert out["refused"]["state"] == "ready" and {r["project"] for r in out["refused"]["rows"]} == {PID}, "a project that answers 412 gives no row"
     assert set(out["listed"]) == {PID}, "a project the list says is not accepted is left out"
-    assert out["empty"] == {"state": "ready", "rows": []}
+    assert [n["text"] for n in out["refused"]["notes"]] == ["This project's settings wait to be accepted. Until then its agents do not work."], "and is named"
+    assert out["empty"] == {"state": "ready", "rows": [], "notes": [], "failed": False}
 
 
 @needs_node
@@ -162,9 +166,9 @@ def test_a_pending_read_that_fails_draws_the_error_and_try_again_reads_again(tmp
     out = node(tmp_path, app_prelude(f"#/p/{PID}/inbox", failing={"pending": [500, "internal", "the service failed", None]}) + r"""
 app.start();
 await settle();
-const text = one(".wb-blk-tfail") ? one(".wb-blk-tfail").textContent : "";
+const text = one(".wb-scr-overlay").textContent;
 const before = reads("pending");
-all(".wb-blk-tfail button")[0].click();
+all("button", one(".wb-scr-overlay")).find((b) => b.textContent === "Try again").click();
 await settle();
 console.log(JSON.stringify({ text, again: reads("pending") > before }));
 """)

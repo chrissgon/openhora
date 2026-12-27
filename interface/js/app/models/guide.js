@@ -9,6 +9,7 @@
 
 import * as routes from "../routes.js";
 import { routeMissing } from "./gaps.js";
+import { panelStateOf } from "./panel-state.js";
 import { NEEDS, stepsOf } from "./tour.js";
 
 /** @typedef {import("../../screens/setup_guide.js").GuideData} GuideData */
@@ -122,15 +123,19 @@ export function laneOf(raw) {
  * @param {Readonly<Record<string, readonly unknown[]>>} [tours] the tours by part (the tour model's, by default)
  * @param {{ reception: boolean | null | undefined, waiting: number, say?: boolean } | null} [held] `reception`: whether the project has one; undefined while its agents
  *   are not read, null when the service gives none (a project not accepted). `waiting`: its open decisions
+ * @param {Parameters<typeof panelStateOf>[0]} [service] the state of the service for the project: why a guide that cannot be drawn cannot
  * @returns {GuideData}
  */
-export function guideOf(read, at = null, tours, held = null) {
+export function guideOf(read, at = null, tours, held = null, service = {}) {
   if (read && !read.loaded && !read.error) return { state: "loading", at };
-  if (read && read.error && routeMissing(read.error)) {
+  if (!service.problem && read && read.error && routeMissing(read.error)) {
     if (held && held.reception === undefined) return { state: "loading", at };
     return { state: "start", at, reception: held ? held.reception : null, waiting: held ? held.waiting : 0, ...(held && held.say === false ? { say: false } : {}) };
   }
-  if (!read || read.error || !isObject(read.value) || !Array.isArray(read.value.parts)) return { state: "error", at };
+  if (!read || read.error || !isObject(read.value) || !Array.isArray(read.value.parts)) {
+    const said = panelStateOf(service, [read && read.error ? { error: read.error } : {}]);
+    return { state: "error", at, ...(said && said.kind !== "loading" ? { said } : {}) };
+  }
   const parts = read.value.parts.map((p) => partOf(p, tours)).filter((p) => p !== null);
   // with no agent to light, a part whose every step is in an agent's drawer has no tour to start (the page's tours only; a tour table given is used as it is)
   if (!tours && !agentOf((parts.find((p) => p.id === "profiles") || {}).agents)) {

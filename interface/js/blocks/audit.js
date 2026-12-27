@@ -6,6 +6,8 @@
 // It draws and calls its handlers: the screen holds the filters in the route, reads the messages and copies a command. Every word that came from data is
 // set as text.
 
+import { rowKeys } from "./children.js";
+import { messageKey } from "./chain-view.js";
 import { h } from "../dom.js";
 import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
@@ -68,8 +70,8 @@ export function createFilter(def, { onChoose, onOpen, agentLook }) {
   let opened = false;
   let ring = false;   // the ring is drawn on the active option for the keyboard only: a menu opened by a pointer shows no ring until a key moves it
 
-  const button = h("button", { class: "pui-input wb-blk-au-trig", type: "button", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-controls": listId });
-  const menu = h("div", { class: "pui-dropdown wb-blk-au-menu", role: "listbox", "aria-label": def.name, tabindex: "-1", id: listId, hidden: true });
+  const button = h("button", { class: "pui-input wb-blk-au-trig", type: "button", "aria-haspopup": "listbox", "aria-expanded": "false", "aria-controls": listId, "data-key": `filter ${def.key}` });
+  const menu = h("div", { class: "pui-dropdown wb-blk-au-menu", role: "listbox", "aria-label": def.name, tabindex: "-1", id: listId, "data-key": `menu ${def.key}`, hidden: true });
   const el = h("div", { class: "wb-blk-au-filter" }, button, menu);
 
   /** The menu's values, "Any" first. */
@@ -214,7 +216,7 @@ export function createFilter(def, { onChoose, onOpen, agentLook }) {
 export function delegationList(delegations, { phone = false, onCopy, later = (fn, ms) => setTimeout(fn, ms), agentHref, agentLook }) {
   const links = { agentHref, pathHref: () => "#", agentLook };
   return h("ul", { class: phone ? "wb-blk-au-dels is-phone" : "wb-blk-au-dels" }, ...delegations.map((d) => {
-    const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-au-copy", type: "button", "aria-label": "Copy: Remove this delegation", text: "Copy" });
+    const copy = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-au-copy", type: "button", "aria-label": "Copy: Remove this delegation", "data-key": `remove ${d.command}`, text: "Copy" });
     const failed = h("p", { class: "wb-blk-t-small wb-blk-au-copy-fail", role: "status", hidden: true, text: "Could not copy. Select the command and copy it." });
     let copies = 0;   // only the latest copy's timer turns the button back: "Copied" stays 2 seconds after the last click
     /** @param {boolean} ok */
@@ -237,7 +239,7 @@ export function delegationList(delegations, { phone = false, onCopy, later = (fn
     });
     return h("li", { class: "wb-blk-au-del" },
       h("div", { class: "wb-blk-au-del-line" }, avatar(d.agent, { agentLook, small: true }),
-        h("a", { class: "wb-blk-name-link wb-blk-t-name", href: links.agentHref(d.agent.id), title: d.agent.name, text: d.agent.name }),
+        h("a", { class: "wb-blk-name-link wb-blk-t-name", href: links.agentHref(d.agent.id), "data-key": `delegate ${d.command}`, title: d.agent.name, text: d.agent.name }),
         h("span", { class: "wb-blk-au-words", text: `"${d.words}"` })),
       h("div", { class: "wb-blk-au-cmd" }, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: "Remove this delegation" }),
         h("div", { class: "wb-blk-au-command" }, h("code", { class: "wb-blk-t-code wb-blk-au-command-code", text: d.command }), copy), failed));
@@ -258,8 +260,8 @@ export function messageRow(message, links) {
   const text = cut(message.text);
   const tip = h("span", { class: "pui-tooltip wb-blk-au-tip", role: "tooltip", id: tipId, hidden: true, text: message.text });
   const textBox = h("span", { class: "wb-blk-au-text" }, text, tip);
-  const from = nameOf(message.from, full);
-  const to = nameOf(message.to, full);
+  const from = nameOf(message.from, full, "from");
+  const to = nameOf(message.to, full, "to");
   const firstLink = [...from, ...to].find((n) => n.tagName === "A");
   /** @param {boolean} shown */
   const show = (shown) => { tip.hidden = !(shown && isCut(text)); };
@@ -276,12 +278,14 @@ export function messageRow(message, links) {
     });
   }
   const meta = h("div", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-au-meta" }, message.belongs ? h("span", { text: message.belongs }) : null, ...metaParts(message, full));
-  return h("li", { class: "wb-blk-au-item" },
+  const row = h("li", { class: "wb-blk-au-item" },
     h("div", { class: "wb-blk-au-row" },
       h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-au-time", text: message.time }),
       h("span", { class: "wb-blk-au-who" }, ...from, arrow(), ...to),
       kindBadge(message.kind), textBox),
     meta, message.waiting ? waitingLine(message.waiting, "wb-blk-au-wait") : null);
+  rowKeys(row, messageKey(message));
+  return row;
 }
 
 /**
@@ -305,7 +309,7 @@ export function messageRows(days, { agentHref, agentLook, phone = false }) {
 export function auditState(state, onRetry) {
   if (state === "loading") return loadingLine("Loading...");
   if (state === "empty") return h("div", { class: "wb-blk-au-empty" }, h("span", { text: "No message between agents yet." }));
-  const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again" });
+  const retry = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: "Try again", "data-key": "again" });
   retry.addEventListener("click", () => onRetry());
   return h("div", { class: "wb-blk-tfail" },
     h("div", { class: "wb-blk-note pui-soft pui-error", role: "alert" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: READ_FAILED })), retry);
@@ -316,7 +320,7 @@ export function auditState(state, onRetry) {
  * @param {() => void} onOlder
  */
 export function olderButton(onOlder) {
-  const button = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-au-older", type: "button", text: "Show older" });
+  const button = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-au-older", type: "button", text: "Show older", "data-key": "older" });
   button.addEventListener("click", () => onOlder());
   return button;
 }
@@ -340,7 +344,7 @@ export function createAuditView({ onClose, onFilter, onOlder, onRetry, onCopy, a
   });
 
   // made once: the head's Close, the filter bar and its buttons stay in place across a re-render, so a focused control keeps the focus
-  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close" }, icon("x", 16));
+  const close = h("button", { class: "pui-btn pui-link pui-surface wb-blk-icon-sm", type: "button", "aria-label": "Close", title: "Close", "data-key": "close" }, icon("x", 16));
   close.addEventListener("click", () => onClose());
   const head = h("div", { class: "pui-card-header wb-blk-card-head" }, h("h2", { class: "wb-blk-t-title", text: "Messages between agents" }), h("span", { class: "wb-blk-head-gap" }), close);
   const bar = h("div", { class: "wb-blk-au-filters", role: "group", "aria-label": "Filters" }, ...filters.map((f) => f.el));

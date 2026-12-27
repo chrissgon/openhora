@@ -44,13 +44,13 @@ export function createUnsaved({ area, row, written, discard = null, changed, new
   made += 1;
   const id = `wb-blk-unsaved-${made}`;
   const mark = h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-unsaved-mark", id, text: NOT_SAVED });
-  const drop = discard ? h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: DISCARD_CHANGES }) : null;
+  const drop = discard ? h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: DISCARD_CHANGES, "data-key": `discard ${label}` }) : null;
   if (drop && discard) drop.addEventListener("click", () => discard());
   const said = note("warn", CHANGED_MEANWHILE);
   said.setAttribute("role", "status");
   const head = h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: NEW_VERSION });
-  const block = h("div", { class: "wb-blk-block", tabindex: "0", "aria-label": label });
-  const mine = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: SAVE_MINE });
+  const block = h("div", { class: "wb-blk-block", tabindex: "0", "data-key": label, "aria-label": label });
+  const mine = h("button", { class: "pui-btn pui-outline pui-surface", type: "button", text: SAVE_MINE, "data-key": `mine ${label}` });
   mine.addEventListener("click", () => { area.focus(); saveMine(); });     // the button goes once the text is saved
   const more = h("div", { class: "wb-blk-actions wb-blk-unsaved-mine" }, mine);
   const after = h("div", { class: "wb-blk-unsaved" });
