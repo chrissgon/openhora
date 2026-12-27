@@ -102,7 +102,7 @@ export function remindersView(model, handlers) {
 
 /**
  * `recipients`: the options, a reference with the words shown (or a word that is both).
- * @typedef {{ time?: string, text?: string, recipient?: string, recipients: Array<string | { value: string, label: string }>, error?: string | null, timeError?: string | null, recipientError?: string | null, zoneLine?: string | null, recipientHelp?: string | null, onWay?: boolean,
+ * @typedef {{ time?: string, text?: string, recipient?: string, recipients: Array<string | { value: string, label: string }>, error?: string | null, timeError?: string | null, recipientError?: string | null, zoneLine?: string | null, recipientHelp?: string | null, onWay?: boolean, quiet?: boolean,
  *   sheet?: "half" | "full" | null }} ReminderFormModel
  */
 
@@ -153,7 +153,7 @@ export function reminderFormView(model, { onBack, onSet }, prefix = "wb-blk-rem"
       field({ label: "Time", control: time, help: `Type "14:30", "2027-01-31 09:00" or "in 2h". A time that has passed today means tomorrow.${model.zoneLine ? ` ${model.zoneLine}` : ""}`, error: model.timeError || null, id: `${prefix}-time` }),
       textField,
       field({ label: "Recipient", control: recipient, help: model.recipientHelp || "The people this project may send a reminder to. It goes to their private chat.", error: model.recipientError || null, id: `${prefix}-to` }),
-      model.error ? h("p", { class: "wb-blk-t-small wb-blk-pl-err", role: "alert", text: model.error }) : null,
+      model.error ? h("p", { class: "wb-blk-t-small wb-blk-pl-err", role: model.quiet ? null : "alert", text: model.error }) : null,
       h("div", { class: "wb-blk-actions wb-blk-pl-btns is-end" }, set))],
   };
 }

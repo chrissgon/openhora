@@ -228,6 +228,8 @@ def remind(project: str, when: str | None = None, text: str | None = None, to: s
             message = str(e)
             if said is not None and message == rm.PAST.format(now=clock.strftime("%Y-%m-%d %H:%M")):          # a person reads a day and a month, not an ISO date
                 message = rm.PAST.format(now=clock.strftime("%d/%m/%Y %H:%M"))
+            if channel == PAGE and message == rm.USAGE:
+                message = rm.PAGE_TIME
             raise _fail(message, 2) from None
         labels = workcopy.credential_findings(words)
         if labels:

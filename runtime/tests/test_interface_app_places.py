@@ -192,6 +192,9 @@ def test_the_reminders_panel_lists_the_waiting_and_the_not_sent_with_the_clock_a
                            "out.old = M.reminderFormModel({ recipientsError: X });"
                            "out.failed = M.reminderFormModel({ recipientsError: { status: 500, word: 'internal', message: '/home/x/store', next: null } });"
                            "out.forbidden = M.reminderFormModel({ recipientsError: { status: 403, word: 'forbidden', message: 'not yours to read', next: null } });"
+                           "out.typed = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: '' } });"
+                           "out.maybeGone = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: T.recipients[1].ref }, error: M.MAYBE_SET });"
+                           "out.saidGone = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: T.recipients[1].ref }, error: 'That person can no longer get a reminder from this project. Nothing was set. Choose the person again.' });"
                            "out.refusedOne = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: '' }, error: 'refused' });"
                            "out.cancelled = M.remindersModel({ reminders: { ...R, recently_cancelled: [K] }, canWrite: true, memory: { forgotten: [K] } });"
                            "out.refused = M.reminderFormModel({ recipients: T, kept: { time: '10:00', text: 'x', recipient: '' }, error: 'refused' });",
@@ -217,6 +220,10 @@ def test_the_reminders_panel_lists_the_waiting_and_the_not_sent_with_the_clock_a
     assert out["kept"] == {"recipients": two, "time": "10:00", "text": "x", "recipient": "0f1e2d3c4b5a", "zoneLine": "Times are in BRT. It was 14:02 there when this page last looked."}
     assert out["offset"].startswith("Times are in UTC-03. "), "a zone with no letters says what it is"
     assert out["gone"]["recipient"] == "", "a person kept who left the list is never replaced by the one who is left"
+    gone_words = "That person can no longer get a reminder from this project. Choose the person again."
+    assert out["gone"]["recipientError"] == gone_words and out["maybeGone"]["recipientError"] == gone_words, "and is said to be gone"
+    assert "recipientError" not in out["saidGone"], "the refusal over the button has said it already"
+    assert out["typed"]["recipient"] == "" and "recipientError" not in out["typed"], "in a form where something was kept, one person is not chosen for the person"
     assert out["none"]["recipientError"] == "This project has nobody to send a reminder to yet. People are added in the project's settings, with the right to get reminders."
     assert out["unallowed"]["recipientError"] == "Nobody in this project may get a reminder yet. That right is given in the project's settings."
     assert out["refusedOne"]["recipient"] == "" and out["refusedOne"]["error"] == "refused", "after a refusal the one who is left is not chosen for the person"
@@ -885,6 +892,7 @@ out.writes = calls.filter((c) => c[0] === "remind");
 def test_set_reminder_sends_remind_with_the_recipients_reference_and_a_refusal_keeps_what_was_typed(tmp_path):
     ref = RECIPIENTS["recipients"][1]["ref"]
     out = mount_run(tmp_path, SET_REMINDER, TO=ref)
+    assert [len(w[4].pop("press")) for w in out["writes"]] == [32], "and the press id of the button"
     assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"to": ref}]], "remind with the time, the text and the person's reference"
     assert out["refused"] and out["kept"] == "Call the supplier.", "the service's sentence, and the form keeps what was typed"
     assert out["missing"] is False

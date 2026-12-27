@@ -791,7 +791,10 @@ fb.querySelector(".wb-blk-pl-back").click();
 const refused = reminderFormView({ time: "in 30m", text: "Send the pricing review to Dana.", recipient: "owner, Telegram", recipients: ["owner, Telegram"],
   error: "The chat of owner on Telegram already has 30 reminders for today." }, {}, "r2");
 const rb = document.createElement("div"); rb.append(...refused.body);
-console.log(JSON.stringify({ head: v.actions.map((x) => x.textContent), tablist: [v.under.attrs.role, v.under.attrs["aria-label"], tabs.map((t) => t.textContent)],
+const chosenFirst = (m) => { const n = document.createElement("div"); n.append(...reminderFormView(m, {}, "r3").body); const o = n.querySelectorAll("option"); const x = o.find((y) => y.attrs.selected !== undefined) || o[0]; return [o.length, x.textContent]; };
+const alone = chosenFirst({ recipient: "", recipients: ["owner, Telegram"] });
+const quiet = document.createElement("div"); quiet.append(...reminderFormView({ recipients: ["owner, Telegram"], error: "No.", quiet: true }, {}, "r4").body);
+console.log(JSON.stringify({ alone, quiet: [quiet.querySelector(".wb-blk-pl-err").textContent, quiet.querySelector(".wb-blk-pl-err").attrs.role || null], head: v.actions.map((x) => x.textContent), tablist: [v.under.attrs.role, v.under.attrs["aria-label"], tabs.map((t) => t.textContent)],
   first, arrowed, rows: byName(b, "Waiting").querySelectorAll(".wb-blk-pl-filerow").map((r) => r.textContent),
   note: byName(b, "Waiting").querySelector(".wb-blk-pl-note").textContent,
   maker: [b.querySelector(".wb-blk-pl-av").attrs["aria-label"], b.querySelector(".wb-blk-name-link").attrs.href],
@@ -826,6 +829,8 @@ def test_the_reminders_tabs_rows_about_and_the_form(tmp_path):
     assert o["form"] == ["Reminders, new reminder", None, ["Time", "Text", "Recipient"],
                          ['Type "14:30", "2027-01-31 09:00" or "in 2h". A time that has passed today means tomorrow.', "The people this project may send a reminder to. It goes to their private chat."], True, True, [False, "32 / 300"]]
     assert o["refused"] == ["The chat of owner on Telegram already has 30 reminders for today.", "alert", False, "32 / 300", False]
+    assert o["alone"] == [2, "Choose a person"], "nobody chosen: the one person is not taken for a choice"
+    assert o["quiet"] == ["No.", None], "a refusal drawn again is not told again"
     assert o["unset"] == [0, "No reminder yet.", True, 1], "no way to set one: no New reminder, the line says so, Restore stays"
     assert o["sets"] == [{"time": "in 30m", "text": "Send the pricing review to Dana.", "recipient": "owner, Telegram"}]
     assert o["calls"] == ["tab notSent", "tab waiting", "forget 7", "forget 8", "restore 6", "new", "back"]

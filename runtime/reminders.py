@@ -93,6 +93,7 @@ NOT_LISTED = phrases.en("RM_NOT_LISTED")
 TERMINAL_USAGE = ("--when is HH:MM, YYYY-MM-DD HH:MM or in <n>m|h|d (24-hour clock, two digits), and --text is what to say; "
                   "--to <platform>:<id> names the listed sender it goes to.")
 CHOOSE_AGAIN = "That person can no longer get a reminder from this project. Nothing was set. Choose the person again."      # the page's: it names a person by a reference, and this repeats none
+PAGE_TIME = "Write the time like this: 09:00."      # the page's, for a time in a form nothing reads: the terminal's sentence teaches a command
 NOT_A_TIME = phrases.en("RM_NOT_A_TIME")
 NO_SUCH_DATE = phrases.en("RM_NO_SUCH_DATE")
 NO_SUCH_TIME = phrases.en("RM_NO_SUCH_TIME")

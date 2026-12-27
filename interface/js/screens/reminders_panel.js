@@ -67,6 +67,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   // what the person typed in the form shown: a redraw that brings no form of its own keeps it, so a new read never empties a field under the person's hands
   /** @type {{ time?: string, text?: string, recipient?: string }} */
   let typed = {};
+  let told = "";   // the refusal the form last drew: the same one drawn again is no new alert
 
   /** @param {boolean} [tell] whether the caller hears it (not when the panel was already taken off by another screen) */
   function closed(tell = true) {
@@ -75,6 +76,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     view = "list";
     tab = "waiting";
     typed = {};
+    told = "";
     if (tell && onClose) onClose();
   }
 
@@ -130,7 +132,9 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     const formShown = view === "form" && Boolean(reminders.canWrite) && reminders.state !== "error";
     if (formShown) {
       const form = (current && current.form) || { recipients: [] };
-      panel.set(reminderFormView({ ...form, ...typed, sheet: null }, formHandlers, prefix));
+      const quiet = Boolean(form.error) && form.error === told;
+      told = form.error || "";
+      panel.set(reminderFormView({ ...form, ...typed, quiet, sheet: null }, formHandlers, prefix));
       for (const [key, end] of FIELDS) {
         const control = /** @type {HTMLInputElement | null} */ (panel.el.querySelector(`#${prefix}-${end}`));
         if (!control) continue;

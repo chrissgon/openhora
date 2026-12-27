@@ -436,10 +436,11 @@ export function reminders(p, options = {}) {
 
 /**
  * POST /projects/{p}/reminders: {when, text, to}: a line of the person's own words that the messaging bridge sends once, at `when` (HH:MM, YYYY-MM-DD HH:MM
- * or in <n>m|h|d), to the person whose `ref` in `reminderRecipients` is `to` (never an id: the page holds none): {reminder, reply, human}.
+ * or in <n>m|h|d), to the person whose `ref` in `reminderRecipients` is `to` (never an id: the page holds none): {reminder, reply, human}. `press` (32 hex
+ * characters) is one press of the button: the service answers it again instead of making a second reminder.
  */
-export function remind(p, when, text, { to, signal } = {}) {
-  return mocked("remind", () => send("POST", `/projects/${enc(p)}/reminders`, { body: { when, text, to }, signal }));
+export function remind(p, when, text, { to, press, signal } = {}) {
+  return mocked("remind", () => send("POST", `/projects/${enc(p)}/reminders`, { body: { when, text, to, press }, signal }));
 }
 
 /** POST /projects/{p}/reminders/{id}/forget: cancel a reminder that waits; one being sent or ended is not changed. */

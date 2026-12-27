@@ -13,6 +13,8 @@ import hashlib
 import json
 import os
 import re
+import subprocess
+import sys
 
 import pytest
 
@@ -820,3 +822,31 @@ def test_the_terminal_and_a_messaging_app_keep_their_forms(world):
     assert row["channels"] == ("page",) and "reminder-recipients" in operations.GROUPS["reminders"]["operations"]
     assert operations.refusal("reminder-recipients", "page", {"page": ("read",)}), "a page whose policy leaves reminders out reads nobody"
     assert operations.refusal("reminder-recipients", "page", {"page": ("read", "reminders")}) is None
+
+
+# --- 13. after the first review (#1523) -------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("given", ["9am", "9:00", "tomorrow 9:00", "in 5x"])
+def test_a_time_the_page_cannot_read_is_said_in_the_pages_words_and_the_terminal_keeps_its_own(world, given):
+    ref = people(world)["recipients"][0]["ref"]
+    with pytest.raises(ops.OpsError) as e:
+        from_page(world, ref, when=given)
+    assert str(e.value) == "Write the time like this: 09:00." and e.value.code == 2 and world.rows() == []
+    with pytest.raises(ops.OpsError) as e:
+        world.remind(given, "x")
+    assert str(e.value) == rm.USAGE
+
+
+def test_the_key_of_the_references_is_drawn_again_in_every_process():
+    runtime = os.path.dirname(os.path.abspath(ops.__file__))
+    code = f"import sys; sys.path.insert(0, {runtime!r}); import ops_reminders; print(ops_reminders.REF_KEY.hex())"
+    keys = [subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() for _ in range(2)]
+    assert keys[0] != keys[1] and all(len(k) == 64 for k in keys)
+
+
+def test_a_reminder_brought_back_on_the_page_names_the_person_as_the_list_does(world):
+    ref = people(world)["recipients"][1]["ref"]
+    made = from_page(world, ref)["reminder"]
+    ops.reminder_forget(world.path, made["id"], channel="page")
+    assert ops.reminder_restore(world.path, made["id"], channel="page")["reminder"]["for"] == "Telegram 2 (staff)"

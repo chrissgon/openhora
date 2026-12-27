@@ -28,6 +28,9 @@ export const CANNOT_SET = "New reminders cannot be set here yet.";
 export const NOBODY_LISTED = "This project has nobody to send a reminder to yet. People are added in the project's settings, with the right to get reminders.";
 export const NOBODY_ALLOWED = "Nobody in this project may get a reminder yet. That right is given in the project's settings.";
 
+/** How the sentence about a person who left the list begins, here and in the service's own refusal. */
+const GONE = "That person can no longer get a reminder from this project.";
+
 /** Said when Set reminder got no answer: the service may have taken it. */
 export const MAYBE_SET = "No answer came, so the reminder may have been set. Look under Waiting before you set it again.";
 
@@ -707,10 +710,11 @@ export function recipientsOf(answer) {
  * with the service's sentence in `error`. A person kept who is not in the list any more is left unchosen, never replaced; one person alone is chosen, unless a
  * refusal stands. `onWay`: a press that has no answer yet, so Set reminder stays off.
  * `clock`: the answer of the reminders read, whose zone and time the form names.
- * @param {{ recipients?: unknown, recipientsError?: ReadError, kept?: Record<string, string> | null, error?: string | null, clock?: unknown, onWay?: boolean }} [input]
+ * `before`: the person chosen in this form, by the person or by the page.
+ * @param {{ recipients?: unknown, recipientsError?: ReadError, kept?: Record<string, string> | null, before?: string | null, error?: string | null, clock?: unknown, onWay?: boolean }} [input]
  * @returns {ReminderFormModel}
  */
-export function reminderFormModel({ recipients = null, recipientsError = null, kept = null, error = null, clock = null, onWay = false } = {}) {
+export function reminderFormModel({ recipients = null, recipientsError = null, kept = null, before = null, error = null, clock = null, onWay = false } = {}) {
   const options = recipientsOf(recipients);
   /** @type {ReminderFormModel} */
   const form = { recipients: options };
@@ -719,9 +723,11 @@ export function reminderFormModel({ recipients = null, recipientsError = null, k
   else if (!isObject(recipients)) form.recipientError = NEEDS_NEWER;
   else if (!options.length) form.recipientError = Number(recipients.listed) > 0 ? NOBODY_ALLOWED : NOBODY_LISTED;
   if (kept) Object.assign(form, { time: kept.time || "", text: kept.text || "" });
-  const chosen = kept && kept.recipient ? kept.recipient : null;
+  // one person is chosen by itself only where nothing was kept and nobody was chosen: a name in the list may be another person than it was
+  const chosen = (kept && kept.recipient) || before;
   if (options.some((o) => o.value === chosen)) form.recipient = String(chosen);
-  else form.recipient = !chosen && !error && options.length === 1 ? options[0].value : "";
+  else form.recipient = !kept && !chosen && !error && options.length === 1 ? options[0].value : "";
+  if (chosen && options.length && !form.recipient && !String(error || "").startsWith(GONE)) form.recipientError = `${GONE} Choose the person again.`;
   if (onWay) form.onWay = true;
   if (isObject(clock) && clock.zone && clock.now) form.zoneLine = `Times are in ${/^[+-]/.test(String(clock.zone)) ? "UTC" : ""}${clock.zone}. It was ${String(clock.now).slice(11, 16)} there when this page last looked.`;
   if (error) form.error = error;

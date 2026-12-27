@@ -202,6 +202,7 @@ class PressRefused(Exception):
 
 
 PRESS_USED = "that press was already used for something else: press the button again"
+ONCE_KEPT = 256      # press ids of the calls that are no job, the oldest forgotten first
 PRESS_ASKED = "the page was told that this press started nothing, so it does not start now: press the button again"
 
 
@@ -218,6 +219,7 @@ class Jobs:
         self.jobs = {}
         self.holds = {}      # (project, *hold) of the running job that holds it
         self.presses = {}    # (project, press id) -> (job number, op, fingerprint of the arguments); (None, None, None) once asked and not known
+        self.said = {}       # (project, press id) -> {"words", "lock", "answer"} of a call that is no job (`once`)
         self.counter = 0
         self.exclusive = {}      # project id -> what holds the project's model slot
         self.threads = []
@@ -306,6 +308,20 @@ class Jobs:
             for k in unknown[:-JOBS_KEPT]:
                 del self.presses[k]
             return None
+
+    def once(self, project: str, press: str, words: str, call):
+        """The answer of a call that is no job, made once for one press id: the same press with the same words waits for the first call and gets its answer, the
+        same press with other words is PressRefused, and a call that raised is made again. Kept while the service runs."""
+        with self.lock:
+            seen = self.said.setdefault((project, press), {"words": words, "lock": threading.Lock()})
+            while len(self.said) > ONCE_KEPT:
+                del self.said[next(iter(self.said))]
+        if seen["words"] != words:
+            raise PressRefused(PRESS_USED)
+        with seen["lock"]:
+            if "answer" not in seen:
+                seen["answer"] = call()
+            return seen["answer"]
 
     def job_shown(self, number: int):
         """The public form of the job with this number, or None."""
