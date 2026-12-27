@@ -75,7 +75,7 @@ const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "
  *   limits?: { open?: number, per_chat_per_day?: number, text_characters?: number, late_window_hours?: number } }} RemindersAnswer
  */
 
-import { byteSize } from "../../format.js";
+import { byteSize, READ_FAILED } from "../../format.js";
 import { routeMissing } from "./gaps.js";
 import { channelName, deliveryWords, openDelivery } from "./delivery.js";
 
@@ -99,9 +99,9 @@ const settled = (value, error) => isObject(value) || Boolean(error);
  * @returns {string}
  */
 export function errorWords(error) {
-  if (!error) return "The read failed.";
+  if (!error) return READ_FAILED;
   if (isMissing(error)) return NEEDS_NEWER;
-  return error.message || "The read failed.";
+  return error.message || READ_FAILED;
 }
 
 /**

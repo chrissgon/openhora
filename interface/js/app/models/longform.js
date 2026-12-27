@@ -59,8 +59,6 @@ export const NONE = "none";
 /** How many of the latest decisions about held files are listed. */
 export const LATEST = 5;
 
-/** The sentence of a read that failed with no word of its own. */
-export const READ_FAILED = "The read failed.";
 
 /**
  * The sentence each form shows in place of its content where the transport does not carry its routes (the mock and the preview builds answer them 404
@@ -93,26 +91,6 @@ const isObject = (value) => value !== null && typeof value === "object" && !Arra
 /** @param {unknown} value */
 const text = (value) => (typeof value === "string" ? value : value === null || value === undefined ? "" : String(value));
 
-/**
- * The sentence of a read's error, or the failure's own words when it has none.
- * @param {ReadState | null | undefined} state
- */
-export function readError(state) {
-  const error = state && state.error;
-  return error && typeof error.message === "string" && error.message ? error.message : READ_FAILED;
-}
-
-/**
- * Whether a read can be drawn: it answered once (its last answer stays when a later read failed), or it failed before any answer (its error state).
- * @param {ReadState | null | undefined} state
- */
-export function drawable(state) {
-  return Boolean(state && state.loaded);
-}
-
-/** Whether a read failed before it ever answered: the form draws its failure and Try again. @param {ReadState | null | undefined} state */
-const failedFirst = (state) => Boolean(state && state.loaded && state.error && state.value === undefined);
-
 // --- the instructions --------------------------------------------------------------------------------------------------------------------------
 
 /**
@@ -127,12 +105,12 @@ export function instructionsBase(answer) {
  * The instructions' model. `answer` is the answer whose text is drawn (the mount keeps it while the person types); `text`, when given, is the text the
  * person sent (drawn while it is saved, and after a refusal with its reason); `refused` is the service's sentence for a refused Save. A text the service
  * says would stop a run (`problem`) is shown under the field until the person saves.
- * @param {{ state: ReadState | null, answer: InstructionsAnswer | null, text?: string | null, refused?: string | null }} input
+ * @param {{ answer: InstructionsAnswer | null, text?: string | null, refused?: string | null }} input
  * @returns {InstructionsModel}
  */
-export function instructionsModel({ state, answer, text: sent = null, refused = null }) {
+export function instructionsModel({ answer, text: sent = null, refused = null }) {
   if (!isObject(answer)) {
-    return failedFirst(state) ? { state: "error", error: readError(state), text: "" } : { state: "ready", text: sent === null ? "" : sent, refused };
+    return { state: "ready", text: sent === null ? "" : sent, refused };
   }
   const problem = typeof answer.problem === "string" && answer.problem ? answer.problem : null;
   return { state: "ready", text: sent === null ? text(answer.text) : sent, refused: refused || problem };
@@ -198,11 +176,10 @@ export function heldFile(row, note = null) {
 
 /**
  * The held files' model: the files that wait, oldest first as the service lists them, and the latest decisions, newest first.
- * @param {{ state: ReadState | null, notes?: Record<string, string> }} input
+ * @param {{ state: ReadState, notes?: Record<string, string> }} input
  * @returns {HeldModel}
  */
 export function heldModel({ state, notes = {} }) {
-  if (failedFirst(state) || !state) return { state: "error", error: readError(state), files: [], decisions: [] };
   const answer = /** @type {AttachmentsAnswer} */ (isObject(state.value) ? state.value : {});
   const held = Array.isArray(answer.held) ? answer.held.filter(isObject) : [];
   const recent = Array.isArray(answer.recent) ? answer.recent.filter(isObject).slice(0, LATEST) : [];
@@ -344,11 +321,10 @@ export function routinePreview(answer) {
 
 /**
  * The routines' model.
- * @param {{ state: ReadState | null, preview?: RoutinePreview | null, canWrite: boolean, notes?: Record<string, string> }} input
+ * @param {{ state: ReadState, preview?: RoutinePreview | null, canWrite: boolean, notes?: Record<string, string> }} input
  * @returns {RoutinesModel}
  */
 export function routinesModel({ state, preview = null, canWrite, notes = {} }) {
-  if (failedFirst(state) || !state) return { state: "error", error: readError(state), routines: [], canWrite };
   return { state: "ready", routines: listed(state).map((r) => routineRow(r, notes[text(r.name)] || null)), preview, canWrite };
 }
 

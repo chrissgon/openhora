@@ -6,9 +6,10 @@
 // as text.
 
 import { h } from "../dom.js";
+import { READ_FAILED } from "../format.js";
 import { icon } from "../frame/icons.js";
 import { syncChildren, keepFocus } from "./children.js";
-import { spinner } from "./spinner.js";
+import { spinner, loadingLine } from "./spinner.js";
 
 /** @typedef {HTMLElement | null | undefined | false} Part */
 /** @typedef {"success" | "error" | "warn" | "theme" | "muted"} Tone */
@@ -231,12 +232,25 @@ export function note(tone, text, ...extra) {
 }
 
 /**
- * A read that failed: the failure notice with the service's message, else "The read failed.", and Try again. Nothing is drawn from old data.
+ * A read that failed: the failure notice with the service's message, else READ_FAILED of `format.js`, and Try again. Nothing is drawn from old data.
  * @param {string | null | undefined} message
  * @param {(() => void) | undefined} onRetry
  */
 export function failure(message, onRetry) {
-  return h("div", { class: "wb-blk-tfail" }, note("error", message || "The read failed."), button("Try again", onRetry));
+  return h("div", { class: "wb-blk-tfail" }, note("error", message || READ_FAILED), button("Try again", onRetry));
+}
+
+/**
+ * What a panel says in place of its content (`app/models/panel-state.js`): the loading line; the failure with Try again when asking again may help; the
+ * soft note of a project that cannot be read or waits; a plain box for what is not there. Each is told to a screen reader when it is put in the page.
+ * @param {{ kind: string, text: string, retry: boolean }} state @param {(() => void) | undefined} onRetry
+ * @returns {HTMLElement[]}
+ */
+export function stateParts({ kind, text, retry }, onRetry) {
+  if (kind === "loading") return [loadingLine(text)];
+  if (kind === "closed") return [h("div", { class: "wb-blk-note pui-soft pui-warn", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text }))];
+  if (kind === "gone" || kind === "newer") return [emptyBlock(text)];
+  return [retry ? failure(text, onRetry) : note("error", text)];
 }
 
 /**

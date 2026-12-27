@@ -67,7 +67,7 @@ def test_every_module_is_checked_and_imports_only_what_a_block_may():
         text = (BLOCKS / name).read_text(encoding="utf-8")
         assert text.startswith("// @ts-check"), name
         for target in re.findall(r"""from\s+["']([^"']+)["']""", text):
-            assert target in {"../dom.js", "../frame/icons.js"} or re.fullmatch(r"\./[a-z-]+\.js", target), f"{name} imports {target}"
+            assert target in {"../dom.js", "../format.js", "../frame/icons.js"} or re.fullmatch(r"\./[a-z-]+\.js", target), f"{name} imports {target}"
         assert ".style." not in text.replace(".style.setProperty", ""), name
 
 
@@ -402,7 +402,7 @@ def test_the_table_box_its_states_and_its_cells(tmp_path):
     assert box["tds"] == ["wb-blk-td-time", "", "wb-blk-td-num", "wb-blk-td-num"] and box["hover"] == "is-hover"
     assert box["foot"] == ["2", ["wb-blk-td-num", "wb-blk-td-num"]]
     assert out["loading"] == {"busy": "true", "heads": ["Start", "Agent"], "text": True, "rows": 0, "stop": False}
-    assert out["error"] == {"alert": "The read failed.", "empty": 0, "busy": False} and out["retried"] == 1
+    assert out["error"] == {"alert": "This could not be read.", "empty": 0, "busy": False} and out["retried"] == 1
     assert out["empty"] == ["status", "No run from 27 Nov 2026 to 29 Nov 2026."]
     assert out["disclosure"] == [["false", "Show the models of check-links", "Show the models"], ["true", "Hide the models of build-page", "Hide the models"]]
     assert out["toggled"] == ["check-links"]

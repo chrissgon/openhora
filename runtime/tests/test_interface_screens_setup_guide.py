@@ -222,7 +222,7 @@ def test_a_tour_that_ends_opens_the_guide_at_its_part_with_the_focus_on_its_tour
 def test_the_guide_shows_the_read_pending_and_failed(tmp_path):
     out = node(tmp_path, CONTROLS)
     assert out["loading"]["label"] == "Setup guide, loading" and out["loading"]["tabs"] == 0 and "Loading the setup guide" in out["loading"]["text"]
-    assert out["error"]["label"] == "Setup guide, the read failed" and out["error"]["tabs"] == 0 and "The read failed." in out["error"]["text"]
+    assert out["error"]["label"] == "Setup guide, the read failed" and out["error"]["tabs"] == 0 and "This could not be read." in out["error"]["text"]
     assert ["retry"] in out["calls"]
 
 

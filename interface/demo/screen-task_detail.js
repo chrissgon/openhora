@@ -18,7 +18,7 @@ export const TASK = {
 };
 
 /** @type {import("../js/screens/task_detail.js").TaskDetailModel} */
-const MODEL = { detail: { kind: "task", state: "ready", task: TASK } };
+const MODEL = { detail: { kind: "task", task: TASK } };
 
 /** @type {import("./screens.js").FramesOf} */
 export function frames({ backdrop }) {

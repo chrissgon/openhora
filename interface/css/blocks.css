@@ -22,7 +22,9 @@
 .wb-blk-spin-12 { width: 12px; height: 12px; }
 .wb-blk-spin.is-static { animation: none; }
 @media (prefers-reduced-motion: reduce) { .wb-blk-spin { animation: none; } }
-.wb-blk-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 12px; text-align: center; color: var(--pui-text-muted); font-size: 14px; line-height: 1.5; }
+@keyframes wb-blk-late { to { visibility: visible; } }
+/* a loading sign waits before it shows, so that a quick read shows none and says none; with reduced motion too, where every other animation is off */
+.wb-blk-loading { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 48px 12px; text-align: center; color: var(--pui-text-muted); font-size: 14px; line-height: 1.5; visibility: hidden; animation: wb-blk-late 0s 300ms forwards !important; }
 /* --- UB-01 the top bar --- */
 .wb-blk-bar { position: relative; box-sizing: border-box; height: var(--wb-bar-h); display: flex; align-items: center; gap: 8px; padding: 0 10px; color: var(--pui-text); }
 .wb-blk-bar .pui-btn { height: var(--wb-control-h); box-sizing: border-box; }

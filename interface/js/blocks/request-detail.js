@@ -8,7 +8,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { arrowNav } from "../frame/arrows.js";
 import { syncChildren, keepFocus } from "./children.js";
-import { panel, createHead, title, stateBadge, section, errorNote, absentNote, waitsNote, avatar } from "./task-detail-parts.js";
+import { panel, createHead, title, stateBadge, section, avatar } from "./task-detail-parts.js";
 import { WORDS, requestRegionName, requestTitle, progressLine, stepsName, stepName, stepWordClass, waitingName } from "./task-detail-model.js";
 
 /**
@@ -64,17 +64,14 @@ export function createRequestDetail({ onClose, onBack = () => {}, stepHref, deci
   el.append(head.el, body);
 
   /**
-   * @param {{ state: "ready" | "error" | "absent" | "not-accepted", request: import("./task-detail-model.js").Request, back?: string | null, note?: string | null }} model
+   * @param {{ request: import("./task-detail-model.js").Request, back?: string | null }} model
    */
-  function set({ state, request, back = null, note = null }) {
+  function set({ request, back = null }) {
     hasBack = Boolean(back);
-    el.setAttribute("aria-label", requestRegionName(state, request));
-    const named = state === "ready";
-    head.set({ heading: title(named ? requestTitle(request) : `Request #${request.number}`), opener: back, state: named ? requestState(request) : null });
-    const wanted = named
-      ? [section(WORDS.steps, (request.steps || []).length, stepList(request, stepHref, lookOf)),
-        h("section", { class: "wb-blk-tk-sect", "aria-label": "Links" }, requestLinks(request.waiting || 0, decisionsHref, messagesHref))]
-      : [state === "not-accepted" ? waitsNote(note) : state === "absent" ? absentNote(`There is no request #${request.number} in this project.`) : errorNote(WORDS.readFailed)];
+    el.setAttribute("aria-label", requestRegionName(request));
+    head.set({ heading: title(requestTitle(request)), opener: back, state: requestState(request) });
+    const wanted = [section(WORDS.steps, (request.steps || []).length, stepList(request, stepHref, lookOf)),
+      h("section", { class: "wb-blk-tk-sect", "aria-label": "Links" }, requestLinks(request.waiting || 0, decisionsHref, messagesHref))];
     keepFocus(body, () => syncChildren(body, wanted));
   }
   return { el, set, grip };

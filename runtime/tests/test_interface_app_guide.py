@@ -137,7 +137,7 @@ console.log(JSON.stringify({ loading, label: el.attrs["aria-label"], text: el.te
   calls: calls.filter((c) => c[0] !== "api") }));
 """)
     assert out["loading"] == "Setup guide, loading", "the read not answered yet: the loading state"
-    assert out["label"] == "Setup guide" and "The read failed." not in out["text"]
+    assert out["label"] == "Setup guide" and "This could not be read." not in out["text"]
     assert len(out["tabs"]) == 3 and out["partsShown"], "the guide draws the read's parts in its tabs"
     assert out["copies"] >= 1, "a part to do shows the runtime's command with Copy"
     assert out["tours"] == len(out["partsShown"]), "every part with a tour shows its button"
@@ -242,7 +242,7 @@ guide.dispose();
 console.log(JSON.stringify({ look, same, key: key.defaultPrevented, calls, overlay: frame.overlay.children.length }));
 """)
     assert out["look"]["place"].endswith("is-drawer") and out["look"]["label"] == "Setup guide, the read failed"
-    assert "The read failed." in out["look"]["text"] and "Try again" in out["look"]["text"]
+    assert "This could not be read." in out["look"]["text"] and "Try again" in out["look"]["text"]
     assert out["look"]["tabs"] == 0 and out["look"]["tours"] == 0, "no tab and no part, so no tour button (flows.md SCREEN-24 error)"
     assert out["same"] is True
     assert out["key"] is True, "an Escape in the guide is closed by the guide: the shell closes nothing more with it"
@@ -263,7 +263,7 @@ guide.update(ctxOf());
 guide.dispose();
 console.log(JSON.stringify({ look, calls, after: frame.shell.sheet.content() ? true : false }));
 """)
-    assert out["look"]["name"] == "Setup guide" and "The read failed." in out["look"]["text"]
+    assert out["look"]["name"] == "Setup guide" and "This could not be read." in out["look"]["text"]
     assert out["calls"] == [["close"]], "the sheet going down closes the route, once"
     assert out["after"] is False
 

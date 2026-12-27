@@ -389,7 +389,7 @@ def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
     imports = re.findall(r"^import .*$", text, re.M)
-    assert imports == ['import { byteSize } from "../../format.js";', 'import { routeMissing } from "./gaps.js";', 'import { channelName, deliveryWords, openDelivery } from "./delivery.js";'], \
+    assert imports == ['import { byteSize, READ_FAILED } from "../../format.js";', 'import { routeMissing } from "./gaps.js";', 'import { channelName, deliveryWords, openDelivery } from "./delivery.js";'], \
         "the models import nothing but the pure words of format.js and delivery.js and the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"

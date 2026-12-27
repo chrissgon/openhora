@@ -149,7 +149,6 @@ CAPTIONS = [
     'Failed (the default): opened from the feed\'s task line. Retry, then the task\'s one run (as SCREEN-8 draws it): it timed out and the read gives a command; the run that ended when the adapter failed is drawn in "Run, failed, with no command in the read"',
     "Held: a ready task the dispatcher does not start; the runtime's reason and its command, then its earlier run. No Retry: the task is not failed or blocked",
     "Done: one run with its ending; no Retry",
-    "Error: the read failed. The head names the task by the id in its route, since the read gave no title",
     "Cancelled: one cancelled run; no Retry",
     'The same failed task opened from Ada\'s drawer, on a page whose permissions withhold retry: "Back to Ada" at the head, the withheld line in Retry\'s place',
     'Blocked: the last run ended with "Blocked, an input is missing", so the task offers Retry',
@@ -161,7 +160,6 @@ CAPTIONS = [
     'Steps alone: the rows by state, each the step\'s number (a check mark once done), the task\'s title whole, and under it the agent (the avatar with its state mark, the name) and the task\'s state word, "done", "running", "ready" or "waiting for you"; a row is one link that opens the task\'s detail (SCREEN-8, a task\'s own half)',
     "Step, hover: the sunken fill; keyboard focus: the ring inside the row (offset -2 px); the arrow keys move through the rows and Enter opens the task's detail",
     "Links, keyboard focus: the ring on the decision link, then on the messages link (Tab order: Close, the steps, the decision link, the messages link)",
-    'Error: the request read failed; the head names the request by its number, "Request #12", since the read gave no title',
     "On a computer (868 px, the narrowest the layout serves): the detail opened from the feed's task line, in the 380 px drawer over the world, 8 px left of the column at the right edge that holds the agent rail and the floating world group, with the list at the left edge; the feed's closed line stands at the foot of the screen with its handle above it, and the group's bottom edge is level with the drawer's (the drawer, the list and the group stop above the handle, 730 px tall). Escape closes the drawer",
     'On the phone (390 px): the same detail in the bottom sheet at half, its handle on top ("Panel size, half"); the body scrolls inside. The agent row stands at the foot of the world, on the line where the zoom buttons stand (this frame draws no zoom group, so the row stands 16 px from the right edge, 16 px above the sheet).',
     "Lead line: one muted line says what the list holds (block rule 29)",
@@ -239,10 +237,10 @@ console.log(JSON.stringify({
   tones: ["failed", "blocked", "running", "done", "ready", "cancelled", "held", "queued", undefined].map(m.stateTone),
   costs: [1.26, 0, 0.01, null, undefined, NaN].map(m.costWord),
   retry: ["failed", "blocked", "ready", "done", "running", "cancelled", undefined].map(m.retryOffered),
-  task: [m.taskRegionName("ready", { id: "t-0415", state: "failed" }), m.taskRegionName("ready", { id: "t-0416", state: "ready", held: { reason: "x", commands: [] } }),
-    m.taskRegionName("error", { id: "t-0415" }), m.taskRegionName("ready", { id: "t-0415", state: "failed" }, "half")],
+  task: [m.taskRegionName({ id: "t-0415", state: "failed" }), m.taskRegionName({ id: "t-0416", state: "ready", held: { reason: "x", commands: [] } }),
+    m.taskRegionName({ id: "t-0415", state: "failed" }, "half")],
   run: m.runName({ number: 88, state: "failed" }),
-  request: [m.requestRegionName("ready", { number: 12, state: "running" }), m.requestRegionName("error", { number: 12 }), m.requestTitle({ number: 12, title: "Add the pricing page" }),
+  request: [m.requestRegionName({ number: 12, state: "running" }), m.requestTitle({ number: 12, title: "Add the pricing page" }),
     m.requestTitle({ number: 12 }), m.progressLine({ done: 2, total: 5, room: "Engineering" }), m.stepsName({ done: 2, total: 5 })],
   step: m.stepName({ n: 3, title: "Build the pricing page", agent: "Ada", state: "running" }),
   words: ["running", "waiting for you", "ready", "done"].map(m.stepWordClass),
@@ -265,9 +263,9 @@ def test_the_model_words_and_names(tmp_path):
     assert o["tones"] == ["error", "error", "success", "muted", "muted", "muted", "muted", "muted", "muted"]
     assert o["costs"] == ["$1.2600", "$0.0000", "$0.0100", "unknown", "unknown", "unknown"], "a cost not recorded reads unknown, never a number"
     assert o["retry"] == [True, True, False, False, False, False, False], "Retry is offered on a failed or blocked task only (activity REQ-50)"
-    assert o["task"] == ["Task t-0415, failed", "Task t-0416, ready, held", "Task t-0415, the read failed", "Task t-0415, failed, half"]
+    assert o["task"] == ["Task t-0415, failed", "Task t-0416, ready, held", "Task t-0415, failed, half"]
     assert o["run"] == "Run #88, failed"
-    assert o["request"] == ["Request #12, running", "Request #12", "#12 · Add the pricing page", "Request #12", "2 of 5 steps done · now in Engineering", "Steps, 2 of 5 done"]
+    assert o["request"] == ["Request #12, running", "#12 · Add the pricing page", "Request #12", "2 of 5 steps done · now in Engineering", "Steps, 2 of 5 done"]
     assert o["step"] == "Step 3, Build the pricing page, Ada, running"
     assert o["words"] == ["wb-blk-tk-sw-working", "wb-blk-tk-sw-waiting", "wb-blk-t-muted", "wb-blk-t-muted"]
     assert o["marks"] == ["is-working", "is-waiting", "", ""]
@@ -332,8 +330,6 @@ d.set({ state: "ready", task: { id: "t-0416", title: "Add the questions to the p
   commands: [{ label: "Run the next task from the terminal", command: "openhora run-next --project northwind-site" }] } } });
 out.held = snap();
 d.el.querySelector(".wb-blk-tk-copy").click();
-d.set({ state: "error", task: { id: "t-0415" } });
-out.error = snap();
 d.set({ state: "ready", task: { id: "t-0417", title: "Write the pricing page", state: "running", runs: [{ number: 90, skill: "build-page 1.2.0", state: "running", time: "10:38", ending: null, duration: "for 4 min", cost: null }] } });
 out.running = snap();
 const sheet = createTaskDetail({ onClose() {}, onRetry() {}, onCopy() {}, onGrip: () => calls.push("grip"), size: "half" });
@@ -375,8 +371,6 @@ def test_the_task_detail_in_each_state(tmp_path):
     assert h["name"] == "Task t-0416, ready, held" and h["badges"] == ["ready", "held"] and h["retry"] == []
     assert h["sections"] == ["Held", "Runs"] and h["held"] == ["The next task waits because dispatch is off."]
     assert h["heldLabels"] == ["Run the next task from the terminal"] and h["copies"] == ["Copy: Run the next task from the terminal"] and h["counts"] == ["0"]
-    e = o["error"]
-    assert e["name"] == "Task t-0415, the read failed" and e["title"] == ["Task t-0415"] and e["badges"] == [] and e["notes"] == ["The read failed."] and e["runs"] == []
     run = o["running"]
     assert run["retry"] == [] and run["badgeCls"] == ["pui-badge pui-soft pui-success wb-blk-tk-badge"]
     assert run["kv"] == [["Ending", "-", "Duration", "for 4 min", "Cost", "unknown"]]
@@ -419,8 +413,6 @@ d.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {} }
 d.set({ state: "ready", request, back: "Team" });
 out.back = d.el.querySelector(".wb-blk-tk-back").textContent;
 d.el.listeners.keydown.forEach((fn) => fn({ key: "Escape", preventDefault() {} }));
-d.set({ state: "error", request: { number: 12 } });
-out.error = { name: d.el.attrs["aria-label"], title: d.el.querySelector(".wb-blk-tk-title").textContent, note: d.el.querySelector(".wb-blk-note-text").textContent, state: d.el.querySelector(".wb-blk-tk-state") };
 d.set({ state: "ready", request: { ...request, waiting: 0 } });
 out.none = d.el.querySelectorAll(".wb-blk-tk-link .pui-badge").length;
 const chosenOf = () => d.el.querySelectorAll(".wb-blk-tk-chosen").map((x) => [x.tagName, x.attrs.class, x.textContent]);
@@ -457,7 +449,6 @@ def test_the_request_detail_its_steps_and_links(tmp_path):
     ]
     assert o["afterDown"] == 1 and o["afterEnd"] == 4, "the arrow keys move through the rows"
     assert o["back"] == "Back to Team"
-    assert o["error"] == {"name": "Request #12", "title": "Request #12", "note": "The read failed.", "state": None}
     assert o["none"] == 0, "no count when nothing waits"
     assert o["notChosen"] == [] and o["gone"] == [], "no line when neither a model nor a language was chosen"
     assert o["chosen"] == [["P", "wb-blk-t-small wb-blk-t-muted wb-blk-tk-chosen", "Model: auto \u00b7 Language: en"]], "one small muted line"
@@ -543,7 +534,7 @@ def test_the_days_decisions_and_the_cards_head(tmp_path):
     assert o["loading"]["name"] == "Decisions agents took on 2026-11-29, loading" and o["loading"]["busy"] == "true"
     assert o["loading"]["body"] == [["wb-blk-loading", "Loading the decisions..."]]
     assert o["loading"]["title"] == "Decisions agents took on 2026-11-29" and o["loading"]["num"] == "2026-11-29", "the day in the text face"
-    assert o["error"]["body"] == [["wb-blk-note pui-soft pui-error", "The read failed."]] and o["error"]["name"].endswith(", the read failed")
+    assert o["error"]["body"] == [["wb-blk-note pui-soft pui-error", "This could not be read."]] and o["error"]["name"].endswith(", the read failed")
     assert o["empty"]["body"] == [["wb-blk-tk-empty", "Agents took no decision on this day."]] and o["empty"]["name"].endswith(", empty")
     assert o["list"]["name"] == "Decisions agents took on 2026-11-29" and o["list"]["busy"] is None
     assert o["list"]["body"] == [["wb-blk-t-small wb-blk-t-muted wb-blk-tk-lead", "Reviews approved between agents, and the decisions taken under a delegation beyond the first 10 shown in the feed."],
@@ -609,7 +600,7 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_gallery_draws_every_state_of_the_two_boards(tmp_path):
     states = [s for s in EXPECTED_STATES if s.startswith("ub-16/")]
-    assert len(states) == len(CAPTIONS) == 56
+    assert len(states) == len(CAPTIONS) == 54
     o = run_node(tmp_path, GALLERY.replace("@DEMO@", (INTERFACE / "demo").as_uri()))
     assert o["title"] == "UB-16 · Task detail and the day's decisions"
     for mode in ("wb-gal-dark", "wb-gal-light"):
@@ -626,7 +617,6 @@ def test_the_gallery_draws_every_state_of_the_two_boards(tmp_path):
         assert by["ub-16/day-item-long"]["tips"] == ["May the annual discount, the student price and the yearly plan all show on the plans table at launch?"]
         assert by["ub-16/card-back-focus"]["focus"] == ["Back to the day's decisions"] and by["ub-16/card-reopen-focus"]["focus"] == ["Reopen"]
         assert by["ub-16/failed"]["regions"] == ["Task t-0415, failed"] and by["ub-16/held-drawer"]["regions"] == ["Task t-0416, ready, held"]
-        assert by["ub-16/error"]["regions"] == ["Task t-0415, the read failed"] and by["ub-16/request-error"]["regions"] == ["Request #12"]
         assert by["ub-16/in-place-phone"]["regions"] == ["Task t-0415, failed, half"] and by["ub-16/day-in-place-phone"]["regions"] == ["Decisions agents took on 2026-11-29, half"]
         assert by["ub-16/blocked"]["text"].count("Retry") == 1 and "Blocked, an input is missing" in by["ub-16/blocked"]["text"]
         assert "OPEN-16 (NEEDS-USER)" in by["ub-16/open-16"]["text"], "the open question is drawn as a labelled placeholder"
@@ -652,14 +642,12 @@ import "@FAKE@";
 import { createTaskDetail, taskHead } from "@JS@/blocks/task-detail.js";
 import { createDayDecisions, createDecidedCard, dayRow } from "@JS@/blocks/day-decisions.js";
 const out = {};
-// a task read without a title keeps its state and "held" badges; only a failed read drops them
+// a task read without a title keeps its state and "held" badges
 const t = createTaskDetail({ onClose: () => {}, onRetry: () => {}, onCopy: () => {} });
 const untitled = { id: "t-0415", title: null, state: "blocked", held: { reason: "Waiting for the budget.", commands: [] }, runs: [] };
 t.set({ state: "ready", task: untitled });
 const badges = () => t.el.querySelectorAll(".wb-blk-tk-state .pui-badge").map((b) => b.textContent);
 out.untitled = [t.el.querySelector(".wb-blk-tk-title").textContent, badges()];
-t.set({ state: "error", task: { id: "t-0415" } });
-out.failed = badges();
 out.alone = taskHead({ task: { id: "t-0416", state: "failed" } }).querySelectorAll(".wb-blk-tk-state .pui-badge").map((b) => b.textContent);
 // the refusal under Retry is kept while its words stay the same (a new alert node is announced again); new words are a new note
 const failed = { id: "t-0415", title: "Build the preview", state: "failed", runs: [] };
@@ -697,7 +685,7 @@ console.log(JSON.stringify(out));
 def test_the_findings_of_the_review_state_refusals_and_descriptions(tmp_path):
     o = run_node(tmp_path, REVIEW)
     assert o["untitled"] == ["Task t-0415", ["blocked", "held"]], "a task read without a title keeps its state line"
-    assert o["failed"] == [] and o["alone"] == ["failed"]
+    assert o["alone"] == ["failed"]
     assert o["retryNote"] == [True, 0] and o["retryNew"] is True, "the same refusal is not inserted again"
     assert o["reopenNote"] == [True, 0]
     assert o["described"] == [None, None, True, None], "described by the tooltip only while the title is cut"

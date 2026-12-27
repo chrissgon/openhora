@@ -14,7 +14,8 @@ import { sayFailure } from "../../blocks/chain-view.js";
 import { agentHash } from "../routes.js";
 import { auditView, queryOf } from "../models/audit.js";
 import { pendingOf, statesOf } from "./chain.js";
-import { copyText, createHolds, keepEscape, valueOf } from "./detail.js";
+import { keepEscape } from "../keys.js";
+import { copyText, createHolds, valueOf } from "./detail.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext

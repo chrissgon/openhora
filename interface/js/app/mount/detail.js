@@ -12,6 +12,8 @@
 import { createScreen } from "../../screens/task_detail.js";
 import { auditHash, inboxHash, taskHash } from "../routes.js";
 import { requestView, taskView } from "../models/detail.js";
+import { goneWords, panelStateOf } from "../models/panel-state.js";
+import { createWaiting } from "../waiting.js";
 import { keepsEscape } from "../layers.js";
 
 /**
@@ -53,17 +55,6 @@ export async function copyText(text) {
   } catch {
     return false;
   }
-}
-
-/**
- * Mark an Escape the screen's own block took (it closed its view and told the mount) as handled, so that the shell's key handler does not close a second
- * layer with the same press: the listener stands after the block's on the same element.
- * @param {HTMLElement} el
- */
-export function keepEscape(el) {
-  el.addEventListener("keydown", (/** @type {{ key?: string, preventDefault?: () => void }} */ event) => {
-    if (event && event.key === "Escape" && typeof event.preventDefault === "function") event.preventDefault();
-  });
 }
 
 /**
@@ -149,6 +140,10 @@ export function mount(first) {
   /** @type {Map<string, RetryState>} the Retry sent for each task, by "<project>/<task>" */
   const retries = new Map();
   const holds = createHolds(() => ctx);
+  /** @type {ReturnType<typeof createWaiting> | null} the panel of a detail that cannot be drawn */
+  let waiting = null;
+  /** What Try again reads again. */
+  let again = () => {};
 
   /** @type {Opener | null} the content the route's task was opened from ("Back to <name>"), or null */
   let opener = null;
@@ -237,30 +232,41 @@ export function mount(first) {
     const statusAnswer = /** @type {StatusAnswer | null} */ (valueOf(status));
     /** @type {import("../../screens/task_detail.js").TaskDetailModel["detail"]} */
     let detail = null;
+    /** @type {import("../models/panel-state.js").PanelState | null} */
+    let state = null;
     if (route.name === "task" && route.task !== null) {
       const task = holds.use(project, "task", api.task, project, route.task);
-      const state = task.state();
+      again = () => task.reload();
+      state = panelStateOf(ctx.service, [task.state()], { gone: goneWords("task", route.task) });
       detail = taskView({
-        id: route.task, answer: /** @type {TaskAnswer | null} */ (valueOf(task)), error: state.error, status: statusAnswer,
+        answer: /** @type {TaskAnswer | null} */ (valueOf(task)), status: statusAnswer,
         permitted: ctx.can("retry"), retry: retries.get(`${project}/${route.task}`) || null, now: new Date(),
       });
       if (detail && opener) detail = { ...detail, back: opener.name };
     } else if (route.name === "request" && route.request !== null) {
       const agents = holds.use(project, "agents", api.agents, project);
       const live = typeof api.agentStates === "function" ? holds.use(project, "agent-states", api.agentStates, project) : null;
+      again = () => status.reload();
       detail = requestView({
-        id: route.request, status: statusAnswer, agents: /** @type {AgentsAnswer | null} */ (valueOf(agents)), error: status.state().error,
+        id: route.request, status: statusAnswer, agents: /** @type {AgentsAnswer | null} */ (valueOf(agents)),
         accepted: ctx.service.state !== "not-accepted",
         liveStates: live ? /** @type {import("../models/chrome.js").AgentStatesAnswer | null} */ (valueOf(live)) : null,
       });
+      state = panelStateOf(ctx.service, [status.state()]) || (detail ? null : { kind: "gone", text: goneWords("request", route.request), retry: false });
     }
-    // a project the service cannot read: its sentence, in place of the read's own refusal and of what was read before
-    if (detail && ctx.service.problem) detail = { ...detail, state: "not-accepted", note: ctx.service.message };
     holds.end();
-    const screen = screenFor(project, route.name === "request" ? route.request : null);
-    if (!screen) return;
-    // a detail not read yet waits closed: the drawer opens on what the service answered, never on an empty task
-    if (detail) screen.set({ detail });
+    if (!ctx.frame) return;
+    if (!waiting) waiting = createWaiting(ctx.frame, { onClose, onBack, onRetry: () => again() });
+    const task = route.name === "task";
+    const title = task ? `Task ${route.task}` : `Request #${route.request}`;
+    const of = `${project}/${title}`;
+    if (state || !detail) {
+      if (state) waiting.show({ of, title, back: task && opener ? opener.name : null, state,
+        sheet: { kind: "panel", view: `task_detail-${route.name}` } });
+      return;
+    }
+    const own = detail;
+    waiting.give(() => { const screen = screenFor(project, route.name === "request" ? route.request : null); if (screen) screen.set({ detail: own }); }, of);
   }
 
   return {
@@ -274,6 +280,8 @@ export function mount(first) {
       holds.release();
       if (built) built.screen.set({ detail: null });
       built = null;
+      if (waiting) waiting.dispose();
+      waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too
     },
   };
 }

@@ -81,7 +81,7 @@ export function createDayDecisions({ onClose, onOpenItem, lookOf, onGrip, size =
   const body = h("div", { class: "pui-card-content wb-blk-tk-body" });
   el.append(head.el, body);
   arrowNav(body, ".wb-blk-tk-row");
-  /** The sentence of the error state: the block's own "The read failed.", or the caller's (`sayError`), kept for the next sets. */
+  /** The sentence of the error state: the block's own READ_FAILED of `format.js`, or the caller's (`sayError`), kept for the next sets. */
   let failed = /** @type {string} */ (WORDS.readFailed);
 
   /**

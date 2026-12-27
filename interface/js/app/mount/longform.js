@@ -33,7 +33,9 @@ import { sameText } from "../../blocks/unsaved.js";
 import { createCaptionReview } from "../../longform/lobby-captions.js";
 import { cardHash, inboxHash } from "../routes.js";
 import * as model from "../models/longform.js";
+import { panelStateOf } from "../models/panel-state.js";
 import { keepFieldEscape } from "./detail.js";
+import { createWaiting } from "../waiting.js";
 import { sha256Hex, subtleOf } from "./drawer.js";
 
 /**
@@ -208,6 +210,8 @@ export function mount(first) {
   let ctx = first;
   /** @type {ReturnType<typeof createScreen> | null} */
   let screen = null;
+  /** @type {ReturnType<typeof createWaiting> | null} the panel of a form that cannot be drawn */
+  let waiting = null;
   /** @type {string | null} */
   let project = null;
   /** @type {LongForm["kind"] | null} */
@@ -404,6 +408,22 @@ export function mount(first) {
     }
   }
 
+  const NOT_READ = Object.freeze({ value: undefined, error: null, loaded: false });
+  /** The titles of the forms, as their views write them. */
+  const TITLES = { instructions: "Instructions", held: "Held files", routines: "Routines", videos: "Videos" };
+
+  /**
+   * The panel says its state in place of the form while the form cannot be drawn: whether it does. What the person typed stays in the store and in the
+   * screen, and comes back with the form. @param {import("../models/panel-state.js").ReadState[]} reads
+   */
+  function waits(reads) {
+    const state = panelStateOf(ctx.service, reads);
+    if (!state || !form || !waiting) return false;
+    drawn = null;
+    waiting.show({ of: `${project}/${form}`, title: TITLES[form], state, sheet: { kind: "form", view: `long-form/${form}` } });
+    return true;
+  }
+
   /**
    * Give the screen a form, unless it is the one it shows already.
    * @param {LongForm} shown
@@ -415,7 +435,8 @@ export function mount(first) {
     const signature = JSON.stringify([shown, extra]);
     if (signature === drawn) return false;
     drawn = signature;
-    screen.set({ form: shown });
+    const own = screen;
+    if (waiting) waiting.give(() => own.set({ form: shown }), `${project}/${shown.kind}`); else own.set({ form: shown });
     return true;
   }
 
@@ -443,8 +464,8 @@ export function mount(first) {
   }
 
   function drawInstructions() {
-    const state = stateOf("main");
-    if (!state || !state.loaded) return;
+    const state = stateOf("main") || NOT_READ;
+    if (!model.notMocked(state) && waits([state])) return;
     if (model.notMocked(state)) { put({ kind: "instructions", model: { state: "error", error: model.NOT_MOCKED.instructions, text: "" } }); return; }
     const key = instructionsKey();
     store().show(shower, [key], heard);
@@ -461,7 +482,7 @@ export function mount(first) {
     const left = ended ? store().get(key) : null;
     if (typeof left?.text === "string") ins.base = left.base ?? ins.base;
     if (rebased) ins.refused = null;
-    const shown = model.instructionsModel({ state, answer: ins.answer, text: ins.sent, refused: ins.refused });
+    const shown = model.instructionsModel({ answer: ins.answer, text: ins.sent, refused: ins.refused });
     const compared = current ? { saved: String(current.text || ""), savedBase: model.instructionsBase(current), began: ins.answer ? String(ins.answer.text || "") : null,
       guard: ins.base ?? model.instructionsBase(ins.answer) } : {};
     if (put({ kind: "instructions", model: { ...shown, ...compared } }) && screen) {
@@ -544,8 +565,8 @@ export function mount(first) {
   // --- the held files -----------------------------------------------------------------------------------------------------------------------
 
   function drawHeld() {
-    const state = stateOf("main");
-    if (!state || !state.loaded) return;
+    const state = stateOf("main") || NOT_READ;
+    if (!model.notMocked(state) && waits([state])) return;
     if (model.notMocked(state)) { put({ kind: "held", model: { state: "error", error: model.NOT_MOCKED.held, files: [], decisions: [] } }); return; }
     put({ kind: "held", model: model.heldModel({ state, notes: held.notes }) });
   }
@@ -601,8 +622,8 @@ export function mount(first) {
   // --- the routines -------------------------------------------------------------------------------------------------------------------------
 
   function drawRoutines() {
-    const state = stateOf("main");
-    if (!state || !state.loaded) return;
+    const state = stateOf("main") || NOT_READ;
+    if (!model.notMocked(state) && waits([state])) return;
     if (model.notMocked(state)) {
       put({ kind: "routines", model: { state: "error", error: model.NOT_MOCKED.routines, routines: [], canWrite: false } });
       return;
@@ -753,9 +774,10 @@ export function mount(first) {
   function drawVideos() {
     if (!screen) return;
     const probe = handles.get("probe");
+    if (!probe && waits([])) return;      // a project that cannot be read any more
     if (probe) {
       const state = probe.state();
-      if (!state.loaded) return;
+      if (!model.notMocked(state) && waits([state])) return;
       if (model.notMocked(state)) { put({ kind: "videos", model: { state: "error", error: model.NOT_MOCKED.videos, posts: [], videos: [] } }); return; }
       probe.release();
       handles.delete("probe");
@@ -783,6 +805,7 @@ export function mount(first) {
     if (!next.frame || !route.project || !want) return;
     if (!screen) {
       screen = createScreen({ frame: next.frame, handlers });
+      waiting = createWaiting(next.frame, { onClose: panelClosed, onRetry: () => Promise.all([...handles.values()].map((handle) => handle.reload())) });
       keepFieldEscape(screen.panel.el);   // the instructions or a routine's fields, typed in, keep Escape: the panel does not close on it
     }
     if (route.project !== project || want !== form) show(route.project, want);
@@ -815,6 +838,8 @@ export function mount(first) {
       stopVideos();
       if (captions) captions.el.remove();
       dropDiscard();
+      if (waiting) waiting.dispose();
+      waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too
       if (screen) {
         quiet = true;
         screen.set({ form: null });

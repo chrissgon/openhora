@@ -6,10 +6,7 @@
 // and its messages between agents, oldest first (the message rows of runtime-conversations, G-33, F-35). The view draws only what that read gives: the
 // head's three figures, each message with its sender, receiver, kind, time, text, artifacts, level and provenance, the resolution and the waiting line
 // of a message whose pending decision says so (from the project's `pending` read the chrome keeps), and the stop line of a stopped chain.
-// A read that failed draws the error state: a route the service does not have (a 404 with no sentence of its own, an older service) draws the one
-// sentence the page gives every part whose read the service lacks, NOT_AVAILABLE, with no Try again (the plan's question Q-1); a 404 with the
-// service's sentence (no such chain) draws that sentence, with no Try again; any other failure "The read failed." with Try again. While the read is
-// made the view draws its link and no message.
+// A chain that cannot be drawn has no view: the mount says why (`panel-state.js`).
 
 import { auditHash, cardHash } from "../routes.js";
 import { clock } from "../../format.js";
@@ -28,33 +25,13 @@ import { shownName } from "./chrome.js";
  *   stop_reason: string | null, messages: MessageRow[] }} ChainAnswer the chain read's answer (the keys this view draws)
  * @typedef {{ id: number, status?: string, title?: string, resolving_agent?: string | null, delegation?: string | null }} PendingRow
  * @typedef {{ id: string, words: string }} DelegationRow
- * @typedef {{ text: string, retry: boolean }} Notice the sentence the error state says in place of "The read failed.", and whether Try again stays
  */
-
-/** The sentence of a part whose read the service lacks (the plan's question Q-1, answered: one sentence, no command). */
-export const NOT_AVAILABLE = "This needs a newer openhora service.";
 
 /** The reads the chain view draws, by the gap ids of the plan's section 5 (their client functions are `api.chain` and `api.agentMessages`). */
 export const WAITS_FOR = Object.freeze(["G-33", "G-34"]);
 
 /** @template T @param {T[] | null | undefined} list @returns {T[]} */
 const listOf = (list) => (Array.isArray(list) ? list : []);
-
-/** The service's own sentence of a 404 it answers with no other (`runtime/service.py` WORDS["not_found"]): an unknown path, so a route it does not have. */
-export const NO_SUCH_ROUTE = "no such route, project or file";
-
-/**
- * What the error state of a failed read says: NOT_AVAILABLE for a route the service does not have (404 with no sentence of its own, or the service's
- * default one, NO_SUCH_ROUTE), the service's own
- * sentence for any other 404 (no such chain), both with no Try again; else null, which leaves "The read failed." and Try again.
- * @param {{ status?: number, word?: string, message?: string } | null | undefined} error
- * @returns {Notice | null}
- */
-export function noticeOf(error) {
-  if (!error || error.status !== 404) return null;
-  if (!error.message || error.message === error.word || error.message === NO_SUCH_ROUTE) return { text: NOT_AVAILABLE, retry: false };
-  return { text: String(error.message), retry: false };
-}
 
 /**
  * An agent as the views name it: its key, its shown name ("Reception" for the planning agent) and its state word. `states` holds the project's agents
@@ -124,14 +101,13 @@ export function chainOf(answer) {
  * The view of chain `chain` of `project` from its read (`read`, the read cache's state of `api.chain`; absent while nothing is registered). `states` are
  * the project's agents' state words (null while the agents are not read), `pending` the project's pending decisions (the chrome's read).
  * @param {{ project: string, chain: number, read?: ReadState | null, states?: Map<string, string> | null, pending?: PendingRow[] }} input
- * @returns {ChainAuditModel & { notice: Notice | null }}
+ * @returns {ChainAuditModel | null} null while there is no answer to draw: `mount/chain.js` says why
  */
 export function chainView({ project, chain, read = null, states = null, pending = [] }) {
   const auditHref = auditHash(project, { chain: `chain:${chain}` });
-  if (!read || !read.loaded) return { open: true, state: "ready", back: null, auditHref, messages: [], notice: null };
   // the last answer stays drawn over a later failure, but for a 404 (the route or the chain is gone)
-  const answer = /** @type {ChainAnswer | null} */ (read.value && !(read.error && read.error.status === 404) ? read.value : null);
-  if (!answer) return { open: true, state: "error", back: null, auditHref, notice: noticeOf(read.error) };
+  const answer = /** @type {ChainAnswer | null} */ (read && read.value && !(read.error && read.error.status === 404) ? read.value : null);
+  if (!answer) return null;
   const messages = listOf(answer.messages).slice().sort((a, b) => a.id - b.id).map((row) => messageOf(row, { project, states, pending }));
-  return { open: true, state: "ready", back: null, auditHref, chain: chainOf(answer), messages, notice: null };
+  return { open: true, state: "ready", back: null, auditHref, chain: chainOf(answer), messages };
 }
