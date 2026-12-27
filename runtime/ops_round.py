@@ -206,7 +206,7 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
                     plan.assign(t, skills, imported=(ctx["cfg"].get("imported_skills") or {}).get("skills", {}))
                 language_rules.with_language(tasks, request.get("language") or route_read.get("language"))
             except (flow_files.FlowError, plan.PlanError, ValueError) as e:
-                why, tasks = f"no task can be planned from the route: {e}", None
+                why, tasks = f"no task can be planned from the route: {plan.why(e, core.place)}", None      # RUN-OUT-3: a mode prints it into a kept file
                 refused = e.record() if isinstance(e, plan.NotRunnable) else None
     finish = call["finish"]
     if tasks is None:
@@ -258,7 +258,7 @@ def _backlog_subtasks(ctx: dict, task: dict) -> dict:
     try:
         proposed = plan.backlog_tasks(os.path.join(ctx["cfg"]["project"], *plan.BACKLOG.split("/")), core.ROOT)
     except ValueError as e:
-        return {"error": str(e)}
+        return {"error": plan.why(e, core.place)}      # RUN-OUT-3: a PlanRefusal whole; a mode prints it into a kept file
     rows = [t for t in core._stored(ctx, store.tasks_list, request_id) if t["parent_id"] is not None]
     known = {t["key"] for t in rows if t.get("key")}
     planned = {t.get("key") for t in approved.get("tasks") or []}

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -491,3 +492,91 @@ def test_the_reply_to_a_line_that_is_planned_says_the_review_s_round(tree, monke
     configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "autonomous", "max_runs_per_day": 60, "max_usd_per_day": 9.0}})
     out = ops.say(str(tree["project"]), "Add the page for every group.")
     assert phrases.en("PLAN_REPAIR_ROUND") in json.dumps(out), out
+
+
+# exit 2: the reader takes exit 1, which an error nobody caught gives, as "no such task"
+BREAKS = "import sys, traceback\ntry:\n    raise KeyError('Zanzibar owes us')\nexcept KeyError:\n    traceback.print_exc()\n    sys.exit(2)\n"
+WORDED = "import sys\nprint('error: no such thing', file=sys.stderr)\nsys.exit(2)\n"
+
+
+@pytest.mark.parametrize("text, said", [(BREAKS, "unexpected error KeyError at {name}:3"), (WORDED, "error: no such thing"), ("import sys\nsys.exit(2)\n", "exit 2")])
+def test_the_two_scripts_the_plan_reads_are_said_without_their_message_when_they_break(tmp_path, text, said):
+    """RUN-OUT-3: the last line of a traceback is its message. What a script words itself stays."""
+    (tmp_path / "scripts").mkdir()
+    script = tmp_path / "scripts" / "select_skills.py"
+    script.write_text(text, encoding="utf-8")
+    with pytest.raises(plan.PlanError) as pack:
+        plan._resolve_pack_run("demo", str(tmp_path))
+    assert str(pack.value) == "the pack demo could not be resolved: " + said.format(name="select_skills.py")
+    with pytest.raises(ValueError) as task:
+        plan._read_task(str(script), str(tmp_path / "backlog.md"), "T-ex-1")
+    assert str(task.value) == "task T-ex-1 of the backlog could not be read: " + said.format(name="select_skills.py")
+
+
+def test_a_second_route_whose_plan_breaks_leaves_no_message_in_the_answer_or_on_the_card(tree, monkeypatch):
+    """RUN-OUT-3: a release by a mode prints the answer into a file of the dispatcher that is kept for days."""
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = routed(tree, "Make the invented studio known.")
+    approve(tree, out["pending_id"])
+
+    def breaks(*_args, **_kwargs):
+        raise ValueError("Zanzibar owes us")
+    monkeypatch.setattr(st.load("plan"), "delivery_tasks", breaks)
+    after = run_and_release(tree)["after"]["reroute"]
+    assert after["routed"] is False
+    assert re.fullmatch(r"no task can be planned from the route: ValueError at ops_round\.py:\d+ > test_plan_deliveries\.py:\d+", after["why"]), after["why"]
+    assert "Zanzibar" not in json.dumps(ops.pending(path, after["pending_id"]), default=str).split("The router's reply, whole:")[0]
+
+
+def test_a_second_route_whose_plan_is_refused_says_the_refusal_whole(tree, monkeypatch):
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = routed(tree, "Make the invented studio known.")
+    approve(tree, out["pending_id"])
+    plan_module = st.load("plan")
+    monkeypatch.setattr(plan_module, "delivery_tasks", lambda *a, **k: (_ for _ in ()).throw(plan_module.PlanError("the pack holds no such skill")))
+    assert run_and_release(tree)["after"]["reroute"]["why"] == "no task can be planned from the route: the pack holds no such skill"
+
+
+@pytest.mark.parametrize("error, said", [(KeyError("Zanzibar owes us"), r"KeyError at ops_requests\.py:\d+ > .+"),
+                                         (OSError(28, "Zanzibar owes us", "/data/Zanzibar"), r"OSError ENOSPC at ops_requests\.py:\d+ > .+"),
+                                         (("config", "the gate file names no model"), "the gate file names no model")])
+def test_a_router_that_cannot_start_says_a_refusal_of_the_lab_whole_and_no_message_of_another_error(tree, monkeypatch, error, said):
+    """RUN-OUT-3: a release by a mode raises this into what the dispatcher prints."""
+    if isinstance(error, tuple):
+        error = st.load("lab").LabError(*error)
+    monkeypatch.setattr(st.load("ops_runs"), "_budget", lambda *a, **k: (_ for _ in ()).throw(error))
+    with pytest.raises(ops_core.OpsError) as refused:
+        routed(tree, "Make the invented studio known.")
+    assert re.fullmatch(r"the router \(core-orchestrator\) could not start: " + said, str(refused.value)), str(refused.value)
+    assert refused.value.code == 1      # 3 would be read as a missing key: a release by a mode would hold the task and record "credential"
+
+
+@pytest.mark.parametrize("error, said", [(ValueError("Zanzibar owes us"), r"ValueError at ops_round\.py:\d+ > .+"),
+                                         (("the backlog cannot be read: PermissionError",), "the backlog cannot be read: PermissionError")])
+def test_the_backlog_says_a_refusal_of_the_platform_whole_and_no_message_of_another_value_error(tree, monkeypatch, error, said):
+    plan_module = st.load("plan")
+    if isinstance(error, tuple):
+        error = plan_module.PlanRefusal(*error)
+    backlog_request(tree)
+    monkeypatch.setattr(plan_module, "backlog_tasks", lambda *a, **k: (_ for _ in ()).throw(error))
+    answer = run_and_release(tree)["after"]["subtasks"]
+    assert set(answer) == {"error"} and re.fullmatch(said, answer["error"]), answer
+
+
+@pytest.mark.parametrize("text, said", [
+    (None, r".*can't open file .*"),                                   # no task.py
+    ("import sys\nprint('Error: unreadable backlog', file=sys.stderr)\nsys.exit(2)\n", r"Error: unreadable backlog"),
+    ("import os, signal\nos.kill(os.getpid(), signal.SIGKILL)\n", r"exit -9"),
+    ("print('not JSON')\n", r"exit 0")])
+def test_a_reader_of_a_backlog_s_task_that_fails_is_a_refusal_of_the_platform(tmp_path, text, said):
+    """The sentence is the platform's (PlanRefusal), so plan.why keeps it where a release says it."""
+    script = tmp_path / "task.py"
+    if text is not None:
+        script.write_text(text, encoding="utf-8")
+    with pytest.raises(plan.PlanRefusal) as refused:
+        plan._read_task(str(script), str(tmp_path / "backlog.md"), "T-app-1")
+    assert re.fullmatch(r"task T-app-1 of the backlog could not be read: " + said, str(refused.value)), str(refused.value)
