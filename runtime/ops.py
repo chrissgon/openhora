@@ -202,6 +202,7 @@ import traceback
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
+import brand_texts  # noqa: E402  (#1453: an answer that holds a credential is refused before the card closes)
 import ops_plan_level  # noqa: E402  (the level of a plan: `plan-level`, and the refusal of a replaced plan; #1450)
 from ops_plan_level import plan_level  # noqa: E402,F401  (the operation `plan-level`)
 import ops_question  # noqa: E402  (a question turned down is closed with its request: reject on a question)
@@ -586,10 +587,10 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
         # PB24: a reply question that lapsed was asked again as a new card; the reply to the old one is refused with one line that points to the new one
         newer = [d for d in core._stored(ctx, ctx["store"].pending_list, "open", before["task_id"]) if (d.get("payload") or {}).get("reply") is True]
         raise core.OpsError(phrases.text("ASK_STALE" if newer else "ASK_CLOSED", ctx["cfg"]), 2)
-    if before["kind"] == "effect" and \
-            APPROVAL_WORDS.fullmatch(said.strip()):
+    if before["kind"] == "effect" and APPROVAL_WORDS.fullmatch(said.strip()):
         raise core.OpsError(f"pending decision {pending_id} is an effect: an approval is given with approve --id {pending_id} "
                        "--sha256 <its hash>, never as an answer (the next run would read it as the skill's yes)", 2)
+    brand_texts.refuse(ctx, before, said)
     used = []
     if with_comments:
         item = core._stored(ctx, ctx["store"].pending_get, pending_id)

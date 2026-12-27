@@ -65,6 +65,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/autonomy.py` | The five autonomy modes of an area agent, from the three facts under them, and the daily caps: the one module that compares a mode word (decision D14 of the platform plan). |
 | `runtime/billing.py` | The billing of the credential a run uses, read from the adapters' manifests: whether a run is covered by a subscription, paid by use (an API key) or free. |
 | `runtime/board.py` | The mirror of tasks to and from the project's task board (class integration:issue-tracker). |
+| `runtime/brand_texts.py` | The card that asks for the texts a brand wrote, and what the next runs receive of the answers (issue #1453). |
 | `runtime/calendar_document.py` | The document of a change to the person's own calendar, and nothing that writes (package W1): what the step kind `calendar-event` builds and the effect kind `calendar` approves. |
 | `runtime/captions.py` | The caption review of a recording (amendment A4 of the short-video plan): what the person sees of the transcript, and how the words they change are re-mapped onto word indices. |
 | `runtime/card_line.py` | The one rule for a person's text in a one-line field of a card (decision W0-D8; package W-FRAME, chrissgon/openhora#964): what the card shows is what the person approves, and no character of a title, a place, a subject or a file name can make it look like something else. |
