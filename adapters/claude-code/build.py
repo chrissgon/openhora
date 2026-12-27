@@ -9,6 +9,8 @@ Creates build/<pack>/ inside this adapter:
   skills/<name>                one symlink per selected skill into ../../skills
   shared/references            one symlink into ../../shared, so that a skill's
                                ../../shared/references/<file> resolves by the installed path
+  providers                    one symlink into ../../providers, so that providers/resolve.py is found
+                               under the plugin folder, which is the WORKBENCH_ROOT to set
   agents/<name>.md             core agents merged with overrides/<name>.yaml
   hooks                        one symlink into this adapter's hooks/ when hooks/hooks.json exists (the skill
                                hook, hooks/skill_gate.py); the build writes nothing else for the pack
@@ -133,10 +135,11 @@ def main(argv):
         os.makedirs(os.path.join(out, "shared"))
         os.symlink(os.path.relpath(os.path.join(ROOT, "shared", "references"), os.path.join(out, "shared")),
                    os.path.join(out, "shared", "references"))
+        os.symlink(os.path.relpath(os.path.join(ROOT, "providers"), out), os.path.join(out, "providers"))
     agents = build_agents(os.path.join(out, "agents"), dry)
     pruned = remove_builds(build_root, pack, dry) if "--prune" in argv else []
     print(json.dumps({"dry_run": dry, "pack": pack, "output": os.path.relpath(out, ROOT), "skills": len(names),
-                      "shared": ["references"], "agents": agents, "pruned": pruned}))
+                      "shared": ["references"], "providers": ["providers"], "agents": agents, "pruned": pruned}))
     return 0
 
 

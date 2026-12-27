@@ -1,0 +1,8 @@
+{
+  "package": "runtime-1458",
+  "table": {
+    "TASK_COST_STOPPED": "Esta tarefa parou para não passar do limite de custo dela. Ela usou cerca de {spent} de {limit} dólares e não terminou. Nada foi guardado. Se você começar de novo, ela pode usar até mais {limit} dólares.",
+    "TASK_COST_PAUSED": "O limite da conta que roda o modelo foi atingido no meio desta tarefa. Ela usou cerca de {spent} de {limit} dólares, e o que sobrou é pouco para refazer o trabalho. Nada foi guardado. Se você começar de novo mais tarde, ela pode usar até mais {limit} dólares.",
+    "TASK_COST_UNKNOWN": "Esta tarefa parou no meio, e não deu para saber quanto ela usou dos {limit} dólares dela. Para não passar do limite, ela não começou de novo sozinha. Nada foi guardado. Se você começar de novo, ela pode usar até mais {limit} dólares."
+  }
+}

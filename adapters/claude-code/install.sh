@@ -8,6 +8,9 @@
 # and generated agents), then symlinks it to ~/.claude/skills/openhora (CLAUDE_SKILLS_DIR
 # replaces ~/.claude/skills). Claude Code loads any folder under a skills directory that contains
 # .claude-plugin/plugin.json as a plugin on the next session.
+# The plugin link is the WORKBENCH_ROOT of the install (it holds skills/, shared/ and providers/):
+# the install prints WORKBENCH_ROOT=<path> on stderr and gives "workbench_root" in its JSON; it sets
+# the variable nowhere, the person does, so that providers/resolve.py finds the providers.
 # Default pack: default (every area except optional ones). See packs/README.md.
 # One pack is installed at a time: an install removes the builds of other packs, --uninstall
 # removes the link and every build. A pack that selects no skill is reported and changes nothing.
@@ -27,6 +30,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 SKILLS_HOME="${CLAUDE_SKILLS_DIR:-$HOME/.claude/skills}"
+SKILLS_HOME="$(python3 -c 'import os, sys; print(os.path.abspath(sys.argv[1]))' "$SKILLS_HOME")"
 TARGET="$SKILLS_HOME/openhora"
 BUDGET="$HERE/listing_budget.py"
 PACK="default" DRY=0 UNINSTALL=0 BUDGET_MODE="write" SCOPE="" PROJECT=""
@@ -39,7 +43,7 @@ while [[ $# -gt 0 ]]; do
     --listing-budget) need "$@"; BUDGET_MODE="$2"; shift 2 ;;
     --settings-scope) need "$@"; SCOPE="$2"; shift 2 ;;
     --project) need "$@"; PROJECT="$2"; shift 2 ;;
-    --help|-h) sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --help|-h) sed -n '2,28p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Error: unknown option '$1'. See --help." >&2; exit 2 ;;
   esac
 done
@@ -104,7 +108,8 @@ if [[ $DRY -eq 1 ]]; then
   python3 "$HERE/build.py" --pack "$PACK" --prune --dry-run
   b="$(budget)" || exit $?
   [[ -n "$b" ]] && budget_arg=("listing_budget:=$b")
-  emit "would_link=$TARGET" "to=$BUILD" ${budget_arg[@]+"${budget_arg[@]}"}; exit 0
+  echo "WORKBENCH_ROOT=$TARGET" >&2
+  emit "would_link=$TARGET" "workbench_root=$TARGET" "to=$BUILD" ${budget_arg[@]+"${budget_arg[@]}"}; exit 0
 fi
 if [[ -e "$TARGET" || -L "$TARGET" ]] && ! ours; then
   echo "Error: $TARGET exists and was not created by this installer. Move it away or set CLAUDE_SKILLS_DIR." >&2; exit 1
@@ -115,6 +120,7 @@ b="$(budget)" || exit $?
 python3 "$HERE/build.py" --pack "$PACK" --prune >/dev/null
 mkdir -p "$(dirname "$TARGET")"
 ln -sfn "$BUILD" "$TARGET"
-emit "linked=$TARGET" "to=$BUILD" "pack=$PACK" \
+echo "WORKBENCH_ROOT=$TARGET" >&2
+emit "linked=$TARGET" "workbench_root=$TARGET" "to=$BUILD" "pack=$PACK" \
   "next=restart the session; the plugin loads as openhora@skills-dir" \
   "fallback=claude --plugin-dir $BUILD" ${budget_arg[@]+"${budget_arg[@]}"}

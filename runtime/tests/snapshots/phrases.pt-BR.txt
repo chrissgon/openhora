@@ -1214,6 +1214,9 @@ STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
 TAP_REPLACED: Este pedido de aprovação foi trocado por um mais novo, então nada foi feito. Use o mais novo.
+TASK_COST_PAUSED: O limite da conta que roda o modelo foi atingido no meio desta tarefa. Ela usou cerca de <spent> de <limit> dólares, e o que sobrou é pouco para refazer o trabalho. Nada foi guardado. Se você começar de novo mais tarde, ela pode usar até mais <limit> dólares.
+TASK_COST_STOPPED: Esta tarefa parou para não passar do limite de custo dela. Ela usou cerca de <spent> de <limit> dólares e não terminou. Nada foi guardado. Se você começar de novo, ela pode usar até mais <limit> dólares.
+TASK_COST_UNKNOWN: Esta tarefa parou no meio, e não deu para saber quanto ela usou dos <limit> dólares dela. Para não passar do limite, ela não começou de novo sozinha. Nada foi guardado. Se você começar de novo, ela pode usar até mais <limit> dólares.
 TEXT_LIMIT_FILE_LEFT: O arquivo que veio junto não foi guardado.
 TEXT_LIMIT_POINT: .
 TEXT_LIMIT_WAY_FILES: Envie em partes menores ou como arquivo.
