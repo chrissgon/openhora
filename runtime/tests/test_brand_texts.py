@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import shutil
+import time
 from pathlib import Path
 
 import pytest
@@ -239,8 +240,9 @@ def test_why_says_whether_the_reply_was_hidden(tree):
     STOP_EN + "\n\n**2)** Send the posts of the shop.",
     "Nothing was written: the limits are not decided. `brand-strategy` decides them: run it first.",
     STOP_EN + " The texts in docs/posts/ name no author.",
-    STOP_EN + " See posts/nossos.markdown for what is there."],
-    ids=["mark", "fullwidth", "arabic", "greek", "greek-semicolon", "numbered", "bold-numbered", "no-profile-skill", "folder", "long-extension"])
+    STOP_EN + " See posts/nossos.markdown for what is there.",
+    STOP_EN + " The texts are in docs/posts/."],
+    ids=["mark", "fullwidth", "arabic", "greek", "greek-semicolon", "numbered", "bold-numbered", "no-profile-skill", "folder", "long-extension", "folder-then-full-stop"])
 def test_a_reply_that_may_say_more_is_shown(tree, said):
     says(tree, said)
     path, _, _ = start(tree)
@@ -254,6 +256,13 @@ def test_the_brands_folders_and_a_semicolon_in_prose_are_still_the_plain_stop(tr
     path, _, _ = start(tree)
     rounds(path)
     assert card(path)["body"].startswith(FIRST_FORM)
+
+
+def test_a_very_long_run_in_a_reply_is_read_at_once(tmp_path):
+    reply = STOP_EN + " " + "a" * 50_000      # a pattern that tries every start of the run takes many seconds
+    began = time.monotonic()
+    assert st.load("brand_texts")._plain_stop(reply, str(tmp_path))
+    assert time.monotonic() - began < 2
 
 
 def test_with_a_voice_in_the_project_the_reply_is_always_shown(tree):
