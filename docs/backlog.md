@@ -83,6 +83,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - PAGE-GAPS: The 48 functions of the page that the service has no route for, grouped and put in order (#1512, `backlog: runtime`)
 - PAGE-TODAY: The page shows what happened today, from what the runtime already stores (#1522, `backlog: runtime`)
 - PAGE-HALVES: Set a reminder on the page, and open any version of a source (#1523, `backlog: runtime`)
+- SERVICE-STARTS: One damaged project stops no entry, and a store that does not answer holds nobody else (#1532, `backlog: runtime`)
 
 ## Website
 
