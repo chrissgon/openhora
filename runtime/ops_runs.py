@@ -270,7 +270,8 @@ def _push_after_run(ctx: dict, out: dict) -> dict:
     try:
         return documents.push(ctx, rels)
     except Exception as e:  # a failed push never fails the task; the next sync tries again
-        return {**documents.result(), "failed": [{"path": rel, "reason": str(core.for_file(e))} for rel in rels]}
+        said = str(e if isinstance(e, (documents.DocumentsError, ctx["store"].StoreError)) else core.for_file(e))      # ours, and no OpsError; a dispatcher's child keeps a count
+        return {**documents.result(), "failed": [{"path": rel, "reason": said} for rel in rels]}
 
 
 def _midnight_utc() -> str:

@@ -499,7 +499,7 @@ BREAKS = "import sys, traceback\ntry:\n    raise KeyError('Zanzibar owes us')\ne
 WORDED = "import sys\nprint('error: no such thing', file=sys.stderr)\nsys.exit(2)\n"
 
 
-@pytest.mark.parametrize("text, said", [(BREAKS, "unexpected error KeyError at {name}:3"), (WORDED, "error: no such thing")])
+@pytest.mark.parametrize("text, said", [(BREAKS, "unexpected error KeyError at {name}:3"), (WORDED, "error: no such thing"), ("import sys\nsys.exit(2)\n", "exit 2")])
 def test_the_two_scripts_the_plan_reads_are_said_without_their_message_when_they_break(tmp_path, text, said):
     """RUN-OUT-3: the last line of a traceback is its message. What a script words itself stays."""
     (tmp_path / "scripts").mkdir()
@@ -528,3 +528,39 @@ def test_a_second_route_whose_plan_breaks_leaves_no_message_in_the_answer_or_on_
     assert after["routed"] is False
     assert re.fullmatch(r"no task can be planned from the route: ValueError at ops_round\.py:\d+ > test_plan_deliveries\.py:\d+", after["why"]), after["why"]
     assert "Zanzibar" not in json.dumps(ops.pending(path, after["pending_id"]), default=str).split("The router's reply, whole:")[0]
+
+
+def test_a_second_route_whose_plan_is_refused_says_the_refusal_whole(tree, monkeypatch):
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    path = str(tree["project"])
+    out = routed(tree, "Make the invented studio known.")
+    approve(tree, out["pending_id"])
+    plan_module = st.load("plan")
+    monkeypatch.setattr(plan_module, "delivery_tasks", lambda *a, **k: (_ for _ in ()).throw(plan_module.PlanError("the pack holds no such skill")))
+    assert run_and_release(tree)["after"]["reroute"]["why"] == "no task can be planned from the route: the pack holds no such skill"
+
+
+@pytest.mark.parametrize("error, said", [(KeyError("Zanzibar owes us"), r"KeyError at ops_requests\.py:\d+ > .+"),
+                                         (OSError(28, "Zanzibar owes us", "/data/Zanzibar"), r"OSError ENOSPC at ops_requests\.py:\d+ > .+"),
+                                         (("config", "the gate file names no model"), "the gate file names no model")])
+def test_a_router_that_cannot_start_says_a_refusal_of_the_lab_whole_and_no_message_of_another_error(tree, monkeypatch, error, said):
+    """RUN-OUT-3: a release by a mode raises this into what the dispatcher prints."""
+    if isinstance(error, tuple):
+        error = st.load("lab").LabError(*error)
+    monkeypatch.setattr(st.load("ops_runs"), "_budget", lambda *a, **k: (_ for _ in ()).throw(error))
+    with pytest.raises(ops_core.OpsError) as refused:
+        routed(tree, "Make the invented studio known.")
+    assert re.fullmatch(r"the router \(core-orchestrator\) could not start: " + said, str(refused.value)), str(refused.value)
+
+
+@pytest.mark.parametrize("error, said", [(ValueError("Zanzibar owes us"), r"ValueError at ops_round\.py:\d+ > .+"),
+                                         (("the backlog cannot be read: PermissionError",), "the backlog cannot be read: PermissionError")])
+def test_the_backlog_says_a_refusal_of_the_platform_whole_and_no_message_of_another_value_error(tree, monkeypatch, error, said):
+    plan_module = st.load("plan")
+    if isinstance(error, tuple):
+        error = plan_module.PlanRefusal(*error)
+    backlog_request(tree)
+    monkeypatch.setattr(plan_module, "backlog_tasks", lambda *a, **k: (_ for _ in ()).throw(error))
+    answer = run_and_release(tree)["after"]["subtasks"]
+    assert set(answer) == {"error"} and re.fullmatch(said, answer["error"]), answer

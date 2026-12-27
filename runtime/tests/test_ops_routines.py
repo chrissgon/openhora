@@ -480,11 +480,23 @@ def test_the_lapsed_questions_that_cannot_be_read_and_a_push_that_breaks_leave_n
         raise KeyError("Zanzibar owes us")
     monkeypatch.setattr(ops_runs, "_now_iso", breaks)
     [lapsed] = ops_runs._lapse_waits(ctx)
+    long = "the routine is paused " * 15      # longer than the 300 the place was once cut to
+    for error, kept in ((ops_core.OpsError(long, 1), long), (ops_core.OpsError("runtime.json: Zanzibar", 3), ops_core.NOT_CONFIGURED)):
+        monkeypatch.setattr(ops_runs, "_now_iso", lambda e=error: (_ for _ in ()).throw(e))
+        assert ops_runs._lapse_waits(ctx) == [{"error": kept}]
     monkeypatch.setattr(ops_runs.documents, "push", breaks)
     [failed] = ops_runs._push_after_run(ctx, {"returned": [{"path": "docs/a.md", "class": "document"}]})["failed"]
     assert failed["path"] == "docs/a.md"
     for said in (lapsed["error"], failed["reason"]):
         assert re.fullmatch(r"internal error: KeyError at ops_runs\.py:\d+ > test_ops_routines\.py:\d+", said), said
+
+
+def test_a_failed_push_keeps_the_words_of_the_documents_and_of_the_store(world, monkeypatch):
+    """RUN-OUT-3: neither is an OpsError, and both say what the person acts on; a failed push is told to whoever typed the run, a dispatcher's child keeps a count."""
+    ops_runs, ctx = st.load("ops_runs"), ctx_of(world)
+    for error in (ops_runs.documents.DocumentsError("failed", "demo-writes: the runtime manifest is not valid JSON"), ctx["store"].StoreError("no database: run init first")):
+        monkeypatch.setattr(ops_runs.documents, "push", lambda *a, e=error, **k: (_ for _ in ()).throw(e))
+        assert ops_runs._push_after_run(ctx, {"returned": [{"path": "docs/a.md", "class": "document"}]})["failed"] == [{"path": "docs/a.md", "reason": str(error)}]
 
 
 def test_the_list_says_for_each_routine_whether_its_hash_is_the_approved_one_and_its_last_fire(world, clock):

@@ -101,7 +101,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
                                   skill_sha256=identity["content_sha256"], web=False, reroute=reroute,
                                   billing=routing["billing"] or "unknown", autonomy=routing["autonomy"])["run_id"]
     except (lab.LabError, OSError, KeyError) as e:
-        raise core.OpsError(f"the router ({skill}) could not start: {e}", 1) from None
+        said = e if isinstance(e, lab.LabError) else core.place(e)      # RUN-OUT-3: another error's message can quote what a file holds
+        raise core.OpsError(f"the router ({skill}) could not start: {said}", 1) from None
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"routed": False, "request": request["id"], "source": "router", "run_id": run_id, "run_dir": dest,
            "status": "failed", "ending": None, "failure": None, "pending_id": None, "kind": None, "kept": [],

@@ -258,7 +258,7 @@ def _backlog_subtasks(ctx: dict, task: dict) -> dict:
     try:
         proposed = plan.backlog_tasks(os.path.join(ctx["cfg"]["project"], *plan.BACKLOG.split("/")), core.ROOT)
     except ValueError as e:
-        return {"error": str(e)}
+        return {"error": plan.why(e, core.place)}      # RUN-OUT-3: a PlanRefusal whole; a mode prints it into a kept file
     rows = [t for t in core._stored(ctx, store.tasks_list, request_id) if t["parent_id"] is not None]
     known = {t["key"] for t in rows if t.get("key")}
     planned = {t.get("key") for t in approved.get("tasks") or []}
