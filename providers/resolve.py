@@ -499,7 +499,9 @@ def invoke(path, verb, args, *, config=None, timeout=600, env=None, run=None, st
     last = next((line.strip()[:200] for line in reversed(stderr.splitlines()) if line.strip()), "")
     if done.returncode != 0:
         kind = {2: "usage", 3: "not-configured"}.get(done.returncode, "failed")
-        raise ProviderCallError(kind, tail or f"exit {done.returncode}", done.returncode, tail, last)
+        said, stopped = f"exit {done.returncode}", done.returncode < 0 or done.returncode > 128      # by a signal: `uv run` says it as 128 and its number
+        reason = f"{said}: {tail}" if stopped and tail else tail or said                              # it may have acted first (runtime/messaging_failure.py)
+        raise ProviderCallError(kind, reason, done.returncode, tail, last)
     try:
         out = json.loads(done.stdout)
     except ValueError:

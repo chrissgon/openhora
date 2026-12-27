@@ -12,6 +12,8 @@
 
 **The one message kept.** `No module named 'x'` of a `ModuleNotFoundError`, when the name is letters, digits, dots and underscores, at most 80: whoever installs needs it. The logs of part 1 (`runtime/error_place.py`) do not keep it.
 
+**What a phone is told.** A provider that broke, was stopped by a signal (its reason then begins with the exit code) or ended with exit 0 and no JSON object is an unknown outcome, since it may have written (`runtime/messaging_failure.py`); before, the line numbers of a crash could be read as a service's status. A dry run or a check that broke is said as unknown too, though it wrote nothing: the reason does not tell which call it was.
+
 **The cost.** The message is lost at these places, for a person who types the command too. The class, the file and the line stay. To read the message, run the program that broke by hand: the reason names it.
 
 **A container that printed more than 64 KiB** is said by its exit code: the line a traceback begins with may be in the part that was dropped.

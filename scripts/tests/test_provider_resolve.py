@@ -758,6 +758,8 @@ def test_a_persons_words_that_quote_a_call_stay_unless_the_quote_is_a_whole_line
     quoted = 'error: refused: the text holds `  File "a.py", line 2`, which is not allowed\n'
     assert said(quoted) == quoted
     assert said('error: refused, the text is:\n  File "a.py", line 2\nand more of it\n') == "error: refused, the text is:\nunexpected error at a.py:2"
+    longer = 'error: refused, the text is:\n  File "a.py", line 3 and more\n'      # the line goes on: it is no call
+    assert said(longer) == longer
 
 
 def test_a_missing_module_keeps_its_name_and_no_other_message_does(tmp_path):
@@ -793,3 +795,13 @@ def test_the_tail_of_an_answer_that_is_not_json_is_read_too(tmp_path):
     with pytest.raises(resolve.ProviderCallError) as caught:
         resolve.invoke(str(script), "send", [], run=lambda argv: subprocess.CompletedProcess(argv, 0, "not json", trace))
     assert caught.value.stderr_tail == "unexpected error KeyError at b.py:2" and MARK not in str(caught.value)
+
+
+def test_a_provider_that_was_killed_says_so_before_what_it_had_printed(tmp_path):
+    """A phone is told an unknown outcome by it (runtime/messaging_failure.py): the provider may have acted before it was stopped."""
+    script = tmp_path / "killed.py"
+    script.write_text("# /// script\n# dependencies = []\n# ///\n", encoding="utf-8")
+    for code, stderr, reason in ((-9, "uploading\n", "exit -9: uploading"), (-9, "", "exit -9"), (137, "uploading\n", "exit 137: uploading")):      # 137: `uv run`
+        with pytest.raises(resolve.ProviderCallError) as caught:
+            resolve.invoke(str(script), "send", [], run=lambda argv: subprocess.CompletedProcess(argv, code, "", stderr))
+        assert (caught.value.reason, caught.value.kind, caught.value.stderr_tail) == (reason, "failed", stderr.strip())

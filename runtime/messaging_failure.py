@@ -10,7 +10,7 @@ and a sentence written for a terminal. A phone is told instead what failed and w
 terminal, the page and the stored note keep the full English text. This module maps the closed codes of a step failure (`from_step`) and, for a write that failed after the
 approval, the code and the words of the operations layer's error (`from_error`), to those keys. The mapping of an error by its words is best effort: the providers' own
 sentences are free text, so a word list picks quota, size, name, network and authorization, and anything else is the plain "It was not done" (a test holds each).
-A provider that broke is an outcome that is not known.
+A provider that broke, was stopped or ended with no answer is an outcome that is not known.
 
   from_step(kind, account, code, field, folder, cfg)   the sentence for a failed preparation (account_start.start)
   from_error(error, cfg, word=None, account=None)      the sentence for a failed approval (the bridge)
@@ -44,7 +44,9 @@ AUTH = re.compile(r"not authori[sz]ed|authori[sz]e|unauthori[sz]ed|credential|to
 UNKNOWN = re.compile(r"outcome is unknown|may or may not|whether .* (was|is) (written|made)|not known|exit(?:ed)?(?: with)?(?: status)?(?: code)? 4\b", re.I)
 # A program that broke, said by class, files and lines (`without_message` of providers/resolve.py, runtime/error_place.py): it may have broken after the write, and the
 # line numbers in it are no answer of a service. The second form is what is left when the end of a long text was cut.
-CRASHED = re.compile(r"unexpected error|(?:\bat|>) [\w.-]+\.py:\d+")
+CRASHED = re.compile(r"unexpected error(?= (?:\w+\.)*[A-Z]\w*| at |;|$)|(?:\bat|>) [\w.-]+\.py:\d+")      # not the two words in a service's own sentence
+# A provider that was stopped by a signal ("exit -9", or "exit 137" under `uv run`), or that ended well and said nothing (providers/resolve.py): it may have written
+CUT_SHORT = re.compile(r"\bexit (?:-\d+|1(?:29|[3-9]\d))\b|did not print one JSON object")
 
 
 def _family(kind=None, word=None):
@@ -104,7 +106,7 @@ def from_error(error, cfg, word=None, account=None) -> str:
     service = _service(_family(None, word), account, cfg)
     if "api_disabled:" in text:
         return phrases.text("FAIL_TASKS_API_OFF", cfg)
-    if UNKNOWN.search(text) or CRASHED.search(text):
+    if UNKNOWN.search(text) or CRASHED.search(text) or CUT_SHORT.search(text):
         return phrases.text("FAIL_UNKNOWN", cfg, place=phrases.text(PLACE_OF_WORD.get(word, "FAIL_LOOK_ANY"), cfg))
     if QUOTA.search(text):
         return phrases.text("FAIL_QUOTA", cfg, service=service)
