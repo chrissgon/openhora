@@ -47,7 +47,7 @@ GAPS = {
     "configRead": ("G-1", "GET", "/projects/{p}/config"), "standingList": ("G-2", "GET", "/projects/{p}/standing"),
     "setup": ("G-7", "GET", "/projects/{p}/setup"), "emptyPlaces": ("G-8", "GET", "/projects/{p}/empty-places"),
     "platforms": ("G-9", "GET", "/projects/{p}/platforms"), "whatLeaves": ("G-10", "GET", "/projects/{p}/what-leaves"),
-    "reminderRecipients": ("G-11", "GET", "/projects/{p}/reminder-recipients"), "importedSkills": ("G-13", "GET", "/projects/{p}/imported"),
+    "importedSkills": ("G-13", "GET", "/projects/{p}/imported"),
     "interpreterStatus": ("G-14", "GET", "/projects/{p}/interpreter"),
     "feedDay": ("G-15", "GET", "/projects/{p}/feed"), "feedSearch": ("G-16", "POST", "/projects/{p}/feed/search"), "requestLines": ("G-17", "GET", "/projects/{p}/requests/{id}/lines"),
     "runs": ("G-18", "GET", "/projects/{p}/runs"), "live": ("G-19", "GET", "/projects/{p}/live"), "credentials": ("G-20", "GET", "/projects/{p}/credentials"),
@@ -71,7 +71,7 @@ GAPS = {
 
 # API-B1: the reads whose route the service has, and every gap line (their routes answer 404 on today's service: the page draws Q-1's sentence).
 LIVE_READS = {"clock", "taskHistory", "projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
-    "sources", "attachments", "reminders", "task", "progress", "agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact",
+    "sources", "attachments", "reminders", "reminderRecipients", "task", "progress", "agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact",
     "artifactRaw", "mediaList", "captionsRead", "videoDownload", "videoStill", "videoCatalogue", "videoChecklist", "videoLookStillFile",
     "videoStoryboardFile", "videoWatch", "videoMediaFile", "videoCredits", "videoRenderScan", "audioList", "audioListenFile", "commands", "job"}
 # API-B2: the writes that change one local file or row, bound to the hash the page read, with no model and no effect.
@@ -87,8 +87,8 @@ LIVE_DECISIONS = {"answer", "release", "approve", "retry", "goAhead", "route", "
 LIVE_SETTINGS = {"setMode", "setModel", "routineCreate"}
 # API-B5b: the consents and the schedules (an agent's consent, a routine's consent, approval and resume): principle 9's page writes.
 LIVE_CONSENTS = {"giveConsent", "routineChange", "routineApprove", "routineResume"}
-# API-B6a: a video started, run and its words saved (local work), the looks and the storyboard drawn; the reminder's write (no form is offered for it
-# until the recipients read exists) and the three writes of the audio library that have no control yet.
+# API-B6a: a video started, run and its words saved (local work), the looks and the storyboard drawn; the reminder's write (New reminder)
+# and the three writes of the audio library that have no control yet.
 LIVE_VIDEO = {"mediaIn", "videoNew", "videoRun", "captionsEdit", "videoLookStills", "videoStoryboard"}
 LIVE_HIDDEN = {"remind", "audioRemove", "audioRole", "audioStarter"}
 # API-B6b: what sends words out or downloads, what spends model money, and the approvals by hash. The mock table is empty.
@@ -115,7 +115,7 @@ CALLS = {
     "sourceAdd": f"api.sourceAdd('{P}', 'faq', 'file', 'faq.csv')", "sourceImport": f"api.sourceImport('{P}', 'pricing-plans', 'p.csv', 'cSxhCg==')",
     "sourceRefresh": f"api.sourceRefresh('{P}', 'pricing-plans')", "sourceDescribe": f"api.sourceDescribe('{P}', 'pricing-plans', 'The plans.')",
     "attachments": f"api.attachments('{P}')", "attachmentAdd": f"api.attachmentAdd('{P}', 1)", "attachmentDiscard": f"api.attachmentDiscard('{P}', 1)",
-    "reminders": f"api.reminders('{P}')", "remind": f"api.remind('{P}', 'in 2h', 'Check the page.', {{ recipient: '4be1c0a9d273' }})",
+    "reminders": f"api.reminders('{P}')", "remind": f"api.remind('{P}', 'in 2h', 'Check the page.', {{ to: '4be1c0a9d2734be1' }})",
     "reminderForget": f"api.reminderForget('{P}', 1)", "reminderRestore": f"api.reminderRestore('{P}', 1)", "request": f"api.request('{P}', 'Write the FAQ')",
     "route": f"api.route('{P}', 1)", "stageFile": f"api.stageFile('{P}', 1, 'a.txt', 'AA==')", "cancel": f"api.cancel('{P}', 999)", "stopTask": f"api.stopTask('{H}', 2)",
     "task": f"api.task('{H}', 2)", "retry": f"api.retry('{P}', 2)", "goAhead": f"api.goAhead('{H}', 3)", "handOver": f"api.handOver('{P}', 2, 'a.txt', 'AA==')",
@@ -393,7 +393,7 @@ def test_every_mock_of_a_route_the_service_does_not_have_answers_in_the_shape_it
         check_shape(got["value"], SHAPES[name]["answer"], name)
         checked.append(name)
     assert len(checked) == len([n for n in GAPS if n not in LIVE]) - len({"sourceVersionFile", "memoryEdit", "memoryErase", "pairing"} - LIVE)
-    # G-11 and G-12: a reminder by its recipient's reference answers in the design's shape of `remind`, the list in the design's shape of `reminders`
+    # G-12: a reminder by its recipient's reference answers in the design's shape of `remind`, the list in the design's shape of `reminders`
     if "remind" not in LIVE:
         check_shape(answers["remind"]["value"], SHAPES["remind"]["answer"], "remind")
     if "reminders" not in LIVE:
@@ -544,7 +544,7 @@ const code = await api.pairCode();
 out.access = (await api.phoneAccess()).code.state;
 out.paired = await take(() => api.pairing(code.code, 'Work phone'));
 out.devices = (await api.devices()).devices.length;
-await api.remind('{P}', 'in 1h', 'Call the printer.', {{ recipient: '9f02d6e81b5c' }});
+await api.remind('{P}', 'in 1h', 'Call the printer.', {{ to: '9f02d6e81b5c9f02' }});
 out.reminders = (await api.reminders('{P}')).open.map((r) => r.text);
 await api.say('{P}', 'Is the page ready? @clara', {{ conversation: 'team' }});
 const team = (await api.conversation('{P}', {{ conversation: 'team' }})).messages;
@@ -564,7 +564,7 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 42 and len(GAPS) == 46 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
+    assert len(LIVE_READS) == 43 and len(GAPS) == 45 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]
@@ -700,7 +700,6 @@ def test_the_upload_of_a_recording_sends_the_bytes_to_the_one_stream_route(tmp_p
 @needs_node
 def test_the_writes_with_no_control_send_only_what_their_route_takes(tmp_path):
     calls = {name: CALLS[name] for name in LIVE_HIDDEN}
-    calls["remind"] = f"api.remind('{P}', 'in 2h', 'Check the page.', {{ to: 'telegram:1' }})"     # the route takes no `recipient` yet (G-11)
     calls["audioRole"] = f"api.audioRole('{P}', 'calm', {{ role: 'intro' }})"
     calls["audioRemove"] = f"api.audioRemove('{P}', 'calm', false)"
     sent_matches_routes(tmp_path, calls)

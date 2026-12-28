@@ -122,7 +122,7 @@ The rules of a request, in this order, each a refusal unless the request satisfi
      with `queues` (say, route): it starts anyway, and the operation itself queues its call while a run holds the
      project. Jobs live in memory; the records are in the store.
      A route that is confirmed with a hash and returns a job also takes "press", 128 bits in hex that the page made for that one press: the same id with the same
-     operation and arguments answers the same job and starts nothing; any other use of it in the project is 409 "refused". GET /api/v1/projects/<id>/jobs/press/<press>
+     operation and arguments answers the same job and starts nothing; any other use of it in the project is 409 "refused". POST .../reminders takes "press" too: no job, the second request gets the first answer while that reminder waits. GET /api/v1/projects/<id>/jobs/press/<press>
      is that job, 404 when the service does not know the id, and after that 404 the id starts nothing. It is no secret and no permission, and is kept as long as the job.
   9. Every response: Cache-Control no-store and X-Content-Type-Options nosniff; a page also a Content-Security-Policy of
      "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'" and Referrer-Policy no-referrer.
@@ -391,7 +391,8 @@ ROUTES = (
     _route("POST", "/projects/{p}/attachments/{id}/add", "attachment-add", bind={"attachment_id": "id"}),
     _route("POST", "/projects/{p}/attachments/{id}/discard", "attachment-discard", bind={"attachment_id": "id"}),
     _route("GET", "/projects/{p}/reminders", "reminders", take=()),
-    _route("POST", "/projects/{p}/reminders", "remind"),
+    _route("GET", "/projects/{p}/reminder-recipients", "reminder-recipients", take=()),
+    _route("POST", "/projects/{p}/reminders", "remind"),      # `to` is a `ref` of the read above
     _route("POST", "/projects/{p}/reminders/{id}/forget", "reminder-forget", bind={"reminder_id": "id"}),
     _route("POST", "/projects/{p}/reminders/{id}/restore", "reminder-restore", bind={"reminder_id": "id"}),
     _route("POST", "/projects/{p}/events", "event-create"),
@@ -964,7 +965,7 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
         for key, value in given.items():
             if len(str(value).encode("utf-8")) > route["query_max"]:
                 raise Usage(f"the query value {key!r} is longer than {route['query_max']} bytes")
-    press = given.pop("press", None) if takes_press(route) and "press" in given else None
+    press = given.pop("press", None) if (takes_press(route) or route["op"] == "remind") and "press" in given else None
     if press is not None and not (isinstance(press, str) and re.fullmatch(PARTS["press"], press)):
         raise Usage("a press id is 32 lowercase hexadecimal characters")
     _policy_refusal(service, project, row, route, params, given, from_query, lan=lan)
@@ -1000,7 +1001,15 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
             return _error(503, "stopping")
     if row["name"] == "commands":
         return _json(200, _shown_commands(service, project, call()))
-    answer = call()
+    if press is None:
+        answer = call()
+    else:          # Set reminder (#1523): no job, and one press makes one reminder
+        def waits(made):      # a reminder forgotten or ended since is not said to be set again
+            return any(r["id"] == made["reminder"]["id"] for r in service.ops.reminders_read(project["path"], channel="page")["open"])
+        try:
+            answer = service.once(project["id"], press, hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest(), call, waits)
+        except PressRefused as e:
+            return _error(409, "refused", str(e))
     if lan and row["name"] == "captions-read" and isinstance(answer, dict):      # a command with this computer's paths is for the loopback page alone
         answer = {k: v for k, v in answer.items() if k not in ("audio_import", "audio_starter")}
     return _json(200, answer)

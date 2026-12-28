@@ -295,7 +295,8 @@ def places(mp, st, ops, ops_core, path: str, config: Path, scratch: Path, writes
     again = ops_profiles.propose(ops_core.context(path), CHANGED_AGENT, CHANGED_PROPOSAL, base, f"agent:{CHANGED_AGENT}")
     writes["profile-accept"] = ops.profile_accept(path, CHANGED_AGENT, again["sha256"], channel="page")
 
-    made = [ops.remind(path, when, text, f"telegram:{SENDER_ID}", channel="page")["reminder"]["id"] for when, text in REMINDERS]
+    who = ops.reminder_recipients(path)["recipients"][0]["ref"]      # the page names a person by a reference, never by an id
+    made = [ops.remind(path, when, text, who, channel="page")["reminder"]["id"] for when, text in REMINDERS]
     ctx = ops_core.context(path)
     ctx["store"].reminder_end(ctx["conn"], made[-1], "missed", why="late", at=ops_reminders._iso(clock))
     return {"profile": ops.profile_read(path, PROFILE_AGENT), "sources": ops.sources_catalog(path),

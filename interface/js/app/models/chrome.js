@@ -710,13 +710,13 @@ export function lateNoticeOf(late, projects) {
   // the name as the decision toasts beside it write it
   const who = drawer ? shownName(id).replace(/^./, (first) => first.toUpperCase()) : "";
   const what = place === "profile" ? `the profile of ${who}` : place === "memory" ? `a memory of ${who}` : place === "instructions" ? "the instructions"
-    : place === "description" ? `the description of ${late.name || id}` : "the new routine";
+    : place === "description" ? `the description of ${late.name || id}` : place === "reminder" ? "the new reminder" : "the new routine";
   const hash = drawer ? agentHash(project, id) : place === "description" ? objectHash(project, "source", id)
-    : objectHash(project, place === "routine" ? "routines" : "instructions", "project");
+    : objectHash(project, place === "routine" ? "routines" : place === "reminder" ? "reminders" : "instructions", "project");
   const name = (entry && entry.name) || project;
   return {
     key: `late\n${late.order}`, kind: "late", of: late.key, hash, agent: drawer ? id : null, tab: place === "chat" ? "Chat" : drawer ? "Profile" : null,
-    title: place === "chat" ? "Your message did not go through" : "Your text was not saved",
+    title: place === "chat" ? "Your message did not go through" : place === "reminder" ? "Your reminder was not confirmed" : "Your text was not saved",
     sentence: place === "chat" ? `It was for ${who}, in ${name}. Open it to read why.` : `It is ${what}, in ${name}. Open it to read why.`,
   };
 }

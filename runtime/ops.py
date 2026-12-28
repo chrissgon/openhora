@@ -1523,6 +1523,7 @@ from ops_activity import _with_done, clock, task_history  # noqa: E402,F401  (PA
 from ops_reminders import (  # noqa: E402,F401
     remind,
     reminder_forget,
+    reminder_recipients,
     reminder_restore,
     reminders_due,
     reminders_read,

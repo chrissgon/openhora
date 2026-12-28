@@ -1545,6 +1545,7 @@
 .wb-blk-pl-remove { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; color: var(--wb-ink-error); }
 .wb-blk-pl-btns { justify-content: flex-start; flex-wrap: wrap; margin-top: 4px; }
 .wb-blk-pl-btns.is-end { justify-content: flex-end; }
+.wb-blk-pl-btns .pui-btn[aria-disabled="true"] { cursor: default; opacity: 0.5; }
 .wb-blk-pl-board { display: flex; flex-direction: column; min-width: 0; }
 .wb-blk-pl-task-li { display: flex; flex-direction: column; gap: 6px; padding: 0 0 4px; }
 .wb-blk-pl-task-li > .wb-blk-pl-cmd { padding: 0 8px; }

@@ -549,7 +549,7 @@ const out = {};
   const placeWrites = {};
   for (const [label, path, body] of [["source-add", "sources", { source_id: "faq", source_type: "file", origin: "faq.csv" }],
     ["source-import", "sources/faq/files", { name: "faq.csv", content_base64: "cSxhCg==" }], ["source-refresh", "sources/pricing-plans/refresh", {}],
-    ["remind", "reminders", { when: "in 2h", text: "x", to: "telegram:1" }], ["forget", "reminders/1/forget", {}], ["restore", "reminders/1/restore", {}]]) {
+    ["remind", "reminders", { when: "in 2h", text: "x", to: "4be1c0a9d2734be1" }], ["forget", "reminders/1/forget", {}], ["restore", "reminders/1/restore", {}]]) {
     placeWrites[label] = await status("POST", `/projects/${P}/${path}`, body);
   }
   out.places.writes = placeWrites;
