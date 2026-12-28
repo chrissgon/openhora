@@ -219,13 +219,32 @@ def test_a_version_or_a_source_that_is_not_there_and_a_path_in_the_address_are_r
 
 
 def test_a_large_file_reaches_a_slow_reader_whole_through_a_real_socket(case, tmp_path, monkeypatch):  # noqa: F811
-    """`Handler.timeout` bounds one write of the socket: a file written in one call would be cut when the whole of it takes longer than that."""
+    """`Handler.timeout` bounds one write of the socket: a file written in one call would be cut when the whole of it takes longer than that.
+    No clock stands for the slow reader here, so that a busy machine changes nothing: one write carries at most `carried` bytes before the time
+    is over, and a larger one is cut there with the `TimeoutError` the socket raises. 1 MiB in `Handler.timeout` (30 s) is about 35 KB/s."""
+    carried = 1024 * 1024
     data = b"<!doctype html><html><head><title>t</title></head><body><p>words</p>" + b"<!-- 0123456789 -->" * 400_000 + b"</body></html>"
     monkeypatch.setattr(ops_sources.sources, "ORIGINAL_CAP", len(data))
     import_file(case, "page.html", data)
     svc, pid, _ = serve(case, tmp_path)
-    server = service.Server(("127.0.0.1", 0), service.make_handler(svc))
-    server.RequestHandlerClass.timeout = 0.8
+    written = []
+
+    class SlowLink(service.make_handler(svc)):
+        def setup(self):
+            super().setup()
+            write = self.wfile.write
+
+            def bounded(block):
+                view = memoryview(block)
+                written.append(view.nbytes)
+                if view.nbytes <= carried:
+                    return write(view)
+                write(view[:carried])
+                raise TimeoutError("timed out")
+
+            self.wfile.write = bounded
+
+    server = service.Server(("127.0.0.1", 0), SlowLink)
     svc.port = server.server_address[1]
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -233,11 +252,13 @@ def test_a_large_file_reaches_a_slow_reader_whole_through_a_real_socket(case, tm
         connection = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=WAIT)
         connection.request("GET", f"/api/v1/projects/{pid}/sources/survey/versions/1/file", headers={"Authorization": f"Bearer {TOKEN}"})
         answer = connection.getresponse()
-        got, pause = b"", threading.Event()
+        got = b""
         while chunk := answer.read(256 * 1024):
             got += chunk
-            pause.wait(0.12)
-        assert answer.status == 200 and got == data and int(answer.getheader("Content-Length")) == len(data)
+        assert answer.status == 200 and int(answer.getheader("Content-Length")) == len(data)
+        assert len(got) == len(data), f"the file was cut; the sizes of the writes: {written}"
+        assert got == data
+        assert sum(written) >= len(data), "the file did not pass through the bounded write, so nothing was tested"
         connection.close()
     finally:
         server.shutdown()
