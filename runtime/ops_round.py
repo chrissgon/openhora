@@ -77,7 +77,7 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
     blocked = f"pending decision {pending_id}: {held}: answer with what to change, or cancel the request"
     # the person alone may go on without the refused files, where the card offers it (changeset.good_part); no mode, no board
     without = bool(held and by == "user" and (item["payload"]["changeset"] or {}).get("can_go_without") and item["status"] == "open")
-    if held and not without:
+    if held and not without and item["status"] == "open":      # a closed decision is refused by the resolve, as not open
         raise core.OpsError(blocked, 1)
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
     routed = item["kind"] == "review" and _brief_delivery(ctx, task) is not None
@@ -107,19 +107,26 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
 def _go_without(ctx: dict, item: dict, task: dict, blocked: str):
     """Write the set of a blocked review as the one that goes on without its refused files, and return their paths as a
     person reads them; None when the decision is no longer open (the resolve then refuses it). The caller holds the
-    write lock. Refused when another task of the request stored a set after it, or when a stored file changed."""
+    write lock. Refused when another task of the request is running or stored a set after it, or when a stored file
+    changed."""
     if core._stored(ctx, ctx["store"].pending_get, item["id"])["status"] != "open":
         return None
     import ops_task_run      # here, not above: ops_task_run imports this module
     run_dir = item["payload"]["run_dir"]
-    try:
-        newest = changeset.newest(ops_task_run._request_run_dirs(ctx, task["parent_id"]))
-        if newest is None or newest["dir"] != os.path.join(run_dir, changeset.FOLDER):
-            raise core.OpsError(f"pending decision {item['id']}: another task of this request saved its changes after this one: "
-                                "answer with what to change, or cancel the request", 1)
-        made = changeset.go_without(run_dir)
-    except changeset.ChangesetError as e:
-        raise core.OpsError(f"pending decision {item['id']}: {e.reason}", 1) from None
+    # a task is claimed under this lock and reads the sets after it: none starts between the check and the write
+    with core._claim_lock(ctx["cfg"]):
+        # a running task began from the set as it was, and its own set would take this one's place without its files
+        if any(t["state"] == "running" for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"]) if t["parent_id"] is not None):
+            raise core.OpsError(f"pending decision {item['id']}: another task of this request is still running: "
+                                "wait for it to end, then release again", 1)
+        try:
+            newest = changeset.newest(ops_task_run._request_run_dirs(ctx, task["parent_id"]))
+            if newest is None or newest["dir"] != os.path.join(run_dir, changeset.FOLDER):
+                raise core.OpsError(f"pending decision {item['id']}: another task of this request saved its changes after this one: "
+                                    "answer with what to change, or cancel the request", 1)
+            made = changeset.go_without(run_dir)
+        except changeset.ChangesetError as e:
+            raise core.OpsError(f"pending decision {item['id']}: {e.reason}", 1) from None
     if made is None:
         raise core.OpsError(blocked, 1)
     return [hidden_text.shown_path(entry["path"]) for entry in made["without"]]

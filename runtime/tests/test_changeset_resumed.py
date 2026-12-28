@@ -9,6 +9,8 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+import threading
+import time
 from pathlib import Path
 
 import pytest
@@ -662,3 +664,49 @@ def test_a_stored_file_changed_on_disk_refuses_the_release_and_the_review_stays_
     with pytest.raises(ops.OpsError, match="not the one the change set hashed"):
         ops.release(path, first["pending_id"])
     assert open_decision(path, first) == "open"
+
+
+def test_the_release_is_refused_while_another_task_of_the_request_is_running(tree, tmp_path):
+    started, go = tmp_path / "started", tmp_path / "go"
+    held = f'touch "{started}"; n=0; while [ ! -f "{go}" ] && [ $n -lt 600 ]; do sleep 0.05; n=$((n+1)); done'
+    path = two_tasks(tree, tries(f"echo mine > src/mine.txt; {ODD}", f"{held}; echo theirs > src/theirs.txt", last="true"))
+    first, _item = run(path)
+    other: dict = {}
+    thread = threading.Thread(target=lambda: other.update(ops.run_next(path)))
+    thread.start()
+    try:
+        for _ in range(600):
+            if started.exists():
+                break
+            time.sleep(0.05)
+        assert started.exists()
+        with pytest.raises(ops.OpsError, match="another task of this request is still running"):
+            ops.release(path, first["pending_id"])
+        assert open_decision(path, first) == "open" and stored(first)["blocked"] is True
+    finally:
+        go.touch()
+        thread.join(60)
+    assert other["status"] == "ok", other["failure"]
+
+
+def test_a_second_release_says_that_the_review_is_not_open(tree):
+    path = start(tree, tries(f"echo one > src/one.txt; {ODD}"))
+    first, _item = run(path)
+    ops.release(path, first["pending_id"])
+    with pytest.raises(ops.OpsError, match="not open"):
+        ops.release(path, first["pending_id"])
+
+
+def test_a_file_of_the_start_that_is_protected_now_is_not_offered_the_release(tree):
+    path = two_tasks(tree, tries("echo v2 > src/app.py", "echo n > src/n.txt", last="true"))
+    first, _item = run(path)
+    ops.release(path, first["pending_id"])
+    config = tree["project"] / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "protected_paths": ["src/app.py"]}))
+    git(tree["project"], "commit", "-q", "-a", "-m", "protect")
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    second, item = run(path)
+    assert item["payload"]["changeset"]["refused"] == [{"path": "src/app.py", "reason": "protected path"}]
+    assert "can_go_without" not in item["payload"]["changeset"] and CHOICE not in item["payload"]["notes"]
+    with pytest.raises(ops.OpsError, match="blocked"):
+        ops.release(path, second["pending_id"])

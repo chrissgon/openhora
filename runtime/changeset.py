@@ -56,6 +56,7 @@ LIMITS = {"paths": 50, "file_bytes": 5242880}
 PART = re.compile(r"^[A-Za-z0-9_.][A-Za-z0-9_.-]*$")
 PATH_MAX = 1024
 TOO_BIG = "over the code provider's size limit"
+PROTECTED = "protected path"
 MODES = {"100644": False, "100755": True}
 FOLDER = "changeset"
 JSON_FILE = "changeset.json"
@@ -383,7 +384,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
         elif checks["settings"](path):
             reason = "a tool's settings"
         elif matches(path, protected):
-            reason = "protected path"
+            reason = PROTECTED
         if reason is None and not gone:
             size = os.path.getsize(os.path.join(cwd, *path.split("/")))
             if size > LIMITS["file_bytes"]:
@@ -526,8 +527,9 @@ def good_part(made: dict, start) -> None:
     version or a removal to its start, holds every file and removal of its start, no path is a folder of another, and
     a file was refused for more than its size. "can_go_without" says whether the person may release the review to go on
     without the refused files (go_without()): the first three of those, every refused entry has a path, it is within
-    the provider's number of paths, and it holds no removal while a refused file is still there (that may be a rename
-    whose new half was refused: the delivery would delete the text)."""
+    the provider's number of paths, it holds no removal while a refused file is still there (that may be a rename
+    whose new half was refused: the delivery would delete the text), and no file of its start is refused as a protected
+    path (the start's version goes back into the set, which could then never be committed)."""
     start = start or {}
     had = {f["path"]: f for f in start.get("files") or []}
     removed_before = set(start.get("removed") or [])
@@ -544,7 +546,8 @@ def good_part(made: dict, start) -> None:
     goes_on = bool(added and set(had) <= paths and removed_before <= gone and fits)
     made["kept"] = goes_on and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"])
     made["can_go_without"] = (goes_on and all(r["path"] for r in made["refused"]) and len(paths) + len(gone) <= LIMITS["paths"]
-                              and not (gone and any(not r.get("gone") for r in made["refused"])))
+                              and not (gone and any(not r.get("gone") for r in made["refused"]))
+                              and not any(r["reason"] == PROTECTED and r["path"] in had for r in made["refused"]))
 
 
 def go_without(run_dir: str):
