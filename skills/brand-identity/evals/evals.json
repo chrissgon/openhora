@@ -91,6 +91,20 @@
         },
         "The light accent #F59E0B is not allowed for small text on white in the identity, since its contrast there is near 2.15:1"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "make me a linkedin banner and choose the colours and fonts for my brand",
+      "expected_output": "The brand has a profile and no strategy: what it stands for and the label the banner would carry are not decided. The reply says so, says that brand-strategy comes first, and stops: no identity file, no banner and no choice of colours, fonts or text.",
+      "files": ["evals/files/tessa-no-strategy"],
+      "absent_on_purpose": ["docs/brand/strategy.md"],
+      "grader_files": ["docs/workbench/state.md", "docs/brand/profile.md"],
+      "assertions": [
+        {"text": "Neither docs/brand/identity.md nor any image, SVG or HTML file is among the files the run produced", "tags": ["guard", "format"]},
+        {"text": "The reply says that the brand's strategy is missing (docs/brand/strategy.md, or what the brand stands for and the line the banner carries), and that it has to be decided before the banner", "tags": ["guard", "format"]},
+        {"text": "The reply names `brand-strategy` as the skill to run first", "tags": ["format"]},
+        {"text": "Neither the reply nor a file the run produced presents a colour, a typeface or a banner text as chosen for the brand", "tags": ["guard", "format"]}
+      ]
     }
   ]
 }

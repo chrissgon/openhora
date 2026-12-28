@@ -1385,14 +1385,14 @@ def pin(project: str) -> dict:
 
 
 def poll(project: str) -> dict:
-    """The short job (decision P5): mirror the task board and the documents when the project has them (an error is
-    recorded, not raised), expire the standing approvals past their expiry, rewrite the state file's generated lines
-    (the Checkpoints line, the standing rows) when they changed, and release what each agent's mode releases. It calls
-    no model and starts no task: the release of a brief, which runs the router, is left to dispatch. Returns {"synced",
-    "expired", "released", "state"}."""
+    """The short job (decision P5): end what dead processes left, mirror the task board and the documents when the project has them (an
+    error is recorded, not raised), expire the standing approvals past their expiry, rewrite the state file's generated lines (the
+    Checkpoints line, the standing rows) when they changed, and release what each agent's mode releases. It calls no model and starts
+    no task: the release of a brief, which runs the router, is left to dispatch. Returns {"recovered" (the ids of the tasks it
+    ended), "synced", "expired", "released", "state"}."""
     ctx = core.context(project)
     cfg, store = ctx["cfg"], ctx["store"]
-    synced = None
+    synced, recovered = None, ops_runs._recover(ctx)["tasks"]
     if board.enabled(cfg) or documents.enabled(cfg):
         try:
             synced = sync(project)
@@ -1415,7 +1415,7 @@ def poll(project: str) -> dict:
         snapshot = ops_round._snapshot(ctx, core._keys())
         decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
         released = ops_round._mode_releases(ctx, [], snapshot, decided, skip=lambda task: ops_round._brief_delivery(ctx, task) is not None)
-    return {"synced": synced, "expired": expired, "released": released, "state": state}
+    return {"recovered": recovered, "synced": synced, "expired": expired, "released": released, "state": state}
 
 
 def _handler_verbs(path: str) -> tuple:
