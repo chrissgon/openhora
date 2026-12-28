@@ -7,16 +7,18 @@
 
 The first paid run of the reading found a line that says not to delete a file and opened its card, and a line that asks to delete a task and got the card that marks it done. No list of
 words is added: when the conversation's model names one of these acts, code asks it a second question with a small prompt of its own (runtime/act_look_prompt.txt), and only a clear "now"
-goes on to the search and the card. The acts: `delete-file` (runtime/ops_interpret.py) and `finish-task` (runtime/ops_todo.py).
+goes on to the search and the card. The acts: `delete-file` (runtime/ops_interpret.py), `finish-task` (runtime/ops_todo.py) and `replace-file` (runtime/ops_interpret.py, #1506): the new text of
+a file, where the question is also whether the text is the WHOLE file or a `part` of it.
 
-  messages(act, line, thing)    (system, user) of the question: the common part of the prompt and the part of this act, never the other one; the line and what the first reader took from it, as JSON
+  messages(act, line, thing)    (system, user) of the question: the common part of the prompt and the part of this act, never the other one; the line and what the first reader took from it (`thing`: a text, or for `replace-file` an object with `file` and `content`), as JSON
   read(act, text)               one of ANSWERS[act]; anything that is not exactly `{"v":1,"look":...}` with such a word is "unsure"
   look(ctx, sender, entry, act, line, thing)
                                 an answer of the act, or a state of `turn_gate` when no answer came: the state that refused the call, or DOWN when it failed. The call has an admission of
                                 its own, so it counts in the sender's rate and the project's day. `entry` is the enabling entry that pins the prompt (`interpreter_enable.act_look_active`);
                                 with None there is no call and the answer is "unsure"
   held(ctx, sender, entry, act, line, thing, extras)
-                                None when the answer is "now", else the sentence the person gets; the caller then searches nothing
+                                None when the answer is "now"; PART when it is "part" (the caller sends the line on to the planning agent); else the sentence the person gets; in both of the last the
+                                caller searches nothing
 
 It only reads: nothing here searches, opens a card or acts. Of an answer only the closed word is written to the service log. Standard library only. Runs on Python 3.9: python3 runtime/act_look.py --help
 """
@@ -35,8 +37,9 @@ import turn_gate  # noqa: E402
 
 PROMPT_FILE = os.path.join(HERE, "act_look_prompt.txt")
 NOW, DELETE, NO, UNSURE = "now", "delete", "no", "unsure"
-DELETE_FILE, FINISH_TASK = "delete-file", "finish-task"
-ANSWERS = {DELETE_FILE: (NOW, NO, UNSURE), FINISH_TASK: (NOW, DELETE, NO, UNSURE)}
+PART = "part"
+DELETE_FILE, FINISH_TASK, REPLACE_FILE = "delete-file", "finish-task", "replace-file"
+ANSWERS = {DELETE_FILE: (NOW, NO, UNSURE), FINISH_TASK: (NOW, DELETE, NO, UNSURE), REPLACE_FILE: (NOW, PART, NO, UNSURE)}
 SENTENCE = {DELETE: "TODO_NO_DELETE", NO: "IX_ASK_AGAIN", UNSURE: "IX_ASK_AGAIN"}
 PARAMS = {"temperature": 0, "max_tokens": 60, "reasoning": "off"}
 DEADLINE_MS = 6000
@@ -56,7 +59,7 @@ def prompt_sha256() -> str:
         return hashlib.sha256(handle.read()).hexdigest()
 
 
-def messages(act: str, line: str, thing: str) -> tuple:
+def messages(act: str, line: str, thing) -> tuple:
     return prompt_template(act), json.dumps({"line": line, "thing": thing}, ensure_ascii=False)
 
 
@@ -79,7 +82,7 @@ def read(act: str, text) -> str:
     return got["look"]
 
 
-def look(ctx: dict, sender, entry, act: str, line: str, thing: str) -> str:
+def look(ctx: dict, sender, entry, act: str, line: str, thing) -> str:
     if entry is None:
         return UNSURE
     admission = turn_gate.admit(ctx, sender)
@@ -97,10 +100,13 @@ def look(ctx: dict, sender, entry, act: str, line: str, thing: str) -> str:
     return read(act, got.get("text")) if got.get("ok") else turn_gate.DOWN
 
 
-def held(ctx: dict, sender, entry, act: str, line: str, thing: str, extras: dict):
+def held(ctx: dict, sender, entry, act: str, line: str, thing, extras: dict):
     got = look(ctx, sender, entry, act, line, thing)
     if got == NOW:
         return None
+    if got == PART:
+        print(f"interpreter: second look ({act}: {got})", file=sys.stderr, flush=True)
+        return PART
     if got in SENTENCE:
         if got != DELETE:
             extras["plan_lost"] = True      # LINE-ONCE-2 (L65): nobody knows what the line said of a waiting plan: it ends, and the reply says so

@@ -450,6 +450,15 @@ def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extra
         elif op == ops_file_trash.OP:          # R2-A: the file is found by the words of the line, by the search of `file-read`, and its card opens (runtime/ops_file_trash.py)
             held = _second_look(ctx, decision["args"], said, sender, extras)          # conversation-4: only a clear "delete it now" goes on to the search (runtime/act_look.py)
             opened = held if held is not None else ops_file_trash.reply(project, ctx, decision["args"], said, CHANNEL, sender, extras)
+        elif op == "file-replace":          # #1506: the new text of a file in any wording, the fixed one included, opens a card only after the second look (runtime/act_look.py)
+            opened = _replace_file(project, ctx, decision, said, sender, extras)
+            if opened == act_look.PART:          # the text is for a part of the file: the line is work for the planning agent, as a decision `route` is
+                if turn_gate.private_line(said):
+                    _log_ask_again({"kind": "clarify", "why": "private-route"})
+                    extras["plan_lost"] = True
+                    return _said(phrases.text("IX_ASK_AGAIN", ctx["cfg"]), extras)
+                extras["interpreted"], extras["frame"] = False, "new"
+                return None
         elif (op in MAIL_TARGET_OPS and _tag(ctx["cfg"]) in ROUTE_LANGUAGES and (decision["spans"].get("target") or decision["spans"].get("day"))
               and "message" not in decision["args"] and "messages" not in decision["args"]):          # B''-lite: a message named by its words (target, day), found by code in the index (runtime/ops_natural_mail.py)
             spans = decision["spans"]
@@ -476,6 +485,24 @@ def _second_look(ctx: dict, args: dict, said: str, sender, extras: dict):
         return None          # `ops_file_trash.reply` says why, and searches nothing
     found = interpreter_enable.act_look_active(_tag(ctx["cfg"]))
     return act_look.held(ctx, sender, found["entry"] if found else None, act_look.DELETE_FILE, said, wanted, extras)
+
+
+def _replace_file(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict):
+    """The reply of a `file-replace` decision: the sentence that refuses the sender; None when there is no seed (the caller says it could not be prepared); act_look.PART or the sentence of the second
+    look, and nothing is searched; else what the card-opening path says (the card, a question or a sentence). A sender who may not ask, and a line that gives no seed, cost no second call."""
+    refused = ops_natural_writes._admit(ctx, "file-replace", CHANNEL, sender)
+    if refused:
+        extras["stored"] = phrases.text("NW_PRIVATE_REPLY", ctx["cfg"])
+        return refused
+    seed = ops_natural_files.replace_seed(decision, said)
+    if seed is None:
+        return None
+    found = interpreter_enable.act_look_active(_tag(ctx["cfg"]))
+    thing = {"file": seed["slots"]["words"], "content": seed["slots"]["content"]}
+    held = act_look.held(ctx, sender, found["entry"] if found else None, act_look.REPLACE_FILE, said, thing, extras)
+    if held is not None:
+        return held
+    return ops_natural_writes.open_line(project, ctx, said, CHANNEL, sender, extras, seed=seed)
 
 
 DECIDED = ("approve", "reject", "release")      # the decisions a line names by a number written in it (slice S20); `answer` and `go-ahead` have words of their own

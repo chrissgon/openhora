@@ -14,3 +14,9 @@ The act: mark a task of the person's to-do list as done.
 {"v":1,"look":"delete"}   the person asks to delete, remove or take the task off the list, and does not say that it is done
 {"v":1,"look":"no"}       the person says that it is not done, says not to mark it, wants it later, or only asks about it
 {"v":1,"look":"unsure"}   it can be read in more than one way
+=== replace-file ===
+The act: throw away all the text of a file and put a new text in its place. "thing" holds the file and the new text.
+{"v":1,"look":"now"}      the person gives, in this line, the whole new text of this file, "content" is all of it and nothing else, and wants it put in the file now
+{"v":1,"look":"part"}     the text is for one part of the file (a section, a list, a table, a price, a line), or adds to it, or the person asks to change or take out something in it
+{"v":1,"look":"no"}       the person says not to change it, to wait, or only speaks of a change that was done, may come later or depends on something
+{"v":1,"look":"unsure"}   it does not say if the text is for the whole file or for a part, or it can be read in more than one way

@@ -1,5 +1,8 @@
 {
   "notes": {
+    "act_look_delete_file": "sha256 of what the second look sends as the system message for delete-file; a review tripwire (a part added for another act changes none of its bytes)",
+    "act_look_finish_task": "sha256 of what the second look sends as the system message for finish-task; a review tripwire (a part added for another act changes none of its bytes)",
+    "act_look_prompt_2026_12_24": "sha256 of runtime/act_look_prompt.txt as conversation package 4 decided it (the acts delete-file and finish-task), the hash the entry of 2026-12-24 pins; history, no longer the prompt of this checkout; guards a security table or policy (the second look before a card is on only for the decided text)",
     "compose_prompt_s7": "sha256 of the mail-compose prompt at slice S7; guards a security table or policy (the interpreter is on only for the decided hashes)",
     "event_card_prompt": "sha256 of runtime/event_card_prompt.txt, the fixed text added to the interpreter's prompt on the card of an event; guards a security table or policy (the change of an event card by words is on only for the decided text)",
     "interface_favicon_svg": "sha256 of interface/favicon.svg as the page ships it; a review tripwire (a new drawing changes it on purpose)",
@@ -40,6 +43,9 @@
     "scheduler_legacy_recurring_digest": "sha256 digest the pre-change scheduler code gave a legacy recurring job record; guards a security table or policy (a scheduled job runs only under the digest it was approved by)"
   },
   "pins": {
+    "act_look_delete_file": "294f36b11574744dab8a47ddb848c917f2cfeb15fef350e2f3bd9e1ead04dcbb",
+    "act_look_finish_task": "af9a7e601ad74be11b4abd6d118bca20a5dc4e2b7b7d780c30feb6101835a254",
+    "act_look_prompt_2026_12_24": "93a6adbf6f8e93fdb67446f5d26c0d6931c960640d39c8479a94f11f10e95d49",
     "compose_prompt_s7": "f95c0a758591032311741b04cfad8c4b7d8c19869d7757790984aea556a482cf",
     "event_card_prompt": "fcdec0eb3b2a7f71edf024bba8fc467f0d7baf8418af464629b22f4f03022641",
     "interface_favicon_svg": "75f49e4b62fcb62729826d25023066036536f97365cf644d387fbbcc521b2da4",

@@ -620,7 +620,7 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `mail_revise_prompt.txt`: Data for `mail_revise.py`: the fixed prompt of the revise call, never edited without a new dated entry in `interpreter_enable.json`
 
-`act_look.py`: The second look before the card of an act (conversation-4, limit L63): one closed question to the model, does the line ask for this act now (`messages`, `read`, `look`, `held`), for a file to move to the trash and for a task to mark as done; only "now" goes on to the search.
+`act_look.py`: The second look before the card of an act (conversation-4, limit L63): one closed question to the model, does the line ask for this act now (`messages`, `read`, `look`, `held`), for a file to move to the trash, for a task to mark as done and for the new text of a file (#1506, where the question is also whether the text is the whole file: "part" sends the line to the planning agent); only "now" goes on to the search.
 
 `act_look_prompt.txt`: Data for `act_look.py`: the fixed prompt of that question, one common part and one part per act, never edited without a new dated entry in `interpreter_enable.json`
 

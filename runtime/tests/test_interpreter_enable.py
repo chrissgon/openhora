@@ -120,7 +120,7 @@ def test_the_committed_entry_names_the_decided_hashes_the_languages_and_the_date
     assert revision["basis"] == "maintainer-decision" and revision["status_line"] == REVISION_STATUS_LINE and len(revision["reason"]) <= interpreter_enable.TEXT_MAX
     assert "not proven" in revision["reason"] and "no large proof" in revision["reason"] and "#968 open" in revision["reason"] and "Below the go gate" in revision["reason"], "the entry says what it is"
     assert {key for key in set(p5) | set(look) if p5.get(key) != look.get(key)} == {"date", "reason", "act_look_prompt_sha256"}, "conversation-4 adds the pin of the second look: every other pin stands"
-    assert look["date"] == LOOK_DATE and look["act_look_prompt_sha256"] == st.load("act_look").prompt_sha256() and len(look["reason"]) <= interpreter_enable.TEXT_MAX
+    assert look["date"] == LOOK_DATE and look["act_look_prompt_sha256"] == PINNED_HASHES["act_look_prompt_2026_12_24"] and len(look["reason"]) <= interpreter_enable.TEXT_MAX
     doc = dict(doc, entries=doc["entries"][:-3])      # P5 appended its probe entry: the assertions below read the entries before it as they were decided (RESERVE-V3 is the last of them), the P5 block at the end reads the probe
     first, entry = doc["entries"][0], doc["entries"][-1]
     assert {key: first[key] for key in FIRST} == FIRST and first["date"] == "2026-10-21"      # the earlier entries stay as they were decided

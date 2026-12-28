@@ -14,11 +14,16 @@ seed(op, decision, line)                the seed of `ops_natural_writes.open_lin
                                         forms ("chamado <name>") are not asked. It carries `name`, `content` and `folder`; a `folder` span that is only a word for a service ("drive", "onedrive") is no folder: it
                                         names the account when it names exactly one service and nothing when it is the bare "drive" (ops_file_read.GENERIC). A decision with no `content` gives None (the closed
                                         forms read nothing either: the person is told it could not be prepared); one with no `name`, or a name the check of the file names refuses, is asked the name by `resolve`.
+replace_seed(decision, line)            the seed for the new text of a file (file-replace, #1506): `words` from the span `file`, `content` the person's own text cut from the line AS TYPED (the model reads
+                                        the line with its line breaks as spaces, so the words of its span are looked for with any white space between them), or None when a span is missing, the words are not
+                                        in the line, or they stand twice with other white space. The closed forms are not asked: every wording takes this path, after the second look (runtime/ops_interpret.py).
+                                        One source that does not hold every counted word of `words` in its name or id is asked, as several are.
 
 Sibling of runtime/ops_natural_writes.py. Standard library only. Runs on Python 3.9: python3 runtime/ops_natural_files.py --help
 """
 from __future__ import annotations
 
+import re
 import sys
 
 import attachments as att
@@ -69,6 +74,12 @@ def _create(ctx: dict, slots: dict):
     return {"args": args, "origins": origins}
 
 
+def _holds_every_word(row: dict, words: str) -> bool:
+    """Whether every counted word of `words` (source_resolve.words) is in the source's name or its id."""
+    mine = set(source_resolve.words(source_resolve.label(row))) | set(source_resolve.words(row["id"].replace("-", " ")))
+    return set(source_resolve.words(words)) <= mine
+
+
 def _replace(ctx: dict, slots: dict):
     w = ops_natural_writes
     rows = [r for r in sources.list_catalog(ctx, hashes=False) if r["type"] in SOURCE_ACCOUNT]
@@ -77,6 +88,8 @@ def _replace(ctx: dict, slots: dict):
     else:
         cue = (natural.words_of("cues") or [""])[0]
         found = source_resolve.resolve(f"{cue} {slots['words']}".strip(), rows)
+        if found["kind"] == "one" and not _holds_every_word(found["rows"][0], slots["words"]):
+            found = dict(found, kind="ask")          # #1506: a file that holds only part of what the person said is not taken: "the cv of the other shop" is not "cv"
         if found["kind"] == "ask":
             labels = {r["id"]: source_resolve.label(r) for r in found["rows"]}
             return w.ask_spec("file", "NW_ASK_FILE", options=[{"value": i, "label": labels[i]} for i in found["ids"]])
@@ -156,6 +169,24 @@ def seed(op: str, decision: dict, line: str):
             slots["folder"] = folder
     # provenance: the name, the content and the folder are spans of the line the interpreter's check verified; the account is a service word of the line
     return turn_gate.Seed({"op": op, "slots": slots}, {key: "line-span" for key in ("name", "content", "folder", "account") if key in slots})
+
+
+def _as_typed(span: str, line: str):
+    """The one piece of the line that holds the words of `span` with any white space between them, or None: none, or several that differ."""
+    words = span.split()
+    if not words:
+        return None
+    found = {m.group(1) for m in re.finditer("(?=(" + r"\s+".join(map(re.escape, words)) + "))", line)}          # a look-ahead, so that two places that overlap are both seen
+    return found.pop() if len(found) == 1 else None
+
+
+def replace_seed(decision: dict, line: str):
+    """The seed of the new text of a file (see the module's text), or None."""
+    spans = decision.get("spans") or {}
+    words, content = (spans.get("file") or "").strip(), _as_typed(spans.get("content") or "", line)
+    if not words or content is None:
+        return None
+    return turn_gate.Seed({"op": "file-replace", "slots": {"words": words, "content": content}}, {"words": "line-span", "content": "line-span"})
 
 
 def resolve(ctx: dict, op: str, slots: dict, channel, sender, said):
