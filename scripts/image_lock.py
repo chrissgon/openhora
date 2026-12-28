@@ -11,6 +11,7 @@ Usage:
   python3 scripts/image_lock.py --from-json <artifact.json> [--source-repo <owner/name>] [--replace] [--lock <file>]
   python3 scripts/image_lock.py --check [--verify-provenance] [--source-repo <owner/name>] [--lock <file>] [--root <checkout>]
   python3 scripts/image_lock.py pull [--source-repo <owner/name>] [--lock <file>]
+  python3 scripts/image_lock.py --same-image-as <commit> [--lock <file>]
   python3 scripts/image_lock.py --print-definition-hash
 
 The artifact: {"repository": "ghcr.io/<owner>/<name>", "definition_sha256": "<64 hex>", "index_digest": "sha256:<64 hex>",
@@ -30,6 +31,18 @@ The artifact: {"repository": "ghcr.io/<owner>/<name>", "definition_sha256": "<64
 A failure of any of them writes nothing and exits 1. The lock file is written sorted, with a stable layout. An
 entry for a definition that is already in the lock is left as it is when it is equal, and refused when it differs
 unless --replace is given (evidence measured in the old digest would no longer match it).
+
+--same-image-as <commit> is for a change of evals/container/ that the run image does not hold: the key proxy and the egress
+proxy, whose own images every machine builds from their folders. It names, for this checkout's definition, the image the lock
+already names for the definition of that commit, so that no new image is built and the evidence measured in it still holds.
+It refuses unless it can prove that the run image would be the same: the commit's definition has an entry; the files are
+Dockerfile, runners/, keyproxy/ and proxy/ and nothing else, none of them a link; the Dockerfile takes files from the folder by
+plain COPY lines of single files under runners/ only; and Dockerfile and everything under runners/ are equal in both, byte for
+byte and in the right to be executed. A definition that has another entry is never changed by it. After such a change is merged,
+the workflow still builds and signs an image of its own: its artifact is not used, and --from-json refuses it (the lock
+holds another image for the definition). What this command does not say: the two proxies can change what a run does (what it
+may ask, when it is stopped), and the image digest of the evidence no longer shows such a change. The measurement fingerprint
+covers their files, and the kind declared for the change (evals/eval_status.py measurement) says what the evidence is worth.
 
 --check reads the lock without writing: it checks its shape, refuses a repository whose owner is not the source
 repository's owner (offline too; the source repository is --source-repo or the origin remote), and says whether the
@@ -61,6 +74,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LOCK_PATH = os.path.join(ROOT, "evals", "image-lock.json")
@@ -327,6 +341,110 @@ def write_lock(path: str, lock: dict) -> None:
     os.replace(tmp, path)
 
 
+# --- a change the run image does not hold ------------------------------------------------------------------------------
+
+CONTAINER = "evals/container"
+INSTRUCTIONS = frozenset(("FROM", "ARG", "ENV", "RUN", "COPY", "USER", "WORKDIR", "LABEL", "EXPOSE", "CMD", "ENTRYPOINT"))  # the ones read below
+OWN_IMAGES = ("keyproxy", "proxy")  # the folders of the two proxies, each built on every machine into an image of its own (evals/executor.py, _ensure)
+
+
+def files_here(root: str) -> dict:
+    """{path: (bytes, executable)} of evals/container/ of a checkout, as the definition hash reads it. A link is refused."""
+    found, base = {}, os.path.join(root, *CONTAINER.split("/"))
+    for folder, names, files in os.walk(base):
+        for name in names + files:
+            path = os.path.join(folder, name)
+            if os.path.islink(path):
+                raise Refused(f"{os.path.relpath(path, base)} is a link")
+        for name in files:
+            path = os.path.join(folder, name)
+            with open(path, "rb") as f:
+                found[os.path.relpath(path, base).replace(os.sep, "/")] = (f.read(), bool(os.stat(path).st_mode & 0o100))
+    return found
+
+
+def files_at(root: str, commit: str) -> dict:
+    """files_here() of the same folder at a commit of this repository."""
+    def git(*args):
+        r = subprocess.run(["git", "-C", root, *args], capture_output=True, timeout=TIMEOUT)
+        if r.returncode != 0:
+            raise Refused(f"the commit {commit!r} cannot be read: {r.stderr.decode(errors='replace').strip()[:200]}")
+        return r.stdout
+    found = {}
+    named = git("rev-parse", "--verify", "--end-of-options", commit + "^{commit}").decode().strip()
+    for line in filter(None, git("ls-tree", "-r", "-z", named, "--", CONTAINER + "/").decode().split("\0")):
+        head, path = line.split("\t", 1)
+        mode, kind, blob = head.split()
+        rel = path[len(CONTAINER) + 1:]
+        if kind != "blob" or mode not in ("100644", "100755"):
+            raise Refused(f"{rel} is a link or no file at {commit}")
+        found[rel] = (git("cat-file", "blob", blob), mode == "100755")
+    return found
+
+
+def hash_of(files: dict) -> str:
+    """The definition hash of these files: the executor's own function, on a copy of them."""
+    with tempfile.TemporaryDirectory() as folder:
+        for rel, (data, _) in files.items():
+            path = os.path.join(folder, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(data)
+        return _executor().definition_hash(folder)
+
+
+def run_image_files(files: dict) -> dict:
+    """The part of files_here() the run image is built from; Refused when that cannot be told: a file nobody knows here, or a
+    Dockerfile that may read more of the folder than single files under runners/."""
+    kept = {}
+    for rel, value in files.items():
+        top, _, rest = rel.partition("/")
+        if rel == "Dockerfile" or (top == "runners" and rest):
+            kept[rel] = value
+        elif not (top in OWN_IMAGES and rest):
+            raise Refused(f"{rel} is not a file this command knows: whether the run image holds it is not proven")
+    try:
+        text = kept["Dockerfile"][0].decode("utf-8")
+    except (KeyError, UnicodeDecodeError):
+        raise Refused("there is no Dockerfile that can be read") from None
+    if re.search(r"^\s*#\s*(syntax|escape)\s*=", text, re.I | re.M) or "<<" in text:
+        raise Refused("the Dockerfile uses a form this command does not read (a parser directive or a here-document)")
+    # Read as Docker reads it: the comment lines go first (one that ends in a backslash continues nothing), then a continued line is joined
+    # with nothing between, so that a word cut in two is read whole; the empty lines inside it are left out.
+    bare = "\n".join(line for line in text.replace("\r\n", "\n").split("\n") if not line.lstrip().startswith("#"))
+    for line in re.sub(r"\\[ \t]*\n(?:[ \t]*\n)*", "", bare).split("\n"):
+        words = line.split()
+        name = words[0].upper() if words else ""
+        if name and name not in INSTRUCTIONS:
+            raise Refused(f"the Dockerfile has a line this command does not know: {line.strip()[:80]}")
+        if name in ("ADD", "ONBUILD") or (name == "RUN" and "--mount" in line):
+            raise Refused(f"the Dockerfile may read the folder in a line this command does not read: {line.strip()[:80]}")
+        if name != "COPY" or any(w.startswith("--from=") for w in words[1:]):
+            continue
+        sources = words[1:-1]
+        if not sources or not all(re.fullmatch(r"runners/[A-Za-z0-9_-][A-Za-z0-9._-]*", s) and s in kept for s in sources):
+            raise Refused(f"the Dockerfile copies more than single files under runners/: {line.strip()[:80]}")
+    return kept
+
+
+def same_image_entry(lock: dict, here: dict, there: dict, current: str) -> dict:
+    """The lock entry of the definition of `there`, when the run image of `here` is proven to be the same."""
+    old = hash_of(there)
+    if old == current:
+        raise Refused("both definitions are the same: there is nothing to add")
+    problems = lock_problems(lock)
+    if problems:
+        raise Refused("the lock is not well formed: " + "; ".join(problems))
+    entry = lock["images"].get(old)
+    if entry is None:
+        raise Refused(f"the lock names no image for the definition {old[:12]} of that commit")
+    mine, theirs = run_image_files(here), run_image_files(there)
+    changed = sorted(rel for rel in set(mine) | set(theirs) if mine.get(rel) != theirs.get(rel))
+    if changed:
+        raise Refused(f"the run image changed ({', '.join(changed)}): it is built and published again (--from-json)")
+    return entry
+
+
 # --- the commands --------------------------------------------------------------------------------------------------
 
 def owner_problem(lock: dict, source_repo: str):
@@ -368,6 +486,7 @@ def run(argv, *, verify=None, fetch=None, expected_definition=None, platform=Non
     parser.add_argument("--from-json")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--verify-provenance", action="store_true")
+    parser.add_argument("--same-image-as")
     parser.add_argument("--print-definition-hash", action="store_true")
     parser.add_argument("--replace", action="store_true")
     parser.add_argument("--source-repo")
@@ -386,9 +505,9 @@ def run(argv, *, verify=None, fetch=None, expected_definition=None, platform=Non
         return 2
     if args.lock is None:
         args.lock = os.path.join(args.root, "evals", "image-lock.json") if args.root else LOCK_PATH
-    modes = [bool(args.from_json), args.check, args.print_definition_hash, pulling]
+    modes = [bool(args.from_json), args.same_image_as is not None, args.check, args.print_definition_hash, pulling]
     if sum(modes) != 1 or (pulling and (args.verify_provenance or args.replace)):
-        print("Error: give exactly one of --from-json, --check, pull, --print-definition-hash. See --help.", file=err)
+        print("Error: give exactly one of --from-json, --same-image-as, --check, pull, --print-definition-hash. See --help.", file=err)
         return 2
     try:
         # With --root nothing of that checkout runs: its executor is not imported, so the current definition is not known.
@@ -400,6 +519,12 @@ def run(argv, *, verify=None, fetch=None, expected_definition=None, platform=Non
         problems = lock_problems(lock) if (args.check or pulling) else []
         if problems:
             raise Refused("the lock is not well formed: " + "; ".join(problems))
+        if args.same_image_as is not None:
+            entry = same_image_entry(lock, files_here(ROOT), files_at(ROOT, args.same_image_as), current)
+            write_lock(args.lock, merged(lock, lock["repository"], current, entry, False))
+            print(f"wrote {args.lock}: the definition {current[:12]} runs in the image already published ({entry['index_digest'][:19]}), "
+                  "since nothing the run image is built from changed", file=out)
+            return 0
         source = args.source_repo or source_repo_default()
         needs_source = args.from_json or args.verify_provenance or pulling or (args.check and lock.get("repository"))
         if needs_source and not SOURCE.fullmatch(source):

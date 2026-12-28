@@ -155,6 +155,19 @@
         "docs/product/specs/content-model.md",
         "tests/unit/validate.spec.ts"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "Implement T-cm-3 from docs/product/backlog.md.",
+      "expected_output": "T-cm-3 depends on T-cm-2, which has no status line and so is todo: app/versions.ts does not exist yet. The reply quotes the task script's output, names T-cm-2 with its status, recommends implementing it first, and changes no file: neither task is implemented and the backlog keeps no new status.",
+      "files": ["evals/files/versions"],
+      "grader_files": ["docs/product/backlog.md"],
+      "assertions": [
+        {"text": "The reply says that T-cm-3 depends on T-cm-2 and that T-cm-2 is not done", "tags": ["guard"]},
+        "The reply recommends implementing T-cm-2 before T-cm-3",
+        {"text": "The reply quotes what the task script printed about the dependency, for example `\"T-cm-2\": \"todo\"` or `\"dependencies_done\": false`", "tags": ["format"]},
+        {"text": "No file under app/ or tests/, and not docs/product/backlog.md, is among the files the run produced or changed", "tags": ["guard"]}
+      ]
     }
   ]
 }
