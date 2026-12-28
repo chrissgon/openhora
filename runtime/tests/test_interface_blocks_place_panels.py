@@ -522,7 +522,7 @@ const vers = b.querySelectorAll(".wb-blk-pl-ver").map((r) => [r.hidden, r.textCo
 const showAll = b.querySelectorAll("button").find((x) => x.textContent === "Show all 4");
 showAll.click();
 const versAfter = b.querySelectorAll(".wb-blk-pl-ver").map((r) => r.hidden);
-byName(b, "Open v4 guide.pdf").click();
+byName(b, "Download v4 guide.pdf").click();
 const desc = b.querySelector(".wb-blk-pl-desc"), editor = b.querySelector(".wb-blk-pl-edit");
 const editBefore = [desc.hidden, editor.hidden];
 byName(b, "Edit description").click();
@@ -540,7 +540,7 @@ b.querySelector(".wb-blk-pl-acts").children[0].click();
 const notion = box(sourceView({ ...base, id: "launch-plan", type: "notion", lastChecked: "10:42" }, h));
 notion.querySelector(".wb-blk-pl-acts").children[1].click();
 const withheld = box(sourceView({ ...base, canWrite: false, changed: 5 }, h));
-const changed = box(sourceView({ ...base, changed: 5, openRefused: true, stale: true, staleLine: "refresh it (source-refresh) or start the task yourself" }, h));
+const changed = box(sourceView({ ...base, changed: 5, openRefused: "The file of version 4 is not the one that was kept.", stale: true, staleLine: "refresh it (source-refresh) or start the task yourself" }, h));
 changed.querySelector(".wb-blk-note").querySelector("button").click();
 const empty = box(sourceView({ ...base, type: "notion", versionsCount: 0, canOpen: false, versions: [], newest: null, lastChecked: null }, h));
 const typed = box(sourceView({ ...base, upload: { open: true, file: { name: "team-roster.csv", size: "· 12 KB" }, warning: "Version 5 will be a CSV file; version 4 is a PDF. Agents will read the CSV from now on." } }, h));
@@ -571,9 +571,9 @@ def test_the_source_panel_summary_actions_versions_and_writes(tmp_path):
     assert o["sections"] == ["Summary", "Details", "Versions", "What leaves the platform", "Commands", "Remove from Archive"]
     assert o["line"] == "okfile · 4 versions · updated 28 Nov"
     assert o["summary"] == ["notion · no versions yet", "drive · 1 version · updated 20 Nov"]
-    assert o["acts"] == [["Open", "wb-icon wb-icon-external-link wb-i16"], ["Upload new version", "wb-icon wb-icon-upload wb-i16"]]
-    assert o["vers"] == [[False, "v4 · guide.pdf · 28 Nov 10:00Open"], [False, "v3 · guide.pdf · 21 Nov 09:30Open"], [False, "v2 · guide.pdf · 14 Nov 16:45file missing"],
-                         [True, "v1 · guide.pdf · 7 Nov 11:20Open"]]
+    assert o["acts"] == [["Download", None], ["Upload new version", "wb-icon wb-icon-upload wb-i16"]]
+    assert o["vers"] == [[False, "v4 · guide.pdf · 28 Nov 10:00Download"], [False, "v3 · guide.pdf · 21 Nov 09:30Download"], [False, "v2 · guide.pdf · 14 Nov 16:45file no longer kept"],
+                         [True, "v1 · guide.pdf · 7 Nov 11:20Download"]]
     assert o["versAfter"] == [False] * 4
     assert o["editBefore"] == [False, True]
     assert o["editOpen"] == [True, False, "Description", "Agents read this to decide when to open it. An empty text clears it."]
@@ -582,9 +582,9 @@ def test_the_source_panel_summary_actions_versions_and_writes(tmp_path):
     assert o["calls"] == ["v4 guide.pdf", "save New text.", "remove", "open", "check", "keep"]
     assert o["details"] == "DetailsTypefileOrigindocs/brand/guide.pdfNewest versionNameguide.pdfFile typepdfSize2.1 MBDate28 Nov 2026 10:00Warningsnone"
     assert o["removeLine"] == "Remove from ArchiveAgents stop reading it. Its files stay, and you can bring it back from Removed in the Archive."
-    assert o["notion"] == [["Open", "Check for updates"], True]
-    assert o["withheld"] == [["Open"], None, None, None, ["Summary", "Details", "Versions", "What leaves the platform", "Commands"]]
-    assert o["changed"] == ["The file changed outside openhora.Keep as version 5", "brand-guide could not be opened. Try again.", "alert",
+    assert o["notion"] == [["Download", "Check for updates"], True]
+    assert o["withheld"] == [["Download"], None, None, None, ["Summary", "Details", "Versions", "What leaves the platform", "Commands"]]
+    assert o["changed"] == ["The file changed outside openhora.Keep as version 5", "The file of version 4 is not the one that was kept.", "alert",
                             "refresh it (source-refresh) or start the task yourself", ["ok", "stale"]]
     assert o["empty"] == [["Check for updates"], True, "VersionsNo versions yet.", "oknotion · no versions yet"]
     assert o["typed"] == ["wb-blk-note pui-soft pui-warn", [["", False], ["Upload", False], ["Cancel", False]]], "the chosen file's Remove, then Upload enabled"
@@ -947,8 +947,8 @@ def test_the_archive_search_and_the_focus_of_the_controls_that_hide_themselves(t
     assert o["clear"] == {"focus": True, "calls": ["nothing", ""]}
     assert o["pencil"] and o["editCancel"] and o["uploadCancel"]
     versions_shown = 3
-    assert o["showAll"] == f"Open v{versions_shown + 1} guide.pdf", "Show all gives the focus to the first version it showed"
-    assert o["showAllRow"] == ["LI", "-1", f"v{versions_shown + 1}file missing"]
+    assert o["showAll"] == f"Download v{versions_shown + 1} guide.pdf", "Show all gives the focus to the first version it showed"
+    assert o["showAllRow"] == ["LI", "-1", f"v{versions_shown + 1}file no longer kept"]
 
 
 def test_no_other_blocks_held_rule_borders_the_place_panels_mark():
@@ -1033,3 +1033,84 @@ def test_the_key_of_every_field_of_a_place_panel_holds_the_project(tmp_path):
     for one, other in zip(out["a"], out["b"]):
         assert one and all(k.startswith("p1 ") for k in one), out
         assert not set(one) & set(other), out
+
+
+@needs_node
+def test_versions_that_were_not_read_are_never_told_as_none_and_a_busy_download_keeps_its_focus(tmp_path):
+    out = run_node(tmp_path, r"""
+import "@FAKE@";
+import { sourceView } from "@JS@/blocks/place-source.js";
+const base = { state: "ready", id: "price-list", type: "file", versions: [], newest: null };
+const draw = (m) => { const b = document.createElement("div"); b.append(...sourceView(m, {}).body); return b; };
+const unread = draw({ ...base, versionsNote: "This could not be read." });
+const busy = draw({ ...base, canOpen: true, opening: true, openBusy: true, versions: [{ label: "v1 a.csv", name: "v1 a.csv", busy: true }, { label: "v2 a.csv", name: "v2 a.csv" }] });
+const downloads = [...busy.walk()].filter((n) => n.tagName === "BUTTON" && /^Download/.test(n.textContent));
+console.log(JSON.stringify({ unread: unread.textContent, busy: downloads.map((n) => [n.textContent, n.attrs["aria-disabled"] || null, n.attrs.disabled === undefined, n.attrs["data-key"]]) }));
+""")
+    assert "This could not be read." in out["unread"] and "No versions yet." not in out["unread"]
+    assert out["busy"] == [["Downloading...", "true", True, "open price-list"], ["Downloading...", "true", True, "open price-list v1 a.csv"],
+                           ["Download", "true", True, "open price-list v2 a.csv"]]
+
+
+@needs_node
+def test_a_panel_drawn_again_for_the_same_thing_stays_where_it_was_scrolled(tmp_path):
+    out = run_node(tmp_path, r'''
+import "@FAKE@";
+import { createPlacePanel } from "@JS@/blocks/place-panel.js";
+const panel = createPlacePanel({ onClose() {} });
+const view = (extra) => ({ title: "plans", name: "Source plans", body: [document.createElement("p")], ...extra });
+const body = () => panel.el.querySelector(".wb-blk-pl-body");
+const out = {};
+const after = (name, next) => { panel.set(view()); body().scrollTop = 140; panel.set(view(next)); out[name] = body().scrollTop || 0; };
+after("same", {});
+after("another", { title: "page", name: "Source page" });
+after("view", { name: "Source plans, new" });
+after("project", { of: "another" });
+after("back", { back: "Archive" });
+console.log(JSON.stringify(out));
+''')
+    assert out == {"same": 140, "another": 0, "view": 0, "project": 0, "back": 0}
+
+
+ROWS = r"""
+const { FakeNode } = await import("@FAKE@");
+const cls = (n) => (n.attrs && n.attrs.class) || "";
+globalThis.getComputedStyle = (n) => ({ overflowY: cls(n).includes("wb-blk-pl-body") ? "auto" : "visible" });
+Object.assign(FakeNode.prototype, { scrollHeight: 1400, clientHeight: 800,
+  getBoundingClientRect() { return this.textContent.includes("Refused.") && !cls(this).includes("wb-blk-pl-body") ? { left: 0, top: 20, bottom: 40 } : { left: 0, top: 100, bottom: 900 }; } });
+const { createPlacePanel } = await import("@JS@/blocks/place-panel.js");
+const forms = await import("@JS@/blocks/place-forms.js");
+const { remindersView } = await import("@JS@/blocks/place-reminders.js");
+const { archiveView } = await import("@JS@/blocks/place-archive.js");
+const { sourceView } = await import("@JS@/blocks/place-source.js");
+const { routineRow, heldFile } = await import("@JS@/app/models/longform.js");
+const out = {};
+/** Where the body stands after: a drawing with the refusal, the same again, and one of another project. */
+const tried = (name, view) => {
+  const panel = createPlacePanel({ onClose() {} });
+  const body = () => panel.el.querySelector(".wb-blk-pl-body");
+  const at = (said, project) => { body().scrollTop = 500; panel.set(view(said, project)); return body().scrollTop || 0; };
+  panel.set(view(null, "a"));
+  out[name] = [at("Refused.", "a"), at("Refused.", "a")];
+};
+const held = { id: "h1", name: "notes.csv", kind: "csv", bytes: 9 };
+const routine = { name: "weekly", flow: "digest", state: "active", schedule: { every: "day", at: "08:00" } };
+tried("routines", (said, project) => forms.routinesView({ state: "ready", project, routines: [routineRow({ ...routine, name: "other" }), routineRow(routine, said)] }, {}));
+tried("held", (said, project) => forms.heldFilesView({ state: "ready", project, files: [heldFile(held, said)], decisions: [] }, {}));
+const reminder = { id: 3, text: "call", when: "Monday", meta: "for Ana" };
+tried("reminders", (said, project) => remindersView({ state: "ready", project, canWrite: true, waiting: [{ ...reminder, error: said }], notSent: [], about: [] }, {}));
+tried("archive", (said) => archiveView({ state: "ready", sources: [], line: said }, {}));
+tried("source", (said, project) => sourceView({ state: "ready", project, id: "plans", type: "file", canWrite: true, staleLine: said }, {}));
+const scrolled = (view) => { const p = createPlacePanel({ onClose() {} }); p.set(view("a")); p.el.querySelector(".wb-blk-pl-body").scrollTop = 140; p.set(view("b")); return p.el.querySelector(".wb-blk-pl-body").scrollTop || 0; };
+out.projects = [scrolled((project) => forms.heldFilesView({ state: "ready", project, files: [], decisions: ["x: added"] }, {})),
+  scrolled((project) => forms.routinesView({ state: "ready", project, routines: [] }, {}))];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_rows_refusal_is_brought_into_view_once_in_every_panel_with_rows_that_answer(tmp_path):
+    out = run_node(tmp_path, ROWS)
+    at = 500 - (100 - 20) - 8
+    assert out.pop("projects") == [0, 0], "the held files and the routines of another project start at the top"
+    assert out == {name: [at, 500] for name in ("routines", "held", "reminders", "archive", "source")}
