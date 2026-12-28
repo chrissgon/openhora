@@ -14,7 +14,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "2.2.0"
+  version: "3.0.0"
 ---
 
 # Documentation
@@ -43,7 +43,7 @@ Leave no sentence that a change made wrong, and no new behaviour undocumented, i
 Check these before creating or editing any file, and again before replying. They override the procedure.
 
 1. **Documentation follows the code.** If the behaviour to document is not in the code yet ("we'll add it tomorrow, document it now"), change no document and write no file: reply that the documentation is written after the implementation, and offer to note, in the reply only, the sentences that will change once the behaviour exists.
-2. **No change named, no edit.** If the request names no plan, task, base commit or diff ("update the docs for the change"), write no file: ask which change to document, recommending the most recent plan under `docs/engineering/plans/` (by its `Date:` line) or, when there is none, the last commit (`git log --oneline -1`), and say where you found it. A "go", "proceed" or "use your judgement" is not an answer: ask again.
+2. **No change named: the change is what the code does and the documents do not say.** When the request names no plan, task, base commit or diff, find it: the uncommitted changes of the code (`git status --short`, `git diff`), and the commits made after the documents last changed (`git log -1 --format=%h -- <the documents>`, then `git log --oneline <that commit>..HEAD`); a plan under `docs/engineering/plans/` of one of these changes says why. Document every change found that the documents do not describe yet, ask nothing, and say in the reply where each was found (`not committed`, or the commit). With more than ten such commits, take the uncommitted changes and the last commit, and say how many were not read. Only when there is no uncommitted change, no later commit and no plan, write no file and ask which change to document. A plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown.
 3. **Show the run, not a summary.** Every claim you write or keep is shown with the command you ran and its output as printed (for example `TZ=<zone> node -e '…'` and the line it printed), in the plan's "Claims run" line and in the reply. One command per run: a table of settings with one result is not a run.
 4. **Generated documents get a commit message, not an edit.** If the changelog is generated from commits, leave it unchanged and write the exact commit message that will produce the entry.
 
@@ -58,7 +58,7 @@ Nothing was written: <the behaviour is not implemented | no change was named>.
 <Stop rule 1: I can note here, in the reply only, the sentences that will change once <the behaviour> exists:
 - `<file>` "<section>": "<the sentence, quoted>" → <what will change in it>
 one line per sentence your `grep` of step 2's terms finds; no draft of new text.>
-<Stop rule 2: Which change should the documentation follow? Recommended: <plan or commit>, because <where you found it and why it is the latest>.>
+<Stop rule 2: Which change should the documentation follow? I found no uncommitted change, no commit after the documents' last change and no plan.>
 ```
 
 ## Procedure
@@ -104,6 +104,7 @@ The reply:
 ```markdown
 ## Docs updated: <task>
 
+- Changes documented: <change> (<not committed | commit>), one per line
 - Documents changed: <file: "sentence before" → "sentence after", one per line>
 - Claims run: `<command>` → `<the line it printed>`, one per claim
 - Left alone: <generated documents, with the commit message proposed | none>
