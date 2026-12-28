@@ -1,0 +1,8 @@
+{
+  "package": "sonnet-3b",
+  "table": {
+    "LEVEL_ONE_JOB_REVIEW": "Grande: um trabalho só, de uma vez, e depois uma revisão com {model}. Uma revisão pode deixar passar uma falha: leia as mudanças antes de aceitar.",
+    "MODEL_YOURS": "{model} vai fazer: foi você quem escolheu."
+  },
+  "same_as_english": []
+}
