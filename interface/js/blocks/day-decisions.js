@@ -9,6 +9,7 @@ import { icon } from "../frame/icons.js";
 import { arrowNav } from "../frame/arrows.js";
 import { syncChildren, keepFocus, holdFocus } from "./children.js";
 import { loadingLine } from "./spinner.js";
+import { stateParts } from "./place-panel.js";
 import { kindLower } from "./inbox-model.js";
 import { panel, createHead, title, section, errorNote, withheldLine, avatar, backButton, closeButton } from "./task-detail-parts.js";
 import { WORDS, dayItemName, dayRegionName, pastTenNote, underDelegation, decidedName, resultChip, reversalLine } from "./task-detail-model.js";
@@ -73,31 +74,52 @@ export function daySection(name, items, onOpen, lookOf, note = "") {
 }
 
 /**
- * @param {{ onClose: () => void, onOpenItem: (id: number) => void, lookOf?: import("./task-detail-parts.js").LookOf, onGrip?: () => void, size?: string | null }} handlers
+ * `onRetry` returns when its read answered: until then Try again is off.
+ * @param {{ onClose: () => void, onOpenItem: (id: number) => void, onRetry?: () => unknown, lookOf?: import("./task-detail-parts.js").LookOf,
+ *   onGrip?: () => void, size?: string | null }} handlers
  */
-export function createDayDecisions({ onClose, onOpenItem, lookOf, onGrip, size = null }) {
+export function createDayDecisions({ onClose, onOpenItem, onRetry, lookOf, onGrip, size = null }) {
   const { el, grip } = panel({ size, onGrip, onEscape: () => onClose() });
   const head = createHead(onClose, () => {});
   const body = h("div", { class: "pui-card-content wb-blk-tk-body" });
   el.append(head.el, body);
   arrowNav(body, ".wb-blk-tk-row");
-  /** The sentence of the error state: the block's own READ_FAILED of `format.js`, or the caller's (`sayError`), kept for the next sets. */
-  let failed = /** @type {string} */ (WORDS.readFailed);
+  /** @typedef {{ state: "loading" | "ready" | "error", day: string, reviews?: import("./task-detail-model.js").DayItem[],
+   *   delegated?: import("./task-detail-model.js").DayItem[], delegatedTotal?: number, said?: Parameters<typeof stateParts>[0] }} Model */
+  /** The loading line or the failure drawn, kept while it says the same: a new node would be told again, and a loading sign would start over. */
+  let told = { key: "", parts: /** @type {HTMLElement[]} */ ([]) };
+  /** @type {Model | null} */
+  let last = null;
+  /** The Try again of the day drawn: another day's is not off for this one's read. */
+  let retried = { day: "", run: /** @type {(() => unknown) | undefined} */ (undefined) };
+
+  /** Read again; once the read answered, the same failure is drawn anew, so that it is told once more. */
+  function retry() {
+    const answer = /** @type {any} */ (onRetry ? onRetry() : undefined);
+    if (!answer || typeof answer.then !== "function") return answer;
+    return Promise.resolve(answer).finally(() => { told = { key: "", parts: [] }; if (last) set(last); });
+  }
 
   /**
-   * @param {{ state: "loading" | "ready" | "error", day: string, reviews?: import("./task-detail-model.js").DayItem[],
-   *   delegated?: import("./task-detail-model.js").DayItem[], delegatedTotal?: number }} model
    * `delegated`: the decisions taken under a delegation that the feed does not show (past its first 10); `delegatedTotal`: the read's total of the day.
+   * `said`: why the day cannot be drawn, in the state "error" (`app/models/panel-state.js`).
+   * @param {Model} model
    */
-  function set({ state, day, reviews = [], delegated = [], delegatedTotal = 0 }) {
-    const empty = state === "ready" && !reviews.length && !delegated.length;
-    el.setAttribute("aria-label", dayRegionName(day, state, empty, size));
+  function set(model) {
+    const { state, day, reviews = [], delegated = [], delegatedTotal = 0, said = { kind: "failed", text: WORDS.readFailed, retry: true } } = model;
+    last = model;
+    if (day !== retried.day) retried = { day, run: () => retry() };
+    // nothing listed is none taken only when the read counted none: those under a delegation that the feed shows are not listed here
+    const empty = state === "ready" && !reviews.length && !delegated.length && !delegatedTotal;
+    const failed = state === "error" && (said.kind === "failed" || said.kind === "refused");
+    el.setAttribute("aria-label", dayRegionName(day, state === "error" && !failed ? "ready" : state, empty, size));
     if (state === "loading") el.setAttribute("aria-busy", "true"); else el.removeAttribute("aria-busy");
     head.set({ heading: title("Decisions agents took on ", day) });
+    const key = state === "ready" ? "" : JSON.stringify([day, state, state === "error" ? said : null]);
+    if (key !== told.key) told = { key, parts: !key ? [] : state === "loading" ? [loadingLine(WORDS.dayLoading)] : stateParts(said, retried.run) };
     /** @type {HTMLElement[]} */
     let wanted;
-    if (state === "loading") wanted = [loadingLine(WORDS.dayLoading)];
-    else if (state === "error") wanted = [errorNote(failed)];
+    if (key) wanted = told.parts;
     else if (empty) wanted = [h("div", { class: "wb-blk-tk-empty" }, h("p", { class: "wb-blk-t-small", text: WORDS.dayEmpty }))];
     else {
       wanted = [h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-lead", text: WORDS.dayLead })];
@@ -106,15 +128,7 @@ export function createDayDecisions({ onClose, onOpenItem, lookOf, onGrip, size =
     }
     keepFocus(body, () => syncChildren(body, wanted));
   }
-  /**
-   * The sentence the error state says from the next set on: a read the service does not have says its own sentence (decision Q-1), not "The read
-   * failed."; "" gives the block's own back.
-   * @param {string} text
-   */
-  function sayError(text) {
-    failed = text || WORDS.readFailed;
-  }
-  return { el, set, grip, sayError };
+  return { el, set, grip };
 }
 
 /**

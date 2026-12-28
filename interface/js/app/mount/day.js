@@ -2,14 +2,15 @@
 // The mount of SCREEN-28, the decisions agents took on one day (`#/p/<id>/agent-decisions/<day>`), opened from the feed's day summary line (FLOW-34).
 // It holds the day's activity summary read (`activity-summary`, G-25), the runtime's clock (`clock`, G-6: the times in the runtime's zone) and the read
 // of each decision the summary names (`pending-item`, the one its card makes, so opening an item asks nothing again), through the read cache, and lets
-// them go when the route moves to another day or closes. The list stands in the drawer (`models/day.js`); a service without the summary read draws the
-// error state with "This needs a newer openhora service." (decision Q-1). An item opens its decision's card with "Back to the day's decisions" (activity
-// REQ-64); Close and Escape go back to the building.
+// them go when the route moves to another day or closes. The list stands in the drawer (`models/day.js`); why it cannot be drawn is what every panel says
+// (`models/panel-state.js`), in the list's own frame, with Try again reading the summary again. An item opens its decision's card with "Back to the day's decisions" (activity
+// REQ-64), and takes the focus into it; coming back gives it to the list. Close and Escape go back to the building.
 
 import { createScreen } from "../../screens/day_decisions.js";
 import { dayHash } from "../routes.js";
 import { openCard } from "./card.js";
 import { dayOf, decisionsOf } from "../models/day.js";
+import { createFollow } from "../waiting.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -18,6 +19,9 @@ import { dayOf, decisionsOf } from "../models/day.js";
 
 /** The name a card opened from the day's list goes back to ("Back to the day's decisions", activity REQ-64). */
 export const OPENER_NAME = "the day's decisions";
+
+/** Kept across mounts: the list an item's press left takes the focus again when the person comes back to it. */
+const follow = createFollow();
 
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
@@ -29,7 +33,7 @@ export function mount(first) {
 
   const screen = createScreen({
     layout: first.layout, agentLook: first.agentLook, ...(first.frame ? { frame: first.frame } : {}),
-    handlers: { day: { onClose: () => close(), onOpenItem: (id) => open(id) } },
+    handlers: { day: { onClose: () => close(), onOpenItem: (id) => open(id), onRetry: () => held?.summary.reload() } },
   });
   // the list's own Escape closes it: the shell does not close a second layer for the same press
   screen.list.el.addEventListener("keydown", (/** @type {KeyboardEvent} */ event) => { if (event.key === "Escape") event.preventDefault(); });
@@ -45,6 +49,7 @@ export function mount(first) {
   function open(id) {
     const { project, day } = ctx.route;
     if (!project || !day) return;
+    follow.press(ctx.frame, `${project}/${day}`);
     openCard(ctx, project, id, { name: OPENER_NAME, hash: dayHash(project, day) });
   }
 
@@ -85,12 +90,13 @@ export function mount(first) {
     const items = {};
     if (held) for (const [id, handle] of held.items) items[String(id)] = handle.state();
     const clock = held && held.clock ? held.clock.state().value : null;
-    const offset = clock && typeof clock === "object" && "offset_minutes" in clock ? Number(/** @type {any} */ (clock).offset_minutes) || 0 : 0;
+    // no zone, no time: the rows stay, and get theirs when the clock is read
+    const offset = clock && typeof clock === "object" && "offset_minutes" in clock ? Number(/** @type {any} */ (clock).offset_minutes) || 0 : null;
     // a client with no summary read is a service without the route: the list says so (decision Q-1)
     const none = { value: undefined, error: { status: 404, word: "not_found", message: "" }, loaded: true };
-    const view = dayOf(day, { summary: held ? held.summary.state() : none, items, offset });
-    screen.list.sayError(view.error || "");
+    const view = dayOf(day, { summary: held ? held.summary.state() : none, items, offset, service: ctx.service });
     screen.set({ day: view });
+    follow.drawn(next.frame, `${next.route.project}/${day}`);
   }
 
   update(first);
@@ -100,6 +106,8 @@ export function mount(first) {
     dispose() {
       release();
       screen.set({ day: null });
+      screen.dispose();
+      follow.disposed();
     },
   };
 }

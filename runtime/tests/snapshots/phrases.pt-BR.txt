@@ -625,22 +625,34 @@ LABEL_REJECT: Rejeitar
 LABEL_RELEASE: Liberar
 LABEL_SAVE_GOOGLE: Salvar no Google Drive
 LABEL_SAVE_MICROSOFT: Salvar no OneDrive
+LARGE_CHOSEN: model-x vai fazer: é a nossa escolha para trabalho grande de código.
+LARGE_NOT_FINISHED: model-x vai fazer este trabalho grande. Ele não terminou um trabalho deste tamanho no nosso teste. Confira o resultado com cuidado.
+LARGE_NOT_TESTED: model-x vai fazer este trabalho grande. Não testamos esse modelo em um trabalho deste tamanho. Confira o resultado com cuidado.
 LEVEL_CHANGE: Mudar o tamanho
 LEVEL_LARGE: Grande: todos os passos, com uma revisão.
 LEVEL_NAMED: Você escolheu este trabalho, então ele tem todos os passos.
 LEVEL_NOT_READ: Tamanho não conhecido: todos os passos.
 LEVEL_NO_SMALL: Não é pequena: pode mexer com segurança.
+LEVEL_ONE_JOB: Grande: um trabalho só, de uma vez, sem uma revisão separada. Leia as mudanças antes de aceitar.
 LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
 LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
 LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
 LEVEL_YOURS: Você escolheu o tamanho.
 LINE_BROKE: Algo deu errado, e talvez eu não tenha terminado o que você pediu. Antes de enviar de novo, envie "/pending" para ver o que espera por você.
+LP_AGAIN_REJECT: Enviei de novo o pedido de aprovação #42. Para recusar, toque no botão dele ou diga "não" logo depois.
+LP_AGAIN_RELEASE: Enviei de novo a entrega #42. Para liberar, use o botão dela.
+LP_AGAIN_RELEASE_NO_BUTTONS: Enviei de novo a entrega #42. Para liberar, siga o que está escrito nela.
 LP_AND: e
+LP_APPROVED: Aprovei o item 3: Ana Lima.
+LP_APPROVED_CANCEL: Aprovei o item 3: Ana Lima. Se não era este, me peça para cancelar.
 LP_DAY_OR_POSITION: Isso pode ser o dia (6) ou 2 da lista (7). Diga o número.
 LP_LAST_NOT_SHOWN: A lista tem mais itens do que mostrei; diga o número.
 LP_NONE: Nenhum da lista é yes. Diga o número.
 LP_ORDINAL_CLASH: Você quer o evento 3 ou 2 da lista (evento 5)? Diga o número.
+LP_REJECTED: Rejeitei o item 3: Ana Lima.
+LP_REQUEST: pedido 42: Quarterly review
 LP_SEVERAL: Mais de um da lista é yes: 8. Diga o número.
+LP_SHOWN_AGAIN: O item 3 não pode ser desfeito depois. Confira o pedido de aprovação abaixo: para aprovar, toque no botão ou diga "sim".
 LP_VALUE_ACCOUNT: do Example Calendar
 LP_VALUE_CLOCK: às 13:00
 LP_VALUE_DAY: na Wed 21/10/2026
@@ -698,7 +710,6 @@ MR_WHICH_SAY_TWO: Diga "lê o 3 do Inbox" ou "do Archive".
 MR_WHICH_TYPED: Diga qual você quer: R-17, R-18.
 NAMES_MORE:  e mais 3
 NAT_ASK_ID: Qual número? Diga de novo com o número na mensagem.
-NAT_ASK_REMIND_HINT: Isso parece um lembrete: escreva em palavras, por exemplo "me lembra sexta às 17h de pegar a encomenda na portaria".
 NAT_ASK_WHICH: Qual arquivo você quer dizer? Responda com o número.\none, two, three
 NAT_DECISION_CARD: Uma decisão nunca é aprovada por uma frase solta. Enviei de novo o pedido de aprovação #42, para você ver exatamente o que aprova. Toque no botão dele, ou diga "aprovo" logo depois.
 NAT_DECISION_NO_CARD: Uma decisão nunca é tomada por uma frase solta, e não consegui enviar o pedido de aprovação agora. Envie /pending.
@@ -720,7 +731,10 @@ NAT_READ_REPLY: (mostrado onde foi pedido)
 NAT_TYPE_IT: Isso muda algo, então é feito pelo comando, não por uma frase. Envie: /pending
 NAT_USED: Usei: Ana Lima.
 NAT_WHICH_DECISION: Qual decisão? Diga o número dela na mesma frase.
+NOTHING_NO_POSTS_PLANNED: Nada a fazer: não há posts planejados para a semana.
+NOTHING_NO_REPLY: Nada a fazer: ninguém respondeu com os números da semana.
 NOTHING_TO_ACT: Ana Lima: nada aguarda uma ação sua.
+NOTHING_UPSTREAM: Não foi preciso: um passo anterior não tinha nada a fazer.
 NOTHING_WAITS: Ana Lima: nada pendente para você.
 NOT_ACCEPTED: As configurações deste projeto ainda não foram aceitas, então não fiz nada. Quem cuida da plataforma precisa aceitar.
 NOT_ANSWERABLE: A decisão pendente 12 é do tipo plan: ela se aprova ou se rejeita, não se responde.
@@ -873,6 +887,7 @@ NW_ITEMS_WHEN_TODAY: às 13:00
 NW_ITEMS_YESTERDAY: ontem
 NW_MAIL_ASK_BODY: O que o e-mail para ana@mail.example deve dizer?
 NW_MAIL_ASK_BODY_REPLY: O que a resposta deve dizer?
+NW_MAIL_ASK_CONTACT: Para qual endereço vai o e-mail? Responda com o número, ou escreva outro endereço. Para mais de uma pessoa, escreva os endereços.
 NW_MAIL_ASK_MESSAGE: Achei 3 e-mails. Qual deles? Responda com o número.
 NW_MAIL_ASK_MESSAGES_OVER: Achei 3 e-mails, e um pedido de aprovação aceita no máximo 10. Quais? Responda com os números (os 3 mais novos estão listados).
 NW_MAIL_ASK_SENDER: Nenhum e-mail desse remetente traz todas essas palavras. Estes as trazem no remetente ou no assunto. Responda com o número do que você quer.
@@ -882,6 +897,7 @@ NW_MAIL_ASK_SUBJECT: Qual o assunto do e-mail para ana@mail.example?
 NW_MAIL_ASK_TO: Qual o e-mail de Ana Lima?
 NW_MAIL_ASK_TO_UNNAMED: Qual o e-mail de quem vai receber?
 NW_MAIL_BY_DATE: Ainda não sei escolher e-mails por data: diga os números (peça a lista dos seus e-mails para vê-los).
+NW_MAIL_CONTACTS_FAULT: Não usei a sua lista de contatos, porque ela tem um erro. Qual é o endereço de e-mail de quem vai receber?
 NW_MAIL_LIST_CHANGED: Sua caixa de e-mail mudou desde que listei essas mensagens, então não fiz nada. Peça de novo que eu listo outra vez.
 NW_MAIL_NONE: Nenhuma mensagem da última leitura de notes.example tem todas estas palavras: move, review.
 NW_MAIL_NO_FOLDERS: Ainda não posso mover e-mails da conta ana@mail.example: nenhuma pasta está configurada para isso. As pastas são listadas nas configurações do projeto.
@@ -1183,10 +1199,12 @@ RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de no
 RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
 RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
+RUN_FILES_NOT_PLACED: Alguns arquivos deste trabalho não entraram no projeto. Eles estão listados no fim, cada um com o motivo. Responda aqui para o trabalho ser feito de novo, ou libere para seguir sem eles.
 RUN_FILES_NOT_READ: Alguns arquivos deste trabalho não entraram no projeto, porque o arquivo que já está lá não pôde ser lido (por exemplo, ele é grande demais ou parece ter uma senha). Eles estão listados no fim. Corrija esses arquivos e responda aqui para o trabalho ser feito de novo (a versão nova pode substituir esses arquivos), ou libere para seguir sem eles.
 RUN_FILES_NOT_SEEN: Esta tarefa pode usar a internet. Por segurança, ela não viu os outros arquivos do projeto. Se ela disser que falta algo no projeto, confira antes.
 RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. O que pode ir está guardado: responda aqui e o trabalho continua a partir daí.
 RUN_FILES_REFUSED_AGAIN: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Responda aqui e o trabalho será feito de novo.
+RUN_FILES_REFUSED_CHOICE: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Libere para seguir sem eles, ou responda aqui com o que deve mudar.
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.
@@ -1228,12 +1246,18 @@ STATE_WAITING: Esperando você: Ana Lima, Bruno Reis.
 STATE_WAITS: O que espera por você: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decisão 42)
 STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
+STEP_DID_NOT_SAY: Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
+STEP_LEFT_A_PART: Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
 TAP_REPLACED: Este pedido de aprovação foi trocado por um mais novo, então nada foi feito. Use o mais novo.
 TASK_COST_PAUSED: O limite da conta que roda o modelo foi atingido no meio desta tarefa. Ela usou cerca de <spent> de <limit> dólares, e o que sobrou é pouco para refazer o trabalho. Nada foi guardado. Se você começar de novo mais tarde, ela pode usar até mais <limit> dólares.
 TASK_COST_STOPPED: Esta tarefa parou para não passar do limite de custo dela. Ela usou cerca de <spent> de <limit> dólares e não terminou. Nada foi guardado. Se você começar de novo, ela pode usar até mais <limit> dólares.
 TASK_COST_UNKNOWN: Esta tarefa parou no meio, e não deu para saber quanto ela usou dos <limit> dólares dela. Para não passar do limite, ela não começou de novo sozinha. Nada foi guardado. Se você começar de novo, ela pode usar até mais <limit> dólares.
+TASK_LIMIT_TOKENS: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
+TASK_LIMIT_TOKENS_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
+TASK_LIMIT_USD: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
+TASK_LIMIT_USD_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TEXT_LIMIT_FILE_LEFT: O arquivo que veio junto não foi guardado.
 TEXT_LIMIT_POINT: .
 TEXT_LIMIT_WAY_FILES: Envie em partes menores ou como arquivo.

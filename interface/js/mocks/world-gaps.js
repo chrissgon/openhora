@@ -588,7 +588,7 @@ function sourceAddAndImport(ctx, P, body) {
 function sourceVersions(P, id) {
   sourceOf(P, id);
   return {
-    source: id,
+    source: id, total: (P.gap.versions[id] || []).length,
     versions: (P.gap.versions[id] || []).slice().reverse().map((v) => ({ version: v.version, name: v.name, type: v.type, bytes: new TextEncoder().encode(v.text).length, label: v.label, at: v.at, kept: true })),
   };
 }
@@ -971,7 +971,7 @@ export async function projectRoute(ctx, state, P, method, parts, query, body) {
     if (head === "sources" && n === 5 && parts[2] === "versions") {
       const v = sourceVersion(P, parts[1], Number(parts[3]));
       if (parts[4] === "text") return json({ source: parts[1], version: v.version, text: v.text });
-      if (parts[4] === "file") return { status: 200, body: null, raw: { text: v.text, type: v.type } };
+      if (parts[4] === "file") return { status: 200, body: null, raw: { text: v.text, type: "application/octet-stream", name: `${parts[1]}-v${v.version}.${(/\.([a-z0-9]{1,5})$/.exec(v.name) || [])[1] || "bin"}` } };
     }
     if (head === "agents" && n === 3 && parts[2] === "autonomous-work") return json(await autonomousWork(P, parts[1]));
     if (head === "agents" && n === 3 && parts[2] === "memories") return json(memories(P, parts[1], query));

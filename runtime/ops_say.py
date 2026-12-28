@@ -157,7 +157,7 @@ def chat_memory(messages: list, settled: set, quiet=frozenset()) -> str:
     for n, m in enumerate(messages):
         if m["role"] == "assistant" and m.get("task_id") in settled:
             start = n + 1
-    private = ops_natural.private_ids(messages)      # a reminder in a language no table ships: the router named it after the line was stored
+    private = ops_natural.private_ids(messages)      # a reminder in a language no table ships: the interpreter named it after the line was stored
     kept = [m for m in messages[start:] if (m["role"] == "user" and m.get("id") not in private and not m["text"].startswith("/") and not state_question(m["text"])
                                             and natural.decision(m["text"]) is None and turn_gate.private_kind(m["text"]) is None
                                             and not ops_natural.is_placeholder(m["text"])) or
@@ -339,7 +339,7 @@ def _again(project: str, said: str, sender, message_id: int, extras: dict) -> di
 def _carried(extras: dict, channel: str, offered=None) -> dict:
     """What a turn hands back to the shell beside its reply (the proposal to add the line to the instructions; on a messaging app the card to send again, the lead, the typed line,
     the file and the plan's question)."""
-    return {**({"instruction_proposal": offered} if offered else {}), **({"resend": extras["resend"]} if "resend" in extras else {}), **({"lead": extras["lead"]} if channel == "messaging" and "lead" in extras else {}), **({"resend_forced": True} if extras.get("resend_forced") else {}),
+    return {**({"instruction_proposal": offered} if offered else {}), **({"resend": extras["resend"]} if "resend" in extras else {}), **({"lead": extras["lead"]} if channel == "messaging" and "lead" in extras else {}), **({"resend_forced": True} if extras.get("resend_forced") else {}), **({"again": extras["again"]} if "again" in extras else {}),
             **({"typed": extras["typed"]} if channel == "messaging" and "typed" in extras else {}),
             **({"attachment": extras["attachment"]} if channel == "messaging" and "attachment" in extras else {}),
             **({"plan_confirm": extras["plan_confirm"]} if channel == "messaging" and "plan_confirm" in extras else {}),

@@ -20,6 +20,7 @@ from expected_kit import extend
 
 lab = st.load("lab")
 ops = st.load("ops")
+phrases = st.load("phrases")
 ops_core = st.load("ops_core")
 workcopy = st.load("workcopy")
 skill_meta = st.load("skill_meta")
@@ -432,7 +433,8 @@ def test_limit_14_everything_passes_the_credential_scan_before_it_leaves(tree, m
     assert token() in (Path(out["run_dir"]) / "cwd" / "docs" / "business" / "market.md").read_text()
     item = ops.pending(path, out["pending_id"])
     assert token() not in item["body"] and "<line removed: it held what looks like a credential (" in item["body"]
-    assert item["body"].startswith("- Analysis: docs/business/market.md\n") and item["payload"]["body_masked"] == 1
+    said = phrases.en("RUN_FILES_NOT_PLACED") + "\n\n"      # the card says first that a file stayed out
+    assert item["body"].startswith(said + "- Analysis: docs/business/market.md\n") and item["payload"]["body_masked"] == 1
     assert token() not in repr(out)
 
 

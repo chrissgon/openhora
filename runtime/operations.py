@@ -67,7 +67,7 @@ do, so that the generated tables and the shells cannot differ). A row:
                  cost      none, provider (a live read or write through a provider) or model (a metered model call: the row's `model` column is not False)
                  what      the text the catalog of version 1 serves, verbatim
                  about     the text written for the model, served from version 2 (at most 300 characters; no address, no name, no long number)
-                 slots     {slot the router writes: {"kind": int | ints | word | span | when, "param": the parameter of the operation it fills, "since": version}}, in the
+                 slots     {slot the interpreter fills: {"kind": int | ints | word | span | when, "param": the parameter of the operation it fills, "since": version}}, in the
                            order the catalog lists them (a slot is never served before its row; a row of `since` 2 holds slots of `since` 2)
                `runtime/registry.py` is the one reader for the layers above; `natural.CLASSES` and `natural.NATURAL` are views of these records
 
@@ -94,17 +94,17 @@ HELP_WIDTH = 27
 # The classes (contracts/runtime.md, "Natural requests"; every row's `natural.class`):
 #
 #   R  a read: runs at once, checked by the policy as the typed command is
-#   N  a notice or an own write of the person's (a reminder): runs at once; a choice of the router's, or a time it normalised, asks first
+#   N  a notice or an own write of the person's (a reminder): runs at once; a choice of the interpreter's, or a time a model normalised, asks first
 #   W  a confirmed write (cancel, stop, retry, a routine's brakes and edits, a held file): never run from a line; the reply is the exact command to send
 #   D  a decision (approve, reject, release, answer, go ahead): never decided from a line; the reply points to its card, which is sent again
 #   E  an effect on the person's own accounts (a calendar event, an e-mail, a file in their drive): never run from a line; the reply is the exact operation to
 #      run, which ends in a card of the exact content (package NR-5 routes a line into them with slots)
 #   G  gated elsewhere (consent, mode, model, configuration, sources, the instructions, the terminal's own verbs): never run; the reply names the place and
 #      the exact command
-#   work  the planning agent's own work (say, request, route) and `ask`, which only the router's `Operation: ask` reaches
+#   work  the planning agent's own work (say, request, route) and `ask`, which only the interpreter's operation `ask` reaches
 #
 # A slot's kind: int (digits written in the line), ints (several integers, each written in the line), word (a piece of the line as it is written: an id, a path), span (a
-# span of the normalised line: a text), when (the router's normalised time, the typed `When:` line).
+# span of the normalised line: a text), when (a time, normalised).
 
 # The catalog version a line may reach (PLAN-BRAIN section 4.2, SPEC-CATALOG-BATCH OPEN-CB-3). `natural.NATURAL` and the served catalog (runtime/interpreter_catalog.py) show only the
 # rows and the slots whose `since` is at most this number; `natural.CLASSES` keeps every row (a class is a property of the operation on every path, so a typed command of a row of
@@ -251,10 +251,10 @@ OPERATIONS = (
                  "slots": {"id": {"kind": "int", "param": "pending_id", "since": 1}}}},
     {"name": "plan-level", "call": "plan_level",
      "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "sha256", "kind": "str", "required": True},
-              {"name": "level", "kind": "choice", "required": True, "choices": ("small", "standard", "large")},
-              {"name": "delivery", "kind": "int"}),
+              {"name": "level", "kind": "choice", "choices": ("small", "standard", "large")},
+              {"name": "delivery", "kind": "int"}, {"name": "form", "kind": "choice", "choices": ("steps", "one-go")}),
      "channels": ("terminal",), "model": False, "channel_arg": True,
-     "help": "change the size of the change of a plan (small, standard or large; --delivery for a request of several): a new plan replaces the old one, which can no longer be approved",
+     "help": "change a plan before you approve it: the size of the change (--level small, standard or large), or a large one in steps and not in one go (--form steps, or one-go); --delivery for a request of several: a new plan replaces the old one, which can no longer be approved",
      "natural": {"class": "G", "since": 5, "order": 218, "privacy": "own", "cost": "none",
                  "what": "change the size of a plan (from its card)",
                  "about": "Change the size of the change of a plan, from its card; id is the card's number.",
@@ -654,6 +654,21 @@ OPERATIONS = (
      "natural": {"class": "R", "since": 1, "order": 12, "privacy": "own", "cost": "none",
                  "what": "the project's sources: what files there are",
                  "about": "Choose this to list the project's sources, the files the platform reads; not the person's mail and calendar items, which items lists.",
+                 "slots": {}}},
+    {"name": "source-versions", "call": "source_versions", "args": ({"name": "source_id", "kind": "str", "required": True, "flag": "source", "label": "id"},),
+     "channels": ("page",), "model": False,
+     "help": "the versions of one source, newest first: number, the file's name, type, size, date, how it came, and whether its original file is still kept",
+     "natural": {"class": "G", "since": 5, "order": 225, "privacy": "own", "cost": "none",
+                 "what": "the versions of a source",
+                 "about": "The versions of a source.",
+                 "slots": {}}},
+    {"name": "source-version-file", "call": "source_version_file",
+     "args": ({"name": "source_id", "kind": "str", "required": True, "flag": "source", "label": "id"}, {"name": "version", "kind": "int", "required": True}),
+     "channels": ("page",), "model": False, "channel_arg": True,
+     "help": "the original file of one version of a source, compared with its record before the first byte is sent, as a file to save and never as a page; also for the page opened on another device of the network",
+     "natural": {"class": "G", "since": 5, "order": 226, "privacy": "own", "cost": "none",
+                 "what": "the original file of a version",
+                 "about": "The original file of a version.",
                  "slots": {}}},
     {"name": "attachments", "call": "attachments", "args": (), "channels": ("terminal", "chat", "page", "messaging"), "model": False, "channel_arg": True,
      "help": "the files people sent through a messaging app (from a messaging app, only the ones you sent): those held for your answer (name, kind, size, the source each would become, when it expires), the latest decisions, the day's count and the limits; a held file is in the data folder, never in a run, a prompt or the sources folder",
@@ -1455,7 +1470,7 @@ GROUPS = {
     "instructions-write": {"operations": ("instructions-set", "instructions-add"), "kind": None},   # writing the person's standing instructions (L40): the terminal and the page alone BY DEFAULT, whatever a policy lists today (a later package makes it a grant); not `instructions`, the read operation of the group `read`
     "profile-edit": {"operations": ("profile-set", "profile-accept", "profile-reject", "profile-propose"), "kind": None},   # writing an agent's profile, or proposing a change to it (L40, AC1): set, accept and reject are the terminal's and the page's alone BY DEFAULT, whatever a policy lists, and a proposal writes nothing; not `profile`, the read operation of the group `read` (one group, not two: the policy record has room for a few groups more, runtime/tests/test_policy_widening_mask.py)
     "verdict": {"operations": ("verdict",), "kind": None},
-    "sources": {"operations": ("source-add", "source-import", "source-refresh", "source-describe", "sources"), "kind": None},
+    "sources": {"operations": ("source-add", "source-import", "source-refresh", "source-describe", "sources", "source-versions", "source-version-file"), "kind": None},
     # ATT-1: files sent through a messaging app. `add-sources` is the group of everything about them (a messaging app takes a file only when its policy lists it,
     # by default none does; the page keeps its ceiling unless its policy narrows it; the MCP mode has no row). `add-sources-direct` is a grant of the messaging
     # channel: the file a listed sender sends becomes a version of a source at once, with no card; it holds the one call the bridge makes after a fetch

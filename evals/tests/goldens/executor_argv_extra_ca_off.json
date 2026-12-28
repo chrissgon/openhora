@@ -336,7 +336,7 @@
    ]
   ],
   "return": {
-   "definition_sha256": "<TAG>a1fb63bcaa918ab86979062381655e566d4d91105253e09e9ab8",
+   "definition_sha256": "<DEFINITION>",
    "host_platform": "linux/arm64",
    "image": "wb-eval:<TAG>",
    "image_digest": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
@@ -490,7 +490,7 @@
    ]
   ],
   "return": {
-   "definition_sha256": "<TAG>a1fb63bcaa918ab86979062381655e566d4d91105253e09e9ab8",
+   "definition_sha256": "<DEFINITION>",
    "host_platform": "linux/arm64",
    "image": "ghcr.io/example/wb-eval@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "image_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -680,7 +680,7 @@
   }
  },
  "names": {
-  "image": "ghcr.io/chrissgon/openhora-eval@sha256:bd3065ef996230264f69e251d2166fac4ffea0265f50f4ed8a3017c526c9e325",
+  "image": "ghcr.io/example/wb-eval@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "keys_image": "wb-eval-keys:<TAG>",
   "network": "wb-eval-net-<TAG>",
   "proxy": "wb-eval-proxy-<TAG>",

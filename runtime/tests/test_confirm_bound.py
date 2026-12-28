@@ -742,7 +742,7 @@ def test_the_preview_says_the_most_it_can_cost_and_never_so_of_a_model_that_is_n
         assert part in said, part + " | " + said
     assert "computer" not in said and "computador" not in said and "MiB" not in said
     usd, minutes = LIMITS[name]
-    for adapter in ("api", "agents-dir", "another-runner"):
+    for adapter in ("agents-dir", "another-runner"):
         case.routing["adapter"] = adapter
         other = case.call()["message"]
         assert not_stopped(language, usd, minutes) in other and not re.search(AT_MOST[language], other), other
@@ -766,9 +766,9 @@ def test_the_web_search_says_how_many_searches_are_left_today(world, monkeypatch
 
 def test_the_adapters_that_stop_at_the_amount_are_the_ones_whose_runner_takes_it():
     said = {path.parent.name for path in REPO.glob("adapters/*/adapter.json") if json.loads(path.read_text(encoding="utf-8")).get("stops_at_cost") is True}
-    assert said == {"claude-code"}, "the api runner looks only at an estimate of what goes in, before the call: it does not stop at the amount"
+    assert said == {"claude-code"}, "the other runner does not stop at the amount"
     price = lambda name: ops_media_stock.price_sentence({}, {"adapter": name}, "VID_PRICE_AT_MOST", 0.6, 300)
-    assert all("at most 0.60 dollars" in price(name) for name in said) and "can cost more" in price("api") and "can cost more" in price("nobody")
+    assert all("at most 0.60 dollars" in price(name) for name in said) and "can cost more" in price("agents-dir") and "can cost more" in price("nobody")
     for name in said:      # shown from the runner's own code: the flag reaches the tool's own spend limit
         assert re.search(r'--max-budget-usd "\$MAX_COST"', (REPO / "adapters" / name / "run-prompt.sh").read_text(encoding="utf-8")), name
 
