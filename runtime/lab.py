@@ -1222,12 +1222,27 @@ class _CostStop(Exception):
 
 
 class _BudgetStop(Exception):
-    """The run's key proxy stopped the attempt at its token budget: no pause and no new start, since the same work would meet the
-    same budget. `why` is what the attempt's failure says; `usd` the dollars counted when the stop is the limit in dollars, else None."""
+    """The run's key proxy stopped the attempt at its budget, or the adapter's tool says it stopped itself at the amount it was given: no
+    pause and no new start, since the same work would meet the same limit. `why` is what the attempt's failure says; `usd` the dollars the
+    attempt spent when the stop is the limit in dollars, else None."""
 
     def __init__(self, why: str, usd=None):
         super().__init__(why)
         self.why, self.usd = why, usd
+
+
+RAW_LIMIT = 8 * 1024 * 1024      # a result event is small; the mark of a larger file is not looked for past this
+
+
+def _manifest(adapter: str) -> dict:
+    """The adapter's adapter.json, {} when it has none or it cannot be read. "cost_stop_marker" (optional) is the text its result file,
+    outputs/raw.json, holds when the tool stopped itself at --max-cost-usd: said by the tool, never guessed from what was spent."""
+    try:
+        with open(os.path.join(LAB.ROOT, "adapters", adapter, "adapter.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 TASK_TOKEN_STOP = 100_000_000      # the least of the second stop behind a limit in dollars (token_stop)
@@ -1337,7 +1352,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
              LabError("limit_before") at once, and a limit met by the run is LabError("limit_spent") in place of the wait and the new
              start the lab makes by itself; the pause stays set for every other run. False, the default, waits as the lab does
     cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the key proxy of each
-             start stops it at its limit in dollars (upstream_prices; result "money_stop": the dollars the run spent), and the limit is for
+             start stops it at its limit in dollars (upstream_prices; or its tool
+             stops itself there; result "money_stop": the dollars the run spent, at least; "files_left", at this and
+             at every other stop at a limit: how many files its last start had written in its copy), and the limit is for
              the run, all its starts together: before every start after the first, and before the wait of a pause, the new start is given
              what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed,
              with the kind and the reason of the last attempt, the reason followed by "; " and NOT_ALLOWED or NOT_KNOWN, and with
@@ -1444,11 +1461,12 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         staged, _ = _lab_call(LAB.stage_run, case_dir, eval_cfg, skill_dir, [], case, None)
         return staged
 
+    tool_mark = _manifest(adapter).get("cost_stop_marker")
     last = {}       # how the last attempt ended, for a run that a cost limit keeps from starting again
 
     def after_run(case_dir, root, why, delta, staged):
         last.clear()
-        last["why"] = why
+        last["why"], last["files"] = why, 0
         hook = None
         if finish is not None:
             try:
@@ -1460,9 +1478,15 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             shutil.move(run_tmp, os.path.join(root, "out", "tmp"))  # replaced next, then returned with out/
         if hook:
             raise LabError("copy", hook)
-        if why and not LAB.STOPPING.is_set() and LAB.budget_stop(os.path.join(root, "out")):
-            left = os.path.join(root, "out")
-            raise _BudgetStop(why, costs.counted_usd(left) if LAB.money_stop(left) else None)  # before the attempts read it as an exhausted account, or try the same work again
+        if why and spec.get("index") is not None:      # finish() has taken its own files away
+            made = LAB.changes(case_dir, spec["index"], staged)
+            last["files"] = len(made["created"]) + len(made["modified"])
+        left = os.path.join(root, "out")
+        by_tool = bool(why and cost_of is not None and spec["max_cost"] and tool_mark and tool_mark in LAB.read_text(os.path.join(left, "raw.json"), RAW_LIMIT))
+        if why and not LAB.STOPPING.is_set() and (by_tool or LAB.budget_stop(left)):
+            # The amount was reached, so the attempt spent at least that, also when one answer could not be counted.
+            usd = max(costs.counted_usd(left) or 0.0, float(spec["max_cost"])) if by_tool or LAB.money_stop(left) else None
+            raise _BudgetStop(why, usd)  # before the attempts read it as an exhausted account, or try the same work again
 
     spec = {"dest": dest, "names": [] if no_tools else [skill], "label": f"task run {os.path.basename(dest)}", "runner": runner,
             "model": model, "account": {"key": adapter, "markers": eval_cfg["account_limit"], "probe": probe},
@@ -1498,7 +1522,7 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     except _BudgetStop as stop:
         if LAB.STOPPING.is_set():  # a stop that arrived while the folders returned is still a stop
             return failed("stopped", stop.why)
-        result["budget_stop"] = True
+        result["budget_stop"], result["files_left"] = True, last["files"]
         if stop.usd is not None:      # what the starts before it spent is known, else this one would not have begun
             before = [cost_of(os.path.join(dest, name)) for name in os.listdir(dest) if name.startswith(costs.ATTEMPT_PREFIXES)]
             result["money_stop"] = stop.usd + sum(x or 0 for x in before)

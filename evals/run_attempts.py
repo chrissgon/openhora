@@ -108,7 +108,7 @@ def attempt(lab, spec, hooks, counts) -> dict:
             before_run = _hook(hooks, "before_run")
             if before_run:
                 before_run(case_dir, root, staged)
-            before = lab.file_index(case_dir, staged)
+            before = spec["index"] = lab.file_index(case_dir, staged)
             web = bool(spec.get("web"))
             extra = spec.get("env_extra") or {}
             extra = dict((extra(root) if callable(extra) else extra) or {})
@@ -158,6 +158,8 @@ def run(lab, spec, hooks=None) -> dict:
     "money" ({"prices", "tokens"}, with "max_cost": each start's key proxy stops it at what "max_cost" says then; only the task
     runtime gives it), and "no_tools" (absent is false: the call is made with no tools, so no base commit is made, after_base is not
     called and the adapter is told so; with "web" it is a ValueError before the first attempt).
+
+    "index" is written, not read: the file index of the copy as this attempt began (file_index()), for a hook that asks what a failed attempt wrote.
 
     hooks is an object whose attributes are optional callables: before_attempt(), build(case_dir, root),
     after_base(case_dir, root), stage(case_dir) -> list, before_run(case_dir, root, staged),
