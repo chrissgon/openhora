@@ -761,6 +761,9 @@ NOT_RELEASABLE: A decisão pendente 12 é do tipo plan: ela se responde, não se
 NOT_SENT_BACK: #12 não pode voltar para ser corrigido. Só pode voltar código que uma revisão não aprovou, enquanto essa revisão estiver aberta.
 NOT_STARTED: O agente planner não pode começar agora: it is the only free slot. Nada foi feito.
 NO_CARD: Decida pela mensagem que enviei a você. Para vê-la de novo, envie /pending.
+NO_LIMIT_CONSENT: O model-x trabalha sem limite de dinheiro, como você escolheu. Numa chave paga, os limites de chaves pagas continuam.
+NO_LIMIT_NOTICE: Com 0, o openhora tira o limite de dinheiro do model-x, também quando ele segue sem você.\nNa assinatura, uma tarefa pode usar tudo o que resta da sua conta e tentar até <tries> vezes.\nNuma chave paga, é dinheiro de verdade, e os limites de chaves pagas continuam.\nOs planos que você já aprovou continuam com o limite deles. As rotinas aprovadas que podem usar este modelo precisam da sua aprovação de novo.\nO trabalho que você começou sem um plano segue a regra nova a partir da próxima tarefa.
+NO_LIMIT_NO_PRICE: Não sabemos o preço deste modelo: o uso aparece em tokens, não em dólares.
 NO_MATCH: Nenhuma fonte deste projeto parece falar disso. Se você sabe qual é, escreva @ e o nome dela: 41, 42.
 NO_REPLY: (sem resposta)
 NO_SOURCES: Este projeto ainda não tem nenhuma fonte que eu possa ler. Adicione uma primeiro, na página da plataforma.
@@ -1015,6 +1018,7 @@ PLAN_NEXT: Aprove com /approve 2
 PLAN_NOT_LAST: Para confirmar, responda "sim" à pergunta que termina em "Posso?", ou peça de novo.
 PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou responda a ela, ou peça de novo.
 PLAN_NOT_PLANNED: Não planejado 3: the first item. O que o agente de planejamento disse:
+PLAN_NO_LIMIT: Sem limite de dinheiro no model-x: foi você quem escolheu. Numa chave paga, os limites de chaves pagas continuam.
 PLAN_READING: Estou lendo primeiro a sua mensagem mais nova, então não fiz nada com esta resposta. Se a minha pergunta ainda valer, responda de novo.
 PLAN_REPAIR_ROUND: Se uma revisão pedir mudanças, o trabalho pode voltar uma vez para ser corrigido e revisado de novo, sem você se as suas configurações permitirem. São mais duas execuções por revisão. Depois disso, você decide.
 PLAN_REPLACED: Este plano foi trocado. Veja o novo.

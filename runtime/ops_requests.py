@@ -201,14 +201,15 @@ def _combined(ctx: dict, request: dict, routed: list) -> dict:
     mine = ops_language.project_of(cfg)
     exists = ops_waits._exists(cfg["project"])
     large = ops_large.models(ctx, request)
+    mark = lambda tasks: ops_models.mark_no_limit(ctx, request, tasks)      # noqa: E731
     out = plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=[], forced=forced, project_language=mine,
-                       imported=_imported(cfg), exists=exists, large=large)
+                       imported=_imported(cfg), exists=exists, large=large, mark=mark)
     ops_flows.vet(ctx, out["tasks"])
     past = []
     for skill in dict.fromkeys(t["skill"] for t in out["tasks"] if t.get("skill")):
         past += core._stored(ctx, ctx["store"].task_runs_of_skill, skill)
     return plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=past, forced=forced,
-                        project_language=mine, imported=_imported(cfg), exists=exists, large=large) if past else out
+                        project_language=mine, imported=_imported(cfg), exists=exists, large=large, mark=mark) if past else out
 
 
 def with_routes(decision: dict, routed: list) -> dict:

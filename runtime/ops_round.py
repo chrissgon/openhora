@@ -239,7 +239,7 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
                     if not [d for d in t["depends_on"] if d in inside]:
                         t["depends_on"] = [task["key"]] + t["depends_on"]
                     plan.assign(t, skills, imported=(ctx["cfg"].get("imported_skills") or {}).get("skills", {}))
-                language_rules.with_language(tasks, request.get("language") or route_read.get("language"))
+                ops_models.mark_no_limit(ctx, request, language_rules.with_language(tasks, request.get("language") or route_read.get("language")))
             except (flow_files.FlowError, plan.PlanError, ValueError) as e:
                 why, tasks = f"no task can be planned from the route: {plan.why(e, core.place)}", None      # RUN-OUT-3: a mode prints it into a kept file
                 refused = e.record() if isinstance(e, plan.NotRunnable) else None
@@ -256,6 +256,7 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
         lines += [f"- {t['key']}: {t['title']} ({t.get('skill') or 'step ' + t['step']}, agent {t['agent'] or 'none'})" for t in tasks]
         lines += [""] + ([plan.passes_line(tasks), ""] if plan.passes_line(tasks) else [])
         lines += [language_rules.payload_line({"tasks": tasks, "project_language": ops_language.project_of(ctx["cfg"])})]
+        lines += ["", plan.no_limit_line(tasks)] if plan.no_limit_line(tasks) else []
         said = {"repair_rounds": 1} if plan.repairable(tasks) else {}      # #1449: this card says it, so its tasks may
         lines += ["", phrases.en("PLAN_REPAIR_ROUND")] if said else []
         decision = {"kind": "acceptance", "title": f"Accept the tasks of delivery {k}, routed after its brief",
@@ -316,6 +317,8 @@ def _backlog_subtasks(ctx: dict, task: dict) -> dict:
         lines += [f"- {t['key']}: {t['title']}" + (f" (after {', '.join(t['depends_on'])})" if t["depends_on"] else "")
                   for t in chosen["ask"]]
         lines += ["", language_rules.payload_line({"tasks": chosen["ask"], "project_language": ops_language.project_of(ctx["cfg"])})]
+        said = plan.no_limit_line(ops_models.mark_no_limit(ctx, {"id": request_id}, chosen["ask"]))
+        lines += ["", said] if said else []
         pending_id = core._stored(ctx, store.acceptance_open, task_id=request_id, what="subtasks",
                              title=f"Accept {len(chosen['ask'])} sub-task(s) of request {request_id}",
                              body="\n".join(lines), payload={"tasks": chosen["ask"]})["pending_id"]
