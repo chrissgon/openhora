@@ -428,7 +428,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
-        lost = not_placed if ending not in ("question", "gate") else []      # never on a card whose text is asked or approved
+        # never on a card whose text is asked or approved; a gate's decision says it in _effect_or_review
+        lost = [] if ending == "question" or (ending == "gate" and gate_found is not None) else not_placed
         if lost:
             notes.append(["RUN_FILES_CHANGED_MEANWHILE", {}])
         if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
@@ -595,6 +596,15 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
             if documents_list and documents_list not in cut:      # a long body was cut: never the list of what waits
                 cut = cut.encode("utf-8")[:ctx["store"].BODY_MAX - 2048 - len(documents_list.encode("utf-8"))].decode("utf-8", errors="ignore") + "\n\n" + documents_list
+        lost = payload.get("not_placed") or []      # the same for the files left out: its list is never cut
+        if lost:
+            notes.append(["RUN_FILES_CHANGED_MEANWHILE", {}])
+            lost_list, room = _lost_list(lost), ctx["store"].BODY_MAX - 2048
+            if len(f"{cut}\n\n{lost_list}".encode("utf-8")) > room:
+                tail = "\n\n".join(part for part in (documents_list if payload.get("held") else "", lost_list) if part)
+                cut = cut.encode("utf-8")[:room - len(tail.encode("utf-8")) - 2].decode("utf-8", errors="ignore") + "\n\n" + tail
+            else:
+                cut = f"{cut}\n\n{lost_list}"
         if notes:
             payload["notes"] = notes + list(decision["payload"].get("notes") or [])
             cut = refusal_note.noted(notes, cut)

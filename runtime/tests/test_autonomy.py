@@ -195,6 +195,13 @@ def test_a_run_whose_declared_file_was_left_out_is_held_in_every_mode():
             assert autonomy.review_action(reviewing, back, facts_of(mode), proven, False, consent) == "hold", (mode, proven)
 
 
+def test_a_draft_that_passes_is_held_too_when_a_declared_file_was_left_out():
+    f, task = facts_of("autonomous"), {"milestone": 0, "draft_passes": True}
+    assert autonomy.review_action(task, review("draft_with_questions"), f, True, False) == "release"
+    left = review("draft_with_questions", not_placed=["docs/business/icp.md"])
+    assert autonomy.review_action(task, left, f, True, False) == "hold"
+
+
 def test_a_skill_that_is_not_proven_is_held_in_every_mode():
     for mode in autonomy.MODES:
         assert autonomy.review_action({"milestone": 0}, review(), facts_of(mode), False, False) == "hold", mode

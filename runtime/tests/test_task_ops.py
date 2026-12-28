@@ -178,6 +178,10 @@ def test_a_declared_file_left_out_is_said_on_top_of_the_card_and_listed_at_its_e
     assert card["payload"]["body_cut"] is long_reply and CHANGED in refusal_note.ASKING
 
 
+def test_the_card_says_that_the_new_version_may_replace_the_text_that_is_there():
+    assert "(the new version may replace it)" in phrases.en(CHANGED)
+
+
 def test_a_file_the_project_already_has_byte_for_byte_is_not_reported_as_left_out(tree, monkeypatch):
     def then(result, project):
         (project / MARKET).write_bytes(open(os.path.join(result["cwd"], *MARKET.split("/")), "rb").read())

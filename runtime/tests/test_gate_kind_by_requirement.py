@@ -25,6 +25,7 @@ effect_pull_request = st.load("effect_pull_request")
 effect_reply = st.load("effect_reply")
 manifest = st.load("manifest")
 skill_meta = st.load("skill_meta")
+phrases = st.load("phrases")
 
 
 @pytest.fixture
@@ -77,6 +78,32 @@ def test_a_design_skill_that_reaches_its_gate_opens_a_review_and_never_an_effect
     assert item["payload"]["gate"]["recovered"] is True  # the person still reads exactly what the skill showed
     assert not [p for p in os.listdir(tree["data"]) if "effect" in p]
     assert not (tree["adapter"].parent.parent / "providers" / "vcs" / "calls.txt").exists()  # no provider was called
+
+
+@pytest.mark.parametrize("long_reply", [False, True])
+def test_the_review_opened_at_a_gate_says_which_file_was_left_out(tree, monkeypatch, long_reply):
+    (tree["adapter"] / "design-gate").write_text("1\n")
+    path = design_project(tree)
+    request_design(path)
+    document = tree["project"] / "docs" / "design" / "design-system.md"
+    real = lab.run_skill
+
+    def written_meanwhile(*args, **kwargs):
+        result = real(*args, **kwargs)
+        document.parent.mkdir(parents=True, exist_ok=True)
+        document.write_text("written by the person\n")
+        if long_reply:
+            result["response"] = "a line of the reply\n" * 60000 + result["response"]
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", written_meanwhile)
+    out = ops.run_next(path)
+    item = ops.pending(path, out["pending_id"])
+    assert out["ending"] == "gate" and item["kind"] == "review"
+    assert item["payload"]["not_placed"] == ["docs/design/design-system.md"]
+    assert ["RUN_FILES_CHANGED_MEANWHILE", {}] in item["payload"]["notes"]
+    assert phrases.en("RUN_FILES_CHANGED_MEANWHILE") in item["body"]
+    assert item["body"].rstrip().splitlines()[-1] == "- not placed: docs/design/design-system.md"
 
 
 # --- the rule: a kind applies to a skill that declares the class of provider that executes it ------------------------
