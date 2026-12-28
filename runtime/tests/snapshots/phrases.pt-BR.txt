@@ -633,6 +633,9 @@ LEVEL_LARGE: Grande: todos os passos, com uma revisão.
 LEVEL_NAMED: Você escolheu este trabalho, então ele tem todos os passos.
 LEVEL_NOT_READ: Tamanho não conhecido: todos os passos.
 LEVEL_NO_SMALL: Não é pequena: pode mexer com segurança.
+LEVEL_ONE_GO_ASKED: Esta mudança pode mexer com segurança. Você escolheu fazer de uma vez, então a revisão fica ligada.
+LEVEL_ONE_GO_NOT_READ: Não sabemos o tamanho desta mudança, nem se ela mexe com segurança. Você escolheu fazer de uma vez, então a revisão fica ligada.
+LEVEL_ONE_GO_NOT_READ_MODEL: Não sabemos o tamanho desta mudança, nem se ela mexe com segurança, nem se o model-x é apropriado para ela. Você escolheu fazer de uma vez, então a revisão fica ligada. Confira o resultado com cuidado.
 LEVEL_ONE_JOB: Grande: um trabalho só, de uma vez, sem uma revisão separada. Leia as mudanças antes de aceitar.
 LEVEL_ONE_JOB_REVIEW: Grande: um trabalho só, de uma vez, e depois uma revisão com model-x. Uma revisão pode deixar passar uma falha: leia as mudanças antes de aceitar.
 LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
@@ -687,6 +690,7 @@ MA_WITHHELD: Esse e-mail parece conter uma senha ou chave, então não o entregu
 MC_ASK_BODY: O que o e-mail para ana@mail.example deve dizer? Eu escrevo o texto, e você o vê no pedido de aprovação. Para enviar suas palavras exatamente como escreveu, comece com "texto exato:".
 MC_REPLY_NOT_WORDED: Não consegui escrever esta resposta, então o pedido de aprovação mostra as suas próprias palavras, como você escreveu. Confira o texto antes de aprovar.
 ML_LIST_MOVED: A lista que mostrei mudou desde então: peça a lista de novo e depois diga o número.
+MODEL_SIZE_UNKNOWN: Não sabemos o tamanho deste trabalho, nem se o model-x é apropriado para ele. Confira o resultado com cuidado.
 MODEL_YOURS: model-x vai fazer: foi você quem escolheu.
 MORE_LINE: E mais 3 esperando. Envie "/pending" para listar.
 MR_ASK: Qual e-mail? Diga o número dele, ou algumas palavras do remetente ou do assunto.

@@ -255,7 +255,7 @@ OPERATIONS = (
               {"name": "delivery", "kind": "int"}, {"name": "form", "kind": "choice", "choices": ("steps", "one-go")},
               {"name": "model", "kind": "str"}, {"name": "review", "kind": "str"}),
      "channels": ("terminal",), "model": False, "channel_arg": True,
-     "help": "change a plan before you approve it: the size of the change (--level small, standard or large), or a large one in steps and not in one go (--form steps, or one-go), the model that does the work (--model, or auto), a review at the end of a large job (--review <model>, or off); --delivery for a request of several: a new plan replaces the old one, which can no longer be approved",
+     "help": "change a plan before you approve it: the size of the change (--level small, standard or large), or a large one in steps and not in one go (--form steps, or one-go, which needs --review where the change may touch security), the model that does the work (--model, or auto), a review at the end of a large job (--review <model>, or off); --delivery for a request of several: a new plan replaces the old one, which can no longer be approved",
      "natural": {"class": "G", "since": 5, "order": 218, "privacy": "own", "cost": "none",
                  "what": "change the size of a plan (from its card)",
                  "about": "Change the size of the change of a plan, from its card; id is the card's number.",

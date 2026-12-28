@@ -84,13 +84,17 @@ def _chosen(levels: list, delivery, size: bool = True) -> dict:
 
 
 def _form(one: dict, form) -> None:
-    """Write into a route the form of a large change the person asked for: steps, or one go again."""
+    """Write into a route the form of a large change the person asked for: steps, or one go. One go is kept only where `security` is not
+    exactly False: elsewhere it is what the plan does without a word."""
     if form is not None:
         one.pop("form", None)
-        if form == plan.STEPS:
+        if form == plan.STEPS or one.get("security") is not False:
             one["form"] = form
 
 
+NEEDS_REVIEW = ("this change may touch security: in one go it needs a review at its end. Name the model that reviews (--form one-go --review "
+                "<model>), or ask for steps (--form steps)")
+KEEPS_REVIEW = "this change may touch security: in one go its review cannot be taken off. Put it back in steps first (--form steps)"
 REVIEW_LEFT = ("the review by {model} was taken away: only a job done in one go can have it. Add it again (--review) if you go back "
                "to one go")
 
@@ -128,7 +132,8 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str | None = N
     least one of level, form, model and review is needed. model: a model for every task of the delivery but the review the person
     added, or `auto`. review: the model of a review before the pull request, only of a job done in one go, or `off`. A model with no key is refused.
     "note" says that a review the person had added left with the one job. form: `steps`, for a large change the plan does in one go or a flow with that choice, whatever `security`
-    says (more care needs no proof), or `one-go`, back to it, only when `security` is exactly False. sha256 is the plan's hash the person saw. `small` only when the
+    says (more care needs no proof), or `one-go`, which needs a review (`review`, or one already there) unless
+    `security` is exactly False, and then keeps it. sha256 is the plan's hash the person saw. `small` only when the
     route's `security` is exactly False. No router runs, and no task exists before the new plan is approved. A plan that
     cannot be built again leaves the old one open."""
     if level is None and form is None and model is None and review is None:
@@ -164,8 +169,12 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str | None = N
         raise core.OpsError(f"no plan can be built: {plan.why(e, core.place)}", 1) from None
     entry = next((v for v in (combined["plan"] or {"payload": {}})["payload"].get("levels") or [] if v["delivery"] == chosen["delivery"]), {})
     if form is not None and not entry.get("steps" if form == plan.STEPS else "one_job"):
-        raise core.OpsError("this change cannot be done in one go: it may touch security" if form == plan.ONE_GO and entry.get("forms")
+        raise core.OpsError(NEEDS_REVIEW if form == plan.ONE_GO and entry.get("needs_review")
                             else "only a large feature or code change has a choice between steps and one go", 1)
+    if chosen.get("asked") and form is None and entry.get("needs_review") and not entry.get("one_job"):
+        raise core.OpsError(KEEPS_REVIEW, 1)
+    if one["route"].get("form") == plan.ONE_GO and not entry.get("one_job"):      # another size: a large one again starts in steps
+        one["route"].pop("form")
     if review not in (None, NO_REVIEW) and not entry.get("review"):
         raise core.OpsError("a review at the end can be added only to a large change done in one go", 1)
     gone = one["route"].pop("review_model", None) if not entry.get("review") else None      # its place is gone with the one job

@@ -1,0 +1,10 @@
+{
+  "package": "sonnet-3c",
+  "table": {
+    "LEVEL_ONE_GO_ASKED": "Esta mudança pode mexer com segurança. Você escolheu fazer de uma vez, então a revisão fica ligada.",
+    "LEVEL_ONE_GO_NOT_READ": "Não sabemos o tamanho desta mudança, nem se ela mexe com segurança. Você escolheu fazer de uma vez, então a revisão fica ligada.",
+    "LEVEL_ONE_GO_NOT_READ_MODEL": "Não sabemos o tamanho desta mudança, nem se ela mexe com segurança, nem se o {model} é apropriado para ela. Você escolheu fazer de uma vez, então a revisão fica ligada. Confira o resultado com cuidado.",
+    "MODEL_SIZE_UNKNOWN": "Não sabemos o tamanho deste trabalho, nem se o {model} é apropriado para ele. Confira o resultado com cuidado."
+  },
+  "same_as_english": []
+}
