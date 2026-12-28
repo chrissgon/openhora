@@ -306,7 +306,7 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `run-next` | `[--model]` | `run_next` |
 | `run-task` | `--task` `[--model]` | `run_task` |
 | `run-step` | `--task` `[--unattended]` | `run_step` |
-| `other-model` | `--model` `[--price]` `[--price-source]` `[--limit-usd]` `[--limit-tokens]` `[--web]` `[--remove]` `[--accept]` | `other_model` |
+| `other-model` | `--model` `[--price]` `[--price-source]` `[--limit-usd]` `[--limit-use]` `[--web]` `[--remove]` `[--accept]` | `other_model` |
 | `accept-config` | `--sha256` `[--adopt-sources]` `[--widen]` | `accept_config` |
 | `proof` | `[--skill]` | `proof` |
 | `verdict` | `--run` `--word` | `verdict` |

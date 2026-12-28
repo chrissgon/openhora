@@ -138,9 +138,11 @@ def test_the_command_shows_everything_and_writes_only_when_accepted(own):
     done = add(project, limit_usd="8")
     assert (done["accepted"], done["by"]) == (True, "person") and listed(project) == {OWN: {"limit_usd": 8.0}}
     assert add(project, remove=True)["accepted"] is True and listed(project) == {}
-    for channel in ("page", "messaging", "mcp"):
-        with pytest.raises(ops.OpsError):
-            ops.other_model(str(project), OWN, accept=True, channel=channel)
+    for channel in ("page", "messaging", "mcp", "chat", None):      # a caller that does not say it is the terminal is not
+        for more in ({"accept": True}, {}, {"remove": True}):
+            with pytest.raises(ops.OpsError, match="in the terminal"):
+                ops.other_model(str(project), OWN, channel=channel, **more)
+    assert listed(project) == {}
 
 
 def test_a_model_with_no_price_asks_for_one_or_for_the_word_unknown(own):
@@ -309,14 +311,14 @@ def test_a_typed_price_ten_times_too_low_is_caught_by_the_lower_stop_in_tokens(w
 
 def test_with_the_word_unknown_the_tool_gets_no_amount_and_the_tokens_are_for_all_the_starts(world, boxes, monkeypatch):  # noqa: F811
     meters(monkeypatch, tokens(300_000), tokens(1000))
-    assert go(world, "early 9.99", "ok 0.01", model=NEXT, settings={"price": "unknown", "limit_tokens": 700_000})["status"] == "ok"
+    assert go(world, "early 9.99", "ok 0.01", model=NEXT, settings={"price": "unknown", "limit_use": 700_000})["status"] == "ok"
     assert given(world) == ["none", "none"] and [b["tokens"] for b in boxes] == [700_000, 400_000] and {b["money"] for b in boxes} == {None}
 
 
 @pytest.mark.parametrize("count, reason", [({"input": 400_000}, lab.NOT_ALLOWED), ({"input": 5, "unknown_responses": 1}, lab.NOT_KNOWN)])
 def test_no_new_start_when_too_few_tokens_are_left_or_the_count_is_not_whole(world, boxes, monkeypatch, count, reason):  # noqa: F811
     meters(monkeypatch, {**tokens(0), **count})
-    out = go(world, "early 0.01", "ok 0.01", model=NEXT, settings={"price": "unknown", "limit_tokens": 700_000})
+    out = go(world, "early 0.01", "ok 0.01", model=NEXT, settings={"price": "unknown", "limit_use": 700_000})
     assert len(boxes) == 1 and out["status"] == "failed" and out["failure"]["reason"].endswith(reason)
 
 

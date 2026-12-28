@@ -339,6 +339,8 @@ def test_say_is_called_as_the_channel_mcp_and_the_client_cannot_change_it(world)
     assert "mcp" not in operations.by_name("approve")["channels"]
     # set-mode takes the channel (R4-C3) to refuse `accept` from any but the terminal; it has no tool and no chat command
     assert "mcp" not in operations.by_name("set-mode")["channels"] and "chat" not in operations.by_name("set-mode")["channels"]
+    # other-model takes it to refuse every channel but the terminal (ANY-MODEL-1): it has no tool, no chat command and no route
+    assert operations.by_name("other-model")["channels"] == ("terminal",)
     # the page's consent (give-consent, D38) is the page's alone: no tool, no chat command, no messaging
     assert operations.by_name("give-consent")["channels"] == ("page",)
     # `dispatch` takes the channel to know whether the shell can wait for the runs it starts (the page cannot); the MCP mode has no tool for it

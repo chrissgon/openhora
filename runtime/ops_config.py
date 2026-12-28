@@ -426,13 +426,13 @@ def set_model(project: str, agent: str, model: str, accept: bool = False, channe
 
 
 def other_model(project: str, model: str, price: str | None = None, price_source: str | None = None, limit_usd: str | None = None,
-                limit_tokens: int | None = None, web: bool = False, remove: bool = False, accept: bool = False, channel=None) -> dict:
+                limit_use: int | None = None, web: bool = False, remove: bool = False, accept: bool = False, channel=None) -> dict:
     """Add one model that the gate file does not list to the project, or take it out: only other_models.<model> of runtime.json changes.
     Without `accept` nothing is written: the answer shows the settings, the price a run would be limited by, what a person must know
     ("notice") and the command that accepts it ("next"). With `accept` (the terminal only) the entry is written and the hash accepted in one
     step, on the same condition as set_mode: the file was the accepted one before. `price`: other_models.parse_price; read only when
     runtime/prices.json has none for the model. The settings given replace those the model had. `remove` widens nothing, so code accepts it."""
-    if channel not in (None, "terminal"):
+    if channel not in ACCEPT_CHANNELS:
         raise core.OpsError("a model is added to a project in the terminal", 2)
     ctx = core.context(project)
     cfg = ctx["cfg"]
@@ -459,14 +459,14 @@ def other_model(project: str, model: str, price: str | None = None, price_source
                             {"model": model, "removed": True, "consents_cleared": holders, "routines_stopped": stops})
     try:
         settings = {} if price is None else {"price": other_models.parse_price(price, price_source, datetime.date.today().isoformat())}
-        settings.update({} if limit_usd is None else {"limit_usd": float(limit_usd)}, **({} if limit_tokens is None else {"limit_tokens": limit_tokens}))
+        settings.update({} if limit_usd is None else {"limit_usd": float(limit_usd)}, **({} if limit_use is None else {"limit_tokens": limit_use}))
         settings.update({"web": True} if web else {})
         other_models.checked(core.ROOT, {**{m: have[m] for m in have if m != model}, model: settings})
     except ValueError as e:
         raise core.OpsError(str(e), 2) from None
     bare = settings.get("price") == other_models.UNKNOWN
     if bare and limit_usd is not None:
-        raise core.OpsError("with --price unknown there is no limit in dollars: use --limit-tokens", 2)
+        raise core.OpsError("with --price unknown there is no limit in dollars: use --limit-use", 2)
     outside = lab.outside_entry(model)
     if outside is None:
         raise core.OpsError(f"{model} is on the workbench's own list: it needs nothing to be used", 2)
@@ -485,7 +485,7 @@ def other_model(project: str, model: str, price: str | None = None, price_source
               "consents": holders, "consents_cleared": bool(again), "routines_stopped": stops if again else None, "notice": phrases.text("MODEL_ADD_NOTICE", cfg, model=model)}
     if not accept:
         return {**answer, "written": False, "next": core._command("other-model", project, model=model, price=price, price_source=price_source,
-                                                                  limit_usd=limit_usd, limit_tokens=limit_tokens, web=web, accept=True)}
+                                                                  limit_usd=limit_usd, limit_use=limit_use, web=web, accept=True)}
 
     def edit(raw):
         raw.setdefault("other_models", {})[model] = settings
@@ -493,7 +493,7 @@ def other_model(project: str, model: str, price: str | None = None, price_source
             clear(raw)
     if again:
         clear_routines()
-    return {**_change_file(ctx, cfg, project, edit, have.get(model) == settings, False, True, answer), "written": True}
+    return {**_change_file(ctx, cfg, project, edit, have.get(model) == settings, False, accept, answer), "written": True}
 
 
 def give_consent(project: str, agent: str, model: str, mode: str, config_sha256: str, warning_sha256: str,

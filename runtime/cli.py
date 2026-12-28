@@ -90,7 +90,7 @@ Usage:
   python3 runtime/cli.py artifact --project <dir> --path <docs/...>
   python3 runtime/cli.py config   --project <dir>
   python3 runtime/cli.py accept-config --project <dir> --sha256 <hash>
-  python3 runtime/cli.py other-model --project <dir> --model <full id> [--price <prices>|unknown] [--price-source <https address>] [--limit-usd <n>] [--limit-tokens <n>] [--web] [--remove] [--accept]
+  python3 runtime/cli.py other-model --project <dir> --model <full id> [--price <prices>|unknown] [--price-source <https address>] [--limit-usd <n>] [--limit-use <n>] [--web] [--remove] [--accept]
   python3 runtime/cli.py proof    --project <dir> [--skill <name>]
   python3 runtime/cli.py verdict  --project <dir> --run <run id> --word worked|corrected|failed
   python3 runtime/cli.py sync     --project <dir> [--dry-run] [--take page|project --path <relative path>]
@@ -715,7 +715,7 @@ other-model  adds to the project a model the workbench has not tested, by its fu
           dollars for a million tokens, with --price-source, the page it was read on (a model that costs more in a long request:
           long-over=<tokens> and long-input, long-output, long-cache-read, long-cache-write and long-cache-write-1h in place of
           long=none); or --price unknown: the run is then limited in tokens alone. --limit-usd (never with unknown) and
-          --limit-tokens change the limits of one task, all its starts together; the answer names the agents and routines that hold your
+          --limit-use change the limits of one task, all its starts together; the answer names the agents and routines that hold your
           consent for the model, which end when it is taken out, added again or given the web; --web lets a skill that needs the web use it, --remove takes the model out. Then name it: request
           --model, run-next --model, set-model, routine-create --model; never default_model.
 accept-config  records the hash of docs/workbench/runtime.json you accept. Type the hash the refusal shows, after

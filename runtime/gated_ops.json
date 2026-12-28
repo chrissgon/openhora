@@ -3,7 +3,6 @@
  {"op": "set-mode", "kind": "widening", "group": "set-mode", "why": "moves an agent's autonomy mode; widening (D10, POL-1): a change of the configuration is accepted in a place, not in words"},
  {"op": "set-model", "kind": "widening", "group": "set-mode", "why": "fixes an agent to a model and so to its price; widening (D10, POL-1): accepted in a place, not in words"},
  {"op": "config", "kind": "widening", "group": "read", "why": "shows the configuration whose acceptance widens the platform; kept widening as the plan lists it although the operation itself is a read (D10, POL-1)"},
- {"op": "other-model", "kind": "widening", "group": null, "why": "adds a model the workbench has not tested, with its price and its limit; accepted in the terminal, not in words"},
  {"op": "accept-config", "kind": "widening", "group": null, "why": "accepts the configuration's hash, the act that widens everything the file allows (D10, POL-1)"},
  {"op": "routine-approve", "kind": "widening", "group": "routine-approve", "why": "approves a routine by its hash so that it fires on its own, a standing permission (D10, POL-1)"},
  {"op": "routine-resume", "kind": "operational", "group": "routine-approve", "why": "resumes a paused routine whose approval stands and whose every fire still compares the hash; asked in words, behind a confirmation the code writes"},
@@ -102,5 +101,6 @@
  {"op": "task-history", "kind": "internal", "group": "read", "why": "the recorded changes of one task, read by the page and the terminal; not served in words"},
  {"op": "reminder-recipients", "kind": "internal", "group": "reminders", "why": "who may get a reminder, by a reference and a short name, read by the page to draw its form; not served in words"},
  {"op": "source-versions", "kind": "internal", "group": "sources", "why": "the versions of one source, read by the page to draw its panel; not served in words"},
- {"op": "source-version-file", "kind": "internal", "group": "sources", "why": "the original file of one version, saved by the page on the person's device; not served in words"}
+ {"op": "source-version-file", "kind": "internal", "group": "sources", "why": "the original file of one version, saved by the page on the person's device; not served in words"},
+ {"op": "other-model", "kind": "widening", "group": null, "why": "adds a model the workbench has not tested, with its price and its limit; widening (D10, POL-1): accepted in the terminal, not in words"}
 ]}

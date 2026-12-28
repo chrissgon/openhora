@@ -327,7 +327,7 @@ OPERATIONS = (
     {"name": "other-model", "call": "other_model",
      "args": ({"name": "model", "kind": "str", "required": True}, {"name": "price", "kind": "str"},
               {"name": "price_source", "kind": "str", "flag": "price-source"}, {"name": "limit_usd", "kind": "str", "flag": "limit-usd"},
-              {"name": "limit_tokens", "kind": "int", "flag": "limit-tokens"}, {"name": "web", "kind": "flag"},
+              {"name": "limit_use", "kind": "int", "flag": "limit-use"}, {"name": "web", "kind": "flag"},
               {"name": "remove", "kind": "flag"}, {"name": "accept", "kind": "flag"}),
      "channels": ("terminal",), "model": False, "channel_arg": True,
      "help": "add a model the workbench has not tested to this project, by its full id: it shows the price, the limit of one task and the command that accepts it; --accept writes it and accepts the configuration's hash; --remove takes it out",

@@ -531,7 +531,11 @@ def _credential_stop(model: str | None = None):
     nor found in the secret store (lab.credential_missing). The model is the default model (the first lab model) when none
     is named. The reason is `secret store` when this interpreter cannot read the store at all (the library is missing), else
     `credential`. Named with the interpreter, since a scheduled job's interpreter may not read the store (open point O1)."""
-    model = lab.reference(model)["model"]      # a model the person added to the project has no entry in the gate file
+    try:
+        model = lab.resolve_model(model)
+    except lab.LabError:
+        if lab.outside_entry(model) is None:      # a model the person added to the project has no entry in the gate file
+            raise
     missing = lab.credential_missing(model)
     if not missing:
         return None

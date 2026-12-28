@@ -350,7 +350,7 @@ openhora tests a few models and chooses among them. You may use another one. We 
 |---|---|
 | Another limit for one task | `--limit-usd 8` |
 | A model whose price openhora does not know | `--price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>`: dollars for a million tokens. If a long request costs more, the command's help says what to write in place of `long=none` |
-| To use it without knowing the price | `--price unknown`: the limit of a task is then a number of tokens (5 million, or what you write with `--limit-tokens`). A task that has its own limit in dollars does not start on it |
+| To use it without knowing the price | `--price unknown`: the limit of a task is then a number of tokens (5 million, or what you write with `--limit-use`). A task that has its own limit in dollars does not start on it |
 | To let it use the web | `--web` |
 | To take it out | `--remove` |
 
