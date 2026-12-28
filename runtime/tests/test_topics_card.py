@@ -338,7 +338,7 @@ def test_a_week_with_no_slot_sends_one_notice_and_prepares_nothing(world, make):
         task = zero_world(world)
     calendar_before = Path(world["path"], CALENDAR).read_text(encoding="utf-8") if make == "no-proposed" else None
     out = run_task(world, task)
-    assert out["ok"] is False and out["code"] == "no_posts_planned" and state_of(world, task) == "failed", "no task after it runs"
+    assert out["ok"] is True and out["nothing"] == "no_posts_planned" and state_of(world, task) == "cancelled", "no task after it runs"
     ctx = ops_core.context(world["path"])
     assert world["notice"].said == ["no posts planned for week 2026-12-14"], "one notice, with the Monday after the run day"
     assert pending_of(world, task, "all") == [], "no card and no approval"
@@ -347,6 +347,47 @@ def test_a_week_with_no_slot_sends_one_notice_and_prepares_nothing(world, make):
     assert not Path(world["path"], "docs", "marketing", "content").exists(), "no content file"
     cfg = ctx["cfg"]
     assert not (Path(cfg["data_dir"]) / "step-effects").exists(), "no effect document"
+
+
+def chain_of_three(world):
+    """One request: `topics`, then two skill tasks, each after the one before."""
+    ctx = ops_core.context(world["path"])
+    made = ctx["store"].request_add(ctx["conn"], title="Week", text="Prepare the week.", flow="demo", tasks=[
+        {"key": "topics", "step": "topics-card", "args": {}, "footprint": [], "title": "Topics", "text": "x", "depends_on": []},
+        {"key": "copy", "skill": "demo-writes", "title": "Copy", "text": "x", "depends_on": ["topics"], "milestone": False},
+        {"key": "brief", "skill": "demo-writes", "title": "Brief", "text": "x", "depends_on": ["copy"], "milestone": True}])
+    return made["request"], {t["key"]: t["id"] for t in made["tasks"]}
+
+
+def rows_of(world, request):
+    ctx = ops_core.context(world["path"])
+    return {row["id"]: row for row in ctx["store"].tasks_list(ctx["conn"], request)}
+
+
+def test_a_week_with_no_post_closes_the_three_tasks_and_the_request_and_nothing_is_stuck(world):
+    Path(world["path"], CALENDAR).write_text(calendar(statuses=("published", "published", "published")), encoding="utf-8")
+    request, ids = chain_of_three(world)
+    assert run_task(world, ids["topics"])["nothing"] == "no_posts_planned"
+    rows = rows_of(world, request)
+    assert {k: rows[i]["state"] for k, i in ids.items()} == {"topics": "cancelled", "copy": "cancelled", "brief": "cancelled"}
+    assert {rows[i]["nothing_code"] for i in ids.values()} == {"no_posts_planned"}
+    assert rows[request]["state"] == "cancelled" and rows[request]["nothing_code"] == "no_posts_planned"
+    now = ops.progress(world["path"])["progress"]
+    assert now["requests"] == [] and now["stuck"] == []
+
+
+def test_a_cancel_that_comes_during_the_notice_wins(world, monkeypatch):
+    Path(world["path"], CALENDAR).write_text(calendar(statuses=("published", "published", "published")), encoding="utf-8")
+    request, ids = chain_of_three(world)
+
+    def cancel_while_telling(text):
+        ops.cancel(world["path"], request, channel="page")
+        return 1
+    monkeypatch.setattr(world["notice"], "send", cancel_while_telling)
+    run_task(world, ids["topics"])
+    rows = rows_of(world, request)
+    assert {rows[i]["state"] for i in (request, *ids.values())} == {"cancelled"}
+    assert {rows[i]["nothing_code"] for i in (request, *ids.values())} == {None}
 
 
 def test_the_notice_names_the_monday_of_the_week():
@@ -635,7 +676,7 @@ def test_an_older_unanswered_week_and_a_later_week_are_not_offered_and_stay_as_t
 def test_a_week_whose_only_proposed_rows_are_in_the_past_is_the_zero_slot_end(world):
     task = zero_world(world, calendar(statuses=("published", "published", "proposed")).replace("2026-12-18T09", "2026-12-08T09"))
     out = run_task(world, task)
-    assert out["ok"] is False and out["code"] == "no_posts_planned" and world["notice"].said == ["no posts planned for week 2026-12-14"]
+    assert out["nothing"] == "no_posts_planned" and world["notice"].said == ["no posts planned for week 2026-12-14"]
     assert pending_of(world, task, "all") == []
 
 
@@ -643,7 +684,7 @@ def test_the_zero_slot_notice_names_the_week_of_the_step_argument(world):
     Path(world["path"], CALENDAR).write_text(calendar(statuses=("published", "published", "published")), encoding="utf-8")
     task = add(world, {"week": "2026-12-24"})      # a Thursday: the notice names its Monday
     out = run_task(world, task)
-    assert out["ok"] is False and out["code"] == "no_posts_planned" and world["notice"].said == ["no posts planned for week 2026-12-21"]
+    assert out["nothing"] == "no_posts_planned" and world["notice"].said == ["no posts planned for week 2026-12-21"]
 
 
 def test_a_slot_is_today_in_its_own_time_zone_not_in_utc(world, monkeypatch):
@@ -655,7 +696,7 @@ def test_a_slot_is_today_in_its_own_time_zone_not_in_utc(world, monkeypatch):
     monkeypatch.setattr(ops_steps, "_now", lambda: "2026-12-14T05:00:00+00:00")      # the 14th at 02:00 there: the slot of the 13th is past
     task = add(world)
     task_out = run_task(world, task)
-    assert task_out["code"] == "no_posts_planned"
+    assert task_out["nothing"] == "no_posts_planned"
     found, _, week = topics_document.proposed(local, "2026-12-14T02:00:00+00:00")
     assert [s["n"] for s in found] == [2] and week == "2026-12-07"
     assert topics_document.proposed(local, "2026-12-14T05:00:00Z")[2] is None

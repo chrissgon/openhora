@@ -14,7 +14,7 @@ here but the operation and the two spans the check already verified against the 
   take(project, ctx, said, sender, extras, writes, now)   a number after a list, or a row named by an ordinal word or a value the list shows (below): the reply, or None when the line is not one
   picks(ctx, said, sender, now)   whether `take` would answer the line as a pick of the sender's live list (read-only; the bridge asks it before a clock-only line becomes a reminder)
   account_named(said, title, hint)   "google" | "microsoft" | None: the account a line names
-  verb_op(said)   "event-cancel" | "event-change" | None: the operation a line's leading verb names (a model that asked only for "the event" gets it from here)
+  verb_op(said)   "event-cancel" | "event-change" | None: the operation a line's leading verb names (what the closed numbered form and the lenient read of a model's slots check against)
 
 How the calendar is read (the reading the numbered form reads, with its rights): the sender must pass `item_refs.may_read` (the group `ask-mail`; the same sentence as the family
 when not); the calendar sources are the registered ones (`ops_natural_calendar.calendar_sources`); for each, `item_refs.read_index` checks the newest snapshot (younger than 26
@@ -90,6 +90,7 @@ import ops_natural_calendar
 import ops_natural_writes
 import ops_sources
 import phrases
+import recurrence
 import registry_data
 import snapshot_text
 import source_names
@@ -844,7 +845,9 @@ def ranked(rows: list, said: str, kind: str, value, today: datetime.date) -> lis
         score = _fit(title, _tokens(line_words))
         if score < SCORE_MIN:
             continue
-        if kind == "day":
+        if kind == "week" and not (recurrence.week_range(row["title"]) and set(words) <= set(_words(said))):          # week words that are the event's own name are no week
+            ok = today <= row["day"] <= today + datetime.timedelta(days=6)
+        elif kind == "day":
             ok = row["day"] == value
         else:
             ok = today <= row["day"] <= today + datetime.timedelta(days=WINDOW_DAYS) and (kind != "weekday" or row["day"].weekday() == value)
@@ -926,8 +929,8 @@ PROBLEM = {"not-readable": "NW_REF_NOT_READABLE"}          # the sender may not 
 
 
 def verb_op(said: str):
-    """`event-cancel`, `event-change` or None: the operation the line's leading verb names, by the closed verbs of the language tables (what the numbered form reads). Used when the
-    model could only say that it needs the event: the event is then found from the words of the line, whichever way the model asked."""
+    """`event-cancel`, `event-change` or None: the operation the line's leading verb names, by the closed verbs of the language tables (what the numbered form reads). It never
+    chooses the operation for a model's answer that cannot be used (issue 1381)."""
     tables = natural._tables(None)
     line = nw.Line(said)
     if line.lead(nw.listed(tables, "calendar", "cancel_verbs"), tables) is not None:
@@ -958,10 +961,11 @@ def names_other_object(said: str) -> bool:
     return any(words.intersection(group) for group in OTHER_OBJECTS.values())
 
 
-def asks_again(said: str) -> bool:
+def asks_again(said: str, named: bool = False) -> bool:
     """Whether a line is not a plain request to change or cancel one event: it ends in a question mark, it carries a condition after its verb ("... se chover", "... caso ..."), or it
-    holds two verbs that change or cancel ("cancela o corte e muda ..."). Such a line is asked again, whatever the model said."""
-    if said.rstrip().endswith(("?", "\uff1f")):
+    holds two verbs that change or cancel ("cancela o corte e muda ..."). Such a line is asked again, whatever the model said. `named`: the model named the change or the cancel, so a
+    question mark ("can you cancel it?") does not refuse it (issue 1381): the card asks before anything is done."""
+    if not named and said.rstrip().endswith(("?", "\uff1f")):
         return True
     tables = natural._tables(None)
     line = nw.Line(said)
@@ -1066,7 +1070,7 @@ def _none(ctx: dict, kind: str, problem, account) -> str:
         return _text(ctx, "EV_NONE_NO_SOURCE")
     if account and not _sources_of(ctx, account):
         return _text(ctx, "EV_ACCOUNT_NONE", service=SERVICE_NAME[account])
-    return _text(ctx, "EV_NAME_NONE_DAY" if kind == "day" else "EV_NAME_NONE", days=WINDOW_DAYS)
+    return _text(ctx, "EV_NAME_NONE_DAY" if kind in ("day", "week") else "EV_NAME_NONE", days=WINDOW_DAYS)
 
 
 def _code_time(said: str, now):
@@ -1108,7 +1112,7 @@ def open_event(project: str, ctx: dict, decision: dict, said: str, sender, extra
     (`args["event"]`) is the numbered form; else the words the model took out of the line as the event's name and day (`spans` target, day: B''-lite, `_by_target`); else the
     whole line is the search text, as before."""
     op, time_ = decision["op"], decision.get("time")
-    if asks_again(said):          # a question, a condition, or two verbs: nothing is opened, whatever the model said
+    if asks_again(said, named=decision.get("kind") == "op"):          # a condition or two verbs: nothing is opened, whatever the model said; a question mark only when no model named the operation
         extras["stored"] = _text(ctx, "NW_PRIVATE_REPLY")
         return _text(ctx, "IX_ASK_AGAIN")
     spans = decision.get("spans") or {}
@@ -1188,7 +1192,7 @@ def _by_target(project: str, ctx: dict, decision: dict, said: str, sender, extra
     """The reply for a change or a removal whose event the model named by its words (B''-lite): `spans["target"]` is the event's name as the line writes it and
     `spans["day"]` the day it is on, both pieces of the line that the check verified. Code finds the event with them (`_found`: the closest name over the snapshot rows and the
     events created here), never with the model's word for a number: the new time and the new title are not part of the name, so nothing is cut from the target. A target with no
-    words is asked again, a target that names another object is no event, a day code cannot read is a question; none of them opens a card.
+    words is asked again, a day code cannot read is a question; neither opens a card. The target is the model's own words for the event and is not refused by the list of other objects (issue 1381).
 
     With no day span the day is that of the target's own words, else the window search, exactly as before: the rest of the line is never read for a day ("cancela o dentista, mas nao o de
     amanha" names no day of the event). With a day span (BL5C, 2026-10-25) the day is read from two places: `own`, the day span, and `rest`, the line with the target, day, time and title
@@ -1202,10 +1206,10 @@ def _by_target(project: str, ctx: dict, decision: dict, said: str, sender, extra
     text = " ".join(str(spans.get("target") or "").split())
     if not text:
         return _text(ctx, "IX_ASK_AGAIN")
-    if names_other_object(text):          # the TARGET names a mail, a file, an address...: it is not an event
-        return _text(ctx, "IX_CANNOT_WRITE")
     if not spans.get("day"):          # no day span: the day of the target's own words, else the window search, as before; the rest of the line is never read for a day
         own = _day_named(text, now)
+        if own[0] == "none" and recurrence.week_range(text):
+            own = ("week", None)          # "this week" in the event's words narrows the search to the seven days from today
         if own[0] == "unread":
             return _text(ctx, "EV_ASK_DAY")
         return _found(project, ctx, op, time_, spans, said, sender, extras, writes, now, text, own[0], own[1])
@@ -1215,6 +1219,8 @@ def _by_target(project: str, ctx: dict, decision: dict, said: str, sender, extra
     rest = _rest_of(said, spans)
     if rest is None:          # a span the line does not hold as written: no day is read from the unstripped line
         return _text(ctx, "EV_ASK_DAY")
+    if own[0] == "none" and recurrence.week_range(spans["day"]) and _day_named(rest, now)[0] == "none":          # "this week" given as the day (issue 1381)
+        return _found(project, ctx, op, time_, spans, said, sender, extras, writes, now, text, "week", None)
     if names_other_object(rest):          # the date of a mail is not the event's day
         other = ("none", None)
     elif own[0] == "none":          # the day span names no day: only a date written in the line may stand for it, never a day word of the rest

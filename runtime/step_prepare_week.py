@@ -10,8 +10,9 @@ preparation and opens one `effect` decision bound to the hash of that post's eff
 approval of the week.
 
   read    lists the week's rows of docs/marketing/calendar.md (status topic-approved or drafted, a slot of that Monday-to-Sunday, a content file in the
-          row's Content cell), notes the inputs that were not read (docs/marketing/trends.md, the heading `## Recommendations for next week` of
-          docs/marketing/analytics.md) and the rows that have no content file yet. It fails when the calendar names another network than the platform.
+          row's Content cell), notes the inputs that were not read (docs/marketing/trends.md, the recommendations of
+          docs/marketing/analytics.md: the heading `## Recommendations for next week` or, translated, a numbered line of a section that cites `log:<n>`)
+          and the rows that have no content file yet. It fails when the calendar names another network than the platform.
   check   reads the platform's limits from its data file and the publisher's check once; for each post, in order: the content file is there and is
           text, it is not blocked, it has one slot, its post and first comment are within the platform's limits (the publisher is not asked for one that
           is not), its slot is not late and not past the token's expiry, and the publisher's dry run builds it and does not hold its key. Each gets one
@@ -133,7 +134,7 @@ def _read(ctx: steps.Context, state: dict) -> dict:
     if _optional(ctx, week_document.TRENDS) is None:
         absent.append("trends")
     notes = _optional(ctx, week_document.ANALYTICS)
-    if notes is None or week_document.RECOMMENDATIONS not in notes.decode("utf-8", "replace").splitlines():
+    if notes is None or not week_document.has_recommendations(notes.decode("utf-8", "replace")):
         absent.append("analytics")
     return {"week": args["week"], "mode": _mode(ctx), "posts": posts, "missing": missing, "absent": absent}
 

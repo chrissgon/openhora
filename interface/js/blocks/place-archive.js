@@ -64,14 +64,15 @@ export function archiveView(model, handlers) {
         h("div", { class: "wb-blk-pl-rem-l" }, h("span", { class: "wb-blk-t-muted", text: r.id }), h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: `removed ${r.date}` })), restore);
     }))) : null;
 
+  const answered = model.line ? statusLine(model.line) : null;      // the answer to a row's Restore: brought into view
   const lines = [
     model.added ? statusLine(`Source added: ${model.added}.`) : null,
     model.removed ? statusLine(`${model.removed} was removed.`, button("Undo", handlers.onUndo, { kind: "link", cls: "wb-blk-pl-inline", key: `undo ${model.removed}` })) : null,
-    model.line ? statusLine(model.line) : null,
+    answered,
   ];
   if (!total) {
     const add = model.addCommand || null;
-    return { ...base, body: [section("Sources", { count: 0, tone: "muted" }, ...lines,
+    return { ...base, heed: answered, body: [section("Sources", { count: 0, tone: "muted" }, ...lines,
       emptyBlock("No source yet. Add one with New source."), add ? command(add.label, add.text, { onCopy: handlers.onCopy }) : null), removedRow] };
   }
 
@@ -130,5 +131,5 @@ export function archiveView(model, handlers) {
   filter(model.query || "");
 
   const note = total > ROOM_DRAWS ? `The Archive room draws ${ROOM_DRAWS} of them; all ${total} are listed here.` : null;
-  return { ...base, body: [section("Sources", { count, note }, ...lines, search, list, noMatch), removedRow] };
+  return { ...base, heed: answered, body: [section("Sources", { count, note }, ...lines, search, list, noMatch), removedRow] };
 }

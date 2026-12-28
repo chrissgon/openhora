@@ -350,7 +350,7 @@ def _check_with_script(files: dict, script_path: str):
 
 def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dict, world: dict, prompt: str, extra: dict, earlier: bool = False) -> dict:
     """One contained run of the director: the answer it wrote, read back and checked. Returns {"status": "ok" | "failed", "answer": the bytes read or None, "check": the checker's object or None,
-    "bound": the transcript bytes the run read, "cost": dollars or None, "tokens": a count or None}. A cancel, a lab that is off and a refusal of `bind` raise `core.OpsError`. Whatever happens, the run
+    "bound": the transcript bytes the run read, "cost": dollars or None, "tokens": a count or None}, with "budget_stop": True when the run ended at its token budget. A cancel, a lab that is off and a refusal of `bind` raise `core.OpsError`. Whatever happens, the run
     folder (`outputs/stream.jsonl` included) and the prepared folder are removed here, the recording's copies first (`unbind`)."""
     cfg, store = ctx["cfg"], ctx["store"]
     number, dest = ops_contained._contained_folder(cfg)
@@ -400,7 +400,8 @@ def _one_run(ctx: dict, rid: str, routing: dict, meta: dict, keys, identity: dic
             raise _fail("direct_failed", phrases.text("VID_DIRECT_FAILED", cfg)) from None
         counts, timing = result["counts"], result["timing"]
         if result["status"] != "ok":
-            return failed(result["failure"]["kind"], f"the run failed ({result['failure']['kind']})", counts, result["image_digest"], result.get("reported"))
+            row = failed(result["failure"]["kind"], f"the run failed ({result['failure']['kind']})", counts, result["image_digest"], result.get("reported"))
+            return {**row, "budget_stop": True} if result.get("budget_stop") else row
         try:
             number_of = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None      # noqa: E731
             every = ops_runs._reported_usage(lab.reported_usage(dest), routing)
@@ -659,6 +660,8 @@ def video_direct(project: str, task_id, revise=None, revise_file=None, hash=None
             made += 1
             spent.append(out["cost"])
             if out["status"] != "ok":
+                if out.get("budget_stop"):
+                    break      # the same work would meet the same token budget
                 continue
             credential = credential or out.get("credential") is True      # a credential-like answer is never checked, kept or handed to another run
             if credential and out.get("credential") is True:

@@ -30,6 +30,7 @@
     "max_cost_usd": null,
     "timeout_seconds": null,
     "draft_passes": null,
+    "nothing_code": null,
     "after": null,
     "waiting_for": []
   },

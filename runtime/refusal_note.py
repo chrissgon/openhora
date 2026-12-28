@@ -26,6 +26,8 @@ key of RUN), and its body begins with the English sentences.
   opening(why, said)           how the body of a refused pull request's review begins, in English: what is stored
   decision(item, cfg, tag)     a pending decision (review or question) with that beginning said in the language, or the decision as it is
 
+A task or request that ended "nothing to do" (a row with a `nothing_code`, #1155) holds one of three sentences with no value (NOTHING), said the same way.
+
 A stored text is replaced only when it is exactly what its own record makes, so three things are shown as they are: a note or a review stored before this
 package (no `said`), a note written later over an older record (a stopped task), and a record that is not in its form. A value is put in the phrase as text and is
 never read as a template. `tag` is the language of the person, which runtime/ops_grants.py reads; None is the open scope's or the project's.
@@ -51,13 +53,14 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
-ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
+ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
 RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT")      # every note on top of a run's card; the last four only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
 VALUE_MAX = 60      # characters of one value
+NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
@@ -132,6 +135,9 @@ def _cost_said(stored):
 
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
+    if row.get("nothing_code"):
+        key = next((k for k in NOTHING if stored == phrases.en(k)), None)
+        return _text((key, {}), cfg, tag) if key else stored
     cost = _cost_said(stored) if row.get("state") == "failed" else None
     if cost:
         return _text(cost, cfg, tag)

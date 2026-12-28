@@ -3,6 +3,7 @@ and one flow file, so that a run executes on this machine with no container and 
 
 The stand-in adapter "h" is told what to do by files beside its script (adapters/h/), which a test writes:
   fail-times   a number: the first <n> calls fail as fail-kind says, the next ones behave
+  says-nothing-left   any text: a code step leaves out the fixed line that says what it left undone (#1589)
   fail-kind    timeout | adapter | refused | auth | limit | early
 Each model call is appended to adapters/h/calls.txt as "<the skill staged, or none> <attempt number>".
 Otherwise it acts by the skill staged in the copy:
@@ -145,6 +146,10 @@ Proceed? (yes/no)
     fi ;;
   *) echo "ok" > "$out/response.md" ;;
 esac
+# A run asked for the fixed line of #1589 ends its reply with it, unless its reply has one or a test wrote says-nothing-left.
+if grep -q "Left undone: none" "$prompt" && [ ! -f "$here/says-nothing-left" ] && ! grep -q "Left undone:" "$out/response.md"; then
+  printf '\nLeft undone: none\n' >> "$out/response.md"
+fi
 '''.replace("@AS_ANSWER@", str(Path(__file__).resolve()))
 
 

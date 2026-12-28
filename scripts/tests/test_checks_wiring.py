@@ -986,8 +986,10 @@ def py39_list_problems(text, root=REPO):
     return found
 
 
-def test_the_nightly_python39_runs_the_whole_python39_list_read_from_the_one_file():
-    ours = step_text(job_block(NIGHTLY.read_text(encoding="utf-8"), "nightly-python39"), NIGHTLY_PY39)
+def test_the_nightly_python39_runs_the_whole_python39_list_read_from_the_one_file_in_six_shards():
+    text = NIGHTLY.read_text(encoding="utf-8")
+    assert py39_shard_problems(text, "nightly-python39", NIGHTLY_PY39, "nightly python39 shard") == []
+    ours = step_text(job_block(text, "nightly-python39"), NIGHTLY_PY39)
     assert "$(grep -v '^#' scripts/python39_tests.txt)" in ours
     assert "select_tests" not in ours  # the whole list, never a selection
     for wanted in ("--python 3.9", "--with pytest==8.4.2", 'WB_SKIP_JS_ONLY_TESTS: "1"', "--reruns 3"):
@@ -1037,19 +1039,22 @@ def step_script(block, name):
     return "\n".join(body) + "\n"
 
 
-def py39_shard_problems(text):
-    """What is wrong with the shards of the python39 job in a text of checks.yml: the matrix, the launcher's N, the name, fail-fast."""
-    block = job_block(text, "python39")
+def py39_shard_problems(text, job="python39", step=PY39_STEP, name="python39 shard"):
+    """What is wrong with the shards of the python39 job in a text of checks.yml (or, with the other arguments, of the nightly): the matrix,
+    the launcher's N, the shard each leg passes to it, the name, fail-fast."""
+    block = job_block(text, job)
     found = []
-    count = re.search(r'python scripts/shard_tests\.py --shard "\$SHARD/(\d+)"', step_text(block, PY39_STEP))
+    count = re.search(r'python scripts/shard_tests\.py --shard "\$SHARD/(\d+)"', step_text(block, step))
     if not count:
         return ["the launcher has no K of N"]
+    if "SHARD: ${{ matrix.shard }}" not in step_text(block, step):
+        found.append("the step does not pass the shard of its leg")
     n = int(count.group(1))
     if n != 6:
         found.append("the launcher says %d, not 6" % n)
     if matrix_of(block) != list(range(1, n + 1)):
         found.append("the matrix is %r, not 1..%d" % (matrix_of(block), n))
-    if not re.search(r"^    name: python39 shard \$\{\{ matrix\.shard \}\} of %d\s*$" % n, block, re.M):
+    if not re.search(r"^    name: %s \$\{\{ matrix\.shard \}\} of %d\s*$" % (re.escape(name), n), block, re.M):
         found.append("the name does not say of %d" % n)
     if not re.search(r"^      fail-fast: false\s*$", block, re.M):
         found.append("fail-fast is not false")
@@ -1079,6 +1084,16 @@ def test_vacuity_python39_shards_that_disagree_are_caught():
         planted_block = block.replace(old, new, 1)
         assert planted_block != block, old
         assert py39_shard_problems(text.replace(block, planted_block, 1)), old
+
+
+def test_vacuity_nightly_python39_shards_that_disagree_are_caught():
+    text = NIGHTLY.read_text(encoding="utf-8")
+    block = job_block(text, "nightly-python39")
+    for old, new in (("shard: [1, 2, 3, 4, 5, 6]", "shard: [1, 2, 3, 4, 5]"), ('--shard "$SHARD/6"', '--shard "$SHARD/3"'), ("of 6\n", "of 3\n"),
+                     ("fail-fast: false", "fail-fast: true"), ("SHARD: ${{ matrix.shard }}", 'SHARD: "1"')):
+        planted_block = block.replace(old, new, 1)
+        assert planted_block != block, old
+        assert py39_shard_problems(text.replace(block, planted_block, 1), "nightly-python39", NIGHTLY_PY39, "nightly python39 shard"), old
 
 
 def py39_repo(tmp_path, changed, list_text):
@@ -1261,7 +1276,7 @@ def test_vacuity_a_nightly_with_a_write_permission_or_an_expression_in_a_run_lin
     text = NIGHTLY.read_text(encoding="utf-8")
     assert nightly_problems(text) == []
     for old, new in (("contents: read", "contents: write"), ('--shard "$SHARD/3"', '--shard "${{ matrix.shard }}/3"'),
-                     ("persist-credentials: false", "persist-credentials: true"), ("    name: nightly python39", "    name: tests")):
+                     ("persist-credentials: false", "persist-credentials: true"), ("    name: nightly python39 shard ${{ matrix.shard }} of 6", "    name: tests")):
         planted = text.replace(old, new, 1)
         assert planted != text, old
         assert nightly_problems(planted), old

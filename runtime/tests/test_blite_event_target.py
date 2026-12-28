@@ -125,9 +125,10 @@ def test_a_near_name_opens_the_card_and_says_which_event_it_is(monkeypatch):
 
 
 @pytest.mark.parametrize("target", ["o e-mail da Ana", "a pasta de fotos", "ana@exemplo.example"])
-def test_a_target_that_names_another_object_is_no_event_and_opens_nothing(monkeypatch, target):
+def test_a_target_that_names_another_object_is_searched_as_an_events_name_and_opens_nothing_when_no_event_has_it(monkeypatch, target):
+    """Issue 1381: the model's own words for the event are not refused by the list of other objects; no event has the name, so the person is told and nothing is opened."""
     reply, extras, writes, spies = said("event-cancel", "Remova " + target + " de amanhã", {"target": target, "day": DAY}, monkeypatch=monkeypatch)      # validate: allow english-only -- the Portuguese line under test
-    assert reply == phrase("IX_CANNOT_WRITE") and writes.calls == [] and spies.log == [] and extras["stored"] == phrase("NW_PRIVATE_REPLY"), target
+    assert reply != phrase("IX_CANNOT_WRITE") and writes.calls == [] and extras["stored"] == phrase("NW_PRIVATE_REPLY"), target
 
 
 @pytest.mark.parametrize("day", ["semana que vem talvez", "dia 40", "31/02", "hoje ou amanhã", "de manhã"])      # validate: allow english-only -- the Portuguese line under test

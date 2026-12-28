@@ -169,7 +169,7 @@ SPAN_PARAMS = {"target": "match", "day": "day_span", "state": "state_span", "ser
 
 
 def span_args_of(args) -> dict:
-    """{slot: the person's span} of the v2 slots of `items` from the arguments a decision or the router checked (`SPAN_PARAMS`): only a text that is there. Pure."""
+    """{slot: the person's span} of the v2 slots of `items` from the checked arguments of a decision (`SPAN_PARAMS`): only a text that is there. Pure."""
     return {slot: args[param] for slot, param in SPAN_PARAMS.items() if isinstance(args, dict) and isinstance(args.get(param), str) and args[param].strip()}
 
 

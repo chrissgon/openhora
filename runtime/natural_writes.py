@@ -42,7 +42,7 @@ The shape of a draft, the order of the questions and the answers to them are run
 `reminder_outside`) are for the families.
 
   read(line, now=None, languages=None, op=None)   the family's reading plus {"family"}, with the operation FIXED (the interpreter's decision, the seed of a question answered "event", a number
-                                    said after a list, the router's hint). S41-11: a line is never read without an operation (`op=None` is None) and there is no `candidate`: no closed head claims a line
+                                    said after a list, the interpreter's hint). S41-11: a line is never read without an operation (`op=None` is None) and there is no `candidate`: no closed head claims a line
   check_writes(table)               ValueError(sentence) when `requests.writes` of a language table is not of the shape of SECTIONS
   problems(op, args, said, accounts, offered, now)   a delegate to `turn_gate.value_problems` (S41-7): why the arguments of a write about to be opened are not all from the person's lines (the fuzz's oracle)
 
@@ -73,7 +73,7 @@ FAMILIES = {
 }
 OP_FAMILY = {"event-create": "calendar", "event-change": "calendar", "event-cancel": "calendar",
              "mail-send": "mail", "mail-reply": "mail", "mail-draft": "mail", "mail-archive": "mail", "mail-move": "mail", "mail-mark": "mail", "mail-trash": "mail",
-             "file-create": "files", "file-replace": "files", "file-save": "files", "file-trash": "files"}      # the family of each write operation (the router's hint names an operation)
+             "file-create": "files", "file-replace": "files", "file-save": "files", "file-trash": "files"}      # the family of each write operation (the interpreter's hint names an operation)
 
 LINE_WORDS_MAX = 120          # a longer line is a request, not a form
 SPAN_MAX = {"title": 200, "subject": 200, "body": 4000, "content": 65536, "name": 120}      # characters of a text slot read from a line

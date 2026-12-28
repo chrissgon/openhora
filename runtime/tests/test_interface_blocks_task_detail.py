@@ -534,7 +534,7 @@ def test_the_days_decisions_and_the_cards_head(tmp_path):
     assert o["loading"]["name"] == "Decisions agents took on 2026-11-29, loading" and o["loading"]["busy"] == "true"
     assert o["loading"]["body"] == [["wb-blk-loading", "Loading the decisions..."]]
     assert o["loading"]["title"] == "Decisions agents took on 2026-11-29" and o["loading"]["num"] == "2026-11-29", "the day in the text face"
-    assert o["error"]["body"] == [["wb-blk-note pui-soft pui-error", "This could not be read."]] and o["error"]["name"].endswith(", the read failed")
+    assert o["error"]["body"] == [["wb-blk-tfail", "This could not be read.Try again"]] and o["error"]["name"].endswith(", the read failed")
     assert o["empty"]["body"] == [["wb-blk-tk-empty", "Agents took no decision on this day."]] and o["empty"]["name"].endswith(", empty")
     assert o["list"]["name"] == "Decisions agents took on 2026-11-29" and o["list"]["busy"] is None
     assert o["list"]["body"] == [["wb-blk-t-small wb-blk-t-muted wb-blk-tk-lead", "Reviews approved between agents, and the decisions taken under a delegation beyond the first 10 shown in the feed."],
@@ -699,3 +699,27 @@ import { progressLine } from "@JS@/blocks/task-detail-model.js";
 console.log(JSON.stringify([progressLine({ done: 0, total: 0 }), progressLine({})]));
 """)
     assert out == ["No steps yet", "No steps yet"]
+
+
+NOTHING = r"""
+import "@FAKE@";
+import { createTaskDetail } from "@JS@/blocks/task-detail.js";
+const d = createTaskDetail({ onClose: () => {}, onRetry: () => {}, onCopy: () => {} });
+const texts = (sel) => d.el.querySelectorAll(sel).map((n) => n.textContent);
+const snap = () => ({ badges: texts(".wb-blk-tk-state .pui-badge"), cls: d.el.querySelectorAll(".wb-blk-tk-state .pui-badge").map((n) => n.attrs.class),
+  why: texts(".wb-blk-tk-chosen"), retry: d.el.querySelectorAll(".wb-blk-tk-retry").length });
+const out = {};
+d.set({ task: { id: "3", title: "Approve the topics", state: "nothing to do", note: "Nothing to do: no posts are planned for the week.", runs: [] } });
+out.ended = snap();
+d.set({ task: { id: "3", title: "Approve the topics", state: "cancelled", runs: [] } });
+out.plain = snap();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_task_with_nothing_to_do_is_muted_says_why_under_the_state_and_offers_no_retry(tmp_path):
+    o = run_node(tmp_path, NOTHING)
+    assert o["ended"]["badges"] == ["nothing to do"] and "pui-muted" in o["ended"]["cls"][0]
+    assert o["ended"]["why"] == ["Nothing to do: no posts are planned for the week."] and o["ended"]["retry"] == 0
+    assert o["plain"]["badges"] == ["cancelled"] and o["plain"]["why"] == []
