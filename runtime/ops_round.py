@@ -118,7 +118,7 @@ def _go_without(ctx: dict, item: dict, task: dict, blocked: str):
         # a running task began from the set as it was, and its own set would take this one's place without its files
         if any(t["state"] == "running" for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"]) if t["parent_id"] is not None):
             raise core.OpsError(f"pending decision {item['id']}: another task of this request is still running: "
-                                "wait for it to end, then release again", 1)
+                                "wait for it to end; if it saves changes, answer this review instead of releasing it", 1)
         try:
             newest = changeset.newest(ops_task_run._request_run_dirs(ctx, task["parent_id"]))
             if newest is None or newest["dir"] != os.path.join(run_dir, changeset.FOLDER):

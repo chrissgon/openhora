@@ -680,7 +680,7 @@ def test_the_release_is_refused_while_another_task_of_the_request_is_running(tre
                 break
             time.sleep(0.05)
         assert started.exists()
-        with pytest.raises(ops.OpsError, match="another task of this request is still running"):
+        with pytest.raises(ops.OpsError, match="is still running: wait for it to end; if it saves changes, answer this review instead of releasing it"):
             ops.release(path, first["pending_id"])
         assert open_decision(path, first) == "open" and stored(first)["blocked"] is True
     finally:
