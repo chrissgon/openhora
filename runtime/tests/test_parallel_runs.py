@@ -21,6 +21,7 @@ import time
 import pytest
 
 import standin_tree as st
+from unreadable_kit import bytes_of, unreadable
 
 lab = st.load("lab")
 ops = st.load("ops")
@@ -603,6 +604,17 @@ def test_an_autonomous_task_whose_file_was_left_out_waits_for_the_person(world, 
     [review] = [p for p in ops.pending(world["path"])["pending"] if p["kind"] == "review"]
     assert ops.pending(world["path"], review["id"])["payload"]["not_placed"] == [ICP]
     assert (world["project"] / ICP).read_text(encoding="utf-8") == "written by someone else\n"
+
+
+def test_an_autonomous_task_never_replaces_a_file_it_cannot_read(world, monkeypatch):
+    configure(world, business={"mode": "autonomous"})
+    request = planned(world, "w-one")
+    target = world["project"] / ICP
+    target.write_text("the person's\n", encoding="utf-8")
+    unreadable(monkeypatch, target)
+    ops.dispatch(world["path"])
+    assert ops.dispatch(world["path"])["released"] == []
+    assert by_skill(world, "demo-writes", request)["state"] == "waiting" and bytes_of(target) == b"the person's\n"
 
 
 def test_two_runs_that_write_the_same_file_keep_one_text_and_hold_the_other(world, monkeypatch):

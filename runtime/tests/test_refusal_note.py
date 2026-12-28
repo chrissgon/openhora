@@ -316,3 +316,42 @@ def test_no_sentence_of_a_refusal_has_a_technical_word():
         for cfg in (PT, EN):
             sentence = said(key, cfg, **({"words": "Pay"} if key.endswith("_NEAR") else {})).lower()
             assert not [w for w in ("effect", "efeito", "payload", "gate", "json", "hash", "commit", "computer", "computador", "branch", "script") if w in sentence], key
+
+
+# --- #1155: the sentences of a step that ended "nothing to do" -------------------------------------------------------------------------------------------
+
+
+def test_every_code_a_kind_declares_has_its_sentence_in_both_languages():
+    steps.load_builtin()
+    codes = {code for kind in steps.REGISTRY.values() for code in kind.nothing}
+    assert codes >= {"no_posts_planned", "no_reply"}
+    for key in ["NOTHING_" + code.upper() for code in codes] + ["NOTHING_UPSTREAM"]:
+        assert phrases.en(key) != phrases.text(key, PT)
+
+
+@pytest.mark.parametrize("cfg", [EN, PT])
+def test_a_note_of_nothing_to_do_is_said_in_the_language_of_the_person_and_only_the_stored_sentence(cfg):
+    for key in ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM"):
+        row = {"state": "cancelled", "nothing_code": "no_posts_planned", "note": phrases.en(key)}
+        assert refusal_note.note(row, cfg) == phrases.text(key, cfg)
+        assert refusal_note.note({**row, "nothing_code": None}, cfg) == phrases.en(key)
+        assert refusal_note.note({**row, "note": phrases.en(key) + "!"}, cfg) == phrases.en(key) + "!"
+
+
+def test_status_and_task_say_it_in_the_projects_language_and_carry_the_code_only_when_there_is_one(world):
+    speak(world["path"], "pt-BR")
+    ctx = ops_core.context(world["path"])
+    store, conn = ctx["store"], ctx["conn"]
+    made = store.step_task_add(conn, key="topics", title="Topics", text="x", step="ingest")
+    later = store.step_task_add(conn, key="copy", title="Copy", text="x", step="ingest", request_id=made["request"], depends_on=["topics"])
+    before = ops.status(world["path"])["requests"][0]
+    assert "nothing_code" not in before and all("nothing_code" not in t for t in before["tasks"])
+    store.task_claim(conn, made["task"])
+    store.step_task_nothing(conn, made["task"], code="no_posts_planned", note=phrases.en("NOTHING_NO_POSTS_PLANNED"), note_after=phrases.en("NOTHING_UPSTREAM"))
+    [request] = ops.status(world["path"])["requests"]
+    assert request["nothing_code"] == "no_posts_planned"
+    assert [t["nothing_code"] for t in request["tasks"]] == ["no_posts_planned"] * 2
+    assert [t["note"] for t in request["tasks"]] == [phrases.text(k, PT) for k in ("NOTHING_NO_POSTS_PLANNED", "NOTHING_UPSTREAM")]
+    assert ops.task(world["path"], later["task"], channel="terminal")["task"]["note"] == phrases.text("NOTHING_UPSTREAM", PT)
+    assert ops.task(world["path"], made["request"], channel="terminal")["task"]["note"] == phrases.text("NOTHING_NO_POSTS_PLANNED", PT)
+    assert ops.progress(world["path"])["progress"]["stuck"] == []
