@@ -135,7 +135,7 @@ def _listed(items: list) -> list:
 
 def task_prompt(request_text: str, task_text: str, answered, handed=None, edited=None, sourced=None, instructions: str = "",
                 language_line: str = "", unseen: int = 0, start=None, tried=None, absent=None,
-                earlier=(), platform=()) -> str:
+                earlier=(), platform=(), closing: str = "") -> str:
     """The text of one run: the request in the person's words, the task's own text, and, on a run made after
     an answer, every earlier question of this task with its answer. It names no skill: the one skill staged
     for the run loads by its description, as in a lab run. An empty task text (a plan of one skill) leaves out
@@ -153,7 +153,8 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
     does not. platform is the paragraph the gate's effect kind says of what the platform will do, after those; earlier is what
     the person answered in the request's other tasks (runtime/earlier_answers.py), before the task's own answers. unseen is how many
     files of the project a run with the web did not receive (workcopy, "undeclared"): above 0, one paragraph after the
-    instructions says so."""
+    instructions says so. closing is the last paragraph on every road, after the answers: how the run ends its reply
+    (endings.LEFT_ASK, #1589); "" leaves the prompt as it was."""
     parts = [request_text.strip()]
     if (task_text or "").strip():
         parts += ["", "For this task: " + task_text.strip()]
@@ -198,6 +199,8 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
                       f"--- the user's answer {n} ---", words.rstrip()]
             if mark:      # other people's comments (runtime/ops.py answer): never unquoted under the person's heading
                 parts += ["", mark, *earlier_answers.quoted(earlier_answers.from_run(comments).splitlines())]
+    if closing:
+        parts += ["", closing]
     return "\n".join(parts) + "\n"
 
 
