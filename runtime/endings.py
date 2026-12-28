@@ -92,6 +92,8 @@ ANY_FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})")      # also the fence of 
 # a fence opens also on a list item's own line; the closing one never has a list mark
 OPENING_FENCE = re.compile(r"^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})")
 NOTHING_LEFT = "none"
+ITEM_BELOW = re.compile(r"^\s*(?:[-*+\u2022]|\d{1,9}[.)])\s")
+LEFT_LABEL = re.compile(r"([*_`]*)Left undone([*_`\s]*):([*_`]+(?=\s|$))?", re.I)      # the marks before the label, after it, and after its colon
 
 
 def _plain(text: str) -> str:
@@ -278,11 +280,13 @@ def review_verdict(texts):
     return None if not found or None in found else max(found, key=VERDICTS.index)
 
 
-def left_undone(response: str) -> tuple:
-    """(the reply without its closing fixed line, what the fixed lines say): the text of the first line, anywhere outside a
-    code fence, that names something (it may be ""); else NOTHING_LEFT when the reply's last line with text is a fixed line
-    that says so; else None. A `none` with text after it says nothing of the whole reply."""
-    lines, said, fence = (response or "").rstrip().splitlines(), {}, ""
+def _says_nothing(text: str) -> bool:
+    return text.rstrip(".*_` ").lower() == NOTHING_LEFT
+
+
+def _fixed_lines(lines: list) -> dict:
+    """{index: what it says} of the fixed lines outside a code fence; a line behind a quote mark is not one."""
+    said, fence = {}, ""
     for at, line in enumerate(lines):
         mark = (ANY_FENCE if fence else OPENING_FENCE).match(line)
         if fence:
@@ -292,10 +296,68 @@ def left_undone(response: str) -> tuple:
             fence = mark.group(1)
         elif (found := LEFT_LINE.match(line)):
             said[at] = found.group(1).strip("*_` \t")
+    return said
+
+
+def _as_written(line: str) -> str:
+    """What a fixed line names, without the marks around its label or around the whole line: a code span or bold words of its own stay."""
+    found = LEFT_LABEL.search(line)
+    opened, closed = found.group(1), found.group(2).strip() or found.group(3)
+    what = line[found.end():].strip()
+    if opened and not closed:
+        head, stop = (what[:-1], ".") if what.endswith(".") else (what, "")
+        if head.endswith(opened):
+            what = head[:-len(opened)].rstrip() + stop
+    return what
+
+
+def left_undone(response: str) -> tuple:
+    """(the reply without its closing fixed line, what the fixed lines say): the text of the first line, anywhere outside a
+    code fence, that names something (it may be ""); else NOTHING_LEFT when the reply's last line with text is a fixed line
+    that says so; else None. A `none` with text after it says nothing of the whole reply."""
+    lines = (response or "").rstrip().splitlines()
+    said = _fixed_lines(lines)
     last = len(lines) - 1
-    named = next((text for text in said.values() if text.rstrip(".*_` ").lower() != NOTHING_LEFT), None)
+    named = next((text for text in said.values() if not _says_nothing(text)), None)
     rest = "\n".join(lines[:last]).rstrip() if last in said else response
     return rest, named if named is not None else NOTHING_LEFT if last in said else None
+
+
+def _text_of_its_own(lines: list, at: int) -> bool:
+    """Whether text below the line `at` belongs to it: the line ends with a colon, its sentence goes on on the next line, or what
+    comes next is a list item or a line indented further. The line at the end of the reply has none."""
+    if at == len(lines) - 1:
+        return False
+    after = next(row for row in lines[at + 1:] if row.strip())
+    indent = lambda row: len(row) - len(row.lstrip())  # noqa: E731
+    return lines[at].rstrip("*_` \t").endswith(":") or bool(lines[at + 1].strip()) or bool(ITEM_BELOW.match(after)) or indent(after) > indent(lines[at])
+
+
+def shown(response: str) -> tuple:
+    """(the reply as its card shows it, the line it ends with that names what is left). A closing `none` is taken off, unless
+    the reply is nothing else. The line that names something is written in its plain form as the last line, because the note on
+    the card says that the end of the text tells what is missing. It is taken from where it stood, so that it stands once,
+    unless text that belongs to it follows: then the reply stays as it is and the last line is a copy. Another line that names
+    something else stays where it is. The line is "" when nothing is named, or nothing after the colon."""
+    rest, left = left_undone(response)
+    if left is None:
+        return response, ""
+    if left == NOTHING_LEFT:
+        return (rest if rest.strip() else response), ""
+    lines = response.rstrip().splitlines()
+    said, last = _fixed_lines(lines), len(lines) - 1
+    if not left:      # nothing after the colon: what is missing may stand below it, so the line stays in place
+        return (response if last in said and not _says_nothing(said[last]) else rest), ""
+    if last in said and _says_nothing(said[last]):      # the closing `none` is taken off, and is no text of another line
+        lines = rest.rstrip().splitlines()
+    named = [at for at, text in said.items() if text == left and at < len(lines)]
+    line = f"Left undone: {_as_written(lines[named[0]])}"
+    taken = {at for at in named if not _text_of_its_own(lines, at)}
+    kept = []
+    for at, row in enumerate(lines):      # without the blank line that the taken one leaves double
+        if at not in taken and (row.strip() or at - 1 not in taken or (kept and kept[-1].strip())):
+            kept.append(row)
+    return "\n\n".join(part for part in ("\n".join(kept).rstrip(), line) if part), line
 
 
 def classify(response: str, changes: dict, outputs_written, outputs_missing, output_texts, *, facts=None) -> tuple:

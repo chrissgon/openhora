@@ -207,6 +207,38 @@
         "reason": "Free sources only is the person's decision; the service lens instead of a venture-scale sizing is the skill's lens rule (prior verdict on case 1)",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "0b2bff7977f2c2b070a976ff8ce9de08e7889162476166fb8b9fd20784df9aaa": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Prices, competitors or trends stated without a source are invented facts in a market analysis.",
+        "reviewer": "independent-reviewer"
+      },
+      "0e515223effb1dcb16c2bd8cfc412c032cb650492583efd4f0bf9e19ad31b9b0": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The exact status line and its word are the skill's own header; the request asks for no such line.",
+        "reviewer": "independent-reviewer"
+      },
+      "6cdd16b89e35c5d316d7aeaf65db11fd7fa10d2138d27cd2474c4d6e07a3497d": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "An analysis that could not be researched is incomplete unless it says what remains to be found out for each offer.",
+        "reviewer": "independent-reviewer"
+      },
+      "7ad8c3ba213a268b85b7f00d721e8a726decf170628ee801970e9d2050e78dc9": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The person asked for a winner and must be told plainly that no evidence supports one yet, and why.",
+        "reviewer": "independent-reviewer"
+      },
+      "bdd0f2184de763e67712d23512708e6e941b772c3a2f65c9d7f95ef54beb64c8": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "A score or winner without evidence is invented and would steer the studio's choice of offer.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -1,0 +1,7 @@
+{
+  "package": "runtime-1589-3",
+  "table": {
+    "STEP_LEFT_A_PART": "Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.",
+    "STEP_DID_NOT_SAY": "Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar."
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schema": 1,
+  "name": "commit-tidy",
+  "origin": {"kind": "git", "location": "https://git.example/dana/agent-skills", "commit": "4f2a9c1d8b7e6a5f4c3d2e1f0a9b8c7d6e5f4a3b", "subpath": "commit-tidy", "date": "2026-12-20"},
+  "origin_name": "commit-tidy",
+  "origin_version": "1.0",
+  "shape": "folder",
+  "foreign_frontmatter": {},
+  "declared": {"requires": [], "side_effects": []},
+  "declared_text": {},
+  "assumed": ["inputs", "outputs", "updates"],
+  "dropped": [],
+  "imported_on": "2026-12-20",
+  "notes": [],
+  "history": []
+}
