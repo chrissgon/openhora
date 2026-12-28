@@ -5,7 +5,7 @@ The page keeps its header, footer and head by hand. Between `<!-- docs:begin pro
 as HTML, and nothing inside the block is edited by hand: this tool writes it. A relative link of the guide becomes a link to the file on the main branch of
 the repository; a link to a file that is not in the checkout is refused. The tool renders headings, paragraphs, **bold**, code spans, links, bare URLs,
 lists with nesting, fenced code and tables. It refuses, with the line number, what it knows it would render wrong: a quote, an image, italic, a rule or an
-underlined heading, an autolink, a backslash escape (an escaped pipe included), a list marked `1)` or `+`, a table row outside a table, and a link or a
+underlined heading, an autolink, a link to an anchor no heading has, a backslash escape (an escaped pipe included), a list marked `1)` or `+`, a table row outside a table, and a link or a
 backtick it cannot read. HTML of the guide is never passed through: it is shown as escaped text.
 
 Usage (from the repository root):
@@ -56,7 +56,7 @@ REFUSED_INLINE = (
     (re.compile(r"\]\(|\]\[|\]:"), "a link the tool cannot read"),
 )
 LINK = re.compile(r"\[([^\]]+)\]\(([^)\s]+)\)")
-BARE_URL = re.compile(r"https?://[^\s<>\x00]*[^\s<>\x00.,;:!?)'\"]")
+BARE_URL = re.compile(r"https?://[^\s<>\x00]*[^\s<>\x00.,;:!?)'\"*]")
 
 
 class DocsError(Exception):
@@ -256,6 +256,10 @@ def render(markdown, source_dir):
     """The guide as the HTML of the block: a contents list of its sections, then the guide itself."""
     ctx = {"dir": Path(source_dir).resolve(), "seen": set(), "headings": []}
     body = blocks(markdown.splitlines(), ctx)
+    for anchor in re.findall(r'<a href="#([^"]*)"', "".join(body)):
+        if anchor not in ctx["seen"]:
+            at = next((n for n, text in enumerate(markdown.splitlines(), 1) if f"](#{html.unescape(anchor)})" in text), 1)
+            refuse(at, f"a link to #{html.unescape(anchor)}, which is no heading of the guide,")
     h2 = [t for lvl, t in ctx["headings"] if lvl == 2]
     ids = re.findall(r'<h2 id="([^"]+)"', "".join(body))
     toc = ""

@@ -134,6 +134,19 @@ def test_a_bare_url_is_a_link_and_its_final_stop_is_not_part_of_it():
     assert "<code>https://in.example.com</code>" in html and html.count("<a ") == 2
 
 
+def test_a_bare_url_in_bold_does_not_take_the_closing_stars():
+    m = load()
+    html = m.render("# T\n\n**https://x.example**\n", REPO / "docs")
+    assert '<strong><a href="https://x.example">https://x.example</a></strong>' in html
+
+
+def test_an_anchor_that_does_not_exist_is_refused_with_its_line():
+    m = load()
+    with pytest.raises(m.DocsError) as refusal:
+        m.render("# T\n\n## Here\n\n[ok](#here)\n[x](#nowhere)\n", REPO / "docs")
+    assert "line 6:" in str(refusal.value) and "#nowhere" in str(refusal.value)
+
+
 def test_every_cell_names_its_column_for_the_narrow_layout():
     # on a phone each row is shown as a block (docs.css), so a cell has to say which column it is
     m = load()
