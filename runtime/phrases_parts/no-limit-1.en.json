@@ -1,0 +1,9 @@
+{
+  "package": "no-limit-1",
+  "table": {
+    "NO_LIMIT_NOTICE": "With 0, openhora takes away the limit in money of {model}, also when it goes on without you.\nOn a subscription, a task can use all that is left of your account, and can try up to {tries} times.\nOn a paid key it is real money, and the limits of paid keys stay.\nPlans you have already approved keep their limit. Approved routines that may use this model need your approval again.\nWork you started without a plan follows the new rule from its next task on.",
+    "NO_LIMIT_NO_PRICE": "We do not know the price of this model: what it uses is shown in tokens, not in dollars.",
+    "PLAN_NO_LIMIT": "No limit in money on {model}: you chose this. On a paid key, the limits of paid keys stay.",
+    "NO_LIMIT_CONSENT": "{model} works with no limit in money, as you chose. On a paid key, the limits of paid keys stay."
+  }
+}

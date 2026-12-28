@@ -120,7 +120,7 @@ def attempt(lab, spec, hooks, counts) -> dict:
                                        "network": "open" if web else "proxy",
                                        **({"local": spec["local"]} if spec.get("local") else {}),
                                        **({"other": spec["other"]} if spec.get("other") else {}),
-                                       **({"money": {**spec["money"], "usd": float(spec["max_cost"])}} if spec.get("money") else {})},
+                                       **({"money": {**spec["money"], **({"usd": float(spec["max_cost"])} if spec.get("max_cost") else {})}} if spec.get("money") else {})},
                                   **({"no_tools": True} if no_tools else {}))  # only when asked for
             # Before anything is read or stored: each passed value is replaced by a marker, by exact value.
             counts["redactions"] += lab.redact_folder(case_dir, values, staged) + lab.redact_folder(out_tmp, values)
@@ -156,7 +156,7 @@ def run(lab, spec, hooks=None) -> dict:
     evals/execution.py run_group), "counts" (a dictionary updated in place) and
     "env_extra" ({name: value}, or a function of the attempt's fresh folder that returns one, called right before
     the adapter call: set in its environment and added to its box's passed names, never to the values replaced),
-    "money" ({"prices", "tokens"}, with "max_cost": each start's key proxy stops it at what "max_cost" says then; only the task
+    "money" ({"prices", "tokens"}, with "max_cost": each start's key proxy stops it at what "max_cost" says then, or at its own "usd" with none; only the task
     runtime gives it), and "no_tools" (absent is false: the call is made with no tools, so no base commit is made, after_base is not
     called and the adapter is told so; with "web" it is a ValueError before the first attempt).
 

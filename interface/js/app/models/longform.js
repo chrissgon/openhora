@@ -272,6 +272,7 @@ export function contentLines(content) {
     ["Eval image", text(c.image)],
     ["Model", text(c.model)],
     ...(languageOf(c) ? [/** @type {[string, string]} */ (["Language", languageOf(c)])] : []),
+    ...(c.no_money_limit ? [/** @type {[string, string]} */ (["Limit in money", "none, as you chose. On a paid key, the limits of paid keys stay."])] : []),
     ["Consent", consent],
     ["Providers", Array.isArray(c.providers) && c.providers.length ? c.providers.map(text).join(", ") : "none"],
     ["Scripts", scripts || "none"],
