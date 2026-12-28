@@ -18,7 +18,8 @@ import { BAND_TONES, approvalLine, chainsSentence } from "./agent-model.js";
  * @typedef {{ id: string, band: string, cost: string, recommended?: boolean }} ModelRow
  * The consent a model choice needs (agents REQ-31, REQ-32): `warning` is the service's own warning, drawn verbatim and never a sentence of the block's, since
  * the consent covers the text the person read; `button` false draws no "I consent" button, only the command (a page that cannot hash the warning it drew).
- * @typedef {{ model: string, command: string, warning: string, button: boolean }} ConsentData
+ * `noLimit`, when given, is the service's sentence for a model with no limit in money, drawn after the warning and before the button.
+ * @typedef {{ model: string, command: string, warning: string, button: boolean, noLimit?: string }} ConsentData
  * `fix`, when given, is the explicit press that fixes the picked row (a pick sends nothing): its label and the sentence said beside it.
  * @typedef {{ label: string, note: string }} FixData
  * @typedef {{ fixed: string, chosen: string, models: ModelRow[], consent?: ConsentData, fix?: FixData }} ModelData
@@ -108,6 +109,7 @@ export function modelSection(model, handlers) {
   if (model.chosen === "auto") parts.push(muted("Consent does not apply to an agent on auto: only proof releases its plans."));
   else if (model.consent) {
     parts.push(note("warn", model.consent.warning));
+    if (model.consent.noLimit) parts.push(note("warn", model.consent.noLimit));
     if (model.consent.button) {
       const consent = h("button", { class: "pui-btn pui-solid pui-theme wb-blk-agd-wide", type: "button", text: "I consent", "data-key": "consent" });
       consent.addEventListener("click", () => handlers.onConsent());

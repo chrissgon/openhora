@@ -1220,6 +1220,7 @@ RUN_FILES_NOT_SEEN: This task can use the internet. For safety, it did not see t
 RUN_FILES_REFUSED: Some files cannot go with this work. The list at the end says why. What can go is kept: answer here and the work goes on from there.
 RUN_FILES_REFUSED_AGAIN: Some files cannot go with this work. The list at the end says why. Answer here and the work is done again.
 RUN_FILES_REFUSED_CHOICE: Some files cannot go with this work. The list at the end says why. Release it to go on without them, or answer here with what to change.
+RUN_FILES_WITH_A_KEY: The project has files that look like they hold a key, so this task did not get them. They are listed at the end. A test that failed here may pass in your project.
 RUN_PROJECT_MOVED: The project changed after this work began. None of the files of this work were touched, but check that it still fits.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.

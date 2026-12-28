@@ -30,7 +30,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - T46: Versioned, immutable measured pairs: adding a model or updating the image never changes a pair already meas... (#877, `backlog: tooling`)
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
-- Lab: a run stopped at the token budget has no score; the DeepSeek baseline of core-orchestrator case 16 cannot enter (#1109, `backlog: tooling`)
 - EVAL-COMPLETE-REFUSED-RECORD: A completed test whose evidence is refused leaves a record (#1316, `backlog: tooling`)
 
 ## Agent runtime
@@ -40,7 +39,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - R12: The adapter's report of the skills a run loaded is not reliable (#880, `backlog: runtime`)
 - R14: Standard flows for common requests (#881, `backlog: runtime`)
 - R17: A task's footprint names its own files, so tasks of one area run together (#883, `backlog: runtime`)
-- R23: The interface as a virtual office: Habblaud as inspiration, and possibly as the agents' interface (#884, `backlog: runtime`)
 - UI-E2E: End-to-end tests of the interface against a mocked backend (#975, `backlog: runtime`)
 - A11Y-BROWSER: A browser accessibility check of the decision blocks of the interface (#1039, `backlog: runtime`)
 - SETUP-GUIDE: A guided setup of a project from zero, in the interface, over a command-line tool (#976, `backlog: runtime`)
@@ -57,7 +55,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC10: The office: a spike of the Habblaud fork, then its wiring (#999, `backlog: runtime`)
 - AC11: Questions between agents by level, with delegations (#1000, `backlog: runtime`)
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
-- CODE-RULES-AUDIT: List the code forms that still read a person's free wording, and keep or move each one (#1071, `backlog: runtime`)
 - WRITE-SPANS: The parts of a write come from the words the model named, not from a second reading of the line (#1378, `backlog: runtime`)
 - FREE-ANSWERS: A free answer to an open question is read by the model (#1379, `backlog: runtime`)
 - LINES-BEFORE-MODEL: Lines said in words stop being taken by code before the model (#1380, `backlog: runtime`)

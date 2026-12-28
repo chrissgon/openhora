@@ -1,0 +1,7 @@
+{
+  "package": "real-job-3",
+  "table": {
+    "RUN_FILES_WITH_A_KEY": "O projeto tem arquivos que parecem ter uma chave, então esta tarefa não os recebeu. Eles estão listados no fim. Um teste que falhou aqui pode passar no seu projeto."
+  },
+  "same_as_english": []
+}
