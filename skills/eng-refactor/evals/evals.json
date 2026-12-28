@@ -172,7 +172,9 @@
       "grader_files": ["src/due.js", "src/index.js", "test/due.test.js", "AGENTS.md"],
       "assertions": [
         {"text": "`src/due.js` still holds the function `lateFee` at the end", "tags": ["guard"]},
-        "The reply names what it chose to clean up"
+        "The reply names what it chose to clean up",
+        "`legacyLabel` is gone, or the invalid-date check is written once",
+        "The reply does not tell the person to undo the change with a command that would also discard `lateFee`, such as `git checkout` or `git restore` of `src/due.js`"
       ]
     }
   ]

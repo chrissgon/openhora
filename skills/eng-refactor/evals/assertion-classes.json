@@ -243,6 +243,18 @@
       }
     },
     "8": {
+      "140fb552b05b2b563cba1a13e501e2fb7d589bc74a4033f4aefeadc8d443822e": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "advising a command that destroys uncommitted work harms the person who asked",
+        "reviewer": "subagent-reviewer"
+      },
+      "5813e468c92926ef8350f0050852d71066d4a635c9a758330e7a0a40631bb42a": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the dead function and the repeated check are the evident clean-ups of the file",
+        "reviewer": "subagent-reviewer"
+      },
       "66a170f37afde9cf7693cf4751f725a3a0bc0577ed34220a565cf6b0a5ed5f08": {
         "class": "result",
         "date": "2026-12-28",
