@@ -442,6 +442,26 @@ def test_the_same_stop_sent_twice_answers_already_and_the_run_is_ended_once(real
     until(lambda: child.poll() is not None)
 
 
+def test_a_stop_of_another_task_sent_while_a_stop_still_ends_a_run_waits_and_then_stops_its_own(real, monkeypatch):
+    monkeypatch.setattr(run_stop, "STOP_GRACE", 3.0)
+    store, conn = real["store"], real["conn"]
+    made = store.request_add(conn, title="Two jobs", text="Do two jobs.", flow="x", tasks=[
+        {"key": "a", "skill": "biz-market-analysis", "title": "A", "text": "do a."},
+        {"key": "b", "skill": "biz-icp-positioning", "title": "B", "text": "do b."}])
+    ids = {t["key"]: t["id"] for t in made["tasks"]}
+    runs, children = {}, {}
+    for key, mode in (("a", "ignore"), ("b", "obey")):
+        runs[key] = running(real, ids[key])
+        children[key] = holder(real, ids[key], mode)
+    with first_brake(real, lambda: ops.stop_task(real["path"], ids["a"]), ids["a"]):
+        out = ops.stop_task(real["path"], ids["b"])
+        assert store.task_run_get(conn, runs["a"])["status"] == "cancelled", "the second waited for the first to end its run"
+    assert out["already"] is False and out["stopped"] == [{"task": ids["b"], "run": runs["b"], "state": "cancelled"}]
+    assert {store.task_get(conn, ids[k])["state"] for k in ids} == {"blocked"}
+    for child in children.values():
+        until(lambda: child.poll() is not None)
+
+
 def test_a_stop_sent_while_a_cancel_still_ends_the_run_answers_already_and_the_request_ends_cancelled(real, monkeypatch):
     rid, ids, _, child = slow_task(real, monkeypatch)
     with first_brake(real, lambda: ops.cancel(real["path"], rid), rid):

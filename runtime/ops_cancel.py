@@ -61,7 +61,11 @@ import publish_withdraw  # noqa: E402  (PB18: the job of a scheduled post is can
 import run_stop  # noqa: E402
 
 DEAD_NOTE = "the run was ended by a stop request"
-BRAKE_MARGIN = 15.0      # beyond run_stop.STOP_GRACE, what a brake waits for an earlier one: 5 s after KILL, and the clean-up of the containers
+# Beyond run_stop.STOP_GRACE, what a brake waits for an earlier one: 5 s after KILL, and the clean-up of the containers. It does not cover every
+# case: a first brake can last longer without being stuck (core.WRITE_LOCK_WAIT is 60 s, run_stop.ROUTER_WAIT is 30 s), and the second is then
+# refused. A first one that was waiting for the write lock may be refused too, and then nothing is stopped; one that already wrote its stop
+# request goes on. Either way each caller is told: nothing is lost silently.
+BRAKE_MARGIN = 15.0
 
 
 def lock_name(pending_id: int) -> str:
