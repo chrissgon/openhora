@@ -8,6 +8,8 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_flow_fix_bug.py
 """
 from __future__ import annotations
 
+import json
+
 import flow_kit as kit
 import standin_tree as st
 
@@ -72,3 +74,10 @@ def test_the_stop_rules_of_the_skill_that_a_static_file_can_carry_are_in_the_tex
 def test_the_optional_phases_of_the_skill_are_not_tasks_and_the_skills_are_not_edited():
     skills = {t["skill"] for t in flow_files.load(NAME, kit.ROOT)["tasks"]}
     assert skills.isdisjoint({"eng-impact-analysis", "eng-tradeoffs", "eng-integration-tests", "eng-docs"})
+
+
+def test_the_fix_covers_the_cause_and_not_only_the_listed_tests():
+    raw = json.loads((kit.st.REPO / "flows" / f"{NAME}.json").read_text(encoding="utf-8"))      # the loader drops `text_at`
+    task = next(t for t in raw["tasks"] if t["key"] == "implement")
+    assert "also one no test covers" in task["text"] and "name in the reply each one it leaves" in task["text"]      # #1589
+    assert "Root cause section" not in task["text_at"]["small"]

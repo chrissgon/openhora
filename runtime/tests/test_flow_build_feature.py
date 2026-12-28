@@ -8,6 +8,8 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_flow_build_feature.py
 """
 from __future__ import annotations
 
+import json
+
 import flow_kit as kit
 import standin_tree as st
 
@@ -78,3 +80,11 @@ def test_the_texts_keep_the_rules_that_make_the_phases_safe():
     assert "stop at the confirmation gate" in text["pull-request"]
     flow = flow_files.load(NAME, kit.ROOT)
     assert [t["key"] for t in flow["tasks"] if t["milestone"]] == ["spec", "design", "implement", "pull-request"]
+
+
+def test_the_code_step_covers_the_specification_and_not_only_the_listed_tests():
+    raw = json.loads((kit.st.REPO / "flows" / f"{NAME}.json").read_text(encoding="utf-8"))      # the loader drops `text_at`
+    task = next(t for t in raw["tasks"] if t["key"] == "implement")
+    for text in (task["text"], task["text_at"]["standard"]):      # #1589: partial tests gave a partial feature
+        assert "every acceptance criterion of the specification" in text and "every criterion the change does not meet" in text
+    assert "specification" not in task["text_at"]["small"]      # a small change has none
