@@ -8,6 +8,10 @@
 
 6. A change is asked (day and hour again) when its new start would not be the one said: a range with one mark ("9-10am" opened 10:00), or code's hour not the model's on the model's day. A numbered form the family reads by itself keeps its own reading. "from 9 to 10am" is now read as a range by the calendar's reader, for a new event and a change (a limit of package 1).
 
+Two rows of the entry replay were recorded again, `sample.ix_test.0049` and `sample.ix_test.0497`, because the number is now used: both said "I did not find that event..."; the first now says no calendar of the person's is a source, the second asks the day and the hour. No card, nothing written.
+
+Known limits: a change to an event with a range written with both marks keeps the event's own length, not the end that was said, when the check believed the time. A number with a clock code cannot tie to a day is asked, even when the model read a day in a language code does not read.
+
 Every path still ends at a card that waits for the person, or a question. No new sentence, no change of prompt, catalog or protocol.
 
 Rejected: keeping the verb list as a fallback (it helped no recorded line and could open a cancel card from a line about a subscription).
