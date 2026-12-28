@@ -452,6 +452,10 @@ def _run_body(ctx: dict, started: dict) -> dict:
         lost = [] if ending == "question" or (ending == "gate" and gate_found is not None) else not_placed
         lost_notes, lost_list = _lost(lost, out["left_out"], kept, summary)
         notes += lost_notes
+        # a blocked set offers no release, so those notes were dropped: without a note of its own, the card still asks for an answer
+        if lost and summary.get("blocked") and not summary.get("can_go_without") \
+                and not any(key in ("RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN") for key, _fields in notes):
+            notes.append(["RUN_FILES_REFUSED_AGAIN", {}])
         if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
         if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)

@@ -104,7 +104,7 @@ def test_a_blocked_set_offers_no_release_beside_the_files_left_out(tree, monkeyp
     if cause == "not-read":      # too large to enter the copy: the run cannot read what is there
         (tree["project"] / "docs" / "business").mkdir(parents=True)
         (tree["project"] / "docs" / "business" / "new.md").write_bytes(b"x" * (st.load("workcopy").SCAN_MAX + 1))
-    code(tree, f"mkdir -p docs/business; echo {text} > docs/business/new.md\necho v2 > src/app.py\necho KEY={'AKIA' + 'Q' * 16} > leak.txt\n")
+    code(tree, f"mkdir -p docs/business; echo {text} > docs/business/new.md\necho v2 > src/app.py\nrm docs/product/rules.md\necho KEY={'AKIA' + 'Q' * 16} > leak.txt\n")      # a removal beside a refused file: never released
     ops.request(path, "Change the app.", "code-demo")
     real = lab.run_skill
 
@@ -121,6 +121,31 @@ def test_a_blocked_set_offers_no_release_beside_the_files_left_out(tree, monkeyp
     assert item["payload"]["notes"] == [["RUN_FILES_REFUSED", {}]]
     word = "not read" if cause == "not-read" else "not placed"
     assert item["body"].rstrip().splitlines()[-1].startswith(f"- {word}: docs/business/new.md")
+
+
+@pytest.mark.parametrize("line", ["head -c 6000000 /dev/zero > src/big", "for i in $(seq 1 51); do echo x > src/f$i.txt; done"], ids=["size", "paths"])
+def test_a_blocked_set_with_no_note_of_its_own_still_takes_a_reply_as_the_answer(tree, monkeypatch, line):
+    declared = tree["tree"] / "skills" / "demo-code" / "SKILL.md"
+    declared.write_text(declared.read_text().replace("outputs: []", "outputs: [docs/business/new.md]"))
+    path = git_project(tree, FILES)
+    (tree["project"] / ".gitignore").write_text(".workbench-local/\ndocs/business/\n")
+    git(tree["project"], "commit", "-q", "-a", "-m", "the person's documents stay out of git")
+    code(tree, f"mkdir -p docs/business; echo added > docs/business/new.md\n{line}\n")
+    ops.request(path, "Change the app.", "code-demo")
+    real = lab.run_skill
+
+    def meanwhile(*args, **kwargs):
+        result = real(*args, **kwargs)
+        (tree["project"] / "docs" / "business").mkdir(parents=True, exist_ok=True)
+        (tree["project"] / "docs" / "business" / "new.md").write_text("the person's\n")
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", meanwhile)
+    item = ops.pending(path, ops.run_next(path)["pending_id"])
+    assert item["payload"]["changeset"]["blocked"] is True
+    assert refusal_note.asks(item)      # what the messaging bridge asks of a card a reply names
+    assert item["payload"]["notes"] == [["RUN_FILES_REFUSED_AGAIN", {}]]
+    assert item["body"].startswith(phrases.en("RUN_FILES_REFUSED_AGAIN") + "\n\n")
 
 
 def test_unread_work_is_released_by_nobody(tree, monkeypatch):
