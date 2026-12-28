@@ -568,7 +568,7 @@ def _lost(paths: list, left_out: list, kept: list, made=None) -> tuple:
                            ("RUN_FILES_NOT_READ", "not read", [p for p in paths if p in unread]),
                            ("RUN_FILES_NOT_PLACED", "not placed", [p for p in paths if p not in changed and p not in unread])):
         if own:
-            if key == "RUN_FILES_NOT_READ" or not blocked:
+            if not blocked:
                 notes.append([key, {}])
             said = key == "RUN_FILES_NOT_PLACED"
             lines += [f"- {word}: {hidden_text.shown_path(path)}" + (f": {why[path]}" if said else "") for path in own]

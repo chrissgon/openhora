@@ -93,14 +93,17 @@ def test_unread_work_with_a_declared_document_is_said_once_by_its_own_note(tree,
     assert "not_placed" not in item["payload"] and item["payload"]["notes"] == [["RUN_WORK_NOT_READ", {}]]
 
 
-@pytest.mark.parametrize("cause", ["changed", "another-reason"])
+@pytest.mark.parametrize("cause", ["changed", "another-reason", "not-read"])
 def test_a_blocked_set_offers_no_release_beside_the_files_left_out(tree, monkeypatch, cause):
     declared = tree["tree"] / "skills" / "demo-code" / "SKILL.md"
     declared.write_text(declared.read_text().replace("outputs: []", "outputs: [docs/business/new.md]"))
     path = git_project(tree, FILES)
     (tree["project"] / ".gitignore").write_text(".workbench-local/\ndocs/business/\n")
     git(tree["project"], "commit", "-q", "-a", "-m", "the person's documents stay out of git")
-    text = "added" if cause == "changed" else "AKIA" + "Q" * 16
+    text = "AKIA" + "Q" * 16 if cause == "another-reason" else "added"
+    if cause == "not-read":      # too large to enter the copy: the run cannot read what is there
+        (tree["project"] / "docs" / "business").mkdir(parents=True)
+        (tree["project"] / "docs" / "business" / "new.md").write_bytes(b"x" * (st.load("workcopy").SCAN_MAX + 1))
     code(tree, f"mkdir -p docs/business; echo {text} > docs/business/new.md\necho v2 > src/app.py\necho KEY={'AKIA' + 'Q' * 16} > leak.txt\n")
     ops.request(path, "Change the app.", "code-demo")
     real = lab.run_skill
@@ -116,7 +119,8 @@ def test_a_blocked_set_offers_no_release_beside_the_files_left_out(tree, monkeyp
     item = ops.pending(path, ops.run_next(path)["pending_id"])
     assert item["payload"]["changeset"]["blocked"] is True and item["payload"]["not_placed"] == ["docs/business/new.md"]
     assert item["payload"]["notes"] == [["RUN_FILES_REFUSED", {}]]
-    assert item["body"].rstrip().splitlines()[-1].startswith("- not placed: docs/business/new.md")
+    word = "not read" if cause == "not-read" else "not placed"
+    assert item["body"].rstrip().splitlines()[-1].startswith(f"- {word}: docs/business/new.md")
 
 
 def test_unread_work_is_released_by_nobody(tree, monkeypatch):
