@@ -1326,7 +1326,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     "image_digest", "image_platform", "base_commit": the commit id of the copy's base, or None, "tmp": with
     tmp_in_run, <dest>/outputs/tmp, else None}. failure kinds: "timeout", "refused", "auth", "adapter", "early_end"
     (each after the gate file's retries, "auth" at once, and "timeout" or "adapter" at once
-    when the run's key proxy stopped it at its token budget, which pauses nothing), "settings" (the copy carries a tool's settings) and
+    for a failed attempt that the run's key proxy stopped at its token budget: it pauses nothing, and the result then
+    carries "budget_stop": True, so that a caller that makes another call after a failure does not), "settings" (the copy carries a tool's settings) and
     "stopped". Raises LabError when no run could be made (configuration, container, a file that may not enter).
     Call it inside `with session():`."""
     if isinstance(model, str) and model.startswith(LOCAL_MODEL_PREFIX):  # one guard, before anything is resolved or started
@@ -1463,6 +1464,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     except LabError:
         raise
     except _BudgetStop as stop:
+        if LAB.STOPPING.is_set():  # a stop that arrived while the folders returned is still a stop
+            return failed("stopped", stop.why)
+        result["budget_stop"] = True
         kind = "timeout" if stop.why.startswith("timeout") else "adapter"
         counts[LAB.RETRY_KINDS[kind]] += 1
         return failed(kind, stop.why)

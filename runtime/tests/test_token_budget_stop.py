@@ -179,6 +179,20 @@ def test_a_stop_asked_by_a_person_is_still_a_stop(world, tmp_path, monkeypatch):
     assert out["failure"]["kind"] == "stopped" and starts(world) == 1
 
 
+def test_a_stop_that_arrives_while_the_folders_return_is_still_a_stop(world, tmp_path, monkeypatch):
+    plan_starts(world, "429", "ok")
+    meters(monkeypatch, REACHED)
+    kit = lab.load()
+    give_back = kit.return_run
+    monkeypatch.setattr(kit, "return_run", lambda root: (give_back(root), kit.STOPPING.set()))
+    try:
+        with lab.session():
+            out = lab.run_skill("demo-asks", "please\n", [], str(tmp_path / "data" / "stopped"))
+    finally:
+        kit.STOPPING.clear()
+    assert out["failure"]["kind"] == "stopped" and starts(world) == 1
+
+
 @pytest.mark.parametrize("adapter, word, scored, pauses", [("claude-code", "429", True, 4), ("agents-dir", "none", False, 0)])
 def test_what_the_labs_own_test_of_a_skill_records_does_not_change(tmp_path, monkeypatch, capsys, adapter, word, scored, pauses):
     """The lab still pauses on one adapter and tries again on the other: changing that is a measurement question (issue 1572, part B)."""
