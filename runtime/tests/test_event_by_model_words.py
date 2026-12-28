@@ -127,3 +127,10 @@ def test_guard_a_change_to_one_hour_opens_its_card(world, monkeypatch):
     ready(world, monkeypatch)
     reply, opened = turn(world, monkeypatch, *moved("move corte de cabelo to friday at 10am", "friday at 10am", "2026-10-23T10:00"))
     assert len(opened) == 1 and "Fri 23/10/2026 10:00" in pending(world, opened[0])["body"], reply
+
+
+def test_this_week_in_the_rest_of_the_line_is_read_when_the_model_named_no_day_and_the_card_waits(world, monkeypatch):
+    google_series(world, monkeypatch)
+    reply, extras = cancel(world, "cancela a Academia teste, essa semana eu viajo", target="Academia teste")          # validate: allow english-only -- the line under test
+    assert reply == text_of("ACCT_CARD_SENT", pending=extras.get("resend")), reply
+    assert [r for r in world["google"].requests if r["method"] != "GET" and not r["path"].endswith("/token")] == [], "a card waits: nothing is cancelled"
