@@ -123,8 +123,8 @@ def test_vacuity_a_from_words_that_is_the_whole_entry_makes_the_sender_rule_matc
 
 def test_a_widened_target_carries_the_senders_words_and_any_other_does_not():
     widened = onm.mail_target_seed("mail-reply", decision("mail-reply", LEASE_TARGET, LEASE_GROUND, "Gideon", body=BODY))
-    assert widened["slots"] == {"words": ["gideon", "warehouse", "lease"], "sender_words": ["gideon"], "body": BODY}
-    assert onm.mail_target_seed("mail-reply", decision("mail-reply", "the warehouse lease", body=BODY))["slots"] == {"words": ["warehouse", "lease"], "body": BODY}, "not widened: nothing tells a person from a topic"
+    assert widened["slots"] == {"words": ["gideon", "warehouse", "lease"], "sender_words": ["gideon"], "body": BODY, "_compose_reply": True}
+    assert onm.mail_target_seed("mail-reply", decision("mail-reply", "the warehouse lease", body=BODY))["slots"] == {"words": ["warehouse", "lease"], "body": BODY, "_compose_reply": True}, "not widened: nothing tells a person from a topic"
     assert "sender_words" not in onm.mail_target_seed("mail-reply", decision("mail-reply", "Gideon", body=BODY, ))["slots"], "a plain target, with no ground, has no sender part"
     same = onm.mail_target_seed("mail-trash", decision("mail-trash", "Gideon the", "Gideon the", "Gideon"))
     assert same["slots"]["words"] == ["gideon"] and "sender_words" not in same["slots"], "a person that adds nothing to the ground leaves no sender rule"

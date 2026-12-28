@@ -175,27 +175,26 @@ def test_a_refused_core_agents_md_takes_no_delivery_down():
 
 
 def test_the_card_says_no_missing_input_for_agents_md_and_still_says_one_for_another(deliveries, monkeypatch):
-    """eng-implement planned where core-agents-md is refused: it does not stop without AGENTS.md, so no line says it does (#882)."""
+    """eng-refactor planned where core-agents-md is refused: it does not stop without AGENTS.md, so no line says it does (#882)."""
     bench, path = deliveries["tree"], str(deliveries["project"])
     (deliveries["project"] / "AGENTS.md").unlink(missing_ok=True)
     st.skill(bench, "core-agents-md", "docs/workbench/state.md", "AGENTS.md", area="engineering")
     os.remove(manifest.path(str(bench), "core-agents-md"))
-    shutil.rmtree(bench / "skills" / "eng-implement")
-    implement = st.skill(bench, "eng-implement", "docs/workbench/state.md, AGENTS.md, docs/product/prd.md", "", area="engineering")
+    implement = st.skill(bench, "eng-refactor", "docs/workbench/state.md, AGENTS.md, docs/product/prd.md", "", area="engineering")
     with open(implement / "SKILL.md", "a", encoding="utf-8") as f:
         f.write("\n## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n"
                 "| `AGENTS.md` | yes | Read the manifest |\n| docs/product/prd.md | yes | Stop rule 1 |\n")
-    monkeypatch.setitem(many.PACKS, "code", [*many.PACKS["code"], "core-agents-md"])
+    monkeypatch.setitem(many.PACKS, "code", [*many.PACKS["code"], "core-agents-md", "eng-refactor"])
     many.reply(deliveries, many.OUTSIDE.replace("demo-code", "core-agents-md"), "reply-alpha.md")
-    many.reply(deliveries, many.OUTSIDE.replace("demo-code", "eng-implement"), "reply-beta.md")
+    many.reply(deliveries, many.OUTSIDE.replace("demo-code", "eng-refactor"), "reply-beta.md")
     many.configure(deliveries, {**many.AGENTS, "planning": {"pack": "planning", "max_runs_per_day": 10}})
     said = ops.say(path, many.TWO)
     [listed] = ops.pending(path)["pending"]
     item = ops.pending(path, listed["id"])
-    assert [t["skill"] for t in item["payload"]["tasks"]] == ["eng-implement"], said
+    assert [t["skill"] for t in item["payload"]["tasks"]] == ["eng-refactor"], said
     assert [m["path"] for m in item["payload"]["missing"]] == ["docs/product/prd.md"]      # the stored card: the page and the phone
     assert "needs AGENTS.md" not in item["body"] and "needs AGENTS.md" not in said["reply"]      # and the terminal
-    assert "eng-implement needs docs/product/prd.md" in item["body"]
+    assert "eng-refactor needs docs/product/prd.md" in item["body"]
 
 
 def test_every_skill_that_requires_agents_md_says_how_to_go_on_without_it():
@@ -230,7 +229,7 @@ def test_a_routine_of_such_a_flow_is_not_made_or_approved_and_an_active_one_keep
     draft = routines_kit.make(world, name="evening")
     os.remove(manifest.path(str(world["tree"]), "demo-writes"))
     for refused in (lambda: routines_kit.make(world, name="noon"), lambda: ops.routine_change(path, made["id"], at=routines_kit.OTHER_AT),
-                    lambda: ops.routine_approve(path, draft["id"], ops.routine_approve(path, draft["id"])["approve"]["sha256"])):
+                    lambda: ops.routine_approve(path, draft["id"], ops.routine_approve(path, draft["id"])["approve"]["sha256"], channel="terminal")):
         with pytest.raises(ops_core.OpsError) as e:
             refused()
         assert str(e.value) == "the skill demo-writes cannot be run yet"

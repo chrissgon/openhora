@@ -93,7 +93,7 @@ def test_a_required_input_nothing_writes_is_said_before_approval_with_the_owner_
     facts = dict(FACTS, **{"brand-profile": {"inputs": [], "outputs": ["docs/brand/profile.md"], "required": set()}})
     [missing] = plan.derive(nodes, facts, NOTHING)["missing"]
     assert missing["owner"] == "brand-profile" and missing["sentence"] == (
-        "brand-voice needs docs/brand/profile.md; nothing writes it: run brand-profile first or go ahead and it will stop")
+        "brand-voice needs docs/brand/profile.md; nothing writes it: run brand-profile first or go ahead and it may stop")
 
 
 def test_a_required_input_no_skill_owns_says_so_without_naming_a_skill_to_run():
@@ -101,7 +101,7 @@ def test_a_required_input_no_skill_owns_says_so_without_naming_a_skill_to_run():
     nodes = [{"ref": 1, "request": 1, "skill": "s", "candidate": True, "depends_on": []}]
     [missing] = plan.derive(nodes, facts, NOTHING, open_requests={1})["missing"]
     assert missing["owner"] is None and missing["sentence"] == (
-        "s needs docs/x.md; nothing writes it: add the file or go ahead and it will stop")
+        "s needs docs/x.md; nothing writes it: add the file or go ahead and it may stop")
 
 
 def test_an_input_that_is_not_required_and_nothing_writes_makes_neither_a_wait_nor_a_message():
@@ -202,7 +202,7 @@ def test_a_path_with_a_placeholder_is_the_same_artifact_as_the_output_that_names
 def test_the_lines_a_plan_adds_say_the_waits_the_missing_inputs_and_the_circles_with_the_tasks_titles():
     got = plan.wait_lines([{"ref": "d", "reason": "docs/brand/identity.md, written by task #10"}],
                           [{"ref": "v", "sentence": "brand-voice needs docs/brand/profile.md; nothing writes it: run "
-                                                    "brand-profile first or go ahead and it will stop"}],
+                                                    "brand-profile first or go ahead and it may stop"}],
                           [{"ref": "d", "sentence": "x would wait for task #1 (y), which waits for it: no wait was made"}],
                           {"d": "Design system", "v": "Voice"})
     assert "- Design system waits: docs/brand/identity.md, written by task #10" in got
@@ -228,6 +228,18 @@ def test_the_repository_s_own_chain_brand_identity_is_the_owner_of_what_design_s
     assert plan.owners_of(facts, "docs/brand/identity.md") == ["brand-identity"]
     assert "docs/brand/identity.md" in facts["design-system"]["inputs"]
     assert plan.owners_of(facts, "docs/brand/profile.md") == ["brand-profile"]
+
+
+def test_a_plan_of_code_says_nothing_of_the_documents_that_can_name_its_work():
+    """The request itself tells the work: no shipped flow of code warns that a backlog, a plan or a review is not there. A skill that does stop without its input is still said."""
+    flow_files, facts, said = st.load("flow_files"), plan.skill_facts(REPO), {}
+    for name in ("code-change", "build-feature", "fix-bug", "improve-code", "website", "brand"):
+        tasks = flow_files.load(name, REPO)["tasks"]
+        nodes = [{"ref": (1, t["key"]), "request": 1, "skill": t.get("skill"), "candidate": True,
+                  "depends_on": [(1, d) for d in t["depends_on"]]} for t in tasks]
+        said[name] = [m["skill"] for m in plan.derive(nodes, facts, NOTHING)["missing"]]
+    assert said["code-change"] == said["build-feature"] == said["fix-bug"] == said["improve-code"] == []
+    assert said["website"] == ["design-brief", "product-prd"] and said["brand"] == ["brand-voice"]
 
 
 def tree_of(tmp_path, body: str, inputs="a.md, b.md, c.md, d.md"):

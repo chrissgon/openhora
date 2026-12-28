@@ -55,7 +55,7 @@ PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
-RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED")      # every note on top of a run's card; the last five only tell
+RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED")      # every note on top of a run's card; the last six only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
@@ -69,6 +69,7 @@ SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: wi
 NUMBER = re.compile(r"[1-9][0-9]*")
 GONE = "MODEL_GONE"      # a task whose model, one the person added, the provider does not offer to the account
 UNTESTED = "MODEL_UNTESTED"      # the one note an approval card carries: it is no part of what is approved
+NOT_GIVEN = "- not given to this task: "      # begins each line of the list of the files that look like they hold a key, on the person's card
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
 
@@ -228,9 +229,15 @@ def asks(item: dict) -> bool:
 
 
 def unnoted(item: dict) -> str:
-    """The body of a decision without the stored sentences noted() put before it: what the run itself said."""
+    """The body of a decision without the stored sentences noted() put before it, and without the list of the files that look like they
+    hold a key (`withheld_list`), whose names are for the person alone: what the run itself said."""
     payload, body = item.get("payload"), item.get("body")
     body = body if isinstance(body, str) else ""
+    listed = payload.get("withheld_list") if isinstance(payload, dict) else None
+    if isinstance(listed, str) and listed:
+        before, found, after = body.rpartition(listed)
+        body = before.rstrip("\n") + after if found else body
+        body = "\n".join(line for line in body.split("\n") if not line.startswith(NOT_GIVEN))      # a card that was cut holds a part of the list
     notes = payload.get("notes") if isinstance(payload, dict) else None
     if not isinstance(notes, list) or not all(valid(n, RUN) for n in notes):
         return body

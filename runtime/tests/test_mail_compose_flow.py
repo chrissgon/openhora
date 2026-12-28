@@ -83,7 +83,7 @@ class Model:
         monkeypatch.setattr(ops_interpret, "_zone", lambda now: ZONE)
 
     def complete(self, route_id, system, user, **kw):
-        kind = "compose" if system == mail_compose.prompt_template() else "interpret"
+        kind = "compose" if system.startswith(mail_compose.prompt_template()) else "interpret"
         self.calls.append({"kind": kind, "route": route_id, "system": system, "user": user, "kw": kw})
         answer = self.compose if kind == "compose" else self.interpret
         if isinstance(answer, Exception):

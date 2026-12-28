@@ -34,7 +34,7 @@ def test_the_preview_stores_nothing_and_the_import_stores_the_file(audio):
     seen = ops_audio.audio_import(audio["path"], path, "music", "my own track")
     assert seen["stored"] is False and seen["preview"]["id"] == "calm-loop" and seen["preview"]["already"] is None and "warning" in seen
     assert audio["engine"].of("audio-normalise") == [] and not Path(audio_library.root_path(audio["data"])).exists()
-    done = ops_audio.audio_import(audio["path"], path, "music", "my own track", confirm=True)
+    done = ops_audio.audio_import(audio["path"], path, "music", "my own track", confirm=True, channel="terminal")
     assert done["stored"] is True and done["replayed"] is False
     item = done["item"]
     assert item["id"] == "calm-loop" and item["kind"] == "music" and item["licence"] == "my own track" and item["source"] == "own" and item["seconds"] == 12.5
@@ -45,8 +45,8 @@ def test_the_preview_stores_nothing_and_the_import_stores_the_file(audio):
 
 def test_the_same_file_again_is_the_same_item_and_the_engine_is_not_asked(audio):
     path = sound(audio)
-    first = ops_audio.audio_import(audio["path"], path, "music", "my own track", confirm=True)
-    again = ops_audio.audio_import(audio["path"], path, "music", "another words", confirm=True)
+    first = ops_audio.audio_import(audio["path"], path, "music", "my own track", confirm=True, channel="terminal")
+    again = ops_audio.audio_import(audio["path"], path, "music", "another words", confirm=True, channel="terminal")
     assert again["replayed"] is True and again["item"] == first["item"] and len(audio["engine"].of("audio-normalise")) == 1
     seen = ops_audio.audio_import(audio["path"], path, "music", "my own track")
     assert seen["preview"]["already"] == "calm-loop"
@@ -67,30 +67,30 @@ def test_the_list_gives_the_items_in_order_with_no_path_and_no_hash(audio):
 def test_a_bad_kind_licence_id_or_file_is_refused_before_the_engine(audio):
     path = sound(audio)
     for args in (("loop", "licence"), ("music", ""), ("music", "x" * 121), ("music", "tab\there")):
-        assert "usage" in refused(ops_audio.audio_import, audio["path"], path, *args, confirm=True)
-    assert "usage" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", item_id="Bad Id", confirm=True)
-    assert refused(ops_audio.audio_import, audio["path"], str(Path(audio["tmp"]) / "none.wav"), "music", "licence", confirm=True)
-    assert refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm="yes")
+        assert "usage" in refused(ops_audio.audio_import, audio["path"], path, *args, confirm=True, channel="terminal")
+    assert "usage" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", item_id="Bad Id", confirm=True, channel="terminal")
+    assert refused(ops_audio.audio_import, audio["path"], str(Path(audio["tmp"]) / "none.wav"), "music", "licence", confirm=True, channel="terminal")
+    assert refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm="yes", channel="terminal")
     assert audio["engine"].of("audio-normalise") == []
     add_item(audio, "music", "taken", seconds=0.2)
-    assert "usage" in refused(ops_audio.audio_import, audio["path"], sound(audio, "other.wav", hertz=900.0), "music", "licence", item_id="taken", confirm=True)
+    assert "usage" in refused(ops_audio.audio_import, audio["path"], sound(audio, "other.wav", hertz=900.0), "music", "licence", item_id="taken", confirm=True, channel="terminal")
 
 
 def test_the_engines_closed_refusals_reach_the_person_and_store_nothing(audio):
     path = sound(audio)
     audio["engine"].fail["audio-normalise"] = ops_step_seams.StepServiceError("refused", "audio_too_long input")
-    assert "audio_too_long" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm=True)
+    assert "audio_too_long" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm=True, channel="terminal")
     audio["engine"].fail["audio-normalise"] = ops_step_seams.StepServiceError("engine_failed")
-    assert "engine_failed" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm=True)
+    assert "engine_failed" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm=True, channel="terminal")
     audio["engine"].fail["audio-normalise"] = ops_step_seams.StepServiceError("not_configured")
-    assert "not_configured" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm=True)
+    assert "not_configured" in refused(ops_audio.audio_import, audio["path"], path, "music", "licence", confirm=True, channel="terminal")
     assert ops_audio.audio_list(audio["path"])["items"] == []
     assert not [p for p in Path(audio_library.root_path(audio["data"])).rglob("*") if p.name.startswith(".scratch")]      # no scratch folder is left
 
 
 def test_the_library_is_full_at_its_quota(audio, monkeypatch):
     monkeypatch.setattr(audio_library, "LIBRARY_QUOTA_BYTES", 20)
-    assert "library_full" in refused(ops_audio.audio_import, audio["path"], sound(audio), "music", "licence", confirm=True)
+    assert "library_full" in refused(ops_audio.audio_import, audio["path"], sound(audio), "music", "licence", confirm=True, channel="terminal")
 
 
 def test_remove_asks_first_and_then_removes_for_good(audio):
@@ -156,7 +156,7 @@ def test_the_approval_reads_the_items_and_writes_its_record_under_the_librarys_l
     monkeypatch.setattr(audio_library, "remove", lambda *a, **k: calls.append(k.get("guard")) or real_remove(*a, **k))
     assert "audio_in_use" in refused(ops_audio.audio_remove, audio["path"], "pop", confirm=True)      # refused before the library is reached (the first check)
     plain = sound(audio, "other.wav", hertz=330.0)
-    ops_audio.audio_import(audio["path"], plain, "sfx", "my own", confirm=True)
+    ops_audio.audio_import(audio["path"], plain, "sfx", "my own", confirm=True, channel="terminal")
     assert ops_audio.audio_remove(audio["path"], "other", confirm=True)["removed"] is True
     assert len(calls) == 1 and callable(calls[0]), "the removal reaches the library with a guard, asked under its lock"
 
@@ -229,10 +229,10 @@ def test_a_read_or_a_refusal_changes_nothing_of_a_video_stopped_at_the_render_an
     before = (json.dumps(task_row(audio, v["task"])["step_state"], sort_keys=True), sorted(p.name for p in work_file(audio, "x").parent.iterdir()))
     shown = ops_audio.video_audio_approve(audio["path"], v["task"])      # a read without a hash
     assert shown["approved"] is False
-    assert refused(ops_audio.video_audio_approve, audio["path"], v["task"], hash="0" * 64)      # a stale hash
+    assert refused(ops_audio.video_audio_approve, audio["path"], v["task"], hash="0" * 64, channel="terminal")      # a stale hash
     revision = json.loads(work_file(audio, "review.json").read_text())["revision"]
     assert "unknown_sfx" in refused(lambda p, t: st.load("ops_media_edit").edit(ops_core.context(p), t, revision, [{"op": "audio_sfx_remove", "id": "s9"}]), audio["path"], v["task"])
     after = (json.dumps(task_row(audio, v["task"])["step_state"], sort_keys=True), sorted(p.name for p in work_file(audio, "x").parent.iterdir()))
     assert after == before and task_row(audio, v["task"])["step_state"]["failure"]["step"] == "render"
-    ops_audio.video_audio_approve(audio["path"], v["task"], hash=shown["sha256"])      # a write that passed
+    ops_audio.video_audio_approve(audio["path"], v["task"], hash=shown["sha256"], channel="terminal")      # a write that passed
     assert task_row(audio, v["task"])["step_state"]["failure"]["step"] == "remap"

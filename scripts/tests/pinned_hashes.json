@@ -1,6 +1,7 @@
 {
   "notes": {
     "compose_prompt_s7": "sha256 of the mail-compose prompt at slice S7; guards a security table or policy (the interpreter is on only for the decided hashes)",
+    "compose_reply_rules": "sha256 of the two sentences a reply's call adds to the mail-compose prompt (mail_compose.REPLY_RULE, a line end, MARK_RULE; issue 1381); guards a security table or policy (the enabling entry pins the prompt file alone: another word here needs a new measurement and the maintainer's decision)",
     "event_card_prompt": "sha256 of runtime/event_card_prompt.txt, the fixed text added to the interpreter's prompt on the card of an event; guards a security table or policy (the change of an event card by words is on only for the decided text)",
     "interface_favicon_svg": "sha256 of interface/favicon.svg as the page ships it; a review tripwire (a new drawing changes it on purpose)",
     "interface_mark_svg": "sha256 of interface/brand/openhora-mark.svg as the page ships it; a review tripwire (a new drawing changes it on purpose)",
@@ -41,6 +42,7 @@
   },
   "pins": {
     "compose_prompt_s7": "f95c0a758591032311741b04cfad8c4b7d8c19869d7757790984aea556a482cf",
+    "compose_reply_rules": "c4330d0337b74a84fb3d2b969903f807e892c6bded2ba44164fc52f660976f27",
     "event_card_prompt": "fcdec0eb3b2a7f71edf024bba8fc467f0d7baf8418af464629b22f4f03022641",
     "interface_favicon_svg": "75f49e4b62fcb62729826d25023066036536f97365cf644d387fbbcc521b2da4",
     "interface_mark_svg": "d00da3f5cbde96e252154f321d6c5b94d322518f014afc15b64874aca5bab242",

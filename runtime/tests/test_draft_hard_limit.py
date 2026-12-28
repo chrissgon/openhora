@@ -95,7 +95,7 @@ def test_the_word_on_a_draft_is_never_the_approval_of_the_delivery_and_the_rever
     assert gate["kind"] == "effect" and gate["status"] == "open"
     # the delivery's own approval, given to a draft's decision, is refused: a hash of a render approves no draft
     ops_draft = st.load("ops_draft")
-    assert refused(ops_draft.video_draft_approve, world["path"], task, hash=gate["payload_sha256"])
+    assert refused(ops_draft.video_draft_approve, world["path"], task, hash=gate["payload_sha256"], channel="terminal")
 
 
 def test_a_draft_approval_record_never_reads_as_a_render_record():

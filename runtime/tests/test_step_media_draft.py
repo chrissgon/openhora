@@ -56,7 +56,7 @@ def state_of(world, task) -> dict:
 
 def approve(world, task):
     shown = ops_draft.video_draft_approve(world["path"], task)
-    return shown, ops_draft.video_draft_approve(world["path"], task, hash=shown["draft"]["sha256"])
+    return shown, ops_draft.video_draft_approve(world["path"], task, hash=shown["draft"]["sha256"], channel="terminal")
 
 
 def test_the_kind_has_the_draft_as_a_side_step_and_the_stop_after_check_and_the_timeout_is_the_measured_one():
@@ -246,7 +246,7 @@ def test_the_question_of_a_void_draft_is_answered_before_its_files_go_and_a_cras
     with monkeypatch.context() as patched:
         patched.setattr(media, "remove_work", crash)
         with pytest.raises(RuntimeError):
-            ops_draft.video_draft_approve(world["path"], task, hash=sha(ONE))
+            ops_draft.video_draft_approve(world["path"], task, hash=sha(ONE), channel="terminal")
     assert seen == ["answered"] and work_file(world, "draft.json").exists()      # the files stayed
     world["engine"].salt = b"two"
     out = run_task(world, task)
@@ -256,7 +256,7 @@ def test_the_question_of_a_void_draft_is_answered_before_its_files_go_and_a_cras
 def test_a_lost_record_seen_by_the_approval_answers_the_question_so_the_next_run_makes_a_new_draft(world):
     task = to_draft(world)
     work_file(world, "draft.json").unlink()
-    assert "draft_missing" in refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE))
+    assert "draft_missing" in refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE), channel="terminal")
     assert not open_items(world, task)
     world["engine"].salt = b"two"
     out = run_task(world, task)
@@ -268,7 +268,7 @@ def test_render_it_approves_this_draft_by_its_hash_and_the_render_starts_and_del
     shown = ops_draft.video_draft_approve(world["path"], task)
     assert shown["needed"] is True and shown["approved"] is False and shown["draft"] == {"name": draft_name(), "sha256": sha(ONE), "size": len(ONE), "seconds": 8.0}
     assert not work_file(world, "draft-approved.json").exists()
-    done = ops_draft.video_draft_approve(world["path"], task, hash=sha(ONE))
+    done = ops_draft.video_draft_approve(world["path"], task, hash=sha(ONE), channel="terminal")
     assert done["approved"] is True and done["sha256"] == sha(ONE) and ops_draft.video_draft_approve(world["path"], task)["approved"] is True
     approval = json.loads(work_file(world, "draft-approved.json").read_text())
     record = json.loads(work_file(world, "draft.json").read_text())
@@ -284,8 +284,8 @@ def test_render_it_approves_this_draft_by_its_hash_and_the_render_starts_and_del
 def test_a_hash_that_is_not_the_drafts_is_refused_and_a_renders_hash_is_one_of_them(world):
     task = to_draft(world)
     for bad in ("0" * 64, sha(b"the rendered video of Aster Lane one"), "nothex", sha(ONE).upper(), sha(ONE)[:12]):
-        assert refused(ops_draft.video_draft_approve, world["path"], task, hash=bad), bad
-    assert "stale_hash" in refused(ops_draft.video_draft_approve, world["path"], task, hash="0" * 64)
+        assert refused(ops_draft.video_draft_approve, world["path"], task, hash=bad, channel="terminal"), bad
+    assert "stale_hash" in refused(ops_draft.video_draft_approve, world["path"], task, hash="0" * 64, channel="terminal")
     assert not work_file(world, "draft-approved.json").exists()
     assert refused(ops_draft.video_draft_approve, world["path"], 999)
 
@@ -294,7 +294,7 @@ def test_an_input_changed_since_the_draft_refuses_the_word_voids_the_draft_and_a
     task = to_draft(world)
     beats = work_file(world, "beats.json")
     beats.write_text(beats.read_text() + " ")      # the beats are not the ones the draft was drawn from
-    text = refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE))
+    text = refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE), channel="terminal")
     assert "draft_changed" in text and not work_file(world, "draft-approved.json").exists()
     assert not work_file(world, draft_name()).exists() and not work_file(world, "draft.json").exists()      # the old draft is void and gone
     assert task_row(world, task)["state"] == "ready" and not open_items(world, task)
@@ -309,7 +309,7 @@ def test_an_input_changed_since_the_draft_refuses_the_word_voids_the_draft_and_a
 def test_a_changed_approval_of_the_sounds_or_the_media_set_is_a_changed_input(world):
     task = to_draft(world)
     media.write_work(world["data"], world["rid"], "audio-approved.json", b'{"hash": "x"}\n')      # an approval of sounds that appeared after the draft
-    assert "draft_changed" in refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE))
+    assert "draft_changed" in refused(ops_draft.video_draft_approve, world["path"], task, hash=sha(ONE), channel="terminal")
 
 
 def test_a_change_of_the_captions_sends_the_video_back_deletes_the_old_draft_and_makes_a_new_one(world):

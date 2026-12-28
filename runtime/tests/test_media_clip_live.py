@@ -80,7 +80,7 @@ def through_the_runtime(world, monkeypatch, raw: Path):
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     [asset] = shown["set"]["assets"]
     return asset, Path(media_stock.folder_of(data, rid)) / media_stock.asset_name(asset)
 

@@ -66,8 +66,9 @@ def test_limit_33_a_routine_with_a_networked_script_or_under_a_standing_policy_i
         assert operations.permitted(verb, "messaging", GRANT) is True
     net = networked_flow(world, monkeypatch)
     # ... and the operation still refuses, by the channel it is told it came from
-    with pytest.raises(ops_core.OpsError, match=REFUSAL + ".*net-script"):
-        make(world, flow=net, channel="messaging")
+    for channel in ("messaging", "mcp", "chat", None):      # one that names no channel is not taken for the terminal
+        with pytest.raises(ops_core.OpsError, match=REFUSAL + ".*net-script"):
+            make(world, flow=net, channel=channel)
     made = make(world, flow=net, name="from-terminal", channel="terminal")
     assert made["state"] == "draft"
     assert make(world, flow=net, name="from-page", channel="page")["state"] == "draft"

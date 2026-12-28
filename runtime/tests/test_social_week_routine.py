@@ -87,7 +87,7 @@ def make(world, **extra):
 
 def approve(world, routine_id):
     shown = ops.routine_approve(world["path"], routine_id)
-    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"])
+    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"], channel="terminal")
 
 
 def tick(world, now):

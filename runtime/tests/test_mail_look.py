@@ -121,3 +121,10 @@ def test_the_status_script_allows_the_same_optional_pins():
     sys.modules[spec.name] = status
     spec.loader.exec_module(status)
     assert status.ENABLE_OPTIONAL == interpreter_enable.OPTIONAL_KEYS
+
+
+def test_the_newest_entry_turns_on_the_reply_text_the_revise_call_and_both_looks_together():
+    """The text of an e-mail and of a reply (the compose prompt), the revise call and the looks are all in force with the last entry: turning one on turns no other off."""
+    for language in ("pt-BR", "en", "es", "fr", "de", "it"):
+        for active in (interpreter_enable.compose_active, interpreter_enable.revise_active, interpreter_enable.card_active, interpreter_enable.act_look_active, interpreter_enable.mail_look_active):
+            assert active(language) is not None, (active.__name__, language)
