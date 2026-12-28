@@ -72,3 +72,32 @@ def test_the_week_never_picks_one_of_several(world, monkeypatch):
 def test_the_week_narrows_a_change_too(world, monkeypatch):
     reply, opened = turn(world, monkeypatch, "muda o jornal do bairro dessa semana, o nome é Feira", "event-change", {"target": "jornal do bairro", "day": "dessa semana", "title": "Feira"})          # validate: allow english-only -- the line under test
     assert opened == [] and alone(reply, "EV_NAME_NONE_DAY", PT), reply
+
+
+# --- the week words that are the event's own name -------------------------------------------------------------------------------------------------------------
+
+NAMED = [("22", "13:00", "14:00", "This week in tech", "evtech1"), ("29", "13:00", "14:00", "This week in tech", "evtech2")]
+
+
+def named(world, monkeypatch, events, line, name):
+    build(world, monkeypatch, events=events)
+    Model(monkeypatch, op_text("event-cancel", {"target": name}))
+    before = cards(world)
+    reply = say(world, line)
+    return reply, [n for n in cards(world) if n not in before]
+
+
+def test_a_name_that_holds_the_week_words_is_not_a_week(world, monkeypatch):
+    reply, opened = named(world, monkeypatch, NAMED, "cancela o This week in tech", "This week in tech")          # validate: allow english-only -- the line under test
+    assert opened == [] and "22/10" in reply and "29/10" in reply, reply
+
+
+def test_an_event_of_another_week_whose_name_holds_the_week_words_is_found(world, monkeypatch):
+    reply, opened = named(world, monkeypatch, NAMED[1:], "cancela o This week in tech", "This week in tech")          # validate: allow english-only -- the line under test
+    assert len(opened) == 1 and "29/10" in pending(world, opened[0])["body"], reply
+
+
+def test_the_exact_name_with_the_week_words_is_the_one_found(world, monkeypatch):
+    events = [("22", "13:00", "14:00", "Resumo", "evres1"), ("30", "13:00", "14:00", "Resumo dessa semana", "evres2")]          # validate: allow english-only -- invented titles
+    reply, opened = named(world, monkeypatch, events, "cancela o Resumo dessa semana", "Resumo dessa semana")          # validate: allow english-only -- the line under test
+    assert len(opened) == 1 and "30/10" in pending(world, opened[0])["body"], reply

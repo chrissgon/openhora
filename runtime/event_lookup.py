@@ -845,7 +845,7 @@ def ranked(rows: list, said: str, kind: str, value, today: datetime.date) -> lis
         score = _fit(title, _tokens(line_words))
         if score < SCORE_MIN:
             continue
-        if kind == "week":
+        if kind == "week" and not (recurrence.week_range(row["title"]) and set(words) <= set(_words(said))):          # week words that are the event's own name are no week
             ok = today <= row["day"] <= today + datetime.timedelta(days=6)
         elif kind == "day":
             ok = row["day"] == value
