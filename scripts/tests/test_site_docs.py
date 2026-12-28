@@ -9,10 +9,11 @@ Run: .venv/bin/python -m pytest scripts/tests/test_site_docs.py
 """
 import importlib.util
 import re
-import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+import pytest
 
 REPO = Path(__file__).resolve().parents[2]
 TOOL = REPO / "site" / "tools" / "build_docs.py"
@@ -75,9 +76,74 @@ def test_a_relative_link_to_a_missing_file_is_refused(tmp_path):
     assert r.returncode == 2 and "no/such/file.md" in r.stderr
 
 
-def test_the_guide_has_no_construct_the_converter_does_not_know():
-    # the converter refuses what it cannot render; the real guide must pass
-    assert run(TOOL, "--stdout").returncode == 0
+def test_the_real_guide_builds():
+    # nothing in the guide is refused by the tool; what it refuses is below
+    r = run(TOOL, "--stdout")
+    assert r.returncode == 0, r.stderr
+
+
+# Each case starts with a title and a blank line, so the construct is on line 3 unless the case says otherwise.
+REFUSED = {
+    "a quote": ("> quoted\n", 3),
+    "an image": ("See ![alt](x.png) here.\n", 3),
+    "italic with stars": ("This is *not bold* text.\n", 3),
+    "italic with underscores": ("This is _not bold_ text.\n", 3),
+    "italic in a paragraph's second line": ("First line\nand *second* line.\n", 4),
+    "a rule": ("text\n\n---\n", 5),
+    "a rule under a paragraph": ("text\n---\n", 4),
+    "an autolink": ("See <https://example.example/x>.\n", 3),
+    "an escaped pipe in a table": ("| A | B |\n|---|---|\n| a \\| b | c |\n", 5),
+    "a list marked 1)": ("1) one\n", 3),
+    "a construct inside a list item": ("1. one\n\n   > quoted\n", 5),
+    "a link with a title": ('[x](https://example.example "t")\n', 3),
+    "a table row with no table": ("| a | b |\n", 3),
+}
+
+
+@pytest.mark.parametrize("case", sorted(REFUSED))
+def test_a_construct_the_tool_cannot_render_is_refused_with_its_line(case):
+    m = load()
+    text, line = REFUSED[case]
+    with pytest.raises(m.DocsError) as refusal:
+        m.render("# T\n\n" + text, REPO / "docs")
+    assert f"line {line}:" in str(refusal.value)
+
+
+def test_a_refused_construct_stops_the_command(tmp_path):
+    src = tmp_path / "project-settings.md"
+    src.write_text("# T\n\n> quoted\n", encoding="utf-8")
+    r = run(TOOL, "--source", src, "--source-dir", REPO / "docs", "--check")
+    assert r.returncode == 2 and "line 3:" in r.stderr
+
+
+def test_what_looks_like_markup_inside_code_is_not_refused():
+    m = load()
+    m.render("# T\n\n`*a*` `![x](y)` `a \\| b` `<https://x.example>` max_running_tasks\n\n```\n> x\n---\n1) y\n```\n", REPO / "docs")
+
+
+def test_a_blank_line_between_items_does_not_end_the_list():
+    m = load()
+    html = m.render("# T\n\n1. one\n\n2. two\n\n3. three\n\n- a\n\n- b\n", REPO / "docs")
+    assert html.count("<ol") == 1 and html.count("<ul>") == 1 and "start=" not in html and html.count("<li>") == 5
+
+
+def test_a_bare_url_is_a_link_and_its_final_stop_is_not_part_of_it():
+    m = load()
+    html = m.render("# T\n\nOpen https://console.example.com. And `https://in.example.com` and [x](https://a.example.com).\n", REPO / "docs")
+    assert '<a href="https://console.example.com">https://console.example.com</a>.' in html
+    assert "<code>https://in.example.com</code>" in html and html.count("<a ") == 2
+
+
+def test_every_cell_names_its_column_for_the_narrow_layout():
+    # on a phone each row is shown as a block (docs.css), so a cell has to say which column it is
+    m = load()
+    html = m.render("# T\n\n| Part `x` | Say \"y\" |\n|---|---|\n| 1 | 2 |\n", REPO / "docs")
+    assert '<td data-label="Part x">1</td><td data-label="Say &quot;y&quot;">2</td>' in html
+
+
+def test_the_top_of_the_page_says_what_it_covers_and_links_to_first_steps():
+    above = PAGE.read_text(encoding="utf-8").split("<!-- docs:begin", 1)[0].split("<main", 1)[1]
+    assert re.search(r'<p class="docs-intro">[^\n]*settings[^\n]*<a href="/first-steps">First steps</a>', above)
 
 
 def test_the_converter_renders_the_markdown_of_the_guide():
@@ -88,7 +154,7 @@ def test_the_converter_renders_the_markdown_of_the_guide():
     assert 'href="https://github.com/chrissgon/openhora/blob/main/runtime/README.md"' in html
     assert "<ol>" in html and html.count("<li>") == 2
     assert '<pre><code class="language-sh">echo &lt;x&gt;\n</code></pre>' in html
-    assert "<th>A</th>" in html and "<td>2</td>" in html
+    assert "<th>A</th>" in html and '<td data-label="B">2</td>' in html
 
 
 def test_no_markup_of_the_guide_reaches_the_page_unescaped():

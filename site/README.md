@@ -31,7 +31,7 @@ draws a row for each of them.
 
     python3 site/tools/build_docs.py --write
 
-`--check` says whether the page is behind the guide, and `scripts/tests/test_site_docs.py` runs it in CI, so the `tests` check fails when the guide changes and the page does not. A relative link of the guide becomes a link to that file on `main`; a link to a file that is not in the checkout is refused. The tool understands only the Markdown the guide uses; HTML in the guide is shown as text.
+`--check` says whether the page is behind the guide, and `scripts/tests/test_site_docs.py` runs it in CI, so the `tests` check fails when the guide changes and the page does not. A relative link of the guide becomes a link to that file on `main`; a link to a file that is not in the checkout is refused. The tool renders the Markdown the guide uses and refuses, with the line number, what it knows it would render wrong (a quote, an image, italic, a rule, an autolink, a backslash escape, a list marked `1)`); HTML in the guide is shown as text.
 
 ## Search engines and language models
 

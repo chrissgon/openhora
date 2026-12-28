@@ -609,6 +609,11 @@ def real_pick(repo, *files):
     return sel.select(repo, list(files)).result()
 
 
+def test_a_change_to_the_settings_guide_alone_selects_the_test_of_the_docs_page(real):
+    """The Docs page of the site is built from the guide, so a change of the guide alone has to run the test that finds a stale page."""
+    assert "scripts/tests/test_site_docs.py" in real_pick(real, "docs/project-settings.md")
+
+
 def test_a_change_to_the_time_parser_selects_its_tests_and_the_natural_dialogue_tests(real):
     got = real_pick(real, "runtime/natural_time.py")
     for wanted in ("runtime/tests/test_natural_time.py", "runtime/tests/test_natural_dialogues.py", "runtime/tests/test_natural_writes_dialogues.py",

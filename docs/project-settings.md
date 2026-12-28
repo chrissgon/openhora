@@ -306,7 +306,7 @@ The platform reads your sources, files and web pages in a closed environment tha
 It is the folder `sources_dir` of the settings file. The command in the terminal names the reason; a messaging app does not. By reason:
 
 - **The folder does not exist:** first look whether it was moved, or its disk is not connected: your sources are still there. Accepting the settings again (section 1) creates an **empty** folder.
-- **It is not a plain folder** (a file, or a link to another place): put a real folder there: the old one, or an empty one, with `chmod 700 <folder>`.
+- **It is not a plain folder** (a file, or a link to another place): put a real folder there: the old one, or an empty one, with `chmod 700 <folder>`. After an empty one, accept the settings again (section 1).
 - **It is not owned by the user the platform runs as:** change the owner.
 - **Others can open it:** run `chmod 700 <folder>`, as the message says.
 
@@ -316,12 +316,12 @@ The check code of a file is its SHA-256. To compare it yourself, run `sha256sum 
 
 ## 11. Sounds of the video library
 
-`python3 runtime/cli.py audio-starter --project <project>` lists the starter sounds, their licences and where they come from, and sends nothing. The same command with `--confirm` downloads them, from the sources this project accepted. The volume on a video's approval is in LUFS and its peak in dBTP, the usual units for sound on the internet.
+`python3 runtime/cli.py audio-starter --project <project>` lists the starter sounds, their licences and where they come from, and sends nothing. It also prints a hash. The same command with `--confirm --hash <sha256>`, with that hash, downloads them, from the sources this project accepted. The volume on a video's approval is in LUFS and its peak in dBTP, the usual units for sound on the internet.
 
 ## 12. The router
 
 The router reads a request and only chooses who does it. It makes two short calls with no tools at the same time and proposes a plan only when both agree. When they differ, you are told that the request was not understood. A question that needs no work gets a short answer from a third call. The text it sends to the model includes up to 600 characters of the first paragraph of your `README.md`.
 
-There is no key to set: a `runtime.json` that still has `router` is refused, so delete the key. The model is `default_model`, else `auto`. The router's test says which models are reliable: of the four lab models, `claude-sonnet-5-5` alone (test of 2026-12-25). A run on any other model is supervised.
+There is no key to set: a `runtime.json` that still has `router` is refused, so delete the key. The model is `default_model`, else `auto`. The router's test says which models are reliable. Its record, with each model's band and the date of its test, is [runtime/simple_router.json](../runtime/simple_router.json). A run on a model it does not mark reliable is supervised.
 
 The read operation `config` shows each model's standing, the flows and skills that wait for a test (`waiting`) and those whose line in the list file differs from the one in the routing table (`changed`).
