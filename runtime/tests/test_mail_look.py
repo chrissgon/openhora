@@ -80,8 +80,8 @@ def test_with_no_pin_in_force_there_is_no_look(world, clock, monkeypatch):
     assert says(revise(world, old, sha, LINE)["say"], "RV_DONE_MAIL") and calls == []
 
 
-def test_the_committed_entry_pins_no_look():
-    assert interpreter_enable.mail_look_active("pt-BR") is None
+def test_the_committed_entry_pins_this_look():
+    assert interpreter_enable.mail_look_active("pt-BR") is not None
 
 
 @pytest.mark.parametrize("reply", [same(), "not json", None, json.dumps({"recipient": ""}), json.dumps({"recipient": "ana@client.example"})],
