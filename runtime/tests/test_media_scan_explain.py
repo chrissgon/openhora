@@ -278,7 +278,7 @@ def test_the_findings_are_kept_beside_the_scan_keyed_by_file_and_shown_as_not_ch
     assert "Stock or licence" not in (stock_folder(world) / "set.json").read_text(encoding="utf-8")
     shown = ops.video_media_approve(world["path"], w["task"])
     assert shown["explained"]["slots"] == report["slots"] and shown["explained"]["by"] == report["by"], "the page finds it again after a reload"
-    approved = ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"])
+    approved = ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"], channel="terminal")
     assert approved["approved"] is True and "explained" not in approved
     assert "explain" not in (stock_folder(world) / "approved.json").read_text(encoding="utf-8"), "the approval records the scan digest only: the explanation binds nothing"
     assert explained_file(world).is_file(), "the approval keeps it, as it keeps the scan"

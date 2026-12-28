@@ -416,11 +416,11 @@ def test_approve_prints_the_set_its_hash_and_its_credits_and_needs_the_current_h
     assert credit.startswith("\"A picture of market stall\" by Bram Hollow, CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/), via shelf (https://shelf.example/p/")
     assert shown["credit_heading"] == "Credit to put in the caption"
     with pytest.raises(ops_core.OpsError) as refused:
-        ops.video_media_approve(world["path"], found["task"], hash="0" * 64)
+        ops.video_media_approve(world["path"], found["task"], hash="0" * 64, channel="terminal")
     assert "stale_hash" in str(refused.value) and not (stock_folder(world) / "approved.json").exists()
     with pytest.raises(ops_core.OpsError):
-        ops.video_media_approve(world["path"], found["task"], hash="short")
-    done = ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+        ops.video_media_approve(world["path"], found["task"], hash="short", channel="terminal")
+    done = ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     assert done["approved"] is True and done["sha256"] == shown["sha256"]
     record = json.loads((stock_folder(world) / "approved.json").read_text())
     assert record["hash"] == shown["sha256"] and record["task"] == found["task"] and record["unverified"] == {} and record["sources"] == ["shelf", "web"]
@@ -435,7 +435,7 @@ def test_a_cc0_picture_puts_no_credit_and_the_approval_deletes_every_candidate_f
     folder = stock_folder(world)
     (folder / "quarantine").mkdir(mode=0o700, exist_ok=True)
     (folder / "quarantine" / ("q-" + "e" * 12 + ".png")).write_bytes(png())
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     names = sorted(os.listdir(folder))
     keep = ["asset-%s.png" % shown["set"]["assets"][0]["sha256"][:12]]
     assert names == sorted(keep + ["approved.json", "scan.json", "set.json", "sheet.png"])      # P9-a: scan.json stays with the set until a new find
@@ -445,7 +445,7 @@ def test_a_cc0_picture_puts_no_credit_and_the_approval_deletes_every_candidate_f
 def test_a_pick_after_the_approval_voids_it_and_a_second_fetch_too(world, monkeypatch):
     found, done = fetched(world, monkeypatch)
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     assert (stock_folder(world) / "approved.json").exists()
     ops_media_edit.edit(ops_core.context(world["path"]), found["task"], review_of(world)["revision"], [{"op": "slot_asset", "slot": "beat7", "clear": True}])
     assert not (stock_folder(world) / "approved.json").exists() and "beat7" not in review_of(world)["slot_assets"]
@@ -484,7 +484,7 @@ def test_approve_needs_a_fetched_set(world, monkeypatch):
 def test_the_credits_record_holds_what_answers_a_takedown_and_is_kept_a_year(world, monkeypatch):
     found, _ = fetched(world, monkeypatch, "cc-by-4.0")
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     record = ops.video_credits(world["path"], found["task"], channel="terminal")
     assert record["task"] == found["task"] and record["credits"] == shown["credits"] and record["web"] == []
     assert "search" not in record["assets"][0] and "show" not in record["assets"][0] and record["assets"][0]["source"] == "shelf"
@@ -574,7 +574,7 @@ def test_limit_77_stray_stock_files_go_after_a_day_and_the_credits_after_a_year(
     assert done["stray"] == 6      # the five planted, and the full file the fetch left (it goes at the approval, or after a day) and not any((w / n).exists() for n, w in stray.items())
     assert not [n for n in os.listdir(folder) if n.startswith("full-")]
     assert (folder / keep).exists() and (folder / "set.json").exists() and (folder / "sheet.png").exists()      # what the set lists stays with the recording
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     record = media.load(world["data"], world["rid"])
     assert media.due(dict(record, delivered={"at": "2026-01-01T00:00:00Z", "sha256": "a" * 64, "task": 1, "pending": None}, purged={"raw": None}), media._epoch("2026-01-09T00:00:00Z")) == "raw"
     delivered = dict(record, delivered={"at": "2026-01-01T00:00:00Z", "sha256": "a" * 64, "task": found["task"], "pending": None})
@@ -657,7 +657,7 @@ def test_the_fetch_answer_carries_the_file_name_of_each_picture(world, monkeypat
 def test_a_choice_other_than_stock_clears_the_pick_and_voids_the_approval(world, monkeypatch):
     found, _ = fetched(world, monkeypatch)
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     assert (stock_folder(world) / "approved.json").exists()
     for choice in ("none", "keyword"):
         ops_media_edit.edit(ops_core.context(world["path"]), found["task"], review_of(world)["revision"], [{"op": "slot", "slot": "beat7", "choice": choice}])
@@ -710,7 +710,7 @@ def test_a_part_file_the_stock_folder_left_goes_with_the_strays_and_the_clip_sen
 def test_the_credits_record_is_kept_until_the_later_of_the_approval_and_the_delivery_plus_a_year(world, monkeypatch):
     found, _ = fetched(world, monkeypatch, "cc-by-4.0")
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     path = Path(world["data"]) / "media" / "credits" / ("%d.json" % found["task"])
     record = json.loads(path.read_text())
     assert record["recording"] == world["rid"] and record["task"] == found["task"] and record["delivered_at"] is None
@@ -921,7 +921,7 @@ def test_approve_keeps_the_mp4_and_the_sheet_and_the_page_is_never_given_a_clip(
     found = clip_found(world, monkeypatch)
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     name = "asset-%s.mp4" % shown["set"]["assets"][0]["sha256"][:12]
     names = sorted(os.listdir(stock_folder(world)))
     assert name in names and "sheet.png" in names and not [n for n in names if n.startswith(("full-", "prev-", "quarantine"))]
@@ -946,7 +946,7 @@ def test_a_stray_mp4_goes_after_a_day_a_referenced_one_stays_and_the_recording_t
     found = clip_found(world, monkeypatch)
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     folder = stock_folder(world)
     keep = "asset-%s.mp4" % shown["set"]["assets"][0]["sha256"][:12]
     stray = "asset-%s.mp4" % ("9" * 12)

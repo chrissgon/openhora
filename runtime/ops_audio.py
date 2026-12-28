@@ -327,7 +327,7 @@ def video_audio_approve(project: str, task_id, hash=None, channel=None) -> dict:
     set's current hash: `audio-approved.json` is written ({hash, at, task, items}) and {"approved": True, "sha256", "licences", "lines"} is answered. A stale hash is refused (`stale_hash`); a
     review with no sound needs none (`no_audio`); a sound the library no longer holds is `audio_item_unknown` and one of the wrong kind `audio_kind`."""
     ctx = core.context(project)
-    ops_media._channel(ctx, "video-audio-approve", channel)
+    ops_media._channel(ctx, "video-audio-approve", channel, yes=hash is not None)
     task, rid, state = ops_media_stock._task(ctx, task_id)
     mend = (task, state)
     ops_media_stock._at_review(ctx, task, state)
@@ -646,7 +646,7 @@ def audio_keep(project: str, find, candidate, item_id=None, confirm=False, chann
     and nothing is written. With it: {"stored": True, "replayed": bool, "item": the row, "credit"}. The same downloaded file twice is the same item (`replayed`). The item's `description` is the
     cleaned title; `role` (optional) is a role of the sound guide for the kind, and a sound that holds it loses it."""
     ctx = core.context(project)
-    ops_media._channel(ctx, "audio-keep", channel)
+    ops_media._channel(ctx, "audio-keep", channel, yes=bool(confirm))
     if not (type(confirm) is bool or confirm is None):
         raise core.OpsError("confirm is true or false", 2)
     name, doc, c = _found_candidate(ctx, find, candidate)

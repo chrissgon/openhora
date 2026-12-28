@@ -229,10 +229,10 @@ def test_a_read_or_a_refusal_changes_nothing_of_a_video_stopped_at_the_render_an
     before = (json.dumps(task_row(audio, v["task"])["step_state"], sort_keys=True), sorted(p.name for p in work_file(audio, "x").parent.iterdir()))
     shown = ops_audio.video_audio_approve(audio["path"], v["task"])      # a read without a hash
     assert shown["approved"] is False
-    assert refused(ops_audio.video_audio_approve, audio["path"], v["task"], hash="0" * 64)      # a stale hash
+    assert refused(ops_audio.video_audio_approve, audio["path"], v["task"], hash="0" * 64, channel="terminal")      # a stale hash
     revision = json.loads(work_file(audio, "review.json").read_text())["revision"]
     assert "unknown_sfx" in refused(lambda p, t: st.load("ops_media_edit").edit(ops_core.context(p), t, revision, [{"op": "audio_sfx_remove", "id": "s9"}]), audio["path"], v["task"])
     after = (json.dumps(task_row(audio, v["task"])["step_state"], sort_keys=True), sorted(p.name for p in work_file(audio, "x").parent.iterdir()))
     assert after == before and task_row(audio, v["task"])["step_state"]["failure"]["step"] == "render"
-    ops_audio.video_audio_approve(audio["path"], v["task"], hash=shown["sha256"])      # a write that passed
+    ops_audio.video_audio_approve(audio["path"], v["task"], hash=shown["sha256"], channel="terminal")      # a write that passed
     assert task_row(audio, v["task"])["step_state"]["failure"]["step"] == "remap"

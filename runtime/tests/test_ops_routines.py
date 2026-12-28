@@ -68,14 +68,14 @@ def ctx_of(world):
 
 
 def make(world, flow="demo", model="m", **extra):
-    kw = dict(name=extra.pop("name", "morning"), flow=flow, every="day", at=AT, model=model)
+    kw = dict(name=extra.pop("name", "morning"), flow=flow, every="day", at=AT, model=model, channel="terminal")
     kw.update(extra)
     return ops.routine_create(world["path"], **kw)
 
 
 def approve(world, routine_id):
     shown = ops.routine_approve(world["path"], routine_id)
-    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"])
+    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"], channel="terminal")
 
 
 def tick(world, now):
@@ -396,7 +396,7 @@ def test_the_routines_own_consent_releases_a_fixed_unproven_model_and_the_agents
     assert again["autonomy"] == "supervised" and again["consent"] is False
     # the routine's own consent: the flag in the terminal; it enters the hash and a new approval is needed
     before = ops.routine_approve(world["path"], made["id"])["sha256"]
-    changed = ops.routine_change(world["path"], made["id"], consent=True)
+    changed = ops.routine_change(world["path"], made["id"], consent=True, channel="terminal")
     assert changed["consent"] == 1 and changed["state"] == "draft" and changed["sha256"] != before
     approve(world, made["id"])
     [two] = tick(world, clock.to(days=1, minutes=61))
@@ -425,6 +425,21 @@ def test_the_consent_is_given_in_the_terminal_or_on_the_page_with_the_warning_an
         make(world, model="auto", providers=["direct"], consent=True)
     page = make(world, model="fm", consent=True, warning_sha256=autonomy.CONSENT_WARNING_SHA256, channel="page")
     assert page["consent"] == 1 and page["content"]["consent"] == {"given": True, "warning_sha256": autonomy.CONSENT_WARNING_SHA256}
+
+
+@pytest.mark.parametrize("channel", [None, "", "chat", "mcp", "Terminal"])
+def test_a_call_that_does_not_name_the_terminal_or_the_page_gives_nothing_that_is_the_persons(world, clock, channel):
+    """The consent, the language and its yes: a caller that names no channel is not taken for the terminal (as `other-model`, `set-mode`)."""
+    with pytest.raises(ops_core.OpsError, match="given in the terminal or on the page"):
+        make(world, name="other", model="fm", consent=True, channel=channel)
+    made = make(world, model="fm", language="pt-BR")
+    for change, words in (({"consent": True}, "given in the terminal or on the page"), ({"language": "es"}, "cannot be set"), ({"language": ""}, "cannot be set")):
+        with pytest.raises(ops_core.OpsError, match=words):
+            ops.routine_change(world["path"], made["id"], channel=channel, **change)
+    with pytest.raises(ops_core.OpsError, match="you were not shown it"):
+        ops.routine_approve(world["path"], made["id"], made["sha256"], channel=channel)
+    now = routine(world, made["id"])
+    assert (now["state"], now["consent"], now["language"]) == ("draft", 0, "pt-BR") and len(ops.routines_read(world["path"])["routines"]) == 1
 
 
 def test_a_proven_pair_needs_no_consent_and_a_run_on_it_is_proven(world, clock):
@@ -855,7 +870,7 @@ def test_a_change_an_addition_or_a_removal_of_the_language_is_a_draft_that_does_
     rid = approved_routine(world)
     for step, (given, shown) in enumerate((("pt-BR", "pt-BR"), ("es", "es"), ("", None))):
         old = routine(world, rid)["approved_sha256"]
-        changed = ops.routine_change(world["path"], rid, language=given)
+        changed = ops.routine_change(world["path"], rid, language=given, channel="terminal")
         assert changed["state"] == "draft" and changed["approved_sha256"] is None and changed.get("language") == shown
         assert changed["content"].get("language") == shown and changed["sha256"] != old
         assert tick(world, clock.to(days=step + 1, minutes=61)) == []
@@ -898,7 +913,7 @@ def test_a_bad_language_is_refused_with_the_right_form_and_nothing_is_written(wo
     rid = approved_routine(world)
     before = routine(world, rid)
     with pytest.raises(ops_core.OpsError, match="did you mean pt-BR") as raised:
-        ops.routine_change(world["path"], rid, language="pt_br")
+        ops.routine_change(world["path"], rid, language="pt_br", channel="terminal")
     assert raised.value.code == 2 and routine(world, rid) == before
 
 

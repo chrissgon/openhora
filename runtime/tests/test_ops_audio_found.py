@@ -192,12 +192,12 @@ def test_the_fetch_asks_first_then_makes_a_listen_copy_that_is_not_an_item(found
 
 def test_a_keep_stores_the_listen_copy_with_the_author_and_the_credit_a_licence_asks_for(found):
     sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
-    assert "not_fetched" in refused(ops_audio.audio_keep, found["path"], fid(found), "c2", confirm=True)
+    assert "not_fetched" in refused(ops_audio.audio_keep, found["path"], fid(found), "c2", confirm=True, channel="terminal")
     sure(ops_audio.audio_fetch, found["path"], fid(found), "c2", confirm=True)
     seen = ops_audio.audio_keep(found["path"], fid(found), "c2")
     assert seen["stored"] is False and seen["preview"]["licence"] == "cc-by-4.0, tune item music-b" and seen["preview"]["author"] == "Ione Marsh" and "Ione Marsh" in seen["preview"]["credit"]
     assert seen["warnings"][0]["warning"] == WARNING and ops_audio.audio_list(found["path"])["items"] == []
-    done = ops_audio.audio_keep(found["path"], fid(found), "c2", confirm=True)
+    done = ops_audio.audio_keep(found["path"], fid(found), "c2", confirm=True, channel="terminal")
     item = done["item"]
     assert done["stored"] is True and done["replayed"] is False and item["source"] == "tune" and item["licence"] == "cc-by-4.0, tune item music-b" and item["kind"] == "music"
     assert "Ione Marsh" in done["credit"] and "cc-by-4.0".upper().replace("-", " ") in done["credit"].upper().replace("-", " ")
@@ -206,7 +206,7 @@ def test_a_keep_stores_the_listen_copy_with_the_author_and_the_credit_a_licence_
     assert not [n for n in os.listdir(audio_library.root_path(found["data"])) if n.startswith(".listen-")], "the listen copy is dropped once it is kept"
     cc0 = sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
     sure(ops_audio.audio_fetch, found["path"], fid(found), "c1", confirm=True)
-    plain = ops_audio.audio_keep(found["path"], fid(found), "c1", item_id="calm-one", confirm=True)
+    plain = ops_audio.audio_keep(found["path"], fid(found), "c1", item_id="calm-one", confirm=True, channel="terminal")
     assert plain["item"]["id"] == "calm-one" and plain["credit"] is None and audio_library.get(found["data"], "calm-one")["author"] is None and cc0["found"] == 2
 
 
@@ -214,12 +214,12 @@ def test_the_same_downloaded_file_twice_is_the_same_item(found):
     found["fake"].same_bytes = {"music-a", "music-b"}
     sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
     sure(ops_audio.audio_fetch, found["path"], fid(found), "c1", confirm=True)
-    first = ops_audio.audio_keep(found["path"], fid(found), "c1", confirm=True)
+    first = ops_audio.audio_keep(found["path"], fid(found), "c1", confirm=True, channel="terminal")
     again = sure(ops_audio.audio_fetch, found["path"], fid(found), "c2", confirm=True)
     assert again["already"] == first["item"]["id"]
-    second = ops_audio.audio_keep(found["path"], fid(found), "c2", confirm=True)
+    second = ops_audio.audio_keep(found["path"], fid(found), "c2", confirm=True, channel="terminal")
     assert second["replayed"] is True and second["item"] == first["item"] and len(ops_audio.audio_list(found["path"])["items"]) == 1
-    twice = ops_audio.audio_keep(found["path"], fid(found), "c1", confirm=True)
+    twice = ops_audio.audio_keep(found["path"], fid(found), "c1", confirm=True, channel="terminal")
     assert twice["replayed"] is True and len(found["engine"].of("audio-normalise")) == 2
 
 
@@ -248,7 +248,7 @@ def test_a_candidate_of_another_find_or_kind_is_not_found_and_the_acceptance_is_
 
 def test_no_key_reaches_an_answer_a_file_of_the_library_or_a_call(found):
     answers = [ops_audio.audio_find(found["path"], "music", "calm piano"), sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True), ops_audio.audio_fetch(found["path"], fid(found), "c2"),
-               sure(ops_audio.audio_fetch, found["path"], fid(found), "c2", confirm=True), ops_audio.audio_keep(found["path"], fid(found), "c2"), ops_audio.audio_keep(found["path"], fid(found), "c2", confirm=True), ops_audio.audio_list(found["path"])]
+               sure(ops_audio.audio_fetch, found["path"], fid(found), "c2", confirm=True), ops_audio.audio_keep(found["path"], fid(found), "c2"), ops_audio.audio_keep(found["path"], fid(found), "c2", confirm=True, channel="terminal"), ops_audio.audio_list(found["path"])]
     assert KEY_MARK not in json.dumps(answers) and KEY_MARK not in json.dumps(found["fake"].calls)
     assert KEY_MARK not in tree_text(audio_library.root_path(found["data"]))
 
@@ -268,7 +268,7 @@ def test_a_handle_is_bound_to_the_find_the_person_saw_and_a_stale_or_unknown_fin
     assert again["find"] != first["find"], "one run of the search is its own find"
     other = sure(ops_audio.audio_find, found["path"], "sfx", "door slam", confirm=True)
     assert "stale_find" in refused(sure, ops_audio.audio_fetch, found["path"], first["find"], "c1", confirm=True)
-    assert "stale_find" in refused(ops_audio.audio_keep, found["path"], first["find"], "c1", confirm=True)
+    assert "stale_find" in refused(ops_audio.audio_keep, found["path"], first["find"], "c1", confirm=True, channel="terminal")
     assert ops_audio.audio_fetch(found["path"], again["find"], "c1")["kind"] == "music" and ops_audio.audio_fetch(found["path"], other["find"], "c1")["kind"] == "sfx"
     assert "no_find" in refused(sure, ops_audio.audio_fetch, found["path"], "f" * 12, "c1", confirm=True)
     for bad in ("", "c1", "../x", "F" * 12, 7, None):
@@ -283,7 +283,7 @@ def test_an_author_longer_than_the_librarys_cap_is_cut_before_the_keep_and_nothi
     done = sure(ops_audio.audio_find, found["path"], "music", "calm piano", confirm=True)
     assert len(done["candidates"][0]["author"]) <= audio_library.AUTHOR_MAX
     sure(ops_audio.audio_fetch, found["path"], done["find"], "c1", confirm=True)
-    kept_one = ops_audio.audio_keep(found["path"], done["find"], "c1", confirm=True)
+    kept_one = ops_audio.audio_keep(found["path"], done["find"], "c1", confirm=True, channel="terminal")
     assert kept_one["stored"] is True and len(audio_library.get(found["data"], kept_one["item"]["id"])["author"]) <= audio_library.AUTHOR_MAX
     assert [n for n in os.listdir(audio_library.root_path(found["data"])) if n.startswith("audio-") and n.endswith(".wav")] == [audio_library.get(found["data"], kept_one["item"]["id"])["file"]]
 

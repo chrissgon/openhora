@@ -174,7 +174,7 @@ def local_reason(ctx: dict, loaded: dict):
 
 
 def _require_local(ctx: dict, channel, *flows) -> None:
-    if channel in operations.ROUTINE_LOCAL_CHANNELS or channel is None:
+    if channel in operations.ROUTINE_LOCAL_CHANNELS:
         return
     for loaded in flows:
         reason = local_reason(ctx, loaded)
@@ -273,7 +273,7 @@ def _schedule(old: dict | None, given: dict) -> dict:
 
 def _consent_given(channel, consent, warning_sha256, word: str) -> bool:
     """Whether the routine's consent (D34) is given by this call: the terminal's flag, or the page's with the hash of the warning it
-    showed; never from messaging, never for `auto` (which releases only proven pairs)."""
+    showed; never from another channel or from a call that names none, never for `auto` (which releases only proven pairs)."""
     if not consent:
         return False
     if word == AUTO:
@@ -281,7 +281,7 @@ def _consent_given(channel, consent, warning_sha256, word: str) -> bool:
     if channel == "page":
         if warning_sha256 != autonomy.CONSENT_WARNING_SHA256:
             raise core.OpsError("the page gives the consent with the hash of the warning it showed", 2)
-    elif channel not in (None, "terminal"):
+    elif channel != "terminal":
         raise core.OpsError("the consent of a routine is given in the terminal or on the page, never from a messaging channel", 1)
     return True
 
@@ -289,16 +289,16 @@ def _consent_given(channel, consent, warning_sha256, word: str) -> bool:
 def _language_given(channel, language):
     """The language this call gives a routine (None: none, "" included); given from a messaging app it is refused, "" included, as the
     consent is; a text that is not a tag is refused (ops_language.checked)."""
-    if language is not None and channel is not None and channel not in operations.ROUTINE_LOCAL_CHANNELS:
+    if language is not None and channel not in operations.ROUTINE_LOCAL_CHANNELS:
         raise core.OpsError("the language of a routine cannot be set from a messaging app", 1)
     return ops_language.checked(language)
 
 
 def _require_language_shown(channel, shown: str | None, language: str | None) -> None:
     """A person approves no language they were not shown. The terminal's preview prints the content, so it may say nothing;
-    every other channel says which language it showed, and nothing means none."""
+    every other channel, and a call that names none, says which language it showed, and nothing means none."""
     given = shown or None
-    if given == language or (given is None and channel in (None, "terminal")):
+    if given == language or (given is None and channel == "terminal"):
         return
     if given is None:
         raise core.OpsError(f"This routine has its own language, {language}, and you were not shown it, so it was not approved. "

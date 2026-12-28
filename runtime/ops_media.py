@@ -59,6 +59,7 @@ EDITS_MAX = 1024 * 1024
 VIDEO_NAME = "video-{sha12}.mp4"                   # the name a downloaded video carries
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 STILL_LIMIT = step_media.COVER_LIMIT               # 16 MiB
+NO_CHANNEL = "a yes of the person is given in the terminal or on the page, and this call names no channel"
 NOT_A_VIDEO = "this task is not a new video"
 OUT_INSIDE = "a video or a still is never written inside the project (it would enter git): name a file outside the project folder"
 QUOTA_TEXT = ("the store of recordings is full: remove a recording you no longer need, or wait for the retention, which frees a recording "
@@ -66,11 +67,13 @@ QUOTA_TEXT = ("the store of recordings is full: remove a recording you no longer
 USAGE_CODES = ("usage", "type", "size")
 
 
-def _channel(ctx: dict, operation: str, channel) -> None:
-    """The terminal, and a call that names no channel, pass. The page needs the operation's group (operations.refusal). Any other channel
+def _channel(ctx: dict, operation: str, channel, yes: bool = False) -> None:
+    """The terminal passes, and so does a call that names no channel, unless it carries the person's yes (`yes`): that needs the terminal or the page by name. The page needs the operation's group (operations.refusal). Any other channel
     is refused (operations.not_enabled)."""
-    if channel in (None, "terminal"):
+    if channel == "terminal" or (channel is None and not yes):
         return
+    if channel is None:
+        raise core.OpsError(NO_CHANNEL, 1)
     if channel == "page":
         refused = operations.refusal(operation, "page", ctx["cfg"]["channels"])
         if refused is not None:
