@@ -633,6 +633,7 @@ LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
 LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
 LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
 LEVEL_YOURS: Você escolheu o tamanho.
+LINE_BROKE: Algo deu errado, e talvez eu não tenha terminado o que você pediu. Antes de enviar de novo, envie "/pending" para ver o que espera por você.
 LP_AND: e
 LP_DAY_OR_POSITION: Isso pode ser o dia (6) ou 2 da lista (7). Diga o número.
 LP_LAST_NOT_SHOWN: A lista tem mais itens do que mostrei; diga o número.
@@ -1024,6 +1025,8 @@ PQ_NAME_FLOW_WEBSITE: o fluxo do site
 PQ_NAME_MKT_PUBLISH: a etapa de publicação
 PROFILE_PROPOSED: Há uma mudança proposta no perfil de planner. Leia e aceite na página da plataforma, ou com este comando:
 PROFILE_TEMPLATE: # Ana Lima\n\n## Papel\nUma frase: o que este agente faz pelo projeto.\n\n## Como fala\nO tom, o tamanho das respostas, as palavras que prefere.\n\n## Nunca\nO que ele nunca deve fazer ou dizer.\n\n## Aparência\nComo o escritório o desenha.\n
+PROJECT_ASIDE: Não consigo abrir o projeto "Ana Lima" agora, então não fiz nada com a sua mensagem. Envie de novo mais tarde.
+PROJECT_ASIDE_OTHERS: Os seus outros projetos funcionam normalmente: para usar um deles, envie "/project <nome>".
 PROJECT_NONE: Esse projeto não existe. Projetos: Acme Launch, Beta Site.
 PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site.
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.

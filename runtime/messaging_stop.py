@@ -134,7 +134,7 @@ class StopBridge(bridge.Bridge):
         session = self.messenger.session
         with session.inbox_cv:
             newer = any(u.get("chat") == chat and u.get("action") is None and not u.get("missed") for u in session.inbox)
-        if newer or not self.projects_for(chat) or self.told.get(chat) == session.generation:
+        if newer or not (self.projects_for(chat) or chat in self.aside.senders()) or self.told.get(chat) == session.generation:
             return
         self.untold[chat] = self.wall()
         if not abs(self.wall() - self.tried.get(chat, 0.0)) < RETRY:
@@ -153,6 +153,7 @@ class StopBridge(bridge.Bridge):
                 listed.update((self.settings(project) or {"senders": ()})["senders"])
             except Exception:  # noqa: BLE001 - a configuration that cannot be read now lists nobody, and the stop goes on
                 continue
+        listed |= self.aside.senders()      # and those of a project set aside, as they were last read
         left = list(session.inbox) if session is not None else []      # the session's lock is not taken: a signal may have left it held
         unanswered = listed & {str(update.get("sender")) for update in left if str(update.get("chat")) == str(update.get("sender"))
                                and not (update.get("missed") and self.told.get(update["chat"]) == session.generation)}

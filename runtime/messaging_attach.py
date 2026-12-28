@@ -67,6 +67,8 @@ class Attachments:
         """What a phone is told of an error of the operations layer: its message, unless the message is a problem of this machine (an operation's `phone`
         sentence, a code of a folder, or any path in the text), which becomes a fixed sentence; the class alone is logged. A sentence of a file or of a reminder
         (the operations raise them in English) is said in the project's language (phrases.localize); any other message is the operations layer's own and stays."""
+        if project is not None and project["id"] in self.bridge.aside.why:
+            return self.bridge.aside.sentence(project)
         cfg = self.bridge.cfg(project)
         said = getattr(error, "phone", None)
         if said:

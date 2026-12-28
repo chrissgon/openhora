@@ -551,7 +551,9 @@ def _write_lock(cfg: dict, wait=_DEFAULT):
         if fd is not None:
             break
         if deadline is not None and time.monotonic() >= deadline:
-            raise OpsError(f"the project's files stayed busy for {wait:.0f} s; try again", 1)
+            late = OpsError(f"the project's files stayed busy for {wait:.0f} s; try again", 1)
+            late.busy = True      # nothing was refused: the same call may work later
+            raise late
         time.sleep(0.05)
     table[key] = [fd, 1]
     try:

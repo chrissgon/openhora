@@ -52,9 +52,9 @@ the provider confirmed in that chat, PB19), with the card's hash.
 
 A project whose configuration is not accepted, or whose accepted configuration lists no sender for the platform, is skipped
 (one log line naming it and why, when its state changes) and looked at again every notice period; it is served from its
-accepted file the moment it is ready. With every project skipped the bridge keeps running. A project whose settings cannot be
-read does not end the start and is skipped in the same way; a store that cannot be read or is locked still ends the bridge
-after its start (a traceback by its type and place), until the bridge sets such a project aside.
+accepted file the moment it is ready. With every project skipped the bridge keeps running. A project whose settings or store
+cannot be read, or whose store is locked, ends nothing: it is set aside (runtime/messaging_aside.py) until it reads well
+again, its senders are told when they write, and the other projects are served whole.
 
 Exit codes: 0 stopped, 2 usage error (also a state folder that is not safe), 3 a path given is no project (a damaged project is not one), or
 the messenger provider is not configured (also: another program reads the same bot's updates, or a webhook is set; the
@@ -159,7 +159,7 @@ def serve(argv_projects, platform: str, notice_every: float = DEFAULT_NOTICE_EVE
     try:   # the start line is inside the try: a signal that lands right after it still ends the runs in the finally
         print(json.dumps({"platform": platform, "projects": [{"id": p["id"], "name": p["name"]} for p in found]}), file=out, flush=True)
         getattr(messenger, "open_session", lambda log: None)(log)   # a provider that listens is started here, once
-        server.say_damaged(found, bridge=True)      # before the loop: a store may still end it, and the person has read which project it is
+        server.say_damaged(found, bridge=True)      # before the loop: the person reads which project it is
         server.serve_loop(stop, notice_every, poll)
     except Stop:
         pass
