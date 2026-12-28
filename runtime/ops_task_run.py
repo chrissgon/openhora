@@ -382,7 +382,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         gate_files = _tmp_files(result.get("tmp"))
         ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
         if ending in ("question", "blocked"):      # their cards say nothing of a lost text: the next try must
-            unsaid = [e for e in waited if e["path"] in not_placed and e not in waiting]
+            unsaid += [e for e in waited if e["path"] in not_placed and e not in waiting and e not in unsaid]
         documents_list = held_documents.listed(cfg["project"], waiting, LISTED_MAX)      # before anything is placed
         if waiting or unsaid:
             try:

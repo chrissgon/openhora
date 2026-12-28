@@ -543,7 +543,7 @@ def test_a_file_readable_again_at_the_end_of_the_next_try_still_names_the_waitin
     assert held(item) == [] and not_placed(item) == [PLAN]
 
 
-@pytest.mark.parametrize("silent", ["question", "blocked", "unread"])
+@pytest.mark.parametrize("silent", ["question", "blocked", "unread", "question+unread", "blocked+unread"])
 def test_a_waiting_text_the_next_card_cannot_say_is_named_by_the_try_after(tree, monkeypatch, silent):
     path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) echo v2 > src/app.py ;;\n *) echo v3 > src/app.py ;;\nesac\n')
     out, item = ran(path)
@@ -551,13 +551,14 @@ def test_a_waiting_text_the_next_card_cannot_say_is_named_by_the_try_after(tree,
     persons(tree, NEWER)
     ops.answer(path, item["id"], "Say more.")
     with monkeypatch.context() as second:
-        if silent == "unread":
+        ending, unread = silent.removesuffix("+unread"), silent.endswith("unread")
+        if unread:
             break_difference(second, "timeout")
-        else:
-            second.setattr(st.load("ops_task_run"), "_ending", lambda *args, **kwargs: (silent, "so the test says"))
+        if ending != "unread":
+            second.setattr(st.load("ops_task_run"), "_ending", lambda *args, **kwargs: (ending, "so the test says"))
         out = ops.run_next(path)
     assert out["status"] == "ok" and read(tree) == NEWER
-    if silent == "blocked":
+    if silent.startswith("blocked"):
         ops.retry(path, task_id)
     else:
         ops.answer(path, out["pending_id"], "Go on.")
