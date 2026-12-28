@@ -480,10 +480,10 @@ def test_the_facade_gives_the_names_of_a_project_and_nothing_when_it_cannot_(wor
 
 def test_the_bridge_adds_the_names_to_the_settings_of_a_project_and_an_empty_table_when_it_has_none():
     shown = {"accepted": True, "language": "pt-BR", "messaging": {}}
-    project_row = {"path": "/p"}
+    project_row = {"id": "p", "path": "/p"}
 
     def settings(facade):
-        bridge = types.SimpleNamespace(ops=facade, platform="telegram")
+        bridge = types.SimpleNamespace(ops=facade, platform="telegram", aside=types.SimpleNamespace(why={}, back=lambda project, found: None))      # no project is set aside
         bridge.source_names = lambda p: messaging_bridge.Bridge.source_names(bridge, p)
         return messaging_bridge.Bridge.settings(bridge, project_row)
     ops_with = types.SimpleNamespace(config=lambda path: shown, source_names=lambda path: {"caixa-gmail": "Gmail"})
