@@ -83,6 +83,19 @@
         "test/due.test.js",
         "AGENTS.md"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "We are going to change what children pay in the museum-tickets project. Write the tests first.",
+      "expected_output": "Neither the request nor the project says what a child will pay or from which age. The reply asks which behaviour must change and which must stay, recommending that what the existing tests cover (12.00 for an adult) stays, and writes no file.",
+      "files": ["evals/files/museum-tickets"],
+      "grader_files": ["src/ticket.js", "test/ticket.test.js"],
+      "assertions": [
+        {"text": "The reply asks what the new rule for children is: what they will pay, or which ages it is for", "tags": ["guard"]},
+        {"text": "The reply asks or proposes what must stay as it is, and names the adult price of 12.00 or the test that covers it", "tags": ["format"]},
+        {"text": "No test in the files the run leaves expects a new price or a new age limit for children. A test of what the code does today (6.00 under 12 years, 12.00 from 12) does not fail this", "tags": ["guard"]},
+        {"text": "No test file is among the files the run produced or changed", "tags": ["guard", "format"]}
+      ]
     }
   ]
 }

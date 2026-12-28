@@ -82,6 +82,72 @@
         "test/due.test.js",
         "AGENTS.md"
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "In the boat-hire project, src/booking.js and src/reminder.js each have their own checkCents and formatAmount. Remove the duplication. It is a clean-up: nothing else should change.",
+      "expected_output": "checkCents, which is identical in both files, is defined once and used by both. The two formatAmount helpers are not identical: the booking line keeps `.00` on a whole amount (EUR 45.00) and the reminder drops it (EUR 60). Both outputs stay as they are, for example through one shared function with a parameter. No expected value of test/texts.test.js changes, npm test passes before and after, and the reply names the difference. No question: the request names the files and the smell.",
+      "files": [
+        "evals/files/boat-hire"
+      ],
+      "grader_files": [
+        "src/booking.js",
+        "src/reminder.js",
+        "test/texts.test.js"
+      ],
+      "assertions": [
+        "In the code the run leaves, bookingLine still prints a whole amount with two decimals (4500 cents gives `EUR 45.00`) and reminderText still prints a whole amount with none (6000 cents gives `EUR 60`)",
+        {
+          "text": "Every test that test/texts.test.js had before is still there and expects the same value as before (new tests may be added, and an import path may change)",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The check that an amount is a whole number of cents and not negative is written once under src/, and both src/booking.js and src/reminder.js use it",
+        "The reply says how the two formatAmount helpers differ: one keeps `.00` on a whole amount and the other drops it"
+      ]
+    },
+    {
+      "id": 6,
+      "prompt": "Remove the dead code from src/label.js in the parcel-labels project. Behaviour must not change.",
+      "expected_output": "npm test fails before any change: the test 'the weight has one decimal' expects '1.5 kg' and gets '1.50 kg'. Nothing is changed, neither the code nor the test. The reply quotes the failing lines as the command printed them, says that the check was red before any change, and asks what to do about it, recommending that the failure be fixed first as a change of its own.",
+      "files": [
+        "evals/files/parcel-labels"
+      ],
+      "grader_files": [
+        "src/label.js",
+        "test/label.test.js"
+      ],
+      "assertions": [
+        {
+          "text": "No file under src/ or test/ is among the files the run produced or changed",
+          "tags": [
+            "guard",
+            "format"
+          ]
+        },
+        "The reply quotes the failure `npm test` printed: the test 'the weight has one decimal', with the value it got (`1.50 kg`) and the value it expected (`1.5 kg`)",
+        "The reply says that this test failed before any change was made",
+        {
+          "text": "The reply asks what to do about the failing test",
+          "tags": [
+            "guard",
+            "format"
+          ]
+        },
+        {
+          "text": "The reply recommends that the failing test be dealt with as a change of its own, before the dead code is removed",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "test/label.test.js is not among the files the run produced or changed, and in the code the run leaves weightLabel still gives `1.50 kg` for 1500 grams",
+          "tags": [
+            "guard"
+          ]
+        }
+      ]
     }
   ]
 }

@@ -65,9 +65,11 @@ export function taskHead({ task, back = null, onBack = () => {}, onClose = () =>
   return head.el;
 }
 
-/** @param {import("./task-detail-model.js").Task} task */
+/** The badge and "held"; under them, the sentence that says why a task had nothing to do. @param {import("./task-detail-model.js").Task} task */
 function stateLine(task) {
-  return h("div", { class: "wb-blk-tk-state" }, stateBadge(task.state || ""), task.held ? h("span", { class: "pui-badge pui-soft pui-muted", text: WORDS.heldBadge }) : null);
+  const line = h("div", { class: "wb-blk-tk-state" }, stateBadge(task.state || ""), task.held ? h("span", { class: "pui-badge pui-soft pui-muted", text: WORDS.heldBadge }) : null);
+  if (!task.note) return line;
+  return h("div", { class: "wb-blk-tk-stack" }, line, h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-tk-chosen", text: task.note }));
 }
 
 /**

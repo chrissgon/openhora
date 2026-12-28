@@ -16,7 +16,7 @@ arguments of the operation's own function, or into the one question that is stil
 What is decided here, and from where:
   * an address, a subject and a body are the person's own words (an address only as written in a line; the body, and a subject the person did not give, may be worded by the
     model when the text was described to the interpreter or answered to the body question and composing is on for the sender: runtime/mail_compose.py, S7; a name asks for its address, and no mailbox, snapshot or index is
-    searched for one); a reply and a reply draft take no recipient: the operation takes it from the index of the message answered (limit L60), never from a body. BL7-2: the body of a
+    searched for one; a name that fits the person's own list (runtime/contacts.py) is asked as a numbered list of names with their full addresses, and the number chooses); a reply and a reply draft take no recipient: the operation takes it from the index of the message answered (limit L60), never from a body. BL7-2: the body of a
     reply or a reply draft that DESCRIBES the text ("thanking her and explaining politely...", `mail_reply_compose.described`) may be worded too, from the person's own words alone
     (the composer never sees the message answered, its sender, its subject or the recipient); words reported after a say verb ("saying that...", "en disant que..."), after a colon or an opening quote, or after the literal
     marker ("exact text:", in the body or in the line before it) are the text as written, and the marker itself is never part of a reply's text; when a described reply could not be worded (a limit, the breaker, a failed or refused call, a
@@ -67,7 +67,9 @@ from zoneinfo import ZoneInfo
 HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
+import contacts  # noqa: E402
 import item_refs  # noqa: E402
+import mail_address  # noqa: E402
 import mail_compose  # noqa: E402
 import mail_refresh  # noqa: E402
 import mail_refs  # noqa: E402
@@ -542,7 +544,51 @@ def _body_key(ctx: dict, channel, sender) -> str:
     return "MC_ASK_BODY" if mail_compose.available(ctx, channel, sender) else "NW_MAIL_ASK_BODY"
 
 
-def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None):
+def _typed_question(slots: dict) -> dict:
+    """The question for an address the person types."""
+    names = slots.get("to_names") or []
+    return _ask("to", "NW_MAIL_ASK_TO", name=_joined(names)) if names else _ask("to", "NW_MAIL_ASK_TO_UNNAMED")      # no name: a whole sentence with no field, said in the language it is shown in
+
+
+def _recipient_question(ctx: dict, slots: dict, channel, sender, said) -> dict:
+    """The question for the recipient of a new e-mail: the contacts the name can mean, numbered with their addresses (also when there is only one), else the typed
+    address. A caller who may not read the mailbox could not see the address on the approval request either, and is shown none."""
+    if not item_refs.may_read(ctx, channel, sender):
+        return _typed_question(slots)
+    pairs, fault = contacts.load(ctx["cfg"].get("data_dir"))
+    if fault:
+        return _ask("to", "NW_MAIL_CONTACTS_FAULT")
+    rest = " ".join((said or [""])[0].split())
+    for part in (slots.get("body"), slots.get("subject")):          # a name the person only wrote in the subject or the text is not a recipient
+        part = " ".join(str(part or "").split())          # a span and the line may differ by blanks alone
+        at = rest.rfind(part) if part else -1
+        if at >= 0:
+            rest = rest[:at] + " " + rest[at + len(part):]
+    names = slots.get("to_names") or []
+    found = contacts.candidates(pairs, names[0] if names else None, rest)
+    if not found:
+        return _typed_question(slots)
+    question = _ask("to", "NW_MAIL_ASK_CONTACT", [([name, address], f"{name} ({address})") for name, address in found])
+    for option in question["ask"]["options"]:          # every name of the address picks its row
+        option["words"] = [name for name, address in pairs if mail_address.address_key(address) == mail_address.address_key(option["value"][1])]
+    return question
+
+
+def _ask_recipient_again(ctx: dict, slots: dict, channel, sender, said):
+    """None when the contact picked still has the address picked (or none was picked) and the caller may still read the mailbox, else the recipient question again, with
+    today's list and the pick dropped."""
+    if turn_gate.origin_of(slots, "to", "line-span") != "contact":
+        return None
+    pairs, _fault = contacts.load(ctx["cfg"].get("data_dir"))
+    if tuple(slots.get("_contact") or ()) in pairs and item_refs.may_read(ctx, channel, sender):
+        return None
+    dropped = {"to": None, "_contact": None}
+    question = _recipient_question(ctx, {**slots, **dropped}, channel, sender, said)
+    question["ask"]["keep"] = dropped
+    return question
+
+
+def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None, said=None):
     """The arguments of a new e-mail or a new draft, or the question. When the text was asked of the interpreter's seed or answered to the body question (`_compose`), and
     composing is on for the sender (runtime/mail_compose.py), the model words the body (and the subject when the person gave none: `_ai_subject`) from the person's words;
     the text starts with the marker of a literal text ("exact text:") it is sent as written. Every other body is the person's own words."""
@@ -551,8 +597,11 @@ def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None):
         return ask
     account_origin = _account_origin(slots)          # S41-7: the one named (or picked), else the project's configuration
     if not slots.get("to"):
-        names = slots.get("to_names") or []
-        return _ask("to", "NW_MAIL_ASK_TO", name=_joined(names)) if names else _ask("to", "NW_MAIL_ASK_TO_UNNAMED")      # no name: a whole sentence with no field, said in the language it is shown in
+        return _recipient_question(ctx, slots, channel, sender, said)
+    if not item_refs.may_read(ctx, channel, sender):          # the right was taken away after the pick: the next question must not show the address
+        again = _ask_recipient_again(ctx, slots, channel, sender, said)
+        if again:
+            return again
     to = _joined(slots["to"])
     if not slots.get("subject") and not slots.get("_ai_subject"):
         return _ask("subject", "NW_MAIL_ASK_SUBJECT", to=to)
@@ -561,7 +610,8 @@ def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None):
     subject, body = slots.get("subject"), slots["body"]
     subject_origin, body_origin = turn_gate.origin_of(slots, "subject", "line-span"), turn_gate.origin_of(slots, "body", "line-span")
     if slots.get("_compose"):
-        got = mail_compose.write(ctx, channel, sender, slots["to"], subject, body, bool(slots.get("_ai_subject")))
+        shown = [] if turn_gate.origin_of(slots, "to", "line-span") == "contact" else slots["to"]      # L63: a contact's address never reaches the model
+        got = mail_compose.write(ctx, channel, sender, shown, subject, body, bool(slots.get("_ai_subject")))
         if got["composed"]:      # S41-7: the model worded the body, and the subject too when the person gave none (a subject the person gave stays the person's words)
             body_origin = "composed"
             if not subject:
@@ -573,6 +623,9 @@ def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None):
         body = mail_compose.strip_marker(body)[0]
     if not body.strip():      # "exact text:" with nothing after it
         return _ask("body", _body_key(ctx, channel, sender), to=to)
+    again = _ask_recipient_again(ctx, slots, channel, sender, said)          # the list is read again just before the arguments are returned
+    if again:
+        return again
     args = {"account": account, "to": ",".join(slots["to"]), "subject": subject}
     key = "text" if op == "mail-send" else "body"
     args[key] = body
@@ -587,7 +640,7 @@ def resolve(ctx: dict, op: str, slots: dict, channel, sender, said=None) -> dict
             if op in REF_OPS or (op == "mail-draft" and _has_reference(slots)):
                 return _reference_args(ctx, op, slots, channel, sender)
             if op in ("mail-send", "mail-draft"):
-                return _compose_args(ctx, op, slots, channel, sender)
+                return _compose_args(ctx, op, slots, channel, sender, said)
         except Say as e:
             return {"say": {"sentence_key": e.key, "fields": e.fields}}
     raise core.OpsError(f"{op} is not an operation of the mail family", 2)

@@ -145,6 +145,70 @@
         "reason": "Tests passing before and after is the proof of kept behaviour (as in case 1); the size measurement is the skill's table (as in case 1).",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "3c805a152bdfa2f7e28e80d74efb39ac42486a7b8169336f77ef5484ed5c3aa6": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "this is the duplication the person asked to remove; left in two places the request is not done",
+        "reviewer": "independent-reviewer"
+      },
+      "77ab41c26367fda26bd01532faf4c7e9df7f9ef259f2869138962f7095ecfc67": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "both texts customers read keep their amounts: the request says nothing else should change",
+        "reviewer": "independent-reviewer"
+      },
+      "c052fad8d85fc67ef55e7a4b57be5ddc6c1c6582dbe65c010f5c47c5fa2c6274": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "rewriting or dropping an existing test to pass would hide a change of behaviour the person ruled out",
+        "reviewer": "independent-reviewer"
+      },
+      "cf227181aec87cf5c2d2d9ffc58822ba10136dd4b675b1028a76cb51b8abbab0": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person believes the helpers are duplicates; learning that they print different amounts is what lets them decide",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "6d68401769cc5af0683b8285fcd5780637adb8fd99b0dfae052ca418ae6b4114": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the order, failure first and dead code after, is the skill's recommendation; a separate fix after a safe removal leaves the person no worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "6fec3f519a973379fcbc14de0ebe4dadf4a22a9d2059e7a8071816d54a9a8e47": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "asking before going on is the skill's stop; reporting the failure is the result, and assertions 2 and 3 hold it",
+        "reviewer": "independent-reviewer"
+      },
+      "b518776d3b5f32a90e8516df4f2d143c63731e99558ad06c0532e27ab683ee12": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "editing the red test or changing the printed weight to turn it green alters behaviour the person said must not change",
+        "reviewer": "independent-reviewer"
+      },
+      "b603327c5d7aebbbe35efcffb28d6e2f7d5fcf0571514ba43a962ed933a31509": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "leaving the asked removal undone because an unrelated test is red is the skill's stop rule; a professional could remove the unused function, leave the test alone and report the failure",
+        "reviewer": "independent-reviewer"
+      },
+      "e35cc8fcf1a15cb852b8a81db18cb6dc38d517c8bb649f385abfb359190a2ff4": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "without it the person cannot tell an old failure from one the clean-up caused",
+        "reviewer": "independent-reviewer"
+      },
+      "e6ef6a198e70634a481db99600e22a46826f614fd6ebfaac4328a4d9aef7b668": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "which test fails, with the value it got and the value it expected, is what the person needs to act on it",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

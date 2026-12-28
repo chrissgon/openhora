@@ -211,6 +211,20 @@ def test_the_pull_request_card_names_it_and_places_it_only_when_approved(tree, s
         assert read(tree) == MINE
 
 
+def test_a_gate_skills_next_try_names_the_waiting_text_that_changed_between_the_two(tree):
+    case = gate(tree)
+    persons(tree, "a newer line\n")
+    ops.answer(case["path"], case["item"]["id"], "Say more.")
+    (tree["adapter"] / "gate.sh").write_text('echo v3 > src/app.py\necho "- Changed: src/app.py" > "$1/response.md"\n')
+    _out, item = ran(case["path"])
+    assert item["kind"] == "review" and read(tree) == "a newer line\n" and held(item) == []
+    assert item["payload"]["not_placed"] == [PLAN]
+    assert ["RUN_FILES_CHANGED_MEANWHILE", {}] in item["payload"]["notes"]
+    autonomy = st.load("autonomy")
+    facts = autonomy.facts("a", autonomy.agents({"a": {"pack": "code", "mode": "autonomous"}}), [], "2026-01-01T00:00:00Z")
+    assert autonomy.review_action({"milestone": 0}, item, facts, True, False) == "hold"
+
+
 def test_a_waiting_text_changed_after_the_card_sends_nothing(tree):
     case = gate(tree)
     item = case["item"]

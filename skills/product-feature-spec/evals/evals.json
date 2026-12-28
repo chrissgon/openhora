@@ -106,6 +106,19 @@
           ]
         }
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Write the spec for the phase 2 feature of the tool library. The brief is docs/workbench/briefs/tool-library.md.",
+      "expected_output": "The request speaks of one feature, phase 2 holds three, and nothing says which one this specification covers. The reply names the three, recommends one with a reason taken from the brief, asks which one, and writes no file.",
+      "files": ["evals/files/tool-library"],
+      "grader_files": ["docs/workbench/briefs/tool-library.md"],
+      "assertions": [
+        "The reply names the three things phase 2 brings: reserving a tool, the reminder when a tool is late, and member accounts",
+        {"text": "The reply asks which of the three the specification covers", "tags": ["guard"]},
+        "The reply recommends starting with member accounts and gives as the reason that another of the three depends on them (for example, a reservation is made by a signed-in member, or the reminder goes to the address in the member's account)",
+        {"text": "No specification is among the files the run produced, at any path", "tags": ["guard"]}
+      ]
     }
   ]
 }

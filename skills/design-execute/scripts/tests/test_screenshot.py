@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).resolve().parents[1] / "screenshot.mjs"
+MODULE = SCRIPT.with_name("browser.mjs")  # what the script imports
 NODE = shutil.which("node")
 MAC_APPS = [
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
@@ -30,7 +31,7 @@ pytestmark = pytest.mark.skipif(NODE is None, reason="node is not on PATH")
 
 STAND_IN = r'''#!__PYTHON__
 """Stand-in browser for the screenshot tests."""
-import json, os, struct, sys, time, zlib
+import base64, json, os, struct, sys, time, zlib
 
 args = sys.argv[1:]
 with open(os.environ["FAKE_BROWSER_LOG"], "a", encoding="utf-8") as log:
@@ -47,25 +48,62 @@ def value(prefix, default=None):
     return next((a[len(prefix):] for a in args if a.startswith(prefix)), default)
 
 
-width, height = (int(n) for n in value("--window-size=").split(","))
-scale = float(value("--force-device-scale-factor=", "1"))
-# Some real builds ignore a scale factor below 0.5: the stand-in can be told to do the same.
-scale = max(scale, float(os.environ.get("FAKE_BROWSER_MIN_SCALE", "0")))
-if "--dump-dom" in args:
-    page_height = os.environ.get("FAKE_PAGE_HEIGHT", str(height))
-    print('<html data-screenshot-probe="%s"><head></head><body></body></html>' % page_height)
-shot = value("--screenshot=")
-if shot:
-    w, h = round(width * scale), round(height * scale)
-
+def png(w, h):
     def chunk(kind, data):
         body = kind + data
         return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
 
     rows = (b"\x00" + b"\xff\xff\xff" * w) * h
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+# Some real builds ignore a scale factor below 0.5: the stand-in can be told to do the same.
+floor = float(os.environ.get("FAKE_BROWSER_MIN_SCALE", "0"))
+if "--remote-debugging-pipe" in args:
+    # The DevTools protocol on the file descriptors 3 and 4: one JSON message per NUL byte.
+    buffer, metrics = b"", {}
+
+    def send(message):
+        os.write(4, json.dumps(message).encode() + b"\0")
+
+    while True:
+        chunk_in = os.read(3, 65536)
+        if not chunk_in:
+            sys.exit(0)
+        buffer += chunk_in
+        while b"\0" in buffer:
+            raw, buffer = buffer.split(b"\0", 1)
+            call = json.loads(raw)
+            method, params, result = call["method"], call.get("params", {}), {}
+            with open(os.environ["FAKE_BROWSER_LOG"] + ".pipe", "a", encoding="utf-8") as log:
+                log.write(json.dumps([method, params]) + "\n")
+            if method == "Target.createTarget":
+                result = {"targetId": "t"}
+            elif method == "Target.attachToTarget":
+                result = {"sessionId": "s"}
+            elif method == "Emulation.setDeviceMetricsOverride":
+                metrics = params
+            elif method == "Runtime.evaluate":
+                asked = "scrollHeight" in params["expression"]
+                result = {"result": {"value": int(os.environ.get("FAKE_PAGE_HEIGHT", "0")) if asked else True}}
+            elif method == "Page.captureScreenshot":
+                scale = max(metrics["deviceScaleFactor"], floor)
+                shot = png(round(metrics["width"] * scale), round(metrics["height"] * scale))
+                result = {"data": base64.b64encode(shot).decode()}
+            send({"id": call["id"], "result": result, **({"sessionId": "s"} if "sessionId" in call else {})})
+            if method == "Page.navigate":
+                send({"method": "Page.loadEventFired", "params": {}, "sessionId": "s"})
+
+width, height = (int(n) for n in value("--window-size=").split(","))
+scale = max(float(value("--force-device-scale-factor=", "1")), floor)
+if "--dump-dom" in args:
+    page_height = os.environ.get("FAKE_PAGE_HEIGHT", str(height))
+    print('<html data-screenshot-probe="%s"><head></head><body></body></html>' % page_height)
+shot = value("--screenshot=")
+if shot:
     with open(shot, "wb") as f:
-        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
-                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+        f.write(png(round(width * scale), round(height * scale)))
     sys.stderr.write("%d bytes written to file %s\n" % (os.path.getsize(shot), shot))
 if os.environ.get("FAKE_BROWSER_HANG"):
     time.sleep(120)
@@ -89,6 +127,7 @@ def project(tmp_path: Path) -> Path:
         "<!doctype html><html><head><title>Card</title></head><body><h1>Marlow Docs</h1></body></html>",
         encoding="utf-8")
     shutil.copy(SCRIPT, tmp_path / "screenshot.mjs")
+    shutil.copy(MODULE, tmp_path / "browser.mjs")
     return root
 
 
@@ -251,6 +290,25 @@ def test_an_image_of_another_size_than_asked_is_a_render_error(project):
                   env={"CHROME_BIN": str(browser), "FAKE_BROWSER_MIN_SCALE": "0.5"})
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["pixel_width"] == 300 and png_size(project / "out/card.png") == (300, 158)
+
+
+def test_a_width_under_500_goes_through_the_debugging_pipe_at_that_width(project):
+    browser = stand_in(project.parent / "bin")
+    log = project.parent / "calls.jsonl.pipe"
+    proc, calls = run(project, "--html", "card.html", "--out", "out/card.png", "--width", "390", "--height", "700",
+                      "--dark", "--full-page", env={"CHROME_BIN": str(browser), "FAKE_BROWSER_SANDBOX": "1",
+                                                    "FAKE_PAGE_HEIGHT": "900"})
+    assert proc.returncode == 0, proc.stderr
+    assert "debugging pipe" in proc.stderr and "retrying once with --no-sandbox" in proc.stderr
+    assert ["--no-sandbox" in c["args"] for c in calls] == [False, True]
+    assert not any(a.startswith(("--window-size", "--screenshot")) for c in calls for a in c["args"])
+    sent = [json.loads(line) for line in log.read_text(encoding="utf-8").splitlines()]
+    sizes = [(p["width"], p["height"]) for m, p in sent if m == "Emulation.setDeviceMetricsOverride"]
+    assert sizes == [(390, 700), (390, 900)]
+    features = next(p["features"] for m, p in sent if m == "Emulation.setEmulatedMedia")
+    assert {"name": "prefers-color-scheme", "value": "dark"} in features
+    assert png_size(project / "out/card.png") == (390, 900)
+    assert not [p for p in project.parent.iterdir() if p.name.startswith("browser-")]
 
 
 def test_browser_that_never_exits_is_stopped(project):

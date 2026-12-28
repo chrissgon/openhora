@@ -130,8 +130,9 @@ def read(reply: str):
 
 
 def join(first, second) -> dict:
-    """The keys the route gets from two answers of read(): {"level", "security", "level_by": "read", "level_why"}.
-    `security` of either: every step. Else one unreadable answer: {}, which is every step too. Else the higher level."""
+    """The keys the route gets from two answers of read(): {"level", "security", "level_by": "read", "level_why", "size_read"}.
+    `security` of either: every step. Else one unreadable answer: {}, which is every step too. Else the higher level.
+    "size_read" is the higher size of the readable answers, whatever `security` made of the level: it decides no step."""
     found = [a for a in (first, second) if a is not None]
     unsafe = [a for a in found if a["security"]]
     if unsafe:
@@ -141,7 +142,8 @@ def join(first, second) -> dict:
     else:
         higher = max(found, key=lambda a: LEVELS.index(a["level"]))    # the first of two alike
         level, why = higher["level"], higher["why"]
-    return {"level": level, "security": bool(unsafe), "level_by": "read", "level_why": why}
+    return {"level": level, "security": bool(unsafe), "level_by": "read", "level_why": why,
+            "size_read": max((a["level"] for a in found), key=LEVELS.index)}
 
 
 if __name__ == "__main__":

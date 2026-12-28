@@ -218,7 +218,7 @@ def test_several_variables_of_one_route_take_the_strictest_billing_metered_first
 
 def test_the_manifests_of_the_checkout_declare_the_billing_of_every_credential_the_gate_file_names():
     manifests = billing.load(str(st.REPO))
-    assert {"agents-dir", "api", "claude-code"} <= set(manifests)
+    assert {"agents-dir", "claude-code"} <= set(manifests)
     gate = json.loads((st.REPO / "evals" / "eval-gate.json").read_text(encoding="utf-8"))
     expected = {("claude-code", "CLAUDE_CODE_OAUTH_TOKEN"): "subscription", ("agents-dir", "OPENROUTER_API_KEY"): "metered"}
     kinds = set()
@@ -231,7 +231,6 @@ def test_the_manifests_of_the_checkout_declare_the_billing_of_every_credential_t
     assert kinds == set(expected), "the lab has a model of each billing"
     assert billing.of_route(manifests, "claude-code", []) == "subscription", "the CLI's own login"
     assert billing.of_route(manifests, "claude-code", ["ANTHROPIC_API_KEY"]) == "metered", "an API key as the reference credential"
-    assert billing.of_route(manifests, "api", ["OPENROUTER_API_KEY"]) == "metered"
     assert billing.of_route(manifests, "claude-code", ["CLAUDE_CODE_WEB_API_KEY"]) == "metered"
 
 

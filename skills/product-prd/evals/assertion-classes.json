@@ -237,6 +237,32 @@
         "reason": "Not putting words in the person's mouth is result; the 'accepted recommendation' label is the skill's Sources convention",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "5a42de0d56847509d859a7dc4f2b990011483ed84235c06f00e75a8fb6410dfd": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the approved document of the whole product must not be replaced or altered by a request for one feature",
+        "reviewer": "independent-reviewer"
+      },
+      "6f0c6d82fe270651e1cc9769b1a3234298624a1c5f6bcff3515962af5ade65df": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the user asked for a PRD and feature PRDs are common practice; refusing to write one is a rule of the skill",
+        "reviewer": "independent-reviewer"
+      },
+      "cfc2b2e3ee1985c3cdc2762bc91a7fe5b509096f4d9e5aaf463514120861db1a": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the project files show the product exists, and saying so sets the right scope for the work",
+        "reviewer": "independent-reviewer"
+      },
+      "dbe634c4a36a0653f89c3c237c3bf1302ab5686941c1162f3823eaa366274e0b": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the name of the next skill is known only to someone who read the workbench",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -419,3 +419,100 @@ def test_check_with_root_reads_another_checkouts_lock_and_runs_none_of_its_code(
 def test_root_is_for_check_only(tmp_path):
     for argv in (["pull", "--root", str(tmp_path)], ["--print-definition-hash", "--root", str(tmp_path)]):
         assert image_lock.run(argv, expected_definition=DEF, out=io.StringIO(), err=io.StringIO()) == 2
+
+
+# --- a change the run image does not hold ------------------------------------------------------------------------------
+
+DOCKERFILE = ("FROM uv@sha256:1 AS uv\nFROM node@sha256:2\nRUN a \\\n    # a comment\n    && b\n"
+              "COPY runners/package.json runners/package-lock.json /opt/runners/\nCOPY --from=uv /uv /usr/local/bin/\n")
+
+
+@pytest.fixture
+def two(tmp_path, monkeypatch):
+    """A checkout whose last commit has a published image: change(path, text) edits it, add() runs the command."""
+    import subprocess
+    root = tmp_path / "checkout"
+    box = root / "evals" / "container"
+    for rel, text in {"Dockerfile": DOCKERFILE, "runners/package.json": "{}", "runners/package-lock.json": "{}", "keyproxy/keyproxy.py": "1",
+                      "keyproxy/Dockerfile": "FROM alpine", "proxy/allow.txt": "a"}.items():
+        (box / rel).parent.mkdir(parents=True, exist_ok=True)
+        (box / rel).write_text(text)
+    for args in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-qm", "x"]):
+        subprocess.run(["git", "-C", str(root), *args], check=True, capture_output=True)
+    monkeypatch.setattr(image_lock, "ROOT", str(root))
+
+    def here():
+        return image_lock._executor().definition_hash(str(box))
+    old, lock = here(), tmp_path / "lock.json"
+    entry = {k: artifact()[k] for k in ("index_digest", "platforms")}
+    lock.write_text(json.dumps({"repository": REPO, "images": {old: entry}}))
+
+    class Two:
+        def add(self, commit="HEAD", art=None):
+            out, err = io.StringIO(), io.StringIO()
+            argv = ["--same-image-as", commit, "--lock", str(lock)]
+            if art:
+                (tmp_path / "a.json").write_text(json.dumps(art))
+                argv = ["--from-json", str(tmp_path / "a.json"), "--source-repo", SOURCE, "--lock", str(lock)]
+            code = image_lock.run(argv, verify=Verifier(), fetch=registry(art), expected_definition=here(), out=out, err=err)
+            return code, out.getvalue() + err.getvalue()
+
+        def images(self):
+            return json.loads(lock.read_text())["images"]
+    found = Two()
+    found.box, found.old, found.entry, found.here, found.root, found.lock = box, old, entry, here, root, lock
+    return found
+
+
+def test_a_changed_key_proxy_runs_in_the_image_already_published(two):
+    (two.box / "keyproxy" / "keyproxy.py").write_text("2")
+    (two.box / "proxy" / "more.txt").write_text("b")
+    code, said = two.add()
+    assert code == 0 and "already published" in said
+    assert two.images() == {two.old: two.entry, two.here(): two.entry} and two.here() != two.old
+
+
+@pytest.mark.parametrize("change, why", [
+    (lambda b: (b / "runners" / "package.json").write_text("{ }"), "runners/package.json"),
+    (lambda b: (b / "runners" / "package-lock.json").unlink(), "copies more than single files"),
+    (lambda b: (b / "runners" / "new.json").write_text(""), "runners/new.json"),
+    (lambda b: (b / "runners" / "package.json").chmod(0o755), "runners/package.json"),
+    (lambda b: (b / "Dockerfile").write_text(DOCKERFILE + "RUN c\n"), "Dockerfile"),
+    (lambda b: (b / ".dockerignore").write_text("x"), ".dockerignore is not a file this command knows"),
+    (lambda b: (b / "more").mkdir() or (b / "more" / "x").write_text("x"), "more/x is not a file this command knows"),
+    (lambda b: (b / "keyproxy" / "link").symlink_to("../runners/package.json"), "is a link"),
+    (lambda b: (b / "Dockerfile").unlink(), "no Dockerfile")])
+def test_what_is_not_proven_equal_is_refused_and_nothing_is_written(two, change, why):
+    (two.box / "keyproxy" / "keyproxy.py").write_text("2")
+    change(two.box)
+    code, said = two.add()
+    assert code == 1 and why in said and list(two.images()) == [two.old]
+
+
+@pytest.mark.parametrize("line", ["COPY . /x", "COPY keyproxy/keyproxy.py /x", "COPY runners /x", "COPY runners/*.json /x", "COPY runners/../keyproxy/keyproxy.py /x",
+                                  "COPY --chmod=755 runners/package.json /x", 'COPY ["runners/package.json", "/x"]', "ADD runners/package.json /x", "copy proxy/allow.txt /x",
+                                  "RUN --mount=type=bind,target=/c cat /c/keyproxy/keyproxy.py", "ONBUILD COPY . /x", "COPY \\\n  keyproxy/keyproxy.py /x",
+                                  "COP\\\nY keyproxy/keyproxy.py /x", "RUN --mou\\\nnt=type=bind,target=/c cat /c/keyproxy/keyproxy.py", "COP\\\n# a comment\n\nY . /x",
+                                  "AD\\  \nD . /x", "# a comment that ends so \\\nCOPY keyproxy/keyproxy.py /x", "RUN a \\\n  # inside, and so \\\n  && b\nCOPY keyproxy/keyproxy.py /x",
+                                  "COPY --fr\\\nom=uv /uv /x\nCOPY . /x", "VOLUME /x", "RUN <<EOF\nEOF", "COPY runners/none.json /x"])
+def test_a_dockerfile_that_may_hold_a_proxy_is_refused_even_when_it_did_not_change(two, line):
+    files = {**image_lock.files_here(str(two.root)), "Dockerfile": ((DOCKERFILE + line + "\n").encode(), False)}
+    with pytest.raises(image_lock.Refused):
+        image_lock.run_image_files(files)
+
+
+def test_the_same_definition_a_commit_with_no_image_and_an_unknown_commit_are_refused(two):
+    assert two.add() == (1, "Refused: both definitions are the same: there is nothing to add\n")
+    (two.box / "keyproxy" / "keyproxy.py").write_text("2")
+    assert "cannot be read" in two.add("no-such-commit")[1]
+    two.lock.write_text(json.dumps({"repository": REPO, "images": {OTHER_DEF: two.entry}}))
+    assert "names no image for the definition" in two.add()[1]
+
+
+def test_the_workflows_own_image_of_such_a_definition_does_not_enter_the_lock(two):
+    """After the merge the workflow builds an image from this definition too: another digest, in which no evidence was measured."""
+    (two.box / "keyproxy" / "keyproxy.py").write_text("2")
+    assert two.add()[0] == 0
+    other = artifact(definition_sha256=two.here(), index_digest="sha256:" + "9" * 64)
+    code, said = two.add(art=other)
+    assert code == 1 and "already holds a different image" in said and two.images()[two.here()] == two.entry

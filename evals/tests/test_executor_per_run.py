@@ -140,6 +140,15 @@ def test_a_test_stand_in_replaces_the_provider_and_the_budget_can_be_given(tmp_p
     assert f"{os.path.realpath(cafile)}:/etc/keyproxy/upstream-ca.pem:ro" in run
 
 
+def test_the_executor_gives_the_key_proxy_the_amount_and_the_prices(tmp_path, monkeypatch):
+    docker = FakeDocker()
+    monkeypatch.setattr(ex, "docker", docker)
+    ex.hold(ex.new_run_id(), "strong", {STRONG: "fake-token-0013"}, "proxy", meter_dir=meter_dir(tmp_path),
+                    budget=100_000_000, money={"usd": 2.5, "prices": {"strong-1": {"input_usd_per_mtok": 1}}})
+    tail = docker.named("run")[0]
+    assert "--budget-tokens=100000000" in tail and "--budget-usd=2.5" in tail and '--prices={"strong-1": {"input_usd_per_mtok": 1}}' in tail
+
+
 @pytest.mark.parametrize("failing, message", [
     (("network", "create"), "cannot create the run's network"),
     (("run", None), "cannot start the key proxy"),

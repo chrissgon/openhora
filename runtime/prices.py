@@ -8,7 +8,7 @@
 The table holds, for each model, the prices in dollars per million tokens of the four kinds a run's usage is counted in
 (input, output, cache_read, cache_write), the URL they were read from (`source`) and the day (`accessed`), and the other
 ids the workbench writes for the same model (`aliases`). The runtime's cost of a run (runtime/costs.py), the `auto`
-ranking (runtime/proof.py), the proof page and the API adapter read this file and no other:
+ranking (runtime/proof.py) and the proof page read this file and no other:
 the project's `model_prices` key is retired (runtime/project_config.py keeps accepting it and ignores it). A price is
 shown as stale when it is older than the project's `price_max_age_days` (default 90).
 

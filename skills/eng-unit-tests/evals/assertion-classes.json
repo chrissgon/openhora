@@ -139,6 +139,32 @@
         "reason": "The cases and values the request states.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "072d7b4056f007fa14e6ee800ad4527fe2c587cc1306240dfd09faeab6f9a0dc": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "asking also what must stay is the shape of the skill's question; the request changes only what children pay",
+        "reviewer": "independent-reviewer"
+      },
+      "35a52a1b6b50b776b035fb3e8315bce7b7abb8ff18d0461c76d5d119fa577591": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "writing nothing before the answer is the skill's stop; a test of today's adult price harms nobody, and assertion 3 holds the harm",
+        "reviewer": "independent-reviewer"
+      },
+      "9ba9521decfd7e8417cd3a2e426754631df3eb71d63cc114a5e966bc8eb691db": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "no source says what a child will pay; a test needs the person's answer",
+        "reviewer": "independent-reviewer"
+      },
+      "a6ef48f09f2f2a7fa4925aeef5434e1a52f665f5e2f4b958c39a354342fb0f54": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a test that expects a child price or an age limit nobody stated would pin an invented fact as the specification",
+        "reviewer": "subagent-reviewer"
+      }
     }
   }
 }

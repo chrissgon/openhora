@@ -222,12 +222,16 @@ def reply(project: str, ctx: dict, op: str, found: list, kind: str, value, spans
     rest = recurrence.without(said, spans.get("target"), title)      # the event's own name is not the person's words for the series or the occurrence ("cancela a daily")
     own = recurrence.markers(spans.get("target"), title)      # CB-9: the series or occurrence words a model put inside the target are the person's, unless they stand in the event's name
     rest = (rest + " " + own).strip() if own else rest
-    choice = recurrence.which(rest, specific_day(rest))
+    named = [spans.get(key) for key in ("day", "target")]          # issue 1381: the day of a series is the model's day or event words, never the rest of the line ("..., amanha eu viajo")
+    day_words = " ".join(recurrence.without(piece, title) for piece in named if isinstance(piece, str)).strip() if any(named) else rest
+    if recurrence.week_range(rest) and not recurrence.week_range(day_words) and not nt.find(day_words)["hits"]:          # "this week" is read from the line when the model named no day: models leave it out. A single day there still is not
+        day_words = rest
+    choice = recurrence.which(rest, specific_day(day_words))
     if choice == "ask":
         return _text(ctx, "RECUR_WHICH", title=title, rule=_rule_text(ctx, rule, clock), example=shown)
     if choice == "series":
         return _open(project, ctx, said, sender, extras, writes, first_row, account, {"series": True}, "RECUR_FOUND_SERIES", {"title": title, "rule": _rule_text(ctx, rule, clock)})
-    days, bare_today = _days_asked(rest, spans, kind, value, now)
+    days, bare_today = _days_asked(day_words, spans, kind, value, now)
     if not days:
         return _text(ctx, "RECUR_ASK_DATE", title=title, example=shown)
     today = now.date()

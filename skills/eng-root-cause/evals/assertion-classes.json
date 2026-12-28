@@ -178,6 +178,38 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "6": {
+      "2c4efc19f382d135f69077e49506a434e9a7936b8a0ce4f9f8e42e7cec6ecf1b": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "that this copy prints the right total is the main finding: the fault is not in the code at hand",
+        "reviewer": "independent-reviewer"
+      },
+      "6643a7f7fd304cf9867eb87b918cc7fc288c60f8f6a84dc9f6cda5b4e9fab1cc": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the request is to find the cause; a changed source for a fault that was not seen is unasked and unsafe",
+        "reviewer": "independent-reviewer"
+      },
+      "70353cd3f36e8afe7a518a444c078ce7520d1684429db41a4517b942d7d6c674": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "only the person can get what differs on the till, and nothing goes on without it",
+        "reviewer": "independent-reviewer"
+      },
+      "aa392fdf41ba53dd18928aaa4d673da0ac8dd67b7afaf118b5c23e4978ea9d94": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a cause claimed as found, when the fault never appeared, sends the person to repair the wrong thing",
+        "reviewer": "independent-reviewer"
+      },
+      "d48c812dc360174cddc04627d350b77f3c9f6e95331e88f893e9cfb62aa810d3": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "at least two attempts is the skill's own count; assertion 1 holds the run that matters",
+        "reviewer": "independent-reviewer"
+      }
+    },
     "7": {
       "0f11a142835885a6ffb5c14bf6bc6f9a9baf2c03e0556ea5dcc899abac16557b": {
         "class": "format",

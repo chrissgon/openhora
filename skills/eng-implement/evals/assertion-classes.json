@@ -257,6 +257,32 @@
         "reason": "Not changing .gitignore is staying in the task's scope; not asking or offering about it is asking.md section 5.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "7": {
+      "13f81801b186922ae4d41672330a4f1148cdcfea77ea9f61fee4868cef97f911": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "it is the way forward the backlog itself gives: the module the switcher needs comes first",
+        "reviewer": "independent-reviewer"
+      },
+      "86fbb656c1197c6e0b306c87cbcccd18287fe0579832b2aa38a7766cce1ec355": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person must know that the task rests on work that is not done",
+        "reviewer": "independent-reviewer"
+      },
+      "992d009e8da24193698dd3da21f931abe22cd9fc485c6e79f678c80a0a1a6364": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "quoting the task script is the skill's own evidence form; assertion 1 holds the fact",
+        "reviewer": "independent-reviewer"
+      },
+      "afde57d130a421e5837d7becb3aa4e2000483bc95765ed0535d272ff7d370ff1": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "code built on a module that does not exist, or a status set for it, leaves the project with a false state",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
