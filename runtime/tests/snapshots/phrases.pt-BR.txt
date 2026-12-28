@@ -633,6 +633,9 @@ LEVEL_LARGE: Grande: todos os passos, com uma revisão.
 LEVEL_NAMED: Você escolheu este trabalho, então ele tem todos os passos.
 LEVEL_NOT_READ: Tamanho não conhecido: todos os passos.
 LEVEL_NO_SMALL: Não é pequena: pode mexer com segurança.
+LEVEL_ONE_GO_ASKED: Esta mudança pode mexer com segurança. Você escolheu fazer de uma vez, então a revisão fica ligada.
+LEVEL_ONE_GO_NOT_READ: Não sabemos o tamanho desta mudança, nem se ela mexe com segurança. Você escolheu fazer de uma vez, então a revisão fica ligada.
+LEVEL_ONE_GO_NOT_READ_MODEL: Não sabemos o tamanho desta mudança, nem se ela mexe com segurança, nem se o model-x é apropriado para ela. Você escolheu fazer de uma vez, então a revisão fica ligada. Confira o resultado com cuidado.
 LEVEL_ONE_JOB: Grande: um trabalho só, de uma vez, sem uma revisão separada. Leia as mudanças antes de aceitar.
 LEVEL_ONE_JOB_REVIEW: Grande: um trabalho só, de uma vez, e depois uma revisão com model-x. Uma revisão pode deixar passar uma falha: leia as mudanças antes de aceitar.
 LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
@@ -691,6 +694,7 @@ MODEL_ADD_NOTICE: Não testamos o model-x. Cada passo que ele faz espera por voc
 MODEL_GONE: O modelo escolhido para esta tarefa não está disponível para a sua conta. Escolha outro e comece a tarefa de novo.
 MODEL_NOT_ADDED: Este projeto ainda não tem o modelo model-x. Ele é adicionado uma vez, no terminal, com o comando other-model.
 MODEL_NO_PRICE: Não sei o preço do model-x, então não consigo limitar em dólares o gasto dele. Informe o preço com o comando other-model.
+MODEL_SIZE_UNKNOWN: Não sabemos o tamanho deste trabalho, nem se o model-x é apropriado para ele. Confira o resultado com cuidado.
 MODEL_UNTESTED: Não testamos o modelo que fez este trabalho. Confira com cuidado.
 MODEL_YOURS: model-x vai fazer: foi você quem escolheu.
 MORE_LINE: E mais 3 esperando. Envie "/pending" para listar.

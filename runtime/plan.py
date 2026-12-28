@@ -543,9 +543,14 @@ def level_line(entry: dict, say=phrases.en) -> str:
     words, between quotation marks and with none inside, so that nobody takes them for the platform's. `say` gives a phrase in the reader's language (the stored body is English)."""
     size = [say("LEVEL_ONE_JOB_REVIEW").replace("{model}", entry["review"]) if entry.get("review")
             else say("LEVEL_ONE_JOB" if entry.get("one_job") else "LEVEL_" + entry["level"].upper())] \
-        if entry.get("offers") and (entry["reason"] != "LEVEL_NOT_READ" or entry.get("steps")) else []
+        if entry.get("one_job") or entry.get("steps") or (entry.get("offers") and entry["reason"] != "LEVEL_NOT_READ") else []
     model = [say(entry["model_note"]).replace("{model}", entry["model"])] if entry.get("model_note") else []
     reason = [say(entry["reason"])] if entry["reason"] and not (entry.get("steps") and entry["reason"] == "LEVEL_NOT_READ") else []
+    if entry.get("model_note") == "MODEL_SIZE_UNKNOWN":      # it says that the size is not known: nothing beside it says so again
+        if entry["reason"] == "LEVEL_ONE_GO_NOT_READ":
+            model, reason = [], [say("LEVEL_ONE_GO_NOT_READ_MODEL").replace("{model}", entry["model"])]
+        elif entry["reason"] == "LEVEL_NOT_READ":
+            reason = []
     why = ['"' + entry["why"].translate(_QUOTES) + '"'] if entry.get("why") else []
     return " ".join(size + model + reason + why)
 
@@ -859,7 +864,7 @@ def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bo
         flow = flows[checked["flow"]]
         if level and flow_files.levels_of(checked["flow"], root):
             flow = flow_files.at_level(checked["flow"], level, flow_files.gated_skills(flow["tasks"], root), root,
-                                       one_job=route.get("security") is False, steps=route.get("form") == STEPS, review=bool(route.get("review_model")))
+                                       one_job=_one_go(route), steps=route.get("form") == STEPS, review=bool(route.get("review_model")))
         tasks = from_flow(flow, root, pack)
     elif checked["skill"] == BRIEF_SKILL:
         tasks = [dict(from_skill(BRIEF_SKILL, "Brief", root)[0], key="brief", milestone=True)]
@@ -874,17 +879,27 @@ def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bo
     return tasks
 
 
+def _one_go(route: dict) -> bool:
+    """Whether a large change of this route may be done in one go: when `security` was read as exactly False, else only when the
+    person asked for one go on the plan and named the model of the review at its end. Not read counts as touched."""
+    return route.get("security") is False or (route.get("form") == ONE_GO and bool(route.get("review_model")))
+
+
 def _form(route: dict, name: str, level: str, root: str) -> dict:
     """What an entry of `levels` holds of the form of a large change: {} for a flow or a size with no choice of it, else "one_job"
     (true) when it is done in one go, "steps" (true) when the person asked for steps, and "forms": what they may ask for now.
-    Steps need no proof, so they are offered whatever `security` says; one go only when it is exactly False."""
+    Both are offered whatever `security` says. Where it is not exactly False, one go needs a review ("needs_review", true),
+    and "asked" (true) says that the person chose it there."""
     if level != flow_files.LEVELS[-1] or not flow_files.one_job_of(name, root):
         return {}
+    needs = {} if route.get("security") is False else {"needs_review": True}
     if route.get("form") == STEPS:
-        return {"steps": True, "forms": [ONE_GO] if route.get("security") is False else []}
-    if route.get("security") is False:
-        return {"one_job": True, "forms": [STEPS], **({"review": route["review_model"]} if route.get("review_model") else {})}
-    return {"forms": [STEPS]} if flow_files.one_job_of(name, root)[0] == name else {}      # else the plan has those steps already
+        return {"steps": True, "forms": [ONE_GO], **needs}
+    if _one_go(route):
+        return {"one_job": True, "forms": [STEPS], **({"review": route["review_model"]} if route.get("review_model") else {}),
+                **({"asked": True, **needs} if needs else {})}
+    own = flow_files.one_job_of(name, root)[0] == name      # else the plan has those steps already
+    return {"forms": [STEPS, ONE_GO] if own else [ONE_GO], **needs}
 
 
 def level_of(route: dict, flow: dict, root: str) -> dict:
@@ -892,27 +907,36 @@ def level_of(route: dict, flow: dict, root: str) -> dict:
     is the route's (the person's, or the one read from the request, runtime/change_level.py), else every step (`large`),
     and the reason says which. A size read with `security` true is every step.
     Hard limit: `small` is offered and taken only when the route's `security` is exactly False. offers lists the levels the
-    person may choose, one per different set of tasks (empty when there is only one). The form of a large change is in
+    person may choose, one per different set of tasks (empty when there is only one), and where `security` is not exactly False
+    none whose tasks are those the plan has by itself. The form of a large change is in
     _form's keys."""
     security = route.get("security")
     level = route.get("level") if route.get("level") in flow_files.LEVELS else flow_files.LEVELS[-1]
     person, read = route.get("level_by") == "person", route.get("level_by") == "read"
-    if (level == "small" and security is not False) or (security is True and not person):
-        level = flow_files.LEVELS[-1]
     gated = flow_files.gated_skills(flow["tasks"], root)
     allowed = [v for v in flow_files.LEVELS if v != "small" or security is False]
+    if security is not False:      # a size with the steps the plan has by itself is no choice of size: only a way out of the review or the steps asked for
+        default = flow_files.at_level(flow["flow"], flow_files.LEVELS[-1], gated, root, one_job=False)["tasks"]
+        allowed = [v for v in allowed if v == flow_files.LEVELS[-1]
+                   or flow_files.at_level(flow["flow"], v, gated, root, one_job=False)["tasks"] != default]
+    person = person and level in allowed      # a stored choice that is none any more is not the person's
+    if level not in allowed or (security is True and not person):
+        level = flow_files.LEVELS[-1]
     seen, offers = [], []
     for name in sorted(allowed, key=lambda v: v != level):   # the level in force stands for the ones with the same tasks
-        tasks = flow_files.at_level(flow["flow"], name, gated, root, one_job=security is False,
+        tasks = flow_files.at_level(flow["flow"], name, gated, root, one_job=_one_go(route),
                                     steps=route.get("form") == STEPS)["tasks"]
         if tasks not in seen:
             seen.append(tasks)
             offers.append(name)
     reason = "LEVEL_YOURS" if person else "LEVEL_SECURITY" if security is True else "" if read else "LEVEL_NOT_READ"
+    form = _form(route, flow["flow"], level, root)
+    if form.get("asked"):
+        reason = "LEVEL_ONE_GO_ASKED" if security is True or person else "LEVEL_ONE_GO_NOT_READ"      # the person knows it and went on: said in the place of why it was in steps
     return {"level": level, "reason": reason, "by": "person" if person else "read" if read else "default",
             "security": security,
             "offers": [v for v in flow_files.LEVELS if v in offers] if len(offers) > 1 else [],
-            **_form(route, flow["flow"], level, root),
+            **form,
             **({"model": route["work_model"], "model_note": "MODEL_YOURS"} if route.get("work_model") else {}),
             **({"why": route["level_why"]} if read and route.get("level_why") else {})}
 
@@ -1027,6 +1051,8 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
             # the warnings speak of large work: the size read, not the level `security` gives a small change, or the person's word
             if told.get("model_note") == "LARGE_CHOSEN" or level["by"] == "person" or route.get("size_read") == level["level"]:
                 level.update(told)
+            elif told.get("model_note") and route.get("size_read") is None:      # nobody read the size: it may be large
+                level.update(told, model_note="MODEL_SIZE_UNKNOWN")
         language.with_language(mine, request.get("language") or route.get("language"))
         brief = mine[0]["key"] if "skill" in checked and checked["skill"] == BRIEF_SKILL else None
         deliveries.append({"item": entry["item"], "route": route["line"], "tasks": [t["key"] for t in mine],
