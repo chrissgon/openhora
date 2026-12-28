@@ -1070,3 +1070,47 @@ after("back", { back: "Archive" });
 console.log(JSON.stringify(out));
 ''')
     assert out == {"same": 140, "another": 0, "view": 0, "project": 0, "back": 0}
+
+
+ROWS = r"""
+const { FakeNode } = await import("@FAKE@");
+const cls = (n) => (n.attrs && n.attrs.class) || "";
+globalThis.getComputedStyle = (n) => ({ overflowY: cls(n).includes("wb-blk-pl-body") ? "auto" : "visible" });
+Object.assign(FakeNode.prototype, { scrollHeight: 1400, clientHeight: 800,
+  getBoundingClientRect() { return this.textContent.includes("Refused.") && !cls(this).includes("wb-blk-pl-body") ? { left: 0, top: 20, bottom: 40 } : { left: 0, top: 100, bottom: 900 }; } });
+const { createPlacePanel } = await import("@JS@/blocks/place-panel.js");
+const forms = await import("@JS@/blocks/place-forms.js");
+const { remindersView } = await import("@JS@/blocks/place-reminders.js");
+const { archiveView } = await import("@JS@/blocks/place-archive.js");
+const { sourceView } = await import("@JS@/blocks/place-source.js");
+const { routineRow, heldFile } = await import("@JS@/app/models/longform.js");
+const out = {};
+/** Where the body stands after: a drawing with the refusal, the same again, and one of another project. */
+const tried = (name, view) => {
+  const panel = createPlacePanel({ onClose() {} });
+  const body = () => panel.el.querySelector(".wb-blk-pl-body");
+  const at = (said, project) => { body().scrollTop = 500; panel.set(view(said, project)); return body().scrollTop || 0; };
+  panel.set(view(null, "a"));
+  out[name] = [at("Refused.", "a"), at("Refused.", "a")];
+};
+const held = { id: "h1", name: "notes.csv", kind: "csv", bytes: 9 };
+const routine = { name: "weekly", flow: "digest", state: "active", schedule: { every: "day", at: "08:00" } };
+tried("routines", (said, project) => forms.routinesView({ state: "ready", project, routines: [routineRow({ ...routine, name: "other" }), routineRow(routine, said)] }, {}));
+tried("held", (said, project) => forms.heldFilesView({ state: "ready", project, files: [heldFile(held, said)], decisions: [] }, {}));
+const reminder = { id: 3, text: "call", when: "Monday", meta: "for Ana" };
+tried("reminders", (said, project) => remindersView({ state: "ready", project, canWrite: true, waiting: [{ ...reminder, error: said }], notSent: [], about: [] }, {}));
+tried("archive", (said) => archiveView({ state: "ready", sources: [], line: said }, {}));
+tried("source", (said, project) => sourceView({ state: "ready", project, id: "plans", type: "file", canWrite: true, staleLine: said }, {}));
+const scrolled = (view) => { const p = createPlacePanel({ onClose() {} }); p.set(view("a")); p.el.querySelector(".wb-blk-pl-body").scrollTop = 140; p.set(view("b")); return p.el.querySelector(".wb-blk-pl-body").scrollTop || 0; };
+out.projects = [scrolled((project) => forms.heldFilesView({ state: "ready", project, files: [], decisions: ["x: added"] }, {})),
+  scrolled((project) => forms.routinesView({ state: "ready", project, routines: [] }, {}))];
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_rows_refusal_is_brought_into_view_once_in_every_panel_with_rows_that_answer(tmp_path):
+    out = run_node(tmp_path, ROWS)
+    at = 500 - (100 - 20) - 8
+    assert out.pop("projects") == [0, 0], "the held files and the routines of another project start at the top"
+    assert out == {name: [at, 500] for name in ("routines", "held", "reminders", "archive", "source")}

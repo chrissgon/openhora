@@ -126,12 +126,13 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
     acts.append(button("Check for updates", handlers.onCheck, { glyph: "refresh-cw", key: `check ${model.id}` }));
   }
   const refused = model.openRefused ? h("p", { class: "wb-blk-pl-para wb-blk-pl-openerr", role: "alert", text: model.openRefused }) : null;
+  const stale = model.staleLine ? h("p", { class: "wb-blk-t-small wb-blk-pl-stale", text: model.staleLine }) : null;
   const summary = h("section", { class: "wb-blk-pl-sect wb-blk-pl-sum", "aria-label": "Summary" },
     h("p", { class: "wb-blk-pl-sumline" }, badges, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: summaryLine(model) })),
     desc, canWrite ? editor : null, acts, uploadBox,
     refused,
     !isFile ? para(model.lastChecked ? `Last checked ${model.lastChecked}` : "Not checked yet.", "wb-blk-t-small wb-blk-t-muted") : null,
-    model.staleLine ? h("p", { class: "wb-blk-t-small wb-blk-pl-stale", text: model.staleLine }) : null,
+    stale,
     model.changed && canWrite ? note("warn", "The file changed outside openhora.", button(`Keep as version ${model.changed}`, handlers.onKeep, { kind: "solid", cls: "wb-blk-pl-small-btn", key: `keep ${model.id}` })) : null);
 
   const newest = model.newest || null;
@@ -178,5 +179,5 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
     button("Remove from Archive", handlers.onRemove, { glyph: "trash-2", cls: "wb-blk-pl-remove", key: `remove ${model.id}` }),
     para("Agents stop reading it. Its files stay, and you can bring it back from Removed in the Archive.", "wb-blk-t-small wb-blk-t-muted")) : null;
 
-  return { ...base, heed: refused, body: [summary, details, versionsSection, leaves(model.leave || [], model.never || []), cmd, remove] };
+  return { ...base, heed: [refused, stale], body: [summary, details, versionsSection, leaves(model.leave || [], model.never || []), cmd, remove] };
 }

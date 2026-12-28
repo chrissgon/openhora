@@ -20,9 +20,9 @@ import { scrollIn } from "./scroll-in.js";
  * opened from another panel, the head's write controls (drawn only when the page's permissions allow them), the body's parts and the fixed foot.
  * `cut`: the title is longer than its line, so it takes the focus and shows whole in the tooltip. `sheet`: the phone's bottom sheet at half or full.
  * `under`: what stands between the head and the body and does not scroll (the reminders' tabs). `of`: the project of what is drawn, where two projects
- * can have the same title. A panel drawn again for the same title, name, `back` and `of` stays where it was scrolled. `heed`: a line of the body that says
- * a refusal: it is brought into view when it is new.
- * @typedef {{ title: string, name: string, back?: string | null, cut?: boolean, actions?: HTMLElement[], under?: Part, body: Part[], of?: string | null, heed?: Part, foot?: Part, sheet?: "half" | "full" | null }} PanelView
+ * can have the same title. A panel drawn again for the same title, name, `back` and `of` stays where it was scrolled. `heed`: the lines of the body that answer
+ * a press (a refusal), each with the key of its row in `data-heed` where two can say the same: a new one is brought into view.
+ * @typedef {{ title: string, name: string, back?: string | null, cut?: boolean, actions?: HTMLElement[], under?: Part, body: Part[], of?: string | null, heed?: Part | Part[], foot?: Part, sheet?: "half" | "full" | null }} PanelView
  */
 
 let counter = 0;
@@ -74,8 +74,8 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
 
   /** @type {{ of: string, body: HTMLElement } | null} the body drawn last and what it was of */
   let drawn = null;
-  /** @type {string | null} the refusal drawn last, and of what */
-  let heeded = null;
+  /** @type {Set<string>} the answering lines drawn last, each with what it was of */
+  let heeded = new Set();
 
   /** @param {PanelView} view */
   function set(view) {
@@ -120,9 +120,11 @@ export function createPlacePanel({ onClose, onBack, onGrip, id }) {
     if (at) body.scrollTop = at;
     drawn = { of, body };
     giveBack();
-    const said = view.heed ? JSON.stringify([of, view.heed.textContent]) : null;
-    if (view.heed && said !== heeded) scrollIn(view.heed);
-    heeded = said;
+    const lines = /** @type {HTMLElement[]} */ ([view.heed].flat().filter(Boolean));
+    const said = lines.map((node) => JSON.stringify([of, node.getAttribute("data-heed"), node.textContent]));
+    const fresh = lines.find((_, i) => !heeded.has(said[i]));
+    heeded = new Set(said);
+    if (fresh) scrollIn(fresh);
   }
 
   /** Move the focus into the panel, as a panel the person opens takes it: on "Back to <opener>" when the panel has one, else on Close. */

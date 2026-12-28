@@ -783,7 +783,6 @@ export function mount(first) {
         const blocked = panelStateOf(ctx.service, [listed]) || (model ? null : panelStateOf(ctx.service, rest.filter((read) => !read.error)));
         const of_ = `${project}/${id()}`;
         if (blocked || !model) {
-          last = "";
           if (blocked) waiting.show({ of: of_, title: id(), name: `Source ${id()}`, back: from, sheet: { kind: "panel" }, state: blocked });
           return;
         }

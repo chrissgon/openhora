@@ -100,6 +100,16 @@ def test_a_version_whose_file_was_cleaned_is_listed_and_says_so(case):  # noqa: 
     assert str(e.value) == GONE
 
 
+def test_a_folder_that_fails_while_the_files_are_looked_at_is_a_refusal_too(case, monkeypatch):  # noqa: F811
+    import_file(case, "survey.csv", CSV)
+    def fails(*args):
+        raise sources.SourcesError("cannot be listed", "folder")
+    monkeypatch.setattr(sources, "held_versions", fails)
+    with pytest.raises(ops.OpsError) as e:
+        versions(case)
+    assert (str(e.value), e.value.code) == (AWAY, 1)
+
+
 def test_a_link_in_the_place_of_a_file_is_never_told_as_the_file_still_kept(case):  # noqa: F811
     import_file(case, "survey.csv", CSV)
     spoil("link", original(case), case.tmp)      # a link to the very bytes of the record: the list does not follow it

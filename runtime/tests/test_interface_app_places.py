@@ -1288,3 +1288,22 @@ out.refused = body().scrollTop;
 """, MANY=MANY)
     assert out["pressed"] == 500 and out["saved"] == 500, "the panel stands where the press was made"
     assert out["refused"] == 500 - (100 - 20) - 8, "the refusal above is brought into view"
+
+
+@needs_node
+def test_a_failed_read_of_the_versions_draws_the_panel_and_try_again_reads_all_three(tmp_path):
+    out = mount_run(tmp_path, r"""
+fail.sourceVersions = apiError(500, "internal", "boom");
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.drawn = [t.panel().textContent.includes("Loading..."), buttons(t.panel(), "Remove from Archive").length];
+fail.sources = apiError(500, "internal", "boom");
+const u = setup(R.objectHash(PID, "source", SID));
+await settle(); u.redraw();
+const count = () => ["sources", "sourceVersions", "whatLeaves"].map((name) => calls.filter((c) => c[0] === name).length);
+const before = count();
+buttons(u.panel(), "Try again")[0].click(); await settle();
+out.again = count().map((n, i) => n - before[i]);
+""")
+    assert out["drawn"] == [False, 1], "a failed read of the versions is said in the panel, never waited for"
+    assert out["again"] == [1, 1, 1]
