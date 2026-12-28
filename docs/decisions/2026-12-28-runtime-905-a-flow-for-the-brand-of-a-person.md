@@ -6,4 +6,4 @@
 
 **The page cannot start it yet.** The page lists this flow under "Choose a flow" but sends no parameters, so it answers that a value for `platform` is needed. Today it is started from the terminal (`--param platform=<name>`) or through the API (`params`). The page part is its own issue.
 
-**Still open.** #905 asks for a recorded run of the five skills before it closes.
+**Recorded run.** On 2026-12-28 the five skills ran in this order on one model, for an invented person: seven runs, five documents. Two steps (strategy, voice) stopped to ask and went on after one answer each. **Known limit.** The strategy did not see the person's own files, said so, and worked from the profile.
