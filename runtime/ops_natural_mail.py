@@ -608,6 +608,7 @@ def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None, sa
     if not slots.get("body"):
         return _ask("body", _body_key(ctx, channel, sender), to=to)
     subject, body = slots.get("subject"), slots["body"]
+    exact = mail_compose.strip_marker(body)[1]      # the person's mark of an exact text: the card's pending decision keeps it (L63)
     subject_origin, body_origin = turn_gate.origin_of(slots, "subject", "line-span"), turn_gate.origin_of(slots, "body", "line-span")
     if slots.get("_compose"):
         shown = [] if turn_gate.origin_of(slots, "to", "line-span") == "contact" else slots["to"]      # L63: a contact's address never reaches the model
@@ -629,7 +630,10 @@ def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None, sa
     args = {"account": account, "to": ",".join(slots["to"]), "subject": subject}
     key = "text" if op == "mail-send" else "body"
     args[key] = body
-    return {"args": args, "origins": {"account": account_origin, "to": turn_gate.origin_of(slots, "to", "line-span"), "subject": subject_origin, key: body_origin}}
+    out = {"args": args, "origins": {"account": account_origin, "to": turn_gate.origin_of(slots, "to", "line-span"), "subject": subject_origin, key: body_origin}}
+    if exact:
+        out["exact"] = True
+    return out
 
 
 def resolve(ctx: dict, op: str, slots: dict, channel, sender, said=None) -> dict:

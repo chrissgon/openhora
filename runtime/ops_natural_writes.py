@@ -47,6 +47,7 @@ import drafts
 import line_received
 import line_stage
 import list_pick
+import mail_revise
 import natural
 import natural_writes as nw
 import natural_writes_calendar
@@ -302,6 +303,8 @@ def _opened(project: str, ctx: dict, state: dict, args: dict, channel, sender, e
         started = _call_operation(project, state["op"], args, channel, sender)
     except core.OpsError as e:
         return ops_natural._error(cfg, e, channel)
+    if state.get("exact") and not ops_natural.keep_mark(project, ctx, started["pending"], mail_revise.EXACT, channel, sender):
+        return _t(ctx, "RV_LOST")
     lines = []
     when = state["slots"].get("_when")
     if when and when.get("rolled"):
@@ -333,7 +336,7 @@ def advance(project: str, ctx: dict, state: dict, channel, sender, extras: dict)
     out = family_ops(state["family"]).resolve(ctx, state["op"], dict(state["slots"], **({"_origins": dict(state["origins"])} if state.get("origins") else {})), channel, sender, state["said"])
     if "args" in out:
         drafts.drop(*slot)
-        opened = dict(state, arg_origins=dict(out.get("origins") or {}), **({"notice": out["notice"]} if out.get("notice") else {}))      # what the resolver made of each argument, for the gate (S41-7)
+        opened = dict(state, arg_origins=dict(out.get("origins") or {}), **({"notice": out["notice"]} if out.get("notice") else {}), **({"exact": True} if out.get("exact") else {}))      # what the resolver made of each argument, for the gate (S41-7)
         return _opened(project, ctx, opened, out["args"], channel, sender, extras)
     extras["stored"] = _t(ctx, "NW_PRIVATE_REPLY")
     if out.get("silent"):          # nothing to ask and nothing to say: the caller has the file's card (a caption never opens a question)
