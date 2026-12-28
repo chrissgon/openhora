@@ -311,6 +311,25 @@ def test_the_turn_asks_which_file_for_a_number_that_no_source_has(world, stand_i
     assert no_card(world, out) and pk.said(out["reply"], "NW_ASK_FILE", PT), out["reply"]
 
 
+@pytest.mark.parametrize("words, name, held", [("turma B", "Turma A.md", False), ("turma a", "Turma B.md", False), ("turma b.txt", "Turma A.txt", False), ("turma a", "Turma A.md", True),
+                                               ("turma B", "Turma B.md", True), ("o cv", "CV.md", True), ("cv da loja e", "CV loja.md", False)])
+def test_a_word_of_one_letter_must_stand_in_the_name_unless_it_is_a_stop_word_that_is_not_the_last(words, name, held):
+    row = {"id": "arquivo-um", "type": "drive", "version": "1", "catalog": {"name": name}, "description": ""}
+    assert ops_natural_files._holds_every_word(row, words) is held
+
+
+@pytest.mark.parametrize("words", ["cv B", "cv a"])
+def test_the_turn_asks_which_file_for_a_letter_that_no_source_has(world, stand_in, words):  # noqa: F811
+    stand_in(file=words)
+    out = say(world, FREE.format(file=words))
+    assert no_card(world, out) and pk.said(out["reply"], "NW_ASK_FILE", PT), out["reply"]
+
+
+def test_the_stop_word_before_the_name_is_still_taken(world, stand_in):  # noqa: F811
+    stand_in(file="o cv")
+    assert say(world, FREE.format(file="cv").replace("o arquivo cv", "o cv"))["resend"]
+
+
 # --- what a `part` leaves behind -------------------------------------------------------------------------------------------------------------
 
 

@@ -5,7 +5,7 @@
 - **The second look** is a third act of `runtime/act_look.py`, `replace-file`, with the answers `now`, `part`, `no`, `unsure`. Only `now` goes on. `part` sends the line to the planning agent, as a decision `route` does; a private line gets `IX_ASK_AGAIN`.
 - **The text** is the person's own, cut from the line as typed, line breaks included. A place that cuts a word or a number does not count. No place, two places that differ, or a file named only inside the new text, opens nothing.
 - **The file** is searched among the project's registered sources only. This departs from the issue, which speaks of the search of `file-read`: that search would let a message rewrite files that nobody registered, a wider right that this repair does not give.
-- **One source that holds only part of the person's words** (in its name or id), lacks a number of them, or has another extension than the one typed, is asked, not taken.
+- **One source that holds only part of the person's words** (in its name or id), lacks a number or a letter that stands alone, or has another extension than the one typed, is asked, not taken.
 
 **Rejected.** The card first and the look later (a yes could leave only a part of the text in a document); the fixed wording kept beside it (it skips the look); a rule of code for "whole or part" (a list of words, #1071); a clause in the interpreter's prompt (voids its pin, and its rule on this point failed on 1 line of 28); taking the first file found when the words fit it only in part.
 

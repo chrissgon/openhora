@@ -18,7 +18,7 @@ replace_seed(decision, line)            the seed for the new text of a file (fil
                                         the line with its line breaks as spaces, so the words of its span are looked for with any white space between them), or None when a span is missing, the words are not
                                         in the line, or they stand twice with other white space. A place whose edge cuts a word or a number ("9h" of "19h", "50" of "10,50") is no place. The words of
                                         the file must stand in the line outside the content, else None. The closed forms are not asked: every wording takes this path, after the second look
-                                        (runtime/ops_interpret.py). One source that does not hold every counted word of `words` and every number of it in its name or id, or that has another
+                                        (runtime/ops_interpret.py). One source that does not hold every counted word of `words`, every number and every letter that stands alone in its name or id, or that has another
                                         extension than the one typed, is asked, as several are.
 
 Sibling of runtime/ops_natural_writes.py. Standard library only. Runs on Python 3.9: python3 runtime/ops_natural_files.py --help
@@ -29,6 +29,7 @@ import re
 import sys
 import unicodedata
 
+import ask_select
 import attachments as att
 import files_document as fd
 import natural
@@ -86,11 +87,20 @@ def _extension(name: str) -> str:
     return found if found in source_resolve.EXTENSIONS else ""
 
 
+def _letters(words: str) -> set:
+    """The words of one letter that name a file ("turma B"), which source_resolve.words drops: every one that is no short stop word, and the last word whatever it is (a typed extension is no word here)."""
+    plain = [w for w in ask_select.normal(words).split() if w not in source_resolve.EXTENSIONS]
+    stop = set(natural.words_of("short_stop"))
+    return {w for at, w in enumerate(plain) if len(w) == 1 and w.isalpha() and (at == len(plain) - 1 or w not in stop)}
+
+
 def _holds_every_word(row: dict, words: str) -> bool:
-    """Whether the source's name or its id holds every counted word of `words` (source_resolve.words, which drops a word of one character and an extension) and every number of it, of
-    any length, as a whole number; and an extension typed in `words` is the name's, when the name has one."""
+    """Whether the source's name or its id holds every counted word of `words` (source_resolve.words, which drops a word of one character and an extension), every number of it, of
+    any length, as a whole number, and every letter that stands alone (`_letters`); and an extension typed in `words` is the name's, when the name has one."""
     name, ident = source_resolve.label(row), row["id"].replace("-", " ")
     if not set(source_resolve.words(words)) <= set(source_resolve.words(name)) | set(source_resolve.words(ident)) or not _numbers(words) <= _numbers(name) | _numbers(ident):
+        return False
+    if not _letters(words) <= set(ask_select.normal(name).split()) | set(ask_select.normal(ident).split()):
         return False
     typed = {e.casefold() for e in re.findall(r"\w\.(\w+)", words)} & source_resolve.EXTENSIONS
     return not typed or not _extension(name) or typed == {_extension(name)}
