@@ -11,6 +11,10 @@ Rejected:
 - The code only in the note: a reader would have to parse a sentence.
 - A note `upstream nothing to do: <code>` for the later tasks: a code is no word for a person.
 
-Two guards beside it. A request that carries a stop request is never closed by this rule: it is the cancel's to end, so a request the person cancels never has a code (and a post scheduled for it is still withdrawn). `topics-card` sends no "no posts planned" notice for a week that has a slot already `topic-approved`, since the end is final; it fails with `topics_already_approved`.
+Two guards beside it. A request that carries a stop request is never closed by this rule: it is the cancel's to end, so a request the person cancels never has a code (and a post scheduled for it is still withdrawn). `topics-card` sends no "no posts planned" notice for a week that has a slot approved and not over (`topic-approved`, `drafted`, `scheduled`, `manual`), since the end is final; it fails with `topics_already_approved`. A week of only `published`, `missed` or `failed` slots has nothing left to prepare and ends "nothing to do". A status that is not the calendar's (another word, another case, text after the word) fails with `calendar_unreadable`.
+
+Accepted: `ask-and-wait` records `notice_sent` before it sends its closing notice, so after a crash between the two a retry ends the task without sending it: at most once, by choice.
+
+Not done here: a delivery released by an agent's mode, in a request that also has a task with nothing to do, gets no acceptance card, since the request is not counted as completed (`_refresh` in `providers/store/sqlite.py`, `_deliveries_acceptance` from `runtime/ops_round.py`). It goes to a task of its own.
 
 The page is a second pull request: it still draws such a row as `cancelled`.

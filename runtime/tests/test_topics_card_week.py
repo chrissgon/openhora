@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 
+import pytest
+
 import standin_tree as st
 from test_topics_card import (CALENDAR, HEAD, RUN_DAY, TABLE_HEAD, add, opened, pending_of, read, row, run_task, state_of, topics_document, world)  # noqa: F401
 
@@ -79,3 +81,33 @@ def test_an_approved_slot_of_another_week_or_of_another_status_does_not_stop_the
     task = add(world, {"week": "2026-12-14"})
     assert run_task(world, task)["nothing"] == "no_posts_planned"
     assert world["notice"].said == ["no posts planned for week 2026-12-14"]
+
+
+def next_week(world, statuses):
+    """A calendar whose week of 2026-12-14 holds one slot per status, and the step's task for that week."""
+    text = with_leftovers(next_week_rows=False) + "\n## Week 2: 2026-12-14 (rotation B)\n\n" + TABLE_HEAD
+    for i, status in enumerate(statuses):
+        text += row(3 + i, f"Topic {i}", status=status, at=f"2026-12-1{4 + 2 * i}T09:00:00-03:00")
+    open(f"{world['path']}/{CALENDAR}", "w", encoding="utf-8").write(text)
+    return add(world, {"week": "2026-12-14"}), text
+
+
+@pytest.mark.parametrize("statuses", [("drafted",) * 3, ("scheduled", "drafted", "drafted"), ("manual",) * 3])
+def test_a_week_with_posts_still_in_work_is_never_closed_as_nothing_to_do(world, statuses):
+    task, text = next_week(world, statuses)
+    out = run_task(world, task)
+    assert out["ok"] is False and out["code"] == "topics_already_approved" and world["notice"].said == [], out
+    assert state_of(world, task) == "failed" and read(world, CALENDAR) == text
+
+
+@pytest.mark.parametrize("statuses", [("Proposed",) * 3, ("published", "scheduled (publish-x)", "published")])
+def test_a_status_the_calendar_does_not_know_is_an_unreadable_calendar(world, statuses):
+    task, _ = next_week(world, statuses)
+    out = run_task(world, task)
+    assert out["ok"] is False and out["code"] == "calendar_unreadable" and world["notice"].said == [], out
+    assert state_of(world, task) == "failed"
+
+
+def test_a_week_whose_posts_are_all_over_is_nothing_to_do(world):
+    task, _ = next_week(world, ("published", "missed", "failed"))
+    assert run_task(world, task)["nothing"] == "no_posts_planned"
