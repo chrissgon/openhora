@@ -1,6 +1,6 @@
 {
   "images": {
-    "28d1b2ea586fa1fb63bcaa918ab86979062381655e566d4d91105253e09e9ab8": {
+    "01b26c6ba41f46448f878003a83228884c7e94a0eaced7d340507c3b3bbaf2e2": {
       "index_digest": "sha256:1c842cc06bb770667e5f28d89a40e72804815c71fbde7c41ee12fbf60ac55a90",
       "platforms": {
         "linux/amd64": {
@@ -13,7 +13,7 @@
         }
       }
     },
-    "929e25bba0f634e394428bfd1496f9d8874156288688503a30a23840edf31c20": {
+    "28d1b2ea586fa1fb63bcaa918ab86979062381655e566d4d91105253e09e9ab8": {
       "index_digest": "sha256:1c842cc06bb770667e5f28d89a40e72804815c71fbde7c41ee12fbf60ac55a90",
       "platforms": {
         "linux/amd64": {

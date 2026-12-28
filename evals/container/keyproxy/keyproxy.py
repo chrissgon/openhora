@@ -47,7 +47,7 @@ provider host the route names, over HTTPS, with an Authorization header made fro
     a token for each byte of its body, and the longest answer it asks for. A request that finds no room only because of the
     ones under way waits for them, behind those that came before it (ROOM_WAIT_SECONDS at most, then 503, which is no limit of an account); one that is alone is
     let through while the amount is not reached. So the count can pass the amount by one request, whatever a run sends at once.
-    A request that asks for another price (PRICED_APART) is refused;
+    A request that would cost something its answer's count does not show (priced_apart()) is refused;
   - fails closed: once a metered answer could not be read, so that the run's tokens can no longer be counted, it
     answers every later request to a model endpoint with 429 saying so;
   - writes the meter when a request is admitted and when it ends, with the requests under way ("in_flight"), and on
@@ -120,6 +120,7 @@ WHOLE_WINDOW = 1_000_000  # the prompt reserved for a request whose bytes do not
 PROMPT_EXTRA = 2000  # what a provider adds to a prompt by itself (the text that explains the tools: at most 804 tokens and 974 for one tool)
 PICTURE_TOKENS = 6000  # the prompt reserved for one picture sent in the body, above the most a model counts for one
 PLAIN_BLOCKS = frozenset(("text", "thinking", "redacted_thinking", "tool_use", "server_tool_use", "web_search_tool_result"))  # their bytes say their size
+KEEPS_DOCUMENTS = "clear_thinking_20251015"  # the one edit of a conversation that leaves its documents in; the runner of the Claude models asks for it
 WEB_SEARCH_USD = 0.01  # one search of the provider's web search tool (platform.claude.com, pricing, read 2026-12-28)
 PRICED_APART = {"speed": ("standard",), "inference_geo": ("global",)}  # body keys whose other values change the price
 UNKNOWN_LISTED = 20  # the unreadable responses the meter file names one by one (the count is always whole)
@@ -528,15 +529,18 @@ class Meter:
 def beyond_bytes(content, tools, documents):
     """The most tokens a message's content adds beyond its own bytes; None when its bytes do not say it: something the provider fetches, a
     block this reader does not know. A picture adds PICTURE_TOKENS; a reference to a tool adds that tool's definition again (tools: {name:
-    its bytes}); a document sent whole is added to `documents` by the hash of its data, for most_tokens() to look up."""
+    its bytes}); a document sent whole is added to the list `documents` by the hash of its data, once for each time it appears, for
+    most_tokens() to look up."""
     if not isinstance(content, list):
         return 0
     total = 0
     for block in content:
         kind = block.get("type") if isinstance(block, dict) else "text" if isinstance(block, str) else None
+        if not isinstance(kind, str):
+            return None
         if kind in PLAIN_BLOCKS:
             continue
-        held = block.get({"image": "source", "document": "source", "image_url": "image_url", "file": "file"}.get(kind, "")) if kind else None
+        held = block.get({"image": "source", "document": "source", "image_url": "image_url", "file": "file"}.get(kind, ""))
         data = None
         if isinstance(held, dict):  # the data in the body itself: never an address or the id of a stored file
             data = held.get("data") if held.get("type") == "base64" else held.get("url") if kind == "image_url" else held.get("file_data") if kind == "file" else None
@@ -545,11 +549,11 @@ def beyond_bytes(content, tools, documents):
         if kind == "tool_result":
             more = beyond_bytes(block.get("content"), tools, documents)
         elif kind == "tool_reference":
-            more = tools.get(block.get("tool_name"))
-        elif kind in ("image", "image_url") and data:
+            more = tools.get(block["tool_name"]) if isinstance(block.get("tool_name"), str) else None
+        elif kind in ("image", "image_url") and isinstance(data, str) and data:
             more = PICTURE_TOKENS
         elif kind in ("document", "file") and isinstance(data, str) and data:
-            documents.add(hashlib.sha256(data.encode("utf-8", "replace")).hexdigest())
+            documents.append(hashlib.sha256(data.encode("utf-8", "replace")).hexdigest())
             more = 0
         else:
             more = None
@@ -566,7 +570,7 @@ def most_tokens(doc, size, sized=None):
     sized is {(model, hash of a document): the tokens of an answered prompt that held it}: a document of which that is known adds that
     many, so that the requests after the first one are not held back by it."""
     model, messages, listed = doc.get("model"), doc.get("messages"), doc.get("tools")
-    listed, documents, tools = listed if isinstance(listed, list) else [], set(), {}
+    listed, documents, tools = listed if isinstance(listed, list) else [], [], {}
     for tool in listed:
         if isinstance(tool, dict) and isinstance(tool.get("name"), str):
             tools[tool["name"]] = tools.get(tool["name"], 0) + len(json.dumps(tool, ensure_ascii=False).encode("utf-8", "replace"))
@@ -578,7 +582,31 @@ def most_tokens(doc, size, sized=None):
     asked = [v for v in (doc.get("max_tokens"), doc.get("max_completion_tokens")) if whole(v) and v >= 1]
     answers = doc["n"] if whole(doc.get("n")) and doc["n"] > 1 else 1
     prompt = WHOLE_WINDOW if unsaid else min(WHOLE_WINDOW, size + PROMPT_EXTRA + sum(more))
-    return prompt, (max(asked) if asked else LONGEST_ANSWER) * answers, documents
+    kept = all(kind == KEEPS_DOCUMENTS for kind in edit_types(doc))  # else the provider may take a document out before it counts the prompt
+    return prompt, (max(asked) if asked else LONGEST_ANSWER) * answers, documents if kept else []
+
+
+def edit_types(doc):
+    """The types of the edits the provider is asked to make to the conversation (context_management); None for one that is not in its form."""
+    asked = doc.get("context_management")
+    edits = asked.get("edits", []) if isinstance(asked, dict) else [] if asked is None else [None]
+    return [e["type"] if isinstance(e, dict) and isinstance(e.get("type"), str) else None for e in edits] if isinstance(edits, list) else [None]
+
+
+def priced_apart(doc):
+    """What of a request would cost something the count of its answer does not show at the price of its model, or None: another price of the
+    same tokens (PRICED_APART); a summary of the conversation by the provider, whose tokens are only in usage.iterations; another model,
+    as an adviser or in the place of this one. The pinned runners ask for none of them."""
+    for key, plain in PRICED_APART.items():
+        if doc.get(key) is not None and doc[key] not in plain:
+            return key
+    for key in ("compaction", "fallbacks"):
+        if doc.get(key):
+            return key
+    if any(kind is None or not kind.startswith("clear_") for kind in edit_types(doc)):
+        return "context_management"
+    tools = doc.get("tools") if isinstance(doc.get("tools"), list) else []
+    return "advisor" if any(isinstance(t, dict) and str(t.get("type")).startswith("advisor") for t in tools) else None
 
 
 def price_problem(entry):
@@ -825,10 +853,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.server.meter.refuse("model")
             return self.refuse(403, f"the key proxy of this run serves one model; a request that carries {picked[0]!r} may pick another", started)
         meter = self.server.meter
-        apart = [k for k, plain in PRICED_APART.items() if isinstance(meter, MoneyMeter) and doc.get(k) is not None and doc[k] not in plain]
+        apart = priced_apart(doc) if isinstance(meter, MoneyMeter) else None
         if apart:
             meter.refuse("model")
-            return self.refuse(403, f"the key proxy of this run counts dollars at the standard price; {apart[0]!r} asks for another", started)
+            return self.refuse(403, f"the key proxy of this run counts dollars at the standard price of its model; {apart!r} costs something else", started)
         if meter and meter.uncountable():
             meter.refuse("uncountable")
             return self.uncountable_error(started)

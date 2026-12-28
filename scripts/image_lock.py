@@ -409,11 +409,12 @@ def run_image_files(files: dict) -> dict:
         raise Refused("there is no Dockerfile that can be read") from None
     if re.search(r"^\s*#\s*(syntax|escape)\s*=", text, re.I | re.M) or "<<" in text:
         raise Refused("the Dockerfile uses a form this command does not read (a parser directive or a here-document)")
-    # A continued line is joined as Docker joins it: with nothing between, so that a word cut in two is read whole; the comment and empty
-    # lines inside it are left out.
-    for line in re.sub(r"\\[ \t]*\r?\n(?:[ \t]*(?:#[^\n]*)?\r?\n)*", "", text).splitlines():
+    # Read as Docker reads it: the comment lines go first (one that ends in a backslash continues nothing), then a continued line is joined
+    # with nothing between, so that a word cut in two is read whole; the empty lines inside it are left out.
+    bare = "\n".join(line for line in text.replace("\r\n", "\n").split("\n") if not line.lstrip().startswith("#"))
+    for line in re.sub(r"\\[ \t]*\n(?:[ \t]*\n)*", "", bare).split("\n"):
         words = line.split()
-        name = words[0].upper() if words and not words[0].startswith("#") else ""
+        name = words[0].upper() if words else ""
         if name and name not in INSTRUCTIONS:
             raise Refused(f"the Dockerfile has a line this command does not know: {line.strip()[:80]}")
         if name in ("ADD", "ONBUILD") or (name == "RUN" and "--mount" in line):

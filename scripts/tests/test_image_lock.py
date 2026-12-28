@@ -493,7 +493,8 @@ def test_what_is_not_proven_equal_is_refused_and_nothing_is_written(two, change,
                                   "COPY --chmod=755 runners/package.json /x", 'COPY ["runners/package.json", "/x"]', "ADD runners/package.json /x", "copy proxy/allow.txt /x",
                                   "RUN --mount=type=bind,target=/c cat /c/keyproxy/keyproxy.py", "ONBUILD COPY . /x", "COPY \\\n  keyproxy/keyproxy.py /x",
                                   "COP\\\nY keyproxy/keyproxy.py /x", "RUN --mou\\\nnt=type=bind,target=/c cat /c/keyproxy/keyproxy.py", "COP\\\n# a comment\n\nY . /x",
-                                  "AD\\  \nD . /x", "COPY --fr\\\nom=uv /uv /x\nCOPY . /x", "VOLUME /x", "RUN <<EOF\nEOF", "COPY runners/none.json /x"])
+                                  "AD\\  \nD . /x", "# a comment that ends so \\\nCOPY keyproxy/keyproxy.py /x", "RUN a \\\n  # inside, and so \\\n  && b\nCOPY keyproxy/keyproxy.py /x",
+                                  "COPY --fr\\\nom=uv /uv /x\nCOPY . /x", "VOLUME /x", "RUN <<EOF\nEOF", "COPY runners/none.json /x"])
 def test_a_dockerfile_that_may_hold_a_proxy_is_refused_even_when_it_did_not_change(two, line):
     files = {**image_lock.files_here(str(two.root)), "Dockerfile": ((DOCKERFILE + line + "\n").encode(), False)}
     with pytest.raises(image_lock.Refused):

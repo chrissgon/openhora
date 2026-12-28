@@ -230,8 +230,16 @@ def test_a_streamed_answer_tells_its_searches_too():
     assert reader.finish()[0]["output"] == 2 and reader.extra == {"searches": 2}
 
 
-@pytest.mark.parametrize("asked, status", [({"speed": "fast"}, 403), ({"inference_geo": "us"}, 403), ({"speed": "standard", "inference_geo": "global"}, 200)])
-def test_a_request_for_another_price_is_refused(provider, paid, asked, status):  # noqa: F811
+@pytest.mark.parametrize("asked, status", [
+    ({"speed": "fast"}, 403), ({"inference_geo": "us"}, 403), ({"speed": "standard", "inference_geo": "global"}, 200),
+    # the provider summarises: the tokens are in usage.iterations, and zero in the count (platform.claude.com, read 2026-12-28)
+    ({"compaction": {"type": "summarize"}}, 403), ({"context_management": {"edits": [{"type": "compact_20260112"}]}}, 403),
+    ({"context_management": {"edits": [{"type": "an edit of tomorrow"}]}}, 403), ({"context_management": {"edits": [{"type": []}]}}, 403),
+    ({"fallbacks": [{"model": "claude-opus-5-5"}]}, 403), ({"tools": [{"type": "advisor_20260301", "name": "advisor", "model": "claude-opus-5-5"}]}, 403),
+    # what the pinned runner sends
+    ({"context_management": {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}, "thinking": {"type": "adaptive"}, "output_config": {"effort": "medium"}}, 200),
+    ({"context_management": {"edits": [{"type": "clear_tool_uses_20250919"}]}, "fallbacks": None, "compaction": None}, 200)])
+def test_a_request_whose_cost_its_count_would_not_show_is_refused(provider, paid, asked, status):  # noqa: F811
     run = paid(5.0)
     provider.reply = mt.fixture("anthropic_message.json")
     assert run.post(mt.MESSAGES, {"model": SONNET, "max_tokens": 1, **asked})[0] == status
@@ -343,3 +351,43 @@ def test_a_document_is_not_known_before_an_answer_was_counted(provider, paid):  
 
 def test_a_prompt_is_never_more_than_the_window():
     assert most(size=3_000_000, max_tokens=1) == (1_000_000, 1)
+
+
+# --- the third look ----------------------------------------------------------------------------------------------------
+
+
+def test_a_document_counts_each_time_it_appears(provider, paid):  # noqa: F811
+    """One PDF learned at 100,000 tokens, then 9 copies of it in each of 20 requests at once: 16.40 dollars on a limit of 5."""
+    known = {(SONNET, kp.hashlib.sha256(b"JVBERi0x").hexdigest()): 100_000}
+    assert told([PDF] * 9, known) == 903_000 and told([PDF, {"type": "tool_result", "content": [PDF]}], known) == 203_000
+    answer = json.loads(mt.fixture("anthropic_message.json"))
+    run = paid(5.0)
+
+    def ask(copies, tokens):
+        answer["usage"] = {"input_tokens": 0, "output_tokens": 1, "cache_read_input_tokens": 0, "cache_creation_input_tokens": tokens}
+        provider.reply = json.dumps(answer).encode()
+        return lambda: run.post(mt.MESSAGES, {"model": SONNET, "max_tokens": 1, "messages": [{"role": "user", "content": [PDF] * copies}]})[0]
+    assert ask(1, 100_000)() == 200
+    many = ask(9, 900_000)
+    with ThreadPoolExecutor(20) as pool:
+        got = [a.result() for a in [pool.submit(many) for _ in range(20)]]
+    assert got.count(200) == 2 and got.count(429) == 18 and run.idle()["usd"] < 5.0 + 3.7  # one request over, and no more
+
+
+@pytest.mark.parametrize("edits, learned", [
+    ({"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}, True), ({"edits": []}, True), ({}, True), (None, True),
+    ({"edits": [{"type": "clear_thinking_20251015"}, {"type": "clear_tool_uses_20250919"}]}, False), ({"edits": [{"type": "an edit of tomorrow"}]}, False),
+    ({"edits": "x"}, False), ("x", False), ({"edits": [{"type": []}]}, False), ({"edits": ["x"]}, False)])
+def test_the_size_of_a_document_is_not_learned_from_a_prompt_that_may_no_longer_hold_it(edits, learned):
+    doc = {"model": SONNET, "max_tokens": 1, "messages": [{"role": "user", "content": [PDF]}], **({} if edits is None else {"context_management": edits})}
+    m = meter()
+    m.add(usage(input=500), m.admit(1, "x", SONNET, None, kp.most_tokens(doc, 1000, m.sized)))
+    assert bool(m.sized) is learned
+    known = {(SONNET, kp.hashlib.sha256(b"JVBERi0x").hexdigest()): 100_000}
+    assert kp.most_tokens(doc, 1000, known)[0] == 103_000  # what is known already still holds: an edit only takes away
+
+
+@pytest.mark.parametrize("block", [{"type": []}, {"type": {}}, {"type": 1}, {"type": None}, {}, {"type": "tool_result", "content": [{"type": "tool_reference", "tool_name": []}]},
+                                   {"type": "tool_reference"}, {"type": "image", "source": {"type": "base64", "data": []}}, {"type": "document", "source": {"type": "base64", "data": []}}, 7])
+def test_a_block_of_another_shape_reserves_the_window_and_raises_nothing(block):
+    assert told([block], tools=[{"name": [], "type": []}, 7]) == 1_000_000 and told([block]) == 1_000_000
