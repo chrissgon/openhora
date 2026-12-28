@@ -625,11 +625,15 @@ LABEL_REJECT: Reject
 LABEL_RELEASE: Release
 LABEL_SAVE_GOOGLE: Save to Google Drive
 LABEL_SAVE_MICROSOFT: Save to OneDrive
+LARGE_CHOSEN: model-x will do it: it is our choice for large code work.
+LARGE_NOT_FINISHED: model-x will do this large work. It did not finish a job this size in our test. Check the result with care.
+LARGE_NOT_TESTED: model-x will do this large work. We have not tested it on a job this size. Check the result with care.
 LEVEL_CHANGE: Change the size
 LEVEL_LARGE: Large: every step, with a review.
 LEVEL_NAMED: You chose this work, so it has every step.
 LEVEL_NOT_READ: Size not known: every step.
 LEVEL_NO_SMALL: Not small: it may touch security.
+LEVEL_ONE_JOB: Large: one job in one go, with no separate review. Read the changes before you accept them.
 LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
