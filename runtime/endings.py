@@ -87,8 +87,10 @@ LEFT_ASK = ("--- how to end your reply ---\n"
             "it, is done and you ask the person nothing; otherwise `Left undone: ` and, on the same line, what is missing or "
             "waits for an answer. Name there what this task asks and you did not do, also when it is said above. Something "
             "outside this task goes in the reply, never on that line. Write nothing after it.")
-LEFT_LINE = re.compile(r"^(?:\s*\d+[.)])?[^\w>]*Left undone[*_`\s]*:(.*)$", re.I)      # never behind a quote mark
+LEFT_LINE = re.compile(r"^(?:\s*\d+[.)])?(?:[^\w>]|_)*Left undone[*_`\s]*:(.*)$", re.I)      # never behind a quote mark
 ANY_FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})")      # also the fence of a list item, at any depth
+# a fence opens also on a list item's own line; the closing one never has a list mark
+OPENING_FENCE = re.compile(r"^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})")
 NOTHING_LEFT = "none"
 
 
@@ -282,7 +284,7 @@ def left_undone(response: str) -> tuple:
     that says so; else None. A `none` with text after it says nothing of the whole reply."""
     lines, said, fence = (response or "").rstrip().splitlines(), {}, ""
     for at, line in enumerate(lines):
-        mark = ANY_FENCE.match(line)
+        mark = (ANY_FENCE if fence else OPENING_FENCE).match(line)
         if fence:
             if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
                 fence = ""
