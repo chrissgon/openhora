@@ -112,6 +112,9 @@ REPAIR_SKILL = roles.load()["repair"]      # it repairs what a review found (run
 CODE_WRITERS = tuple(roles.load()["code_writers"])      # work a review can send back: a task of one of these before it
 REPAIR_KEY = re.compile(r"(.+)-repair-([0-9]+)")      # the key of a repair: its review's key, then `-repair-<n>`
 STEPS, ONE_GO = "steps", "one-go"      # the form of a large change the person may ask for (runtime/ops_plan_level.py)
+# These two need to be told their work (a task, a plan, a finding), and a request in words tells it: a file that is not there stops neither.
+# Nothing is said of any input of theirs: one that becomes required for another reason must be named here, or its absence is silent.
+TOLD_BY_REQUEST = (SUBTASK_SKILL, roles.load()["review"])
 DESIGN_SKILL = roles.load()["design"]  # runtime/roles.json: it designs from the code and the brief, which a run with the web never receives (L3)
 DELIVERIES_FLOW = "deliveries"   # the flow label of a plan of several deliveries: no flow file has this name
 RUNS_PER_TASK = 2
@@ -813,11 +816,11 @@ def derive(nodes: list, facts: dict, exists, *, after_of=None, open_requests=(),
                 edges.setdefault(ref, set()).add(free[0]["ref"])
                 waits.append({"ref": ref, "kind": WAIT_INPUT, "awaited": free[0]["ref"], "path": path,
                               "reason": f"{path}, written by task #{free[0]['ref']}"})
-            elif path in meta["required"] and path not in DONE_WITHOUT:      # its absence stops no skill: nothing to say (#882)
+            elif path in meta["required"] and path not in DONE_WITHOUT and skill not in TOLD_BY_REQUEST:      # else its absence stops no skill: nothing to say (#882)
                 owner = owners[0] if owners else None
                 how = f"run {owner} first" if owner else "add the file"
                 missing.append({"ref": ref, "skill": skill, "path": path, "owner": owner,
-                                "sentence": f"{skill} needs {path}; nothing writes it: {how} or go ahead and it will stop"})
+                                "sentence": f"{skill} needs {path}; nothing writes it: {how} or go ahead and it may stop"})
     return {"waits": waits, "missing": missing, "cycles": cycles}
 
 
