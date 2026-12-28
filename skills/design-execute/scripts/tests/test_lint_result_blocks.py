@@ -64,10 +64,23 @@ def table(check: str = "ok", file: str = f"{FOLDER}/blocks/notice.html") -> str:
             f"| notice | default | 320 px | {file} | {check} |\n")
 
 
-def lint(root: Path, text: str, brief: str = BRIEF) -> list[str]:
+def report(names: list[str], failed: list[str] = ()) -> str:
+    """A report as check_page.mjs writes it: the pages it was given and the blocks that have a problem."""
+    return json.dumps({"script": "check_page.mjs", "arguments": {"--html": names}, "failed_blocks": list(failed),
+                       "ok": not failed})
+
+
+REPORTS = {"blocks/check.json": report([f"{FOLDER}/blocks/notice.html"]),
+           "check.json": report([f"{FOLDER}/default.html"])}
+
+
+def lint(root: Path, text: str, brief: str = BRIEF, reports: dict[str, str] = REPORTS) -> list[str]:
     (root / FOLDER / "blocks").mkdir(parents=True)
+    root.mkdir(exist_ok=True)
     for name in ("prompt.md", "default.html", "blocks/notice.html"):
         (root / FOLDER / name).write_text("x\n", encoding="utf-8")
+    for name, content in reports.items():
+        (root / FOLDER / name).write_text(content, encoding="utf-8")
     (root / "result.md").write_text(text, encoding="utf-8")
     (root / "brief.md").write_text(brief, encoding="utf-8")
     proc = subprocess.run([sys.executable, str(SCRIPT), "--file", "result.md", "--brief", "brief.md"],
@@ -107,3 +120,27 @@ def test_a_table_that_does_not_hold_up_fails(tmp_path, block, needle):
 ])
 def test_images_assisted_tools_and_round_1_need_no_table(tmp_path, old, new, brief):
     assert not any("Blocks" in e for e in lint(tmp_path, RESULT.replace(old, new), brief))
+
+
+@pytest.mark.parametrize("missing", ["blocks/check.json", "check.json"])
+def test_both_reports_must_stand(tmp_path, missing):
+    errors = lint(tmp_path, RESULT + table(), reports={k: v for k, v in REPORTS.items() if k != missing})
+    assert any(missing in e for e in errors), errors
+
+
+@pytest.mark.parametrize("name", ["blocks/check.json", "check.json"])
+def test_ok_for_a_block_that_a_report_fails_is_an_error(tmp_path, name):
+    failed = {**REPORTS, name: report([f"{FOLDER}/blocks/notice.html"], ["notice"])}
+    errors = lint(tmp_path, RESULT + table(), reports=failed)
+    assert any("notice" in e and name in e for e in errors), errors
+    assert lint(tmp_path / "again", RESULT + table("finding F-1"), reports=failed) == []
+
+
+def test_ok_for_a_block_that_the_blocks_report_never_checked_is_an_error(tmp_path):
+    errors = lint(tmp_path, RESULT + table(), reports={**REPORTS, "blocks/check.json": report([])})
+    assert any("did not check" in e for e in errors), errors
+
+
+def test_without_a_browser_every_block_is_a_finding_that_says_not_checked(tmp_path):
+    text = RESULT.replace("- F-1: the filters pass the page's edge at 390 px", "- F-1: not checked: no engine")
+    assert lint(tmp_path, text + table("finding F-1"), reports={}) == []

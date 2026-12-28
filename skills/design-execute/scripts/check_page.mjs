@@ -11,20 +11,25 @@
 //   sideways  the page is wider than the width asked for
 //   outside   a visible element passes the page's edge and is not inside a box that scrolls
 //   cut       a text is wider than its box, which hides it with no ellipsis
-//   colour    an opaque text, background or border colour that the brief (--colours) does not list
-//   contrast  text under 4.5:1 (3:1 from 24 px, or 19 px bold) on the first opaque background behind it;
-//             over an image or a gradient it is a warning, not a problem
+//   colour    an opaque text, background or border colour that the brief (--colours) does not list: six-digit
+//             values anywhere in it, three-digit ones only in its "Visual language" section
+//   contrast  text under 4.5:1 (3:1 from 24 px, or 19 px bold) on the backgrounds behind it, translucent ones
+//             blended down to the first opaque one; over an image or a gradient it is a warning, not a problem.
+//             Disabled controls are not measured.
 //   changed   (with --blocks) an element with data-block and data-state whose markup is not the one in the
-//             block's file (spaces and comments ignored), a block the page uses that has no file, or a page
-//             with no such element at all.
-// Not checked: pseudo-elements, the fills and strokes of an SVG, the text typed in a form control, what an
+//             block's file (spaces and comments ignored; src, href, srcset and poster compared by where they
+//             point), an element with data-block and no data-state, a block the page uses that has no file, or
+//             a page with no such element at all. A block file that no page given uses is a warning.
+// Warnings too: a page with no visible element, and a stylesheet or an image that did not load.
+// Not checked: opacity (a faded text is measured as if it were solid), pseudo-elements, the fills and strokes of an SVG, the text typed in a form control, what an
 // element that is not an ancestor paints behind a text, and styles that change a block without changing its markup.
 //
 // Engine: a Chromium-family browser on the machine (--browser, then CHROME_BIN, then PATH, then the macOS
 // application folders), driven through --remote-debugging-pipe. No package; nothing is installed.
 //
-// Prints JSON {ok, summary, counts, errors, warnings} on stdout, one line per problem in errors:
-// "<file> <width> <mode> <element>: <check>: <what>". --report (a .json inside the working directory) gets the
+// Prints JSON {ok, summary, counts, errors, warnings, failed_blocks} on stdout, one line per file, check and what:
+// "<file> <width> <mode>[, <width> <mode>...] <first element>: <check>: <what>[ (and n more)]". failed_blocks
+// names every block that has a problem. --report (a .json inside the working directory) gets the
 // same with the script, the date and the arguments. Diagnostics go to stderr.
 // Exit codes: 0 ok, 1 problems found, 2 usage error or no browser that can render.
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
@@ -38,7 +43,7 @@ const USAGE =
   "Checks the pages at each width and colour scheme: sideways, outside, cut, colour, contrast and, with\n" +
   "--blocks, changed. Uses a browser on the machine (--browser, then CHROME_BIN, then PATH:\n" +
   `${BROWSER_NAMES.join(", ")}, then the macOS application paths). Writes only --report.\n` +
-  "Prints JSON {ok, summary, counts, errors, warnings}.\n" +
+  "Prints JSON {ok, summary, counts, errors, warnings, failed_blocks}.\n" +
   "Exit codes: 0 ok, 1 problems found, 2 usage error or no browser that can render.";
 const FLAGS = ["--html", "--widths", "--modes", "--colours", "--blocks", "--report", "--browser"];
 const HEIGHT = 800;
@@ -90,9 +95,11 @@ function reportPath(value) {
 
 function listed(text) {
   const colours = new Set();
-  for (const [, hex] of text.matchAll(/#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})(?![0-9a-zA-Z])/g)) {
-    const full = hex.length === 3 ? [...hex].map((c) => c + c).join("") : hex;
-    colours.add("#" + full.toUpperCase());
+  for (const [, hex] of text.matchAll(/#([0-9a-fA-F]{6})(?![0-9a-zA-Z])/g)) colours.add("#" + hex.toUpperCase());
+  // Three digits are also how an issue or a ticket is written, so they count only where colours are listed.
+  const visual = /^## Visual language[^\n]*\n([\s\S]*?)(?=^## |$(?![\s\S]))/m.exec(text)?.[1] ?? "";
+  for (const [, hex] of visual.matchAll(/#([0-9a-fA-F]{3})(?![0-9a-zA-Z])/g)) {
+    colours.add("#" + [...hex].map((c) => c + c).join("").toUpperCase());
   }
   return [...colours];
 }
@@ -101,12 +108,28 @@ function listed(text) {
 
 // The markup of each element with data-block, spaces and comments left out.
 function blocksInPage() {
+  // A file is the same file however the page that holds it writes the way there. A link inside the page stays.
+  const where = (value) => {
+    if (value.startsWith("#") || value.startsWith("data:")) return value;
+    try {
+      return new URL(value, document.baseURI).href;
+    } catch {
+      return value;
+    }
+  };
+  const said = (name, value) => {
+    if (["src", "href", "xlink:href", "poster"].includes(name)) return where(value);
+    if (name === "srcset" && !value.includes("data:")) {
+      return value.split(",").map((c) => c.trim().split(" ")).map(([u, ...rest]) => [where(u), ...rest].join(" ")).join(", ");
+    }
+    return value;
+  };
   const norm = (node) => {
     if (node.nodeType === 3) return node.data.replace(/\s+/g, " ").trim();
     if (node.nodeType !== 1) return "";
     const tag = node.tagName.toLowerCase();
     const attributes = [...node.attributes]
-      .map((a) => ` ${a.name}=${JSON.stringify(a.value.replace(/\s+/g, " ").trim())}`)
+      .map((a) => ` ${a.name}=${JSON.stringify(said(a.name, a.value.replace(/\s+/g, " ").trim()))}`)
       .sort()
       .join("");
     const children = [...(node.content || node).childNodes].map(norm).join("");
@@ -162,7 +185,9 @@ function checkInPage({ width, dark, colours }) {
     if (said) text += ` "${said.length > 30 ? said.slice(0, 30) + "..." : said}"`;
     return text;
   };
-  const add = (el, check, what) => problems.push({ element: el ? name(el) : "page", check, what });
+  const blockOf = (el) => el?.closest("[data-block]")?.getAttribute("data-block") ?? null;
+  const add = (el, check, what) => problems.push({ element: el ? name(el) : "page", check, what, block: blockOf(el) });
+  const warn = (el, check, what) => warnings.push({ element: el ? name(el) : "page", check, what });
   const page = (el) => el === root || el === document.body;
   const ownText = (el) => [...el.childNodes].filter((n) => n.nodeType === 3 && n.data.trim() !== "");
 
@@ -191,6 +216,10 @@ function checkInPage({ width, dark, colours }) {
     .filter((el) => !["SCRIPT", "STYLE", "TEMPLATE", "NOSCRIPT"].includes(el.tagName));
   const shown = elements.filter((el) => page(el) || visible(el));
   const past = new Set();
+  if (!shown.some((el) => !page(el)) && !(document.body && ownText(document.body).length)) {
+    warn(null, "empty", "no visible element");
+  }
+  for (const what of new Set(window.__lost || [])) warn(null, "load", what);
 
   for (const el of shown) {
     const style = getComputedStyle(el);
@@ -198,8 +227,9 @@ function checkInPage({ width, dark, colours }) {
 
     if (!page(el) && !inDrawing) {
       const r = el.getBoundingClientRect();
-      // Wholly to the left of the page is a closed panel: nobody can scroll to it.
-      if ((r.right > width + 0.5 || r.left < -0.5) && r.right > 0) {
+      // Wholly beside a page that does not scroll there is a closed panel: nobody can reach it.
+      const closed = r.right <= 0 || (r.left >= width - 0.5 && root.scrollWidth <= width);
+      if ((r.right > width + 0.5 || r.left < -0.5) && !closed) {
         let boxed = false;
         for (let a = el.parentElement; a && !page(a); a = a.parentElement) {
           const s = getComputedStyle(a);
@@ -257,7 +287,8 @@ function checkInPage({ width, dark, colours }) {
       add(el, "colour", `${kind} colour ${hex(c)} is not in the brief`);
     }
 
-    if (texts.length) {
+    if (texts.length && !el.closest(':disabled, [aria-disabled="true"]')) {
+      const veils = []; // translucent backgrounds, the nearest first
       let behind = null;
       let picture = false;
       for (let a = el; a; a = a.parentElement) {
@@ -265,12 +296,16 @@ function checkInPage({ width, dark, colours }) {
         if (s.backgroundImage !== "none") { picture = true; break; }
         const c = rgba(s.backgroundColor);
         if (c[3] >= 1) { behind = c; break; }
+        if (c[3] > 0) veils.push(c);
       }
       if (picture) {
-        warnings.push({ element: name(el), check: "contrast", what: "text over an image or a gradient: not measured" });
+        warn(el, "contrast", "text over an image or a gradient: not measured");
       } else {
         const dim = dark && getComputedStyle(root).colorScheme.includes("dark");
         behind ??= dim ? [18, 18, 18, 1] : [255, 255, 255, 1];
+        for (const veil of veils.reverse()) {
+          behind = [0, 1, 2].map((i) => veil[i] * veil[3] + behind[i] * (1 - veil[3]));
+        }
         const ink = rgba(style.color);
         const front = [0, 1, 2].map((i) => ink[i] * ink[3] + behind[i] * (1 - ink[3]));
         const [a, b] = [luminance(front), luminance(behind)];
@@ -284,6 +319,16 @@ function checkInPage({ width, dark, colours }) {
     }
   }
   return { problems, warnings };
+}
+
+// Set up before the page loads: only an event says that a stylesheet or an image failed.
+function watchLoads() {
+  window.__lost = [];
+  addEventListener("error", (e) => {
+    const el = e.target;
+    if (el.tagName === "LINK") window.__lost.push(`the stylesheet ${el.getAttribute("href")} did not load`);
+    if (el.tagName === "IMG") window.__lost.push(`the image ${el.getAttribute("src")} did not load`);
+  }, true);
 }
 
 // ---------- main ----------
@@ -328,18 +373,35 @@ if (!found) {
 }
 console.error(`Engine: system browser ${found.path} (from ${found.source}), debugging pipe`);
 
+// One line per file, check and what: the views it shows in, the first element, and how many more there are.
 const errors = new Map();
 const warnings = new Map();
-const note = (into, line) => into.set(line, (into.get(line) || 0) + 1);
-const lines = (map) => [...map].map(([line, n]) => (n > 1 ? `${line} (${n} times)` : line));
+const failed = new Set();
+const note = (into, file, view, { element, check, what }) => {
+  const key = JSON.stringify([file, check, what]);
+  if (!into.has(key)) into.set(key, { file, check, what, element, views: new Map() });
+  const views = into.get(key).views;
+  views.set(view, (views.get(view) || 0) + 1);
+};
+const lines = (map) =>
+  [...map.values()].map(({ file, check, what, element, views }) => {
+    const more = Math.max(...views.values()) - 1;
+    return `${file} ${[...views.keys()].join(", ")} ${element}: ${check}: ${what}` + (more ? ` (and ${more} more)` : "");
+  });
 try {
   await withBrowser(found.path, async (browser) => {
     const open = (file, width, mode) =>
-      openPage(browser, pathToFileURL(resolve(file)).href, { width, height: HEIGHT, dark: mode === "dark" });
+      openPage(browser, pathToFileURL(resolve(file)).href, {
+        width, height: HEIGHT, dark: mode === "dark", first: `(${watchLoads})()`,
+      });
     const made = new Map(); // block -> state -> the markups its file holds
+    const holds = new Map(); // block file -> the blocks in it
+    const used = new Set();
     for (const file of blockFiles || []) {
       const page = await open(file, widths[0], modes[0]);
-      for (const { block, state, markup } of await page.evaluate(`(${blocksInPage})()`)) {
+      const here = await page.evaluate(`(${blocksInPage})()`);
+      holds.set(resolve(file), { file, blocks: new Set(here.map((b) => b.block)) });
+      for (const { block, state, markup } of here) {
         if (!made.has(block)) made.set(block, new Map());
         if (!made.get(block).has(state)) made.get(block).set(state, new Set());
         made.get(block).get(state).add(markup);
@@ -350,27 +412,42 @@ try {
       let compare = blockFiles !== null;
       for (const width of widths) {
         for (const mode of modes) {
+          const view = `${width} ${mode}`;
           const page = await open(file, width, mode);
           const got = await page.evaluate(
             `(${checkInPage})(${JSON.stringify({ width, dark: mode === "dark", colours })})`,
           );
-          for (const p of got.problems) note(errors, `${file} ${width} ${mode} ${p.element}: ${p.check}: ${p.what}`);
-          for (const p of got.warnings) note(warnings, `${file} ${width} ${mode} ${p.element}: ${p.check}: ${p.what}`);
+          for (const p of got.problems) {
+            note(errors, file, view, p);
+            // A problem of a block's own file is that block's, wherever in the file it is.
+            for (const b of p.block !== null ? [p.block] : holds.get(resolve(file))?.blocks ?? []) failed.add(b);
+          }
+          for (const p of got.warnings) note(warnings, file, view, p);
           if (compare) {
             compare = false; // the markup is the same at every width and mode
-            const used = (await page.evaluate(`(${blocksInPage})()`)).filter((u) => u.state !== null);
-            if (used.length === 0) {
-              note(errors, `${file} - - page: changed: no element has data-block and data-state: nothing compared`);
-            }
-            for (const { block, state, markup } of used) {
-              const at = `${file} - - [${block}/${state}]: changed:`;
-              if (!made.has(block)) note(errors, `${at} the block has no file`);
-              else if (!made.get(block).has(state)) note(errors, `${at} the block's file has no such state`);
-              else if (!made.get(block).get(state).has(markup)) note(errors, `${at} the markup is not the block file's`);
+            const here = await page.evaluate(`(${blocksInPage})()`);
+            const changed = (element, what) => note(errors, file, "- -", { element, check: "changed", what });
+            if (here.length === 0) changed("page", "no element has data-block and data-state: nothing compared");
+            for (const { block, state, markup } of here) {
+              used.add(block);
+              let what = null;
+              if (state === null) what = "data-block without data-state";
+              else if (!made.has(block)) what = "the block has no file";
+              else if (!made.get(block).has(state)) what = "the block's file has no such state";
+              else if (!made.get(block).get(state).has(markup)) what = "the markup is not the block file's";
+              if (what) {
+                changed(`[${block}/${state ?? "?"}]`, what);
+                failed.add(block);
+              }
             }
           }
           await page.close();
         }
+      }
+    }
+    for (const { file, blocks } of holds.values()) {
+      if (![...blocks].some((b) => used.has(b))) {
+        note(warnings, file, "- -", { element: "page", check: "changed", what: "no page given uses this block" });
       }
     }
   });
@@ -386,7 +463,9 @@ const counts = {
 const summary =
   `check_page ${ok ? "ok" : "FAILED"}: ${counts.problems} problems, ${counts.warnings} warnings; ` +
   `${counts.pages} pages, ${counts.views} views`;
-const result = { ok, summary, counts, errors: lines(errors), warnings: lines(warnings) };
+const result = {
+  ok, summary, counts, errors: lines(errors), warnings: lines(warnings), failed_blocks: [...failed].sort(),
+};
 const today = new Date();
 const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
 const record = { script: "check_page.mjs", date, arguments: {}, ...result };
@@ -399,4 +478,4 @@ try {
   usage(`cannot write the report: ${e.message}`);
 }
 console.log(JSON.stringify(result, null, 2));
-process.exit(ok ? 0 : 1);
+process.exitCode = ok ? 0 : 1; // not process.exit: it cuts an output that is piped

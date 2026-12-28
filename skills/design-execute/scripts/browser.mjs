@@ -80,6 +80,29 @@ export function findBrowser(flag, given) {
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
+// What to undo when the script is stopped by a signal: stop a browser, delete its profile. Newest first.
+const cleanups = [];
+const stopped = (signal) => {
+  for (const cleanup of [...cleanups].reverse()) {
+    try {
+      cleanup();
+    } catch {
+      // the rest still has to run
+    }
+  }
+  process.exit(signal === "SIGINT" ? 130 : 143);
+};
+
+// Register one cleanup until the function returned is called.
+export function onSignal(cleanup) {
+  if (cleanups.length === 0) for (const s of ["SIGTERM", "SIGINT"]) process.on(s, stopped);
+  cleanups.push(cleanup);
+  return () => {
+    cleanups.splice(cleanups.indexOf(cleanup), 1);
+    if (cleanups.length === 0) for (const s of ["SIGTERM", "SIGINT"]) process.removeListener(s, stopped);
+  };
+}
+
 // One started browser: send(method, params, sessionId) and once(method, sessionId), then close().
 function connect(bin, args, timeoutMs) {
   const child = spawn(bin, [...args, "about:blank"], {
@@ -119,6 +142,11 @@ function connect(bin, args, timeoutMs) {
         if (message.error) call.reject(new Error(`${call.method}: ${message.error.message}`));
         else call.resolve(message.result);
       } else {
+        // A dialog blocks the page until somebody answers it: dismiss it.
+        if (message.method === "Page.javascriptDialogOpening") {
+          child.stdio[3].write(JSON.stringify({ id: ++nextId, method: "Page.handleJavaScriptDialog",
+            params: { accept: false }, sessionId: message.sessionId }) + "\0");
+        }
         const i = waiting.findIndex((w) => w.method === message.method && w.sessionId === message.sessionId);
         if (i >= 0) waiting.splice(i, 1)[0].resolve(message.params);
       }
@@ -158,6 +186,7 @@ function connect(bin, args, timeoutMs) {
           // already gone
         }
       }
+      for (const stream of child.stdio) stream?.destroy();
     },
   };
 }
@@ -166,6 +195,11 @@ function connect(bin, args, timeoutMs) {
 export async function withBrowser(bin, work, { timeoutMs = 60000 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "browser-"));
   let browser = null;
+  const remove = () => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  const off = onSignal(() => {
+    browser?.kill();
+    remove();
+  });
   try {
     for (let noSandbox = false; ; noSandbox = true) {
       const args = [...BASE_FLAGS, "--remote-debugging-pipe", `--user-data-dir=${join(dir, "profile")}`,
@@ -187,8 +221,9 @@ export async function withBrowser(bin, work, { timeoutMs = 60000 } = {}) {
     return await work(browser);
   } finally {
     if (browser) browser.kill();
+    off();
     try {
-      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+      remove();
     } catch {
       console.error(`Warning: could not delete the temporary folder ${dir}.`);
     }
@@ -197,13 +232,14 @@ export async function withBrowser(bin, work, { timeoutMs = 60000 } = {}) {
 
 // A page in a layout of exactly width x height CSS px (no window floor), in the colour scheme asked, loaded and
 // settled. Returns {evaluate(expression), resize(height), capture(options), close()}.
-export async function openPage(browser, url, { width, height, scale = 1, dark = false, reducedMotion = false, wait = 0 }) {
+export async function openPage(browser, url, { width, height, scale = 1, dark = false, reducedMotion = false, wait = 0, first }) {
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
   const resize = (h) =>
     send("Emulation.setDeviceMetricsOverride", { width, height: h, deviceScaleFactor: scale, mobile: false });
   await send("Page.enable");
+  if (first) await send("Page.addScriptToEvaluateOnNewDocument", { source: first }); // runs before the page's own
   await resize(height);
   await send("Emulation.setScrollbarsHidden", { hidden: true });
   await send("Emulation.setEmulatedMedia", {
