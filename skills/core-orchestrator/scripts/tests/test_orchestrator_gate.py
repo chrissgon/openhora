@@ -1683,6 +1683,27 @@ def test_a_readme_line_that_may_state_the_format_is_named_before_the_ask(tmp_pat
     assert [l for l in r.stdout.splitlines() if l.startswith("Look first: README.md:")], r.stdout
 
 
+def test_case_38_fixture_refuses_the_nearby_date_format_and_names_the_readme_line(tmp_path):
+    fixture = SCRIPTS.parent / "evals" / "files" / "open-format-set-up"
+    files = {p.relative_to(fixture).as_posix(): p.read_text(encoding="utf-8")
+             for p in sorted(fixture.rglob("*")) if p.is_file() and "__pycache__" not in p.parts}
+    assert {"AGENTS.md", "README.md", "src/club/receipts.py", "src/club/report.py"} <= set(files)
+    repo = make_repo(tmp_path, files)
+    request = ("On the monthly report for the club's notice board, please add the date of each member's last visit "
+               "of that month at the end of their line, after two spaces. `report_lines(visits, month)` in "
+               "`club/report.py` makes those lines.")
+    change = f"src/club/report.py:{line_of(repo, 'src/club/report.py', 'def report_lines')}"
+    cited = 'from src/club/receipts.py:2: "' + files["src/club/receipts.py"].split("\n")[1].strip() + '"'
+    r = run(repo, task_text(change, request=request, level="small", rows={"format": cited}))
+    assert r.returncode == 1, r.stdout
+    assert "code shows how another place does it, not this decision" in r.stdout
+    ask = "ask: How is the date written? Recommended: ISO 2038-06-09, because the receipts use it"
+    r = run(repo, task_text(change, request=request, level="small", rows={"format": ask}))
+    assert r.returncode == 3, r.stdout
+    line = line_of(repo, "README.md", "`3 Jun`")
+    assert [l for l in r.stdout.splitlines() if l.startswith(f"Look first: README.md:{line} ")], r.stdout
+
+
 EVERY_PHASE = "Checkpoints: every-phase: this turn ends"
 
 
