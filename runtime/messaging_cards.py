@@ -114,19 +114,26 @@ def _left_line(item: dict) -> str:
     """The line of a step's review that names what it left undone (#1589; ops_task_run writes `left_line`): a cut card keeps it, because the note on top says that the text ends with it."""
     payload = item.get("payload") if item.get("kind") == "review" else None
     line = payload.get("left_line") if isinstance(payload, dict) else None
-    line = " ".join(line.split()) if isinstance(line, str) else ""
-    return line if len(line) <= LEFT_LINE_MAX else line[:LEFT_LINE_MAX - 1].rstrip() + "\u2026"
+    return " ".join(line.split()) if isinstance(line, str) else ""
 
 
 def _cut(text: str, room: int, note: str, end: str = "") -> str:
-    """The text cut to `room`, then `note`; `end`, a line of the text that is never cut away, stands before the note."""
+    """The text cut to `room`, then `note`. `end` is a line of the text that a card never loses: where no whole line of the part kept
+    is it, the part kept stops before it and it stands before the note, shortened to LEFT_LINE_MAX."""
     if len(text) <= room:
         return text
     keep = max(0, room - len(note) - 1)
-    if end and end not in text[:keep]:
-        note = end + "\n" + note
-        keep = max(0, room - len(note) - 2)
-        note = "\n" + note
+    if end:
+        rows, at = [], 0      # where `end` stands in the text as a whole line
+        for row in text.split("\n"):
+            if " ".join(row.split()) == end:
+                rows.append((at, at + len(row)))
+            at += len(row) + 1
+        if not any(stop <= keep for _start, stop in rows):
+            short = end if len(end) <= LEFT_LINE_MAX else end[:LEFT_LINE_MAX - 1].rstrip() + "\u2026"
+            note = "\n" + short + "\n" + note
+            keep = max(0, room - len(note) - 1)
+            keep = min([keep] + [start for start, _stop in rows if start < keep])      # half a line counts as none
     return text[:keep].rstrip() + "\n" + note
 
 

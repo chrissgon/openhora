@@ -281,9 +281,18 @@ def test_a_card_whose_release_is_refused_gets_neither_note(tree, monkeypatch):
 
 
 @pytest.mark.parametrize("reply, text, line", [
-    ("Half.\n\n**Left undone**: the card", "Half.\n\n**Left undone**: the card", "Left undone: the card"),
-    ("Half.\nLeft undone: the card\nMore words.", "Half.\nLeft undone: the card\nMore words.\n\nLeft undone: the card", "Left undone: the card"),
-    ("Left undone: the card\nMore.\nLeft undone: none", "Left undone: the card\nMore.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Half.\n\n**Left undone**: the card", "Half.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Half.\nLeft undone: the card\nMore words.", "Half.\nMore words.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Half.\n\nLeft undone: the card\n\nMore words.", "Half.\n\nMore words.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Left undone: the card\nMore.\nLeft undone: none", "More.\n\nLeft undone: the card", "Left undone: the card"),
+    ("A.\nLeft undone: the card\nB.\nLeft undone: the hook", "A.\nB.\nLeft undone: the hook\n\nLeft undone: the card", "Left undone: the card"),
+    ("Left undone: the card\nA.\nLeft undone: the card", "A.\n\nLeft undone: the card", "Left undone: the card"),
+    ("```\nLeft undone: the card\n```\nLeft undone: the card\nEnd.", "```\nLeft undone: the card\n```\nEnd.\n\nLeft undone: the card", "Left undone: the card"),
+    ("> Left undone: the card\n\nLeft undone: the card", "> Left undone: the card\n\nLeft undone: the card", "Left undone: the card"),
+    ("Half.\n\nLeft undone: handle `ctx`", "Half.\n\nLeft undone: handle `ctx`", "Left undone: handle `ctx`"),
+    ("Half.\n\n- `Left undone: the card`", "Half.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Half.\n\n**Left undone: the card**.", "Half.\n\nLeft undone: the card.", "Left undone: the card."),
+    ("Left undone: the card", "Left undone: the card", "Left undone: the card"),
     ("Done.\n\nLeft undone: none", "Done.", ""), ("Left undone: none", "Left undone: none", ""), ("Done.", "Done.", ""), ("Half.\n\nLeft undone:", "Half.\n\nLeft undone:", "")])
 def test_what_is_missing_ends_the_text_on_the_card(reply, text, line):
     assert endings.shown(reply) == (text, line)
@@ -357,3 +366,70 @@ def test_a_long_card_sent_to_a_messaging_app_says_the_note_first_and_what_is_mis
     text = next(t for t in texts if phrases.text("STEP_LEFT_A_PART", {"language": "pt-BR"}) in t)
     assert len(text) <= SHORTEST and text.index("What was done.") < text.index(MISSING) and "What was done." not in text[text.index(MISSING):]
     assert "Change set" not in text      # it was cut: the list of files comes after the reply
+
+
+SENTENCE = "I will write Left undone: the card at the end."
+LONG = "Left undone: " + "one more part, " * 45 + "and the last"      # over LEFT_LINE_MAX, under the shortest message
+FILLER = "More words. " * 500
+CHANGED = "Change set: 500 file(s), 0 removed" + "".join(f"\n- src/file_{n}.py" for n in range(500))
+
+
+def card_text(body: str, line: str, documents: bool) -> str:
+    cards, operations = st.load("messaging_cards"), st.load("operations")
+    item = {"id": 7, "kind": "review", "title": "eng-implement: draft with questions", "actions": ["released"], "body": body, "payload": {"left_line": line}}
+    text = cards.build("Invented", item, {"buttons": True, "max_buttons": 3, "max_text": SHORTEST, "documents": documents}, None, operations=operations)["message"]["text"]
+    assert len(text) <= SHORTEST
+    return text
+
+
+def stored(reply: str, after: str = "") -> tuple:
+    """The body and the line of the card of such a reply, as ops_task_run writes them."""
+    text, line = endings.shown(reply)
+    return "\n\n".join(part for part in (phrases.en("STEP_LEFT_A_PART"), text, after) if part), line
+
+
+@pytest.mark.parametrize("documents", [True, False])
+@pytest.mark.parametrize("name, reply, after", [
+    ("early", "Half.\nLeft undone: the card\n" + FILLER, ""),
+    ("in a sentence", SENTENCE + "\n" + FILLER + "\n\nLeft undone: the card", ""),
+    ("in a sentence, cut before the end", "Half. " + SENTENCE + " " + FILLER + "\n\nLeft undone: the card", ""),
+    ("markup", "**Left undone**: the card\n" + FILLER, ""),
+    ("long, cut before it", FILLER + "\n\n" + LONG, ""),
+    ("long, cut in half", "x" * 500 + "\n\n" + LONG, CHANGED),
+    ("short, cut in half", "x" * 900 + "\n\nLeft undone: " + "a part " * 40, CHANGED),
+    ("long, cut in the files", "Half.\n\n" + LONG, CHANGED),
+    ("short, cut in the files", "Half.\n\nLeft undone: the card", CHANGED),
+])
+def test_a_cut_card_shows_the_line_exactly_once(documents, name, reply, after):
+    body, line = stored(reply, after)
+    text = card_text(body, line, documents)
+    whole = [row for row in text.split("\n") if row.startswith("Left undone: ")]
+    assert len(whole) == 1, text
+    if "in a sentence" not in name:      # the words inside a sentence are the reply's own
+        assert text.count("Left undone: ") == 1, text
+    assert whole[0] == line or (len(line) > 500 and line.startswith(whole[0][:-1]))
+
+
+def test_a_step_whose_draft_passes_gets_no_note_that_the_work_stopped(tree):
+    (tree["tree"] / "flows" / "p-passes.json").write_text(json.dumps({"flow": "p-passes", "title": "p-passes", "tasks": [
+        {"key": "one", "skill": IMPLEMENT, "title": "one", "text": "do it.", "depends_on": [], "draft_passes": True},
+        {"key": "two", "skill": "demo-code", "title": "two", "text": "do it.", "depends_on": ["one"]}]}))
+    (tree["adapter"] / f"{IMPLEMENT}.1.sh").write_text("echo v2 > src/app.py\n")
+    (tree["adapter"] / f"{IMPLEMENT}.1.reply").write_text(IMPLEMENT_REPLY + "\n\n" + MISSING)
+    path, request = start(tree, "p-passes")
+    go(path)
+    ctx = ops_core.context(path)
+    card = next(p for p in ops_core._stored(ctx, ctx["store"].pending_list, "resolved") if p["title"].startswith(IMPLEMENT))
+    assert card["payload"]["ending"] == "draft_with_questions" and states(path, request)["one"] == "done"
+    assert not {"STEP_LEFT_A_PART", "STEP_DID_NOT_SAY"} & set(note_of(card))
+
+
+def test_a_step_whose_draft_passes_keeps_the_note_when_it_still_waits(tree):
+    (tree["tree"] / "flows" / "p-passes.json").write_text(json.dumps({"flow": "p-passes", "title": "p-passes", "tasks": [
+        {"key": "one", "skill": IMPLEMENT, "title": "one", "text": "do it.", "depends_on": [], "draft_passes": True}]}))
+    (tree["adapter"] / f"{IMPLEMENT}.1.sh").write_text("echo v2 > src/app.py\n")
+    (tree["adapter"] / f"{IMPLEMENT}.1.reply").write_text(UNREAD["a question in prose"])
+    path, _request = start(tree, "p-passes")
+    go(path)
+    card = opened(path)[0]
+    assert card["payload"]["ending"] == "unclassified" and note_of(card) == ["STEP_LEFT_A_PART"]

@@ -444,7 +444,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
         # #1589: why a code step waits, by its fixed line alone, whatever the ending. Never where a release is refused: both sentences offer one.
         if asks_left and ending not in ("question", "gate") and left != endings.NOTHING_LEFT and not changeset.held_back((made or {}).get("summary")):
-            notes.append(["STEP_DID_NOT_SAY" if left is None else "STEP_LEFT_A_PART", {}])
+            goes_on = ending == "draft_with_questions" and bool(task.get("draft_passes"))      # that step does not stop the work
+            if left is None or not goes_on:
+                notes.append(["STEP_DID_NOT_SAY" if left is None else "STEP_LEFT_A_PART", {}])
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
         if no_voice:
