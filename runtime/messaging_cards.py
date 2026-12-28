@@ -118,8 +118,8 @@ def _left_line(item: dict) -> str:
 
 
 def _cut(text: str, room: int, note: str, end: str = "") -> str:
-    """The text cut to `room`, then `note`. `end` is a line of the text that a card never loses: where no whole line of the part kept
-    is it, the part kept stops before it and it stands before the note, shortened to LEFT_LINE_MAX."""
+    """The text cut to `room`, then `note`. `end` is a line of the text that a card never loses: where the part kept does not hold its
+    last whole line, the part kept stops before the one it would cut in half and it stands before the note, shortened to LEFT_LINE_MAX."""
     if len(text) <= room:
         return text
     keep = max(0, room - len(note) - 1)
@@ -129,7 +129,7 @@ def _cut(text: str, room: int, note: str, end: str = "") -> str:
             if " ".join(row.split()) == end:
                 rows.append((at, at + len(row)))
             at += len(row) + 1
-        if not any(stop <= keep for _start, stop in rows):
+        if not rows or rows[-1][1] > keep:      # the last one is the end of the reply
             short = end if len(end) <= LEFT_LINE_MAX else end[:LEFT_LINE_MAX - 1].rstrip() + "\u2026"
             note = "\n" + short + "\n" + note
             keep = max(0, room - len(note) - 1)

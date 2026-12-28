@@ -282,12 +282,12 @@ def test_a_card_whose_release_is_refused_gets_neither_note(tree, monkeypatch):
 
 @pytest.mark.parametrize("reply, text, line", [
     ("Half.\n\n**Left undone**: the card", "Half.\n\nLeft undone: the card", "Left undone: the card"),
-    ("Half.\nLeft undone: the card\nMore words.", "Half.\nMore words.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Half.\nLeft undone: the card\nMore words.", "Half.\nLeft undone: the card\nMore words.\n\nLeft undone: the card", "Left undone: the card"),
     ("Half.\n\nLeft undone: the card\n\nMore words.", "Half.\n\nMore words.\n\nLeft undone: the card", "Left undone: the card"),
-    ("Left undone: the card\nMore.\nLeft undone: none", "More.\n\nLeft undone: the card", "Left undone: the card"),
-    ("A.\nLeft undone: the card\nB.\nLeft undone: the hook", "A.\nB.\nLeft undone: the hook\n\nLeft undone: the card", "Left undone: the card"),
-    ("Left undone: the card\nA.\nLeft undone: the card", "A.\n\nLeft undone: the card", "Left undone: the card"),
-    ("```\nLeft undone: the card\n```\nLeft undone: the card\nEnd.", "```\nLeft undone: the card\n```\nEnd.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Left undone: the card\nMore.\nLeft undone: none", "Left undone: the card\nMore.\n\nLeft undone: the card", "Left undone: the card"),
+    ("A.\nLeft undone: the card\nB.\nLeft undone: the hook", "A.\nLeft undone: the card\nB.\nLeft undone: the hook\n\nLeft undone: the card", "Left undone: the card"),
+    ("Left undone: the card\nA.\nLeft undone: the card", "Left undone: the card\nA.\n\nLeft undone: the card", "Left undone: the card"),
+    ("```\nLeft undone: the card\n```\nLeft undone: the card\nEnd.", "```\nLeft undone: the card\n```\nLeft undone: the card\nEnd.\n\nLeft undone: the card", "Left undone: the card"),
     ("> Left undone: the card\n\nLeft undone: the card", "> Left undone: the card\n\nLeft undone: the card", "Left undone: the card"),
     ("Half.\n\nLeft undone: handle `ctx`", "Half.\n\nLeft undone: handle `ctx`", "Left undone: handle `ctx`"),
     ("Half.\n\n- `Left undone: the card`", "Half.\n\nLeft undone: the card", "Left undone: the card"),
@@ -390,7 +390,7 @@ def stored(reply: str, after: str = "") -> tuple:
 
 @pytest.mark.parametrize("documents", [True, False])
 @pytest.mark.parametrize("name, reply, after", [
-    ("early", "Half.\nLeft undone: the card\n" + FILLER, ""),
+    ("early", "Half.\nLeft undone: the card\n\n" + FILLER, ""),
     ("in a sentence", SENTENCE + "\n" + FILLER + "\n\nLeft undone: the card", ""),
     ("in a sentence, cut before the end", "Half. " + SENTENCE + " " + FILLER + "\n\nLeft undone: the card", ""),
     ("markup", "**Left undone**: the card\n" + FILLER, ""),
@@ -433,3 +433,29 @@ def test_a_step_whose_draft_passes_keeps_the_note_when_it_still_waits(tree):
     go(path)
     card = opened(path)[0]
     assert card["payload"]["ending"] == "unclassified" and note_of(card) == ["STEP_LEFT_A_PART"]
+
+
+# text that belongs to the line: (the reply, the last line of the card's text)
+BELONGS = {
+    "a list right below": ("Half.\n\nLeft undone: these parts\n- the hook\n- the card", "Left undone: these parts"),
+    "a list after a blank line": ("Half.\n\nLeft undone: these parts\n\n1. the hook\n2. the card", "Left undone: these parts"),
+    "a colon and its list": ("Half.\n\nLeft undone: these:\n\nthe hook and the card.", "Left undone: these:"),
+    "a more indented line": ("Half.\n\nLeft undone: the check\n\n    the maximum is not agreed", "Left undone: the check"),
+    "a wrapped sentence": ("Half.\n\nLeft undone: the check, which needs\nthe maximum from you.", "Left undone: the check, which needs"),
+    "words after it": ("Half.\nLeft undone: the card\nMore words.", "Left undone: the card"),
+}
+
+
+@pytest.mark.parametrize("name", BELONGS)
+def test_a_line_with_text_of_its_own_below_is_not_moved(name):
+    reply, line = BELONGS[name]
+    assert endings.shown(reply) == (f"{reply}\n\n{line}", line)
+
+
+@pytest.mark.parametrize("documents", [True, False])
+@pytest.mark.parametrize("name", BELONGS)
+def test_a_cut_card_of_such_a_reply_still_ends_with_the_line(documents, name):
+    reply, line = BELONGS[name]
+    body, said = stored(reply + "\n\n" + FILLER)
+    rows = card_text(body, said, documents).split("\n")
+    assert line in rows and "More words." not in "\n".join(rows[len(rows) - rows[::-1].index(line):])      # the last of them is the end of the reply's text

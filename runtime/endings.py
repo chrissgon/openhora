@@ -92,6 +92,7 @@ ANY_FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})")      # also the fence of 
 # a fence opens also on a list item's own line; the closing one never has a list mark
 OPENING_FENCE = re.compile(r"^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})")
 NOTHING_LEFT = "none"
+ITEM_BELOW = re.compile(r"^\s*(?:[-*+\u2022]|\d{1,9}[.)])\s")
 LEFT_LABEL = re.compile(r"([*_`]*)Left undone([*_`\s]*):([*_`]+(?=\s|$))?", re.I)      # the marks before the label, after it, and after its colon
 
 
@@ -322,11 +323,22 @@ def left_undone(response: str) -> tuple:
     return rest, named if named is not None else NOTHING_LEFT if last in said else None
 
 
+def _text_of_its_own(lines: list, at: int) -> bool:
+    """Whether text below the line `at` belongs to it: the line ends with a colon, its sentence goes on on the next line, or what
+    comes next is a list item or a line indented further. The line at the end of the reply has none."""
+    if at == len(lines) - 1:
+        return False
+    after = next(row for row in lines[at + 1:] if row.strip())
+    indent = lambda row: len(row) - len(row.lstrip())  # noqa: E731
+    return lines[at].rstrip("*_` \t").endswith(":") or bool(lines[at + 1].strip()) or bool(ITEM_BELOW.match(after)) or indent(after) > indent(lines[at])
+
+
 def shown(response: str) -> tuple:
     """(the reply as its card shows it, the line it ends with that names what is left). A closing `none` is taken off, unless
-    the reply is nothing else. The line that names something is moved: taken from where it stood and written once, in its
-    plain form, as the last line, because the note on the card says that the end of the text tells what is missing. Another
-    line that names something else stays where it is. The line is "" when nothing is named, or nothing after the colon."""
+    the reply is nothing else. The line that names something is written in its plain form as the last line, because the note on
+    the card says that the end of the text tells what is missing. It is taken from where it stood, so that it stands once,
+    unless text that belongs to it follows: then the reply stays as it is and the last line is a copy. Another line that names
+    something else stays where it is. The line is "" when nothing is named, or nothing after the colon."""
     rest, left = left_undone(response)
     if left is None:
         return response, ""
@@ -336,8 +348,11 @@ def shown(response: str) -> tuple:
     said, last = _fixed_lines(lines), len(lines) - 1
     if not left:      # nothing after the colon: what is missing may stand below it, so the line stays in place
         return (response if last in said and not _says_nothing(said[last]) else rest), ""
-    taken = {at for at, text in said.items() if text == left or (at == last and _says_nothing(text))}
-    line = f"Left undone: {_as_written(lines[min(at for at in taken if said[at] == left)])}"
+    if last in said and _says_nothing(said[last]):      # the closing `none` is taken off, and is no text of another line
+        lines = rest.rstrip().splitlines()
+    named = [at for at, text in said.items() if text == left and at < len(lines)]
+    line = f"Left undone: {_as_written(lines[named[0]])}"
+    taken = {at for at in named if not _text_of_its_own(lines, at)}
     kept = []
     for at, row in enumerate(lines):      # without the blank line that the taken one leaves double
         if at not in taken and (row.strip() or at - 1 not in taken or (kept and kept[-1].strip())):
