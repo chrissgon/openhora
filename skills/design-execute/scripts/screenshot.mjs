@@ -19,6 +19,10 @@
 //      google-chrome-stable), then the usual macOS application paths. Nothing needs to be installed.
 // This script never installs anything. With neither engine it stops and names the options.
 //
+// A width under 500: a browser's headless window has a floor of about 500 px, so through the command line a narrow
+// page is laid out wider and cropped. For those widths the system browser is driven through --remote-debugging-pipe
+// (browser.mjs) and the layout is set to the width asked for.
+//
 // Sandbox: the browser is always started with its sandbox first. Only when that start fails and the
 // browser's own output says it has no usable sandbox (a container, a root user) is the same command
 // retried once with --no-sandbox, and a warning on stderr says so. Without the sandbox the page's scripts
@@ -42,12 +46,16 @@
 // Exit codes: 0 ok, 1 render error, 2 usage error or no engine.
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
-import { delimiter, dirname, extname, join, relative, resolve, isAbsolute, sep } from "node:path";
-import {
-  accessSync, constants, lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync,
-} from "node:fs";
+import { dirname, extname, join, relative, resolve, isAbsolute } from "node:path";
+import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawn } from "node:child_process";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
+import {
+  BASE_FLAGS, BROWSER_NAMES, SANDBOX_RE, SANDBOX_WARNING, findBrowser, openPage, withBrowser,
+} from "./browser.mjs";
+
+// Under this width the headless command line cannot lay a page out.
+const NARROW = 500;
 
 const PLAYWRIGHT_VERSION = "1.63.0";
 // The image type follows the extension of --out.
@@ -57,12 +65,6 @@ const FORMATS = { ".png": "png", ".jpg": "jpeg", ".jpeg": "jpeg" };
 const JPEG_QUALITY = 80;
 const INSTALL_HINT =
   `npm install --no-save playwright@${PLAYWRIGHT_VERSION} && npx playwright@${PLAYWRIGHT_VERSION} install chromium`;
-const BROWSER_NAMES = ["chromium", "chromium-browser", "google-chrome", "google-chrome-stable"];
-const MAC_APPS = [
-  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-  "/Applications/Chromium.app/Contents/MacOS/Chromium",
-];
-const SANDBOX_RE = /no usable sandbox|without --no-sandbox|SUID sandbox helper/i;
 const PROBE_ATTR = "data-screenshot-probe";
 const PROBE_SCRIPT =
   `<script>addEventListener("load",function(){var d=document.documentElement,b=document.body;` +
@@ -76,6 +78,7 @@ const USAGE =
   "Uses the playwright package when it\n" +
   "is resolvable; otherwise a browser already on the machine (--browser, then CHROME_BIN, then PATH:\n" +
   `${BROWSER_NAMES.join(", ")}, then the macOS application paths) through its headless command line.\n` +
+  "A width under 500 drives that browser through its debugging pipe, so the layout has that width.\n" +
   "--browser forces that browser. Installs nothing. Prints JSON {ok, out, width, height, pixel_width,\n" +
   "pixel_height, bytes}: the CSS size asked and the real size and bytes of the image written; an image of\n" +
   "another size than asked is a render error. The engine used and warnings go to stderr.\n" +
@@ -174,56 +177,6 @@ async function renderWithPlaywright(browser) {
 
 // ---------- engine 2: a browser on the machine, through its headless command line ----------
 
-function executable(p) {
-  try {
-    accessSync(p, constants.X_OK);
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function onPath(name) {
-  for (const dir of (process.env.PATH || "").split(delimiter)) {
-    if (dir && executable(join(dir, name))) return join(dir, name);
-  }
-  return null;
-}
-
-// A value with a folder in it is a path; a bare name is looked up on PATH.
-function runnable(value) {
-  if (!value) return null;
-  if (value.includes("/") || value.includes(sep)) return executable(value) ? value : null;
-  return onPath(value);
-}
-
-// Returns {path, source}, or null when there is none. A --browser that cannot be run is a usage error.
-function findBrowser() {
-  if (argv.includes("--browser")) {
-    const flag = get("--browser");
-    const found = runnable(flag);
-    if (!found) {
-      console.error(`Error: --browser ${JSON.stringify(flag ?? "")} is not an executable file or a command on PATH.`);
-      process.exit(2);
-    }
-    return { path: found, source: "--browser" };
-  }
-  const env = process.env.CHROME_BIN;
-  if (env) {
-    const found = runnable(env);
-    if (found) return { path: found, source: "CHROME_BIN" };
-    console.error(`Warning: CHROME_BIN is set to ${JSON.stringify(env)}, which cannot be run; looking on PATH.`);
-  }
-  for (const name of BROWSER_NAMES) {
-    const found = onPath(name);
-    if (found) return { path: found, source: "PATH" };
-  }
-  for (const app of [...MAC_APPS, ...MAC_APPS.map((a) => join(homedir(), a))]) {
-    if (executable(app)) return { path: app, source: "the application folder" };
-  }
-  return null;
-}
-
 // Start the browser, wait until ready() is true or the browser exits, then stop it and everything it started.
 function launch(bin, args, ready, timeoutMs) {
   return new Promise((done) => {
@@ -311,12 +264,7 @@ async function renderWithSystemBrowser(bin) {
     const pass = async (windowHeight, extra, url, ready) => {
       for (;;) {
         const args = [
-          "--headless", `--user-data-dir=${join(dir, "profile")}`, "--no-first-run", "--no-default-browser-check",
-          "--disable-extensions", "--disable-sync", "--disable-background-networking", "--disable-component-update",
-          "--mute-audio", "--hide-scrollbars", "--disable-gpu", `--window-size=${width},${windowHeight}`,
-          // No OS keychain: with a throwaway home (a test, an eval run, a scheduled job) the browser finds no
-          // keychain and the system asks the person to create one. A screenshot stores no secret.
-          "--use-mock-keychain", "--password-store=basic",
+          ...BASE_FLAGS, `--user-data-dir=${join(dir, "profile")}`, `--window-size=${width},${windowHeight}`,
           `--force-device-scale-factor=${scale}`, `--blink-settings=preferredColorScheme=${dark ? 0 : 1}`,
           `--virtual-time-budget=${500 + wait}`,
           ...(reducedMotion ? ["--force-prefers-reduced-motion"] : []),
@@ -326,7 +274,7 @@ async function renderWithSystemBrowser(bin) {
         const result = await launch(bin, args, ready, timeoutMs);
         if (result.ok || noSandbox || !SANDBOX_RE.test(result.stderr + result.stdout)) return result;
         noSandbox = true;
-        console.error("Warning: the browser reported no usable sandbox; retrying once with --no-sandbox.");
+        console.error(SANDBOX_WARNING);
       }
     };
     const tail = (r) => (r.stderr || r.stdout).trim().split("\n").slice(-3).join(" | ");
@@ -356,16 +304,7 @@ async function renderWithSystemBrowser(bin) {
     };
     const capture = await pass(target, [`--screenshot=${shot}`], pageUrl, written);
     if (!capture.ok) throw new Error(`the browser wrote no screenshot (${capture.why}). ${tail(capture)}`);
-    const image = readFileSync(shot);
-    const got = imageSize(image);
-    const want = { w: Math.round(width * scale), h: Math.round(target * scale) };
-    if (got.w !== want.w || got.h !== want.h) {
-      throw new Error(
-        `the browser wrote a ${got.w} x ${got.h} px image; ${want.w} x ${want.h} was asked, so nothing was written` +
-          (scale < 0.5 ? ". This browser does not apply a --scale below 0.5: render at the smaller --width and --height instead" : ""),
-      );
-    }
-    return image;
+    return asAsked(readFileSync(shot), target);
   } finally {
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -373,6 +312,36 @@ async function renderWithSystemBrowser(bin) {
       console.error(`Warning: could not delete the temporary folder ${dir}.`);
     }
   }
+}
+
+function asAsked(image, cssHeight) {
+  const got = imageSize(image);
+  const want = { w: Math.round(width * scale), h: Math.round(cssHeight * scale) };
+  if (got.w !== want.w || got.h !== want.h) {
+    throw new Error(
+      `the browser wrote a ${got.w} x ${got.h} px image; ${want.w} x ${want.h} was asked, so nothing was written` +
+        (scale < 0.5 ? ". This browser does not apply a --scale below 0.5: render at the smaller --width and --height instead" : ""),
+    );
+  }
+  return image;
+}
+
+async function renderNarrow(bin) {
+  return withBrowser(bin, async (browser) => {
+    const page = await openPage(browser, pageUrl, { width, height, scale, dark, reducedMotion, wait });
+    let target = height;
+    if (fullPage) {
+      const measured = await page.evaluate(
+        "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)",
+      );
+      target = Math.max(height, measured);
+      await page.resize(target);
+    }
+    return asAsked(
+      await page.capture({ format, ...(format === "jpeg" ? { quality: JPEG_QUALITY } : {}) }),
+      target,
+    );
+  }, { timeoutMs: 60000 + wait });
 }
 
 // ---------- main ----------
@@ -399,7 +368,7 @@ try {
     }
   }
   if (!image) {
-    const found = findBrowser();
+    const found = findBrowser(get("--browser"), argv.includes("--browser"));
     if (!found) {
       console.error(
         "Error: no engine. The playwright package is not resolvable and no browser was found in CHROME_BIN, on PATH (" +
@@ -408,8 +377,10 @@ try {
       );
       process.exit(2);
     }
-    console.error(`Engine: system browser ${found.path} (from ${found.source}), headless command line`);
-    image = await renderWithSystemBrowser(found.path);
+    const narrow = width < NARROW;
+    console.error(`Engine: system browser ${found.path} (from ${found.source}), ` +
+      (narrow ? "debugging pipe (a width under 500)" : "headless command line"));
+    image = await (narrow ? renderNarrow : renderWithSystemBrowser)(found.path);
   }
   imageSize(image);
   if (maxBytes !== null && image.length > maxBytes) {
