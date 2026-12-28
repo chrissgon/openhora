@@ -507,7 +507,9 @@ def _classify(ctx: dict, state: dict, said: str):
         got = module.answer(need, said, state["slots"], tables, now, options=state["options"])
         if got is not None and need == "body" and state["op"] in ("mail-send", "mail-draft"):
             got["slots"]["_compose"] = True          # the answer describes the e-mail: the model words it when composing is on, "exact text:" sends it as written (runtime/mail_compose.py)
-        return {"kind": "slots", "slots": got["slots"]} if got is not None else _retry(state, said, tables)
+        if got is None:
+            return _retry(state, said, tables)
+        return {"kind": "slots", "slots": got["slots"], **({"origin": got["origin"]} if got.get("origin") else {})}          # a family's answer may say where it came from (a contact picked)
     if need in ("time", "reading", "weekday"):
         engine = state["slots"].get("_engine")
         got = turn_gate.complete_reminder(engine, said, now, tables) if engine else None

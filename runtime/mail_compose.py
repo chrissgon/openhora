@@ -117,7 +117,7 @@ def _bare(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", unicodedata.normalize("NFKC", text)) if unicodedata.category(c) != "Mn")
 
 
-def _distance(a: str, b: str) -> int:
+def distance(a: str, b: str) -> int:
     """The Damerau-Levenshtein distance (adjacent swaps count one) of two short words."""
     rows = [[j for j in range(len(b) + 1)]] + [[i] + [0] * len(b) for i in range(1, len(a) + 1)]
     for i in range(1, len(a) + 1):
@@ -179,7 +179,7 @@ def _word_ok(at: int, old: str, new: str) -> bool:
     before_word, after_word = _fold(old), _fold(new)
     if len(before_word) != len(after_word) and (before_word[:1] != after_word[:1] or before_word[-1:] != after_word[-1:]):
         return False      # a letter added or removed at the start or the end of a word turns it into another (aprovado, reprovado; pago, pagou)
-    return _distance(before_word, after_word) <= (0 if len(before_word) <= 3 else 1 if len(before_word) <= 6 else 2)
+    return distance(before_word, after_word) <= (0 if len(before_word) <= 3 else 1 if len(before_word) <= 6 else 2)
 
 
 def _same_words(typed: str, shown: str) -> bool:

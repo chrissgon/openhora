@@ -610,6 +610,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `interpreter_enable.json`: Data for `interpreter_enable.py`: the entries of the decision. The status script reads it too (`evals/interpreter_status.py`, `enable_status`)
 
+`contacts.py`: The person's own list of contacts (issue 913; limits L60, L63): `load` (the pairs of `<data_dir>/contacts.json`, or one fault word that turns the whole list off), `candidates` (who the name of a line can mean), and `python3 runtime/contacts.py --project <dir>` (the file's path, then the list or the fault; a warning when others can read it). Tests `runtime/tests/test_contacts.py`, `test_mail_contacts_flow.py`.
+
 `mail_compose.py`: The text of a new e-mail worded by the model from what the person described (S7, limit L63): `seed` (the interpreter's decision for `mail-send` or a new `mail-draft` becomes the family's seed; the recipient is an address the sender typed as a whole address of the line, never the model's), `write` (one more call on the daily route, through the gate (`turn_gate.admit`, `call`, `record`) and counted in the same limits as the interpreter's; any failure leaves the person's own words), `validate` (strict JSON with `subject` and `body`, plain text, no header, link or address other than the typed ones), `strip_marker` ("exact text:" and its forms in es, fr, de, it send the words as written), `available`, `prompt_sha256`. The newest entry of `interpreter_enable.json` pins the prompt's sha256 (`compose_prompt_sha256`): a changed prompt turns composing off and leaves the interpreter on. S12: the prompt asks for correct spelling and accents in the subject and the body and for a body that ends with a courtesy sentence; `spelled` accepts the model's version of the subject the person typed only when the model's text is NFKC with no format or control character, its letters are of the scripts the person's letters use, every character that is not a letter (digits, punctuation, symbols, spaces) is the person's, in the same places, and each word differs only in its accents (a name keeps its capitals; only the first letter of the first word may become a capital) or, for a word typed in lower case with letters only, by a small edit inside the word (0 for up to 3 letters, 1 up to 6, 2 above; no letter added or removed at its start or end), else the typed subject stays; `without_dangling_close` drops one closing formula that ends the body with nothing after it ("Atenciosamente,") and the bracketed placeholder name after it, never after a line that ends with ":"; a closing followed by a name stays
 
 `mail_compose_prompt.txt`: Data for `mail_compose.py`: the fixed prompt of the compose call, never edited without a new dated entry in `interpreter_enable.json`
@@ -670,6 +672,16 @@ gate file, `evals/eval-gate.json`.
 | `model_prices` | `{}` | retired: still accepted, checked and ignored; the one price table is `prices.json` |
 
 The keys the social handlers read (`agent`, `harness`, `model`, `mailbox`, `publisher`, `store`, `scheduler`, `notification_query`, `first_lookback_minutes`, `max_events_per_tick`, `daily_cost_cap_usd`, `timeout_seconds`, `notify`, `path`, `vote`; `FIRST_RUNTIME_KEYS` in `project_config.py`, a name from the first runtime that the handlers took over) are kept in the same file.
+
+## Your contacts
+
+To write to a person by name, write your list by hand in `<data_dir>/contacts.json` (`data_dir` is the folder `runtime.json` names). Never put it inside the project or any repository. No key of `runtime.json` names it.
+
+```json
+{"contacts": {"Ana Paula": "ana.paula@clinic.example"}}
+```
+
+Then `chmod 600 <data_dir>/contacts.json`, and check it with `python3 runtime/contacts.py --project <dir>`. An e-mail asked by name is answered with the names that fit, each with its address; your number chooses, and the approval request shows the address as always. The list holds up to 200 names of up to 40 characters.
 
 ## The MCP mode
 
