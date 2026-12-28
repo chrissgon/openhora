@@ -177,7 +177,7 @@ def _releases_refused(ctx: dict, rows: list) -> list:
     return out
 
 
-def nothing_of(row: dict) -> dict:
+def _nothing_of(row: dict) -> dict:
     """{"nothing_code"} of a task or request that ended "nothing to do" (#1155), else {}: `status` says the key only when there is one."""
     return {"nothing_code": row["nothing_code"]} if row.get("nothing_code") else {}
 
