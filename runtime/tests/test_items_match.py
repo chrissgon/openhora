@@ -405,7 +405,7 @@ def test_the_row_of_the_registry_carries_the_slots_of_version_2_and_the_service_
 
 
 def mailbox_reply(world, target, source_id="inbox"):
-    return run_items(world, "liste os e-mails que chegaram hoje na caixa do trabalho", {"match": target})      # validate: allow english-only -- the Portuguese line under test
+    return run_items(world, "liste os e-mails que chegaram hoje na caixa do trabalho", {"match": target, "day_span": "hoje"})      # validate: allow english-only -- the Portuguese line under test
 
 
 def test_a_target_with_a_mailbox_noun_that_names_no_source_is_a_question_and_no_list(world, snaps, clock):
@@ -425,7 +425,7 @@ def test_a_target_that_names_a_source_is_that_source_and_filters_no_word(world, 
 
 def test_a_span_of_a_sender_or_a_subject_is_still_a_word_filter(world, snaps, clock):
     inbox(world, snaps, mails(), source="trabalho")
-    reply = run_items(world, "tem algum email do banco essa semana?", {"match": "do banco"})      # validate: allow english-only -- the Portuguese line under test
+    reply = run_items(world, "tem algum email do banco essa semana?", {"match": "do banco", "day_span": "essa semana"})      # validate: allow english-only -- the Portuguese line under test
     assert pk.said(reply, "NW_ITEMS_MATCH_HEAD", cfg_of(world), filter=" with “banco” between 19/10 and 25/10") and "Extrato de outubro" in reply and "Consulta confirmada" not in reply, reply
 
 

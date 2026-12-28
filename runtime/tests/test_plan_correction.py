@@ -91,7 +91,7 @@ def test_a_no_with_the_other_day_after_the_agenda_asks_a_new_question_for_the_ot
 def test_a_correction_that_names_the_other_kind_of_list_changes_the_kind(rig):
     spy_read(rig)
     first_plan(rig)
-    rig.says["text"] = ANSWERS["confirm"]
+    rig.says["text"] = op("items", {"day": "amanhã"})      # validate: allow english-only -- the Portuguese span of the line
     out = say(rig, OWNER, "não, os e-mails de amanhã")      # validate: allow english-only -- the Portuguese line under test
     what = phrases.text("UNDERSTOOD_ITEMS_MAIL", rig.cfg) + phrases.localize_dates(phrases.text("UNDERSTOOD_ON_DAY", rig.cfg, day="Mon 26/10/2026"), rig.cfg)
     assert out["reply"] == phrases.text("PLAN_HEAD", rig.cfg, what=what) + " " + phrases.text("PLAN_ASK", rig.cfg)
@@ -241,7 +241,7 @@ CALENDAR_TODAY = {"kind": "calendar", "first": "2026-10-25", "last": "2026-10-25
 
 
 def test_items_args_takes_the_kind_the_new_line_names_else_the_old_one_and_the_day_the_line_names_else_the_old_one():
-    mail = ops_items.items_args("não, os e-mails de amanhã", NOW, CALENDAR_TODAY)      # validate: allow english-only -- the Portuguese line under test
+    mail = ops_items.items_args("não, os e-mails de amanhã", NOW, CALENDAR_TODAY, {"day": "amanhã"})      # validate: allow english-only -- the Portuguese line under test
     assert mail["kind"] == "mail" and mail["first"] == "2026-10-26" and mail["last"] == "2026-10-26"
     both = ops_items.items_args(PLAIN, NOW, CALENDAR_TODAY)
     assert both == {"kind": "calendar", "first": "2026-10-26", "last": "2026-10-26"}
@@ -253,7 +253,7 @@ def test_items_args_takes_the_kind_the_new_line_names_else_the_old_one_and_the_d
 def test_items_args_with_no_previous_plan_is_what_the_line_alone_gave_before():
     """Vacuity: without a previous plan the kind is `items_kind` (mail by default), the account and the range come from the line, and a line with no noun reads as mail."""
     assert ops_items.items_args(PLAIN, NOW)["kind"] == natural_writes.items_kind(PLAIN) == "mail"
-    for line in ("mostra minha agenda de hoje", "mostra minha agenda", "quais os e-mails de amanhã", "mostra os eventos da semana", "mostra tudo"):      # validate: allow english-only -- the Portuguese line under test
+    for line in ("mostra minha agenda de hoje", "mostra minha agenda", "quais os e-mails", "mostra os eventos da semana", "mostra tudo"):      # validate: allow english-only -- the Portuguese line under test
         assert ops_items.items_args(line, NOW) == dict({"kind": natural_writes.items_kind(line)}, **ops_items._line_args(line, NOW)), line
 
 

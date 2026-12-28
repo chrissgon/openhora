@@ -411,7 +411,6 @@ _CORE_EN = (
         "NAT_ASK_WHICH": "Which file do you mean? Answer with its number.\n{list}",
         "NAT_NO_SOURCE": "No source of this project matches that. Searching your accounts is planned, not built yet.",
         "NAT_USED": "I used: {name}.",
-        "NAT_ASK_REMIND_HINT": "That looks like a reminder: write it in words, for example \"remind me Friday at 5 pm to pick up the parcel at the front desk\".",
         # --- a phone never reads a command or a path (messaging_guard.py, package LIVE-2): each sentence ends with {where}, which `phone` fills ---
         "PHONE_WHERE": "on the platform's page",
         "PHONE_WHERE_LINK": "on the platform's page: {url}",

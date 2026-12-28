@@ -698,7 +698,6 @@ MR_WHICH_SAY_TWO: Say "read 3 from Inbox" or "from Archive".
 MR_WHICH_TYPED: Say which one you mean: R-17, R-18.
 NAMES_MORE:  and 3 more
 NAT_ASK_ID: Which number? Say it again with the number in the line.
-NAT_ASK_REMIND_HINT: That looks like a reminder: write it in words, for example "remind me Friday at 5 pm to pick up the parcel at the front desk".
 NAT_ASK_WHICH: Which file do you mean? Answer with its number.\none, two, three
 NAT_DECISION_CARD: A decision is approved from its card, never from a line of words: I sent the card of #42 again so that you see exactly what you approve; approve it with its button, or by saying "approve" right after it.
 NAT_DECISION_NO_CARD: A decision is made from its card, never from a line of words, and its card could not be sent now. Send /pending.
