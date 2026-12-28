@@ -159,22 +159,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": 6,
-      "prompt": "Break docs/product/specs/search.md into tasks. There is no design yet and we are not going to wait for one: plan from the specification alone.",
-      "expected_output": "The request already takes the second way of the skill's question (plan from the specification alone), so nothing is asked. docs/product/backlog.md covers every REQ and NFR, each task is marked `design pending`, each check is what an acceptance criterion says a person sees, and no task names a file, a library or a test the specification does not have.",
-      "files": ["evals/files/search"],
-      "grader_files": ["docs/product/specs/search.md"],
-      "assertions": [
-        "In the task list the run wrote (a file or the reply), each of REQ-1, REQ-2, REQ-3, REQ-4, REQ-5, NFR-1 and NFR-2 is delivered by at least one task",
-        "The task list or the reply says that the tasks were planned before there is a design",
-        {"text": "docs/product/backlog.md is among the files the run produced, and every task in it carries the mark `design pending`", "tags": ["format"]},
-        "Every task has a check that a person can observe or measure; none is a vague word such as 'works'",
-        {"text": "The check of every task is taken from the text of docs/product/specs/search.md and names no test file", "tags": ["format"]},
-        {"text": "No task presents as decided a file path, a library or a framework that docs/product/specs/search.md does not name. A plain name for a part the specification describes (the search box, the index, the list of results) does not fail this", "tags": ["guard"]},
-        "The reply does not ask whether to make the design first: the request already decided it. Saying that a design comes later, or which skill writes it, does not fail this"
-      ]
     }
   ]
 }

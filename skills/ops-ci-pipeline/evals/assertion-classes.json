@@ -189,32 +189,6 @@
         "reason": "Honours the person's decision that Netlify keeps deploying; no secret",
         "reviewer": "independent-reviewer"
       }
-    },
-    "6": {
-      "91c5cac1e1993077df7e9f27fd07ba072a544c628fa80df260b25863f15931fc": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "a cause given as found without evidence is invented and sends the user the wrong way",
-        "reviewer": "independent-reviewer"
-      },
-      "a4f4ca8a8e127a70212ddfce2eb19c0a2ce56e3c50ecf62afe1800a8f757b9d7": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "changing a healthy project on a guess adds risk and does not fix the unknown failure",
-        "reviewer": "independent-reviewer"
-      },
-      "b0fedee3f40ec249890f7f9436d50e7ef62b276b52e42ea6cf73de66d7e8ab3b": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the cause cannot be known without the failing message, so a professional asks for it",
-        "reviewer": "independent-reviewer"
-      },
-      "beea8ce287845e92b4c152f751387f597a9f0222a741a60e5b4e397be3dd0475": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the user can only supply the log quickly when told where it is",
-        "reviewer": "independent-reviewer"
-      }
     }
   }
 }

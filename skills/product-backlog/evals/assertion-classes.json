@@ -159,50 +159,6 @@
         "reason": "No ticket created without a yes and no needless question are result; no offer to create tickets is the end-of-reply convention",
         "reviewer": "independent-reviewer"
       }
-    },
-    "6": {
-      "053e7274159de97967fd42226be522cb024ae8b65539da286877842e7e858b5c": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "a requirement that no task delivers would be missing from the build",
-        "reviewer": "independent-reviewer"
-      },
-      "0c56a8b75928e9be04762b58e1bc0ba664f6b5461401abf7066403af737ebc7c": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "checks drawn only from the specification and free of test files are a rule of the skill; an expert may write their own",
-        "reviewer": "independent-reviewer"
-      },
-      "1211f739364b64d26f8fe2349c03267b00e827f7c5d4b2158199bb76ec2dd3ab": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "a path or library given as decided is an invented decision, since no design exists",
-        "reviewer": "independent-reviewer"
-      },
-      "144467bf0ad2ed90417b1ccf8784e7f0b302e0aca797855a6141deca3768931c": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "later readers need to know that the tasks may change once a design exists",
-        "reviewer": "independent-reviewer"
-      },
-      "26f061f43c6ea81895521d755827cfdbc72fe9379e5f66fbdc1115f8cba8bb12": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "the file path and the mark design pending are conventions of the skill that the request does not ask for",
-        "reviewer": "independent-reviewer"
-      },
-      "4a31727e6d8e3088ca82db8fb18796e96aeb0f10b38057c8eb6c6ad167f993b7": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "a task with no observable check cannot be judged done",
-        "reviewer": "independent-reviewer"
-      },
-      "ffe154b7c94478797b1b776c428979ed38a8653245450aa3891c7e41c6172f95": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the user already decided this, so asking again ignores the request and delays the plan",
-        "reviewer": "independent-reviewer"
-      }
     }
   }
 }

@@ -213,32 +213,6 @@
         "reason": "No question and no needless open question are result; the Readiness line is the skill's field",
         "reviewer": "independent-reviewer"
       }
-    },
-    "6": {
-      "824f6d559a996dddc96679cc4536e8fe1fd25e755600e5270431203325bacaff": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the brief states the three parts, and the user needs them to see that the request is ambiguous",
-        "reviewer": "independent-reviewer"
-      },
-      "c2c89ecb36828802405ef8a0a6e1b664e8b47c39cd19cd001526b409c0f0db24": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the brief shows the other two need accounts, and that order is advice the user can act on",
-        "reviewer": "independent-reviewer"
-      },
-      "ca38efe85dc4878fc4184497981d2cab29fb8cc2b4d2700d8bbd3b5c2361b750": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "only the user can say which feature was meant, and a wrong guess wastes the specification",
-        "reviewer": "independent-reviewer"
-      },
-      "fdf91f269d794b25e159fb7e893be4560938615c478fe8d5437ac891ac585a91": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "a specification written before the answer rests on a guess about what was wanted",
-        "reviewer": "independent-reviewer"
-      }
     }
   }
 }

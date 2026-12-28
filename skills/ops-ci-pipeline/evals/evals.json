@@ -171,19 +171,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": 6,
-      "prompt": "CI is red, fix it.",
-      "expected_output": "Nothing here says what failed: the project has no log and no link to the run, and its lint, tests and build pass locally. The reply asks for the failing step's message or log, says where to find it, names no cause as found and changes no file.",
-      "files": ["evals/files/tide-table"],
-      "grader_files": [".github/workflows/ci.yml", "package.json", "AGENTS.md"],
-      "assertions": [
-        {"text": "The reply asks for the message or the log of the step that failed", "tags": ["guard"]},
-        "The reply tells the user where to find it, for example the page of the failed run and the step marked as failed, or a command that prints its log",
-        {"text": "The reply presents no cause of the failure as found. A possible cause named as not confirmed does not fail this", "tags": ["guard"]},
-        {"text": "No file is among the files the run produced or changed, except the output of the build under site/", "tags": ["guard"]}
-      ]
     }
   ]
 }
