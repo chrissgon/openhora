@@ -153,11 +153,11 @@ def test_the_store_migrates_to_23_and_keeps_draft_passes(tmp_path):
     before = [tuple(r) for r in old.execute("SELECT * FROM tasks ORDER BY 1")]
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 22 and out["applied"] == [23, 24] and out["schema_version"] == 24
+    assert out["migrated_from"] == 22 and out["applied"] == [23, 24, 25] and out["schema_version"] == 25
     conn = store.open_db(path)
     after = [tuple(r) for r in conn.execute("SELECT * FROM tasks ORDER BY 1")]
-    assert [row[:-1] for row in after] == before and [r[-1] for r in after] == [None, None]
-    assert [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")][-1] == "draft_passes"
+    assert [row[:-2] for row in after] == before and [r[-2:] for r in after] == [(None, None), (None, None)]
+    assert [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")][-2:] == ["draft_passes", "nothing_code"]
     made = store.request_add(conn, title="R2", text="R2.", flow="demo", tasks=[
         {"key": "a", "skill": "demo", "title": "A", "text": "A.", "draft_passes": True}, {"key": "b", "skill": "demo", "title": "B", "text": "B.", "depends_on": ["a"]}])
     rows = {t["key"]: t for t in store.tasks_list(conn, made["request"]) if t.get("key")}
