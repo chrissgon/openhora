@@ -1048,8 +1048,8 @@ def status(project: str, channel: str | None = None, sender: str | None = None) 
             comments[c["task_id"]] = comments.get(c["task_id"], 0) + 1
     board_of = lambda t: {"on_board": bool(t.get("remote_id")), "open_comments": comments.get(t["id"], 0)}
     holders = {h["id"] for h in core._stored(ctx, ctx["store"].task_slot_holders)}
-    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model", "language")}, "title": plan.request_title(r), **board_of(r),
-                 "tasks": [{**{key: t[key] for key in ("id", "key", "title", "agent", "skill", "state", "note")}, **board_of(t),
+    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model", "language")}, **ops_reads._nothing_of(r), "title": plan.request_title(r), **board_of(r),
+                 "tasks": [{**{key: t[key] for key in ("id", "key", "title", "agent", "skill", "state", "note")}, **ops_reads._nothing_of(t), **board_of(t),
                             "holds_slot": t["id"] in holders}
                            for t in rows if t["parent_id"] == r["id"]]}
                 for r in rows if r["parent_id"] is None]
@@ -1514,6 +1514,8 @@ from ops_sources import (  # noqa: E402,F401
     source_mail,
     source_onedrive,
     source_refresh,
+    source_version_file,
+    source_versions,
     sources_catalog,
 )
 # The files sent through a messaging app (runtime/ops_attachments.py): the held list, the hold, the add and the discard.

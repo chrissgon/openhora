@@ -2,6 +2,7 @@
   "package": "runtime-883",
   "table": {
     "RUN_FILES_CHANGED_MEANWHILE": "Some files of this work did not go into the project, because they were changed there while the work was being done. They are listed at the end. Answer here to have the work done again from what is in the project now (the new version may replace it), or release it to go on without them.",
-    "RUN_FILES_NOT_READ": "Some files of this work did not go into the project, because the file already there could not be read by the work (for example, it is too big or it seems to hold a password). They are listed at the end. Fix those files and answer here to have the work done again (the new version may replace them), or release it to go on without them."
+    "RUN_FILES_NOT_READ": "Some files of this work did not go into the project, because the file already there could not be read by the work (for example, it is too big or it seems to hold a password). They are listed at the end. Fix those files and answer here to have the work done again (the new version may replace them), or release it to go on without them.",
+    "RUN_FILES_NOT_PLACED": "Some files of this work did not go into the project. They are listed at the end, each with the reason. Answer here to have the work done again, or release it to go on without them."
   }
 }

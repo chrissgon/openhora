@@ -716,3 +716,53 @@ def test_the_reply_rule_fields_are_refused_elsewhere_and_out_of_range():
         steps.check_kind(dataclasses.replace(plain, stop_rules={"review": steps.StopRule(lapse_after=3600)}))
     with pytest.raises(ValueError):
         steps.check_kind(dataclasses.replace(plain, stop_rules={"review": steps.StopRule(asks=2)}))
+
+
+# --- a step that ends "nothing to do" (#1155) -------------------------------------------------------------------------------------
+
+
+def nothing_kind(codes=(), side=False):
+    def end(ctx, state):
+        raise steps.NothingToDo("no_posts_planned")
+
+    if side:
+        return steps.Kind(name="demo", order=("fetch", "glance"), executors={"fetch": lambda c, s: {}, "glance": end},
+                          side_steps={"glance": lambda state: True}, nothing=("no_posts_planned",))
+    return steps.Kind(name="demo", order=("fetch",), executors={"fetch": end}, nothing=codes)
+
+
+def test_a_declared_code_ends_the_task_with_nothing_to_do_and_is_neither_done_nor_failed():
+    task = FakeTask()
+    out, state = run(nothing_kind(("no_posts_planned",)), task)
+    assert out["ok"] is True and out["nothing"] == "no_posts_planned" and "done" not in out and "failed" not in out
+    assert state["steps"]["fetch"] == {"status": "nothing", "at": NOW, "result": {"code": "no_posts_planned"}} and state["failure"] is None
+    assert task.moves == [("nothing", "no_posts_planned")]
+
+
+def test_an_undeclared_code_is_a_failure_of_the_step():
+    task = FakeTask()
+    out, _ = run(nothing_kind(), task)
+    assert out["ok"] is False and out["code"] == "undeclared_outcome" and out["field"] == "fetch" and task.moves[0][0] == "failed"
+
+
+def test_a_side_step_never_ends_the_task_with_nothing_to_do():
+    task = FakeTask()
+    out, state = run(nothing_kind(side=True), task)
+    assert state["steps"]["glance"]["status"] == "skipped" and state["steps"]["glance"]["result"]["code"] == "undeclared_outcome"
+    assert out["ok"] is True and out["done"] is True and task.moves == [("done", None)]
+
+
+def test_a_cancel_met_while_a_step_ends_with_nothing_to_do_wins():
+    task = FakeTask()
+
+    def cancel_then_nothing(ctx, state):
+        task.cancelled = True
+        raise steps.NothingToDo("no_posts_planned")
+    out, _ = run(steps.Kind(name="demo", order=("fetch",), executors={"fetch": cancel_then_nothing}, nothing=("no_posts_planned",)), task)
+    assert out["code"] == "cancelled" and task.moves == []
+
+
+@pytest.mark.parametrize("nothing", [("Bad Code",), ("no_reply", "no_reply")])
+def test_check_kind_refuses_nothing_codes_that_have_no_shape_or_repeat(nothing):
+    with pytest.raises(ValueError):
+        steps.check_kind(steps.Kind(name="demo", order=("fetch",), executors={"fetch": lambda c, s: {}}, nothing=nothing))

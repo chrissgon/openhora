@@ -655,6 +655,21 @@ OPERATIONS = (
                  "what": "the project's sources: what files there are",
                  "about": "Choose this to list the project's sources, the files the platform reads; not the person's mail and calendar items, which items lists.",
                  "slots": {}}},
+    {"name": "source-versions", "call": "source_versions", "args": ({"name": "source_id", "kind": "str", "required": True, "flag": "source", "label": "id"},),
+     "channels": ("page",), "model": False,
+     "help": "the versions of one source, newest first: number, the file's name, type, size, date, how it came, and whether its original file is still kept",
+     "natural": {"class": "G", "since": 5, "order": 225, "privacy": "own", "cost": "none",
+                 "what": "the versions of a source",
+                 "about": "The versions of a source.",
+                 "slots": {}}},
+    {"name": "source-version-file", "call": "source_version_file",
+     "args": ({"name": "source_id", "kind": "str", "required": True, "flag": "source", "label": "id"}, {"name": "version", "kind": "int", "required": True}),
+     "channels": ("page",), "model": False, "channel_arg": True,
+     "help": "the original file of one version of a source, compared with its record before the first byte is sent, as a file to save and never as a page; also for the page opened on another device of the network",
+     "natural": {"class": "G", "since": 5, "order": 226, "privacy": "own", "cost": "none",
+                 "what": "the original file of a version",
+                 "about": "The original file of a version.",
+                 "slots": {}}},
     {"name": "attachments", "call": "attachments", "args": (), "channels": ("terminal", "chat", "page", "messaging"), "model": False, "channel_arg": True,
      "help": "the files people sent through a messaging app (from a messaging app, only the ones you sent): those held for your answer (name, kind, size, the source each would become, when it expires), the latest decisions, the day's count and the limits; a held file is in the data folder, never in a run, a prompt or the sources folder",
      "natural": {"class": "R", "since": 1, "order": 13, "privacy": "own", "cost": "none",
@@ -1455,7 +1470,7 @@ GROUPS = {
     "instructions-write": {"operations": ("instructions-set", "instructions-add"), "kind": None},   # writing the person's standing instructions (L40): the terminal and the page alone BY DEFAULT, whatever a policy lists today (a later package makes it a grant); not `instructions`, the read operation of the group `read`
     "profile-edit": {"operations": ("profile-set", "profile-accept", "profile-reject", "profile-propose"), "kind": None},   # writing an agent's profile, or proposing a change to it (L40, AC1): set, accept and reject are the terminal's and the page's alone BY DEFAULT, whatever a policy lists, and a proposal writes nothing; not `profile`, the read operation of the group `read` (one group, not two: the policy record has room for a few groups more, runtime/tests/test_policy_widening_mask.py)
     "verdict": {"operations": ("verdict",), "kind": None},
-    "sources": {"operations": ("source-add", "source-import", "source-refresh", "source-describe", "sources"), "kind": None},
+    "sources": {"operations": ("source-add", "source-import", "source-refresh", "source-describe", "sources", "source-versions", "source-version-file"), "kind": None},
     # ATT-1: files sent through a messaging app. `add-sources` is the group of everything about them (a messaging app takes a file only when its policy lists it,
     # by default none does; the page keeps its ceiling unless its policy narrows it; the MCP mode has no row). `add-sources-direct` is a grant of the messaging
     # channel: the file a listed sender sends becomes a version of a source at once, with no card; it holds the one call the bridge makes after a fetch
