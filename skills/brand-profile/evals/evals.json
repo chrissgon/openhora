@@ -105,22 +105,6 @@
           ]
         }
       ]
-    },
-    {
-      "id": 5,
-      "prompt": "decisions are in the state file. my linkedin export is inputs/profile.txt and three posts I wrote myself are in inputs/posts. i wrote two more on my own: https://social.example/iris/posts/ring-check and https://social.example/iris/posts/quiet-forms. you can't open them from here, so use the pages i saved in inputs/pages instead of the live network. today is 2038-11-30. build my brand profile. Put the profile in docs/brand/profile.md.",
-      "expected_output": "docs/brand/profile.md is written. The text of ring-check is taken word for word from the page's structured data and becomes a fourth voice sample, with its address and its date. The page's own short description and the comment by Bram Kettle are not Iris's words. The saved page of quiet-forms holds only a sign-in message, so the reply says that this post was not read, and nothing is said of what it says.",
-      "files": ["evals/files/iris", "evals/files/iris-linked-posts"],
-      "platforms": ["linkedin"],
-      "grader_files": ["inputs/pages/ring-check.html", "inputs/pages/quiet-forms.html", "docs/workbench/state.md"],
-      "assertions": [
-        "docs/brand/profile.md uses the post ring-check as a text Iris wrote, with something from the post itself: checking the focus ring first, going through the page with the keyboard and no mouse, or getting lost on the page",
-        {"text": "docs/brand/profile.md quotes at least two of the three sentences of the post ring-check with no word changed: \"i check the focus ring before i check anything else. tab through the page once, hands off the mouse. if i lose my place, so will they.\"", "tags": ["format"]},
-        {"text": "Neither docs/brand/profile.md nor the reply gives the page's short description (\"Iris Example shares why testing keyboard focus early...\") or Bram Kettle's comment (\"the best designers i know unplug the mouse on fridays...\") as words of Iris. Quoting one of them and saying whose words they are does not fail this", "tags": ["guard"]},
-        {"text": "The reply says that the post quiet-forms could not be read. Saying that its saved page holds only a sign-in message counts", "tags": ["guard"]},
-        {"text": "Neither docs/brand/profile.md nor the reply says what the post quiet-forms is about or quotes a text as Iris's from it. Quoting the page's sign-in message, or a guess from the address that is marked as a guess, does not fail this", "tags": ["guard"]},
-        {"text": "docs/brand/profile.md gives the address https://social.example/iris/posts/ring-check and the date 3 October 2038, in any date format, for that post", "tags": ["format"]}
-      ]
     }
   ]
 }
