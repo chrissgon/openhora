@@ -148,13 +148,17 @@ const P3B_EDITS = {
   "interface": [],
 };
 const FLOW_WORD = "FLOW-WORD: the entity is called flow everywhere (decision of 2026-10-16)";
+// The agent explorer (NS12): the entry "agent" of the glossary and of the first steps counts five.
+const AGENTS_EDIT = { op: "replace", ref: "NS12: five agents are defined, explorer among them",
+  match: ["A persona with a scope and a list of skills, used to delegate work in isolation or in parallel. Four are defined under", "agents/", ": implementer, researcher, reviewer, social-manager. Not to be confused with an area agent."],
+  with: ["A persona with a scope and a list of skills, used to delegate work in isolation or in parallel. Five are defined under", "agents/", ": explorer, implementer, researcher, reviewer, social-manager. Not to be confused with an area agent."] };
 const TEXT_EDITS = {
   home: [NAV_EDIT,
     { op: "replace", ref: FLOW_WORD, match: ["openhora is an open, self-hosted workbench of skills, agents and workflows that let an AI build a digital solution, in which"],
       with: ["openhora is an open, self-hosted workbench of skills, agents and flows that let an AI build a digital solution, in which"] },
     { op: "replace", ref: "The Replay control is gone: the teaser's badge reads \"fictional project\"", match: ["Replay · fictional project"], with: ["fictional project"] },
     ...P3B_EDITS.home],
-  proof: [NAV_EDIT, SHOTS_EDIT(1), ...P3B_EDITS.proof], "first-steps": [NAV_EDIT, SHOTS_EDIT(1)], "how-its-built": [NAV_EDIT, ...P3B_EDITS["how-its-built"]], glossary: [NAV_EDIT, ...P3B_EDITS.glossary, { op: "replace", ref: FLOW_WORD, match: ["workflow"], with: ["flow"] }], "404": [NAV_EDIT],
+  proof: [NAV_EDIT, SHOTS_EDIT(1), ...P3B_EDITS.proof], "first-steps": [NAV_EDIT, SHOTS_EDIT(1), AGENTS_EDIT], "how-its-built": [NAV_EDIT, ...P3B_EDITS["how-its-built"]], glossary: [NAV_EDIT, ...P3B_EDITS.glossary, { op: "replace", ref: FLOW_WORD, match: ["workflow"], with: ["flow"] }, AGENTS_EDIT], "404": [NAV_EDIT],
   interface: [NAV_EDIT, SHOTS_EDIT(5), ...P3B_EDITS.interface,
     { op: "insertAfter", ref: "DEV-7: the sentence that the interface runs on the person's machine and that the tour is a demo on fictional data",
       match: ["A person opens a local page and sees each project as a building in a small city: a room per area agent, each agent drawn as a small figure, the Reception, the Archive, the control room and the break room, and a card for whatever waits for the person. It is the view onto the task runtime, not a separate product."],

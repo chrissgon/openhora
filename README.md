@@ -36,7 +36,7 @@ The fourteen principles of [AGENTS.md](AGENTS.md), in one line each (when two pu
 
 ```
 skills/<name>/      one folder per skill, flat; the prefix is the area (biz, product, brand, design, eng, ops, mkt, ai, core, asst, flow)
-agents/             four harness-neutral agents for delegated work: implementer, researcher, reviewer, social-manager
+agents/             five harness-neutral agents for delegated work: explorer, implementer, researcher, reviewer, social-manager
 shared/references/  security.md, the one cross-cutting reference, and platforms/: one reference and one data file per social platform
 shared/scripts/     the one source of every script more than one skill carries; scripts/sync_copies.py writes the copies
 contracts/          what skills read and write in a target project: project-layout.md, state.md, environment.md, runtime.md, secrets.md, vote-data.md
