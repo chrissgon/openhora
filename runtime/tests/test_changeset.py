@@ -406,8 +406,9 @@ def decomposed(text: str) -> str:
 
 
 TAKEN = ["a b.txt", "f (1).txt", "a,b", "D'Ávila", "a+b", "P&D", "x@y.md",      # each new sign
-         "relatório.txt", "\u00c7/ǅ/ʰ/日本.txt", "nº ٣.txt", "हिन्दी.txt", "ไทย.txt", "q̣́.txt",      # each category
-         "отчёт v2.txt", "отчёт.txt", "αβγ-abc.txt", "straße.txt", "src/a b/\u00e7\u00e3o.py", "a.-_b"]
+         "relatório.txt", "\u00c7/ǅ/ˈ/日本.txt", "nº ٣.txt", "हिन्दी.txt", "ไทย.txt", "q̣́.txt",      # each category
+         "отчёт v2.txt", "отчёт.txt", "αβγ-abc.txt", "straße.txt", "src/a b/\u00e7\u00e3o.py", "a.-_b",      # the last two: 'ª', 'º' and the full-width digits have a plain form and are taken
+         "1ª", "資料２", "ก\u0e49.txt", "Ա.txt", "Ꭰ-a.txt"]
 REFUSED = {
     "a sign that is not listed": ["a=b", "a:b", "a\\b", "a*b", "a?b", "a[b]", "a|b", "a<b", "a>b", 'a"b', "a;b", "$a", "`a`", "~a", "a!b", "a#b", "a%b", "a^b", "a{b}"],
     "another category": ["😀.txt", "a–b", "a\u00a0b", "a\u200bb", "a\u202eb", "a\nb", "a\tb", "a\u3000b", "a½", "Ⅳ", "a\udce9", "a\ue000", "．git"],
@@ -417,6 +418,11 @@ REFUSED = {
                        "a\uffa0b", "a\U000e0100b", "a\U000e01efb"],
     "plain letters on a Mac": ["opencode.j\u017fon", "\ufb00", "\ufb01le", "\ufb06"],
     "a word of two alphabets": ["\u0430pp.py", "src/p\u0430y.py", "a\u03bf", "\u03b1\u0430", "p\u0301\u0430"],
+    "ends with a space or a dot": ["a b.", "a .", "\u00e7.", ".git .", "a b./x"],
+    "an alphabet that looks like Latin, beside it": ["\u0531a", "a\u13a0", "\u2c81a", "\ua4d0a", "a\u1401"],
+    "a plain letter written another way": ["\uff41pp.py", "\U0001d41app.py", "\u02b0", "\u2113", "\uff21"],
+    "a mark that is not on a letter": ["\u0301", "1\u0301", "a-\u0301", "a \u0301", "\u00e7/\u0301"],
+    "a mark of another script on a Latin, Greek or Cyrillic letter": ["a\U00016fe4b", "a\u0e49", "\u03b1\u05b0", "\u0434\u064e", "q\u0323\u0e49"],
     "as before": ["", ".", "..", ".git", "á/.GIT", "../á", "á/../b", "á//b", "á/", "/á", "é" * 1025],
 }
 
@@ -432,7 +438,7 @@ def test_every_code_point_gets_the_same_answer_and_none_taken_is_one_that_nobody
     unseen = []
     for code in range(0x110000):
         c = chr(code)
-        for name in (c, f"1{c}1"):      # digits, so that no word of two alphabets is made
+        for name in (c, f"1{c}1", f"\u0e01{c}"):      # digits make no word of two alphabets; a Thai letter takes a mark
             if name != "1/1" and both_take(provider, name) and any(a <= code <= b for a, b in hidden_text.REFUSED):
                 unseen.append(f"U+{code:04X}")
     assert unseen == []
@@ -440,7 +446,7 @@ def test_every_code_point_gets_the_same_answer_and_none_taken_is_one_that_nobody
 
 def test_the_providers_patterns_take_the_new_names_and_no_new_sign_of_a_pattern():
     provider = provider_module()
-    for glob in ("src/a b (1).txt", "docs/a\u00e7\u00e3o/*", "D'Ávila, P&D + x@y.md", "src/*.py", "-x*"):
+    for glob in ("src/a b (1).txt", "docs/a\u00e7\u00e3o/*", "D'Ávila, P&D + x@y.md", "src/*.py", "-x*", "\u043e\u0442\u0447*", "*\u0447?"):
         assert provider.check_glob(glob) == glob
     for glob in ("a$b", "a=b*", "a  *", "\u0430pp*", "a/**", "../\u00e7*"):
         with pytest.raises(provider.ProviderError):
@@ -453,6 +459,9 @@ def test_the_providers_patterns_take_the_new_names_and_no_new_sign_of_a_pattern(
     ("a\u00e7\u00e3o/x.txt", decomposed("a\u00e7\u00e3o/"), True),
     ("A\u00e7\u00e3o/x.txt", "a\u00e7\u00e3o/", True),
     ("a\u00e7\u00e3o2/x.txt", "a\u00e7\u00e3o/", False),
+    ("strasse/x.txt", "straße/", True),      # an entry that is not ASCII covers the ASCII spelling a Mac reads as its folder
+    ("strasse/x.txt", "straße/*", True),
+    ("Segredos/x.txt", "segredos/", False),      # both ASCII: compared as before
     ("straße/x.txt", "stra?e/*", True),      # folding makes two letters of one: what was protected as written stays so
 ])
 def test_a_protected_path_that_is_not_ascii_is_covered_in_every_spelling(path, entry, protected):

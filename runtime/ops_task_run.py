@@ -897,10 +897,10 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
                **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
-    lines += [f"- {item['change']}: {hidden_text.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
-    lines += [f"- removed: {hidden_text.shown_path(rel)}" for rel in made["removed"]]
-    listed = [f"- refused: {hidden_text.shown_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
-    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.shown_path(item['path'])}" for item in left]
+    lines += [f"- {item['change']}: {hidden_text.line_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
+    lines += [f"- removed: {hidden_text.line_path(rel)}" for rel in made["removed"]]
+    listed = [f"- refused: {hidden_text.line_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
+    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"],

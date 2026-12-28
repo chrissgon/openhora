@@ -107,30 +107,40 @@ NAME_SIGNS = " (),'+&@"      # ASCII, besides letters, digits, '_', '.' and '-'
 NAME_CATEGORIES = ("Lu", "Ll", "Lt", "Lm", "Lo", "Nd", "Mn", "Mc")      # outside ASCII: letters, marks and digits
 NAME_UNSEEN = ((0x034F, 0x034F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180D), (0x180F, 0x180F), (0x3164, 0x3164),
                (0xFE00, 0xFE0F), (0xFFA0, 0xFFA0), (0xE0100, 0xE01EF))      # in those categories, and nobody sees them
-NAME_AS_PLAIN = ((0x017F, 0x017F), (0xFB00, 0xFB06))      # a Mac opens them as plain letters
-ALPHABETS = ("LATIN", "GREEK", "CYRILLIC")
+NAME_PLAIN_TAKEN = "\u00aa\u00ba\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19"      # the only ones with an ASCII form (NFKC)
+ALPHABETS = ("LATIN", "GREEK", "CYRILLIC", "ARMENIAN", "CHEROKEE", "COPTIC", "LISU", "CANADIAN")      # they look alike
+MARKED = ("LATIN", "GREEK", "CYRILLIC")      # their letters take only a mark that Unicode names COMBINING
 
 
 def takes_part(part: str) -> bool:
     """One part of a path: what PART takes, or a name in NFC of the characters above that does not begin with a
-    space or '-', end with a space or hold two spaces together, and has no word of two alphabets."""
+    space or '-', end with a space or '.' or hold two spaces together, has no word of two alphabets, no other
+    writing of a plain letter, and no mark but after a letter or a mark."""
     if PART.fullmatch(part):
         return True
-    if (not part or part[0] in " -" or part[-1] == " " or "  " in part
+    if (not part or part[0] in " -" or part[-1] in " ." or "  " in part
             or unicodedata.normalize("NFC", part) != part):
         return False
     word = set()      # the alphabets of the letters of the word being read; a mark does not end it
+    letter = None      # the alphabet of the letter the next mark would sit on; None when a mark has no place there
     for c in part:
         category = unicodedata.category(c)
         if c.isascii():
             if not (c.isalnum() or c in "_.-" or c in NAME_SIGNS):
                 return False
-        elif category not in NAME_CATEGORIES or any(a <= ord(c) <= b for a, b in NAME_UNSEEN + NAME_AS_PLAIN):
+        elif (category not in NAME_CATEGORIES or any(a <= ord(c) <= b for a, b in NAME_UNSEEN)
+              or (c not in NAME_PLAIN_TAKEN and unicodedata.normalize("NFKC", c).isascii())):
             return False
-        alphabet = unicodedata.name(c, "").split(" ")[0]
-        if category.startswith("L") and alphabet in ALPHABETS:
-            word.add(alphabet)
-        elif not category.startswith("M"):
+        name = unicodedata.name(c, "")
+        if category.startswith("M"):
+            if letter is None or (letter in MARKED and not name.startswith("COMBINING")):
+                return False
+            continue
+        alphabet = name.split(" ")[0]
+        letter = alphabet if category.startswith("L") else None
+        if letter in ALPHABETS:
+            word.add(letter)
+        else:
             word = set()
         if len(word) > 1:
             return False
@@ -145,15 +155,19 @@ def same_file_key(path: str) -> str:
 
 def matches(path: str, globs) -> bool:
     """True when an entry of the project's protected_paths covers path: fnmatch.fnmatchcase of the whole relative
-    path (so `*` crosses `/`), or an entry that ends in `/` and starts the path. Case-sensitive for an ASCII path; a
-    path that is not ASCII is also compared by same_file_key, so that no spelling of it passes the list. It protects
+    path (so `*` crosses `/`), or an entry that ends in `/` and starts the path. Case-sensitive when path and entry are
+    ASCII; when one is not, they are also compared by same_file_key, so that no spelling passes the list. It protects
     too much rather than too little; the list is the project's, and no default is written here."""
-    globs = list(globs or ())
-    forms = [(path, globs)]
-    if not path.isascii():      # beside the path as written, never instead of it: folding can change how many letters there are
-        forms.append((same_file_key(path), [same_file_key(g) for g in globs]))
-    return any(fnmatch.fnmatchcase(name, glob) or (glob.endswith("/") and name.startswith(glob))
-               for name, entries in forms for glob in entries)
+    def covers(name: str, entry: str) -> bool:
+        return fnmatch.fnmatchcase(name, entry) or (entry.endswith("/") and name.startswith(entry))
+
+    for glob in globs or ():
+        if covers(path, glob):
+            return True
+        # beside the comparison as written, never instead of it: folding can change how many letters there are
+        if not (path.isascii() and glob.isascii()) and covers(same_file_key(path), same_file_key(glob)):
+            return True
+    return False
 
 
 def _spelled_twice(tracked, records):
