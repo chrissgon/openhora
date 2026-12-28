@@ -291,35 +291,35 @@ def _budget(ctx: dict, agent, routing: dict, keys=None):
     return None if routing["billing"] not in (None, "metered") else (found and autonomy.run_budget(found["entry"], found["spent"], per_run)) or per_run
 
 
-def task_limits(task: dict, budget, ceiling=None) -> dict:
-    """The spend limit and the time limit a task's run is given (R24): {"max_cost", "timeout", "cost_named", "timeout_named"}. The spend
+def task_limits(task: dict, budget, ceiling=None, per_run=None) -> dict:
+    """The spend limit and the time limit a task's run is given (R24): {"max_cost", "timeout", "cost_named", "timeout_named", "day"}. The spend
     limit is the task's own `max_cost_usd` (a flow's key), or without one the `ceiling` of the model (`task_ceiling_usd` of the gate file,
     #1590), unless the run's budget (_budget: the day's cap, or the per-run limit) is smaller; None when nothing sets one. `timeout` is the
-    task's own `timeout_seconds`, or None to leave the gate file's. `cost_named` and `timeout_named` are the task's own values when in force."""
+    task's own `timeout_seconds`, or None to leave the gate file's. `cost_named` and `timeout_named` are the task's own values when in force;
+    `day` is True when the limit is what is left of the agent's day: a budget under `per_run`, the limit of any run on a paid key."""
     own_cost, own_time = task.get("max_cost_usd"), task.get("timeout_seconds")
     cost = min((x for x in (budget, ceiling if own_cost is None else own_cost) if x is not None), default=None)
-    return {"max_cost": cost, "timeout": own_time,
+    return {"max_cost": cost, "timeout": own_time, "day": None not in (budget, per_run) and cost == budget < per_run and budget != ceiling,
             "cost_named": own_cost if own_cost is not None and cost == own_cost else None, "timeout_named": own_time}
 
 
 def limit_reached(limits: dict, result: dict):
-    """The sentence that names the limit of its own a task's failed run reached, or None: its cost limit, when no new start was allowed
-    (result["cost_stop"], lab.run_skill's cost_of), when the key proxy ended the run at it (result["money_stop"]) or when the cost the
-    attempts reported (lab.reported_usage) is at it; its time limit, when
-    the run failed by timeout. None too when the limit in force is not the task's own: the failure then keeps its reason (the last attempt's,
-    ending in lab.NOT_ALLOWED or lab.NOT_KNOWN). The cost sentences are phrases (refusal_note.cost_stopped): stored in English."""
-    stop = result.get("cost_stop")
-    if stop and limits["cost_named"] is not None:
+    """The sentence of the limit a task's failed run reached, or None: the failure then keeps its reason (the last attempt's, ending in
+    lab.NOT_ALLOWED or lab.NOT_KNOWN when no start was left). First the dollars (result["money_stop"]), whatever ended the run after them; then the
+    task's own cost limit, when no new start was allowed (result["cost_stop"]) or the attempts reported as much (lab.reported_usage), and its time
+    limit; last the count of tokens. The sentences are phrases, stored in English (refusal_note.cost_stopped, limit_stopped)."""
+    stop, own, money, tokens = result.get("cost_stop"), limits["cost_named"], result.get("money_stop"), bool(result.get("budget_stop"))
+    if money is not None:      # what is left of a day's cap is not "the most one task may use": no sentence says that one yet (#1590)
+        return refusal_note.cost_stopped("TASK_COST_STOPPED", own, max(money, own)) if own is not None else None if limits["day"] else refusal_note.limit_stopped(result, limits["max_cost"])
+    if stop and own is not None:
         key = "TASK_COST_UNKNOWN" if stop["spent"] is None else "TASK_COST_PAUSED" if stop["paused"] else "TASK_COST_STOPPED"
         return refusal_note.cost_stopped(key, stop["limit"], stop["spent"])
-    failure = result.get("failure") or {}
-    if failure.get("kind") == "timeout" and limits["timeout_named"] is not None:
+    if (result.get("failure") or {}).get("kind") == "timeout" and limits["timeout_named"] is not None and not tokens:
         return f"the task's time limit was reached: timeout_seconds {limits['timeout_named']}"
-    spent = result.get("money_stop")
-    spent = (result.get("reported") or {}).get("cost_usd") if spent is None else max(spent, limits["cost_named"] or 0)      # #1590
-    if limits["cost_named"] is not None and isinstance(spent, (int, float)) and not isinstance(spent, bool) and spent >= limits["cost_named"]:
-        return refusal_note.cost_stopped("TASK_COST_STOPPED", limits["cost_named"], spent)
-    return None
+    spent = (result.get("reported") or {}).get("cost_usd")
+    if own is not None and isinstance(spent, (int, float)) and not isinstance(spent, bool) and spent >= own:
+        return refusal_note.cost_stopped("TASK_COST_STOPPED", own, spent)
+    return refusal_note.limit_stopped(result, None) if tokens else None
 
 
 def _agents_of_the_day(ctx: dict, keys=None) -> dict:

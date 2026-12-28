@@ -19,7 +19,6 @@ lab = st.load("lab")
 ops_runs = st.load("ops_runs")
 phrases = st.load("phrases")
 
-SUFFIX = " (the key proxy stopped the run at its limit in dollars)"
 PRICE = {"input_usd_per_mtok": 2.0, "output_usd_per_mtok": 10.0, "cache_read_usd_per_mtok": 0.1, "cache_write_usd_per_mtok": 4.0}
 
 
@@ -57,7 +56,7 @@ def test_a_few_dear_tokens_stop_the_run_with_one_start_and_no_pause(world, tmp_p
     plan_starts(world, word, "ok")
     meters(monkeypatch, count(1.0, refused=11, cache_write=260_000))      # 0.26 million tokens, 1.04 dollars
     out = run_task(world)
-    assert starts(world) == 1 and not paused(world, tmp_path) and out["status"] == "failed" and out["failure"]["reason"].endswith(SUFFIX)
+    assert starts(world) == 1 and not paused(world, tmp_path) and out["status"] == "failed" and out["failure"]["reason"] == phrases.en("TASK_LIMIT_USD").format(limit="1.00")
     assert boxes == [{"prices": {"m": PRICE}, "tokens": 100_000_000, "usd": 1.0}]
 
 
