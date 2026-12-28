@@ -7,6 +7,7 @@ import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
 import { arrowNav } from "../frame/arrows.js";
 import { section, command, failure, emptyBlock } from "./place-panel.js";
+import { loadingLine } from "./spinner.js";
 import { bust } from "./bust.js";
 
 /** The columns, in their order, with their muted lines. */
@@ -40,21 +41,34 @@ export function taskName(task) {
 /**
  * @typedef {{ id: string, title: string, agent: string | null, state: string, extra?: string | null, whole?: boolean, held?: { reason: string, command: string } | null }} TaskRow
  * @typedef {{ state: "ready" | "error", error?: string | null, room: string, waiting?: TaskRow[], todo?: TaskRow[], doing?: TaskRow[], done?: TaskRow[],
- *   doneNote?: string | null, back?: string | null, sheet?: "half" | "full" | null }} BoardModel
+ *   doneNote?: string | null, doneFailed?: boolean, doneLoading?: string | null, finished?: boolean, back?: string | null, sheet?: "half" | "full" | null }} BoardModel
+ * `doneFailed`: `doneNote` is of a read that failed, drawn with Try again. `doneLoading`: the words of the Done column while its day is being read.
+ * `finished`: the room has tasks that are over.
+ * @typedef {{ key: string, node: HTMLElement | null }} Kept the failure or the loading line of the Done column, kept while it says the same
  */
 
 /**
  * @param {BoardModel} model
- * @param {{ onOpenTask?: (id: string) => void, onCopy?: (text: string) => unknown, onRetry?: () => void,
+ * @param {{ onOpenTask?: (id: string) => void, onCopy?: (text: string) => unknown, onRetry?: () => unknown, kept?: Kept,
  *   agentLook?: (agent: string) => import("../office/art/character/appearance.js").Appearance | undefined }} handlers
  * @returns {import("./place-panel.js").PanelView}
  */
-export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook }) {
+export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook, kept = { key: "", node: null } }) {
   const base = { title: model.room, name: `${model.room} board`, back: model.back, sheet: model.sheet };
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry, model.room)] };
   const columns = COLUMNS.map((c) => ({ ...c, tasks: /** @type {TaskRow[]} */ (model[/** @type {"waiting" | "todo" | "doing" | "done"} */ (c.key)] || []) }));
-  const doneNote = model.doneNote ? h("p", { class: "wb-blk-t-small wb-blk-t-muted", role: "status", text: model.doneNote }) : null;
-  if (!columns.some((c) => c.tasks.length) && !doneNote) return { ...base, name: `${model.room} board, empty`, body: [emptyBlock("No task in this room yet.")] };
+  /** A node that is told once: the same one while it says the same. @param {string} key @param {() => HTMLElement} make */
+  const once = (key, make) => {
+    if (kept.key !== key || !kept.node) { kept.key = key; kept.node = make(); }
+    return kept.node;
+  };
+  let doneNote = null;
+  if (model.doneFailed) doneNote = once(`failed ${model.room}`, () => failure(model.doneNote, onRetry, `clock ${model.room}`));
+  else if (model.doneNote) doneNote = h("p", { class: "wb-blk-t-small wb-blk-t-muted", role: "status", text: model.doneNote });
+  const loading = model.doneLoading ? once(`loading ${model.room}`, () => loadingLine(String(model.doneLoading))) : null;
+  if (!columns.some((c) => c.tasks.length) && !doneNote && !loading) {
+    return { ...base, name: `${model.room} board, empty`, body: [emptyBlock(model.finished ? "No open task in this room." : "No task in this room yet.")] };
+  }
 
   /** @param {TaskRow} task */
   const row = (task) => {
@@ -86,6 +100,8 @@ export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook }) {
     return section(c.title, { count: c.tasks.length + (doing ? waiting : 0), note: doing && !waiting ? null : c.note },
       h("ul", { class: "pui-list pui-hoverable wb-blk-pl-tasks" }, ...c.tasks.map(row)));
   });
+  const done = COLUMNS[3];
+  if (loading) body.push(section(done.title, { note: done.note }, loading));
   const holder = h("div", { class: "wb-blk-pl-board" }, ...body, doneNote);
   // one list for the keys: the arrows move through every row of the board, Enter opens one (the button's own)
   arrowNav(holder, ".wb-blk-pl-task");

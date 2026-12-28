@@ -1057,3 +1057,200 @@ console.log(JSON.stringify(rows.map((row, i) => ({ reason: reasons[i], said: row
 """)
     assert len(out) > 10
     assert [row for row in out if row["said"] != row["want"]] == []
+
+
+# --- after the review of part 4 -------------------------------------------------------------------------------------------------------------
+
+# one room with a task to do, a decision that waits, and nothing done; the clock of the day the tasks end on
+ROOM = r"""
+const CLOCK = { day_start: "2026-09-30T00:00:00Z", day_end: "2026-10-01T00:00:00Z", offset_minutes: -180 };
+const task = (id, state, more = {}) => ({ id, title: "Bake", state, ...more });
+const roomOfTasks = (tasks) => ({ requests: [{ id: 1, title: "Bread", tasks }], pending: [], held: [] });
+READY.agents = { agents: [] };
+const panel = () => one(PLACE);
+// the clock is asked as the page starts, before a test says how it answers: the reads already out are refused here
+const clockFails = async () => { for (const read of NOW.held.filter((r) => r.name === "clock")) { NOW.held.splice(NOW.held.indexOf(read), 1); read.no(new ApiError(500, "internal", "internal error")); } await settle(); };
+const bySection = (name) => all("section", panel()).find((s) => s.attrs["aria-label"] === name);
+"""
+
+
+def room(tmp_path, body: str, *, phone: bool = False, state: str = "held") -> dict:
+    return scene(tmp_path, state, ROOM.replace("PLACE", json.dumps(".wb-blk-psheet" if phone else ".wb-scr-overlay")) + body, phone=phone)
+
+
+def test_the_held_sentences_say_what_is_true_of_every_case_of_their_reason():
+    text = (cards.INTERFACE / "js" / "app" / "models" / "board.js").read_text(encoding="utf-8")
+    for line in ('image: "The environment this task runs in cannot be used now."', 'credential: "The access key of the model is not set or cannot be read."',
+                 'waiting: "The task waits for another task."', 'other: "openhora held this task for a reason the page does not know."',
+                 '"start it by hand": "openhora never starts this kind of task by itself; run it from the terminal."'):
+        assert line in text, line
+
+
+@needs_node
+@pytest.mark.parametrize("clock", ["held", "failed", "read"])
+def test_a_day_shows_a_time_only_once_the_runtimes_clock_is_read(tmp_path, clock):
+    seen = scene(tmp_path, "held", r"""
+NOW.ok = { activitySummary: """ + json.dumps({**SUMMARY, "reviews_approved": [{"decision": 7, "task": 6, "at": "2026-09-30T13:00:00Z"}]}) + r""",
+  pendingItem: { id: 7, kind: "review", title: "Bake" } };
+if (""" + json.dumps(clock) + r""" === "read") NOW.ok.clock = { offset_minutes: -180 };
+if (""" + json.dumps(clock) + r""" === "failed") NOW.by = { clock: [500, "internal", "internal error"] };
+await go("/agent-decisions/2026-09-30");
+if (""" + json.dumps(clock) + r""" === "failed") for (const read of NOW.held.filter((r) => r.name === "clock")) { NOW.held.splice(NOW.held.indexOf(read), 1); read.no(new ApiError(500, "internal", "internal error")); }
+free(); await settle(); free(); await settle();
+const row = one(".wb-blk-tk-row", desk());
+console.log(JSON.stringify({ time: one(".wb-blk-tk-time", row).textContent, name: row.attrs["aria-label"] }));
+""")
+    if clock == "read":
+        assert seen["time"] == "10:00" and seen["name"].endswith(", task #6, 10:00"), seen
+    else:
+        assert seen == {"time": "", "name": "review, Bake, approved between agents, task #6"}
+
+
+@needs_node
+def test_a_decision_whose_later_read_failed_is_named_by_its_number(tmp_path):
+    seen = cards.node(tmp_path, r"""
+import { dayOf } from "@JS@/app/models/day.js";
+const summary = { value: { reviews_approved: [{ decision: 7, task: 6, at: "2026-09-30T13:00:00Z" }] }, error: null, loaded: true };
+const item = { value: { id: 7, kind: "review", title: "Bake" }, error: { status: 404, word: "not_found", message: "no such decision" }, loaded: true };
+console.log(JSON.stringify(dayOf("2026-09-30", { summary, items: { 7: item } }).reviews[0].title));
+""")
+    assert seen == "Decision 7"
+
+
+@needs_node
+def test_the_done_column_says_that_it_loads_while_the_clock_is_out(tmp_path):
+    seen = room(tmp_path, r"""
+NOW.ok = { ...READY, status: roomOfTasks([task(2, "planned"), task(3, "done", { done_at: "2026-09-30T09:00:00Z" })]) };
+delete NOW.ok.clock;
+await go("/object/board/reception"); free(); await settle();
+const done = bySection("Done");
+const out = { text: done && done.textContent, loading: done ? all(".wb-blk-loading", done).length : 0, counts: done ? all(".pui-badge", done).length : -1 };
+const line = done && one(".wb-blk-loading", done);
+writeHook({ method: "POST" }); await settle();
+out.same = Boolean(line) && one(".wb-blk-loading", bySection("Done")) === line;
+NOW.ok.clock = CLOCK; free(); await settle();
+console.log(JSON.stringify({ ...out, after: all(".wb-blk-loading", panel()).length, done: all(".pui-badge", bySection("Done")).length }));
+""")
+    assert "Loading..." in seen["text"], seen
+    assert (seen["loading"], seen["counts"], seen["same"], seen["after"], seen["done"]) == (1, 0, True, 0, 1), seen
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+def test_a_clock_that_alone_failed_is_read_again_by_try_again(tmp_path, phone):
+    seen = room(tmp_path, r"""
+NOW.ok = { ...READY, status: roomOfTasks([task(2, "planned"), task(3, "done", { done_at: "2026-09-30T09:00:00Z" })]) };
+delete NOW.ok.clock;
+NOW.by = { clock: [500, "internal", "internal error"] };
+await go("/object/board/reception"); await clockFails(); free(); await settle();
+const count = () => NOW.asked.filter((name) => name === "clock").length;
+const first = one(".wb-blk-tfail", panel());
+writeHook({ method: "POST" }); await settle();
+const out = { said: panel().textContent.includes("What was done today could not be read."), same: one(".wb-blk-tfail", panel()) === first };
+let press = button("Try again", panel());
+press.focus();
+let before = count();
+press.click(); await settle();
+out.again = count() - before;
+out.told = one(".wb-blk-tfail", panel()) !== first && all(".wb-blk-tfail", panel()).length === 1;
+press = button("Try again", panel());
+out.on = at() === press && !press.attrs["aria-disabled"];
+delete NOW.by; NOW.ok.clock = CLOCK;
+press.click(); await settle(); free(); await settle();
+console.log(JSON.stringify({ ...out, gone: !button("Try again", panel()), inside: panel().contains(at()), done: Boolean(bySection("Done")) }));
+""", phone=phone)
+    assert seen == {"said": True, "same": True, "again": 1, "told": True, "on": True, "gone": True, "inside": True, "done": True}
+
+
+@needs_node
+@pytest.mark.parametrize("state, done_at", [("done", "2026-09-29T09:00:00Z"), ("cancelled", None), (None, None)], ids=["done-before", "cancelled", "none"])
+def test_a_room_with_finished_tasks_says_that_no_task_is_open(tmp_path, state, done_at):
+    seen = room(tmp_path, r"""
+const state = """ + json.dumps(state) + r""";
+NOW.ok = { ...READY, status: roomOfTasks(state ? [task(3, state, { done_at: """ + json.dumps(done_at) + r""" || undefined })] : []), clock: CLOCK };
+await go("/object/board/reception"); free(); await settle();
+console.log(JSON.stringify(panel().textContent));
+""")
+    assert ("No open task in this room." if state else "No task in this room yet.") in seen, seen
+
+
+@needs_node
+@pytest.mark.parametrize("cached", [False, True], ids=["cold", "read-before"])
+@pytest.mark.parametrize("row", ["task", "decision"])
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+def test_a_row_of_a_board_takes_the_focus_into_what_it_opens(tmp_path, phone, row, cached):
+    seen = room(tmp_path, PRESSED + r"""
+const item = """ + json.dumps(cards.ITEMS["question"]) + r""";
+NOW.ok = { ...READY, status: """ + json.dumps(detail.STATUS) + r""", agents: """ + json.dumps(detail.AGENTS) + r""", pendingItem: item, clock: CLOCK };
+const rows = () => all(".wb-blk-pl-task", panel()).filter((b) => b.attrs["data-id"].startsWith(""" + json.dumps(row) + r"""));
+const pressRow = async () => { const b = rows()[0]; b.focus(); b.click(); await settle(); };
+if (""" + json.dumps(cached) + r""") { await go("/object/board/reception"); free(); await settle(); await pressRow(); free(); await settle(); await go(""); }
+opener.focus();
+await go("/object/board/reception"); free(); await settle();
+await pressRow();
+const close = () => all("button", panel()).find((b) => b.attrs["aria-label"] === "Close");
+const first = at() === close();
+free(); await settle();
+console.log(JSON.stringify({ first, then: at() === close(), board: rows().length }));
+""", phone=phone)
+    assert seen == {"first": True, "then": True, "board": 0}
+
+
+@needs_node
+def test_two_rows_with_one_title_have_keys_made_of_their_ids(tmp_path):
+    seen = room(tmp_path, r"""
+NOW.ok = { ...READY, status: roomOfTasks([task(2, "planned"), task(4, "planned")]), clock: CLOCK,
+  activitySummary: { reviews_approved: [{ decision: 7, task: 6, at: "2026-09-30T13:00:00Z" }, { decision: 8, task: 6, at: "2026-09-30T13:00:00Z" }] },
+  pendingItem: { kind: "review", title: "Bake" } };
+const keys = (cls) => all(cls, panel()).map((b) => b.attrs["data-key"]);
+await go("/object/board/reception"); free(); await settle();
+const board = keys(".wb-blk-pl-task");
+await go("/agent-decisions/2026-09-30"); free(); await settle(); free(); await settle();
+console.log(JSON.stringify({ board, day: keys(".wb-blk-tk-row") }));
+""")
+    assert seen == {"board": ["task task:2", "task task:4"], "day": ["decision 7", "decision 8"]}
+
+
+@needs_node
+def test_a_day_of_a_marked_project_is_not_named_as_a_read_that_failed(tmp_path):
+    seen = cards.node(tmp_path, page("marked", DAY) + r"""
+console.log(JSON.stringify(all('[role="region"]', one(".wb-scr-overlay"))[0].attrs["aria-label"]));
+""")
+    assert seen == "Decisions agents took on 2026-09-30"
+
+
+@needs_node
+def test_another_days_try_again_is_not_off_for_the_read_of_the_one_left(tmp_path):
+    seen = scene(tmp_path, "broke", r"""
+await go("/agent-decisions/2026-09-30");
+NOW.answer = null;
+button("Try again").click(); await settle();
+NOW.by = { activitySummary: [500, "internal", "internal error"] };
+await go("/agent-decisions/2026-09-29"); await settle();
+console.log(JSON.stringify(button("Try again").attrs["aria-disabled"] || null));
+""")
+    assert seen is None
+
+
+@needs_node
+def test_a_board_of_another_room_is_opened_not_put_in_the_place_of_the_one_drawn(tmp_path):
+    seen = scene(tmp_path, "held", PRESSED + r"""
+await go(""" + json.dumps(BOARD) + r""");
+await answer(null);
+const other = elsewhere();
+other.focus();
+await go("/object/board/nobody");
+console.log(JSON.stringify(desk().contains(at())));
+""")
+    assert seen is True
+
+
+@needs_node
+def test_the_sentence_of_why_a_task_is_held_is_not_cut(tmp_path):
+    seen = room(tmp_path, r"""
+NOW.ok = { ...READY, status: { ...roomOfTasks([task(2, "ready")]), held: [{ task_id: 2, reason: "stopped" }] }, clock: CLOCK };
+await go("/object/board/reception"); free(); await settle();
+const line = all(".wb-blk-t-muted", panel()).find((n) => n.textContent.startsWith("held: "));
+console.log(JSON.stringify(line.attrs.class));
+""")
+    assert "wb-blk-pl-cut" not in seen, seen

@@ -68,7 +68,9 @@ def expected(key: str, status: dict) -> dict:
                 todo.append(row)
     waiting = [{"id": f"decision:{d['id']}", "title": d["title"], "agent": shown(d.get("agent")), "state": "waiting for you", "extra": f"{named(d, status)}waits for you: {d['kind']}"}
                for d in decisions]
-    return {"state": "ready", "room": dict(rooms())[key], "waiting": waiting, "todo": todo, "doing": doing, "done": []}
+    # no clock is given: a room with a task that ended says that its Done column is being read
+    ended = any(area(t.get("agent"))[0] == key and t["state"] == "done" and t.get("done_at") for r in status["requests"] for t in r["tasks"])
+    return {"state": "ready", "room": dict(rooms())[key], "waiting": waiting, "todo": todo, "doing": doing, "done": [], **({"doneLoading": "Loading..."} if ended else {})}
 
 
 @needs_node

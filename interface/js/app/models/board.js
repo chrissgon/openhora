@@ -16,6 +16,7 @@
 // them, never the runtime's own word.
 
 import { PLANNING, RECEPTION, TURN_REASONS, areaOf, shownName } from "./chrome.js";
+import { LOADING } from "./panel-state.js";
 import { requestLineOf } from "./request-name.js";
 
 /**
@@ -37,19 +38,19 @@ export const HELD_SENTENCES = Object.freeze({
   stopped: "The agent is stopped, so it starts nothing.",
   "cap: runs per day": "The agent used all its runs for today.",
   "cap: usd per day": "The agent used all its spend for today.",
-  credential: "The credential of the model is not set.",
+  credential: "The access key of the model is not set or cannot be read.",
   "secret store": "The service cannot read the secret store.",
-  image: "The eval image is not on this machine.",
+  image: "The environment this task runs in cannot be used now.",
   "dispatch off": "openhora is not starting tasks by itself now.",
   "agent at max_parallel": "Every slot of this agent is held; it starts when one ends.",
   "project at max_running": "The project runs as many tasks as it allows at once; it starts when one ends.",
   "artifact in use": "Another running task writes the same document; it starts when that one ends.",
   "a code task of the request runs": "Another code task of this request is running; code of one request runs one task at a time.",
   "could not start, tried again shortly": "It could not start just now; the next round tries again.",
-  "start it by hand": "The dispatcher never starts this kind of task on its own; run it from the terminal (run-next or run-step).",
-  waiting: "The task waits for another task; its reason is on its row.",
+  "start it by hand": "openhora never starts this kind of task by itself; run it from the terminal.",
+  waiting: "The task waits for another task.",
   "no enabled agent owns the task": "No enabled agent owns this task.",
-  other: "The dispatcher held this task for a reason the page does not know.",
+  other: "openhora held this task for a reason the page does not know.",
 });
 
 /**
@@ -162,7 +163,8 @@ export function roomName(id) {
 /**
  * One room's board, or null while it cannot be drawn: `status` or `agents` not answered, or a room whose only tasks are done ones with the clock still
  * out, of which nothing says whether today's are among them. The mount says why (`models/panel-state.js`). `clock` gives the Done column its day;
- * `clockError` says that its read failed.
+ * `clockError` says that its read failed, so that the board says it and offers to read it again; a clock still out, with rows to draw beside it, is said
+ * on the Done column. `finished`: a room with no row may still have finished tasks.
  * @param {{ id: string, status: StatusAnswer | null, agents: AgentsAnswer | null, clock?: ClockAnswer | null, clockError?: boolean }} input
  * @returns {BoardModel | null}
  */
@@ -191,12 +193,15 @@ export function boardOf({ id, status, agents, clock = null, clockError = false }
   let untimed = false;
   /** a done task with an end, which only the clock can place in today or not */
   let ended = false;
+  /** a task of the room that is over: with no row to draw, the room still has no *open* task rather than none */
+  let finished = false;
   for (const request of listOf(status.requests)) {
     for (const task of listOf(request.tasks)) {
       if (!inRoom(task)) continue;
       const state = String(task.state || "");
       /** @type {BoardRow} */
       const row = { id: `${ROW.task}${task.id}`, title: task.title || `Task ${task.id}`, agent: shownName(ownerOf(task)), state };
+      finished = finished || state === "done" || state === "cancelled";
       if (state === "done") {
         if (doneToday(task, clock)) done.push(row);
         untimed = untimed || task.done_at === null;
@@ -220,7 +225,8 @@ export function boardOf({ id, status, agents, clock = null, clockError = false }
   }
   if (!clock && !clockError && ended && !waiting.length && !todo.length && !doing.length && !untimed) return null;
   const doneNote = !clock && clockError ? DONE_WORDS.noClock : untimed ? DONE_WORDS.noTime : null;
-  return { state: "ready", room: room.name, waiting, todo, doing, done, ...(doneNote ? { doneNote } : {}) };
+  return { state: "ready", room: room.name, waiting, todo, doing, done, ...(doneNote ? { doneNote } : {}), ...(finished && !waiting.length && !todo.length && !doing.length && !done.length ? { finished } : {}),
+    ...(!clock && clockError ? { doneFailed: true } : {}), ...(!clock && !clockError && ended ? { doneLoading: LOADING } : {}) };
 }
 
 /**

@@ -30,13 +30,14 @@ export function missingRoute(error) {
 }
 
 /**
- * HH:MM of an ISO time in the runtime's zone (`offset` minutes east of UTC, the clock read's; 0 while it is not read).
+ * HH:MM of an ISO time in the runtime's zone (`offset` minutes east of UTC, the clock read's). "" while the zone is not known (`offset` null): a UTC time
+ * would be read as a local one.
  * @param {unknown} iso
- * @param {number} [offset]
+ * @param {number | null} [offset]
  */
-export function clockTime(iso, offset = 0) {
+export function clockTime(iso, offset = null) {
   const ms = typeof iso === "string" ? Date.parse(iso) : NaN;
-  if (!Number.isFinite(ms)) return "";
+  if (!Number.isFinite(ms) || offset === null) return "";
   return new Date(ms + offset * 60000).toISOString().slice(11, 16);
 }
 
@@ -58,12 +59,12 @@ export function decisionsOf(summary) {
 /**
  * The day's view for the route's day.
  * @param {string} day the route's day (`YYYY-MM-DD`, checked by `routes.js`)
- * @param {{ summary?: ReadState | null, items?: Record<string, ReadState | null>, offset?: number, service?: Parameters<typeof panelStateOf>[0] }} [reads]
+ * @param {{ summary?: ReadState | null, items?: Record<string, ReadState | null>, offset?: number | null, service?: Parameters<typeof panelStateOf>[0] }} [reads]
  * the summary read's state, each decision's and the state of the service for the project
  * @returns {DayView}
  */
 export function dayOf(day, reads = {}) {
-  const { summary = null, items = {}, offset = 0, service = {} } = reads;
+  const { summary = null, items = {}, offset = null, service = {} } = reads;
   const said = panelStateOf(service, [summary || {}]);
   if (said && said.kind !== "loading") return { state: "error", day, said };
   if (said || !summary) return { state: "loading", day };

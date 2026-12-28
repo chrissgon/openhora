@@ -4,7 +4,8 @@
 // (G-6), builds the board with `models/board.js`,
 // and wires its rows: a waiting row opens its decision's card, any other row its task's detail. It sends nothing: a held row's command is copied. While
 // the board cannot be drawn, the waiting panel says why under the room's name (`app/waiting.js`, worded by `models/panel-state.js`), and reads it again
-// with Try again; a room no agent stands in is said the same way. Close, Escape and the sheet put down close the panel to its parent route.
+// with Try again; a room no agent stands in is said the same way. A clock that alone failed is said on the board, with Try again. A row's press takes the
+// focus into what it opens. Close, Escape and the sheet put down close the panel to its parent route.
 
 import { createScreen } from "../../screens/room_board.js";
 import { objectHash } from "../routes.js";
@@ -22,6 +23,13 @@ import { copyText, createHolds, openTask, valueOf } from "./detail.js";
  * @typedef {import("../models/board.js").ClockAnswer} ClockAnswer
  */
 
+/** The focus goes to the Close of what stands in the drawer's place or the sheet, unless it is in it already. @param {import("../../screens/frame.js").Frame} frame */
+function intoOpened(frame) {
+  const opened = /** @type {HTMLElement | null | undefined} */ ("shell" in frame ? frame.shell.sheet.content()?.el : frame.overlay.children[0]);
+  const close = /** @type {HTMLElement | null | undefined} */ (opened?.querySelector('[aria-label="Close"]'));
+  if (opened && close && !opened.contains(document.activeElement)) close.focus({ preventScroll: true });
+}
+
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
   /** @type {MountContext} */
@@ -34,6 +42,8 @@ export function mount(first) {
   const holds = createHolds(() => ctx);
   /** @type {(() => unknown) | null} what Try again reads again */
   let again = null;
+  /** @type {import("../../screens/frame.js").Frame | null} the frame a row's press leaves this board in: the focus follows into what it opens */
+  let pressed = null;
 
   /** Close the panel to its parent route, once, while the route still names a board. */
   function onClose() {
@@ -50,6 +60,7 @@ export function mount(first) {
     const target = rowTarget(id);
     if (!alive || !project || !target) return;
     const opener = objectId ? { name: roomName || objectId, hash: objectHash(project, "board", objectId) } : null;
+    pressed = ctx.frame || null;
     if (target.kind === "card") openCard(ctx, project, target.decision, opener);
     else openTask(ctx, project, target.task, opener);
   }
@@ -58,7 +69,7 @@ export function mount(first) {
     if (screen || !ctx.frame) return screen;
     screen = createScreen({
       frame: ctx.frame, agentLook: ctx.agentLook,
-      handlers: { onClose, onOpenCard: open, onOpenTask: open, onCopy: (text) => copyText(text) },
+      handlers: { onClose, onOpenCard: open, onOpenTask: open, onCopy: (text) => copyText(text), onRetry: () => again?.() },
     });
     keepEscape(screen.panel.el);
     return screen;
@@ -73,17 +84,17 @@ export function mount(first) {
     const api = ctx.api;
     const status = holds.use(project, "status", api.status, project);
     const agents = holds.use(project, "agents", api.agents, project);
-    // the clock (G-6), when the client has it (a test's stand-in client may not): without it no Done row is drawn
-    const clock = typeof api.clock === "function" ? holds.use(null, "clock", api.clock) : null;
+    // the clock (G-6): without it no Done row is drawn, and the board says why
+    const clock = holds.use(null, "clock", api.clock);
     const statusValue = /** @type {StatusAnswer | null} */ (valueOf(status));
     const agentsValue = /** @type {AgentsAnswer | null} */ (valueOf(agents));
     holds.end();
-    again = () => Promise.all([status, agents, ...(clock && clock.state().error ? [clock] : [])].map((handle) => handle.reload()));
+    again = () => Promise.all([status, agents, ...(clock.state().error ? [clock] : [])].map((handle) => handle.reload()));
     if (!ctx.frame) return;
     const id = route.objectId;
     const board = boardOf({
       id, status: statusValue, agents: agentsValue,
-      clock: clock ? /** @type {ClockAnswer | null} */ (valueOf(clock)) : null, clockError: Boolean(clock && clock.state().error),
+      clock: /** @type {ClockAnswer | null} */ (valueOf(clock)), clockError: Boolean(clock.state().error),
     });
     roomName = board ? board.room : nameOfRoom(id);
     if (!waiting) waiting = createWaiting(ctx.frame, { onClose, onRetry: () => again?.() });
@@ -111,6 +122,10 @@ export function mount(first) {
       screen = null;
       if (waiting) waiting.dispose();
       waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too
+      // the shell draws what the row opened right after this: the focus goes into it, never back to what opened the board
+      const frame = pressed;
+      pressed = null;
+      if (frame) queueMicrotask(() => intoOpened(frame));
     },
   };
 }

@@ -149,8 +149,9 @@ export const underDelegation = (delegation) => `under delegation "${delegation}"
  */
 export function dayItemName(item) {
   const kind = kindLower(item.kind);
-  if (item.delegation) return `${kind}, ${item.title}, decided by ${item.agent} ${underDelegation(item.delegation)}, ${item.time}`;
-  return `${kind}, ${item.title}, approved between agents, task ${item.task || ""}, ${item.time}`;
+  const at = item.time ? `, ${item.time}` : "";
+  if (item.delegation) return `${kind}, ${item.title}, decided by ${item.agent} ${underDelegation(item.delegation)}${at}`;
+  return `${kind}, ${item.title}, approved between agents, task ${item.task || ""}${at}`;
 }
 
 /** The day list's name: "Decisions agents took on 2026-11-29", then ", loading", ", empty", ", the read failed" or ", half" as the state asks. */

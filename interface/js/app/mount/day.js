@@ -85,7 +85,8 @@ export function mount(first) {
     const items = {};
     if (held) for (const [id, handle] of held.items) items[String(id)] = handle.state();
     const clock = held && held.clock ? held.clock.state().value : null;
-    const offset = clock && typeof clock === "object" && "offset_minutes" in clock ? Number(/** @type {any} */ (clock).offset_minutes) || 0 : 0;
+    // no zone, no time: the rows stay, and get theirs when the clock is read
+    const offset = clock && typeof clock === "object" && "offset_minutes" in clock ? Number(/** @type {any} */ (clock).offset_minutes) || 0 : null;
     // a client with no summary read is a service without the route: the list says so (decision Q-1)
     const none = { value: undefined, error: { status: 404, word: "not_found", message: "" }, loaded: true };
     const view = dayOf(day, { summary: held ? held.summary.state() : none, items, offset, service: ctx.service });

@@ -24,10 +24,11 @@ import { createDesktopFrame, createPhoneFrame, panelFocus, backdropOf, shows, he
 /**
  * The screen's handlers. `onClose` is called once the panel has closed (Close, Escape, or the phone's sheet brought down); `onOpenCard` opens the decision
  * card of a waiting row (SCREEN-5) and `onOpenTask` the detail of any other row (SCREEN-8), each with the row's task id; `onCopy` copies a held row's
- * command and answers false when it could not (without it the screen writes to the clipboard itself); `onRetry` reads the board again after a failed read.
+ * command and answers false when it could not (without it the screen writes to the clipboard itself); `onRetry` reads the board again after a failed read
+ * and returns when it answered.
  * `frame` is passed to the frame's blocks.
  * @typedef {{
- *   onClose?: () => void, onOpenCard?: (id: string) => void, onOpenTask?: (id: string) => void, onCopy?: (text: string) => unknown, onRetry?: () => void,
+ *   onClose?: () => void, onOpenCard?: (id: string) => void, onOpenTask?: (id: string) => void, onCopy?: (text: string) => unknown, onRetry?: () => unknown,
  *   frame?: FrameHandlers,
  * }} RoomBoardHandlers
  */
@@ -70,6 +71,10 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   let open = false;
   /** the view the phone's sheet holds the panel under while it is open */
   let shownView = "";
+  /** @type {import("../blocks/place-board.js").Kept} */
+  const kept = { key: "", node: null };
+  /** @type {BoardModel | null} the board drawn last */
+  let last = null;
   /** @type {Set<string>} the ids of the rows that wait for the person: they open a decision's card */
   let waiting = new Set();
 
@@ -119,13 +124,29 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     if (waiting.has(id)) { if (onOpenCard) onOpenCard(id); } else if (onOpenTask) onOpenTask(id);
   }
 
+  /** Read again; once the reads answered, a failure that stands is drawn anew, so that it is told once more. */
+  function retry() {
+    const answer = /** @type {any} */ (onRetry ? onRetry() : undefined);
+    if (!answer || typeof answer.then !== "function") return answer;
+    return Promise.resolve(answer).finally(() => {
+      kept.key = "";
+      if (last && open && shows(frame, panel.el)) draw(last);
+    });
+  }
+
+  /** @param {BoardModel} board */
+  function draw(board) {
+    last = board;
+    // the phone's handle is the sheet's own, so the panel is drawn as in the drawer and the shell gives it the sheet
+    panel.set(boardView({ ...board, sheet: null }, { onOpenTask: openRow, onCopy, onRetry: retry, agentLook, kept }));
+  }
+
   /** @param {RoomBoardModel} model */
   function set(model) {
     const board = model.board;
     if (!board) { close(); return; }
     waiting = new Set((board.waiting || []).map((task) => task.id));
-    // the phone's handle is the sheet's own, so the panel is drawn as in the drawer and the shell gives it the sheet
-    panel.set(boardView({ ...board, sheet: null }, { onOpenTask: openRow, onCopy, onRetry, agentLook }));
+    draw(board);
     const view = sheetView(board);
     // another room shown in the open sheet takes the sheet again: its name, and the position kept under its own view
     // put in its place again too when another screen of the hosting frame took it meanwhile
