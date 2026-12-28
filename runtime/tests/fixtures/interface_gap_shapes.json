@@ -6808,11 +6808,15 @@
        "type": "object"
       },
       "type": "array"
+     },
+     "total": {
+      "type": "integer"
      }
     },
     "required": [
      "source",
-     "versions"
+     "versions",
+     "total"
     ],
     "type": "object"
    },
