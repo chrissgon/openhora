@@ -6,7 +6,9 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_mail_look.py
 """
 from __future__ import annotations
 
+import importlib.util
 import json
+import sys
 
 import pytest
 
@@ -111,3 +113,11 @@ def test_only_the_closed_word_is_written_to_the_log(world, clock, monkeypatch, c
     revise(world, old, sha, "make it ZEBRA-5521")
     err = capsys.readouterr().err
     assert "interpreter: second look (mail: other)" in err and "ZEBRA" not in err
+
+
+def test_the_status_script_allows_the_same_optional_pins():
+    spec = importlib.util.spec_from_file_location("interpreter_status_for_mail_look", st.REPO / "evals" / "interpreter_status.py")
+    status = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = status
+    spec.loader.exec_module(status)
+    assert status.ENABLE_OPTIONAL == interpreter_enable.OPTIONAL_KEYS
