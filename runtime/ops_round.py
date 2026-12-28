@@ -111,7 +111,6 @@ def _go_without(ctx: dict, item: dict, task: dict, blocked: str):
     changed."""
     if core._stored(ctx, ctx["store"].pending_get, item["id"])["status"] != "open":
         return None
-    import ops_task_run      # here, not above: ops_task_run imports this module
     run_dir = item["payload"]["run_dir"]
     # a task is claimed under this lock and reads the sets after it: none starts between the check and the write
     with core._claim_lock(ctx["cfg"]):
@@ -120,7 +119,7 @@ def _go_without(ctx: dict, item: dict, task: dict, blocked: str):
             raise core.OpsError(f"pending decision {item['id']}: another task of this request is still running: "
                                 "wait for it to end; if it saves changes, answer this review instead of releasing it", 1)
         try:
-            newest = changeset.newest(ops_task_run._request_run_dirs(ctx, task["parent_id"]))
+            newest = changeset.newest(ops_runs._task_run_module()._request_run_dirs(ctx, task["parent_id"]))
             if newest is None or newest["dir"] != os.path.join(run_dir, changeset.FOLDER):
                 raise core.OpsError(f"pending decision {item['id']}: another task of this request saved its changes after this one: "
                                     "answer with what to change, or cancel the request", 1)
