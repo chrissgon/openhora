@@ -108,26 +108,25 @@ const KEYS = """ + json.dumps([k for k, _ in rooms()]) + r""";
 console.log(JSON.stringify(KEYS.flatMap((k) => boardOf({ id: k, status: STATUS, agents: AGENTS }).todo)));
 """)
     rows = {r["id"]: r for r in out}
-    assert rows[f"task:{ready[0]['id']}"]["held"] == {"reason": "dispatch off", "command": "the run-next command"}
+    assert rows[f"task:{ready[0]['id']}"]["held"] == {"reason": "openhora is not starting tasks by itself now.", "command": "the run-next command"}
     assert "held" not in rows[f"task:{ready[1]['id']}"] and "extra" not in rows[f"task:{ready[1]['id']}"], "a task that waits its turn is not held (REQ-42)"
-    assert "held" not in rows[f"task:{ready[2]['id']}"] and rows[f"task:{ready[2]['id']}"]["extra"] == "held: stopped", "no command to copy: the reason alone"
+    assert "held" not in rows[f"task:{ready[2]['id']}"] and rows[f"task:{ready[2]['id']}"]["extra"] == "held: The agent is stopped, so it starts nothing.", \
+        "no command to copy: the reason alone, in the page's words"
 
 
 @needs_node
-def test_a_room_no_agent_stands_in_a_failed_read_and_a_board_not_read_yet(tmp_path):
+def test_a_room_no_agent_stands_in_and_a_board_not_read_yet(tmp_path):
     taken = {k for k, _ in rooms()}
     unknown = next(f"room-{n}" for n in range(100) if f"room-{n}" not in taken)
     out = node(tmp_path, r"""
 import { boardOf, rowTarget } from "@JS@/app/models/board.js";
 const STATUS = """ + json.dumps(STATUS) + r""";
 const AGENTS = """ + json.dumps(AGENTS) + r""";
-const lost = { status: 0, word: "network", message: "The service could not be reached. Is it still running?", next: null };
 console.log(JSON.stringify({ unknown: boardOf({ id: """ + json.dumps(unknown) + r""", status: STATUS, agents: AGENTS }),
-  failed: boardOf({ id: "reception", status: null, agents: AGENTS, errors: [lost, null] }), waiting: boardOf({ id: "reception", status: null, agents: AGENTS }),
+  waiting: boardOf({ id: "reception", status: null, agents: AGENTS }),
   targets: ["decision:7", "task:12", "task:x", "12", "decision:1234567890"].map(rowTarget) }));
 """)
-    assert out["unknown"] == {"state": "error", "room": unknown, "error": f'This project has no room "{unknown}".'}
-    assert out["failed"] == {"state": "error", "room": "Reception", "error": "The service could not be reached. Is it still running?"}
+    assert out["unknown"] == {"state": "error", "room": unknown.capitalize().replace("-", " "), "error": f'This project has no room "{unknown}".'}
     assert out["waiting"] is None, "nothing is drawn before both reads answered"
     assert out["targets"] == [{"kind": "card", "decision": 7}, {"kind": "task", "task": 12}, None, None, None]
 
@@ -242,7 +241,7 @@ sheet.el.querySelector(".wb-blk-tfail button").click();
 await settle();
 console.log(JSON.stringify({ name: sheet.name, text: sheet.el.textContent, again: calls.filter((c) => c[0] === "status").length - before, writes: writes() }));
 """)
-    assert out["name"] == "Reception board" and "The service could not be reached" in out["text"]
+    assert out["name"] == "Reception board" and "This could not be read." in out["text"] and "could not be reached" not in out["text"]
     assert out["again"] == 1 and out["writes"] == [], "Try again reads the board again"
 
 

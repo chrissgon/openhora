@@ -91,7 +91,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     ? createPhoneFrame({ backdrop: backdropOf(backdrop), handlers: { ...frameHandlers, phone: phoneHandlers }, agentLook })
     : createDesktopFrame({ backdrop: backdropOf(backdrop), handlers: frameHandlers, agentLook }));
   // hosted in a frame it did not build, the screen hears the sheet go down through the frame's hook, and only when the sheet held its panel
-  if (host && "shell" in host) host.onSheetClose(() => { if (heldLast(host, panel.el)) closed(); });
+  const unhook = host && "shell" in host ? host.onSheetClose(() => { if (heldLast(host, panel.el)) closed(); }) : () => {};
   // a panel the person opens takes the focus; closed on a computer, it gives it back to what opened it
   const focus = panelFocus(frame.el);
 
@@ -142,5 +142,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     if (fresh) focus.opened(panel.el, panel.focus);
   }
 
-  return { el: frame.el, set, frame, panel };
+  /** For a mount that ends: the frame hears this screen no more. */
+  const dispose = () => unhook();
+
+  return { el: frame.el, set, frame, panel, dispose };
 }

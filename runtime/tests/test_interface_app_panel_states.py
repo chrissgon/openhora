@@ -19,9 +19,10 @@ PANELS = {
     "/task/2": "Task 2", "/request/4": "Request #4", "/chain/1": "Messages of this chain", "/card/13": "Decision #13",
     "/object/instructions/project": "Instructions",
     "/object/held-files/project": "Held files", "/object/routines/project": "Routines", "/object/videos/project": "Videos",
-    "/agent/planning": "Reception", "/control": "Control room", "/control/costs": "Control room", "/control/connections": "Control room",
-    "/guide": "Setup guide",
+    "/object/board/reception": "Reception", "/agent/planning": "Reception", "/control": "Control room", "/control/costs": "Control room",
+    "/control/connections": "Control room", "/agent-decisions/2026-09-30": "Decisions agents took on", "/guide": "Setup guide",
 }
+BOARD, DAY = "/object/board/reception", "/agent-decisions/2026-09-30"
 NEWER = "This needs a newer openhora service."
 FAILED = "This could not be read."
 WAITS = "This project's settings wait to be accepted. Until then its agents do not work."
@@ -174,7 +175,7 @@ INSTRUCTIONS = {"present": True, "sha256": "a" * 64, "text": "Bake less.\n", "pa
 # what the reads answer once they answer, and the helpers of the tests below
 KIT = r"""
 const READY = { status: """ + json.dumps(detail.STATUS) + r""", task: """ + json.dumps(detail.TASK) + r""", agents: """ + json.dumps(detail.AGENTS) + r""",
-  instructions: """ + json.dumps(INSTRUCTIONS) + r""" };
+  instructions: """ + json.dumps(INSTRUCTIONS) + r""", clock: { day_start: "2026-09-30T00:00:00Z", day_end: "2026-10-01T00:00:00Z", offset_minutes: 0 } };
 const go = async (tail) => { win.location.hash = `#/p/""" + cards.PID + r"""${tail}`; await settle(); };
 const desk = () => one(".wb-scr-overlay");
 const button = (label, node = desk()) => all("button", node).find((b) => b.textContent === label);
@@ -271,7 +272,7 @@ console.log(JSON.stringify({ back: at() === opener, open: !desk().hidden }));
 
 
 @needs_node
-@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/request/" + str(REQUEST)], ids=["task", "instructions", "request"])
+@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/request/" + str(REQUEST), BOARD], ids=["task", "instructions", "request", "board"])
 def test_the_focus_is_never_taken_from_who_stands_elsewhere(tmp_path, tail):
     seen = scene(tmp_path, "held", PRESSED + r"""
 await go(""" + json.dumps(tail) + r""");
@@ -468,7 +469,7 @@ console.log(JSON.stringify({ said: one(".wb-blk-psheet").textContent.includes("c
 
 
 @needs_node
-@pytest.mark.parametrize("tail", ["/task/2", "/request/" + str(REQUEST), "/object/instructions/project"], ids=["task", "request", "instructions"])
+@pytest.mark.parametrize("tail", ["/task/2", "/request/" + str(REQUEST), "/object/instructions/project", BOARD], ids=["task", "request", "instructions", "board"])
 def test_a_mark_while_the_person_stands_elsewhere_moves_no_focus_from_a_drawn_panel(tmp_path, tail):
     seen = scene(tmp_path, "held", PRESSED + r"""
 await go(""" + json.dumps(tail) + r""");
@@ -908,7 +909,8 @@ console.log(JSON.stringify([500, 409, 412].map((status) => drawn({ status, word:
 
 
 @needs_node
-@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/chain/1", "/card/13"], ids=["task", "long-form", "chain", "card"])
+@pytest.mark.parametrize("tail", ["/task/2", "/object/instructions/project", "/chain/1", "/card/13", BOARD, DAY],
+                         ids=["task", "long-form", "chain", "card", "board", "day"])
 def test_a_panel_of_the_phone_that_left_is_not_kept_by_the_frame(tmp_path, tail):
     """The frame hears a screen for as long as the page lives: a mount that ends takes its hook off, or every opening keeps a panel."""
     seen = scene(tmp_path, "held", r"""
@@ -919,7 +921,7 @@ const collect = vm.runInNewContext("gc");
 import { createWorld } from """ + json.dumps((cards.INTERFACE / "js" / "mocks" / "world.js").as_uri()) + r""";
 const world = createWorld();
 const CHAIN = (await world.handle("GET", "/api/v1/projects/""" + chain.NORTHWIND + r"""/chains/1", new URLSearchParams(), null)).body;
-NOW.answer = null; NOW.ok = { ...READY, chain: CHAIN };
+NOW.answer = null; NOW.ok = { ...READY, chain: CHAIN, activitySummary: { day: "2026-09-30", reviews_approved: [], delegated_beyond: [], delegated_total: 0 } };
 const sheet = () => one(".wb-blk-psheet");
 await go(""" + json.dumps(tail) + r""");
 free(); await settle(); free(); await settle();
@@ -933,3 +935,125 @@ await settle(); collect(); await settle(); collect();
 console.log(JSON.stringify({ stood: Boolean(ref), kept: Boolean(ref && ref.deref())}));
 """, phone=True)
     assert seen == {"stood": True, "kept": False}
+
+
+# --- the boards and the decisions of a day --------------------------------------------------------------------------------------------------
+
+SUMMARY = {"day": "2026-09-30", "reviews_approved": [], "delegated_beyond": [], "delegated_total": 0, "delegated_lines": 0}
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+def test_a_room_no_agent_stands_in_says_so_with_no_try_again(tmp_path, phone):
+    seen = scene(tmp_path, "held", r"""
+const panel = () => one(""" + json.dumps(".wb-blk-psheet" if phone else ".wb-scr-overlay") + r""");
+await go("/object/board/nobody");
+NOW.answer = null; NOW.ok = READY; free(); await settle();
+console.log(JSON.stringify({ text: panel().textContent, again: all("button", panel()).filter((b) => b.textContent === "Try again").length,
+  boxed: all(".wb-blk-pl-empty", panel()).length }));
+""", phone=phone)
+    assert 'This project has no room "nobody".' in seen["text"] and "Nobody" in seen["text"], seen
+    assert seen["again"] == 0 and seen["boxed"] == 1, seen
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+@pytest.mark.parametrize("tail", [BOARD, DAY], ids=["board", "day"])
+def test_try_again_of_a_board_and_of_a_day_reads_again_and_keeps_the_focus_inside(tmp_path, tail, phone):
+    seen = scene(tmp_path, "broke", r"""
+const panel = () => one(""" + json.dumps(".wb-blk-psheet" if phone else ".wb-scr-overlay") + r""");
+await go(""" + json.dumps(tail) + r""");
+const again = button("Try again", panel());
+again.focus();
+const read = """ + json.dumps("status" if tail == BOARD else "activitySummary") + r""";
+const before = NOW.asked.filter((name) => name === read).length;
+NOW.answer = null; NOW.ok = { ...READY, clock: {}, activitySummary: """ + json.dumps(SUMMARY) + r""", projects: ANSWERS.projects };
+again.click();
+await settle(); free(); await settle();
+console.log(JSON.stringify({ more: NOW.asked.filter((name) => name === read).length - before, gone: !button("Try again", panel()), inside: panel().contains(at()) }));
+""", phone=phone)
+    assert seen == {"more": 1, "gone": True, "inside": True}
+
+
+@needs_node
+def test_a_days_failure_is_told_once_until_try_again_and_its_button_says_that_it_reads(tmp_path):
+    seen = scene(tmp_path, "broke", PRESSED + r"""
+await go("/agent-decisions/2026-09-30");
+const alert = () => one('[role="alert"]', desk());
+const first = alert();
+writeHook({ method: "POST" }); await settle();
+const same = alert() === first;
+const press = button("Try again");
+press.focus();
+NOW.answer = null;
+press.click(); press.click(); await settle();
+const out = { same, disabled: press.attrs["aria-disabled"] };
+await new Promise((r) => setTimeout(r, 400));
+out.late = press.textContent;
+NOW.answer = [500, "internal", "internal error"]; free(); await settle();
+console.log(JSON.stringify({ ...out, told: alert() !== first && all('[role="alert"]', desk()).length === 1, on: at() === button("Try again"),
+  ready: !button("Try again").attrs["aria-disabled"] }));
+""")
+    assert seen == {"same": True, "disabled": "true", "late": "Loading...", "told": True, "on": True, "ready": True}
+
+
+@needs_node
+def test_a_days_loading_line_is_not_told_again_by_a_redraw(tmp_path):
+    seen = scene(tmp_path, "held", r"""
+await go("/agent-decisions/2026-09-30");
+const line = one(".wb-blk-loading", desk());
+const others = NOW.held.filter((read) => read.name !== "activitySummary");
+NOW.held = NOW.held.filter((read) => read.name === "activitySummary");
+for (const read of others) read.no(new ApiError(500, "internal", "internal error"));
+await settle();
+console.log(JSON.stringify({ same: Boolean(line) && one(".wb-blk-loading", desk()) === line }));
+""")
+    assert seen == {"same": True}
+
+
+@needs_node
+def test_a_day_with_delegations_the_feed_shows_never_says_that_agents_took_none(tmp_path):
+    """The read's total counts the ones the feed shows; this list holds only those past them, so nothing listed is not none taken."""
+    seen = scene(tmp_path, "held", r"""
+NOW.ok = { activitySummary: """ + json.dumps({**SUMMARY, "delegated_total": 3, "delegated_lines": 3}) + r""" };
+await go("/agent-decisions/2026-09-30");
+const panel = desk();
+const region = all('[role="region"]', panel)[0].attrs["aria-label"];
+console.log(JSON.stringify({ text: panel.textContent, region }));
+""")
+    assert "Agents took no decision" not in seen["text"] and "beyond the first 10 shown in the feed" in seen["text"], seen
+    assert seen["region"] == "Decisions agents took on 2026-09-30", seen
+
+
+@needs_node
+def test_a_board_held_by_no_read_of_the_day_never_says_that_the_room_has_no_task(tmp_path):
+    """The room's only tasks are done ones: while the clock is out nothing says whether today's are among them."""
+    out = cards.node(tmp_path, r"""
+import { boardOf } from "@JS@/app/models/board.js";
+const done = (done_at) => ({ requests: [{ id: 1, tasks: [{ id: 2, title: "Bake", state: "done", done_at }] }], pending: [], held: [] });
+const input = { id: "reception", agents: { agents: [] } };
+const clock = { day_start: "2026-12-27T00:00:00Z", day_end: "2026-12-28T00:00:00Z" };
+console.log(JSON.stringify({
+  out: boardOf({ ...input, status: done("2026-12-27T09:00:00Z") }),
+  failed: boardOf({ ...input, status: done("2026-12-27T09:00:00Z"), clockError: true }).state,
+  read: boardOf({ ...input, status: done("2026-12-27T09:00:00Z"), clock }).done.length,
+  none: boardOf({ ...input, status: { requests: [], pending: [] } }).state,
+}));
+""")
+    assert out == {"out": None, "failed": "ready", "read": 1, "none": "ready"}
+
+
+@needs_node
+def test_a_held_row_of_a_board_says_the_pages_sentence_and_never_the_runtimes_word(tmp_path):
+    out = cards.node(tmp_path, r"""
+import { boardOf, HELD_SENTENCES } from "@JS@/app/models/board.js";
+const reasons = [...Object.keys(HELD_SENTENCES).filter((r) => !["agent at max_parallel", "project at max_running", "artifact in use", "a code task of the request runs",
+  "could not start, tried again shortly"].includes(r)), "a_new_reason_of_the_runtime"];
+const tasks = reasons.map((reason, i) => ({ id: i + 1, title: reason, state: "ready" }));
+const held = reasons.map((reason, i) => ({ task_id: i + 1, reason, next: reason === "credential" ? "kept at /a/path/.env" : null,
+  commands: i % 2 ? [{ command: "openhora run-next" }] : [] }));
+const rows = boardOf({ id: "reception", agents: { agents: [] }, status: { requests: [{ id: 1, tasks }], pending: [], held } }).todo;
+console.log(JSON.stringify(rows.map((row, i) => ({ reason: reasons[i], said: row.held ? `held: ${row.held.reason}` : row.extra, want: `held: ${HELD_SENTENCES[reasons[i]] || HELD_SENTENCES.other}` }))));
+""")
+    assert len(out) > 10
+    assert [row for row in out if row["said"] != row["want"]] == []

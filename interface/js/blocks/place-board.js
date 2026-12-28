@@ -38,7 +38,7 @@ export function taskName(task) {
 }
 
 /**
- * @typedef {{ id: string, title: string, agent: string | null, state: string, extra?: string | null, held?: { reason: string, command: string } | null }} TaskRow
+ * @typedef {{ id: string, title: string, agent: string | null, state: string, extra?: string | null, whole?: boolean, held?: { reason: string, command: string } | null }} TaskRow
  * @typedef {{ state: "ready" | "error", error?: string | null, room: string, waiting?: TaskRow[], todo?: TaskRow[], doing?: TaskRow[], done?: TaskRow[],
  *   doneNote?: string | null, back?: string | null, sheet?: "half" | "full" | null }} BoardModel
  */
@@ -71,7 +71,8 @@ export function boardView(model, { onOpenTask, onCopy, onRetry, agentLook }) {
     }
     meta.append(h("span", { class: `wb-blk-t-small wb-blk-pl-sw ${look}`, text: task.state }));
     if (task.held) meta.append(h("span", { class: "wb-blk-pl-held" }, icon("pin", 12), h("span", { text: `held: ${task.held.reason}` })));
-    if (task.extra) meta.append(h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-cut", text: task.extra }));
+    // `whole`: a sentence the person has to read whole (why the task is held) wraps; any other line is cut at the row's width
+    if (task.extra) meta.append(h("span", { class: `wb-blk-t-small wb-blk-t-muted${task.whole ? "" : " wb-blk-pl-cut"}`, text: task.extra }));
     const button = h("button", { class: `wb-blk-pl-task${look === "is-waiting" ? " is-waiting" : ""}`, type: "button", "aria-label": taskName(task), title: task.title, "data-id": task.id, "data-key": `task ${task.id}` },
       h("span", { class: "wb-blk-pl-task-t", text: task.title }), meta);
     button.addEventListener("click", () => { if (onOpenTask) onOpenTask(task.id); });
