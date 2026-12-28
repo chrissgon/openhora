@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import contextlib
+import re
 import subprocess
 import sys
 import threading
@@ -217,10 +218,11 @@ class Double:
 
 
 def test_a_row_that_raises_is_logged_by_handle_safely_and_nothing_after_it_runs():
-    """Probe 3 of the review: the kind `plan-confirm` of the frame raises (its question could not be read): `handle_safely` logs the class, and the card words (the next kind) never run."""
+    """Probe 3 of the review: the kind `plan-confirm` of the frame raises (its question could not be read): `handle_safely` logs the class and the place, and the card words (the next kind) never run."""
     double = Double()
     double.handle_safely({"sender": "1", "chat": "1", "private": True, "text": "sim", "update_id": 3})
-    assert double.log_lines == ["an update failed: RuntimeError"] and double.reached == []
+    assert len(double.log_lines) == 1 and double.reached == []
+    assert re.fullmatch(r"an update failed: RuntimeError at messaging_bridge\.py:\d+( > \w+\.py:\d+)+", double.log_lines[0])      # its type and place, nothing else (#1496)
 
 
 def test_an_update_of_an_unlisted_sender_is_dropped_by_the_first_row_and_reads_nothing_else():

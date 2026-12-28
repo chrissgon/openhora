@@ -1565,7 +1565,9 @@ def test_a_skill_changed_during_the_event_writes_no_evidence(tmp_path, monkeypat
     assert er.main(FULL) == 0
     captured = capsys.readouterr()
     assert "changed during the event" in json.loads(captured.out)["evidence"]["reason"]
-    assert "EVIDENCE demo: nothing written into the skill" in captured.err and evidence_of(skill) == []
+    assert "EVIDENCE demo: no score and no run line written, only the record of the dropped test" in captured.err
+    (record, runs), = evidence_of(skill)
+    assert record["record"] == "dropped" and runs == []
 
 
 def test_the_grader_sees_a_long_file_whole_up_to_the_limit(tmp_path):

@@ -157,7 +157,6 @@ import os
 import re
 import threading
 import time
-import traceback
 
 import card_words
 import command_words
@@ -2612,8 +2611,8 @@ class Bridge(shell_kit.Jobs):
     def drain_safely(self) -> None:
         try:
             self.drain()
-        except Exception:  # the loop goes on; the class says what failed, never the content
-            self.log("the waiting lines could not be looked at: " + traceback.format_exc().strip().splitlines()[-1].split(":")[0])
+        except Exception as e:  # the loop goes on; the type and the place say what failed, never the content
+            self.log(f"the waiting lines could not be looked at: {shell_kit.trail(e)}")
 
     def job_ended(self, job: dict) -> None:
         """The kit calls this when a job ended and its slot is free: the oldest waiting line of the project is started."""
@@ -2623,8 +2622,8 @@ class Bridge(shell_kit.Jobs):
         try:
             with self.sentences_for(chat, project):
                 self.reply(chat, self.t("QUEUE_STOPPED", project=project, chat=chat), project)
-        except Exception:  # best effort: the stop goes on, and the class says what failed, never the content
-            self.log("a waiting line's chat could not be told of the stop: " + traceback.format_exc().strip().splitlines()[-1].split(":")[0])
+        except Exception as e:  # best effort: the stop goes on, and the type and the place say what failed, never the content
+            self.log(f"a waiting line's chat could not be told of the stop: {shell_kit.trail(e)}")
 
     def close_queue(self) -> None:
         """At a stop (the end of `serve_loop`, before the runs end and the provider closes): every chat that has a line waiting is told QUEUE_STOPPED
@@ -2665,8 +2664,8 @@ class Bridge(shell_kit.Jobs):
             self.handle(update)
         except Fatal:
             raise
-        except Exception:  # one update never ends the bridge; the class says what failed, never the content
-            self.log("an update failed: " + traceback.format_exc().strip().splitlines()[-1].split(":")[0])
+        except Exception as e:  # one update never ends the bridge; the type and the place say what failed, never the content
+            self.log(f"an update failed: {shell_kit.trail(e)}")
             if update.get("private") and str(update.get("chat")) == str(update.get("sender")):
                 self.aside.broke(str(update.get("chat")))
 

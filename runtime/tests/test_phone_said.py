@@ -3,6 +3,7 @@
 The oracles are this file's own literals over a small table of its own (swapped in for `phrases.TABLE`), so the helpers are not checked against the wording they will be used on.
 The planted cases are the vacuity of the rest: a place that is another sentence, a sentence with another key, and a sentence with another line, each makes the check fail.
 """
+import os
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parent))
+import ops_core  # noqa: E402
 import phone_errors  # noqa: E402
 import phone_said as ps  # noqa: E402
 import phrases  # noqa: E402
@@ -118,3 +120,17 @@ def test_an_english_phone_keeps_every_other_error_and_a_settled_decision_is_stil
     for text in ("no pending decision 7", "task 7 is executing; nothing was stopped", "pending decision 7 is waiting, not open", "no task 7"):
         assert phone_errors.said(text, EN, failure=True) == text
     assert phone_errors.said("pending decision 7 is approved, not open", EN, failure=True) == phrases.text("NOT_OPEN_DONE", EN, number="7", status="approved")
+
+
+@pytest.mark.parametrize("cfg", [EN, PT])
+@pytest.mark.parametrize("prefix", ["", "error: "])
+def test_a_brake_refused_while_an_earlier_one_still_stops_is_said_plainly(real_table, tmp_path, cfg, prefix):
+    data = {"data_dir": str(tmp_path)}
+    fd = ops_core._try_lock(data, "brake-7.lock")
+    try:
+        with pytest.raises(ops_core.OpsError) as refused, ops_core._brake_lock(data, 7, 0):
+            pass
+    finally:
+        os.close(fd)
+    out = phone_errors.said(prefix + str(refused.value), cfg, failure=not prefix)
+    assert out == phrases.text("BRAKE_STILL_ENDING", cfg, number="7")

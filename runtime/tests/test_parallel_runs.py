@@ -1228,6 +1228,24 @@ def test_the_effect_lock_file_of_a_finished_request_is_deleted(world):
     assert not os.path.exists(path)
 
 
+def test_the_brake_lock_file_of_a_finished_request_is_deleted_and_one_held_stays(world):
+    request = planned(world, "w-code")
+    ctx = ops_core.context(world["path"])
+    cfg, conn = ctx["cfg"], ctx["conn"]
+    os.close(ops_core._try_lock(cfg, f"brake-{request}.lock"))
+    path = os.path.join(cfg["data_dir"], "locks", f"brake-{request}.lock")
+    ops_runs._recover(ctx)
+    assert os.path.exists(path)  # the request is still open
+    conn.execute("UPDATE tasks SET state = 'done' WHERE id = ?", (request,))
+    conn.commit()
+    held = ops_core._try_lock(cfg, f"brake-{request}.lock")
+    ops_runs._recover(ctx)
+    assert os.path.exists(path)  # a brake is running: never deleted under it
+    os.close(held)
+    ops_runs._recover(ctx)
+    assert not os.path.exists(path)
+
+
 def test_the_look_stills_lock_file_of_a_finished_task_is_deleted_and_one_held_stays(world):
     request = planned(world, "w-code")
     ctx = ops_core.context(world["path"])
