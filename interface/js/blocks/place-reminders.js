@@ -30,9 +30,11 @@ export function remindersView(model, handlers) {
   const canWrite = Boolean(model.canWrite);
   const canSet = model.canSet === undefined ? canWrite : Boolean(model.canSet);     // New reminder; Forget and Restore stay with canWrite
   const actions = canSet ? [button("New reminder", handlers.onNew, { glyph: "plus", cls: "wb-blk-pl-head-btn", key: "new reminder" })] : [];
-  const base = { title: "Reminders", name: "Reminders", actions, sheet: model.sheet };
+  const base = { title: "Reminders", name: "Reminders", actions, sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
 
+  /** @type {HTMLElement[]} the lines that answer a press */
+  const said = [];
   /** @param {ReminderRow} r @param {"waiting" | "notSent"} tab */
   const row = (r, tab) => {
     const meta = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-rem-m" }, r.meta);
@@ -45,10 +47,12 @@ export function remindersView(model, handlers) {
     }
     const act = tab === "waiting" ? button("Forget", () => { if (handlers.onForget) handlers.onForget(r.id); }, { key: ofProject(model.project, `forget ${r.id}`) })
       : button("Restore", () => { if (handlers.onRestore) handlers.onRestore(r.id); }, { key: ofProject(model.project, `restore ${r.id}`) });
+    const error = r.error ? h("p", { class: "wb-blk-t-small wb-blk-pl-err", role: "alert", "data-heed": String(r.id), text: r.error }) : null;
+    if (error) said.push(error);
     return h("li", { class: `pui-list-item wb-blk-pl-filerow${r.isNew ? " is-new" : ""}` },
       r.when ? h("p", { class: "wb-blk-pl-rem-d" }, h("b", { text: r.when }), r.isNew ? h("span", { class: "pui-badge pui-soft pui-theme", text: "just added" }) : null) : null,
       h("p", { class: "wb-blk-pl-rem-t", text: r.text }), meta,
-      r.error ? h("p", { class: "wb-blk-t-small wb-blk-pl-err", role: "alert", text: r.error }) : null,
+      error,
       canWrite ? h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, act) : null);
   };
 
@@ -98,7 +102,7 @@ export function remindersView(model, handlers) {
   const about = disclosure("About reminders", null, Boolean(model.aboutOpen),
     h("p", { class: "wb-blk-pl-sub", text: "Clock and limits" }), kv(model.about),
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "A reminder is a notice sent only to the private chat of the listed sender it is for. It does nothing in the world." }));
-  return { ...base, under: tablist, body: [panels.waiting, panels.notSent, about] };
+  return { ...base, heed: said, under: tablist, body: [panels.waiting, panels.notSent, about] };
 }
 
 /**
@@ -155,7 +159,7 @@ export function reminderFormView(model, { onBack, onSet }, prefix = "wb-blk-rem"
   allow(Boolean(!model.onWay && model.time && model.text && model.recipient));
   const back = h("div", { class: "wb-blk-pl-backrow" }, button("Back to reminders", onBack, { kind: "link", glyph: "arrow-left", cls: "wb-blk-pl-back", key: "back to reminders" }));
   return {
-    title: "Reminders", name: "Reminders, new reminder", sheet: model.sheet,
+    title: "Reminders", name: "Reminders, new reminder", sheet: model.sheet, of: model.project,
     body: [back, model.saved ? statusLine(model.saved) : null, section("New reminder", {},
       field({ label: "Time", control: time, help: `Type "14:30", "2027-01-31 09:00" or "in 2h". A time that has passed today means tomorrow.${model.zoneLine ? ` ${model.zoneLine}` : ""}`, error: model.timeError || null, id: `${prefix}-time`, of: model.project }),
       textField,

@@ -351,6 +351,32 @@ def test_a_change_under_each_data_folder_of_this_repository_selects_the_tests_th
     assert "runtime/tests/test_phrases.py" in got and "runtime/tests/test_runtime_language.py" in got and "runtime/tests" not in got
 
 
+# ---- rule 10: the files of a skill's scripts folder are probed as commands -----------------------------------------------------------------
+
+CONFORMANCE = "scripts/tests/test_cli_conformance.py"
+
+
+@pytest.mark.parametrize("changed", [
+    "skills/demo/scripts/run.py",       # changed
+    "skills/demo/scripts/added.mjs",    # added: a file no test names
+    "skills/demo/scripts/deleted.sh",   # deleted: the path names no file
+])
+def test_a_file_directly_under_a_skills_scripts_folder_selects_the_conformance_test(tmp_path, changed):
+    root = build(tmp_path, {CONFORMANCE: "import os\n", "skills/demo/scripts/added.mjs": "x\n"})
+    assert CONFORMANCE in pick(root, changed)[0]
+    assert CONFORMANCE in pick(root, changed, explain=True)[0]
+
+
+@pytest.mark.parametrize("changed", ["skills/demo/scripts/tests/test_run.py", "skills/demo/SKILL.md", "skills/demo/references/notes.md", "scripts/tool.py"])
+def test_another_file_does_not_select_the_conformance_test(tmp_path, changed):
+    root = build(tmp_path, {CONFORMANCE: "import os\n"})
+    assert CONFORMANCE not in pick(root, changed)[0]
+
+
+def test_on_this_repository_an_imported_module_of_a_skill_selects_the_conformance_test(real):
+    assert CONFORMANCE in real_pick(real, "skills/design-execute/scripts/browser.mjs")
+
+
 # ---- rule 5: the whole-folder fallbacks --------------------------------------------------------------------------------------------------
 
 def test_a_conftest_or_a_test_kit_selects_its_whole_folder(tree):
@@ -581,6 +607,11 @@ def real():
 
 def real_pick(repo, *files):
     return sel.select(repo, list(files)).result()
+
+
+def test_a_change_to_the_settings_guide_alone_selects_the_test_of_the_docs_page(real):
+    """The Docs page of the site is built from the guide, so a change of the guide alone has to run the test that finds a stale page."""
+    assert "scripts/tests/test_site_docs.py" in real_pick(real, "docs/project-settings.md")
 
 
 def test_a_change_to_the_time_parser_selects_its_tests_and_the_natural_dialogue_tests(real):

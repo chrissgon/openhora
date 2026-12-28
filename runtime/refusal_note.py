@@ -13,6 +13,7 @@ The note of a skill's run that met an error nobody expected (RUN-OUT, #1411) is 
 the place of the error, so the stored text itself says whether it is that note.
 
   unexpected(error)            that note, in English: what is stored; `error` is what ops_core.place makes
+  limit_stopped(result, limit)  the note of a task stopped at a limit it did not name (a key of LIMIT), in English
   cost_stopped(key, limit, spent)  the note of a task stopped by its cost limit (a key of COST), in English: said the same way
 A run whose card says something on top (why a review waits, or that a web run did not see the project's other files) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {}], a
 key of RUN), and its body begins with the English sentences.
@@ -25,6 +26,8 @@ key of RUN), and its body begins with the English sentences.
   whole(rows, cfg, phone)      {task id: sentence}: the notes the short answer about the state says whole (ops_say.state_reply)
   opening(why, said)           how the body of a refused pull request's review begins, in English: what is stored
   decision(item, cfg, tag)     a pending decision (review or question) with that beginning said in the language, or the decision as it is
+
+A task or request that ended "nothing to do" (a row with a `nothing_code`, #1155) holds one of three sentences with no value (NOTHING), said the same way.
 
 A stored text is replaced only when it is exactly what its own record makes, so three things are shown as they are: a note or a review stored before this
 package (no `said`), a note written later over an older record (a stopped task), and a record that is not in its form. A value is put in the phrase as text and is
@@ -51,15 +54,21 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
-ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
-RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT")      # every note on top of a run's card; the last four only tell
+ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
+RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED")      # every note on top of a run's card; the last five only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
 VALUE_MAX = 60      # characters of one value
+NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
+LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LIMIT_TOKENS_FILES")      # a task stopped at the most one task may use, a limit it did not name itself (#1590)
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
+SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: with the decimal mark of the language
+NUMBER = re.compile(r"[1-9][0-9]*")
+GONE = "MODEL_GONE"      # a task whose model, one the person added, the provider does not offer to the account
+UNTESTED = "MODEL_UNTESTED"      # the one note an approval card carries: it is no part of what is approved
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
 
@@ -109,6 +118,19 @@ def cost_stopped(key: str, limit: float, spent=None) -> str:
     return phrases.en(key).format(limit=f"{limit:.2f}", spent=f"{spent or 0:.2f}")
 
 
+def limit_stopped(result: dict, limit) -> str:
+    """The note stored for a task whose run (the result of lab.run_skill) was stopped at the most one task may use, in English: at `limit`
+    dollars, or, with None, at a count of tokens. It says how many files the last start had written, when it had. The caller decides that
+    the run ended so (ops_runs.limit_reached): what was spent does not say it."""
+    key, fields = ("TASK_LIMIT_TOKENS", {}) if limit is None else ("TASK_LIMIT_USD", {"limit": f"{limit:.2f}"})
+    files = result.get("files_left") or 0
+    return phrases.en(key + "_FILES").format(**fields, count=files) if files else phrases.en(key).format(**fields)
+
+
+def _shaped(fields: dict, money) -> bool:
+    return all((NUMBER if name == "count" else money).fullmatch(value) for name, value in fields.items())
+
+
 def _values(template: str, text: str):
     """The values with which `template` makes exactly `text`, or None; a field written twice has one value."""
     pattern, seen = "", set()
@@ -122,19 +144,24 @@ def _values(template: str, text: str):
 
 
 def _cost_said(stored):
-    """(key, fields) of a stored note that is exactly what `cost_stopped` makes, else None."""
-    for key in COST if isinstance(stored, str) else ():
+    """(key, fields) of a stored note that is exactly what `cost_stopped` or `limit_stopped` makes, else None."""
+    for key in COST + LIMIT + (GONE,) if isinstance(stored, str) else ():
         fields = _values(phrases.en(key), stored)
-        if fields is not None and all(MONEY.fullmatch(v) for v in fields.values()):
+        if fields is not None and _shaped(fields, MONEY):
             return key, fields
     return None
 
 
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
+    if row.get("nothing_code"):
+        key = next((k for k in NOTHING if stored == phrases.en(k)), None)
+        return _text((key, {}), cfg, tag) if key else stored
     cost = _cost_said(stored) if row.get("state") == "failed" else None
     if cost:
-        return _text(cost, cfg, tag)
+        with phrases.scope(tag or phrases.current_scope()):      # the amount of a LIMIT sentence with the decimal mark of the language
+            fields = {k: phrases.decimal(v, cfg) if cost[0] in LIMIT and k == "limit" else v for k, v in cost[1].items()}
+        return _text((cost[0], fields), cfg, tag)
     if row.get("state") == "failed" and _unexpected_place(stored):
         if phone:
             with phrases.scope(tag or phrases.current_scope()):
@@ -156,9 +183,9 @@ def task(row: dict, cfg=None, tag=None, phone: bool = False) -> dict:
 
 def _known(text, cfg):
     """The key of the sentence that `text` is, whole, in the language of the open scope, else the project's; None for any other text."""
-    for key in COST:
+    for key in COST + LIMIT + (GONE,):
         fields = _values(phrases.text(key, cfg), text)
-        if fields is not None and all(MONEY.fullmatch(v) for v in fields.values()):
+        if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
     for key in (*POST, UNEXPECTED):
         parts = [(re.escape(before), name) for before, name, _spec, _conversion in string.Formatter().parse(phrases.text(key, cfg))]
@@ -224,7 +251,8 @@ def _refused_opening(payload: dict) -> str:
 def decision(item: dict, cfg=None, tag=None) -> dict:
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
-    with_notes = item.get("kind") in ("review", "question") and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
+    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and notes == [[UNTESTED, {}]])
+    with_notes = allowed and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
     said_notes = "".join(_text(n, cfg, tag) + "\n\n" for n in notes) if with_notes else ""
     if with_notes and body.startswith(noted(notes, "")):
         return {**item, "body": said_notes + body[len(noted(notes, "")):]}

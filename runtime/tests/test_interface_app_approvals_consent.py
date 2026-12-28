@@ -70,13 +70,13 @@ out.after = since(at);
 """
 
 
-def run(tmp_path, *, plant: str = "null", cannot: list | None = None, subtle: bool = True, setup: str = "") -> dict:
+def run(tmp_path, *, plant: str = "null", cannot: list | None = None, subtle: bool = True, setup: str = "", agents: dict = ANSWER) -> dict:
     body = PICK_AND_CONSENT
     if not subtle:
         body = 'Object.defineProperty(globalThis, "crypto", { value: undefined, configurable: true });\nmounted.update(ctx());\n' + body
     consts = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in
                      (("MODEL", MODEL), ("DRAWN", WARNING), ("LATER_WARNING", LATER_WARNING), ("LATER_CONFIG", LATER_CONFIG)))
-    return drive(tmp_path, consts + body, agent=OTHER, answers=data(agents=copy.deepcopy(ANSWER)), plant=plant, cannot=cannot, setup=setup)
+    return drive(tmp_path, consts + body, agent=OTHER, answers=data(agents=copy.deepcopy(agents)), plant=plant, cannot=cannot, setup=setup)
 
 
 def guard(out: dict) -> None:
@@ -99,6 +99,20 @@ def test_the_consent_sends_the_hash_of_the_warning_it_drew_and_the_configuration
     assert out["drawnWarning"] == 1, "the Model section draws the service's warning verbatim, and no sentence of its own"
     assert "I consent" in out["text"] and COMMAND in out["text"], "the button and the terminal command that gives the same consent"
     guard(out)
+
+
+@needs_node
+def test_a_model_with_no_limit_in_money_says_it_beside_the_warning_and_the_hash_stays_the_warnings(tmp_path):
+    line = f"{MODEL} works with no limit in money, as you chose."
+    answer = copy.deepcopy(ANSWER)
+    for row in answer["agents"]:
+        for command in row["model_commands"]:
+            if row["name"] == OTHER and command["model"] == MODEL:
+                command["no_limit"] = line
+    out = run(tmp_path, agents=answer)
+    assert line in out["text"] and out["text"].index(WARNING) < out["text"].index(line) < out["text"].index("I consent") and out["drawnWarning"] == 1
+    guard(out)      # the sha256 is of the warning alone
+    assert line not in run(tmp_path)["text"]
 
 
 # A digest that answers after 100 ms, as one of a loaded machine may: longer than the turns `settle` waits.

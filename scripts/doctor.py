@@ -372,7 +372,7 @@ def listing_report(harness, project):
                 tools = ""
             result = {"state": "not-known", "detail": f"the workbench does not know how much room the tools it serves{tools} "
                       "give the list, so it cannot say whether the descriptions fit; to see, ask the tool in a session to "
-                      "list its skills with their descriptions"}
+                      f"list its skills with their descriptions; see adapters/{name}/README.md"}
         out[name] = result
     return out
 

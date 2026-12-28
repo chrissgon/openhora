@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import pytest
 
+from test_interpret_router_frame import QUESTION
+from test_ops_natural import router_says
+
 import standin_tree as st
 from plan_confirm_kit import OWNER, ok_of, ops, ops_core, ops_natural, phrases, plan_confirm, say, text, world, rig  # noqa: F401
 from closed_heads import closed_heads, tier1_forms  # noqa: F401  (S41-11: the claim of the write families and of every closed form, as fixtures: these tests are about the readers and resolvers, not the claim)
@@ -44,6 +47,7 @@ def call(rig, name, args, confirmed=False):
 
 def test_limit_65_a_read_or_an_act_in_words_runs_only_after_the_ok_of_its_stated_plan(rig, monkeypatch):
     reached = spies(rig, monkeypatch)
+    router_says(rig.world, QUESTION)      # a question: a `reject` of a plan, an acceptance or an effect shows its card again instead of asking (issue 1381)
     opened = ops.say(rig.world["path"], "Which market first?", channel="page")["pending_id"]
     assert set(NEEDS_ITS_OWN_GROUP) <= set(plan_confirm.ALWAYS)
     names = [name for name in plan_confirm.ALWAYS + plan_confirm.ACTS + READS if name not in NEEDS_ITS_OWN_GROUP]

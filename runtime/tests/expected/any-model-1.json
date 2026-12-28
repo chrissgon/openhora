@@ -1,0 +1,11 @@
+{
+  "package": "any-model-1",
+  "add": {
+    "interpreter_coverage.INTERNAL": [
+      "other-model"
+    ],
+    "mcp.CHANNEL_ARG": [
+      "other-model"
+    ]
+  }
+}

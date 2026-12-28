@@ -119,6 +119,15 @@ class Cancelled(Exception):
     """The request of the task was cancelled: the engine stops without a word of failure."""
 
 
+class NothingToDo(Exception):
+    """An executor found nothing to do (#1155): the task ends, neither done nor failed, with a closed `code` its kind declares
+    (`Kind.nothing`), and the tasks that depend on it end the same way. Only an executor may end this way."""
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+
 @dataclasses.dataclass(frozen=True)
 class Kind:
     """What a step kind declares.
@@ -161,6 +170,9 @@ class Kind:
                 hash), it reads them and raises StepFailure when they are not what the arguments say or may not be used. It runs when a plan
                 is built and again before the plan is approved (steps.vet; runtime/ops_flows.py), so a hash written by hand is checked
                 before anyone approves it, not only when the step runs
+    nothing     the closed codes with which an executor of this kind may end the task "nothing to do" (NothingToDo); empty: it never does.
+                A kind that declares one has written no file and opened no effect when it raises it: the steps before the one that raises write nothing
+                of the project (nobody undoes them), and a gate is always the last step and has no executor
     """
 
     name: str
@@ -184,6 +196,7 @@ class Kind:
     routine_slot: Callable = None
     stop_rules: dict = dataclasses.field(default_factory=dict)
     restarts: dict = dataclasses.field(default_factory=dict)
+    nothing: tuple = ()
 
     def steps(self) -> tuple:
         """The steps the summary lists: the order, without the side steps."""
@@ -242,7 +255,8 @@ class StopRule:
 class Context:
     """What the process that runs the task gives the engine.
 
-    move(word, note, pending, resolve, state)   move the task (`running`, `waiting` with a pending decision, `failed` or `done`) and
+    move(word, note, pending, resolve, state)   move the task (`running`, `waiting` with a pending decision, `failed`, `done`, or
+                                                `nothing` with the code as the note) and
                                                 store the engine's state with the move; returns {"pending_id"}; raises Cancelled when
                                                 the request was cancelled
     save(state)                                 store the engine's state without moving the task; raises Cancelled likewise
@@ -276,10 +290,13 @@ REGISTRY = {}
 
 def check_kind(kind: Kind) -> None:
     """A kind is well formed or ValueError says how it is not: a name, an order of distinct step names, an executor for every step
-    that does not stop, a decision for every stop, stops from the closed list, side steps that are steps."""
+    that does not stop, a decision for every stop, stops from the closed list, side steps that are steps, distinct "nothing to do" codes of the engine's shape."""
     if not isinstance(kind.name, str) or not KIND_NAME.fullmatch(kind.name) or len(kind.name) > 40:
         raise ValueError(f"step kind {kind.name!r}: a name is lowercase words joined by hyphens, at most 40 characters")
     order = tuple(kind.order)
+    codes = tuple(kind.nothing)
+    if len(set(codes)) != len(codes) or not all(isinstance(c, str) and CODE.fullmatch(c) for c in codes):
+        raise ValueError(f"step kind {kind.name}: its `nothing` codes are distinct codes")
     if not order or len(set(order)) != len(order) or not all(isinstance(n, str) and STEP_NAME.fullmatch(n) for n in order):
         raise ValueError(f"step kind {kind.name}: its order is a list of distinct step names")
     unknown = [s for s in kind.stops if s not in STOPS or s not in order]
@@ -550,10 +567,15 @@ def quotes_failure(text) -> bool:
 
 
 def _execute(ctx: Context, kind: Kind, state: dict, name: str) -> dict:
-    """One step's executor; whatever goes wrong inside it is a StepFailure with a closed code. Cancelled passes through."""
+    """One step's executor; whatever goes wrong inside it is a StepFailure with a closed code. Cancelled passes through, and so does a
+    NothingToDo with a code the kind declares, from a step that is not a side step."""
     try:
         outcome = kind.executors[name](ctx, state)
     except (StepFailure, Cancelled):
+        raise
+    except NothingToDo as e:
+        if e.code not in kind.nothing or name in kind.side_steps:
+            raise StepFailure("undeclared_outcome", name[:40]) from None
         raise
     except kind.errors as e:
         raise StepFailure(getattr(e, "code", "failed"), getattr(e, "field", "")) from None
@@ -751,7 +773,8 @@ def _side_step(ctx: Context, kind: Kind, state: dict, name: str) -> None:
 def run(ctx: Context, kind: Kind, state: dict) -> dict:
     """Run the steps from the first that is not done, until a stop, a failure or the end. The task is `running` while this runs
     (the process that runs it claimed it). Returns {"ok": True, "done": True, "steps"} at the end (the task is `done`),
-    {"ok": True, "stopped": step, "pending": id, "steps"} at a stop (the task is `waiting`), or {"ok": False, "failed": step,
+    {"ok": True, "stopped": step, "pending": id, "steps"} at a stop (the task is `waiting`), {"ok": True, "nothing": code, "steps"}
+    when an executor found nothing to do (the task is `cancelled` with the code; neither `done` nor `failed`), or {"ok": False, "failed": step,
     "code", "field", "next", "steps"} (the task is `failed` and resumes at that step); a cancelled request gives {"ok": False,
     "failed": None, "code": "cancelled", ...}. It never raises for a step."""
     name, result = None, {"ok": True, "done": True}
@@ -785,6 +808,13 @@ def run(ctx: Context, kind: Kind, state: dict) -> dict:
                     continue
                 try:
                     outcome = _execute(ctx, kind, state, name)
+                except NothingToDo as ended:
+                    state["steps"][name] = {"status": "nothing", "at": ctx.now(), "result": {"code": ended.code}}
+                    state["failure"] = None
+                    ctx.alive()      # a stop or a cancel at this moment wins and ends the task as today
+                    ctx.move("nothing", ended.code, None, None, state)
+                    result = {"ok": True, "nothing": ended.code}
+                    break
                 except StepFailure as failure:
                     back = kind.restarts.get((name, failure.code))
                     if back is None:

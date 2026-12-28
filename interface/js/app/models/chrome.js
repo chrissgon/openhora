@@ -13,7 +13,7 @@
 
 import { agentHash, controlHash, objectHash, OBJECT_RULES } from "../routes.js";
 import { channelName, openDelivery } from "./delivery.js";
-import { CANNOT_BE_READ, failureOf } from "./panel-state.js";
+import { CANNOT_BE_READ, NOTHING_WORD, failureOf, rowState } from "./panel-state.js";
 
 /**
  * @typedef {import("../../blocks/left-list-model.js").Agent} ListAgent
@@ -47,8 +47,8 @@ import { CANNOT_BE_READ, failureOf } from "./panel-state.js";
  * @typedef {{ id: string, name?: string, config?: { accepted?: boolean } | null, open_pending?: number, running_tasks?: number[],
  *   problem?: string, message?: string }} ProjectEntry `problem`: the service cannot read the project, and `message` is its sentence of it
  * @typedef {{ projects?: ProjectEntry[] }} ProjectsAnswer
- * @typedef {{ id: number, title?: string, agent?: string | null, state?: string, waiting_for?: unknown[] }} TaskRow
- * @typedef {{ id: number, title?: string, state?: string, routing?: unknown, tasks?: TaskRow[] }} RequestRow
+ * @typedef {{ id: number, title?: string, agent?: string | null, state?: string, nothing_code?: string | null, waiting_for?: unknown[] }} TaskRow
+ * @typedef {{ id: number, title?: string, state?: string, nothing_code?: string | null, routing?: unknown, tasks?: TaskRow[] }} RequestRow
  * @typedef {{ task_id?: number, agent?: string | null, reason?: string }} HeldRow
  * @typedef {{ id: number, kind?: string, agent?: string | null, created_at?: string }} PendingRow
  * @typedef {{ requests?: RequestRow[], pending?: PendingRow[], held?: HeldRow[] }} StatusAnswer
@@ -504,8 +504,10 @@ export function nextRequest(status, current, delta) {
   return open[at < 0 ? 0 : (at + delta + open.length) % open.length].id;
 }
 
-/** A task's state in the follow bar's closed list: done, running, waiting (for the person) and failed as they came, every other state ready. @param {unknown} state @returns {StepState} */
-function stepState(state) {
+/** A task's state in the follow bar's closed list: done, running, waiting (for the person) and failed as they came, a task with nothing to do `nothing`, every other state ready. @param {TaskRow} task @returns {StepState} */
+function stepState(task) {
+  const state = task.state;
+  if (rowState(task) === NOTHING_WORD) return "nothing";
   return state === "done" || state === "running" || state === "waiting" || state === "failed" ? state : "ready";
 }
 
@@ -526,7 +528,7 @@ export function followOf(reads, choice, accepted = true) {
     const row = agents.find((a) => a.name === owner) || { name: owner };
     const state = states.get(owner);
     /** @type {Step} */
-    const step = { id: task.id, title: task.title || `#${task.id}`, agent: shownName(owner), room: areaOf(row, (reads && reads.configRead) || null).name, state: stepState(task.state),
+    const step = { id: task.id, title: task.title || `#${task.id}`, agent: shownName(owner), room: areaOf(row, (reads && reads.configRead) || null).name, state: stepState(task),
       agentState: state === "working" ? "working" : state === "waiting" ? "waiting" : "idle" };
     return step;
   });

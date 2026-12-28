@@ -837,10 +837,11 @@ def pull(env=None):
     return {"image": published["ref"], "image_digest": published["manifest_digest"], "image_platform": platform}
 
 
-def hold(run_id, model, env, network="proxy", meter_dir=None, upstream=None, cafile=None, egress=True, budget=None, gate=None):
+def hold(run_id, model, env, network="proxy", meter_dir=None, upstream=None, cafile=None, egress=True, budget=None, gate=None, money=None):
     """Start the run's own network and key proxy. model is the run's model (an id or an alias of the gate file's
     "models"); its entry gives the route, the pin, the model names the key proxy lets through and the token budget
-    (budget overrides the last). network is "proxy" (the run's network is internal) or "open" (it is not). The
+    (budget overrides the last). money, {"usd": <dollars>, "prices": {upstream model: price entry}}, makes the key proxy count
+    dollars too and stop the run at that amount, one request over at most: the task runtime gives it, a test of the lab never does. network is "proxy" (the run's network is internal) or "open" (it is not). The
     key reaches the key proxy's container through the docker client's environment, never a command line; the meter
     file is <meter_dir>/<run id>.json, a folder only the key proxy mounts. With the extra CA on (WB_EVAL_EXTRA_CA) and no
     cafile, upstream or egress=False of the caller's, the key proxy is given the CA copy as its cafile. upstream and cafile put a test's
@@ -886,7 +887,8 @@ def hold(run_id, model, env, network="proxy", meter_dir=None, upstream=None, caf
                  f"--route=/etc/keyproxy/{route_file(name)}", f"--run={run_id}", f"--model={entry['id']}",
                  f"--meter={METER_MOUNT}/{run_id}.json", f"--budget-tokens={budget}",
                  *[f"--upstream-model={m}" for m in models], *([f"--pin={pin}"] if pin else []),
-                 *([f"--upstream={upstream}"] if upstream else []), *([f"--cafile={EXTRA_CA_MOUNT}"] if cafile else [])]
+                 *([f"--upstream={upstream}"] if upstream else []), *([f"--cafile={EXTRA_CA_MOUNT}"] if cafile else []),
+                 *([f"--budget-usd={money['usd']}", f"--prices={json.dumps(money['prices'], sort_keys=True)}"] if money else [])]
         started = docker(*argv, env={**(env or {}), r["secret"]: value}, check=False)
         if started.returncode != 0:
             raise ExecutorError(f"cannot start the key proxy: {started.stderr.strip()[-300:]}")

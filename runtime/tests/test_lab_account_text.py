@@ -486,3 +486,14 @@ def test_the_text_runner_of_the_gate_models_adapter_is_the_script_the_manifest_n
     assert path == str(REPO / "adapters" / "claude-code" / "run-text.sh") and names == [TOKEN_NAME] and os.path.isfile(path)
     with pytest.raises(lab.LabError):
         lab._text_runner("openrouter/deepseek/deepseek-v4.1-flash")
+
+
+@pytest.mark.parametrize("name", ["claude-opus-9-9", "claude-sonnet-5-4"])
+def test_a_name_that_only_has_the_form_of_a_model_gets_no_text_runner(store, name):
+    """An adapter takes any id of its form for a project that added it (ANY-MODEL-1); a row of the lab names a listed model or nothing."""
+    assert lab.reference(name)["outside"] is True
+    with pytest.raises(lab.LabError, match="not a model of evals/eval-gate.json") as refused:
+        lab._text_runner(name)
+    assert refused.value.kind == "config"
+    runner = Runner()
+    assert call(runner, row=dict(copy.deepcopy(SONNET), lab_model=name)) == {"ok": False, "code": "E_ROUTE"} and runner.starts == [] and store.lookups == 0

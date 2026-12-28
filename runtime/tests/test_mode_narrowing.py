@@ -130,14 +130,18 @@ def test_the_acceptance_cursor_is_written_by_one_function_that_two_steps_call_an
     assert writers == ["_record_acceptance"], writers
     callers = sorted(name for name, f in functions.items() for n in ast.walk(f)
                      if isinstance(n, ast.Call) and ast.unparse(n.func) == "_record_acceptance")
-    assert callers == ["_change_agent", "accept_config"], callers  # the locked step set_mode and set_model share, and the person's accept-config
+    assert callers == ["_change_file", "accept_config"], callers  # the locked step set_mode, set_model and other_model share, and the person's accept-config
+    # who reaches that step: an agent's change, which only hands it on, and other_model (what each gives it: test_set_mode_accept.py)
+    reach = sorted({name for name, f in functions.items() for n in ast.walk(f) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_change_file"})
+    assert reach == ["_change_agent", "other_model"], reach
+    assert [type(n) for n in functions["_change_agent"].body] == [ast.Expr, ast.Return], "its text and the call, nothing else"
     # the only call inside that step sits under the test of a narrowing, or of the person's flag (test_set_mode_accept.py
     # shows that flag refused from any channel but the terminal)
-    guarded = [n for n in ast.walk(functions["_change_agent"]) if isinstance(n, ast.If)
+    guarded = [n for n in ast.walk(functions["_change_file"]) if isinstance(n, ast.If)
                and ("narrowing" in ast.unparse(n.test) or "autonomy.narrows" in ast.unparse(n.test))
                and any(isinstance(c, ast.Call) and ast.unparse(c.func) == "_record_acceptance" for b in n.body for c in ast.walk(b))]
     assert len(guarded) == 1
-    inside = [n for n in ast.walk(functions["_change_agent"]) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_record_acceptance"]
+    inside = [n for n in ast.walk(functions["_change_file"]) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_record_acceptance"]
     assert len(inside) == 1
 
 

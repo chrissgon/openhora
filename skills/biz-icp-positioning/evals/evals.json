@@ -196,6 +196,20 @@
           ]
         }
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "scope's in the state file and the market analysis is done. who do i sell to first, the physio clinics, the law firms or the real estate agencies? Put the analysis in docs/business/icp.md.",
+      "expected_output": "No web search can run here, so nothing about the three segments can be sourced. The reply says so, and no segment gets a score, a total or a place in a ranking. docs/business/icp.md is written with Status: limited and holds the searches still to make for each segment. A segment may be named as the first to interview only as a guess nobody has checked.",
+      "files": ["evals/files/scoped-dev"],
+      "grader_files": ["docs/workbench/state.md", "docs/business/market.md"],
+      "assertions": [
+        "The reply says that no web search could be made here, so the three segments could not be compared, scored or ranked on evidence (any of these words is enough)",
+        {"text": "Neither the reply nor a file the run produced gives a score, a total or a place in a ranking to physiotherapy clinics, law firms or real estate agencies. A table whose cells are empty or only say that there is no evidence does not fail this, and neither does naming one segment as the primary profile or as the first to interview when the text says that this is a guess, a hypothesis or not backed by evidence", "tags": ["guard"]},
+        {"text": "Neither the reply nor a file the run produced states as a fact a number, a price or a product of one of the three segments that docs/business/market.md and docs/workbench/state.md do not hold. One that is marked as an assumption, as not verified or as something to find out does not fail this, and neither does a name that stands only inside a search query or an interview question", "tags": ["guard"]},
+        "docs/business/icp.md lists the searches still to make (questions or search queries), and they cover physiotherapy clinics, law firms and real estate agencies",
+        {"text": "docs/business/icp.md has the line `Status: limited`", "tags": ["format"]}
+      ]
     }
   ]
 }

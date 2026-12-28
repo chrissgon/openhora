@@ -90,7 +90,7 @@ def test_a_position_on_the_list_decides_nothing_when_a_message_is_sent_after_the
     world.say("aprovo o 2")      # card 2 is the last message again, and two cards wait: the list is sent (as it always was), and a position on the list decides
     assert nothing_decided(world) and pk.said(world.texts()[-1].split("\n")[0], "WORD_LIST_HEAD")
     world.say("aprovo o 2")
-    assert approvals(world) == [(2, "b" * 64)] and rejections(world) == [] and pk.said(world.texts()[-1], "APPROVED", id=2)
+    assert approvals(world) == [(2, "b" * 64)] and rejections(world) == [] and pk.said(world.texts()[-1], "LP_APPROVED_CANCEL", n=2, name="request 1: Pricing page")
 
 
 def test_todos_nao_rejects_nothing_when_a_message_is_sent_after_the_line_was_read_and_sends_the_list_again(world, monkeypatch):

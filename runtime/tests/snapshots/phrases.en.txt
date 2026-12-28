@@ -625,22 +625,38 @@ LABEL_REJECT: Reject
 LABEL_RELEASE: Release
 LABEL_SAVE_GOOGLE: Save to Google Drive
 LABEL_SAVE_MICROSOFT: Save to OneDrive
+LARGE_CHOSEN: model-x will do it: it is our choice for large code work.
+LARGE_NOT_FINISHED: model-x will do this large work. It did not finish a job this size in our test. Check the result with care.
+LARGE_NOT_TESTED: model-x will do this large work. We have not tested it on a job this size. Check the result with care.
 LEVEL_CHANGE: Change the size
 LEVEL_LARGE: Large: every step, with a review.
 LEVEL_NAMED: You chose this work, so it has every step.
 LEVEL_NOT_READ: Size not known: every step.
 LEVEL_NO_SMALL: Not small: it may touch security.
+LEVEL_ONE_GO_ASKED: This change may touch security. You chose one go, so the review stays on.
+LEVEL_ONE_GO_NOT_READ: We do not know the size of this change, or whether it touches security. You chose one go, so the review stays on.
+LEVEL_ONE_GO_NOT_READ_MODEL: We do not know the size of this change, whether it touches security, or whether model-x is suitable for it. You chose one go, so the review stays on. Check the result with care.
+LEVEL_ONE_JOB: Large: one job in one go, with no separate review. Read the changes before you accept them.
+LEVEL_ONE_JOB_REVIEW: Large: one job in one go, then a review by model-x. A review can miss a fault: read the changes before you accept them.
 LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
 LEVEL_YOURS: You chose this size.
 LINE_BROKE: Something went wrong, and I may not have finished what you asked. Before you send it again, send "/pending" to see what waits for you.
+LP_AGAIN_REJECT: I sent the approval request #42 again. To reject it, tap its button, or say "no" right after it.
+LP_AGAIN_RELEASE: I sent delivery #42 again. To release it, use its button.
+LP_AGAIN_RELEASE_NO_BUTTONS: I sent delivery #42 again. To release it, follow what is written on it.
 LP_AND: and
+LP_APPROVED: I approved item 3: Ana Lima.
+LP_APPROVED_CANCEL: I approved item 3: Ana Lima. If it was not this one, ask me to cancel it.
 LP_DAY_OR_POSITION: That can be the day (6) or 2 of the list (7). Say its number.
 LP_LAST_NOT_SHOWN: The list has more than I showed; say its number.
 LP_NONE: None in the list is yes. Say its number.
 LP_ORDINAL_CLASH: Do you mean event 3, or 2 of the list (event 5)? Say its number.
+LP_REJECTED: I rejected item 3: Ana Lima.
+LP_REQUEST: request 42: Quarterly review
 LP_SEVERAL: More than one in the list is yes: 8. Say its number.
+LP_SHOWN_AGAIN: Item 3 cannot be undone afterwards. Check the approval request below: to approve it, tap its button or say "yes".
 LP_VALUE_ACCOUNT: from Example Calendar
 LP_VALUE_CLOCK: at 13:00
 LP_VALUE_DAY: on Wed 21/10/2026
@@ -674,6 +690,13 @@ MA_WITHHELD: That e-mail looks like it holds a password or a key, so I did not h
 MC_ASK_BODY: What should the e-mail to ana@mail.example say? I will word the text, and you will see it on the card. To send your words exactly as you write them, start with "exact text:".
 MC_REPLY_NOT_WORDED: I could not word this reply, so the card shows your own words as you wrote them. Check the text before you approve.
 ML_LIST_MOVED: The list I showed has changed since: ask for the list again, then tell me the number.
+MODEL_ADD_NOTICE: We have not tested model-x. Each step it does waits for you, unless you let an agent or a routine go on alone.
+MODEL_GONE: The model chosen for this task is not available to your account. Choose another one and start the task again.
+MODEL_NOT_ADDED: This project does not have the model model-x yet. It is added once, in the terminal, with the command other-model.
+MODEL_NO_PRICE: I do not know the price of model-x, so I cannot limit in dollars what it spends. Give its price with the command other-model.
+MODEL_SIZE_UNKNOWN: We do not know the size of this work, or whether model-x is suitable for it. Check the result with care.
+MODEL_UNTESTED: We have not tested the model that did this work. Check it with care.
+MODEL_YOURS: model-x will do it: you chose it.
 MORE_LINE: And 3 more waiting. Send "/pending" to list them.
 MR_ASK: Which e-mail? Say its number, or some words of its sender or subject.
 MR_BODY_CUT: … (text cut)
@@ -698,7 +721,6 @@ MR_WHICH_SAY_TWO: Say "read 3 from Inbox" or "from Archive".
 MR_WHICH_TYPED: Say which one you mean: R-17, R-18.
 NAMES_MORE:  and 3 more
 NAT_ASK_ID: Which number? Say it again with the number in the line.
-NAT_ASK_REMIND_HINT: That looks like a reminder: write it in words, for example "remind me Friday at 5 pm to pick up the parcel at the front desk".
 NAT_ASK_WHICH: Which file do you mean? Answer with its number.\none, two, three
 NAT_DECISION_CARD: A decision is approved from its card, never from a line of words: I sent the card of #42 again so that you see exactly what you approve; approve it with its button, or by saying "approve" right after it.
 NAT_DECISION_NO_CARD: A decision is made from its card, never from a line of words, and its card could not be sent now. Send /pending.
@@ -720,7 +742,10 @@ NAT_READ_REPLY: (shown where it was asked)
 NAT_TYPE_IT: This changes something, so it is done by its command, not by a line of words. Send: /pending
 NAT_USED: I used: Ana Lima.
 NAT_WHICH_DECISION: Which decision? Say its number in the same line.
+NOTHING_NO_POSTS_PLANNED: Nothing to do: no posts are planned for the week.
+NOTHING_NO_REPLY: Nothing to do: nobody answered with the week's numbers.
 NOTHING_TO_ACT: Ana Lima: nothing waits for you to act on.
+NOTHING_UPSTREAM: Not needed: an earlier step had nothing to do.
 NOTHING_WAITS: Ana Lima: nothing waits for you.
 NOT_ACCEPTED: This project's settings are not accepted yet, so I did nothing. Whoever looks after the platform must accept them.
 NOT_ANSWERABLE: Pending decision 12 is a plan: it is approved or rejected, not answered.
@@ -736,6 +761,9 @@ NOT_RELEASABLE: Pending decision 12 is a plan: it is answered, not released.
 NOT_SENT_BACK: #12 cannot go back to be fixed. Only code that a review did not approve can, while that review is open.
 NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was done.
 NO_CARD: Act on the card sent to you (send /pending).
+NO_LIMIT_CONSENT: model-x works with no limit in money, as you chose. On a paid key, the limits of paid keys stay.
+NO_LIMIT_NOTICE: With 0, openhora takes away the limit in money of model-x, also when it goes on without you.\nOn a subscription, a task can use all that is left of your account, and can try up to <tries> times.\nOn a paid key it is real money, and the limits of paid keys stay.\nPlans you have already approved keep their limit. Approved routines that may use this model need your approval again.\nWork you started without a plan follows the new rule from its next task on.
+NO_LIMIT_NO_PRICE: We do not know the price of this model: what it uses is shown in tokens, not in dollars.
 NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
 NO_REPLY: (no reply)
 NO_SOURCES: This project has no source I can read yet. Add one first, on the platform's page.
@@ -873,6 +901,7 @@ NW_ITEMS_WHEN_TODAY: at 13:00
 NW_ITEMS_YESTERDAY: yesterday
 NW_MAIL_ASK_BODY: What should the e-mail to ana@mail.example say?
 NW_MAIL_ASK_BODY_REPLY: What should the reply say?
+NW_MAIL_ASK_CONTACT: Which address does the e-mail go to? Answer with the number, or write another address. For more than one person, write the addresses.
 NW_MAIL_ASK_MESSAGE: I found 3 e-mails. Which one? Answer with its number.
 NW_MAIL_ASK_MESSAGES_OVER: I found 3 e-mails, and one card takes at most 10. Which ones? Answer with their numbers (the newest 3 are listed).
 NW_MAIL_ASK_SENDER: No e-mail from that sender holds all of those words. These hold them in the sender or the subject. Answer with the number of the one you mean.
@@ -882,6 +911,7 @@ NW_MAIL_ASK_SUBJECT: What is the subject of the e-mail to ana@mail.example?
 NW_MAIL_ASK_TO: What is the e-mail address of Ana Lima?
 NW_MAIL_ASK_TO_UNNAMED: What is the e-mail address of the recipient?
 NW_MAIL_BY_DATE: I cannot pick e-mails by date yet: say their numbers (ask for your e-mails to see the list).
+NW_MAIL_CONTACTS_FAULT: I did not use your contact list, because it has an error. What is the e-mail address of the person who will receive it?
 NW_MAIL_LIST_CHANGED: Your mailbox changed since I listed those messages, so I did nothing. Ask again and I will list them again.
 NW_MAIL_NONE: No message in the last reading of notes.example has all of these words: move, review.
 NW_MAIL_NO_FOLDERS: I cannot move e-mails of the ana@mail.example account yet: no folder is set up for that. The folders are listed in the project's settings.
@@ -988,6 +1018,7 @@ PLAN_NEXT: Approve with /approve 2
 PLAN_NOT_LAST: To confirm, reply "yes" to the question that ends in "Shall I go ahead?", or ask again.
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.
 PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
+PLAN_NO_LIMIT: No limit in money on model-x: you chose this. On a paid key, the limits of paid keys stay.
 PLAN_READING: I am reading your newer message first, so I did nothing with this answer. If my question still stands, answer it again.
 PLAN_REPAIR_ROUND: If a review asks for changes, the work may go back once to be fixed and reviewed again, without you where your settings allow it. That is two more runs for each review. After that, you decide.
 PLAN_REPLACED: This plan was replaced. Look at the new one.
@@ -1183,10 +1214,12 @@ RUN_BUSY: The planning agent is answering another request. Send it again in a mo
 RUN_DOCUMENTS_WAIT: This work has a new version of documents that were already in the project. They are listed at the end, and they only change when you release this work.
 RUN_FILES_CHANGED_MEANWHILE: Some files of this work did not go into the project, because they were changed there while the work was being done. They are listed at the end. Answer here to have the work done again from what is in the project now (the new version may replace it), or release it to go on without them.
 RUN_FILES_LEFT_OUT: Some files from an earlier try are not in this work, or went back to how they were before. They are listed at the end. Check that nothing here depends on what was left out.
+RUN_FILES_NOT_PLACED: Some files of this work did not go into the project. They are listed at the end, each with the reason. Answer here to have the work done again, or release it to go on without them.
 RUN_FILES_NOT_READ: Some files of this work did not go into the project, because the file already there could not be read by the work (for example, it is too big or it seems to hold a password). They are listed at the end. Fix those files and answer here to have the work done again (the new version may replace them), or release it to go on without them.
 RUN_FILES_NOT_SEEN: This task can use the internet. For safety, it did not see the other files of the project. If it says that something is missing in the project, check first.
 RUN_FILES_REFUSED: Some files cannot go with this work. The list at the end says why. What can go is kept: answer here and the work goes on from there.
 RUN_FILES_REFUSED_AGAIN: Some files cannot go with this work. The list at the end says why. Answer here and the work is done again.
+RUN_FILES_REFUSED_CHOICE: Some files cannot go with this work. The list at the end says why. Release it to go on without them, or answer here with what to change.
 RUN_PROJECT_MOVED: The project changed after this work began. None of the files of this work were touched, but check that it still fits.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
@@ -1228,12 +1261,18 @@ STATE_WAITING: Waiting for you: Ana Lima, Bruno Reis.
 STATE_WAITS: What waits for you: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decision 42)
 STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
+STEP_DID_NOT_SAY: This step did not say whether it finished all of its work, so the work stopped here. Read below what it did. You can release it anyway, cancel the request, or answer here to have the step go on.
+STEP_LEFT_A_PART: This step says that part of its work is not done, so the work stopped here. The end of its text says what is missing. You can release it anyway, cancel the request, or answer here to have the step go on.
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
 TAP_REPLACED: This card was replaced by a newer one, so nothing was done. Use the newer card.
 TASK_COST_PAUSED: The limit of the account that runs the model was reached in the middle of this task. It used about <spent> of <limit> dollars, and what is left is too little to do the work again. Nothing was kept. If you start it again later, it can use up to <limit> dollars more.
 TASK_COST_STOPPED: This task stopped so as not to go over its cost limit. It used about <spent> of <limit> dollars and did not finish. Nothing was kept. If you start it again, it can use up to <limit> dollars more.
 TASK_COST_UNKNOWN: This task stopped in the middle, and it was not possible to know how much of its <limit> dollars it used. So as not to go over the limit, it did not start again by itself. Nothing was kept. If you start it again, it can use up to <limit> dollars more.
+TASK_LIMIT_TOKENS: This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
+TASK_LIMIT_TOKENS_FILES: This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
+TASK_LIMIT_USD: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
+TASK_LIMIT_USD_FILES: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TEXT_LIMIT_FILE_LEFT: The file that came with it was not kept.
 TEXT_LIMIT_POINT: ,
 TEXT_LIMIT_WAY_FILES: Send it in shorter parts, or as a file.

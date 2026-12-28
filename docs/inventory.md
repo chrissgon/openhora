@@ -179,7 +179,7 @@ Flows may invoke flows one level deep (`flow-new-product` invokes `flow-business
 | Agent | Purpose | Skills | State | Wave |
 |-------|---------|--------|-------|------|
 | researcher | sourced research in isolation, returns a brief | core-research | create | 0 |
-| explorer | read-only codebase exploration, returns a map or impact list | eng-codebase-map, eng-impact-analysis | planned: no file under `agents/` yet (backlog NS12) | 1 |
+| explorer | read-only codebase exploration, returns a map or impact list | eng-codebase-map, eng-impact-analysis | create | 1 |
 | implementer | writes code and tests for one task in isolation, stack from the project's `AGENTS.md` | eng-implement, eng-unit-tests | rewrite, stack-agnostic | 1 |
 | reviewer | one review perspective per instance; several run in parallel when the harness allows | eng-code-review, core-critique | rewrite | 1 |
 | social-manager | classifies each new comment on a person's own posts and drafts a reply in their voice, and proposes the post and next round of a closed weekly vote; returns a proposal the runtime checks against the approved engagement policy, never acts | mkt-engage, mkt-vote-round | create | 4 |
@@ -553,7 +553,7 @@ Wave 1:
 - [x] flow-build-feature, flow-improve-code, flow-new-project as flow files (backlog NS4 to NS6; no lab test, a flow file is code and its tests are offline)
 - [ ] flow-implement-ticket (backlog NS7; a router's decision, not a static flow: not built)
 - [x] agents implementer, reviewer
-- [ ] agent explorer (planned; backlog NS12)
+- [x] agent explorer
 
 Built ahead of their wave, with a real project that needed them:
 - [x] asst-answer 0.2 (AQ-2 and FA-0, 2026-10-27; the reader skill of `ask`: grounded in two of the maintainer's acceptance scenarios, the total of a sheet that is never invented and never from the wrong file, and a message that asks to be answered to a stranger; not yet in a pilot over his own question file; its first full test passed on 2026-10-28 for 0.1.0 (`docs/decisions/2026-10-28-asst-answer-first-full-test.md`), and a full test of 0.2.0 passed on 2026-11-05, #711, band `reliable`)

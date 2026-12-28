@@ -356,7 +356,7 @@ def test_origins_come_from_the_gate():
 
 
 def test_origins_by_their_own_literals():
-    assert registry.origins("mail-send", "to") == ("line-span", "config", "index-from", "card-copy")
+    assert registry.origins("mail-send", "to") == ("line-span", "config", "index-from", "card-copy", "contact")          # issue 913: a contact the person picked
     assert registry.origins("mail-send", "body") == ("line-span", "composed", "card-copy")
     assert registry.origins("event-create", "time") == ("time-engine", "time-model", "card-copy")
     assert registry.origins("event-create", "service") == ("config", "picked", "line-span", "card-copy")

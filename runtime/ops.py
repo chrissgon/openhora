@@ -306,7 +306,7 @@ def request(project: str, text: str, flow: str | None = None, title: str | None 
     letters, optionally a hyphen and two upper-case letters), the person's own choice, recorded here and copied onto each task of
     the plan; without one the project's `language` setting decides (en when none is set)."""
     ctx = core.context(project)
-    model = ops_models.check_word(model)
+    model = ops_models.check_word(model, ctx["cfg"])
     language = ops_language.checked(language)
     ops_say.within_limit(ctx, text)
     if flow is None:
@@ -338,7 +338,7 @@ def run_next(project: str, model: str | None = None) -> dict:
     choice of proof.route, with "key" (the key of the run by name: "runtime" or "lab"), "billing" and "autonomy"
     ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running.
     The board's kept releases are made first and listed under "released" (runtime/ops_board.py)."""
-    word = ops_models.check_word(model)
+    word = ops_models.check_word(model, core.context(project)["cfg"] if model else None)
     return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word))
 
 
@@ -348,7 +348,7 @@ def run_task(project: str, task_id: int, model: str | None = None) -> dict:
     the claim lock (runtime/ops_runs.py). model is as in run_next. Returns what run_next returns, or {"ran": None, "reason",
     "held"} for a task that was refused: the terminal exits 4 for that, unless the reason is a word of the held tasks
     (runtime/dispatcher.py)."""
-    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model))
+    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model, core.context(project)["cfg"] if model else None))
 
 
 def _provider_path(cfg: dict, cls: str, platform: str | None = None) -> str:
@@ -1048,8 +1048,8 @@ def status(project: str, channel: str | None = None, sender: str | None = None) 
             comments[c["task_id"]] = comments.get(c["task_id"], 0) + 1
     board_of = lambda t: {"on_board": bool(t.get("remote_id")), "open_comments": comments.get(t["id"], 0)}
     holders = {h["id"] for h in core._stored(ctx, ctx["store"].task_slot_holders)}
-    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model", "language")}, "title": plan.request_title(r), **board_of(r),
-                 "tasks": [{**{key: t[key] for key in ("id", "key", "title", "agent", "skill", "state", "note")}, **board_of(t),
+    requests = [{**{key: r[key] for key in ("id", "flow", "state", "model", "language")}, **ops_reads._nothing_of(r), "title": plan.request_title(r), **board_of(r),
+                 "tasks": [{**{key: t[key] for key in ("id", "key", "title", "agent", "skill", "state", "note")}, **ops_reads._nothing_of(t), **board_of(t),
                             "holds_slot": t["id"] in holders}
                            for t in rows if t["parent_id"] == r["id"]]}
                 for r in rows if r["parent_id"] is None]
@@ -1141,7 +1141,7 @@ def _plan_pending(ctx: dict, request: dict, tasks: list, route_read, source: str
     for skill in dict.fromkeys(t["skill"] for t in tasks if t.get("skill")):
         past += core._stored(ctx, ctx["store"].task_runs_of_skill, skill)
     ops_flows.vet(ctx, tasks)    # a step kind that vets its files (a project script) is checked when the plan is built (PlanError)
-    tasks = language_rules.with_language([dict(t) for t in tasks], request.get("language"))   # the person's choice is a field of each task: the hash covers it
+    tasks = ops_models.mark_no_limit(ctx, request, language_rules.with_language([dict(t) for t in tasks], request.get("language")))   # the person's choice is a field of each task: the hash covers it
     built = plan.build(request, tasks, route_read, source, limits, past, flow=flow, bound=bound,
                        project_language=ops_language.project_of(ctx["cfg"]),
                        levels=ops_plan_level.named(request, flow) if source == "named" else None)
@@ -1385,14 +1385,14 @@ def pin(project: str) -> dict:
 
 
 def poll(project: str) -> dict:
-    """The short job (decision P5): mirror the task board and the documents when the project has them (an error is
-    recorded, not raised), expire the standing approvals past their expiry, rewrite the state file's generated lines
-    (the Checkpoints line, the standing rows) when they changed, and release what each agent's mode releases. It calls
-    no model and starts no task: the release of a brief, which runs the router, is left to dispatch. Returns {"synced",
-    "expired", "released", "state"}."""
+    """The short job (decision P5): end what dead processes left, mirror the task board and the documents when the project has them (an
+    error is recorded, not raised), expire the standing approvals past their expiry, rewrite the state file's generated lines (the
+    Checkpoints line, the standing rows) when they changed, and release what each agent's mode releases. It calls no model and starts
+    no task: the release of a brief, which runs the router, is left to dispatch. Returns {"recovered" (the ids of the tasks it
+    ended), "synced", "expired", "released", "state"}."""
     ctx = core.context(project)
     cfg, store = ctx["cfg"], ctx["store"]
-    synced = None
+    synced, recovered = None, ops_runs._recover(ctx)["tasks"]
     if board.enabled(cfg) or documents.enabled(cfg):
         try:
             synced = sync(project)
@@ -1415,7 +1415,7 @@ def poll(project: str) -> dict:
         snapshot = ops_round._snapshot(ctx, core._keys())
         decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
         released = ops_round._mode_releases(ctx, [], snapshot, decided, skip=lambda task: ops_round._brief_delivery(ctx, task) is not None)
-    return {"synced": synced, "expired": expired, "released": released, "state": state}
+    return {"recovered": recovered, "synced": synced, "expired": expired, "released": released, "state": state}
 
 
 def _handler_verbs(path: str) -> tuple:
@@ -1503,7 +1503,7 @@ from ops_say import (  # noqa: E402,F401
     PLAN_NEXT,
 )
 # The configuration's acceptance (runtime/ops_config.py): its two operations, and the names a shell and a test read.
-from ops_config import accept_config, give_consent, set_mode, set_model  # noqa: E402,F401
+from ops_config import accept_config, give_consent, other_model, set_mode, set_model  # noqa: E402,F401
 # The sources of the project (runtime/ops_sources.py): the ingest operations.
 from ops_sources import (  # noqa: E402,F401
     source_add,
@@ -1514,6 +1514,8 @@ from ops_sources import (  # noqa: E402,F401
     source_mail,
     source_onedrive,
     source_refresh,
+    source_version_file,
+    source_versions,
     sources_catalog,
 )
 # The files sent through a messaging app (runtime/ops_attachments.py): the held list, the hold, the add and the discard.

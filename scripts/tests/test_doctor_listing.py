@@ -48,6 +48,7 @@ def test_the_json_the_summary_and_the_text(home, capsys):
     assert listing["claude-code"]["state"] == "not-set"
     assert listing["agents-dir"]["state"] == "not-known" and "Codex, Cursor" in listing["agents-dir"]["detail"]
     assert "does not know how much room" in listing["agents-dir"]["detail"]
+    assert listing["agents-dir"]["detail"].endswith("see adapters/agents-dir/README.md")
     _, out, err = run(capsys)
     assert json.loads(out.splitlines()[-1])["listing"] == {"agents-dir": "not-known", "claude-code": "not-set"}
     rows = err.splitlines()
@@ -57,10 +58,12 @@ def test_the_json_the_summary_and_the_text(home, capsys):
     assert at > next(i for i, row in enumerate(rows) if row.startswith("image"))
 
 
-def test_the_harness_filter(home, capsys):
+def test_the_harness_filter(home, capsys, tmp_path, monkeypatch):
     assert list(doctor.listing_report("claude-code", None)) == ["claude-code"]
-    assert doctor.listing_report("api", None) == {}
-    _, out, _ = run(capsys, "--harness", "api", "--json")
+    (tmp_path / "adapters" / "no-installer").mkdir(parents=True)
+    monkeypatch.setattr(doctor, "ADAPTERS", str(tmp_path / "adapters"))
+    assert doctor.listing_report("no-installer", None) == {}
+    _, out, _ = run(capsys, "--harness", "no-installer", "--json")
     assert json.loads(out)["listing"] == {}
 
 

@@ -67,7 +67,7 @@ __all__ = (
     # passed values replaced in what a run leaves, and the early end (both are those of evals/measure.py)
     "redact_folder", "redaction_values", "early_end",
     # how an attempt failed
-    "account_limit", "provider_refusal", "auth_refusal",
+    "account_limit", "budget_stop", "money_stop", "provider_refusal", "auth_refusal",
     # the control of the loop that is shared with every runner process of the machine
     "Slots", "start_pause", "wait_while_paused", "RETRY_KINDS", "RETRY_PAUSE", "KEPT_PREFIXES",
     # one command in the container of a run, with no model and no credential
@@ -755,6 +755,12 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
     which the key proxy not writing it or a command that holds no key both mean); when they cannot start, or the
     model has no route, the command fails as an infrastructure failure, before any container runs.
 
+    box["money"] ({"usd", "prices": {upstream model: price entry}, "tokens"}), given by the task runtime only: the run's key proxy stops it
+    at that amount of dollars, or at that count of tokens in place of the gate file's run_token_budget.
+
+    box["other"] ({"gate": a file with the one entry of a model evals/eval-gate.json does not list, "route_model": a listed model of the
+    same route[, "tokens": the tokens this start may use, in place of the entry's]}), given by the task runtime only: the key proxy is started from that entry, and the run container's route is the listed model's.
+
     box["local"] ({"alias", "weights", "stat", "context", "memory_gb", "accelerator", "cpus", "load_timeout_seconds"}) is a
     local model's run: its weights are checked against the file's (device, inode, size, mtime) taken with their hash, then
     a model server and an internal network of the run's own are started (executor.hold_local()) and the run is put on
@@ -766,9 +772,10 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
             executor = load_executor()
             box["meter"] = None
             model, network = box.get("model"), box.get("network") or "none"
+            other = box.get("other")  # the task runtime's: a model the gate file does not list
             local = box.get("local") if network != "none" else None  # a local model: its server, not a key proxy
             try:
-                route = None if local else executor.held_route(box.get("pass") or (), env, network, model)
+                route = None if local else executor.held_route(box.get("pass") or (), env, network, model, *([other["gate"]] if other else []))
                 run_id = executor.new_run_id()
                 if box.get("out"):
                     pending = run_id
@@ -793,13 +800,16 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
                     with GROUPS_LOCK:
                         HELD.add(run_id)  # before it starts: a stop in the meantime releases what hold() has made so far
                     started = True
-                    held = executor.hold(run_id, model, env, network, meter_dir=meter_dir)
+                    money = box.get("money")  # the task runtime's: a limit in dollars, with a second stop in tokens behind it
+                    held = executor.hold(run_id, model, env, network, meter_dir=meter_dir, **({"gate": other["gate"]} if other else {}),
+                                         **({"budget": other["tokens"]} if other and other.get("tokens") else {}),
+                                         **({"budget": money["tokens"], "money": {"usd": money["usd"], "prices": money["prices"]}} if money else {}))
                     if pending:
                         with RUN_ROOTS_LOCK:
                             if pending in PENDING:
                                 PENDING[pending].update(meter=held["meter"], held=True)
                 cmd, container = executor.command(cmd, box["root"], cwd=cwd, env=env, runner=box.get("runner"),
-                                                  pass_names=box.get("pass") or (), network=network, model=model, run_id=run_id,
+                                                  pass_names=box.get("pass") or (), network=network, model=other["route_model"] if other else model, run_id=run_id,
                                                   **({"local": local} if local else {}))
             except (executor.ExecutorError, load_local_models().LocalModelError) as e:  # an infrastructure failure of this command, never a score
                 return subprocess.CompletedProcess(cmd, 1, "", f"Error: {e}\n")
@@ -904,7 +914,9 @@ def run_failure(runner, prompt_path, cwd, model, out, env=None, timeout=900, max
     box = {**box, "model": model, "out": out} if box is not None else None
 
     def stopped():
-        return " (the key proxy stopped the run at its token budget)" if ((box or {}).get("meter") or {}).get("budget_reached") else ""
+        meter = (box or {}).get("meter")
+        what = "limit in dollars" if at_money(meter) else "token budget"
+        return f" (the key proxy stopped the run at its {what})" if at_budget(meter) else ""
     try:
         # start_dir: the adapter's shell exports the folder it starts in as OLDPWD once it changes to <cwd>.
         try:
@@ -1174,13 +1186,43 @@ class Slots:
 
 def account_limit(out_dir, markers):
     """The words of an exhausted account in what a failed call left (the markers are the adapter's data:
-    "account_limit" of its eval.json), else None."""
+    "account_limit" of its eval.json), else None. None too when the key proxy stopped the call at its token budget
+    (budget_stop()): its 429 reads like the account's."""
+    if budget_stop(out_dir):
+        return None
     for name in ("response.md", "raw.json", "error.log", "stderr.log"):
         text = read_text(os.path.join(out_dir, name), 400000)
         for marker in markers or ():
             if marker and marker in text:
                 return marker
     return None
+
+
+def at_money(meter):
+    """True when the dollars a run's key proxy counted reach the limit it was given (the content of meter.json)."""
+    return isinstance(meter, dict) and meter.get("limit_usd_reached") is True
+
+
+def at_budget(meter):
+    """True when a run's key proxy stopped it at its token budget or at its limit in dollars, by the proxy's own count (the content of
+    meter.json): the tokens counted reach the budget, the dollars the limit, or a request was refused because they reach it with the ones reserved. False for no count, a
+    count that was lost, and a proxy that refused for another reason."""
+    if not isinstance(meter, dict):
+        return False
+    refused = meter.get("refused")
+    turned_away = refused.get("budget") if isinstance(refused, dict) else None
+    return meter.get("budget_reached") is True or at_money(meter) or (isinstance(turned_away, int) and not isinstance(turned_away, bool) and turned_away > 0)
+
+
+def budget_stop(out_dir):
+    """at_budget() of the count the key proxy of this attempt left in <out>/meter.json (settle_meter(): the run could not write
+    it). False when the file is missing or is not a count (executor.read_meter)."""
+    return at_budget(load_executor().read_meter(os.path.join(out_dir, "meter.json")))
+
+
+def money_stop(out_dir):
+    """at_money() of the same count."""
+    return at_money(load_executor().read_meter(os.path.join(out_dir, "meter.json")))
 
 
 def pause_path(key):
@@ -1283,8 +1325,8 @@ def wait_while_paused(key, probe=None):
     return waited
 
 
-def probe_call(runner, model, pass_env):
-    """One small model call on a paused account: True when the adapter ran it."""
+def probe_call(runner, model, pass_env, other=None):
+    """One small model call on a paused account: True when the adapter ran it. other: the box's, for a model the gate file does not list."""
     root = tempfile.mkdtemp(prefix="eval-probe-", dir=temp_base())
     try:
         os.makedirs(os.path.join(root, "case"))
@@ -1294,7 +1336,8 @@ def probe_call(runner, model, pass_env):
             f.write(PROBE_PROMPT)
         return run_prompt(runner, prompt, os.path.join(root, "case"), model, os.path.join(root, "out"),
                           env=contained_env(root, pass_env), timeout=PROBE_TIMEOUT, start_dir=root,
-                          box={"root": root, "runner": runner, "pass": pass_env, "network": "proxy"})
+                          box={"root": root, "runner": runner, "pass": pass_env, "network": "proxy",
+                               **({"other": other} if other else {})})
     except (RuntimeError, subprocess.SubprocessError, OSError):
         return False
     finally:

@@ -68,7 +68,7 @@ CONFIG = {
 LEAVES = {"platforms": {PLATFORM: {"leaves": ["the text of a reply"], "never": ["a file of the project"]}},
           "sources": {"file": {"leaves": [], "never": ["the file: it stays here"]}, "notion": {"leaves": ["the words searched"], "never": ["a page not picked"]}}}
 INTERPRETER = {"in_force": True, "status_line": "Messages are read by the daily model."}
-VERSIONS = {"source": SID, "versions": [
+VERSIONS = {"source": SID, "total": 2, "versions": [
     {"version": 2, "name": "plans-v2.csv", "type": "text/csv", "bytes": 60, "label": "import", "at": "2026-10-10T09:15:00Z", "kept": True},
     {"version": 1, "name": "plans.csv", "type": "text/csv", "bytes": 55, "label": "import", "at": "2026-10-01T09:00:00Z", "kept": False}]}
 RECIPIENTS = {"listed": 3, "recipients": [{"ref": "a1b2c3d4e5f6", "shown": "Telegram 1", "profile": "staff"},
@@ -133,6 +133,9 @@ def test_the_archive_lists_every_source_of_the_read_with_its_type_status_and_day
     assert out["fresh"]["added"] == SID and out["fresh"]["sources"][0]["isNew"] is True and out["fresh"]["canWrite"] is False
 
 
+AWAY = "The folder that holds this project's files could not be read. Nothing was sent."
+
+
 @needs_node
 def test_the_source_panel_shows_every_version_what_leaves_and_when_it_was_last_checked(tmp_path):
     changed = copy.deepcopy(SOURCES)
@@ -149,9 +152,31 @@ def test_the_source_panel_shows_every_version_what_leaves_and_when_it_was_last_c
                            "out.o = M.sourceModel({ id: ID, sources: O, versionsError: X, leavesError: X });"
                            "out.wait = M.sourceModel({ id: ID, sources: S, leaves: L });"
                            "out.gone = M.sourceModel({ id: 'not-there', sources: S });"
-                           "out.edit = M.sourceModel({ id: ID, sources: S, ...R, canWrite: true, memory: { editing: true, draft: 'typed', line: 'refused', openRefused: true } });",
-                 ID=SID, S=SOURCES, C=changed, N=other, O=older, V=VERSIONS, L=LEAVES, X=MISSING)
+                           "out.edit = M.sourceModel({ id: ID, sources: S, ...R, canWrite: true, memory: { editing: true, draft: 'typed', line: 'refused', openRefused: 'not the one' } });"
+                           "out.many = M.versionsNote({ ...V, total: 1203 }, null); out.one = M.versionsNote({ ...V, total: 3 }, null); out.all = M.versionsNote(V, null);"
+                           "out.unread = M.versionsNote(null, { status: 409, word: 'refused', message: AWAY, next: null });"
+                           "out.pathed = [409, 500, 401, 412].map((status) => M.versionsNote(null, { status, word: 'x', message: 'cannot open /srv/x', next: null }));"
+                           "out.said = M.versionsNote(null, { status: 403, word: 'forbidden', message: 'Not from here.', next: null });"
+                           "const E = { status: 409, word: 'refused', message: 'cannot open /srv/x', next: null };"
+                           "out.failed = M.sourceModel({ id: ID, sources: S, versionsError: E, leaves: L });"
+                           "out.later = M.sourceModel({ id: ID, sources: S, versions: V, versionsError: E, leaves: L });"
+                           "out.none = M.sourceModel({ id: ID, sources: S, versions: { versions: [], total: 0 }, leaves: L });"
+                           "out.barred = M.sourceModel({ id: ID, sources: S, versions: V, leaves: L, canDownload: false });"
+                           "const mail = { ...S, sources: S.sources.map((x) => ({ ...x, type: 'mail' })) };"
+                           "out.mail = [true, false].map((canReadMail) => M.sourceModel({ id: ID, sources: mail, versions: V, leaves: L, canReadMail }).canOpen);"
+                           "out.refusedRaw = M.notSaved({ status: 409, message: '/mail-read is not enabled for this channel' }, V.versions[0]);"
+                           "out.stopped = ['TypeError', 0, 200].map((x) => M.notSaved(x === 'TypeError' ? new TypeError('x') : { status: x, message: 'words of the page' }, V.versions[0]));",
+                 ID=SID, S=SOURCES, C=changed, N=other, O=older, V=VERSIONS, L=LEAVES, X=MISSING, AWAY=AWAY)
     s, cat = out["s"], SOURCE["catalog"]
+    assert out["many"] == "1201 older versions are not listed." and out["one"] == "1 older version is not listed." and out["all"] is None
+    assert out["unread"] == AWAY, "versions that could not be read are said, never drawn as the newest alone"
+    assert set(out["pathed"]) == {"This could not be read."}, "a sentence that may hold a path is never drawn"
+    assert out["said"] == "Not from here." and out["refusedRaw"] == "This could not be read."
+    assert out["failed"]["versions"] == [] and out["failed"]["canOpen"] is False and out["failed"]["versionsNote"] == "This could not be read."
+    assert len(out["later"]["versions"]) == 2 and out["later"]["canOpen"] is True, "an answer read before stays when a later read fails"
+    assert out["none"]["versions"] == [] and out["none"]["versionsNote"] is None, "the read says there is none"
+    assert out["barred"]["canOpen"] is False and out["mail"] == [True, False], "no button where the settings would refuse the file"
+    assert set(out["stopped"]) == {f"The download of v2 {VERSIONS['versions'][0]['name']} stopped before its end. Try again."}
     assert s["state"] == "ready" and s["id"] == SID and s["type"] == SOURCE["type"] and s["status"] == SOURCE["status"]
     assert s["versionsCount"] == SOURCE["versions"] and s["updated"] == day_words(cat["date"]) and s["description"] == SOURCE["description"]
     assert s["origin"] == SOURCE["origin"] and s["back"] == "Archive" and s["canRemove"] is True
@@ -173,7 +198,7 @@ def test_the_source_panel_shows_every_version_what_leaves_and_when_it_was_last_c
     assert o["leave"] == [NEEDS_NEWER] and o["never"] == [NEEDS_NEWER] and NEEDS_NEWER in o["lastChecked"]
     assert out["wait"] is None, "nothing is drawn before the versions read answered"
     assert out["gone"]["state"] == "error" and "not-there" in out["gone"]["error"]
-    assert out["edit"]["editing"] is True and out["edit"]["description"] == "typed" and out["edit"]["staleLine"] == "refused" and out["edit"]["openRefused"] is True
+    assert out["edit"]["editing"] is True and out["edit"]["description"] == "typed" and out["edit"]["staleLine"] == "refused" and out["edit"]["openRefused"] == "not the one"
 
 
 @needs_node
@@ -414,7 +439,7 @@ def test_the_models_are_pure_and_the_mount_reaches_the_service_only_through_the_
     text = MODELS.read_text(encoding="utf-8")
     assert text.startswith("// @ts-check") and MOUNT.read_text(encoding="utf-8").startswith("// @ts-check")
     imports = re.findall(r"^import .*$", text, re.M)
-    assert imports == ['import { byteSize, READ_FAILED } from "../../format.js";', 'import { routeMissing } from "./gaps.js";', 'import { channelName, deliveryWords, openDelivery } from "./delivery.js";'], \
+    assert imports == ['import { byteSize, downloadStopped, olderNotListed, sourceRefusal, READ_FAILED } from "../../format.js";', 'import { routeMissing } from "./gaps.js";', 'import { channelName, deliveryWords, openDelivery } from "./delivery.js";'], \
         "the models import nothing but the pure words of format.js and delivery.js and the pure gap rule of gaps.js: pure functions of the answers"
     for word in ("document.", "window.", "fetch(", "sessionStorage", "localStorage"):
         assert word not in text, f"the models never touch {word}"
@@ -450,7 +475,7 @@ const api = {
   interpreterStatus: answer("interpreterStatus", INTERPRETER), reminderRecipients: answer("reminderRecipients", RECIPIENTS),
   sourceVersions: answer("sourceVersions", VERSIONS), sourceConnections: answer("sourceConnections", CONNECTIONS),
   sourceBrowse: async (...args) => { calls.push(["sourceBrowse", ...args]); if (fail.sourceBrowse) throw fail.sourceBrowse; return args[2] && args[2].folder ? FOLDER : BROWSE; },
-  sourceVersionFile: async (...args) => { calls.push(["sourceVersionFile", ...args]); if (fail.sourceVersionFile) throw fail.sourceVersionFile; return new Blob(["plan,month"]); },
+  sourceVersionFile: async (...args) => { calls.push(["sourceVersionFile", ...args]); if (fail.sourceVersionFile) throw fail.sourceVersionFile; return { blob: new Blob(["plan,month"]), name: "plans-v2.csv" }; },
   sourceAddAndImport: write("sourceAddAndImport"), sourceRemove: write("sourceRemove"), sourceRestore: write("sourceRestore"),
 };
 const missing = () => apiError(404, "not_found", "not_found");
@@ -746,10 +771,23 @@ all(p()).find((n) => n.tagName === "TEXTAREA").value = "The price list.";
 buttons(p(), "Save")[0].click();
 await settle(); t.redraw();
 out.saved = p().textContent.includes("Description saved.");
-// every version (G-29), each kept one with Open: the original file is read
+// every version, each kept one with Download: the original file is read, and saved under the name the service gave
 out.versions = VERSIONS.versions.every((v) => p().textContent.includes(`v${v.version} · ${v.name}`));
-byLabel(p(), `Open v${VERSIONS.versions[0].version} ${VERSIONS.versions[0].name}`).click();
+const made = []; const make = document.createElement;
+document.createElement = (tag, ...rest) => { const n = make.call(document, tag, ...rest); if (String(tag).toLowerCase() === "a") made.push(n); return n; };
+byLabel(p(), `Download v${VERSIONS.versions[0].version} ${VERSIONS.versions[0].name}`).click();
+out.saving = [buttons(p(), "Downloading...").length, buttons(p(), "Downloading...").every((b) => b.attrs["aria-disabled"] === "true" && b.attrs.disabled === undefined)];
 await settle();
+document.createElement = make;
+const link = made.find((n) => n.download);
+out.link = [link.download, link.target || null, String(link.href).startsWith("blob:")];
+fail.sourceVersionFile = apiError(409, "refused", "Version 2 no longer has its file: only the newest versions keep theirs.");
+buttons(p(), "Download")[0].click(); await settle();
+out.refusedFile = [p().textContent.includes("Version 2 no longer has its file: only the newest versions keep theirs."), buttons(p(), "Download")[0].attrs["aria-disabled"] === undefined];
+fail.sourceVersionFile = apiError(200, "internal", "The service answered with bytes this page could not read.");
+buttons(p(), "Download")[0].click(); await settle();
+out.cut = p().textContent.includes(`The download of v2 ${VERSIONS.versions[0].name} stopped before its end. Try again.`);
+fail.sourceVersionFile = null;
 out.opened = calls.filter((c) => c[0] === "sourceVersionFile");
 out.leaves = LEAVES.sources.file.never.every((w) => p().textContent.includes(w));
 // Back to Archive goes to the Archive's route
@@ -782,8 +820,10 @@ out.writes = calls.filter((c) => !["sources", "projects", "sourceVersions", "wha
 """, sources=other, ID2=f"{SID}-page")
     assert out["back"] and out["title"] == f"Source {SID}", "a source opened from the Archive has Back to Archive"
     assert out["uploaded"] and out["saved"]
-    assert out["versions"] and out["leaves"], "every version (G-29) and what never leaves (G-10)"
-    assert out["opened"] == [["sourceVersionFile", PID, SID, VERSIONS["versions"][0]["version"]]], "Open reads that version's original file"
+    assert out["versions"] and out["leaves"], "every version and what never leaves (G-10)"
+    assert [c[:4] for c in out["opened"]] == [["sourceVersionFile", PID, SID, VERSIONS["versions"][0]["version"]]] * 3, "Download reads that version's original file"
+    assert out["saving"] == [2, True] and out["link"] == ["plans-v2.csv", None, True], "the file is saved under the service's name, never opened in a tab of the page's origin"
+    assert out["refusedFile"] == [True, True] and out["cut"], "the service's own sentence; a download that stopped says so"
     assert out["backNav"] == ["close", f"#/p/{PID}/object/archive/sources"], \
         "Back to Archive goes back by the close rule, never a pushed entry the browser's Back would reopen the source from (B8)"
     assert out["removeNav"] == ["close", f"#/p/{PID}/object/archive/sources"] and out["removedLine"] and out["undone"], \
@@ -1062,3 +1102,220 @@ def test_a_date_with_no_time_is_never_moved(tmp_path, monkeypatch):
         monkeypatch.setenv("TZ", zone)
         out = run_node(tmp_path, ZONED)
         assert out["plain"] == ["11 Oct", "11 Oct 2026"] and out["none"] == ["", ""]
+
+
+MANY = {"source": SID, "total": 5, "versions": [{"version": n, "name": "plans.csv", "type": "csv", "bytes": 9, "label": "import", "at": "2026-10-01T09:00:00Z", "kept": True}
+                                                  for n in (5, 4, 3, 2, 1)]}
+
+
+@needs_node
+def test_a_download_keeps_what_was_opened_and_an_answer_that_comes_late_is_dropped(tmp_path):
+    out = mount_run(tmp_path, r"""
+const waits = []; const asked = [];
+api.sourceVersions = answer("sourceVersions", MANY);
+api.sourceVersionFile = (p, id, v, o) => new Promise((done, fail_) => { asked.push({ v, signal: o && o.signal }); waits.push({ done, fail_ }); });
+const made = []; const make = document.createElement;
+document.createElement = (tag, ...rest) => { const n = make.call(document, tag, ...rest); if (String(tag).toLowerCase() === "a") made.push(n); return n; };
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+const p = () => t.panel();
+const hidden = () => all(p()).filter((n) => n.tagName === "LI" && n.hidden).length;
+buttons(p(), "Upload new version")[0].click();
+buttons(p(), "Show all 5")[0].click();
+byLabel(p(), "Download v1 plans.csv").click();
+out.busy = [hidden(), buttons(p(), "Show all 5").length, all(p()).find((n) => n.attrs && String(n.attrs.class).includes("wb-blk-pl-upload")).hidden];
+buttons(p(), "Downloading...")[0].click();
+byLabel(p(), "Download v2 plans.csv").click();
+out.oneAtATime = asked.map((a) => a.v);
+t.go(R.objectHash(PID, "archive", "sources")); await settle();
+t.go(R.objectHash(PID, "source", SID)); await settle(); t.redraw();
+out.aborted = asked[0].signal.aborted;
+out.fresh = buttons(p(), "Downloading...").length;
+waits[0].done({ blob: new Blob(["x"]), name: "a-v1.csv" }); await settle();
+out.saved = made.filter((n) => n.download).length;
+buttons(p(), "Download")[0].click();
+waits[1].fail_(apiError(412, "not_accepted", "run accept-config /srv/x")); await settle();
+out.waits = p().textContent;
+""", MANY=MANY)
+    assert out["busy"] == [0, 0, False], "the older versions and the open upload stay as they were while a file is read"
+    assert out["oneAtATime"] == [1], "one download at a time"
+    assert out["aborted"] is True and out["fresh"] == 0 and out["saved"] == 0, "the answer of a panel that was left saves nothing"
+    assert "/srv/x" not in out["waits"] and "accept-config" not in out["waits"]
+
+
+# --- after review 1 of the versions (PAGE-HALVES) ----------------------------------------------------------------------------------------
+
+WAITS = "This project's settings wait to be accepted. Until then its agents do not work."
+MAIL_SOURCES = {**SOURCES, "sources": [{**SOURCE, "type": "mail"}]}
+
+
+@needs_node
+def test_a_download_refused_with_412_says_the_project_waits_only_when_the_answer_means_it(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+const press = async (error) => { fail.sourceVersionFile = error; buttons(t.panel(), "Download")[0].click(); await settle(); return all(t.panel()).find((n) => String(n.attrs && n.attrs.class).includes("wb-blk-pl-openerr")).textContent; };
+out.plain = await press(apiError(412, "not_configured", "the folder /srv/x is not set"));
+out.command = await press(Object.assign(apiError(412, "not_accepted", "run accept-config /srv/x"), { next: "accept-config /srv/x" }));
+t.ctx.service = { state: "not-accepted", accepted: false, command: null, message: null };
+out.listed = await press(apiError(412, "not_accepted", "run accept-config /srv/x"));
+""")
+    assert out["plain"] == "This could not be read.", "a 412 with no command, of a project listed as accepted, is not a project that waits (W2-191)"
+    assert out["command"] == WAITS and out["listed"] == WAITS
+
+
+@needs_node
+def test_the_two_rights_of_the_page_are_asked_before_a_download_is_offered(tmp_path):
+    out = mount_run(tmp_path, r"""
+const count = async (can, sources) => {
+  api.sources = answer("sources", sources);
+  const t = setup(R.objectHash(PID, "source", SID), { can });
+  await settle(); t.redraw();
+  return all(t.panel()).filter((n) => n.tagName === "BUTTON" && n.textContent.trim() === "Download").length > 0;
+};
+out.both = await count(() => true, MAIL);
+out.noFile = await count((op) => op !== "source-version-file", SOURCES);
+out.noMail = await count((op) => op !== "mail-read", MAIL);
+out.fileOfAFile = await count((op) => op !== "mail-read", SOURCES);
+""", MAIL=MAIL_SOURCES)
+    assert out == {"both": True, "noFile": False, "noMail": False, "fileOfAFile": True}
+
+
+@needs_node
+def test_a_saved_files_address_stays_until_the_next_one_and_a_refusal_reads_the_list_again(tmp_path):
+    out = mount_run(tmp_path, r"""
+const made = []; const gone = [];
+URL.createObjectURL = () => { made.push(`blob:${made.length}`); return made[made.length - 1]; };
+URL.revokeObjectURL = (u) => { gone.push(u); };
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+const press = async () => { buttons(t.panel(), "Download")[0].click(); await settle(); };
+await press();
+out.first = [...gone];
+await press();
+out.second = [...gone];
+const reads = () => calls.filter((c) => c[0] === "sourceVersions").length;
+const before = reads();
+fail.sourceVersionFile = apiError(409, "refused", "Version 2 no longer has its file: only the newest versions keep theirs.");
+await press();
+out.again = reads() - before;
+""")
+    assert out["first"] == [], "the address is not given back at once: the browser is still saving"
+    assert out["second"] == ["blob:0"]
+    assert out["again"] == 1, "a file cleaned meanwhile loses its Download"
+
+
+@needs_node
+def test_the_description_opened_with_the_pencil_stays_open_when_the_panel_is_drawn_again(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+byLabel(t.panel(), "Edit description").click();
+buttons(t.panel(), "Download")[0].click();
+await settle(); t.redraw();
+out.open = all(t.panel()).find((n) => String(n.attrs && n.attrs.class).includes("wb-blk-pl-edit")).hidden === false;
+""")
+    assert out["open"] is True
+
+
+@needs_node
+def test_a_late_read_of_the_versions_says_loading_under_the_sources_title(tmp_path):
+    out = mount_run(tmp_path, r"""
+let done;
+api.sourceVersions = () => new Promise((ok) => { done = ok; });
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+t.go(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.late = [t.panel().attrs["aria-label"], all(t.panel()).find((n) => n.tagName === "H2").textContent, t.panel().textContent.includes("Loading..."), t.panel().textContent.includes("Remove from Archive")];
+done(VERSIONS); await settle(); t.redraw();
+out.read = [t.panel().textContent.includes("Loading..."), t.panel().textContent.includes("Remove from Archive")];
+""")
+    assert out["late"] == [f"Source {SID}", SID, True, False], "the panel opened before never stays under the source's address"
+    assert out["read"] == [False, True]
+
+
+@needs_node
+def test_the_source_panel_of_a_project_that_waits_says_the_pages_sentence_with_no_path_or_command(tmp_path):
+    out = mount_run(tmp_path, r"""
+const waits = () => Object.assign(apiError(412, "not_accepted", "the settings /srv/x (sha256 abc123) wait: run accept-config /srv/x"), { next: "accept-config /srv/x" });
+fail.sources = waits();
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.read = t.panel().textContent;
+delete fail.sources;
+const u = setup(R.objectHash(PID, "source", SID));
+await settle(); u.redraw();
+fail.sourceRefresh = waits(); fail.sourceRemove = waits(); fail.sourceDescribe = waits();
+const changed = [];
+buttons(u.panel(), "Remove from Archive")[0].click(); await settle();
+changed.push(u.panel().textContent);
+byLabel(u.panel(), "Edit description").click();
+const area = all(u.panel()).find((n) => n.tagName === "TEXTAREA"); area.value = "other words"; (area.listeners.input || []).forEach((fn) => fn({}));
+buttons(u.panel(), "Save")[0].click(); await settle();
+changed.push(u.panel().textContent);
+out.writes = changed;
+""")
+    for text in (out["read"], *out["writes"]):
+        assert WAITS in text and "/srv/x" not in text and "accept-config" not in text and "abc123" not in text
+
+
+@needs_node
+def test_a_press_on_a_rows_download_leaves_the_panel_in_place_and_a_refusal_is_brought_into_view(tmp_path):
+    out = mount_run(tmp_path, r"""
+const { FakeNode } = await import("@FAKE@");
+const cls = (n) => (n.attrs && n.attrs.class) || "";
+globalThis.getComputedStyle = (n) => ({ overflowY: cls(n).includes("wb-blk-pl-body") ? "auto" : "visible" });
+Object.assign(FakeNode.prototype, { scrollHeight: 1400, clientHeight: 800, getBoundingClientRect() { return cls(this).includes("wb-blk-pl-openerr") ? { left: 0, top: 20, bottom: 40 } : { left: 0, top: 100, bottom: 900 }; } });
+let held;
+api.sourceVersionFile = () => new Promise((done, fail_) => { held = { done, fail_ }; });
+api.sourceVersions = answer("sourceVersions", MANY);
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+const body = () => all(t.panel()).find((n) => cls(n).includes("wb-blk-pl-body"));
+buttons(t.panel(), "Show all 5")[0].click();
+body().scrollTop = 500;
+byLabel(t.panel(), "Download v1 plans.csv").click();
+out.pressed = body().scrollTop || 0;
+body().scrollTop = 500;
+held.done({ blob: new Blob(["x"]), name: "a-v1.csv" }); await settle();
+out.saved = body().scrollTop || 0;
+body().scrollTop = 500;
+byLabel(t.panel(), "Download v1 plans.csv").click();
+body().scrollTop = 500;
+held.fail_(apiError(409, "refused", "Version 1 no longer has its file: only the newest versions keep theirs.")); await settle();
+out.refused = body().scrollTop;
+""", MANY=MANY)
+    assert out["pressed"] == 500 and out["saved"] == 500, "the panel stands where the press was made"
+    assert out["refused"] == 500 - (100 - 20) - 8, "the refusal above is brought into view"
+
+
+@needs_node
+def test_a_failed_read_of_the_versions_draws_the_panel_and_try_again_reads_all_three(tmp_path):
+    out = mount_run(tmp_path, r"""
+fail.sourceVersions = apiError(500, "internal", "boom");
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.drawn = [t.panel().textContent.includes("Loading..."), buttons(t.panel(), "Remove from Archive").length];
+fail.sources = apiError(500, "internal", "boom");
+const u = setup(R.objectHash(PID, "source", SID));
+await settle(); u.redraw();
+const count = () => ["sources", "sourceVersions", "whatLeaves"].map((name) => calls.filter((c) => c[0] === name).length);
+const before = count();
+buttons(u.panel(), "Try again")[0].click(); await settle();
+out.again = count().map((n, i) => n - before[i]);
+""")
+    assert out["drawn"] == [False, 1], "a failed read of the versions is said in the panel, never waited for"
+    assert out["again"] == [1, 1, 1]
+
+
+@needs_node
+def test_a_failed_read_of_the_versions_is_not_said_as_the_panels_failure_while_another_read_is_out(tmp_path):
+    out = mount_run(tmp_path, r"""
+fail.sourceVersions = apiError(500, "internal", "boom");
+api.whatLeaves = () => new Promise(() => {});
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.drawn = [t.panel().textContent.includes("Loading..."), buttons(t.panel(), "Try again").length];
+""")
+    assert out["drawn"] == [True, 0]

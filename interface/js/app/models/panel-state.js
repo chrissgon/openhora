@@ -1,6 +1,7 @@
 // @ts-check
 // What a panel says when it cannot draw what it is for (PAGE-STATES): one answer for every panel, from the state of the service for the route's project
 // and from the reads the panel cannot draw without. The mounts draw it with `app/waiting.js`; a panel that is part of another one draws its text.
+// It also holds the state word of a task or a request row, which the models of the task detail, the drawer and the follow bar share.
 
 import { WAITS_ACCEPTANCE } from "../../blocks/left-list-model.js";
 import { notHeld, routeMissing } from "./gaps.js";
@@ -13,6 +14,18 @@ import { NO_PROJECT, READ_FAILED } from "../../format.js";
  * @typedef {{ status?: number, word?: string, message?: string, next?: string | null }} ReadError
  * @typedef {{ value?: unknown, error?: ReadError | null, loaded?: boolean }} ReadState
  */
+
+/** The page's words for a task, a step or a request that ended "nothing to do" (a `cancelled` row with a `nothing_code`). */
+export const NOTHING_WORD = "nothing to do";
+
+/**
+ * The state word of a task or a request row: NOTHING_WORD for one that ended with nothing to do, else its `state` as it came.
+ * @param {{ state?: unknown, nothing_code?: unknown } | null | undefined} row @returns {string}
+ */
+export function rowState(row) {
+  if (row && row.state === "cancelled" && row.nothing_code) return NOTHING_WORD;
+  return String((row && row.state) || "");
+}
 
 /** What the page says of a project the service cannot read when the service gives no sentence of it. */
 export const CANNOT_BE_READ = "This project cannot be read now.";

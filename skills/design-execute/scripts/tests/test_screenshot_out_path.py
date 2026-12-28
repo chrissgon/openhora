@@ -41,6 +41,7 @@ if shot:
 def test_screenshot_checks_out_and_never_installs(tmp_path):
     script = tmp_path / "screenshot.mjs"
     shutil.copy(SHOT, script)
+    shutil.copy(SHOT.with_name("browser.mjs"), tmp_path / "browser.mjs")
     browser = tmp_path / "bin" / "stand-in-browser"
     browser.parent.mkdir()
     browser.write_text(STAND_IN.replace("__PYTHON__", sys.executable), encoding="utf-8")
@@ -54,7 +55,7 @@ def test_screenshot_checks_out_and_never_installs(tmp_path):
     (work / "link.png").symlink_to(tmp_path / "elsewhere.png")
     env = {"PATH": str(node_only), "HOME": str(tmp_path / "home"), "TMPDIR": str(tmp_path),
            "CHROME_BIN": str(browser)}
-    shot = lambda out: subprocess.run([NODE, str(script), "--html", "a.html", "--out", out, "--width", "10",
+    shot = lambda out: subprocess.run([NODE, str(script), "--html", "a.html", "--out", out, "--width", "600",
                                        "--height", "10"], cwd=work, capture_output=True, text=True, timeout=60,
                                       env=env)
     for out in ("../x.png", str(tmp_path / "x.png"), "a.gif", "missing/a.png", "link.png"):

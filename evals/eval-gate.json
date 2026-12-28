@@ -46,7 +46,8 @@
       "provider_pin": null,
       "upstream_models": ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001"],
       "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "run_token_budget": 5000000
+      "run_token_budget": 5000000,
+      "task_ceiling_usd": 5.0
     },
     "openrouter/deepseek/deepseek-v4.1-flash": {
       "aliases": ["deepseek/deepseek-v4.1-flash", "deepseek-v4.1-flash"],
@@ -57,7 +58,8 @@
       "provider_pin": "deepinfra",
       "upstream_models": ["deepseek/deepseek-v4.1-flash"],
       "price_source": "https://openrouter.ai/api/v1/models",
-      "run_token_budget": 5000000
+      "run_token_budget": 5000000,
+      "task_ceiling_usd": 0.5
     },
     "claude-haiku-5-5": {
       "aliases": [],
@@ -67,7 +69,8 @@
       "provider_pin": null,
       "upstream_models": ["claude-haiku-5-5", "claude-haiku-4-5", "claude-haiku-4-5-20251001"],
       "price_source": "https://platform.claude.com/docs/en/about-claude/pricing",
-      "run_token_budget": 5000000
+      "run_token_budget": 5000000,
+      "task_ceiling_usd": 2.0
     },
     "openrouter/openai/gpt-6-luna": {
       "aliases": ["openai/gpt-6-luna", "gpt-6-luna"],
@@ -78,7 +81,8 @@
       "provider_pin": "azure",
       "upstream_models": ["openai/gpt-6-luna"],
       "price_source": "https://openrouter.ai/api/v1/models",
-      "run_token_budget": 5000000
+      "run_token_budget": 5000000,
+      "task_ceiling_usd": 0.5
     }
   },
   "lab_models": ["claude-sonnet-5-5", "openrouter/deepseek/deepseek-v4.1-flash", "claude-haiku-5-5", "openrouter/openai/gpt-6-luna"],
@@ -120,5 +124,5 @@
       "cause": "web search of the opencode adapter uses the maintainer's Exa key; the free endpoint answered 429 to every search"
     }
   ],
-  "measurement_sha256": "35a1be6d6bce0a09b8ac55dc38e3cd1608e46780e0e8d06147109adde1a234ed"
+  "measurement_sha256": "737fc89a92dbd224a1950343cec65cab142c34a3e36cd6f8dae214f0b95336eb"
 }

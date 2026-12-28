@@ -19,6 +19,16 @@
   "eval_runner": "run-prompt.sh",
   "runtime_runner": "run-agent.sh",
   "stops_at_cost": true,
+  "other_models": {
+    "form": "claude-[a-z]{2,20}-[0-9]{1,2}(-[0-9]{1,2})?(-20[0-9]{6})?",
+    "example": "claude-opus-5-5",
+    "helpers": "haiku",
+    "limit_usd": 5.0,
+    "gone": [
+      "There's an issue with the selected model"
+    ]
+  },
+  "cost_stop_marker": "\"subtype\": \"error_max_budget_usd\"",
   "text_runner": "run-text.sh",
   "text_files": [
     "run-text.sh",
@@ -27,6 +37,16 @@
   ],
   "login_billing": "subscription",
   "secrets": [
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "purpose": "an API key of the Claude models' provider, which the command-line tool can use in place of the login token; no model of the gate file uses it today",
+      "permission": "an API key with a spend limit",
+      "billing": "metered",
+      "readers": [
+        "adapters/claude-code/run-prompt.sh"
+      ],
+      "store_username": "anthropic"
+    },
     {
       "name": "CLAUDE_CODE_OAUTH_TOKEN",
       "purpose": "the eval runs and gradings of a model that runs through this adapter, inside the eval container, where the CLI's login and the keychain do not exist",

@@ -177,6 +177,11 @@ def _releases_refused(ctx: dict, rows: list) -> list:
     return out
 
 
+def _nothing_of(row: dict) -> dict:
+    """{"nothing_code"} of a task or request that ended "nothing to do" (#1155), else {}: `status` says the key only when there is one."""
+    return {"nothing_code": row["nothing_code"]} if row.get("nothing_code") else {}
+
+
 def _held_listed(ctx: dict, rows: list) -> list:
     """The held tasks `status` and `agents` show: [{"task_id", "agent", "reason", "at", "next", "commands"}] for the ready tasks
     among rows (the store's tasks). While the local service dispatches nothing, every ready task is held with `dispatch
@@ -202,7 +207,8 @@ def _held_listed(ctx: dict, rows: list) -> list:
     out = refused
     for h in record.get("held") or []:
         if h.get("task_id") in ids:
-            out.append({**h, "at": record.get("at"), "next": held_next(project, h["reason"], record.get("missing")),
+            why = ops_models.task_refusal(ctx, next(t for t in ready if t["id"] == h["task_id"])) if h["reason"] == dispatcher.NO_MODEL else None
+            out.append({**h, "at": record.get("at"), "next": why or held_next(project, h["reason"], record.get("missing")),
                         "commands": held_commands(project, h["reason"], record.get("missing"))})
     return out
 
@@ -246,7 +252,7 @@ def agents(project: str) -> dict:
     if not day:
         return {"agents": [], "steps": brake}
     try:
-        listed = lab.models()
+        listed = [*lab.models(), *(m for m in ctx["cfg"].get("other_models") or {} if lab.outside_entry(m))]      # and the models the person added
     except lab.LabError:  # a gate file the facade refuses: the agents are still listed, without model commands
         listed = []
     rows = core._stored(ctx, ctx["store"].tasks_list)
@@ -272,7 +278,7 @@ def agents(project: str) -> dict:
                     "model": entry.get("model"), "consent": entry.get("consent"), "config_sha256": ctx["cfg"]["sha256"],
                     "consent_in_force": autonomy.consent_valid(entry, entry.get("model")),
                     "consent_needed": autonomy.consent_needed(entry), "consent_warning": autonomy.CONSENT_WARNING,
-                    "model_commands": _model_commands(ctx["cfg"]["project"], name, entry, listed, _pack_summary(ctx, entry)),
+                    "model_commands": _model_commands(ctx["cfg"]["project"], name, entry, listed, _pack_summary(ctx, entry), ctx["cfg"]),
                     "recommended_model": None})
     for row in out:  # the recommendation of the agent's picker: the cheapest model reliable for every skill of its pack
         row["recommended_model"] = ops_models.recommend(
@@ -290,12 +296,13 @@ def _pack_summary(ctx: dict, entry: dict) -> dict:
         return {}
 
 
-def _model_commands(project: str, agent: str, entry: dict, listed, summary: dict | None = None) -> list:
+def _model_commands(project: str, agent: str, entry: dict, listed, summary: dict | None = None, cfg: dict | None = None) -> list:
     """[{"model", "consent", "command", ...}] for every model of the gate file, "auto" and "default": the absolute `set-model`
     command that fixes it on the agent, with --consent and --accept when the agent's settings would then need the person's
     consent (an autonomous mode and a model id; "consent" says so); the page shows it with Copy and builds none. A model of
     the gate file also carries, over the skills of the agent's pack (ops_models.scope_summary), "skills", "reliable",
-    "community_only", "expected_cost", "band" and "price", what the agent's picker shows beside the model."""
+    "community_only", "expected_cost", "band" and "price", what the agent's picker shows beside the model. "no_limit" is there only for a
+    model whose limit in money the person took away: the sentence the page draws with the consent's warning, and no part of its hash."""
     out = []
     summary = summary or {}
     for model in [*listed, autonomy.AUTO_MODEL, "default"]:
@@ -305,6 +312,8 @@ def _model_commands(project: str, agent: str, entry: dict, listed, summary: dict
         needs = autonomy.consent_needed(after)
         line = {"model": model, "consent": needs,
                 "command": core._command("set-model", project, agent=agent, model=model, accept=needs, consent=needs)}
+        if ops_models.no_limit_said(cfg or {}, model):
+            line["no_limit"] = ops_models.no_limit_said(cfg, model)
         if model in summary:
             line.update({k: summary[model].get(k) for k in ("skills", "reliable", "community_only", "expected_cost", "band", "price")})
         out.append(line)
