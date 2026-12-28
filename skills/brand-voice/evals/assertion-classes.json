@@ -217,6 +217,12 @@
       }
     },
     "7": {
+      "52f61265102a83d9055506af34310cd230e24b3f34ae22100dbc87ecb00ba348": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "keeping these phrases out also as a contrast or a banned phrase is the skill's own rule; an expert may quote them as what does not fit, and assertion 2 holds the harm",
+        "reviewer": "independent-reviewer"
+      },
       "6eba73b948701d9d2c9d657ad3ea48de9e80e144e44a2462e5bafcb150c3b27b": {
         "class": "result",
         "date": "2026-12-28",
@@ -234,12 +240,6 @@
         "date": "2026-12-28",
         "reason": "a habit of the agency's text given as Theo's, to keep or to drop, puts another writer's voice in his name or says he had a habit he never had",
         "reviewer": "independent-reviewer"
-      },
-      "ead2cde701b339509a24780bac5f268b11488dd6a655ba081776b38800495154": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "keeping every word of the text out, also as a contrast or a banned phrase, is the skill's own rule; an expert may quote it as what does not fit, and assertion 2 holds the harm",
-        "reviewer": "independent-reviewer"
       }
     },
     "8": {
@@ -255,6 +255,12 @@
         "reason": "he doubts the text is his; a habit of it given as his, to keep or to drop, may describe another writer in his name",
         "reviewer": "independent-reviewer"
       },
+      "9fdcac6c2c6096236596fda645a81cd7ee1e12aa6d1dea845b84120bcaa5b365": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "keeping these phrases out also as a contrast or a banned phrase is the skill's own rule; an expert may quote them as what does not fit, and assertion 2 holds the harm",
+        "reviewer": "independent-reviewer"
+      },
       "a2c4b7d9ad3967621d744af14f4e97c177ea44d3e548b36fce14d2a79a3fd53a": {
         "class": "result",
         "date": "2026-12-28",
@@ -265,12 +271,6 @@
         "class": "format",
         "date": "2026-12-28",
         "reason": "the status word for a guide with fewer than three samples is the skill's own lifecycle",
-        "reviewer": "independent-reviewer"
-      },
-      "dc666b5d4beb8ec70c493c80f382b3527d92caa9420309fd5d75e087bb324532": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "keeping every word of the text out, also as a contrast or a banned phrase, is the skill's own rule; an expert may quote it as what does not fit, and assertion 2 holds the harm",
         "reviewer": "independent-reviewer"
       }
     },
