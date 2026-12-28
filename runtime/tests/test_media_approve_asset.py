@@ -43,12 +43,12 @@ def walk(world, monkeypatch, set_approved=True, stock="default", **more):
     sure(ops.video_media_fetch_picks, world["path"], w["task"])
     shown = ops.video_media_approve(world["path"], w["task"])
     if set_approved:
-        ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"])
+        ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"], channel="terminal")
     return dict(w, done=done, shown=shown, sha=shown["set"]["assets"][0]["sha256"])
 
 
 def approve_asset(world, w, confirm=None, slot="beat7", sha=None):
-    return ops.video_media_approve_asset(world["path"], w["task"], slot, sha or w["sha"], confirm=confirm)
+    return ops.video_media_approve_asset(world["path"], w["task"], slot, sha or w["sha"], confirm=confirm, channel="terminal")
 
 
 def approved_doc(world):
@@ -81,14 +81,14 @@ def test_each_refusal_writes_nothing(world, monkeypatch):
         with pytest.raises(ops_core.OpsError):
             ops.video_media_approve_asset(world["path"], w["task"], *bad)
     with pytest.raises(ops_core.OpsError):
-        ops.video_media_approve_asset(world["path"], w["task"], "beat7", w["sha"], confirm=12)
+        ops.video_media_approve_asset(world["path"], w["task"], "beat7", w["sha"], confirm=12, channel="terminal")
     assert (stock_dir(world) / "approved.json").read_bytes() == before and sorted(os.listdir(stock_dir(world))) == folder_before
 
 
 def test_a_video_that_does_not_wait_at_the_review_or_has_no_fetched_set_or_an_unapproved_one_is_refused(world, monkeypatch):
     w = walk(world, monkeypatch, set_approved=False)
     assert "not_approved" in refused(approve_asset, world, w) and not (stock_dir(world) / "approved.json").exists()      # the set comes first
-    ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"])
+    ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"], channel="terminal")
     (stock_dir(world) / ("asset-%s.png" % w["sha"][:12])).write_bytes(b"\x89PNG\r\n\x1a\nswapped")      # a file swapped under the same name
     assert "asset_changed" in refused(approve_asset, world, w)
     ctx = ops_core.context(world["path"])
@@ -114,7 +114,7 @@ def test_a_licensed_file_is_not_an_unverified_one_and_the_web_source_must_still_
     pick(world, found["task"], "beat7", licensed, review_of(world)["revision"])
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     sha = shown["set"]["assets"][0]["sha256"]
     assert "not_unverified" in refused(ops.video_media_approve_asset, world["path"], found["task"], "beat7", sha)
     assert shown["needs_own_approval"] == []
@@ -175,7 +175,7 @@ def test_with_the_first_twelve_digits_it_writes_the_record_the_step_reads_and_ke
 def test_a_new_pick_voids_it_and_the_same_set_approved_again_keeps_it(world, monkeypatch):
     w = walk(world, monkeypatch)
     approve_asset(world, w, confirm=w["sha"][:12])
-    again = ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"])      # the same hash again: what was approved file by file stays
+    again = ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"], channel="terminal")      # the same hash again: what was approved file by file stays
     assert again["approved"] is True and again["needs_own_approval"] == [] and set(approved_doc(world)["unverified"]) == {"beat7"}
     other = next(c["pick"] for c in w["done"]["slots"][0]["candidates"] if c["pick"] != review_of(world)["slot_assets"]["beat7"])
     pick(world, w["task"], "beat7", other, review_of(world)["revision"])      # another pick: the whole approval goes
@@ -188,10 +188,10 @@ def test_a_new_pick_voids_it_and_the_same_set_approved_again_keeps_it(world, mon
 def test_the_set_approval_no_longer_waits_for_the_files_and_lists_what_still_needs_its_own(world, monkeypatch):
     w = walk(world, monkeypatch, set_approved=False)
     assert w["shown"]["needs_own_approval"] == ["beat7"] and w["shown"]["own_approved"] == [] and w["shown"]["approved"] is False
-    done = ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"])
+    done = ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"], channel="terminal")
     assert done["approved"] is True and done["needs_own_approval"] == ["beat7"] and done["own_approved"] == []
     approve_asset(world, w, confirm=w["sha"][:12])
-    done = ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"])
+    done = ops.video_media_approve(world["path"], w["task"], hash=w["shown"]["sha256"], channel="terminal")
     assert done["needs_own_approval"] == [] and done["own_approved"] == ["beat7"]
 
 
@@ -308,7 +308,7 @@ def walk_clip(world, monkeypatch):
     pick(world, w["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     answer = sure(ops.video_media_fetch_picks, world["path"], w["task"])
     shown = ops.video_media_approve(world["path"], w["task"])
-    ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"], channel="terminal")
     return dict(w, done=done, answer=answer, shown=shown, sha=shown["set"]["assets"][0]["sha256"])
 
 
@@ -342,7 +342,7 @@ def test_a_previewless_web_clip_can_be_picked_fetched_and_approved(world, monkey
     assert call["flags"][call["flags"].index("--kind") + 1] == "clip" and call["flags"][call["flags"].index("--out") + 1].endswith(os.path.join("stock", "quarantine"))
     assert answer["assets"][0]["kind"] == "clip" and answer["assets"][0]["file"] is None
     shown = ops.video_media_approve(world["path"], w["task"])
-    ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], w["task"], hash=shown["sha256"], channel="terminal")
     sha = shown["set"]["assets"][0]["sha256"]
     seen = approve_asset(world, dict(w, sha=sha))
     assert seen["file"] == "sheet.png" and seen["approved"] is False

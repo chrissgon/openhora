@@ -47,6 +47,7 @@ import drafts
 import line_received
 import line_stage
 import list_pick
+import mail_reply_compose
 import natural
 import natural_writes as nw
 import natural_writes_calendar
@@ -473,7 +474,10 @@ def _read(ctx: dict, said: str, seed, hint):
             got["origins"] = _origins_of(seed, own)
             return got
         return nw.read(said, now, op=op)
-    return nw.read(said, now, op=hint)      # S41-11: `nw.read` reads nothing without an operation (no closed head claims a line any more): a decision of the interpreter, a number said after a list, a seed
+    got = nw.read(said, now, op=hint)      # S41-11: `nw.read` reads nothing without an operation (no closed head claims a line any more): a decision of the interpreter, a number said after a list, a seed
+    if got and got["op"] in ("mail-reply", "mail-draft") and got["slots"].get("body") and not mail_reply_compose.as_written(got["slots"]["body"], said):
+        got["slots"]["_compose_reply"] = True          # 1381: a reply to a message named by its number is worded too, unless the line marks its text
+    return got
 
 
 def open_line(project: str, ctx: dict, said: str, channel, sender, extras: dict, *, seed=None, hint=None):
@@ -523,6 +527,8 @@ def _classify(ctx: dict, state: dict, said: str):
             got = _contact_pick(state, said)
         if got is not None and need == "body" and state["op"] in ("mail-send", "mail-draft"):
             got["slots"]["_compose"] = True          # the answer describes the e-mail: the model words it when composing is on, "exact text:" sends it as written (runtime/mail_compose.py)
+        if got is not None and need == "body" and state["op"] in ("mail-reply", "mail-draft") and not mail_reply_compose.as_written(got["slots"]["body"], said):
+            got["slots"]["_compose_reply"] = True          # 1381: the answer that says what a reply should say is worded as that of a new e-mail is
         if got is None:
             return _retry(state, said, tables)
         return {"kind": "slots", "slots": got["slots"], **({"origin": got["origin"]} if got.get("origin") else {})}          # a family's answer may say where it came from (a contact picked)

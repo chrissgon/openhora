@@ -123,7 +123,7 @@ def video_draft_approve(project: str, task_id, hash=None, channel=None) -> dict:
     `hash` equal to the draft's sha256: `draft-approved.json` is written and {"approved": True, "sha256", "name", "inputs_sha256"} is answered. `not_at_draft`, `draft_missing` (a read of it changes nothing; the approval answers the question), `stale_hash` and
     `draft_changed` (which voids the draft) are the refusals."""
     ctx = core.context(project)
-    ops_media._channel(ctx, "video-draft-approve", channel)
+    ops_media._channel(ctx, "video-draft-approve", channel, yes=hash is not None)
     task, state, rid, item, record = _checked(ctx, task_id, void=hash is not None)
     data_dir = ctx["cfg"]["data_dir"]
     if hash is None:

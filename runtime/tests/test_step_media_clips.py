@@ -196,7 +196,7 @@ def clip_video(world, monkeypatch, seconds=4.0, approve=True, length=0.4):
     answer = sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
     if approve:
-        ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+        ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     return dict(found, shown=shown, answer=answer)
 
 
