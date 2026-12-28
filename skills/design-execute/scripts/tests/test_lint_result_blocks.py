@@ -64,14 +64,18 @@ def table(check: str = "ok", file: str = f"{FOLDER}/blocks/notice.html") -> str:
             f"| notice | default | 320 px | {file} | {check} |\n")
 
 
-def report(names: list[str], failed: list[str] = ()) -> str:
+def report(names: list[str], failed: list[str] = (), engine: str | None = "system browser",
+           blocks: bool = True, ok: bool | None = None) -> str:
     """A report as check_page.mjs writes it: the pages it was given and the blocks that have a problem."""
-    return json.dumps({"script": "check_page.mjs", "arguments": {"--html": names}, "failed_blocks": list(failed),
-                       "ok": not failed})
+    arguments = {"--html": names, **({"--blocks": f"{FOLDER}/blocks"} if blocks else {})}
+    return json.dumps({"script": "check_page.mjs", "arguments": arguments, "engine": engine,
+                       "failed_blocks": list(failed), "ok": (engine is not None and not failed) if ok is None else ok})
 
 
 REPORTS = {"blocks/check.json": report([f"{FOLDER}/blocks/notice.html"]),
            "check.json": report([f"{FOLDER}/default.html"])}
+NO_ENGINE = {"blocks/check.json": report([f"{FOLDER}/blocks/notice.html"], engine=None),
+             "check.json": report([f"{FOLDER}/default.html"], engine=None)}
 
 
 def lint(root: Path, text: str, brief: str = BRIEF, reports: dict[str, str] = REPORTS) -> list[str]:
@@ -130,7 +134,8 @@ def test_both_reports_must_stand(tmp_path, missing):
 
 @pytest.mark.parametrize("name", ["blocks/check.json", "check.json"])
 def test_ok_for_a_block_that_a_report_fails_is_an_error(tmp_path, name):
-    failed = {**REPORTS, name: report([f"{FOLDER}/blocks/notice.html"], ["notice"])}
+    checked = "blocks/notice.html" if name == "blocks/check.json" else "default.html"  # each report checks its own
+    failed = {**REPORTS, name: report([f"{FOLDER}/{checked}"], ["notice"])}
     errors = lint(tmp_path, RESULT + table(), reports=failed)
     assert any("notice" in e and name in e for e in errors), errors
     assert lint(tmp_path / "again", RESULT + table("finding F-1"), reports=failed) == []
@@ -141,6 +146,37 @@ def test_ok_for_a_block_that_the_blocks_report_never_checked_is_an_error(tmp_pat
     assert any("did not check" in e for e in errors), errors
 
 
-def test_without_a_browser_every_block_is_a_finding_that_says_not_checked(tmp_path):
-    text = RESULT.replace("- F-1: the filters pass the page's edge at 390 px", "- F-1: not checked: no engine")
-    assert lint(tmp_path, text + table("finding F-1"), reports={}) == []
+def not_checked(text: str) -> str:
+    return text.replace("- F-1: the filters pass the page's edge at 390 px", "- F-1: not checked: no engine")
+
+
+def test_not_checked_stands_only_on_a_report_that_found_no_engine(tmp_path):
+    text = not_checked(RESULT) + table("finding F-1")
+    assert lint(tmp_path / "none", text, reports=NO_ENGINE) == []
+    assert any("no report" in e for e in lint(tmp_path / "nothing-ran", text, reports={}))
+    errors = lint(tmp_path / "ran", text, reports=REPORTS)
+    assert any("not checked" in e and "engine" in e for e in errors), errors
+    errors = lint(tmp_path / "ok", RESULT + table(), reports=NO_ENGINE)
+    assert any("no browser" in e for e in errors), errors
+
+
+@pytest.mark.parametrize("screens, needle", [
+    (report([f"{FOLDER}/default.html"], blocks=False), "--blocks"),
+    (report([]), "default.html"),
+])
+def test_the_screens_report_must_have_checked_the_outputs_against_the_blocks(tmp_path, screens, needle):
+    errors = lint(tmp_path, RESULT + table(), reports={**REPORTS, "check.json": screens})
+    assert any(needle in e and "node check_page.mjs" in e for e in errors), errors
+
+
+def test_a_screens_report_that_failed_needs_a_finding(tmp_path):
+    text = RESULT.replace("- F-1: the filters pass the page's edge at 390 px", "- none") + table()
+    errors = lint(tmp_path, text, reports={**REPORTS, "check.json": report([f"{FOLDER}/default.html"], ok=False)})
+    assert any("check.json" in e and "finding" in e for e in errors), errors
+
+
+def test_an_absolute_path_in_a_report_is_the_same_file(tmp_path):
+    root = tmp_path.resolve()
+    absolute = {"blocks/check.json": report([f"{root}/{FOLDER}/blocks/notice.html"]),
+                "check.json": report([f"{root}/{FOLDER}/default.html"])}
+    assert lint(root, RESULT + table(), reports=absolute) == []

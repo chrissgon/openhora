@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from browser_kit import BROWSER, NODE
+from browser_kit import BROWSER, MAC_APPS, NODE
 from test_check_page import BLOCK, BRIEF, SCRIPT, check, page
 
 pytestmark = pytest.mark.skipif(NODE is None or BROWSER is None, reason="needs node and a browser")
@@ -168,3 +168,20 @@ def test_large_text_needs_three_to_one(tmp_path, style, problem):
                            "large.md", "--report", "r.json", "--browser", BROWSER],
                           cwd=tmp_path, capture_output=True, text=True, timeout=180)
     assert proc.returncode == (1 if problem else 0), proc.stdout
+
+
+@pytest.mark.skipif(any(os.path.exists(p) or os.path.exists(os.path.expanduser("~") + p) for p in MAC_APPS),
+                    reason="a real browser is installed in an application folder the script looks in")
+def test_with_no_engine_the_report_is_still_written(tmp_path):
+    (tmp_path / "brief.md").write_text(BRIEF, encoding="utf-8")
+    (tmp_path / "p.html").write_text(page("<p>Loans</p>"), encoding="utf-8")
+    only = tmp_path / "node-only"
+    only.mkdir()
+    (only / "node").symlink_to(NODE)
+    proc = subprocess.run([NODE, str(SCRIPT), "--html", "p.html", "--widths", "390", "--modes", "light", "--colours",
+                           "brief.md", "--report", "r.json"], cwd=tmp_path, capture_output=True, text=True,
+                          timeout=60, env={"PATH": str(only), "HOME": str(tmp_path)})
+    assert proc.returncode == 2 and "no engine" in proc.stderr
+    record = json.loads((tmp_path / "r.json").read_text(encoding="utf-8"))
+    assert record["ok"] is False and record["engine"] is None and "no engine" in record["errors"][0]
+    assert record["arguments"]["--html"] == ["p.html"]

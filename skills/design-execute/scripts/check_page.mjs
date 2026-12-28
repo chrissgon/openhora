@@ -30,7 +30,7 @@
 // Prints JSON {ok, summary, counts, errors, warnings, failed_blocks} on stdout, one line per file, check and what:
 // "<file> <width> <mode>[, <width> <mode>...] <first element>: <check>: <what>[ (and n more)]". failed_blocks
 // names every block that has a problem. --report (a .json inside the working directory) gets the
-// same with the script, the date and the arguments. Diagnostics go to stderr.
+// same with the script, the date, the arguments and "engine": it is null, and ok false, when no browser was found. Diagnostics go to stderr.
 // Exit codes: 0 ok, 1 problems found, 2 usage error or no browser that can render.
 import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
@@ -331,6 +331,14 @@ function watchLoads() {
   }, true);
 }
 
+// The first piece where two markups part, about 60 characters of each.
+function differ(made, used) {
+  let i = 0;
+  while (i < made.length && made[i] === used[i]) i += 1;
+  const piece = (text) => JSON.stringify(text.slice(Math.max(0, i - 20), Math.max(0, i - 20) + 60));
+  return `block file ${piece(made)}, page ${piece(used)}`;
+}
+
 // ---------- main ----------
 
 const argv = process.argv.slice(2);
@@ -363,12 +371,31 @@ if (args["--blocks"]) {
   }
   if (blockFiles.length === 0) usage("--blocks holds no .html file");
 }
+// The record of a run, for --report: what the lint of the results reads.
+function writeReport(result, engine) {
+  const today = new Date();
+  const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()]
+    .map((n) => String(n).padStart(2, "0")).join("-");
+  const record = { script: "check_page.mjs", date, arguments: {}, engine, ...result };
+  for (const [flag, value] of Object.entries(args)) {
+    if (flag !== "--report") record.arguments[flag] = flag === "--html" ? value : value[0];
+  }
+  try {
+    writeFileSync(report, JSON.stringify(record, null, 2) + "\n");
+  } catch (e) {
+    usage(`cannot write the report: ${e.message}`);
+  }
+}
+
 const found = findBrowser(args["--browser"]?.[0], Boolean(args["--browser"]));
 if (!found) {
-  console.error(
-    "Error: no engine. No browser was found in CHROME_BIN, on PATH (" +
-      `${BROWSER_NAMES.join(", ")}) or in the macOS application folders. Pass --browser <path> or set CHROME_BIN.`,
-  );
+  const message =
+    "no engine. No browser was found in CHROME_BIN, on PATH (" +
+    `${BROWSER_NAMES.join(", ")}) or in the macOS application folders. Pass --browser <path> or set CHROME_BIN.`;
+  // The report still says what was asked and that nothing was checked: "engine": null.
+  writeReport({ ok: false, summary: "check_page FAILED: nothing was checked, no engine", errors: [message],
+    warnings: [], failed_blocks: [] }, null);
+  console.error(`Error: ${message}`);
   process.exit(2);
 }
 console.error(`Engine: system browser ${found.path} (from ${found.source}), debugging pipe`);
@@ -434,7 +461,9 @@ try {
               if (state === null) what = "data-block without data-state";
               else if (!made.has(block)) what = "the block has no file";
               else if (!made.get(block).has(state)) what = "the block's file has no such state";
-              else if (!made.get(block).get(state).has(markup)) what = "the markup is not the block file's";
+              else if (!made.get(block).get(state).has(markup)) {
+                what = `the markup is not the block file's: ${differ([...made.get(block).get(state)][0], markup)}`;
+              }
               if (what) {
                 changed(`[${block}/${state ?? "?"}]`, what);
                 failed.add(block);
@@ -466,16 +495,6 @@ const summary =
 const result = {
   ok, summary, counts, errors: lines(errors), warnings: lines(warnings), failed_blocks: [...failed].sort(),
 };
-const today = new Date();
-const date = [today.getFullYear(), today.getMonth() + 1, today.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-const record = { script: "check_page.mjs", date, arguments: {}, ...result };
-for (const [flag, value] of Object.entries(args)) {
-  if (flag !== "--report") record.arguments[flag] = flag === "--html" ? value : value[0];
-}
-try {
-  writeFileSync(report, JSON.stringify(record, null, 2) + "\n");
-} catch (e) {
-  usage(`cannot write the report: ${e.message}`);
-}
+writeReport(result, "system browser");
 console.log(JSON.stringify(result, null, 2));
 process.exitCode = ok ? 0 : 1; // not process.exit: it cuts an output that is piped

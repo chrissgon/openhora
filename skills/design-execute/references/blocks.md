@@ -7,8 +7,8 @@ Read this at round 2 of a screen built as a code prototype, and only then. A blo
 ## The six steps
 
 1. **List the blocks.** One row per region of the brief in the results document's table `Blocks`: name, the states that change it, the width it has on the screen, file (`<round>blocks/<name>.html`), check. If another results folder of the project already has a checked block of that name in the same direction, copy its file (it is checked again in step 4).
-2. **One stylesheet.** Write `<round>blocks/blocks.css`: the brief's values as custom properties, light and dark (`prefers-color-scheme`), then the classes of the blocks. Every page links this one file, after the product's real stylesheet when the brief names one; `blocks.css` then holds only what that stylesheet lacks.
-3. **One file for each block, one at a time:** `<round>blocks/<name>.html`. Each state is an element with `data-block="<name>"` and `data-state="<state>"`, with `width: 100%; max-width: <its width on the wide screen>` so that it also fits the narrow width, and with the longest real text of the brief included. A block that no state changes has one element, `data-state="default"`.
+2. **One stylesheet.** Write `<round>blocks/blocks.css`: start with `*, *::before, *::after { box-sizing: border-box; }`, then the brief's values as custom properties, light and dark (`prefers-color-scheme`), then the classes of the blocks. Every page links this one file, after the product's real stylesheet when the brief names one; `blocks.css` then holds only what that stylesheet lacks.
+3. **One file for each block, one at a time:** `<round>blocks/<name>.html`. Each state is an element with `data-block="<name>"` and `data-state="<state>"`, with `width: 100%; max-width: <its width on the wide screen>` so that it also fits the narrow width (below the brief's breakpoint, remove the max-width when the block fills the column), and with the longest real text of the brief included. A block that no state changes has one element, `data-state="default"`.
 4. **Check all the blocks,** with the widths and modes of the brief's round-2 deliverables:
    `node <this skill's folder>/scripts/check_page.mjs --html <round>blocks/*.html --widths <w,w> --modes <light,dark> --colours docs/design/briefs/<artifact>.md --blocks <round>blocks --report <round>blocks/check.json`
    Repair and run again, at most 3 times. What is left becomes a finding.
@@ -19,7 +19,7 @@ Read this at round 2 of a screen built as a code prototype, and only then. A blo
 
 ## What the table says
 
-`Check` is `ok` when neither report names that block in `failed_blocks`. Otherwise it is `finding F-<n>`, and the Critique section's findings list has the line `- F-<n>: <what is left, and at which width and mode>`. A problem of a screen that belongs to no block is a finding too. A report is `ok` or each of its problems is in a finding; never write `ok` for a check that did not run. When `check_page.mjs` exits 2, read the message, correct the command and run again; only when it says there is no engine, every Check is a finding that says `not checked` and why.
+`Check` is `ok` when neither report names that block in `failed_blocks`. Otherwise it is `finding F-<n>`, and the Critique section's findings list has the line `- F-<n>: <what is left, and at which width and mode>`. A problem of a screen that belongs to no block is a finding too. A report is `ok` or each of its problems is in a finding; never write `ok` for a check that did not run. When `check_page.mjs` exits 2, read the message, correct the command and run again; only when it says there is no engine (the report it wrote has `"engine": null`), every Check is a finding that says `not checked` and why.
 
 ## The ten rules for the eye
 

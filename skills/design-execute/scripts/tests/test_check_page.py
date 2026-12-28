@@ -125,8 +125,10 @@ def test_blocks_copied_unchanged_pass_and_changed_or_missing_ones_do_not(tmp_pat
     code, out = check(tmp_path, {"changed.html": changed, "state.html": state, "missing.html": missing},
                       "--blocks", "blocks", widths="1280,390")
     assert code == 1
-    assert out["errors"] == [
-        "changed.html - - [notice/default]: changed: the markup is not the block file's",
+    first, *rest = out["errors"]
+    assert first.startswith("changed.html - - [notice/default]: changed: the markup is not the block file's: ")
+    assert 'block file "' in first and "Saved." in first and "Saved!" in first and len(first) < 260, first
+    assert rest == [
         "state.html - - [notice/error]: changed: the block's file has no such state",
         "missing.html - - [filters/default]: changed: the block has no file",
     ]
