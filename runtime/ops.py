@@ -1514,6 +1514,8 @@ from ops_sources import (  # noqa: E402,F401
     source_mail,
     source_onedrive,
     source_refresh,
+    source_version_file,
+    source_versions,
     sources_catalog,
 )
 # The files sent through a messaging app (runtime/ops_attachments.py): the held list, the hold, the add and the discard.

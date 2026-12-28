@@ -11,7 +11,7 @@ import * as format from "../format.js";
  *   cost?: number | null, sentence?: string | null, command?: string | null }} Run
  * @typedef {{ label: string, command: string }} HeldCommand
  * @typedef {{ reason: string, commands: HeldCommand[] }} Held
- * @typedef {{ id: string, title?: string | null, state?: string, held?: Held | null, runs?: Run[] }} Task
+ * @typedef {{ id: string, title?: string | null, state?: string, note?: string, held?: Held | null, runs?: Run[] }} Task
  * @typedef {{ n: number, title: string, agent: string, agentState: string, state: string, taskId: string }} Step
  * @typedef {{ number: number, title?: string | null, state?: string, done?: number, total?: number, room?: string, chosen?: string, steps?: Step[], waiting?: number }} Request
  * @typedef {{ id: number, kind: string, title: string, time: string, task?: string, agent?: string, agentState?: string, delegation?: string }} DayItem

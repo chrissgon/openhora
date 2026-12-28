@@ -1,0 +1,9 @@
+## 2026-12-28: the code step covers the whole specification, not only the listed tests (runtime-1589-1; issue #1589)
+
+In a measured run of `build-feature`, the tests step wrote part of the tests and the code step then wrote part of the feature. Its text asked for "the smallest change that makes the tests pass", so it was right to stop there.
+
+**Decision.** In `flows/build-feature.json` the step `implement` (its text, and its text at `standard`) builds all that the request asks, as the specification of the feature defines it, and not only what the listed tests cover. It adds a test first where a unit test can show a criterion they leave out, asks what is still a pending decision, and names each criterion it did not build or that no test shows yet. The request is the limit, because a specification that is revised also holds criteria nobody asked about now. In `flows/fix-bug.json` the same step corrects every failing case of the plan's reproduction and every trigger of its reach, and adds a test for one that has none. The same assumption elsewhere and what was found on the way are only named: they are other changes. The texts at `small` do not change: they have no specification and no plan. `flows/improve-code.json` does not change: its code step is not measured by a list of tests that an earlier step wrote.
+
+**Rejected.** A failing test for every criterion without one: a pending decision has no expected value, a behaviour of the whole system is shown by the integration step after the change, and a behaviour that already holds fails no test. Changing `eng-implement`: its "smallest change that passes the check" is right for a task with one check, and a change there asks for new lab tests of the skill.
+
+**Cost.** The step may do more work in one run. The hash of the two flows changes, so an active routine on one of them stops until the person approves it again; a plan already open keeps its stored text.

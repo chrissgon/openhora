@@ -30,6 +30,14 @@ def files_under(base):
     return out
 
 
+def links_under(base):
+    """Every link of a folder, to a file or to a folder (os.walk lists the latter among the folders); "." when the folder itself is one."""
+    out = ["."] if os.path.islink(base.rstrip(os.sep)) else []
+    for dirpath, dirs, files in os.walk(base):
+        out += [os.path.relpath(os.path.join(dirpath, n), base) for n in dirs + files if os.path.islink(os.path.join(dirpath, n))]
+    return sorted(out)
+
+
 def rel(root, path):
     return os.path.relpath(path, root)
 
@@ -100,7 +108,7 @@ def one_skill(folder):
             "files": fs,
             "scripts": [f for f in fs if f.endswith(SCRIPT_EXT)],
             "hidden": [f for f in fs if any(part.startswith(".") for part in f.split(os.sep))],
-            "links": [f for f in fs if os.path.islink(os.path.join(folder, f))]}
+            "links": links_under(folder)}
 
 
 def main():

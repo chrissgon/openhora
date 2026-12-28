@@ -12,7 +12,7 @@
 //     from `what-leaves` (G-10) and whether the interpreter is in force from `interpreter-status` (G-14);
 //   - the Archive: the removed sources of `sources` (G-28) with Restore and Undo; the New source view's Drive, OneDrive and Notion pickers from
 //     `source-connections` and `source-browse` (G-31), added by `source-add-and-import` (G-30);
-//   - the source panel: every version of `source-versions` with Open (G-29), "last checked" from the source's `last_checked` (G-28), what leaves (G-10)
+//   - the source panel: every version of `source-versions` with Download, "last checked" from the source's `last_checked` (G-28), what leaves (G-10)
 //     and Remove from Archive (G-28);
 //   - the reminders: the people of `reminder-recipients` and the recently cancelled of `reminders` (G-12) under Not sent.
 // A read the service lacks (404 with no sentence of its own, an older service) still draws the one sentence NEEDS_NEWER where its part stands: the
@@ -85,7 +85,7 @@ const MONTHS = Object.freeze(["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "
  *   limits?: { open?: number, per_chat_per_day?: number, text_characters?: number, late_window_hours?: number } }} RemindersAnswer
  */
 
-import { byteSize, READ_FAILED } from "../../format.js";
+import { byteSize, downloadStopped, olderNotListed, sourceRefusal, READ_FAILED } from "../../format.js";
 import { routeMissing } from "./gaps.js";
 import { channelName, deliveryWords, openDelivery } from "./delivery.js";
 
@@ -483,13 +483,14 @@ export function addPlan({ files, one = null, cap = null }) {
 
 /**
  * The page's memory of one source panel: the file chosen for Upload new version and its refusal, the description being written and its refusal, and the
- * line of the last write (the service's reply, or its refusal), and whether the last Open failed.
+ * line of the last write (the service's reply, or its refusal); the version being downloaded, why the last download gave no file, and whether every
+ * version was asked to be shown.
  * @typedef {{ upload?: { open?: boolean, file?: { name: string, size: number } | null, error?: string | null, warning?: string | null, busy?: boolean } | null,
- *   editing?: boolean, draft?: string | null, began?: string | null, heldBack?: boolean, line?: string | null, openRefused?: boolean }} SourceMemory
+ *   editing?: boolean, draft?: string | null, began?: string | null, heldBack?: boolean, line?: string | null, openRefused?: string | null, opening?: number | null, allShown?: boolean }} SourceMemory
  */
 
 /**
- * A version of `source-versions` (G-29): its number, file name, type, size, label, date and whether its original file is still held.
+ * A version of `source-versions`: its number, file name, type, size, label, date and whether its original file is still held.
  * @typedef {{ version: number, name: string, type?: string, bytes?: number, label?: string, at?: string, kept?: boolean }} VersionEntry
  */
 
@@ -499,7 +500,20 @@ export function versionsOf(answer) {
   return /** @type {VersionEntry[]} */ (list.filter((v) => isObject(v) && typeof v.version === "number"));
 }
 
-/** The name a version's row and its Open button carry: "v<n> <file name>". @param {{ version: number, name: string }} v */
+/** The line under the versions: how many older ones the read leaves out, or why they are not listed. @param {unknown} answer @param {ReadError | null} error */
+export function versionsNote(answer, error) {
+  if (!isObject(answer)) return error ? (isMissing(error) ? NEEDS_NEWER : sourceRefusal(error)) : null;
+  const more = (typeof answer.total === "number" ? answer.total : 0) - versionsOf(answer).length;
+  return more > 0 ? olderNotListed(more) : null;
+}
+
+/** What is said when a file did not arrive: why it was refused, or that the download stopped. @param {unknown} e @param {VersionEntry} v */
+export function notSaved(e, v) {
+  const found = isObject(e) ? e : {};
+  return typeof found.status === "number" && found.status >= 400 ? sourceRefusal(found) : downloadStopped(versionName(v));
+}
+
+/** The name a version's row and its Download button carry: "v<n> <file name>". @param {{ version: number, name: string }} v */
 export const versionName = (v) => `v${v.version} ${v.name}`;
 
 /** The key `what-leaves` lists a source type under (G-10): a Drive source is `google-drive`. @param {string} type */
@@ -507,17 +521,18 @@ const leavesKey = (type) => (type === "drive" ? "google-drive" : type);
 
 /**
  * The source panel of `id` from the answer of `GET /projects/{p}/sources` (null while it is not read) and the error of its read, with the versions read
- * (`source-versions`, G-29: every version newest first, each with Open while its file is kept) and what leaves (`what-leaves`, G-10). A service that
- * lacks the versions read draws the newest version alone with no Open; one that lacks `what-leaves` says NEEDS_NEWER there. `canWrite`: the page's
+ * (`source-versions`: every version newest first, each with Download while its file is kept) and what leaves (`what-leaves`, G-10). A service that
+ * lacks the versions read draws the newest version alone with no Download; one that lacks `what-leaves` says NEEDS_NEWER there. `canWrite`: the page's
  * permissions allow the source writes; `canRemove`: they allow Remove from Archive (G-28); `back`: the panel was opened from the Archive ("Back to
  * Archive"). A source the answer does not hold draws the failure form with the sentence that it is not in the Archive. Null while there is nothing to
  * draw yet.
+ * `canDownload`: the page's permissions give a source's file; `canReadMail`: they give the text of a message, which a mail source's file holds.
  * @param {{ id: string, sources: unknown, error?: ReadError, versions?: unknown, versionsError?: ReadError, leaves?: unknown, leavesError?: ReadError,
- *   canWrite?: boolean, canRemove?: boolean, back?: string | null, memory?: SourceMemory }} input
+ *   canWrite?: boolean, canRemove?: boolean, canDownload?: boolean, canReadMail?: boolean, back?: string | null, memory?: SourceMemory }} input
  * @returns {SourceModel | null}
  */
 export function sourceModel({ id, sources, error = null, versions = null, versionsError = null, leaves = null, leavesError = null, canWrite = false,
-  canRemove = false, back = null, memory = {} }) {
+  canRemove = false, canDownload = true, canReadMail = true, back = null, memory = {} }) {
   if (!isObject(sources)) {
     if (!error) return null;
     return { state: "error", id, error: errorWords(error), back };
@@ -536,15 +551,20 @@ export function sourceModel({ id, sources, error = null, versions = null, versio
     name: String(catalog.name || ""), fileType: String(catalog.kind || ""), size: sizeWords(catalog.original_bytes), date: stampWords(catalog.date),
     warnings: warnings.length ? warnings.join("; ") : "none",
   } : null;
+  // an answer read before stays when a later read fails; with none, nothing is told of the versions but why (a service without the read: the newest alone)
+  const listed = isObject(versions);
   const held = versionsOf(versions);
-  const rows = versionsError || !held.length
-    ? (newest ? [{ label: `v${version} · ${newest.name} · ${newest.date}`, name: `v${version} ${newest.name}` }] : [])
+  const rows = !listed
+    ? (newest && versionsError && isMissing(versionsError) ? [{ label: `v${version} · ${newest.name} · ${newest.date}`, name: `v${version} ${newest.name}` }] : [])
     : held.map((v) => {
       /** @type {import("../../blocks/place-source.js").VersionRow} */
       const row = { label: `v${v.version} · ${v.name} · ${stampWords(v.at)}`, name: versionName(v) };
       if (v.kept === false) row.gone = true;
+      if (memory.opening === v.version) row.busy = true;
       return row;
     });
+  const canOpen = canDownload && (type !== "mail" || canReadMail) && held.some((v) => v.kept !== false);
+  const first = held.find((v) => v.kept !== false);
   const upload = memory.upload || null;
   // when the source was last checked (G-28); a service that does not give it leaves the line saying it is not known, rather than "Not checked yet"
   const checked = typeof found.last_checked === "string" ? stampWords(found.last_checked) : "";
@@ -555,8 +575,8 @@ export function sourceModel({ id, sources, error = null, versions = null, versio
   return {
     state: "ready", id, status, type, versionsCount: count, updated: catalog ? dayWords(catalog.date) : null,
     description: typed ?? read, ...(typed === null ? {} : { saved: read || "", began: memory.began ?? null, ...(memory.heldBack ? { heldBack: true } : {}) }),
-    canWrite: write, canRemove: Boolean(canRemove), canOpen: !versionsError && held.some((v) => v.kept !== false), editing: Boolean(memory.editing),
-    openRefused: Boolean(memory.openRefused),
+    canWrite: write, canRemove: Boolean(canRemove), canOpen, openBusy: Boolean(first && memory.opening === first.version), allShown: Boolean(memory.allShown), editing: Boolean(memory.editing),
+    openRefused: memory.openRefused || null, versionsNote: versionsNote(versions, versionsError), opening: typeof memory.opening === "number",
     lastChecked: type === "file" ? null : (checked || ("last_checked" in found ? null : `unknown. ${NEEDS_NEWER}`)),
     staleLine: memory.line || null,
     // a file changed outside openhora is kept as the next version (`source-refresh` with no body)

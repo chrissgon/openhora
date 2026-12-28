@@ -67,7 +67,7 @@ __all__ = (
     # passed values replaced in what a run leaves, and the early end (both are those of evals/measure.py)
     "redact_folder", "redaction_values", "early_end",
     # how an attempt failed
-    "account_limit", "provider_refusal", "auth_refusal",
+    "account_limit", "budget_stop", "provider_refusal", "auth_refusal",
     # the control of the loop that is shared with every runner process of the machine
     "Slots", "start_pause", "wait_while_paused", "RETRY_KINDS", "RETRY_PAUSE", "KEPT_PREFIXES",
     # one command in the container of a run, with no model and no credential
@@ -904,7 +904,7 @@ def run_failure(runner, prompt_path, cwd, model, out, env=None, timeout=900, max
     box = {**box, "model": model, "out": out} if box is not None else None
 
     def stopped():
-        return " (the key proxy stopped the run at its token budget)" if ((box or {}).get("meter") or {}).get("budget_reached") else ""
+        return " (the key proxy stopped the run at its token budget)" if at_budget((box or {}).get("meter")) else ""
     try:
         # start_dir: the adapter's shell exports the folder it starts in as OLDPWD once it changes to <cwd>.
         try:
@@ -1174,13 +1174,33 @@ class Slots:
 
 def account_limit(out_dir, markers):
     """The words of an exhausted account in what a failed call left (the markers are the adapter's data:
-    "account_limit" of its eval.json), else None."""
+    "account_limit" of its eval.json), else None. None too when the key proxy stopped the call at its token budget
+    (budget_stop()): its 429 reads like the account's."""
+    if budget_stop(out_dir):
+        return None
     for name in ("response.md", "raw.json", "error.log", "stderr.log"):
         text = read_text(os.path.join(out_dir, name), 400000)
         for marker in markers or ():
             if marker and marker in text:
                 return marker
     return None
+
+
+def at_budget(meter):
+    """True when a run's key proxy stopped it at its token budget, by the proxy's own count (the content of meter.json): the tokens
+    counted reach the budget, or a request was refused because they reach it with the ones reserved. False for no count, a
+    count that was lost, and a proxy that refused for another reason."""
+    if not isinstance(meter, dict):
+        return False
+    refused = meter.get("refused")
+    turned_away = refused.get("budget") if isinstance(refused, dict) else None
+    return meter.get("budget_reached") is True or (isinstance(turned_away, int) and not isinstance(turned_away, bool) and turned_away > 0)
+
+
+def budget_stop(out_dir):
+    """at_budget() of the count the key proxy of this attempt left in <out>/meter.json (settle_meter(): the run could not write
+    it). False when the file is missing or is not a count (executor.read_meter)."""
+    return at_budget(load_executor().read_meter(os.path.join(out_dir, "meter.json")))
 
 
 def pause_path(key):

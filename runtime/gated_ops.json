@@ -99,5 +99,7 @@
  {"op": "plan-level", "kind": "internal", "group": "request", "why": "changes the steps of a plan before the person approves it; terminal only until the page has a route; not served in words"},
  {"op": "clock", "kind": "internal", "group": "read", "why": "the time and the day of the machine, read by the page to draw its day; not served in words"},
  {"op": "task-history", "kind": "internal", "group": "read", "why": "the recorded changes of one task, read by the page and the terminal; not served in words"},
- {"op": "reminder-recipients", "kind": "internal", "group": "reminders", "why": "who may get a reminder, by a reference and a short name, read by the page to draw its form; not served in words"}
+ {"op": "reminder-recipients", "kind": "internal", "group": "reminders", "why": "who may get a reminder, by a reference and a short name, read by the page to draw its form; not served in words"},
+ {"op": "source-versions", "kind": "internal", "group": "sources", "why": "the versions of one source, read by the page to draw its panel; not served in words"},
+ {"op": "source-version-file", "kind": "internal", "group": "sources", "why": "the original file of one version, saved by the page on the person's device; not served in words"}
 ]}

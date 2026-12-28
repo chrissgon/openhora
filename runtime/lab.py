@@ -216,8 +216,8 @@ def names_of(model: str) -> list:
 
 def reference(model: str | None = None) -> dict:
     """The model's entry of the gate file evals/eval-gate.json and the control of a run: {"model" (the listed id), "adapter",
-    "pass_env" (the variables that carry its credential, names only), "route", "price_source", "timeout_seconds",
-    "retries", "control"}. model is an id or an alias; None is the first lab model."""
+    "pass_env" (the variables that carry its credential, names only), "route", "price_source", "task_ceiling_usd" (the most a task's
+    run may cost when the task names no limit; None when the entry has none), "timeout_seconds", "retries", "control"}. model is an id or an alias; None is the first lab model."""
     status, gate = _gate()
     listed = resolve_model(model)
     entry = status.model_entry(gate, listed) or {}
@@ -226,6 +226,7 @@ def reference(model: str | None = None) -> dict:
     control = status.event_config(gate)
     return {"model": listed, "adapter": entry["adapter"], "pass_env": list(entry.get("pass_env") or []),
             "route": entry.get("route"), "price_source": entry.get("price_source"),
+            "task_ceiling_usd": entry.get("task_ceiling_usd"),
             "timeout_seconds": control["timeout_seconds"], "retries": control["retries"], "control": control}
 
 
@@ -1219,6 +1220,15 @@ class _CostStop(Exception):
         self.said = {"limit": limit, "spent": spent, "paused": paused}
 
 
+class _BudgetStop(Exception):
+    """The run's key proxy stopped the attempt at its token budget: no pause and no new start, since the same work would meet the
+    same budget. `why` is what the attempt's failure says."""
+
+    def __init__(self, why: str):
+        super().__init__(why)
+        self.why = why
+
+
 LEAST_NEW_START_USD = 0.05  # less than this, or than a tenth of a small limit, left starts nothing again
 
 
@@ -1316,7 +1326,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     "adapter_failures", "early_ends", "pauses", "redactions"}, "model", "adapter", "web",
     "image_digest", "image_platform", "base_commit": the commit id of the copy's base, or None, "tmp": with
     tmp_in_run, <dest>/outputs/tmp, else None}. failure kinds: "timeout", "refused", "auth", "adapter", "early_end"
-    (each after the gate file's retries, "auth" at once), "settings" (the copy carries a tool's settings) and
+    (each after the gate file's retries, "auth" at once, and "timeout" or "adapter" at once
+    for a failed attempt that the run's key proxy stopped at its token budget: it pauses nothing, and the result then
+    carries "budget_stop": True, so that a caller that makes another call after a failure does not), "settings" (the copy carries a tool's settings) and
     "stopped". Raises LabError when no run could be made (configuration, container, a file that may not enter).
     Call it inside `with session():`."""
     if isinstance(model, str) and model.startswith(LOCAL_MODEL_PREFIX):  # one guard, before anything is resolved or started
@@ -1421,6 +1433,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             shutil.move(run_tmp, os.path.join(root, "out", "tmp"))  # replaced next, then returned with out/
         if hook:
             raise LabError("copy", hook)
+        if why and not LAB.STOPPING.is_set() and LAB.budget_stop(os.path.join(root, "out")):
+            raise _BudgetStop(why)  # before the attempts read it as an exhausted account, or try the same work again
 
     spec = {"dest": dest, "names": [] if no_tools else [skill], "label": f"task run {os.path.basename(dest)}", "runner": runner,
             "model": model, "account": {"key": adapter, "markers": eval_cfg["account_limit"], "probe": probe},
@@ -1430,8 +1444,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             "counts": counts, "env_extra": (lambda root: _run_tmp(root, runner)) if tmp_in_run else None}
     hooks = types.SimpleNamespace(build=build, after_base=after_base, stage=stage, after_run=after_run)
     if no_tools:
-        spec["no_tools"], hooks = True, None  # nothing to build, prepare, stage or finish
-    if cost_of is not None and max_cost is not None and hooks is not None:
+        spec["no_tools"], hooks = True, types.SimpleNamespace(after_run=after_run)  # nothing to build, prepare, stage or finish
+    if cost_of is not None and max_cost is not None and not no_tools:
         hooks.before_attempt = _cost_left(dest, spec, counts, cost_of)  # asked before the wait of a pause too (evals/run_attempts.py)
 
         def judge(info):     # it answers nothing: the lab's own classification goes on. Not asked for an attempt that met the account limit
@@ -1450,6 +1464,13 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             raise
     except LabError:
         raise
+    except _BudgetStop as stop:
+        if LAB.STOPPING.is_set():  # a stop that arrived while the folders returned is still a stop
+            return failed("stopped", stop.why)
+        result["budget_stop"] = True
+        kind = "timeout" if stop.why.startswith("timeout") else "adapter"
+        counts[LAB.RETRY_KINDS[kind]] += 1
+        return failed(kind, stop.why)
     except _CostStop as stop:
         result["cost_stop"] = stop.said
         kind, detail = last.get("kind") or "adapter", last.get("detail")

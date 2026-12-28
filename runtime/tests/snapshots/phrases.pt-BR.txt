@@ -698,7 +698,6 @@ MR_WHICH_SAY_TWO: Diga "lê o 3 do Inbox" ou "do Archive".
 MR_WHICH_TYPED: Diga qual você quer: R-17, R-18.
 NAMES_MORE:  e mais 3
 NAT_ASK_ID: Qual número? Diga de novo com o número na mensagem.
-NAT_ASK_REMIND_HINT: Isso parece um lembrete: escreva em palavras, por exemplo "me lembra sexta às 17h de pegar a encomenda na portaria".
 NAT_ASK_WHICH: Qual arquivo você quer dizer? Responda com o número.\none, two, three
 NAT_DECISION_CARD: Uma decisão nunca é aprovada por uma frase solta. Enviei de novo o pedido de aprovação #42, para você ver exatamente o que aprova. Toque no botão dele, ou diga "aprovo" logo depois.
 NAT_DECISION_NO_CARD: Uma decisão nunca é tomada por uma frase solta, e não consegui enviar o pedido de aprovação agora. Envie /pending.
@@ -876,6 +875,7 @@ NW_ITEMS_WHEN_TODAY: às 13:00
 NW_ITEMS_YESTERDAY: ontem
 NW_MAIL_ASK_BODY: O que o e-mail para ana@mail.example deve dizer?
 NW_MAIL_ASK_BODY_REPLY: O que a resposta deve dizer?
+NW_MAIL_ASK_CONTACT: Para qual endereço vai o e-mail? Responda com o número, ou escreva outro endereço. Para mais de uma pessoa, escreva os endereços.
 NW_MAIL_ASK_MESSAGE: Achei 3 e-mails. Qual deles? Responda com o número.
 NW_MAIL_ASK_MESSAGES_OVER: Achei 3 e-mails, e um pedido de aprovação aceita no máximo 10. Quais? Responda com os números (os 3 mais novos estão listados).
 NW_MAIL_ASK_SENDER: Nenhum e-mail desse remetente traz todas essas palavras. Estes as trazem no remetente ou no assunto. Responda com o número do que você quer.
@@ -885,6 +885,7 @@ NW_MAIL_ASK_SUBJECT: Qual o assunto do e-mail para ana@mail.example?
 NW_MAIL_ASK_TO: Qual o e-mail de Ana Lima?
 NW_MAIL_ASK_TO_UNNAMED: Qual o e-mail de quem vai receber?
 NW_MAIL_BY_DATE: Ainda não sei escolher e-mails por data: diga os números (peça a lista dos seus e-mails para vê-los).
+NW_MAIL_CONTACTS_FAULT: Não usei a sua lista de contatos, porque ela tem um erro. Qual é o endereço de e-mail de quem vai receber?
 NW_MAIL_LIST_CHANGED: Sua caixa de e-mail mudou desde que listei essas mensagens, então não fiz nada. Peça de novo que eu listo outra vez.
 NW_MAIL_NONE: Nenhuma mensagem da última leitura de notes.example tem todas estas palavras: move, review.
 NW_MAIL_NO_FOLDERS: Ainda não posso mover e-mails da conta ana@mail.example: nenhuma pasta está configurada para isso. As pastas são listadas nas configurações do projeto.
@@ -1186,10 +1187,12 @@ RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de no
 RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
 RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
+RUN_FILES_NOT_PLACED: Alguns arquivos deste trabalho não entraram no projeto. Eles estão listados no fim, cada um com o motivo. Responda aqui para o trabalho ser feito de novo, ou libere para seguir sem eles.
 RUN_FILES_NOT_READ: Alguns arquivos deste trabalho não entraram no projeto, porque o arquivo que já está lá não pôde ser lido (por exemplo, ele é grande demais ou parece ter uma senha). Eles estão listados no fim. Corrija esses arquivos e responda aqui para o trabalho ser feito de novo (a versão nova pode substituir esses arquivos), ou libere para seguir sem eles.
 RUN_FILES_NOT_SEEN: Esta tarefa pode usar a internet. Por segurança, ela não viu os outros arquivos do projeto. Se ela disser que falta algo no projeto, confira antes.
 RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. O que pode ir está guardado: responda aqui e o trabalho continua a partir daí.
 RUN_FILES_REFUSED_AGAIN: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Responda aqui e o trabalho será feito de novo.
+RUN_FILES_REFUSED_CHOICE: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Libere para seguir sem eles, ou responda aqui com o que deve mudar.
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.
@@ -1231,6 +1234,8 @@ STATE_WAITING: Esperando você: Ana Lima, Bruno Reis.
 STATE_WAITS: O que espera por você: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decisão 42)
 STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
+STEP_DID_NOT_SAY: Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
+STEP_LEFT_A_PART: Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
 TAP_REPLACED: Este pedido de aprovação foi trocado por um mais novo, então nada foi feito. Use o mais novo.

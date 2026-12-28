@@ -171,7 +171,7 @@ export function heldFile(row, note = null) {
   const expires = row.expires_at ? ` It is deleted on ${text(row.expires_at).slice(0, 10)} if you do not answer.` : "";
   const forwarded = forwardedWords(row);
   const line = `From ${fromWords(row)}. ${forwarded ? `${forwarded} ` : ""}${adding}${expires}${note ? ` ${note}` : ""}`;
-  return { id: text(row.id), name: text(row.name), what, line };
+  return { id: text(row.id), name: text(row.name), what, line, ...(note ? { noted: true } : {}) };
 }
 
 /**
@@ -302,7 +302,7 @@ export function listed(state) {
 export function routineRow(r, note = null) {
   const state = `${stateWords(r)}${r.problem ? `. ${r.problem}` : ""}${note ? `. ${note}` : ""}`;
   return { name: text(r.name), flow: text(r.flow), schedule: scheduleWords(r.schedule), state, lastFire: fireWords(r.last_fire),
-    paused: r.state === "paused", draft: waitsApproval(r) };
+    paused: r.state === "paused", draft: waitsApproval(r), ...(note ? { noted: true } : {}) };
 }
 
 /**
