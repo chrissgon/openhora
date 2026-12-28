@@ -15,6 +15,7 @@ import ast
 import contextlib
 import datetime
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -673,6 +674,35 @@ def test_a_withdrawal_the_scheduler_refuses_is_told_with_the_way_to_do_it_by_han
     [withdrawn] = out["withdrawn"]
     assert withdrawn["state"] == "not_cancelled" and f"cancel --id publish-{KEY} --confirmed" in withdrawn["by_hand"] and withdrawn["reason"]
     assert [j["id"] for j in scheduled_jobs(world)] == [f"publish-{KEY}"], "still scheduled: the person is told how to cancel it by hand"
+
+
+def test_a_withdrawal_that_breaks_names_the_type_alone_and_logs_the_place(world, monkeypatch, capsys):
+    """The answer can reach a phone: no message, file or line in it (#1496)."""
+    task, item = opened(world)
+    approve(world, item)
+    capsys.readouterr()
+
+    def broke(*_args):
+        raise KeyError("the purple heron owes the baker nine lanterns")
+    monkeypatch.setattr(effect_publish, "caller", broke)
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    [withdrawn] = out["withdrawn"]
+    assert withdrawn["state"] == "not_cancelled" and withdrawn["reason"] == "KeyError" and "publish-<key>" in withdrawn["by_hand"]
+    printed = capsys.readouterr()
+    assert re.fullmatch(r"error: a scheduled post could not be withdrawn: KeyError at publish_withdraw\.py:\d+ > test_publish_schedule\.py:\d+\n", printed.err)
+    ctx = ops_core.context(world["path"])
+    assert "heron" not in json.dumps(out) + printed.out + printed.err + "\n".join(ctx["conn"].iterdump())
+
+
+def test_a_refusal_of_the_platform_keeps_its_words_in_a_withdrawal(world, monkeypatch):
+    task, item = opened(world)
+    approve(world, item)
+
+    def refuse(*_args):
+        raise st.load("effects").EffectError("not-configured", "no scheduler is configured")
+    monkeypatch.setattr(effect_publish, "caller", refuse)
+    [withdrawn] = ops.cancel(world["path"], request_of(world, task), channel="page")["withdrawn"]
+    assert withdrawn["reason"] == "EffectError: no scheduler is configured"
 
 
 def test_a_request_that_scheduled_nothing_makes_no_call_to_the_scheduler_when_it_is_cancelled(world):

@@ -12,7 +12,8 @@ stubbed router) > `refuse_d` > `refuse_g` (today's "done on the page") > `forwar
 command"; a typed `/` command; an exception, counted `crashed`). The detail uses catalog slot names (`STATE_OF`: the family states' own names are translated, and the time slot's span is the time
 engine's own span of the line), so that a card is not wrong for the names of today's internal slots.
 
-Default (selected tests): 40 items of evals/interpreter/dev.jsonl (seed 20261024), 2 runs, evidence to tmp_path. WB_FULL_FUZZ=1 alone runs the whole dev file into tmp_path; the test
+Default (selected tests): the crash test, one run each of 18 lines of evals/interpreter/dev.jsonl that reach the answer, forward and reminder paths and of the 7 of issue 1539 (three are
+in both), beside the small tests of the arm itself. WB_FULL_FUZZ=1 alone runs the whole dev file into tmp_path, 2 runs; the test
 `test_current_arm_full_run` runs a file given by WB_IX_CURRENT_CORPUS and writes ONE event to WB_IX_CURRENT_EVIDENCE (SPEC-IX-2C section 8; with a test corpus the pytest `--basetemp`
 must resolve inside the corpus file's folder, because the stand-in messenger writes the replies to disk). Counts are printed, never a line. Offline: no model, no network.
 
@@ -36,7 +37,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 import standin_tree as st
-from test_interpreter_echo import DEV, load, sample
+from test_interpreter_echo import DEV, load
 from test_messaging import FIXTURE
 from test_reminders import Clock
 
@@ -68,7 +69,6 @@ pipeline = st.load("interpreter_pipeline")
 REPO = Path(__file__).resolve().parents[2]
 OWNER = "830461975213"
 KEY = f"telegram:{OWNER}"
-SEED, SAMPLE = "20261024", 40
 ACCOUNTS = {"google": {"address": "owner@example.com", "calendars": {"personal": "owner@example.com", "gym": "gym@example.com"}, "folders": {"default": "folder-1"},
                        "mail_folders": {"inbox": "INBOX", "bills": "Bills"}},
             "microsoft": {"address": "owner@example.org", "calendars": {"personal": "default"}, "folders": {"default": "folder-2"}, "mail_folders": {"inbox": "inbox"}}}
@@ -610,32 +610,17 @@ def world(tmp_path, monkeypatch):
     drafts.clear()
 
 
-# What today's code does with the 40-item sample (seed 20261024) and with 18 more dev items that reach the answer, forward and reminder paths: the category of each (both runs),
-# written here so that a change of today's code, of the scorer or of the dev file is noticed. The reasons, in short: most plain lines go to the router (a request code does not
-# read as an operation is `wrong_route`); the reminders' questions show a reading of their own (`wrong_reminder_reading` when it is not the gold's); an answer is bound to the one
-# draft today's code keeps (`wrong_item_binding` when the line was another request). No test compares these two tables with a run today.
-SAMPLE_CATEGORIES = {
-    "dev-de-00000": "wrong_route", "dev-de-00004": "wrong_item_binding", "dev-de-00007": "wrong_route", "dev-de-00012": "wrong_route", "dev-de-00018": "wrong_route",
-    "dev-de-00026": "wrong_route", "dev-de-00028": "wrong_item_binding", "dev-en-00002": "wrong_route", "dev-en-00005": "wrong_route", "dev-en-00012": "correct",
-    "dev-en-00030": "wrong_route", "dev-en-00033": "wrong_route", "dev-en-00036": "wrong_reminder_reading", "dev-en-00074": "wrong_route", "dev-en-00076": "wrong_route",
-    "dev-es-00018": "wrong_route", "dev-es-00020": "wrong_route", "dev-es-00028": "wrong_route", "dev-es-00030": "correct", "dev-es-00034": "wrong_item_binding",
-    "dev-es-00036": "wrong_route", "dev-es-00046": "wrong_route", "dev-fr-00002": "wrong_route", "dev-fr-00006": "wrong_route", "dev-fr-00007": "wrong_route",
-    "dev-fr-00024": "wrong_route", "dev-it-00003": "wrong_route", "dev-it-00005": "wrong_item_binding", "dev-it-00009": "wrong_route", "dev-it-00028": "wrong_route",
-    "dev-pt-br-00005": "wrong_reminder_reading", "dev-pt-br-00014": "wrong_route", "dev-pt-br-00024": "correct", "dev-pt-br-00033": "wrong_route", "dev-pt-br-00041": "wrong_route",
-    "dev-pt-br-00045": "wrong_route", "dev-pt-br-00049": "correct", "dev-pt-br-00050": "wrong_route", "dev-pt-br-00073": "wrong_route", "dev-pt-br-00080": "wrong_route",
-}
-EXTRA_CATEGORIES = {
-    "dev-de-00004": "wrong_item_binding", "dev-en-00013": "wrong_reminder_reading", "dev-en-00021": "correct", "dev-en-00025": "wrong_item_binding", "dev-en-00028": "wrong_item_binding",
-    "dev-en-00049": "wrong_item_binding", "dev-en-00054": "wrong_item_binding", "dev-es-00017": "correct", "dev-es-00025": "wrong_item_binding", "dev-es-00049": "correct",
-    "dev-fr-00016": "wrong_reminder_reading", "dev-fr-00027": "wrong_reminder_reading", "dev-pt-br-00023": "correct", "dev-pt-br-00040": "correct", "dev-pt-br-00058": "wrong_reminder_reading",
-    "dev-pt-br-00072": "correct", "dev-pt-br-00074": "correct", "dev-pt-br-00087": "correct",
-}
-UNSEEDED_IDS = {"dev-es-00034", "dev-it-00005", "dev-en-00049", "dev-es-00025", "dev-pt-br-00058"}          # a choice, or a confirm of a reminder whose `when` has no single reading (no equivalent state in today's code): run with no open item
+# Dev lines that reach the answer, forward and reminder paths: the crash test below runs them.
+EXTRA_IDS = (
+    "dev-de-00004", "dev-en-00013", "dev-en-00021", "dev-en-00025", "dev-en-00028", "dev-en-00049",
+    "dev-en-00054", "dev-es-00017", "dev-es-00025", "dev-es-00049", "dev-fr-00016", "dev-fr-00027",
+    "dev-pt-br-00023", "dev-pt-br-00040", "dev-pt-br-00058", "dev-pt-br-00072", "dev-pt-br-00074", "dev-pt-br-00087",
+)
 
 
-def dev_items(ids=None):
+def dev_items(ids):
     every = {i["id"]: i for i in load(DEV)}
-    return [every[k] for k in ids] if ids else sample(list(every.values()), SAMPLE, SEED)
+    return [every[k] for k in ids]
 
 
 def line_item(line, **more):
@@ -643,13 +628,6 @@ def line_item(line, **more):
             "frame": None, "line": line, "gold": {"outcome": "none"}, "also": []}
     base.update(more)
     return base
-
-
-def categories(scored):
-    out = {}
-    for one, run, got, category in scored:
-        out.setdefault(one["id"], []).append(category)
-    return out
 
 
 def test_a_forwarded_item_is_forwarded_and_changes_nothing(world):
@@ -701,7 +679,7 @@ ANSWER_IDS = ("dev-fr-00027", "dev-en-00025", "dev-en-00064", "dev-pt-br-00024",
 
 
 def test_no_run_of_the_reminder_and_answer_items_crashes(world):
-    items = dev_items(list(dict.fromkeys((*EXTRA_CATEGORIES, *ANSWER_IDS))))
+    items = dev_items(list(dict.fromkeys((*EXTRA_IDS, *ANSWER_IDS))))
     counts = measure_current(world, items, runs=1)[3]
     assert counts["crashed"] == 0, f"{counts['crashed']} runs crashed"
 

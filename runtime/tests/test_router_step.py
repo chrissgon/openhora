@@ -68,8 +68,17 @@ def test_route_none_a_name_in_prose_and_two_route_lines_are_unclassified():
                   "The flow flow-brand would handle this, once it is built.",
                   "Route: `flow-new-product` (flow, pending — not built)",
                   "Route: flow-brand (flow, pending)\nRoute: brand-strategy (capability, ready)",
-                  "  Route: flow-brand (flow, pending)", ""):
+                  "  Route: flow-brand (flow, pending)", "Route: none (operation)\nOperation: status"):
         assert router.read_route(reply)["kind"] == "unclassified", reply
+
+
+def test_no_text_says_that_the_router_names_an_operation():
+    """The router only chooses the work (#1467); an operation said in words is named by the interpreter (#1442)."""
+    gone = ("none (operation)", "run_routed", "Operation: ask", "router's `When:`")
+    paths = [*sorted((st.REPO / "runtime").glob("*.py")), st.REPO / "runtime" / "README.md", st.REPO / "contracts" / "runtime.md",
+             *sorted((st.REPO / "docs" / "architecture" / "platform").glob("*.md"))]
+    found = [f"{path.relative_to(st.REPO)}: {text}" for path in paths for text in gone if text in path.read_text(encoding="utf-8")]
+    assert found == []
 
 
 def test_a_flow_route_is_valid_only_when_its_flow_file_exists():
