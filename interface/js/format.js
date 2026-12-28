@@ -28,6 +28,33 @@ export const READ_FAILED = "This could not be read.";
 /** What the page says of an address that names a project the service does not have: over the city and in a panel. */
 export const NO_PROJECT = "The service has no such project.";
 
+/** The words of a version's file. */
+export const DOWNLOAD = "Download";
+export const DOWNLOADING = "Downloading...";
+export const FILE_NOT_KEPT = "file no longer kept";
+/** @param {number} more how many versions of a source are not listed */
+export const olderNotListed = (more) => `${more} older ${more === 1 ? "version is" : "versions are"} not listed.`;
+/** @param {string} name the version's row: "v2 plans.csv" */
+export const downloadStopped = (name) => `The download of ${name} stopped before its end. Try again.`;
+/** The sentences `source-versions` and `source-version-file` refuse with (runtime/ops_sources.py): the only words of a 409 of theirs that the page draws. */
+export const SOURCE_REFUSALS = Object.freeze([
+  /^That source is not in this project\.$/,
+  /^[a-z0-9][a-z0-9-]{0,39} has no version [0-9]{1,9}\.$/,
+  /^Version [0-9]{1,9} no longer has its file: only the newest versions keep theirs\.$/,
+  /^The file of version [0-9]{1,9} is not the one that was kept, so it was not sent\. Add it again as a new version\.$/,
+  /^The folder that holds this project's files could not be read\. Nothing was sent\.$/,
+]);
+/**
+ * What is said of a refused list of versions or a refused file: one of the sentences above, the service's own words for a 403, else that it could not be
+ * read. Never other words of the service: they may hold a path of its machine.
+ * @param {{ status?: number, message?: string }} error
+ */
+export function sourceRefusal(error) {
+  const said = typeof error.message === "string" ? error.message : "";
+  if (error.status === 409 && SOURCE_REFUSALS.some((pattern) => pattern.test(said))) return said;
+  return (error.status === 403 && said) || READ_FAILED;
+}
+
 /** "$3.82": a dollar amount with two decimals; a value that is not a number is "$0.00". */
 export function dollars(value) {
   const n = typeof value === "number" && Number.isFinite(value) ? value : 0;

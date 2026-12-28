@@ -550,6 +550,8 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | POST | `/projects/{p}/sources/{name}/refresh` | `source-refresh` | `source_id` from `{name}` | none | `file` | - |
 | POST | `/projects/{p}/sources/{name}/refresh/files` | `source-refresh` | `source_id` from `{name}` | every other argument | `file` | file upload |
 | POST | `/projects/{p}/sources/{name}/description` | `source-describe` | `source_id` from `{name}` | `description` | - | - |
+| GET | `/projects/{p}/sources/{name}/versions` | `source-versions` | `source_id` from `{name}` | none | - | - |
+| GET | `/projects/{p}/sources/{name}/versions/{id}/file` | `source-version-file` | `source_id` from `{name}`, `version` from `{id}` | none | - | streamed download |
 | GET | `/projects/{p}/attachments` | `attachments` | - | none | - | - |
 | GET | `/projects/{p}/items` | `items` | - | `source` | - | - |
 | GET | `/projects/{p}/agenda` | `agenda` | - | `source` | - | - |

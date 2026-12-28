@@ -79,6 +79,19 @@ LEADING = "*_#>`- \t"
 LIST_ITEM = re.compile(r"^(\s*)(?:\d+[.)]|[-*+]|Q\d+:)\s+(.*)$")
 QUESTIONS_FOLLOW = re.compile(r"^(?:open questions|questions)(?: for you)?:?$", re.I)
 PHRASE_KEYS = ("missing_input", "question_intros", "gate_questions")
+# The fixed line the runtime asks a code step to end its reply with (LEFT_ASK, #1589): the run says itself whether all of
+# its task is done, and code reads that line and nothing else of the text. Only `none` says that nothing is left.
+LEFT_ASK = ("--- how to end your reply ---\n"
+            "The last line of your reply stands alone, in English whatever the language of the reply, and comes after a closing "
+            "question when there is one: `Left undone: none` when everything this task asks, as the person's answers changed "
+            "it, is done and you ask the person nothing; otherwise `Left undone: ` and, on the same line, what is missing or "
+            "waits for an answer. Name there what this task asks and you did not do, also when it is said above. Something "
+            "outside this task goes in the reply, never on that line. Write nothing after it.")
+LEFT_LINE = re.compile(r"^(?:\s*\d+[.)])?(?:[^\w>]|_)*Left undone[*_`\s]*:(.*)$", re.I)      # never behind a quote mark
+ANY_FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})")      # also the fence of a list item, at any depth
+# a fence opens also on a list item's own line; the closing one never has a list mark
+OPENING_FENCE = re.compile(r"^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})")
+NOTHING_LEFT = "none"
 
 
 def _plain(text: str) -> str:
@@ -265,6 +278,26 @@ def review_verdict(texts):
     return None if not found or None in found else max(found, key=VERDICTS.index)
 
 
+def left_undone(response: str) -> tuple:
+    """(the reply without its closing fixed line, what the fixed lines say): the text of the first line, anywhere outside a
+    code fence, that names something (it may be ""); else NOTHING_LEFT when the reply's last line with text is a fixed line
+    that says so; else None. A `none` with text after it says nothing of the whole reply."""
+    lines, said, fence = (response or "").rstrip().splitlines(), {}, ""
+    for at, line in enumerate(lines):
+        mark = (ANY_FENCE if fence else OPENING_FENCE).match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
+                fence = ""
+        elif mark:
+            fence = mark.group(1)
+        elif (found := LEFT_LINE.match(line)):
+            said[at] = found.group(1).strip("*_` \t")
+    last = len(lines) - 1
+    named = next((text for text in said.values() if text.rstrip(".*_` ").lower() != NOTHING_LEFT), None)
+    rest = "\n".join(lines[:last]).rstrip() if last in said else response
+    return rest, named if named is not None else NOTHING_LEFT if last in said else None
+
+
 def classify(response: str, changes: dict, outputs_written, outputs_missing, output_texts, *, facts=None) -> tuple:
     """(ending, why) of a completed run.
 
@@ -316,7 +349,19 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
 
     With facts, "the reply's last line ends with a question mark" also holds when the reply closes with a list of
     questions (_closes_with_question_list, WP-3.20): its last paragraph is a numbered or bulleted list whose items
-    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow."""
+    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow.
+
+    With facts["asks_left"] (the run was given LEFT_ASK, #1589) the reply is read without its fixed line, and only `done`
+    changes: it stays `done` when the reply ends with `none` and no line names anything; it is `draft_with_questions` when a
+    line names what is left; and it is `unclassified` when neither holds, since the run was asked and did not say."""
+    if (facts or {}).get("asks_left"):
+        rest, left = left_undone(response)
+        ending, why = classify(rest, changes, outputs_written, outputs_missing, output_texts, facts={**facts, "asks_left": False})
+        if ending != "done" or left == NOTHING_LEFT:
+            return ending, why
+        if left is None:
+            return "unclassified", "the reply does not say, in its fixed line, whether anything of the task is left undone"
+        return "draft_with_questions", "the reply says, in its fixed line, that part of the task is left undone"
     lines = _lines(response)
     last_asks = _last_asks(lines)
     changed = list(changes.get("created") or []) + list(changes.get("modified") or []) + list(changes.get("deleted") or [])

@@ -29,6 +29,7 @@ import { requestLanguageWords, requestModelWords } from "../../models.js";
  * @typedef {import("./board.js").StatusAnswer} StatusAnswer
  * @typedef {import("./board.js").AgentsAnswer} AgentsAnswer
  * @typedef {import("./board.js").TaskRow} TaskRow
+ * @typedef {import("./board.js").RequestRow} RequestRow
  * @typedef {import("./chrome.js").AgentRow} ChromeAgentRow
  * @typedef {{ id: number, skill?: string | null, skill_version?: string | null, status?: string, failure?: string | null, ending?: string | null,
  *   started_at?: string | null, duration_ms?: number | null, cost_usd?: number | null, error?: string | null }} RunRow

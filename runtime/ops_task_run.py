@@ -284,6 +284,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
             if refused:
                 return fail("internal", refused)
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
+        asks_left = _asks_left(task, meta, gate)      # #1589
         task_text = "\n\n".join(x for x in (task["text"], ops_send_back.second_look(ctx, task)) if x)      # #1449
         prompt = ops_runs.task_prompt(request_text, task_text, [p for p in answered if not brand_texts.texts_only(p)],
                              handed=[rel for _source, rel in handed if rel in entered_rels] + texts, edited=edited,
@@ -291,7 +292,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                              instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
                              unseen=entered["undeclared"],
                              start=current, tried=(code or {}).get("tried"), absent=absent,
-                             earlier=given, platform=note(cfg, current) if note else ())
+                             earlier=given, platform=note(cfg, current) if note else (),
+                             closing=endings.LEFT_ASK if asks_left else "")
         try:
             installed = _dependencies(cfg, entered, read=_reader(cfg, current))
         except deps_sets.DepsError as e:
@@ -380,7 +382,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         not_placed = _not_placed(cfg["project"], result["cwd"], meta, kept, {e["path"] for e in waited}, gone)
         waiting.sort(key=lambda e: e["path"])
         gate_files = _tmp_files(result.get("tmp"))
-        ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
+        ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts, asks_left=asks_left)
         if ending in ("question", "blocked"):      # their cards say nothing of a lost text: the next try must
             unsaid += [e for e in waited if e["path"] in not_placed and e not in waiting and e not in unsaid]
         documents_list = held_documents.listed(cfg["project"], waiting, LISTED_MAX)      # before anything is placed
@@ -391,7 +393,11 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 return fail("internal", f"the new version of the documents could not be kept: {e.strerror}", counts["attempts"],
                             result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
-        body, masked = workcopy.masked_reply(result["response"])
+        said, left = endings.left_undone(result["response"]) if asks_left else (result["response"], None)
+        # the fixed line stays on the card only where it tells the person what is missing
+        # (or where the reply is nothing else: a card is never empty)
+        plain = said.strip() and (left == endings.NOTHING_LEFT or ending == "question")
+        body, masked = workcopy.masked_reply(said if plain else result["response"])
         if state_report is not None:
             out["state"] = {"accepted": len(state_report["accepted"]), "rejected": state_report["rejected"]}
         number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None
@@ -568,7 +574,15 @@ def _written_texts(result: dict, meta: dict) -> tuple:
     return written, [(_read(os.path.join(cwd, *p.split("/"))) or "") if lab.readable(cwd, p) else "" for p in written]
 
 
-def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None) -> tuple:
+def _asks_left(task: dict, meta: dict, gate) -> bool:
+    """Whether a run is asked for the fixed line that says what it left undone (endings.LEFT_ASK, #1589): a code task,
+    except the three whose result code or a later step already reads: the review (its verdict), a task with a gate (its
+    payload) and a repair (the review runs again after it)."""
+    return (ops_runs.code_task(meta) and not gate and task["skill"] != autonomy.REVIEW_SKILL
+            and not plan.REPAIR_KEY.fullmatch(task.get("key") or ""))
+
+
+def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None, asks_left: bool = False) -> tuple:
     """(ending, why) of a completed run, from runtime/endings.py, with the skill's facts (manifest.ending_facts),
     the declared outputs without a placeholder that the copy held, unchanged, after the run, and the files found
     under the run's returned temporary folder (gate_files). `facts` is manifest.ending_facts of the skill when the caller read
@@ -579,7 +593,7 @@ def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None) -> 
     fixed = [p for p in meta["outputs"] if "<" not in p and not p.endswith("/")]
     missing = [p for p in fixed if p not in after]
     facts = dict(facts or manifest.ending_facts(core.ROOT, skill), outputs_present=[p for p in fixed if p in set(changes["unchanged"])],
-                 gate_files=list(gate_files))
+                 gate_files=list(gate_files), asks_left=asks_left)
     return endings.classify(result["response"], changes, written, missing, texts, facts=facts)
 
 
