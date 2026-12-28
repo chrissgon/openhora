@@ -220,35 +220,65 @@ def test_the_line_of_the_live_test_in_portuguese_dismisses_question_25_when_the_
     assert len(rig.asked) == 1, "this one is not a closed form: the model named the operation, code read the number, and the line's own verb says the same"
 
 
+def sends_again(rig, out, key, number):
+    """The card of decision `number` once more, then the one sentence of `key` about it."""
+    assert len(out) == 2 and out[0].startswith("northwind-shop · ") and f"#{number}" in out[0], out
+    return is_said(rig, out[1], key, id=number)
+
+
 @pytest.mark.parametrize("english,portuguese", [("reject plan {id}", "rejeite o plano {id}"), ("decline the decision number {id}", "recuse a decisao numero {id}")])
-def test_a_plan_is_rejected_by_words_as_the_typed_reject_rejects_it_and_only_in_the_chat_it_was_sent_to(rig, english, portuguese):
-    plan = make_plan(rig)
-    other_plan = make_plan(rig)
+def test_a_plan_rejected_by_its_number_is_shown_again_and_the_word_that_follows_rejects_it(rig, english, portuguese):
+    plan, waiting, other_plan = make_plan(rig), make_plan(rig), make_plan(rig)
     words = (english if rig.language == "en" else portuguese).format(id=plan)
     assert rig.card_for(plan, OWNER) and rig.card_for(plan, OTHER) and not rig.card_for(plan, BARE), "a sender with no group to decide is sent no card"
-    assert rig.line(BARE, words) == [say(rig, "refusal")] and status_of(rig, plan) == "open", "a sender without the group is refused, as the typed line refuses it"
-    assert says(rig, rig.line(OWNER, words), "REJECTED", id=plan) and status_of(rig, plan) != "open"
-    assert says(rig, rig.line(OWNER, f"/reject {other_plan}"), "REJECTED", id=other_plan) and status_of(rig, other_plan) != "open"
+    cards = len(rig.sent())
+    assert rig.line(BARE, words) == [say(rig, "refusal")] and len(rig.sent()) == cards + 1 and status_of(rig, plan) == "open", "a sender without the group is refused, and sent no card"
+    assert sends_again(rig, rig.line(OWNER, words), "LP_AGAIN_REJECT", plan)
+    assert status_of(rig, plan) == "open" and rig.plan_cards(OWNER) == [], "nothing is rejected, and nothing asks Shall I go ahead?"
+    assert says(rig, rig.line(OWNER, "no" if rig.language == "en" else "n\u00e3o"), "REJECTED", id=plan), "the word right after the card rejects it, also while others wait"
+    assert status_of(rig, plan) != "open" and status_of(rig, waiting) == "open"
+    assert says(rig, rig.line(OWNER, f"/reject {other_plan}"), "REJECTED", id=other_plan) and status_of(rig, other_plan) != "open", "the typed line does not change"
     assert says(rig, rig.line(OWNER, words), "NAT_NO_DECISION", id=plan), "a number that is not an open decision gets the one sentence"
 
 
-def test_a_decision_never_sent_to_the_chat_is_not_rejected_by_words_either(rig):
+def test_a_line_the_model_reads_as_a_rejection_of_a_plan_shows_it_again_and_rejects_nothing(rig):
+    plan = make_plan(rig)
+    line = f"please, I want to turn down plan {plan}" if rig.language == "en" else f"por favor, quero recusar o plano {plan}"  # validate: allow english-only -- the Portuguese line under test
+    out = rig.line(OWNER, line, op("reject", {}))
+    assert sends_again(rig, out, "LP_AGAIN_REJECT", plan) and status_of(rig, plan) == "open"
+
+
+def test_a_decision_never_sent_to_the_chat_is_shown_to_it_before_it_can_be_rejected(rig):
     plan = make_plan(rig)
     router_says(rig.world, FLOW)
     later = ops.say(rig.project["path"], "/new Which market first? again", channel="page")["pending_id"]      # no tick: no card of it went to any chat
     words = f"reject plan {later}" if rig.language == "en" else f"rejeite o plano {later}"
-    assert says(rig, rig.line(OTHER, words), "NO_CARD") and status_of(rig, later) == "open"
-    assert says(rig, rig.line(OTHER, f"/reject {later}"), "NO_CARD")
-    assert status_of(rig, plan) == "open"
+    assert says(rig, rig.line(OTHER, f"/reject {later}"), "NO_CARD"), "the typed line does not change"
+    assert sends_again(rig, rig.line(OTHER, words), "LP_AGAIN_REJECT", later) and status_of(rig, later) == "open" and status_of(rig, plan) == "open"
 
 
 @pytest.mark.parametrize("english,portuguese", [("release the delivery {id}", "libere a entrega {id}"), ("release {id}", "libera {id}")])
-def test_a_delivery_is_released_by_words_as_the_typed_release_releases_it(rig, english, portuguese):
+def test_a_delivery_released_by_its_number_is_shown_again_and_no_yes_releases_it(rig, english, portuguese):
     review, other = make_review(rig), make_review(rig)
     words = (english if rig.language == "en" else portuguese).format(id=review)
     assert rig.line(BARE, words) == [say(rig, "refusal")] and status_of(rig, review) == "open"
-    assert says(rig, rig.line(OWNER, words), "RELEASED", id=review) and status_of(rig, review) != "open"
+    assert sends_again(rig, rig.line(OWNER, words), "LP_AGAIN_RELEASE", review) and status_of(rig, review) == "open" and rig.plan_cards(OWNER) == []
+    rig.line(OWNER, "yes" if rig.language == "en" else "sim")
+    assert status_of(rig, review) == "open" and status_of(rig, other) == "open", "a release is decided by its button alone"
     assert says(rig, rig.line(OWNER, f"/release {other}"), "RELEASED", id=other) and status_of(rig, other) != "open"
+
+
+def test_a_position_approves_a_plan_names_its_request_and_that_request_can_be_cancelled(rig):
+    first, second = make_plan(rig), make_plan(rig)
+    number = ops.pending(rig.project["path"], pending_id=first)["task_id"]
+    rig.line(OWNER, "yes" if rig.language == "en" else "sim")
+    [said] = rig.line(OWNER, "approve 1" if rig.language == "en" else "aprovo o 1")
+    name = said.split(": ", 1)[1].rsplit(". ", 1)[0]
+    pk.assert_said(said, "LP_APPROVED_CANCEL", {"language": rig.language}, n=1, name=name)
+    assert name.startswith(phrases.text("LP_REQUEST", {"language": rig.language}, id=number, title="")) and status_of(rig, first) != "open" and status_of(rig, second) == "open"
+    words = f"cancel request {number}" if rig.language == "en" else f"cancela o pedido {number}"
+    rig.line(OWNER, words, op("cancel"))
+    assert request_state(rig, number) == "cancelled" and status_of(rig, second) == "open"
 
 
 # --- approve is never made from words: the card is sent again, once --------------------------------------------------------------------------------------
@@ -377,12 +407,12 @@ def test_the_interpreter_carries_a_decision_named_in_any_of_the_six_languages_as
             ("fr", f"refuse la question {questions[1]}", op("reject"), ("QUESTION_DISMISSED", {"id": questions[1]})),
             ("de", f"lehne die Frage {questions[2]} ab", op("reject"), ("QUESTION_DISMISSED", {"id": questions[2]})),
             ("it", f"respingi la domanda {questions[3]}", op("reject"), ("QUESTION_DISMISSED", {"id": questions[3]})),
-            ("fr", f"libere la livraison {reviews}", op("release"), ("RELEASED", {"id": reviews})),
+            ("fr", f"libere la livraison {reviews}", op("release"), ("LP_AGAIN_RELEASE", {"id": reviews})),
             ("de", f"genehmige die Entscheidung {plan}", op("approve"), ("NAT_DECISION_CARD", {"id": plan}))]
     for _language, line, model, (key, fields) in rows:
         assert is_said(rig, rig.line(OWNER, line, model)[-1], key, **fields), line      # an approval is the card and then its sentence
         assert len(rig.asked) == 1, line
-    assert all(status_of(rig, q) != "open" for q in questions) and status_of(rig, reviews) != "open"
+    assert all(status_of(rig, q) != "open" for q in questions) and status_of(rig, reviews) == "open", "a delivery is shown again: its button releases it"
     assert status_of(rig, plan) == "open", "an approval is never made from words"
 
 

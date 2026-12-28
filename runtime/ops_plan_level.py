@@ -69,9 +69,9 @@ def reject_plan(ctx: dict, pending_id: int, note, actor) -> dict:
         return core._stored(ctx, ctx["store"].plan_reject, pending_id, by="user", note=note, actor=actor)
 
 
-def _chosen(levels: list, delivery) -> dict:
-    """The entry of `levels` a change is for: the delivery named, else the only one with a choice."""
-    found = [v for v in levels if v["delivery"] == delivery] if delivery is not None else [v for v in levels if v["offers"]]
+def _chosen(levels: list, delivery, size: bool = True) -> dict:
+    """The entry of `levels` a change is for: the delivery named, else the only one with a choice (of a size, when size is true)."""
+    found = [v for v in levels if v["delivery"] == delivery] if delivery is not None else [v for v in levels if v["offers"] or not size]
     if len(found) == 1:
         return found[0]
     if delivery is None and found:
@@ -81,12 +81,24 @@ def _chosen(levels: list, delivery) -> dict:
                         f"delivery {delivery} of this plan has no size to change", 1)
 
 
-def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery: int | None = None,
-               channel: str | None = None, sender: str | None = None) -> dict:
-    """Plan an open plan again with another level for one of its deliveries, and replace it: {"pending_id" (the new one),
-    "request_id", "replaced", "plan_sha256", "level"}. sha256 is the plan's hash the person saw. `small` only when the
+def _form(one: dict, form) -> None:
+    """Write into a route the form of a large change the person asked for: steps, or one go again."""
+    if form is not None:
+        one.pop("form", None)
+        if form == plan.STEPS:
+            one["form"] = form
+
+
+def plan_level(project: str, pending_id: int, sha256: str, level: str | None = None, delivery: int | None = None,
+               channel: str | None = None, sender: str | None = None, form: str | None = None) -> dict:
+    """Plan an open plan again with another level, or a large change in steps, for one of its deliveries, and replace it: {"pending_id" (the new one),
+    "request_id", "replaced", "plan_sha256", "level"}. At least one of level and
+    form is needed. form: `steps`, for a large change the plan does in one go or a flow with that choice, whatever `security`
+    says (more care needs no proof), or `one-go`, back to it, only when `security` is exactly False. sha256 is the plan's hash the person saw. `small` only when the
     route's `security` is exactly False. No router runs, and no task exists before the new plan is approved. A plan that
     cannot be built again leaves the old one open."""
+    if level is None and form is None:
+        raise core.OpsError("say what changes: --level or --form", 2)
     ctx = core.context(project)
     ops_actor.guard(ctx, "plan-level", channel, sender)
     actor = ops_actor.label(ctx["cfg"], channel, sender)
@@ -97,21 +109,28 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     payload = item.get("payload") or {}
     if sha256 != payload.get("plan_sha256"):
         raise core.OpsError(f"the plan's hash is {payload.get('plan_sha256')} and you typed {sha256}: nothing was changed", 1)
-    chosen = _chosen(payload.get("levels") or [], delivery)
-    if not chosen["offers"]:
+    chosen = _chosen(payload.get("levels") or [], delivery, size=level is not None)
+    if level is not None and not chosen["offers"]:
         raise core.OpsError("this plan has no choice of size", 1)
     if level == "small" and chosen["security"] is not False:
         raise core.OpsError(phrases.text("LEVEL_SECURITY" if chosen["security"] is True else "LEVEL_NO_SMALL", ctx["cfg"]), 1)
-    if level not in chosen["offers"]:
+    if level is not None and level not in chosen["offers"]:
         raise core.OpsError(f"the size {level} has the same steps as another: choose one of {', '.join(chosen['offers'])}", 1)
+    if not payload.get("routed"):      # a flow the person named, or a plan of an older version
+        raise core.OpsError("this plan is not the router's: it has nothing to choose", 1)
     routed = [dict(entry) for entry in payload["routed"]]
     one = routed[chosen["delivery"] - 1]
-    one["route"] = dict(one["route"], level=level, level_by="person")
+    one["route"] = dict(one["route"], **({} if level is None else {"level": level, "level_by": "person"}))
+    _form(one["route"], form)
     request = core._stored(ctx, ctx["store"].task_get, item["task_id"])
     try:
         combined = ops_requests._combined(ctx, request, routed)
     except (flow_files.FlowError, plan.PlanError, ValueError) as e:
         raise core.OpsError(f"no plan can be built: {plan.why(e, core.place)}", 1) from None
+    entry = next((v for v in (combined["plan"] or {"payload": {}})["payload"].get("levels") or [] if v["delivery"] == chosen["delivery"]), {})
+    if form is not None and not entry.get("steps" if form == plan.STEPS else "one_job"):
+        raise core.OpsError("this change cannot be done in one go: it may touch security" if form == plan.ONE_GO and entry.get("forms")
+                            else "only a large feature or code change has a choice between steps and one go", 1)
     before = [d["item"] for d in payload.get("deliveries") or []]
     if combined["plan"] is None or [d["item"] for d in combined["deliveries"]] != before:
         why = "; ".join(u["why"] for u in combined["unrouted"]) or "no task"
@@ -125,7 +144,7 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     with _lost_race(ctx, pending_id):
         done = core._stored(ctx, ctx["store"].plan_replace, pending_id, sha256=sha256, title=decision["title"],
                             body=decision["body"], payload=new, by=REPLACED_BY, actor=actor)
-    return {**done, "plan_sha256": new["plan_sha256"], "level": level}
+    return {**done, "plan_sha256": new["plan_sha256"], "level": entry["level"], **({"form": form} if form else {})}
 
 
 if __name__ == "__main__":

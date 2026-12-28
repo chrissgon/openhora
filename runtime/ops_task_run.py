@@ -192,7 +192,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
     skill, meta, known, keys = task["skill"], started["meta"], started["known"], started["keys"]
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
     # the task's own cost and time limits (R24) beside the run's budget and the ceiling of the model (#1590)
-    limits = ops_runs.task_limits(task, budget, lab.reference(routing["model"]).get("task_ceiling_usd"))
+    limits = ops_runs.task_limits(task, budget, lab.reference(routing["model"]).get("task_ceiling_usd"), cfg["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD))
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],

@@ -22,7 +22,6 @@ ops = st.load("ops")
 phrases = st.load("phrases")
 
 BUDGET = 5000000
-SUFFIX = " (the key proxy stopped the run at its token budget)"
 # The reply and the result of the reference tool when a call is answered with a 429, as its adapter writes raw.json.
 RAW = {"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429, "result": "API Error: Request rejected (429)"}
 
@@ -104,7 +103,7 @@ def test_a_task_stopped_at_the_token_budget_ends_with_one_start_and_no_pause(wor
     meters(monkeypatch, *[REACHED] * 4)
     out = run_task(world)
     assert starts(world) == 1 and not paused(world, tmp_path)
-    assert out["status"] == "failed" and out["failure"]["kind"] == "adapter" and out["failure"]["reason"].endswith(SUFFIX)
+    assert out["status"] == "failed" and out["failure"]["kind"] == "adapter" and out["failure"]["reason"] == phrases.en("TASK_LIMIT_TOKENS")
 
 
 def test_a_request_turned_away_for_the_reserved_tokens_is_the_budget_too(world, tmp_path, monkeypatch):
@@ -113,7 +112,7 @@ def test_a_request_turned_away_for_the_reserved_tokens_is_the_budget_too(world, 
     plan_starts(world, "429", "ok")
     meters(monkeypatch, found)
     out = run_task(world)
-    assert starts(world) == 1 and not paused(world, tmp_path) and out["failure"]["reason"].endswith(SUFFIX)
+    assert starts(world) == 1 and not paused(world, tmp_path) and out["failure"]["reason"] == phrases.en("TASK_LIMIT_TOKENS")
 
 
 def test_a_timeout_at_the_token_budget_is_not_tried_again(world, tmp_path, monkeypatch):
