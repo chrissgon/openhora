@@ -18,7 +18,7 @@ import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { SENTENCE_NEXT, heldBlock } from "./board.js";
 import { decisionIdsOf } from "./chat-decisions.js";
-import { failureOf } from "./panel-state.js";
+import { failureOf, rowState } from "./panel-state.js";
 
 /**
  * @typedef {import("../../blocks/agent-drawer.js").DrawerModel} DrawerModel
@@ -769,7 +769,7 @@ export function drawerOf(input) {
   /** @type {Task[]} */
   const taskRows = tasks.map((t) => {
     /** @type {Task} */
-    const row = { id: num(t.id), state: String(t.state || ""), title: String(t.title || ""), age: "" };
+    const row = { id: num(t.id), state: rowState(t), title: String(t.title || ""), age: "" };
     if (t.state === "ready" && heldIds.has(t.id)) row.held = true;
     return row;
   });

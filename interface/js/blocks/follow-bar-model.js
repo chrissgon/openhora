@@ -3,7 +3,7 @@
 // It builds no element. The screen picks the tracked request (decisions REQ-10) and the rooms of its running steps (REQ-12); this module only words them.
 
 /**
- * @typedef {"done" | "running" | "waiting" | "ready" | "failed"} StepState
+ * @typedef {"done" | "running" | "waiting" | "ready" | "failed" | "nothing"} StepState
  * @typedef {"working" | "waiting" | "idle"} AgentState
  * @typedef {{ id?: number, title: string, agent: string, room: string, state: StepState, agentState: AgentState }} Step
  * @typedef {{ id: number, title: string }} TrackedRequest
@@ -22,6 +22,7 @@ export const STEP_STATES = Object.freeze({
   waiting: Object.freeze({ cls: "pui-warn pui-soft", icon: "circle-alert", word: "waiting for you" }),
   ready: Object.freeze({ cls: "pui-muted pui-outline", icon: "clock", word: "ready" }),
   failed: Object.freeze({ cls: "pui-error pui-soft", icon: "circle-x", word: "failed" }),
+  nothing: Object.freeze({ cls: "pui-muted pui-soft", icon: "minus", word: "nothing to do" }),      // the word of `app/models/panel-state.js`: this model imports nothing (a test compares them)
 });
 
 /** Each agent state the avatar's mark shows (the agent now, design-system.md: a row that shows the agent now): its mark class and its word. */

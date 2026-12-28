@@ -472,3 +472,25 @@ def test_the_gallery_section_is_its_own_module_and_fictional():
     assert "width: 868px;" in world and "height: 528px;" in world and "position: relative;" in world, "the boards' 868 px stand-in at the narrowest computer width"
     follow = re.search(r"^\.wb-gal-fb-follow \{ (.*) \}$", css, re.M).group(1)
     assert "top: calc(var(--wb-edge) + var(--wb-bar-h) + 8px);" in follow and "left: var(--wb-edge);" in follow and "right: var(--wb-edge);" in follow
+
+
+NOTHING = r"""
+import { followOf } from "@JS@/app/models/chrome.js";
+import * as m from "@JS@/blocks/follow-bar-model.js";
+import { NOTHING_WORD } from "@JS@/app/models/panel-state.js";
+const tasks = [{ id: 2, title: "Topics", state: "cancelled", nothing_code: "no_posts_planned" }, { id: 3, title: "Copy", state: "cancelled" },
+  { id: 4, title: "Other", state: "ready" }];
+const steps = followOf({ status: { requests: [{ id: 1, title: "Week", state: "planned", tasks }] } }, null).steps;
+console.log(JSON.stringify({ states: steps.map((s) => s.state), words: steps.map((s) => m.stepState(s.state).word), names: steps.map(m.stepName),
+  look: m.stepState("nothing"), helper: NOTHING_WORD, count: m.countWords(steps) }));
+"""
+
+
+@needs_node
+def test_a_step_with_nothing_to_do_is_not_drawn_as_ready(tmp_path):
+    o = run_node(tmp_path, NOTHING)
+    assert o["states"] == ["nothing", "ready", "ready"], "an ordinary cancelled step stays as it was"
+    assert o["helper"] == "nothing to do" == o["look"]["word"], "the table's word is the one the other places use"
+    assert o["words"] == ["nothing to do", "ready", "ready"] and o["names"][0].endswith(", nothing to do")
+    assert (o["look"]["icon"], o["look"]["cls"]) == ("minus", "pui-muted pui-soft")
+    assert o["count"] == "0 of 3 steps done"

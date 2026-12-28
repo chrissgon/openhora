@@ -15,6 +15,7 @@
 
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { heldBlock, onlyItsTurn } from "./board.js";
+import { NOTHING_WORD, rowState } from "./panel-state.js";
 import { clock, runningFor } from "../../format.js";
 import { requestLanguageWords, requestModelWords } from "../../models.js";
 
@@ -31,7 +32,7 @@ import { requestLanguageWords, requestModelWords } from "../../models.js";
  * @typedef {import("./chrome.js").AgentRow} ChromeAgentRow
  * @typedef {{ id: number, skill?: string | null, skill_version?: string | null, status?: string, failure?: string | null, ending?: string | null,
  *   started_at?: string | null, duration_ms?: number | null, cost_usd?: number | null, error?: string | null }} RunRow
- * @typedef {{ task?: { id: number, title?: string | null, state?: string } | null, runs?: RunRow[] }} TaskAnswer
+ * @typedef {{ task?: { id: number, title?: string | null, state?: string, nothing_code?: string | null, note?: string | null } | null, runs?: RunRow[] }} TaskAnswer
  * @typedef {{ status: "idle" | "sending" | "refused", refusal?: string }} RetryState
  */
 
@@ -112,17 +113,20 @@ export function taskView({ answer, status = null, permitted, retry = null, now }
   if (!row) return null;
   /** @type {RetryOffer} */
   const offer = { permitted, status: retry ? retry.status : "idle", ...(retry && retry.refusal ? { refusal: retry.refusal } : {}) };
+  const state = rowState(row);
   return {
     kind: "task", back: null, retry: offer,
     task: {
-      id: String(row.id), title: row.title || null, state: String(row.state || ""), held: heldOf(status, row.id),
+      id: String(row.id), title: row.title || null, state, held: heldOf(status, row.id),
+      // why there was nothing to do: the service's own sentence, in the reader's language
+      ...(state === NOTHING_WORD && row.note ? { note: row.note } : {}),
       runs: listOf(answer && answer.runs).map((run) => runOf(run, now)),
     },
   };
 }
 
-/** A task's state as a step writes it: the person's wait is "waiting for you". @param {unknown} state */
-const stepState = (state) => (state === "waiting" ? "waiting for you" : String(state || ""));
+/** A task's state as a step writes it: the person's wait is "waiting for you". @param {TaskRow} task */
+const stepState = (task) => (task.state === "waiting" ? "waiting for you" : rowState(task));
 
 /** An agent's state word as the avatar's mark reads it (`task-detail-model.js` MARK). @param {string | undefined} word */
 const markWord = (word) => (word === "waiting" ? "waiting for you" : word || "idle");
@@ -148,7 +152,7 @@ export function requestView({ id, status, agents = null, accepted = true, liveSt
   /** @type {Step[]} */
   const steps = tasks.map((task, i) => ({
     n: i + 1, title: task.title || `Task ${task.id}`, agent: shownName(owner(task)), agentState: markWord(states.get(owner(task))),
-    state: stepState(task.state), taskId: String(task.id),
+    state: stepState(task), taskId: String(task.id),
   }));
   const runningTask = tasks.find((t) => t.state === "running");
   const room = runningTask ? areaOf(rows.find((a) => a.name === owner(runningTask)) || { name: owner(runningTask) }).name : undefined;
@@ -156,7 +160,7 @@ export function requestView({ id, status, agents = null, accepted = true, liveSt
   return {
     kind: "request", back: null,
     request: {
-      number: request.id, title: request.title || null, state: String(request.state || ""), done: tasks.filter((t) => t.state === "done").length,
+      number: request.id, title: request.title || null, state: rowState(request), done: tasks.filter((t) => t.state === "done").length,
       total: tasks.length, ...(room ? { room } : {}), ...(chosen ? { chosen } : {}), steps,
       waiting: listOf(status && status.pending).filter((d) => typeof d.task_id === "number" && own.has(d.task_id)).length,
     },
