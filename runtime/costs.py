@@ -137,7 +137,7 @@ ABSURD_USD = 10_000      # no attempt spends this: a figure over it is not a cos
 
 def attempt_cost(folder, price):
     """What one attempt spent, in dollars: folder is the set-aside folder of the attempt (failed-<n>/, early-end-<n>/ or paused-<n>/,
-    absolute). The larger of the adapter's own `cost_usd` (outputs/timing.json) and the key proxy's count (metered_usage) at `price`
+    absolute). The dollars the key proxy counted (counted_usd), when it was given a limit in dollars. Else the larger of the adapter's own `cost_usd` (outputs/timing.json) and the key proxy's count (metered_usage) at `price`
     (an entry of the price table, or None). With no figure of the adapter (a killed one leaves none), the count is priced at the
     highest price the entry holds for each kind (prices.ceiling), since the count does not say which tier a request was; a higher tier counts only when the
     attempt's prompt tokens together pass its threshold. 0 when the
@@ -147,6 +147,9 @@ def attempt_cost(folder, price):
     outputs = os.path.join(folder, "outputs")
     if _never_started(outputs):
         return 0.0
+    dollars = counted_usd(outputs)
+    if dollars is not None:
+        return dollars
     text = _text(os.path.join(outputs, "timing.json"), RAW_MAX)
     try:
         timing = json.loads(text) if text is not None else None
@@ -171,6 +174,20 @@ def attempt_cost(folder, price):
         return None
     known = [value for value in (counted, reported) if value is not None]
     return max(known) if known else None
+
+
+def counted_usd(outputs: str):
+    """The dollars the key proxy counted for one attempt (outputs/meter.json, "usd": each answer at the price of its own model and size,
+    a figure the run cannot change), or None when it counted none, or could not count every answer."""
+    text = _text(os.path.join(outputs, METER), METER_MAX)
+    try:
+        meter = json.loads(text) if text is not None else None
+    except ValueError:
+        meter = None
+    usd = meter.get("usd") if isinstance(meter, dict) else None
+    if isinstance(usd, bool) or not isinstance(usd, (int, float)) or not 0 <= usd <= ABSURD_USD:
+        return None
+    return None if _count(meter.get("unknown_responses")) != 0 or _count(meter.get("in_flight")) != 0 or meter.get("failed") is True else float(usd)
 
 
 def _never_started(outputs: str) -> bool:

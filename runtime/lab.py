@@ -46,6 +46,7 @@ import json
 import load_once
 import math
 import os
+import prices as price_table
 import re
 import shutil
 import signal
@@ -1222,11 +1223,36 @@ class _CostStop(Exception):
 
 class _BudgetStop(Exception):
     """The run's key proxy stopped the attempt at its token budget: no pause and no new start, since the same work would meet the
-    same budget. `why` is what the attempt's failure says."""
+    same budget. `why` is what the attempt's failure says; `usd` the dollars counted when the stop is the limit in dollars, else None."""
 
-    def __init__(self, why: str):
+    def __init__(self, why: str, usd=None):
         super().__init__(why)
-        self.why = why
+        self.why, self.usd = why, usd
+
+
+TASK_TOKEN_STOP = 100_000_000      # the least of the second stop behind a limit in dollars (token_stop)
+PRICE_FIELDS = re.compile(r"(?:long_)?(?:input|output|cache_read|cache_write|cache_write_1h)_usd_per_mtok|long_over_prompt_tokens")
+
+
+def upstream_prices(model: str):
+    """{name: price entry} of every name a run of `model` may send to its provider (the gate file's `upstream_models`), from the one price
+    table; None when one of them has no price above 0 for the input and the output: a limit in dollars could not be kept then."""
+    status = _lab_call(LAB.load_status)
+    entry = status.model_entry(status.load_gate(LAB.ROOT), model) or {}      # no entry: no key proxy either
+    table, found = price_table.load(), {}
+    for name in entry.get("upstream_models") or ():
+        price = price_table.price_of(table, [name, f"{entry.get('route')}/{name}"]) or {}
+        if not (price.get("input_usd_per_mtok") and price.get("output_usd_per_mtok")):
+            return None
+        found[name] = {k: v for k, v in price.items() if PRICE_FIELDS.fullmatch(k)}
+    return found or None
+
+
+def token_stop(usd: float, prices: dict) -> int:
+    """The second stop behind a limit of `usd` dollars, for a price that is wrong: the tokens the amount buys at the cheapest price of `prices`,
+    never under TASK_TOKEN_STOP. The dollars are reached before it, whatever the run reads."""
+    cheapest = min(v for entry in prices.values() for k, v in entry.items() if k.endswith("_usd_per_mtok") and v > 0)
+    return max(TASK_TOKEN_STOP, math.ceil(usd / cheapest * 1_000_000))
 
 
 LEAST_NEW_START_USD = 0.05  # less than this, or than a tenth of a small limit, left starts nothing again
@@ -1310,7 +1336,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     one_start  True for a press that shows the person the most it can cost: the model is started at most once. A paused account is
              LabError("limit_before") at once, and a limit met by the run is LabError("limit_spent") in place of the wait and the new
              start the lab makes by itself; the pause stays set for every other run. False, the default, waits as the lab does
-    cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the limit is for
+    cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the key proxy of each
+             start stops it at its limit in dollars (upstream_prices; result "money_stop": the dollars the run spent), and the limit is for
              the run, all its starts together: before every start after the first, and before the wait of a pause, the new start is given
              what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed,
              with the kind and the reason of the last attempt, the reason followed by "; " and NOT_ALLOWED or NOT_KNOWN, and with
@@ -1434,7 +1461,8 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         if hook:
             raise LabError("copy", hook)
         if why and not LAB.STOPPING.is_set() and LAB.budget_stop(os.path.join(root, "out")):
-            raise _BudgetStop(why)  # before the attempts read it as an exhausted account, or try the same work again
+            left = os.path.join(root, "out")
+            raise _BudgetStop(why, costs.counted_usd(left) if LAB.money_stop(left) else None)  # before the attempts read it as an exhausted account, or try the same work again
 
     spec = {"dest": dest, "names": [] if no_tools else [skill], "label": f"task run {os.path.basename(dest)}", "runner": runner,
             "model": model, "account": {"key": adapter, "markers": eval_cfg["account_limit"], "probe": probe},
@@ -1446,6 +1474,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     if no_tools:
         spec["no_tools"], hooks = True, types.SimpleNamespace(after_run=after_run)  # nothing to build, prepare, stage or finish
     if cost_of is not None and max_cost is not None and not no_tools:
+        found = upstream_prices(model)
+        if found:      # the hard stop inside each start; without a price the run keeps the gate file's token budget
+            spec["money"] = {"prices": found, "tokens": token_stop(max_cost, found)}
         hooks.before_attempt = _cost_left(dest, spec, counts, cost_of)  # asked before the wait of a pause too (evals/run_attempts.py)
 
         def judge(info):     # it answers nothing: the lab's own classification goes on. Not asked for an attempt that met the account limit
@@ -1468,6 +1499,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         if LAB.STOPPING.is_set():  # a stop that arrived while the folders returned is still a stop
             return failed("stopped", stop.why)
         result["budget_stop"] = True
+        if stop.usd is not None:      # what the starts before it spent is known, else this one would not have begun
+            before = [cost_of(os.path.join(dest, name)) for name in os.listdir(dest) if name.startswith(costs.ATTEMPT_PREFIXES)]
+            result["money_stop"] = stop.usd + sum(x or 0 for x in before)
         kind = "timeout" if stop.why.startswith("timeout") else "adapter"
         counts[LAB.RETRY_KINDS[kind]] += 1
         return failed(kind, stop.why)

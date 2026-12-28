@@ -67,7 +67,7 @@ __all__ = (
     # passed values replaced in what a run leaves, and the early end (both are those of evals/measure.py)
     "redact_folder", "redaction_values", "early_end",
     # how an attempt failed
-    "account_limit", "budget_stop", "provider_refusal", "auth_refusal",
+    "account_limit", "budget_stop", "money_stop", "provider_refusal", "auth_refusal",
     # the control of the loop that is shared with every runner process of the machine
     "Slots", "start_pause", "wait_while_paused", "RETRY_KINDS", "RETRY_PAUSE", "KEPT_PREFIXES",
     # one command in the container of a run, with no model and no credential
@@ -755,6 +755,9 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
     which the key proxy not writing it or a command that holds no key both mean); when they cannot start, or the
     model has no route, the command fails as an infrastructure failure, before any container runs.
 
+    box["money"] ({"usd", "prices": {upstream model: price entry}, "tokens"}), given by the task runtime only: the run's key proxy stops it
+    at that amount of dollars, or at that count of tokens in place of the gate file's run_token_budget.
+
     box["local"] ({"alias", "weights", "stat", "context", "memory_gb", "accelerator", "cpus", "load_timeout_seconds"}) is a
     local model's run: its weights are checked against the file's (device, inode, size, mtime) taken with their hash, then
     a model server and an internal network of the run's own are started (executor.hold_local()) and the run is put on
@@ -793,7 +796,9 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
                     with GROUPS_LOCK:
                         HELD.add(run_id)  # before it starts: a stop in the meantime releases what hold() has made so far
                     started = True
-                    held = executor.hold(run_id, model, env, network, meter_dir=meter_dir)
+                    money = box.get("money")  # the task runtime's: a limit in dollars, with a second stop in tokens behind it
+                    held = executor.hold(run_id, model, env, network, meter_dir=meter_dir,
+                                         **({"budget": money["tokens"], "money": {"usd": money["usd"], "prices": money["prices"]}} if money else {}))
                     if pending:
                         with RUN_ROOTS_LOCK:
                             if pending in PENDING:
@@ -904,7 +909,9 @@ def run_failure(runner, prompt_path, cwd, model, out, env=None, timeout=900, max
     box = {**box, "model": model, "out": out} if box is not None else None
 
     def stopped():
-        return " (the key proxy stopped the run at its token budget)" if at_budget((box or {}).get("meter")) else ""
+        meter = (box or {}).get("meter")
+        what = "limit in dollars" if at_money(meter) else "token budget"
+        return f" (the key proxy stopped the run at its {what})" if at_budget(meter) else ""
     try:
         # start_dir: the adapter's shell exports the folder it starts in as OLDPWD once it changes to <cwd>.
         try:
@@ -1186,21 +1193,31 @@ def account_limit(out_dir, markers):
     return None
 
 
+def at_money(meter):
+    """True when the dollars a run's key proxy counted reach the limit it was given (the content of meter.json)."""
+    return isinstance(meter, dict) and meter.get("limit_usd_reached") is True
+
+
 def at_budget(meter):
-    """True when a run's key proxy stopped it at its token budget, by the proxy's own count (the content of meter.json): the tokens
-    counted reach the budget, or a request was refused because they reach it with the ones reserved. False for no count, a
+    """True when a run's key proxy stopped it at its token budget or at its limit in dollars, by the proxy's own count (the content of
+    meter.json): the tokens counted reach the budget, the dollars the limit, or a request was refused because they reach it with the ones reserved. False for no count, a
     count that was lost, and a proxy that refused for another reason."""
     if not isinstance(meter, dict):
         return False
     refused = meter.get("refused")
     turned_away = refused.get("budget") if isinstance(refused, dict) else None
-    return meter.get("budget_reached") is True or (isinstance(turned_away, int) and not isinstance(turned_away, bool) and turned_away > 0)
+    return meter.get("budget_reached") is True or at_money(meter) or (isinstance(turned_away, int) and not isinstance(turned_away, bool) and turned_away > 0)
 
 
 def budget_stop(out_dir):
     """at_budget() of the count the key proxy of this attempt left in <out>/meter.json (settle_meter(): the run could not write
     it). False when the file is missing or is not a count (executor.read_meter)."""
     return at_budget(load_executor().read_meter(os.path.join(out_dir, "meter.json")))
+
+
+def money_stop(out_dir):
+    """at_money() of the same count."""
+    return at_money(load_executor().read_meter(os.path.join(out_dir, "meter.json")))
 
 
 def pause_path(key):
