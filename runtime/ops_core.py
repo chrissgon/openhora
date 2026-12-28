@@ -601,6 +601,25 @@ def _effect_lock(cfg: dict, request_id):
         os.close(fd)
 
 
+@contextlib.contextmanager
+def _brake_lock(cfg: dict, request_id: int, wait: float):
+    """The lock of the brakes of one request (brake-<request id>.lock), held by a cancel or a stop for its whole call, taken before the
+    effect lock: a second brake of the request waits `wait` seconds for the first, then is refused."""
+    deadline = time.monotonic() + wait
+    while True:
+        fd = _try_lock(cfg, f"brake-{request_id}.lock")
+        if fd is not None:
+            break
+        if time.monotonic() >= deadline:
+            raise OpsError(f"request {request_id} is still being stopped by an earlier command; this one was not carried out; "
+                           "send it again in a moment", 1)
+        time.sleep(LOCK_POLL)
+    try:
+        yield
+    finally:
+        os.close(fd)
+
+
 def _effects_running(cfg: dict) -> frozenset:
     """The ids of the requests with an effect executing now: the effect locks that are held (probed with `_try_lock`, which
     writes nothing, and let go at once)."""
