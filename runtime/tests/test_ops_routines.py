@@ -68,14 +68,14 @@ def ctx_of(world):
 
 
 def make(world, flow="demo", model="m", **extra):
-    kw = dict(name=extra.pop("name", "morning"), flow=flow, every="day", at=AT, model=model)
+    kw = dict(name=extra.pop("name", "morning"), flow=flow, every="day", at=AT, model=model, channel="terminal")
     kw.update(extra)
     return ops.routine_create(world["path"], **kw)
 
 
 def approve(world, routine_id):
     shown = ops.routine_approve(world["path"], routine_id)
-    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"])
+    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"], channel="terminal")
 
 
 def tick(world, now):
@@ -101,8 +101,8 @@ def test_a_routine_is_a_draft_that_fires_nothing_until_the_hash_of_its_exact_con
     assert made["content"]["flow"]["name"] == "demo" and set(made["content"]["skills"]) == {"demo-asks", "demo-writes"}
     assert tick(world, clock.to(days=3)) == []                                          # a draft is not ticked
     with pytest.raises(ops_core.OpsError, match="has the hash .* now, not " + "0" * 64 + ": nothing was approved"):
-        ops.routine_approve(world["path"], made["id"], "0" * 64)
-    approved = ops.routine_approve(world["path"], made["id"], made["sha256"])
+        ops.routine_approve(world["path"], made["id"], "0" * 64, channel="terminal")
+    approved = ops.routine_approve(world["path"], made["id"], made["sha256"], channel="terminal")
     assert approved["state"] == "active" and approved["approved_sha256"] == made["sha256"] and approved["current"] is True
     changed = ops.routine_change(world["path"], made["id"], at=OTHER_AT)
     assert changed["state"] == "draft" and changed["approved_sha256"] is None, "a change clears the approval"
@@ -212,7 +212,7 @@ def test_a_paused_routine_fires_nothing_and_makes_up_nothing_a_cancelled_one_nev
     assert ops.routine_cancel(world["path"], made["id"])["state"] == "cancelled"
     assert tick(world, clock.to(days=3)) == []
     with pytest.raises(ops_core.OpsError, match="is cancelled"):
-        ops.routine_approve(world["path"], made["id"], "0" * 64)
+        ops.routine_approve(world["path"], made["id"], "0" * 64, channel="terminal")
     with pytest.raises(ops_core.OpsError, match="is cancelled"):
         ops.routine_change(world["path"], made["id"], at="01:00")
     with pytest.raises(ops_core.OpsError, match="cancelled"):
@@ -250,7 +250,7 @@ def test_a_changed_flow_template_stops_the_routine_and_asks_with_a_question_that
     assert tick(world, clock.to(days=3)) == [], "a stopped routine is not ticked"
     shown = ops.routine_approve(world["path"], rid)
     assert shown["state"] == "stopped" and shown["approve"]["sha256"] != shown["approved_sha256"]
-    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"])
+    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"], channel="terminal")
     assert routine(world, rid)["state"] == "active"
     assert ctx["store"].task_get(ctx["conn"], one["request"])["state"] == "cancelled", "approving cancels the request of the stop"
     assert [o["status"] for o in tick(world, clock.to(days=3, minutes=61))] == ["created"]
@@ -272,7 +272,7 @@ def test_a_routine_approved_under_content_version_1_stops_at_its_next_slot_and_a
     assert routine(world, rid)["state"] == "stopped" and fires(world, rid)[0]["status"] == "asked"
     assert tasks_of(world, one["request"]) == {}, "no task was created on the old hash"
     shown = ops.routine_approve(world["path"], rid)
-    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"])
+    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"], channel="terminal")
     assert routine(world, rid)["state"] == "active" and routine(world, rid)["approved_content"]["version"] == 2
 
 
@@ -396,7 +396,7 @@ def test_the_routines_own_consent_releases_a_fixed_unproven_model_and_the_agents
     assert again["autonomy"] == "supervised" and again["consent"] is False
     # the routine's own consent: the flag in the terminal; it enters the hash and a new approval is needed
     before = ops.routine_approve(world["path"], made["id"])["sha256"]
-    changed = ops.routine_change(world["path"], made["id"], consent=True)
+    changed = ops.routine_change(world["path"], made["id"], consent=True, channel="terminal")
     assert changed["consent"] == 1 and changed["state"] == "draft" and changed["sha256"] != before
     approve(world, made["id"])
     [two] = tick(world, clock.to(days=1, minutes=61))
@@ -425,6 +425,25 @@ def test_the_consent_is_given_in_the_terminal_or_on_the_page_with_the_warning_an
         make(world, model="auto", providers=["direct"], consent=True)
     page = make(world, model="fm", consent=True, warning_sha256=autonomy.CONSENT_WARNING_SHA256, channel="page")
     assert page["consent"] == 1 and page["content"]["consent"] == {"given": True, "warning_sha256": autonomy.CONSENT_WARNING_SHA256}
+
+
+@pytest.mark.parametrize("channel", [None, "", "chat", "mcp", "Terminal"])
+def test_a_call_that_does_not_name_the_terminal_or_the_page_gives_nothing_that_is_the_persons(world, clock, channel):
+    """The consent, the language and its yes: a caller that names no channel is not taken for the terminal (as `other-model`, `set-mode`)."""
+    with pytest.raises(ops_core.OpsError, match="given in the terminal or on the page"):
+        make(world, name="other", model="fm", consent=True, channel=channel)
+    made = make(world, model="fm", language="pt-BR")
+    for change, words in (({"consent": True}, "given in the terminal or on the page"), ({"language": "es"}, "cannot be set"), ({"language": ""}, "cannot be set")):
+        with pytest.raises(ops_core.OpsError, match=words):
+            ops.routine_change(world["path"], made["id"], channel=channel, **change)
+    plain = make(world, name="plain")      # with no language of its own there is nothing else to stop it
+    for one in (made, plain):
+        with pytest.raises(ops_core.OpsError, match="is approved in the terminal or on the page"):
+            ops.routine_approve(world["path"], one["id"], one["sha256"], channel=channel)
+        assert ops.routine_approve(world["path"], one["id"], channel=channel)["sha256"] == one["sha256"], "a look is never refused"
+        assert routine(world, one["id"])["state"] == "draft"
+    now = routine(world, made["id"])
+    assert (now["state"], now["consent"], now["language"]) == ("draft", 0, "pt-BR") and len(ops.routines_read(world["path"])["routines"]) == 2
 
 
 def test_a_proven_pair_needs_no_consent_and_a_run_on_it_is_proven(world, clock):
@@ -637,7 +656,7 @@ def test_an_image_that_cannot_be_looked_up_defers_the_slot_and_never_stops_the_r
     # an approval records a digest, never None
     other = make(world, name="second")
     with pytest.raises(ops_core.OpsError, match="the eval image cannot be looked up"):
-        ops.routine_approve(world["path"], other["id"], "0" * 64)
+        ops.routine_approve(world["path"], other["id"], "0" * 64, channel="terminal")
     preview = ops.routine_approve(world["path"], other["id"])      # the preview says why there is nothing to approve now
     assert "approve" not in preview and "cannot be looked up" in preview["problem"]
     assert routine(world, other["id"])["approved_sha256"] is None
@@ -855,12 +874,12 @@ def test_a_change_an_addition_or_a_removal_of_the_language_is_a_draft_that_does_
     rid = approved_routine(world)
     for step, (given, shown) in enumerate((("pt-BR", "pt-BR"), ("es", "es"), ("", None))):
         old = routine(world, rid)["approved_sha256"]
-        changed = ops.routine_change(world["path"], rid, language=given)
+        changed = ops.routine_change(world["path"], rid, language=given, channel="terminal")
         assert changed["state"] == "draft" and changed["approved_sha256"] is None and changed.get("language") == shown
         assert changed["content"].get("language") == shown and changed["sha256"] != old
         assert tick(world, clock.to(days=step + 1, minutes=61)) == []
         with pytest.raises(ops_core.OpsError, match="nothing was approved"):
-            ops.routine_approve(world["path"], rid, old)
+            ops.routine_approve(world["path"], rid, old, channel="terminal")
         approve(world, rid)
 
 
@@ -898,7 +917,7 @@ def test_a_bad_language_is_refused_with_the_right_form_and_nothing_is_written(wo
     rid = approved_routine(world)
     before = routine(world, rid)
     with pytest.raises(ops_core.OpsError, match="did you mean pt-BR") as raised:
-        ops.routine_change(world["path"], rid, language="pt_br")
+        ops.routine_change(world["path"], rid, language="pt_br", channel="terminal")
     assert raised.value.code == 2 and routine(world, rid) == before
 
 

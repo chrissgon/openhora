@@ -100,7 +100,7 @@ def test_the_caps_and_the_words_of_the_credit_and_warning_lines_are_the_ones_the
 
 def kept(found, handle, **more):
     sure(ops_audio.audio_fetch, found["path"], fid(found), handle, confirm=True)
-    return ops_audio.audio_keep(found["path"], fid(found), handle, confirm=True, **more)
+    return ops_audio.audio_keep(found["path"], fid(found), handle, confirm=True, channel="terminal", **more)
 
 
 def test_a_cc_by_sound_kept_from_a_search_reaches_the_credits_the_card_and_the_delivery(found):
