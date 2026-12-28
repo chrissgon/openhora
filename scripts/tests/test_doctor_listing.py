@@ -48,6 +48,7 @@ def test_the_json_the_summary_and_the_text(home, capsys):
     assert listing["claude-code"]["state"] == "not-set"
     assert listing["agents-dir"]["state"] == "not-known" and "Codex, Cursor" in listing["agents-dir"]["detail"]
     assert "does not know how much room" in listing["agents-dir"]["detail"]
+    assert listing["agents-dir"]["detail"].endswith("see adapters/agents-dir/README.md")
     _, out, err = run(capsys)
     assert json.loads(out.splitlines()[-1])["listing"] == {"agents-dir": "not-known", "claude-code": "not-set"}
     rows = err.splitlines()

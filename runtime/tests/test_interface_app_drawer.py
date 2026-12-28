@@ -1086,3 +1086,21 @@ mounted.update(ctx()); await settle();
 out.again = document.activeElement === field;
 """, agent=PLANNING)
     assert out == {"first": True, "again": False}
+
+
+@needs_node
+def test_an_agents_task_with_a_nothing_code_says_nothing_to_do(tmp_path):
+    status = copy.deepcopy(STATUS)
+    first, second = [t for r in status["requests"] for t in r["tasks"]][:2]
+    first.update({"state": "cancelled", "nothing_code": "no_reply"})
+    second.update({"state": "cancelled", "agent": first["agent"]})
+    consts = {"STATUS": status, "AGENTS": AGENTS, "PENDING": PENDING, "PROFILE": PROFILE, "CONVERSATION": CONVERSATION, "PID": PID, "NAME": owner(first)}
+    body = "".join(f"const {k} = {json.dumps(v)};\n" for k, v in consts.items()) + r"""
+import * as D from "@JS@/app/models/drawer.js";
+const read = (value) => ({ value, error: null, loaded: true });
+const built = D.drawerOf({ project: PID, projectName: "shop", agent: NAME, now: new Date(), agents: read(AGENTS), status: read(STATUS), pending: read(PENDING),
+  profile: read(PROFILE), conversation: read(CONVERSATION) });
+console.log(JSON.stringify(built.drawer.now.tasks));
+"""
+    rows = {r["id"]: r["state"] for r in run_node(tmp_path, body)}
+    assert rows[first["id"]] == "nothing to do" and rows[second["id"]] == "cancelled"

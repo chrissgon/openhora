@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -205,3 +206,38 @@ def test_from_commit_needs_from_branch_and_a_full_commit_id(remote, made):
         proc = run(call, env)
         assert proc.returncode == 2 and "--from-commit" in proc.stderr, proc.stderr
     assert ledger(env) == {}
+
+
+# --- names with spaces, signs and letters of any script (#1456) --------------------------------------------------------
+
+NAMES = ["docs/relat\u00f3rio (1).txt", "src/D'\u00c1vila, P&D + x@y.md", "\u6587\u6863/\u65e5\u672c.txt"]
+OLD = "src/old \u00e7\u00e3o.py"
+
+
+@needs_tools
+def test_names_with_spaces_and_accents_are_committed_and_removed_exactly(remote, tmp_path):
+    base = push_base(remote, [("write", OLD, "old\n")])
+    (tmp_path / "f").write_text("x\n")
+    (tmp_path / "message.txt").write_text("Names\n")
+    call = ["commit-files", "--repo", REPO, "--branch", BRANCH, "--from-branch", "main", "--from-commit", base,
+            "--message-file", str(tmp_path / "message.txt"), "--idempotency-key", "names", "--delete", OLD, "--allow", OLD]
+    for name in NAMES:
+        call += ["--file", f"{name}={tmp_path / 'f'}", "--mode", f"{name}=755", "--allow", name]
+    for how in ("--dry-run", "--confirmed"):
+        proc = run(call + [how], remote.provider_env())
+        assert proc.returncode == 0, proc.stderr
+    changed = git(remote.env, remote.bare, "diff", "--name-only", "-z", base, BRANCH, "--").split("\0")
+    assert sorted(filter(None, changed)) == sorted(NAMES + [OLD])
+
+
+@needs_tools
+def test_the_base_holding_another_spelling_of_a_file_of_the_change_stops_it(remote, tmp_path):
+    name = "relat\u00f3rio.txt"
+    base = push_base(remote, [("write", "x.txt", "o\n")])
+    push_base(remote, [("write", unicodedata.normalize("NFD", name), "theirs\n")])
+    (tmp_path / "f").write_text("x\n")
+    proc = run(["commit-files", "--repo", REPO, "--branch", BRANCH, "--from-branch", "main", "--from-commit", base,
+                "--message-file", str(tmp_path / "f"), "--idempotency-key", "k", "--file", f"{name}={tmp_path / 'f'}",
+                "--allow", name, "--dry-run"], remote.provider_env())
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)["moved_paths"] == [name]

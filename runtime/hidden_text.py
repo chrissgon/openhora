@@ -224,6 +224,15 @@ def shown_path(path: str) -> str:
     return path
 
 
+def line_path(path: str) -> str:
+    """shown_path() for a line a person approves (#1456): a path that holds a space stands in double quotes, so that no
+    name reads as words of the line. A name a change set takes holds no quote; one in a refused name is escaped."""
+    shown = shown_path(path)
+    if " " not in (path or "") or workcopy.credential_findings(path):
+        return shown
+    return '"' + shown.replace('"', '\\"') + '"'
+
+
 if __name__ == "__main__":
     print(__doc__.strip(), file=sys.stdout if sys.argv[1:] in (["--help"], ["-h"]) else sys.stderr)
     sys.exit(0 if sys.argv[1:] in (["--help"], ["-h"]) else 2)
