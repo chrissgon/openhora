@@ -191,7 +191,7 @@ Counted on 2026-11-05 from what exists under `skills/`, `flows/` and `agents/`; 
 |------|-------|
 | Capabilities (`skills/`) | 48 |
 | Flows (`flows/*.json`) | 12 |
-| Agents (`agents/`) | 5 |
+| Agents (`agents/`) | 4 |
 
 A catalogue of this size is the reason packs exist. It is also why each wave must ship refined skills, not drafts of everything.
 

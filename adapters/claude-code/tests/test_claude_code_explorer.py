@@ -28,9 +28,9 @@ def built(tmp_path: Path) -> tuple:
     return text[4:end].splitlines(), text[end + 4:]
 
 
-def test_the_built_explorer_has_exactly_the_six_tools_and_no_model(tmp_path):
+def test_the_built_explorer_has_exactly_the_seven_tools_and_no_model(tmp_path):
     frontmatter, _ = built(tmp_path)
-    assert [line for line in frontmatter if line.startswith("tools:")] == ["tools: Read, Grep, Glob, Write, Edit, Bash"]
+    assert [line for line in frontmatter if line.startswith("tools:")] == ["tools: Read, Grep, Glob, Write, Edit, Bash, Skill"]
     assert not [line for line in frontmatter if line.startswith("model:")]
 
 
