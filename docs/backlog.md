@@ -39,7 +39,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - R9: Scenario evals (#879, `backlog: runtime`)
 - R12: The adapter's report of the skills a run loaded is not reliable (#880, `backlog: runtime`)
 - R14: Standard flows for common requests (#881, `backlog: runtime`)
-- R16: Every skill reachable from the interface (#882, `backlog: runtime`)
 - R17: A task's footprint names its own files, so tasks of one area run together (#883, `backlog: runtime`)
 - R23: The interface as a virtual office: Habblaud as inspiration, and possibly as the agents' interface (#884, `backlog: runtime`)
 - UI-E2E: End-to-end tests of the interface against a mocked backend (#975, `backlog: runtime`)

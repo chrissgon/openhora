@@ -16,7 +16,11 @@
 | `ops-ci-pipeline` | Its gate asks to push and deploy, and no gate of a task can do either. A later path: a flow that writes the pipeline and ends in `ops-pull-request` |
 | `ops-branch-sync`, `core-agents-md` | Refused before this entry, for the reasons beside them in the test |
 
-Two more are in no pack: `eng-security-review` (it reads the alerts through the code host, which a run does not have) and `mkt-video-animations` (only the video operation runs it).
+Five more have a manifest and are in no pack in use: `asst-answer` (the optional assistant area: `ask` runs it once a project gives an area agent the pack `assistant`), `eng-security-review` (it reads the alerts through the code host, which a run does not have), `mkt-engage` and `mkt-vote-round` (they run through the marketing area agent's handlers; `packs/marketing.txt` is not in use) and `mkt-video-animations` (only the video operation runs it).
+
+**Questions after a working file.** A run that wrote only working files under `.workbench-local/`, and the state file, and asks is a `question`: `brand-video-identity` writes its aggregate before it asks.
+
+**What a person is not told.** A codebase map can miss a file the copy left out (it looks like it holds a credential), and the card does not say so.
 
 **Rejected.** A manifest for the two checking skills with a warning on the card: a warning beside "0 findings" is still a false "clean". Changing the outputs of `eng-codebase-map` in its frontmatter: a new content hash asks for a paid test. `brand-profile` with the web forced on: it was never measured so, and it would stop seeing the project's files.
 
