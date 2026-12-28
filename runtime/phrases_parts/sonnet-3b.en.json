@@ -1,0 +1,7 @@
+{
+  "package": "sonnet-3b",
+  "table": {
+    "LEVEL_ONE_JOB_REVIEW": "Large: one job in one go, then a review by {model}. A review can miss a fault: read the changes before you accept them.",
+    "MODEL_YOURS": "{model} will do it: you chose it."
+  }
+}

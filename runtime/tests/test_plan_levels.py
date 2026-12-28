@@ -81,7 +81,7 @@ def test_large_is_the_flow_as_it_loads_and_hashes_as_today(name):
     assert at(name, "large") == flow
     bare = raw(name)
     bare.pop("by_level")
-    for key in ("one_job", "one_job_steps"):
+    for key in ("one_job", "one_job_steps", "one_job_review"):
         bare.pop(key, None)
     for task in bare["tasks"]:
         task.pop("text_at", None)
