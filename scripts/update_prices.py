@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Write the prices of the models the runtime knows into runtime/prices.json, from an adopted source.
 
-runtime/prices.json is the one price table of the workbench: the runtime's cost of a run, the `auto` ranking, the proof
-page and the API adapter read it. An entry holds the prices in dollars per million tokens, the URL they were read from
+runtime/prices.json is the one price table of the workbench: the runtime's cost of a run, the `auto` ranking and the proof
+page read it. An entry holds the prices in dollars per million tokens, the URL they were read from
 (`source`) and the day they were read (`accessed`). This script writes an entry from the one source it can read:
 OpenRouter's models API, https://openrouter.ai/api/v1/models (principle 14: adopt what exists). It leaves a model it
 cannot find in that list without an entry; it never invents a price and never changes an entry it was not asked for.

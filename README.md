@@ -47,7 +47,7 @@ providers/          native implementations of requirement classes, resolved by p
                     the full list and the interface are providers/CONTRACT.md
 templates/          capability.SKILL.md, flow.SKILL.md and agent.md, used by scripts/new-skill.sh
 packs/              installation subsets: default (every area but the optional ones), all, assistant, business, brand, design, planning, code, marketing, content
-adapters/           one folder per AI tool: claude-code and agents-dir install the skills; api implements the run-agent.sh contract (one model call, no tools), which no runtime of the core calls today;
+adapters/           one folder per AI tool: claude-code and agents-dir install the skills;
                     openclaw is documentation only (the runtime's MCP mode from an OpenClaw gateway), not an adapter
 evals/              the eval harness: eval_run.py (the runner), executor.py and container/ (every run executes in a container),
                     eval_status.py (status, hashes, the inventory table), eval-gate.json (models, grader, gate, measurement version),
@@ -96,7 +96,7 @@ Each adapter documents its own install in its `README.md`. Without `--pack`, the
 - **Claude Code**: `bash adapters/claude-code/install.sh [--pack <name>]` builds a plugin and links it where Claude Code loads it.
 - **Codex, Cursor, Cline, OpenCode, OpenClaw and any tool that reads `~/.agents/skills/`**: `bash adapters/agents-dir/install.sh [--pack <name>] [--project <dir>]`.
 
-Both installers put `shared/references/` and `providers/` beside the skills, print `WORKBENCH_ROOT=<path>` on stderr (the folder to set as `WORKBENCH_ROOT`; they set it nowhere) and take `--uninstall`. That installed root serves the providers only, with no `scripts/`: recording a use needs the checkout's path in the `Workbench root:` line of the project's state file. The `api` adapter installs nothing: it implements the tool-free `run-agent.sh` contract (`contracts/runtime.md`), which no runtime of the core calls today.
+Both installers put `shared/references/` and `providers/` beside the skills, print `WORKBENCH_ROOT=<path>` on stderr (the folder to set as `WORKBENCH_ROOT`; they set it nowhere) and take `--uninstall`. That installed root serves the providers only, with no `scripts/`: recording a use needs the checkout's path in the `Workbench root:` line of the project's state file.
 
 Which requirement classes the environment satisfies: `python3 scripts/doctor.py`.
 

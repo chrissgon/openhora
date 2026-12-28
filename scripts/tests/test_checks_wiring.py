@@ -158,7 +158,7 @@ HOOK_CASES = [
     ("packs/default.txt", "scripts/tests"), ("templates/agent.md", "scripts/tests"),
     ("agents/reviewer.md", "scripts/tests"), ("scripts/validate.py", "scripts/tests"),
     ("providers/resolve.py", "scripts/tests"), ("providers/store/sqlite.py", "providers/store/tests"),
-    ("evals/eval_run.py", "evals/tests"), ("adapters/api/run_agent.py", "adapters/api/tests"),
+    ("evals/eval_run.py", "evals/tests"), ("adapters/claude-code/run_text.py", "adapters/claude-code/tests"),
     ("runtime/lab.py", "runtime/tests"), ("runtime/tests/test_lab_facade.py", "runtime/tests"),
     ("flows/market-positioning.json", "runtime/tests"), ("interface/index.html", "runtime/tests"),
     ("interface/js/app.js", "runtime/tests"),

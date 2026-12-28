@@ -392,6 +392,19 @@ const REFRESH_EDITS = {
   ],
 };
 
+// adapters/api is deleted (#878): the glossary's entry "adapter" and the drawn `ls adapters/` of the home and proof pages lose it. They
+// apply after the facts edits, whose runs of the proof page still hold the line "api".
+const ADAPTERS_REF = "#878: adapters/api is deleted";
+const LS_ADAPTERS_EDIT = { op: "replace", ref: ADAPTERS_REF, match: ["ls adapters/", "agents-dir", "api", "claude-code"], with: ["ls adapters/", "agents-dir", "claude-code"] };
+const ADAPTERS_EDITS = {
+  home: [LS_ADAPTERS_EDIT],
+  proof: [LS_ADAPTERS_EDIT],
+  glossary: [
+    { op: "replace", ref: ADAPTERS_REF, match: ["claude-code", ",", "agents-dir", ",", "api", "."], with: ["claude-code", ",", "agents-dir", "."] },
+    { op: "text", ref: ADAPTERS_REF, match: "Three exist:", with: "Two exist:" },
+  ],
+};
+
 function applyEdits(page, entries) {
   let out = entries.slice();
   for (const e of [...(TEXT_EDITS[page] || []), ...(FACTS_EDITS[page] || [])]) {
@@ -405,6 +418,17 @@ function applyEdits(page, entries) {
       else if (e.op === "remove") out.splice(at, n);
       else if (e.op === "insertAfter") out.splice(at + n, 0, ...e.with);
     }
+  }
+  for (const e of ADAPTERS_EDITS[page] || []) {
+    if (e.op === "text") {
+      assert.equal(out.filter((t) => t.includes(e.match)).length, 1, `${page}: the edit "${e.ref}" must match one text entry`);
+      out = out.map((t) => t.replace(e.match, e.with));
+      continue;
+    }
+    const hits = [];
+    for (let i = 0; i + e.match.length <= out.length; i++) if (e.match.every((t, k) => out[i + k] === t)) hits.push(i);
+    assert.equal(hits.length, 1, `${page}: the edit "${e.ref}" must match one run of text entries (${JSON.stringify(e.match)}), found ${hits.length}`);
+    out.splice(hits[0], e.match.length, ...e.with);
   }
   for (const e of REFRESH_EDITS[page] || []) {
     const before = out.length;

@@ -1,8 +1,8 @@
 """Tests for the secrets the adapters register (the "secrets" list of adapters/<harness>/adapter.json)
 and for what the resolver resolves once they are merged.
 
-The core's registry (providers/secrets/resolver.py) names no adapter; the eval runner, the doctor and
-the API adapter hand the manifests to the resolver. These tests pin the merged registry to what the
+The core's registry (providers/secrets/resolver.py) names no adapter; the eval runner and the doctor
+hand the manifests to the resolver. These tests pin the merged registry to what the
 single registry held before the split, so the move changed where a secret is listed, never how it is
 looked up.
 
@@ -69,12 +69,12 @@ BEFORE = {
     "OP_SERVICE_ACCOUNT_TOKEN": ((), "password-manager-1password", ("providers/secrets/resolver.py",)),
     # The key proxy of the eval network became a reader of the floor key on 2026-10-03: it holds the value of an eval run.
     "OPENROUTER_API_KEY": ((), "openrouter", ("evals/eval_run.py --pass-env", "adapters/agents-dir/run-prompt.sh",
-                                              "evals/container/keyproxy/keyproxy.py", "adapters/api/run_agent.py")),
+                                              "evals/container/keyproxy/keyproxy.py")),
     # ACCT-A: the lab facade (runtime/lab.py) hands the token to the adapter's text runner for a test on the person's own account.
     "CLAUDE_CODE_OAUTH_TOKEN": ((), "claude-code-oauth", ("evals/eval_run.py models[<id>].pass_env",
                                                           "adapters/claude-code/run-prompt.sh", "runtime/lab.py")),
     "DEEPSEEK_API_KEY": ((), "deepseek", ("evals/eval_run.py --pass-env", "adapters/agents-dir/run-prompt.sh")),
-    "ANTHROPIC_API_KEY": ((), "anthropic", ("adapters/api/run_agent.py",)),
+    "ANTHROPIC_API_KEY": ((), "anthropic", ("adapters/claude-code/run-prompt.sh",)),
     # Added since: the low-limit key of the eval cases that use the open network.
     "CLAUDE_CODE_WEB_API_KEY": ((), "claude-code-web-evals", ("evals/eval_run.py models[<id>].web_pass_env",
                                                               "adapters/claude-code/run-prompt.sh")),
