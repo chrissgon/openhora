@@ -111,9 +111,18 @@ def _bare_range(text: str, tables: list):
         return bool(cues & set(re.findall(r"[a-z0-9]+", norm[:at])[-2:]))
 
     if starts and joiners:
-        m = re.compile(f"{nt._L}{starts}\\s+([0-9]{{1,2}})\\s*(?:{joiners}|-)\\s*([0-9]{{1,2}})(h?)(?![a-z0-9:])").search(norm)
-        if m and 7 <= int(m.group(1)) < int(m.group(2)) <= 23 and int(m.group(2)) - int(m.group(1)) <= MAX_RANGE_HOURS:
-            return text[:origin[m.start()]] + f"{int(m.group(1)):02d}:00" + text[origin[m.end() - 1] + 1:], f"{int(m.group(2)):02d}:00", True
+        m = re.compile(f"{nt._L}{starts}\\s+([0-9]{{1,2}})\\s*(?:{joiners}|-)\\s*([0-9]{{1,2}})(h|\\s?[ap]m)?(?![a-z0-9:])").search(norm)
+        if m:
+            first, last, half = int(m.group(1)), int(m.group(2)), (m.group(3) or "").strip()
+            if half in ("am", "pm"):          # "from 9 to 10am": the half of the day is said once, for both
+                if 1 <= first <= 12 and 1 <= last <= 12:
+                    first, last = first % 12 + (12 if half == "pm" else 0), last % 12 + (12 if half == "pm" else 0)
+                    if half == "pm" and first >= last:
+                        first -= 12
+                else:
+                    first = last = 0
+            if (half in ("am", "pm") or first >= 7) and 0 <= first < last <= 23 and last - first <= MAX_RANGE_HOURS:
+                return text[:origin[m.start()]] + f"{first:02d}:00" + text[origin[m.end() - 1] + 1:], f"{last:02d}:00", True
     found = nt.find(text, tables)
     clocks = [h for h in found["hits"] if h["kind"] == "clock" and len(h["times"]) == 1]
     if len(clocks) != 1:
