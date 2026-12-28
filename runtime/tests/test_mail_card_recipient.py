@@ -154,7 +154,7 @@ def test_limit_63_the_contract_says_a_typed_address_and_no_other():
     assert "mail_revise.typed_recipient" in text and "`ops_card_revise._recipient`" in text and "{\"recipient\": \"<address>\"}" in text and "(for a change of the text, strict JSON with exactly the two keys," in text
     assert "the card's subject and body reach the provider for it" in text, "the privacy price of the model call is stated in the limit"
     assert "`mail_revise.typed_new_address`" in text and "passes no `fallback=`" in text and "a quotation mark left open leaves the address undecided" in text, "the refusal beside a text answer, the missing fallback and the quote rule are stated"
-    assert "`mail_revise.types_address`" in text and "a whole address outside quotation marks" in text and "reaches the model, as on the card of an event (S41-11)" in text, "what reaches the model: an address in the line, and a line that is mostly a time"
+    assert "`mail_revise.types_address`" in text and "a whole address outside quotation marks" in text and "is no longer code's on an e-mail card and reaches the model" in text, "what reaches the model: an address in the line, and a line that is mostly a time"
     assert "`mail_revise.only_an_address`" not in text and "except when the model answers an empty recipient to a line that types an address the card does not hold, with no quoted text" in text, "only then the line may be a new request (issue 1381)"
     assert (old_sentence in f"planted {old_sentence} text") is True, "vacuity: the check above sees the old sentence when it is there"
 

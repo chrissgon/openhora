@@ -146,13 +146,18 @@ def test_a_line_that_is_mostly_a_time_changes_the_e_mail(world, clock, monkeypat
     assert says(got["say"], "RV_DONE_MAIL") and got["resend"] != old and len(model.of("revise")) == 1
 
 
-@pytest.mark.parametrize("answer", [None, "not json", json.dumps({"recipient": ""}), "same"], ids=["slow", "not-json", "no-recipient", "same"])
-def test_a_reminder_said_on_an_e_mail_card_goes_on_whatever_the_model_did_not_change(world, clock, monkeypatch, answer):
-    model, old, sha = plain_card(world, monkeypatch, revise=same() if answer == "same" else answer)
-    line = "me lembra as 16h"      # validate: allow english-only -- a reminder
-    assert check(world, old, sha, line) == "mail"
-    assert revise(world, old, sha, line) == {"pass": True}
-    assert len(model.of("revise")) == 1 and open_cards(world) == [old] and status(world, old) == "open"
+@pytest.mark.parametrize("line", ["me lembra as 16h", "me lembra de tomar o remédio as 22h"])      # validate: allow english-only -- reminders
+def test_a_reminder_stays_codes_and_is_not_shown_to_the_model(world, clock, monkeypatch, line):
+    model, old, sha = plain_card(world, monkeypatch, revise=same())
+    assert check(world, old, sha, line) is None and revise(world, old, sha, line) == {"pass": True}
+    assert model.of("revise") == [] and open_cards(world) == [old]
+
+
+@pytest.mark.parametrize("line", ["troca 15h por 16h", "troca o horário para 16h", "16h"])      # validate: allow english-only -- lines that are mostly a time
+def test_a_line_that_is_mostly_a_time_goes_on_when_the_model_returns_the_card(world, clock, monkeypatch, line):
+    model, old, sha = plain_card(world, monkeypatch, revise=same())
+    assert check(world, old, sha, line) == "mail" and revise(world, old, sha, line) == {"pass": True}
+    assert len(model.of("revise")) == 1 and open_cards(world) == [old]
 
 
 def test_an_exact_text_card_does_not_read_a_reminder(world, clock, monkeypatch):

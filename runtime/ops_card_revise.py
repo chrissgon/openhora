@@ -31,8 +31,8 @@ line is one line of at most INSTRUCTION_MAX characters, not a command, not an ap
 request code recognises (a tier-1 form, a write in words, the answer to the sender's draft; for an event card the write form of a change of an event is the change itself, and a reminder, a bare time or a write said in words reaches the model that sees the card, which decides; only a typed command stays code's); the card
 is an OPEN effect decision whose content hash is the `sha256` the bridge gives (the hash of the card the person saw).
 
-For a mail card every line that code does not own reaches the model with the card (limit L63, issue 1381): no list of words decides it. A line with no letter (a number, a sign) is code's; a reminder, a bare
-time or a write said in words reaches the model, as on the card of an event, and goes on to code's own path when it did not change the e-mail. When the
+For a mail card every line that code does not own reaches the model with the card (limit L63, issue 1381): no list of words decides it. A line with no letter (a number, a sign) is code's; a line that is mostly a time
+("the meeting is at 4pm, not 2pm": `turn_gate.new_request` says "bare") reaches the model, while a reminder and a write said in words stay code's. When the
 answer leaves the e-mail as it was and the line quotes no text, `card_revise` answers {"pass": True} and the line goes on as a normal line; a call that failed and an answer code refuses are
 a sentence. A card whose pending decision keeps the mark of an
 exact text (`mail_revise.EXACT`), and a conversation that is closed, keep the narrow gate: a word that asks for a change, a quoted text, a word about the recipients or a whole address. For a line that names another event than the
@@ -123,7 +123,7 @@ def forget_all() -> None:
 CODE_OWNED = ("bare", "reminder", "write")      # what `turn_gate.new_request` says of a line code reads by itself that is NOT a typed command: a reminder (said with a bare time, or with its words) and a write said in words ("cria consulta sexta 15h")
 
 
-def _recognised(ctx: dict, line: str, sender, event: bool = False) -> bool:
+def _recognised(ctx: dict, line: str, sender, event: bool = False, mail: bool = False) -> bool:
     """Whether code takes the line as something of its own (see the module's text): then it is not a change of a card. On the card of an event that waits the model sees the card and decides what the
     person asked (the maintainer's rule of 2026-10-30), so a line that `turn_gate.new_request` reads as a reminder, a bare time or a write said in words ("tomar remedio as 22h", "vai ate as 17h",
     "cria tambem consulta sexta 15h") reaches it too; only a typed command stays code's: a card word, a decision said in words, a closed form, a greeting. A line that is not
@@ -133,7 +133,7 @@ def _recognised(ctx: dict, line: str, sender, event: bool = False) -> bool:
     # the card that waits, and `ops_natural.recognises` now holds those private words. CANDIDATE-OUT: what is left to ask here is the code guard `turn_gate.new_request` (bare reading included, as the
     # old claim named it), which holds the reminders' and the closed forms' words; the interpreter's own word for a new request is not read here.
     new = turn_gate.new_request(line)
-    return (card_words.card_shape(line) is not None or (natural.decision(line) is not None if line_received.to_card() else ops_natural.peek(ctx, line, CHANNEL, sender, claim=False)) or (new is not None and not (event and new in CODE_OWNED))
+    return (card_words.card_shape(line) is not None or (natural.decision(line) is not None if line_received.to_card() else ops_natural.peek(ctx, line, CHANNEL, sender, claim=False)) or (new is not None and not (event and new in CODE_OWNED) and not (mail and new == "bare"))
             or greeting.is_greeting(line, helps=True))
 
 
@@ -220,7 +220,7 @@ def _taken(ctx: dict, pending_id, sha256, text, channel, sender):
     if kind == "sentence":
         return ("sentence", None, line, doc, None) if mail_revise.asks_change(line) and not _recognised(ctx, line, sender) else None
     narrow = kind == "mail" and (_exact(item) or turn_gate.closed_state(ctx, sender) is not None)      # a text marked as exact, and a closed conversation
-    if _recognised(ctx, line, sender, event=kind == "event" or (kind == "mail" and not narrow)) and not (kind == "event" and _is_event_change(line)):
+    if _recognised(ctx, line, sender, event=kind == "event", mail=kind == "mail" and not narrow) and not (kind == "event" and _is_event_change(line)):
         return None
     raw = mail_revise.instruction(text)
     if kind == "mail":
@@ -303,16 +303,14 @@ def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sende
     """One call to the model. {"pass": True} (the line goes on as a normal line and nothing is said of the card) only when the line quotes no text and no call was made, or the model's answer says that the line is
     not about this e-mail: the e-mail as it was, or an empty recipient to a line that types an address the card does not hold (the prompt gives that answer also to an address written for another purpose). An
     empty recipient to any other line is the model's reading of a request about who receives it: the recipients sentence. A call that failed, and an answer code refuses, are a sentence and the card again: the line may
-    have been a change, and the next reader does not see that a card can be changed. A line code would have read by itself (a reminder, a bare time, a write said in words) reaches this call as it does
-    on the card of an event (S41-11), and goes on to code's own path whenever the call did not change the e-mail: refused, failed or answered with no change, counted once."""
+    have been a change, and the next reader does not see that a card can be changed."""
     quoted = bool(mail_revise.literals(line))
-    by_code = _recognised(ctx, mail_revise.clean(line), sender)
     exact = _exact(core._stored(ctx, ctx["store"].pending_get, pending_id))
     admission = turn_gate.admit(ctx, sender)
     if isinstance(admission, turn_gate.Refusal):
         if admission.state == turn_gate.NOT_TOLD:
             return {"notice": True}      # 1c: the bridge holds the line and tells the sender first
-        if by_code or not quoted:
+        if not quoted:
             return {"pass": True}
         key = "RV_NOT_REVISABLE" if admission.state == turn_gate.NOT_READABLE else None      # with no time zone no other wording can work: reject and ask again
         return unread(ctx, admission.state, pending_id, key)      # the sentence of the state, then the card again
@@ -330,11 +328,8 @@ def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sende
                 revised = mail_revise.accept(got.get("text"), mail["to"], mail["subject"], mail["body"], line)
     except Exception:      # noqa: BLE001 - nothing of the fault is kept: it can hold the person's words
         ok, revised, asked = False, None, None
-    if called and not (by_code and not ok):      # a failed call on a line code owns is not counted against the breaker, as on an event card
+    if called:
         turn_gate.record(ok)      # only after a call was made
-    if by_code and (asked == "" or (asked is None and (revised is None or revised.get("same")))):
-        turn_gate.give_back(admission)      # the line makes its own call next, which counts once
-        return {"pass": True}
     if not quoted and ((asked == "" and mail_revise.typed_new_address(line, mail["to"], mail["subject"], mail["body"]) is not None) or (revised is not None and revised.get("same"))):
         return {"pass": True}      # the model read the line as not about this e-mail
     if called and not answered:
