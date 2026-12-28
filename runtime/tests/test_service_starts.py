@@ -102,15 +102,6 @@ def test_the_entry_starts_with_one_damaged_project_and_says_it_once(five, start,
         assert all(e["config"]["accepted"] for n, e in found.items() if n != BROKEN)
 
 
-@pytest.mark.parametrize("name", [n for n, (word, _) in BREAK.items() if word in ("folder", "settings")])
-def test_the_bridge_starts_with_the_settings_of_one_project_damaged(five, start, name):  # noqa: F811
-    """The damages of the settings only: a damaged store still ends the bridge's loop, until the bridge sets a project aside (part C of the issue)."""
-    assert start("bridge", paths_of(five))[0] == 0      # the projects are known from here on
-    BREAK[name][1](five)
-    code, lines = start("bridge", paths_of(five))
-    assert code == 0, lines
-
-
 @pytest.mark.parametrize("entry", ["service", "mcp", "bridge"])
 def test_a_path_that_is_no_project_is_refused_at_once(five, start, entry, capsys):  # noqa: F811
     folder = five.tmp / "holiday-photos"
@@ -222,15 +213,26 @@ def test_the_hint_says_nothing_of_other_projects_when_none_was_read(five, start)
     assert "other projects" not in hint_of(start("mcp", [five.projects[2]["path"]])[1])
 
 
-def test_the_bridge_names_a_damaged_project_before_its_store_ends_it(five, start):  # noqa: F811
+def test_the_bridge_goes_on_with_a_damaged_store_and_says_that_it_comes_back(five, start):  # noqa: F811
     assert start("bridge", paths_of(five))[0] == 0
     BREAK["the store is not a store"][1](five)
-    lines, stop = [], threading.Event()
-    with pytest.raises(sqlite3.DatabaseError):      # until the bridge sets such a project aside (part C of the issue)
-        messaging.serve(paths_of(five), "telegram", messenger=Quiet(stop), log=lines.append, stop=stop, out=io.StringIO(), state_dir=os.environ["OPENHORA_STATE_DIR"])
+    code, lines = start("bridge", paths_of(five))
     hint = hint_of(lines)
-    assert "the bridge may stop" in hint and "comes back by itself" not in hint and "other projects work" not in hint
-    assert "a store that cannot be read or is locked still ends the bridge" in " ".join(messaging.__doc__.split())
+    assert code == 0 and "comes back by itself" in hint and "the other projects work" in hint and "may stop" not in hint
+    assert "still ends the bridge" not in " ".join(messaging.__doc__.split())
+
+
+def test_a_store_that_is_locked_for_a_moment_is_not_told_as_broken(five, start):  # noqa: F811
+    assert start("bridge", paths_of(five))[0] == 0
+    holder = sqlite3.connect(str(store_of(five)), isolation_level=None, check_same_thread=False)
+    holder.execute("BEGIN EXCLUSIVE")
+    release = threading.Timer(0.5, lambda: (holder.execute("ROLLBACK"), holder.close()))
+    release.start()
+    try:
+        code, lines = start("bridge", paths_of(five))
+    finally:
+        release.join()
+    assert code == 0 and not [line for line in lines if "cannot be" in line or "busy" in line], lines
 
 
 def test_the_bridge_keeps_what_it_read_in_the_state_folder_it_was_given(five, start):  # noqa: F811
@@ -372,3 +374,16 @@ def test_the_hint_of_a_locked_store_gives_no_command(five, start, monkeypatch): 
         holder.execute("ROLLBACK")
         holder.close()
     assert "cli.py" not in hint and "busy" in hint and "comes back by itself" in hint
+
+
+@pytest.mark.parametrize("name", BREAK)
+def test_the_bridge_starts_and_goes_on_with_one_damaged_project(five, start, name):  # noqa: F811
+    word, damage = BREAK[name]
+    assert start("bridge", paths_of(five))[0] == 0
+    damage(five)
+    code, lines = start("bridge", paths_of(five))
+    assert code == 0 and PLANT not in " ".join(lines), lines
+    about = [line for line in lines if line.startswith(f"skipping {BROKEN}: ")]
+    assert len(about) == 1 and str(five.tmp) not in about[0], lines
+    row_only = name.startswith("a row of the store") or name == "a table the state is read from is gone"
+    assert ("cannot be read" in about[0]) is not row_only      # these settings are read well, and list no sender

@@ -23,6 +23,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import functools
 import os
 import sys
 
@@ -35,6 +36,7 @@ import messaging_provider as provider  # noqa: E402
 import phrases  # noqa: E402
 
 CHANNEL = "messaging"
+SETTLE_WAIT = 1.0      # seconds a mark waits for the project's files, so that the loop is not held (SERVICE-STARTS)
 KIND = "handover"      # the kind of a ledger record that is a message of a hand-over
 EFFECT_KIND = "effect:publish"
 REFUSED = "address_refused: "
@@ -50,7 +52,7 @@ class Handovers:
     """The hand-overs of one bridge."""
 
     def __init__(self, bridge):
-        self.bridge = bridge
+        self.bridge, self.begun = bridge, {}      # (project id, hand-over id) -> the chats a hand-over that is not marked yet reached
 
     # --- the tick ------------------------------------------------------------------------------------------------------
 
@@ -61,6 +63,8 @@ class Handovers:
         if due is None:
             return
         for project in bridge.projects:
+            if bridge.marks.left.get(project["id"]):
+                continue      # something that went out is not marked yet (`Reminders.deliver`, earlier in the tick, tries it once): nothing is sent again
             try:
                 settings = bridge.settings(project)
                 if not settings or not settings["senders"]:
@@ -89,9 +93,14 @@ class Handovers:
     def send_to(self, project: dict, chats: list, entry: dict, settings: dict) -> None:
         """The hand-over `entry` to each chat; the chats where its first message went out are recorded as the ones it was sent to (none: the next tick tries again, until it is missed)."""
         bridge = self.bridge
-        reached = [bridge.key(chat) for chat in chats if self.hand_over(project, chat, entry["id"], settings)]
+        reached = self.begun.setdefault((project["id"], entry["id"]), [])      # kept when a fault cuts the round: the next tick goes on with the others
+        for chat in chats:
+            if bridge.key(chat) not in reached:
+                self.hand_over(project, chat, entry["id"], settings, functools.partial(reached.append, bridge.key(chat)))
+        del self.begun[(project["id"], entry["id"])]
         if reached:
-            bridge.ops.handover_sent(project["path"], entry["id"], sent_to=reached, late=entry["phase"] == "send-late", channel=CHANNEL)
+            bridge.marks.mark(project, functools.partial(bridge.ops.handover_sent, project["path"], entry["id"], sent_to=reached, late=entry["phase"] == "send-late",
+                                                         channel=CHANNEL, wait=SETTLE_WAIT))
 
     def remind(self, project: dict, chats: list, entry: dict, settings: dict) -> None:
         """One reminder, to each chat the hand-over was sent to (and that still may receive it), once: the record is marked when at least one went out."""
@@ -108,7 +117,7 @@ class Handovers:
                     raise
                 bridge.log(f"a hand-over reminder could not be sent ({e.kind})")
         if told:
-            bridge.ops.handover_reminded(project["path"], entry["id"], channel=CHANNEL)
+            bridge.marks.mark(project, functools.partial(bridge.ops.handover_reminded, project["path"], entry["id"], channel=CHANNEL, wait=SETTLE_WAIT))
 
     # --- one hand-over to one chat -------------------------------------------------------------------------------------
 
@@ -139,12 +148,15 @@ class Handovers:
         except OSError as e:
             self.bridge.log(f"the ledger could not be written ({e.__class__.__name__})")
 
-    def hand_over(self, project: dict, chat: str, handover_id: str, settings: dict) -> bool:
-        """The hand-over to one chat: True when its first message went out. False when it was refused or the platform deferred it (the next tick tries again)."""
+    def hand_over(self, project: dict, chat: str, handover_id: str, settings: dict, out) -> bool:
+        """The hand-over to one chat: True when its first message went out, and `out` was then called, whatever fails after it. False when it was refused or the platform
+        deferred it (the next tick tries again)."""
         bridge = self.bridge
         try:
             parts = bridge.ops.handover_parts(project["path"], handover_id, channel=CHANNEL, sender=bridge.key(chat))
         except bridge.ops.OpsError as e:
+            if getattr(e, "of_store", False):
+                raise      # the store failed, nothing was refused: the chat gets it at a later tick
             bridge.log(f"a hand-over was refused ({e.__class__.__name__})")
             return False
         t = lambda key, **fields: bridge.t(key, project=project, chat=chat, **fields)      # noqa: E731
@@ -176,6 +188,7 @@ class Handovers:
             return False
         if first is None:
             return False
+        out()
         if counts:
             return True
         try:

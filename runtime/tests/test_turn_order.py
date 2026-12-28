@@ -179,6 +179,7 @@ class Double:
         self.messenger = SimpleNamespace(capabilities=lambda: {})
         self.last_sent = {"1": "m1"}      # the question the "sim" would answer is the last message: the kind reads its record
         self.scope = SimpleNamespace()
+        self.aside = SimpleNamespace(look=lambda sender: None, answer=lambda *given: False, broke=lambda chat: None)      # SERVICE-STARTS: no project is set aside here
 
     def one_question(self, turn):      # CARD-CANCEL: nothing waits but what each test says
         return None
