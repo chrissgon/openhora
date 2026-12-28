@@ -8,6 +8,8 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_messaging_errors_with
 """
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from test_effects import tree  # noqa: F401  (the stand-in tree fixture)
@@ -32,11 +34,14 @@ def nowhere(lab, capsys):  # noqa: F811
             assert PHRASE.encode() not in file.read_bytes(), str(file)
 
 
-def one_line(lab, start):  # noqa: F811
-    """The one line of the log that begins with `start`: it says the type, then the file and the line of the call that raised."""
+HERE = r"test_messaging_errors_without_words\.py:\d+"
+
+
+def one_line(lab, start, after=""):  # noqa: F811
+    """The one line of the log that begins with `start`, whole: the type, the file and the line of each call, then what `after` names and nothing else."""
     found = [line for line in lab.log if line.startswith(start)]
     assert len(found) == 1, lab.log
-    assert found[0].startswith(start + "ValueError at ") and "test_messaging_errors_without_words.py:" in found[0] and "\n" not in found[0]
+    assert re.fullmatch(re.escape(start) + rf"ValueError at messaging_bridge\.py:\d+ > {HERE}" + after, found[0]), found[0]
 
 
 def test_an_update_that_breaks_says_its_type_and_place_and_the_sender_is_told_as_before(lab, monkeypatch, capsys):  # noqa: F811
@@ -60,6 +65,18 @@ def test_a_chat_that_cannot_be_told_of_the_stop_says_the_type_and_place(lab, mon
     monkeypatch.setattr(lab.bridge, "reply", broken)
     lab.bridge.tell_stopped(OWNER, lab.bridge.projects[0])
     one_line(lab, "a waiting line's chat could not be told of the stop: ")
+    nowhere(lab, capsys)
+
+
+def test_an_error_behind_the_error_says_its_type_and_place_too(lab, monkeypatch, capsys):  # noqa: F811
+    def behind(*_args, **_kwargs):
+        try:
+            raise KeyError(PHRASE)
+        except KeyError as cause:
+            raise ValueError(MESSAGE) from cause
+    monkeypatch.setattr(lab.bridge, "drain", behind)
+    lab.bridge.drain_safely()
+    one_line(lab, "the waiting lines could not be looked at: ", rf"; from KeyError at {HERE}")
     nowhere(lab, capsys)
 
 

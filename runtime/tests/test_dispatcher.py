@@ -408,3 +408,14 @@ def test_a_handler_that_breaks_is_said_by_its_type_and_place_and_keeps_its_own_w
     with pytest.raises(ops.OpsError) as refused:
         ops.handler_call(path, "demo-handler", "preview")
     assert str(refused.value) == "the handler demo-handler preview printed no JSON object (exit 1): error: the list is empty"
+
+
+def test_a_handler_that_prints_what_is_no_utf8_does_not_end_the_round(tree):
+    path = str(tree["project"])
+    folder = tree["tree"] / "runtime" / "handlers"
+    folder.mkdir(parents=True)
+    (folder / "demo_handler.py").write_text('VERBS = ("tick",)\nimport sys\nsys.stdout.buffer.write(b"\\xff")\n'
+                                            'sys.stderr.buffer.write(b"error: caf\\xe9 is closed")\nsys.exit(1)\n', encoding="utf-8")
+    configure(tree, AGENTS, {"demo-handler": {"agent": "business", "dispatch": True}})
+    assert ops.dispatch(path)["handlers"]["demo-handler"] == {
+        "error": "the handler demo-handler tick printed no JSON object (exit 1): error: caf\ufffd is closed", "code": 1}

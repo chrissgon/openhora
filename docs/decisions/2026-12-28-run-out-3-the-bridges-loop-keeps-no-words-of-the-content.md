@@ -8,4 +8,10 @@
 
 **The handlers.** `handler_call` of `runtime/ops.py` reads the standard error of a handler that printed no JSON object with `without_message` of `providers/resolve.py`, before it is cut.
 
-**Left.** `runtime/handlers/social_vote_job.py`, in a file other work holds; `contracts/runtime.md` names it.
+**After the review.** A pass of the upkeep (`runtime/upkeep.py`) and the withdrawal of a scheduled post (`runtime/publish_withdraw.py`) said `Type: message` of an unexpected error. The pass says the type and place; a `SourcesError` and a `LabError` keep their words. The withdrawal's answer can reach a phone, so it names the type alone and the place goes to standard error. `handler_call` reads what is no UTF-8 with `errors="replace"`, so that one handler never ends the round.
+
+**Left**, as far as is known; the review did not read every broad `except` of `runtime/`:
+
+- `runtime/handlers/social_vote_job.py`, in a file other work holds.
+- `runtime/lab.py`, when the eval container cannot be made ready: the refusal holds the message of any error. The file is measured.
+- `runtime/sources.py` (the converter, a Notion page, a Drive file), `runtime/sources_mail.py` and `runtime/sources_onedrive.py`: the same, for an error that carries no `reason` of its own. Other work holds these files.

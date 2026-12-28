@@ -1455,7 +1455,7 @@ def handler_call(project: str, name: str, verb: str, args=None) -> dict:
         flags += [f"--{flag}", str(value)]
     try:
         done = subprocess.run([sys.executable, path, verb, "--project", ctx["cfg"]["project"], *flags],
-                              capture_output=True, text=True, timeout=HANDLER_TIMEOUT, check=False)
+                              capture_output=True, text=True, errors="replace", timeout=HANDLER_TIMEOUT, check=False)
     except subprocess.TimeoutExpired:
         raise core.OpsError(f"the handler {name} {verb} ran over {HANDLER_TIMEOUT} s", 1) from None
     except OSError as e:
