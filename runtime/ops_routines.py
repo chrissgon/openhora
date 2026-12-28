@@ -89,7 +89,9 @@ def effective_model(ctx: dict, record: dict) -> str:
     """The word that chooses the model of a routine's tasks: its own, else the project's default_model, else `auto`; an alias is written
     as the id it names (the hash covers the id). Written into every request a fire makes, so that no agent's fixed model decides for a
     routine. OpsError (2) when the word is no model of the gate file."""
-    return ops_models.check_word(record.get("model") or ctx["cfg"].get("default_model") or AUTO) or AUTO
+    if record.get("model"):
+        return ops_models.check_word(record["model"], ctx["cfg"])
+    return _default(ctx)
 
 
 class ImageUnavailable(core.OpsError):
@@ -374,7 +376,7 @@ def routine_create(project: str, name: str, flow: str, params: list | None = Non
     loaded = _check_flow(ctx, flow, fixed, channel)
     _require_local(ctx, channel, loaded)
     schedule = _schedule(None, {"every": every, "at": at, "weekday": weekday, "minutes": minutes})
-    chosen = ops_models.check_word(model)
+    chosen = ops_models.check_word(model, ctx["cfg"])
     word = chosen or _default(ctx)
     given = _consent_given(channel, consent, warning_sha256, word)
     if given and chosen is None:      # the consent is for a model: the one the project's default names is written on the record
@@ -405,7 +407,7 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
     if any(v is not None for v in (every, at, weekday, minutes)):
         fields["schedule"] = _schedule(old["schedule"], {"every": every, "at": at, "weekday": weekday, "minutes": minutes})
     if model is not None:
-        fields["model"] = ops_models.check_word(model)
+        fields["model"] = ops_models.check_word(model, ctx["cfg"])
     if window_seconds is not None:
         fields["window_seconds"] = window_seconds
     if language is not None:
@@ -661,6 +663,8 @@ def consent_in_force(record: dict | None, model) -> bool:
     that one. A routine on `auto` or on the default has none to give."""
     if not record or record["state"] != "active" or not record.get("consent") or not record.get("model") or record["model"] == AUTO:
         return False
+    if record["model"] == model:      # the id as it was written, a model the person added included
+        return True
     try:
         return lab.resolve_model(record["model"]) == model
     except lab.LabError:

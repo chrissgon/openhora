@@ -37,11 +37,12 @@ GATED = [
     "video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch", "media-remove",
     "reference-add", "reference-video", "reference-list", "reference-read", "reference-remove", "video-storyboard", "video-storyboard-file",
     "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain",
-    "profile", "profile-set", "profile-propose", "profile-accept", "profile-reject", "video-render-scan", "audio-import", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file", "reference-export", "audio-role", "audio-starter", "video-direct", "video-checklist", "video-look-stills", "video-look-still-file", "video-media-set", "plan-level", "clock", "task-history", "reminder-recipients", "source-versions", "source-version-file"]
+    "profile", "profile-set", "profile-propose", "profile-accept", "profile-reject", "video-render-scan", "audio-import", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file", "reference-export", "audio-role", "audio-starter", "video-direct", "video-checklist", "video-look-stills", "video-look-still-file", "video-media-set", "plan-level", "clock", "task-history", "reminder-recipients", "source-versions", "source-version-file", "other-model"]
 OPERATIONAL = ["routine-resume", "instructions-set", "instructions-add", "source-refresh", "source-describe", "flow-save", "stage-file", "sync", "hand-over",
                "dispatch", "verdict", "run-next", "run-task", "run-step", "proof", "revoke-policy", "stop-runs"]
 WIDENING = ["give-consent", "set-mode", "set-model", "config", "accept-config", "routine-approve", "source-add", "source-import", "source-drive",
             "source-onedrive", "source-mail", "source-calendar", "approve-policy", "standing", "execute-under-policy", "deps"]
+UNSERVED = ["other-model"]      # widening, and in no catalog yet (`since` is a later version): no model is told of it, not even to be refused
 INTERNAL = ["profile", "profile-set", "profile-propose", "profile-accept", "profile-reject", "contained-run", "poll", "handler", "pin", "service-check", "route-queued", "attachment-hold", "conversation", "version", "artifact-raw",
             "media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-checklist", "video-look-stills", "video-look-still-file", "video-watch",
             "video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch", "media-remove",
@@ -83,7 +84,7 @@ def gated_problems(doc: dict) -> list:
         if set(r) != {"op", "kind", "group", "why"}:
             out.append("%s: keys" % r.get("op"))
             continue
-        want = "operational" if r["op"] in OPERATIONAL else "widening" if r["op"] in WIDENING else "internal" if r["op"] in INTERNAL else None
+        want = "operational" if r["op"] in OPERATIONAL else "widening" if r["op"] in WIDENING + UNSERVED else "internal" if r["op"] in INTERNAL else None
         if r["kind"] != want:
             out.append("%s: kind %s, want %s" % (r["op"], r["kind"], want))
         if r["group"] != first_group(r["op"]):
@@ -109,7 +110,7 @@ def snapshot_problems(snap: dict) -> list:
         out.append("ops are not the literal set")
     if set(refused) != set(DECISIONS + WIDENING) or len(set(refused)) != len(refused):
         out.append("refused are not the literal set")
-    for name in INTERNAL + NOT_SERVED:
+    for name in INTERNAL + NOT_SERVED + UNSERVED:
         if name in names or name in refused:
             out.append("%s is served" % name)
     for r in snap.get("ops", []):
@@ -131,13 +132,13 @@ def snapshot_problems(snap: dict) -> list:
 # --- runtime/gated_ops.json ----------------------------------------------------------------------------------------------------------------------
 
 def test_the_literal_lists_are_what_the_test_says_they_are():
-    assert len(GATED) == 103 and len(set(GATED)) == 103
-    assert len(OPERATIONAL) == 17 and len(WIDENING) == 16 and len(INTERNAL) == 70
-    assert sorted(OPERATIONAL + WIDENING + INTERNAL) == sorted(GATED)
+    assert len(GATED) == 104 and len(set(GATED)) == 104
+    assert len(OPERATIONAL) == 17 and len(WIDENING) == 16 and len(UNSERVED) == 1 and len(INTERNAL) == 70
+    assert sorted(OPERATIONAL + WIDENING + UNSERVED + INTERNAL) == sorted(GATED)
     assert len(DECISIONS) == 5
 
 
-def test_the_gated_rows_are_exactly_the_103_ops_of_class_g():
+def test_the_gated_rows_are_exactly_the_104_ops_of_class_g():
     doc = load(RUNTIME / "gated_ops.json")
     assert gated_problems(doc) == []
     # the oracle's own list is the class G of the table, both ways
@@ -148,7 +149,7 @@ def test_kind_and_group_of_every_row():
     doc = load(RUNTIME / "gated_ops.json")
     by = {r["op"]: r for r in doc["rows"]}
     assert {op for op, r in by.items() if r["kind"] == "operational"} == set(OPERATIONAL)
-    assert {op for op, r in by.items() if r["kind"] == "widening"} == set(WIDENING)
+    assert {op for op, r in by.items() if r["kind"] == "widening"} == set(WIDENING + UNSERVED)
     assert {op for op, r in by.items() if r["kind"] == "internal"} == set(INTERNAL)
     for op, r in by.items():
         assert r["group"] == first_group(op), op
@@ -164,7 +165,7 @@ def test_a_widening_row_names_its_reason_and_the_group_is_a_real_one_or_null():
     assert "installs code on the host" in by["deps"]["why"]
     assert "adds content the models read" in by["source-import"]["why"]
     assert "narrowing" in by["revoke-policy"]["why"]
-    for op in WIDENING:
+    for op in WIDENING + UNSERVED:
         if op not in ("config", "accept-config", "standing", "execute-under-policy"):
             assert "D10" in by[op]["why"] and "POL-1" in by[op]["why"], op
     for r in doc["rows"]:
@@ -228,7 +229,7 @@ def test_a_row_carries_the_class_the_what_and_the_slot_kinds():
 def test_no_internal_g_say_request_or_route_is_served():
     snap = load(RUNTIME / "interpreter_catalog.json")
     served = {r["op"] for r in snap["ops"]} | {r["op"] for r in snap["refused"]}
-    for name in INTERNAL + NOT_SERVED:
+    for name in INTERNAL + NOT_SERVED + UNSERVED:
         assert name not in served, name
 
 

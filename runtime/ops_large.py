@@ -10,7 +10,7 @@
                          returns {"model", "model_note"}: the model its code step would run on now, and the phrase that says
                          what is known of it at this size; {} when no model could start now, so that the card names none
 
-A model the person named (the request's, the agent's, the project's default) is never replaced. The model is in the tasks, so
+A model the person named (on the plan, the request's, the agent's, the project's default) is never replaced. The model is in the tasks, so
 it is in the hash the person approves. It is a choice and not a proof: whether a run is released stays with
 runtime/ops_models.py and runtime/autonomy.py. Nothing here calls a model.
 

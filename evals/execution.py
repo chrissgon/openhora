@@ -758,6 +758,9 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
     box["money"] ({"usd", "prices": {upstream model: price entry}, "tokens"}), given by the task runtime only: the run's key proxy stops it
     at that amount of dollars, or at that count of tokens in place of the gate file's run_token_budget.
 
+    box["other"] ({"gate": a file with the one entry of a model evals/eval-gate.json does not list, "route_model": a listed model of the
+    same route[, "tokens": the tokens this start may use, in place of the entry's]}), given by the task runtime only: the key proxy is started from that entry, and the run container's route is the listed model's.
+
     box["local"] ({"alias", "weights", "stat", "context", "memory_gb", "accelerator", "cpus", "load_timeout_seconds"}) is a
     local model's run: its weights are checked against the file's (device, inode, size, mtime) taken with their hash, then
     a model server and an internal network of the run's own are started (executor.hold_local()) and the run is put on
@@ -769,9 +772,10 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
             executor = load_executor()
             box["meter"] = None
             model, network = box.get("model"), box.get("network") or "none"
+            other = box.get("other")  # the task runtime's: a model the gate file does not list
             local = box.get("local") if network != "none" else None  # a local model: its server, not a key proxy
             try:
-                route = None if local else executor.held_route(box.get("pass") or (), env, network, model)
+                route = None if local else executor.held_route(box.get("pass") or (), env, network, model, *([other["gate"]] if other else []))
                 run_id = executor.new_run_id()
                 if box.get("out"):
                     pending = run_id
@@ -797,14 +801,15 @@ def run_group(cmd, timeout, cwd=None, env=None, box=None):
                         HELD.add(run_id)  # before it starts: a stop in the meantime releases what hold() has made so far
                     started = True
                     money = box.get("money")  # the task runtime's: a limit in dollars, with a second stop in tokens behind it
-                    held = executor.hold(run_id, model, env, network, meter_dir=meter_dir,
+                    held = executor.hold(run_id, model, env, network, meter_dir=meter_dir, **({"gate": other["gate"]} if other else {}),
+                                         **({"budget": other["tokens"]} if other and other.get("tokens") else {}),
                                          **({"budget": money["tokens"], "money": {"usd": money["usd"], "prices": money["prices"]}} if money else {}))
                     if pending:
                         with RUN_ROOTS_LOCK:
                             if pending in PENDING:
                                 PENDING[pending].update(meter=held["meter"], held=True)
                 cmd, container = executor.command(cmd, box["root"], cwd=cwd, env=env, runner=box.get("runner"),
-                                                  pass_names=box.get("pass") or (), network=network, model=model, run_id=run_id,
+                                                  pass_names=box.get("pass") or (), network=network, model=other["route_model"] if other else model, run_id=run_id,
                                                   **({"local": local} if local else {}))
             except (executor.ExecutorError, load_local_models().LocalModelError) as e:  # an infrastructure failure of this command, never a score
                 return subprocess.CompletedProcess(cmd, 1, "", f"Error: {e}\n")
@@ -1320,8 +1325,8 @@ def wait_while_paused(key, probe=None):
     return waited
 
 
-def probe_call(runner, model, pass_env):
-    """One small model call on a paused account: True when the adapter ran it."""
+def probe_call(runner, model, pass_env, other=None):
+    """One small model call on a paused account: True when the adapter ran it. other: the box's, for a model the gate file does not list."""
     root = tempfile.mkdtemp(prefix="eval-probe-", dir=temp_base())
     try:
         os.makedirs(os.path.join(root, "case"))
@@ -1331,7 +1336,8 @@ def probe_call(runner, model, pass_env):
             f.write(PROBE_PROMPT)
         return run_prompt(runner, prompt, os.path.join(root, "case"), model, os.path.join(root, "out"),
                           env=contained_env(root, pass_env), timeout=PROBE_TIMEOUT, start_dir=root,
-                          box={"root": root, "runner": runner, "pass": pass_env, "network": "proxy"})
+                          box={"root": root, "runner": runner, "pass": pass_env, "network": "proxy",
+                               **({"other": other} if other else {})})
     except (RuntimeError, subprocess.SubprocessError, OSError):
         return False
     finally:

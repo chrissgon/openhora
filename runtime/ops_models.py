@@ -35,6 +35,8 @@ import autonomy
 import imported
 import lab
 import ops_core as core
+import other_models
+import phrases
 import prices
 import proof as proof_rules
 import quick_answer
@@ -45,9 +47,10 @@ import skill_meta
 AUTO = autonomy.AUTO_MODEL
 
 
-def check_word(model) -> str | None:
+def check_word(model, cfg=None) -> str | None:
     """The model word a person typed, checked: None (none chosen), "auto", or the listed id of a model of the gate file (an
-    alias is written as its id). Anything else is a refusal (core.OpsError, code 2): the lab runs the models the file lists."""
+    alias is written as its id). With the project's configuration, also
+    the full id of a model the person added to it (`other_models`). Anything else is a refusal (core.OpsError, code 2)."""
     if model is None or model == "":
         return None
     if not isinstance(model, str):
@@ -55,8 +58,12 @@ def check_word(model) -> str | None:
     if model == AUTO:
         return AUTO
     try:
-        return lab.resolve_model(model)
+        return lab.resolve_model(model)      # a listed model first: an entry of the project never takes its place
     except lab.LabError as e:
+        if cfg is not None and model in (cfg.get("other_models") or {}):
+            return model
+        if cfg is not None and other_models.takes(core.ROOT, model):
+            raise core.OpsError(phrases.text("MODEL_NOT_ADDED", cfg, model=model), 2) from None
         raise core.OpsError(e.reason, 2) from None
 
 
@@ -173,6 +180,35 @@ def router_route(ctx: dict, keys) -> dict:
     return route(ctx, router.ROUTER_SKILL, {}, keys, entry=router_entry(ctx["cfg"], keys, image=True))
 
 
+class ModelRefused(core.OpsError):
+    """The model chosen for a task cannot be used in this project, whatever is tried again: a round holds the task and says why."""
+
+
+def refusal(ctx: dict, task: dict | None, word, named_by: str):
+    """Why the model `word` cannot run this task, as a sentence for the person, or None. Only for a name a person can add (other_models.takes)."""
+    cfg = ctx["cfg"]
+    if word in (None, AUTO) or not other_models.takes(core.ROOT, word):
+        return None
+    try:
+        check_word(word, cfg)
+    except core.OpsError as e:
+        return str(e)
+    settings = (cfg.get("other_models") or {}).get(word)
+    if settings is None or lab.outside_entry(word) is None:      # a listed model: its entry of the gate file holds
+        return None
+    if named_by == "default":
+        return f"{word} is a model you added, so it is never the project's default_model: name it on a request, a task or an agent"
+    if settings.get("price") == other_models.UNKNOWN and (task or {}).get("max_cost_usd") is not None:      # an amount nobody could keep
+        return phrases.text("MODEL_NO_PRICE", cfg, model=word)
+    return None
+
+
+def task_refusal(ctx: dict, task: dict):
+    """refusal() for a ready task, with the model its choice gives."""
+    word, named_by = resolve(ctx, task)
+    return refusal(ctx, task, word, named_by)
+
+
 def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, requested: str | None = None,
           approved=None, entry=None) -> dict:
     """proof.route for one run, with what this layer adds: the routing is proof.route's, and
@@ -188,6 +224,11 @@ def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, req
 
     A task that carries `web_off` (a flow said "web": false) is routed as if its skill did not require the web, and is never
     proven: the condition it runs in is not the one the evidence measured (the consent of D38, which covers an unproven pair, still can).
+    A model the person added to the project (`other_models`, runtime/other_models.py) has no evidence, so: it is never proven, `auto` never
+    takes it, and it is never the project's default, which `auto` falls back on and every contained run uses. By default its reviews wait for
+    the person, as those of every unproven pair; the person may widen that by the consents below, each for that exact model (and mode), and
+    never by a word on a request or a task. "other" holds its settings.
+
     An unknown model is a refusal (core.OpsError, code 2)."""
     cfg = ctx["cfg"]
     if imported.entry(cfg, skill):   # a skill from outside never goes through the proof: its evidence is the person's own cases
@@ -197,6 +238,15 @@ def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, req
     off = bool(task and task.get("web_off") and meta.get("web"))   # the flow runs a skill that requires the web without it (P6a, migration 13)
     if off:
         meta = dict(meta, web=False)
+    refused = refusal(ctx, task, word, named_by)
+    if refused:
+        raise ModelRefused(refused, 2)
+    settings = (cfg.get("other_models") or {}).get(word)
+    outside = lab.outside_entry(word) if settings is not None else None      # None too once the gate file lists the model: its entry holds then
+    if outside:
+        entry = proof_rules.row(cfg, skill) if entry is None else entry
+        entry = dict(entry, pairs=[*entry["pairs"], dict(proof_rules.UNTESTED, model=word, adapter=outside["adapter"], names=[word], images=[],
+                                                         provider=outside["route"], web_measured=settings.get("web") is True)])
     try:
         routing = proof_rules.route(cfg, skill, meta, model=word, default=cfg.get("default_model"), named_by=named_by,
                                     key_found=keys.found if keys is not None else None, table=table, approved=approved, entry=entry)
@@ -214,6 +264,8 @@ def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, req
         routing["proven"], routing["autonomy"] = False, "supervised"
         routing["reasons"].append("the flow runs this skill without the web its skill requires: that is not the condition it was "
                                   "measured in, so the run is supervised")
+    if outside:
+        routing["other"] = settings
     routing["billing"] = core._model_billing(routing["model"], routing["adapter"])
     agent =(cfg["area_agents"].get(task.get("agent")) if task is not None and task.get("agent") else None) or {}
     routing["consent"] = False
