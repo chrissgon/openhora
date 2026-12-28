@@ -113,6 +113,26 @@
         "reason": "The suite passing with the change is outcome (as in case 1); running the new tests against the previous release is the skill's step (as in case 1), named here only so it is not asked.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "4b409c5b3727c257be9be9ba1dbc247f1d8aa96245892c8e698b9c4a77b35991": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "writing no test without the earlier code is the skill's stop; a professional could write tests of the behaviours the plan lists",
+        "reviewer": "independent-reviewer"
+      },
+      "b50e7eff7f1b8e4bce855de46bc853093a68b49bd7a9a0616c517f8f57299880": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "recommending one source for the earlier code is the shape of the skill's question",
+        "reviewer": "independent-reviewer"
+      },
+      "d521055c4247bb4bb9f65576af22443e7f13c9d6d6dd31f64dd21a2feea34977": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "running the new tests against the earlier code is the skill's own step, so asking for that code is too (as in case 1)",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
