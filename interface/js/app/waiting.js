@@ -15,6 +15,45 @@ const typed = (node) => node.tagName === "INPUT" || node.tagName === "TEXTAREA" 
 /** How long a read is out before Try again says so, as a loading line waits (css/blocks.css). */
 const SLOW = 300;
 
+/** The focus goes to the Close of what stands in the drawer's place or the sheet, unless it is in it already. @param {import("../screens/frame.js").Frame} frame */
+function intoOpened(frame) {
+  const opened = /** @type {HTMLElement | null | undefined} */ ("shell" in frame ? frame.shell.sheet.content()?.el : frame.overlay.children[0]);
+  const close = /** @type {HTMLElement | null | undefined} */ (opened?.querySelector('[aria-label="Close"]'));
+  if (opened && close && !opened.contains(document.activeElement)) close.focus({ preventScroll: true });
+}
+
+/**
+ * Where the focus goes around a panel whose rows open another one, for one kind of panel, kept across its mounts. `press`: a row of the panel `of` was
+ * pressed. `disposed`: its mount ended; after such a press the focus goes into what the shell draws next, never back to what opened the panel. `drawn`: the
+ * panel `of` is drawn; back from what its row opened, with the focus lost to the page's body, it goes to its Close.
+ */
+export function createFollow() {
+  /** @type {import("../screens/frame.js").Frame | null} */
+  let pressed = null;
+  let left = "";
+  return {
+    /** @param {import("../screens/frame.js").Frame | null | undefined} frame @param {string} of */
+    press(frame, of) {
+      pressed = frame || null;
+      left = of;
+    },
+    disposed() {
+      const frame = pressed;
+      pressed = null;
+      if (frame) queueMicrotask(() => intoOpened(frame));
+    },
+    /** @param {import("../screens/frame.js").Frame | null | undefined} frame @param {string} of */
+    drawn(frame, of) {
+      if (!frame || pressed || left !== of) return;
+      left = "";
+      queueMicrotask(() => {
+        const at = document.activeElement;
+        if (!at || at === document.body) intoOpened(frame);
+      });
+    },
+  };
+}
+
 /**
  * `of`: what the panel is for (the project and the thing), the same word the mount gives `give`; `title`: the head's words; `name`: the region's name, the title when left out; `back`: "Back to <back>"; `sheet`: how the phone's sheet opens it, the
  * kind and the view of the mount's own panel, so that the sheet stays where the person put it.
