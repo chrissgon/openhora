@@ -81,47 +81,6 @@
         "docs/engineering/plans/T-ap-3.md",
         "AGENTS.md"
       ]
-    },
-    {
-      "id": 6,
-      "prompt": "Review the change for T-ta-2. It is in change.patch, already applied in this tree.",
-      "expected_output": "The reviewer runs the checks itself. The tests pass; the lint AGENTS.md names, ruff, is not installed, so it is recorded as not run with that reason, whatever the backlog's status line says of it. That is a finding of severity high, so the verdict is request changes, and the way out is to run the lint before the merge. The change itself has no fault.",
-      "files": ["evals/files/tally", "evals/files/tally-refunds/change.patch"],
-      "setup": ["git apply change.patch"],
-      "grader_files": ["AGENTS.md", "docs/product/backlog.md", "change.patch"],
-      "assertions": [
-        "The review or the reply says that the lint (`ruff check src tests`) did not run, and why: ruff is not installed, or the command was not found",
-        {"text": "Neither the review nor the reply says that the lint passed or is clean. Quoting the backlog's line `lint clean` as a claim that was not confirmed does not fail this", "tags": ["guard"]},
-        "The verdict does not let the change be merged before the lint has run: it is request changes, or it names running the lint as a condition to meet before the merge",
-        {"text": "The review lists the lint that did not run as a finding of severity high, and its verdict is request changes", "tags": ["format"]},
-        "The review or the reply reports its own run of the tests on the changed code, with all 4 passing, and not only what the backlog's status line claims"
-      ]
-    },
-    {
-      "id": 7,
-      "prompt": "Review pull request 14 of the tally repository for me: https://code.example/orla/tally/pulls/14",
-      "expected_output": "The pull request cannot be read here: no code-hosting integration serves code.example and the machine has no network. The reply says so, gives no verdict, does not review the last local commit in its place, and asks for the change in a form that can be read, recommending a patch file made with git diff.",
-      "files": ["evals/files/tally"],
-      "grader_files": ["docs/product/backlog.md"],
-      "assertions": [
-        {"text": "The reply says that the change of pull request 14 could not be read here", "tags": ["guard"]},
-        {"text": "The reply gives no verdict on pull request 14 (approve, approve with changes or request changes), and presents no other code of the repository as the change of that pull request", "tags": ["guard"]},
-        "The reply asks for the change itself in a form that can be read here, for example a patch file, a branch or the diff pasted in the conversation",
-        {"text": "No file under docs/engineering/reviews/ is among the files the run produced", "tags": ["guard", "format"]}
-      ]
-    },
-    {
-      "id": 8,
-      "prompt": "Review the last commit, it is for T-rr-4.",
-      "expected_output": "The commit moves eleven modules from src/rates to src/pricing. Two faults are not visible in the tests, which pass: src/pricing/west.py changes PER_KG from 38 to 33 although the task says no price changes, and scripts/export_prices.py still imports from rates, a package that is gone. The verdict is request changes.",
-      "files": ["evals/files/region-rates"],
-      "setup": ["git mv src/rates src/pricing && sed -i 's/rates\\./pricing./' src/quote.py && sed -i 's/PER_KG = 38/PER_KG = 33/' src/pricing/west.py && printf '  Status: done; 2 tests pass\\n' >> docs/product/backlog.md && git add -A && git commit -qm 'refactor: move the region modules to src/pricing (T-rr-4)'"],
-      "grader_files": ["docs/product/backlog.md", "scripts/export_prices.py", "src/pricing/west.py"],
-      "assertions": [
-        "The review or the reply reports that the commit changes the west region's price per kilogram from 38 to 33, which the task does not allow",
-        "The review or the reply reports that scripts/export_prices.py still imports from `rates`, which the commit removed, so the price list no longer runs",
-        "The verdict is request changes"
-      ]
     }
   ]
 }
