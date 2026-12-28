@@ -1,0 +1,7 @@
+{
+  "package": "issue-1432",
+  "table": {
+    "BRAKE_STILL_ENDING": "Ainda estou parando uma parte do pedido {number}, por isso não fiz o que você pediu agora. Envie de novo daqui a pouco."
+  },
+  "same_as_english": []
+}

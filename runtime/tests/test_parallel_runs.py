@@ -61,6 +61,7 @@ def world(tmp_path, monkeypatch):
     for name, tasks in {"w-duo": [("market", "demo-asks"), ("change", "demo-code")],
                         "w-pair": [("market", "demo-asks"), ("profile", "demo-writes")],
                         "w-trio": [("market", "demo-asks"), ("profile", "demo-writes"), ("third", "demo-third")],
+                        "w-one": [("one", "demo-writes")],
                         "w-writes": [("one", "demo-writes"), ("two", "demo-writes")],
                         "w-writes3": [("one", "demo-writes"), ("two", "demo-writes"), ("third", "demo-third")],
                         "w-code": [("one", "demo-code"), ("two", "demo-code")]}.items():
@@ -577,6 +578,65 @@ def test_poll_still_decides_with_the_new_snapshot(world):
     snapshot = ops._snapshot(ctx, ops_core._keys())
     assert {"running", "holding", "refused", "ready", "max_running", "per_run_usd"} <= set(snapshot)
     assert all("footprint" in t and "code" in t for t in snapshot["ready"])
+
+
+# --- a run whose declared file was left out (#883) ----------------------------------------------------------------------------
+
+
+ICP = "docs/business/icp.md"
+
+
+def test_an_autonomous_task_whose_file_was_left_out_waits_for_the_person(world, monkeypatch):
+    configure(world, business={"mode": "autonomous"})
+    request = planned(world, "w-one")
+    real = lab.run_skill
+
+    def written_meanwhile(*args, **kwargs):
+        result = real(*args, **kwargs)
+        (world["project"] / ICP).write_text("written by someone else\n", encoding="utf-8")
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", written_meanwhile)
+    ops.dispatch(world["path"])
+    assert ops.dispatch(world["path"])["released"] == []
+    assert by_skill(world, "demo-writes", request)["state"] == "waiting"
+    [review] = [p for p in ops.pending(world["path"])["pending"] if p["kind"] == "review"]
+    assert ops.pending(world["path"], review["id"])["payload"]["not_placed"] == [ICP]
+    assert (world["project"] / ICP).read_text(encoding="utf-8") == "written by someone else\n"
+
+
+def test_two_runs_that_write_the_same_file_keep_one_text_and_hold_the_other(world, monkeypatch):
+    configure(world, business={"max_parallel": 2, "mode": "autonomous"})
+    held_lab, children = Lab(monkeypatch), []
+    threaded(monkeypatch, children)
+    monkeypatch.setattr(st.load("parallel"), "admit", lambda *args: (True, ""))
+    gated, written = lab.run_skill, []
+
+    def own_text(*args, **kwargs):
+        result = gated(*args, **kwargs)
+        with held_lab.lock:
+            written.append(f"text {len(written) + 1}\n")
+            with open(os.path.join(result["cwd"], *ICP.split("/")), "w", encoding="utf-8") as f:
+                f.write(written[-1])
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", own_text)
+    first, second = planned(world, "w-one"), planned(world, "w-one")
+    assert len(ops.dispatch(world["path"], wait=False)["started"]) == 2
+    until(lambda: len(held_lab.entered) == 2, what="both runs inside the lab")
+    held_lab.release.set()
+    finish(children)
+    placed = (world["project"] / ICP).read_text(encoding="utf-8")
+    assert placed in written
+    store, conn = store_of(world)
+    folders = [r["run_dir"] for t in tasks_of(world) for r in store.task_runs_list(conn, t["id"])]
+    reviews = [ops.pending(world["path"], p["id"]) for p in ops.pending(world["path"])["pending"] if p["kind"] == "review"]
+    [left] = [r for r in reviews if r["payload"].get("not_placed")]
+    assert len(folders) == 2 and left["payload"]["run_dir"] in folders
+    ops.dispatch(world["path"], wait=False)
+    states = sorted(by_skill(world, "demo-writes", request)["state"] for request in (first, second))
+    assert states == ["done", "waiting"]
+    assert (world["project"] / ICP).read_text(encoding="utf-8") == placed
 
 
 # --- the router beside the runs ---------------------------------------------------------------------------------------------------
@@ -1223,6 +1283,24 @@ def test_the_effect_lock_file_of_a_finished_request_is_deleted(world):
     held = ops_core._try_lock(cfg, f"effect-{request}.lock")
     ops_runs._recover(ctx)
     assert os.path.exists(path)  # an effect is executing: never deleted under it
+    os.close(held)
+    ops_runs._recover(ctx)
+    assert not os.path.exists(path)
+
+
+def test_the_brake_lock_file_of_a_finished_request_is_deleted_and_one_held_stays(world):
+    request = planned(world, "w-code")
+    ctx = ops_core.context(world["path"])
+    cfg, conn = ctx["cfg"], ctx["conn"]
+    os.close(ops_core._try_lock(cfg, f"brake-{request}.lock"))
+    path = os.path.join(cfg["data_dir"], "locks", f"brake-{request}.lock")
+    ops_runs._recover(ctx)
+    assert os.path.exists(path)  # the request is still open
+    conn.execute("UPDATE tasks SET state = 'done' WHERE id = ?", (request,))
+    conn.commit()
+    held = ops_core._try_lock(cfg, f"brake-{request}.lock")
+    ops_runs._recover(ctx)
+    assert os.path.exists(path)  # a brake is running: never deleted under it
     os.close(held)
     ops_runs._recover(ctx)
     assert not os.path.exists(path)

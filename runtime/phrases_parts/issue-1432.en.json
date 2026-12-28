@@ -1,0 +1,6 @@
+{
+  "package": "issue-1432",
+  "table": {
+    "BRAKE_STILL_ENDING": "I am still stopping something in request {number}, so I did not do what you asked now. Send it again in a moment."
+  }
+}

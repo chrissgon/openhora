@@ -670,7 +670,7 @@ def _read_with(line: str, toks, d, tables):
 
 def read(line, tables, now=None, op=None):
     """The mail write a line asks for (see the module's text), or None when the line is not a closed form of this family. `now` is not used: no slot of this family is a time.
-    With `op`, the operation a router named: the line is read again by this parse and is taken only if it is that operation (the router's choice is a hint, never trusted alone)."""
+    With `op`, the operation the interpreter named: the line is read again by this parse and is taken only if it is that operation (the interpreter's choice is a hint, never trusted alone)."""
     if not isinstance(line, str) or not line.strip() or line.lstrip().startswith("/") or len(line) > LINE_MAX or len(line.split()) > WORDS_MAX:
         return None
     toks = tokenize(line)

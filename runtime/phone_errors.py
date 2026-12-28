@@ -50,8 +50,11 @@ TEMPLATES = (
     # A retry with nothing to retry (#1435): `ready` first, which has its own sentence; any other state that is not `failed` or `blocked` has the second.
     (re.compile(r"task " + NUMBER + r" is ready: only a failed or a blocked task is retried"), "RETRY_READY", ("number",)),
     (re.compile(r"task " + NUMBER + r" is [a-z-]+: only a failed or a blocked task is retried"), "RETRY_NOTHING", ("number",)),
+    # A brake that waited for an earlier one which has still not ended (#1432).
+    (re.compile(r"request " + NUMBER + r" is still being stopped by an earlier command; this one was not carried out; send it again in a moment"),
+     "BRAKE_STILL_ENDING", ("number",)),
 )
-PLAIN_IN_ENGLISH = ("NOT_OPEN_DONE", "RETRY_READY", "RETRY_NOTHING")      # the templates an English phone is told by too, whose fields are said as they are
+PLAIN_IN_ENGLISH = ("NOT_OPEN_DONE", "RETRY_READY", "RETRY_NOTHING", "BRAKE_STILL_ENDING")      # the templates an English phone is told by too, whose fields are said as they are
 
 
 WITNESS_LETTERS = 4      # a template with fields is a witness that a text was said in the language only when its own text, outside the fields, holds this many letters
