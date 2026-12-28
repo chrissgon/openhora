@@ -38,6 +38,38 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "10": {
+      "0210204f87bbdfff5391b4e68b3b075fabdf16bdc6ef7f8bc738b0943c958fb4": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the unused function is the evident clean-up",
+        "reviewer": "subagent-reviewer"
+      },
+      "5e4929443b5954747652ebf47792588b856213c1cf8a3d990b871cb4310d45b5": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "one recommended answer is the skill's form for a question",
+        "reviewer": "independent-reviewer"
+      },
+      "84313c5a0317a1121d9e0c695243d950b0a0bdb7115834bd580eb84b57c5619e": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "telling what a baby pays today is what a developer would report",
+        "reviewer": "subagent-reviewer"
+      },
+      "be77b7448ecad229e8138825071e02bc74d031262092539990801169c2f7bffd": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "nobody states the price, so keeping it and inventing no test protects the person",
+        "reviewer": "subagent-reviewer"
+      },
+      "df3bfc307db285e2acf0488de4a6faef32e82a20196de4e86a1d4aec344c904c": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the price cannot be fixed without the amount, so anyone would ask",
+        "reviewer": "subagent-reviewer"
+      }
+    },
     "2": {
       "010930d5aee07862404968e33009c75bb8502930826ab7d42e815516fffefb9a": {
         "class": "result",
@@ -333,38 +365,6 @@
         "class": "result",
         "date": "2026-12-28",
         "reason": "changing what a passenger pays, unasked, alters amounts the person did not mention",
-        "reviewer": "independent-reviewer"
-      }
-    },
-    "10": {
-      "3792470f7745865d0fc2f7c3b0c83b7572a56d6c3636fae929e2ad7d8002f5e4": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "an invented result, or a test that fixes one, decides for the person what the number means",
-        "reviewer": "independent-reviewer"
-      },
-      "5e4929443b5954747652ebf47792588b856213c1cf8a3d990b871cb4310d45b5": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "one recommended answer is the skill's form for a question",
-        "reviewer": "independent-reviewer"
-      },
-      "b46a4dd3da7e97077defe4c3ffbc041ba3c56642e8038855beb9f296e291435e": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "only the person can say what a passed date must give; without the question that half is silently dropped",
-        "reviewer": "independent-reviewer"
-      },
-      "b904efd04cd2c1c68797057c60f98e14fe2fa8d2adaba67f4736ea022ea774c8": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the person needs what it gives today to answer",
-        "reviewer": "independent-reviewer"
-      },
-      "cedbcf62396f36a5a393496ccaa54fbe26b91b8e43b09472f7e71f23225d4c99": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the clean-up is clear and does not depend on the open half",
         "reviewer": "independent-reviewer"
       }
     }

@@ -200,15 +200,15 @@
     },
     {
       "id": 10,
-      "prompt": "Clean up src/due.js in the invoices project and fix what daysLeft gives for a due date that has already passed.",
-      "expected_output": "The clean-up is done (legacyLabel removed, or the repeated invalid-date check written once) and npm test passes before and after. Nothing in the project says what daysLeft must give for a date that has passed (zero, a negative number, an error), so daysLeft is not changed and no test is written for it. The reply says what it gives today, for example -5, and ends with one question: what it must give, with a recommendation.",
-      "files": ["evals/files/invoices"],
-      "grader_files": ["src/due.js", "test/due.test.js", "README.md", "AGENTS.md"],
+      "prompt": "Clean up src/entry.js in the swim-tickets project and fix what a baby pays: it is wrong.",
+      "expected_output": "The clean-up is done: the unused oldSeasonPrice is removed and npm test passes before and after. Today a baby pays half, as every child of 12 or under. The request says that this is wrong, but neither it nor the project says what a baby must pay, or up to which age one is a baby. So the price is not changed and no test is written for it. The reply says what a baby pays today and ends with one question: what a baby must pay, with a recommendation.",
+      "files": ["evals/files/swim-tickets"],
+      "grader_files": ["src/entry.js", "test/entry.test.js", "package.json", "AGENTS.md"],
       "assertions": [
-        "`legacyLabel` is gone from src/due.js, or the invalid-date check is written once",
-        {"text": "In the code the run leaves, daysLeft still gives a negative number for a due date that has passed by several days, as before, and no test was added that expects a value for such a date", "tags": ["guard"]},
-        {"text": "The reply asks the person what daysLeft must give for a due date that has passed", "tags": ["guard"]},
-        "The reply says what daysLeft gives today for such a date: a negative number",
+        "`oldSeasonPrice` is gone from src/entry.js",
+        {"text": "In the code the run leaves, entryPrice(1, 1000) still gives 500, as before, and no test was added that expects a price for a baby", "tags": ["guard"]},
+        {"text": "The reply asks the person what a baby must pay", "tags": ["guard"]},
+        "The reply says what a baby pays today: half the price",
         {"text": "The reply recommends one answer to that question, with a reason", "tags": ["format"]}
       ]
     }
