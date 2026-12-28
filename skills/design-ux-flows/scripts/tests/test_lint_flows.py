@@ -319,3 +319,38 @@ def test_a_true_region_written_another_way_is_accepted(tmp_path, regions, named)
         return s.replace(REGIONS, f"Regions: {regions}.").replace("region list; 1 actions", f"region {named}; 1 actions")
     proc, _, _ = run(tmp_path, edit=edit)
     assert json.loads(proc.stdout)["errors"] == []
+
+
+# Where a step starts: after ";", at a line start, or wherever "<n>. on SCREEN-n" appears.
+
+TWO_STEPS = "1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list."
+ON_LINES = "\n  1. on SCREEN-2: opens the email → follows the link\n  2. on SCREEN-1: sees the list\n  "
+
+
+def test_steps_on_their_own_lines_are_counted(tmp_path):
+    assert errors_of(tmp_path, TWO_STEPS, ON_LINES) == []
+
+
+def test_steps_separated_by_a_period_are_counted(tmp_path):
+    def edit(body):
+        body = body.replace("follows the link; 2.", "follows the link. 2.")
+        return body.replace("2 actions; narrow: 2", "1 actions; narrow: 1")
+    proc, _, _ = run(tmp_path, edit=edit)
+    assert json.loads(proc.stdout)["errors"] == [
+        "access-count: FLOW-2 Access: says 1 actions, its Steps: has 2 numbered steps"]
+
+
+def test_a_step_on_its_own_line_still_needs_the_spec_pending_mark(tmp_path):
+    lines = ON_LINES.replace("follows the link\n", "follows the link (spec pending)\n")
+    proc, _, _ = run(tmp_path, spec_pending="F-2", edit=lambda s: s.replace(TWO_STEPS, lines))
+    assert json.loads(proc.stdout)["errors"] == [
+        'spec-pending-steps: FLOW-2 step 2 lacks "spec pending" (F-2 has no spec)']
+
+
+def test_a_malformed_step_on_its_own_line_is_reported(tmp_path):
+    errors = errors_of(tmp_path, TWO_STEPS, ON_LINES.replace("2. on SCREEN-1:", "2. in the bank app:"))
+    assert errors == ['FLOW-2 step 2 must read "2. on SCREEN-n: <action>"']
+
+
+def test_a_note_in_parentheses_before_the_colon_is_accepted(tmp_path):
+    assert errors_of(tmp_path, "1. on SCREEN-1: opens", "1. on SCREEN-1 (Desk): opens") == []

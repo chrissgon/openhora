@@ -19,7 +19,7 @@ Checks:
   - the header has `- Entry: SCREEN-n`, a listed screen
   - every FLOW has Frequency: often | sometimes | rarely and Access: from SCREEN-n, region <name>;
     <k> actions; narrow: <k> actions
-  - every numbered step (a number after `Steps:` or `;`) reads `<n>. on SCREEN-n: <action>`
+  - every numbered step (a number after `Steps:`, `;` or at a line start, or before `on SCREEN-n`) reads `<n>. on SCREEN-n: <action>`
   - access-start: step 1 is on the screen that Access: names
   - access-count: the first <k> of Access: is the number of numbered steps; the narrow one is not smaller
   - access-region: the region of Access: is in the Regions: of that screen
@@ -44,14 +44,15 @@ SECTIONS = ["## Summary", "## Sources", "## Information architecture", "## Scree
 STATES_RE = re.compile(r"States:\s*(.*?)(?=\s*(?:Purpose|Regions|Breakpoints|Source):|$)")
 FREQUENCY_RE = re.compile(r"Frequency:\s*(often|sometimes|rarely)\b", re.I)
 ACCESS_RE = re.compile(r"Access:\s*from\s+(SCREEN-\d+),\s*region\s+(.+?);\s*(\d+)\s+actions?;\s*narrow:\s*(\d+)\s+actions?")
-STEP_RE = re.compile(r"\d+\.\s+on (SCREEN-\d+)\s*:")
+STEP_RE = re.compile(r"\d+\.\s+on (SCREEN-\d+)\s*(?:\([^)]*\)\s*)?:")
+STEP_START_RE = re.compile(r"(?:;\s*|\s+)(?=\d+\.\s+(?i:on\s+SCREEN-\d+))|(?:;|\n)\s*(?:[-*]\s+)?(?=\d+\.\s)")
 REGIONS_RE = re.compile(r"Regions:\s*(.*?)(?=\s*(?:Purpose|States|Breakpoints|Source):|$)")
 FIELDS = r"(?:Actor|Trigger|Frequency|Access|Steps|End|Failures|Keyboard|Source):"
 WHY_RE = re.compile(r"Why not first:\s*(.*?)(?=\s*" + FIELDS + r"|$)")
 ID_RE = re.compile(r"^\s*-\s*((?:IA|SCREEN|FLOW|ASSUMPTION|OPEN|F)-\d+)\s*:", re.M)
 
 
-def blocks(text, prefixes):
+def blocks(text, prefixes, join=" "):
     out, cur = {}, None
     for ln in text.splitlines():
         m = ID_RE.match(ln)
@@ -62,7 +63,7 @@ def blocks(text, prefixes):
             out[cur].append(ln)
         else:
             cur = None
-    return {k: " ".join(v) for k, v in out.items()}
+    return {k: join.join(v) for k, v in out.items()}
 
 
 def section(text, title):
@@ -100,18 +101,20 @@ def short_name(name):
 
 
 def steps_of(block):
-    """The numbered steps of a flow: each number after `Steps:` or after a `;` starts one."""
-    sm = re.search(r"Steps:\s*(.*?)\s*(?:End:|$)", block)
-    parts = re.split(r";\s*(?=\d+\.\s)", sm.group(1)) if sm else []
-    return [p.strip() for p in parts if re.match(r"\s*\d+\.", p)]
+    """The numbered steps of a flow, from the block with its line breaks. A step starts at a number after
+    `Steps:`, after `;` or at a line start, and wherever `<n>. on SCREEN-n` appears."""
+    sm = re.search(r"Steps:\s*(.*?)\s*(?:End:|$)", block, re.S)
+    parts = STEP_START_RE.split(sm.group(1)) if sm else []
+    return [" ".join(p.split()) for p in parts if re.match(r"\d+\.", p)]
 
 
-def access_errors(flow, block, screens, entry):
+def access_errors(flow, lines, screens, entry):
     out = []
+    block = lines.replace("\n", " ")
     frequency = FREQUENCY_RE.search(block)
     if not frequency:
         out.append(f"{flow} lacks Frequency: often, sometimes or rarely")
-    steps = steps_of(block)
+    steps = steps_of(lines)
     for step in steps:
         if not STEP_RE.match(step):
             n = step.split(".")[0]
@@ -203,7 +206,8 @@ def main(argv):
         errors.append(f"duplicate ids: {sorted(dup)}")
     ia = blocks(section(text, "Information architecture"), ("IA-",))
     screens = blocks(section(text, "Screens"), ("SCREEN-",))
-    flows = blocks(section(text, "Flows"), ("FLOW-",))
+    flow_lines = blocks(section(text, "Flows"), ("FLOW-",), "\n")
+    flows = {k: v.replace("\n", " ") for k, v in flow_lines.items()}
     for i, b in ia.items():
         for part in ("Parent:", "URL:", "Filled by:", "Source:"):
             if part not in b:
@@ -225,7 +229,7 @@ def main(argv):
         entry = None
     crossed = set()
     for i, b in flows.items():
-        errors.extend(access_errors(i, b, screens, entry))
+        errors.extend(access_errors(i, flow_lines[i], screens, entry))
         for part in ("Trigger:", "Steps:", "End:", "Failures:", "Keyboard:", "Source:"):
             if part not in b:
                 errors.append(f"{i} lacks {part}")
@@ -277,7 +281,7 @@ def main(argv):
                 src = re.search(r"Source:(.*)$", b)
                 if not src or not re.search(r"\b" + re.escape(fid) + r"\b", src.group(1)):
                     continue
-                for step in steps_of(b):
+                for step in steps_of(flow_lines[i]):
                     if not re.search(r"spec pending", step, re.I):
                         n = re.match(r"(\d+)\.", step).group(1)
                         errors.append(f'spec-pending-steps: {i} step {n} lacks "spec pending" ({fid} has no spec)')
