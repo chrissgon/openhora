@@ -58,10 +58,12 @@ def test_the_json_the_summary_and_the_text(home, capsys):
     assert at > next(i for i, row in enumerate(rows) if row.startswith("image"))
 
 
-def test_the_harness_filter(home, capsys):
+def test_the_harness_filter(home, capsys, tmp_path, monkeypatch):
     assert list(doctor.listing_report("claude-code", None)) == ["claude-code"]
-    assert doctor.listing_report("api", None) == {}
-    _, out, _ = run(capsys, "--harness", "api", "--json")
+    (tmp_path / "adapters" / "no-installer").mkdir(parents=True)
+    monkeypatch.setattr(doctor, "ADAPTERS", str(tmp_path / "adapters"))
+    assert doctor.listing_report("no-installer", None) == {}
+    _, out, _ = run(capsys, "--harness", "no-installer", "--json")
     assert json.loads(out)["listing"] == {}
 
 

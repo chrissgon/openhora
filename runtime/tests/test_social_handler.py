@@ -1526,3 +1526,15 @@ def test_a_verb_the_handler_forgets_or_invents_fails_the_verbs_check(monkeypatch
     assert taken == ["tick", "pin", "add-comment", "status", "inbox", "approve", "reject", "replay"]
     assert [v for v in social.VERBS if v != "replay"] != taken      # a verb removed from VERBS
     assert [*social.VERBS, "invented"] != taken                     # a verb the parser does not take
+
+
+def test_a_scheduled_jobs_copy_loads_the_files_beside_it_and_not_the_checkouts(tmp_path):
+    """The scheduler runs a copy of social.py beside copies of redact.py and resolve.py: the ones the person approved, checked by
+    hash at each firing. Both loaders must take those, so neither may be deleted or made to read the workbench first."""
+    for source in (RUNTIME, RUNTIME.parent / "social_vote.py", REPO / "scripts" / "redact.py", REPO / "providers" / "resolve.py"):
+        shutil.copy(source, tmp_path / source.name)
+    spec = importlib.util.spec_from_file_location("social_handler_scheduled_copy", tmp_path / "social.py")
+    handler = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(handler)
+    assert Path(handler.load_resolution(REPO).__file__) == (tmp_path / "resolve.py").resolve()
+    assert Path(handler.load_redact(REPO).__file__) == (tmp_path / "redact.py").resolve()

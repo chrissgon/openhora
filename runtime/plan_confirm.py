@@ -135,7 +135,7 @@ def _number(value) -> str:
 
 def _day(ctx: dict, said: str, args=None) -> str:
     """The day (or week) a list of items is asked for, written as the operations layer writes a date (`Wed 28/10/2026`), or "" for no range. The range is the call's own (`args`, BL5B:
-    a corrected list may keep the range of the plan it corrects) when it has one, else the line's."""
+    a corrected list may keep the range of the plan it corrects) when it has one, else the line's (`said` is "" for a list of e-mails, issue 1382: `items_args` has already read its days, without the words of its target, so they are the call's own or none)."""
     found = args if isinstance(args, dict) and args.get("first") and args.get("last") else ops_items._line_args(said, _ops_natural()._clock())
     if "first" not in found:
         return ""
@@ -185,7 +185,7 @@ def understood(ctx: dict, name: str, args: dict, said: str) -> str:
         words = " ".join(w for w in (args.get("match") or []) if isinstance(w, str))      # CB-1: the words code read from the person's target (a list of none says nothing: the reply says so)
         key = {"mail": "UNDERSTOOD_ITEMS_MAIL_MATCH" if words else "UNDERSTOOD_ITEMS_MAIL", "calendar": "UNDERSTOOD_ITEMS_CALENDAR_MATCH" if words else "UNDERSTOOD_ITEMS_CALENDAR"}.get(kind, "UNDERSTOOD_ITEMS")
         sentence = t(key, words=_clip(words))
-        day = _day(ctx, said, args)
+        day = _day(ctx, "" if kind == "mail" else said, args)
         return sentence + (" " + t("UNDERSTOOD_ITEMS_UNREAD") if args.get("unread") is True and kind == "mail" else "") + (phrases.localize_dates(t("UNDERSTOOD_ON_DAY", day=day), cfg) if day else "")
     return t(key)
 

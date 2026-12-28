@@ -115,6 +115,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `change_level.py`: The level of a change read from the request (#1450, A2). Pure: `build_prompt` (the request and the answered questions as data), `read` (the strict reader of one reply, one object or several that agree, with `why` cleaned) and `join` (two answers as the keys the route gets: `security` of either is `large`, one unreadable answer reads nothing, else the higher level). `ops_simple_route.py` makes the two calls, only when its switch `change_level.json` is on and lists the router's model (the file of the repository lists the four lab models); contracts/runtime.md, "The level read from the request". Runs on Python 3.9
 
+`large_code.py`: The model chosen for large code work (SONNET-1). Pure: `load` (the record `large_code.json`: which model, with which adapter, who chose it, when and why; any other form is refused) and `pick` (the first choice of the file that the gate file lists with that adapter and that has a key; none when the person named a model). A choice, never a proof: it releases nothing. Nothing calls it yet; contracts/runtime.md, "The model of large code work".
+
 `ops_plan_level.py`: The level of a plan (#1450): the operation `plan-level` (the same routes planned again with another level, the old decision replaced), `refuse_replaced` (which `approve` and `reject` call), `approve_plan` and `reject_plan` (the same words for a write that lost to a change), `named` (the `levels` of a flow the person named); a part of the operations layer that `ops.py` hooks into
 
 `ops_send_back.py`: A review that asks for changes sends the work back once (#1449; `contracts/runtime.md`, "A review that asks for changes sends the work back once"): `offered` (whether a card may be sent back, and whether a mode may do it by itself), `changed` and `points` (what the review changed, and whether a blocking or high finding names a line of the change), `send_back` (the repair task added and the same review waiting on it), `second_look` (the paragraph of the second review) and `given_up` (a failed repair gives the review back). It releases, approves, sends and publishes nothing
@@ -229,7 +231,7 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `costs.py`: The cost of a run recomputed from the token counts the adapter left in its run folder (`outputs/raw.json` or `outputs/stream.jsonl`, or the key proxy's meter) and the price table (`prices.json`): arithmetic only; a run with no counts or a model with no price has no recomputed cost and is counted as unknown; a stale price is shown as stale. A workaround that leaves at the change of the lab default list or of the grader (T23). Also `attempt_cost(folder, price)`: what one attempt a run set aside spent (the larger of the adapter's own figure and the key proxy's count), or None when it is not known, which is what a task's cost limit is added up with (`lab.run_skill(cost_of=)`, R24)
 
-`prices.py`, `prices.json`: The one price table (four prices per million tokens for each model, with the source and the day they were read; an optional `cache_write_1h_usd_per_mtok` is recorded for reference, and the runtime prices every cache write at `cache_write_usd_per_mtok`) and its reader: the cost of a run, the `auto` ranking, the proof page and the API adapter read it. `python3 scripts/update_prices.py` writes OpenRouter's prices into it
+`prices.py`, `prices.json`: The one price table (four prices per million tokens for each model, with the source and the day they were read; an optional `cache_write_1h_usd_per_mtok` is recorded for reference, and the runtime prices every cache write at `cache_write_usd_per_mtok`) and its reader: the cost of a run, the `auto` ranking and the proof page read it. `python3 scripts/update_prices.py` writes OpenRouter's prices into it
 
 `ops_models.py`: Which model a run goes to: the request's, the task's, the agent's fixed model, the project's `default_model`, else `auto`; the key, the billing and the consent (decision D38). A skill the project lists as imported is routed by `_route_imported` (I2): supervised, local, no web, never proven and never consent.
 
@@ -610,6 +612,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `interpreter_enable.json`: Data for `interpreter_enable.py`: the entries of the decision. The status script reads it too (`evals/interpreter_status.py`, `enable_status`)
 
+`contacts.py`: The person's own list of contacts (issue 913; limits L60, L63): `load` (the pairs of `<data_dir>/contacts.json`, or one fault word that turns the whole list off), `candidates` (who the name of a line can mean), and `python3 runtime/contacts.py --project <dir>` (the file's path, then the list or the fault; a warning when others can read it). Tests `runtime/tests/test_contacts.py`, `test_mail_contacts_flow.py`.
+
 `mail_compose.py`: The text of a new e-mail worded by the model from what the person described (S7, limit L63): `seed` (the interpreter's decision for `mail-send` or a new `mail-draft` becomes the family's seed; the recipient is an address the sender typed as a whole address of the line, never the model's), `write` (one more call on the daily route, through the gate (`turn_gate.admit`, `call`, `record`) and counted in the same limits as the interpreter's; any failure leaves the person's own words), `validate` (strict JSON with `subject` and `body`, plain text, no header, link or address other than the typed ones), `strip_marker` ("exact text:" and its forms in es, fr, de, it send the words as written), `available`, `prompt_sha256`. The newest entry of `interpreter_enable.json` pins the prompt's sha256 (`compose_prompt_sha256`): a changed prompt turns composing off and leaves the interpreter on. S12: the prompt asks for correct spelling and accents in the subject and the body and for a body that ends with a courtesy sentence; `spelled` accepts the model's version of the subject the person typed only when the model's text is NFKC with no format or control character, its letters are of the scripts the person's letters use, every character that is not a letter (digits, punctuation, symbols, spaces) is the person's, in the same places, and each word differs only in its accents (a name keeps its capitals; only the first letter of the first word may become a capital) or, for a word typed in lower case with letters only, by a small edit inside the word (0 for up to 3 letters, 1 up to 6, 2 above; no letter added or removed at its start or end), else the typed subject stays; `without_dangling_close` drops one closing formula that ends the body with nothing after it ("Atenciosamente,") and the bracketed placeholder name after it, never after a line that ends with ":"; a closing followed by a name stays
 
 `mail_compose_prompt.txt`: Data for `mail_compose.py`: the fixed prompt of the compose call, never edited without a new dated entry in `interpreter_enable.json`
@@ -670,6 +674,16 @@ gate file, `evals/eval-gate.json`.
 | `model_prices` | `{}` | retired: still accepted, checked and ignored; the one price table is `prices.json` |
 
 The keys the social handlers read (`agent`, `harness`, `model`, `mailbox`, `publisher`, `store`, `scheduler`, `notification_query`, `first_lookback_minutes`, `max_events_per_tick`, `daily_cost_cap_usd`, `timeout_seconds`, `notify`, `path`, `vote`; `FIRST_RUNTIME_KEYS` in `project_config.py`, a name from the first runtime that the handlers took over) are kept in the same file.
+
+## Your contacts
+
+To write to a person by name, write your list by hand in `<data_dir>/contacts.json` (`data_dir` is the folder `runtime.json` names). Never put it inside the project or any repository. No key of `runtime.json` names it.
+
+```json
+{"contacts": {"Ana Paula": "ana.paula@clinic.example"}}
+```
+
+Then `chmod 600 <data_dir>/contacts.json`, and check it with `python3 runtime/contacts.py --project <dir>`. An e-mail asked by name is answered with the names that fit, each with its address; your number chooses, and the approval request shows the address as always. The list holds up to 200 names of up to 40 characters.
 
 ## The MCP mode
 

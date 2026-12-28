@@ -1,0 +1,8 @@
+{
+  "package": "contacts-913",
+  "table": {
+    "NW_MAIL_ASK_CONTACT": "Para qual endereço vai o e-mail? Responda com o número, ou escreva outro endereço. Para mais de uma pessoa, escreva os endereços.",
+    "NW_MAIL_CONTACTS_FAULT": "Não usei a sua lista de contatos, porque ela tem um erro. Qual é o endereço de e-mail de quem vai receber?"
+  },
+  "same_as_english": []
+}

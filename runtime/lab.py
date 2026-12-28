@@ -216,8 +216,8 @@ def names_of(model: str) -> list:
 
 def reference(model: str | None = None) -> dict:
     """The model's entry of the gate file evals/eval-gate.json and the control of a run: {"model" (the listed id), "adapter",
-    "pass_env" (the variables that carry its credential, names only), "route", "price_source", "timeout_seconds",
-    "retries", "control"}. model is an id or an alias; None is the first lab model."""
+    "pass_env" (the variables that carry its credential, names only), "route", "price_source", "task_ceiling_usd" (the most a task's
+    run may cost when the task names no limit; None when the entry has none), "timeout_seconds", "retries", "control"}. model is an id or an alias; None is the first lab model."""
     status, gate = _gate()
     listed = resolve_model(model)
     entry = status.model_entry(gate, listed) or {}
@@ -226,6 +226,7 @@ def reference(model: str | None = None) -> dict:
     control = status.event_config(gate)
     return {"model": listed, "adapter": entry["adapter"], "pass_env": list(entry.get("pass_env") or []),
             "route": entry.get("route"), "price_source": entry.get("price_source"),
+            "task_ceiling_usd": entry.get("task_ceiling_usd"),
             "timeout_seconds": control["timeout_seconds"], "retries": control["retries"], "control": control}
 
 

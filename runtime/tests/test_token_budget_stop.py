@@ -199,9 +199,10 @@ def test_a_stop_that_arrives_while_the_folders_return_is_still_a_stop(world, tmp
     assert out["failure"]["kind"] == "stopped" and starts(world) == 1
 
 
-@pytest.mark.parametrize("adapter, word, scored, pauses", [("claude-code", "429", True, 4), ("agents-dir", "none", False, 0)])
-def test_what_the_labs_own_test_of_a_skill_records_does_not_change(tmp_path, monkeypatch, capsys, adapter, word, scored, pauses):
-    """The lab still pauses on one adapter and tries again on the other: changing that is a measurement question (issue 1572, part B)."""
+@pytest.mark.parametrize("adapter, word", [("claude-code", "429"), ("agents-dir", "none")])
+def test_the_labs_own_test_of_a_skill_tries_again_as_often_on_every_adapter_and_pauses_nothing(tmp_path, monkeypatch, capsys,
+                                                                                             adapter, word):
+    """The lab's own test keeps its retries (its grade of such a run is issue 1109); it pauses no account (issue 1572, part B)."""
     tree = st.build(tmp_path, monkeypatch, lab)
     (tree["tree"] / "skills" / "demo-asks" / "evals" / "evals.json").write_text(
         json.dumps({"evals": [{"id": 1, "prompt": "please\n", "assertions": ["a"]}]}), encoding="utf-8")
@@ -213,5 +214,5 @@ def test_what_the_labs_own_test_of_a_skill_records_does_not_change(tmp_path, mon
     capsys.readouterr()
     bench = json.loads((tree["tree"] / "evals-workspace" / "demo-asks" / "iteration-1" / "benchmark.json").read_text(encoding="utf-8"))
     counts = bench["counts"]["m"]["with_skill"]
-    assert (bench["infra_failures"] == []) is scored and counts["pauses"] == pauses
-    assert starts(tree) == (5 if scored else 3) and counts["adapter_failures"] == (0 if scored else 3)
+    assert bench["infra_failures"] and starts(tree) == 3 and not paused(tree, tmp_path)
+    assert (counts["pauses"], counts["adapter_failures"]) == (0, 3)

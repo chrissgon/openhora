@@ -191,7 +191,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
     cfg, store, task = ctx["cfg"], ctx["store"], started["task"]
     skill, meta, known, keys = task["skill"], started["meta"], started["known"], started["keys"]
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
-    limits = ops_runs.task_limits(task, budget)    # the task's own cost and time limits (R24) beside the run's budget
+    # the task's own cost and time limits (R24) beside the run's budget and the ceiling of the model (#1590)
+    limits = ops_runs.task_limits(task, budget, lab.reference(routing["model"]).get("task_ceiling_usd"))
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],
@@ -261,7 +262,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
             code = _code_state(ctx, task, resume=not gate)
             if code.get("refused"):
                 return fail("internal", code["refused"])
-            code["rules"] = rules
+            code["rules"], code["gate"] = rules, bool(gate)
             if code["project_commit"] != listed_at:
                 return fail("internal", "the project moved to another commit while the run was being prepared: run the task again")
         current = (code or {}).get("current")
@@ -312,8 +313,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         finish = (lambda copy, _root: [deps_sets.remove(copy, r["produces"]) for r in installed]) if installed else None
         if current is None and not installed and not gate and not carried:
             prepare = None
-        total = {}      # a task's own cost limit is for every start of the run together (R24); the day's smaller budget, when in force, too
-        if task.get("max_cost_usd") is not None:
+        total = {}      # the cost limit is for every start of the run together (R24, #1590), whoever set it
+        if limits["max_cost"] is not None:
             price = price_table.price_of(ops_models.price_table(ctx)[0], lab.names_of(routing["model"]))
             total["cost_of"] = lambda folder: costs.attempt_cost(folder, price)
         with lab.session(), ops_runs._key_in_environment(routing, keys):
@@ -454,7 +455,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
             why = f"{why}; no voice was written, the reply is {'hidden' if no_voice == brand_texts.ASK else 'shown'}"
             body = "" if no_voice == brand_texts.ASK else body
         summary = (made or {}).get("summary") or {}
-        if not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
+        if summary.get("can_go_without"):      # never on a task with a gate: the key is not there
+            notes.append(["RUN_FILES_REFUSED_CHOICE", {}])
+        elif not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
             # whether the next run of this task goes on from the good files
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
         if not gate and summary.get("left_out"):
@@ -1002,6 +1005,9 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         left = _left_out(code.get("absent") or {}, made, current)
         if made["refused"]:
             changeset.good_part(made, current)
+            if made["can_go_without"]:      # what the next copy will lack, if the person releases it (go_without())
+                words = changeset.missing(left, made, made, entered["base"])
+                made["left_if_without"] = [{"path": path, **item} for path, item in sorted(words.items())]
         tried_blocked = bool((code.get("tried") or current or {}).get("blocked"))      # a newer set must take its place
         if made["refused"] or tried_blocked or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
             made.update({"left_out_earlier": left} if left else {})
@@ -1014,7 +1020,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
-               "blocked": made["blocked"], "kept": made.get("kept", False), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
+               "blocked": made["blocked"], "kept": made.get("kept", False), **({"can_go_without": True} if made.get("can_go_without") and not code["gate"] else {}), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
                **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]

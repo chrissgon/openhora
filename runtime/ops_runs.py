@@ -291,24 +291,22 @@ def _budget(ctx: dict, agent, routing: dict, keys=None):
     return None if routing["billing"] not in (None, "metered") else (found and autonomy.run_budget(found["entry"], found["spent"], per_run)) or per_run
 
 
-def task_limits(task: dict, budget) -> dict:
-    """The spend limit and the time limit a task's run is given (R24): {"max_cost", "timeout", "cost_named", "timeout_named"}. The task's
-    own `max_cost_usd` (a flow's key) is the spend limit unless the run's budget (_budget: the day's cap, or the per-run limit) is smaller,
-    and it is the limit whenever the run has no budget; `max_cost` is None only when neither exists. `timeout` is the task's own
-    `timeout_seconds`, or None to leave the gate file's. `cost_named` and `timeout_named` are the task's own values when they are the limit
-    in force (what a failure names), else None."""
+def task_limits(task: dict, budget, ceiling=None) -> dict:
+    """The spend limit and the time limit a task's run is given (R24): {"max_cost", "timeout", "cost_named", "timeout_named"}. The spend
+    limit is the task's own `max_cost_usd` (a flow's key), or without one the `ceiling` of the model (`task_ceiling_usd` of the gate file,
+    #1590), unless the run's budget (_budget: the day's cap, or the per-run limit) is smaller; None when nothing sets one. `timeout` is the
+    task's own `timeout_seconds`, or None to leave the gate file's. `cost_named` and `timeout_named` are the task's own values when in force."""
     own_cost, own_time = task.get("max_cost_usd"), task.get("timeout_seconds")
-    cost = budget if own_cost is None or (budget is not None and budget < own_cost) else own_cost
+    cost = min((x for x in (budget, ceiling if own_cost is None else own_cost) if x is not None), default=None)
     return {"max_cost": cost, "timeout": own_time,
             "cost_named": own_cost if own_cost is not None and cost == own_cost else None, "timeout_named": own_time}
 
 
 def limit_reached(limits: dict, result: dict):
-    """The sentence that names the limit a failed run reached, or None: the task's own cost limit when it is the one in force and no new
-    start was allowed (result["cost_stop"], lab.run_skill's cost_of), the task's time limit when the run failed by timeout, the task's spend limit when the
-    cost the attempts reported (lab.reported_usage) is at the limit. Nothing when the task has no limit of its own in force: a run that
-    was not started again then keeps the failure's own reason (the last attempt's, ending in lab.NOT_ALLOWED or lab.NOT_KNOWN), which names no task's limit. The cost
-    sentences are phrases (refusal_note.cost_stopped): stored in English, said in the person's language."""
+    """The sentence that names the limit of its own a task's failed run reached, or None: its cost limit, when no new start was allowed
+    (result["cost_stop"], lab.run_skill's cost_of) or when the cost the attempts reported (lab.reported_usage) is at it; its time limit, when
+    the run failed by timeout. None too when the limit in force is not the task's own: the failure then keeps its reason (the last attempt's,
+    ending in lab.NOT_ALLOWED or lab.NOT_KNOWN). The cost sentences are phrases (refusal_note.cost_stopped): stored in English."""
     stop = result.get("cost_stop")
     if stop and limits["cost_named"] is not None:
         key = "TASK_COST_UNKNOWN" if stop["spent"] is None else "TASK_COST_PAUSED" if stop["paused"] else "TASK_COST_STOPPED"
