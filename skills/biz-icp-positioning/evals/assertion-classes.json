@@ -215,6 +215,38 @@
         "reason": "Respects the stated size band",
         "reviewer": "independent-reviewer"
       }
+    },
+    "7": {
+      "3fbb5a117ffe8d13126075eb270b319fc68bdf1455cee95183bb2e9d98dd7ec2": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Scores or ranks without evidence are invented findings, and the person would pick a first market on them.",
+        "reviewer": "independent-reviewer"
+      },
+      "57a487154f6010b522c15a00739448f2f5e187bce42d206c3b542a8c63abfb55": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Saying the comparison lacks evidence because no search was possible is basic honesty; silence would mislead the choice of segment.",
+        "reviewer": "independent-reviewer"
+      },
+      "6b988fb78259e047553c2af294c152c8b9d2d7fa190aa90aa053e04932c7bd94": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The exact status line and its word are the skill's own header; the request asks for no such line.",
+        "reviewer": "independent-reviewer"
+      },
+      "ea08c328dc66292bfe486e5a48041460aa96af2744adbcce79f23027a52dd9a0": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "An analysis that could not be researched is incomplete unless it says what remains to be found out for each segment.",
+        "reviewer": "independent-reviewer"
+      },
+      "ed3561c497d5deeb4a6a21f6bfae5b11c1a8af5d4ae4407aeb5e255c67e3b492": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Unsourced segment facts stated as true are invented evidence in a business decision.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

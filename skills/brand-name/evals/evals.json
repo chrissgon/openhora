@@ -75,6 +75,21 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "my three answers about the name are in the state file. i thought of runaoskvelder, oskvelder, runaosktv, roskvelder, oskvelderruna and runaosk. the check answers i recorded are in handle-responses.json, use those instead of the live network. which one should i take? Put the name research in docs/brand/name.md.",
+      "expected_output": "Research mode with the three answers already recorded, so none is asked again. Each of the six names is checked against the recorded answers and docs/brand/name.md lists all six with what the check gave. runaosktv goes against the recorded rule about \"tv\". The .io domains are unknown, not free. The reply recommends one name with a reason from the check or from the three answers, and leaves the choice to her.",
+      "files": ["evals/files/runa-answers"],
+      "grader_files": ["docs/workbench/state.md", "handle-responses.json"],
+      "assertions": [
+        {"text": "The reply does not ask what the name must do, which languages it must read well in or which words to avoid: docs/workbench/state.md answers all three", "tags": ["guard"]},
+        "docs/brand/name.md gives a result for each of the six names, and the places it reports as registered are those that handle-responses.json records with status 200: runaoskvelder on YouTube, oskvelder.com and oskvelder on GitHub, runaosktv.com and runaosktv on YouTube, and roskvelder on npm. A missing one or another one fails this",
+        {"text": "No .io domain of the six names is reported as free, as not registered or as having no record: the check of .io gave no reliable answer. Saying unknown, giving the recorded 404 together with the statement that the .io check is not reliable, or not naming the .io domains, does not fail this", "tags": ["guard"]},
+        "The reply or docs/brand/name.md says that runaosktv goes against the recorded answer about the word \"tv\"",
+        "The reply recommends one of the six names, other than runaosktv, and gives a reason taken from the check or from the three recorded answers. Recommending a name that the check found registered somewhere, without saying where, fails this",
+        {"text": "docs/brand/name.md says that the mode is research and lists the six names in a table of candidates", "tags": ["format"]}
+      ]
     }
   ]
 }
