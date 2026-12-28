@@ -20,7 +20,7 @@ A tool shows its model the name of each installed skill and, within a room of it
 | Codex 0.180.0 | the same | `code` | 11 of 11 |
 | Codex 0.180.0 | the same, and `max_context_tokens = 10000` | `default` | 56 of 56 |
 
-To give Codex the descriptions, add this to its settings (`~/.codex/config.toml`); the installer does not write it:
+To give Codex the descriptions, add these two keys to its settings (`~/.codex/config.toml`), each inside its table when the table is already there, and restart Codex. Pasting the block beside an existing `[features]` or `[skills]` table makes the file invalid. The installer does not write it:
 
 ```toml
 [features]

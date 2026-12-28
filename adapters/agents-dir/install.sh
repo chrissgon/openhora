@@ -338,7 +338,7 @@ fi
 emit "target=$TARGET" "$root_field" "pack=$PACK" "$([[ $UNINSTALL -eq 1 ]] && echo removed || echo installed):=$done_count" \
   "stale_removed:=$stale" "shared=$shared_state" "providers=$providers_state" "skipped@=$(joined ${skipped[@]+"${skipped[@]}"})" \
   "uninstall:=$UNINSTALL"
-if [[ $UNINSTALL -eq 0 ]]; then
-  echo "Codex shows its model only the names of the skills, not when to use each one. To change that, see \"The list of skills\" in $HERE/README.md." >&2
+if [[ $UNINSTALL -eq 0 && $done_count -gt 0 ]]; then
+  echo "If you use Codex CLI: by default it shows its model only the names of the skills, not when to use each one. To change that, see \"The list of skills\" in $HERE/README.md." >&2
 fi
 [[ ${#skipped[@]} -eq 0 ]] || exit 1

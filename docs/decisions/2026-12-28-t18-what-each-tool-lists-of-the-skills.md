@@ -14,6 +14,6 @@ T18 is done when every installed description reaches the model on each supported
 | Codex 0.180.0 | the same | `code` | 11 of 11 |
 | Codex 0.180.0 | the same, and `max_context_tokens = 10000` | `default` | 56 of 56 |
 
-**Limits.** Codex was run with a model name it does not know, where its limit is 8,000 characters; with a known model it is 2% of the context. Cursor, Cline and OpenClaw, which the adapter also names, were not measured. The result holds for these versions.
+**Limits.** The Claude Code figures were measured with `claude-haiku-5-5`; the room for the list can depend on the model's context size, so another context size may give another number. Codex was run with a model name it does not know, where its limit is 8,000 characters; with a known model it is 2% of the context. Cursor, Cline and OpenClaw, which the adapter also names, were not measured. The result holds for these versions.
 
 **Rejected.** Asking a model once for each tool and pack: it costs money and is less exact. Writing the person's Codex settings: a file of another tool, for a person who may not use it. Keeping the measuring scripts in the repository: they are tied to versions of other people's tools and measured something once.

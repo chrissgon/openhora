@@ -13,7 +13,8 @@ import pytest
 
 ADAPTER = Path(__file__).resolve().parents[1]
 README = ADAPTER / "README.md"
-NOTE = ("Codex shows its model only the names of the skills, not when to use each one. To change that, see "
+NOTE = ("If you use Codex CLI: by default it shows its model only the names of the skills, not when to use each one. "
+        "To change that, see "
         f"\"The list of skills\" in {README}.")
 
 
@@ -35,7 +36,14 @@ def test_an_install_says_it_on_stderr_and_stdout_stays_one_object(tmp_path, mode
 def test_no_note_where_nothing_is_installed(tmp_path, args):
     assert install(tmp_path).returncode == 0
     r = install(tmp_path, *args)
-    assert r.returncode == 0 and "Codex shows" not in r.stderr + r.stdout
+    assert r.returncode == 0 and "Codex" not in r.stderr + r.stdout
+
+
+def test_no_note_when_no_skill_was_installed(tmp_path):
+    (tmp_path / "proj/.agents/skills/asst-answer").mkdir(parents=True)  # not the installer's: it is skipped
+    r = install(tmp_path, "--pack", "assistant")
+    assert r.returncode == 1 and json.loads(r.stdout)["installed"] == 0, r.stdout + r.stderr
+    assert "Codex" not in r.stderr
 
 
 def test_the_section_the_note_names_exists():
