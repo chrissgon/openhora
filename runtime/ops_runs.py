@@ -304,7 +304,8 @@ def task_limits(task: dict, budget, ceiling=None) -> dict:
 
 def limit_reached(limits: dict, result: dict):
     """The sentence that names the limit of its own a task's failed run reached, or None: its cost limit, when no new start was allowed
-    (result["cost_stop"], lab.run_skill's cost_of) or when the cost the attempts reported (lab.reported_usage) is at it; its time limit, when
+    (result["cost_stop"], lab.run_skill's cost_of), when the key proxy ended the run at it (result["money_stop"]) or when the cost the
+    attempts reported (lab.reported_usage) is at it; its time limit, when
     the run failed by timeout. None too when the limit in force is not the task's own: the failure then keeps its reason (the last attempt's,
     ending in lab.NOT_ALLOWED or lab.NOT_KNOWN). The cost sentences are phrases (refusal_note.cost_stopped): stored in English."""
     stop = result.get("cost_stop")
@@ -314,7 +315,8 @@ def limit_reached(limits: dict, result: dict):
     failure = result.get("failure") or {}
     if failure.get("kind") == "timeout" and limits["timeout_named"] is not None:
         return f"the task's time limit was reached: timeout_seconds {limits['timeout_named']}"
-    spent = (result.get("reported") or {}).get("cost_usd")
+    spent = result.get("money_stop")
+    spent = (result.get("reported") or {}).get("cost_usd") if spent is None else max(spent, limits["cost_named"] or 0)      # #1590
     if limits["cost_named"] is not None and isinstance(spent, (int, float)) and not isinstance(spent, bool) and spent >= limits["cost_named"]:
         return refusal_note.cost_stopped("TASK_COST_STOPPED", limits["cost_named"], spent)
     return None
