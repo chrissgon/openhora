@@ -15,11 +15,14 @@ import os
 import re
 import subprocess
 import sys
+import threading
+import time
 
 import pytest
 
 import phrase_kit as pk
 import standin_tree as st
+import service
 from test_attachments import IDENT, OTHER, accept, case, fake_key  # noqa: F401  (the project the attachment tests use)
 
 ops = st.load("ops")
@@ -850,3 +853,83 @@ def test_a_reminder_brought_back_on_the_page_names_the_person_as_the_list_does(w
     made = from_page(world, ref)["reminder"]
     ops.reminder_forget(world.path, made["id"], channel="page")
     assert ops.reminder_restore(world.path, made["id"], channel="page")["reminder"]["for"] == "Telegram 2 (staff)"
+
+
+# --- 14. a press pressed again is answered again only while its reminder waits (#1523), over the service and the real operations --------------
+
+
+@pytest.fixture
+def pressing(world):
+    """`press(text)`: one POST of Set reminder to the service, always with the same press id, and its (status, body)."""
+    token = "t" * 40
+    project = {"id": service.project_id(world.path), "name": "p", "path": world.path}
+    svc = service.Service(ops, [project], token, 8765, None, log=lambda line: None)
+    ref = people(world)["recipients"][0]["ref"]
+
+    def press(text="Call."):
+        data = json.dumps({"when": "15:00", "text": text, "to": ref, "press": "ab" * 16}).encode()
+        headers = {"Host": "127.0.0.1:8765", "Authorization": f"Bearer {token}", "Origin": "http://127.0.0.1:8765",
+                   "Content-Type": "application/json", "Content-Length": str(len(data))}
+        status, _, payload = service.handle(svc, "POST", f"/api/v1/projects/{project['id']}/reminders", headers, data)
+        return status, json.loads(payload)
+
+    return press
+
+
+def made(answer):
+    status, body = answer
+    assert status == 200, body
+    return body["reminder"]["id"]
+
+
+def statuses(world):
+    return sorted((r["id"], r["status"]) for r in world.rows())
+
+
+def test_a_press_whose_reminder_still_waits_or_is_being_sent_makes_no_second_one(world, pressing):
+    first = made(pressing())
+    assert made(pressing()) == first and statuses(world) == [(first, "open")]
+    ops.reminders_due(world.path, "telegram", moment("2026-10-18 15:00"))
+    assert made(pressing()) == first and statuses(world) == [(first, "sending")]
+
+
+@pytest.mark.parametrize("ended", ["cancelled", "sent", "missed"])
+def test_a_press_whose_reminder_no_longer_waits_makes_it_anew(world, pressing, ended):
+    first = made(pressing())
+    if ended == "cancelled":
+        ops.reminder_forget(world.path, first, channel="page")
+    elif ended == "sent":
+        ops.reminders_due(world.path, "telegram", moment("2026-10-18 15:00"))
+        ops.reminders_sent(world.path, first)
+    else:
+        world.clock.set("2026-10-19 09:00")
+        ops.reminders_due(world.path, "telegram", moment("2026-10-19 09:00"))
+    status, body = pressing()
+    assert status == 200 and body["reminder"]["status"] == "open" and [r for r in statuses(world) if r[1] == "open"] == [(body["reminder"]["id"], "open")]
+    assert made(pressing()) == body["reminder"]["id"] and len(world.rows("open")) == 1, "the id stands for the new one now"
+
+
+def test_two_presses_at_once_after_a_forget_make_one(world, pressing, monkeypatch):
+    first = made(pressing())
+    ops.reminder_forget(world.path, first, channel="page")
+    real, got = ops.reminders_read, []
+    monkeypatch.setattr(ops, "reminders_read", lambda *a, **k: (time.sleep(0.1), real(*a, **k))[1])
+    threads = [threading.Thread(target=lambda: got.append(made(pressing()))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert len(got) == 2 and got[0] == got[1] != first and len(world.rows("open")) == 1
+
+
+def test_a_press_whose_reminder_cannot_be_read_fails_and_never_says_it_is_set(world, pressing, monkeypatch):
+    first = made(pressing())
+
+    def locked(*args, **kwargs):
+        raise ops.OpsError("the store is busy", 1)
+
+    monkeypatch.setattr(ops, "reminders_read", locked)
+    status, body = pressing()
+    assert status == 409 and "reminder" not in body, body
+    monkeypatch.undo()
+    assert [r["id"] for r in world.rows("open")] == [first]

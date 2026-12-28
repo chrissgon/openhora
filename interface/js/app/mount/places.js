@@ -899,6 +899,7 @@ export function mount(first) {
         const listed = M.recipientsOf(stateOf(R.recipients()).value);
         const recipient = values.recipient || (listed.some((o) => o.value === before) ? "" : before);
         if (values.recipient) picked = { project, ref: values.recipient };
+        else if (!recipient) picked = null;          // "Choose a person" chosen again, the one before still listed
         store().put(formKey(), { values: values.time || values.text || recipient ? { ...values, recipient } : null });
       },
       onForget: (id) => {
@@ -953,7 +954,10 @@ export function mount(first) {
           const kept = store().get(formKey());
           model.form = M.reminderFormModel({ recipients: recipients.value, recipientsError: recipients.error, kept: kept?.values, before: pickedHere(), error: kept?.refused, clock: state.value,
             onWay: Boolean(kept?.onWay) });
-          if (recipients.error?.status === 412) model.form.recipientError = failureOf(recipients.error).text;   // the page's own sentence for a project that waits
+          if (recipients.error?.status === 412) {      // the page's own sentence for a project that waits, once in the form
+            const waits = failureOf(recipients.error).text;
+            model.form.recipientError = model.form.error === waits ? null : waits;
+          }
           if (model.form.recipient) picked = { project, ref: model.form.recipient };
           model.form.project = project;
           if (formSaid && formSaid.project === project) model.form.saved = formSaid.line;

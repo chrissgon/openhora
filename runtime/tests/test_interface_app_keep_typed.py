@@ -1204,9 +1204,12 @@ await pressSet(); ends[1].reject(new ApiError(409, "refused", "REFUSAL")); await
 const nextAlerts = alerts().map((n) => n.textContent);
 waits = true;
 await again();
-console.log(JSON.stringify({ first, redrawn, next: nextAlerts, read: [words("This project's settings wait to be accepted. Until then its agents do not work."), words("accept-config")] }));
+const times = () => root.textContent.split("This project's settings wait to be accepted.").length - 1;
+waits = true; await pressSet(); ends[2].reject(new ApiError(412, "not_accepted", "x")); await again();
+const once = times();
+console.log(JSON.stringify({ once, first, redrawn, next: nextAlerts, read: [words("This project's settings wait to be accepted. Until then its agents do not work."), words("accept-config")] }));
 """, extra=AFTER)
-    assert out == {"first": [True, False, 1], "redrawn": 0, "next": ["REFUSAL"], "read": [True, False]}, out
+    assert out == {"first": [True, False, 1], "redrawn": 0, "next": ["REFUSAL"], "read": [True, False], "once": 1}, out
 
 
 @needs_node
@@ -1309,3 +1312,25 @@ console.log(JSON.stringify({ first, row: row_, field: [active(), root.contains(d
     assert out["row"][0] != ["BUTTON", "Forget"] or not out["row"][1], out
     node, shown, key = out["field"]
     assert not shown or node[0] not in ("INPUT", "TEXTAREA", "SELECT") or key.startswith(f"{PID} "), out
+
+
+@needs_node
+def test_choose_a_person_chosen_again_stays_chosen(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder");
+await writeForm(["10:00", "x", "bbbbbbbbbbbbbbbb"]); await writeForm(["10:00", "x", ""]);
+await press_on("Back to reminders"); await press_on("New reminder");
+console.log(JSON.stringify({ who: chosenOf(box("to")), gone: words("Choose the person again.") }));
+""", extra=AFTER)
+    assert out == {"who": "", "gone": False}, out
+
+
+@needs_node
+def test_a_401_that_comes_after_the_60_seconds_is_no_refusal(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder"); await writeForm(SAME);
+await press_on("Set reminder"); await late();
+ends[0].reject(new ApiError(401, "token", "NO TOKEN")); await again();
+console.log(JSON.stringify({ maybe: words(MAYBE), said: words("NO TOKEN") }));
+""", extra=AFTER)
+    assert out == {"maybe": True, "said": False}, out

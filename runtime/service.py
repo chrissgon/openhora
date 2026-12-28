@@ -122,7 +122,7 @@ The rules of a request, in this order, each a refusal unless the request satisfi
      with `queues` (say, route): it starts anyway, and the operation itself queues its call while a run holds the
      project. Jobs live in memory; the records are in the store.
      A route that is confirmed with a hash and returns a job also takes "press", 128 bits in hex that the page made for that one press: the same id with the same
-     operation and arguments answers the same job and starts nothing; any other use of it in the project is 409 "refused". POST .../reminders takes "press" too: no job, the second request gets the first answer. GET /api/v1/projects/<id>/jobs/press/<press>
+     operation and arguments answers the same job and starts nothing; any other use of it in the project is 409 "refused". POST .../reminders takes "press" too: no job, the second request gets the first answer while that reminder waits. GET /api/v1/projects/<id>/jobs/press/<press>
      is that job, 404 when the service does not know the id, and after that 404 the id starts nothing. It is no secret and no permission, and is kept as long as the job.
   9. Every response: Cache-Control no-store and X-Content-Type-Options nosniff; a page also a Content-Security-Policy of
      "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'" and Referrer-Policy no-referrer.
@@ -1004,8 +1004,10 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
     if press is None:
         answer = call()
     else:          # Set reminder (#1523): no job, and one press makes one reminder
+        def waits(made):      # a reminder forgotten or ended since is not said to be set again
+            return any(r["id"] == made["reminder"]["id"] for r in service.ops.reminders_read(project["path"], channel="page")["open"])
         try:
-            answer = service.once(project["id"], press, hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest(), call)
+            answer = service.once(project["id"], press, hashlib.sha256(json.dumps(args, sort_keys=True).encode()).hexdigest(), call, waits)
         except PressRefused as e:
             return _error(409, "refused", str(e))
     if lan and row["name"] == "captions-read" and isinstance(answer, dict):      # a command with this computer's paths is for the loopback page alone

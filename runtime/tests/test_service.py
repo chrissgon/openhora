@@ -1553,6 +1553,7 @@ def reminding(world):
         return {"reminder": {"id": number}}
 
     world.fake.answers["remind"] = made
+    world.fake.answers["reminders_read"] = lambda project, **kwargs: {"open": [{"id": n} for n in range(1, len(ran) + 1)]}
     return gate, ran, fail
 
 
@@ -1592,3 +1593,12 @@ def test_a_press_of_set_reminder_that_was_refused_is_not_kept(world):
     fail.append(ops.OpsError("no", 1))
     assert remind_with(world, PRESS)[0] == 409
     assert remind_with(world, PRESS)[0] == 200 and len(ran) == 2
+
+
+def test_the_presses_of_set_reminder_are_kept_up_to_a_bound_the_oldest_forgotten_first(world, monkeypatch):
+    monkeypatch.setattr(service.shell_kit, "ONCE_KEPT", 2)
+    made = []
+    once = lambda press: world.svc.once("p", press, "w", lambda: made.append(press) or len(made), lambda answer: True)  # noqa: E731
+    assert [once(x) for x in ("a", "b", "c")] == [1, 2, 3] and len(world.svc.said) == 2
+    assert once("c") == 3 and once("b") == 2 and made == ["a", "b", "c"], "the two newest are kept"
+    assert once("a") == 4, "the oldest was forgotten"

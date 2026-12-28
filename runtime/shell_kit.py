@@ -309,9 +309,10 @@ class Jobs:
                 del self.presses[k]
             return None
 
-    def once(self, project: str, press: str, words: str, call):
-        """The answer of a call that is no job, made once for one press id: the same press with the same words waits for the first call and gets its answer, the
-        same press with other words is PressRefused, and a call that raised is made again. Kept while the service runs."""
+    def once(self, project: str, press: str, words: str, call, still):
+        """The answer of a call that is no job, made once for one press id: the same press with the same words waits for the first call and gets its answer while
+        `still(answer)` says that what it made stands; then the press is a new one and its answer is kept in the place of the old. The same press with other words
+        is PressRefused; a call or a `still` that raised keeps nothing new. The check and the call are one step. Kept while the service runs."""
         with self.lock:
             seen = self.said.setdefault((project, press), {"words": words, "lock": threading.Lock()})
             while len(self.said) > ONCE_KEPT:
@@ -319,7 +320,7 @@ class Jobs:
         if seen["words"] != words:
             raise PressRefused(PRESS_USED)
         with seen["lock"]:
-            if "answer" not in seen:
+            if "answer" not in seen or not still(seen["answer"]):
                 seen["answer"] = call()
             return seen["answer"]
 
