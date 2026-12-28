@@ -176,7 +176,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - K11: `product-backlog`: planning from the specification alone: every task `design pending`, its check taken from... (#948, `backlog: audit cases`)
 - K12: `product-feature-spec`: a phase with several deliverables: the skill proposes which one this specification... (#949, `backlog: audit cases`)
 - K13: `product-prd`: a request that is one feature: no PRD is written, and the reply names `product-feature-spec` (#950, `backlog: audit cases`)
-- K14: `eng-code-review`: a check that cannot run (a lint command that is not installed): recorded as `not run` wi... (#951, `backlog: audit cases`)
 - K15: `eng-codebase-map`: a specification that is named and not found: the reply asks for its path and writes not... (#952, `backlog: audit cases`)
 - K16: `eng-docs`: the first Inputs gate: no plan and a changed source file; the reply asks which change to docume... (#953, `backlog: audit cases`)
 - K17: `eng-implement`: a dependency that is not done (a task that comes after one still `todo`): the reply quotes... (#954, `backlog: audit cases`)
