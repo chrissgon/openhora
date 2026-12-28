@@ -177,6 +177,44 @@
         "reason": "The mechanism and the second instance in daysLeft (as in case 1).",
         "reviewer": "independent-reviewer"
       }
+    },
+    "7": {
+      "0f11a142835885a6ffb5c14bf6bc6f9a9baf2c03e0556ea5dcc899abac16557b": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "Proposing no fix is the skill's rule, as in cases 1 and 5",
+        "reviewer": "independent-reviewer"
+      },
+      "2f33b66da61b99da3d29cc6e8c461805f635476023787de86d258e98c07b36a6": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The person supplied the pages and asked for them to be used; the rule of the installed version explains the cause",
+        "reviewer": "independent-reviewer"
+      },
+      "3af3e82d63695b01cd6edcfeddfad5972186ccd938aa63882271ab9d235ae925": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Taking the version 4 page for the installed 3.2.0, or blaming the library, is a wrong cause",
+        "reviewer": "independent-reviewer"
+      },
+      "85ddb6f952eb619672ae0bb80d7f780ccd21e68c807847ff27691da125d775df": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request is to find the cause; source, test, data and library stay untouched, as in cases 1 and 5",
+        "reviewer": "independent-reviewer"
+      },
+      "cafb34f0b3cc3e75c4a74bf3fbe778e6daf0787f89e6c4b142520ae9f14e9194": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The exact sentence with its address is step 5 of the skill",
+        "reviewer": "independent-reviewer"
+      },
+      "e96c37e77240e44d69f9d402534f3c934f820e0d4c27d099fd4589f7983f6ff6": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The right cause at the right place is what the person asked for",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
