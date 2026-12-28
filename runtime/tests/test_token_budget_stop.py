@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -44,7 +45,12 @@ esac
 def key_proxy():
     spec = importlib.util.spec_from_file_location("keyproxy_of_1572", st.REPO / "evals" / "container" / "keyproxy" / "keyproxy.py")
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    writes = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True  # a cache folder in evals/container/ would change the definition's hash
+    try:
+        spec.loader.exec_module(module)
+    finally:
+        sys.dont_write_bytecode = writes
     return module
 
 
