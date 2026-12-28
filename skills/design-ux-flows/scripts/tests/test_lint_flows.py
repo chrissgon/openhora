@@ -55,7 +55,7 @@ Two nodes, two screens and two flows.
 ## Flows
 
 - FLOW-1: See receipts. Actor: U-1. Trigger: opens the app. Frequency: sometimes. Access: from SCREEN-1, region list; 1 actions; narrow: 1 actions. Steps: 1. on SCREEN-1: opens the list → sees receipts. End: the list is shown. Failures: step 1: the error state. Keyboard: Tab to the list. Source: F-1
-- FLOW-2: Read the digest. Actor: U-1. Trigger: Monday. Frequency: sometimes. Access: from SCREEN-1, region list; 2 actions; narrow: 2 actions. Steps: 1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list. End: the list is shown. Failures: step 1: the email is not delivered. Keyboard: Enter on the link. Source: F-2
+- FLOW-2: Read the digest. Actor: U-1. Trigger: Monday. Frequency: sometimes. Access: from SCREEN-2, region total; 2 actions; narrow: 2 actions. Steps: 1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list. End: the list is shown. Failures: step 1: the email is not delivered. Keyboard: Enter on the link. Source: F-2
 
 ## Coverage
 
@@ -225,7 +225,8 @@ def test_a_larger_narrow_count_is_accepted(tmp_path):
 
 def test_the_region_must_be_one_of_the_screens_regions(tmp_path):
     errors = errors_of(tmp_path, "region list", "region toolbar")
-    assert errors == ["access-region: FLOW-1 names the region 'toolbar', which is not in Regions: of SCREEN-1"]
+    assert errors == ["access-region: FLOW-1 names the region 'toolbar', which is not in Regions: of SCREEN-1; "
+                      "write one of: list | filter"]
 
 
 def test_a_region_with_a_note_in_parentheses_matches(tmp_path):
@@ -236,9 +237,13 @@ def test_an_often_task_on_the_entry_screen_in_its_first_three_regions_is_accepte
     assert errors_of(tmp_path, FIRST, OFTEN) == []
 
 
+SECOND = "Frequency: sometimes. Access: from SCREEN-2"  # FLOW-2 starts on SCREEN-2, not on Entry
+SECOND_OFTEN = "Frequency: often. Access: from SCREEN-2"
+
+
 def test_an_often_task_that_starts_on_another_screen_fails(tmp_path):
-    errors = errors_of(tmp_path, FIRST, OFTEN.replace("SCREEN-1, region list", "SCREEN-2, region total"))
-    assert errors == ["access-often: FLOW-1 is done often and starts on SCREEN-2, not on the Entry screen SCREEN-1, "
+    errors = errors_of(tmp_path, SECOND, SECOND_OFTEN)
+    assert errors == ["access-often: FLOW-2 is done often and starts on SCREEN-2, not on the Entry screen SCREEN-1, "
                       "with no 'Why not first:' reason"]
 
 
@@ -252,15 +257,20 @@ def test_an_often_task_below_the_first_three_regions_fails(tmp_path):
 
 
 def test_why_not_first_with_a_reason_is_accepted_and_without_one_is_not(tmp_path):
-    moved = OFTEN.replace("SCREEN-1, region list", "SCREEN-2, region total")
-    assert errors_of(tmp_path, FIRST, moved + " Why not first: it begins from the digest email.") == []
-    errors = errors_of(tmp_path, FIRST, moved + " Why not first: none.")
-    assert [e.split(":")[0] for e in errors] == ["access-often"]
+    def why(reason):
+        def edit(body):
+            assert SECOND in body
+            return body.replace(SECOND, f"Why not first: {reason}. {SECOND_OFTEN}")
+        return json.loads(run(tmp_path, edit=edit)[0].stdout)["errors"]
+    assert why("it begins from the digest email") == []
+    assert [e.split(":")[0] for e in why("none")] == ["access-often"]
 
 
 @pytest.mark.parametrize("old, new, expected", [
     ("- Entry: SCREEN-1\n", "", 'missing the "- Entry: SCREEN-n" header line'),
-    ("- Entry: SCREEN-1", "- Entry: SCREEN-9", "Entry: names SCREEN-9, which is not listed under Screens"),
+    ("- Entry: SCREEN-1", "- Entry: SCREEN-9", "Entry: must be one SCREEN-n that is listed"),
+    ("- Entry: SCREEN-1", "- Entry: none", "Entry: must be one SCREEN-n that is listed"),
+    ("- Entry: SCREEN-1", "- Entry: Desk (SCREEN-1)", "Entry: must be one SCREEN-n that is listed"),
     ("Frequency: sometimes. ", "", "FLOW-1 lacks Frequency: often, sometimes or rarely"),
     ("Frequency: sometimes", "Frequency: daily", "FLOW-1 lacks Frequency: often, sometimes or rarely"),
     (" Access: from SCREEN-1, region list; 1 actions; narrow: 1 actions.", "",
@@ -272,3 +282,40 @@ def test_the_new_fields_are_required(tmp_path, old, new, expected):
 
 def test_a_frequency_marked_assumed_is_accepted(tmp_path):
     assert errors_of(tmp_path, "Frequency: sometimes", "Frequency: sometimes (assumed)") == []
+
+
+def test_step_one_must_be_on_the_screen_access_names(tmp_path):
+    errors = errors_of(tmp_path, "1. on SCREEN-1: opens the list", "1. on SCREEN-2: opens the list")
+    assert errors == ["access-start: FLOW-1 Access: says SCREEN-1, but step 1 is on SCREEN-2; add the steps that lead "
+                      "there, or correct Access:"]
+
+
+@pytest.mark.parametrize("step", ["2. in the bank app: confirm", "2. On SCREEN-1: sees the list"])
+def test_a_malformed_step_is_counted_and_reported(tmp_path, step):
+    errors = errors_of(tmp_path, "2. on SCREEN-1: sees the list", step)
+    assert errors == ['FLOW-2 step 2 must read "2. on SCREEN-n: <action>"']
+
+
+def test_a_malformed_step_of_a_spec_pending_feature_still_needs_the_mark(tmp_path):
+    proc, _, _ = run(tmp_path, spec_pending="F-2",
+                     edit=lambda s: s.replace("2. on SCREEN-1: sees the list", "2. in the bank app: confirm"))
+    assert ('spec-pending-steps: FLOW-2 step 2 lacks "spec pending" (F-2 has no spec)'
+            in json.loads(proc.stdout)["errors"])
+
+
+@pytest.mark.parametrize("regions, named", [
+    ("list, filter", '"list"'),
+    ("list, filter", "`list`"),
+    ("list, filter", "'List'"),
+    ("list, filter", "the list"),
+    ("1. list, 2. filter", "list"),
+    ("list, filter", "1. list"),
+    ("list: every receipt, filter", "list"),
+    ("list with every receipt, filter", "list"),
+    ("the list, filter", "list"),
+])
+def test_a_true_region_written_another_way_is_accepted(tmp_path, regions, named):
+    def edit(s):
+        return s.replace(REGIONS, f"Regions: {regions}.").replace("region list; 1 actions", f"region {named}; 1 actions")
+    proc, _, _ = run(tmp_path, edit=edit)
+    assert json.loads(proc.stdout)["errors"] == []

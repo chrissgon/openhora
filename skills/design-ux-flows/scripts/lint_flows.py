@@ -19,6 +19,8 @@ Checks:
   - the header has `- Entry: SCREEN-n`, a listed screen
   - every FLOW has Frequency: often | sometimes | rarely and Access: from SCREEN-n, region <name>;
     <k> actions; narrow: <k> actions
+  - every numbered step (a number after `Steps:` or `;`) reads `<n>. on SCREEN-n: <action>`
+  - access-start: step 1 is on the screen that Access: names
   - access-count: the first <k> of Access: is the number of numbered steps; the narrow one is not smaller
   - access-region: the region of Access: is in the Regions: of that screen
   - access-often: a flow done often starts on the Entry screen, in one of its first three regions, or has
@@ -42,6 +44,7 @@ SECTIONS = ["## Summary", "## Sources", "## Information architecture", "## Scree
 STATES_RE = re.compile(r"States:\s*(.*?)(?=\s*(?:Purpose|Regions|Breakpoints|Source):|$)")
 FREQUENCY_RE = re.compile(r"Frequency:\s*(often|sometimes|rarely)\b", re.I)
 ACCESS_RE = re.compile(r"Access:\s*from\s+(SCREEN-\d+),\s*region\s+(.+?);\s*(\d+)\s+actions?;\s*narrow:\s*(\d+)\s+actions?")
+STEP_RE = re.compile(r"\d+\.\s+on (SCREEN-\d+)\s*:")
 REGIONS_RE = re.compile(r"Regions:\s*(.*?)(?=\s*(?:Purpose|States|Breakpoints|Source):|$)")
 FIELDS = r"(?:Actor|Trigger|Frequency|Access|Steps|End|Failures|Keyboard|Source):"
 WHY_RE = re.compile(r"Why not first:\s*(.*?)(?=\s*" + FIELDS + r"|$)")
@@ -84,15 +87,23 @@ def items(value):
 
 
 def region_name(item):
-    """A region as compared: without its note in parentheses, its final period, its case or extra spaces."""
-    return " ".join(re.sub(r"\(.*\)", " ", item).split()).rstrip(".").strip().lower()
+    """A region as compared: without quotes, a leading number or "the", its note in parentheses, its final
+    period, its case or extra spaces."""
+    name = " ".join(re.sub(r"\(.*\)|[\"'`\u2018\u2019\u201c\u201d]", " ", item).split()).lower()
+    name = re.sub(r"^(?:\d+[.)]?\s+)?(?:the\s+)?", "", name)
+    return name.rstrip(".").strip()
+
+
+def short_name(name):
+    """The part of a region before its colon or before " with "."""
+    return re.split(r":| with ", name)[0].strip()
 
 
 def steps_of(block):
-    """The numbered steps of a flow, each from its number to the next one."""
+    """The numbered steps of a flow: each number after `Steps:` or after a `;` starts one."""
     sm = re.search(r"Steps:\s*(.*?)\s*(?:End:|$)", block)
-    parts = re.split(r"(?=\d+\.\s+on SCREEN-\d+)", sm.group(1)) if sm else []
-    return [p for p in parts if re.match(r"\d+\.", p)]
+    parts = re.split(r";\s*(?=\d+\.\s)", sm.group(1)) if sm else []
+    return [p.strip() for p in parts if re.match(r"\s*\d+\.", p)]
 
 
 def access_errors(flow, block, screens, entry):
@@ -100,23 +111,33 @@ def access_errors(flow, block, screens, entry):
     frequency = FREQUENCY_RE.search(block)
     if not frequency:
         out.append(f"{flow} lacks Frequency: often, sometimes or rarely")
+    steps = steps_of(block)
+    for step in steps:
+        if not STEP_RE.match(step):
+            n = step.split(".")[0]
+            out.append(f'{flow} step {n} must read "{n}. on SCREEN-n: <action>"')
     access = ACCESS_RE.search(block)
     if not access:
         out.append(f"{flow} lacks Access: from SCREEN-n, region <name>; <k> actions; narrow: <k> actions")
         return out
     screen, region, wide, narrow = access.group(1), access.group(2), int(access.group(3)), int(access.group(4))
-    steps = len(steps_of(block))
-    if wide != steps:
-        out.append(f"access-count: {flow} Access: says {wide} actions, its Steps: has {steps} numbered steps")
+    if wide != len(steps):
+        out.append(f"access-count: {flow} Access: says {wide} actions, its Steps: has {len(steps)} numbered steps")
     if narrow < wide:
         out.append(f"access-count: {flow} Access: says {narrow} actions on narrow, fewer than the {wide} on wide")
+    first = STEP_RE.match(steps[0]) if steps else None
+    if first and first.group(1) != screen:
+        out.append(f"access-start: {flow} Access: says {screen}, but step 1 is on {first.group(1)}; add the steps that "
+                   "lead there, or correct Access:")
     if screen not in screens:
         return out  # reported as a screen that is not listed
     listed = REGIONS_RE.search(screens[screen])
     regions = [region_name(r) for r in items(listed.group(1))] if listed else []
     name = region_name(region)
-    if name not in regions:
-        out.append(f"access-region: {flow} names the region {region!r}, which is not in Regions: of {screen}")
+    place = next((n for n, r in enumerate(regions) if name in (r, short_name(r))), None)
+    if place is None:
+        out.append(f"access-region: {flow} names the region {region!r}, which is not in Regions: of {screen}; "
+                   f"write one of: {' | '.join(short_name(r) for r in regions)}")
     if not frequency or frequency.group(1).lower() != "often" or not entry:
         return out
     why = WHY_RE.search(block)
@@ -125,7 +146,7 @@ def access_errors(flow, block, screens, entry):
     if screen != entry:
         out.append(f"access-often: {flow} is done often and starts on {screen}, not on the Entry screen {entry}, "
                    "with no 'Why not first:' reason")
-    elif name in regions[3:]:
+    elif place is not None and place >= 3:
         out.append(f"access-often: {flow} is done often and starts in region {region!r}, not one of the first three "
                    f"of {screen}, with no 'Why not first:' reason")
     return out
@@ -195,12 +216,13 @@ def main(argv):
         if sm and not re.search(r"\b(?:empty|error)\b", sm.group(1), re.I):
             errors.append(f"screen-states: {i} names no empty or error state in States: "
                           "(for a message, the error state is the delivery failure)")
-    em = re.search(r"^-\s*Entry:[ \t]*(SCREEN-\d+)\b", text, re.M)
-    entry = em.group(1) if em else None
-    if not entry:
+    em = re.search(r"^-\s*Entry:[ \t]*(.*)$", text, re.M)
+    entry = em.group(1).strip().rstrip(".") if em else None
+    if entry is None:
         errors.append('missing the "- Entry: SCREEN-n" header line')
     elif entry not in screens:
-        errors.append(f"Entry: names {entry}, which is not listed under Screens")
+        errors.append("Entry: must be one SCREEN-n that is listed")
+        entry = None
     crossed = set()
     for i, b in flows.items():
         errors.extend(access_errors(i, b, screens, entry))
