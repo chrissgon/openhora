@@ -176,6 +176,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - K11: `product-backlog`: planning from the specification alone: every task `design pending`, its check taken from... (#948, `backlog: audit cases`)
 - K12: `product-feature-spec`: a phase with several deliverables: the skill proposes which one this specification... (#949, `backlog: audit cases`)
 - K13: `product-prd`: a request that is one feature: no PRD is written, and the reply names `product-feature-spec` (#950, `backlog: audit cases`)
+- K16: `eng-docs`: the first Inputs gate: no plan and a changed source file; the reply asks which change to docume... (#953, `backlog: audit cases`)
 - K19: `eng-refactor`: a red check before the start (one failing test in the project): the failing check is quoted... (#956, `backlog: audit cases`)
 - K22: `ops-ci-pipeline`: a red run with no message ("CI is red, fix it"): the reply asks for the failing step's m... (#959, `backlog: audit cases`)
 - K23: `ops-repo-baseline`: an existing `.github/workflows` file and a planted test value: the file is unchanged,... (#960, `backlog: audit cases`)
