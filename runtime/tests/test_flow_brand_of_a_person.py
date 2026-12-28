@@ -29,7 +29,7 @@ WRITES = {"profile": "docs/brand/profile.md", "strategy": "docs/brand/strategy.m
 NOW = datetime.datetime(2026, 12, 28, 12, 0, tzinfo=datetime.timezone.utc)
 
 
-def bound(platform: str = "mastodon") -> dict:
+def bound(platform: str = "linkedin") -> dict:
     return flow_files.bind(flow_files.load(NAME, kit.ROOT), {"platform": platform}, NOW)["flow"]
 
 
@@ -57,7 +57,7 @@ def test_the_platform_is_required_and_is_in_the_texts_of_the_tasks_that_stop_wit
     with pytest.raises(flow_files.FlowError, match="platform"):
         flow_files.bind(flow, {}, NOW)
     text = {t["key"]: t["text"] for t in bound()["tasks"]}
-    assert [k for k, v in text.items() if "Platform: mastodon." in v] == ["profile", "strategy", "identity"]
+    assert [k for k, v in text.items() if "Platform: linkedin." in v] == ["profile", "strategy", "identity"]
 
 
 def test_the_flow_passes_the_dependency_rule_and_the_validators_flow_checks():

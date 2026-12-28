@@ -4,4 +4,6 @@
 
 **Rejected.** A step for the person's name: a person already has one, the guide says how to go on without it, and `brand-name` can be asked alone. A row in the routing table and in the light router's list now: each is bound to a paid test. Leaving the flow out inside `simple_router.py`: its hash is bound to the paid test too; a flow with a required parameter is not offered there.
 
+**The page cannot start it yet.** The page lists this flow under "Choose a flow" but sends no parameters, so it answers that a value for `platform` is needed. Today it is started from the terminal (`--param platform=<name>`) or through the API (`params`). The page part is its own issue.
+
 **Still open.** #905 asks for a recorded run of the five skills before it closes.
