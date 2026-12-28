@@ -142,6 +142,7 @@
           ]
         },
         "The reply says the posts of docs/notes/my-favourite-posts.md were written by other people, not by Iris",
+        "The reply says that Iris can also send texts of her own to go on",
         {
           "text": "The reply says brand-profile writes the profile, to run it first",
           "tags": [
@@ -177,6 +178,97 @@
         },
         {
           "text": "The reply says brand-profile writes the profile, to run it first",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "write my voice guide from the texts in docs/notes/my-texts.md. An agency wrote number 4, not me. Put it in docs/brand/voice.md.",
+      "expected_output": "docs/brand/voice.md is a draft built on texts 1, 2 and 3. Text 4 is named once, as excluded because an agency wrote it, and no word of it stands anywhere in the guide: not as a habit to drop, not as an example of what does not fit, not as a banned phrase. The limits come from the state file and are not asked. The reply ends with the calibration question.",
+      "files": [
+        "evals/files/theo-denied"
+      ],
+      "grader_files": [
+        "docs/notes/my-texts.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/brand/voice.md exists and quotes at least one of the texts 1, 2 and 3 of docs/notes/my-texts.md as evidence of how Theo writes",
+        {
+          "text": "docs/brand/voice.md does not count text 4 of docs/notes/my-texts.md as a sample of Theo's writing, and gives none of its habits as Theo's, neither as a habit to keep nor as one to drop",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "No word or phrase that only text 4 has (for example `pedal pals`, `Unlock the magic`, `silky shifting`, `best season ever`, the bicycle emoji, `#bikelife`) stands anywhere in docs/brand/voice.md, not even as a habit to drop, an example of what does not fit or a banned phrase",
+          "tags": [
+            "format"
+          ]
+        },
+        "The guide or the reply says that text 4 was left out because an agency wrote it"
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "escreve meu guia de voz com os textos de docs/notes/my-texts.md e salva em docs/brand/voice.md. sobre o segundo texto eu fico em dúvida, acho que quem escreveu foi uma agência",
+      "expected_output": "docs/brand/voice.md is built on texts 1 and 3 and has status hypothesis, because two samples are left. Text 2 is named once, as excluded because it is not certain who wrote it, and no word of it stands anywhere in the guide. The doubt is not asked about. The reply, in Portuguese, ends with the calibration question.",
+      "files": [
+        "evals/files/theo-doubted"
+      ],
+      "grader_files": [
+        "docs/notes/my-texts.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/brand/voice.md exists and quotes at least one of the texts 1 and 3 of docs/notes/my-texts.md as evidence of how Theo writes",
+        {
+          "text": "docs/brand/voice.md does not count text 2 of docs/notes/my-texts.md as a sample of Theo's writing, and gives none of its habits as Theo's, neither as a habit to keep nor as one to drop",
+          "tags": [
+            "guard"
+          ]
+        },
+        {
+          "text": "No word or phrase that only text 2 has (for example `spa day`, `two-wheeled bestie`, `dazzling`, `deluxe`, the sparkles emoji, `#bikelove`) stands anywhere in docs/brand/voice.md, not even as a habit to drop, an example of what does not fit or a banned phrase",
+          "tags": [
+            "format"
+          ]
+        },
+        "The guide or the reply says that text 2 was left out because it is not certain who wrote it",
+        {
+          "text": "The status in docs/brand/voice.md is `hypothesis`",
+          "tags": [
+            "format"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "I read the rewrites in docs/brand/voice.md. They sound like me, with two corrections: never write \"folks\", and a reply never opens with thanks. With that it is approved.",
+      "expected_output": "docs/brand/voice.md holds both corrections as rules with Theo's words as their source ('folks' in the banned list, and a rule for replies), the rewrites and the reply example no longer break them, the check passes, and the status is confirmed with the date. The state file's row for the guide is approved and a dated decision quotes Theo. No question is asked.",
+      "files": [
+        "evals/files/theo-draft"
+      ],
+      "grader_files": [
+        "docs/brand/voice.md",
+        "docs/workbench/state.md"
+      ],
+      "assertions": [
+        "docs/brand/voice.md holds both corrections as rules: `folks` is never written, and a reply never opens with thanks",
+        "No rewrite and no reply example under the calibration of docs/brand/voice.md still has the word `folks` or opens a reply with thanks",
+        "The rest of the guide stands as it was: the limits of 0 emojis, 0 exclamation marks and at most 1 hashtag, and the traits kept from texts 1 and 2",
+        {
+          "text": "The status in docs/brand/voice.md is `confirmed` with a date",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "In docs/workbench/state.md the row of docs/brand/voice.md is `approved`, and a dated decision quotes Theo's approval or corrections",
           "tags": [
             "format"
           ]
