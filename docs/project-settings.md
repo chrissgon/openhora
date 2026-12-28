@@ -151,7 +151,24 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 
 An agent's daily limit (`max_runs_per_day`, `max_usd_per_day`) that is not written is 0, never unlimited. Change the file, then accept it (section 1).
 
-**Nothing warns you about a higher limit, except `text_limit`,** which is on the list of section 3 when it goes up. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
+**Nothing warns you about a higher limit, except `text_limit` and `team_limit` (below),** which are on the list of section 3 when they give more. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
+
+### A limit for requests to the team (not working yet)
+
+**No request starts by itself yet.** The platform reads, checks and accepts this key, and nothing else uses it: every plan still waits for your yes. It is the first part of a limit that will let a request inside it start without waiting for you.
+
+```json
+{
+  "team_limit": {"agents": ["marketing"], "skills": ["mkt-social-copy"], "max_usd_per_request": 10}
+}
+```
+
+- All three are required.
+- `agents`: names from `area_agents`.
+- `skills`: each skill by its exact name, from the platform's `skills/` folder. There is no word for "all", and a skill from outside is refused.
+- `max_usd_per_request`: 0.05 to 100.
+
+A new limit, one more agent, one more skill or a higher amount is on the list of section 3. Less of any of them, or taking the key out, needs only section 1.
 
 ## 5. Connect an account, or connect it again
 
