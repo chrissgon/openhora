@@ -131,7 +131,8 @@ def test_blocks_copied_unchanged_pass_and_changed_or_missing_ones_do_not(tmp_pat
         "missing.html - - [filters/default]: changed: the block has no file",
     ]
     code, out = check(tmp_path, {"bare.html": page("<p>Saved.</p>")}, "--blocks", "blocks")
-    assert code == 0 and "no element has data-block" in out["warnings"][0]
+    assert code == 1 and out["errors"] == [
+        "bare.html - - page: changed: no element has data-block and data-state: nothing compared"]
 
 
 @pytest.mark.skipif(NODE is None, reason="node is not on PATH")

@@ -15,8 +15,8 @@
 //   contrast  text under 4.5:1 (3:1 from 24 px, or 19 px bold) on the first opaque background behind it;
 //             over an image or a gradient it is a warning, not a problem
 //   changed   (with --blocks) an element with data-block and data-state whose markup is not the one in the
-//             block's file (spaces and comments ignored), or a block the page uses that has no file. A page
-//             with no such element is a warning.
+//             block's file (spaces and comments ignored), a block the page uses that has no file, or a page
+//             with no such element at all.
 // Not checked: pseudo-elements, the fills and strokes of an SVG, the text typed in a form control, what an
 // element that is not an ancestor paints behind a text, and styles that change a block without changing its markup.
 //
@@ -360,7 +360,7 @@ try {
             compare = false; // the markup is the same at every width and mode
             const used = (await page.evaluate(`(${blocksInPage})()`)).filter((u) => u.state !== null);
             if (used.length === 0) {
-              note(warnings, `${file} - - page: changed: no element has data-block and data-state: nothing compared`);
+              note(errors, `${file} - - page: changed: no element has data-block and data-state: nothing compared`);
             }
             for (const { block, state, markup } of used) {
               const at = `${file} - - [${block}/${state}]: changed:`;

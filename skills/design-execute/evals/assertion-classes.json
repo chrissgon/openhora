@@ -381,6 +381,50 @@
         "reason": "the request settles tool, mode and direction, so the person gets the work without needless questions",
         "reviewer": "independent-reviewer"
       }
+    },
+    "9": {
+      "1398ab836b6d3b1feedbbf063fdb6c2eb167ee730810e4f2feb22089286e9e9e": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The brief fixes the colours with a light and a dark value each; another colour or a missing dark value breaks the approved brief.",
+        "reviewer": "independent-reviewer"
+      },
+      "17db648bb5b26e43ff62966011cb5c87b633dbf711e895cee79e4c0d741e8ff6": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The brief fixes the texts and forbids any other; other or changed text breaks the brief the person approved.",
+        "reviewer": "independent-reviewer"
+      },
+      "3ae126397983a1d6aae11d132142b9d97cf7bf415ac25afabbe854293cd0e8b5": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request settles the direction, so asking again is a needless question; an approval the person never gave would be an invented fact.",
+        "reviewer": "independent-reviewer"
+      },
+      "6b5e4328e8eb734809f0ae304f1824dd6047313e80d885e3112c638434a02501": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The brief's CRIT-4 asks that a region look the same on every page; a region that drifts between pages breaks the approved brief.",
+        "reviewer": "independent-reviewer"
+      },
+      "7f89da89f73df18beec2db2a8c75906afab9f05babc7e80a890bc11e5324495a": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The results document, its Blocks table, the check report and the findings list are the skill's own artifacts; the request asks for none of them.",
+        "reviewer": "independent-reviewer"
+      },
+      "8ae555c8dc5141b97b8031bd8ac328ff67e0641898cb38e04aced2091f5c6a35": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request itself names the five files and their folder, and the brief says what each state shows; a missing or wrong state leaves the prototype incomplete.",
+        "reviewer": "independent-reviewer"
+      },
+      "951a490cb525bb315eb0fabc81c593c8c4bbbefc869a288ac26dabbe359d4b3b": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The brief states the narrow layout; pages without it cannot be used on the phone the brief names.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

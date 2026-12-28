@@ -8,6 +8,6 @@
 
 **Rejected.** A table of blocks in `design-system` (a second list of the same regions, which a model must keep equal to the first); a brief of type `blocks` (it changes `design-brief` too, for a list the brief already has); blocks in round 1 (three directions times all blocks, while round 1 chooses the look); the person approving each block (the goal is the opposite); a longer list of rules for the eye (most rules of one product belong to that product).
 
-**Choices made while building.** A finding is named `F-<n>` in the Critique list, and a block's check is `ok` or `finding F-<n>`, so that the lint can tell that the finding exists. A page with no marked element, compared with `--blocks`, is a warning. An element wholly left of the page is a closed panel and is not reported.
+**Choices made while building.** A finding is named `F-<n>` in the Critique list, and a block's check is `ok` or `finding F-<n>`, so that the lint can tell that the finding exists. A page with no marked element, compared with `--blocks`, is a problem: else leaving the attributes out passes with nothing compared. An element wholly left of the page is a closed panel and is not reported.
 
 **Not proven here.** That blocks first makes a better screen is what the trial and the lab test measure; no model was run to build this.
