@@ -16,7 +16,7 @@ Sending back releases, approves, sends and publishes nothing: what waited on the
       blocking or high finding names a line of a file of the request's change set (`points`). The caller offers nothing for a
       review whose change set is blocked or was not read, and turns "auto" into "person" when the card waits for the person
       anyway: an ending other than `done`, work of an earlier try left out, a declared file left out
-      (`not_placed`), a mandatory milestone.
+      (`not_placed`), a mandatory milestone. Never "auto" for the review the person added to a job done in one go.
   send_back(ctx, pending_id, by, actor)
       the send-back itself (store review_send_back): the decision resolved `sent_back`, a repair task of the role `repair`
       added, the review waiting on it. The repair keeps the milestone, model, language, limits and `web_off` of the code task
@@ -139,7 +139,7 @@ def offered(ctx: dict, task: dict, verdict, texts, changed_paths, start):
         _agent(ctx)
     except ValueError:
         return None
-    auto = (verdict == "request changes" and changed_paths == [] and rounds(rows, task) == 0
+    auto = (verdict == "request changes" and not autonomy.last_review(task) and changed_paths == [] and rounds(rows, task) == 0
             and _planned_with_the_round(ctx, task) and points(texts, start))
     return "auto" if auto else "person"
 

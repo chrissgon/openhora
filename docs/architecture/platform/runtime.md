@@ -797,7 +797,7 @@ The limit's text and the stage that built it come from the contract's table; the
 | `release` | `--id` `[--send-back]` | `release` |
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
-| `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` | `plan_level` |
+| `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` `[--model]` `[--review]` | `plan_level` |
 | `retry` | `--task` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
@@ -977,7 +977,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `release` | `release` | terminal, chat, page, mcp, messaging | no | release a delivery (it stays a draft) |
 | `approve` | `approve` | terminal, chat, page, messaging | no | approve a plan or an acceptance (a plan: --go-ahead <task key>, repeated, drops that task's derived waits); an effect is approved with its hash, in the terminal, on the page, or on a messaging app the project grants that effect's word (from a card that carried the whole text) |
 | `reject` | `reject` | terminal, chat, page, messaging | no | reject a plan, an acceptance or an effect |
-| `plan_level` | `plan-level` | terminal | no | change a plan before you approve it: the size of the change (--level small, standard or large), or a large one in steps and not in one go (--form steps, or one-go); --delivery for a request of several: a new plan replaces the old one, which can no longer be approved |
+| `plan_level` | `plan-level` | terminal | no | change a plan before you approve it: the size of the change (--level small, standard or large), or a large one in steps and not in one go (--form steps, or one-go), the model that does the work (--model, or auto), a review at the end of a large job (--review <model>, or off); --delivery for a request of several: a new plan replaces the old one, which can no longer be approved |
 | `retry` | `retry` | terminal, chat, page, messaging | no | make a failed or blocked task ready again |
 | `go_ahead` | `go-ahead` | terminal, page | no | go ahead on a task that waits for another request's task: its derived waits end (with drop-after, its after wait) |
 | `cancel` | `cancel` | terminal, chat, page, messaging | no | cancel a request at any moment, even while a task of it runs: the run is ended and returns nothing, what it used so far is spent |

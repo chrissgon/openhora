@@ -634,6 +634,7 @@ LEVEL_NAMED: You chose this work, so it has every step.
 LEVEL_NOT_READ: Size not known: every step.
 LEVEL_NO_SMALL: Not small: it may touch security.
 LEVEL_ONE_JOB: Large: one job in one go, with no separate review. Read the changes before you accept them.
+LEVEL_ONE_JOB_REVIEW: Large: one job in one go, then a review by model-x. A review can miss a fault: read the changes before you accept them.
 LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
@@ -678,6 +679,7 @@ MA_WITHHELD: That e-mail looks like it holds a password or a key, so I did not h
 MC_ASK_BODY: What should the e-mail to ana@mail.example say? I will word the text, and you will see it on the card. To send your words exactly as you write them, start with "exact text:".
 MC_REPLY_NOT_WORDED: I could not word this reply, so the card shows your own words as you wrote them. Check the text before you approve.
 ML_LIST_MOVED: The list I showed has changed since: ask for the list again, then tell me the number.
+MODEL_YOURS: model-x will do it: you chose it.
 MORE_LINE: And 3 more waiting. Send "/pending" to list them.
 MR_ASK: Which e-mail? Say its number, or some words of its sender or subject.
 MR_BODY_CUT: … (text cut)
