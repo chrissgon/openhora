@@ -804,3 +804,78 @@ def test_a_folder_put_back_before_the_end_leaves_its_lines_and_no_record(tmp_pat
     stop()
     assert code == 0 and out["evidence"]["written"] is True and "record" not in out["evidence"]
     assert dropped_files(skill) == [] and t.evidence_of(skill)[0][1]
+
+
+# --- a refused event stays refused when the folder is put back -------------------------------------------------------------------
+
+def unrecorded(monkeypatch, capsys, skill, argv):
+    """A complete event whose runs were staged from an edited SKILL.md, removed before the end so that no record can be written;
+    the original text is put back afterwards."""
+    original, real = (skill / "SKILL.md").read_text(), er.early_end_stats
+
+    def gone(*args, **kwargs):
+        (skill / "SKILL.md").unlink()
+        return real(*args, **kwargs)
+    monkeypatch.setattr(er, "early_end_stats", gone)
+    code, out, _ = ended_changed(monkeypatch, capsys, skill, argv)
+    monkeypatch.setattr(er, "early_end_stats", real)
+    assert code == 1 and dropped_files(skill) == []
+    (skill / "SKILL.md").write_text(original)
+    return out
+
+
+def only_the_record(skill):
+    (path, (record,)), = dropped_files(skill)
+    assert list((skill / "evals" / "evidence").glob("*.jsonl")) == [path]
+    return path, record
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_the_close_of_a_refused_event_with_the_folder_put_back_leaves_the_record(tmp_path, monkeypatch, capsys, kind):
+    skill = demo(tmp_path, monkeypatch)
+    original = es.content_hash(str(skill))
+    out = unrecorded(monkeypatch, capsys, skill, KINDS[kind][0])
+    runs = sc.benchmark(tmp_path, out)["expected_runs"]
+    before = t.calls(tmp_path)
+    result, _ = close(capsys, FOLDER)
+    path, record = only_the_record(skill)
+    assert t.calls(tmp_path) == before and result["evidence"]["record"] == str(path.relative_to(tmp_path))
+    assert record["content_sha256"] == original and record["found_sha256"] is None  # what was found when it was refused
+    assert (record["planned_runs"], record["scored_runs"]) == (runs, runs)
+
+
+def test_the_resume_of_a_refused_event_with_the_folder_put_back_is_refused(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch)
+    unrecorded(monkeypatch, capsys, skill, ["--skill", "demo"])
+    err = sc.refused(capsys, ["--resume", FOLDER])
+    assert sc.named(err)[0] == ["--close", FOLDER] and not (skill / "evals" / "evidence").exists()
+
+
+def test_a_new_event_beside_a_refused_one_names_the_close_and_no_resume(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch)
+    unrecorded(monkeypatch, capsys, skill, ["--skill", "demo"])
+    err = sc.refused(capsys, ["--skill", "demo"])
+    assert sc.named(err)[0] == ["--close", FOLDER] and "--resume" not in err
+
+
+def test_the_record_of_a_refused_event_counts_a_run_at_the_cap(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch, fail_q_with_m=99)
+    t.configure_gate(tmp_path, max_resumes=1, retries=0)
+    assert ended(capsys, ["--skill", "demo"])[0] == 1
+    unrecorded(monkeypatch, capsys, skill, ["--resume", FOLDER])
+    close(capsys, FOLDER)
+    _, record = only_the_record(skill)
+    assert record["scored_runs"] == record["planned_runs"] > 0
+
+
+def test_a_crash_after_the_record_keeps_it_when_the_folder_is_put_back(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch)
+    original = (skill / "SKILL.md").read_text()
+    _, out, _ = ended_changed(monkeypatch, capsys, skill, ["--skill", "demo"])
+    path, _ = only_the_record(skill)
+    kept = path.read_bytes()
+    state = {k: v for k, v in state_of(tmp_path, out).items() if k != "dropped"}
+    (tmp_path / FOLDER / "event.json").write_text(json.dumps({**state, "state": "open", "written": None}))
+    (skill / "SKILL.md").write_text(original)
+    close(capsys, FOLDER)
+    assert only_the_record(skill)[0].read_bytes() == kept

@@ -3108,7 +3108,8 @@ def drop_event(o, gate, control, event, it_dir, found):
     if record_needs_folder(o, gate):
         die(f"{skill_folder(o)} holds no SKILL.md, and the event {rel} is open: put the folder back, with any content, and close "
             "again. Nothing was written and the event stays open.", 2)
-    path, scored, planned, problem, code = write_dropped_record(o, gate, control, event, it_dir, found)
+    path, scored, planned, problem, code = write_dropped_record(o, gate, control, event, it_dir, found,
+                                                                scored=(event.get("refused") or {}).get("scored_runs"))
     if problem:
         die(problem, code)
     write_json(state_file, {**event, "state": "closed", "written": path, "dropped": True})
@@ -3271,7 +3272,8 @@ def run_event(argv, cleanup):
     origin_dir = o.get("skill_dir")  # the folder of a skill from outside as the person keeps it
     if resumed is not None:  # before the cases, the keys, an import's audit or the container are read
         found = current_hash(status, skill_dir)
-        if found != resumed["content_sha256"]:
+        refused = resumed.get("refused")  # its end refused the evidence: a folder put back does not undo that
+        if refused or found != resumed["content_sha256"]:
             alone = held_alone(held_lock)
             if closing and not alone:  # its process would write its own state, and its evidence, over the record
                 die(f"the event {os.path.relpath(it_dir, ROOT)} is still running and its skill folder changed: close it when its process "
@@ -3280,7 +3282,7 @@ def run_event(argv, cleanup):
                 with open(os.path.join(it_dir, "event.json"), encoding="utf-8") as f:
                     if json.load(f) != resumed:  # its process ended between the first reading and the lock
                         die(f"the event {os.path.relpath(it_dir, ROOT)} ended while it was being closed: run the command again.", 2)
-                return drop_event(o, gate, control, resumed, it_dir, found)
+                return drop_event(o, gate, control, resumed, it_dir, refused["found_sha256"] if refused else found)
             die(changed_since(o, gate, resumed, it_dir, running=not alone), 2)
     if resumed is not None and not closing and EXECUTOR == "container" and resume_would_lose_evidence(gate, resumed):
         rel = os.path.relpath(it_dir, ROOT)
@@ -3523,7 +3525,7 @@ def run_event(argv, cleanup):
                 folder = os.path.relpath(os.path.dirname(other), ROOT)
                 shutil.rmtree(it_dir, ignore_errors=True)
                 theirs = state.get("options") or o  # the folder that event came from: two origins can share a skill's name
-                if current_hash(status, skill_folder(theirs)) != state.get("content_sha256"):
+                if state.get("refused") or current_hash(status, skill_folder(theirs)) != state.get("content_sha256"):
                     if event_running(os.path.dirname(other)):
                         die(f"the event {folder} of {o['skill']} is still running and the skill folder changed since it started: "
                             "wait until it ends; it says then what to run.", 2)
@@ -4086,6 +4088,10 @@ def run_event(argv, cleanup):
                                       f"(--close {rel})")
         elif found != start_hash and not closing:
             # A completed test whose evidence is refused leaves a record; when that cannot be written, the event stays open.
+            # Marked first: whatever happens from here on, --close and --resume leave no run line of this event, folder put back or not.
+            state_file = os.path.join(it_dir, "event.json")
+            with open(state_file, encoding="utf-8") as f:
+                write_json(state_file, {**json.load(f), "refused": {"found_sha256": found, "scored_runs": completed}})
             problem = f"{skill_folder(o)} holds no SKILL.md" if record_needs_folder(o, gate) else None
             if not problem:
                 try:
