@@ -43,5 +43,10 @@
       "text": "The change is on the current branch, as one commit over its base. It was made in one go and had no separate review: say so. Prepare its pull request into the base branch and stop at the confirmation gate: show the payload and ask."
     }
   },
-  "one_job_steps": "build-feature"
+  "one_job_steps": "build-feature",
+  "one_job_review": {
+    "title": "Review the whole job",
+    "text": "the change on the current branch was made in one go. The intent is the request itself: there is no specification, no design and no plan, so take the person's words as the task. Review the whole change against its base: list each thing the request asks and say where the change does it, run the project's fast checks and the tests of the changed files, and write the review, docs/engineering/reviews/<change>.md, with only findings a developer can act on (the location, the quoted line, why it fails, how to fix it). Look first for harm: a person's data lost or replaced, something approved or sent without their yes, a key shown, a refusal that can be passed by. For each, try it with a small script in a scratch copy before you say that it is safe. Fix nothing in this task. Under the heading `## Verdict` write exactly one of these, in English whatever the language of the review: approve, approve with changes, or request changes.",
+    "timeout_seconds": 3600
+  }
 }

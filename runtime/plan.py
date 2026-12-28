@@ -475,9 +475,10 @@ def code_before(task: dict, by_key: dict):
 
 
 def repairable(tasks: list) -> bool:
-    """Whether a plan holds a review with code work before it: its work may be sent back (issue #1449), which the plan says."""
+    """Whether a plan holds a review with code work before it: its work may be sent back (issue #1449), which the plan says. Not
+    the review a person added to a job done in one go: it always waits for them."""
     by = {t["key"]: t for t in tasks}
-    return any(t.get("skill") == autonomy.REVIEW_SKILL and code_before(t, by) is not None for t in tasks)
+    return any(t.get("skill") == autonomy.REVIEW_SKILL and not autonomy.last_review(t) and code_before(t, by) is not None for t in tasks)
 
 
 def from_skill(skill: str, title: str, root: str) -> list:
@@ -540,7 +541,8 @@ def level_line(entry: dict, say=phrases.en) -> str:
     """The sentence of one entry of a plan's `levels`: the size, when there is a choice of it, and why. A size nobody read
     is said once, by its reason alone, or by the size alone when the person asked for steps. A size read from the request may have no reason and ends with `why`, the model's own
     words, between quotation marks and with none inside, so that nobody takes them for the platform's. `say` gives a phrase in the reader's language (the stored body is English)."""
-    size = [say("LEVEL_ONE_JOB" if entry.get("one_job") else "LEVEL_" + entry["level"].upper())] \
+    size = [say("LEVEL_ONE_JOB_REVIEW").replace("{model}", entry["review"]) if entry.get("review")
+            else say("LEVEL_ONE_JOB" if entry.get("one_job") else "LEVEL_" + entry["level"].upper())] \
         if entry.get("offers") and (entry["reason"] != "LEVEL_NOT_READ" or entry.get("steps")) else []
     model = [say(entry["model_note"]).replace("{model}", entry["model"])] if entry.get("model_note") else []
     reason = [say(entry["reason"])] if entry["reason"] and not (entry.get("steps") and entry["reason"] == "LEVEL_NOT_READ") else []
@@ -857,12 +859,16 @@ def delivery_tasks(route: dict, k: int, flows: dict, root: str, pack, prefix: bo
         flow = flows[checked["flow"]]
         if level and flow_files.levels_of(checked["flow"], root):
             flow = flow_files.at_level(checked["flow"], level, flow_files.gated_skills(flow["tasks"], root), root,
-                                       one_job=route.get("security") is False, steps=route.get("form") == STEPS)
+                                       one_job=route.get("security") is False, steps=route.get("form") == STEPS, review=bool(route.get("review_model")))
         tasks = from_flow(flow, root, pack)
     elif checked["skill"] == BRIEF_SKILL:
         tasks = [dict(from_skill(BRIEF_SKILL, "Brief", root)[0], key="brief", milestone=True)]
     else:
         tasks = from_skill(checked["skill"], route.get("title") or checked["skill"], root)
+    for t in tasks:      # what the person chose on the plan (runtime/ops_plan_level.py)
+        model = route.get("review_model" if autonomy.last_review(t) else "work_model")
+        if model and t.get("skill"):
+            t["model"] = model
     if prefix:
         tasks = [dict(t, key=f"d{k}-{t['key']}", depends_on=[f"d{k}-{d}" for d in t["depends_on"]]) for t in tasks]
     return tasks
@@ -877,7 +883,7 @@ def _form(route: dict, name: str, level: str, root: str) -> dict:
     if route.get("form") == STEPS:
         return {"steps": True, "forms": [ONE_GO] if route.get("security") is False else []}
     if route.get("security") is False:
-        return {"one_job": True, "forms": [STEPS]}
+        return {"one_job": True, "forms": [STEPS], **({"review": route["review_model"]} if route.get("review_model") else {})}
     return {"forms": [STEPS]} if flow_files.one_job_of(name, root)[0] == name else {}      # else the plan has those steps already
 
 
@@ -907,6 +913,7 @@ def level_of(route: dict, flow: dict, root: str) -> dict:
             "security": security,
             "offers": [v for v in flow_files.LEVELS if v in offers] if len(offers) > 1 else [],
             **_form(route, flow["flow"], level, root),
+            **({"model": route["work_model"], "model_note": "MODEL_YOURS"} if route.get("work_model") else {}),
             **({"why": route["level_why"]} if read and route.get("level_why") else {})}
 
 

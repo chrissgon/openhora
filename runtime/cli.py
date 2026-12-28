@@ -183,7 +183,8 @@ approve   approves a plan (its tasks are created; pass the plan's hash, shown wi
 reject    rejects a plan or a request written on the task board: the request is cancelled. An effect rejected
           cancels its task, and nothing is sent.
 plan-level  changes a plan before you approve it: --id, --sha256 (the plan's hash), --level small, standard or large, or --form steps
-          (a large feature or code change in steps, not in one go; one-go takes that back), and
+          (a large feature or code change in steps, not in one go; one-go takes that back), --model <id> (it does the work; auto takes that
+          back), --review <id> (it reviews a job done in one go, before the pull request; off takes it away), and
           --delivery for a request of several. A new plan replaces the old one, which can no longer be approved. No router runs.
 run-next  runs the next ready task that the rules of the slots let in (runtime/parallel.py), in this process: one skill,
           once, in the eval container, on the model chosen for it (the request's, the task's, the agent's fixed model, the
