@@ -1174,7 +1174,10 @@ class Slots:
 
 def account_limit(out_dir, markers):
     """The words of an exhausted account in what a failed call left (the markers are the adapter's data:
-    "account_limit" of its eval.json), else None."""
+    "account_limit" of its eval.json), else None. None too when the key proxy stopped the call at its token budget
+    (budget_stop()): its 429 reads like the account's."""
+    if budget_stop(out_dir):
+        return None
     for name in ("response.md", "raw.json", "error.log", "stderr.log"):
         text = read_text(os.path.join(out_dir, name), 400000)
         for marker in markers or ():
