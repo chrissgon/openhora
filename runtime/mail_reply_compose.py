@@ -121,11 +121,17 @@ def _lost(body: str, reply: str, tag: str) -> bool:
     return not _numbers(body) <= _numbers(reply) | _in_words(reply, tag)
 
 
-# A link or an address of the person's: the model is shown a mark in its place and never the thing, and code puts the exact text back.
-WHOLE = re.compile(r"(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://|\bwww\.|\bmailto:)[^\s\u27e6\u27e7]+|[\w.+%-]+@[\w-]+(?:\.[\w-]+)+"
+# A link, an address or a name with "@" of the person's: the model is shown a mark in its place and never the thing, and code puts the exact text back.
+WHOLE = re.compile(r"(?:(?<![a-z0-9+.-])[a-z][a-z0-9+.-]*://|\bwww\.|\bmailto:)[^\s\u27e6\u27e7]+|[\w.+%-]+@[\w-]+(?:\.[\w-]+)+|(?<![\w@.])@\w(?:[\w.]*\w)?"
                    r"|(?<![\w.-])[^\W_](?:[\w-]*[^\W_])?(?:\.[\w-]+)*\.[^\W\d_]{2,24}\b(?:[/?#][^\s\u27e6\u27e7]*)?", re.I)
 MARK = re.compile("\u27e6(\\d+)\u27e7")
-ENDS = ".,;:!?\"'\u201d\u2019\u00bb>]}"      # punctuation after a link is the sentence's, not the link's
+ENDS = ".,;:!?\"'\u201d\u2019\u00bb>]}*`\u2026"      # punctuation and the sign of bold after a link are the sentence's, not the link's
+SLIP = re.compile(r"(?<![\w.@/:+%-])([^\W\d_]+)\.([^\W\d_]{2,})(?![\w@/:+%?#-]|\.\w)")      # "amanha.Avisa": a full stop with no space, when a capital follows (`_spaced`), is no link
+
+
+def _spaced(body: str) -> str:
+    """The text with a space after each full stop that ends a sentence and has none: without it two words of the person's would be hidden behind a mark as if they were a link."""
+    return SLIP.sub(lambda m: f"{m.group(1)}. {m.group(2)}" if m.group(2)[0].isupper() and m.group(2)[1:].islower() else m.group(0), body)
 
 
 def _held(body: str):
@@ -141,7 +147,7 @@ def _held(body: str):
         held.append(kept)
         return f"\u27e6{len(held)}\u27e7" + thing[len(kept):]
 
-    marked = WHOLE.sub(mark, body)
+    marked = WHOLE.sub(mark, _spaced(body))
     plain = mail_compose._plain(marked)
     if "@" in plain or mail_compose.LINK.search(plain) or (held and ("\u27e6" in body or "\u27e7" in body)):
         return None

@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_mail_reply_marks.py
 """
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -192,3 +193,21 @@ def test_a_reply_with_no_link_gets_the_reply_sentence_and_not_the_mark_sentence(
     model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": "aceito"}))      # validate: allow english-only -- the Portuguese span under test
     phone(world, "responde a Marlene aceito")      # validate: allow english-only -- the Portuguese line under test
     assert model.of("compose")[0]["system"] == mail_compose.prompt_template() + "\n" + mail_compose.REPLY_RULE
+
+
+def test_the_two_sentences_of_a_reply_are_the_measured_ones():
+    """The enabling entry pins the prompt file; these words stand outside it, so they are pinned here: another word needs a new measurement and the maintainer's decision."""
+    PINNED_HASHES = json.loads((Path(__file__).resolve().parents[2] / "scripts" / "tests" / "pinned_hashes.json").read_text(encoding="utf-8"))["pins"]
+    assert hashlib.sha256((mail_compose.REPLY_RULE + "\n" + mail_compose.MARK_RULE).encode("utf-8")).hexdigest() == PINNED_HASHES["compose_reply_rules"]
+
+
+@pytest.mark.parametrize("body,marked,held", [
+    ("*https://casa.example/f*", "*\u27e61\u27e7*", ["https://casa.example/f"]),      # the signs of bold are not the link's
+    ("https://casa.example/f\u2026 depois", "\u27e61\u27e7\u2026 depois", ["https://casa.example/f"]),
+    ("segue @loja_da_bia no insta", "segue \u27e61\u27e7 no insta", ["@loja_da_bia"]),
+    ("chego amanh\u00e3.Avisa o Jo\u00e3o", "chego amanh\u00e3. Avisa o Jo\u00e3o", []),      # a full stop with no space hides no words
+    ("fala com o Dr.Silva", "fala com o Dr. Silva", []),
+    ("segue o contrato.pdf", "segue o \u27e61\u27e7", ["contrato.pdf"]),
+])
+def test_what_stands_behind_a_mark(body, marked, held):
+    assert mail_reply_compose._held(body) == (marked, held)
