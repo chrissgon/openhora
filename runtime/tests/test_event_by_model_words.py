@@ -1,8 +1,8 @@
 """An event that exists is found by what the model named (part of issues 1381 and 1378; runtime/ops_interpret.py, runtime/event_lookup.py, runtime/event_series.py).
 
 No verb list chooses the operation for an unusable answer; a question mark does not refuse a change or a cancel the model named (a condition and two verbs still do); the model's
-own words for the event are not refused by the list of other objects; a number the model gave and the line writes needs no numbered form; and the day of a series is read from the
-model's day or event words, never from the rest of the line.
+own words for the event are not refused by the list of other objects; a number the model gave opens no card when the line is no numbered form; and the day of a series is read
+from the model's day or event words, never from the rest of the line.
 
 The real family path and cards over test_calendar_write.py's stand-in services (a Google calendar source read on 2026-10-21, the clock at 2026-10-21 15:00, -03:00) and a
 stood-in model: no model is called. Offline; every name is invented.
@@ -75,17 +75,18 @@ def test_the_models_words_for_the_event_are_not_refused_by_the_other_objects(wor
     assert len(opened) == 1 and removes(world, opened[0], target), reply
 
 
-def test_a_number_the_line_writes_is_used_with_the_models_time(world, monkeypatch):
+@pytest.mark.parametrize("line,number", [("cancela o jantar para 4 pessoas", "4"), ("apaga a tarefa 3", "3"), ("cancela os eventos 1 e 3", "1")])          # validate: allow english-only -- the lines under test
+def test_guard_a_number_the_model_gave_opens_no_card_outside_the_numbered_form(world, monkeypatch, line, number):
     ready(world, monkeypatch)
-    reply, opened = turn(world, monkeypatch, "o evento 1 tem que ser sexta às 10h", op_text("event-change", {"event": "1", "time": "sexta às 10h"}, time_iso="2026-10-23T10:00", weekday="fri"))          # validate: allow english-only -- the line under test
-    body = pending(world, opened[0])["body"] if opened else ""
-    assert len(opened) == 1 and "Dentist" in body and "Fri 23/10/2026 10:00" in body, reply
+    reply, opened = turn(world, monkeypatch, line, op_text("event-cancel", {"event": number}))
+    assert opened == [] and writes(world) == [], reply
 
 
-def test_a_number_that_is_the_hour_of_the_line_is_no_event(world, monkeypatch):
+def test_guard_a_number_after_an_old_list_moves_no_other_event(world, monkeypatch):
     ready(world, monkeypatch)
-    reply, opened = turn(world, monkeypatch, "o compromisso tem que ser sexta às 3", op_text("event-change", {"event": "3", "time": "sexta às 3"}, time_iso="2026-10-23T15:00", weekday="fri"))          # validate: allow english-only -- the line under test
-    assert opened == [], reply
+    turn(world, monkeypatch, "cancela o corte", op_text("event-cancel", {"target": "corte"}))          # validate: allow english-only -- the line under test
+    reply, opened = turn(world, monkeypatch, "o evento 3 tem que ser sexta às 10h", op_text("event-change", {"event": "3", "time": "sexta às 10h"}, time_iso="2026-10-23T10:00", weekday="fri"))          # validate: allow english-only -- the line under test
+    assert opened == [] and writes(world) == [], reply
 
 
 # --- a series: the day is the model's day or event words ----------------------------------------------------------------------------------------------------

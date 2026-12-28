@@ -1106,7 +1106,7 @@ def by_name(project: str, ctx: dict, said: str, sender, extras: dict, writes, no
 
 def open_event(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict, writes, now):
     """The reply for a decision to change or cancel an event (module text). `writes` is the module ops_natural_writes, which opens the card. A number WRITTEN in the line
-    (`args["event"]`) is the numbered form, or, when the line is no numbered form, that number with the model's time and title (`_by_number`); else the words the model took out of the line as the event's name and day (`spans` target, day: B''-lite, `_by_target`); else the
+    (`args["event"]`) is the numbered form; else the words the model took out of the line as the event's name and day (`spans` target, day: B''-lite, `_by_target`); else the
     whole line is the search text, as before."""
     op, time_ = decision["op"], decision.get("time")
     if asks_again(said, named=decision.get("kind") == "op"):          # a condition or two verbs: nothing is opened, whatever the model said; a question mark only when no model named the operation
@@ -1116,9 +1116,6 @@ def open_event(project: str, ctx: dict, decision: dict, said: str, sender, extra
     if "event" not in (decision.get("args") or {}) and (spans.get("target") or spans.get("day")):
         return _by_target(project, ctx, decision, said, sender, extras, writes, now)
     reading = nw.read(said, now, op=op)
-    number = (decision.get("args") or {}).get("event")
-    if number and (reading is None or "event" not in reading["slots"]) and _not_a_time(number, said, spans):
-        return _by_number(project, ctx, decision, int(number), said, sender, extras, writes, now)
     if reading is None or (not reading.get("say") and "event" in reading["slots"]):
         opened = writes.open_line(project, ctx, said, CHANNEL, sender, extras, hint=op)          # the call as before: the numbered form, or nothing the family reads
         if opened is not None:
@@ -1136,41 +1133,6 @@ def open_event(project: str, ctx: dict, decision: dict, said: str, sender, extra
     if kind == "unread":
         return _text(ctx, "EV_ASK_DAY")
     return _found(project, ctx, op, time_, spans, said, sender, extras, writes, now, text, kind, value)
-
-
-def _not_a_time(number, said: str, spans: dict) -> bool:
-    """Whether the number is written in the line outside every day and clock the time engine reads and outside the model's own time words: "sexta as 3" names no event 3."""
-    text = " ".join(said.split())
-    for piece in (spans.get("time"),):
-        cut = _cut(text, piece) if piece else None
-        text = cut if cut is not None else text
-    return re.search(rf"(?<![0-9]){int(number)}(?![0-9])", nt.without(text, nt._spans(nt.find(text)))) is not None
-
-
-def _by_number(project: str, ctx: dict, decision: dict, number: int, said: str, sender, extras: dict, writes, now):
-    """The reply for a change or a removal of the event whose number the model gave and the line writes, in a line that is no numbered form: the number with the model's time and
-    title. A clock with no day is asked (the day of a numbered event is not known here), and a time is checked as any time is."""
-    op, time_, spans = decision["op"], decision.get("time"), decision.get("spans") or {}
-    extras["stored"] = _text(ctx, "NW_PRIVATE_REPLY")
-    slots = {"event": number}
-    named = account_named(said, spans.get("title"))
-    if named:
-        slots["account"] = named
-    if op == "event-change":
-        if time_:
-            if _clock_only(time_, spans, now):
-                return _text(ctx, "IX_ASK_TIME")
-            problem = _past_problem(time_["local"], now)
-            if problem:
-                return _text(ctx, problem)
-            slots["start"] = time_["local"]
-        if spans.get("title"):
-            slots["title"] = spans["title"]
-        if "start" not in slots and "title" not in slots:
-            return _text(ctx, "EV_CHANGE_WHAT")
-    origins = {"event": "line-number", **({"account": "line-span"} if named else {}), **({"title": "line-span"} if "title" in slots else {}),
-               **({"start": turn_gate.time_origin(time_)} if "start" in slots else {})}
-    return writes.open_line(project, ctx, said, CHANNEL, sender, extras, seed=turn_gate.Seed({"op": op, "slots": slots}, origins))
 
 
 def _rest_of(said: str, spans: dict):
