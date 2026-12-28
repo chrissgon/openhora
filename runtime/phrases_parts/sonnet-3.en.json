@@ -1,0 +1,9 @@
+{
+  "package": "sonnet-3",
+  "table": {
+    "LEVEL_ONE_JOB": "Large: one job in one go, with no separate review. Read the changes before you accept them.",
+    "LARGE_CHOSEN": "{model} will do it: it is our choice for large code work.",
+    "LARGE_NOT_FINISHED": "{model} will do this large work. It did not finish a job this size in our test. Check the result with care.",
+    "LARGE_NOT_TESTED": "{model} will do this large work. We have not tested it on a job this size. Check the result with care."
+  }
+}

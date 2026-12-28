@@ -50,7 +50,8 @@ def gated(name: str) -> set:
 
 
 def at(name: str, level: str) -> dict:
-    return flow_files.at_level(name, level, gated(name), ROOT)
+    """The steps, never in one go (runtime/tests/test_large_plan.py holds that)."""
+    return flow_files.at_level(name, level, gated(name), ROOT, one_job=False)
 
 
 def raw(name: str) -> dict:
@@ -80,6 +81,8 @@ def test_large_is_the_flow_as_it_loads_and_hashes_as_today(name):
     assert at(name, "large") == flow
     bare = raw(name)
     bare.pop("by_level")
+    for key in ("one_job", "one_job_steps"):
+        bare.pop(key, None)
     for task in bare["tasks"]:
         task.pop("text_at", None)
     assert flow_files.template_sha256(flow) == flow_files.template_sha256(flow_files.normalise(bare, name, ROOT))
