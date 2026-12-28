@@ -48,6 +48,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import contextlib
 import fnmatch
 import hashlib
 import os
@@ -76,6 +77,8 @@ NAME_KEPT = "a file of this name is never brought back"
 LINKED_KEPT = "a folder on the way to this file is a link in the project: it is not written"
 CHANGED_KEPT = "the project's file changed while the run was in progress"
 UNREAD_KEPT = "the project's file cannot be read: it is not replaced"
+UNWRITTEN_KEPT = "the project's file could not be written"
+DELETED_KEPT = "the run deleted it; the project's file is left as it is"
 SECTION_START = "<!-- workbench:start -->"
 SECTION_END = "<!-- workbench:end -->"
 REMOVED_OPENINGS = ("Recording a use, where no hook does it:", "Skill check:")
@@ -549,9 +552,14 @@ def _cannot_be_written(target: str, others) -> bool:
 def _write(target: str, data: bytes) -> None:
     os.makedirs(os.path.dirname(target), exist_ok=True)
     temporary = f"{target}.{os.getpid()}.tmp"
-    with open(temporary, "wb") as f:
-        f.write(data)
-    os.replace(temporary, target)
+    try:
+        with open(temporary, "wb") as f:
+            f.write(data)
+        os.replace(temporary, target)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(temporary)
+        raise
 
 
 def returning(project: str, result: dict, base: dict, base_state, skill: str, *, cfg: dict, bound=(), versioned=(),
@@ -660,7 +668,11 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
             if after != before:
                 waiting.append({"path": rel, "class": cls, "before": before, "after": after, "data": data})
             continue
-        _write(target, data)
+        try:
+            _write(target, data)
+        except OSError:      # the others still go in, so that the record of what did is always made
+            kept.append({"path": rel, "class": cls, "reason": UNWRITTEN_KEPT})
+            continue
         if report is not None:
             state_report = {"accepted": report["accepted"], "rejected": report["rejected"]}
         returned.append({"path": rel, "class": cls})
@@ -669,7 +681,7 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
     for rel in sorted(changes["deleted"]):
         cls = path_rule.classify(rel, facts)
         if cls not in ("ignored", "versioned"):
-            kept.append({"path": rel, "class": cls, "reason": "the run deleted it; the project's file is left as it is"})
+            kept.append({"path": rel, "class": cls, "reason": DELETED_KEPT})
     return returned, kept, state_report
 
 

@@ -526,7 +526,7 @@ def test_the_allowed_rules_say_what_the_diagram_says():
     assert not allowed("providers/vcs/github.py", "scripts/validate.py")
     assert allowed("providers/vcs/github.py", "providers/secrets/resolver.py")
     assert not allowed("evals/eval_run.py", "runtime/lab.py")
-    assert not allowed("adapters/api/run_agent.py", "evals/eval_run.py")
+    assert not allowed("adapters/claude-code/run_text.py", "evals/eval_run.py")
     assert allowed("runtime/lab.py", "evals/eval_run.py")
     assert not allowed("runtime/ops.py", "evals/eval_run.py")
     assert allowed("runtime/cli.py", "runtime/ops.py") and not allowed("runtime/cli.py", "runtime/plan.py")
@@ -543,7 +543,7 @@ def test_the_allowed_rules_say_what_the_diagram_says():
     assert not allowed("runtime/mcp.py", "providers/store/sqlite.py") and not allowed("runtime/mcp.py", "runtime/lab.py")
     assert allowed("runtime/handlers/h.py", "runtime/cli.py") and not allowed("runtime/handlers/h.py", "runtime/ops.py")
     assert not allowed("scripts/doctor.py", "runtime/ops.py")
-    assert allowed("scripts/doctor.py", "adapters/api/run-agent.sh")  # T6: scripts/ may reach adapters/ (was asserted of scripts/runtime.py)
+    assert allowed("scripts/doctor.py", "adapters/claude-code/run-agent.sh")  # T6: scripts/ may reach adapters/ (was asserted of scripts/runtime.py)
 
 
 if __name__ == "__main__":

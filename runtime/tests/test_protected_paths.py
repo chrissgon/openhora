@@ -127,5 +127,5 @@ def test_a_protected_path_still_enters_the_copy(tree):
     made = ops.pending(path, out["pending_id"])["payload"]["changeset"]
     assert made["blocked"] is True and made["refused"] == [{"path": "src/app.py", "reason": "protected path"}]
     assert (project / "src" / "app.py").read_text() == "v1\n"
-    with pytest.raises(ops.OpsError, match="blocked"):
-        ops.release(path, out["pending_id"])
+    assert ops.release(path, out["pending_id"])["without"] == ["src/app.py"]      # released without it (#1456)
+    assert (project / "src" / "app.py").read_text() == "v1\n"

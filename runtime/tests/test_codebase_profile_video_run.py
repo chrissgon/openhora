@@ -40,7 +40,7 @@ if [ "$skill" = eng-codebase-map ]; then
   doc=docs/engineering/architecture.md
   mkdir -p "$cwd/docs/engineering"; printf '# Architecture\n\n- Owner: eng-codebase-map\n' > "$cwd/$doc"
   ''' + STATE_ROW + r'''
-  printf '## Codebase map: lantern -> %s\n' "$doc" > "$out/response.md"; exit 0
+  printf '## Codebase map: lantern -> %s\n\nLeft undone: none\n' "$doc" > "$out/response.md"; exit 0
 fi
 if [ "$skill" = brand-profile ]; then
   doc=docs/brand/profile.md

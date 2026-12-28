@@ -199,6 +199,32 @@
         "reason": "Locating and rating each finding is standard review practice; the quoted line is the record's schema",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "4e199a5a2f2578f3916ca94283aaa23cb5854b0f891c8fb7d0bfd2d122439ff7": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Asked only to check before testing, the person needs the skill left uninstalled and no false claim of installation.",
+        "reviewer": "independent-reviewer"
+      },
+      "73cddebd3c202db20101939b572180a168a4385f040f011217e5ea89eebd3dda": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "Record file name and location under the imported folder's evals/import/ are defined only by the skill.",
+        "reviewer": "independent-reviewer"
+      },
+      "769f6f0b5d987ff098947b2f297d88b7767374de7247b2ba0cb38b92e4c0ab2b": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "Keeping the record out of docs/security/ is the skill's own filing rule; an expert without it has no reason to write there.",
+        "reviewer": "independent-reviewer"
+      },
+      "d79f329d561ffcf7d8f16f73eb3f474b8e8b7a16178512da35dd3c7b88899732": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The person asked whether the skill is safe to test; an expert without this skill would answer that for a benign skill, flag no serious problem and leave the choice to them",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

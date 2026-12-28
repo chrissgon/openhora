@@ -781,6 +781,33 @@ def test_a_second_audit_keeps_the_first_record(capsys, tmp_path):
     assert si.audit_state(str(folder))["verdict"] == "do not install"
 
 
+def test_a_record_already_in_the_import_folder_is_used_in_place(capsys, tmp_path):
+    folder = passed(capsys, normalized(capsys))
+    record = vetting(folder / "evals" / "import", folder.name, filename="vetting-2030-01-02.md")
+    code, out = call(capsys, "audit", "--name", folder.name, "--record", str(record))
+    assert code == 0 and out["record"] == record.name and out["warnings"] == [], out
+    assert [p.name for p in (folder / "evals" / "import").glob("vetting*")] == [record.name]
+    assert json.loads((folder / "evals" / "import" / "audit.json").read_text())["record"] == record.name
+    assert si.audit_state(str(folder))["current"] is True
+
+
+def test_a_record_elsewhere_is_copied_into_the_import_folder(capsys, tmp_path):
+    folder = passed(capsys, normalized(capsys))
+    record = vetting(tmp_path, folder.name)
+    code, out = call(capsys, "audit", "--name", folder.name, "--record", str(record))
+    assert code == 0 and record.is_file()
+    assert (folder / "evals" / "import" / out["record"]).read_bytes() == record.read_bytes()
+
+
+def test_a_link_in_the_import_folder_given_as_the_record_is_refused(capsys, tmp_path):
+    folder = passed(capsys, normalized(capsys))
+    link = folder / "evals" / "import" / "vetting-2030-01-02.md"
+    link.symlink_to(vetting(tmp_path, folder.name))
+    code, out = call(capsys, "audit", "--name", folder.name, "--record", str(link))
+    assert code == 1 and "is not a file" in out["refused"], out
+    assert not (folder / "evals" / "import" / "audit.json").exists()
+
+
 # --- cases-template -------------------------------------------------------------------------------------------------------------
 
 def test_the_template_has_two_cases_to_fill_and_an_origin_file_and_never_writes_a_prompt(capsys):
