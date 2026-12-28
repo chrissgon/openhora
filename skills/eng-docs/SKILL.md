@@ -122,7 +122,7 @@ Approve only if all of the following hold:
 - Every written sentence that makes a claim has its run in "Claims run": the command and the line it printed.
 - A case the change does not cover, when a run found one, is stated in the documents.
 - The edits kept the documents' conventions: the formatter passes, and a converter or site that consumes them still builds.
-- No generated document was edited by hand, and no source file is in the working tree's changes.
+- No generated document was edited by hand, and this run changed no source file.
 - Follow-ups in other repositories name a file and a removal condition.
 - No rule or principle was added to an architecture or contribution document without the user.
 
