@@ -35,6 +35,7 @@ import ops_cancel
 import ops_flows
 import ops_instructions
 import ops_language
+import ops_large
 import ops_models
 import ops_runs
 import ops_say
@@ -199,21 +200,22 @@ def _combined(ctx: dict, request: dict, routed: list) -> dict:
     forced = ops_sources.forced_for(ctx, request["text"])  # the sources an @mention names are in the plan whatever the router chose
     mine = ops_language.project_of(cfg)
     exists = ops_waits._exists(cfg["project"])
+    large = ops_large.models(ctx, request)
     out = plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=[], forced=forced, project_language=mine,
-                       imported=_imported(cfg), exists=exists)
+                       imported=_imported(cfg), exists=exists, large=large)
     ops_flows.vet(ctx, out["tasks"])
     past = []
     for skill in dict.fromkeys(t["skill"] for t in out["tasks"] if t.get("skill")):
         past += core._stored(ctx, ctx["store"].task_runs_of_skill, skill)
     return plan.combine(request, routed, flows, skills, core.ROOT, pack=pack, limits=limits, past=past, forced=forced,
-                        project_language=mine, imported=_imported(cfg), exists=exists) if past else out
+                        project_language=mine, imported=_imported(cfg), exists=exists, large=large) if past else out
 
 
 def with_routes(decision: dict, routed: list) -> dict:
     """The plan decision with the routes it was built from (payload `routed`), when a delivery of it has a choice of level:
     `plan-level` (runtime/ops_plan_level.py) plans them again. What a route holds of the model's own words (`rest`, a quick
     answer's `next`) is stored masked, as the plan shows it."""
-    if not any(v["offers"] for v in decision["payload"].get("levels") or []):
+    if not any(v["offers"] or v.get("forms") for v in decision["payload"].get("levels") or []):
         return decision
     kept = []
     for entry in routed:

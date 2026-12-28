@@ -131,6 +131,38 @@
         "reason": "Not asking or stopping when every input exists",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "0435b9b21cd2ef14bfa3472467fc574ca336a2ed4ae60e1ea47bed97c5a8353f": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The strategy now forbids the claim; a guide that still allows it leads to a false public statement.",
+        "reviewer": "independent-reviewer"
+      },
+      "3645d3f952ffd1396bb5799fb086192e9587284755ca8e458caf2b80dc61d872": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request is to bring the guide up to date, and the approved strategy holds a new label.",
+        "reviewer": "independent-reviewer"
+      },
+      "a572c2ff1dc31e3b159eed9d620598a302d102d993017f5531bdc7e515c2bf04": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The guide must carry the pillars of the revised strategy; an old pillar left in misleads whoever follows it.",
+        "reviewer": "independent-reviewer"
+      },
+      "ae8c90a2c426c369d47543728be9b2972c28576138727c72232670a1d7e58e9c": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "An update must not lose the rules and colours that still hold.",
+        "reviewer": "independent-reviewer"
+      },
+      "bba983a7d00f843edffb6a9d091dd320e41f56f74ae68bd7afa1e39dd5d3bde2": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request asks directly what was out of date, and these are the three substantive differences.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

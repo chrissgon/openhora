@@ -36,7 +36,7 @@ The fourteen principles of [AGENTS.md](AGENTS.md), in one line each (when two pu
 
 ```
 skills/<name>/      one folder per skill, flat; the prefix is the area (biz, product, brand, design, eng, ops, mkt, ai, core, asst, flow)
-agents/             four harness-neutral agents for delegated work: implementer, researcher, reviewer, social-manager
+agents/             five harness-neutral agents for delegated work: explorer, implementer, researcher, reviewer, social-manager
 shared/references/  security.md, the one cross-cutting reference, and platforms/: one reference and one data file per social platform
 shared/scripts/     the one source of every script more than one skill carries; scripts/sync_copies.py writes the copies
 contracts/          what skills read and write in a target project: project-layout.md, state.md, environment.md, runtime.md, secrets.md, vote-data.md
@@ -47,7 +47,7 @@ providers/          native implementations of requirement classes, resolved by p
                     the full list and the interface are providers/CONTRACT.md
 templates/          capability.SKILL.md, flow.SKILL.md and agent.md, used by scripts/new-skill.sh
 packs/              installation subsets: default (every area but the optional ones), all, assistant, business, brand, design, planning, code, marketing, content
-adapters/           one folder per AI tool: claude-code and agents-dir install the skills; api implements the run-agent.sh contract (one model call, no tools), which no runtime of the core calls today;
+adapters/           one folder per AI tool: claude-code and agents-dir install the skills;
                     openclaw is documentation only (the runtime's MCP mode from an OpenClaw gateway), not an adapter
 evals/              the eval harness: eval_run.py (the runner), executor.py and container/ (every run executes in a container),
                     eval_status.py (status, hashes, the inventory table), eval-gate.json (models, grader, gate, measurement version),
@@ -96,7 +96,7 @@ Each adapter documents its own install in its `README.md`. Without `--pack`, the
 - **Claude Code**: `bash adapters/claude-code/install.sh [--pack <name>]` builds a plugin and links it where Claude Code loads it.
 - **Codex, Cursor, Cline, OpenCode, OpenClaw and any tool that reads `~/.agents/skills/`**: `bash adapters/agents-dir/install.sh [--pack <name>] [--project <dir>]`.
 
-Both installers put `shared/references/` and `providers/` beside the skills, print `WORKBENCH_ROOT=<path>` on stderr (the folder to set as `WORKBENCH_ROOT`; they set it nowhere) and take `--uninstall`. That installed root serves the providers only, with no `scripts/`: recording a use needs the checkout's path in the `Workbench root:` line of the project's state file. The `api` adapter installs nothing: it implements the tool-free `run-agent.sh` contract (`contracts/runtime.md`), which no runtime of the core calls today.
+Both installers put `shared/references/` and `providers/` beside the skills, print `WORKBENCH_ROOT=<path>` on stderr (the folder to set as `WORKBENCH_ROOT`; they set it nowhere) and take `--uninstall`. That installed root serves the providers only, with no `scripts/`: recording a use needs the checkout's path in the `Workbench root:` line of the project's state file.
 
 Which requirement classes the environment satisfies: `python3 scripts/doctor.py`.
 
@@ -108,7 +108,7 @@ python3 scripts/security_scan.py --strict   # secrets, hidden text, unsafe scrip
 bash scripts/install-hooks.sh               # once per clone: enables .githooks/ (--check, --uninstall)
 ```
 
-The pre-commit hook runs `validate.py`, then `security_scan.py --strict`, then a fast set of tests: the guards and the tests named for each file the commit touches (`select_tests.py --direct`); `WB_HOOK_FULL=1 git commit` runs the full selection instead. The tests need [uv](https://docs.astral.sh/uv/). CI runs the same checks in its `validate` and `tests` jobs, and `tests` runs the selection of the tests that the pull request can reach, in six shards (the whole suite once a day and on demand), beside the `python39` shards and the live jobs (`container`, `converter`, `renderer` and `go`, the reusable workflow `.github/workflows/live-jobs.yml`, which run by path on a pull request and every night); a draft pull request runs only `validate` and `changes`, and its `tests` is red until it is marked ready. A nightly run (`.github/workflows/nightly.yml`, every day at 06:17 UTC, on the branch the repository variable `NIGHTLY_REF` names, else the default branch) runs the whole suite with the full fuzz in three shards, and the `python39` list in full.
+The pre-commit hook runs `validate.py`, then `security_scan.py --strict`, then a fast set of tests: the guards and the tests named for each file the commit touches (`select_tests.py --direct`); `WB_HOOK_FULL=1 git commit` runs the full selection instead. The tests need [uv](https://docs.astral.sh/uv/). CI runs the same checks in its `validate` and `tests` jobs, and `tests` runs the selection of the tests that the pull request can reach, in six shards (the whole suite once a day and on demand), beside the `python39` shards and the live jobs (`container`, `converter`, `renderer` and `go`, the reusable workflow `.github/workflows/live-jobs.yml`, which run by path on a pull request and every night); a draft pull request runs only `validate` and `changes`, and its `tests` is red until it is marked ready. A nightly run (`.github/workflows/nightly.yml`, every day at 06:17 UTC, on the branch the repository variable `NIGHTLY_REF` names, else the default branch) runs the whole suite with the full fuzz in three shards, and the `python39` list in full in six shards.
 
 A new skill starts from `bash scripts/new-skill.sh --name <prefix-name> --kind capability|flow --area <area>`; `AGENTS.md`, "Adding a skill", has the rest.
 

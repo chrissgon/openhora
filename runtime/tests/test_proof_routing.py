@@ -198,6 +198,54 @@ def test_when_the_proof_does_not_hold_here_auto_has_no_candidate_and_falls_back(
     assert (r["mode"], r["proven"], r["autonomy"]) == ("fallback", False, "supervised")
 
 
+def keyed(*models):
+    return lambda model: model in models
+
+
+@pytest.mark.parametrize("lab_first", ["cheap", "dear"])
+def test_the_fallback_is_the_cheapest_reliable_model_whatever_the_image_and_is_supervised(facade, cfg, monkeypatch, lab_first):
+    facade["digest"] = OTHER
+    entry = dict(proof.row(cfg, "demo"), lab_models=[lab_first, "dear", "cheap"])
+    r = proof.route(cfg, "demo", WEB, model="auto", entry=entry)
+    assert (r["model"], r["mode"], r["proven"], r["autonomy"]) == ("cheap", "fallback", False, "supervised")
+
+
+def test_the_fallback_never_takes_a_model_without_a_key_while_another_has_one(facade, cfg):
+    facade["digest"] = OTHER
+    r = proof.route(cfg, "demo", WEB, model="auto", key_found=keyed("dear"))
+    assert (r["model"], r["key_missing"], r["autonomy"]) == ("dear", False, "supervised")
+    r = proof.route(cfg, "demo", WEB, model="auto", default="cheap", key_found=keyed("dear"))
+    assert (r["model"], r["key_missing"]) == ("dear", False), "the word auto was chosen, so the default without a key gives way"
+    r = proof.route(cfg, "demo", WEB, model="auto", default="dear", key_found=keyed("dear", "cheap"))
+    assert r["model"] == "dear", "the project's default comes first"
+    r = proof.route(cfg, "demo", WEB, model="auto", key_found=keyed())
+    assert r["key_missing"] is True and r["mode"] == "fallback"
+    r = proof.route(cfg, "demo", WEB, model="cheap", key_found=keyed("dear"))
+    assert (r["model"], r["key_missing"]) == ("cheap", True), "a model the person named is never replaced"
+
+
+def test_the_fallback_stays_with_the_first_lab_models_provider_while_it_has_a_key(facade, cfg):
+    facade["digest"] = OTHER
+    row = proof.row(cfg, "demo")
+    pairs = [dict(p, provider="home" if p["model"] == "dear" else "abroad") for p in row["pairs"]]
+    pairs.append(dict(next(p for p in pairs if p["model"] == "dear"), model="dearest", names=["dearest"], usage_mean={"input": 1e9, "output": 1e9}))
+    facade["table"]["models"]["dearest"] = dict(facade["table"]["models"]["dear"])
+    entry = dict(row, pairs=pairs, lab_models=["dearest", "cheap", "dear"])
+
+    def falls(*keys):
+        return proof.route(cfg, "demo", WEB, model="auto", entry=entry, key_found=keyed(*keys))["model"]
+
+    assert falls("cheap", "dear", "dearest") == "dear", "the cheapest of the same provider, not the cheapest of all"
+    assert falls("cheap", "dearest") == "dearest" and falls("cheap") == "cheap"
+
+
+def test_a_model_that_is_not_reliable_is_a_fallback_only_after_the_reliable_ones(facade, cfg):
+    facade["digest"] = OTHER
+    facade["standing"] = standing({"cheap": figures(band="watch"), "dear": figures()})
+    assert proof.route(cfg, "demo", WEB, model="auto")["model"] == "dear"
+    assert proof.route(cfg, "demo", WEB, model="auto", key_found=keyed("cheap"))["model"] == "cheap"
+
+
 def test_a_pair_reliable_only_through_community_evidence_is_chosen_and_held_for_review(facade, cfg):
     facade["standing"] = standing({"cheap": figures(source="community"), "dear": figures(source="lab")})
     r = proof.route(cfg, "demo", WEB, model="auto")

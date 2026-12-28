@@ -147,8 +147,9 @@ def scenario(ex, tmp_path):
     out = {}
 
     def norm(calls):
-        text = json.dumps(calls).replace(ex.names()["tag"], "<TAG>").replace(str(tmp_path), "<TMP>").replace(ex.ROOT, "<REPO>").replace(f"{os.getuid()}:{os.getgid()}", "<UID>")
+        text = json.dumps(calls).replace(ex.definition_hash(), "<DEFINITION>").replace(ex.names()["tag"], "<TAG>").replace(str(tmp_path), "<TMP>").replace(ex.ROOT, "<REPO>").replace(f"{os.getuid()}:{os.getgid()}", "<UID>")
         return json.loads(text)
+    write_lock(ex, tmp_path, True)      # a lock of its own: the committed one changes with every published image
     out["names"] = norm(ex.names())
     for label, with_image in (("ensure_published", True), ("ensure_local", False)):
         published = write_lock(ex, tmp_path, with_image)
@@ -199,6 +200,22 @@ def test_with_the_setting_unset_every_docker_call_is_the_one_made_before(tmp_pat
     assert all("label=wb.eval.extra_ca" in " ".join(c) for c in got["clean"][standard:] if c[0] in ("ps", "network", "image") and c[:2] != ["network", "rm"])
     got["clean"] = golden["clean"]
     assert got == golden
+
+
+def test_a_changed_key_proxy_is_built_again_beside_the_published_run_image(tmp_path):
+    """A machine that ran the definition before has its proxies' images and the run image. The key proxy's file changed and the lock names
+    the same run image (image_lock.py --same-image-as): the two proxies are built from this checkout, and the run image is neither
+    built nor pulled."""
+    ex = load()
+    ex._NATIVE["platform"] = "linux/arm64"  # the fake daemon is arm64, whatever docker this machine has
+    published = write_lock(ex, tmp_path)
+    now = ex.names()
+    before = {"wb-eval-keys:28d1b2ea586f", "wb-eval-proxy:28d1b2ea586f"}
+    assert not before & {now["keys_image"], now["proxy_image"]}
+    ex.docker = daemon = Daemon(present={published["ref"], *before}, digests={published["ref"]: [published["ref"]]})
+    assert ex.ensure()["image_digest"] == published["manifest_digest"]
+    built = [(c[c.index("-t") + 1], os.path.basename(c[-1])) for c in daemon.calls if c[0] == "build"]
+    assert sorted(built) == [(now["keys_image"], "keyproxy"), (now["proxy_image"], "proxy")] and not [c for c in daemon.calls if c[0] == "pull"]
 
 
 # --- the file ---------------------------------------------------------------------------------------------------------------

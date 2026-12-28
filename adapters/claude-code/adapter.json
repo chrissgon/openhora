@@ -19,6 +19,7 @@
   "eval_runner": "run-prompt.sh",
   "runtime_runner": "run-agent.sh",
   "stops_at_cost": true,
+  "cost_stop_marker": "\"subtype\": \"error_max_budget_usd\"",
   "text_runner": "run-text.sh",
   "text_files": [
     "run-text.sh",
@@ -27,6 +28,16 @@
   ],
   "login_billing": "subscription",
   "secrets": [
+    {
+      "name": "ANTHROPIC_API_KEY",
+      "purpose": "an API key of the Claude models' provider, which the command-line tool can use in place of the login token; no model of the gate file uses it today",
+      "permission": "an API key with a spend limit",
+      "billing": "metered",
+      "readers": [
+        "adapters/claude-code/run-prompt.sh"
+      ],
+      "store_username": "anthropic"
+    },
     {
       "name": "CLAUDE_CODE_OAUTH_TOKEN",
       "purpose": "the eval runs and gradings of a model that runs through this adapter, inside the eval container, where the CLI's login and the keychain do not exist",

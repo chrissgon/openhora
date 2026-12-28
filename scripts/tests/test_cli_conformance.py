@@ -14,6 +14,18 @@ The checks, each applied to each script:
                    convention (scripts/tests/test_report_convention.py). The run that produces the record is
                    listed in cli_conformance_report_runs.json, since only the script knows a valid call.
 
+Commands and modules. Every file directly under skills/*/scripts is probed, except a module: a file of which
+BOTH hold, read from the file itself and not from a list of names or a header comment:
+
+  imported         another script of the same folder imports it by a relative path (`.mjs`: an import of
+                   "./<file>"; `.py`: `import <name>` or `from .<name> import`; `.sh`: `source` or `.`).
+  no way in        it reads no arguments and has no entry point of its own: none of the marks of ENTRY_MARKS
+                   for its language (argv, argparse, __main__, standard input, `$1`, `$@`, a `#!` line, ...).
+                   A mark in a comment counts too: in doubt the file is probed.
+
+The marks cannot name every way to read an argument, so a file left out is also run, with and without an
+argument, and must exit 0, print nothing and write nothing. A file nobody imports is always probed.
+
 Probes run in an empty folder, with no standard input and no route to the network, and never reach a
 script's work: `--help`, a flag without its value and an unknown flag are all refused while arguments are read.
 The unknown flag is given alone, so a script that ignores unknown flags but refuses a call without its
@@ -73,10 +85,45 @@ def load(name, path):
 report_problems = load("report_convention", HERE / "test_report_convention.py").report_problems
 
 
+# What shows that a file reads arguments or starts by itself, per language. Broad on purpose: a false mark
+# only means the file is probed.
+ENTRY_MARKS = {
+    ".py": re.compile(r"\A#!|\b(?:argv|argparse|getopt|optparse|__main__|stdin)\b"),
+    ".mjs": re.compile(r"\A#!|\b(?:argv|parseArgs|stdin)\b"),
+    ".sh": re.compile(r"\A#!|\$\{?[0-9@*#]|\b(?:getopts|shift|read)\b"),
+}
+
+
+def imports(source, suffix, target):
+    """Whether the text of a script imports the sibling file `target` by a relative path."""
+    name, stem = re.escape(target.name), re.escape(target.stem)
+    if suffix != target.suffix:
+        return False
+    if suffix == ".mjs":  # a statement at the start of a line, so that a comment is not one
+        return bool(re.search(r"""^[ \t]*(?:import|export)\b[^;'"]*?["']\./""" + name + r"""["']""", source, re.M))
+    if suffix == ".py":
+        return bool(re.search(rf"^[ \t]*(?:from[ \t]+\.?{stem}[ \t]+import\b|import[ \t]+{stem}\b(?!\.)"
+                              rf"|from[ \t]+\.[ \t]+import\b[^\n]*\b{stem}\b)", source, re.M))
+    return bool(re.search(rf"""^[ \t]*(?:source|\.)[ \t]+[^\n#]*/{name}(?=["' \t;]|$)""", source, re.M))
+
+
+def is_module(path, files):
+    """The two conditions of the docstring. `files` are the files of the same scripts/ folder."""
+    marks = ENTRY_MARKS.get(path.suffix)
+    if marks is None or marks.search(path.read_text(encoding="utf-8", errors="replace")):
+        return False
+    return any(other != path and imports(other.read_text(encoding="utf-8", errors="replace"), other.suffix, path)
+               for other in files)
+
+
 def skill_scripts(root=REPO):
-    """Every file directly under a skill's scripts/ folder, as a path relative to the repository."""
-    return sorted(str(p.relative_to(root)) for p in Path(root).glob("skills/*/scripts/*")
-                  if p.is_file() and not p.name.startswith("."))
+    """Every command directly under a skill's scripts/ folder, as a path relative to the repository: every
+    file there that is not a module (see the docstring)."""
+    folders = {}
+    for p in Path(root).glob("skills/*/scripts/*"):
+        if p.is_file() and not p.name.startswith("."):
+            folders.setdefault(p.parent, []).append(p)
+    return sorted(str(p.relative_to(root)) for files in folders.values() for p in files if not is_module(p, files))
 
 
 def probe_env():
@@ -421,6 +468,96 @@ def test_the_report_check(tmp_path):
     assert report_check(other, ["--file", "--report"], tmp_path, runs) == ["keys outside the shape: file"]
     found = probe(script, tmp_path)  # no run listed in the repository's own file for an invented script
     assert "has no run" in found["report"][0]
+
+
+
+# Which files are modules, and so are not probed. Each in a scratch tree.
+
+MODULE = "export const twice = (n) => n * 2;\n"
+IMPORTER = 'import { twice } from "./part.mjs";\nconsole.log(twice(Number(process.argv[2])));\n'
+
+
+def test_a_file_a_sibling_imports_that_reads_nothing_is_a_module(tmp_path):
+    main_script = invented(tmp_path, "main.mjs", IMPORTER)
+    invented(tmp_path, "part.mjs", MODULE)
+    assert skill_scripts(tmp_path) == [main_script]
+
+
+def test_a_python_and_a_shell_module_a_sibling_imports_are_not_probed(tmp_path):
+    kept = [invented(tmp_path, "main.py", "import sys\nfrom part import twice\nprint(twice(sys.argv[1]))\n"),
+            invented(tmp_path, "run.sh", '. "$(dirname "$0")/lib.sh"\ntwice "$1"\n')]
+    invented(tmp_path, "part.py", "def twice(n):\n    return n * 2\n")
+    invented(tmp_path, "lib.sh", "twice() {\n  echo twice\n}\n")
+    assert skill_scripts(tmp_path) == sorted(kept)
+
+
+@pytest.mark.parametrize("name,source", [
+    ("part.mjs", MODULE + "console.log(process.argv.length);\n"),
+    ("part.mjs", 'import { parseArgs } from "node:util";\nparseArgs({});\n' + MODULE),
+    ("part.mjs", "#!/usr/bin/env node\n" + MODULE),
+    ("part.py", "import sys\nprint(sys.argv)\n"),
+    ("part.py", "import argparse\nargparse.ArgumentParser().parse_args()\n"),
+    ("part.py", 'if __name__ == "__main__":\n    print(1)\n'),
+    ("part.py", "import sys\nprint(sys.stdin.read())\n"),
+    ("lib.sh", 'echo "$1"\n'),
+    ("lib.sh", 'for a in "$@"; do echo "$a"; done\n'),
+])
+def test_an_imported_file_that_reads_arguments_or_has_an_entry_point_is_probed(tmp_path, name, source):
+    invented(tmp_path, "main.mjs", IMPORTER)
+    invented(tmp_path, "main.py", "import part\n")
+    invented(tmp_path, "run.sh", "source ./lib.sh\n")
+    script = invented(tmp_path, name, source)
+    assert script in skill_scripts(tmp_path)
+
+
+def test_a_file_that_reads_nothing_and_nobody_imports_is_probed(tmp_path):
+    script = invented(tmp_path, "part.mjs", MODULE)
+    other = invented(tmp_path, "main.mjs", '// Not a command: it is imported from "./part.mjs".\n')
+    (tmp_path / "skills" / "core-demo" / "scripts" / "tests" / "test_part.py").write_text("import part\n")
+    assert skill_scripts(tmp_path) == sorted([script, other])
+
+
+def test_an_import_from_another_folder_does_not_make_a_module(tmp_path):
+    script = invented(tmp_path, "part.mjs", MODULE)
+    far = tmp_path / "skills" / "core-other" / "scripts"
+    far.mkdir(parents=True)
+    (far / "main.mjs").write_text('import { twice } from "../../core-demo/scripts/part.mjs";\n')
+    assert script in skill_scripts(tmp_path)
+
+
+def left_out(root=REPO):
+    """The files the probes leave out: every file directly under a skill's scripts/ folder that is a module."""
+    every = {str(p.relative_to(root)) for p in Path(root).glob("skills/*/scripts/*")
+             if p.is_file() and not p.name.startswith(".")}
+    return sorted(every - set(skill_scripts(root)))
+
+
+def silent(script, root=REPO):
+    """Whether a file does nothing when it is run, with and without an argument: exit 0 and no output."""
+    with tempfile.TemporaryDirectory() as cwd:
+        runs = [run(script, args, cwd, root) for args in ([], [UNKNOWN_FLAG])]
+        return all((r["code"], r["out"], r["err"]) == (0, "", "") for r in runs) and not os.listdir(cwd)
+
+
+def test_every_file_left_out_of_the_probes_does_nothing_when_run():
+    """The marks are read from the text and cannot name every way to read an argument, so what they leave out
+    is also run."""
+    found = left_out()
+    assert "skills/design-execute/scripts/browser.mjs" in found
+    if not all(shutil.which(RUNNERS[Path(s).suffix]) for s in found):
+        pytest.skip("a runner is not installed")
+    assert [s for s in found if not silent(s)] == []
+
+
+@pytest.mark.parametrize("source", [
+    "import fileinput\nfor line in fileinput.input():\n    print(line)\n",
+    "print(input())\n",
+    "import sys\nprint(sys.orig_argv)\n",
+])
+def test_a_command_the_marks_do_not_see_is_not_silent(tmp_path, source):
+    invented(tmp_path, "main.py", "import part\n")
+    script = invented(tmp_path, "part.py", source)
+    assert left_out(tmp_path) == [script] and not silent(script, tmp_path)
 
 
 def main(argv):

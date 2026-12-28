@@ -258,6 +258,9 @@ ONCE = ("host", "origin", "authorization", "content-type", "content-length", "tr
 # `media-src 'self' blob:` is there for the same reason (V1c-3, L71): a video waiting for its approval is fetched with the bearer header and played from a
 # `blob:` URL the page built. Never `data:`, and no other directive is widened.
 CSP = "default-src 'self'; img-src 'self' blob:; media-src 'self' blob:; frame-ancestors 'none'"
+SOURCE_FILE_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,39}-v[0-9]{1,9}\.[a-z0-9]{1,5}")   # the one name a version of a source is sent under
+SEALED = "sandbox; default-src 'none'; frame-ancestors 'none'"      # a file of a person's, of any type: nothing in it runs or loads, also when somebody opens the answer as a page
+DOWNLOADS = {"video-download": (DOWNLOAD_NAME, "video/mp4", CSP), "source-version-file": (SOURCE_FILE_NAME, "application/octet-stream", SEALED)}   # the name, the type and the policy of each
 # What a static file is served as. An extension not here is not served (the rule fails closed).
 TYPES = {
     ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -385,6 +388,8 @@ ROUTES = (
     _route("POST", "/projects/{p}/sources/{name}/refresh", "source-refresh", bind={"source_id": "name"}, take=(), hidden=("file",)),
     _route("POST", "/projects/{p}/sources/{name}/refresh/files", "source-refresh", bind={"source_id": "name"}, hidden=("file",), upload=True),
     _route("POST", "/projects/{p}/sources/{name}/description", "source-describe", bind={"source_id": "name"}, take=("description",)),
+    _route("GET", "/projects/{p}/sources/{name}/versions", "source-versions", bind={"source_id": "name"}, take=()),
+    _route("GET", "/projects/{p}/sources/{name}/versions/{id}/file", "source-version-file", bind={"source_id": "name", "version": "id"}, take=(), download=True),
     _route("GET", "/projects/{p}/attachments", "attachments", take=()),
     _route("GET", "/projects/{p}/items", "items", take=("source",)),
     _route("GET", "/projects/{p}/agenda", "agenda", take=("source",)),
@@ -979,13 +984,14 @@ def _operation(service: Service, route: dict, params: dict, query: str, body: by
         found = call()
         return 200, {**_headers(found["media_type"]), "Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer",
                      "Content-Disposition": "inline"}, found["data"]
-    if route["download"]:  # a delivered video: the operation hands the open file; it is sent in chunks as an attachment
+    if route["download"]:  # a delivered video, or a version of a source: the operation hands the open file; it is sent in chunks as an attachment
         found = call()
-        if not DOWNLOAD_NAME.fullmatch(str(found.get("name") or "")):
+        name, media_type, policy = DOWNLOADS[row["name"]]
+        if not name.fullmatch(str(found.get("name") or "")):
             found["stream"].close()
             return _error(500, "internal")
         disposition = 'attachment; filename="' + found["name"] + '"'
-        headers = {**_headers("video/mp4"), "Content-Security-Policy": CSP, "Referrer-Policy": "no-referrer",
+        headers = {**_headers(media_type), "Content-Security-Policy": policy, "Referrer-Policy": "no-referrer",
                    "Content-Disposition": disposition}
         return 200, headers, Streamed(found["stream"], found["size"])
     if row.get("job"):

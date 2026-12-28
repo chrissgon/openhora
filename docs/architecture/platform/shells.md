@@ -296,7 +296,7 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `release` | `--id` `[--send-back]` | `release` |
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
-| `plan-level` | `--id` `--sha256` `--level` `[--delivery]` | `plan_level` |
+| `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` | `plan_level` |
 | `retry` | `--task` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
@@ -550,6 +550,8 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | POST | `/projects/{p}/sources/{name}/refresh` | `source-refresh` | `source_id` from `{name}` | none | `file` | - |
 | POST | `/projects/{p}/sources/{name}/refresh/files` | `source-refresh` | `source_id` from `{name}` | every other argument | `file` | file upload |
 | POST | `/projects/{p}/sources/{name}/description` | `source-describe` | `source_id` from `{name}` | `description` | - | - |
+| GET | `/projects/{p}/sources/{name}/versions` | `source-versions` | `source_id` from `{name}` | none | - | - |
+| GET | `/projects/{p}/sources/{name}/versions/{id}/file` | `source-version-file` | `source_id` from `{name}`, `version` from `{id}` | none | - | streamed download |
 | GET | `/projects/{p}/attachments` | `attachments` | - | none | - | - |
 | GET | `/projects/{p}/items` | `items` | - | `source` | - | - |
 | GET | `/projects/{p}/agenda` | `agenda` | - | `source` | - | - |
