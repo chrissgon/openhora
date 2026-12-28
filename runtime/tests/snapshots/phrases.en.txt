@@ -720,7 +720,10 @@ NAT_READ_REPLY: (shown where it was asked)
 NAT_TYPE_IT: This changes something, so it is done by its command, not by a line of words. Send: /pending
 NAT_USED: I used: Ana Lima.
 NAT_WHICH_DECISION: Which decision? Say its number in the same line.
+NOTHING_NO_POSTS_PLANNED: Nothing to do: no posts are planned for the week.
+NOTHING_NO_REPLY: Nothing to do: nobody answered with the week's numbers.
 NOTHING_TO_ACT: Ana Lima: nothing waits for you to act on.
+NOTHING_UPSTREAM: Not needed: an earlier step had nothing to do.
 NOTHING_WAITS: Ana Lima: nothing waits for you.
 NOT_ACCEPTED: This project's settings are not accepted yet, so I did nothing. Whoever looks after the platform must accept them.
 NOT_ANSWERABLE: Pending decision 12 is a plan: it is approved or rejected, not answered.

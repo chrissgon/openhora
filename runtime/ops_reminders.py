@@ -301,7 +301,7 @@ def _forget_matching(project: str, words: list, channel, sender, at: str | None 
     """Find, among the sender's waiting reminders, the one whose words hold every word of `words` (what the person said of it, folded) and, with `at` (the hour the
     person said: "the 9 o'clock one"), whose moment is that hour. Without `at` and exactly one match it is cancelled as `reminder-forget` by number does; with `at`
     it is only shown ({"preview": ...}: an hour is not a name, so the bridge confirms). {"choose": [the reminders that match]} when several do, {"none": True}
-    when none does. With `preview` (CB-8: a line the interpreter or the router read, never the bridge's own forms) the one reminder that matches is only shown, as `reminder-forget` by number
+    when none does. With `preview` (CB-8: a line the interpreter read, never the bridge's own forms) the one reminder that matches is only shown, as `reminder-forget` by number
     shows it ({"preview": ..., "human": ...}), whatever the words: the person's yes is what cancels it."""
     ctx = core.context(project)
     cfg = ctx["cfg"]
