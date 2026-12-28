@@ -16,6 +16,7 @@ from pathlib import Path
 import pytest
 
 import standin_tree as st
+from unreadable_kit import bytes_of, unreadable
 from test_changeset import changeset, code, git, git_project, tree  # noqa: F401  (tree is a fixture)
 from test_effects import CODE, answers, provider_calls
 
@@ -430,6 +431,93 @@ def test_a_held_folder_that_is_not_the_effects_sends_nothing(tree):
     assert "nothing was sent" in str(refused.value) and read(tree) == MINE
 
 
+NEWER = "a newer line\n"
+OTHER = "docs/business/other.md"
+
+
+def not_placed(item) -> list:
+    return item["payload"].get("not_placed") or []
+
+
+def noted(item) -> list:
+    return [n[0] for n in item["payload"].get("notes") or []]
+
+
+def second_try(tree, monkeypatch, script: str, between=None, during=None):
+    """A first try that leaves the plan waiting, an answer, and a second try running `script`; `between` is the person's text
+    written before the second try, `during` the one written while it runs."""
+    path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) {script} ;;\nesac\n')
+    _out, item = ran(path)
+    if between is not None:
+        persons(tree, between)
+    ops.answer(path, item["id"], "Say more.")
+    if during is not None:
+        lab = st.load("lab")
+        real = lab.run_skill
+
+        def meanwhile(*args, **kwargs):
+            result = real(*args, **kwargs)
+            persons(tree, during)
+            return result
+
+        monkeypatch.setattr(lab, "run_skill", meanwhile)
+    _out, item = ran(path)
+    return path, item
+
+
+def test_a_document_of_git_ignore_that_cannot_be_read_is_never_replaced_by_a_code_run(tree, monkeypatch):
+    path = started(tree, ignored=True)
+    unreadable(monkeypatch, tree["project"] / PLAN)
+    _out, item = ran(path)
+    assert bytes_of(tree["project"] / PLAN) == MINE.encode()
+    assert {"path": PLAN, "class": "document", "reason": st.load("workcopy").UNREAD_KEPT} in item["payload"]["kept"]
+    assert not_placed(item) == []      # demo-code declares no output: what it does not declare holds nothing
+
+
+@pytest.mark.parametrize("script", ["echo v2 > src/app.py", f"echo again > {PLAN}"], ids=["left-alone", "written-too"])
+def test_a_waiting_text_that_changed_during_the_next_try_is_named(tree, monkeypatch, script):
+    _path, item = second_try(tree, monkeypatch, script, during=NEWER)
+    assert read(tree) == NEWER and held(item) == [] and not_placed(item) == [PLAN]
+    assert "RUN_FILES_CHANGED_MEANWHILE" in noted(item) and "RUN_DOCUMENTS_WAIT" not in noted(item)
+    autonomy = st.load("autonomy")
+    facts = autonomy.facts("a", autonomy.agents({"a": {"pack": "code", "mode": "autonomous"}}), [], "2026-01-01T00:00:00Z")
+    assert autonomy.review_action({"milestone": 0}, item, facts, True, False) == "hold"
+
+
+@pytest.mark.parametrize("case", ["the-person-put-it", "the-run-deletes-it"])
+def test_nothing_is_named_when_nothing_of_a_waiting_text_is_lost(tree, monkeypatch, case):
+    script, between = ("echo v2 > src/app.py", "run\n") if case == "the-person-put-it" else (f"rm {PLAN}", None)
+    _path, item = second_try(tree, monkeypatch, script, between=between)
+    assert not_placed(item) == [] and held(item) == []
+
+
+def two_waiting(tree) -> tuple:
+    path = git_project(tree)
+    persons(tree)
+    (tree["project"] / OTHER).write_text("theirs\n")
+    code(tree, f"echo run > {PLAN}; echo run > {OTHER}\n")
+    ops.request(path, "Change the app.", "code-demo")
+    _out, item = ran(path)
+    assert sorted(held(item)) == [OTHER, PLAN]
+    persons(tree, NEWER)
+    return path, item
+
+
+def test_a_mode_releases_nothing_when_one_waiting_text_cannot_be_placed(tree):
+    path, item = two_waiting(tree)
+    with pytest.raises(ops.OpsError) as refused:
+        ops_round._release(ops_core.context(path), item["id"], by="mode:autonomous")
+    assert f"changed in the project after the work was done: {PLAN}" in str(refused.value)
+    assert read(tree) == NEWER and (tree["project"] / OTHER).read_text() == "theirs\n"
+    assert ops.pending(path, item["id"])["status"] == "open"
+
+
+def test_the_person_still_releases_what_can_be_placed(tree):
+    path, item = two_waiting(tree)
+    done = ops.release(path, item["id"])
+    assert done["after"]["documents"] == {"placed": [OTHER], "left": [PLAN]}
+
+
 def test_a_persons_edit_is_never_carried_over_by_a_run_made_again(tree):
     path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) echo v2 > src/app.py ;;\nesac\n')
     _out, item = ran(path)
@@ -437,6 +525,7 @@ def test_a_persons_edit_is_never_carried_over_by_a_run_made_again(tree):
     ops.answer(path, item["id"], "Say more.")
     _out, item = ran(path)
     assert held(item) == [] and read(tree) == "a newer line\n"
+    assert not_placed(item) == [PLAN] and "RUN_FILES_CHANGED_MEANWHILE" in noted(item)
 
 
 def test_a_record_of_a_task_that_is_not_done_counts(tree):

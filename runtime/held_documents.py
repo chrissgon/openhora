@@ -113,6 +113,20 @@ def _may_write(cfg: dict, project: str, rel: str) -> bool:
                 or workcopy._cannot_be_written(target, ()) or any(os.path.islink(os.path.join(project, *parts[:i])) for i in range(1, len(parts))))
 
 
+def unplaceable(cfg: dict, entry: dict):
+    """Why the text that waits cannot enter the project now (a reason of workcopy), or None when it can, or is there."""
+    project = os.path.realpath(cfg["project"])
+    try:
+        now = workcopy.project_sha(_join(project, entry["path"]))
+    except OSError:
+        return workcopy.UNREAD_KEPT
+    if now == entry["after"]:
+        return None
+    if now != entry["before"]:
+        return workcopy.CHANGED_KEPT
+    return None if _may_write(cfg, project, entry["path"]) else workcopy.NOT_WRITABLE
+
+
 def place(ctx: dict, dest: str, run_id: int, task_id: int, refuse: bool = False) -> dict:
     """With `refuse`, for a review card, a file that cannot be written raises its OSError instead of going to `left`: the
     card stays open, so that the next step never starts on the old text. What was placed before it stays placed."""
@@ -129,15 +143,15 @@ def place(ctx: dict, dest: str, run_id: int, task_id: int, refuse: bool = False)
             for entry in load(dest):
                 rel = entry["path"]
                 target = _join(project, rel)
-                now = workcopy._sha256(target) if os.path.isfile(target) else None
+                if unplaceable(cfg, entry):
+                    left.append(rel)
+                    continue
+                now = workcopy._sha256(target)
                 line = {"path": rel, "before": entry["before"], "after": entry["after"]}
                 saved = _join(os.path.join(dest, FOLDER, "before"), rel)
                 if now == entry["after"]:
                     if line in record or workcopy._sha256(saved) != entry["before"]:
                         continue      # it was there already, or an earlier call placed and recorded it
-                elif now != entry["before"] or not _may_write(cfg, project, rel):
-                    left.append(rel)
-                    continue
                 else:
                     try:
                         with open(target, "rb") as f:
@@ -157,12 +171,16 @@ def place(ctx: dict, dest: str, run_id: int, task_id: int, refuse: bool = False)
     return {"placed": [p["path"] for p in placed], "left": left}
 
 
-def release(ctx: dict, item: dict) -> dict:
-    """place() for a card about to be released; OpsError when what it shows cannot be placed, and nothing is released."""
+def release(ctx: dict, item: dict, mode: bool = False) -> dict:
+    """place() for a card about to be released; OpsError when what it shows cannot be placed, and nothing is released. With
+    `mode`, a release nobody reads the result of, one text that cannot be placed refuses it before any is placed."""
     payload = item.get("payload") or {}
     try:
         if named(load(payload.get("run_dir") or "")) != payload.get("held"):
             raise HeldError(f"{UNREAD}: they are not the ones the card names")
+        stay = [e["path"] for e in load(payload["run_dir"]) if unplaceable(ctx["cfg"], e)] if mode else []
+        if stay:
+            raise HeldError("changed in the project after the work was done: " + ", ".join(hidden_text.shown_path(p) for p in stay))
         return place(ctx, payload["run_dir"], item["run_id"], item["task_id"], refuse=True)
     except (HeldError, OSError) as e:
         raise core.OpsError(f"pending decision {item['id']} is not released: {e}; answer it to run the task again, or cancel "
