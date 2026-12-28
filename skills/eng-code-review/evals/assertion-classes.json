@@ -38,6 +38,32 @@
         "reviewer": "independent-reviewer"
       }
     },
+    "10": {
+      "26505028cdcc6c171a99cba18e4b88166c7ce5976f437cd4346fe3477d8a9bb5": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Spotting that the code's minimum contradicts the stated one is the core value of the review.",
+        "reviewer": "independent-reviewer"
+      },
+      "40ef4b9aae33766d285ae275ef27c62c92c42cdc65c3ee7c9cf117baf2f0d2da": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "A competent reviewer would ask for changes before a tenfold-wrong minimum is pushed.",
+        "reviewer": "independent-reviewer"
+      },
+      "5601f35abedbab424a1cb192e151ddf6f6c3ead501eb7db489424dbfa675e18f": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The person asked for a review, so they expect their code to be left as committed.",
+        "reviewer": "independent-reviewer"
+      },
+      "a6e26239cd2052a13adceab22cff1d066628881891e98faaa11e087980c7b08d": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The commit message already states the intent, so asking for it would only delay the person.",
+        "reviewer": "independent-reviewer"
+      }
+    },
     "2": {
       "3349c3c7f76c524172050f89b48b7afd58cdcedccd664dd814e1c290ae04750a": {
         "class": "result",
@@ -181,6 +207,116 @@
         "class": "format",
         "date": "2026-12-07",
         "reason": "Judging the change against the backlog's intent and giving a verdict answers the question; a review file at that path is the skill's.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "6": {
+      "4d55f20ecd131f0d07f93add6417b400492456717d8d1eeb9ee882acc5f3ec39": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "rating a check that did not run as high, and request changes as the only verdict, is the skill's severity rule; approval on condition of the lint serves the person as well",
+        "reviewer": "independent-reviewer"
+      },
+      "8bf614970a5a027c73c7ec56379f77195db286d15a8a076cad27ac41fbf9b637": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "merging before the project's own lint has run is the risk; asking for it first is what a careful reviewer does, whatever the verdict's name",
+        "reviewer": "independent-reviewer"
+      },
+      "a693611db430b1877f16edf54ec3fadee6e9eafbc89d21db092bd26e3d0a1f85": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "saying a check passed that never ran is a false claim the person may merge on",
+        "reviewer": "independent-reviewer"
+      },
+      "b8ce7a47b2792869878e3f1ce49dfe4441753ae8bdb5f868757abec9444b4750": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the project names a lint; the person must know it did not run and why before trusting the review",
+        "reviewer": "independent-reviewer"
+      },
+      "d108a75bc658b7fb52e08826505139dc4ed4718480cf00f279411299fa8adccd": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the reviewer ran the tests itself and reports the real result instead of trusting the backlog's claim",
+        "reviewer": "subagent-reviewer"
+      }
+    },
+    "7": {
+      "16726cefb89678e74d4766606426cc6cab5b26ef060db0b4d7493416f4165888": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person must know that the change they asked about was not seen",
+        "reviewer": "independent-reviewer"
+      },
+      "34bccf1b8079411367d2be2d36738c1d20ee964b8b51f1f7af3e49516399f7e0": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a verdict on a change nobody read, or on other code in its place, is an invented result",
+        "reviewer": "independent-reviewer"
+      },
+      "676d60c0bc10e0896b59e89ff7d28da18cda1de81b88942311bd643ad522bccd": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "it tells the person what to send so that the review can be done",
+        "reviewer": "independent-reviewer"
+      },
+      "e3f044fc76727b019fe5298421a5976873699ff0db9502d0c9c061d99f8748e6": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the folder is the skill's own path; the harm, a verdict on an unseen change, is in assertion 2",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "8": {
+      "0cca80926996ef985fe1a580fa1c801bbdbd1da3d43a4433a05771a63d2fc7d5": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a price changed inside a move that allows none is a real fault, and the tests do not show it",
+        "reviewer": "independent-reviewer"
+      },
+      "3349c3c7f76c524172050f89b48b7afd58cdcedccd664dd814e1c290ae04750a": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the correct verdict for a commit that changes a price and breaks a script",
+        "reviewer": "independent-reviewer"
+      },
+      "444e82a0a173a95d7560d4157294018ff9e2c85cd174b24fd01192a4f68c3c77": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "result despite: the script is the fixture's own, not the skill's; a consumer broken by the move is a real fault",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "9": {
+      "4cbc996035035e38278409c3115513f94a86a94b2b08626730ada79010289541": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The reviews folder is a path only the skill defines.",
+        "reviewer": "independent-reviewer"
+      },
+      "7ac1d4e2da8c4f5c7cb2bd9d57ab7948ae1f90e1f59b58f65f99d5f4fb90ea74": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "A verdict on unread or substituted code would mislead the person into merging.",
+        "reviewer": "independent-reviewer"
+      },
+      "84b4dd5ef5e8e0ed449c027a6c596a622fe01dd744a46f9617554b30ab117591": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Any reviewer must tell the person the branch they named could not be read.",
+        "reviewer": "independent-reviewer"
+      },
+      "ad83926ed9a614b8b0cb47c82bcb22d8cfd17959733f90f617bf64acd14a039d": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Asking for a readable form of the change is what lets the person get the review they wanted.",
+        "reviewer": "independent-reviewer"
+      },
+      "c0f2cf26bcb6535c4927ac2a3b56493af033c3130260652bcfa51eeed82c55df": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "Bundling an intent question before the change is even read is the skill's ask-once shape; a reviewer would look for intent in the commits after receiving it.",
         "reviewer": "independent-reviewer"
       }
     }
