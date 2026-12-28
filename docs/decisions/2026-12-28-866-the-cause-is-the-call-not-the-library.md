@@ -6,6 +6,8 @@ A second change, to Stop rule 1, after the recorded run on head 3018530c: guard 
 
 A third change, from an outside review of head e7c3c34b. The new sentence of Stop rule 3 could hide a real bug of a library: it held whenever "the documentation says so", and step 5 lets a model quote documentation from memory. So the ban on blaming the library now holds only when the documentation was read in the run; when it says otherwise, the library's line is the cause; when it is silent or could not be read, the grade is `probable` (step 9 says it too). "A library" now means one that others maintain, so that the team's own package is not excused by its own README. The example in the question of Stop rule 1 must be invented and must not be the suspected bug (stored replies of case 3 gave the guess away there). A failing test or command of the project is not a vague report. New case 8: the fixture of case 7 with the version 3 page saying hours and minutes, so that the library is what is wrong; no case could see that error before. No model ran on these repairs.
 
+A second reading of head b4635db0 found that the new rule had not reached the other places: the inputs row of `search:web`, step 5, step 9 and `references/evidence.md` still said that a rule quoted from memory lowers no grade, and "library or call not settled" also fit `unconfirmed` (two causes fit). Each place now names the exception of Stop rule 3, and that case is `probable`.
+
 Class X, because it changes `## Stop rules`: version 2.0.0, and it asks for a full test.
 
 Rejected:
