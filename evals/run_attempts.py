@@ -119,6 +119,7 @@ def attempt(lab, spec, hooks, counts) -> dict:
                                   box={"root": root, "runner": spec["runner"], "pass": pass_env + list(extra),
                                        "network": "open" if web else "proxy",
                                        **({"local": spec["local"]} if spec.get("local") else {}),
+                                       **({"other": spec["other"]} if spec.get("other") else {}),
                                        **({"money": {**spec["money"], "usd": float(spec["max_cost"])}} if spec.get("money") else {})},
                                   **({"no_tools": True} if no_tools else {}))  # only when asked for
             # Before anything is read or stored: each passed value is replaced by a marker, by exact value.
@@ -151,7 +152,7 @@ def run(lab, spec, hooks=None) -> dict:
     spec is a dictionary: "dest" (the run folder), "names" (what a temporary folder must not carry), "label" (the
     run in a pause's record), "runner", "model" (the model id the runner is called with; it also names the model's web lock), "timeout", "max_cost", "web" (the adapter call), "account"
     ({"key", "markers", "probe"}; the key also names the account's place of the shared lock, none for a local model), "refusal_markers", "settings", "pass_env", "values", "control",
-    "retries", "prompt", "response_limit", and optionally "local" (a local model's description: the box's "local" of
+    "retries", "prompt", "response_limit", and optionally "other" (the box's "other" of evals/execution.py; only the task runtime gives it), "local" (a local model's description: the box's "local" of
     evals/execution.py run_group), "counts" (a dictionary updated in place) and
     "env_extra" ({name: value}, or a function of the attempt's fresh folder that returns one, called right before
     the adapter call: set in its environment and added to its box's passed names, never to the values replaced),

@@ -48,6 +48,7 @@ export const HELD_SENTENCES = Object.freeze({
   "a code task of the request runs": "Another code task of this request is running; code of one request runs one task at a time.",
   "could not start, tried again shortly": "It could not start just now; the next round tries again.",
   "start it by hand": "openhora never starts this kind of task by itself; run it from the terminal.",
+  "the chosen model cannot be used here": "The chosen model cannot be used here.",
   waiting: "The task waits for another task or request.",
   "no enabled agent owns the task": "No enabled agent owns this task.",
   other: "openhora held this task for a reason the page does not know.",
@@ -55,9 +56,9 @@ export const HELD_SENTENCES = Object.freeze({
 
 /**
  * The reasons whose `next` is a sentence, not a command (`runtime/ops_reads.py` `held_next`: for a missing credential it says where the credential is
- * not; the commands that store it are its `commands`). For every other reason `next` is the command that gets past it, or null.
+ * not; the commands that store it are its `commands`; for a model the project cannot use it says why). For every other reason `next` is the command that gets past it, or null.
  */
-export const SENTENCE_NEXT = Object.freeze(["credential"]);
+export const SENTENCE_NEXT = Object.freeze(["credential", "the chosen model cannot be used here"]);
 
 /** The label of the command a held reason's `next` gives, when it is one. */
 const NEXT_LABELS = Object.freeze(/** @type {Record<string, string>} */ ({

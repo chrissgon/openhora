@@ -321,19 +321,31 @@ def test_the_person_s_flag_reaches_the_acceptance_only_through_the_terminal_chan
         first = body[0]  # the refusal of a channel but the terminal is the first statement, before anything is read
         assert isinstance(first, ast.If) and ast.unparse(first.test) == "accept and channel not in ACCEPT_CHANNELS", name
         assert isinstance(first.body[0], ast.Raise) and "2" in ast.unparse(first.body[0])
-    # the locked step both share is the one place the acceptance is recorded, under the one test that says who may be accepted
-    shared = next(f for f in tree_.body if isinstance(f, ast.FunctionDef) and f.name == "_change_agent")
+    # the third writer, a model of the person's own (ANY-MODEL-1), refuses every other channel first, with `accept` or without
+    adds = next(f for f in tree_.body if isinstance(f, ast.FunctionDef) and f.name == "other_model")
+    first = [n for n in adds.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))][0]
+    assert isinstance(first, ast.If) and ast.unparse(first.test) == "channel not in ACCEPT_CHANNELS" and isinstance(first.body[0], ast.Raise)
+    # the locked step they share is the one place the acceptance is recorded, under the one test that says who may be accepted
+    shared = next(f for f in tree_.body if isinstance(f, ast.FunctionDef) and f.name == "_change_file")
     calls = [n for n in ast.walk(shared) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_record_acceptance"]
     assert len(calls) == 1
     guards = [n for n in ast.walk(shared) if isinstance(n, ast.If) and calls[0] in list(ast.walk(n))]
     assert "narrowing or accept" in [ast.unparse(g.test) for g in guards]
+    # the step is reached by an agent's change, which hands its own `accept` on, and by the third writer; both name the person's flag, never a value
+    steps = {f.name: [n for n in ast.walk(f) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_change_file"] for f in tree_.body if isinstance(f, ast.FunctionDef)}
+    assert {name: len(found) for name, found in steps.items() if found} == {"_change_agent": 1, "other_model": 2}
+    assert {ast.unparse(call.args[6]) for found in steps.values() for call in found} == {"accept"}
+    assert ast.unparse(steps["_change_agent"][0].args[5]) == "narrowing"
+    # of the third writer, only taking a model out is a narrowing, which code accepts
+    out = next(n for n in adds.body if isinstance(n, ast.If) and ast.unparse(n.test) == "remove")
+    assert {ast.unparse(call.args[5]): call in list(ast.walk(out)) for call in steps["other_model"]} == {"True": True, "False": False}
     set_mode = next(f for f in tree_.body if isinstance(f, ast.FunctionDef) and f.name == "set_mode")
     set_model = next(f for f in tree_.body if isinstance(f, ast.FunctionDef) and f.name == "set_model")
     assert "autonomy.narrows(old, mode)" in ast.unparse(set_mode)  # a mode is a narrowing only when it moves down
     assert "word in (None, autonomy.AUTO_MODEL)" in ast.unparse(set_model)  # a model is only when it goes back to the default or to auto
     callers = sorted(f.name for f in ast.walk(tree_) if isinstance(f, ast.FunctionDef)
                      for n in ast.walk(f) if isinstance(n, ast.Call) and ast.unparse(n.func) == "_record_acceptance")
-    assert callers == ["_change_agent", "accept_config"], callers
+    assert callers == ["_change_file", "accept_config"], callers
 
 
 def test_a_file_edited_between_the_replace_and_the_hash_is_not_accepted(tree, monkeypatch):

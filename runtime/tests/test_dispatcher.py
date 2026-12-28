@@ -16,6 +16,7 @@ import standin_tree as st
 lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
+ops_runs = st.load("ops_runs")
 plan = st.load("plan")
 autonomy = st.load("autonomy")
 dispatcher = st.load("dispatcher")
@@ -217,6 +218,31 @@ def test_a_round_stops_after_a_failure_the_next_run_would_repeat(tree):
     assert len(out["ran"]) == 1 and out["ran"][0]["status"] == "failed"
     assert out["stopped"].startswith("a run failed (auth)")
     assert [t["state"] for t in store_rows(tree) if t["parent_id"]] == ["failed", "ready"]
+
+
+def test_the_poll_ends_a_task_whose_process_died_and_starts_nothing(tree):
+    path = str(tree["project"])
+    planned(tree, "chain")
+    ctx = ops_core.context(path)
+    task = next(t["id"] for t in store_rows(tree) if t["state"] == "ready" and t["parent_id"])
+    ctx["conn"].execute("UPDATE tasks SET state = 'running' WHERE id = ?", (task,))      # as a killed process leaves it: running, and nobody holds its lock
+    ctx["conn"].commit()
+    assert ops.poll(path)["recovered"] == [task] and st.calls(tree["adapter"]) == []
+    row = next(t for t in store_rows(tree) if t["id"] == task)
+    assert (row["state"], row["note"]) == ("failed", ops_runs.ORPHAN_NOTE)
+    assert ops.poll(path)["recovered"] == []
+
+
+def test_the_poll_leaves_a_live_task_alone(tree):
+    path = str(tree["project"])
+    planned(tree, "chain")
+    ctx = ops_core.context(path)
+    task = next(t["id"] for t in store_rows(tree) if t["state"] == "ready" and t["parent_id"])
+    ctx["conn"].execute("UPDATE tasks SET state = 'running' WHERE id = ?", (task,))
+    ctx["conn"].commit()
+    with ops_core._task_lock(ctx["cfg"], task):
+        assert ops.poll(path)["recovered"] == []
+    assert next(t for t in store_rows(tree) if t["id"] == task)["state"] == "running"
 
 
 def test_the_poll_calls_no_model_and_starts_no_task(tree):

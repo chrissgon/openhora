@@ -55,7 +55,7 @@ PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
-RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT")      # every note on top of a run's card; the last four only tell
+RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED")      # every note on top of a run's card; the last five only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
@@ -67,6 +67,8 @@ LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LI
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: with the decimal mark of the language
 NUMBER = re.compile(r"[1-9][0-9]*")
+GONE = "MODEL_GONE"      # a task whose model, one the person added, the provider does not offer to the account
+UNTESTED = "MODEL_UNTESTED"      # the one note an approval card carries: it is no part of what is approved
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
 
@@ -143,7 +145,7 @@ def _values(template: str, text: str):
 
 def _cost_said(stored):
     """(key, fields) of a stored note that is exactly what `cost_stopped` or `limit_stopped` makes, else None."""
-    for key in COST + LIMIT if isinstance(stored, str) else ():
+    for key in COST + LIMIT + (GONE,) if isinstance(stored, str) else ():
         fields = _values(phrases.en(key), stored)
         if fields is not None and _shaped(fields, MONEY):
             return key, fields
@@ -181,7 +183,7 @@ def task(row: dict, cfg=None, tag=None, phone: bool = False) -> dict:
 
 def _known(text, cfg):
     """The key of the sentence that `text` is, whole, in the language of the open scope, else the project's; None for any other text."""
-    for key in COST + LIMIT:
+    for key in COST + LIMIT + (GONE,):
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
@@ -249,7 +251,8 @@ def _refused_opening(payload: dict) -> str:
 def decision(item: dict, cfg=None, tag=None) -> dict:
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
-    with_notes = item.get("kind") in ("review", "question") and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
+    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and notes == [[UNTESTED, {}]])
+    with_notes = allowed and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
     said_notes = "".join(_text(n, cfg, tag) + "\n\n" for n in notes) if with_notes else ""
     if with_notes and body.startswith(noted(notes, "")):
         return {**item, "body": said_notes + body[len(noted(notes, "")):]}
