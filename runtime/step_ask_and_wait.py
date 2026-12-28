@@ -13,8 +13,7 @@ A reply ends the wait and is the input of the task that depends on this one (run
           (`ops_runs._lapse_waits`), and the next run asks once more with a reminder line before the question; a second lapse ends the stop unanswered. The answer is the decision's,
           kept in the store alone: this step's result holds `answered`, the decision's id, the number of questions asked and the time of the first.
   close   when the reply ended answered, the step is done. When it ended unanswered, the `notice` service tells the listed chats "no numbers this week" and the task ends
-          `failed` with the code `no_reply`, so that the task after it never starts (the zero-slot precedent of `topics-card`); the failure is a closed word, and R25 will
-          change that one end into "nothing to do".
+          "nothing to do" with the code `no_reply` (#1155), so that the task after it never starts and is closed the same way (the zero-slot precedent of `topics-card`).
 
 Arguments (checked when the task is planned): `{"platform": "<name>"}`, the platform's name in lowercase letters, digits and hyphens.
 
@@ -111,7 +110,7 @@ def _close(ctx: steps.Context, state: dict) -> dict:
             state["notice_sent"] = False
             ctx.save(state)
             raise steps.StepFailure("notice_not_sent", "notice", "", "no listed chat could be told: list a sender in messaging.senders and grant it `reminders`")
-    raise steps.StepFailure("no_reply", "reply", "", f"nobody answered the numbers asked on {str(result.get('first'))[:10]}; the chat was told, and the analysis does not run")
+    raise steps.NothingToDo("no_reply")
 
 
 KIND = steps.register(steps.Kind(
@@ -125,6 +124,7 @@ KIND = steps.register(steps.Kind(
     check=check,
     footprint=lambda args: (),
     unattended=True,
+    nothing=("no_reply",),
 ))
 
 

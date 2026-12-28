@@ -88,7 +88,7 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
             # placed before the decision is stored, so that the next step never starts on the old text (#1486)
             # read again inside the lock: an answer or a cancel may have closed it while this waited, and nothing is placed then
             still = waits and core._stored(ctx, ctx["store"].pending_get, pending_id)["status"] == "open"
-            placed = held_documents.release(ctx, item) if still else None
+            placed = held_documents.release(ctx, item, mode=by.startswith("mode:")) if still else None
             out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
         after = _after_release(ctx, item)
         if placed is not None:

@@ -103,7 +103,7 @@ def steps_of(text):
 
 def flag_problems(text):
     """What is wrong with the pytest flags of the steps of a workflow text. A step that starts pytest through the launcher (the shards), or
-    runs `pytest -q -n auto` (the nightly's Python 3.9 job), keeps `--assert=plain` (collecting without assertion rewriting is most of the
+    runs `pytest -q -n auto` without it, keeps `--assert=plain` (collecting without assertion rewriting is most of the
     collection time) and `--dist worksteal`; a step that runs the failures again (`--lf`) keeps neither and rewrites, since its point is the
     detail; the hook never has either."""
     found = []

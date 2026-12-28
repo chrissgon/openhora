@@ -534,7 +534,7 @@ def test_the_days_decisions_and_the_cards_head(tmp_path):
     assert o["loading"]["name"] == "Decisions agents took on 2026-11-29, loading" and o["loading"]["busy"] == "true"
     assert o["loading"]["body"] == [["wb-blk-loading", "Loading the decisions..."]]
     assert o["loading"]["title"] == "Decisions agents took on 2026-11-29" and o["loading"]["num"] == "2026-11-29", "the day in the text face"
-    assert o["error"]["body"] == [["wb-blk-note pui-soft pui-error", "This could not be read."]] and o["error"]["name"].endswith(", the read failed")
+    assert o["error"]["body"] == [["wb-blk-tfail", "This could not be read.Try again"]] and o["error"]["name"].endswith(", the read failed")
     assert o["empty"]["body"] == [["wb-blk-tk-empty", "Agents took no decision on this day."]] and o["empty"]["name"].endswith(", empty")
     assert o["list"]["name"] == "Decisions agents took on 2026-11-29" and o["list"]["busy"] is None
     assert o["list"]["body"] == [["wb-blk-t-small wb-blk-t-muted wb-blk-tk-lead", "Reviews approved between agents, and the decisions taken under a delegation beyond the first 10 shown in the feed."],

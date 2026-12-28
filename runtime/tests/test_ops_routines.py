@@ -1256,7 +1256,7 @@ def test_a_store_at_23_with_an_approved_routine_migrates_byte_for_byte_and_still
     before = [tuple(r) for r in conn.execute("SELECT * FROM routines ORDER BY id")]
     path = conn.execute("PRAGMA database_list").fetchone()[2]
     out = store.init_db(path)
-    assert out["migrated_from"] == 23 and out["applied"] == [24]
+    assert out["migrated_from"] == 25 and out["applied"] == [24]      # 25 (#1155) stays applied: only 24 was taken out
     after = ctx_of(world)["conn"]
     rows = [tuple(r) for r in after.execute("SELECT * FROM routines ORDER BY id")]
     assert [row[:-1] for row in rows] == before and [row[-1] for row in rows] == [None], "approved_sha256 and approved_content included"

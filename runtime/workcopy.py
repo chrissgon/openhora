@@ -75,6 +75,7 @@ HELD_KEPT = "the project versions this file and the change set does not hold it"
 NAME_KEPT = "a file of this name is never brought back"
 LINKED_KEPT = "a folder on the way to this file is a link in the project: it is not written"
 CHANGED_KEPT = "the project's file changed while the run was in progress"
+UNREAD_KEPT = "the project's file cannot be read: it is not replaced"
 SECTION_START = "<!-- workbench:start -->"
 SECTION_END = "<!-- workbench:end -->"
 REMOVED_OPENINGS = ("Recording a use, where no hook does it:", "Skill check:")
@@ -191,6 +192,19 @@ def _sha256(path: str):
             return hashlib.sha256(f.read()).hexdigest()
     except OSError:
         return None
+
+
+def project_sha(target: str):
+    """The sha256 of the project's file, None only when nothing is there; OSError when something is there and cannot be
+    read (a folder, or what is no regular file, included): a file that cannot be read is never taken for absent."""
+    try:
+        os.lstat(target)
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    if not stat.S_ISREG(os.stat(target).st_mode):      # asked before the opening: a pipe would block it
+        raise OSError("not a regular file")
+    with open(target, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 def _walk(project: str, folder: str) -> list:
@@ -610,9 +624,15 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
             keep(NOT_WRITABLE)
             continue
         # L12. The state file is held line by line instead: the merge starts from what the project has now.
-        if cls != "state" and (_sha256(target) if os.path.isfile(target) else None) != base.get(rel):
-            keep(CHANGED_KEPT)
-            continue
+        if cls != "state":
+            try:
+                now = project_sha(target)
+            except OSError:
+                keep(UNREAD_KEPT)
+                continue
+            if now != base.get(rel):
+                keep(CHANGED_KEPT)
+                continue
         source = os.path.join(cwd, *rel.split("/"))
         with open(source, "rb") as f:
             data = f.read(SCAN_MAX + 1)
