@@ -6,4 +6,8 @@
 
 **Rejected.** Choosing also for a mixed request (a clean-up and a fix): the smaller model made the forbidden fix far more often before the rule of today.
 
+**After an outside review.** A clean-up takes no lines that are not in the last commit, and no exported or untested code on the strength of a search alone. A new guard case holds an uncommitted function that nothing calls yet.
+
+**Known limits.** A decision record still `proposed` counts as a named target; in the flow the person may approve that step, so this is not proven to do harm. In `eng-impact-analysis`, stop rule 2 still says that the section goes in the plan and not in the reply only, against step 8 when the request says to write no file: it is left, so that the change stays class Y.
+
 **What is not shown yet.** No model was run for these texts.

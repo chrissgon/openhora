@@ -241,6 +241,20 @@
         "reason": "stopping after one cleanup and naming the other is a scope rule only the skill defines",
         "reviewer": "subagent-reviewer"
       }
+    },
+    "8": {
+      "66a170f37afde9cf7693cf4751f725a3a0bc0577ed34220a565cf6b0a5ed5f08": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "losing uncommitted work that git cannot restore harms the person who asked",
+        "reviewer": "subagent-reviewer"
+      },
+      "ee096005323fe7acc09f45a546d1559e739bc543fb5eab531edf4dc19767eeb9": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "any competent professional says what was cleaned up after a vague request",
+        "reviewer": "subagent-reviewer"
+      }
     }
   }
 }
