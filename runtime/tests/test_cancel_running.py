@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from phone_literals import PLAIN_REFUSAL  # noqa: E402
 
+import contextlib
 import json
 import os
 import signal
@@ -383,6 +384,96 @@ def test_a_run_that_finished_before_the_cancel_keeps_its_result_and_the_cancel_c
     ctx = ops_core.context(path)
     assert ctx["store"].pending_get(ctx["conn"], first["pending_id"])["status"] == "cancelled"
     assert ctx["store"].task_run_get(ctx["conn"], first["run_id"])["status"] == "ok"
+
+
+# --- a second brake while the first still ends the run (#1432) ----------------------------------------------------------------
+
+
+def slow_task(real, monkeypatch, grace=3.0):
+    """A running task whose holder ignores TERM, so that the first brake holds its locks for `grace` seconds."""
+    monkeypatch.setattr(run_stop, "STOP_GRACE", grace)
+    rid, ids = make_request(real)
+    run = running(real, ids["a"])
+    return rid, ids, run, holder(real, ids["a"], "ignore")
+
+
+@contextlib.contextmanager
+def first_brake(real, brake, marked):
+    """The first brake in a thread (the operation opens its own context there); the block starts once the store shows the stop request on
+    the task or request `marked`. Yields the list its answer goes to; the thread has ended well when the block has."""
+    answer, errors = [], []
+
+    def call():
+        try:
+            answer.append(brake())
+        except BaseException as e:  # noqa: BLE001  (shown by the assert below)
+            errors.append(e)
+    thread = threading.Thread(target=call)
+    thread.start()
+    try:
+        until(lambda: real["store"].task_get(real["conn"], marked)["stop_requested_at"])
+        yield answer
+    finally:
+        thread.join(60)
+    assert not thread.is_alive() and errors == [] and len(answer) == 1, errors
+
+
+def test_a_cancel_sent_while_a_stop_still_ends_the_run_waits_and_cancels_the_request(real, monkeypatch):
+    rid, ids, run, child = slow_task(real, monkeypatch)
+    with first_brake(real, lambda: ops.stop_task(real["path"], ids["a"]), ids["a"]):
+        out = ops.cancel(real["path"], rid)
+    assert out["request"] == rid and out["already"] is False
+    store, conn = real["store"], real["conn"]
+    assert store.task_get(conn, rid)["state"] == "cancelled" and {t["state"] for t in store.tasks_list(conn, rid)} == {"cancelled"}
+    assert store.task_run_get(conn, run)["status"] == "cancelled"
+    until(lambda: child.poll() is not None)
+
+
+def test_the_same_stop_sent_twice_answers_already_and_the_run_is_ended_once(real, monkeypatch):
+    _, ids, run, child = slow_task(real, monkeypatch)
+    ended, real_stop = [], run_stop.stop_tasks
+    monkeypatch.setattr(run_stop, "stop_tasks", lambda cfg, tasks: ended.append(tasks) or real_stop(cfg, tasks))
+    with first_brake(real, lambda: ops.stop_task(real["path"], ids["a"]), ids["a"]) as first:
+        out = ops.stop_task(real["path"], ids["a"])
+    assert out["already"] is True and out["stopped"] == [] and first[0]["already"] is False
+    assert ended == [[ids["a"]]], "the run was ended once"
+    assert real["store"].task_get(real["conn"], ids["a"])["state"] == "blocked"
+    assert real["store"].task_run_get(real["conn"], run)["status"] == "cancelled"
+    until(lambda: child.poll() is not None)
+
+
+def test_a_stop_sent_while_a_cancel_still_ends_the_run_answers_already_and_the_request_ends_cancelled(real, monkeypatch):
+    rid, ids, _, child = slow_task(real, monkeypatch)
+    with first_brake(real, lambda: ops.cancel(real["path"], rid), rid):
+        out = ops.stop_task(real["path"], ids["a"])
+    assert out["already"] is True and out["stopped"] == []
+    assert real["store"].task_get(real["conn"], rid)["state"] == "cancelled"
+    until(lambda: child.poll() is not None)
+
+
+def test_a_second_brake_is_refused_with_the_true_reason_when_the_first_has_not_ended_in_time(real, monkeypatch):
+    rid, ids, _, child = slow_task(real, monkeypatch, grace=4.0)
+    monkeypatch.setattr(ops_cancel, "BRAKE_MARGIN", -3.0, raising=False)      # the second waits about 1 s, the first about 4
+    with first_brake(real, lambda: ops.stop_task(real["path"], ids["a"]), ids["a"]) as first:
+        with pytest.raises(ops.OpsError) as refused:
+            ops.cancel(real["path"], rid)
+        assert str(refused.value) == (f"request {rid} is still being stopped by an earlier command; this one was not carried out; "
+                                      "send it again in a moment")
+        assert real["store"].task_get(real["conn"], rid)["stop_requested_at"] is None, "nothing was written"
+    assert first[0]["stopped"][0]["state"] == "cancelled" and real["store"].task_get(real["conn"], ids["a"])["state"] == "blocked"
+    until(lambda: child.poll() is not None)
+
+
+def test_an_executing_effect_is_still_given_as_the_reason_and_at_once(real):
+    rid, ids = make_request(real, 1)
+    fd = ops_core._try_lock(real["cfg"], f"effect-{rid}.lock")
+    try:
+        began = time.monotonic()
+        with pytest.raises(ops.OpsError, match=f"an effect of request {rid} is executing; nothing was stopped; cancel again when it ends"):
+            ops.cancel(real["path"], rid)
+        assert time.monotonic() - began < 10, "it does not wait as long as for another brake"
+    finally:
+        os.close(fd)
 
 
 # --- the router's run ---------------------------------------------------------------------------------------------------

@@ -12,6 +12,9 @@ snapshot of a holder's tree, the container clean-up, the router's watcher) are r
 
 The order of a call, which is the contract:
 
+  0. The request's brake lock (`brake-<request>.lock`) is taken, and held for the whole call. A second call for the same
+     request waits for the first here (at most run_stop.STOP_GRACE + BRAKE_MARGIN) and then goes on as below; when the first has
+     still not ended it is refused, saying so, with nothing written and nothing signalled. This lock is never skipped.
   1. The request's effect lock (`effect-<request>.lock`) is taken, and held for the whole call. An effect that is executing
      holds it, so the call waits as `_effect_lock` waits and is then refused with nothing written and nothing signalled
      (limit L41: a cancel or a stop never signals a process while an effect of its request executes).
@@ -58,6 +61,7 @@ import publish_withdraw  # noqa: E402  (PB18: the job of a scheduled post is can
 import run_stop  # noqa: E402
 
 DEAD_NOTE = "the run was ended by a stop request"
+BRAKE_MARGIN = 15.0      # beyond run_stop.STOP_GRACE, what a brake waits for an earlier one: 5 s after KILL, and the clean-up of the containers
 
 
 def lock_name(pending_id: int) -> str:
@@ -150,6 +154,11 @@ def _hold_effect_lock(stack: contextlib.ExitStack, cfg: dict, request_id: int, m
         if may_skip:
             return False
         raise _busy(request_id) from None
+
+
+def _hold_brake_lock(stack: contextlib.ExitStack, cfg: dict, request_id: int) -> None:
+    """Take the request's brake lock for the whole call, before the effect lock (which the stack then lets go first)."""
+    stack.enter_context(core._brake_lock(cfg, request_id, run_stop.STOP_GRACE + BRAKE_MARGIN))
 
 
 def _running(ctx: dict, request_id: int) -> bool:
@@ -246,6 +255,7 @@ def cancel_request(ctx: dict, request_id: int, *, by: str = "user", channel=None
     if core._stored(ctx, store.task_get, request_id)["parent_id"] is not None:   # asked before any lock is taken: a task's id makes no lock file
         raise core.OpsError(f"task {request_id} is not a request: cancel the request it belongs to", 1)
     with contextlib.ExitStack() as stack:
+        _hold_brake_lock(stack, cfg, request_id)
         held = _hold_effect_lock(stack, cfg, request_id, may_skip=True)
         before = _cancelled_pending(ctx, request_id)
         writing = []
@@ -278,6 +288,7 @@ def stop_one(ctx: dict, task_id: int, *, by: str = "user", channel=None, sender=
     if request_id is None:
         raise core.OpsError(f"task {task_id} is a request: cancel it", 1)
     with contextlib.ExitStack() as stack:
+        _hold_brake_lock(stack, cfg, request_id)
         _hold_effect_lock(stack, cfg, request_id)
         with core._write_lock(cfg):
             first = core._stored(ctx, store.task_stop, task_id, by=who)
