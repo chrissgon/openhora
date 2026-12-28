@@ -132,6 +132,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/known_projects.py` | Which project folders the shells have read well before (SERVICE-STARTS, #1532): the one fact that tells a project whose folder or settings file is gone from a path that was mistyped. |
 | `runtime/lab.py` | The lab facade: the one file of runtime/ that talks to the lab (evals/execution.py, the execution kit). |
 | `runtime/language.py` | The language artifacts are written in: the tag rule, the order that decides it, and the words a run, a plan card and a refusal use. |
+| `runtime/large_code.py` | The model chosen for large code work (package SONNET-1). |
 | `runtime/lease.py` | Two hosts do not write the sources folder within one lease window, and no database or lock lives in a synced folder (package P-OPS, finding I4). |
 | `runtime/line_card.py` | The card the line is about (ANY-QUESTION): the one number the messaging bridge leaves for the operations layer, on the thread that runs the line. |
 | `runtime/line_received.py` | When the messaging bridge received the line a thread is working on (package 1c, issue #1071): the one moment the bridge leaves for the operations layer, made as runtime/line_card.py is. |
