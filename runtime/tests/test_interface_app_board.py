@@ -14,6 +14,8 @@ from __future__ import annotations
 import copy
 import json
 
+import pytest
+
 from test_interface_app_detail import AGENTS, PID, PLANNING, STATUS, fixture, node, prelude, shown
 from test_interface_blocks import needs_node
 
@@ -297,3 +299,28 @@ console.log(JSON.stringify({ text: frame.overlay.children[0].textContent, words:
 """)
         texts.append(out)
     assert all(out["words"] in out["text"] for out in texts), "the note is drawn under the columns and under the empty board"
+
+
+@needs_node
+@pytest.mark.parametrize("end, error, said", [("2026-10-01T00:00:00Z", True, True), ("2999-01-01T00:00:00Z", True, False), ("2026-10-01T00:00:00Z", False, False)],
+                         ids=["over-and-failed", "on-and-failed", "over-and-read"])
+def test_a_clock_whose_day_is_over_and_whose_read_failed_counts_as_not_read(tmp_path, end, error, said):
+    status = {"requests": [{"id": 1, "title": "Bread", "tasks": [{"id": 2, "title": "Bake", "state": "planned"},
+                                                                  {"id": 3, "title": "Sell", "state": "done", "done_at": "2026-09-30T09:00:00Z"}]}],
+              "pending": [], "held": []}
+    out = node(tmp_path, prelude(status=status) + r"""
+import { mount } from "@JS@/app/mount/board.js";
+import { DONE_WORDS } from "@JS@/app/models/board.js";
+const at = `#/p/${PID}/object/board/reception`;
+const frame = createDesktopFrame({ backdrop });
+const clock = { day_start: "2026-09-30T00:00:00Z", day_end: """ + json.dumps(end) + r""", offset_minutes: 0 };
+const failed = """ + json.dumps(error) + r""" ? { status: 500, word: "internal", message: "" } : null;
+const values = { status: """ + json.dumps(status) + r""", agents: { agents: [] }, clock };
+const stub = context(at, { frame });
+stub.reads = { use: (key) => ({ state: () => ({ value: values[key.read], error: key.read === "clock" ? failed : null, loaded: true }), reload() {}, release() {} }) };
+mount(stub).update(stub);
+await settle();
+const text = frame.overlay.children[0].textContent;
+console.log(JSON.stringify({ said: text.includes(DONE_WORDS.noClock), done: text.includes("Sell") }));
+""")
+    assert out == {"said": said, "done": not said}

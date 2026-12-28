@@ -4,14 +4,14 @@
 // (G-6), builds the board with `models/board.js`,
 // and wires its rows: a waiting row opens its decision's card, any other row its task's detail. It sends nothing: a held row's command is copied. While
 // the board cannot be drawn, the waiting panel says why under the room's name (`app/waiting.js`, worded by `models/panel-state.js`), and reads it again
-// with Try again; a room no agent stands in is said the same way. A clock that alone failed is said on the board, with Try again. A row's press takes the
-// focus into what it opens. Close, Escape and the sheet put down close the panel to its parent route.
+// with Try again, which reads what failed; a room no agent stands in is said the same way. A clock that alone failed is said on the board, with Try again,
+// and so is one whose day is over and whose read failed. A row's press takes the focus into what it opens, and coming back gives it to the board. Close, Escape and the sheet put down close the panel to its parent route.
 
 import { createScreen } from "../../screens/room_board.js";
 import { objectHash } from "../routes.js";
 import { boardOf, roomName as nameOfRoom, rowTarget } from "../models/board.js";
 import { LOADING, panelStateOf } from "../models/panel-state.js";
-import { createWaiting } from "../waiting.js";
+import { createFollow, createWaiting } from "../waiting.js";
 import { openCard } from "./card.js";
 import { keepEscape } from "../keys.js";
 import { copyText, createHolds, openTask, valueOf } from "./detail.js";
@@ -23,12 +23,8 @@ import { copyText, createHolds, openTask, valueOf } from "./detail.js";
  * @typedef {import("../models/board.js").ClockAnswer} ClockAnswer
  */
 
-/** The focus goes to the Close of what stands in the drawer's place or the sheet, unless it is in it already. @param {import("../../screens/frame.js").Frame} frame */
-function intoOpened(frame) {
-  const opened = /** @type {HTMLElement | null | undefined} */ ("shell" in frame ? frame.shell.sheet.content()?.el : frame.overlay.children[0]);
-  const close = /** @type {HTMLElement | null | undefined} */ (opened?.querySelector('[aria-label="Close"]'));
-  if (opened && close && !opened.contains(document.activeElement)) close.focus({ preventScroll: true });
-}
+/** Kept across mounts: the board a row's press left takes the focus again when the person comes back to it. */
+const follow = createFollow();
 
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
@@ -42,8 +38,6 @@ export function mount(first) {
   const holds = createHolds(() => ctx);
   /** @type {(() => unknown) | null} what Try again reads again */
   let again = null;
-  /** @type {import("../../screens/frame.js").Frame | null} the frame a row's press leaves this board in: the focus follows into what it opens */
-  let pressed = null;
 
   /** Close the panel to its parent route, once, while the route still names a board. */
   function onClose() {
@@ -60,7 +54,7 @@ export function mount(first) {
     const target = rowTarget(id);
     if (!alive || !project || !target) return;
     const opener = objectId ? { name: roomName || objectId, hash: objectHash(project, "board", objectId) } : null;
-    pressed = ctx.frame || null;
+    follow.press(ctx.frame, `${project}/board/${objectId}`);
     if (target.kind === "card") openCard(ctx, project, target.decision, opener);
     else openTask(ctx, project, target.task, opener);
   }
@@ -89,13 +83,14 @@ export function mount(first) {
     const statusValue = /** @type {StatusAnswer | null} */ (valueOf(status));
     const agentsValue = /** @type {AgentsAnswer | null} */ (valueOf(agents));
     holds.end();
-    again = () => Promise.all([status, agents, ...(clock.state().error ? [clock] : [])].map((handle) => handle.reload()));
+    again = () => Promise.all([status, agents, clock].filter((handle) => handle.state().error).map((handle) => handle.reload()));
     if (!ctx.frame) return;
     const id = route.objectId;
-    const board = boardOf({
-      id, status: statusValue, agents: agentsValue,
-      clock: /** @type {ClockAnswer | null} */ (valueOf(clock)), clockError: Boolean(clock.state().error),
-    });
+    // a day that is over, of a clock that cannot be read again, is not today's: nothing is counted by it
+    const clockError = Boolean(clock.state().error);
+    const last = /** @type {ClockAnswer | null} */ (valueOf(clock));
+    const over = clockError && Date.now() >= Date.parse(last?.day_end || "");
+    const board = boardOf({ id, status: statusValue, agents: agentsValue, clock: over ? null : last, clockError });
     roomName = board ? board.room : nameOfRoom(id);
     if (!waiting) waiting = createWaiting(ctx.frame, { onClose, onRetry: () => again?.() });
     const of = `${project}/board/${id}`;
@@ -105,9 +100,11 @@ export function mount(first) {
     else if (!state && board && board.state === "error") state = { kind: "gone", text: String(board.error), retry: false };
     if (state || !board) {
       if (state) waiting.show({ of, title: roomName, name: `${roomName} board`, state, sheet: { kind: "panel", view: `board/${roomName.toLowerCase()}` } });
+      follow.drawn(ctx.frame, of);
       return;
     }
     waiting.give(() => { const made = build(); if (made) made.set({ board }); }, of);
+    follow.drawn(ctx.frame, of);
   }
 
   return {
@@ -122,10 +119,7 @@ export function mount(first) {
       screen = null;
       if (waiting) waiting.dispose();
       waiting = null;      // a screen the frame still hears keeps this mount: it does not keep the panel too
-      // the shell draws what the row opened right after this: the focus goes into it, never back to what opened the board
-      const frame = pressed;
-      pressed = null;
-      if (frame) queueMicrotask(() => intoOpened(frame));
+      follow.disposed();      // the shell draws what a pressed row opened right after this
     },
   };
 }

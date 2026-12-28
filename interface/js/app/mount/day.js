@@ -4,12 +4,13 @@
 // of each decision the summary names (`pending-item`, the one its card makes, so opening an item asks nothing again), through the read cache, and lets
 // them go when the route moves to another day or closes. The list stands in the drawer (`models/day.js`); why it cannot be drawn is what every panel says
 // (`models/panel-state.js`), in the list's own frame, with Try again reading the summary again. An item opens its decision's card with "Back to the day's decisions" (activity
-// REQ-64); Close and Escape go back to the building.
+// REQ-64), and takes the focus into it; coming back gives it to the list. Close and Escape go back to the building.
 
 import { createScreen } from "../../screens/day_decisions.js";
 import { dayHash } from "../routes.js";
 import { openCard } from "./card.js";
 import { dayOf, decisionsOf } from "../models/day.js";
+import { createFollow } from "../waiting.js";
 
 /**
  * @typedef {import("./index.js").MountContext} MountContext
@@ -18,6 +19,9 @@ import { dayOf, decisionsOf } from "../models/day.js";
 
 /** The name a card opened from the day's list goes back to ("Back to the day's decisions", activity REQ-64). */
 export const OPENER_NAME = "the day's decisions";
+
+/** Kept across mounts: the list an item's press left takes the focus again when the person comes back to it. */
+const follow = createFollow();
 
 /** @type {import("./index.js").Mount} */
 export function mount(first) {
@@ -45,6 +49,7 @@ export function mount(first) {
   function open(id) {
     const { project, day } = ctx.route;
     if (!project || !day) return;
+    follow.press(ctx.frame, `${project}/${day}`);
     openCard(ctx, project, id, { name: OPENER_NAME, hash: dayHash(project, day) });
   }
 
@@ -91,6 +96,7 @@ export function mount(first) {
     const none = { value: undefined, error: { status: 404, word: "not_found", message: "" }, loaded: true };
     const view = dayOf(day, { summary: held ? held.summary.state() : none, items, offset, service: ctx.service });
     screen.set({ day: view });
+    follow.drawn(next.frame, `${next.route.project}/${day}`);
   }
 
   update(first);
@@ -101,6 +107,7 @@ export function mount(first) {
       release();
       screen.set({ day: null });
       screen.dispose();
+      follow.disposed();
     },
   };
 }

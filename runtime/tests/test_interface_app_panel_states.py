@@ -1069,7 +1069,7 @@ const roomOfTasks = (tasks) => ({ requests: [{ id: 1, title: "Bread", tasks }], 
 READY.agents = { agents: [] };
 const panel = () => one(PLACE);
 // the clock is asked as the page starts, before a test says how it answers: the reads already out are refused here
-const clockFails = async () => { for (const read of NOW.held.filter((r) => r.name === "clock")) { NOW.held.splice(NOW.held.indexOf(read), 1); read.no(new ApiError(500, "internal", "internal error")); } await settle(); };
+const clockFails = async (name = "clock") => { for (const read of NOW.held.filter((r) => r.name === name)) { NOW.held.splice(NOW.held.indexOf(read), 1); read.no(new ApiError(500, "internal", "internal error")); } await settle(); };
 const bySection = (name) => all("section", panel()).find((s) => s.attrs["aria-label"] === name);
 """
 
@@ -1254,3 +1254,150 @@ const line = all(".wb-blk-t-muted", panel()).find((n) => n.textContent.startsWit
 console.log(JSON.stringify(line.attrs.class));
 """)
     assert "wb-blk-pl-cut" not in seen, seen
+
+
+# --- after the second review ----------------------------------------------------------------------------------------------------------------
+
+DONE_ROOM = r"""
+const DONE = () => roomOfTasks([task(2, "planned"), task(3, "done", { done_at: "2026-09-30T09:00:00Z" })]);
+const asked = () => { const out = NOW.asked.filter((name) => ["status", "agents", "clock"].includes(name)); NOW.asked.length = 0; return out.sort(); };
+"""
+
+
+@needs_node
+@pytest.mark.parametrize("broken", ["status", "agents"])
+def test_try_again_of_a_board_reads_only_what_failed(tmp_path, broken):
+    seen = room(tmp_path, DONE_ROOM + r"""
+NOW.ok = { ...READY, status: DONE(), clock: CLOCK };
+NOW.by = { """ + broken + r""": [500, "internal", "internal error"] };
+await go("/object/board/reception"); await clockFails(""" + json.dumps(broken) + r"""); free(); await settle();
+delete NOW.by;
+asked();
+button("Try again", panel()).click(); await settle();
+console.log(JSON.stringify(asked()));
+""")
+    assert seen == [broken]
+
+
+@needs_node
+def test_try_again_of_a_clock_that_alone_failed_reads_the_clock_only(tmp_path):
+    seen = room(tmp_path, DONE_ROOM + r"""
+NOW.ok = { ...READY, status: DONE() };
+NOW.by = { clock: [500, "internal", "internal error"] };
+await go("/object/board/reception"); await clockFails(); free(); await settle();
+asked();
+button("Try again", panel()).click(); await settle();
+console.log(JSON.stringify(asked()));
+""")
+    assert seen == ["clock"]
+
+
+@needs_node
+@pytest.mark.parametrize("cached", [False, True], ids=["cold", "read-before"])
+@pytest.mark.parametrize("row", ["task", "decision"])
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+def test_back_to_the_board_from_what_a_row_opened_puts_the_focus_on_its_close(tmp_path, phone, row, cached):
+    seen = room(tmp_path, PRESSED + r"""
+const item = """ + json.dumps(cards.ITEMS["question"]) + r""";
+NOW.ok = { ...READY, status: """ + json.dumps(detail.STATUS) + r""", agents: """ + json.dumps(detail.AGENTS) + r""", pendingItem: item, clock: CLOCK };
+const rows = () => all(".wb-blk-pl-task", panel()).filter((b) => b.attrs["data-id"].startsWith(""" + json.dumps(row) + r"""));
+opener.focus();
+await go("/object/board/reception"); free(); await settle();
+rows()[0].focus(); rows()[0].click(); await settle();
+if (""" + json.dumps(cached) + r""") { free(); await settle(); }
+// the browser takes the focus from a node it removes or hides, to the page's body
+document.activeElement = null;
+await go("/object/board/reception"); free(); await settle();
+console.log(JSON.stringify(at() === all("button", panel()).find((b) => b.attrs["aria-label"] === "Close")));
+""", phone=phone)
+    assert seen is True
+
+
+@needs_node
+@pytest.mark.parametrize("phone", [False, True], ids=["computer", "phone"])
+def test_a_row_of_a_day_takes_the_focus_into_what_it_opens_and_back_on_close(tmp_path, phone):
+    seen = room(tmp_path, PRESSED + r"""
+NOW.ok = { ...READY, clock: CLOCK, activitySummary: { reviews_approved: [{ decision: 7, task: 6, at: "2026-09-30T13:00:00Z" }] },
+  pendingItem: """ + json.dumps(cards.ITEMS["question"]) + r""" };
+const close = () => all("button", panel()).find((b) => b.attrs["aria-label"] === "Close");
+opener.focus();
+await go("/agent-decisions/2026-09-30"); free(); await settle(); free(); await settle();
+const row = one(".wb-blk-tk-row", panel());
+row.focus(); row.click(); await settle();
+const out = { first: at() === close() };
+free(); await settle();
+out.then = at() === close() && !one(".wb-blk-tk-row", panel());
+document.activeElement = null;
+await go("/agent-decisions/2026-09-30"); free(); await settle();
+console.log(JSON.stringify({ ...out, back: at() === close() }));
+""", phone=phone)
+    # on a computer what was opened gives the focus back to what it took it from, outside the drawer: it is not lost, and it is left there
+    assert seen == {"first": True, "then": True, "back": phone}, seen
+
+
+@needs_node
+def test_a_board_left_by_no_press_moves_no_focus_into_the_next_panel(tmp_path):
+    seen = room(tmp_path, PRESSED + r"""
+NOW.ok = { ...READY, status: """ + json.dumps(detail.STATUS) + r""", agents: """ + json.dumps(detail.AGENTS) + r""", clock: CLOCK };
+await go("/object/board/reception"); free(); await settle();
+const other = elsewhere();
+other.focus();
+await go("/task/2"); free(); await settle();
+console.log(JSON.stringify(at() === other));
+""")
+    assert seen is True
+
+
+@needs_node
+def test_the_clocks_failure_of_one_rooms_board_is_not_kept_for_another(tmp_path):
+    seen = room(tmp_path, r"""
+NOW.ok = { ...READY, status: { requests: [{ id: 1, title: "Bread", tasks: [task(2, "planned"), task(4, "planned", { agent: "teo" })] }], pending: [], held: [] },
+  agents: { agents: [{ name: "teo", pack: "code", enabled: true }] } };
+NOW.by = { clock: [500, "internal", "internal error"] };
+const key = () => one(".wb-blk-tfail", panel()).children.find((n) => n.tagName === "BUTTON").attrs["data-key"];
+await go("/object/board/reception"); await clockFails(); free(); await settle();
+const first = key();
+await go("/object/board/code"); free(); await settle();
+console.log(JSON.stringify([first, key()]));
+""")
+    assert seen == ["again clock Reception", "again clock Code"], seen
+
+
+@needs_node
+def test_a_clock_that_answers_after_the_board_is_left_draws_nothing_on_it(tmp_path):
+    seen = room(tmp_path, DONE_ROOM + r"""
+NOW.ok = { ...READY, status: DONE() };
+delete NOW.ok.clock;
+NOW.by = { clock: [500, "internal", "internal error"] };
+await go("/object/board/reception"); await clockFails(); free(); await settle();
+const old = panel().children[0];
+const failure = one(".wb-blk-tfail", old);
+delete NOW.by;
+button("Try again", old).click(); await settle();
+await go("");
+NOW.ok.clock = CLOCK; free(); await settle();
+console.log(JSON.stringify(one(".wb-blk-tfail", old) === failure));
+""")
+    assert seen is True
+
+
+@needs_node
+def test_a_failed_clock_beside_other_rows_says_no_loading(tmp_path):
+    seen = room(tmp_path, DONE_ROOM + r"""
+NOW.ok = { ...READY, status: DONE() };
+NOW.by = { clock: [500, "internal", "internal error"] };
+await go("/object/board/reception"); await clockFails(); free(); await settle();
+console.log(JSON.stringify(all(".wb-blk-loading", panel()).length));
+""")
+    assert seen == 0
+
+
+@needs_node
+def test_a_delegated_decision_with_no_time_yet_is_named_without_one(tmp_path):
+    seen = scene(tmp_path, "held", r"""
+NOW.ok = { activitySummary: { reviews_approved: [], delegated_total: 11, delegated_beyond: [{ decision: 17, task: 17, resolving_agent: "ivo", delegation: "prices", at: "2026-09-30T14:00:00Z" }] },
+  pendingItem: { id: 17, kind: "question", title: "Bake" } };
+await go("/agent-decisions/2026-09-30"); free(); await settle(); free(); await settle();
+console.log(JSON.stringify(one(".wb-blk-tk-row", desk()).attrs["aria-label"]));
+""")
+    assert seen.startswith("question, Bake, decided by ivo") and not seen.rstrip().endswith(","), seen
