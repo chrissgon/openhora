@@ -55,14 +55,23 @@ export const WEB_SOURCES_NOTE = "This task uses the open web and receives source
 
 export const COLUMNS = Object.freeze(["#", "Task", "Skill", "Agent", "After", "Milestone", "Web"]);
 
-/** "Up to 3 tasks at a time; each run at most 1800 s, retried at most 2 times. At least 4 runs." (each part only when stored). */
+/** "Build the page: at most $5 and 3600 s a run." for each group of `payload.most`, the limits of the tasks' runs; [] for a plan that holds none. */
+function mostLines(payload) {
+  const titles = new Map((Array.isArray(payload.tasks) ? payload.tasks : []).map((t) => [t.key, t.title || t.key]));
+  return (Array.isArray(payload.most) ? payload.most : []).filter((held) => held && Array.isArray(held.tasks)).map((held) => {
+    const parts = [Number.isFinite(held.usd) && held.usd > 0 ? `$${held.usd}` : "", Number.isFinite(held.seconds) ? `${held.seconds} s` : ""].filter(Boolean);
+    return parts.length ? `${held.tasks.map((key) => titles.get(key) || key).join(", ")}: at most ${parts.join(" and ")} a run.` : "";
+  }).filter(Boolean);
+}
+
+/** "Up to 3 tasks at a time; each run at most 1800 s, retried at most 2 times. At least 4 runs." (each part only when stored), after the limits of each task when the plan holds them. */
 export function limitsLine(item) {
   const payload = payloadOf(item);
   const limits = payload.limits && typeof payload.limits === "object" ? payload.limits : {};
-  const parts = [];
+  const parts = mostLines(payload);
   const run = [];
-  if (Number.isFinite(limits.timeout_seconds)) run.push(`each run at most ${limits.timeout_seconds} s`);
-  if (Number.isFinite(limits.retries)) run.push(`retried at most ${limits.retries} time${limits.retries === 1 ? "" : "s"}`);
+  if (!parts.length && Number.isFinite(limits.timeout_seconds)) run.push(`each run at most ${limits.timeout_seconds} s`);
+  if (Number.isFinite(limits.retries)) run.push(`${parts.length ? "each run " : ""}retried at most ${limits.retries} time${limits.retries === 1 ? "" : "s"}`);
   const first = [Number.isInteger(limits.max_running) && limits.max_running > 0 ? `Up to ${limits.max_running} task${limits.max_running === 1 ? "" : "s"} at a time` : "", run.join(", ")].filter(Boolean).join("; ");
   if (first) parts.push(`${first}.`);
   const estimate = payload.estimate && typeof payload.estimate === "object" ? payload.estimate : {};
