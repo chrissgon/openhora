@@ -206,6 +206,22 @@ def test_write_for_a_reply_drops_the_recipient_and_the_subject_before_anything_i
     assert user.split("\n") == expected_user() and leaks_into(user, (MARLENE, "QUOKKA")) == [], "a caller that passed them anyway sends nothing of them"
 
 
+# --- unmarked words are worded (issue 1381) ----------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("body, line", [
+    ("aceito a proposta", "olha, responde a Marlene aceito a proposta"),      # validate: allow english-only -- the Portuguese line under test: no mark
+    ("chego às 10:30", "olha, responde a Marlene chego às 10:30"),      # validate: allow english-only -- the colon of a time is not a mark
+])
+def test_an_unmarked_body_is_worded_like_a_new_email(world, clock, monkeypatch, body, line):
+    model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": body}))
+    out = phone(world, line)
+    assert out["resend"], out["reply"]
+    assert text_of(card_lines(world, out)) != [body]
+    assert len(model.of("compose")) == 1
+    nothing_sent(world)
+
+
 # --- dictated words stay literal (guard 6) -------------------------------------------------------------------------------------------------------
 
 
@@ -442,10 +458,10 @@ def test_the_card_hash_changes_with_its_text_and_an_approval_of_the_old_hash_is_
 # --- vacuity (guard 10) --------------------------------------------------------------------------------------------------------------------------
 
 
-def test_vacuity_a_described_that_is_always_true_makes_the_dictated_line_call_the_model(world, clock, monkeypatch):
+def test_vacuity_an_as_written_that_is_always_false_makes_the_dictated_line_call_the_model(world, clock, monkeypatch):
     model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": "aceito a proposta"}))      # validate: allow english-only -- the Portuguese span under test
-    monkeypatch.setattr(mail_reply_compose, "described", lambda body, line: True)
-    out = phone(world, "olha, responde a Marlene dizendo que aceito a proposta")      # validate: allow english-only -- the Portuguese line under test
+    monkeypatch.setattr(mail_reply_compose, "as_written", lambda body, line: False)
+    out = phone(world, "olha, responde a Marlene: aceito a proposta")      # validate: allow english-only -- the Portuguese line under test
     assert len(model.of("compose")) == 1 and text_of(card_lines(world, out)) == COMPOSED_BODY.split("\n"), "with the plant, guard 6 sees a call and a composed text"
 
 

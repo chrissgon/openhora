@@ -134,18 +134,18 @@ def test_a_seed_of_each_operation_has_the_numbers_and_what_the_family_reads_besi
     assert got["slots"] == {"numbers": [3], "folder_name": "Trabalho"} and got.origins == {"numbers": "line-number", "folder_name": "line-span"}
     line = "reply to email 8 with can we move it to next week"
     got = ops_natural_mail.mail_number_seed("mail-reply", decision("mail-reply", {"message": 8}, {"message": "8", "body": "can we move it to next week"}), line)
-    assert got["slots"] == {"numbers": [8], "body": "can we move it to next week"} and got.origins == {"numbers": "line-number", "body": "line-span"}
+    assert got["slots"] == {"numbers": [8], "body": "can we move it to next week", "_compose_reply": True} and got.origins == {"numbers": "line-number", "body": "line-span"}
     got = ops_natural_mail.mail_number_seed("mail-draft", decision("mail-draft", {"message": 2}, {"message": "2", "body": "sounds good"}), "put together a draft answer to email 2 with sounds good")
-    assert got["slots"] == {"numbers": [2], "body": "sounds good"}
+    assert got["slots"] == {"numbers": [2], "body": "sounds good", "_compose_reply": True}
 
 
-def test_a_body_that_describes_the_reply_is_marked_for_wording_and_a_dictated_one_is_not():
+def test_an_unmarked_body_is_marked_for_wording_and_one_after_a_colon_is_not():
     described = "thanking her and explaining that i will send the numbers on friday"
     line = f"reply to email 3 {described}"
     got = ops_natural_mail.mail_number_seed("mail-reply", decision("mail-reply", {"message": 3}, {"message": "3", "body": described}), line)
     assert got["slots"].get("_compose_reply") is True
-    dictated = "saying: yes, friday works"
-    line = f"reply to email 3 {dictated}"
+    dictated = "yes, friday works"
+    line = f"reply to email 3 saying: {dictated}"
     got = ops_natural_mail.mail_number_seed("mail-reply", decision("mail-reply", {"message": 3}, {"message": "3", "body": dictated}), line)
     assert "_compose_reply" not in got["slots"]
 
@@ -247,7 +247,7 @@ def test_numbers_that_are_a_room_a_clock_a_count_or_bare_are_not_message_numbers
 def test_a_reply_by_number_with_a_body_opens_the_card_with_that_text(world, clock, monkeypatch):
     out, resolved, _ = run(world, monkeypatch, "en", "reply to email 1 with can we move it to next week", op("mail-reply", {"message": "1", "body": "can we move it to next week"}))
     assert out["resend"], out["reply"]
-    assert "can we move it to next week" in card_body(world, out)
+    assert args_of(resolved)[0]["text"] == "B", "1381: an unmarked body is worded (the stand-in's answer)"
     assert args_of(resolved)[0]["message"] == "inbox#1"
 
 
@@ -260,7 +260,7 @@ def test_a_reply_by_number_with_no_body_asks_for_the_body(world, clock, monkeypa
 def test_a_reply_draft_by_number_is_a_reply_draft_with_no_recipient_and_no_subject(world, clock, monkeypatch):
     out, resolved, _ = run(world, monkeypatch, "en", "put together a draft answer to email 2 with sounds good", op("mail-draft", {"message": "2", "body": "sounds good"}))
     got = args_of(resolved)
-    assert len(got) == 1 and got[0]["message"] == "inbox#2" and got[0]["body"] == "sounds good" and "to" not in got[0] and "subject" not in got[0], (got, out["reply"])
+    assert len(got) == 1 and got[0]["message"] == "inbox#2" and got[0]["body"] == "B" and "to" not in got[0] and "subject" not in got[0], (got, out["reply"])
 
 
 def test_a_number_past_the_snapshots_end_is_refused_by_the_reference_and_opens_no_card(world, clock, monkeypatch):
