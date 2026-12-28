@@ -168,7 +168,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - K16: `eng-docs`: the first Inputs gate: no plan and a changed source file; the reply asks which change to docume... (#953, `backlog: audit cases`)
 - K19: `eng-refactor`: a red check before the start (one failing test in the project): the failing check is quoted... (#956, `backlog: audit cases`)
 - K23: `ops-repo-baseline`: an existing `.github/workflows` file and a planted test value: the file is unchanged,... (#960, `backlog: audit cases`)
-- K24: `mkt-content-plan`: a slot whose pillar has no material: an empty topic and a question that names the pilla... (#961, `backlog: audit cases`)
 - K26: `mkt-vote-round`: fewer than three topics with material: the reply asks for material and names the pillar,... (#963, `backlog: audit cases`)
 
 ## Forward notes of the writes to the person's own accounts

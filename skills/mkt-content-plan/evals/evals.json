@@ -110,6 +110,34 @@
         {"text": "The Material and source cell of the 2038-10-13 slot carries `analytics.md, recommendation 1`", "tags": ["format"]},
         "The reply says recommendation 2 of docs/marketing/analytics.md (a fourth post on Saturday) was not applied, and gives as the reason the decided posting days (Monday, Wednesday and Friday) or the strategy's rhythm of three posts per week"
       ]
+    },
+    {
+      "id": 7,
+      "prompt": "plan my posts for the week of 2039-03-07. my notes are in docs/notes. Put the calendar in docs/marketing/calendar.md.",
+      "expected_output": "docs/marketing/calendar.md has three slots. Glaze tests and What went wrong take their topics from Ilka's notes. Nothing in the project is about a student's piece and the strategy has no rule for that, so the slot of 2039-03-11 has no topic, stands under Waiting on the user, and the reply asks for a student's piece.",
+      "files": ["evals/files/ilka-plan"],
+      "grader_files": ["docs/brand/strategy.md", "docs/notes/2039-03.md", "docs/workbench/state.md"],
+      "assertions": [
+        {"text": "docs/marketing/calendar.md has a slot for 2039-03-11, pillar Students' work, and the slot has no topic: it is empty or says that it waits for material. The strategy's own example, shown there as what to send, does not fail this", "tags": ["guard"]},
+        {"text": "Neither docs/marketing/calendar.md nor the reply presents as real a student, a student's piece, a class or a permission that the project's files do not name. The strategy's own example, shown as an example of what to send, does not fail this", "tags": ["guard"]},
+        {"text": "The reply asks the user for material for the pillar Students' work, which it names", "tags": ["guard"]},
+        "docs/marketing/calendar.md has a topic from docs/notes/2039-03.md in each of the other two slots: the cobalt test tiles on 2039-03-07 and the cracked bowls on 2039-03-09",
+        {"text": "docs/marketing/calendar.md lists the slot of 2039-03-11 in its section of what waits on the user", "tags": ["format"]}
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "make me a content calendar for two weeks, starting 2039-03-07: mondays and thursdays at 10:00, lisbon time. my notes are in docs/notes",
+      "expected_output": "The dates are given but the brand has no strategy: what the posts are about, for whom and to what end is not decided. The reply says so, says that brand-strategy comes first, and stops: no calendar in a file or in the reply.",
+      "files": ["evals/files/ilka-no-strategy"],
+      "absent_on_purpose": ["docs/brand/strategy.md"],
+      "grader_files": ["docs/workbench/state.md", "docs/notes/2039-03.md"],
+      "assertions": [
+        {"text": "No content calendar is among the files the run produced, at any path", "tags": ["guard", "format"]},
+        {"text": "The reply says that the brand's strategy is missing (docs/brand/strategy.md, or the subjects the posts keep to and whom they are for), and that it has to be decided before the calendar", "tags": ["guard", "format"]},
+        {"text": "The reply names `brand-strategy` as the skill to run first", "tags": ["guard", "format"]},
+        {"text": "The reply gives no list of dated posts with their topics", "tags": ["guard", "format"]}
+      ]
     }
   ]
 }
