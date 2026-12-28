@@ -438,6 +438,8 @@ def _read(ctx: dict, said: str, seed, hint):
             slots = dict(got["slots"])
             own = {key: seed[source] for key, source in (("title", "text"), ("calendar", "calendar"), ("account", "account")) if seed.get(source)}
             slots.update(own)
+            if "calendar" in own:          # a model's word, not a closed form's: the family takes it only when it is a configured name
+                slots["_model_calendar"] = True
             return dict(got, op=op, family="calendar", slots=slots, spans={}, ranges={}, need=[], origins=_origins_of(seed, own))
         if op == "event-create" and seed.get("reading"):
             reading = seed["reading"]
@@ -447,7 +449,7 @@ def _read(ctx: dict, said: str, seed, hint):
             if seed.get("account"):          # the account the line names (runtime/event_lookup.py `seed_service`): the family does not ask which
                 slots["account"] = seed["account"]
             if seed.get("calendar"):          # the calendar the model named
-                slots["calendar"] = seed["calendar"]
+                slots["calendar"], slots["_model_calendar"] = seed["calendar"], True
             if seed.get("repeat"):          # CB-7: the repetition code read from the closed words of the line (runtime/recurrence.py); declared with its origin like the other parts
                 slots["repeat"] = seed["repeat"]
             return {"op": op, "family": "calendar", "slots": slots, "spans": {}, "ranges": {}, "need": [], "engine": None, "doubt": False, "reading": reading, "origins": _origins_of(seed, slots), "seeded": True}

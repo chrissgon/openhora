@@ -273,7 +273,9 @@ def from_words(span: str, line: str, start, tables: list, now) -> dict:
                 and not (got["reading"] or {}).get("assumed_year")):
             return parts(got)
         if engine and (engine["need"] == "reading" or (engine["need"] == "time" and engine.get("day"))):
-            return parts(got)
+            days = {r["date"] for r in engine.get("readings") or []} | ({engine["day"]["date"]} if engine.get("day") else set())
+            if not start or str(start)[:10] in days:          # a day code reads that is not the model's ("the first Friday of November") is not kept
+                return parts(got)
     return parts(times("", tables, now))
 
 
