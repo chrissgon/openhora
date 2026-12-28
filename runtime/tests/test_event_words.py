@@ -45,12 +45,14 @@ def card_says(world, number, title, when):
     return pk.said(body, "CARD_CAL_TITLE", CFG, title=title) and pk.said(body, "CARD_CAL_WHEN", CFG, when=f"{when} (America/Sao_Paulo)")
 
 
-def ready(world, monkeypatch):
-    """A project with one account, so that no card waits on the question which account."""
+def ready(world, monkeypatch, calendars=2):
+    """A project with one account, so that no card waits on the question which account, and with two calendars or one."""
     build(world, monkeypatch)
     path = world["path"] + "/docs/workbench/runtime.json"
     raw = json.loads(open(path).read())
     raw["accounts"] = {"google": raw["accounts"]["google"]}
+    if calendars == 1:
+        raw["accounts"]["google"]["calendars"] = dict(list(raw["accounts"]["google"]["calendars"].items())[:1])
     open(path, "w").write(json.dumps(raw))
     ops = st.load("ops")
     shown = ops.config(world["path"])
@@ -153,13 +155,71 @@ def test_with_no_title_from_the_model_the_title_is_asked(world, monkeypatch):
 # --- the calendar -----------------------------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_calendar_the_model_named_is_asked_about_when_it_is_not_set_up(world, monkeypatch):
+CALENDAR_LINES = [("marca dentista sexta às 14h, coloca em Trabalho", "Trabalho"), ("marca dentista sexta às 14h, põe na calendar", "calendar")]          # validate: allow english-only -- the lines under test
+
+
+@pytest.mark.parametrize("line,word", CALENDAR_LINES)
+def test_with_one_calendar_a_word_that_is_no_configured_name_opens_the_card_of_that_calendar(world, monkeypatch, line, word):
+    ready(world, monkeypatch, calendars=1)
+    replies, opened = turn(world, monkeypatch, line, created("dentista", "sexta às 14h", "2026-10-23T14:00", calendar=word))          # validate: allow english-only -- the model's span
+    assert len(opened) == 1 and pk.said(pending(world, opened[0])["body"], "CARD_CAL_CALENDAR", CFG, calendar="personal"), replies
+
+
+@pytest.mark.parametrize("line,word", CALENDAR_LINES)
+def test_with_two_calendars_a_word_that_is_no_configured_name_is_asked(world, monkeypatch, line, word):
     ready(world, monkeypatch)
-    replies, opened = turn(world, monkeypatch, "marca dentista sexta às 14h, coloca em Trabalho", created("dentista", "sexta às 14h", "2026-10-23T14:00", calendar="Trabalho"))          # validate: allow english-only -- the line under test
-    assert opened == [] and "'trabalho'" in replies[0], replies
+    replies, opened = turn(world, monkeypatch, line, created("dentista", "sexta às 14h", "2026-10-23T14:00", calendar=word))          # validate: allow english-only -- the model's span
+    assert opened == [] and f"'{word.lower()}'" in replies[0], replies
+
+
+def test_a_configured_calendar_the_model_named_is_the_cards(world, monkeypatch):
+    ready(world, monkeypatch)
+    replies, opened = turn(world, monkeypatch, "marca dentista sexta às 14h na side", created("dentista", "sexta às 14h", "2026-10-23T14:00", calendar="side"))          # validate: allow english-only -- the line under test
+    assert len(opened) == 1 and pk.said(pending(world, opened[0])["body"], "CARD_CAL_CALENDAR", CFG, calendar="side"), replies
+
+
+@pytest.mark.parametrize("line,time", [("marca almoço na primeira sexta de novembro", "na primeira sexta de novembro"), ("marca almoço na primeira sexta de novembro às 3", "na primeira sexta de novembro às 3")])          # validate: allow english-only -- the lines under test
+def test_a_day_that_is_not_the_models_is_not_kept(world, monkeypatch, line, time):
+    ready(world, monkeypatch)
+    replies, opened = turn(world, monkeypatch, line, created("almoço", time, "2026-11-06T15:00"))          # validate: allow english-only -- the model's title
+    assert opened == [] and alone(replies[0], "NW_ASK_TIME", PT, title="almoço"), replies          # validate: allow english-only -- the model's title
 
 
 def test_guard_a_start_with_no_doubt_opens_its_card_as_before(world, monkeypatch):
     ready(world, monkeypatch)
     _, opened = turn(world, monkeypatch, "marca dentista sexta às 14h", created("dentista", "sexta às 14h", "2026-10-23T14:00"))          # validate: allow english-only -- the line under test
     assert len(opened) == 1 and card_says(world, opened[0], "dentista", "Fri 23/10/2026 14:00-15:00")
+
+
+# --- the end of a range is never the start ----------------------------------------------------------------------------------------------------------------
+
+
+def noun(line):
+    """The title the model reads: the line's own word for the meal."""
+    return "lunch" if "lunch" in line else "almoço"          # validate: allow english-only -- the word of the lines under test
+
+
+@pytest.mark.parametrize("line,time,iso", [
+    ("book lunch friday 9-10am", "friday 9-10am", "2026-10-23T09:00"),
+    ("book lunch friday 1-2pm", "friday 1-2pm", "2026-10-23T13:00"),
+    ("book lunch friday 10-11:30am", "friday 10-11:30am", "2026-10-23T10:00"),
+    ("book lunch friday from 9 to 10am", "friday from 9 to 10am", "2026-10-23T09:00"),
+    ("marca almoço sexta 13-15h", "sexta 13-15h", "2026-10-23T13:00"),          # validate: allow english-only -- the line under test
+    ("marca almoço sexta 9-10h", "sexta 9-10h", "2026-10-23T09:00"),          # validate: allow english-only -- the line under test
+])
+def test_a_range_whose_end_would_be_the_start_is_asked(world, monkeypatch, line, time, iso):
+    ready(world, monkeypatch)
+    replies, opened = turn(world, monkeypatch, line, created(noun(line), time, iso))
+    assert opened == [] and alone(replies[0], "NW_ASK_TIME", PT, title=noun(line)), replies
+
+
+@pytest.mark.parametrize("line,time,start,when", [
+    ("book lunch friday 1pm-3pm", "friday 1pm-3pm", "13:00", "13:00-15:00"),
+    ("book lunch friday 9am-10am", "friday 9am-10am", "09:00", "09:00-10:00"),
+    ("marca almoço sexta 14h-16h", "sexta 14h-16h", "14:00", "14:00-16:00"),          # validate: allow english-only -- the line under test
+    ("marca almoço sexta das 9h às 10h", "sexta das 9h às 10h", "09:00", "09:00-10:00"),          # validate: allow english-only -- the line under test
+])
+def test_guard_a_range_with_both_marks_opens_its_own_hours(world, monkeypatch, line, time, start, when):
+    ready(world, monkeypatch)
+    replies, opened = turn(world, monkeypatch, line, created(noun(line), time, f"2026-10-23T{start}"))
+    assert len(opened) == 1 and card_says(world, opened[0], noun(line), f"Fri 23/10/2026 {when}"), replies

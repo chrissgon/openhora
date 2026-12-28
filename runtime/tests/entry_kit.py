@@ -472,6 +472,15 @@ def prestate_conversation2_entry_off_question(w):
     prestate_router_question(w)
 
 
+# --- new-event (issue #1378): a project with ONE account, so that the card of a new event is in a golden, in this one block (the base corpus and golden use none of it) ------------------------------
+# A messaging line of the owner on buttons in the world where only the Google account is configured; the model texts of its scenarios count from the replay's clock (REPLAY_CLOCK).
+PRESTATES = (*PRESTATES, "one_account")
+
+
+def prestate_one_account(w):
+    accept(w.path, policies=PROFILES, messaging={"senders": SENDER_TABLE}, accounts={"google": ACCOUNTS["google"]})
+
+
 def mask(text):
     return MASK.sub("#", text or "")
 

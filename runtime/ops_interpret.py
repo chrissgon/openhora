@@ -283,7 +283,7 @@ def _ask_model(ctx: dict, entry: dict, said: str, sender, admission, frame=None,
     try:
         allowed = _allowed(ctx, sender)
         decision = lenient(said, got.get("text"), decide(said, got.get("text"), now, zone, allowed, frame), now, zone, allowed, frame)
-        if decision.get("why") == "time-ask" and decision.get("op") == "event-create":          # the model's own start, which `_time_asked` compares with code's reading of its words
+        if decision.get("op") == "event-create":          # the model's own start, which `_time_asked` compares with code's reading of its words
             decision = dict(decision, time_iso=(interpreter.parse(got.get("text"))[0] or {}).get("time_iso"))
         return decision
     except Exception:      # noqa: BLE001
@@ -441,12 +441,31 @@ def _time_asked(project: str, ctx: dict, decision: dict, said: str, sender, extr
     return _open_new(project, ctx, decision, said, sender, extras, _words_seed(decision, found))
 
 
+def _range_or_other_hour(decision: dict, said: str, time_) -> bool:
+    """Whether a new event the check believed is read again by `_time_asked`: the model's time words hold a range (the check would keep its start alone, and with one mark,
+    "9-10am", it takes the END as the start), or code's hour is not the model's on the model's own day ("from 9 to 10am"). A repetition keeps its own path unless the hour
+    code took is not the range's start."""
+    span = (decision.get("spans") or {}).get("time")
+    if not span:
+        return False
+    local, stated = time_["local"], decision.get("time_iso") or ""
+    if decision.get("time_disagree") and stated[:10] == local[:10] and stated[11:] != local[11:]:
+        return True
+    got = natural_writes_calendar.times(span, natural._tables(None), ops_natural._clock())
+    if not got["end_clock"]:
+        return False
+    repeats = recurrence.mentions(said) or decision["spans"].get("repeat")
+    return not repeats or (got["slots"].get("start") or "")[11:] != local[11:]
+
+
 def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict) -> tuple:
     """An operation the check believed: a write opens its card through its family (a seed of the time when the model gave one; an event to change or cancel found by the
     words of the line, runtime/event_lookup.py), every other class goes through the dispatcher of the natural requests, which asks the policy again. Nothing is executed here."""
     op, time_ = decision["op"], decision.get("time")
     if natural.class_of(op) == "E":
         repeat = None
+        if op == "event-create" and time_ and _range_or_other_hour(decision, said, time_):
+            return _said(_time_asked(project, ctx, decision, said, sender, extras), extras)
         if op == "event-create":
             repeat, understood = _repeat(decision, said, time_)
             if not understood:      # a repetition the line says and code cannot read opens no event, one or many (scenario 20)
