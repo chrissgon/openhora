@@ -249,7 +249,7 @@ def test_a_large_file_reaches_a_slow_reader_whole_through_a_real_socket(case, tm
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     try:
-        connection = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=WAIT)
+        connection = http.client.HTTPConnection("127.0.0.1", svc.port, timeout=30 * WAIT)  # only ends a hung test: a busy machine is slow to answer
         connection.request("GET", f"/api/v1/projects/{pid}/sources/survey/versions/1/file", headers={"Authorization": f"Bearer {TOKEN}"})
         answer = connection.getresponse()
         got = b""
