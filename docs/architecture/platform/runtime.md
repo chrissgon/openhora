@@ -220,6 +220,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/ops_interpret.py` | The natural-language interpreter on a messaging line (slice S1): what the conversation does with a plain line that no list of code took. |
 | `runtime/ops_items.py` | The numbered items of the mail and calendar snapshots (package NR-5a): the read that gives "o e-mail 3" and "o evento 2" something to point to on a phone. |
 | `runtime/ops_language.py` | The language of a deliverable in the operations layer: the check of the person's choice on a request, and the line a run gets (runtime/language.py holds the rule, the order and the words). |
+| `runtime/ops_large.py` | The model of the tasks of a large change of code (package SONNET-3), in the operations layer: what runtime/plan.py combine asks for. |
 | `runtime/ops_mail_ask.py` | A question about what ONE e-mail says (package MAIL-SUMMARY, SPEC-MAIL-SUMMARY): `mail-ask`, a class R operation. |
 | `runtime/ops_mail_read.py` | The text of ONE message of the mail snapshots (package CB-3, SPEC-CATALOG-BATCH 6.3): `mail-read`, a class R operation behind the group `read-mail-body`. |
 | `runtime/ops_mail_send.py` | The operations that send an e-mail from the person's own Google or Microsoft account (package W2, SPEC-SECRETARY-WRITES 3.2): a new e-mail and a reply. |
@@ -797,7 +798,7 @@ The limit's text and the stage that built it come from the contract's table; the
 | `release` | `--id` `[--send-back]` | `release` |
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
-| `plan-level` | `--id` `--sha256` `--level` `[--delivery]` | `plan_level` |
+| `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` | `plan_level` |
 | `retry` | `--task` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
@@ -977,7 +978,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `release` | `release` | terminal, chat, page, mcp, messaging | no | release a delivery (it stays a draft) |
 | `approve` | `approve` | terminal, chat, page, messaging | no | approve a plan or an acceptance (a plan: --go-ahead <task key>, repeated, drops that task's derived waits); an effect is approved with its hash, in the terminal, on the page, or on a messaging app the project grants that effect's word (from a card that carried the whole text) |
 | `reject` | `reject` | terminal, chat, page, messaging | no | reject a plan, an acceptance or an effect |
-| `plan_level` | `plan-level` | terminal | no | change the size of the change of a plan (small, standard or large; --delivery for a request of several): a new plan replaces the old one, which can no longer be approved |
+| `plan_level` | `plan-level` | terminal | no | change a plan before you approve it: the size of the change (--level small, standard or large), or a large one in steps and not in one go (--form steps, or one-go); --delivery for a request of several: a new plan replaces the old one, which can no longer be approved |
 | `retry` | `retry` | terminal, chat, page, messaging | no | make a failed or blocked task ready again |
 | `go_ahead` | `go-ahead` | terminal, page | no | go ahead on a task that waits for another request's task: its derived waits end (with drop-after, its after wait) |
 | `cancel` | `cancel` | terminal, chat, page, messaging | no | cancel a request at any moment, even while a task of it runs: the run is ended and returns nothing, what it used so far is spent |
