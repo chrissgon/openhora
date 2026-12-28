@@ -207,6 +207,7 @@ def test_a_changed_key_proxy_is_built_again_beside_the_published_run_image(tmp_p
     the same run image (image_lock.py --same-image-as): the two proxies are built from this checkout, and the run image is neither
     built nor pulled."""
     ex = load()
+    ex._NATIVE["platform"] = "linux/arm64"  # the fake daemon is arm64, whatever docker this machine has
     published = write_lock(ex, tmp_path)
     now = ex.names()
     before = {"wb-eval-keys:28d1b2ea586f", "wb-eval-proxy:28d1b2ea586f"}
