@@ -557,7 +557,7 @@ export function mount(first) {
     const id = () => String(ctx.route.objectId || "");
     const descKey = () => store().key(project, "description", id());
     /** Whether a refusal says the project waits to be accepted: said then as the page says it, never with the service's path or command. @param {unknown} e */
-    const waits = (e) => isObject(e) && waitsAcceptance(/** @type {any} */ (e), ctx.service.state !== "not-accepted" || Boolean(ctx.service.accepted));
+    const waits = (e) => isObject(e) && waitsAcceptance(/** @type {any} */ (e), ctx.service.state !== "not-accepted" || Boolean(/** @type {{ accepted?: boolean }} */ (ctx.service).accepted));
     /** The sentence of a refused write of this source. @param {unknown} e */
     const why = (e) => (waits(e) ? failureOf({ status: 412 }).text : refusal(e));
     /** The description as the read gives it now. */
