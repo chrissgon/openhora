@@ -64,8 +64,8 @@ async function fromWorld(/** @type {string} */ url, /** @type {RequestInit} */ i
       return json(400, { error: "usage", message: "the request body is not JSON" });
     }
   }
-  const got = /** @type {{ status: number, body: unknown, raw?: { text: string, type: string } }} */ (await world.handle(method, path, new URLSearchParams(text), body));
-  if (got.raw) return new Response(got.raw.text, { status: got.status, headers: { "Content-Type": got.raw.type } });
+  const got = /** @type {{ status: number, body: unknown, raw?: { text: string, type: string, name?: string } }} */ (await world.handle(method, path, new URLSearchParams(text), body));
+  if (got.raw) return new Response(got.raw.text, { status: got.status, headers: { "Content-Type": got.raw.type, ...(got.raw.name ? { "Content-Disposition": `attachment; filename="${got.raw.name}"` } : {}) } });
   return json(got.status, got.body);
 }
 

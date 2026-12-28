@@ -4264,6 +4264,11 @@ def source_versions(conn: sqlite3.Connection, source_id: str) -> list:
     return [_version_dict(r) for r in conn.execute("SELECT * FROM source_versions WHERE source_id = ? ORDER BY version", (source_id,))]
 
 
+def source_versions_newest(conn: sqlite3.Connection, source_id: str, limit: int) -> list:
+    """The newest `limit` versions of a source, newest first (the page's list: a mailbox read every hour has thousands)."""
+    return [_version_dict(r) for r in conn.execute("SELECT * FROM source_versions WHERE source_id = ? ORDER BY version DESC LIMIT ?", (source_id, limit))]
+
+
 def source_version_count(conn: sqlite3.Connection, source_id: str) -> int:
     return conn.execute("SELECT COUNT(*) AS n FROM source_versions WHERE source_id = ?", (source_id,)).fetchone()["n"]
 

@@ -27,6 +27,8 @@ operation here is ever written from a messaging channel, and none approves anyth
   source_mail(project, source_id[, origin, description])               mail (RT-1): a window of the mailbox as a dated snapshot; the first
                                     call registers the source from its origin, a later one reads it again; terminal only
   source_calendar(project, source_id[, origin, description])           the same for one calendar's window
+  source_versions(project, source_id)                                  the versions of one source for the page: name, type, size, date, still kept or not
+  source_version_file(project, source_id, version)                     the original file of one version for the page, compared with its record first
   sources_catalog(project)                                             the catalog: every source, its newest version, its status
 
 For the rest of the layer:
@@ -43,12 +45,16 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import io
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import lab
+import operations
 import ops_core as core
+import project_config
 import sources
 import sources_mail
 import sources_onedrive
@@ -256,6 +262,71 @@ def sources_catalog(project: str) -> dict:
     return {"sources": sources.list_catalog(ctx, evidence_base=evidence), "folder": cfg["sources_dir"],
             "caps": {"original_bytes": sources.ORIGINAL_CAP, "converted_bytes": sources.CONVERTED_CAP,
                      "warn_converted_bytes": sources.CONVERTED_WARN}}
+
+
+# --- the versions of one source, for the page (#1523) -------------------------------------------------------------------------------
+
+VERSIONS_LISTED = project_config.SOURCE_VERSIONS_MAX      # as many as a project may keep the files of, so every file that is there can be reached
+NOT_A_SOURCE = "That source is not in this project."
+NO_VERSION = "{source} has no version {n}."
+VERSION_GONE = "Version {n} no longer has its file: only the newest versions keep theirs."
+VERSION_CHANGED = "The file of version {n} is not the one that was kept, so it was not sent. Add it again as a new version."
+FOLDER_AWAY = "The folder that holds this project's files could not be read. Nothing was sent."
+EXTENSION_OF = re.compile(r"original\.([a-z0-9]{1,5})")
+
+
+def _known(ctx, source_id: str) -> dict:
+    try:
+        return ctx["store"].source_get(ctx["conn"], sources.check_id(source_id))
+    except (ctx["store"].StoreError, sources.SourcesError):
+        raise core.OpsError(NOT_A_SOURCE, 1) from None
+
+
+def _opened(ctx):
+    """The sources folder, opened and checked; its own sentences name absolute paths, which the page may be reading on another device."""
+    try:
+        return sources.Folder(ctx["cfg"], _evidence_base())
+    except sources.SourcesError:
+        raise core.OpsError(FOLDER_AWAY, 3) from None
+
+
+def source_versions(project: str, source_id: str) -> dict:
+    """The versions of a source, newest first, at most VERSIONS_LISTED: {"source", "versions": [{"version", "name", "type", "bytes", "label", "at", "kept"}],
+    "total"}. `name` is the file's name when it was added, cleaned (sources._clean); `kept`: its original file is still in the folder. No file is opened: whether it is
+    still the one recorded is asked when it is sent (`source_version_file`)."""
+    ctx = core.context(project)
+    source_id = _known(ctx, source_id)["id"]
+    rows = core._stored(ctx, ctx["store"].source_versions_newest, source_id, VERSIONS_LISTED)
+    with _opened(ctx) as folder:
+        try:
+            held = sources.held_versions(folder, source_id, rows)
+        except sources.SourcesError:
+            raise core.OpsError(FOLDER_AWAY, 3) from None
+    return {"source": source_id, "total": core._stored(ctx, ctx["store"].source_version_count, source_id),
+            "versions": [{"version": r["version"], "name": (r["catalog"] or {}).get("name") or r["original_name"], "type": r["kind"], "bytes": r["original_bytes"],
+                          "label": r["label"], "at": r["imported_at"], "kept": r["version"] in held} for r in rows]}
+
+
+def source_version_file(project: str, source_id: str, version: int, channel: str | None = None) -> dict:
+    """The original file of one version, for the page alone: {"stream", "name", "size"}, the bytes already read whole and compared with the record (sources.original_bytes),
+    under a name made of the source's id, the version and the file's type, never of the name the file had. A mailbox's version is the text of messages, so it also needs the
+    right `mail-read` needs. Every refusal is a sentence with no path."""
+    ctx = core.context(project)
+    source = _known(ctx, source_id)
+    refused = operations.refusal("mail-read", channel, ctx["cfg"]["channels"]) if source["type"] == "mail" and channel else None
+    if refused:
+        raise core.OpsError(refused, 1)
+    try:
+        row = ctx["store"].source_version_get(ctx["conn"], source["id"], version)
+    except ctx["store"].StoreError:
+        raise core.OpsError(NO_VERSION.format(source=source["id"], n=version), 1) from None
+    with _opened(ctx) as folder:
+        try:
+            data = sources.original_bytes(folder, row)
+        except sources.SourcesError as e:
+            raise core.OpsError({"gone": VERSION_GONE, "folder": FOLDER_AWAY}.get(e.code, VERSION_CHANGED).format(n=version), 3 if e.code == "folder" else 1) from None
+    kind = EXTENSION_OF.fullmatch(row["original_name"])
+    return {"stream": io.BytesIO(data), "name": f"{source['id']}-v{version}.{kind[1] if kind else 'bin'}", "size": len(data)}
 
 
 # --- Google Drive (P7) ------------------------------------------------------------------------------------------------------
