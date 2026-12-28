@@ -10,6 +10,12 @@
 
 **Changed after the measurement.** A described text with an address was left unworded, and a worded reply asked for something nobody said: the marks and the sentence of a reply answer these. The two sentences are not under the hash that pins the prompt file; they have a pin of their own (`compose_reply_rules` in `scripts/tests/pinned_hashes.json`), so another word of them needs a new measurement.
 
+**Measured** (with a real model, on lines the builder never read). Described replies worded: 20 of 20 (before this change, 15 of 20 went out as typed). Links and addresses exact: 20 of 20. Replies that ask or promise what nobody asked for: 0. Replies that say something the person had not said: 2 of 80, against a bar of 0.
+
+**Approval.** Approved by the maintainer on 2026-12-28, as an exception to the bar it missed (2 of 80 against 0), because the reply is always shown before it goes. The approval covers the two sentences a reply adds to the prompt.
+
+**Known limit.** The person has to read the card: a worded reply can say something they did not.
+
 **Rejected.** A shorter list for the cases the lists got right: it is a list again.
 
 **Limits.** A number the model writes in another form ("5 pm" as "17:00"), or in words outside 2 to 12, keeps the person's words. A lost name or day is not checked by code: the card shows the whole text.
