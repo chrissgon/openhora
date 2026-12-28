@@ -125,11 +125,14 @@ def content_of(ctx: dict, record: dict, loaded: dict | None = None) -> dict:
         model=word, consent=bool(record.get("consent")) and word != AUTO, warning_sha256=autonomy.CONSENT_WARNING_SHA256,
         providers=record.get("providers") or [] if word == AUTO else [],
         instructions=ops_instructions.hash_of(ctx["cfg"]["project"]),   # the person's standing instructions: the file's sha256, only when it is there
-        language=record.get("language"), no_money_limit=bool(_no_money_limit(ctx, word)))
+        language=record.get("language"), no_money_limit=bool(_no_money_limit(ctx, word, loaded["tasks"])))
 
 
-def _no_money_limit(ctx: dict, word: str) -> list:
-    """The models with no limit in money that a routine whose tasks run on `word` may use: that one, or, for `auto`, each listed one."""
+def _no_money_limit(ctx: dict, word: str, tasks: list) -> list:
+    """The models with no limit in money that a routine whose tasks run on `word` may use: that one, or, for `auto`, each listed one. None when
+    every task of a skill names an amount of its own, which is its limit."""
+    if all(t.get("max_cost_usd") is not None for t in tasks if t.get("skill")):
+        return []
     names = [word] if word != AUTO else sorted(name for name in ctx["cfg"].get("other_models") or {} if lab.outside_entry(name) is None)
     return [name for name in names if ops_models.no_limit_of(ctx["cfg"], name)]
 
@@ -345,7 +348,7 @@ def routines_read(project: str, routine_id: int | None = None) -> dict:
                           "warning_sha256": autonomy.CONSENT_WARNING_SHA256 if needed else None,
                           "command": core._command("routine-approve", project, routine_id=routine_id, sha256=out["sha256"])}
         if out["content"].get("no_money_limit"):      # what the hash covers, in words
-            out["approve"]["no_limit"] = phrases.text("NO_LIMIT_CONSENT", ctx["cfg"], model=", ".join(_no_money_limit(ctx, out["content"]["model"])))
+            out["approve"]["no_limit"] = phrases.text("NO_LIMIT_CONSENT", ctx["cfg"], model=", ".join(_no_money_limit(ctx, out["content"]["model"], _flow(ctx, record["flow"])["tasks"])))
     return out
 
 

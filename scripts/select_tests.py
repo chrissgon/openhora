@@ -157,10 +157,11 @@ WIRING_DIRS = (".githooks/", ".github/", "packs/", "templates/", "agents/", "scr
 
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".workbench-local", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 # Areas whose non-Python files can be named by a test (rule 4). The files at the root (AGENTS.md, README.md) are not: they
-# are read by the validator and its guards, and naming them would select most of the suite for every edit of a document. The one file of docs/
-# named here, docs/inventory.md, is the source the site's generated figures are checked against (scripts/tests/test_site_facts.py).
+# are read by the validator and its guards, and naming them would select most of the suite for every edit of a document. The two files of docs/
+# named here are sources of the site: docs/inventory.md of its generated figures (scripts/tests/test_site_facts.py), docs/project-settings.md of
+# its Docs page (scripts/tests/test_site_docs.py).
 NAME_AREAS = ("runtime/", "providers/", "evals/", "scripts/", "shared/", "contracts/", "docs/architecture/", "flows/", "interface/",
-              "adapters/", "site/", "docs/inventory.md")
+              "adapters/", "site/", "docs/inventory.md", "docs/project-settings.md")
 # For these the tests that name the folder (a glob over it) also count.
 FOLDER_MENTION = {"interface": "interface", "flows": "flows"}
 LOADERS = ("load", "import", "module", "script")
