@@ -5,7 +5,7 @@
 # ///
 """The "Shall I go ahead?" question of a plan code stated (package BL2a, D5, limit L65, "Posso?" in Portuguese): it is asked before a read or an act asked in words runs on a messaging app.
 
-A line in the person's words that reaches a read or an act (a tier-1 form, the router's operation, the interpreter's decision) is not run at once. Code writes ONE sentence from the
+A line in the person's words that reaches a read or an act (a tier-1 form, the interpreter's decision) is not run at once. Code writes ONE sentence from the
 typed call, in the project's language (`understood`: the phrase keys `UNDERSTOOD_*`, no word the model wrote but a span code checked in the line), and asks "Posso?". Only the
 person's yes runs the call, and only code reads that yes (`natural.confirm_kind`, under L64's conditions, which the messaging bridge checks: the last message the platform sent to
 the private chat is the question, or the line replies to it, and it is not forwarded) or the question's own Yes button. A model's "yes" never runs a plan.

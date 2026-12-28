@@ -67,7 +67,7 @@ do, so that the generated tables and the shells cannot differ). A row:
                  cost      none, provider (a live read or write through a provider) or model (a metered model call: the row's `model` column is not False)
                  what      the text the catalog of version 1 serves, verbatim
                  about     the text written for the model, served from version 2 (at most 300 characters; no address, no name, no long number)
-                 slots     {slot the router writes: {"kind": int | ints | word | span | when, "param": the parameter of the operation it fills, "since": version}}, in the
+                 slots     {slot the interpreter fills: {"kind": int | ints | word | span | when, "param": the parameter of the operation it fills, "since": version}}, in the
                            order the catalog lists them (a slot is never served before its row; a row of `since` 2 holds slots of `since` 2)
                `runtime/registry.py` is the one reader for the layers above; `natural.CLASSES` and `natural.NATURAL` are views of these records
 
@@ -94,17 +94,17 @@ HELP_WIDTH = 27
 # The classes (contracts/runtime.md, "Natural requests"; every row's `natural.class`):
 #
 #   R  a read: runs at once, checked by the policy as the typed command is
-#   N  a notice or an own write of the person's (a reminder): runs at once; a choice of the router's, or a time it normalised, asks first
+#   N  a notice or an own write of the person's (a reminder): runs at once; a choice of the interpreter's, or a time a model normalised, asks first
 #   W  a confirmed write (cancel, stop, retry, a routine's brakes and edits, a held file): never run from a line; the reply is the exact command to send
 #   D  a decision (approve, reject, release, answer, go ahead): never decided from a line; the reply points to its card, which is sent again
 #   E  an effect on the person's own accounts (a calendar event, an e-mail, a file in their drive): never run from a line; the reply is the exact operation to
 #      run, which ends in a card of the exact content (package NR-5 routes a line into them with slots)
 #   G  gated elsewhere (consent, mode, model, configuration, sources, the instructions, the terminal's own verbs): never run; the reply names the place and
 #      the exact command
-#   work  the planning agent's own work (say, request, route) and `ask`, which only the router's `Operation: ask` reaches
+#   work  the planning agent's own work (say, request, route) and `ask`, which only the interpreter's operation `ask` reaches
 #
 # A slot's kind: int (digits written in the line), ints (several integers, each written in the line), word (a piece of the line as it is written: an id, a path), span (a
-# span of the normalised line: a text), when (the router's normalised time, the typed `When:` line).
+# span of the normalised line: a text), when (a time, normalised).
 
 # The catalog version a line may reach (PLAN-BRAIN section 4.2, SPEC-CATALOG-BATCH OPEN-CB-3). `natural.NATURAL` and the served catalog (runtime/interpreter_catalog.py) show only the
 # rows and the slots whose `since` is at most this number; `natural.CLASSES` keeps every row (a class is a property of the operation on every path, so a typed command of a row of

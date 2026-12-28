@@ -2,6 +2,6 @@
 # runtime/handlers/social_vote.py: mkt-vote-round) and the weekly routine of the published posts
 # (runtime/handlers/published_posts.py). Not in runtime/roles.json's packs_in_use: the routines run no skill through a
 # task. The skills that write content through a task are in packs/content.txt. mkt-publish is in no pack: it stays a
-# code path of the runtime (docs/backlog.md, R16).
+# code path of the runtime (#882).
 mkt-engage
 mkt-vote-round

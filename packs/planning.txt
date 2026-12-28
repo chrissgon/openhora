@@ -1,3 +1,5 @@
-# The planning agent's scope: the router skill and the brief (runtime/manifest.py, PACKS_IN_USE).
+# The planning agent's scope: the router skill, the brief, the critique and the research (runtime/manifest.py, PACKS_IN_USE).
 core-orchestrator
 core-clarify
+core-critique
+core-research
