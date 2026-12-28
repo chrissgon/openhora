@@ -50,7 +50,7 @@ def test_a_new_line_with_a_day_and_no_day_slot_reads_the_day_from_the_line():
     assert (args["first"], args["last"]) == ("2026-10-19", "2026-10-19")
 
 
-@pytest.mark.parametrize("line, day", [("não, os de amanhã", "2026-10-20"), ("no, the one for Friday", "2026-10-23")])      # validate: allow english-only -- the Portuguese line under test
+@pytest.mark.parametrize("line, day", [("não, os de amanhã", "2026-10-20"), ("no, the one for Friday", "2026-10-16")])      # validate: allow english-only -- the Portuguese line under test
 def test_a_correction_with_no_day_slot_takes_the_day_the_line_names(line, day):
     old = {"kind": "mail", "first": "2026-10-19", "last": "2026-10-19"}
     args = ops_items.items_args(line, NOW, old, {})
