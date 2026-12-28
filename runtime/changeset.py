@@ -40,6 +40,7 @@ import re
 import shutil
 import subprocess
 import sys
+import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -100,27 +101,105 @@ class ChangesetError(Exception):
         self.kind, self.reason = kind, reason
 
 
+# What a part of a path may hold besides what PART takes (#1456): the same in runtime/changeset.py and
+# providers/vcs/github.py, and a test asks both about every code point.
+NAME_SIGNS = " (),'+&@"      # ASCII, besides letters, digits, '_', '.' and '-'
+NAME_CATEGORIES = ("Lu", "Ll", "Lt", "Lm", "Lo", "Nd", "Mn", "Mc")      # outside ASCII: letters, marks and digits
+NAME_UNSEEN = ((0x034F, 0x034F), (0x115F, 0x1160), (0x17B4, 0x17B5), (0x180B, 0x180D), (0x180F, 0x180F), (0x3164, 0x3164),
+               (0xFE00, 0xFE0F), (0xFFA0, 0xFFA0), (0xE0100, 0xE01EF))      # in those categories, and nobody sees them
+NAME_PLAIN_TAKEN = "\u00aa\u00ba\uff10\uff11\uff12\uff13\uff14\uff15\uff16\uff17\uff18\uff19"      # the only ones with an ASCII form (NFKC)
+ALPHABETS = ("LATIN", "GREEK", "CYRILLIC", "ARMENIAN", "CHEROKEE", "COPTIC", "LISU", "CANADIAN")      # they look alike
+MARKED = ("LATIN", "GREEK", "CYRILLIC")      # their letters take only a mark that Unicode names COMBINING
+
+
+def takes_part(part: str) -> bool:
+    """One part of a path: what PART takes, or a name in NFC of the characters above that does not begin with a
+    space or '-', end with a space or '.' or hold two spaces together, has no word of two alphabets, no other
+    writing of a plain letter, and no mark but after a letter or a mark."""
+    if PART.fullmatch(part):
+        return True
+    if (not part or part[0] in " -" or part[-1] in " ." or "  " in part
+            or unicodedata.normalize("NFC", part) != part):
+        return False
+    word = set()      # the alphabets of the letters of the word being read; a mark does not end it
+    letter = None      # the alphabet of the letter the next mark would sit on; None when a mark has no place there
+    for c in part:
+        category = unicodedata.category(c)
+        if c.isascii():
+            if not (c.isalnum() or c in "_.-" or c in NAME_SIGNS):
+                return False
+        elif (category not in NAME_CATEGORIES or any(a <= ord(c) <= b for a, b in NAME_UNSEEN)
+              or (c not in NAME_PLAIN_TAKEN and unicodedata.normalize("NFKC", c).isascii())):
+            return False
+        name = unicodedata.name(c, "")
+        if category.startswith("M"):
+            if letter is None or (letter in MARKED and not name.startswith("COMBINING")):
+                return False
+            continue
+        alphabet = name.split(" ")[0]
+        letter = alphabet if category.startswith("L") else None
+        if letter in ALPHABETS:
+            word.add(letter)
+        else:
+            word = set()
+        if len(word) > 1:
+            return False
+    return True
+
+
+def same_file_key(path: str) -> str:
+    """Two spellings that a disk of a Mac or of Windows reads as one file give one key: composed or decomposed, and
+    whatever the case of their letters."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", path).casefold())
+
+
 def matches(path: str, globs) -> bool:
     """True when an entry of the project's protected_paths covers path: fnmatch.fnmatchcase of the whole relative
-    path (so `*` crosses `/`), or an entry that ends in `/` and starts the path. Case-sensitive. It protects too much
-    rather than too little; the list is the project's, and no default is written here."""
+    path (so `*` crosses `/`), or an entry that ends in `/` and starts the path. Case-sensitive when path and entry are
+    ASCII; when one is not, they are also compared by same_file_key, so that no spelling passes the list. It protects
+    too much rather than too little; the list is the project's, and no default is written here."""
+    def covers(name: str, entry: str) -> bool:
+        return fnmatch.fnmatchcase(name, entry) or (entry.endswith("/") and name.startswith(entry))
+
     for glob in globs or ():
-        if fnmatch.fnmatchcase(path, glob) or (glob.endswith("/") and path.startswith(glob)):
+        if covers(path, glob):
+            return True
+        # beside the comparison as written, never instead of it: folding can change how many letters there are
+        if not (path.isascii() and glob.isascii()) and covers(same_file_key(path), same_file_key(glob)):
             return True
     return False
 
 
+def _spelled_twice(tracked, records):
+    """A function of a path that says whether it, or a folder above it, is there in another spelling among the tracked
+    and the changed paths, the removed ones apart. Always False for an ASCII path."""
+    spellings = {}
+    if not all(r[5].isascii() for r in records):
+        removed = {r[5] for r in records if r[4] == "D"}
+        for known in (set(tracked or ()) | {r[5] for r in records}) - removed:
+            parts = known.split("/")
+            for n in range(1, len(parts) + 1):
+                name = "/".join(parts[:n])
+                spellings.setdefault(same_file_key(name), set()).add(name)
+
+    def twice(path: str) -> bool:
+        parts = path.split("/")
+        return not path.isascii() and any(len(spellings.get(same_file_key("/".join(parts[:n])), ())) > 1
+                                          for n in range(1, len(parts) + 1))
+    return twice
+
+
 def provider_takes(path: str) -> bool:
-    """True when the code provider takes the path: relative, every part letters, digits, '_', '.' or '-' (not
-    starting with '-'), no '.', '..' or '.git' part."""
+    """True when the code provider takes the path: relative, every part one takes_part() takes, no '.', '..' or
+    '.git' part."""
     return bool(path) and len(path) <= PATH_MAX and all(
-        part not in (".", "..") and part.lower() != ".git" and PART.fullmatch(part) for part in path.split("/"))
+        part not in (".", "..") and part.lower() != ".git" and takes_part(part) for part in path.split("/"))
 
 
 def touches(one: str, other: str) -> bool:
-    """Whether two paths of a repository touch: equal, or one is a folder of the other, whatever the case of their
-    letters. The code provider's rule (providers/vcs/github.py, touches) gives the same answers."""
-    a, b = one.casefold(), other.casefold()
+    """Whether two paths of a repository touch: equal, or one is a folder of the other, in any spelling a disk reads
+    as one (same_file_key). The code provider's rule (providers/vcs/github.py, touches) gives the same answers."""
+    a, b = same_file_key(one), same_file_key(other)
     return a == b or a.startswith(b + "/") or b.startswith(a + "/")
 
 
@@ -286,6 +365,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     added = [r[5] for r in records if r[4] == "A"]
     facts = dict(facts or {}, versioned=sorted(set(tracked or ()) | set(added)))
     files, removed, refused, versioned = [], [], [], []
+    twice = _spelled_twice(tracked, records)
     for old_mode, new_mode, old_blob, new_blob, status, path in sorted(records, key=lambda r: r[5]):
         if path_rule.classify(path, facts) != "versioned":
             continue  # state, document, machine come back as before; ignored and other stay out
@@ -295,6 +375,8 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
         data = None
         if not provider_takes(path):
             reason = "a path the code provider does not take"
+        elif not gone and twice(path):
+            reason = "another file has this name in another spelling"
         elif not gone and (new_mode not in MODES or not checks["readable"](cwd, path)):
             reason = "not a regular file inside the copy"
         elif checks["settings"](path):

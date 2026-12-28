@@ -187,7 +187,7 @@ def test_read_file_has_a_size_cap(api_env, contents):
 
 
 def test_read_file_validates_path_and_ref_before_any_request(api_env, contents):
-    bad_paths = ["../etc/passwd", "/abs.json", "a//b", "data/", ".git/config", "a/.git/x", "a b.json",
+    bad_paths = ["../etc/passwd", "/abs.json", "a//b", "data/", ".git/config", "a/.git/x", "a=b.json",
                  "data/../x", ".", "-rf", "a?b", "a%2e", "x\n"]
     for path in bad_paths:
         proc = run(["read-file", "--repo", REPO, "--path", path], api_env)
