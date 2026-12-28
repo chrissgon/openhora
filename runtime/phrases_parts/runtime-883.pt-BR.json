@@ -1,0 +1,8 @@
+{
+  "package": "runtime-883",
+  "table": {
+    "RUN_FILES_CHANGED_MEANWHILE": "Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.",
+    "RUN_FILES_NOT_READ": "Alguns arquivos deste trabalho não entraram no projeto, porque o arquivo que já está lá não pôde ser lido (por exemplo, ele é grande demais ou parece ter uma senha). Eles estão listados no fim. Corrija esses arquivos e responda aqui para o trabalho ser feito de novo (a versão nova pode substituir esses arquivos), ou libere para seguir sem eles.",
+    "RUN_FILES_NOT_PLACED": "Alguns arquivos deste trabalho não entraram no projeto. Eles estão listados no fim, cada um com o motivo. Responda aqui para o trabalho ser feito de novo, ou libere para seguir sem eles."
+  }
+}

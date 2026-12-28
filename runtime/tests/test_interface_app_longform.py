@@ -222,6 +222,7 @@ const out = {
   covered: model.contentLines({ ...A.one.content, scripts: [{ script: "scripts/fetch.py", sha256: "f".repeat(64), destinations: ["api.example.com"], lock_sha256: null, image_definition: "x" }], instructions: "9".repeat(64) }),
   bare: model.contentLines({ ...A.one.content, scripts: [] }),
   spoken: model.contentLines({ ...A.one.content, language: "pt-BR" }),
+  unlimited: model.routinePreview({ ...A.one, content: { ...A.one.content, no_money_limit: true } }).covers,
   unreadable: ["", 5, null, ["pt-BR"]].map((language) => model.contentLines({ ...A.one.content, language })),
   paused: [model.stateWords({ ...A.listed.routines[0], state: "paused", current: true, problem: undefined }),
     model.stateWords({ ...A.listed.routines[0], state: "paused", current: false, problem: undefined })],
@@ -279,6 +280,8 @@ def test_the_model_draws_the_real_answers_and_never_a_hash(tmp_path, world):  # 
     assert covers["Skills"] == ", ".join(f"{k} {v}" for k, v in one["content"]["skills"].items()) and covers["Consent"] == "not given"
     assert covers["Eval image"] == one["content"]["image"] and covers["Fixed arguments"] == "none"
     assert "language" not in one["content"] and "Language" not in covers, "a routine with no language of its own draws no line"
+    assert ["Limit in money", "none, as you chose. On a paid key, the limits of paid keys stay."] in out["unlimited"], "told before the approval"
+    assert "Limit in money" not in dict(out["bare"]) and len(out["unlimited"]) == len(out["bare"]) + 1
     words = [k for k, _ in out["spoken"]]
     assert words[words.index("Model") + 1] == "Language" and dict(out["spoken"])["Language"] == "pt-BR", "the tag as the service gives it, after the model"
     assert [k for lines in out["unreadable"] for k, _ in lines if k == "Language"] == [], "a language that is not a non-empty string draws no line"

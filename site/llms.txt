@@ -10,6 +10,7 @@
 - [How openhora is built](https://openhora.dev/how-it-is-built): Security and versatility claims of openhora, each with the repository file that states or enforces it.
 - [Interface](https://openhora.dev/interface): The local interface of openhora: each of your projects as a building with a room per agent, the view onto the task runtime.
 - [Glossary](https://openhora.dev/glossary): One definition per term, as the openhora site uses it.
+- [Docs](https://openhora.dev/docs): The settings guide of openhora: where the main settings of a project are changed today, step by step.
 
 ## The seven differentiators
 

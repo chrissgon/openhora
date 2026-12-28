@@ -15,7 +15,8 @@ Sending back releases, approves, sends and publishes nothing: what waited on the
       task said the round (`repair_rounds`); it is the task's first round; the review changed no code (`changed`); and a
       blocking or high finding names a line of a file of the request's change set (`points`). The caller offers nothing for a
       review whose change set is blocked or was not read, and turns "auto" into "person" when the card waits for the person
-      anyway: an ending other than `done`, work of an earlier try left out, a mandatory milestone.
+      anyway: an ending other than `done`, work of an earlier try left out, a declared file left out
+      (`not_placed`), a mandatory milestone. Never "auto" for the review the person added to a job done in one go.
   send_back(ctx, pending_id, by, actor)
       the send-back itself (store review_send_back): the decision resolved `sent_back`, a repair task of the role `repair`
       added, the review waiting on it. The repair keeps the milestone, model, language, limits and `web_off` of the code task
@@ -138,7 +139,7 @@ def offered(ctx: dict, task: dict, verdict, texts, changed_paths, start):
         _agent(ctx)
     except ValueError:
         return None
-    auto = (verdict == "request changes" and changed_paths == [] and rounds(rows, task) == 0
+    auto = (verdict == "request changes" and not autonomy.last_review(task) and changed_paths == [] and rounds(rows, task) == 0
             and _planned_with_the_round(ctx, task) and points(texts, start))
     return "auto" if auto else "person"
 
@@ -241,7 +242,10 @@ def given_up(ctx: dict) -> list:
         first = sent[-1]
         notes = [["REVIEW_REPAIR_FAILED", {}]] + [n for n in first["payload"].get("notes") or [] if n[0] not in OWN_NOTES]
         body = refusal_note.noted(notes, refusal_note.unnoted(first))
-        again = {"kind": "review", "title": first["title"], "body": _cut(body, store.BODY_MAX),
+        listed = first["payload"].get("withheld_list")      # the note of the files with a key says that they are listed at the end
+        tail = f"\n\n{listed}" if listed else ""
+        body = _cut(body.rstrip("\n") if tail else body, store.BODY_MAX - len(tail.encode("utf-8"))) + tail
+        again = {"kind": "review", "title": first["title"], "body": body,
                  "payload": {**first["payload"], "notes": notes, "send_back": "person"}}
         try:
             out.append(core._stored(ctx, store.review_give_back, repair["id"], review["id"], first["run_id"], pending=again))

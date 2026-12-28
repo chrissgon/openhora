@@ -22,6 +22,7 @@ week of the slots offered: only a label for the person), `calendar` (`path`, and
 `proposed` that have no topic yet: they stay as they are). The date is not in the document: it is the day of the approval, read at that moment.
 
   parse_calendar(text)                 {"slots": [...], "header": line index or None}; ValueError when a row is not a slot row of ten cells
+  in_work(text, week)                  whether that week holds a slot approved and not over; ValueError for a status it does not know
   approve_calendar(text, rows, date)   the calendar with those rows `topic-approved` and the header set
   half_written(original, current, rows)  whether the calendar is exactly what approving those rows makes of the original (a replay after a half write)
   approve_state(text, rows, date)      the state file with its calendar row `approved` and the decision recorded; ValueError without that row
@@ -41,6 +42,8 @@ VERSION = 1
 CALENDAR = "docs/marketing/calendar.md"
 STATE = "docs/workbench/state.md"
 PROPOSED, APPROVED = "proposed", "topic-approved"
+IN_WORK = (APPROVED, "drafted", "scheduled", "manual")      # a slot whose topic was approved and whose post is not over: drafted by mkt-social-copy, scheduled by mkt-publish, or handed over to be published by hand
+STATUSES = (PROPOSED, *IN_WORK, "published", "missed", "failed")      # every status a slot can have (the template of mkt-content-plan, and `manual` of mkt-publish)
 KEYS = ("calendar", "effect", "left_out", "slots", "state", "task", "version", "week")
 SLOT_KEYS = ("language", "material", "n", "pillar", "topic", "when")
 CELLS = 10          # the columns of a slot row (the template of mkt-content-plan)
@@ -49,6 +52,7 @@ FIELD_MAX = 400
 WEEK = re.compile(r"\d{4}-\d{2}-\d{2}")
 SHA = re.compile(r"[0-9a-f]{64}")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+DETAIL = re.compile(r"\s+\(.*\)$")      # what mkt-publish writes after a status: the job id, the post's address, the reason
 HEADER = re.compile(r"^(- [^:\n]+:\s*)(proposed|topics approved \([^)\n]*\))(\s*)$")
 ROW = re.compile(r"^\s*\|.*\|\s*$")
 TITLE = "Approve the week's topics"
@@ -130,6 +134,19 @@ def proposed(text: str, now: str, week: "str | None" = None) -> tuple:
     week = monday_of_day(min(day for _, day in found))
     found = [s for s, day in found if monday_of_day(day) == week]
     return [s for s in found if s["topic"]], [s["n"] for s in found if not s["topic"]], week
+
+
+def in_work(text: str, week: str) -> bool:
+    """Whether the week of `week` (a Monday, YYYY-MM-DD) holds a slot whose status is in IN_WORK. A row with no date is of no week. ValueError when a slot of
+    that week has a status outside STATUSES: what it means is not known, so nothing is concluded from it. A trailing " (...)" is not part of the status."""
+    found = []
+    for s in parse_calendar(text)["slots"]:
+        stamp = stamp_of(s["when"])
+        if stamp is not None and monday_of_day(stamp.date()) == week:
+            found.append(DETAIL.sub("", s["status"]))
+    if any(status not in STATUSES for status in found):
+        raise ValueError("a slot of the week has a status the calendar does not know")
+    return any(status in IN_WORK for status in found)
 
 
 def approve_calendar(text: str, rows, date: str) -> str:

@@ -6,8 +6,8 @@ For each page it keeps, in the source's order (so the cascade is unchanged):
   - every rule whose classes all appear in that page's HTML or in the scripts it loads;
 then drops a declaration that a later rule with the same selector, in the same at-rule context, sets again.
 
-Usage (from site/):  python3 tools/build_css.py [page ...]   (no page: all seven)
-Writes assets/css/<page>.css for index, proof, first-steps, how-its-built, interface, glossary, 404, and prints sizes.
+Usage (from site/):  python3 tools/build_css.py [page ...]   (no page: all eight)
+Writes assets/css/<page>.css for index, proof, first-steps, how-its-built, interface, glossary, docs, 404, and prints sizes.
 """
 import re
 import sys
@@ -15,7 +15,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "assets/css/src/site.css"
-PAGES = ["index", "proof", "first-steps", "how-it-is-built", "interface", "glossary", "404"]
+PAGES = ["index", "proof", "first-steps", "how-it-is-built", "interface", "glossary", "docs", "404"]
 
 
 def parse(text, ctx=()):

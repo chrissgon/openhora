@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest evals/tests/test_field_instructions.py
 """
 from __future__ import annotations
 
+import collections
 import importlib.util
 from pathlib import Path
 
@@ -80,3 +81,17 @@ def test_the_key_moves_nothing_on_any_skill_of_the_repository(tmp_path):
             field = r["models"][lead]["field"]
             assert field[KEY][group]["judged"] >= 3
             assert all(field[k] == sum(g[k] for g in field[KEY].values()) for k in ("uses", "judged"))
+
+
+def test_a_status_reads_each_lab_file_once_to_find_the_owners(tmp_path, monkeypatch):
+    """With the field signal on for every skill, so that each skill and model needs the repository's owners, one status
+    asks of each lab file whether it is a dropped test's record once at most. A count, not a time."""
+    status, real, calls = F.statuses(tmp_path, saying), es.is_dropped_record, collections.Counter()
+
+    def counted(path):
+        calls[path] += 1
+        return real(path)
+
+    monkeypatch.setattr(es, "is_dropped_record", counted)
+    status(None, True)
+    assert calls and max(calls.values()) == 1, f"{sum(calls.values())} reads of {len(calls)} lab files"

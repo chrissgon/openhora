@@ -29,7 +29,9 @@ for it), and a model is named by the person, or chosen by `auto`:
   cost exists) and, when the caller passes an approved set of providers (a routine), its provider is inside it. The
   expected cost of a run is the mean usage of the model's with-skill runs, by kind, times the price of that kind
   (runtime/prices.py). A tie goes to the higher pessimistic score. No candidate: the fallback model (the project's
-  default model when it names one, else the first lab model), supervised, with the reason. Evidence from the lab and from
+  default model when it names one, else the reliable one with the lowest expected cost, of the first lab model's provider
+  before any other's, else the first lab model; one with a
+  key before one without), supervised, with the reason. Evidence from the lab and from
   the person's own tests counts for ranking and for release; community evidence (P10) counts for ranking only: a pair
   `reliable` only through it is chosen and its output is reviewed (autonomy "supervised").
 
@@ -204,18 +206,20 @@ def expected_cost(pair: dict, table: dict):
     return price_table.expected_cost(pair.get("usage_mean"), price_table.price_of(table, pair.get("names") or [pair["model"]]))
 
 
-def _fallback(entry: dict, default) -> str:
-    """The model `auto` falls back to: the project's default model when it names one (an id, not `auto`), else the first lab
-    model of the entry, else the first pair."""
-    ids = [p["model"] for p in entry["pairs"]]
-    if default and default != AUTO:
-        for pair in entry["pairs"]:
-            if default in (pair.get("names") or [pair["model"]]):
-                return pair["model"]
-    for model in entry.get("lab_models") or []:
-        if model in ids:
-            return model
-    return ids[0]
+def _fallback(entry: dict, default, key_found, table: dict) -> str:
+    """The model `auto` falls back to, always supervised: the project's default model when it names one (an id, not `auto`), else
+    the reliable pair with the lowest expected cost (a tie as in route()), whatever the image or the measurement here, those of
+    the first lab model's provider before any other's, else the first lab model of the entry, else the first pair: nothing was
+    proven here, so the content goes to another company, and to another bill, only when that provider has no key. A model without a key is passed over while another has one, so that a run
+    is not refused for want of a key it did not need."""
+    pairs = {p["model"]: p for p in entry["pairs"]}
+    order = [p["model"] for p in entry["pairs"] if default and default != AUTO and default in (p.get("names") or [p["model"]])]
+    costs = {m: expected_cost(p, table) for m, p in pairs.items() if p["band"] == RELIABLE}
+    last = [m for m in entry.get("lab_models") or [] if m in pairs] or list(pairs)
+    home = pairs[last[0]].get("provider")
+    order += sorted((m for m, cost in costs.items() if cost is not None), key=lambda m: (pairs[m].get("provider") != home, costs[m], -(pairs[m].get("score") or 0.0), m))
+    order += last
+    return next((m for m in order if key_found is None or key_found(m)), order[0])
 
 
 def route(cfg: dict, skill: str, meta: dict, *, model=None, default=None, named_by: str | None = None, key_found=None,
@@ -307,7 +311,7 @@ def route(cfg: dict, skill: str, meta: dict, *, model=None, default=None, named_
             best = min(candidates, key=lambda c: (c["expected_cost"], -c["score"], c["model"]))
             chosen = pairs[best["model"]]
         else:
-            chosen, mode = pairs[_fallback(entry, default)], "fallback"
+            chosen, mode = pairs[_fallback(entry, default, key_found, table)], "fallback"
             note(pair_checks(chosen))
             reasons.append("no model qualifies for auto (the skill must be reliable on it, with a key, a price and a measured "
                            f"usage): {chosen['model']} runs, supervised")

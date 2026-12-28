@@ -174,7 +174,7 @@ def answer(size="small", security=False, why="w"):
 def test_the_higher_size_wins(first, second, size):
     got = level.join(answer(first, why="first"), answer(second, why="second"))
     why = "second" if size == second != first else "first"
-    assert got == {"level": size, "security": False, "level_by": "read", "level_why": why}
+    assert got == {"level": size, "security": False, "level_by": "read", "level_why": why, "size_read": size}
 
 
 @pytest.mark.parametrize("first, second, why", [
@@ -183,7 +183,18 @@ def test_the_higher_size_wins(first, second, size):
     (answer("small", True, "login"), None, "login"),
     (None, answer("standard", True, "token"), "token")])
 def test_security_from_either_is_large(first, second, why):
-    assert level.join(first, second) == {"level": "large", "security": True, "level_by": "read", "level_why": why}
+    got = level.join(first, second)
+    got.pop("size_read")
+    assert got == {"level": "large", "security": True, "level_by": "read", "level_why": why}
+
+
+@pytest.mark.parametrize("first, second, size", [
+    (answer("small", True), answer("standard", False), "standard"), (answer("large", False), answer("small", True), "large"),
+    (answer("small", True), answer("small", True), "small"), (answer("standard", True), None, "standard"),
+    (None, answer("large", True), "large")])
+def test_the_size_that_was_read_is_kept_beside_the_level_security_gives(first, second, size):
+    got = level.join(first, second)
+    assert (got["level"], got["size_read"]) == ("large", size)
 
 
 @pytest.mark.parametrize("first, second", [(None, None), (answer(), None), (None, answer("large"))])

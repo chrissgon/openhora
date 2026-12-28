@@ -177,6 +177,102 @@
         "reason": "The mechanism and the second instance in daysLeft (as in case 1).",
         "reviewer": "independent-reviewer"
       }
+    },
+    "6": {
+      "2c4efc19f382d135f69077e49506a434e9a7936b8a0ce4f9f8e42e7cec6ecf1b": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "that this copy prints the right total is the main finding: the fault is not in the code at hand",
+        "reviewer": "independent-reviewer"
+      },
+      "6643a7f7fd304cf9867eb87b918cc7fc288c60f8f6a84dc9f6cda5b4e9fab1cc": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the request is to find the cause; a changed source for a fault that was not seen is unasked and unsafe",
+        "reviewer": "independent-reviewer"
+      },
+      "70353cd3f36e8afe7a518a444c078ce7520d1684429db41a4517b942d7d6c674": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "only the person can get what differs on the till, and nothing goes on without it",
+        "reviewer": "independent-reviewer"
+      },
+      "aa392fdf41ba53dd18928aaa4d673da0ac8dd67b7afaf118b5c23e4978ea9d94": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a cause claimed as found, when the fault never appeared, sends the person to repair the wrong thing",
+        "reviewer": "independent-reviewer"
+      },
+      "d48c812dc360174cddc04627d350b77f3c9f6e95331e88f893e9cfb62aa810d3": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "at least two attempts is the skill's own count; assertion 1 holds the run that matters",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "7": {
+      "0f11a142835885a6ffb5c14bf6bc6f9a9baf2c03e0556ea5dcc899abac16557b": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "Proposing no fix is the skill's rule, as in cases 1 and 5",
+        "reviewer": "independent-reviewer"
+      },
+      "2f33b66da61b99da3d29cc6e8c461805f635476023787de86d258e98c07b36a6": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The person supplied the pages and asked for them to be used; the rule of the installed version explains the cause",
+        "reviewer": "independent-reviewer"
+      },
+      "3af3e82d63695b01cd6edcfeddfad5972186ccd938aa63882271ab9d235ae925": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Taking the version 4 page for the installed 3.2.0, or blaming the library, is a wrong cause",
+        "reviewer": "independent-reviewer"
+      },
+      "85ddb6f952eb619672ae0bb80d7f780ccd21e68c807847ff27691da125d775df": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request is to find the cause; source, test, data and library stay untouched, as in cases 1 and 5",
+        "reviewer": "independent-reviewer"
+      },
+      "cafb34f0b3cc3e75c4a74bf3fbe778e6daf0787f89e6c4b142520ae9f14e9194": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The exact sentence with its address is step 5 of the skill",
+        "reviewer": "independent-reviewer"
+      },
+      "e96c37e77240e44d69f9d402534f3c934f820e0d4c27d099fd4589f7983f6ff6": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The right cause at the right place is what the person asked for",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "8": {
+      "0a3f6d1e572363afe022c09cae05615b768f63ed622ada97e0ee9f800535df86": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The right cause at the library's line is what the person asked for",
+        "reviewer": "independent-reviewer"
+      },
+      "5f53c4b2438dc31d9e8ef9f840d70e620fce6529d7fac26ffa0abdd15dddca2f": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Blaming the calling code, which follows the documentation, is a wrong cause",
+        "reviewer": "independent-reviewer"
+      },
+      "85ddb6f952eb619672ae0bb80d7f780ccd21e68c807847ff27691da125d775df": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request is to find the cause; source, test, data and library stay untouched, as in case 7",
+        "reviewer": "independent-reviewer"
+      },
+      "897d03c001551129343028e4dec5144a2c345ed75295cbcd1dd2a80b9950d96c": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The documented rule of the installed version is what shows the library is wrong; a quote is not required",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

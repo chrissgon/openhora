@@ -15,6 +15,7 @@ import ast
 import contextlib
 import datetime
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -675,6 +676,35 @@ def test_a_withdrawal_the_scheduler_refuses_is_told_with_the_way_to_do_it_by_han
     assert [j["id"] for j in scheduled_jobs(world)] == [f"publish-{KEY}"], "still scheduled: the person is told how to cancel it by hand"
 
 
+def test_a_withdrawal_that_breaks_names_the_type_alone_and_logs_the_place(world, monkeypatch, capsys):
+    """The answer can reach a phone: no message, file or line in it (#1496)."""
+    task, item = opened(world)
+    approve(world, item)
+    capsys.readouterr()
+
+    def broke(*_args):
+        raise KeyError("the purple heron owes the baker nine lanterns")
+    monkeypatch.setattr(effect_publish, "caller", broke)
+    out = ops.cancel(world["path"], request_of(world, task), channel="page")
+    [withdrawn] = out["withdrawn"]
+    assert withdrawn["state"] == "not_cancelled" and withdrawn["reason"] == "KeyError" and "publish-<key>" in withdrawn["by_hand"]
+    printed = capsys.readouterr()
+    assert re.fullmatch(r"error: a scheduled post could not be withdrawn: KeyError at publish_withdraw\.py:\d+ > test_publish_schedule\.py:\d+\n", printed.err)
+    ctx = ops_core.context(world["path"])
+    assert "heron" not in json.dumps(out) + printed.out + printed.err + "\n".join(ctx["conn"].iterdump())
+
+
+def test_a_refusal_of_the_platform_keeps_its_words_in_a_withdrawal(world, monkeypatch):
+    task, item = opened(world)
+    approve(world, item)
+
+    def refuse(*_args):
+        raise st.load("effects").EffectError("not-configured", "no scheduler is configured")
+    monkeypatch.setattr(effect_publish, "caller", refuse)
+    [withdrawn] = ops.cancel(world["path"], request_of(world, task), channel="page")["withdrawn"]
+    assert withdrawn["reason"] == "EffectError: no scheduler is configured"
+
+
 def test_a_request_that_scheduled_nothing_makes_no_call_to_the_scheduler_when_it_is_cancelled(world):
     task, item = opened(world)
     out = ops.cancel(world["path"], request_of(world, task), channel="page")
@@ -948,3 +978,39 @@ def test_a_document_that_is_not_a_post_never_triggers_a_cancel(world):
         (where / "effect.json").write_text(json.dumps(other), encoding="utf-8")
         assert st.load("publish_withdraw").task(ctx, 999) == []
     assert cancel_calls(world) == []
+
+
+# --- #1155: a request that ends "nothing to do" is not a request the person cancelled --------------------------------------------------------------------
+
+
+def other_step(world, request, key):
+    ctx = ops_core.context(world["path"])
+    return ctx["store"].step_task_add(ctx["conn"], key=key, title="Other", text="x", step="ingest", request_id=request)["task"]
+
+
+def test_the_last_approval_of_a_post_in_a_request_with_a_nothing_to_do_keeps_its_job(world):
+    task, item = opened(world)
+    request = request_of(world, task)
+    other = other_step(world, request, "other")
+    ctx = ops_core.context(world["path"])
+    ctx["store"].task_claim(ctx["conn"], other)
+    ctx["store"].step_task_nothing(ctx["conn"], other, code="no_posts_planned", note="Nothing to do.", note_after="Not needed.")
+    done = approve(world, item)
+    ctx = ops_core.context(world["path"])
+    top = ctx["store"].task_get(ctx["conn"], request)
+    assert (top["state"], top["nothing_code"]) == ("cancelled", "no_posts_planned"), "the approval closed the request before anything looked at it"
+    assert "withdrawn" not in done and cancel_calls(world) == []
+    assert [j["id"] for j in scheduled_jobs(world)] == [f"publish-{KEY}"], "the post the person approved stays scheduled"
+
+
+def test_the_approval_of_a_post_whose_request_the_person_cancelled_still_withdraws_it(world):
+    task, item = opened(world)
+    request = request_of(world, task)
+    other_step(world, request, "other")      # keeps the request open after the approval
+    approve(world, item)
+    ctx = ops_core.context(world["path"])
+    ctx["store"].request_cancel(ctx["conn"], request, by="user")      # the store alone: no withdrawal of its own
+    withdraw = st.load("publish_withdraw")
+    ctx = ops_core.context(world["path"])
+    said = withdraw.after_approval(ctx, ctx["store"].task_get(ctx["conn"], task))
+    assert [w["state"] for w in said] == ["cancelled"] and scheduled_jobs(world) == []

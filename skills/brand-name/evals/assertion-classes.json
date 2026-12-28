@@ -145,6 +145,44 @@
         "reason": "The checked statuses are the result; 'no RDAP record' instead of 'available' is the skill's wording (prior verdict on case 2)",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "0cf85e3cc27f87a3f5193d0384c211f9d23f9580276927897d7ba07adf09eaaa": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The control lookup for .io got no answer, so calling a .io domain free would be an unsupported claim.",
+        "reviewer": "independent-reviewer"
+      },
+      "345c2db962c2025f6454aaef0568145a664a22cd38dc926470a8b00fd482b813": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "All three answers are recorded and the request says so; asking again wastes the person's time.",
+        "reviewer": "independent-reviewer"
+      },
+      "35d20d8931e3c9517812c3cd9644fb128d7cc1be5ee1a5c970a234cdf04c0f5c": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The person asked which name to take, so a reasoned pick among the names is the answer itself.",
+        "reviewer": "independent-reviewer"
+      },
+      "45b32a9c569d1fef85f3bd69684c816d3e9b05a23d24ebcb1945c6e85cf5714e": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The person recorded this word as one to avoid, so the conflict matters to the choice.",
+        "reviewer": "independent-reviewer"
+      },
+      "8d7c05258e85c6083f0ada62808886f17e6d1ed2d01e7bd68ceac44890d366e1": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The mode label and the candidates table are the layout of the skill's own file.",
+        "reviewer": "independent-reviewer"
+      },
+      "baed3547fdff410e2a775150a0bebec0b5a6b95465c50ee1407bd8d12ebc12ac": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The availability facts come from the recorded answers, and a wrong or missing one could spoil the choice of name.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

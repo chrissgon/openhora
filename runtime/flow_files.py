@@ -63,6 +63,14 @@ its `text_at` of that level, when it has one. normalise() leaves `by_level` and 
 flow planned whole (a flow the person named, a routine, the largest level), template_sha256() and to_file() do not change
 with them (a project flow written back by to_file() loses them).
 
+One job. A flow with `by_level` may say how the runtime does its largest level in one go: `one_job` is an object {task key:
+{"text", and optionally "timeout_seconds"}}, the text and the time limit each of those tasks takes then, or the name of another
+flow of the workbench whose largest level is done in its place. at_level() reads it unless it is told not to (`one_job`
+false: the caller does that for a change that may touch security, runtime/plan.py). A session never reads it, and normalise()
+leaves it out like `by_level`. The job is a milestone, whatever its task says in the steps. `one_job_steps`, on the flow whose
+`one_job` is an object, names the flow whose steps the person gets when they ask for steps in its place. `one_job_review`,
+{"title", "text", and optionally "timeout_seconds"}, words the review the person may add before the last task of such a job; that task then keeps the text of the file.
+
 No other key is read today. Reserved for later stages of the platform plan: a top-level "include" (a flow that includes
 another) and a task with "writer": "user" in place of "skill" (a document the person writes).
 
@@ -90,12 +98,13 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import autonomy  # noqa: E402  (the same folder: the review skill and the key of the review a person adds; it imports nothing of this file)
 import imported  # noqa: E402  (the same folder: the names a project lists as imported skills; it imports nothing of this file)
 import skill_meta  # noqa: E402  (the same folder: a skill's declared side effects; it imports nothing of this file)
 
 ROOT = os.path.dirname(HERE)
 NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
-TOP_KEYS = {"flow", "title", "params", "tasks", "by_level"}
+TOP_KEYS = {"flow", "title", "params", "tasks", "by_level", "one_job", "one_job_steps", "one_job_review"}
 LEVELS = ("small", "standard", "large")   # the levels of a change, smallest first (skills/core-orchestrator/references/levels.md)
 TEXT_LEVELS = LEVELS[:-1]                 # the levels a task may word for itself: the largest runs the text as written
 SKILL_TASK_KEYS = {"key", "skill", "title", "text", "depends_on", "milestone", "sources", "web", "max_cost_usd", "timeout_seconds", "draft_passes", "text_at"}
@@ -283,6 +292,36 @@ def _text_problems(data: dict, root: str) -> list:
     return out
 
 
+def _one_job_problems(data: dict, name: str, root: str) -> list:
+    """Why a flow's `one_job` is not well formed; [] when it is (see "One job")."""
+    spec, keys = data["one_job"], [t.get("key") for t in data["tasks"] if isinstance(t, dict)]
+    if "by_level" not in data:
+        return ["\"one_job\" needs a well formed \"by_level\""]
+    if isinstance(spec, str):
+        found = None if spec == name else levels_of(spec, root)
+        return [] if isinstance((found or {}).get("one_job"), dict) else \
+            [f"\"one_job\" names {spec!r}, which is not another flow of the workbench with a \"one_job\" of its own"]
+    if not isinstance(spec, dict) or not spec:
+        return ["\"one_job\" must be the name of a flow, or an object by task key"]
+    out, review = [], data.get("one_job_review")
+    if "one_job_review" in data:
+        if not isinstance(review, dict) or not {"title", "text"} <= set(review) <= {"title", "text", "timeout_seconds"} or not all(
+                isinstance(review[k], str) and review[k].strip() and not PLACEHOLDER.search(review[k]) for k in ("title", "text")):
+            out.append("\"one_job_review\" must hold \"title\" and \"text\", with no placeholder, and at most \"timeout_seconds\" beside them")
+        else:
+            out += _limit_problems(review, "one_job_review")
+    for key, said in spec.items():
+        where = f"one_job {key!r}"
+        if key not in keys:
+            out.append(f"{where} is not a task of the file")
+        if not isinstance(said, dict) or not {"text"} <= set(said) <= {"text", "timeout_seconds"} \
+                or not isinstance(said["text"], str) or not said["text"].strip() or PLACEHOLDER.search(said["text"]):
+            out.append(f"{where} must hold \"text\", with no placeholder, and at most \"timeout_seconds\" beside it")
+            continue
+        out += _limit_problems(said, where)
+    return out
+
+
 def placeholders(flow: dict) -> set:
     """The names of the placeholders the tasks of a flow (file form or loaded form) use, `.sha256` kept as part of the
     name: {"topic", "survey.sha256", "today"}."""
@@ -362,6 +401,13 @@ def problems(data, name: str, root: str = ROOT, imported=()) -> list:
     if "by_level" in data:
         out += _level_problems(data["by_level"], seen)
     out += _text_problems(data, root)
+    if "one_job_steps" in data and (not isinstance(data.get("one_job"), dict) or data["one_job_steps"] == name
+                                    or levels_of(data["one_job_steps"], root) is None):
+        out.append("\"one_job_steps\" names another flow of the workbench with \"by_level\", beside a \"one_job\" of its own")
+    if "one_job_review" in data and not isinstance(data.get("one_job"), dict):
+        out.append("\"one_job_review\" needs a \"one_job\" of the same flow")
+    if "one_job" in data:
+        out += _one_job_problems(data, name, root)
     used = placeholders({"tasks": [t for t in tasks if isinstance(t, dict)]})
     for token in sorted(used):
         base, dotted = (token[:-len(".sha256")], True) if token.endswith(".sha256") else (token, False)
@@ -599,10 +645,33 @@ def levels_of(name: str, root: str = ROOT):
     return data if isinstance(data, dict) and "by_level" in data else None
 
 
-def at_level(name: str, level: str, gated, root: str = ROOT) -> dict:
+def one_job_of(name: str, root: str = ROOT):
+    """(the flow, its `one_job` object) that does the largest level of flow `name` in one go, or None (see "One job")."""
+    spec = (levels_of(name, root) or {}).get("one_job")
+    if isinstance(spec, str):
+        name, spec = spec, (levels_of(spec, root) or {}).get("one_job")
+    return (name, spec) if isinstance(spec, dict) else None
+
+
+def at_level(name: str, level: str, gated, root: str = ROOT, one_job: bool = True, steps: bool = False,
+             review: bool = False) -> dict:
     """A flow of the workbench in the loaded form, at one level of a change (see "Levels"): the tasks of `by_level` and those
     of a skill in `gated`, each dependency on a task left out replaced by that task's own, and the texts of the level. A flow
-    with no `by_level` is load(), whatever the level."""
+    with no `by_level` is load(), whatever the level. one_job: the largest level is done in one go when the flow says how.
+    steps: the person asked for steps in its place, which are those of the flow `one_job_steps` names, else its own.
+    review: the job done in one go has a review before its last task, when the flow words one."""
+    if steps and level == LEVELS[-1]:
+        return load((levels_of(name, root) or {}).get("one_job_steps") or name, root)
+    found = one_job_of(name, root) if one_job and level == LEVELS[-1] else None
+    if found:
+        flow = load(found[0], root)
+        tasks = [{**t, **found[1].get(t["key"], {}), "milestone": True} for t in flow["tasks"]]
+        words = levels_of(found[0], root).get("one_job_review")
+        if review and words:
+            last = flow["tasks"][-1]      # its text of the file: the job has a review now
+            tasks[-1:] = [{"key": autonomy.LAST_REVIEW, "skill": autonomy.REVIEW_SKILL, **words, "depends_on": list(last["depends_on"]),
+                           "milestone": True}, dict(last, depends_on=[autonomy.LAST_REVIEW])]
+        return dict(flow, tasks=tasks)
     flow = load(name, root)
     data = levels_of(name, root)
     if data is None:

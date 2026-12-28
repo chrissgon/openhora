@@ -46,12 +46,15 @@ import json
 import load_once
 import math
 import os
+import other_models
+import prices as price_table
 import re
 import shutil
 import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import threading
 import types
 
@@ -204,6 +207,13 @@ def resolve_model(model: str | None = None) -> str:
     return listed
 
 
+def outside_entry(model):
+    """The entry a run of a model the gate file does not list is started from (runtime/other_models.py), or None for a listed one and for a
+    name no adapter takes. It says nothing of permission: a run needs the project's own settings of the model (run_skill, `other`)."""
+    _, gate = _gate()
+    return other_models.entry(LAB.ROOT, gate["models"], model)
+
+
 def names_of(model: str) -> list:
     """[the listed id, then its aliases] of a model, as the gate file writes them; just the name for one it does not list."""
     status, gate = _gate()
@@ -216,16 +226,18 @@ def names_of(model: str) -> list:
 
 def reference(model: str | None = None) -> dict:
     """The model's entry of the gate file evals/eval-gate.json and the control of a run: {"model" (the listed id), "adapter",
-    "pass_env" (the variables that carry its credential, names only), "route", "price_source", "timeout_seconds",
-    "retries", "control"}. model is an id or an alias; None is the first lab model."""
+    "pass_env" (the variables that carry its credential, names only), "route", "price_source", "task_ceiling_usd" (the most a task's
+    run may cost when the task names no limit; None when the entry has none), "timeout_seconds", "retries", "control"}. model is an id or an alias; None is the first lab model."""
     status, gate = _gate()
-    listed = resolve_model(model)
-    entry = status.model_entry(gate, listed) or {}
+    outside = outside_entry(model)      # a model the person added to a project: its adapter's own form
+    listed = model if outside else resolve_model(model)
+    entry = outside or status.model_entry(gate, listed) or {}
     if not entry.get("adapter"):
         raise LabError("config", f"evals/eval-gate.json names no adapter for {listed}")
     control = status.event_config(gate)
-    return {"model": listed, "adapter": entry["adapter"], "pass_env": list(entry.get("pass_env") or []),
+    return {**({"outside": True} if outside else {}), "model": listed, "adapter": entry["adapter"], "pass_env": list(entry.get("pass_env") or []),
             "route": entry.get("route"), "price_source": entry.get("price_source"),
+            "task_ceiling_usd": entry.get("task_ceiling_usd"),
             "timeout_seconds": control["timeout_seconds"], "retries": control["retries"], "control": control}
 
 
@@ -306,6 +318,8 @@ def _text_runner(model: str) -> tuple:
     """(the runner's path, the names of the model's credential) for a model of the gate file whose adapter declares a `text_runner` in its
     manifest; LabError("config") for any other."""
     ref = reference(model)
+    if ref.get("outside"):
+        resolve_model(model)      # refused as any name the gate file does not list: a row of the lab names no model of a person's own
     folder = os.path.join(LAB.ROOT, "adapters", ref["adapter"])
     try:
         with open(os.path.join(folder, "adapter.json"), encoding="utf-8") as f:
@@ -1219,6 +1233,71 @@ class _CostStop(Exception):
         self.said = {"limit": limit, "spent": spent, "paused": paused}
 
 
+class _TriesStop(Exception):
+    """No new start of a run with no limit in money: it began as many times as a run may, the starts that met the account's limit included."""
+
+
+class _BudgetStop(Exception):
+    """The run's key proxy stopped the attempt at its budget, or the adapter's tool says it stopped itself at the amount it was given: no
+    pause and no new start, since the same work would meet the same limit. `why` is what the attempt's failure says; `usd` the dollars the
+    attempt spent when the stop is the limit in dollars, else None."""
+
+    def __init__(self, why: str, usd=None):
+        super().__init__(why)
+        self.why, self.usd = why, usd
+
+
+RAW_LIMIT = 8 * 1024 * 1024      # a result event is small; the mark of a larger file is not looked for past this
+
+
+def _manifest(adapter: str) -> dict:
+    """The adapter's adapter.json, {} when it has none or it cannot be read. "cost_stop_marker" (optional) is the text its result file,
+    outputs/raw.json, holds when the tool stopped itself at --max-cost-usd: said by the tool, never guessed from what was spent."""
+    try:
+        with open(os.path.join(LAB.ROOT, "adapters", adapter, "adapter.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+COUNT_ONLY = {"usd": 1e9, "tokens": 10**15}      # what the key proxy of a run with no limit is given: it counts, and no run reaches either
+TASK_TOKEN_STOP = 100_000_000      # the least of the second stop behind a limit in dollars (token_stop)
+PRICE_FIELDS = re.compile(r"(?:long_)?(?:input|output|cache_read|cache_write|cache_write_1h)_usd_per_mtok|long_over_prompt_tokens")
+
+
+def upstream_prices(model: str, entry=None, typed=None):
+    """{name: price entry} of every name a run of `model` may send to its provider (the gate file's `upstream_models`), from the one price
+    table; None when one of them has no price above 0 for the input and the output: a limit in dollars could not be kept then. entry: that of a model the gate file does not list; typed: the
+    price its person wrote (other_models.price_entry), read only when the table has none for it."""
+    status = _lab_call(LAB.load_status)
+    entry = entry or status.model_entry(status.load_gate(LAB.ROOT), model) or {}      # no entry: no key proxy either
+    table, found = price_table.load(), {}
+    for name in entry.get("upstream_models") or ():
+        price = price_table.price_of(table, [name, f"{entry.get('route')}/{name}"]) or (typed if typed and name == entry.get("id") else None) or {}
+        if not (price.get("input_usd_per_mtok") and price.get("output_usd_per_mtok")):
+            return None
+        found[name] = {k: v for k, v in price.items() if PRICE_FIELDS.fullmatch(k)}
+    return found or None
+
+
+def unpriced(model: str, entry: dict, typed=None):
+    """The first name a run of `model` may send that has no price (the model itself, or a small model the tool calls by itself); None when all have one."""
+    return next((name for name in entry["upstream_models"] if upstream_prices(model, {**entry, "upstream_models": [name]}, typed) is None), None)
+
+
+def typed_price(model: str, settings):
+    """The price the person wrote for a model of theirs, as an entry of the price table; None when the table has one, which wins."""
+    return None if price_table.price_of(price_table.load(), names_of(model)) else other_models.price_entry(settings)
+
+
+def token_stop(usd: float, prices: dict) -> int:
+    """The second stop behind a limit of `usd` dollars, for a price that is wrong: the tokens the amount buys at the cheapest price of `prices`,
+    never under TASK_TOKEN_STOP. The dollars are reached before it, whatever the run reads."""
+    cheapest = min(v for entry in prices.values() for k, v in entry.items() if k.endswith("_usd_per_mtok") and v > 0)
+    return max(TASK_TOKEN_STOP, math.ceil(usd / cheapest * 1_000_000))
+
+
 LEAST_NEW_START_USD = 0.05  # less than this, or than a tenth of a small limit, left starts nothing again
 
 
@@ -1255,11 +1334,47 @@ def _cost_left(dest: str, spec: dict, counts: dict, cost_of):
     return before_attempt
 
 
+def _tries_left(dest: str, retries: int, first=None):
+    """The before_attempt hook of a run with no limit in money. A start that met the account's limit begins the work again from zero, and no
+    amount ends that, so it counts as a try beside the failed ones: the starts set aside are at most `retries`. It gives the same answer when
+    asked twice for the same start. first: the hook asked after it, or None."""
+    def before_attempt():
+        names = [n for n in (os.listdir(dest) if os.path.isdir(dest) else []) if n.startswith(costs.ATTEMPT_PREFIXES)]
+        if len(names) > retries:
+            paused = sum(n.startswith("paused-") for n in names)
+            raise _TriesStop(f"the run stopped: it was started {len(names)} times, the most a run may be, and the limit of the account ended {paused} of them")
+        if first is not None:
+            first()
+
+    return before_attempt
+
+
+def _tokens_left(dest: str, given: dict, first=None):
+    """The before_attempt hook of a run with a limit in tokens for all its starts together (a model the person added): given["tokens"] becomes
+    what is left. The rules are those of _cost_left: no start when a start's count is not whole, or when less is left than the most one start
+    used, or than a tenth of the limit. first: the hook asked before it, or None."""
+    limit = given["tokens"]
+
+    def before_attempt():
+        if first is not None:
+            first()
+        names = sorted(n for n in (os.listdir(dest) if os.path.isdir(dest) else []) if n.startswith(costs.ATTEMPT_PREFIXES))
+        used = [costs.attempt_tokens(os.path.join(dest, name)) for name in names]
+        if None in used:
+            raise _CostStop(None, None, False)
+        left = limit - sum(used)
+        if sum(used) and left < max(max(used), limit / 10):
+            raise _CostStop(None, sum(used), False)
+        given["tokens"] = left
+
+    return before_attempt
+
+
 def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = False,
               model: str | None = None, adapter: str | None = None, pass_env=None,
               timeout: int | None = None, retries: int | None = None, prepare=None, finish=None,
               tmp_in_run: bool = False, platforms=None, max_cost=None, skill_dir: str | None = None,
-              one_start: bool = False, no_tools: bool = False, cost_of=None) -> dict:
+              one_start: bool = False, no_tools: bool = False, cost_of=None, other=None, no_limit: bool = False) -> dict:
     """Run one skill once on one task text, in the eval container, on a fresh copy.
 
     skill    a folder name under skills/ of this checkout: it is staged where the adapter's tool finds skills,
@@ -1300,11 +1415,20 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     one_start  True for a press that shows the person the most it can cost: the model is started at most once. A paused account is
              LabError("limit_before") at once, and a limit met by the run is LabError("limit_spent") in place of the wait and the new
              start the lab makes by itself; the pause stays set for every other run. False, the default, waits as the lab does
-    cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the limit is for
+    cost_of  cost_of(folder) -> dollars or None (costs.attempt_cost with the model's price). Given with max_cost, the key proxy of each
+             start stops it at its limit in dollars (upstream_prices; or its tool
+             stops itself there; result "money_stop": the dollars the run spent, at least; "files_left", at this and
+             at every other stop at a limit: how many files its last start had written in its copy), and the limit is for
              the run, all its starts together: before every start after the first, and before the wait of a pause, the new start is given
              what is left (_cost_left). No start is made when too little is left or a start's spend is not known: the result is failed,
              with the kind and the reason of the last attempt, the reason followed by "; " and NOT_ALLOWED or NOT_KNOWN, and with
              "cost_stop": {"limit", "spent" (None when not known), "paused"}. None, the default, gives every start max_cost
+    other    the project's settings of a model the gate file does not list (its value under `other_models` of runtime.json, {} included):
+             without them such a model is LabError("config"), as any unknown name. It runs with a limit in dollars at its price, or, when
+             the settings say the price is unknown, with a limit in tokens alone; with neither, LabError("config"). A listed model takes none
+    no_limit True only for a model whose `other` says 0 (other_models.no_limit) and with no max_cost: the tool is given no amount and the key
+             proxy counts tokens and dollars without a stop (COUNT_ONLY), but for the person's own limit_tokens. The time limit stays, and a start
+             that met the account's limit counts as a try (_tries_left)
     no_tools True makes one call with no skill, no project files and no tools: the model is given the prompt in an
              empty folder with no base commit. skill is None then, files is empty, and web, prepare, finish,
              tmp_in_run, platforms and skill_dir are not used (LabError("config") otherwise); "staged" is [] and
@@ -1316,7 +1440,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     "adapter_failures", "early_ends", "pauses", "redactions"}, "model", "adapter", "web",
     "image_digest", "image_platform", "base_commit": the commit id of the copy's base, or None, "tmp": with
     tmp_in_run, <dest>/outputs/tmp, else None}. failure kinds: "timeout", "refused", "auth", "adapter", "early_end"
-    (each after the gate file's retries, "auth" at once), "settings" (the copy carries a tool's settings) and
+    (each after the gate file's retries, "auth" at once, and "timeout" or "adapter" at once
+    for a failed attempt that the run's key proxy stopped at its token budget: it pauses nothing, and the result then
+    carries "budget_stop": True, so that a caller that makes another call after a failure does not), "settings" (the copy carries a tool's settings) and
     "stopped". Raises LabError when no run could be made (configuration, container, a file that may not enter).
     Call it inside `with session():`."""
     if isinstance(model, str) and model.startswith(LOCAL_MODEL_PREFIX):  # one guard, before anything is resolved or started
@@ -1335,11 +1461,15 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         ref = reference()
     else:
         ref = reference(model)
+        if ref.get("outside") and other is None:
+            resolve_model(model)      # refused as any name the gate file does not list: such a run needs the project's own settings
         model = ref["model"]
     model, adapter = model or ref["model"], adapter or ref["adapter"]
     pass_env = list(ref["pass_env"] if pass_env is None else pass_env)
     if max_cost is not None and (isinstance(max_cost, bool) or not isinstance(max_cost, (int, float)) or not max_cost > 0):
         raise LabError("config", "max_cost is a number of dollars above 0")
+    if no_limit and (max_cost is not None or not other_models.no_limit(other)):      # never beside an amount, never without the person's own 0
+        raise LabError("config", "no_limit is for a run with no amount, of a model whose limit in money its person took away")
     timeout = ref["timeout_seconds"] if timeout is None else timeout
     retries = ref["retries"] if retries is None else retries
     control = ref["control"]
@@ -1367,7 +1497,24 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
     environment = _container()
     settings = _lab_call(LAB.harness_settings)
     values = LAB.redaction_values(pass_env)
-    probe = lambda: LAB.probe_call(runner, model, pass_env)
+    outside = outside_entry(model) if other is not None and ref.get("outside") else None
+    prices, kept, given = None, None, {}
+    if outside:
+        prices = upstream_prices(model, outside, other_models.price_entry(other))
+        bare = other.get("price") == other_models.UNKNOWN
+        if bare:      # nobody knows the price: a limit in tokens alone, and no amount for the tool to stop at by its own guess
+            if max_cost is not None:
+                raise LabError("config", f"{model} has no known price: its run takes no limit in dollars")
+            prices = None
+        elif prices is None:
+            raise LabError("config", f"{unpriced(model, outside, other_models.price_entry(other))} has no known price, so what a run of {model} spends could not be limited")
+        elif not no_limit and (max_cost is None or cost_of is None):      # a missing amount is an error, never "no limit"
+            raise LabError("config", f"a run of {model} needs a limit in dollars")
+        kept = tempfile.NamedTemporaryFile("w", prefix="wb-model-", suffix=".json", encoding="utf-8")      # no secret in it; gone with the run
+        json.dump({"models": {model: {k: v for k, v in outside.items() if k != "id"}}}, kept)
+        kept.flush()
+        given = {"other": {**({"tokens": other.get("limit_tokens") or (COUNT_ONLY["tokens"] if no_limit else outside["run_token_budget"])} if bare else {}), "gate": kept.name, "route_model": next(m for m in models() if reference(m)["route"] == outside["route"])}}
+    probe = lambda: LAB.probe_call(runner, model, pass_env, **given)
     counts = {"attempts": 0, "timeouts": 0, "refusals": 0, "adapter_failures": 0, "early_ends": 0, "pauses": 0,
               "redactions": 0}
     cwd, out = os.path.join(dest, "cwd"), os.path.join(dest, "outputs")
@@ -1405,11 +1552,12 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         staged, _ = _lab_call(LAB.stage_run, case_dir, eval_cfg, skill_dir, [], case, None)
         return staged
 
+    tool_mark = _manifest(adapter).get("cost_stop_marker")
     last = {}       # how the last attempt ended, for a run that a cost limit keeps from starting again
 
     def after_run(case_dir, root, why, delta, staged):
         last.clear()
-        last["why"] = why
+        last["why"], last["files"] = why, 0
         hook = None
         if finish is not None:
             try:
@@ -1421,24 +1569,49 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             shutil.move(run_tmp, os.path.join(root, "out", "tmp"))  # replaced next, then returned with out/
         if hook:
             raise LabError("copy", hook)
+        if why and spec.get("index") is not None:      # finish() has taken its own files away
+            made = LAB.changes(case_dir, spec["index"], staged)
+            last["files"] = len(made["created"]) + len(made["modified"])
+        left = os.path.join(root, "out")
+        by_tool = bool(why and cost_of is not None and spec["max_cost"] and tool_mark and tool_mark in LAB.read_text(os.path.join(left, "raw.json"), RAW_LIMIT))
+        if why and not LAB.STOPPING.is_set() and (by_tool or LAB.budget_stop(left)):
+            # The amount was reached, so the attempt spent at least that, also when one answer could not be counted.
+            usd = max(costs.counted_usd(left) or 0.0, float(spec["max_cost"])) if by_tool or LAB.money_stop(left) else None
+            raise _BudgetStop(why, usd)  # before the attempts read it as an exhausted account, or try the same work again
 
     spec = {"dest": dest, "names": [] if no_tools else [skill], "label": f"task run {os.path.basename(dest)}", "runner": runner,
             "model": model, "account": {"key": adapter, "markers": eval_cfg["account_limit"], "probe": probe},
             "refusal_markers": eval_cfg["refusal_markers"], "pass_env": pass_env, "values": values,
             "settings": settings, "control": control, "web": bool(web), "timeout": timeout,
             "max_cost": None if max_cost is None else f"{max_cost:.2f}", "retries": retries, "prompt": prompt, "response_limit": RESPONSE_LIMIT,
-            "counts": counts, "env_extra": (lambda root: _run_tmp(root, runner)) if tmp_in_run else None}
+            "counts": counts, "env_extra": (lambda root: _run_tmp(root, runner)) if tmp_in_run else None, **given}
     hooks = types.SimpleNamespace(build=build, after_base=after_base, stage=stage, after_run=after_run)
     if no_tools:
-        spec["no_tools"], hooks = True, None  # nothing to build, prepare, stage or finish
-    if cost_of is not None and max_cost is not None and hooks is not None:
+        spec["no_tools"], hooks = True, types.SimpleNamespace(after_run=after_run)  # nothing to build, prepare, stage or finish
+    if cost_of is not None and max_cost is not None and not no_tools:
+        found = prices if outside else upstream_prices(model)
+        if found:      # the hard stop inside each start; without a price the run keeps the gate file's token budget
+            spec["money"] = {"prices": found, "tokens": token_stop(max_cost, found)}
         hooks.before_attempt = _cost_left(dest, spec, counts, cost_of)  # asked before the wait of a pause too (evals/run_attempts.py)
+        if outside and (other.get("limit_tokens") or typed_price(model, other)):      # a typed price can be wrong: a lower stop beside it
+            spec["money"]["tokens"] = other.get("limit_tokens") or other_models.TYPED_TOKENS
+            hooks.before_attempt = _tokens_left(dest, spec["money"], hooks.before_attempt)
 
         def judge(info):     # it answers nothing: the lab's own classification goes on. Not asked for an attempt that met the account limit
             response = LAB.read_text(os.path.join(info["out"], "response.md"), RESPONSE_LIMIT)
             last["kind"], last["detail"] = failure_kind(info["why"], info["out"], eval_cfg["refusal_markers"], response, info["changed"])
 
         hooks.judge = judge
+    elif outside or no_limit:
+        prices = prices if outside else upstream_prices(model)
+        if prices is None and not outside:
+            raise LabError("config", f"{model} has no known price, so what a run of it spends could not be counted")
+        if prices:      # no limit in money, by the person's own 0: the dollars are counted and stop nothing
+            spec["money"] = {"prices": prices, "usd": COUNT_ONLY["usd"], "tokens": other.get("limit_tokens") or COUNT_ONLY["tokens"]}
+        if other.get("limit_tokens") or not no_limit:
+            hooks.before_attempt = _tokens_left(dest, spec["money"] if prices else spec["other"])
+        if no_limit:
+            hooks.before_attempt = _tries_left(dest, retries, getattr(hooks, "before_attempt", None))
     attempts = _lab_call(LAB.load_attempts)
     try:
         try:
@@ -1450,8 +1623,21 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
             raise
     except LabError:
         raise
+    except _BudgetStop as stop:
+        if LAB.STOPPING.is_set():  # a stop that arrived while the folders returned is still a stop
+            return failed("stopped", stop.why)
+        result["budget_stop"], result["files_left"] = True, last["files"]
+        if stop.usd is not None:      # what the starts before it spent is known, else this one would not have begun
+            before = [cost_of(os.path.join(dest, name)) for name in os.listdir(dest) if name.startswith(costs.ATTEMPT_PREFIXES)]
+            result["money_stop"] = stop.usd + sum(x or 0 for x in before)
+        kind = "timeout" if stop.why.startswith("timeout") else "adapter"
+        counts[LAB.RETRY_KINDS[kind]] += 1
+        return failed(kind, stop.why)
+    except _TriesStop as stop:
+        return failed("adapter", str(stop))
     except _CostStop as stop:
-        result["cost_stop"] = stop.said
+        if stop.said["limit"] is not None:
+            result["cost_stop"] = stop.said
         kind, detail = last.get("kind") or "adapter", last.get("detail")
         said = NOT_KNOWN if stop.said["spent"] is None else NOT_ALLOWED
         reason = _reason(kind, last.get("why"), detail, counts)
@@ -1462,6 +1648,9 @@ def run_skill(skill: str | None, prompt: str, files, dest: str, *, web: bool = F
         error = LabError("container", f"the run could not be prepared or started: {_said(e)}")
         error.attempts = e.attempts
         raise error from None
+    finally:
+        if kept:
+            kept.close()
     result["staged"] = made["staged"]
     failure, why = made["failure"], made["why"]
     if failure is None:

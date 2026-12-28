@@ -23,6 +23,17 @@ manifest = st.load("manifest")
 flow_files = st.load("flow_files")
 
 
+def refused(monkeypatch, skill: str) -> None:
+    """Make one real skill one that cannot be run: its manifest reads as missing, inside this test alone."""
+    real = plan.manifest.load
+
+    def load(root, name, *args, **kwargs):
+        if name == skill:
+            raise plan.manifest.ManifestError(f"{name} has no runtime manifest")
+        return real(root, name, *args, **kwargs)
+    monkeypatch.setattr(plan.manifest, "load", load)
+
+
 def without_manifest(tree, skill: str = "demo-writes") -> None:
     os.remove(manifest.path(str(tree["tree"]), skill))
 
@@ -53,7 +64,8 @@ def test_a_named_flow_with_such_a_skill_is_refused_with_its_name(tree):
     assert ops.status(path)["requests"][0]["tasks"] == [] and ops.status(path)["pending"] == []
 
 
-def test_one_delivery_that_cannot_be_run_leaves_the_others_planned():
+def test_one_delivery_that_cannot_be_run_leaves_the_others_planned(monkeypatch):
+    refused(monkeypatch, "eng-codebase-map")
     def routed(item, skill):
         return {"item": item, "reply": f"reply {skill}", "route": {"kind": "route", "line": skill,
                                                                   "checked": {"ok": True, "skill": skill}}}
@@ -137,7 +149,8 @@ def two(first: str, second: str, exists=lambda path: False) -> dict:
                         imported={}, exists=exists)
 
 
-def test_a_delivery_that_needs_what_a_refused_one_writes_is_not_planned_either():
+def test_a_delivery_that_needs_what_a_refused_one_writes_is_not_planned_either(monkeypatch):
+    refused(monkeypatch, "brand-profile")
     out = two("brand-profile", "brand-voice")
     assert out["tasks"] == [] and out["plan"] is None
     second = out["unrouted"][1]
@@ -145,12 +158,14 @@ def test_a_delivery_that_needs_what_a_refused_one_writes_is_not_planned_either()
     assert (second["not_runnable"]["skill"], second["not_runnable"]["needs"]) == ("brand-profile", "a")
 
 
-def test_a_delivery_whose_input_the_project_already_has_is_planned():
+def test_a_delivery_whose_input_the_project_already_has_is_planned(monkeypatch):
+    refused(monkeypatch, "brand-profile")
     out = two("brand-profile", "brand-voice", exists=lambda path: path == "docs/brand/profile.md")
     assert [t["skill"] for t in out["tasks"]] == ["brand-voice"]
 
 
-def test_a_delivery_that_only_may_read_what_a_refused_one_writes_is_planned():
+def test_a_delivery_that_only_may_read_what_a_refused_one_writes_is_planned(monkeypatch):
+    refused(monkeypatch, "eng-codebase-map")
     assert [t["skill"] for t in two("eng-codebase-map", "product-prd")["tasks"]] == ["product-prd"]
 
 
@@ -160,27 +175,26 @@ def test_a_refused_core_agents_md_takes_no_delivery_down():
 
 
 def test_the_card_says_no_missing_input_for_agents_md_and_still_says_one_for_another(deliveries, monkeypatch):
-    """eng-implement planned where core-agents-md is refused: it does not stop without AGENTS.md, so no line says it does (#882)."""
+    """eng-refactor planned where core-agents-md is refused: it does not stop without AGENTS.md, so no line says it does (#882)."""
     bench, path = deliveries["tree"], str(deliveries["project"])
     (deliveries["project"] / "AGENTS.md").unlink(missing_ok=True)
     st.skill(bench, "core-agents-md", "docs/workbench/state.md", "AGENTS.md", area="engineering")
     os.remove(manifest.path(str(bench), "core-agents-md"))
-    shutil.rmtree(bench / "skills" / "eng-implement")
-    implement = st.skill(bench, "eng-implement", "docs/workbench/state.md, AGENTS.md, docs/product/prd.md", "", area="engineering")
+    implement = st.skill(bench, "eng-refactor", "docs/workbench/state.md, AGENTS.md, docs/product/prd.md", "", area="engineering")
     with open(implement / "SKILL.md", "a", encoding="utf-8") as f:
         f.write("\n## Inputs\n\n| Artifact | Required | If missing |\n|---|---|---|\n"
                 "| `AGENTS.md` | yes | Read the manifest |\n| docs/product/prd.md | yes | Stop rule 1 |\n")
-    monkeypatch.setitem(many.PACKS, "code", [*many.PACKS["code"], "core-agents-md"])
+    monkeypatch.setitem(many.PACKS, "code", [*many.PACKS["code"], "core-agents-md", "eng-refactor"])
     many.reply(deliveries, many.OUTSIDE.replace("demo-code", "core-agents-md"), "reply-alpha.md")
-    many.reply(deliveries, many.OUTSIDE.replace("demo-code", "eng-implement"), "reply-beta.md")
+    many.reply(deliveries, many.OUTSIDE.replace("demo-code", "eng-refactor"), "reply-beta.md")
     many.configure(deliveries, {**many.AGENTS, "planning": {"pack": "planning", "max_runs_per_day": 10}})
     said = ops.say(path, many.TWO)
     [listed] = ops.pending(path)["pending"]
     item = ops.pending(path, listed["id"])
-    assert [t["skill"] for t in item["payload"]["tasks"]] == ["eng-implement"], said
+    assert [t["skill"] for t in item["payload"]["tasks"]] == ["eng-refactor"], said
     assert [m["path"] for m in item["payload"]["missing"]] == ["docs/product/prd.md"]      # the stored card: the page and the phone
     assert "needs AGENTS.md" not in item["body"] and "needs AGENTS.md" not in said["reply"]      # and the terminal
-    assert "eng-implement needs docs/product/prd.md" in item["body"]
+    assert "eng-refactor needs docs/product/prd.md" in item["body"]
 
 
 def test_every_skill_that_requires_agents_md_says_how_to_go_on_without_it():

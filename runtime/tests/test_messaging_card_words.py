@@ -156,7 +156,7 @@ def test_two_cards_send_the_numbered_list_and_decide_nothing(world):
     world.say("sim")
     assert nothing_decided(world) and world.calls("say") == []
     head, *listed = world.texts()[-1].split("\n")
-    assert pk.said(head, "WORD_LIST_HEAD") and listed == ["1. plan: Launch page", "2. plan: Pricing page"]
+    assert pk.said(head, "WORD_LIST_HEAD") and listed == ["1. plan: request 1: Launch page", "2. plan: request 1: Pricing page"]
     assert "#" not in world.texts()[-1]
 
 
@@ -165,7 +165,7 @@ def test_a_position_on_the_list_decides_that_card_and_only_that_card(world):
     world.bridge.tick()
     world.say("pode marcar")
     world.say("aprovo o 2")
-    assert approvals(world) == [(2, "b" * 64)] and rejections(world) == [] and pk.said(world.texts()[-1], "APPROVED", id=2)
+    assert approvals(world) == [(2, "b" * 64)] and rejections(world) == [] and pk.said(world.texts()[-1], "LP_APPROVED_CANCEL", n=2, name="request 1: Plan 2")
 
 
 def test_a_position_that_is_not_on_the_list_or_a_word_with_no_position_sends_the_list_again(world):

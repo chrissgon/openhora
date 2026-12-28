@@ -34,7 +34,8 @@ def test_the_writes_are_for_the_terminal_and_the_page_and_the_catalog_read_is_al
     assert row["channels"] == ("terminal", "page", "mcp", "messaging") and row["args"] == ()
     assert [r["name"] for r in operations.OPERATIONS if "mcp" in r["channels"]].count("sources") == 1
     assert not [r["name"] for r in operations.OPERATIONS if r["name"] in WRITES and ("mcp" in r["channels"] or "messaging" in r["channels"])]
-    assert operations.GROUPS["sources"]["operations"] == WRITES + ("sources",) and operations.GROUPS["sources"]["kind"] is None
+    assert operations.GROUPS["sources"]["operations"] == WRITES + ("sources", "source-versions", "source-version-file") and operations.GROUPS["sources"]["kind"] is None
+    assert all(operations.by_name(n)["channels"] == ("page",) for n in ("source-versions", "source-version-file")), "the versions and their files are the page's alone (#1523)"
 
 
 def test_a_project_turns_the_catalog_on_for_a_channel_with_the_group_sources_and_no_channel_but_the_terminal_and_the_page_can_write():

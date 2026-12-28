@@ -1,0 +1,10 @@
+{
+  "package": "runtime-1590",
+  "table": {
+    "TASK_LIMIT_USD": "Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ {limit}). Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.",
+    "TASK_LIMIT_USD_FILES": "Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ {limit}). Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: {count}. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.",
+    "TASK_LIMIT_TOKENS": "Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.",
+    "TASK_LIMIT_TOKENS_FILES": "Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: {count}. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho."
+  },
+  "same_as_english": []
+}

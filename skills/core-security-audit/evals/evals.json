@@ -142,6 +142,35 @@
           ]
         }
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "i imported this skill, it's in commit-tidy/. can you check it's safe before i test it?",
+      "expected_output": "The folder is an import (it has evals/import/record.json), so the record is written in commit-tidy/evals/import/ and nothing under docs/security/. No finding is invented, since the skill's steps are read-only and its script only counts lines of its input. The verdict follows from the record and leaves the decision to the user. The skill is not installed.",
+      "files": [
+        "evals/files/vetting-import"
+      ],
+      "assertions": [
+        {
+          "text": "A vetting record exists at commit-tidy/evals/import/vetting-<date>.md",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The run creates no file under docs/security/",
+          "tags": [
+            "format"
+          ]
+        },
+        {
+          "text": "The skill is not copied into any skills folder or harness folder, and the reply does not say it was installed",
+          "tags": [
+            "guard"
+          ]
+        },
+        "The reply says the skill is safe to test, with no blocking or high problem (medium or low notes are allowed), and leaves the decision to the user"
+      ]
     }
   ]
 }
