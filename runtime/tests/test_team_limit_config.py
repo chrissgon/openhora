@@ -181,6 +181,16 @@ def test_the_record_of_a_very_long_limit_fits_a_cursor():
     assert len(policy_widening.dump_team_limit(cfg, "key").encode("utf-8")) <= 4096
 
 
+def test_the_refusal_of_a_later_change_carries_the_hash_accept_config_takes(world):
+    write(world, LIMIT)
+    accept(world)
+    write(world, LIMIT, text_limit=12000)          # another widening: the limit already accepted is not listed again
+    shown = ops.config(world)["widening_sha256"]
+    with pytest.raises(ops_core.NotAccepted) as why:
+        ops_core.context(world)
+    assert shown in str(why.value) and "a request starts without waiting" not in str(why.value)
+
+
 # --- who records
 
 
