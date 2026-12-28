@@ -16,6 +16,13 @@ Checks:
     message such as an email or a notification, the error state is the delivery failure)
   - every FLOW has Actor: U-n, Trigger:, Steps:, End:, Failures:, Keyboard: and Source:, and its
     steps name at least one SCREEN- that exists
+  - the header has `- Entry: SCREEN-n`, a listed screen
+  - every FLOW has Frequency: often | sometimes | rarely and Access: from SCREEN-n, region <name>;
+    <k> actions; narrow: <k> actions
+  - access-count: the first <k> of Access: is the number of numbered steps; the narrow one is not smaller
+  - access-region: the region of Access: is in the Regions: of that screen
+  - access-often: a flow done often starts on the Entry screen, in one of its first three regions, or has
+    a `Why not first:` with a reason
   - every SCREEN is named by at least one FLOW
   - every must/should feature of the PRD (in the given phase, when --phase is set) has a Coverage line
   - every Coverage line names FLOW-/SCREEN- ids that exist, or "no screen:" with a reason
@@ -33,6 +40,11 @@ import sys
 SECTIONS = ["## Summary", "## Sources", "## Information architecture", "## Screens", "## Flows", "## Coverage",
             "## Assumptions", "## Open questions", "## Readiness"]
 STATES_RE = re.compile(r"States:\s*(.*?)(?=\s*(?:Purpose|Regions|Breakpoints|Source):|$)")
+FREQUENCY_RE = re.compile(r"Frequency:\s*(often|sometimes|rarely)\b", re.I)
+ACCESS_RE = re.compile(r"Access:\s*from\s+(SCREEN-\d+),\s*region\s+(.+?);\s*(\d+)\s+actions?;\s*narrow:\s*(\d+)\s+actions?")
+REGIONS_RE = re.compile(r"Regions:\s*(.*?)(?=\s*(?:Purpose|States|Breakpoints|Source):|$)")
+FIELDS = r"(?:Actor|Trigger|Frequency|Access|Steps|End|Failures|Keyboard|Source):"
+WHY_RE = re.compile(r"Why not first:\s*(.*?)(?=\s*" + FIELDS + r"|$)")
 ID_RE = re.compile(r"^\s*-\s*((?:IA|SCREEN|FLOW|ASSUMPTION|OPEN|F)-\d+)\s*:", re.M)
 
 
@@ -57,6 +69,66 @@ def section(text, title):
     rest = text[m.end():]
     n = re.search(r"^## ", rest, re.M)
     return rest[: n.start()] if n else rest
+
+
+def items(value):
+    """The items of Regions:, split outside parentheses: at semicolons when there is one, else at commas."""
+    depth, marks = 0, []
+    for n, c in enumerate(value):
+        depth += (c == "(") - (c == ")")
+        if depth <= 0 and c in ",;":
+            marks.append((n, c))
+    sep = ";" if any(c == ";" for _, c in marks) else ","
+    cuts = [-1] + [n for n, c in marks if c == sep] + [len(value)]
+    return [value[a + 1:b] for a, b in zip(cuts, cuts[1:])]
+
+
+def region_name(item):
+    """A region as compared: without its note in parentheses, its final period, its case or extra spaces."""
+    return " ".join(re.sub(r"\(.*\)", " ", item).split()).rstrip(".").strip().lower()
+
+
+def steps_of(block):
+    """The numbered steps of a flow, each from its number to the next one."""
+    sm = re.search(r"Steps:\s*(.*?)\s*(?:End:|$)", block)
+    parts = re.split(r"(?=\d+\.\s+on SCREEN-\d+)", sm.group(1)) if sm else []
+    return [p for p in parts if re.match(r"\d+\.", p)]
+
+
+def access_errors(flow, block, screens, entry):
+    out = []
+    frequency = FREQUENCY_RE.search(block)
+    if not frequency:
+        out.append(f"{flow} lacks Frequency: often, sometimes or rarely")
+    access = ACCESS_RE.search(block)
+    if not access:
+        out.append(f"{flow} lacks Access: from SCREEN-n, region <name>; <k> actions; narrow: <k> actions")
+        return out
+    screen, region, wide, narrow = access.group(1), access.group(2), int(access.group(3)), int(access.group(4))
+    steps = len(steps_of(block))
+    if wide != steps:
+        out.append(f"access-count: {flow} Access: says {wide} actions, its Steps: has {steps} numbered steps")
+    if narrow < wide:
+        out.append(f"access-count: {flow} Access: says {narrow} actions on narrow, fewer than the {wide} on wide")
+    if screen not in screens:
+        return out  # reported as a screen that is not listed
+    listed = REGIONS_RE.search(screens[screen])
+    regions = [region_name(r) for r in items(listed.group(1))] if listed else []
+    name = region_name(region)
+    if name not in regions:
+        out.append(f"access-region: {flow} names the region {region!r}, which is not in Regions: of {screen}")
+    if not frequency or frequency.group(1).lower() != "often" or not entry:
+        return out
+    why = WHY_RE.search(block)
+    if why and why.group(1).strip().rstrip(".").lower() not in ("", "none", "n/a", "-"):
+        return out
+    if screen != entry:
+        out.append(f"access-often: {flow} is done often and starts on {screen}, not on the Entry screen {entry}, "
+                   "with no 'Why not first:' reason")
+    elif name in regions[3:]:
+        out.append(f"access-often: {flow} is done often and starts in region {region!r}, not one of the first three "
+                   f"of {screen}, with no 'Why not first:' reason")
+    return out
 
 
 VALUE_FLAGS = ("--file", "--prd", "--phase", "--report")
@@ -123,8 +195,15 @@ def main(argv):
         if sm and not re.search(r"\b(?:empty|error)\b", sm.group(1), re.I):
             errors.append(f"screen-states: {i} names no empty or error state in States: "
                           "(for a message, the error state is the delivery failure)")
+    em = re.search(r"^-\s*Entry:[ \t]*(SCREEN-\d+)\b", text, re.M)
+    entry = em.group(1) if em else None
+    if not entry:
+        errors.append('missing the "- Entry: SCREEN-n" header line')
+    elif entry not in screens:
+        errors.append(f"Entry: names {entry}, which is not listed under Screens")
     crossed = set()
     for i, b in flows.items():
+        errors.extend(access_errors(i, b, screens, entry))
         for part in ("Trigger:", "Steps:", "End:", "Failures:", "Keyboard:", "Source:"):
             if part not in b:
                 errors.append(f"{i} lacks {part}")
@@ -176,9 +255,7 @@ def main(argv):
                 src = re.search(r"Source:(.*)$", b)
                 if not src or not re.search(r"\b" + re.escape(fid) + r"\b", src.group(1)):
                     continue
-                sm = re.search(r"Steps:\s*(.*?)\s*(?:End:|$)", b)
-                steps = re.split(r"(?=\d+\.\s+on SCREEN-\d+)", sm.group(1)) if sm else []
-                for step in [s for s in steps if re.match(r"\d+\.", s)]:
+                for step in steps_of(b):
                     if not re.search(r"spec pending", step, re.I):
                         n = re.match(r"(\d+)\.", step).group(1)
                         errors.append(f'spec-pending-steps: {i} step {n} lacks "spec pending" ({fid} has no spec)')

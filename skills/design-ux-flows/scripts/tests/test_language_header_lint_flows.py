@@ -30,6 +30,7 @@ FLOWS = """# UX flows: Tallybook, phase P-1
 - Owner: design-ux-flows
 - Status: draft
 - Spec pending: none
+- Entry: SCREEN-1
 - Date: 2026-10-16
 - PRD: docs/product/prd.md
 
@@ -53,8 +54,8 @@ Two nodes, two screens and two flows.
 
 ## Flows
 
-- FLOW-1: See receipts. Actor: U-1. Trigger: opens the app. Steps: 1. on SCREEN-1: opens the list → sees receipts. End: the list is shown. Failures: step 1: the error state. Keyboard: Tab to the list. Source: F-1
-- FLOW-2: Read the digest. Actor: U-1. Trigger: Monday. Steps: 1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list. End: the list is shown. Failures: step 1: the email is not delivered. Keyboard: Enter on the link. Source: F-2
+- FLOW-1: See receipts. Actor: U-1. Trigger: opens the app. Frequency: sometimes. Access: from SCREEN-1, region list; 1 actions; narrow: 1 actions. Steps: 1. on SCREEN-1: opens the list → sees receipts. End: the list is shown. Failures: step 1: the error state. Keyboard: Tab to the list. Source: F-1
+- FLOW-2: Read the digest. Actor: U-1. Trigger: Monday. Frequency: sometimes. Access: from SCREEN-1, region list; 2 actions; narrow: 2 actions. Steps: 1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list. End: the list is shown. Failures: step 1: the email is not delivered. Keyboard: Enter on the link. Source: F-2
 
 ## Coverage
 
