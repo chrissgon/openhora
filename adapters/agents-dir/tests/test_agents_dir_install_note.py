@@ -14,8 +14,7 @@ import pytest
 ADAPTER = Path(__file__).resolve().parents[1]
 README = ADAPTER / "README.md"
 NOTE = ("If you use Codex CLI: by default it shows its model only the names of the skills, not when to use each one. "
-        "To change that, see "
-        f"\"The list of skills\" in {README}.")
+        f"To change that, see {README}.")
 
 
 def install(tmp_path, *args):
@@ -46,5 +45,5 @@ def test_no_note_when_no_skill_was_installed(tmp_path):
     assert "Codex" not in r.stderr
 
 
-def test_the_section_the_note_names_exists():
+def test_the_readme_the_note_names_has_the_section():
     assert "\n## The list of skills\n" in README.read_text(encoding="utf-8")
