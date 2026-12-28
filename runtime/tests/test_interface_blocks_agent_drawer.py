@@ -384,9 +384,10 @@ const consent = modelSection({ fixed: "example-model-a", chosen: "example-model-
 consent.querySelectorAll("button").filter((b) => b.textContent === "I consent")[0].click();
 (consent.querySelectorAll("input")[0].listeners.change || []).forEach((fn) => fn({}));
 const noButton = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { ...given, button: false } }, H);
+const limitless = modelSection({ fixed: "example-model-a", chosen: "example-model-c", models, consent: { ...given, noLimit: "No limit in money, as you chose.", button: true } }, H);
 const drawn = (section) => ({ notes: section.querySelectorAll(".wb-blk-note-text").map((n) => n.textContent), buttons: section.querySelectorAll("button").map((b) => b.textContent),
   command: section.textContent.includes("openhora give-consent ada --model example-model-c") });
-const consentDrawn = { withButton: drawn(consent), without: drawn(noButton) };
+const consentDrawn = { withButton: drawn(consent), without: drawn(noButton), limitless: { ...drawn(limitless), order: [WARNING, "No limit in money, as you chose.", "I consent"].map((t) => limitless.textContent.indexOf(t)) } };
 const settings = { mode: mode.textContent, ended: [mode.querySelector("details").open || "open" in mode.querySelector("details").attrs, mode.querySelector(".wb-blk-agd-ended-row").attrs["aria-label"]],
   group: mode.querySelector("[role]").attrs.role, consent: consent.textContent, radios: consent.querySelectorAll("input").map((i) => [i.attrs["aria-label"], "checked" in i.attrs]),
   auto: modelSection({ fixed: "auto", chosen: "auto", models }, H).textContent, autonomyAuto: autonomySection({ onAuto: true, holders: "The terminal", project: "Northwind site" }, H).textContent,
@@ -436,6 +437,7 @@ def test_the_command_block_the_dialogs_and_the_sections(tmp_path):
     # the Model section draws the warning it is given, verbatim and as text, and no sentence of its own (H-1: the consent covers the text the person read)
     warning = "Each run of this agent on its fixed model <b>is</b> recorded as autonomy by consent."
     c = s["consentDrawn"]
+    assert c["limitless"]["notes"] == [warning, "No limit in money, as you chose."] and c["limitless"]["order"] == sorted(c["limitless"]["order"]) and -1 not in c["limitless"]["order"], "read before the button"
     assert c["withButton"]["notes"] == [warning] and "I consent" in c["withButton"]["buttons"] and c["withButton"]["command"]
     assert "Runs of this agent on example-model-c" not in s["consent"] and "I consent" in s["consent"]
     # where the page cannot hash what it drew (no crypto.subtle), the block draws no consent button, only the command
