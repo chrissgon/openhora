@@ -377,7 +377,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 waiting.append(e)
             elif unread_set and not there:
                 unsaid.append(e)
-        not_placed = _not_placed(cfg["project"], result["cwd"], meta, kept, {e["path"] for e in waited}, gone)
+        not_placed = [] if unread_set else _not_placed(cfg["project"], result["cwd"], meta, kept, {e["path"] for e in waited}, gone)
         waiting.sort(key=lambda e: e["path"])
         gate_files = _tmp_files(result.get("tmp"))
         ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
@@ -521,21 +521,23 @@ def _run_body(ctx: dict, started: dict) -> dict:
 
 def _not_placed(project: str, cwd: str, meta: dict, kept: list, waited: set, gone: list) -> list:
     """The texts the run had for the project that are not there: a declared file of the skill (outputs and updates) or one
-    an earlier try left waiting (`waited`), never the state file, kept because the project's file changed (limit L12) or
-    cannot be read; and every one of `gone`, a waiting text that can no longer be placed. A file the run wrote whose bytes
-    are the project's now is none: nothing of it was lost. A card with one waits for the person (autonomy.review_action)."""
+    an earlier try left waiting (`waited`), never the state file, kept for any reason but that the run deleted it; and every
+    one of `gone`, a waiting text that can no longer be placed. A file the run wrote whose bytes are the project's now is
+    none: nothing of it was lost. A card with one waits for the person (autonomy.review_action)."""
     declared, out = meta["outputs"] + meta["updates"], []
     for item in kept:
         path = item["path"]
         if path in gone:      # the copy may hold the person's own new text: the project is not compared with it
             out.append(path)
             continue
-        if item["reason"] not in (workcopy.CHANGED_KEPT, workcopy.UNREAD_KEPT) or path == path_rule.STATE \
+        if item["reason"] == workcopy.DELETED_KEPT or path == path_rule.STATE \
                 or not (path in waited or skill_meta.matches(declared, path)):
             continue
-        try:
-            with open(os.path.join(cwd, *path.split("/")), "rb") as f:
-                same = f.read() == _project_bytes(project, path)
+        try:      # what the copy holds may be a link, or no file at all: then the text counts as lost
+            same = False
+            if lab.readable(cwd, path):
+                with open(os.path.join(cwd, *path.split("/")), "rb") as f:
+                    same = f.read() == _project_bytes(project, path)
         except OSError:
             same = False
         if not same:
@@ -544,18 +546,23 @@ def _not_placed(project: str, cwd: str, meta: dict, kept: list, waited: set, gon
 
 
 def _lost(paths: list, left_out: list, kept: list) -> tuple:
-    """(notes, lines) that a card says of the declared files left out: a file that never entered the run's copy (it is in
-    `left_out`, itself or a folder above it: too big, say, or a linked folder) or cannot be read (`kept`) is not said to have been changed. The lines, at most
-    LISTED_MAX, go at the end of the card."""
+    """(notes, lines) that a card says of the files left out, the sentence chosen by the reason of `kept`: the project's
+    file changed during the run; it cannot be read, or never entered the run's copy (it is in `left_out`, itself or a
+    folder above it: too big, say, or a linked folder) and so is not said to have been changed; and any other reason, which
+    its line says. The lines, at most LISTED_MAX, go at the end of the card."""
+    why = {item["path"]: item["reason"] for item in kept}
     out = [item["path"] for item in left_out]
-    refused = {item["path"] for item in kept if item["reason"] == workcopy.UNREAD_KEPT}
-    unread = {p for p in paths if p in refused or any(p == u or p.startswith(u.rstrip("/") + "/") for u in out)}
+    never = {p for p in paths if any(p == u or p.startswith(u.rstrip("/") + "/") for u in out)}
+    unread = {p for p in paths if why[p] == workcopy.UNREAD_KEPT or (p in never and why[p] == workcopy.CHANGED_KEPT)}
+    changed = {p for p in paths if p not in unread and why[p] == workcopy.CHANGED_KEPT}
     notes, lines = [], []
-    for key, word, own in (("RUN_FILES_CHANGED_MEANWHILE", "not placed", [p for p in paths if p not in unread]),
-                           ("RUN_FILES_NOT_READ", "not read", [p for p in paths if p in unread])):
+    for key, word, own in (("RUN_FILES_CHANGED_MEANWHILE", "not placed", [p for p in paths if p in changed]),
+                           ("RUN_FILES_NOT_READ", "not read", [p for p in paths if p in unread]),
+                           ("RUN_FILES_NOT_PLACED", "not placed", [p for p in paths if p not in changed and p not in unread])):
         if own:
             notes.append([key, {}])
-            lines += [f"- {word}: {hidden_text.shown_path(path)}" for path in own]
+            said = key == "RUN_FILES_NOT_PLACED"
+            lines += [f"- {word}: {hidden_text.shown_path(path)}" + (f": {why[path]}" if said else "") for path in own]
     if len(lines) > LISTED_MAX:
         lines = lines[:LISTED_MAX] + [f"- and {len(lines) - LISTED_MAX} more"]
     return notes, "\n".join(lines)

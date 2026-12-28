@@ -83,6 +83,16 @@ def test_a_change_set_that_cannot_be_stored_leaves_no_half_folder(tree, monkeypa
     assert not (Path(out["run_dir"]) / "changeset").exists()
 
 
+def test_unread_work_with_a_declared_document_is_said_once_by_its_own_note(tree, monkeypatch):
+    declared = tree["tree"] / "skills" / "demo-code" / "SKILL.md"
+    text = declared.read_text()
+    assert "outputs: []" in text
+    declared.write_text(text.replace("outputs: []", "outputs: [docs/product/new.md]"))
+    path, out = unread(tree, monkeypatch, "timeout")
+    item = ops.pending(path, out["pending_id"])
+    assert "not_placed" not in item["payload"] and item["payload"]["notes"] == [["RUN_WORK_NOT_READ", {}]]
+
+
 def test_unread_work_is_released_by_nobody(tree, monkeypatch):
     path, out = unread(tree, monkeypatch, "timeout")
     with pytest.raises(ops.OpsError, match="could not be computed"):

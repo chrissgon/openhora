@@ -273,6 +273,126 @@ def test_an_undeclared_document_left_out_holds_nothing(tree, monkeypatch):
     assert "not_placed" not in made["card"]["payload"] and "not placed:" not in made["card"]["body"]
 
 
+NOT_PLACED = "RUN_FILES_NOT_PLACED"
+OTHER = "docs/business/other.md"
+
+
+def declare(tree, *outputs) -> None:
+    """The outputs of the first task's skill, in place of its one."""
+    declared = tree["tree"] / "skills" / "demo-asks" / "SKILL.md"
+    declared.write_text(declared.read_text().replace(f"outputs: [{MARKET}]", f"outputs: [{', '.join(outputs)}]"))
+
+
+def wrote(result, rel: str, text: str) -> None:
+    """The run also wrote rel."""
+    target = os.path.join(result["cwd"], *rel.split("/"))
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(text)
+    if rel not in result["changes"]["created"] + result["changes"]["modified"]:
+        result["changes"]["created"].append(rel)
+
+
+def link_in_the_project(result, project):
+    (project / "docs" / "elsewhere.md").write_text("the person's\n")
+    os.symlink("../elsewhere.md", project / MARKET)
+
+
+def folder_in_the_project(result, project):
+    (project / MARKET).mkdir()
+
+
+def a_credential(result, project):
+    wrote(result, MARKET, "key: " + "AKIA" + "Q" * 16 + "\n")
+
+
+def over_the_limit(result, project):
+    wrote(result, MARKET, "x" * (workcopy.SCAN_MAX + 1))
+
+
+def a_link_in_the_copy(result, project):
+    target = os.path.join(result["cwd"], *MARKET.split("/"))
+    os.remove(target)
+    os.symlink("market.lint.json", target)
+
+
+@pytest.mark.parametrize("long_reply", [False, True])
+@pytest.mark.parametrize("then, rel, reason", [
+    (link_in_the_project, MARKET, "the project's path is a link or leaves the project"),
+    (folder_in_the_project, MARKET, workcopy.NOT_WRITABLE),
+    (a_credential, MARKET, "holds what looks like a credential ("),
+    (over_the_limit, MARKET, "too large to scan for credentials"),
+    (a_link_in_the_copy, MARKET, "not a regular file inside the copy"),
+    (lambda result, project: wrote(result, "AGENTS.md", "# The run's instructions\n"), "AGENTS.md",
+     "this class of path is not brought back yet"),
+], ids=["project-link", "project-folder", "credential", "too-big", "copy-link", "agents-md"])
+def test_a_declared_file_left_out_for_any_reason_waits_and_says_why(tree, monkeypatch, then, rel, reason, long_reply):
+    if rel != MARKET:
+        declare(tree, MARKET, rel)
+
+    def run(result, project):
+        then(result, project)
+        if long_reply:
+            result["response"] = "a line of the reply\n" * 60000 + result["response"]
+
+    made = meanwhile(tree, monkeypatch, run)
+    card = made["card"]
+    assert made["out"]["task_state"] == "waiting" and card["payload"]["not_placed"] == [rel]
+    assert [NOT_PLACED, {}] in card["payload"]["notes"] and NOT_PLACED in refusal_note.ASKING
+    assert [CHANGED, {}] not in card["payload"]["notes"] and phrases.en(NOT_PLACED) in card["body"]
+    last = card["body"].rstrip().splitlines()[-1]
+    assert last.startswith(f"- not placed: {rel}: {reason}") and card["payload"]["body_cut"] is long_reply
+
+
+def test_a_declared_file_the_run_deleted_is_not_named(tree, monkeypatch):
+    declare(tree, MARKET, OTHER)
+    (tree["project"] / "docs" / "business").mkdir(exist_ok=True)
+    (tree["project"] / OTHER).write_text("the person's\n")
+
+    def then(result, project):
+        result["changes"]["deleted"].append(OTHER)
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert OTHER in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"] and "not placed:" not in made["card"]["body"]
+
+
+def test_a_file_that_cannot_be_written_does_not_end_the_run(tree, monkeypatch):
+    declare(tree, MARKET, OTHER)
+    refused = os.path.realpath(tree["project"] / OTHER)
+    real = os.replace
+
+    def replace(source, target, *args, **kwargs):
+        if os.path.realpath(target) == refused:
+            raise PermissionError(13, "Permission denied", str(target))
+        return real(source, target, *args, **kwargs)
+
+    def then(result, project):
+        wrote(result, OTHER, "the run's\n")
+        monkeypatch.setattr(os, "replace", replace)
+
+    made = meanwhile(tree, monkeypatch, then)
+    out, card = made["out"], made["card"]
+    assert out["status"] == "ok" and out["task_state"] == "waiting" and (tree["project"] / MARKET).is_file()
+    assert {"path": MARKET, "class": "document"} in out["returned"] and not (tree["project"] / OTHER).exists()
+    assert {item["path"]: item["reason"] for item in out["kept"]}[OTHER] == "the project's file could not be written"
+    with open(os.path.join(out["run_dir"], "returned.json"), encoding="utf-8") as f:
+        record = f.read()
+    assert MARKET in record and OTHER not in record
+    assert card["payload"]["not_placed"] == [OTHER] and [NOT_PLACED, {}] in card["payload"]["notes"]
+    assert not list((tree["project"] / "docs" / "business").glob("*.tmp"))
+
+
+def test_a_state_file_whose_merge_is_refused_whole_is_not_named(tree, monkeypatch):
+    def then(result, project):
+        (project / "docs" / "workbench" / "state.md").unlink()
+        (project / "docs" / "workbench" / "state.md").mkdir()
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert "docs/workbench/state.md" in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"]
+
+
 def test_a_run_that_fails_fails_the_task_and_brings_nothing_back_and_retry_runs_it_again(tree):
     path = project_of(tree)
     requested(tree)
