@@ -8,7 +8,7 @@ scheduled, the job `publish-<key>` that approval set is cancelled, through the s
 
   request(ctx, request_id, skip)   the posts of the request's `publish-post` tasks that have a job folder, withdrawn
   task(ctx, task_id)               the same for one task
-  after_approval(ctx, task)        the same for the task when its request was cancelled while the approval was scheduling
+  after_approval(ctx, task)        the same for the task when its request was cancelled while the approval was scheduling (not when it ended "nothing to do")
 
 A post is looked for only where this task's approval set a job: the task's effect document (a post of the word `publish`) names the key, the folder the
 scheduling made for that key and the first 16 characters of the task's approved hash must exist, and the scheduler's `list` must show the job of that id
@@ -160,10 +160,13 @@ def request(ctx: dict, request_id: int, skip=()) -> list:
 
 
 def after_approval(ctx: dict, task_row: dict) -> list:
-    """What an approval does once its job is set: if the request was cancelled meanwhile, the job is cancelled. [] otherwise."""
+    """What an approval does once its job is set: if the request was cancelled meanwhile, the job is cancelled. [] otherwise. A request that is
+    `cancelled` with a `nothing_code` was not cancelled by anybody: it ended "nothing to do" (#1155), possibly by this very approval closing its last
+    task, and the post the person approved stays."""
     try:
         parent = task_row.get("parent_id")
-        if parent is None or ctx["store"].task_get(ctx["conn"], parent)["state"] != "cancelled":
+        request = None if parent is None else ctx["store"].task_get(ctx["conn"], parent)
+        if request is None or request["state"] != "cancelled" or request.get("nothing_code"):
             return []
     except Exception:      # noqa: BLE001
         return []

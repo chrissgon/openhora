@@ -22,6 +22,7 @@ week of the slots offered: only a label for the person), `calendar` (`path`, and
 `proposed` that have no topic yet: they stay as they are). The date is not in the document: it is the day of the approval, read at that moment.
 
   parse_calendar(text)                 {"slots": [...], "header": line index or None}; ValueError when a row is not a slot row of ten cells
+  approved_in(text, week)              whether that week holds a slot already `topic-approved`
   approve_calendar(text, rows, date)   the calendar with those rows `topic-approved` and the header set
   half_written(original, current, rows)  whether the calendar is exactly what approving those rows makes of the original (a replay after a half write)
   approve_state(text, rows, date)      the state file with its calendar row `approved` and the decision recorded; ValueError without that row
@@ -130,6 +131,15 @@ def proposed(text: str, now: str, week: "str | None" = None) -> tuple:
     week = monday_of_day(min(day for _, day in found))
     found = [s for s, day in found if monday_of_day(day) == week]
     return [s for s in found if s["topic"]], [s["n"] for s in found if not s["topic"]], week
+
+
+def approved_in(text: str, week: str) -> bool:
+    """Whether the week of `week` (a Monday, YYYY-MM-DD) holds a slot that is already `topic-approved`. A row with no date is of no week."""
+    for s in parse_calendar(text)["slots"]:
+        stamp = stamp_of(s["when"]) if s["status"] == APPROVED else None
+        if stamp is not None and monday_of_day(stamp.date()) == week:
+            return True
+    return False
 
 
 def approve_calendar(text: str, rows, date: str) -> str:

@@ -55,7 +55,27 @@ def test_i_13_a_prepared_week_with_no_row_is_the_zero_slot_end_even_with_leftove
     assert topics_document.proposed(text, NOW, "2026-12-14") == ([], [], None)
     task = add(world, {"week": "2026-12-14"})
     out = run_task(world, task)
-    assert out["ok"] is False and out["task_state"] == "failed", out
+    assert out["nothing"] == "no_posts_planned" and out["task_state"] == "cancelled", out
     assert world["notice"].said == ["no posts planned for week 2026-12-14"]
     assert pending_of(world, task) == [] and read(world, CALENDAR) == text
-    assert state_of(world, task) == "failed"
+    assert state_of(world, task) == "cancelled"
+
+
+def test_a_week_whose_topics_are_already_approved_gets_no_notice_and_fails(world):
+    text = with_leftovers(next_week_rows=False)
+    text += "\n## Week 2: 2026-12-14 (rotation B)\n\n" + TABLE_HEAD + row(3, "Approved before", status="topic-approved", at="2026-12-14T09:00:00-03:00")
+    open(f"{world['path']}/{CALENDAR}", "w", encoding="utf-8").write(text)
+    task = add(world, {"week": "2026-12-14"})
+    out = run_task(world, task)
+    assert out["ok"] is False and out["code"] == "topics_already_approved" and world["notice"].said == [], out
+    assert state_of(world, task) == "failed" and read(world, CALENDAR) == text
+
+
+def test_an_approved_slot_of_another_week_or_of_another_status_does_not_stop_the_notice(world):
+    text = with_leftovers(next_week_rows=False)
+    text += "\n## Week 2: 2026-12-14 (rotation B)\n\n" + TABLE_HEAD + row(3, "Already out", status="published", at="2026-12-14T09:00:00-03:00")
+    text += row(4, "Another week", status="topic-approved", at="2026-12-21T09:00:00-03:00")
+    open(f"{world['path']}/{CALENDAR}", "w", encoding="utf-8").write(text)
+    task = add(world, {"week": "2026-12-14"})
+    assert run_task(world, task)["nothing"] == "no_posts_planned"
+    assert world["notice"].said == ["no posts planned for week 2026-12-14"]

@@ -26,6 +26,8 @@ key of RUN), and its body begins with the English sentences.
   opening(why, said)           how the body of a refused pull request's review begins, in English: what is stored
   decision(item, cfg, tag)     a pending decision (review or question) with that beginning said in the language, or the decision as it is
 
+A task or request that ended "nothing to do" (a row with a `nothing_code`, #1155) holds one of three sentences with no value (NOTHING), said the same way.
+
 A stored text is replaced only when it is exactly what its own record makes, so three things are shown as they are: a note or a review stored before this
 package (no `said`), a note written later over an older record (a stopped task), and a record that is not in its form. A value is put in the phrase as text and is
 never read as a template. `tag` is the language of the person, which runtime/ops_grants.py reads; None is the open scope's or the project's.
@@ -58,6 +60,7 @@ SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without 
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
 VALUE_MAX = 60      # characters of one value
+NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
@@ -132,6 +135,9 @@ def _cost_said(stored):
 
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
+    if row.get("nothing_code"):
+        key = next((k for k in NOTHING if stored == phrases.en(k)), None)
+        return _text((key, {}), cfg, tag) if key else stored
     cost = _cost_said(stored) if row.get("state") == "failed" else None
     if cost:
         return _text(cost, cfg, tag)
