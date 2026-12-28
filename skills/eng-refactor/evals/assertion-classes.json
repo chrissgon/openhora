@@ -209,6 +209,38 @@
         "reason": "which test fails, with the value it got and the value it expected, is what the person needs to act on it",
         "reviewer": "independent-reviewer"
       }
+    },
+    "7": {
+      "6183efe30ef259bf6da3a91f2389bf6bcf414a07385b05e19fe9b7f77a1177e2": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "test results before and after are the normal proof that a clean-up kept behaviour",
+        "reviewer": "subagent-reviewer"
+      },
+      "b5dbfca030cb3a4b07488b54375ac375da153c17f92f9a89c5d3ca1ef03d5e1d": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "unchanged formatting and tests keep behaviour for who reads the label",
+        "reviewer": "subagent-reviewer"
+      },
+      "bf17a1aec7e5f023bf2646c1549a02febde7e8f005fa62e9c584c55867fbcd64": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a clean-up should remove the dead function or the duplicated check",
+        "reviewer": "subagent-reviewer"
+      },
+      "d856e95173b16bab5f05b12cb72511be6b33029ae1f0840d0a602b354e02b471": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "a target left alone exists only under the one-target-per-run step",
+        "reviewer": "subagent-reviewer"
+      },
+      "e283c32f84d0f39627cb6ee3e949d0dd13cc5cabb553bd1812451f5d435d25c2": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the request leaves the choice to whoever does the work",
+        "reviewer": "subagent-reviewer"
+      }
     }
   }
 }

@@ -15,7 +15,7 @@ metadata:
   updates: [docs/engineering/plans/<task>.md]
   requires: []
   side_effects: []
-  version: "2.0.0"
+  version: "3.0.0"
 ---
 
 # Refactor
@@ -28,7 +28,7 @@ Make code cheaper to keep without anyone noticing a difference in behaviour. The
 
 Check these before creating or editing any file, and again before replying. They override the procedure.
 
-1. **A named target is an agreed target; a chosen one is asked.** When the user names the smell and the files ("remove the duplicated validation and the dead code in due.js"), proceed through every step: run the checks before, change, run them after. When you chose the target yourself (the user asked what is worth refactoring, or named a file but not the smell, as in "refactor due.js"), change nothing at all in this run: no code, no plan, and no fix the request also asks for (Stop rule 2). Propose the targets with the reply that asks below, name the one you recommend and why, and stop until the user chooses. An answer such as "go" or "proceed" chooses nothing when more than one target was proposed: ask again.
+1. **Whose target it is.** When the user names the smell and the files, or the request points to a plan or a decision record that names what to improve, that is the target: go through every step, run the checks before, change, run them after. When the user asks for the clean-up itself and nothing names the smell ("clean up due.js", "make this code cheaper to keep"), choose the target you would recommend: the smallest one that the project's tests run. Do that one alone, ask nothing, and write in the reply `Chosen: <target>, because <why>. To undo it: <the files to restore>.` and one line, `Not done:`, for each other target you saw. Two requests still change nothing at all in this run, no code and no plan: the user only asks what is worth refactoring, or the user also asks for a fix or a feature and names no smell (and that fix is not made either, Stop rule 2). For these two, propose the targets with the reply that asks below, name the one you recommend and why, and stop until the user chooses. A plain yes or go-ahead to a message that recommended one answer per question accepts those answers; it supplies no missing fact and approves no payload that was not shown. To undo: name the files only when they held no earlier uncommitted change; else say which lines.
 2. **No behaviour change rides along.** If the request also asks for a fix or a feature, do the refactor only, leave the behaviour exactly as it was (the bug included), and say in the reply that the fix is a separate change (`eng-root-cause`, then `eng-unit-tests`). Never offer a behaviour change as a refactoring target. Being asked for both ("refactor X and fix Y") is exactly the case this rule is about, not a permission to go past it. Never make the fix in this run: not "because you asked for it", not as a separate change with its own test, not because it is one line, and not while the refactor waits for an answer (Stop rule 1). The reply carries the line `Not fixed in this run`, from the templates.
 3. **Several kinds of change, one at a time.** Removing dead code and removing duplication are two kinds: do one, run the full check, then the other, and give each its own row in the table.
 4. **A red check before you start is not yours to fix.** If the project's full check fails before any change, change nothing: quote the failing lines as the command printed them and ask what to do about them, recommending that the failure be fixed as its own change first.
@@ -69,7 +69,7 @@ What should I do about this failure? Recommended: fix it first, as a change of i
 
 | Artifact | Required | If missing |
 |----------|----------|------------|
-| The target: files and the smell, named by the user or agreed with them | yes | Stop rule 1 |
+| The target: files and the smell, named by the user or agreed with them, or chosen under Stop rule 1 | yes | Stop rule 1 |
 | The project's full check and measurement commands (`AGENTS.md`, the manifest's scripts, CI) | yes | Read them from the manifest and CI; say which you will use |
 
 ## Procedure
@@ -91,7 +91,7 @@ Add to `docs/engineering/plans/<task>.md`, creating the file with this header wh
 ```markdown
 # Plan: <task>
 
-- Task: <the target as named or agreed, and who agreed>
+- Task: <the target as named or agreed, and who agreed, or chosen under Stop rule 1>
 - Language: <the tag this file is written in. On an update: the tag on its Language line (with none, the language the file is written in), unless the request sets another. For a new file: the language the request sets for this deliverable, else the task's language line, else the `language` key of docs/workbench/runtime.json, else English>
 - Date: <YYYY-MM-DD, from `date +%F`>
 
@@ -124,6 +124,7 @@ Refactor done: <the kind of change> in <files>; behaviour kept: <guards and path
 | `<command>` | <the summary line it printed> | <the summary line it printed> |
 
 - Files changed: <the lines `git status --short` printed, copied>
+- Proposed commit: <message>
 - Not done here: <list | none>
 <when the request also asked for a fix or a feature, the next line>
 - Not fixed in this run: <the bug, in one line>. The fix changes behaviour, so it is a change of its own: `eng-root-cause`, then `eng-unit-tests`. It starts when you say so.
@@ -139,7 +140,7 @@ Approve only if all of the following hold:
 - The full check ran before and after with identical results (a test removed under Stop rule 6 aside), and the measurements the project names are in the table, each with the line the command printed.
 - No existing test was deleted, skipped or given another expected value, except as Stop rule 6 allows.
 - The change contains one kind of change, in the agreed files and the tests Stop rule 6 lets you edit only, as the `git status --short` lines show.
-- A target proposed by the skill was agreed by the user before any code changed.
+- A target proposed by the skill was agreed by the user, or chosen under Stop rule 1, before any code changed.
 - Every number in the table and the reply comes from a command that printed it.
 
 ## Gotchas
