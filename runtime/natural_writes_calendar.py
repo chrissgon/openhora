@@ -111,9 +111,18 @@ def _bare_range(text: str, tables: list):
         return bool(cues & set(re.findall(r"[a-z0-9]+", norm[:at])[-2:]))
 
     if starts and joiners:
-        m = re.compile(f"{nt._L}{starts}\\s+([0-9]{{1,2}})\\s*(?:{joiners}|-)\\s*([0-9]{{1,2}})(h?)(?![a-z0-9:])").search(norm)
-        if m and 7 <= int(m.group(1)) < int(m.group(2)) <= 23 and int(m.group(2)) - int(m.group(1)) <= MAX_RANGE_HOURS:
-            return text[:origin[m.start()]] + f"{int(m.group(1)):02d}:00" + text[origin[m.end() - 1] + 1:], f"{int(m.group(2)):02d}:00", True
+        m = re.compile(f"{nt._L}{starts}\\s+([0-9]{{1,2}})\\s*(?:{joiners}|-)\\s*([0-9]{{1,2}})(h|\\s?[ap]m)?(?![a-z0-9:])").search(norm)
+        if m:
+            first, last, half = int(m.group(1)), int(m.group(2)), (m.group(3) or "").strip()
+            if half in ("am", "pm"):          # "from 9 to 10am": the half of the day is said once, for both
+                if 1 <= first <= 12 and 1 <= last <= 12:
+                    first, last = first % 12 + (12 if half == "pm" else 0), last % 12 + (12 if half == "pm" else 0)
+                    if half == "pm" and first >= last:
+                        first -= 12
+                else:
+                    first = last = 0
+            if (half in ("am", "pm") or first >= 7) and 0 <= first < last <= 23 and last - first <= MAX_RANGE_HOURS:
+                return text[:origin[m.start()]] + f"{first:02d}:00" + text[origin[m.end() - 1] + 1:], f"{last:02d}:00", True
     found = nt.find(text, tables)
     clocks = [h for h in found["hits"] if h["kind"] == "clock" and len(h["times"]) == 1]
     if len(clocks) != 1:
@@ -246,6 +255,37 @@ def times(text: str, tables: list, now):
     if bare or STRAY.search(out["slots"].get("title") or ""):
         out["doubt"] = True          # hours written bare, or a number left in the title that may have been an hour: the card is preceded by the line that says what to check
     return out
+
+
+# --- a new event from the model's words ---------------------------------------------------------------------------------------------------------------
+
+
+def parts(got: dict) -> dict:
+    """What a reading says about the time alone: no title and none in the engine's draft, so that an answer to a question brings none back."""
+    out = {k: got.get(k) for k in ("doubt", "recurring", "reading", "end_ok", "end_clock", "all_day", "day_needed", "date_invalid")}
+    out["slots"] = {k: v for k, v in got["slots"].items() if k in ("start", "end", "_clock", "_end_clock")}
+    out["engine"] = dict(got["engine"], text="") if got.get("engine") else None
+    return out
+
+
+def from_words(span: str, line: str, start, tables: list, now) -> dict:
+    """The time of a new event the check asked about, read from the model's TIME words (`span`), never from the line: the line is only searched for a day or a clock the words
+    leave out. `start` is the model's own start. A reading is kept only when nothing is left out and there is no doubt: (a) a start and an end, the start equal to the model's
+    (an end not after the start is kept as `end_ok` False and asked); (b) a day alone, or two possible hours: the engine's draft, which asks the hour. Anything else is the
+    draft that asks when: a start alone that the check doubted never opens a card."""
+    words, seen = " ".join(str(span or "").split()), " ".join(str(line or "").split())
+    got = times(words, tables, now)
+    at = seen.find(words) if words else -1
+    if at >= 0 and not nt.doubt(seen) and not nt.find(nt.without(seen, [(at, at + len(words))]), tables)["hits"] and not got["recurring"]:
+        slots, engine = got["slots"], got["engine"]
+        if (engine is None and not got["doubt"] and not got["all_day"] and "T" in str(start) and slots.get("start") == start and ("end" in slots or not got["end_ok"])
+                and not (got["reading"] or {}).get("assumed_year")):
+            return parts(got)
+        if engine and (engine["need"] == "reading" or (engine["need"] == "time" and engine.get("day"))):
+            days = {r["date"] for r in engine.get("readings") or []} | ({engine["day"]["date"]} if engine.get("day") else set())
+            if not start or str(start)[:10] in days:          # a day code reads that is not the model's ("the first Friday of November") is not kept
+                return parts(got)
+    return parts(times("", tables, now))
 
 
 # --- the heads ----------------------------------------------------------------------------------------------------------------------------------------

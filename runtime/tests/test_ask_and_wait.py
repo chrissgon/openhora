@@ -192,7 +192,7 @@ def test_the_message_is_said_in_the_projects_language(world):
 # --- AC-41: no answer ------------------------------------------------------------------------------------------------------------------
 
 
-def test_ac41_no_answer_one_reminder_on_saturday_and_the_closing_notice_on_sunday_then_failed(world):
+def test_ac41_no_answer_one_reminder_on_saturday_and_the_closing_notice_on_sunday_then_closed(world):
     task, first = asked(world)
     assert tick(world, "2026-12-19T19:59:59+00:00") == [] and state_of(world, task) == "waiting"
     assert tick(world, SATURDAY) == [first["id"]] and state_of(world, task) == "ready"
@@ -202,7 +202,7 @@ def test_ac41_no_answer_one_reminder_on_saturday_and_the_closing_notice_on_sunda
     assert world["notice"].said == []
     assert tick(world, SUNDAY) == [second["id"]]
     out = run(world, task)
-    assert world["notice"].said == ["no numbers this week"] and out["ok"] is False and out["code"] == "no_reply" and state_of(world, task) == "failed"
+    assert world["notice"].said == ["no numbers this week"] and out["nothing"] == "no_reply" and state_of(world, task) == "cancelled"
     assert open_of(world, task) == [] and len(all_of(world, task)) == 2
     result = step_of(world, task)["steps"]["reply"]["result"]
     assert result["answered"] is False and result["asks"] == 2
@@ -254,11 +254,15 @@ def test_ac42_with_no_answer_analyse_is_never_started(world, monkeypatch):
     for at in (SATURDAY, SUNDAY):
         tick(world, at)
         run(world, keys["ask"])
-    assert state_of(world, keys["ask"]) == "failed" and state_of(world, keys["analyse"]) == "planned"
+    assert state_of(world, keys["ask"]) == "cancelled" and state_of(world, keys["analyse"]) == "cancelled"
+    ctx = ctx_of(world)
+    request = ctx["store"].task_get(ctx["conn"], keys["ask"])["parent_id"]
+    assert ctx["store"].task_get(ctx["conn"], keys["analyse"])["nothing_code"] == "no_reply"
+    assert ctx["store"].task_get(ctx["conn"], request)["state"] == "planned", "the scan has not run yet: the request stays open"
     assert ops.dispatch(world["path"], wait=False)["lapsed"] == []
     nothing = ops.run_task(world["path"], keys["analyse"])
     assert nothing["ran"] is None and started == []
-    assert state_of(world, keys["analyse"]) == "planned"
+    assert state_of(world, keys["analyse"]) == "cancelled"
 
 
 def attach(world, name, sender="830461975213", source=None, at=None, held_only=False):
@@ -360,28 +364,34 @@ def test_a_restart_between_the_closing_notice_and_the_end_of_the_step_sends_it_o
     tick(world, SATURDAY)
     run(world, task)
     tick(world, SUNDAY)
-    real = steps.StepFailure
-    saves = {"n": 0}
-    ctx = ctx_of(world)
-    store = ctx["store"]
-    crash = {"on": True}
-    original = store.step_state_save
+    store = ctx_of(world)["store"]
+    original = store.step_task_nothing
 
-    def crashing(conn, task_id, state):
-        original(conn, task_id, state)
-        if crash["on"] and state.get("notice_sent") and world["notice"].said:
-            raise RuntimeError("the process died after the send")
-    store.step_state_save = crashing
+    def crashing(*args, **kwargs):
+        raise RuntimeError("the process died after the send")
+    store.step_task_nothing = crashing
     try:
-        try:
-            run(world, task)
-        except Exception:
-            pass
+        assert run(world, task)["code"] == "internal"
     finally:
-        store.step_state_save = original
+        store.step_task_nothing = original
     assert world["notice"].said == ["no numbers this week"]
     out = run(world, task)
-    assert world["notice"].said == ["no numbers this week"] and out["code"] == "no_reply" and real
+    assert world["notice"].said == ["no numbers this week"] and out["nothing"] == "no_reply"
+
+
+def test_no_answer_closes_the_request_and_cancels_the_task_that_would_analyse_it(world):
+    ctx = ctx_of(world)
+    made = ctx["store"].request_add(ctx["conn"], title="Friday", text="x", flow="demo", tasks=[
+        {"key": "ask", "step": "ask-and-wait", "args": {"platform": PLATFORM}, "footprint": [], "title": "Ask", "text": "Ask.", "depends_on": []},
+        {"key": "analyse", "skill": "demo-writes", "title": "Analyse", "text": "Analyse.", "depends_on": ["ask"], "milestone": True}])
+    keys = {t["key"]: t["id"] for t in made["tasks"]}
+    for at in (None, SATURDAY, SUNDAY):
+        if at:
+            tick(world, at)
+        run(world, keys["ask"])
+    closed = ctx_of(world)["store"].task_get(ctx_of(world)["conn"], made["request"])
+    assert (closed["state"], closed["nothing_code"]) == ("cancelled", "no_reply")
+    assert state_of(world, keys["analyse"]) == "cancelled"
 
 
 # --- AC-43: the flow -------------------------------------------------------------------------------------------------------------------
@@ -440,7 +450,7 @@ def test_edge_an_answer_after_the_closing_is_refused_and_starts_nothing(world):
         with pytest.raises(ops_core.OpsError) as refused:
             answer(world, item)
         assert refused.value.args[0] == phrases.text("ASK_CLOSED") and "newer" not in refused.value.args[0]
-    assert state_of(world, keys["analyse"]) == "planned"
+    assert state_of(world, keys["analyse"]) == "cancelled"
 
 
 def test_edge_an_answer_that_races_the_lapse_wins_or_loses_whole(world):

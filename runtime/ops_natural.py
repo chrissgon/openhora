@@ -5,8 +5,8 @@
 # ///
 """The one dispatcher of the natural requests (package NR-2): it executes what a tier chose, checked exactly as the typed command is.
 
-A line in the person's own words reaches an operation by two ways: a tier-1 form (runtime/natural.py `match`: code, no model) or the router's
-`Route: none (operation)` outcome (runtime/router.py, read and believed by code against the line). Whichever chose, THIS file executes, and the order is
+A line in the person's own words reaches an operation by two ways: a tier-1 form (runtime/natural.py `match`: code, no model) or the interpreter's
+decision (runtime/interpreter.py, read and believed by code against the line). Whichever chose, THIS file executes, and the order is
 fixed (contracts/runtime.md, "Natural requests", limit L54):
 
   1. The operation has a class in runtime/natural.py `CLASSES`.
@@ -16,17 +16,17 @@ fixed (contracts/runtime.md, "Natural requests", limit L54):
      returns "I understood: ... Shall I go ahead?" (`plan_confirm.ask`) unless the call is `confirmed` (`ops_say._confirmed`, from the bridge's `plan_ok`), and a decision (reject, release)
      is asked about only when it is open (`_decision`). The number rule of step 4 stays whatever the person says.
   3. By class: R is called with the channel and sender as `_say_command` calls it and its result is written by code; N (a reminder) is asked first when the
-     router chose it (below); W runs nothing (the reply is the exact command to send); D decides nothing (the reply points to the card, which the messaging
+     interpreter chose it (below); W runs nothing (the reply is the exact command to send); D decides nothing (the reply points to the card, which the messaging
      bridge sends again); E and G run nothing (the reply is the exact operation or command and the place: an E operation ends in a card the person approves);
      `ask` is called with the person's WHOLE line.
      On a messaging app (slice S20) a command with a typed form is run BY that typed form, so that the words and the line `/cancel 9` have the same policy check, the same
      refusals and the same effect: the commands the table answers (`/cancel`, `/stop-task`, `/retry`, `/attachments`) are called here as `ops_say._say_command` calls them, and
      the ones the messaging bridge answers itself (`/pending`, `/reject`, `/release`, `/add`, `/discard`) are handed to the bridge as `extras["typed"]`, the typed line, which
      it handles as if the person had typed it. A decision is the exception on the side of the effect: `approve` is never run from words, its card is sent again (below).
-  4. Every argument is a number written in the line, a piece of it, a span of it or, for a time, the router's `When:` slot, which no code can check
+  4. Every argument is a number written in the line, a piece of it, a span of it or, for a time, the `when` of the interpreter's decision, which a model may have written and no code can check
      against the line: an operation that receives one is NEVER executed at once.
 
-What the router chose and no code can check against the line (a reminder in a language no table knows, a reminder to forget) is not done: it is SHOWN and
+What the interpreter chose and no code can check against the line (a reminder in a language no table knows, a reminder to forget) is not done: it is SHOWN and
 confirmed, by the rules of the reminders' own conversation (runtime/natural.py: a reminder in free text is made only after a yes to the full reading shown,
 a pick is never a yes, and the moment shown is the moment made). The question is a draft in the one store of drafts (runtime/drafts.py, memory only, ten
 minutes, one per channel and sender, never logged, never in the store), where the messaging bridge's own questions wait too. The same store holds the
@@ -85,7 +85,7 @@ TYPED = {"pending": ("/pending", None, True), "attachments": ("/attachments", No
          "reject": ("/reject {n}", "pending_id", True), "release": ("/release {n}", "pending_id", True)}
 
 ROUTINE_BRAKES = {"routine-pause": "CMD_ROUTINE_PAUSED"}      # S20: no typed form on a phone; the call is the operation's own, after the same policy check. `routine-cancel` is final, so it is not done from words: PHONE_ROUTINE_CANCEL
-# The parameter that names the decision or the act in the arguments of a call, for every operation that a model or the router may choose and that is vetted against the line (`turn_gate.number_believed`)
+# The parameter that names the decision or the act in the arguments of a call, for every operation that the interpreter may choose and that is vetted against the line (`turn_gate.number_believed`)
 VETTED = {"approve": "pending_id", "reject": "pending_id", "release": "pending_id", "cancel": "request_id", "stop-task": "task_id", "retry": "task_id",
           "attachment-add": "attachment_id", "attachment-discard": "attachment_id", "routine-pause": "routine_id"}
 
@@ -237,7 +237,7 @@ def keeps_private(ctx: dict, name, channel, sender) -> bool:
 def private_ids(rows: list) -> set:
     """{id: the phrase key of the neutral word} for the lines of the person that were followed, in the conversation, by the neutral reply of a reminder (the reply stored for
     a reminder asked in words or a reminder to forget) or of a write to the person's accounts (NR-5): a line in a language no table ships is recognised only after the
-    router named it, so its line was stored as written, and every reader but the person's own shell is shown the neutral word instead (limits L51 and L61)."""
+    interpreter named it, so its line was stored as written, and every reader but the person's own shell is shown the neutral word instead (limits L51 and L61)."""
     replies = set(phrases.every("NAT_PRIVATE_REPLY"))
     writes = set(phrases.every("NW_PRIVATE_REPLY"))
     return {a["id"]: ("NW_PRIVATE_LINE" if b["text"] in writes else "NAT_PRIVATE_LINE") for a, b in zip(rows, rows[1:])
@@ -253,7 +253,7 @@ def is_placeholder(text) -> bool:
 
 def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, sender, extras: dict, when=None, routed: bool = False, confirmed: bool = False) -> str:
     """Execute one operation chosen by a tier, and return the reply (see the module's text for the order). `args` are the arguments natural.py checked:
-    {parameter: value}; `when` is the router's normalised time; `routed` says the router chose the operation: a notice or an own write it chose (a time
+    {parameter: value}; `when` is the time of the interpreter's decision; `routed` says the interpreter chose the operation: a notice or an own write it chose (a time
     it normalised, a reminder to forget) always asks first, because no code can check the choice against the line. `confirmed` (D5, limit L65) says the person said yes
     to the sentence code wrote from this very call (runtime/ops_say.py `_confirmed`, from the sender's `plan_ok`): on a messaging app a call that is not confirmed asks
     "Posso?" instead of running (`plan_confirm.needed`), after the policy and the number have been checked."""
@@ -282,7 +282,7 @@ def run(project: str, ctx: dict, name: str, args: dict, said: str, channel, send
         refused = operations.refusal("pending", where, policy, sender=sender)
         if refused:
             return phone_refusal.said(refused, channel, cfg)
-    if channel == "messaging" and routed and name in VETTED:      # S20 (review round): a decision or an act that a MODEL or the router chose is believed only for the number the line writes (what it means is the person's OK of the plan, L65)
+    if channel == "messaging" and routed and name in VETTED:      # S20 (review round): a decision or an act that the interpreter chose is believed only for the number the line writes (what it means is the person's OK of the plan, L65)
         if not turn_gate.number_believed(said, args.get(VETTED[name])):
             return phrases.text("NAT_WHICH_DECISION" if cls == "D" else "NAT_ASK_ID", cfg)
     if name == "items" and "kind" not in args:      # BL5B: the list's kind, account and range are part of the call, so that the plan's hash binds them and the question says what will be read; a correction keeps what the plan it corrects had (`extras["plan_previous"]`, the sender's own plan)
@@ -530,8 +530,8 @@ def _notice(project: str, ctx: dict, name: str, row: dict, args: dict, said: str
         extras["stored"] = t("NAT_PRIVATE_REPLY")
         if channel != "messaging":      # a reminder is sent to a chat of a messaging app: elsewhere it is the terminal's command, which names the listed sender
             return t("NAT_TYPE_IT", command=_command(ctx, name, dict(args, to="<platform:id>", **({"when": when} if when else {})), "terminal", channel))
-        # The router chose it, and no code can check the choice against the line: the reading is SHOWN and the reminder is made only after the person's yes (the
-        # reminders' own rules, runtime/natural.py: the words are the person's span, the time is the one the router wrote, parsed by the same engine and checked by
+        # The interpreter chose it, and no code can check the choice against the line: the reading is SHOWN and the reminder is made only after the person's yes (the
+        # reminders' own rules, runtime/natural.py: the words are the person's span, the time is the one of the decision, parsed by the same engine and checked by
         # `reminders.resolve`; a pick is never a yes; the moment shown is the moment made). The words reach the engine as a line of the `/remind` kind.
         line = _reminder_line(args, when)
         try:
@@ -543,7 +543,7 @@ def _notice(project: str, ctx: dict, name: str, row: dict, args: dict, said: str
         return _forget_by_words(project, ctx, row, args["matching"], channel, sender, extras)
     if _missing(row, args):
         return t("NAT_ASK_ID")
-    if name == "reminder-restore" and routed:      # the router chose it and no code can check the choice against the line: nothing is brought back from it, the reply is the command
+    if name == "reminder-restore" and routed:      # the interpreter chose it and no code can check the choice against the line: nothing is brought back from it, the reply is the command
         command = _command(ctx, name, args, channel, channel)
         return t("NAT_TYPE_IT", command=command) if command else phone_sentence(ctx, name)
     if not routed:
@@ -552,7 +552,7 @@ def _notice(project: str, ctx: dict, name: str, row: dict, args: dict, said: str
         except core.OpsError as e:
             return _error(cfg, e, channel)
         return phrases.localize(done["reply"], cfg) if "reply" in done else t("RM_NOTHING_TO_RESTORE") if name == "reminder-restore" else t("NAT_NOTHING")      # {"none": True}: nothing to bring back
-    # a reminder to forget that the router chose: shown with what it is, and cancelled only on a yes
+    # a reminder to forget that the interpreter chose: shown with what it is, and cancelled only on a yes
     try:
         shown = _call(project, row, dict(args, preview=True), channel, sender)
     except core.OpsError as e:
@@ -566,7 +566,7 @@ def _notice(project: str, ctx: dict, name: str, row: dict, args: dict, said: str
 
 
 def _forget_by_words(project: str, ctx: dict, row: dict, span: str, channel, sender, extras: dict) -> str:
-    """CB-8: "cancela o lembrete da florista" read by the interpreter or the router: the words of the span (`reminders.forget_words`) find the sender's waiting reminders (`reminders.matching`, the one rule
+    """CB-8: "cancela o lembrete da florista" read by the interpreter: the words of the span (`reminders.forget_words`) find the sender's waiting reminders (`reminders.matching`, the one rule
     the bridge's own form uses too). One: shown with what it is and cancelled only on the person's yes (the same question as a reminder named by a number, `natural.forget_question`). Several: a
     numbered list that asks which, the words shown only when the project's notices carry text (limit L51). None, or no word to look for: one sentence. Another sender's reminder never matches, and
     nothing is cancelled here."""
@@ -612,7 +612,7 @@ def _plain_error(cfg: dict, e, channel):
 
 
 def _ask_draft(ctx: dict, asked: dict, channel, sender, how: str, extras=None) -> str:
-    """The reply to what the engine gave back for a router-chosen reminder: a question (kept for the sender's next line) or a refusal sentence."""
+    """The reply to what the engine gave back for a reminder the interpreter chose: a question (kept for the sender's next line) or a refusal sentence."""
     cfg = ctx["cfg"]
     if "ask" not in asked:
         return phrases.text("NAT_NOT_BELIEVED", cfg)

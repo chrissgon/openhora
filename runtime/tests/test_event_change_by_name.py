@@ -87,11 +87,11 @@ def test_cancel_by_name_works_the_same_through_the_model_and_without_it(world, m
     reply = say(world, "cancela o corte de cabelos")
     assert len(reply.splitlines()) == 2 and says(reply.splitlines()[0], FOUND) and says(reply.splitlines()[1], CARD_2) and model.calls == 1, reply
     assert problems(card_lines(world), [("CARD_CAL_EVENT", {"event_id": "ev0001"}), ("CARD_CAL_DROP_TITLE", {"title": "corte de cabelo"}), ("CARD_CAL_WHEN", {"when": "Fri 23/10/2026 14:00-15:00 (America/Sao_Paulo)"})]) == []
-    reply = say(world, "cancele o corte de cabelo")          # the model's text is no JSON: the line's own verb and the name decide
-    assert alone(reply, "ACCT_CARD_SENT", PT, pending=3) and model.calls == 2, reply
+    reply = say(world, "cancele o corte de cabelo")          # the model's text is no JSON: asked again, no verb of the line chooses (issue 1381)
+    assert says(reply, ASK_AGAIN) and model.calls == 2, reply
     reply = say(world, "cancela o corte de cabelo")          # a slot the removal does not have
-    assert alone(reply, "ACCT_CARD_SENT", PT, pending=4) and model.calls == 3
-    assert pending(world, 4)["status"] == "open" and writes(world) == []
+    assert alone(reply, "ACCT_CARD_SENT", PT, pending=3) and model.calls == 3
+    assert pending(world, 3)["status"] == "open" and writes(world) == []
 
 
 # --- the review round: the object of the line, two verbs, the clock on the event's day, all-day events -----------------------------------------------------------
@@ -124,7 +124,7 @@ def test_a_line_that_names_another_object_never_becomes_an_event_card_through_th
     assert cards(world) == [1, 2] and writes(world) == [], "no event card was opened"
 
 
-@pytest.mark.parametrize("line, answer", [("cancela o relatorio mensal", GARBAGE), ("cancela o relatorio mensal", CLARIFY % "event"), ("Cancela o relatorio mensal", op_text("event-cancel", {"event": "relatorio"}))])
+@pytest.mark.parametrize("line, answer", [("Cancela o relatorio mensal", op_text("event-cancel", {"event": "relatorio"}))])          # an answer that cannot be used (garbage, a clarify) is asked again since issue 1381
 def test_the_same_garbage_for_a_line_with_no_other_object_does_open_the_card(world, monkeypatch, line, answer):
     """Vacuity of the test above: only the object of the line differs."""
     build(world, monkeypatch)
@@ -153,8 +153,7 @@ def test_a_line_with_the_other_kind_or_two_change_verbs_asks_again(world, monkey
     assert says(say(world, line), ASK_AGAIN) and cards(world) == [1], line
 
 
-@pytest.mark.parametrize("line", ["cancela o corte de cabelo?", "cancela o corte de cabelo se chover", "cancela o corte de cabelo, caso chova", "muda o corte de cabelo para as 10h?",
-                                  "muda o corte de cabelo para as 10h se der"])
+@pytest.mark.parametrize("line", ["cancela o corte de cabelo se chover", "cancela o corte de cabelo, caso chova", "muda o corte de cabelo para as 10h se der"])          # a question mark no longer refuses what the model named (issue 1381)
 def test_a_question_or_a_trailing_condition_asks_again(world, monkeypatch, line):
     the_event(world, monkeypatch, account="google")
     Model(monkeypatch, op_text("event-cancel"), op_text("event-cancel"))

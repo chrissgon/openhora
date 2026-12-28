@@ -224,7 +224,7 @@ const held = (commands) => drawerOf({ project: "p", agent: "ada", now: new Date(
   profile: none, conversation: none, memory: {} }).drawer.now.now.held;
 console.log(JSON.stringify([held([{ name: "KEY", command: "openhora secret set KEY" }]), held([])]));
 """)
-    words = f"The credential of the model is not set. {sentence}"
+    words = f"The access key of the model is not set or cannot be read. {sentence}"
     assert seen == [{"reason": words, "label": "Run in the terminal", "command": "openhora secret set KEY"}, {"reason": words}]
 
 

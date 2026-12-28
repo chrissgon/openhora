@@ -720,7 +720,10 @@ NAT_READ_REPLY: (mostrado onde foi pedido)
 NAT_TYPE_IT: Isso muda algo, então é feito pelo comando, não por uma frase. Envie: /pending
 NAT_USED: Usei: Ana Lima.
 NAT_WHICH_DECISION: Qual decisão? Diga o número dela na mesma frase.
+NOTHING_NO_POSTS_PLANNED: Nada a fazer: não há posts planejados para a semana.
+NOTHING_NO_REPLY: Nada a fazer: ninguém respondeu com os números da semana.
 NOTHING_TO_ACT: Ana Lima: nada aguarda uma ação sua.
+NOTHING_UPSTREAM: Não foi preciso: um passo anterior não tinha nada a fazer.
 NOTHING_WAITS: Ana Lima: nada pendente para você.
 NOT_ACCEPTED: As configurações deste projeto ainda não foram aceitas, então não fiz nada. Quem cuida da plataforma precisa aceitar.
 NOT_ANSWERABLE: A decisão pendente 12 é do tipo plan: ela se aprova ou se rejeita, não se responde.

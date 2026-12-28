@@ -143,6 +143,45 @@ def test_the_reply_phrases_of_a_manifest_are_checked_for_their_shape(change, nam
     assert len(found) == 1 and named in found[0], found
 
 
+TWO_OUTPUTS = "eng-codebase-map"   # two declared outputs, of which a run writes one
+FIRST, SECOND = "docs/engineering/architecture.md", "docs/engineering/codebase-map.md"
+
+
+@pytest.mark.parametrize("groups", [[], [[FIRST, SECOND]]], ids=["none", "one group"])
+def test_a_group_of_declared_outputs_of_which_one_is_enough_is_well_formed(groups):
+    skill_dir = str(REPO / "skills" / TWO_OUTPUTS)
+    data = json.loads(Path(manifest.path(str(REPO), TWO_OUTPUTS)).read_text(encoding="utf-8"))
+    data["one_of_outputs"] = groups
+    assert manifest.problems(data, skill_meta.declared(skill_dir), skill_dir) == []
+
+
+@pytest.mark.parametrize("groups", [
+    "docs", [FIRST, SECOND], [[FIRST]], [[FIRST, FIRST]], [[FIRST, "docs/engineering/other.md"]], [[FIRST, 2]],
+], ids=["not a list", "not a list of groups", "one path", "the same path twice", "not an output", "not a text"])
+def test_any_other_form_of_the_groups_is_named(groups):
+    skill_dir = str(REPO / "skills" / TWO_OUTPUTS)
+    data = json.loads(Path(manifest.path(str(REPO), TWO_OUTPUTS)).read_text(encoding="utf-8"))
+    data["one_of_outputs"] = groups
+    found = manifest.problems(data, skill_meta.declared(skill_dir), skill_dir)
+    assert len(found) == 1 and "one_of_outputs" in found[0], found
+
+
+def test_an_output_with_a_placeholder_is_in_no_group():
+    skill_dir = str(REPO / "skills" / "core-research")
+    declared = skill_meta.declared(skill_dir)
+    data = json.loads(Path(manifest.path(str(REPO), "core-research")).read_text(encoding="utf-8"))
+    held = [p for p in declared["outputs"] if "<" in p]
+    assert held
+    data["one_of_outputs"] = [[held[0], "docs/workbench/state.md"]]
+    found = manifest.problems(data, dict(declared, outputs=declared["outputs"] + ["docs/workbench/state.md"]), skill_dir)
+    assert len(found) == 1 and "one_of_outputs" in found[0], found
+
+
+def test_the_facts_of_a_skill_carry_its_groups_and_none_is_an_empty_list():
+    assert manifest.ending_facts(str(REPO), TWO_OUTPUTS)["one_of_outputs"] == [[FIRST, SECOND]]
+    assert manifest.ending_facts(str(REPO), SIDE_EFFECT_FREE)["one_of_outputs"] == []
+
+
 PARTIAL = "core-agents-md"   # a skill of no pack in use, with a manifest of its reply phrases alone (design-brief had one until WP-9: its manifest is whole now)
 
 
