@@ -255,8 +255,7 @@ def test_after_a_blocked_run_the_same_task_goes_on_from_its_good_files(tree):
     made = ops.pending(path, second["pending_id"])["payload"]["changeset"]
     assert made["blocked"] is True and made["refused"] == [{"path": "leak.txt", "reason": "credential format"}]
     assert (Path(second["run_dir"]) / "cwd" / "seen-2.txt").read_text() == "v2\n"
-    with pytest.raises(ops.OpsError, match="blocked"):
-        ops.release(path, second["pending_id"])
+    assert ops.pending(path, second["pending_id"])["payload"]["changeset"]["can_go_without"] is True      # or released without it
     ops.answer(path, second["pending_id"], "Do not write the key.")
     third = ops.run_next(path)
     assert (Path(third["run_dir"]) / "cwd" / "seen-3.txt").read_text() == "v2\n"  # and the refused file is not there

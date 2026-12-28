@@ -261,7 +261,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
             code = _code_state(ctx, task, resume=not gate)
             if code.get("refused"):
                 return fail("internal", code["refused"])
-            code["rules"] = rules
+            code["rules"], code["gate"] = rules, bool(gate)
             if code["project_commit"] != listed_at:
                 return fail("internal", "the project moved to another commit while the run was being prepared: run the task again")
         current = (code or {}).get("current")
@@ -449,7 +449,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
             why = f"{why}; no voice was written, the reply is {'hidden' if no_voice == brand_texts.ASK else 'shown'}"
             body = "" if no_voice == brand_texts.ASK else body
         summary = (made or {}).get("summary") or {}
-        if not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
+        if summary.get("can_go_without"):      # never on a task with a gate: the key is not there
+            notes.append(["RUN_FILES_REFUSED_CHOICE", {}])
+        elif not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
             # whether the next run of this task goes on from the good files
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
         if not gate and summary.get("left_out"):
@@ -995,6 +997,9 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         left = _left_out(code.get("absent") or {}, made, current)
         if made["refused"]:
             changeset.good_part(made, current)
+            if made["can_go_without"]:      # what the next copy will lack, if the person releases it (go_without())
+                words = changeset.missing(left, made, made, entered["base"])
+                made["left_if_without"] = [{"path": path, **item} for path, item in sorted(words.items())]
         tried_blocked = bool((code.get("tried") or current or {}).get("blocked"))      # a newer set must take its place
         if made["refused"] or tried_blocked or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
             made.update({"left_out_earlier": left} if left else {})
@@ -1007,7 +1012,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
-               "blocked": made["blocked"], "kept": made.get("kept", False), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
+               "blocked": made["blocked"], "kept": made.get("kept", False), **({"can_go_without": True} if made.get("can_go_without") and not code["gate"] else {}), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
                **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]

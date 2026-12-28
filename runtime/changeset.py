@@ -18,13 +18,14 @@ the code provider does not take, is over the provider's size limit, holds a cred
 tool's settings (L4) or matches a protected path of the project (protected_paths of its configuration, the list the
 person accepted by its hash; matches()). A protected path still enters a copy: only the way back is closed. A
 blocked change set is stored so the person can read it, and is never committed. Its good files are what the same task
-starts from again when the set is "kept" (good_part()); nothing else applies a blocked set.
+starts from again when the set is "kept" (good_part()); nothing else applies a blocked set. Where good_part() says so,
+the person releases the review to go on without the refused files, and go_without() writes the set as unblocked.
 
 <run_dir>/changeset/changeset.json holds the change set, and <run_dir>/changeset/files/<path> each created or
 changed file's bytes. Its "sha256" is the hash of the canonical form of its files and removed paths.
 
 Public names: ChangesetError, LIMITS, SCRIPT, AS_BRANCH, compute, store, load, current, apply, as_branch, verify_for_commit,
-versioned_in, provider_takes, canonical_sha256, matches.
+versioned_in, provider_takes, canonical_sha256, matches, go_without.
 
 Usage (a library): python3 runtime/changeset.py --help
 
@@ -55,6 +56,7 @@ LIMITS = {"paths": 50, "file_bytes": 5242880}
 PART = re.compile(r"^[A-Za-z0-9_.][A-Za-z0-9_.-]*$")
 PATH_MAX = 1024
 TOO_BIG = "over the code provider's size limit"
+PROTECTED = "protected path"
 MODES = {"100644": False, "100755": True}
 FOLDER = "changeset"
 JSON_FILE = "changeset.json"
@@ -382,7 +384,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
         elif checks["settings"](path):
             reason = "a tool's settings"
         elif matches(path, protected):
-            reason = "protected path"
+            reason = PROTECTED
         if reason is None and not gone:
             size = os.path.getsize(os.path.join(cwd, *path.split("/")))
             if size > LIMITS["file_bytes"]:
@@ -523,7 +525,11 @@ def good_part(made: dict, start) -> None:
     """Turn the set of a run with refused files into its good part, in place: a refused path that the run's start holds
     as a file gets the start's version. "kept" says whether the next run of the task may start from it: it adds a file
     version or a removal to its start, holds every file and removal of its start, no path is a folder of another, and
-    a file was refused for more than its size."""
+    a file was refused for more than its size. "can_go_without" says whether the person may release the review to go on
+    without the refused files (go_without()): the first three of those, every refused entry has a path, it is within
+    the provider's number of paths, it holds no removal while a refused file is still there (that may be a rename
+    whose new half was refused: the delivery would delete the text), and no file of its start is refused as a protected
+    path (the start's version goes back into the set, which could then never be committed)."""
     start = start or {}
     had = {f["path"]: f for f in start.get("files") or []}
     removed_before = set(start.get("removed") or [])
@@ -537,8 +543,33 @@ def good_part(made: dict, start) -> None:
     # What the try undid of its own start: neither the set nor its removals show it, so it is kept to be named.
     made["undone"] = {"files": sorted(set(had) - paths - gone), "removals": sorted(removed_before - gone - paths)}
     fits = not any("/".join(p.split("/")[:n]) in paths for p in paths for n in range(1, p.count("/") + 1))
-    made["kept"] = bool(added and set(had) <= paths and removed_before <= gone and fits
-                        and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"]))
+    goes_on = bool(added and set(had) <= paths and removed_before <= gone and fits)
+    made["kept"] = goes_on and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"])
+    made["can_go_without"] = (goes_on and all(r["path"] for r in made["refused"]) and len(paths) + len(gone) <= LIMITS["paths"]
+                              and not (gone and any(not r.get("gone") for r in made["refused"]))
+                              and not any(r["reason"] == PROTECTED and r["path"] in had for r in made["refused"]))
+
+
+def go_without(run_dir: str):
+    """Write the stored blocked set of a run again as the set that goes on without its refused files: not blocked, the
+    refused entries in "without", and what will be missing in "left_out_earlier". The stored files and the hash do not
+    change. Returns the set as load() gives it, unchanged when it was already written so (a crash before the decision
+    was stored), or None when the set may not go on. ChangesetError("tampered") when a stored file is not what was
+    stored."""
+    found = load(run_dir)
+    if found is None or not (found.get("without") or found.get("can_go_without")):
+        return None
+    if found.get("without"):
+        return found
+    found.pop("dir")
+    found.update(blocked=False, kept=False, can_go_without=False, without=found["refused"], refused=[],
+                 left_out_earlier=found.pop("left_if_without"))
+    path = os.path.join(run_dir, FOLDER, JSON_FILE)
+    with open(path + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(found, f, indent=1, sort_keys=True, ensure_ascii=True)
+        f.write("\n")
+    os.replace(path + ".tmp", path)
+    return load(run_dir)
 
 
 # The words of missing() as a card says them to the person, who has no copy; a run's prompt keeps the words.
