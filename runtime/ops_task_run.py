@@ -361,27 +361,35 @@ def _run_body(ctx: dict, started: dict) -> dict:
         # what an earlier try left waiting and this run did not touch is in the copy as it was: it still waits
         touched = set() if ((made or {}).get("summary") or {}).get("error") else set(left) | set(result["changes"]["deleted"])
         unread_set = "error" in ((made or {}).get("summary") or {})
-        gone = []      # what waited, was not written again and can no longer be placed: named, not waiting
+        excluded = unread_set or known.get("gate")      # an unread change set holds by itself; a gate's card says its own
+        gone, unsaid = [], []      # what waited, was not written again and can no longer go in; what no card of this run says
         for e in waited:
             if e["path"] in touched:
                 continue
-            why = None if unread_set or known.get("gate") else held_documents.unplaceable(cfg, e)
+            why = None if excluded else held_documents.unplaceable(cfg, e)
+            there = why is None and _project_bytes(cfg["project"], e["path"]) == e["data"]      # the project has the waiting text
+            if why is None and not there and e not in carried and not excluded:
+                why = workcopy.CHANGED_KEPT      # it can go in again, but the run did not start from it: it is not waiting
             if why:
                 kept.append({"path": e["path"], "class": e["class"], "reason": why})
                 gone.append(e["path"])
-            elif e in carried:
+            elif e in carried and (excluded or not there):
                 waiting.append(e)
+            elif unread_set and not there:
+                unsaid.append(e)
         not_placed = _not_placed(cfg["project"], result["cwd"], meta, kept, {e["path"] for e in waited}, gone)
         waiting.sort(key=lambda e: e["path"])
+        gate_files = _tmp_files(result.get("tmp"))
+        ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
+        if ending in ("question", "blocked"):      # their cards say nothing of a lost text: the next try must
+            unsaid = [e for e in waited if e["path"] in not_placed and e not in waiting]
         documents_list = held_documents.listed(cfg["project"], waiting, LISTED_MAX)      # before anything is placed
-        if waiting:
+        if waiting or unsaid:
             try:
-                held_documents.keep(dest, waiting)
+                held_documents.keep(dest, waiting, unsaid)
             except OSError as e:      # never done with a lost text
                 return fail("internal", f"the new version of the documents could not be kept: {e.strerror}", counts["attempts"],
                             result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
-        gate_files = _tmp_files(result.get("tmp"))
-        ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
         body, masked = workcopy.masked_reply(result["response"])
         if state_report is not None:
@@ -747,7 +755,7 @@ def _records(ctx: dict, request_id: int) -> dict:
 def _waiting_of(earlier: list) -> list:
     """What the newest completed earlier run of this task left waiting for the yes (runtime/held_documents.py)."""
     done = [r for r in earlier if r["status"] == "ok" and r["run_dir"]]
-    return held_documents.load(max(done, key=lambda r: r["id"])["run_dir"]) if done else []
+    return held_documents.load(max(done, key=lambda r: r["id"])["run_dir"], unsaid=True) if done else []
 
 
 def _left_in_project(ctx: dict, task: dict, chosen: dict) -> list:

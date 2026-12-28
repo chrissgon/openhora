@@ -8,11 +8,12 @@
 released, or its pull request approved.
 
   <run_dir>/held/files/<path>    the new version
-  <run_dir>/held/held.json       what waits: path, class, before and after (sha256); written last
+  <run_dir>/held/held.json       what waits: path, class, before and after (sha256); written last. An item marked `unsaid` does not
+                                 wait: the run's card could not say it was lost, and the next try reads it to say it
   <run_dir>/held/before/<path>   the text that was there, saved before the new one is placed
 
-  keep(dest, waiting)            stores what waits (OSError when it cannot: the run fails)
-  load(dest)                     what waits, each with its bytes; [] when nothing does; HeldError when it is not what was stored
+  keep(dest, waiting, unsaid)    stores what waits (OSError when it cannot: the run fails)
+  load(dest, unsaid=False)       what waits (with unsaid, the unsaid items too), each with its bytes; [] when nothing does; HeldError when it is not what was stored
   place(ctx, dest, run, task)    {"placed", "left"}: writes each text whose project file is still `before`, and records it in
                                  returned.json; a file changed or deleted since stays the person's and is listed
   release(ctx, item), done(ctx, item, ...)   place() for a released card and for an executed effect
@@ -75,16 +76,17 @@ def named(entries: list) -> list:
     return [{"path": e["path"], "before": e["before"], "after": e["after"]} for e in entries]
 
 
-def keep(dest: str, waiting: list) -> None:
+def keep(dest: str, waiting: list, unsaid: list = ()) -> None:
     folder = os.path.join(dest, FOLDER)
     shutil.rmtree(folder, ignore_errors=True)
-    for entry in waiting:
+    for entry in [*waiting, *unsaid]:
         workcopy._write(_join(os.path.join(folder, "files"), entry["path"]), entry["data"])
     items = [{"class": e["class"], **item} for e, item in zip(waiting, named(waiting))]
+    items += [{"class": e["class"], **item, "unsaid": True} for e, item in zip(unsaid, named(unsaid))]
     workcopy._write(os.path.join(folder, LIST), json.dumps({"files": items}).encode("utf-8"))
 
 
-def load(dest: str) -> list:
+def load(dest: str, unsaid: bool = False) -> list:
     folder = os.path.join(dest, FOLDER)
     if not os.path.lexists(os.path.join(folder, LIST)):
         return []
@@ -93,6 +95,8 @@ def load(dest: str) -> list:
             items = json.load(f)["files"]
         out = []
         for item in items:
+            if item.get("unsaid") and not unsaid:
+                continue
             rel = item["path"]
             if path_rule.normal(rel) != rel:
                 raise HeldError(f"{UNREAD}: a path is not in its normal form")
@@ -178,9 +182,9 @@ def release(ctx: dict, item: dict, mode: bool = False) -> dict:
     try:
         if named(load(payload.get("run_dir") or "")) != payload.get("held"):
             raise HeldError(f"{UNREAD}: they are not the ones the card names")
-        stay = [e["path"] for e in load(payload["run_dir"]) if unplaceable(ctx["cfg"], e)] if mode else []
+        stay = [(e["path"], why) for e in load(payload["run_dir"]) if (why := unplaceable(ctx["cfg"], e))] if mode else []
         if stay:
-            raise HeldError("changed in the project after the work was done: " + ", ".join(hidden_text.shown_path(p) for p in stay))
+            raise HeldError("; ".join(f"{hidden_text.shown_path(path)}: {why}" for path, why in stay))
         return place(ctx, payload["run_dir"], item["run_id"], item["task_id"], refuse=True)
     except (HeldError, OSError) as e:
         raise core.OpsError(f"pending decision {item['id']} is not released: {e}; answer it to run the task again, or cancel "

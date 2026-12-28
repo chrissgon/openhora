@@ -18,6 +18,7 @@ import pytest
 import standin_tree as st
 from unreadable_kit import bytes_of, unreadable
 from test_changeset import changeset, code, git, git_project, tree  # noqa: F401  (tree is a fixture)
+from test_changeset_unread import break_difference
 from test_effects import CODE, answers, provider_calls
 
 ops = st.load("ops")
@@ -279,7 +280,7 @@ def test_two_cards_on_one_document_never_lose_the_first(tree):
 def test_a_waiting_text_that_cannot_be_kept_fails_the_run(tree, monkeypatch):
     path = started(tree)
 
-    def full(dest, waiting):
+    def full(dest, waiting, unsaid=()):
         raise OSError(28, "No space left on device")
 
     monkeypatch.setattr(st.load("held_documents"), "keep", full)
@@ -507,7 +508,7 @@ def test_a_mode_releases_nothing_when_one_waiting_text_cannot_be_placed(tree):
     path, item = two_waiting(tree)
     with pytest.raises(ops.OpsError) as refused:
         ops_round._release(ops_core.context(path), item["id"], by="mode:autonomous")
-    assert f"changed in the project after the work was done: {PLAN}" in str(refused.value)
+    assert f"{PLAN}: {st.load('workcopy').CHANGED_KEPT}" in str(refused.value)
     assert read(tree) == NEWER and (tree["project"] / OTHER).read_text() == "theirs\n"
     assert ops.pending(path, item["id"])["status"] == "open"
 
@@ -516,6 +517,58 @@ def test_the_person_still_releases_what_can_be_placed(tree):
     path, item = two_waiting(tree)
     done = ops.release(path, item["id"])
     assert done["after"]["documents"] == {"placed": [OTHER], "left": [PLAN]}
+
+
+def test_a_text_put_back_during_the_next_try_does_not_drop_the_waiting_one_in_silence(tree, monkeypatch):
+    _path, item = second_try(tree, monkeypatch, "echo v2 > src/app.py", between=NEWER, during=MINE)
+    assert read(tree) == MINE and held(item) == [] and not_placed(item) == [PLAN]
+
+
+def test_a_file_readable_again_at_the_end_of_the_next_try_still_names_the_waiting_text(tree, monkeypatch):
+    path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) echo v2 > src/app.py ;;\nesac\n')
+    _out, item = ran(path)
+    ops.answer(path, item["id"], "Say more.")
+    lab = st.load("lab")
+    real = lab.run_skill
+    with pytest.MonkeyPatch.context() as closed:
+        unreadable(closed, tree["project"] / PLAN)
+
+        def opened_again(*args, **kwargs):
+            result = real(*args, **kwargs)
+            closed.undo()
+            return result
+
+        monkeypatch.setattr(lab, "run_skill", opened_again)
+        _out, item = ran(path)
+    assert held(item) == [] and not_placed(item) == [PLAN]
+
+
+@pytest.mark.parametrize("silent", ["question", "blocked", "unread"])
+def test_a_waiting_text_the_next_card_cannot_say_is_named_by_the_try_after(tree, monkeypatch, silent):
+    path = started(tree, f'case "$1" in\n 1) {RUN.strip()} ;;\n 2) echo v2 > src/app.py ;;\n *) echo v3 > src/app.py ;;\nesac\n')
+    out, item = ran(path)
+    task_id = item["task_id"]
+    persons(tree, NEWER)
+    ops.answer(path, item["id"], "Say more.")
+    with monkeypatch.context() as second:
+        if silent == "unread":
+            break_difference(second, "timeout")
+        else:
+            second.setattr(st.load("ops_task_run"), "_ending", lambda *args, **kwargs: (silent, "so the test says"))
+        out = ops.run_next(path)
+    assert out["status"] == "ok" and read(tree) == NEWER
+    if silent == "blocked":
+        ops.retry(path, task_id)
+    else:
+        ops.answer(path, out["pending_id"], "Go on.")
+    _out, item = ran(path)
+    assert held(item) == [] and not_placed(item) == [PLAN]
+    assert "RUN_FILES_CHANGED_MEANWHILE" in noted(item)
+
+
+def test_a_waiting_text_the_person_put_in_the_project_during_the_next_try_no_longer_waits(tree, monkeypatch):
+    _path, item = second_try(tree, monkeypatch, "echo v2 > src/app.py", during="run\n")
+    assert held(item) == [] and not_placed(item) == [] and "RUN_DOCUMENTS_WAIT" not in noted(item)
 
 
 def test_a_persons_edit_is_never_carried_over_by_a_run_made_again(tree):

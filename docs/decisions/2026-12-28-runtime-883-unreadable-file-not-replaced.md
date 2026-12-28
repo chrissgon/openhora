@@ -6,4 +6,8 @@
 
 **Rejected.** Failing the run when a file cannot be placed: the paid work and the files that did go in are lost. Holding for documents the skill does not declare and that never waited: they hold nothing, as before.
 
-**Left for later.** A declared file left out for another reason (a link, a folder, a credential, its size, `AGENTS.md`, a folder that cannot be written) needs a new sentence and is a part of its own. A skill with a gate keeps its waiting documents as before.
+**Left for later.** A declared file left out for another reason (a link, a folder, a credential, its size, `AGENTS.md`, a folder that cannot be written) needs a new sentence and is a part of its own. A skill with a gate keeps its waiting documents as before: one that changed between two tries is dropped silently, and when such a run ends `done`, a mode releases it with the text dropped and nothing said. It goes to the next part.
+
+**A limit.** A folder that cannot be written is not among the reasons a mode checks first: with two waiting texts the first may be placed before the second fails, and the card stays open.
+
+**A text no card could say** (a run that ended in a question, ended blocked, or whose change set could not be read) is kept in the run folder, marked as not waiting, so that the next try finds it and names it.
