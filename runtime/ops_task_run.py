@@ -285,14 +285,15 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 return fail("internal", refused)
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
         asks_left = _asks_left(task, meta, gate)      # #1589
-        task_text = "\n\n".join(x for x in (task["text"], ops_send_back.second_look(ctx, task), endings.LEFT_ASK if asks_left else "") if x)      # #1449
+        task_text = "\n\n".join(x for x in (task["text"], ops_send_back.second_look(ctx, task)) if x)      # #1449
         prompt = ops_runs.task_prompt(request_text, task_text, [p for p in answered if not brand_texts.texts_only(p)],
                              handed=[rel for _source, rel in handed if rel in entered_rels] + texts, edited=edited,
                              sourced=[line for line in sourced["lines"] if not line.startswith("- ") or any(f"- {rel} " in line for rel in entered_rels)],
                              instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
                              unseen=entered["undeclared"],
                              start=current, tried=(code or {}).get("tried"), absent=absent,
-                             earlier=given, platform=note(cfg, current) if note else ())
+                             earlier=given, platform=note(cfg, current) if note else (),
+                             closing=endings.LEFT_ASK if asks_left else "")
         try:
             installed = _dependencies(cfg, entered, read=_reader(cfg, current))
         except deps_sets.DepsError as e:
@@ -394,7 +395,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
         said, left = endings.left_undone(result["response"]) if asks_left else (result["response"], None)
         # the fixed line stays on the card only where it tells the person what is missing
-        body, masked = workcopy.masked_reply(said if left == endings.NOTHING_LEFT or ending == "question" else result["response"])
+        # (or where the reply is nothing else: a card is never empty)
+        plain = said.strip() and (left == endings.NOTHING_LEFT or ending == "question")
+        body, masked = workcopy.masked_reply(said if plain else result["response"])
         if state_report is not None:
             out["state"] = {"accepted": len(state_report["accepted"]), "rejected": state_report["rejected"]}
         number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None

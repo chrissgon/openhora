@@ -62,12 +62,12 @@ def test_a_finished_step_with_a_remark_outside_its_task_is_done():
     assert ending(IMPLEMENT, FINISHED + "\n\nLeft undone: none") == "done"
 
 
-@pytest.mark.parametrize("line", ["Left undone: none", "**Left undone:** none.", "`Left undone: none`", "- Left undone: None", "left undone: **none**"])
+@pytest.mark.parametrize("line", ["Left undone: none", "**Left undone:** none.", "`Left undone: none`", "- Left undone: None", "left undone: **none**", "**Left undone**: none", "**Left undone: none**.", "## Left undone: none", "1. Left undone: none"])
 def test_the_forms_of_the_line_that_say_nothing_is_left(line):
     assert endings.left_undone(f"Done.\n\n{line}") == ("Done.", endings.NOTHING_LEFT)
 
 
-@pytest.mark.parametrize("line", ["Left undone: the card", "Left undone:", "Left undone: none of the card tests is written", "Left undone: nothing"])
+@pytest.mark.parametrize("line", ["Left undone: the card", "Left undone:", "Left undone: none of the card tests is written", "Left undone: nothing", "**Left undone**: the card", "- `Left undone`: the card", "2) Left undone: the card"])
 def test_anything_but_the_one_word_says_that_something_is_left(line):
     assert endings.left_undone(f"Done.\n\n{line}")[1] not in (None, endings.NOTHING_LEFT)
 
@@ -76,6 +76,9 @@ def test_a_line_in_a_code_fence_or_a_quote_is_not_the_line_and_of_two_the_one_th
     assert endings.left_undone("Done.\n```\nLeft undone: none\n```")[1] is None
     assert endings.left_undone("Done.\n> Left undone: none")[1] is None
     assert endings.left_undone("Left undone: none\nDone.\nLeft undone: the card")[1] == "the card"
+    assert endings.left_undone("Left undone: the card\nDone.\nLeft undone: none")[1] == "the card"
+    assert endings.left_undone("1. Such a reply ends so:\n\n    ```\n    Left undone: the card\n    ```\n\nLeft undone: none")[1] == endings.NOTHING_LEFT
+    assert endings.left_undone("```\nnever closed\nLeft undone: none")[1] is None
 
 
 def test_the_line_changes_no_archived_ending_but_done():
@@ -88,6 +91,21 @@ def test_the_line_changes_no_archived_ending_but_done():
         assert read("\n\nLeft undone: none") == before, row["id"]
         assert read("\n\nLeft undone: the card") == ("draft_with_questions" if before == "done" else before), row["id"]
         assert read("") == ("unclassified" if before == "done" else before), row["id"]
+
+
+# replies in which `none` stands and does not close the reply, or a bold line after it names the rest
+PLANTED = {
+    "text after it": ("Finished.\n\nLeft undone: none\n\nStill to do: the run hook is not written.", "unclassified"),
+    "a line quoted in mid reply": ("The plan asks for this line:\nLeft undone: none\nI cannot write it yet: the run hook is missing.", "unclassified"),
+    "a deep fence": ("The run hook is missing.\n\n1. A finished reply ends so:\n\n    ```\n    Left undone: none\n    ```", "unclassified"),
+    "a bold line after it": ("Finished.\n\nLeft undone: none\n\n**Left undone**: the run hook", "draft_with_questions"),
+}
+
+
+@pytest.mark.parametrize("name", PLANTED)
+def test_a_none_that_does_not_close_the_reply_is_not_the_end(name):
+    reply, wanted = PLANTED[name]
+    assert ending(IMPLEMENT, reply) == wanted
 
 
 # --- whole runs ---
@@ -132,6 +150,50 @@ def test_a_finished_step_goes_on_and_its_line_is_not_on_the_card(tree):
     ctx = ops_core.context(path)
     cards = [p for p in ops_core._stored(ctx, ctx["store"].pending_list, "resolved") if p["kind"] == "review"]
     assert len(cards) == 3 and not [p for p in cards if "Left undone" in p["body"]]
+
+
+@pytest.mark.parametrize("name", PLANTED)
+def test_in_a_whole_run_nothing_starts_after_such_a_reply(tree, name):
+    path, request = flowed(tree, PLANTED[name][0])
+    go(path)
+    assert states(path, request) == {"one": "waiting", "two": "planned", "review": "planned"}
+    assert opened(path)[0]["payload"]["ending"] == PLANTED[name][1]
+
+
+def test_a_reply_that_is_only_the_line_leaves_no_empty_card(tree):
+    path, request = flowed(tree, "Left undone: none")
+    go(path)
+    assert set(states(path, request).values()) == {"done"}
+    ctx = ops_core.context(path)
+    card = next(p for p in ops_core._stored(ctx, ctx["store"].pending_list, "resolved") if p["title"].startswith(IMPLEMENT))
+    assert card["body"].startswith("Left undone: none")
+
+
+def test_the_paragraph_closes_the_prompt_on_every_road(tree):
+    path, _ = flowed(tree, "Half.\n\nLeft undone: the run hook", "More.\n\nLeft undone: the card", "Finished.\n\nLeft undone: none")
+    go(path)
+    for answer in ("Write the run hook too.", "Leave the card out."):
+        ops.answer(path, opened(path)[0]["id"], answer)
+        go(path)
+    first, second, third = (prompt_of(tree, IMPLEMENT, n) for n in (1, 2, 3))
+    assert all(p.endswith("\n\n" + endings.LEFT_ASK + "\n") and p.count(endings.LEFT_ASK) == 1 for p in (first, second, third))
+    assert "Write the run hook too." in second and "Leave the card out." in third and "as the person's answers changed it" in third
+
+
+def test_the_paragraph_comes_after_everything_else_a_prompt_can_hold():
+    held = {"blocked": True, "files": [{"path": "src/app.py"}], "removed": [], "refused": [{"path": "src/b.py", "reason": "too big"}]}
+    asked = {"payload": {}, "body": "Half.", "answer": "Go on."}
+    more = dict(instructions="Speak plainly.", language_line="Language.", unseen=1, start=held, tried=held, absent={"src/c.py": {"state": "gone"}},
+                handed=["a.md"], sourced=["- b.md"], edited=["c.md"], platform=("It will be sent.",))
+    with_it, without = (st.load("ops_runs").task_prompt("Do.", "It.", [asked], **more, **closing) for closing in ({"closing": endings.LEFT_ASK}, {}))
+    assert with_it == without + "\n" + endings.LEFT_ASK + "\n"
+
+
+def test_a_flow_that_lets_a_draft_pass_lets_the_named_rest_pass_and_never_silence():
+    facts = {"enabled": True, "checkpoints": "end", "standing": False}
+    act = lambda word, **task: autonomy.review_action({"skill": IMPLEMENT, **task}, {"kind": "review", "payload": {"ending": word}}, facts, True, False)
+    assert act("draft_with_questions") == act("unclassified") == act("unclassified", draft_passes=1) == "hold"
+    assert act("draft_with_questions", draft_passes=1) == "release"      # the author of the flow chose it (PB23)
 
 
 def test_who_is_asked_for_the_line():
