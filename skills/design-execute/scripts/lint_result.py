@@ -20,8 +20,8 @@ Checks:
     exists; each Check is 'ok' or 'finding F-<n>', a finding the Critique section lists as '- F-<n>: …'.
     The two reports of check_page.mjs stand in the run's folder, blocks/check.json and check.json; a row 'ok' is a
     block that blocks/check.json checked and that neither report has a problem for. A finding says 'not checked'
-    only when a report has "engine": null (no browser). check.json was run with --blocks on every .html of the
-    run's Outputs, and when its ok is false the Critique section lists at least one finding
+    only when a report has "engine": null (no browser); this holds for the findings a row of Blocks names.
+    check.json was run with --blocks on at least one screen page and on every .html of the run's Outputs, and when its ok is false the Critique section lists at least one finding
 
 Prints JSON on stdout: ok, summary (the line a reply quotes), counts, errors. --report <path> also writes
 the record of the evidence convention to that file (script, date, arguments, ok, summary, errors, counts),
@@ -107,6 +107,8 @@ def check_blocks(text, root, folders, outputs):
             if "--blocks" not in data.get("arguments", {}):
                 errors.append(f"{path}: written without --blocks, so no block was compared; {rerun(folder, name)}")
             checked_pages = pages_of(data)
+            if not any(not p.startswith(real(f"{folder}/blocks") + os.sep) for p in checked_pages):
+                errors.append(f"{path}: checked no screen page; {rerun(folder, name)}")
             for p in outputs.get(folder, []):
                 if (p.endswith(".html") and not p.startswith(f"{folder}/blocks/") and real(p) not in checked_pages):
                     errors.append(f"{path}: did not check {p}; {rerun(folder, name)}")
@@ -117,8 +119,9 @@ def check_blocks(text, root, folders, outputs):
     checked = set().union(*(pages_of(d) for _, n, d in reports if n == "blocks/check.json"))
     has_blocks_report = any(n == "blocks/check.json" for _, n, _ in reports)
     if not no_engine:
-        for fid, what in findings.items():
-            if "not checked" in what.lower():
+        cells = (r[head.index("Check")].strip(" `") for r in rows if len(r) >= len(head))
+        for fid in dict.fromkeys(m.group(1) for m in (re.match(r"finding\s+(F-\d+)\b", c, re.I) for c in cells) if m):
+            if "not checked" in findings.get(fid, "").lower():
                 errors.append(f"{fid} says 'not checked', but no report has \"engine\": null (the engine ran); "
                               "run check_page.mjs again and write what it says")
     for r in rows:

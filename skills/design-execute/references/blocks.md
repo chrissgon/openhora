@@ -19,7 +19,7 @@ Read this at round 2 of a screen built as a code prototype, and only then. A blo
 
 ## What the table says
 
-`Check` is `ok` when neither report names that block in `failed_blocks`. Otherwise it is `finding F-<n>`, and the Critique section's findings list has the line `- F-<n>: <what is left, and at which width and mode>`. A problem of a screen that belongs to no block is a finding too. A report is `ok` or each of its problems is in a finding; never write `ok` for a check that did not run. When `check_page.mjs` exits 2, read the message, correct the command and run again; only when it says there is no engine (the report it wrote has `"engine": null`), every Check is a finding that says `not checked` and why.
+`Check` is `ok` when neither report names that block in `failed_blocks`. Otherwise it is `finding F-<n>`, and the Critique section's findings list has the line `- F-<n>: <what is left, and at which width and mode>`. A problem of a screen that belongs to no block is a finding too. A report is `ok` or each of its problems is in a finding; never write `ok` for a check that did not run. When `check_page.mjs` exits 2, read the message, correct the command and run again. When the browser cannot start, leave the run `planned` and tell the user what the script printed. Only when it says there is no engine (the report it wrote has `"engine": null`), every Check is a finding that says `not checked` and why.
 
 ## The ten rules for the eye
 

@@ -79,7 +79,7 @@ NO_ENGINE = {"blocks/check.json": report([f"{FOLDER}/blocks/notice.html"], engin
 
 
 def lint(root: Path, text: str, brief: str = BRIEF, reports: dict[str, str] = REPORTS) -> list[str]:
-    (root / FOLDER / "blocks").mkdir(parents=True)
+    (root / FOLDER / "blocks").mkdir(parents=True, exist_ok=True)
     root.mkdir(exist_ok=True)
     for name in ("prompt.md", "default.html", "blocks/notice.html"):
         (root / FOLDER / name).write_text("x\n", encoding="utf-8")
@@ -180,3 +180,21 @@ def test_an_absolute_path_in_a_report_is_the_same_file(tmp_path):
     absolute = {"blocks/check.json": report([f"{root}/{FOLDER}/blocks/notice.html"]),
                 "check.json": report([f"{root}/{FOLDER}/default.html"])}
     assert lint(root, RESULT + table(), reports=absolute) == []
+
+
+def test_not_checked_in_a_finding_no_block_row_names_is_honest(tmp_path):
+    text = RESULT.replace("## Decision", "- F-2: the focus order was not checked by hand\n\n## Decision")
+    assert lint(tmp_path, text + table()) == []
+
+
+def test_the_screens_report_must_cover_a_page(tmp_path):
+    text = RESULT.replace(f"| {FOLDER}/default.html |", f"| {FOLDER}/default.png |") + table()
+
+    def run(root: Path, screens: str) -> list[str]:
+        (root / FOLDER).mkdir(parents=True)
+        (root / FOLDER / "default.png").write_bytes(b"png")
+        return lint(root, text, reports={**REPORTS, "check.json": screens})
+
+    errors = run(tmp_path / "none", report([f"{FOLDER}/blocks/notice.html"]))
+    assert len(errors) == 1 and "no screen page" in errors[0], errors
+    assert run(tmp_path / "one", REPORTS["check.json"]) == []
