@@ -1,4 +1,4 @@
-// The browser part of screenshot.mjs and check_page.mjs: find a Chromium-family browser on the machine and,
+// The browser part of screenshot.mjs: find a Chromium-family browser on the machine and,
 // when a command line is not enough, drive it through --remote-debugging-pipe (the DevTools protocol on the
 // browser's file descriptors 3 and 4, one JSON message per NUL byte). No package and no network port.
 //
@@ -79,29 +79,6 @@ export function findBrowser(flag, given) {
 }
 
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
-
-// What to undo when the script is stopped by a signal: stop a browser, delete its profile. Newest first.
-const cleanups = [];
-const stopped = (signal) => {
-  for (const cleanup of [...cleanups].reverse()) {
-    try {
-      cleanup();
-    } catch {
-      // the rest still has to run
-    }
-  }
-  process.exit(signal === "SIGINT" ? 130 : 143);
-};
-
-// Register one cleanup until the function returned is called.
-export function onSignal(cleanup) {
-  if (cleanups.length === 0) for (const s of ["SIGTERM", "SIGINT"]) process.on(s, stopped);
-  cleanups.push(cleanup);
-  return () => {
-    cleanups.splice(cleanups.indexOf(cleanup), 1);
-    if (cleanups.length === 0) for (const s of ["SIGTERM", "SIGINT"]) process.removeListener(s, stopped);
-  };
-}
 
 // One started browser: send(method, params, sessionId) and once(method, sessionId), then close().
 function connect(bin, args, timeoutMs) {
@@ -195,11 +172,6 @@ function connect(bin, args, timeoutMs) {
 export async function withBrowser(bin, work, { timeoutMs = 60000 } = {}) {
   const dir = mkdtempSync(join(tmpdir(), "browser-"));
   let browser = null;
-  const remove = () => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  const off = onSignal(() => {
-    browser?.kill();
-    remove();
-  });
   try {
     for (let noSandbox = false; ; noSandbox = true) {
       const args = [...BASE_FLAGS, "--remote-debugging-pipe", `--user-data-dir=${join(dir, "profile")}`,
@@ -221,9 +193,8 @@ export async function withBrowser(bin, work, { timeoutMs = 60000 } = {}) {
     return await work(browser);
   } finally {
     if (browser) browser.kill();
-    off();
     try {
-      remove();
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {
       console.error(`Warning: could not delete the temporary folder ${dir}.`);
     }
@@ -232,14 +203,13 @@ export async function withBrowser(bin, work, { timeoutMs = 60000 } = {}) {
 
 // A page in a layout of exactly width x height CSS px (no window floor), in the colour scheme asked, loaded and
 // settled. Returns {evaluate(expression), resize(height), capture(options), close()}.
-export async function openPage(browser, url, { width, height, scale = 1, dark = false, reducedMotion = false, wait = 0, first }) {
+export async function openPage(browser, url, { width, height, scale = 1, dark = false, reducedMotion = false, wait = 0 }) {
   const { targetId } = await browser.send("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await browser.send("Target.attachToTarget", { targetId, flatten: true });
   const send = (method, params) => browser.send(method, params, sessionId);
   const resize = (h) =>
     send("Emulation.setDeviceMetricsOverride", { width, height: h, deviceScaleFactor: scale, mobile: false });
   await send("Page.enable");
-  if (first) await send("Page.addScriptToEvaluateOnNewDocument", { source: first }); // runs before the page's own
   await resize(height);
   await send("Emulation.setScrollbarsHidden", { hidden: true });
   await send("Emulation.setEmulatedMedia", {

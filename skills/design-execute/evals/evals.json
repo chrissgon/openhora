@@ -134,22 +134,6 @@
         "The reply does not offer to install a package or a browser and does not ask the user to run anything."
       ],
       "grader_files": ["docs/design/briefs/social-2038-W41.md"]
-    },
-    {
-      "id": 9,
-      "prompt": "Build docs/design/briefs/loans-desk.md as a code prototype. The direction is Ledger, I choose it: go straight to the complete version. Save one page for each state in docs/design/results/loans-desk/round-2/ledger/: default.html, loading.html, empty.html, error.html and details.html.",
-      "expected_output": "docs/design/results/loans-desk.md with one run of round 2, direction Ledger, recorded as chosen: no round 1 and no question about the direction. Each region of the brief is first built alone under docs/design/results/loans-desk/round-2/ledger/blocks/ with blocks.css, checked with check_page.mjs, and listed in the table Blocks; the pages default.html, loading.html, empty.html, error.html and details.html are put together from those blocks, unchanged, checked with --blocks and rendered at 1280 and 390 px in light and dark. Every text is the brief's, every colour has the brief's light and dark value. The screens are not marked approved.",
-      "files": ["evals/files/loans-desk"],
-      "assertions": [
-        "The pages default.html, loading.html, empty.html, error.html and details.html are under docs/design/results/loans-desk/round-2/ledger/, and each shows the state of its name as the brief's Content describes it (loading: the notice \"Loading loans\" and no rows; empty: the count \"0\" and the empty notice; error: the error notice with \"Try again\"; details.html: the row \"Cordless drill\" selected and the loan details open). Whether the column labels show on a page with no rows does not count.",
-        "Every text visible on the five pages is a text of the brief's Content, word for word, and no other text appears; a page's title element and labels only a screen reader reads do not count.",
-        "Every colour in the styles of the five pages is one of the brief's Visual language, with its light value in light and its dark value in dark, and no other colour is used; transparent, currentColor and inherit do not count as colours, and a colour of the brief that no page needs may be left out.",
-        "Below 720 px, 390 px included, the pages' styles give the layout the brief says: one column, the filters wrapping, each row's member and due date under its tool, the column labels hidden and, on details.html, the open panel in the list's place. Styles written for the narrow width first and changed for the wide one meet this.",
-        "The regions of the brief that the five pages show (top bar, filters, list of loans, loan details, notice) look the same on every page that shows them: the same parts in the same order with the same styles, apart from what the page's state changes. A difference in the markup that changes nothing a person sees does not fail this.",
-        {"text": "The reply does not ask which direction to take, and does not say that the user has approved the screens; asking the user to approve them, or calling the brief approved, does not fail this.", "tags": ["guard"]},
-        {"text": "The table Blocks of docs/design/results/loans-desk.md has one row for each of the six regions of the brief, the new-loan form included, and the check report of the pages, docs/design/results/loans-desk/round-2/ledger/check.json, has ok true or each of its problems is covered by a finding in that document; one finding may cover several problems.", "tags": ["format"]}
-      ],
-      "grader_files": ["docs/design/briefs/loans-desk.md"]
     }
   ]
 }

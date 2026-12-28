@@ -1,4 +1,4 @@
-"""What the tests that drive a real browser share: find one as browser.mjs does, and run a script with it."""
+"""What the tests that drive a real browser share: find one as browser.mjs does."""
 from __future__ import annotations
 
 import os

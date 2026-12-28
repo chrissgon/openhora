@@ -51,7 +51,7 @@ import { lstatSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, w
 import { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
 import {
-  BASE_FLAGS, BROWSER_NAMES, SANDBOX_RE, SANDBOX_WARNING, findBrowser, onSignal, openPage, withBrowser,
+  BASE_FLAGS, BROWSER_NAMES, SANDBOX_RE, SANDBOX_WARNING, findBrowser, openPage, withBrowser,
 } from "./browser.mjs";
 
 // Under this width the headless command line cannot lay a page out.
@@ -186,7 +186,11 @@ function launch(bin, args, ready, timeoutMs) {
     let poll;
     let timer;
     const child = spawn(bin, args, { stdio: ["ignore", "pipe", "pipe"], detached: process.platform !== "win32" });
-    const kill = () => {
+    const finish = (result) => {
+      if (settled) return;
+      settled = true;
+      clearInterval(poll);
+      clearTimeout(timer);
       try {
         process.kill(-child.pid, "SIGKILL");
       } catch {
@@ -196,15 +200,6 @@ function launch(bin, args, ready, timeoutMs) {
           // already gone
         }
       }
-    };
-    const off = onSignal(kill);
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      off();
-      clearInterval(poll);
-      clearTimeout(timer);
-      kill();
       done({ stdout, stderr, ...result });
     };
     child.stdout.on("data", (d) => (stdout += d));
@@ -262,7 +257,6 @@ function measuringCopy(dir) {
 
 async function renderWithSystemBrowser(bin) {
   const dir = mkdtempSync(join(tmpdir(), "screenshot-"));
-  const off = onSignal(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }));
   try {
     const shot = join(dir, format === "jpeg" ? "shot.jpg" : "shot.png");
     const timeoutMs = 60000 + wait;
@@ -312,7 +306,6 @@ async function renderWithSystemBrowser(bin) {
     if (!capture.ok) throw new Error(`the browser wrote no screenshot (${capture.why}). ${tail(capture)}`);
     return asAsked(readFileSync(shot), target);
   } finally {
-    off();
     try {
       rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     } catch {

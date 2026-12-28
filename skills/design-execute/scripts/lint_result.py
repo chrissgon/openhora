@@ -15,13 +15,6 @@ Checks:
     pass, partial or fail followed by ':' and evidence
   - when every run of the latest round is done, a Recommendation is written
   - the document status is "waiting on user" when any run is waiting on the user
-  - when the brief's type is screen, the tool is the code prototype and a run of round 2 is done (or approved):
-    a section Blocks with the columns Block, States, Width, File and Check and at least one row; each File
-    exists; each Check is 'ok' or 'finding F-<n>', a finding the Critique section lists as '- F-<n>: …'.
-    The two reports of check_page.mjs stand in the run's folder, blocks/check.json and check.json; a row 'ok' is a
-    block that blocks/check.json checked and that neither report has a problem for. A finding says 'not checked'
-    only when a report has "engine": null (no browser); this holds for the findings a row of Blocks names.
-    check.json was run with --blocks on at least one screen page and on every .html of the run's Outputs, and when its ok is false the Critique section lists at least one finding
 
 Prints JSON on stdout: ok, summary (the line a reply quotes), counts, errors. --report <path> also writes
 the record of the evidence convention to that file (script, date, arguments, ok, summary, errors, counts),
@@ -39,7 +32,6 @@ VALUE_FLAGS = ("--file", "--brief", "--root", "--report")
 SWITCHES = ("--json",)
 COLUMNS = ("Run", "Round", "Direction", "Status", "Pack", "Outputs")
 EMPTY = ("", "-", "—")
-BLOCK_COLUMNS = ("Block", "States", "Width", "File", "Check")
 
 
 def section(text, title):
@@ -57,97 +49,6 @@ def table(sec):
         if ln.startswith("|") and not re.match(r"^\|\s*-", ln):
             rows.append([c.strip() for c in ln.strip().strip("|").split("|")])
     return rows[0] if rows else [], rows[1:]
-
-
-def read_report(path):
-    """A report of check_page.mjs, or None when there is none to read."""
-    try:
-        with open(path, encoding="utf-8") as f:
-            data = json.load(f)
-    except (OSError, ValueError):
-        return None
-    return data if isinstance(data, dict) and data.get("script") == "check_page.mjs" else None
-
-
-def rerun(folder, name):
-    """The command that writes the report again."""
-    pages = f"{folder}/blocks/*.html" if name == "blocks/check.json" else "<the screen pages>"
-    return (f"run again: node check_page.mjs --html {pages} --widths <w,w> --modes <light,dark> "
-            f"--colours <brief.md> --blocks {folder}/blocks --report {folder}/{name}")
-
-
-def check_blocks(text, root, folders, outputs):
-    """Errors of the table Blocks and of the reports in the folders of the round-2 runs, whose Outputs are given."""
-    def real(p):
-        return os.path.realpath(os.path.join(root, p))
-
-    def pages_of(data):
-        return {real(p) for p in data.get("arguments", {}).get("--html", [])}
-
-    if not re.search(r"^## Blocks\s*$", text, re.M):
-        return ["round 2 of a screen in a code prototype needs the section '## Blocks' with its table"]
-    head, rows = table(section(text, "Blocks"))
-    missing = [c for c in BLOCK_COLUMNS if c not in head]
-    if head and missing:
-        return ["Blocks lacks the column(s) " + ", ".join(missing)]
-    if not rows:
-        return ["Blocks has no rows"]
-    findings = dict(re.findall(r"^\s*-\s*(F-\d+)\s*:\s*(\S.*)$", section(text, "Critique"), re.M))
-    errors, reports = [], []
-    for folder in folders:
-        for name in ("blocks/check.json", "check.json"):
-            path = os.path.join(folder, name)
-            data = read_report(os.path.join(root, path))
-            if data is None:
-                errors.append(f"{path}: no report of check_page.mjs there; {rerun(folder, name)}")
-                continue
-            reports.append((path, name, data))
-            if name != "check.json":
-                continue
-            if "--blocks" not in data.get("arguments", {}):
-                errors.append(f"{path}: written without --blocks, so no block was compared; {rerun(folder, name)}")
-            checked_pages = pages_of(data)
-            if not any(not p.startswith(real(f"{folder}/blocks") + os.sep) for p in checked_pages):
-                errors.append(f"{path}: checked no screen page; {rerun(folder, name)}")
-            for p in outputs.get(folder, []):
-                if (p.endswith(".html") and not p.startswith(f"{folder}/blocks/") and real(p) not in checked_pages):
-                    errors.append(f"{path}: did not check {p}; {rerun(folder, name)}")
-            if data.get("ok") is False and not findings:
-                errors.append(f"{path}: the check failed and Critique lists no finding 'F-<n>: …'; "
-                              f"name what is left, or repair and {rerun(folder, name)}")
-    no_engine = any(data.get("engine", "") is None for _, _, data in reports)
-    checked = set().union(*(pages_of(d) for _, n, d in reports if n == "blocks/check.json"))
-    has_blocks_report = any(n == "blocks/check.json" for _, n, _ in reports)
-    if not no_engine:
-        cells = (r[head.index("Check")].strip(" `") for r in rows if len(r) >= len(head))
-        for fid in dict.fromkeys(m.group(1) for m in (re.match(r"finding\s+(F-\d+)\b", c, re.I) for c in cells) if m):
-            if "not checked" in findings.get(fid, "").lower():
-                errors.append(f"{fid} says 'not checked', but no report has \"engine\": null (the engine ran); "
-                              "run check_page.mjs again and write what it says")
-    for r in rows:
-        if len(r) < len(head):
-            errors.append(f"block row {r[0] if r else '?'} has fewer than {len(head)} cells")
-            continue
-        name, path, result = (r[head.index(c)].strip(" `") for c in ("Block", "File", "Check"))
-        if path in EMPTY:
-            errors.append(f"block {name}: File names no file")
-        elif not os.path.isfile(os.path.join(root, path)):
-            errors.append(f"block {name}: file {path} does not exist")
-        named = re.match(r"finding\s+(F-\d+)\b", result, re.I)
-        if result.lower() == "ok":
-            known = {name.lower(), os.path.splitext(os.path.basename(path))[0].lower()}
-            for report, _, data in reports:
-                if data.get("engine", "") is None:
-                    errors.append(f"block {name}: check is 'ok' but {report} checked nothing: there was no browser")
-                if known & {str(b).lower() for b in data.get("failed_blocks", [])}:
-                    errors.append(f"block {name}: check is 'ok' but {report} has a problem for it")
-            if has_blocks_report and real(path) not in checked:
-                errors.append(f"block {name}: check is 'ok' but blocks/check.json did not check {path}")
-        if named and named.group(1) not in findings:
-            errors.append(f"block {name}: check names {named.group(1)}, which Critique does not list")
-        elif not named and result.lower() != "ok":
-            errors.append(f"block {name}: check must be 'ok' or 'finding F-<n>', got {result!r}")
-    return errors
 
 
 def parse(argv):
@@ -189,7 +90,6 @@ def check(text, brief, root):
         return row[col[name]] if name in col and col[name] < len(row) else ""
 
     run_ids, done_ids, waiting, rounds, packs = [], [], False, {}, 0
-    folders, built = [], {}  # of the round-2 runs that are done: their folders, and each folder's Outputs
     for r in runs:
         if len(r) < len(run_head):
             errors.append(f"run row {r[0] if r else '?'} has fewer than {len(run_head)} cells")
@@ -200,12 +100,6 @@ def check(text, brief, root):
         if st not in STATUSES:
             errors.append(f"{rid}: status {status!r} is not one of {sorted(STATUSES)}")
         rounds.setdefault(cell(r, "Round"), []).append(st)
-        if cell(r, "Round") == "2" and st in ("done", "approved"):
-            folder = os.path.dirname(cell(r, "Pack").strip(" `"))
-            if folder not in folders:
-                folders.append(folder)
-            built.setdefault(folder, []).extend(
-                p.strip(" `") for p in re.split(r"[,;]| and ", outputs))
         if st == "waiting on user":
             waiting = True
         if "Pack" in col:
@@ -228,9 +122,6 @@ def check(text, brief, root):
                     errors.append(f"{rid}: output {p} does not exist")
     if not run_ids:
         errors.append("Runs has no rows")
-    screen = re.search(r"^- Type:\s*screen\b", brief, re.M | re.I)
-    if folders and screen and re.search(r"^- Tool:.*code prototype", text, re.M | re.I):
-        errors.extend(check_blocks(text, root, folders, built))
     head, crit_rows = table(section(text, "Critique"))
     brief_crits = re.findall(r"^\s*-\s*(CRIT-\d+):", section(brief, "Evaluation criteria"), re.M)
     by_crit = {r[0]: r for r in crit_rows if r}

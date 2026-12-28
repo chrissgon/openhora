@@ -55,3 +55,16 @@ def test_a_page_gets_the_look_of_the_width_asked(tmp_path, width, colour):
     assert proc.returncode == 0, proc.stderr
     assert json.loads(proc.stdout)["pixel_width"] == width
     assert first_pixel(tmp_path / "page.png") == colour
+
+
+def test_a_dialog_does_not_hold_a_narrow_page(tmp_path):
+    for name in ("screenshot.mjs", "browser.mjs"):
+        shutil.copy(SCRIPTS / name, tmp_path / name)
+    (tmp_path / "page.html").write_text(PAGE.replace("<div></div>", '<div></div><script>alert("Saved")</script>'),
+                                        encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "NODE_PATH"}
+    proc = subprocess.run([NODE, "screenshot.mjs", "--html", "page.html", "--out", "page.png", "--width", "390",
+                           "--height", "200", "--browser", BROWSER],
+                          cwd=tmp_path, capture_output=True, text=True, timeout=45, env=env)
+    assert proc.returncode == 0, proc.stderr
+    assert first_pixel(tmp_path / "page.png") == (255, 0, 0)

@@ -67,7 +67,7 @@ Nothing was written.
 
 ## Procedure
 
-The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/lint_result.py`, `node <this skill's folder>/scripts/screenshot.mjs`, `node <this skill's folder>/scripts/check_page.mjs`.
+The scripts are in the `scripts/` folder next to this file, not in the project. Run each from the project root by that path, one command at a time: `python3 <this skill's folder>/scripts/lint_result.py`, `node <this skill's folder>/scripts/screenshot.mjs`.
 
 Progress:
 - [ ] Step 1: Brief. Open `docs/design/briefs/<artifact>.md`. It is ready when its header has `Lint: ok` and its Readiness says `yes`. Otherwise: Stop rule 1.
@@ -77,7 +77,7 @@ Progress:
   - Otherwise `assisted`: resolve exits 3, `--check` exits 3 (say what is missing, from its message), or the tool has no interface for agents. Nothing is faked: the user runs the packs.
   The mode follows these exit codes alone: resolve exit 0 and `--check` exit 0 is `automatic`. An exit of 126 or 127, or `Permission denied`, means the command was written wrong, not that the provider is missing: run it again as `python3 <provider> --check`. Do not open a provider's source to judge what it produces; a doubt about the output goes into the payload of the confirmation gate, and the gate's question still closes the reply.
   If the brief's values mode is `loaded`, confirm the design system is loaded in the tool; if it is not, set that up first (the tool notes) or switch the brief to `inline`.
-- [ ] Step 3: Round plan. Round 1 is one run per direction in the brief's Deliverables; round 2 is the chosen direction complete. When the brief or the request already records the chosen direction, go straight to round 2: the plan holds no round 1. Write `docs/design/results/<artifact>.md` from [assets/result-template.md](assets/result-template.md): the brief, tool, mode, and one row per run with status `planned` and its Pack path.
+- [ ] Step 3: Round plan. Round 1 is one run per direction in the brief's Deliverables; round 2 is the chosen direction complete. Write `docs/design/results/<artifact>.md` from [assets/result-template.md](assets/result-template.md): the brief, tool, mode, and one row per run with status `planned` and its Pack path.
 - [ ] Step 4: Run packs. For each run write `docs/design/results/<artifact>/round-<n>/<direction>/prompt.md` (`<direction>` is the direction's name in lowercase with hyphens) from the pack template below.
 - [ ] Step 5: Execute.
   - Automatic through a provider or an integration (it creates files in an account or spends credits): the confirmation gate first. Without an approval that covers the round, the runs stay `planned`: skip steps 6 to 9, go on at step 10, and the gate's question closes the reply. With the user's explicit yes, per run `python3 <provider> generate --prompt-file <the pack's Prompt section, saved alone as prompt.txt beside it> --size <W>x<H> --out <run folder>/<name>.png` (an integration: its own way of writing a file). Save every output under the run's folder; set status `done`.
@@ -86,7 +86,7 @@ Progress:
 - [ ] Step 6: Look before judging. Open every output. For screens, check each required width and state exists; for images, the `pixel_width` and `pixel_height` the screenshot script printed. List anything missing as a finding, not as a failure of the direction.
 - [ ] Step 7: Critique. For every run, judge each CRIT of the brief `pass`, `partial` or `fail` with one line of evidence (what in the output shows it). Add findings outside the criteria that would block implementation (a component that is not the product's, invented copy, a colour outside the design system). A deeper review is what `core-critique` writes: name it as a next step, with the brief's criteria as the bar.
 - [ ] Step 8: Decide with the user (Stop rule 4). Recommend one direction, or a round 2 with named changes, based on the critique; write the recommendation and `Decision: pending`; the question closes the reply. Record the user's answer with its date when it comes.
-- [ ] Step 9: Round 2. Run the chosen direction per the brief's round-2 deliverables (an earlier design may be attached now, as the record of structure); for a screen in a code prototype, follow [references/blocks.md](references/blocks.md). Repeat steps 4 to 8, and mark the final outputs `approved` once the user approves them.
+- [ ] Step 9: Round 2. Run the chosen direction per the brief's round-2 deliverables (an earlier design may be attached now, as the record of structure), repeat steps 4 to 8, and mark the final outputs `approved` once the user approves them.
 - [ ] Step 10: Lint: `python3 <this skill's folder>/scripts/lint_result.py --file docs/design/results/<artifact>.md --brief docs/design/briefs/<artifact>.md --report docs/design/results/<artifact>.lint.json`. Fix the document and rerun until `ok` is true. Never write `ok` without having run the script.
 - [ ] Step 11: Register the results in `docs/workbench/state.md`, Artifacts: `docs/design/results/<artifact>.md | design-execute | draft | <date from date +%F>` (the row stays `draft` whatever the document's header says; only the user approves). Skip when there is no state file and say so.
 - [ ] Step 12: Self-check against "Quality criteria": list every verdict, size, path and date in the document and the reply and where it came from (an output you opened, the brief, a script's output, the user); remove or label what has no origin.
@@ -119,7 +119,6 @@ The results document: [assets/result-template.md](assets/result-template.md). Th
 - Round <n>: <runs done> of <runs planned>; waiting on: <user | nothing>
 - Critique: <direction: n pass, n partial, n fail> per direction
 - Recommendation: <direction or changes>; decision: <the user's answer | pending>
-- Blocks: <n> checked, <n> with findings (round 2 of a screen in a code prototype; otherwise `none`)
 - Rendered: `<the screenshot command exactly as run>` → `<the JSON line it printed>`; <"no usable sandbox, retried with --no-sandbox" | no warning> (code prototypes; one line per render, or `none`)
 - Check: `<the lint command exactly as run>` → `<the summary line it printed, copied character for character>`; recorded in docs/design/results/<artifact>.lint.json
 - Registered in docs/workbench/state.md: <yes, owner design-execute, status draft | no state file>
@@ -147,7 +146,6 @@ Approve the results only if all of the following hold:
 - Every run in the plan has its prompt pack and, when done, its outputs saved under the results folder; nothing lives only in a chat.
 - Every CRIT of the brief has a verdict with evidence for every run.
 - Findings that would block implementation are listed, even when the direction is chosen.
-- In round 2 of a screen in a code prototype, the screens hold the blocks unchanged, and every row of the Blocks table is `ok` or names a finding.
 - The decision is the user's, recorded with its date; until then it is `pending`.
 - `lint_result.py` reports `ok: true`, the reply quotes its command and summary line, and `<artifact>.lint.json` sits next to the results document.
 - Nothing was created in an account or generated through a paid provider without the explicit yes of the confirmation gate.
