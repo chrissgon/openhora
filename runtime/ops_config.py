@@ -36,6 +36,7 @@ Functions:
   set_mode(project, agent, mode[, accept, channel, consent])   set one area agent's autonomy mode
   set_model(project, agent, model[, accept, channel, consent])  fix one area agent's model, and record the consent that needs
   give_consent(project, agent, model, mode, config_sha256, warning_sha256[, channel])  the page's consent
+  other_model(project, model[, price, ..., remove, accept])  add a model the gate file does not list to the project, or take it out
 
 Sibling of runtime/ops.py, which exposes the operations under their names; no shell imports this file. The shared
 names come from ops_core (read as `core.<name>`, at call time). It reaches no operation of ops.py.
@@ -43,6 +44,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -54,7 +56,9 @@ import ops_core as core
 import autonomy
 import ops_models
 import lab
+import other_models
 import path_rule
+import phrases
 import conversation
 import policy_widening
 import project_config
@@ -230,10 +234,16 @@ def _consent_refusal(project: str, agent: str, what: str, **command) -> "core.Op
 
 def _change_agent(ctx: dict, cfg: dict, project: str, agent: str, edit, unchanged: bool, narrowing: bool, accept: bool,
                   answer: dict, person: str = "person") -> dict:
-    """The locked step the two operations share. Under the configuration lock the file and the accepted hash are read again:
+    """_change_file for one agent's entry: `edit(entry)` changes it in the copy to be written."""
+    return _change_file(ctx, cfg, project, lambda raw: edit(raw["area_agents"][agent]), unchanged, narrowing, accept, answer, person)
+
+
+def _change_file(ctx: dict, cfg: dict, project: str, edit, unchanged: bool, narrowing: bool, accept: bool,
+                 answer: dict, person: str = "person") -> dict:
+    """The locked step the operations share. Under the configuration lock the file and the accepted hash are read again:
     another change (a request at the same time, the terminal) may have finished since context() read them. The call writes
-    the accepted copy plus the edit of one agent's entry, so it goes on only when the file is still that accepted copy; else
-    it writes nothing, and the caller asks again. `edit(entry)` changes the agent's entry in the copy to be written;
+    the accepted copy plus one edit, so it goes on only when the file is still that accepted copy; else
+    it writes nothing, and the caller asks again. `edit(raw)` changes the copy to be written;
     `unchanged` says the entry already holds what the call asks (nothing is written); `narrowing` says the change widens
     nothing (code accepts the new hash); `accept` is the person's, in the terminal. Returns `answer` with config_sha256,
     accepted, by, next, and checkpoints after an acceptance."""
@@ -246,7 +256,7 @@ def _change_agent(ctx: dict, cfg: dict, project: str, agent: str, edit, unchange
         if unchanged:
             return {**answer, "config_sha256": cfg["sha256"], "accepted": True, "by": None, "next": None, "unchanged": True}
         raw = json.loads(json.dumps(fresh["raw"]))
-        edit(raw["area_agents"][agent])
+        edit(raw)
         text = json.dumps(raw, indent=2, ensure_ascii=False) + "\n"
         new = hashlib.sha256(text.encode("utf-8")).hexdigest()  # the hash of the exact bytes written, taken before the file is replaced
         temporary = f"{cfg['path']}.{os.getpid()}.tmp"
@@ -381,7 +391,7 @@ def set_model(project: str, agent: str, model: str, accept: bool = False, channe
         raise core.OpsError(f"{agent!r} is not an agent of area_agents in {cfg['path']}", 2)
     if not isinstance(model, str) or not model.strip():
         raise core.OpsError("model is a model id of the gate file, \"auto\", or \"default\"", 2)
-    word = None if model == "default" else ops_models.check_word(model)
+    word = None if model == "default" else ops_models.check_word(model, cfg)
     # The page's policy: from the page, fixing a model needs the group `set-mode` (going back to the default or to auto never
     # does: it widens nothing). Read before the lock and before any write.
     if channel == "page" and word not in (None, autonomy.AUTO_MODEL) and not operations.policy_allows("set-model", channel, cfg["channels"]):
@@ -415,6 +425,77 @@ def set_model(project: str, agent: str, model: str, accept: bool = False, channe
     return _change_agent(ctx, cfg, project, agent, edit, unchanged, word in (None, autonomy.AUTO_MODEL), accept, answer)
 
 
+def other_model(project: str, model: str, price: str | None = None, price_source: str | None = None, limit_usd: str | None = None,
+                limit_tokens: int | None = None, web: bool = False, remove: bool = False, accept: bool = False, channel=None) -> dict:
+    """Add one model that the gate file does not list to the project, or take it out: only other_models.<model> of runtime.json changes.
+    Without `accept` nothing is written: the answer shows the settings, the price a run would be limited by, what a person must know
+    ("notice") and the command that accepts it ("next"). With `accept` (the terminal only) the entry is written and the hash accepted in one
+    step, on the same condition as set_mode: the file was the accepted one before. `price`: other_models.parse_price; read only when
+    runtime/prices.json has none for the model. The settings given replace those the model had. `remove` widens nothing, so code accepts it."""
+    if channel not in (None, "terminal"):
+        raise core.OpsError("a model is added to a project in the terminal", 2)
+    ctx = core.context(project)
+    cfg = ctx["cfg"]
+    have = cfg.get("other_models") or {}
+    holders = {"agents": sorted(n for n, a in cfg["area_agents"].items() if (a.get("consent") or {}).get("model") == model),
+               "routines": sorted(r["name"] for r in core._stored(ctx, ctx["store"].routines_list) if r["consent"] and r["model"] == model and r["state"] != "cancelled")}
+
+    stops = (f"clearing the consent took the approval of {', '.join(holders['routines'])} too: such a routine starts nothing until routine-approve"
+             if holders["routines"] else None)
+
+    def clear(raw):
+        for name in holders["agents"]:
+            raw["area_agents"][name].pop("consent", None)
+
+    def clear_routines():      # first, since it only narrows: such a routine is a draft until the person approves it again
+        for row in core._stored(ctx, ctx["store"].routines_list):
+            if row["name"] in holders["routines"]:
+                core._stored(ctx, ctx["store"].routine_change, row["id"], read=core._stored(ctx, ctx["store"].routine_get, row["id"]), consent=False)
+    if remove:
+        if model not in have:
+            raise core.OpsError(f"{model} is not in other_models of this project: there is nothing to take out", 2)
+        clear_routines()
+        return _change_file(ctx, cfg, project, lambda raw: (raw["other_models"].pop(model), clear(raw)), False, True, accept,
+                            {"model": model, "removed": True, "consents_cleared": holders, "routines_stopped": stops})
+    try:
+        settings = {} if price is None else {"price": other_models.parse_price(price, price_source, datetime.date.today().isoformat())}
+        settings.update({} if limit_usd is None else {"limit_usd": float(limit_usd)}, **({} if limit_tokens is None else {"limit_tokens": limit_tokens}))
+        settings.update({"web": True} if web else {})
+        other_models.checked(core.ROOT, {**{m: have[m] for m in have if m != model}, model: settings})
+    except ValueError as e:
+        raise core.OpsError(str(e), 2) from None
+    bare = settings.get("price") == other_models.UNKNOWN
+    if bare and limit_usd is not None:
+        raise core.OpsError("with --price unknown there is no limit in dollars: use --limit-tokens", 2)
+    outside = lab.outside_entry(model)
+    if outside is None:
+        raise core.OpsError(f"{model} is on the workbench's own list: it needs nothing to be used", 2)
+    typed = other_models.price_entry(settings)
+    prices = None if bare else lab.upstream_prices(model, outside, typed)
+    if prices is None and not bare:
+        lacks = lab.unpriced(model, outside, typed)
+        raise core.OpsError(phrases.text("MODEL_NO_PRICE", cfg, model=model) + " (--price and --price-source, or --price unknown for a limit in tokens)" if lacks == model else
+                            f"runtime/prices.json has no price for {lacks}, a small model the tool calls by itself: use --price unknown, for a limit in tokens", 1)
+    # a consent was given for the model as it was: a model added again, or with the web turned on, asks for it again
+    again = any(holders.values()) and (model not in have or (settings.get("web") is True and not have[model].get("web")))
+    answer = {"model": model, "settings": settings, "price": prices[model] if prices else other_models.UNKNOWN,
+              "price_from": "you" if lab.typed_price(model, settings) else "runtime/prices.json" if prices else None,
+              "limit_usd": (settings.get("limit_usd") or outside["task_ceiling_usd"]) if prices else None,
+              "limit_tokens": settings.get("limit_tokens") or (outside["run_token_budget"] if prices is None else None),
+              "consents": holders, "consents_cleared": bool(again), "routines_stopped": stops if again else None, "notice": phrases.text("MODEL_ADD_NOTICE", cfg, model=model)}
+    if not accept:
+        return {**answer, "written": False, "next": core._command("other-model", project, model=model, price=price, price_source=price_source,
+                                                                  limit_usd=limit_usd, limit_tokens=limit_tokens, web=web, accept=True)}
+
+    def edit(raw):
+        raw.setdefault("other_models", {})[model] = settings
+        if again:
+            clear(raw)
+    if again:
+        clear_routines()
+    return {**_change_file(ctx, cfg, project, edit, have.get(model) == settings, False, True, answer), "written": True}
+
+
 def give_consent(project: str, agent: str, model: str, mode: str, config_sha256: str, warning_sha256: str,
                  channel=None) -> dict:
     """The person's consent, given on the page (decision D38: on the page or in the terminal). The page shows the warning
@@ -441,7 +522,7 @@ def give_consent(project: str, agent: str, model: str, mode: str, config_sha256:
                             "and read the warning again", 2)
     if agent not in cfg["area_agents"]:
         raise core.OpsError(f"{agent!r} is not an agent of area_agents in {cfg['path']}", 2)
-    word = ops_models.check_word(model) if isinstance(model, str) else None
+    word = ops_models.check_word(model, cfg) if isinstance(model, str) else None
     if word in (None, autonomy.AUTO_MODEL) or model == "default":
         raise core.OpsError("a consent names a model id of the gate file; auto and default need none", 2)
     entry = cfg["area_agents"][agent]

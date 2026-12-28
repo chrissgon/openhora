@@ -275,6 +275,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/ops_turn.py` | The operations layer's dispatcher: it walks the `ops` stage of the table of the order in which a line is claimed (package S41-3; runtime/turn_order.py) and runs the code of each row. |
 | `runtime/ops_waits.py` | The derived waits in the operations layer: which task waits for which, worked out from the artifact contract. |
 | `runtime/orphans.py` | Orphan containers of the eval harness, removed on recovery (package P-OPS, finding I6). |
+| `runtime/other_models.py` | The models a person added to their project that evals/eval-gate.json does not list (package ANY-MODEL-1): the check of the key `other_models` of runtime.json, and the entry a run of such a model is started from. |
 | `runtime/output_document.py` | The document of an output to the documents platform, and nothing that writes (package NOTION-OUT): what the step kinds `output-page` and `output-table` build and the effect kind `write` approves, for the three operations that make something new on the platform. |
 | `runtime/parallel.py` | The rules of tasks that run at once, decided by pure functions: whether a ready task may start beside the ones that run (a slot of its agent, a slot of the project, no code task of its request, no artifact in use), and what a skill's footprint is. |
 | `runtime/path_rule.py` | The path rule: how one path of what a run left goes back to the project. |
@@ -805,6 +806,7 @@ The limit's text and the stage that built it come from the contract's table; the
 | `run-next` | `[--model]` | `run_next` |
 | `run-task` | `--task` `[--model]` | `run_task` |
 | `run-step` | `--task` `[--unattended]` | `run_step` |
+| `other-model` | `--model` `[--price]` `[--price-source]` `[--limit-usd]` `[--limit-tokens]` `[--web]` `[--remove]` `[--accept]` | `other_model` |
 | `accept-config` | `--sha256` `[--adopt-sources]` `[--widen]` | `accept_config` |
 | `proof` | `[--skill]` | `proof` |
 | `verdict` | `--run` `--word` | `verdict` |
@@ -985,6 +987,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `run_next` | `run-next` | terminal | yes | run the next ready task: one skill, once, on the model chosen for it (or the one you name with --model) |
 | `run_task` | `run-task` | terminal | yes | run one named task in this process; the dispatcher starts it, a person uses run-next |
 | `run_step` | `run-step` | terminal | no | run one named step task in this process, no model: what the dispatcher starts (with --unattended, which asks again for the brake and the kind's flag) for a step task of a kind it may start on its own (ingest, and the kinds that follow); a flow can hold a step task since P6a |
+| `other_model` | `other-model` | terminal | no | add a model the workbench has not tested to this project, by its full id: it shows the price, the limit of one task and the command that accepts it; --accept writes it and accepts the configuration's hash; --remove takes it out |
 | `accept_config` | `accept-config` | terminal | no | record the hash of runtime.json you accept; --adopt-sources also lets this project take over a sources folder marked for another; a file that gives a channel or a listed sender a group the accepted file did not effectively give it (a grant, a group such as release or retry, a sender moved to a wider profile) is accepted only with --widen <the sha256 of the widening list that config shows> |
 | `proof` | `proof` | terminal | no | the model each skill in use would run on when nothing chooses one, with its band, price and expected cost on every model, and the two checks |
 | `verdict` | `verdict` | terminal, page | no | record your verdict on what one run delivered (worked, corrected or failed) |
