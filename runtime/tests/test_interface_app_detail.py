@@ -467,3 +467,20 @@ console.log(JSON.stringify({ ended: view(""" + json.dumps(ended) + r"""), plain:
     assert out["plain"]["state"] == "cancelled" and "note" not in out["plain"], "an ordinary note stays where it was"
     assert out["request"]["state"] == "nothing to do"
     assert [s["state"] for s in out["request"]["steps"][:2]] == ["nothing to do", "cancelled"]
+
+
+@needs_node
+def test_a_request_that_did_work_and_had_one_step_with_nothing_to_do_is_headed_done(tmp_path):
+    status = copy.deepcopy(STATUS)
+    request = status["requests"][0]
+    request.update({"state": "cancelled", "nothing_code": "no_posts_planned"})
+    request["tasks"] = request["tasks"][:2]
+    request["tasks"][0].update({"state": "done"})                                                   # the post was scheduled
+    request["tasks"][1].update({"state": "cancelled", "nothing_code": "no_posts_planned"})          # the other step had nothing to do
+    out = node(tmp_path, r"""
+import { requestView } from "@JS@/app/models/detail.js";
+const STATUS = """ + json.dumps(status) + r""";
+console.log(JSON.stringify(requestView({ id: STATUS.requests[0].id, status: STATUS }).request));
+""")
+    assert out["state"] == "done" and out["done"] == 1
+    assert [s["state"] for s in out["steps"]] == ["done", "nothing to do"], "the step keeps its own word"

@@ -482,7 +482,7 @@ const tasks = [{ id: 2, title: "Topics", state: "cancelled", nothing_code: "no_p
   { id: 4, title: "Other", state: "ready" }];
 const steps = followOf({ status: { requests: [{ id: 1, title: "Week", state: "planned", tasks }] } }, null).steps;
 console.log(JSON.stringify({ states: steps.map((s) => s.state), words: steps.map((s) => m.stepState(s.state).word), names: steps.map(m.stepName),
-  look: m.stepState("nothing"), helper: NOTHING_WORD, count: m.countWords(steps) }));
+  where: steps.map((s) => m.stepWhere(s)), look: m.stepState("nothing"), helper: NOTHING_WORD, count: m.countWords(steps) }));
 """
 
 
@@ -494,3 +494,4 @@ def test_a_step_with_nothing_to_do_is_not_drawn_as_ready(tmp_path):
     assert o["words"] == ["nothing to do", "ready", "ready"] and o["names"][0].endswith(", nothing to do")
     assert (o["look"]["icon"], o["look"]["cls"]) == ("minus", "pui-muted pui-soft")
     assert o["count"] == "0 of 3 steps done"
+    assert o["where"][0].endswith(" · nothing to do") and not o["where"][1].endswith("nothing to do"), "the row says it, not only its accessible name"

@@ -125,6 +125,13 @@ export function taskView({ answer, status = null, permitted, retry = null, now }
   };
 }
 
+/**
+ * A request's state word in its head. The runtime gives a request the code when one of its tasks had nothing to do, even if others did their work, so the
+ * words are said only when none of its tasks is done; with one done, the request is "done" (the count and the step rows say the rest).
+ * @param {RequestRow} request @param {TaskRow[]} tasks
+ */
+const requestState = (request, tasks) => (rowState(request) === NOTHING_WORD && tasks.some((t) => t.state === "done") ? "done" : rowState(request));
+
 /** A task's state as a step writes it: the person's wait is "waiting for you". @param {TaskRow} task */
 const stepState = (task) => (task.state === "waiting" ? "waiting for you" : rowState(task));
 
@@ -160,7 +167,7 @@ export function requestView({ id, status, agents = null, accepted = true, liveSt
   return {
     kind: "request", back: null,
     request: {
-      number: request.id, title: request.title || null, state: rowState(request), done: tasks.filter((t) => t.state === "done").length,
+      number: request.id, title: request.title || null, state: requestState(request, tasks), done: tasks.filter((t) => t.state === "done").length,
       total: tasks.length, ...(room ? { room } : {}), ...(chosen ? { chosen } : {}), steps,
       waiting: listOf(status && status.pending).filter((d) => typeof d.task_id === "number" && own.has(d.task_id)).length,
     },

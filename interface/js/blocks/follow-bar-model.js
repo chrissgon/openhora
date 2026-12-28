@@ -92,9 +92,9 @@ export function stepName(step) {
   return `${step.title}, ${step.agent}, ${step.room}, ${stepState(step.state).word}`;
 }
 
-/** The words after the agent's name in a step's line: " · Marketing", then " · waits for you" or " · failed" for those states. @param {Step} step */
+/** The words after the agent's name in a step's line: " · Marketing", then " · waits for you", " · failed" or " · nothing to do" for those states. @param {Step} step */
 export function stepWhere(step) {
-  const tail = step.state === "waiting" ? " · waits for you" : step.state === "failed" ? " · failed" : "";
+  const tail = step.state === "waiting" ? " · waits for you" : step.state === "failed" || step.state === "nothing" ? ` · ${stepState(step.state).word}` : "";
   return ` · ${step.room}${tail}`;
 }
 
