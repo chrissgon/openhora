@@ -163,9 +163,10 @@ async function send(method, path, options = {}) {
     try {
       const blob = await response.blob();
       if (!options.named) return blob;
-      const found = /^attachment; filename="(video-[0-9a-f]{12}\.mp4)"$/.exec((response.headers && response.headers.get && response.headers.get("Content-Disposition")) || "");
-      return { blob, name: found ? found[1] : "video.mp4" };     // the page never uses another name than the one the service gives
+      const found = /^attachment; filename="([a-z0-9.-]{1,64})"$/.exec((response.headers && response.headers.get && response.headers.get("Content-Disposition")) || "");
+      return { blob, name: found && options.named.test(found[1]) ? found[1] : options.other };     // the page never uses another name than the one the service gives
     } catch (e) {
+      if (e && e.name === "AbortError") throw e;
       throw new ApiError(response.status, "internal", "The service answered with bytes this page could not read.");
     }
   }
@@ -610,7 +611,7 @@ export function captionsEdit(p, id, revision, edits, { signal } = {}) {
 
 /** GET /projects/{p}/videos/{id}/download: the delivered video as {blob, name}, `name` being `video-<12 hex>.mp4` or `video.mp4`. */
 export function videoDownload(p, id, { signal } = {}) {
-  return mocked("videoDownload", () => send("GET", `/projects/${enc(p)}/videos/${enc(id)}/download`, { raw: true, accept: "video/mp4", named: true, signal }));
+  return mocked("videoDownload", () => send("GET", `/projects/${enc(p)}/videos/${enc(id)}/download`, { raw: true, accept: "video/mp4", named: /^video-[0-9a-f]{12}\.mp4$/, other: "video.mp4", signal }));
 }
 
 /** GET /projects/{p}/videos/{id}/still: the still of the recording, as a Blob (image/png). */
@@ -994,8 +995,10 @@ export function sourceRestore(p, id, options = {}) {
   return mocked("sourceRestore", () => send("POST", `/projects/${enc(p)}/sources/${enc(id)}/restore`, { signal: options.signal }));
 }
 
-// A route the service does not have yet: G-29.
-/** GET /projects/{p}/sources/{name}/versions: the versions, newest first. Key names not named by the design yet: {source, versions: [{version, name, type, bytes, label, at, kept}]}. */
+/**
+ * GET /projects/{p}/sources/{name}/versions: {source, versions: [{version, name, type, bytes, label, at, kept}], total}: the newest 1,000, newest first; `kept` is false
+ * when the file itself was cleaned away, and `total` counts them all.
+ */
 export function sourceVersions(p, id, options) {
   return mocked("sourceVersions", () => send("GET", `/projects/${enc(p)}/sources/${enc(id)}/versions`, options));
 }
@@ -1006,10 +1009,12 @@ export function sourceVersionText(p, id, version, options) {
   return mocked("sourceVersionText", () => send("GET", `/projects/${enc(p)}/sources/${enc(id)}/versions/${enc(version)}/text`, options));
 }
 
-// A route the service does not have yet: G-29.
-/** GET /projects/{p}/sources/{name}/versions/{n}/file: the original file of one version, as a Blob. */
+/**
+ * GET /projects/{p}/sources/{name}/versions/{n}/file: {blob, name}: the original file of one version, to be SAVED and never drawn: a web page of it opened from the
+ * blob's address would run as this page. The service compared the bytes with its record before it sent them.
+ */
 export function sourceVersionFile(p, id, version, { signal } = {}) {
-  return mocked("sourceVersionFile", () => send("GET", `/projects/${enc(p)}/sources/${enc(id)}/versions/${enc(version)}/file`, { raw: true, accept: "*/*", signal }));
+  return mocked("sourceVersionFile", () => send("GET", `/projects/${enc(p)}/sources/${enc(id)}/versions/${enc(version)}/file`, { raw: true, accept: "*/*", named: /^[a-z0-9][a-z0-9-]{0,39}-v[0-9]{1,9}\.[a-z0-9]{1,5}$/, other: "file.bin", signal }));
 }
 
 // A route the service does not have yet: G-30.

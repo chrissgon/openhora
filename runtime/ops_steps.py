@@ -42,6 +42,7 @@ import ops_cancel  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_runs  # noqa: E402
 import ops_step_seams  # noqa: E402
+import phrases  # noqa: E402
 import ops_waits  # noqa: E402
 import dispatcher  # noqa: E402
 import operations  # noqa: E402
@@ -101,6 +102,9 @@ def _context(ctx: dict, task: dict) -> steps.Context:
 
     def move(word, note, pending, resolve, state):
         try:
+            if word == "nothing":      # `note` is the code (runtime/steps.py `run`)
+                return store.step_task_nothing(ctx["conn"], task_id, code=note, note=phrases.en("NOTHING_" + note.upper()),
+                                               note_after=phrases.en("NOTHING_UPSTREAM"), step_state=state)
             return store.step_task_move(ctx["conn"], task_id, state=word, note=note, pending=pending, resolve=resolve,
                                         step_state=state, by="user" if resolve else "code")
         except store.StoreError as e:

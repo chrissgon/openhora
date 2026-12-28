@@ -125,7 +125,7 @@ def test_the_credentials_of_the_harnesses_carry_the_billing_the_contract_states(
 
 def test_the_harness_that_holds_a_login_declares_it_once_and_no_other_harness_does():
     logins = {p.parent.name: json.loads(p.read_text(encoding="utf-8")).get("login_billing") for p in MANIFESTS}
-    assert logins == {"agents-dir": None, "api": None, "claude-code": "subscription"}
+    assert logins == {"agents-dir": None, "claude-code": "subscription"}
 
 
 # --- the secret resolver ---------------------------------------------------------------------------------------------------------

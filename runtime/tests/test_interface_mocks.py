@@ -56,8 +56,7 @@ GAPS = {
     "activitySummary": ("G-25", "GET", "/projects/{p}/activity/summary"), "reopen": ("G-26", "POST", "/projects/{p}/pending/{id}/reopen"),
     "layout": ("G-27", "GET", "/projects/{p}/layout"), "layoutSet": ("G-27", "POST", "/projects/{p}/layout"),
     "sourceRemove": ("G-28", "POST", "/projects/{p}/sources/{name}/remove"), "sourceRestore": ("G-28", "POST", "/projects/{p}/sources/{name}/restore"),
-    "sourceVersions": ("G-29", "GET", "/projects/{p}/sources/{name}/versions"), "sourceVersionText": ("G-29", "GET", "/projects/{p}/sources/{name}/versions/{n}/text"),
-    "sourceVersionFile": ("G-29", "GET", "/projects/{p}/sources/{name}/versions/{n}/file"),
+    "sourceVersionText": ("G-29", "GET", "/projects/{p}/sources/{name}/versions/{n}/text"),
     "sourceAddAndImport": ("G-30", "POST", "/projects/{p}/sources/add-and-import"), "sourceConnections": ("G-31", "GET", "/projects/{p}/source-connections"),
     "sourceBrowse": ("G-31", "GET", "/projects/{p}/source-browse/{provider}"), "agentMessages": ("G-33", "GET", "/projects/{p}/agent-messages"),
     "chain": ("G-34", "GET", "/projects/{p}/chains/{id}"), "chainHolding": ("G-34", "GET", "/projects/{p}/chain-holding"),
@@ -70,7 +69,7 @@ GAPS = {
 }
 
 # API-B1: the reads whose route the service has, and every gap line (their routes answer 404 on today's service: the page draws Q-1's sentence).
-LIVE_READS = {"clock", "taskHistory", "projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
+LIVE_READS = {"sourceVersions", "sourceVersionFile", "clock", "taskHistory", "projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
     "sources", "attachments", "reminders", "reminderRecipients", "task", "progress", "agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact",
     "artifactRaw", "mediaList", "captionsRead", "videoDownload", "videoStill", "videoCatalogue", "videoChecklist", "videoLookStillFile",
     "videoStoryboardFile", "videoWatch", "videoMediaFile", "videoCredits", "videoRenderScan", "audioList", "audioListenFile", "commands", "job"}
@@ -564,7 +563,7 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 43 and len(GAPS) == 45 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
+    assert len(LIVE_READS) == 45 and len(GAPS) == 43 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]

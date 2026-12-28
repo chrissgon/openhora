@@ -55,6 +55,7 @@ import changeset
 import dispatcher
 import flow_files
 import held_documents
+import hidden_text
 import imported
 import lab
 import language as language_rules  # the name ops.py gives it; the bodies read it so
@@ -73,8 +74,11 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
     """pending_resolve(released) and then _after_release, for the person (by "user") and for a mode ("mode:<mode>")."""
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
     held = changeset.held_back((item.get("payload") or {}).get("changeset")) if item["kind"] == "review" else None
-    if held:
-        raise core.OpsError(f"pending decision {pending_id}: {held}: answer with what to change, or cancel the request", 1)
+    blocked = f"pending decision {pending_id}: {held}: answer with what to change, or cancel the request"
+    # the person alone may go on without the refused files, where the card offers it (changeset.good_part); no mode, no board
+    without = bool(held and by == "user" and (item["payload"]["changeset"] or {}).get("can_go_without") and item["status"] == "open")
+    if held and not without and item["status"] == "open":      # a closed decision is refused by the resolve, as not open
+        raise core.OpsError(blocked, 1)
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
     routed = item["kind"] == "review" and _brief_delivery(ctx, task) is not None
     with core._route_lock(ctx["cfg"]) if routed else contextlib.nullcontext():
@@ -84,16 +88,47 @@ def _release(ctx: dict, pending_id: int, by: str, actor=None) -> dict:
             if routing["key_missing"]:
                 raise core.OpsError(f"no key was found for {routing['model']}: {keys[routing['model']]['reason']}", 3)
         waits = (item.get("payload") or {}).get("held") if item["kind"] == "review" and item["status"] == "open" else None
-        with core._write_lock(ctx["cfg"]) if waits else contextlib.nullcontext():
+        with core._write_lock(ctx["cfg"]) if waits or without else contextlib.nullcontext():
             # placed before the decision is stored, so that the next step never starts on the old text (#1486)
             # read again inside the lock: an answer or a cancel may have closed it while this waited, and nothing is placed then
             still = waits and core._stored(ctx, ctx["store"].pending_get, pending_id)["status"] == "open"
-            placed = held_documents.release(ctx, item) if still else None
+            # the set is written before the decision is stored: a crash between the two leaves an open review, released again or answered
+            left = _go_without(ctx, item, task, blocked) if without else None
+            placed = held_documents.release(ctx, item, mode=by.startswith("mode:")) if still else None
             out = ops_waits.settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, pending_id, resolution="released", by=by, actor=actor))
         after = _after_release(ctx, item)
+        if left is not None:
+            out = {**out, "without": left}
         if placed is not None:
             after = {**after, "documents": placed}
     return {**out, "after": after} if after else out
+
+
+def _go_without(ctx: dict, item: dict, task: dict, blocked: str):
+    """Write the set of a blocked review as the one that goes on without its refused files, and return their paths as a
+    person reads them; None when the decision is no longer open (the resolve then refuses it). The caller holds the
+    write lock. Refused when another task of the request is running or stored a set after it, or when a stored file
+    changed."""
+    if core._stored(ctx, ctx["store"].pending_get, item["id"])["status"] != "open":
+        return None
+    run_dir = item["payload"]["run_dir"]
+    # a task is claimed under this lock and reads the sets after it: none starts between the check and the write
+    with core._claim_lock(ctx["cfg"]):
+        # a running task began from the set as it was, and its own set would take this one's place without its files
+        if any(t["state"] == "running" for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"]) if t["parent_id"] is not None):
+            raise core.OpsError(f"pending decision {item['id']}: another task of this request is still running: "
+                                "wait for it to end; if it saves changes, answer this review instead of releasing it", 1)
+        try:
+            newest = changeset.newest(ops_runs._task_run_module()._request_run_dirs(ctx, task["parent_id"]))
+            if newest is None or newest["dir"] != os.path.join(run_dir, changeset.FOLDER):
+                raise core.OpsError(f"pending decision {item['id']}: another task of this request saved its changes after this one: "
+                                    "answer with what to change, or cancel the request", 1)
+            made = changeset.go_without(run_dir)
+        except changeset.ChangesetError as e:
+            raise core.OpsError(f"pending decision {item['id']}: {e.reason}", 1) from None
+    if made is None:
+        raise core.OpsError(blocked, 1)
+    return [hidden_text.shown_path(entry["path"]) for entry in made["without"]]
 
 
 def _approved_plan(ctx: dict, request_id: int):

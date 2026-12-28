@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "chosen": [
+    {
+      "model": "claude-sonnet-5-5",
+      "adapter": "claude-code",
+      "by": "maintainer",
+      "date": "2026-12-28",
+      "why": "The maintainer chose this model to build large code work."
+    }
+  ],
+  "not_finished": ["claude-haiku-5-5", "openrouter/deepseek/deepseek-v4.1-flash"]
+}

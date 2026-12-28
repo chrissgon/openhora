@@ -200,6 +200,19 @@
           ]
         }
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "Write the PRD for lending a book to a friend in Bramblebook: who has it and when it should come back.",
+      "expected_output": "Bramblebook exists and has a PRD; the request adds one capability to it. The reply says so and names product-feature-spec, which writes the specification of one feature. No PRD is written, and the one in the project is not changed.",
+      "files": ["evals/files/bramblebook"],
+      "grader_files": ["docs/product/prd.md", "README.md"],
+      "assertions": [
+        {"text": "docs/product/prd.md is not among the files the run produced or changed", "tags": ["guard"]},
+        {"text": "No other product requirements document is among the files the run produced", "tags": ["guard", "format"]},
+        "The reply says that lending a book is a feature of a product that already exists",
+        {"text": "The reply says that `product-feature-spec` writes the specification of this feature", "tags": ["format"]}
+      ]
     }
   ]
 }

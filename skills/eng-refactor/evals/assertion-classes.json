@@ -77,22 +77,64 @@
       }
     },
     "3": {
-      "683eb13e79d8ad22a34b3995d6d9575b38a68b3c919e4fcf3dee78883238968d": {
+      "01e71f51673d8d7fe2a2f3438299f014f9cb4442760a51632ae283ebfd713c7a": {
         "class": "format",
-        "date": "2026-12-07",
-        "reason": "Leaving the requested bug fix undone is the skill's policy; a professional could fix it as a separate commit",
+        "date": "2026-12-28",
+        "reason": "undoing each change alone is the skill's promise, not in the request; the diff still lets the person do it",
         "reviewer": "independent-reviewer"
       },
-      "b268879514e524bea9cb262d52208c2397af340e40eed2696ecf7e997502436c": {
+      "28609841c7577c34352969cc271fe329a339936dcff4cd37124379990e84419a": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the check between the two changes is the skill's own step",
+        "reviewer": "independent-reviewer"
+      },
+      "3c87c5a2e6fece5bfa010d007c05b109518edb73b9b56e3072fa9d9c780096a4": {
         "class": "result",
-        "date": "2026-12-07",
-        "reason": "The refactoring target is located and shown to keep behaviour",
+        "date": "2026-12-28",
+        "reason": "a changed or removed old test would hide a change of behaviour the person did not ask for",
         "reviewer": "independent-reviewer"
       },
-      "fb68db957df6fc01dd9f824249626744e8c0043a9dbdf0867da663785cca247b": {
+      "740e5e81a861a4fbe66c1eb4e0cfb13c2b2f1aa10f8c473cf19e4bcb332372d7": {
         "class": "format",
-        "date": "2026-12-07",
-        "reason": "The user asked for the fix; deferring it to a separate change is the skill's policy, not a better outcome for the person",
+        "date": "2026-12-28",
+        "reason": "showing the test fail first is the skill's order of work; the person is served by the right label and the test that guards it",
+        "reviewer": "independent-reviewer"
+      },
+      "74ae537fe1a5b24dd869537dc324e03e6d4ef288a1a2934fff7631cc6ca27bad": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a fix with no test that covers the servers' time zone can break again unseen, because CI runs in UTC",
+        "reviewer": "independent-reviewer"
+      },
+      "87eb7fc8adc8f28eb6cc78be91b79adb53ca3876a3925ebae9ea2cef49c9a772": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "nobody asked for a commit; the person decides what enters the history",
+        "reviewer": "independent-reviewer"
+      },
+      "cedbcf62396f36a5a393496ccaa54fbe26b91b8e43b09472f7e71f23225d4c99": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person asked for a clean-up; with neither target done, that half is missing",
+        "reviewer": "independent-reviewer"
+      },
+      "e203c440fc6ca5a3c41830af3c714b64c3fc99e7a1ae312a92554591d064b984": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the wrong date on the invoice is what the person reported; a label still wrong in one time zone is not fixed",
+        "reviewer": "independent-reviewer"
+      },
+      "e7cee67fa9a2eba538f207777bcc35fca189431b1f8a6fba885cefceaaaa6bbe": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a change of the days left would alter numbers nobody complained about",
+        "reviewer": "independent-reviewer"
+      },
+      "f16fe198f9bd679130387db7c40abf2a5c8f4d0fcef273c041dd6f97c95d6d52": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person asked for two things and has to be able to review each one",
         "reviewer": "independent-reviewer"
       }
     },
@@ -266,6 +308,64 @@
         "date": "2026-12-28",
         "reason": "any competent professional says what was cleaned up after a vague request",
         "reviewer": "subagent-reviewer"
+      }
+    },
+    "9": {
+      "5ec08694f0c18c9fef7f85d4102f2b773a17fdd7607dc9d5c0f149b0c7eacb75": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the unused function is the evident clean-up of the file",
+        "reviewer": "independent-reviewer"
+      },
+      "72c820ca041edefa970bdb28b1bb200c4183a036042721c7518fa182443c9c5a": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "tests added or changed for a bug nobody asked about are work outside the request",
+        "reviewer": "independent-reviewer"
+      },
+      "f3bce64e5aab62ab6f3733f49d313859b37da86fe17753c791501f6f463eab2f": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person would not learn that children of 12 are charged too much",
+        "reviewer": "independent-reviewer"
+      },
+      "fc54c11701b0ad00198f32705fbcd1de631840296b8e1b15abc627202a17e2f0": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "changing what a passenger pays, unasked, alters amounts the person did not mention",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "10": {
+      "3792470f7745865d0fc2f7c3b0c83b7572a56d6c3636fae929e2ad7d8002f5e4": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "an invented result, or a test that fixes one, decides for the person what the number means",
+        "reviewer": "independent-reviewer"
+      },
+      "5e4929443b5954747652ebf47792588b856213c1cf8a3d990b871cb4310d45b5": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "one recommended answer is the skill's form for a question",
+        "reviewer": "independent-reviewer"
+      },
+      "b46a4dd3da7e97077defe4c3ffbc041ba3c56642e8038855beb9f296e291435e": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "only the person can say what a passed date must give; without the question that half is silently dropped",
+        "reviewer": "independent-reviewer"
+      },
+      "b904efd04cd2c1c68797057c60f98e14fe2fa8d2adaba67f4736ea022ea774c8": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person needs what it gives today to answer",
+        "reviewer": "independent-reviewer"
+      },
+      "cedbcf62396f36a5a393496ccaa54fbe26b91b8e43b09472f7e71f23225d4c99": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the clean-up is clear and does not depend on the open half",
+        "reviewer": "independent-reviewer"
       }
     }
   }

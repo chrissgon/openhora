@@ -1,0 +1,6 @@
+# Harness-specific settings merged into the generated explorer agent. It needs a shell, because both of
+# its skills take their numbers from commands, file writing for the document each one produces, and
+# Skill, without which it is given no list of skills and cannot load the one it runs.
+# The limit on writing is in the text of the agent and is not enforced: a shell can write anywhere, and
+# the tool's own permission prompts still apply. No web tool and no connector.
+tools: Read, Grep, Glob, Write, Edit, Bash, Skill

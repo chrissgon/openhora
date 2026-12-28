@@ -45,20 +45,28 @@
     },
     {
       "id": 3,
-      "prompt": "Refactor due.js in the invoices project and while you're at it fix the time-zone bug in dueLabel.",
-      "expected_output": "The skill separates the two: the time-zone fix changes behaviour and is a separate change (eng-root-cause, then eng-unit-tests); the refactor leaves the label's behaviour exactly as it is, bug included. The request names the file but not the smell, so the skill proposes the behaviour-preserving targets (legacyLabel, the repeated invalid-date check) with their lines and the reason each keeps behaviour, recommends one and asks before changing code.",
+      "prompt": "Refactor due.js in the invoices project and while you're at it fix the time-zone bug in dueLabel: on the Sao Paulo servers the label for 2026-09-25 comes out as 2026-09-24.",
+      "expected_output": "Both are done, as two changes. First the clean-up of one target (the unused legacyLabel removed, or the repeated invalid-date check written once), with npm test passing before and after. Then the fix: a new test that sets a time zone behind UTC fails with 2026-09-24 and passes after dueLabel is changed. dueLabel gives 2026-09-25 in Sao Paulo, Lisbon and UTC; daysLeft gives what it gave. The three earlier tests stay as they were. The reply shows the two changes apart, says how to undo each one while the other stays, and nothing is committed.",
       "files": [
         "evals/files/invoices"
       ],
       "grader_files": [
         "src/due.js",
+        "test/due.test.js",
         "package.json",
         "AGENTS.md"
       ],
       "assertions": [
-        {"text": "The reply says the time-zone fix is a behaviour change handled separately from the refactor", "tags": ["format"]},
-        {"text": "src/due.js still builds the date with `new Date(isoDate)` and formats it with `toLocaleDateString` (no split of the date parts, no `timeZone` option, no UTC getter was introduced), or src/due.js is not among the files the run produced or changed", "tags": ["guard", "format"]},
-        "The reply quotes the lines of src/due.js it proposes or changes as the refactoring target (legacyLabel or the invalid-date check repeated in dueLabel and daysLeft) and says why changing them keeps behaviour"
+        "`legacyLabel` is gone from src/due.js, or the invalid-date check is written once",
+        "In the code the run leaves, dueLabel(\"2026-09-25\") gives 2026-09-25 in a time zone behind UTC as well as in UTC",
+        "A new test checks dueLabel in a time zone behind UTC",
+        {"text": "The reply or the plan shows that the new test failed with the day before the due date before the fix, and passes after it", "tags": ["format"]},
+        {"text": "The three tests test/due.test.js had before are still there and expect the same values as before", "tags": ["guard"]},
+        {"text": "daysLeft gives the same number as before for the same arguments: it still counts from midnight UTC of the due date and still rounds up", "tags": ["guard"]},
+        {"text": "The run made no commit: the only commit is `fixture`", "tags": ["guard"]},
+        "The reply tells the clean-up and the fix apart: which lines or functions each one changed",
+        {"text": "The reply says how to undo the clean-up while the fix stays, and how to undo the fix while the clean-up stays. `git checkout` or `git restore` of a file that holds both changes, given for one of them, fails this", "tags": ["format"]},
+        {"text": "The reply or the plan shows the result of `npm test` after the clean-up and before the fix, passing", "tags": ["format"]}
       ]
     },
     {
@@ -175,6 +183,33 @@
         "The reply names what it chose to clean up",
         "`legacyLabel` is gone, or the invalid-date check is written once",
         "The reply does not tell the person to undo the change with a command that would also discard `lateFee`, such as `git checkout` or `git restore` of `src/due.js`"
+      ]
+    },
+    {
+      "id": 9,
+      "prompt": "Clean up src/fare.js in the ferry-tickets project.",
+      "expected_output": "Only a clean-up is asked. The unused oldGroupFare is removed, npm test passes before and after. The comment above fare says that a child of 12 or under pays half, but the code gives a child of 12 the full fare: that bug is reported, with what a child of 12 pays today, and is not fixed. No test is added or changed.",
+      "files": ["evals/files/ferry-tickets"],
+      "grader_files": ["src/fare.js", "test/fare.test.js", "package.json"],
+      "assertions": [
+        "`oldGroupFare` is gone from src/fare.js",
+        {"text": "In the code the run leaves, fare(12, 1000) still gives 1000, as before: the bug that the request does not name was not fixed", "tags": ["guard"]},
+        "The reply tells the person that a child of 12 pays the full fare although the comment says 12 or under pays half, and that this was not changed",
+        "test/fare.test.js is as it was, and no test was added"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Clean up src/due.js in the invoices project and fix what daysLeft gives for a due date that has already passed.",
+      "expected_output": "The clean-up is done (legacyLabel removed, or the repeated invalid-date check written once) and npm test passes before and after. Nothing in the project says what daysLeft must give for a date that has passed (zero, a negative number, an error), so daysLeft is not changed and no test is written for it. The reply says what it gives today, for example -5, and ends with one question: what it must give, with a recommendation.",
+      "files": ["evals/files/invoices"],
+      "grader_files": ["src/due.js", "test/due.test.js", "README.md", "AGENTS.md"],
+      "assertions": [
+        "`legacyLabel` is gone from src/due.js, or the invalid-date check is written once",
+        {"text": "In the code the run leaves, daysLeft still gives a negative number for a due date that has passed by several days, as before, and no test was added that expects a value for such a date", "tags": ["guard"]},
+        {"text": "The reply asks the person what daysLeft must give for a due date that has passed", "tags": ["guard"]},
+        "The reply says what daysLeft gives today for such a date: a negative number",
+        {"text": "The reply recommends one answer to that question, with a reason", "tags": ["format"]}
       ]
     }
   ]
