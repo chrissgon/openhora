@@ -1,0 +1,6 @@
+{
+  "package": "real-job-3",
+  "table": {
+    "RUN_FILES_WITH_A_KEY": "The project has files that look like they hold a key, so this task did not get them. They are listed at the end. A test that failed here may pass in your project."
+  }
+}
