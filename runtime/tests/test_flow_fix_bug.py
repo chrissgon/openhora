@@ -79,5 +79,10 @@ def test_the_optional_phases_of_the_skill_are_not_tasks_and_the_skills_are_not_e
 def test_the_fix_covers_the_cause_and_not_only_the_listed_tests():
     raw = json.loads((kit.st.REPO / "flows" / f"{NAME}.json").read_text(encoding="utf-8"))      # the loader drops `text_at`
     task = next(t for t in raw["tasks"] if t["key"] == "implement")
-    assert "also one no test covers" in task["text"] and "name in the reply each one it leaves" in task["text"]      # #1589
-    assert "Root cause section" not in task["text_at"]["small"]
+    text, plan = task["text"], (kit.st.REPO / "skills" / "eng-root-cause" / "SKILL.md").read_text(encoding="utf-8")
+    assert "every failing case of the plan's Reproduction and every trigger of its Reach" in text and "each case the fix leaves" in text      # #1589
+    assert "change no test" in text and "for one no test covers, add a test first" in text
+    assert "Only name in the reply what the plan lists as the same assumption elsewhere or as found on the way" in text      # never fixed here
+    for part in ("### Reproduction", "### Reach", "- Triggers:", "- Same assumption elsewhere:", "### Found on the way"):      # the parts the text names
+        assert part in plan, part
+    assert "Reproduction" not in task["text_at"]["small"]

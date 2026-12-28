@@ -86,5 +86,9 @@ def test_the_code_step_covers_the_specification_and_not_only_the_listed_tests():
     raw = json.loads((kit.st.REPO / "flows" / f"{NAME}.json").read_text(encoding="utf-8"))      # the loader drops `text_at`
     task = next(t for t in raw["tasks"] if t["key"] == "implement")
     for text in (task["text"], task["text_at"]["standard"]):      # #1589: partial tests gave a partial feature
-        assert "every acceptance criterion of the specification" in text and "every criterion the change does not meet" in text
+        assert "builds all that this request asks, as the feature's specification (docs/product/specs/<feature>.md) defines it" in text
+        assert "each criterion you did not build, and each one no test shows yet" in text
+        # a test only where a unit test can show it: not a pending decision, nor what the integration step shows after the change
+        assert "Where a unit test can show a criterion" in text and "for a criterion no listed test covers" not in text
+        assert "Ask what the plan leaves as a pending decision" in text
     assert "specification" not in task["text_at"]["small"]      # a small change has none
