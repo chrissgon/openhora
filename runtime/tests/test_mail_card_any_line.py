@@ -57,11 +57,12 @@ def test_a_line_that_leaves_the_e_mail_as_it_was_goes_on_and_nothing_is_said(wor
     nothing_sent(world)
 
 
-@pytest.mark.parametrize("answer", [None, RuntimeError("boom"), "not json", hostile(PLAIN + "\nhttps://elsewhere.example"), json.dumps({"recipient": ""})],
+@pytest.mark.parametrize("answer,key", [(None, "IX_DOWN"), (RuntimeError("boom"), "IX_DOWN"), ("not json", FAILED_KEY), (hostile(PLAIN + "\nhttps://elsewhere.example"), FAILED_KEY), (json.dumps({"recipient": ""}), "RV_RECIPIENTS")],
                          ids=["slow", "exception", "not-json", "link", "no-recipient"])
-def test_a_model_that_fails_or_answers_badly_loses_no_line_and_leaves_the_card(world, clock, monkeypatch, answer):
+def test_a_line_that_may_have_been_a_change_is_told_so_and_never_goes_on_as_something_else(world, clock, monkeypatch, answer, key):
+    """The next reader does not see that a card can be changed: "deixa mais curto" would become a new request there."""
     model, old, sha = plain_card(world, monkeypatch, revise=answer)
-    assert revise(world, old, sha, "adiciona leite na lista de compras") == {"pass": True}      # validate: allow english-only -- an ordinary line
+    assert reply_is(revise(world, old, sha, "deixa mais curto"), key, old, unread=key == "IX_DOWN")      # validate: allow english-only -- a change with no word of the old lists
     assert open_cards(world) == [old] and status(world, old) == "open"
 
 

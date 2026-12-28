@@ -258,11 +258,11 @@ def test_an_address_in_a_new_request_that_the_model_answers_with_the_card_back_g
 # --- the recipients and the account are the old card's -------------------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("line", ["Mande para outra@elsewhere.example em vez da Joana", "Mude o destinatário para a Ana", "Add a Cc to the boss", "Change the recipient to Ana"])      # validate: allow english-only -- the Portuguese and English lines under test
-def test_a_line_about_who_receives_the_e_mail_that_the_model_answers_with_no_address_goes_on_and_the_card_stays(world, clock, monkeypatch, line):
-    """Issue 1381: an empty recipient leaves the e-mail as it was and the line quotes no text, so it goes on to the turn that reads it; no card changes."""
+@pytest.mark.parametrize("line", ["Mude o destinatário para a Ana", "Add a Cc to the boss", "Change the recipient to Ana"])      # validate: allow english-only -- the Portuguese and English lines under test
+def test_a_line_about_who_receives_the_e_mail_that_the_model_answers_with_no_address_gets_one_sentence_and_no_card(world, clock, monkeypatch, line):
+    """The prompt gives an empty recipient to a line with no address only for a request about who receives the e-mail: it is the model's reading, so the sentence is said and the card stays."""
     model, old, sha = live_card(world, monkeypatch, revise=json.dumps({"recipient": ""}))
-    assert revise(world, old, sha, line) == {"pass": True}
+    assert reply_is(revise(world, old, sha, line), RECIPIENTS, old)
     assert len(model.of("revise")) == 1 and open_cards(world) == [old] and status(world, old) == "open"
     nothing_sent(world)
 

@@ -155,7 +155,7 @@ def test_limit_63_the_contract_says_a_typed_address_and_no_other():
     assert "the card's subject and body reach the provider for it" in text, "the privacy price of the model call is stated in the limit"
     assert "`mail_revise.typed_new_address`" in text and "passes no `fallback=`" in text and "a quotation mark left open leaves the address undecided" in text, "the refusal beside a text answer, the missing fallback and the quote rule are stated"
     assert "`mail_revise.types_address`" in text and "a whole address outside quotation marks" in text and "read as a new request for a time" in text, "what reaches the model: an address in the line, and the time lines that do not"
-    assert "`mail_revise.only_an_address`" not in text and "except when the model answers an empty recipient to a line with no quoted text" in text, "an empty recipient leaves the e-mail as it was, so the line goes on (issue 1381)"
+    assert "`mail_revise.only_an_address`" not in text and "except when the model answers an empty recipient to a line that types an address the card does not hold, with no quoted text" in text, "only then the line may be a new request (issue 1381)"
     assert (old_sentence in f"planted {old_sentence} text") is True, "vacuity: the check above sees the old sentence when it is there"
 
 
@@ -219,17 +219,19 @@ def test_what_is_not_one_whole_new_address_is_refused(world, clock, monkeypatch,
     f.nothing_sent(world)
 
 
-@pytest.mark.parametrize("line", [
-    "troca para a Ana",      # validate: allow english-only -- the Portuguese line under test
-    "adiciona outra@example.com",      # validate: allow english-only -- the Portuguese line under test
-    "tira joana.silva@clinica.example",      # validate: allow english-only -- the Portuguese line under test
-    "add cc other@example.com",
-    "troca para x@y.example e muda o assunto",      # validate: allow english-only -- the Portuguese line under test
+@pytest.mark.parametrize("line, goes_on", [
+    ("troca para a Ana", False),      # validate: allow english-only -- the Portuguese line under test
+    ("tira joana.silva@clinica.example", False),      # the card's own address      # validate: allow english-only -- the Portuguese line under test
+    ("adiciona outra@example.com", True),      # validate: allow english-only -- the Portuguese line under test
+    ("add cc other@example.com", True),
+    ("troca para x@y.example e muda o assunto", True),      # validate: allow english-only -- the Portuguese line under test
 ])
-def test_a_name_and_every_other_request_about_recipients_changes_no_card_and_goes_on(world, clock, monkeypatch, line):
-    """Issue 1381: an empty recipient leaves the e-mail as it was and the line quotes no text, so it goes on to the turn that reads it (before, the recipients sentence was said)."""
+def test_an_empty_recipient_is_the_sentence_unless_the_line_types_an_address_the_card_does_not_hold(world, clock, monkeypatch, line, goes_on):
+    """With no such address the prompt gives an empty recipient only for a request about who receives the e-mail. With one it gives it also for an address written for another purpose ("write to ana@... that I
+    am late"): code cannot tell the two apart without a list of words, and a new request must not be stuck behind the card, so it goes on."""
     model, old, sha = f.live_card(world, monkeypatch, revise=R(""))
-    assert f.revise(world, old, sha, line) == {"pass": True}
+    got = f.revise(world, old, sha, line)
+    assert got == {"pass": True} if goes_on else f.reply_is(got, RV_RECIPIENTS, old), got
     assert len(model.of("revise")) == 1 and f.open_cards(world) == [old] and pending_ids(world) == [old]
     f.nothing_sent(world)
 
@@ -341,7 +343,7 @@ def test_a_wrong_new_card_is_ended_and_says_to_ask_again(world, clock, monkeypat
 def test_a_malformed_recipient_answer_keeps_the_card(world, clock, monkeypatch, answer):
     model, old, sha = f.live_card(world, monkeypatch, revise=answer)
     got = f.revise(world, old, sha, LINE)
-    assert got == {"pass": True} and f.status(world, old) == "open" and pending_ids(world) == [old]      # an answer code refuses leaves the e-mail as it was: the line goes on (issue 1381)
+    assert f.reply_is(got, "RV_FAILED", old) and f.status(world, old) == "open" and pending_ids(world) == [old]
 
 
 def test_nothing_of_the_line_is_logged(world, clock, monkeypatch, caplog, capsys):

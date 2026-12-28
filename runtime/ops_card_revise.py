@@ -32,7 +32,8 @@ request code recognises (a tier-1 form, a write in words, the answer to the send
 is an OPEN effect decision whose content hash is the `sha256` the bridge gives (the hash of the card the person saw).
 
 For a mail card every line that code does not own reaches the model with the card (limit L63, issue 1381): no list of words decides it. A line with no letter (a number, a sign) is code's. When the
-answer leaves the e-mail as it was and the line quotes no text, `card_revise` answers {"pass": True} and the line goes on as a normal line. A card whose pending decision keeps the mark of an
+answer leaves the e-mail as it was and the line quotes no text, `card_revise` answers {"pass": True} and the line goes on as a normal line; a call that failed and an answer code refuses are
+a sentence. A card whose pending decision keeps the mark of an
 exact text (`mail_revise.EXACT`), and a conversation that is closed, keep the narrow gate: a word that asks for a change, a quoted text, a word about the recipients or a whole address. For a line that names another event than the
 card's ("muda o dentista para as 10h" on the card of "evento social") the event card is left alone and the line goes on.
 
@@ -42,8 +43,8 @@ name, are copied by code from the old card's document, and the new card is check
 case is no open card, never two: a card decided meanwhile is told so, a new card that cannot be opened is told as "ask again". A line that asks to change who receives an e-mail is read by the model like any other
 (the answer {"recipient": "<address>"}, `mail_revise.recipient_answer`); code opens a new card (`_recipient`) only when the card has one recipient and the address is the one new address the person typed
 whole in the line outside its quoted texts (`mail_revise.typed_recipient`); the sender, the subject and the body are the old card's, checked equal. A name, several addresses, an add, a remove or a copy,
-an address that is not in the line, get one sentence (RV_RECIPIENTS) and the old card stays open; an empty recipient answer to a line with no quoted text leaves the e-mail as it was, so the line
-goes on. A line that types a whole new address outside its quoted texts beside a change of the text, when the model answers only the text (`mail_revise.typed_new_address`), is told the same sentence:
+an address that is not in the line, get one sentence (RV_RECIPIENTS) and the old card stays open; only an empty recipient answer to a line that types an address the card does not hold, and quotes no text, goes on: the prompt gives it also to an address
+written for another purpose ("write to ana@... that I am late"). A line that types a whole new address outside its quoted texts beside a change of the text, when the model answers only the text (`mail_revise.typed_new_address`), is told the same sentence:
 the request for the recipient would be dropped, so nothing is changed and the person says it in two lines. A change asked of a card this feature replaced is told that the card was replaced (`card_revise_check` gives "replaced").
 
 Privacy (limit L63): nothing is logged, printed or stored here but the one decision in memory for the length of RETAIN seconds; the calls are counted in the interpreter's limits.
@@ -297,8 +298,10 @@ def swap(project: str, ctx: dict, old_id, open_new, matches, done_key: str, chan
 
 
 def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sender) -> dict:
-    """One call to the model. A line that quotes no text and leaves the e-mail as it was (no call, a failed call, an answer that changes nothing or that code refuses) is {"pass": True}: it
-    goes on as a normal line and nothing is said of the card."""
+    """One call to the model. {"pass": True} (the line goes on as a normal line and nothing is said of the card) only when the line quotes no text and no call was made, or the model's answer says that the line is
+    not about this e-mail: the e-mail as it was, or an empty recipient to a line that types an address the card does not hold (the prompt gives that answer also to an address written for another purpose). An
+    empty recipient to any other line is the model's reading of a request about who receives it: the recipients sentence. A call that failed, and an answer code refuses, are a sentence and the card again: the line may
+    have been a change, and the next reader does not see that a card can be changed."""
     quoted = bool(mail_revise.literals(line))
     exact = _exact(core._stored(ctx, ctx["store"].pending_get, pending_id))
     admission = turn_gate.admit(ctx, sender)
@@ -325,8 +328,8 @@ def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sende
         ok, revised, asked = False, None, None
     if called:
         turn_gate.record(ok)      # only after a call was made
-    if not quoted and (asked == "" or (asked is None and (revised is None or revised.get("same")))):
-        return {"pass": True}      # the e-mail is as it was: the line was not lost on this card
+    if not quoted and ((asked == "" and mail_revise.typed_new_address(line, mail["to"], mail["subject"], mail["body"]) is not None) or (revised is not None and revised.get("same"))):
+        return {"pass": True}      # the model read the line as not about this e-mail
     if called and not answered:
         return unread(ctx, turn_gate.DOWN, pending_id)      # a call that was made and failed: the sentence, then the card again
     if asked is not None:
