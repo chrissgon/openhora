@@ -87,6 +87,7 @@ import ops_natural_mail
 import ops_natural_writes
 import ops_todo
 import phone_refusal
+import natural_writes_calendar
 import phrases
 import plan_confirm
 import recurrence
@@ -300,7 +301,10 @@ def _ask_model(ctx: dict, entry: dict, said: str, sender, admission, frame=None,
         return None
     try:
         allowed = _allowed(ctx, sender)
-        return lenient(said, got.get("text"), decide(said, got.get("text"), now, zone, allowed, frame), now, zone, allowed, frame)
+        decision = lenient(said, got.get("text"), decide(said, got.get("text"), now, zone, allowed, frame), now, zone, allowed, frame)
+        if decision.get("why") == "time-ask" and decision.get("op") == "event-create":          # the model's own start, which `_time_asked` compares with code's reading of its words
+            decision = dict(decision, time_iso=(interpreter.parse(got.get("text"))[0] or {}).get("time_iso"))
+        return decision
     except Exception:      # noqa: BLE001
         return {"kind": "clarify", "error": "E_SHAPE", "why": "invalid", "slot": None, "ops": None}
 
@@ -422,6 +426,40 @@ def _repeat(decision: dict, said: str, time_):
     return read["freq"], True
 
 
+def _words_seed(decision: dict, time_parts) -> "turn_gate.Seed":
+    """The seed of a new event from the model's checked words: the title and the calendar (`event_lookup.seed_service` adds which service). `time_parts` is code's reading of the
+    model's time words (`natural_writes_calendar.from_words`), or None when the model gave no time: the line's reading then says the day."""
+    spans = decision.get("spans") or {}
+    calendar = natural.normal(spans.get("calendar") or "")
+    origins = {"title": "line-span", **({"calendar": "line-span"} if calendar else {}), **({"start": "time-engine", "end": "time-engine"} if time_parts else {})}
+    return turn_gate.Seed({"op": "event-create", "time": time_parts, "text": spans.get("title") or "", **({"calendar": calendar} if calendar else {})}, origins)
+
+
+def _open_new(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict, seed) -> str:
+    sentence = event_lookup.seed_service(ctx, decision, said, extras, seed)          # S11: "no outlook" chooses the service; one that is not set up is one sentence
+    return sentence or ops_natural_writes.open_line(project, ctx, said, CHANNEL, sender, extras, seed=seed)
+
+
+def _time_asked(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict) -> str:
+    """A new event whose time the check asked about: the model's title is kept, and code reads the model's TIME words. A card opens only with a start and an end read without
+    doubt, the start equal to the model's; else a question, never a guessed time."""
+    now = ops_natural._clock()
+    if recurrence.mentions(said) or decision["spans"].get("repeat"):          # CB-7: a repetition code cannot read opens no event
+        extras["stored"] = phrases.text("NW_PRIVATE_REPLY", ctx["cfg"])
+        return phrases.text("RECUR_NOT_READ", ctx["cfg"])
+    words, stated = decision["spans"]["time"], decision.get("time_iso")
+    read = natural_writes_calendar.times(words, natural._tables(None), now)["slots"].get("start")
+    found = natural_writes_calendar.from_words(words, said, stated, natural._tables(None), now)
+    if read and "T" in read and read == stated:          # a start code and the model agree on, which has passed or is too far: the sentence of that, never a card
+        problem = interpreter._instant_problem(datetime.datetime.fromisoformat(read), ZoneInfo(_zone(now)), now)
+        if problem in ("time-past", "time-far"):
+            extras["stored"] = phrases.text("NW_PRIVATE_REPLY", ctx["cfg"])
+            return phrases.text(WHY_SENTENCE[problem], ctx["cfg"])
+        if problem:          # a clock the day skips or has twice: asked
+            found = natural_writes_calendar.from_words("", said, None, natural._tables(None), now)
+    return _open_new(project, ctx, decision, said, sender, extras, _words_seed(decision, found))
+
+
 def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict) -> tuple:
     """An operation the check believed: a write opens its card through its family (a seed of the time when the model gave one; an event to change or cancel found by the
     words of the line, runtime/event_lookup.py), every other class goes through the dispatcher of the natural requests, which asks the policy again. Nothing is executed here."""
@@ -435,12 +473,12 @@ def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extra
                 return _said(phrases.text("RECUR_NOT_READ", ctx["cfg"]), extras)
         if op == "event-create" and time_:
             local = time_["local"]
-            seed = turn_gate.Seed({"op": op, "reading": {"date": local[:10], "time": local[11:16]}, "text": decision["spans"].get("title") or "", **({"repeat": repeat} if repeat else {})},
-                                  {"start": turn_gate.time_origin(time_), "title": "line-span", **({"repeat": "time-engine"} if repeat else {})})      # S41-7: the time is the engine's (source "code") or the model's (source "model"); the title is a span of the line; `seed_service` declares what it adds; a repetition is the code's (CB-7)
-            sentence = event_lookup.seed_service(ctx, decision, said, extras, seed)          # S11: "no outlook" chooses the service; one that is not set up is one sentence
-            if sentence:
-                return _said(sentence, extras)
-            opened = ops_natural_writes.open_line(project, ctx, said, CHANNEL, sender, extras, seed=seed)
+            calendar = natural.normal(decision["spans"].get("calendar") or "")
+            seed = turn_gate.Seed({"op": op, "reading": {"date": local[:10], "time": local[11:16]}, "text": decision["spans"].get("title") or "", **({"calendar": calendar} if calendar else {}), **({"repeat": repeat} if repeat else {})},
+                                  {"start": turn_gate.time_origin(time_), "title": "line-span", **({"calendar": "line-span"} if calendar else {}), **({"repeat": "time-engine"} if repeat else {})})      # S41-7: the time is the engine's (source "code") or the model's (source "model"); the title and the calendar are spans of the line; `seed_service` declares what it adds; a repetition is the code's (CB-7)
+            opened = _open_new(project, ctx, decision, said, sender, extras, seed)
+        elif op == "event-create" and _tag(ctx["cfg"]) in ROUTE_LANGUAGES:          # no time from the model: the title and the calendar are still the model's words
+            opened = _open_new(project, ctx, decision, said, sender, extras, _words_seed(decision, None))
         elif (mail := mail_compose.seed(op, decision, said)) is not None:          # a new e-mail: the card is opened from the verified spans, never from the closed forms (slice S7)
             opened = ops_natural_writes.open_line(project, ctx, said, CHANNEL, sender, extras, seed=mail)
         elif op in event_lookup.OPS and _tag(ctx["cfg"]) in ROUTE_LANGUAGES:
@@ -623,6 +661,8 @@ def turn(project: str, ctx: dict, said: str, sender, extras: dict):
         reply = ops_natural.run(project, ctx, "remind", {"text": spans.get("text", "")}, said, CHANNEL, sender, extras, when=spans["when"], routed=True)
         if reply != phrases.text("NAT_NOT_BELIEVED", cfg):
             return _said(reply, extras)
+    if kind == "clarify" and decision.get("why") == "time-ask" and decision.get("op") == "event-create" and decision.get("spans", {}).get("time") and _tag(cfg) in ROUTE_LANGUAGES:
+        return _said(_time_asked(project, ctx, decision, said, sender, extras), extras)
     key = WHY_SENTENCE.get(decision.get("why")) if kind == "clarify" else None
     if key is None:
         _log_ask_again(decision)

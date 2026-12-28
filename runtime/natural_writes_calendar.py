@@ -248,6 +248,35 @@ def times(text: str, tables: list, now):
     return out
 
 
+# --- a new event from the model's words ---------------------------------------------------------------------------------------------------------------
+
+
+def parts(got: dict) -> dict:
+    """What a reading says about the time alone: no title and none in the engine's draft, so that an answer to a question brings none back."""
+    out = {k: got.get(k) for k in ("doubt", "recurring", "reading", "end_ok", "end_clock", "all_day", "day_needed", "date_invalid")}
+    out["slots"] = {k: v for k, v in got["slots"].items() if k in ("start", "end", "_clock", "_end_clock")}
+    out["engine"] = dict(got["engine"], text="") if got.get("engine") else None
+    return out
+
+
+def from_words(span: str, line: str, start, tables: list, now) -> dict:
+    """The time of a new event the check asked about, read from the model's TIME words (`span`), never from the line: the line is only searched for a day or a clock the words
+    leave out. `start` is the model's own start. A reading is kept only when nothing is left out and there is no doubt: (a) a start and an end, the start equal to the model's
+    (an end not after the start is kept as `end_ok` False and asked); (b) a day alone, or two possible hours: the engine's draft, which asks the hour. Anything else is the
+    draft that asks when: a start alone that the check doubted never opens a card."""
+    words, seen = " ".join(str(span or "").split()), " ".join(str(line or "").split())
+    got = times(words, tables, now)
+    at = seen.find(words) if words else -1
+    if at >= 0 and not nt.doubt(seen) and not nt.find(nt.without(seen, [(at, at + len(words))]), tables)["hits"] and not got["recurring"]:
+        slots, engine = got["slots"], got["engine"]
+        if (engine is None and not got["doubt"] and not got["all_day"] and "T" in str(start) and slots.get("start") == start and ("end" in slots or not got["end_ok"])
+                and not (got["reading"] or {}).get("assumed_year")):
+            return parts(got)
+        if engine and (engine["need"] == "reading" or (engine["need"] == "time" and engine.get("day"))):
+            return parts(got)
+    return parts(times("", tables, now))
+
+
 # --- the heads ----------------------------------------------------------------------------------------------------------------------------------------
 
 

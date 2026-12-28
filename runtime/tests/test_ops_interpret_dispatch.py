@@ -217,7 +217,8 @@ def test_an_event_with_no_time_goes_to_its_family_with_the_name_only(world, monk
     prepare(world, monkeypatch, calls, {"text": op("event-create", {"title": "cena con Dana"})})
     assert phone(world, "pon cena con Dana")["reply"] == "CARD-REPLY"
     opened = [c for c in calls if "open_line" in c]
-    assert len(opened) == 1 and opened[0]["seed"] is None and opened[0]["hint"] == "event-create"
+    # the title is the model's checked words, never a closed form's reading of the line (issue 1378): the seed carries it, and no time
+    assert len(opened) == 1 and opened[0]["hint"] is None and opened[0]["seed"] == {"op": "event-create", "time": None, "text": "cena con Dana"}
 
 
 def test_a_refusal_of_the_policy_is_the_sentence_the_typed_command_gets(world, monkeypatch):
