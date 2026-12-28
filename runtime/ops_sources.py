@@ -287,7 +287,7 @@ def _opened(ctx):
     try:
         return sources.Folder(ctx["cfg"], _evidence_base())
     except sources.SourcesError:
-        raise core.OpsError(FOLDER_AWAY, 3) from None
+        raise core.OpsError(FOLDER_AWAY, 1) from None
 
 
 def source_versions(project: str, source_id: str) -> dict:
@@ -301,7 +301,7 @@ def source_versions(project: str, source_id: str) -> dict:
         try:
             held = sources.held_versions(folder, source_id, rows)
         except sources.SourcesError:
-            raise core.OpsError(FOLDER_AWAY, 3) from None
+            raise core.OpsError(FOLDER_AWAY, 1) from None
     return {"source": source_id, "total": core._stored(ctx, ctx["store"].source_version_count, source_id),
             "versions": [{"version": r["version"], "name": (r["catalog"] or {}).get("name") or r["original_name"], "type": r["kind"], "bytes": r["original_bytes"],
                           "label": r["label"], "at": r["imported_at"], "kept": r["version"] in held} for r in rows]}
@@ -324,7 +324,7 @@ def source_version_file(project: str, source_id: str, version: int, channel: str
         try:
             data = sources.original_bytes(folder, row)
         except sources.SourcesError as e:
-            raise core.OpsError({"gone": VERSION_GONE, "folder": FOLDER_AWAY}.get(e.code, VERSION_CHANGED).format(n=version), 3 if e.code == "folder" else 1) from None
+            raise core.OpsError({"gone": VERSION_GONE, "folder": FOLDER_AWAY}.get(e.code, VERSION_CHANGED).format(n=version), 1) from None
     kind = EXTENSION_OF.fullmatch(row["original_name"])
     return {"stream": io.BytesIO(data), "name": f"{source['id']}-v{version}.{kind[1] if kind else 'bin'}", "size": len(data)}
 

@@ -30,7 +30,7 @@ export function remindersView(model, handlers) {
   const canWrite = Boolean(model.canWrite);
   const canSet = model.canSet === undefined ? canWrite : Boolean(model.canSet);     // New reminder; Forget and Restore stay with canWrite
   const actions = canSet ? [button("New reminder", handlers.onNew, { glyph: "plus", cls: "wb-blk-pl-head-btn", key: "new reminder" })] : [];
-  const base = { title: "Reminders", name: "Reminders", actions, sheet: model.sheet };
+  const base = { title: "Reminders", name: "Reminders", actions, sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
 
   /** @param {ReminderRow} r @param {"waiting" | "notSent"} tab */
@@ -155,7 +155,7 @@ export function reminderFormView(model, { onBack, onSet }, prefix = "wb-blk-rem"
   allow(Boolean(!model.onWay && model.time && model.text && model.recipient));
   const back = h("div", { class: "wb-blk-pl-backrow" }, button("Back to reminders", onBack, { kind: "link", glyph: "arrow-left", cls: "wb-blk-pl-back", key: "back to reminders" }));
   return {
-    title: "Reminders", name: "Reminders, new reminder", sheet: model.sheet,
+    title: "Reminders", name: "Reminders, new reminder", sheet: model.sheet, of: model.project,
     body: [back, model.saved ? statusLine(model.saved) : null, section("New reminder", {},
       field({ label: "Time", control: time, help: `Type "14:30", "2027-01-31 09:00" or "in 2h". A time that has passed today means tomorrow.${model.zoneLine ? ` ${model.zoneLine}` : ""}`, error: model.timeError || null, id: `${prefix}-time`, of: model.project }),
       textField,

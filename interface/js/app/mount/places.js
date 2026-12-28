@@ -32,7 +32,8 @@ import { plainFileName } from "../models/upload-name.js";
 import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
-import { failureOf } from "../models/panel-state.js";
+import { failureOf, panelStateOf, waitsAcceptance } from "../models/panel-state.js";
+import { createWaiting } from "../waiting.js";
 import { newPress } from "../../longform/steps-running.js";
 import { keepFieldEscape } from "./detail.js";
 import { createUnsent } from "../unsent.js";
@@ -555,6 +556,10 @@ export function mount(first) {
 
     const id = () => String(ctx.route.objectId || "");
     const descKey = () => store().key(project, "description", id());
+    /** Whether a refusal says the project waits to be accepted: said then as the page says it, never with the service's path or command. @param {unknown} e */
+    const waits = (e) => isObject(e) && waitsAcceptance(/** @type {any} */ (e), ctx.service.state !== "not-accepted" || Boolean(ctx.service.accepted));
+    /** The sentence of a refused write of this source. @param {unknown} e */
+    const why = (e) => (waits(e) ? failureOf({ status: 412 }).text : refusal(e));
     /** The description as the read gives it now. */
     function described() {
       const found = M.sourcesOf(stateOf(R.sources()).value).find((s) => s.id === id());
@@ -582,7 +587,7 @@ export function mount(first) {
           // a refusal of a text the person cancelled meanwhile, or that is read as saved after all, says nothing
           discarded = typeof kept.get(key)?.text !== "string";
           if (discarded || (isObject(e) && e.status === 401)) trip.unknown();
-          else trip.refused(refusal(e));
+          else trip.refused(why(e));
           throw e;
         }
         trip.taken({ after: text, from });
@@ -613,7 +618,7 @@ export function mount(first) {
       try {
         next = done(await send());
       } catch (e) {
-        next = failed(refusal(e));
+        next = failed(why(e));
       }
       busy = false;
       if (disposed || at !== id()) return;
@@ -696,12 +701,13 @@ export function mount(first) {
         }, (e) => {
           busy = false;
           if (disposed || at !== id()) return;
-          memory = { ...memory, line: missing(e) ? M.NEEDS_NEWER : refusal(e) };
+          memory = { ...memory, line: missing(e) ? M.NEEDS_NEWER : why(e) };
           draw();
         });
       },
-      onRetry: () => { for (const read of [R.sources(), R.versions(id()), R.leaves()]) read.reload(); },
+      onRetry: () => { again(); },
     };
+    const again = () => Promise.all([R.sources(), R.versions(id()), R.leaves()].map((read) => read.reload()));
 
     /**
      * Save one version's original file on this device. It is never opened from here: an address made of the bytes has the page's own origin, so a web page
@@ -731,7 +737,7 @@ export function mount(first) {
       } catch (e) {
         if (dropped()) return;
         saving = null;
-        notSavedWords = isObject(e) && e.status === 412 ? failureOf({ status: 412 }).text : M.notSaved(e, v);
+        notSavedWords = waits(e) ? why(e) : M.notSaved(e, v);
         R.versions(at).reload();      // a file cleaned meanwhile loses its Download
       }
       draw();
@@ -750,14 +756,15 @@ export function mount(first) {
       onBack: () => { goBack(objectHash(/** @type {string} */ (project), "archive", "sources")); },
     } });
     keepFieldEscape(screen.panel.el);   // a field with typed text keeps Escape: the panel does not close on it
+    // why the panel cannot be drawn, under the source's own title: the panel opened before never stays under this address (PAGE-STATES)
+    const waiting = createWaiting(f, { onClose: closed, onRetry: again, onBack: () => { goBack(objectHash(/** @type {string} */ (project), "archive", "sources")); } });
 
     function draw() {
       if (disposed || !shown || shown.kind !== "source") return;
       if (of !== id()) { of = id(); memory = {}; file = null; last = ""; forget(); }
       drawing(() => {
-        const state = stateOf(R.sources());
-        const versions = stateOf(R.versions(id()));
-        const leaves = stateOf(R.leaves());
+        const reads = [R.sources(), R.versions(id()), R.leaves()];
+        const [state, versions, leaves] = reads.map(stateOf);
         const key_ = descKey();
         store().show(shower, [key_], heard);
         // a description has no hash: the text read, trimmed, is what a Save was sent over
@@ -771,16 +778,24 @@ export function mount(first) {
         const model = M.sourceModel({ id: id(), sources: state.value, error: state.error, versions: versions.value, versionsError: versions.error,
           leaves: leaves.value, leavesError: leaves.error, canWrite: ctx.can("source-describe") && ctx.can("source-import") && ctx.can("source-refresh"),
           canRemove: ctx.can("source-remove"), canDownload: ctx.can("source-version-file"), canReadMail: ctx.can("mail-read"), back: from, memory: shownMemory });
-        if (!model) return;
+        // the list is what the panel cannot do without; the versions and what leaves are waited for, and a failed one is said in the panel
+        const [listed, ...rest] = reads.map((read) => read.state());
+        const blocked = panelStateOf(ctx.service, [listed]) || (model ? null : panelStateOf(ctx.service, rest.filter((read) => !read.error)));
+        const of_ = `${project}/${id()}`;
+        if (blocked || !model) {
+          last = "";
+          if (blocked) waiting.show({ of: of_, title: id(), name: `Source ${id()}`, back: from, sheet: { kind: "panel" }, state: blocked });
+          return;
+        }
         // what is typed is not in the key: a key press never draws the panel again
         const key = JSON.stringify({ ...model, description: model.saved ?? model.description, saved: undefined, began: undefined, editing: undefined });
         if (key === last && shows(f, screen.panel.el)) return;
         last = key;
-        screen.set({ source: { ...model, project } });
+        waiting.give(() => screen.set({ source: { ...model, project } }), of_);
       });
     }
 
-    return { kind: "source", draw, close() { forget(); of = null; store().show(shower, [], null); screen.set({ source: null }); } };
+    return { kind: "source", draw, close() { forget(); of = null; waiting.dispose(); store().show(shower, [], null); screen.set({ source: null }); } };
   }
 
   // --- the reminders panel (SCREEN-17) -----------------------------------------------------------------------------------------------------

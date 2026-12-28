@@ -100,6 +100,12 @@ def test_a_version_whose_file_was_cleaned_is_listed_and_says_so(case):  # noqa: 
     assert str(e.value) == GONE
 
 
+def test_a_link_in_the_place_of_a_file_is_never_told_as_the_file_still_kept(case):  # noqa: F811
+    import_file(case, "survey.csv", CSV)
+    spoil("link", original(case), case.tmp)      # a link to the very bytes of the record: the list does not follow it
+    assert [(v["version"], v["kept"]) for v in versions(case)["versions"]] == [(1, False)]
+
+
 def test_the_list_opens_no_file_and_holds_the_newest_ones_with_the_whole_number_beside_them(case, monkeypatch):  # noqa: F811
     for n in range(5):
         import_file(case, "survey.csv", CSV + f"x,{n}\n")
@@ -109,13 +115,17 @@ def test_the_list_opens_no_file_and_holds_the_newest_ones_with_the_whole_number_
     assert [v["version"] for v in got["versions"]] == [5, 4, 3] and got["total"] == 5
 
 
-def test_a_folder_that_cannot_be_read_is_said_and_never_drawn_as_files_that_are_gone(case):  # noqa: F811
+def test_a_folder_that_cannot_be_read_is_said_and_never_drawn_as_files_that_are_gone(case, tmp_path):  # noqa: F811
     import_file(case, "survey.csv", CSV)
+    svc, pid, _ = serve(case, tmp_path)
     case.folder.rename(case.tmp / "elsewhere")
     for call in (lambda: versions(case), lambda: ops.source_version_file(case.path, "survey", 1)):
         with pytest.raises(ops.OpsError) as e:
             call()
-        assert str(e.value) == AWAY
+        assert str(e.value) == AWAY and e.value.code == 1, "a refusal: 412 is kept for a project that waits to be accepted"
+    for tail in ("/sources/survey/versions", "/sources/survey/versions/1/file"):
+        status, _, body = get(svc, pid, tail)
+        assert (status, body if isinstance(body, dict) else json.loads(body)) == (409, {"error": "refused", "message": AWAY}), tail
 
 
 # --- the bytes -------------------------------------------------------------------------------------------------------------------------

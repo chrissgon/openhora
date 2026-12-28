@@ -1050,3 +1050,23 @@ console.log(JSON.stringify({ unread: unread.textContent, busy: downloads.map((n)
     assert "This could not be read." in out["unread"] and "No versions yet." not in out["unread"]
     assert out["busy"] == [["Downloading...", "true", True, "open price-list"], ["Downloading...", "true", True, "open price-list v1 a.csv"],
                            ["Download", "true", True, "open price-list v2 a.csv"]]
+
+
+@needs_node
+def test_a_panel_drawn_again_for_the_same_thing_stays_where_it_was_scrolled(tmp_path):
+    out = run_node(tmp_path, r'''
+import "@FAKE@";
+import { createPlacePanel } from "@JS@/blocks/place-panel.js";
+const panel = createPlacePanel({ onClose() {} });
+const view = (extra) => ({ title: "plans", name: "Source plans", body: [document.createElement("p")], ...extra });
+const body = () => panel.el.querySelector(".wb-blk-pl-body");
+const out = {};
+const after = (name, next) => { panel.set(view()); body().scrollTop = 140; panel.set(view(next)); out[name] = body().scrollTop || 0; };
+after("same", {});
+after("another", { title: "page", name: "Source page" });
+after("view", { name: "Source plans, new" });
+after("project", { of: "another" });
+after("back", { back: "Archive" });
+console.log(JSON.stringify(out));
+''')
+    assert out == {"same": 140, "another": 0, "view": 0, "project": 0, "back": 0}

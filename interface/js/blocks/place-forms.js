@@ -29,7 +29,7 @@ export const INSTRUCTIONS_MAX = 4000;
  * @returns {import("./place-panel.js").PanelView}
  */
 export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onRetry }, prefix = "wb-blk-ins") {
-  const base = { title: "Instructions", name: "Instructions", sheet: model.sheet };
+  const base = { title: "Instructions", name: "Instructions", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   const area = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "8", maxlength: String(INSTRUCTIONS_MAX), text: model.text });
   const counted = (/** @type {string} */ t) => `${t.length} of ${INSTRUCTIONS_MAX} characters`;
@@ -80,7 +80,7 @@ export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onR
  * @returns {import("./place-panel.js").PanelView}
  */
 export function heldFilesView(model, { onDiscard, onAdd, onRetry }) {
-  const base = { title: "Held files", name: "Held files", sheet: model.sheet };
+  const base = { title: "Held files", name: "Held files", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   if (!model.files.length && !model.decisions.length) {
     return { ...base, body: [emptyBlock("No file is held. A file sent from a messaging app waits here until you add it as a source or discard it.")] };
@@ -114,7 +114,7 @@ export function heldFilesView(model, { onDiscard, onAdd, onRetry }) {
  * @returns {import("./place-panel.js").PanelView}
  */
 export function routinesView(model, handlers) {
-  const base = { title: "Routines", name: "Routines", sheet: model.sheet };
+  const base = { title: "Routines", name: "Routines", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const canWrite = Boolean(model.canWrite);
   const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new", "data-part": "new-routine" }, h("summary", { "data-key": "new routine" }, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
@@ -166,7 +166,7 @@ export const LAN_LINE = "Recordings, stills and videos are added, seen and downl
  * @returns {import("./place-panel.js").PanelView}
  */
 export function videosView(model, handlers, prefix = "wb-blk-vid") {
-  const base = { title: "Videos", name: "Videos", sheet: model.sheet };
+  const base = { title: "Videos", name: "Videos", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const lanLine = () => h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-lan", text: LAN_LINE });
   const select = h("select", { class: "pui-input wb-blk-pl-select" }, ...model.posts.map((p) => h("option", { text: p })), h("option", { value: "", text: "Choose a post" }));

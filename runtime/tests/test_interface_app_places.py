@@ -1141,3 +1141,150 @@ out.waits = p().textContent;
     assert out["oneAtATime"] == [1], "one download at a time"
     assert out["aborted"] is True and out["fresh"] == 0 and out["saved"] == 0, "the answer of a panel that was left saves nothing"
     assert "/srv/x" not in out["waits"] and "accept-config" not in out["waits"]
+
+
+# --- after review 1 of the versions (PAGE-HALVES) ----------------------------------------------------------------------------------------
+
+WAITS = "This project's settings wait to be accepted. Until then its agents do not work."
+MAIL_SOURCES = {**SOURCES, "sources": [{**SOURCE, "type": "mail"}]}
+
+
+@needs_node
+def test_a_download_refused_with_412_says_the_project_waits_only_when_the_answer_means_it(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+const press = async (error) => { fail.sourceVersionFile = error; buttons(t.panel(), "Download")[0].click(); await settle(); return all(t.panel()).find((n) => String(n.attrs && n.attrs.class).includes("wb-blk-pl-openerr")).textContent; };
+out.plain = await press(apiError(412, "not_configured", "the folder /srv/x is not set"));
+out.command = await press(Object.assign(apiError(412, "not_accepted", "run accept-config /srv/x"), { next: "accept-config /srv/x" }));
+t.ctx.service = { state: "not-accepted", accepted: false, command: null, message: null };
+out.listed = await press(apiError(412, "not_accepted", "run accept-config /srv/x"));
+""")
+    assert out["plain"] == "This could not be read.", "a 412 with no command, of a project listed as accepted, is not a project that waits (W2-191)"
+    assert out["command"] == WAITS and out["listed"] == WAITS
+
+
+@needs_node
+def test_the_two_rights_of_the_page_are_asked_before_a_download_is_offered(tmp_path):
+    out = mount_run(tmp_path, r"""
+const count = async (can, sources) => {
+  api.sources = answer("sources", sources);
+  const t = setup(R.objectHash(PID, "source", SID), { can });
+  await settle(); t.redraw();
+  return all(t.panel()).filter((n) => n.tagName === "BUTTON" && n.textContent.trim() === "Download").length > 0;
+};
+out.both = await count(() => true, MAIL);
+out.noFile = await count((op) => op !== "source-version-file", SOURCES);
+out.noMail = await count((op) => op !== "mail-read", MAIL);
+out.fileOfAFile = await count((op) => op !== "mail-read", SOURCES);
+""", MAIL=MAIL_SOURCES)
+    assert out == {"both": True, "noFile": False, "noMail": False, "fileOfAFile": True}
+
+
+@needs_node
+def test_a_saved_files_address_stays_until_the_next_one_and_a_refusal_reads_the_list_again(tmp_path):
+    out = mount_run(tmp_path, r"""
+const made = []; const gone = [];
+URL.createObjectURL = () => { made.push(`blob:${made.length}`); return made[made.length - 1]; };
+URL.revokeObjectURL = (u) => { gone.push(u); };
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+const press = async () => { buttons(t.panel(), "Download")[0].click(); await settle(); };
+await press();
+out.first = [...gone];
+await press();
+out.second = [...gone];
+const reads = () => calls.filter((c) => c[0] === "sourceVersions").length;
+const before = reads();
+fail.sourceVersionFile = apiError(409, "refused", "Version 2 no longer has its file: only the newest versions keep theirs.");
+await press();
+out.again = reads() - before;
+""")
+    assert out["first"] == [], "the address is not given back at once: the browser is still saving"
+    assert out["second"] == ["blob:0"]
+    assert out["again"] == 1, "a file cleaned meanwhile loses its Download"
+
+
+@needs_node
+def test_the_description_opened_with_the_pencil_stays_open_when_the_panel_is_drawn_again(tmp_path):
+    out = mount_run(tmp_path, r"""
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+byLabel(t.panel(), "Edit description").click();
+buttons(t.panel(), "Download")[0].click();
+await settle(); t.redraw();
+out.open = all(t.panel()).find((n) => String(n.attrs && n.attrs.class).includes("wb-blk-pl-edit")).hidden === false;
+""")
+    assert out["open"] is True
+
+
+@needs_node
+def test_a_late_read_of_the_versions_says_loading_under_the_sources_title(tmp_path):
+    out = mount_run(tmp_path, r"""
+let done;
+api.sourceVersions = () => new Promise((ok) => { done = ok; });
+const t = setup(R.objectHash(PID, "archive", "sources"));
+await settle(); t.redraw();
+t.go(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.late = [t.panel().attrs["aria-label"], all(t.panel()).find((n) => n.tagName === "H2").textContent, t.panel().textContent.includes("Loading..."), t.panel().textContent.includes("Remove from Archive")];
+done(VERSIONS); await settle(); t.redraw();
+out.read = [t.panel().textContent.includes("Loading..."), t.panel().textContent.includes("Remove from Archive")];
+""")
+    assert out["late"] == [f"Source {SID}", SID, True, False], "the panel opened before never stays under the source's address"
+    assert out["read"] == [False, True]
+
+
+@needs_node
+def test_the_source_panel_of_a_project_that_waits_says_the_pages_sentence_with_no_path_or_command(tmp_path):
+    out = mount_run(tmp_path, r"""
+const waits = () => Object.assign(apiError(412, "not_accepted", "the settings /srv/x (sha256 abc123) wait: run accept-config /srv/x"), { next: "accept-config /srv/x" });
+fail.sources = waits();
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.read = t.panel().textContent;
+delete fail.sources;
+const u = setup(R.objectHash(PID, "source", SID));
+await settle(); u.redraw();
+fail.sourceRefresh = waits(); fail.sourceRemove = waits(); fail.sourceDescribe = waits();
+const changed = [];
+buttons(u.panel(), "Remove from Archive")[0].click(); await settle();
+changed.push(u.panel().textContent);
+byLabel(u.panel(), "Edit description").click();
+const area = all(u.panel()).find((n) => n.tagName === "TEXTAREA"); area.value = "other words"; (area.listeners.input || []).forEach((fn) => fn({}));
+buttons(u.panel(), "Save")[0].click(); await settle();
+changed.push(u.panel().textContent);
+out.writes = changed;
+""")
+    for text in (out["read"], *out["writes"]):
+        assert WAITS in text and "/srv/x" not in text and "accept-config" not in text and "abc123" not in text
+
+
+@needs_node
+def test_a_press_on_a_rows_download_leaves_the_panel_in_place_and_a_refusal_is_brought_into_view(tmp_path):
+    out = mount_run(tmp_path, r"""
+const { FakeNode } = await import("@FAKE@");
+const cls = (n) => (n.attrs && n.attrs.class) || "";
+globalThis.getComputedStyle = (n) => ({ overflowY: cls(n).includes("wb-blk-pl-body") ? "auto" : "visible" });
+Object.assign(FakeNode.prototype, { scrollHeight: 1400, clientHeight: 800, getBoundingClientRect() { return cls(this).includes("wb-blk-pl-openerr") ? { left: 0, top: 20, bottom: 40 } : { left: 0, top: 100, bottom: 900 }; } });
+let held;
+api.sourceVersionFile = () => new Promise((done, fail_) => { held = { done, fail_ }; });
+api.sourceVersions = answer("sourceVersions", MANY);
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+const body = () => all(t.panel()).find((n) => cls(n).includes("wb-blk-pl-body"));
+buttons(t.panel(), "Show all 5")[0].click();
+body().scrollTop = 500;
+byLabel(t.panel(), "Download v1 plans.csv").click();
+out.pressed = body().scrollTop || 0;
+body().scrollTop = 500;
+held.done({ blob: new Blob(["x"]), name: "a-v1.csv" }); await settle();
+out.saved = body().scrollTop || 0;
+body().scrollTop = 500;
+byLabel(t.panel(), "Download v1 plans.csv").click();
+body().scrollTop = 500;
+held.fail_(apiError(409, "refused", "Version 1 no longer has its file: only the newest versions keep theirs.")); await settle();
+out.refused = body().scrollTop;
+""", MANY=MANY)
+    assert out["pressed"] == 500 and out["saved"] == 500, "the panel stands where the press was made"
+    assert out["refused"] == 500 - (100 - 20) - 8, "the refusal above is brought into view"

@@ -53,7 +53,7 @@ export const CHANGED_DESCRIPTION = "The description changed after you started wr
  * @returns {import("./place-panel.js").PanelView}
  */
 export function sourceView(model, handlers, prefix = "wb-blk-src") {
-  const base = { title: model.id, name: `Source ${model.id}`, back: model.back, sheet: model.sheet };
+  const base = { title: model.id, name: `Source ${model.id}`, back: model.back, sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry, model.id)] };
   const isFile = model.type === "file";
   const canWrite = Boolean(model.canWrite);
@@ -125,10 +125,11 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   } else if (!isFile) {
     acts.append(button("Check for updates", handlers.onCheck, { glyph: "refresh-cw", key: `check ${model.id}` }));
   }
+  const refused = model.openRefused ? h("p", { class: "wb-blk-pl-para wb-blk-pl-openerr", role: "alert", text: model.openRefused }) : null;
   const summary = h("section", { class: "wb-blk-pl-sect wb-blk-pl-sum", "aria-label": "Summary" },
     h("p", { class: "wb-blk-pl-sumline" }, badges, h("span", { class: "wb-blk-t-small wb-blk-t-muted", text: summaryLine(model) })),
     desc, canWrite ? editor : null, acts, uploadBox,
-    model.openRefused ? h("p", { class: "wb-blk-pl-para wb-blk-pl-openerr", role: "alert", text: model.openRefused }) : null,
+    refused,
     !isFile ? para(model.lastChecked ? `Last checked ${model.lastChecked}` : "Not checked yet.", "wb-blk-t-small wb-blk-t-muted") : null,
     model.staleLine ? h("p", { class: "wb-blk-t-small wb-blk-pl-stale", text: model.staleLine }) : null,
     model.changed && canWrite ? note("warn", "The file changed outside openhora.", button(`Keep as version ${model.changed}`, handlers.onKeep, { kind: "solid", cls: "wb-blk-pl-small-btn", key: `keep ${model.id}` })) : null);
@@ -177,5 +178,5 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
     button("Remove from Archive", handlers.onRemove, { glyph: "trash-2", cls: "wb-blk-pl-remove", key: `remove ${model.id}` }),
     para("Agents stop reading it. Its files stay, and you can bring it back from Removed in the Archive.", "wb-blk-t-small wb-blk-t-muted")) : null;
 
-  return { ...base, body: [summary, details, versionsSection, leaves(model.leave || [], model.never || []), cmd, remove] };
+  return { ...base, heed: refused, body: [summary, details, versionsSection, leaves(model.leave || [], model.never || []), cmd, remove] };
 }
