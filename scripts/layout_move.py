@@ -20,7 +20,8 @@ committed, folders left empty stay. There is no flag that answers for the person
 docs/workbench/state.md, or when it cannot be read: what is registered there would not be known.
 
 Limits: a folder this makes gets the usual mode (0755 with the usual umask), also for a file that came from a folder
-only its owner could open. Links written in other forms than Markdown's and src/href of HTML are not followed.
+only its owner could open. Links written in other forms than Markdown's and src/href of HTML are not followed. In a project
+without git, hidden folders are not searched for files that mention an old place.
 
 exit codes: 0 moved, or nothing to move; 1 not moved, or stopped half way; 2 usage error or not a workbench
 project. Everything is printed on stdout, diagnostics on stderr. Standard library only. Runs on Python 3.9, on a

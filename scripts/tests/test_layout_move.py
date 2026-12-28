@@ -506,6 +506,12 @@ def test_relative_links_to_the_old_place_are_found(tmp_path):
                      "docs/marketing/plan.md"]
 
 
+def test_an_encoded_space_in_a_link_is_read_as_a_space(tmp_path):
+    root = project(tmp_path, names=("a b.svg",))
+    put(root, "docs/marketing/plan.md", "![x](pieces/a%20b.svg)\n")
+    assert under(cli(root, "--list").stdout, OLD + "a b.svg") == [MENTIONS + "docs/marketing/plan.md"]
+
+
 def test_a_hidden_folder_that_git_ignores_is_not_searched(tmp_path):
     root = project(tmp_path, names=("a.svg",))
     git(root, "init", "-q")
