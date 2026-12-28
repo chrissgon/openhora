@@ -79,6 +79,15 @@ LEADING = "*_#>`- \t"
 LIST_ITEM = re.compile(r"^(\s*)(?:\d+[.)]|[-*+]|Q\d+:)\s+(.*)$")
 QUESTIONS_FOLLOW = re.compile(r"^(?:open questions|questions)(?: for you)?:?$", re.I)
 PHRASE_KEYS = ("missing_input", "question_intros", "gate_questions")
+# The fixed line the runtime asks a code step to end its reply with (LEFT_ASK, #1589): the run says itself whether all of
+# its task is done, and code reads that line and nothing else of the text. Only `none` says that nothing is left.
+LEFT_ASK = ("End your reply with one line of its own, in English whatever the language of the reply, and after a closing "
+            "question when there is one: `Left undone: none` when everything this task asks is done and you ask the person "
+            "nothing; otherwise `Left undone: ` and, on the same line, what is missing or waits for an answer. Name there "
+            "what this task asks and you did not do, also when it is said above. Something outside this task goes in the "
+            "reply, never on that line.")
+LEFT_LINE = re.compile(r"^[ \t]*(?:[-*+][ \t]+)?[*_`]*Left undone:[*_`]*[ \t]*(.*?)[*_`\s]*$", re.I)
+NOTHING_LEFT = "none"
 
 
 def _plain(text: str) -> str:
@@ -265,6 +274,29 @@ def review_verdict(texts):
     return None if not found or None in found else max(found, key=VERDICTS.index)
 
 
+def left_undone(response: str) -> tuple:
+    """(the reply without its fixed lines, what they say): NOTHING_LEFT, the text of the first line that says anything else
+    (it may be ""), or None when the reply has no such line. A line inside a code fence is no fixed line."""
+    kept, said, fence = [], [], ""
+    for line in (response or "").splitlines():
+        mark = FENCE.match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
+                fence = ""
+        elif mark:
+            fence = mark.group(1)
+        else:
+            found = LEFT_LINE.match(line)
+            if found:
+                said.append(found.group(1).strip("*_` \t"))
+                continue
+        kept.append(line)
+    if not said:
+        return response, None
+    left = [text for text in said if text.rstrip(".").lower() != NOTHING_LEFT]
+    return "\n".join(kept).rstrip(), left[0] if left else NOTHING_LEFT
+
+
 def classify(response: str, changes: dict, outputs_written, outputs_missing, output_texts, *, facts=None) -> tuple:
     """(ending, why) of a completed run.
 
@@ -316,7 +348,19 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
 
     With facts, "the reply's last line ends with a question mark" also holds when the reply closes with a list of
     questions (_closes_with_question_list, WP-3.20): its last paragraph is a numbered or bulleted list whose items
-    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow."""
+    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow.
+
+    With facts["asks_left"] (the run was given LEFT_ASK, #1589) the reply is read without its fixed line, and only `done`
+    changes: it stays `done` when the line says `none`; it is `draft_with_questions` when the line names what is left; and
+    it is `unclassified` when there is no such line, since the run was asked and did not say."""
+    if (facts or {}).get("asks_left"):
+        rest, left = left_undone(response)
+        ending, why = classify(rest, changes, outputs_written, outputs_missing, output_texts, facts={**facts, "asks_left": False})
+        if ending != "done" or left == NOTHING_LEFT:
+            return ending, why
+        if left is None:
+            return "unclassified", "the reply does not say, in its fixed line, whether anything of the task is left undone"
+        return "draft_with_questions", "the reply says, in its fixed line, that part of the task is left undone"
     lines = _lines(response)
     last_asks = _last_asks(lines)
     changed = list(changes.get("created") or []) + list(changes.get("modified") or []) + list(changes.get("deleted") or [])
