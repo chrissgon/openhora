@@ -25,7 +25,7 @@ Skills never keep state inside this repository. Everything they produce for a pr
     ├── ai/                       # opportunity.md, requirements.md, evals/, governance.md
     ├── delivery/                 # repo-baseline.md, runbooks/, releases/, incidents/
     ├── marketing/                # messaging.md (with messaging.lint.json), launch-plan.md, calendar.md, content/<post>.md, social-profiles.md, campaigns/, engagement-policy.md, engagement-inbox.md, engagement-log.jsonl
-    ├── security/                 # audit-<date>.md, vetting-<skill>-<date>.md: the records of core-security-audit, in the workbench or in a project that vets a skill
+    ├── security/                 # audit-<date>.md, vetting-<skill>-<date>.md: the records of core-security-audit, in the workbench or in a project that vets a skill (the record of an imported skill goes in that import's `evals/import/`)
     └── outputs/                  # <name>.csv, .xlsx, .docx, .pdf: files the task runtime's export steps make from a document of the project (runtime/step_export.py; no skill declares it)
 ```
 
