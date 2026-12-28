@@ -162,6 +162,7 @@ import lease  # noqa: E402  (the same folder: a database or a lock is refused in
 import load_once  # noqa: E402  (the same folder: a file loaded by path, once, whatever the threads)
 import mail_address  # noqa: E402  (the same folder: the form of the outbox's sender)
 import operations  # noqa: E402  (the same folder: the groups and the ceilings the key "channels" is checked against)
+import other_models  # noqa: E402  (the same folder: the check of the key "other_models")
 import person_text  # noqa: E402  (the same folder: the bounds of the key "text_limit")
 import phrases  # noqa: E402  (the same folder: the sentence of an account that is not set up)
 import sources  # noqa: E402  (the same folder: the paths rules of the key "sources_dir")
@@ -171,7 +172,7 @@ REQUIRED = ("workbench", "data_dir", "store_db", "sources_dir")
 # The top-level keys of the task runtime: the three required ones and every key this module checks or passes on.
 TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_agents", "handlers", "task_board", "documents",
                      "protected_paths", "code", "dependencies", "max_cost_usd_per_run", "model_prices", "messaging", "channels",
-                     "max_running", "default_model", "price_max_age_days", "run_retention_days", "source_versions_kept",
+                     "max_running", "default_model", "other_models", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
                      "imported_skills", "conversation", "text_limit")
 # The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
@@ -257,6 +258,12 @@ def load(project: str) -> dict:
     out["handlers"] = _handlers(raw.get("handlers"), out["area_agents"])
     out["model_prices"] = _model_prices(raw.get("model_prices"))
     out["default_model"] = _default_model(raw.get("default_model"))
+    try:
+        out["other_models"] = other_models.checked(os.path.dirname(HERE), raw.get("other_models"))
+        if out["default_model"] in out["other_models"] and not other_models.is_listed(os.path.dirname(HERE), out["default_model"]):
+            raise ValueError(f"default_model: {out['default_model']} is in other_models, and a model you added is never the default: name it on a request, a task or an agent")
+    except ValueError as e:
+        raise ConfigError(f"runtime.json {e}") from None
     out["price_max_age_days"] = _price_max_age(raw)
     out["policies"] = _policies(raw.get("policies"))
     out["messaging"] = _messaging(raw.get("messaging"), out["policies"])

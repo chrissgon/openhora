@@ -580,3 +580,19 @@ def test_a_reader_of_a_backlog_s_task_that_fails_is_a_refusal_of_the_platform(tm
     with pytest.raises(plan.PlanRefusal) as refused:
         plan._read_task(str(script), str(tmp_path / "backlog.md"), "T-app-1")
     assert re.fullmatch(r"task T-app-1 of the backlog could not be read: " + said, str(refused.value)), str(refused.value)
+
+
+def test_a_request_on_a_model_with_no_limit_says_it_in_the_reply_and_on_the_card_of_a_delivery_routed_again(tree, monkeypatch):
+    """NO-LIMIT-1: every card that adds tasks says it before the yes, and the reply to a line says it in the person's language."""
+    monkeypatch.setattr(ops.ops_models, "mark_no_limit", lambda ctx, request, tasks: [t.update(no_money_limit="own") or t for t in tasks])
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    path, line = str(tree["project"]), phrases.en("PLAN_NO_LIMIT").format(model="own")
+    out = ops.route(path, ops.request(path, "Make the invented studio known.", title="Invented request")["request"])
+    assert line in ops.pending(path, out["pending_id"])["body"]
+    approve(tree, out["pending_id"])
+    accept = ops.pending(path, run_and_release(tree)["after"]["reroute"]["pending_id"])
+    assert line in accept["body"].splitlines()
+    reply(tree, FLOW)
+    configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "autonomous", "max_runs_per_day": 60, "max_usd_per_day": 9.0}})
+    assert line in json.dumps(ops.say(path, "Add the page for every group."))

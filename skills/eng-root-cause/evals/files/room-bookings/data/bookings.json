@@ -1,0 +1,5 @@
+[
+  { "id": 76, "room": "Birch", "start": "09:00", "length": "1:00:00" },
+  { "id": 77, "room": "Alder", "start": "10:00", "length": "1:30" },
+  { "id": 78, "room": "Birch", "start": "14:00", "length": "0:45:00" }
+]

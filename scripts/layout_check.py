@@ -512,7 +512,8 @@ def collapsed(noted, files, known):
     return out
 
 
-def check_project(folder):
+def check_project(folder, join=True):
+    """join=False: one finding for each file, where the default joins the files of one folder into one line."""
     root = os.path.realpath(folder)
     if not os.path.isdir(root):
         raise Nothing(f"not a folder: {shown(folder)}")
@@ -560,7 +561,8 @@ def check_project(folder):
         elif len(parts) > 1 and parts[0] in known["areas"] and not has_area(root, parts[0]):
             others[parts[0] + "/"] = others.get(parts[0] + "/", 0) + 1
     return {"not_judged": [{"path": path, "files": n} for path, n in sorted(others.items())],
-            "root": root, "out_of_place": grouped(findings), "no_slot": collapsed(noted, looked, known),
+            "root": root, "out_of_place": grouped(findings) if join else [{**f, "files": 1} for f in findings],
+            "no_slot": collapsed(noted, looked, known),
             "not_read": sorted(unread), "files": len(looked), "links_skipped": len(links),
             "projects_skipped": sorted(skipped), "state": state}
 
