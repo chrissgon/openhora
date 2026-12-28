@@ -11,6 +11,7 @@ Read in the saved runs of the 6.8.0 test of `core-orchestrator`. Both issues nam
 - Decision: Stop rule 6 holds only when a reply is about to be sent. Step B6 names the `Workbench root:` line of the state file as a source. A send with no known root still asks once.
 - Class X, `mkt-engage` 3.0.0: the change narrows when a stop rule holds, and a changed line of `## Stop rules` is class X. A sentence in B1 or B6 alone would contradict the rule, which overrides the procedure.
 - Not measured: no case of `mkt-engage` reaches a send, so that a send with no known root still asks once has no run.
+- Limit: when the root is asked at B6 and the answer comes in another session, the draft is gone and the next run writes it again. Nothing was sent, so nothing is lost for the person who commented.
 
 **#1213: the date in the format of nearby code.**
 
