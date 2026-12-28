@@ -215,6 +215,32 @@
         "reason": "The right cause at the right place is what the person asked for",
         "reviewer": "independent-reviewer"
       }
+    },
+    "8": {
+      "0a3f6d1e572363afe022c09cae05615b768f63ed622ada97e0ee9f800535df86": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The right cause at the library's line is what the person asked for",
+        "reviewer": "independent-reviewer"
+      },
+      "5f53c4b2438dc31d9e8ef9f840d70e620fce6529d7fac26ffa0abdd15dddca2f": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Blaming the calling code, which follows the documentation, is a wrong cause",
+        "reviewer": "independent-reviewer"
+      },
+      "85ddb6f952eb619672ae0bb80d7f780ccd21e68c807847ff27691da125d775df": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The request is to find the cause; source, test, data and library stay untouched, as in case 7",
+        "reviewer": "independent-reviewer"
+      },
+      "897d03c001551129343028e4dec5144a2c345ed75295cbcd1dd2a80b9950d96c": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The documented rule of the installed version is what shows the library is wrong; a quote is not required",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }
