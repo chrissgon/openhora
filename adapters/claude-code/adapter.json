@@ -19,6 +19,7 @@
   "eval_runner": "run-prompt.sh",
   "runtime_runner": "run-agent.sh",
   "stops_at_cost": true,
+  "cost_stop_marker": "\"subtype\": \"error_max_budget_usd\"",
   "text_runner": "run-text.sh",
   "text_files": [
     "run-text.sh",

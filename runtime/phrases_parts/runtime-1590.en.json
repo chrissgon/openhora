@@ -1,0 +1,9 @@
+{
+  "package": "runtime-1590",
+  "table": {
+    "TASK_LIMIT_USD": "This task stopped because it reached the most that one task may use ({limit} USD). It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.",
+    "TASK_LIMIT_USD_FILES": "This task stopped because it reached the most that one task may use ({limit} USD). It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: {count}. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.",
+    "TASK_LIMIT_TOKENS": "This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.",
+    "TASK_LIMIT_TOKENS_FILES": "This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: {count}. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work."
+  }
+}
