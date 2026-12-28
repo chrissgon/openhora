@@ -40,6 +40,14 @@ provider host the route names, over HTTPS, with an Authorization header made fro
     max_tokens (the route's "default_reserve_tokens" when it has none) until its answer is counted. Input tokens are
     not reserved, so the count can pass the budget by the input of the requests that were under way, and a request
     already under way is never cut off;
+  - when started with --budget-usd and --prices (the task runtime; a test of the lab passes neither), counts dollars too:
+    each answer at the price of the model its request named and of the size of its prompt, and the web searches the provider
+    made for it, in the meter file as "usd"; where the provider says what an answer cost, the larger of the two. It answers
+    429 once the dollars counted reach the amount. The most a request can cost is reserved while it is under way: its prompt,
+    a token for each byte of its body, and the longest answer it asks for. A request that finds no room only because of the
+    ones under way waits for them, behind those that came before it (ROOM_WAIT_SECONDS at most, then 503, which is no limit of an account); one that is alone is
+    let through while the amount is not reached. So the count can pass the amount by one request, whatever a run sends at once.
+    A request that asks for another price (PRICED_APART) is refused;
   - fails closed: once a metered answer could not be read, so that the run's tokens can no longer be counted, it
     answers every later request to a model endpoint with 429 saying so;
   - writes the meter when a request is admitted and when it ends, with the requests under way ("in_flight"), and on
@@ -57,18 +65,22 @@ provider is a CONNECT tunnel through it, so the egress proxy's allow list still 
 Usage:
   keyproxy.py --route <route-provider.json> --upstream-model <name> [--upstream-model <name> ...]
               [--model <id>] [--pin <provider>] [--run <id>] [--meter <file>] [--budget-tokens <n>]
+              [--budget-usd <amount> --prices <JSON: {upstream model: price entry}>]
               [--listen <address>] [--port <n>] [--upstream <https URL>] [--cafile <pem>]
 The key is read from the environment variable the route names ("secret"); without it the proxy does not
 start (exit 2). --upstream and --cafile put a test's stand-in in the provider's place; the executor passes
 them only when its caller does, and a real run never does.
 """
 import argparse
+import hashlib
 import http.client
 import http.server
 import json
 import os
 import re
+import select
 import signal
+import socket
 import ssl
 import sys
 import threading
@@ -102,6 +114,14 @@ ACCEPTED = ("gzip", "deflate", "identity")  # the encodings UsageReader decodes:
 CHUNK = 65536  # the most of a compressed answer expanded at once
 DECODED_LIMIT = 1 << 30  # the most one answer may expand to before it is given up on as unreadable
 DRAIN_LIMIT = 64 * 1024 * 1024  # the most of an answer read on after the run hung up
+ROOM_WAIT_SECONDS = 240  # the longest a request waits for the dollars reserved by the ones under way (the runners wait 600)
+LONGEST_ANSWER = 128_000  # the answer reserved for a request that names no longest one
+WHOLE_WINDOW = 1_000_000  # the prompt reserved for a request whose bytes do not say its size: the largest window of the models
+PROMPT_EXTRA = 2000  # what a provider adds to a prompt by itself (the text that explains the tools: at most 804 tokens and 974 for one tool)
+PICTURE_TOKENS = 6000  # the prompt reserved for one picture sent in the body, above the most a model counts for one
+PLAIN_BLOCKS = frozenset(("text", "thinking", "redacted_thinking", "tool_use", "server_tool_use", "web_search_tool_result"))  # their bytes say their size
+WEB_SEARCH_USD = 0.01  # one search of the provider's web search tool (platform.claude.com, pricing, read 2026-12-28)
+PRICED_APART = {"speed": ("standard",), "inference_geo": ("global",)}  # body keys whose other values change the price
 UNKNOWN_LISTED = 20  # the unreadable responses the meter file names one by one (the count is always whole)
 
 
@@ -235,6 +255,18 @@ def openrouter_usage(usage):
     return {"input": prompt - read - written, "output": completion, "cache_read": read, "cache_write": written}, None
 
 
+def beside_tokens(usage):
+    """{"searches": web searches the provider made, "said_usd": the cost it states}, each only when the usage says it."""
+    found = {}
+    if isinstance(usage, dict):
+        used, cost = usage.get("server_tool_use"), usage.get("cost")
+        if isinstance(used, dict) and whole(used.get("web_search_requests")):
+            found["searches"] = used["web_search_requests"]
+        if isinstance(cost, (int, float)) and not isinstance(cost, bool) and 0 <= cost < float("inf"):
+            found["said_usd"] = float(cost)
+    return found
+
+
 class UsageReader:
     """Reads the usage out of one response as its bytes pass, keeping nothing else of it. feed() every block;
     finish() returns ({kind: tokens}, None) or (None, why). A response it cannot read (an encoding it does not
@@ -255,6 +287,7 @@ class UsageReader:
             self.problem = self.problem or "the response uses a content encoding the key proxy does not decode"
         self.buffer = bytearray()
         self.start = self.delta = self.last = None
+        self.extra = {}  # what a usage says beside the tokens, for MoneyMeter: the web searches, the cost the provider states
         self.decoded = 0
 
     def feed(self, block):
@@ -335,7 +368,9 @@ class UsageReader:
             return None, self.problem
         if not complete:
             return None, "the response was cut off before its usage"
-        convert = anthropic_usage if self.style == "anthropic-messages" else openrouter_usage
+        def convert(usage):
+            self.extra = beside_tokens(usage)
+            return (anthropic_usage if self.style == "anthropic-messages" else openrouter_usage)(usage)
         if self.stream:
             if self.buffer:
                 self.line(bytes(self.buffer))
@@ -380,24 +415,29 @@ class Meter:
         """True once a metered answer could not be read: the run's tokens can no longer be counted."""
         return self.unknown_responses > 0
 
-    def admit(self, reserve, path=None):
+    def admit(self, reserve, path=None, model=None, gone=None, most=None):
         """Let a request in, reserving `reserve` tokens for it, unless the tokens counted and the ones reserved by the
         requests under way already reach the budget. The check and the reservation are one step, so parallel
         requests cannot all pass it. Returns the request's ticket (a whole number above 0), or 0 when it is refused.
-        path, for a request whose answer is metered, is kept until the answer is counted (abandon())."""
+        path, for a request whose answer is metered, is kept until the answer is counted (abandon()). model, gone and
+        most are for MoneyMeter."""
         with self.lock:
-            if self.budget is not None and self.total() + self.reserved >= self.budget:
-                self.refused["budget"] += 1
-                self.write()
-                return 0
-            self.reserved += reserve
-            self.in_flight += 1
-            self.tickets += 1
-            self.held[self.tickets] = reserve
-            if path:
-                self.open[self.tickets] = path
+            return self.take(reserve, path)
+
+    def take(self, reserve, path):
+        """admit() with the lock held."""
+        if self.budget is not None and self.total() + self.reserved >= self.budget:
+            self.refused["budget"] += 1
             self.write()
-            return self.tickets
+            return 0
+        self.reserved += reserve
+        self.in_flight += 1
+        self.tickets += 1
+        self.held[self.tickets] = reserve
+        if path:
+            self.open[self.tickets] = path
+        self.write()
+        return self.tickets
 
     def unreserve(self, ticket):
         """Give back what a ticket still holds, once: a ticket whose reservation was already given back (when its
@@ -429,14 +469,18 @@ class Meter:
             self.open.clear()
             self.write()
 
-    def add(self, usage, ticket=0):
+    def add(self, usage, ticket=0, extra=None):
         with self.lock:
-            self.responses += 1
-            self.open.pop(ticket, None)
-            self.unreserve(ticket)  # counted: the room it held is counted now, in the same step
-            for kind in KINDS:
-                self.counts[kind] += usage[kind]
-            self.write()
+            self.count(usage, ticket)
+
+    def count(self, usage, ticket):
+        """add() with the lock held."""
+        self.responses += 1
+        self.open.pop(ticket, None)
+        self.unreserve(ticket)  # counted: the room it held is counted now, in the same step
+        for kind in KINDS:
+            self.counts[kind] += usage[kind]
+        self.write()
 
     def add_unknown(self, path, why, ticket=0):
         with self.lock:
@@ -447,6 +491,12 @@ class Meter:
             if len(self.unknown) < UNKNOWN_LISTED:
                 self.unknown.append({"path": path[:200], "why": why})
             self.write()
+
+    def no_room(self):
+        return False
+
+    def why_stopped(self):
+        return f"its budget of {self.budget} tokens is reached ({self.total()} counted, {self.reserved} reserved by requests under way)"
 
     def refuse(self, kind):
         with self.lock:
@@ -473,6 +523,182 @@ class Meter:
         except OSError:
             self.failed = True
             return False
+
+
+def beyond_bytes(content, tools, documents):
+    """The most tokens a message's content adds beyond its own bytes; None when its bytes do not say it: something the provider fetches, a
+    block this reader does not know. A picture adds PICTURE_TOKENS; a reference to a tool adds that tool's definition again (tools: {name:
+    its bytes}); a document sent whole is added to `documents` by the hash of its data, for most_tokens() to look up."""
+    if not isinstance(content, list):
+        return 0
+    total = 0
+    for block in content:
+        kind = block.get("type") if isinstance(block, dict) else "text" if isinstance(block, str) else None
+        if kind in PLAIN_BLOCKS:
+            continue
+        held = block.get({"image": "source", "document": "source", "image_url": "image_url", "file": "file"}.get(kind, "")) if kind else None
+        data = None
+        if isinstance(held, dict):  # the data in the body itself: never an address or the id of a stored file
+            data = held.get("data") if held.get("type") == "base64" else held.get("url") if kind == "image_url" else held.get("file_data") if kind == "file" else None
+            if kind in ("image_url", "file") and not str(data).startswith("data:"):
+                data = None
+        if kind == "tool_result":
+            more = beyond_bytes(block.get("content"), tools, documents)
+        elif kind == "tool_reference":
+            more = tools.get(block.get("tool_name"))
+        elif kind in ("image", "image_url") and data:
+            more = PICTURE_TOKENS
+        elif kind in ("document", "file") and isinstance(data, str) and data:
+            documents.add(hashlib.sha256(data.encode("utf-8", "replace")).hexdigest())
+            more = 0
+        else:
+            more = None
+        if more is None:
+            return None
+        total += more
+    return total
+
+
+def most_tokens(doc, size, sized=None):
+    """(prompt, answer, documents): the most tokens a request can be billed for, from its body and the number of its bytes: a token is at
+    least one byte. A prompt whose bytes do not say its size is the whole window: a tool the provider runs (a web search adds what it
+    found), what beyond_bytes() cannot tell, and a document this run sends for the first time, whose pages count for more than its bytes.
+    sized is {(model, hash of a document): the tokens of an answered prompt that held it}: a document of which that is known adds that
+    many, so that the requests after the first one are not held back by it."""
+    model, messages, listed = doc.get("model"), doc.get("messages"), doc.get("tools")
+    listed, documents, tools = listed if isinstance(listed, list) else [], set(), {}
+    for tool in listed:
+        if isinstance(tool, dict) and isinstance(tool.get("name"), str):
+            tools[tool["name"]] = tools.get(tool["name"], 0) + len(json.dumps(tool, ensure_ascii=False).encode("utf-8", "replace"))
+    more = [beyond_bytes(m.get("content"), tools, documents) if isinstance(m, dict) else None for m in messages] if isinstance(messages, list) else [0]
+    more.append(beyond_bytes(doc.get("system"), tools, documents))
+    more += [(sized or {}).get((model, digest)) for digest in documents]
+    served = any(isinstance(t, dict) and t.get("type") not in (None, "custom", "function") for t in listed)
+    unsaid = served or None in more or any(doc.get(k) for k in ("plugins", "mcp_servers", "container", "web_search_options"))
+    asked = [v for v in (doc.get("max_tokens"), doc.get("max_completion_tokens")) if whole(v) and v >= 1]
+    answers = doc["n"] if whole(doc.get("n")) and doc["n"] > 1 else 1
+    prompt = WHOLE_WINDOW if unsaid else min(WHOLE_WINDOW, size + PROMPT_EXTRA + sum(more))
+    return prompt, (max(asked) if asked else LONGEST_ANSWER) * answers, documents
+
+
+def price_problem(entry):
+    """Why a model's price entry cannot be counted with, or None: it needs a price above 0 for the input and the output."""
+    if not isinstance(entry, dict):
+        return "is not an object"
+    for key, value in entry.items():
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value < float("inf"):
+            return f"has no number of 0 or more for {key}"
+    return None if entry.get("input_usd_per_mtok", 0) > 0 and entry.get("output_usd_per_mtok", 0) > 0 else "has no price for the input or the output"
+
+
+def rates(entry, prompt=None):
+    """{kind: dollars per million tokens} of a request whose prompt has this many tokens (None: the dearest tier). Past
+    "long_over_prompt_tokens" the "long_" prices hold. A cache write is priced at the dearest of its prices (the 1-hour one),
+    and a kind with no price at the dearest one of a prompt token: never lower than the bill."""
+    over = entry.get("long_over_prompt_tokens")
+    tier = "long_" if over is not None and (prompt is None or prompt > over) else ""
+
+    def of(name):
+        return entry.get(tier + name, entry.get(name))
+    found = {kind: of(f"{kind}_usd_per_mtok") for kind in KINDS}
+    written = [v for v in (found["cache_write"], of("cache_write_1h_usd_per_mtok")) if v is not None]
+    found["cache_write"] = max(written) if written else None
+    dearest = max(v for kind, v in found.items() if kind != "output" and v is not None)
+    return {kind: dearest if v is None else v for kind, v in found.items()}
+
+
+class MoneyMeter(Meter):
+    """A Meter that counts dollars too and stops the run at an amount: only the task runtime asks for one. prices is
+    {upstream model: price entry of runtime/prices.json}."""
+
+    def __init__(self, path=None, run=None, model=None, budget=None, *, usd, prices):
+        super().__init__(path, run, model, budget)
+        self.limit_usd, self.prices = usd, prices
+        self.usd, self.reserved_usd = 0.0, 0.0
+        self.asked = {}  # ticket -> the model its request named, and the documents it sent (their hashes)
+        self.sized = {}  # (model, hash of a document) -> the tokens of the smallest answered prompt that held it
+        self.held_usd = {}  # ticket -> the dollars reserved until its answer is counted or it ends
+        self.room = threading.Condition(self.lock)
+        self.line = []  # the requests that wait for room, the oldest first: a newer one never passes an older one
+
+    def fits(self, longest):
+        """True when a request that can cost this much has room beside the ones under way; one that is alone always has."""
+        return not self.reserved_usd or self.usd + self.reserved_usd + longest <= self.limit_usd
+
+    def reached(self):
+        return self.usd >= self.limit_usd - 1e-9
+
+    def admit(self, reserve, path=None, model=None, gone=None, most=None):
+        """Meter.admit(), with the dollars too. most is most_tokens() of the request. A request that is not metered costs nothing, so it
+        reserves nothing and does not wait."""
+        prompt, answer, documents = most or (0, reserve, ())
+        price = rates(self.prices[model], prompt)
+        longest = (prompt * max(v for kind, v in price.items() if kind != "output") + answer * price["output"]) / 1e6 if path else 0.0
+        with self.room:
+            deadline, me = time.monotonic() + ROOM_WAIT_SECONDS, object()
+            if path:
+                self.line.append(me)
+            try:
+                while path and not self.reached() and not self.uncountable() and not (self.line[0] is me and self.fits(longest)):
+                    if time.monotonic() >= deadline or (gone is not None and gone()):
+                        self.refused["no_room"] = self.refused.get("no_room", 0) + 1  # not the amount: the runner tries again
+                        self.write()
+                        return 0
+                    self.room.wait(1)
+            finally:
+                if path:
+                    self.line.remove(me)
+                    self.room.notify_all()  # the next in the line may fit beside this one
+            if self.reached() or self.uncountable():  # an answer that could not be read while this one waited
+                self.refused["budget" if self.reached() else "uncountable"] += 1
+                self.write()
+                return 0
+            ticket = self.take(reserve, path)
+            if ticket:
+                self.asked[ticket], self.held_usd[ticket] = (model, documents), longest
+                self.reserved_usd = sum(self.held_usd.values())
+                self.write()
+            return ticket
+
+    def unreserve(self, ticket):
+        super().unreserve(ticket)
+        if self.held_usd.pop(ticket, None) is not None:
+            self.reserved_usd = sum(self.held_usd.values())
+            self.room.notify_all()
+
+    def release(self, reserve, ticket=0):
+        super().release(reserve, ticket)
+        with self.lock:
+            self.asked.pop(ticket, None)
+
+    def add(self, usage, ticket=0, extra=None):
+        """extra is UsageReader.extra: {"searches", "said_usd"} of the answer."""
+        extra = extra or {}
+        with self.lock:
+            (model, documents), prompt = self.asked[ticket], sum(usage[kind] for kind in KINDS if kind != "output")
+            for digest in documents:
+                self.sized[model, digest] = min(prompt, self.sized.get((model, digest), prompt))
+            price = rates(self.prices[model], prompt)
+            counted = sum(usage[kind] * price[kind] for kind in KINDS) / 1e6 + extra.get("searches", 0) * WEB_SEARCH_USD
+            self.usd += max(counted, extra.get("said_usd", 0.0))
+            self.count(usage, ticket)
+
+    def why_stopped(self):
+        if self.reached():
+            return f"its limit of {self.limit_usd:.2f} dollars is reached ({self.usd:.4f} counted)"
+        if self.total() + self.reserved >= (self.budget or float("inf")):
+            return super().why_stopped()
+        if self.uncountable():
+            return "an answer could not be read, so its cost can no longer be counted"
+        return f"the requests under way may use what is left of its limit of {self.limit_usd:.2f} dollars: try again"
+
+    def no_room(self):
+        """True when a request was turned away only because of the ones under way: nothing of the run ended."""
+        return not self.reached() and not self.uncountable() and self.total() + self.reserved < (self.budget or float("inf"))
+
+    def snapshot(self):
+        return {**super().snapshot(), "usd": round(self.usd, 6), "limit_usd": self.limit_usd,
+                "reserved_usd": round(self.reserved_usd, 6), "limit_usd_reached": self.reached()}
 
 
 class Handler(http.server.BaseHTTPRequestHandler):
@@ -547,10 +773,20 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def budget_error(self, started):
         meter = self.server.meter
-        text = (f"the eval key proxy stopped this run: its budget of {meter.budget} tokens is reached "
-                f"({meter.total()} counted, {meter.reserved} reserved by requests under way)")
+        if meter.no_room():  # 503, not 429: a runner tries both again, and what it says at the end is no exhausted account
+            text = f"the eval key proxy has no room for this request yet: {meter.why_stopped()}"
+            body = json.dumps({"type": "error", "error": {"type": "api_error", "code": 503, "message": text}}).encode("utf-8")
+            return self.refuse(503, text, started, body=body, kind="application/json")
+        text = f"the eval key proxy stopped this run: {meter.why_stopped()}"
         body = json.dumps({"type": "error", "error": {"type": "rate_limit_error", "code": 429, "message": text}}).encode("utf-8")
         self.refuse(429, text, started, body=body, kind="application/json")
+
+    def gone(self):
+        """True when the run closed its side while its request waited: nobody would read the answer."""
+        try:
+            return bool(select.select([self.connection], [], [], 0)[0]) and self.connection.recv(1, socket.MSG_PEEK) == b""
+        except OSError:
+            return True
 
     def uncountable_error(self, started):
         text = "the eval key proxy stopped this run: an answer could not be read, so its tokens can no longer be counted"
@@ -589,6 +825,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 self.server.meter.refuse("model")
             return self.refuse(403, f"the key proxy of this run serves one model; a request that carries {picked[0]!r} may pick another", started)
         meter = self.server.meter
+        apart = [k for k, plain in PRICED_APART.items() if isinstance(meter, MoneyMeter) and doc.get(k) is not None and doc[k] not in plain]
+        if apart:
+            meter.refuse("model")
+            return self.refuse(403, f"the key proxy of this run counts dollars at the standard price; {apart[0]!r} asks for another", started)
         if meter and meter.uncountable():
             meter.refuse("uncountable")
             return self.uncountable_error(started)
@@ -597,7 +837,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
         reserve = wants if isinstance(wants, int) and not isinstance(wants, bool) and wants >= 1 else route["default_reserve_tokens"]
         self.ticket = 0
         if meter:
-            self.ticket = meter.admit(reserve, rpath if rpath in route["metered"] else None)
+            self.ticket = meter.admit(reserve, rpath if rpath in route["metered"] else None, model, self.gone,
+                                      most_tokens(doc, len(body), meter.sized) if isinstance(meter, MoneyMeter) else None)
             if not self.ticket:
                 return self.budget_error(started)
         try:
@@ -654,7 +895,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             settled.append(complete)
             usage, why = reader.finish(complete)
             if usage is not None:
-                self.server.meter.add(usage, self.ticket)
+                self.server.meter.add(usage, self.ticket, reader.extra)
             else:
                 self.server.meter.add_unknown(rpath, why, self.ticket)
         try:
@@ -770,6 +1011,8 @@ def main(argv=None):
     parser.add_argument("--run", default=None, help="the run's id, named in the meter file")
     parser.add_argument("--meter", default=None, help="the file the count is written to after every response")
     parser.add_argument("--budget-tokens", type=int, default=None, help="answer 429 once this many tokens are counted")
+    parser.add_argument("--budget-usd", type=float, default=None, help="answer 429 once this many dollars are counted (needs --prices)")
+    parser.add_argument("--prices", default=None, help="JSON: the price entry of each --upstream-model")
     parser.add_argument("--listen", default="0.0.0.0", help="the address to listen on (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=None, help="the port to listen on (default: the route's)")
     parser.add_argument("--upstream", default=None, help="https://<host>[:<port>] in the provider's place (a test's stand-in)")
@@ -787,11 +1030,29 @@ def main(argv=None):
     if args.budget_tokens is not None and args.budget_tokens < 1:
         print("keyproxy: --budget-tokens must be a positive number", file=sys.stderr)
         return 2
+    if (args.budget_usd is None) != (args.prices is None):
+        print("keyproxy: --budget-usd and --prices go together", file=sys.stderr)
+        return 2
+    prices = None
+    if args.prices is not None:
+        try:
+            prices = json.loads(args.prices)
+        except ValueError:
+            prices = None
+        if not isinstance(prices, dict) or not 0 < args.budget_usd < float("inf"):
+            print("keyproxy: --budget-usd must be a positive amount and --prices a JSON object", file=sys.stderr)
+            return 2
+        for name in args.upstream_models:  # a model the run may call and nobody can price: the amount could not be kept
+            why = price_problem(prices.get(name))
+            if why:
+                print(f"keyproxy: the price of {name} {why}: the run's dollars could not be counted, so it does not start", file=sys.stderr)
+                return 2
     key = (os.environ.pop(route["secret"], "") or "").strip()
     if not key:
         print(f"keyproxy: {route['secret']} is not set: the key proxy holds no key and does not start", file=sys.stderr)
         return 2
-    meter = Meter(args.meter, args.run, args.model, args.budget_tokens)
+    given = (args.meter, args.run, args.model, args.budget_tokens)
+    meter = Meter(*given) if prices is None else MoneyMeter(*given, usd=args.budget_usd, prices=prices)
     if not meter.write():
         print("keyproxy: cannot write the meter file: the run's tokens could not be counted, so it does not start", file=sys.stderr)
         return 2
