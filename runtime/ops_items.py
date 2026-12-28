@@ -297,7 +297,7 @@ def items_args(said, now, previous=None, spans=None, default_kind=None, service=
     noun = natural_writes.items_noun(line) if isinstance(previous, dict) or not default_kind else None
     kind = noun or default_kind or old.get("kind") or natural_writes.items_kind(line)
     found = _line_args(line)      # no clock: the account and the count only
-    past = kind == "mail" and not any((h.get("spec") or {}).get("next") for h in natural_time.find(said if isinstance(said, str) else "")["hits"])      # "next Friday" stays the coming one
+    past = kind == "mail" and not any((h.get("spec") or {}).get("next") for h in natural_time.find(_line_without(said, {"target": spans.get("target")}))["hits"])      # "next Friday" stays the coming one
     found.update(_range_args(line if kind == "mail" else said, now, past))
     if isinstance(spans.get("day"), str) and spans["day"].strip():
         found.update(_range_args(spans["day"], now, past))

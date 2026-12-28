@@ -14,4 +14,6 @@ The two forms of the second part, where the model gives the days of a list, miss
 
 **Cost.** A form the engine does not tell apart from the bare weekday, such as "two Fridays ago" in one word, is read as the last one; before it was read as the coming one.
 
+**Known limits.** A date typed beside the weekday with no year ("sexta 09/10") is not read: the last Friday is shown, before it was the coming one. "Since Friday" shows Friday alone, as before.
+
 **Rejected.** New words for past days and periods in code; the two forms of the model giving the days.

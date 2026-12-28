@@ -82,3 +82,8 @@ def test_the_question_names_the_day_of_the_list(monkeypatch):
     args = ops_items.items_args(line, at("2026-10-19"), None, {"day": "sexta"})
     asked = plan_confirm.understood({"cfg": PT}, "items", args, "")
     assert "16/10/2026" in asked and "23/10/2026" not in asked
+
+
+def test_a_next_weekday_inside_the_subject_does_not_move_the_day_of_the_list():
+    line = "os emails sobre a próxima sexta de domingo"      # validate: allow english-only -- the Portuguese line under test
+    assert days_of(line, "2026-10-19", {"target": "próxima sexta", "day": "domingo"}) == ("2026-10-18", "2026-10-18")      # validate: allow english-only -- the Portuguese spans
