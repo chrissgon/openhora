@@ -357,6 +357,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                                            held=(made or {}).get("held", ()), linkless=code is not None,
                                                            record=record, mine=mine, waiting=waiting)
         _record_returned(dest, run_id, task["id"], record)
+        not_placed = _not_placed(cfg["project"], result["cwd"], meta, kept)
         # what an earlier try left waiting and this run did not touch is in the copy as it was: it still waits
         touched = set() if ((made or {}).get("summary") or {}).get("error") else set(left) | set(result["changes"]["deleted"])
         waiting += [e for e in carried if e["path"] not in touched]
@@ -411,7 +412,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 touched = None
             back = ops_send_back.offered(ctx, task, verdict, written, touched, current)
             # A card that waits for the person whatever the mode (runtime/autonomy.py review_action) promises no round.
-            if back == "auto" and (ending != "done" or made["summary"].get("left_out") or known.get("mandatory_milestone")):
+            if back == "auto" and (ending != "done" or made["summary"].get("left_out") or not_placed or known.get("mandatory_milestone")):
                 back = "person"
             if back == "auto":
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
@@ -427,6 +428,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
+        lost = not_placed if ending not in ("question", "gate") else []      # never on a card whose text is asked or approved
+        if lost:
+            notes.append(["RUN_FILES_CHANGED_MEANWHILE", {}])
         if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
         if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)
@@ -439,10 +443,13 @@ def _run_body(ctx: dict, started: dict) -> dict:
             body = body.rstrip("\n") + "\n\n" + made["text"]
         if documents_list:
             body = body.rstrip("\n") + "\n\n" + documents_list
+        lost_list = _lost_list(lost)
+        if lost_list:
+            body = body.rstrip("\n") + "\n\n" + lost_list
         if mandatory:
             body = body.rstrip("\n") + "\n\n" + MANDATORY_LINE
         cut = len(body.encode("utf-8")) > store.BODY_MAX
-        listed = "\n\n".join(part for part in ((made or {}).get("listed"), documents_list) if part)
+        listed = "\n\n".join(part for part in ((made or {}).get("listed"), documents_list, lost_list) if part)
         if cut and listed:      # the reply is cut, never the list of the files that are not there, or that wait
             tail = "\n\n" + listed + ("\n\n" + MANDATORY_LINE if mandatory else "")
             room = store.BODY_MAX - len(tail.encode("utf-8"))
@@ -468,6 +475,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             decision["payload"]["notes"] = notes
         if waiting:
             decision["payload"]["held"] = held_documents.named(waiting)
+        if not_placed:
+            decision["payload"]["not_placed"] = not_placed
         if made is not None:
             decision["payload"]["changeset"] = made["summary"]
         if gate_found is not None:
@@ -489,6 +498,29 @@ def _run_body(ctx: dict, started: dict) -> dict:
 
 
 # --- what comes back (runtime/workcopy.py: limits L7, L8, L12, L14) and the gate: the payload, then the effect or the review (principle 11) ---
+
+
+def _not_placed(project: str, cwd: str, meta: dict, kept: list) -> list:
+    """The declared files of the skill (outputs and updates, never the state file) that stayed out of the project because
+    the project's file changed during the run (limit L12), except one whose bytes in the copy are the project's now:
+    nothing of it was lost. A card with one waits for the person (runtime/autonomy.py review_action)."""
+    declared, out = meta["outputs"] + meta["updates"], []
+    for item in kept:
+        path = item["path"]
+        if item["reason"] != workcopy.CHANGED_KEPT or path == path_rule.STATE or not skill_meta.matches(declared, path):
+            continue
+        with open(os.path.join(cwd, *path.split("/")), "rb") as f:
+            if f.read() != _project_bytes(project, path):
+                out.append(path)
+    return out
+
+
+def _lost_list(paths: list) -> str:
+    """The lines at the end of a card that name the files left out, at most LISTED_MAX."""
+    lines = [f"- not placed: {hidden_text.shown_path(path)}" for path in paths[:LISTED_MAX]]
+    if len(paths) > LISTED_MAX:
+        lines.append(f"- and {len(paths) - LISTED_MAX} more")
+    return "\n".join(lines)
 
 
 def _written_texts(result: dict, meta: dict) -> tuple:

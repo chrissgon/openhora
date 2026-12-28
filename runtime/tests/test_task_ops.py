@@ -21,6 +21,8 @@ lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 cli = st.load("cli")
+phrases = st.load("phrases")
+refusal_note = st.load("refusal_note")
 
 
 @pytest.fixture
@@ -138,6 +140,66 @@ def test_a_file_that_changed_in_the_project_during_the_run_is_never_overwritten(
     assert [item["reason"] for item in out["state"]["rejected"]] == ["the project's state file has no such section"]
     assert (project / "docs" / "business" / "market.md").read_text() == "written by the person\n"
     assert (project / "docs" / "workbench" / "state.md").read_text().endswith("edited by the person\n")
+
+
+MARKET = "docs/business/market.md"
+CHANGED = "RUN_FILES_CHANGED_MEANWHILE"
+
+
+def meanwhile(tree, monkeypatch, then) -> dict:
+    """The second run of the first task, with `then(result, project)` done between the lab's run and the return."""
+    path = project_of(tree)
+    requested(tree)
+    ops.answer(path, ops.run_next(path)["pending_id"], "here")
+    real = lab.run_skill
+
+    def run(*args, **kwargs):
+        result = real(*args, **kwargs)
+        (tree["project"] / "docs" / "business").mkdir(exist_ok=True)
+        then(result, tree["project"])
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", run)
+    out = ops.run_next(path)
+    return {"out": out, "card": ops.pending(path, out["pending_id"])}
+
+
+@pytest.mark.parametrize("long_reply", [False, True])
+def test_a_declared_file_left_out_is_said_on_top_of_the_card_and_listed_at_its_end(tree, monkeypatch, long_reply):
+    def then(result, project):
+        (project / MARKET).write_text("written by the person\n")
+        if long_reply:
+            result["response"] = "a line of the reply\n" * 60000 + result["response"]
+
+    card = meanwhile(tree, monkeypatch, then)["card"]
+    assert card["payload"]["not_placed"] == [MARKET] and [CHANGED, {}] in card["payload"]["notes"]
+    assert phrases.en(CHANGED) in card["body"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not placed: {MARKET}"
+    assert card["payload"]["body_cut"] is long_reply and CHANGED in refusal_note.ASKING
+
+
+def test_a_file_the_project_already_has_byte_for_byte_is_not_reported_as_left_out(tree, monkeypatch):
+    def then(result, project):
+        (project / MARKET).write_bytes(open(os.path.join(result["cwd"], *MARKET.split("/")), "rb").read())
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert MARKET in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"] and "not placed:" not in made["card"]["body"]
+
+
+def test_an_undeclared_document_left_out_holds_nothing(tree, monkeypatch):
+    other = "docs/other/note.md"
+
+    def then(result, project):
+        for root, text in ((result["cwd"], "the run's\n"), (str(project), "the person's\n")):
+            os.makedirs(os.path.join(root, "docs", "other"), exist_ok=True)
+            with open(os.path.join(root, *other.split("/")), "w", encoding="utf-8") as f:
+                f.write(text)
+        result["changes"]["created"].append(other)
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert other in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"] and "not placed:" not in made["card"]["body"]
 
 
 def test_a_run_that_fails_fails_the_task_and_brings_nothing_back_and_retry_runs_it_again(tree):

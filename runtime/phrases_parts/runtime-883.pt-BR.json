@@ -1,0 +1,6 @@
+{
+  "package": "runtime-883",
+  "table": {
+    "RUN_FILES_CHANGED_MEANWHILE": "Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora, ou libere para seguir sem eles."
+  }
+}
