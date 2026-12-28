@@ -6,11 +6,12 @@
 """The model chosen for large code work (package SONNET-1). Pure: it calls no model, asks for no key and opens no store.
 
 The proof of a skill is measured on small cases, so it says nothing of a large job. The record RECORD holds what the
-maintainer chose for that size: a choice, never a proof, and nothing here releases a run or a review. Nothing calls this
-module yet.
+maintainer chose for that size: a choice, never a proof, and nothing here releases a run or a review. runtime/ops_large.py
+calls it for the plan of a large change.
 
   load(path=None)                      the choices of the record, in its order, checked; RecordError for a file that cannot
                                        be read or has any other form
+  not_finished(path=None)              the ids of the models that did not finish a job of that size in our test
   pick(word, chosen, listed, key_found)  the id of the first choice this machine can run, or None
 
 The order of the file is the order of preference. Standard library only. Runs on Python 3.9:
@@ -56,19 +57,31 @@ def _entry_ok(entry) -> bool:
     return True
 
 
-def load(path=None) -> list:
-    """[{"model", "adapter", "by", "date", "why"}] of the record, in the order of the file; [] when nothing is chosen."""
+def _record(path=None) -> dict:
     try:
         with open(path or RECORD, encoding="utf-8") as f:
             record = json.load(f, object_pairs_hook=_once)
     except (OSError, ValueError, RecursionError):
         raise RecordError(BAD_RECORD) from None
-    if not isinstance(record, dict) or set(record) != {"version", "chosen"} or type(record["version"]) is not int \
-            or record["version"] != 1 or not isinstance(record["chosen"], list) \
+    if not isinstance(record, dict) or set(record) != {"version", "chosen", "not_finished"} or type(record["version"]) is not int \
+            or record["version"] != 2 or not isinstance(record["chosen"], list) \
             or not all(_entry_ok(entry) for entry in record["chosen"]) \
-            or len({entry["model"] for entry in record["chosen"]}) != len(record["chosen"]):
+            or len({entry["model"] for entry in record["chosen"]}) != len(record["chosen"]) \
+            or not isinstance(record["not_finished"], list) \
+            or not all(isinstance(m, str) and m.strip() for m in record["not_finished"]) \
+            or {entry["model"] for entry in record["chosen"]} & set(record["not_finished"]):
         raise RecordError(BAD_RECORD)
-    return record["chosen"]
+    return record
+
+
+def load(path=None) -> list:
+    """[{"model", "adapter", "by", "date", "why"}] of the record, in the order of the file; [] when nothing is chosen."""
+    return _record(path)["chosen"]
+
+
+def not_finished(path=None) -> list:
+    """The models that did not finish a job of that size, by name alone: what a plan's card says of one it goes to."""
+    return _record(path)["not_finished"]
 
 
 def pick(word, chosen: list, listed: dict, key_found) -> str | None:

@@ -1,0 +1,13 @@
+{
+  "package": "list-position",
+  "table": {
+    "LP_REQUEST": "pedido {id}: {title}",
+    "LP_APPROVED_CANCEL": "Aprovei o item {n}: {name}. Se não era este, me peça para cancelar.",
+    "LP_APPROVED": "Aprovei o item {n}: {name}.",
+    "LP_REJECTED": "Rejeitei o item {n}: {name}.",
+    "LP_SHOWN_AGAIN": "O item {n} não pode ser desfeito depois. Confira o pedido de aprovação abaixo: para aprovar, toque no botão ou diga \"sim\".",
+    "LP_AGAIN_REJECT": "Enviei de novo o pedido de aprovação #{id}. Para recusar, toque no botão dele ou diga \"não\" logo depois.",
+    "LP_AGAIN_RELEASE": "Enviei de novo a entrega #{id}. Para liberar, use o botão dela.",
+    "LP_AGAIN_RELEASE_NO_BUTTONS": "Enviei de novo a entrega #{id}. Para liberar, siga o que está escrito nela."
+  }
+}

@@ -625,22 +625,34 @@ LABEL_REJECT: Reject
 LABEL_RELEASE: Release
 LABEL_SAVE_GOOGLE: Save to Google Drive
 LABEL_SAVE_MICROSOFT: Save to OneDrive
+LARGE_CHOSEN: model-x will do it: it is our choice for large code work.
+LARGE_NOT_FINISHED: model-x will do this large work. It did not finish a job this size in our test. Check the result with care.
+LARGE_NOT_TESTED: model-x will do this large work. We have not tested it on a job this size. Check the result with care.
 LEVEL_CHANGE: Change the size
 LEVEL_LARGE: Large: every step, with a review.
 LEVEL_NAMED: You chose this work, so it has every step.
 LEVEL_NOT_READ: Size not known: every step.
 LEVEL_NO_SMALL: Not small: it may touch security.
+LEVEL_ONE_JOB: Large: one job in one go, with no separate review. Read the changes before you accept them.
 LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
 LEVEL_YOURS: You chose this size.
 LINE_BROKE: Something went wrong, and I may not have finished what you asked. Before you send it again, send "/pending" to see what waits for you.
+LP_AGAIN_REJECT: I sent the approval request #42 again. To reject it, tap its button, or say "no" right after it.
+LP_AGAIN_RELEASE: I sent delivery #42 again. To release it, use its button.
+LP_AGAIN_RELEASE_NO_BUTTONS: I sent delivery #42 again. To release it, follow what is written on it.
 LP_AND: and
+LP_APPROVED: I approved item 3: Ana Lima.
+LP_APPROVED_CANCEL: I approved item 3: Ana Lima. If it was not this one, ask me to cancel it.
 LP_DAY_OR_POSITION: That can be the day (6) or 2 of the list (7). Say its number.
 LP_LAST_NOT_SHOWN: The list has more than I showed; say its number.
 LP_NONE: None in the list is yes. Say its number.
 LP_ORDINAL_CLASH: Do you mean event 3, or 2 of the list (event 5)? Say its number.
+LP_REJECTED: I rejected item 3: Ana Lima.
+LP_REQUEST: request 42: Quarterly review
 LP_SEVERAL: More than one in the list is yes: 8. Say its number.
+LP_SHOWN_AGAIN: Item 3 cannot be undone afterwards. Check the approval request below: to approve it, tap its button or say "yes".
 LP_VALUE_ACCOUNT: from Example Calendar
 LP_VALUE_CLOCK: at 13:00
 LP_VALUE_DAY: on Wed 21/10/2026

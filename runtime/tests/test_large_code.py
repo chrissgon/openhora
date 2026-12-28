@@ -75,17 +75,19 @@ def test_no_key_is_asked_after_the_one_that_is_found():
 
 
 def test_a_record_is_read_in_its_order_and_may_be_empty(tmp_path):
-    assert large.load(written(tmp_path, {"version": 1, "chosen": [SECOND, FIRST]})) == [SECOND, FIRST]
-    assert large.load(written(tmp_path, {"version": 1, "chosen": []})) == []
+    assert large.load(written(tmp_path, {"version": 2, "chosen": [SECOND, FIRST], "not_finished": []})) == [SECOND, FIRST]
+    assert large.load(written(tmp_path, {"version": 2, "chosen": [], "not_finished": []})) == []
 
 
 @pytest.mark.parametrize("data", [
     "", "{", "[]", "null", pytest.param("[" * 100000, id="deep"),
-    {"version": 2, "chosen": []}, {"version": True, "chosen": []}, {"version": 1}, {"version": 1, "chosen": {}},
-    {"version": 1, "chosen": [], "note": "more"},
-    {"version": 1, "chosen": [FIRST, FIRST]},
-    {"version": 1, "chosen": ["model-first"]},
-    '{"version": 1, "chosen": [], "chosen": []}',
+    {"version": 1, "chosen": [], "not_finished": []}, {"version": True, "chosen": [], "not_finished": []}, {"version": 2}, {"version": 2, "chosen": {}, "not_finished": []},
+    {"version": 2, "chosen": [], "not_finished": [], "note": "more"},
+    {"version": 2, "chosen": [FIRST, FIRST], "not_finished": []},
+    {"version": 2, "chosen": ["model-first"], "not_finished": []},
+    {"version": 2, "chosen": []}, {"version": 2, "chosen": [], "not_finished": "model-other"},
+    {"version": 2, "chosen": [], "not_finished": [7]}, {"version": 2, "chosen": [FIRST], "not_finished": ["model-first"]},
+    '{"version": 2, "chosen": [], "chosen": [], "not_finished": []}',
 ], ids=str)
 def test_another_form_is_refused(tmp_path, data):
     with pytest.raises(large.RecordError):
@@ -98,7 +100,7 @@ def test_another_form_is_refused(tmp_path, data):
 ], ids=str)
 def test_an_entry_of_another_form_is_refused(tmp_path, change):
     with pytest.raises(large.RecordError):
-        large.load(written(tmp_path, {"version": 1, "chosen": [{**FIRST, **change}]}))
+        large.load(written(tmp_path, {"version": 2, "chosen": [{**FIRST, **change}], "not_finished": []}))
 
 
 def test_a_missing_file_and_an_entry_with_a_key_less_are_refused_and_the_message_quotes_nothing(tmp_path):
@@ -106,8 +108,12 @@ def test_a_missing_file_and_an_entry_with_a_key_less_are_refused_and_the_message
         large.load(str(tmp_path / "absent-invented.json"))
     short = {k: v for k, v in FIRST.items() if k != "why"}
     with pytest.raises(large.RecordError) as wrong:
-        large.load(written(tmp_path, {"version": 1, "chosen": [short]}))
+        large.load(written(tmp_path, {"version": 2, "chosen": [short], "not_finished": []}))
     assert str(missing.value) == str(wrong.value) == large.BAD_RECORD
+
+
+def test_the_models_that_did_not_finish_are_read(tmp_path):
+    assert large.not_finished(written(tmp_path, {"version": 2, "chosen": [FIRST], "not_finished": ["model-other"]})) == ["model-other"]
 
 
 # --- the record of the repository ---------------------------------------------------------------------------------------
@@ -120,6 +126,7 @@ def test_the_record_of_the_repository_is_whole_and_each_choice_is_a_pair_of_the_
     for entry in chosen:
         assert listed.get(entry["model"]) == entry["adapter"], entry["model"]
     assert large.pick(None, chosen, listed, every) == chosen[0]["model"]
+    assert set(large.not_finished()) <= set(listed)
 
 
 def test_help_prints_and_anything_else_is_refused():

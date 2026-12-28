@@ -113,5 +113,6 @@
       "docs",
       "pull-request"
     ]
-  }
+  },
+  "one_job": "code-change"
 }

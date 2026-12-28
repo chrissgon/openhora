@@ -33,5 +33,15 @@
       "implement",
       "pull-request"
     ]
-  }
+  },
+  "one_job": {
+    "implement": {
+      "text": "Do the whole job this request describes, in one go: every file it needs, code, tests and documents. Here the smallest change is the one that leaves nothing of the request undone. There is no backlog task and no plan: work as for a change with no task id. Read the request to its end and list each thing it asks. When a decision only the person can take is missing, ask everything at once, before you change a file. A small choice inside the code (a name, a default) is yours: make it, and say it at the end. The check: tests you write first for each thing on the list, which fail before the change; then the existing tests your change can reach; then the fast checks the project's instructions name. Do not start the project's whole test suite. Never weaken or remove a test to make it pass. Before you end, compare each thing on the list with what you built, and look for harm: a person's data lost or replaced, something approved or sent without their yes, a key shown. Propose the commit and do not make it. End with what changed, what was tested, each choice you made, and each thing on the list that is not done.",
+      "timeout_seconds": 3600
+    },
+    "pull-request": {
+      "text": "The change is on the current branch, as one commit over its base. It was made in one go and had no separate review: say so. Prepare its pull request into the base branch and stop at the confirmation gate: show the payload and ask."
+    }
+  },
+  "one_job_steps": "build-feature"
 }
