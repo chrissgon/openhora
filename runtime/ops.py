@@ -1455,7 +1455,7 @@ def handler_call(project: str, name: str, verb: str, args=None) -> dict:
         flags += [f"--{flag}", str(value)]
     try:
         done = subprocess.run([sys.executable, path, verb, "--project", ctx["cfg"]["project"], *flags],
-                              capture_output=True, text=True, timeout=HANDLER_TIMEOUT, check=False)
+                              capture_output=True, text=True, errors="replace", timeout=HANDLER_TIMEOUT, check=False)
     except subprocess.TimeoutExpired:
         raise core.OpsError(f"the handler {name} {verb} ran over {HANDLER_TIMEOUT} s", 1) from None
     except OSError as e:
@@ -1465,8 +1465,8 @@ def handler_call(project: str, name: str, verb: str, args=None) -> dict:
     except ValueError:
         printed = None
     if not isinstance(printed, dict):
-        raise core.OpsError(f"the handler {name} {verb} printed no JSON object (exit {done.returncode}): "
-                       f"{done.stderr.strip()[-300:]}", 1)
+        raise core.OpsError(f"the handler {name} {verb} printed no JSON object (exit {done.returncode}): "      # one that broke: its type and place (#1496)
+                       f"{project_config.resolver(core.ROOT).without_message(done.stderr).strip()[-300:]}", 1)
     return {**printed, "exit_code": done.returncode}
 
 

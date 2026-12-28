@@ -28,6 +28,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import effect_publish  # noqa: E402
+import error_place  # noqa: E402
 import effects  # noqa: E402
 import publish_document  # noqa: E402
 import publish_schedule  # noqa: E402
@@ -142,7 +143,12 @@ def task(ctx: dict, task_id: int) -> list:
         call = effect_publish.caller(ctx["cfg"], ctx["root"])
         return [withdraw_job(call, k, d) for k, d in mine]
     except Exception as e:      # noqa: BLE001 - this runs after a cancel that is recorded: say what could not be done, never fail it
-        return [{"job": None, "state": "not_cancelled", "reason": f"{e.__class__.__name__}: {str(e)[:150]}",
+        if isinstance(e, effects.EffectError):      # the platform's own reason
+            why = f"{e.__class__.__name__}: {str(e)[:150]}"
+        else:      # this answer can reach a phone: the type alone, and the place goes to the log (#1496)
+            why = e.__class__.__name__
+            print(f"error: a scheduled post could not be withdrawn: {error_place.trail(e)}", file=sys.stderr)
+        return [{"job": None, "state": "not_cancelled", "reason": why,
                  "by_hand": "read the scheduler's `list` for jobs named publish-<key> and cancel the ones whose post should not go out"}]
 
 
