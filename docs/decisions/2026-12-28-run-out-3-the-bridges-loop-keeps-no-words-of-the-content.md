@@ -6,4 +6,6 @@
 
 **Not changed.** The lines of the messaging modules that name an error's type alone (`could not be read (KeyError)`) carry no message.
 
-**Left.** `handler_call` of `runtime/ops.py` and `runtime/handlers/social_vote_job.py`, in files other work holds; `contracts/runtime.md` names both.
+**The handlers.** `handler_call` of `runtime/ops.py` reads the standard error of a handler that printed no JSON object with `without_message` of `providers/resolve.py`, before it is cut.
+
+**Left.** `runtime/handlers/social_vote_job.py`, in a file other work holds; `contracts/runtime.md` names it.

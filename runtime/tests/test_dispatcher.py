@@ -382,3 +382,29 @@ def test_held_of_lists_the_parallel_holds():
     assert got == [{"task_id": 5, "agent": "a", "reason": parallel.AGENT_FULL}] or got == [
         {"task_id": 4, "agent": "a", "reason": parallel.AGENT_FULL}, {"task_id": 5, "agent": "a", "reason": parallel.AGENT_FULL}]
     assert all(h["reason"] in dispatcher.REASONS for h in got)
+
+
+BROKEN_HANDLER = '''VERBS = ("tick", "preview")
+import sys
+if sys.argv[1] == "preview":
+    sys.exit("error: the list is empty")
+raise ValueError("could not read the answer\\nthe purple heron owes the baker nine lanterns")
+'''
+
+
+def test_a_handler_that_breaks_is_said_by_its_type_and_place_and_keeps_its_own_words_otherwise(tree):
+    path = str(tree["project"])
+    folder = tree["tree"] / "runtime" / "handlers"
+    folder.mkdir(parents=True)
+    (folder / "demo_handler.py").write_text(BROKEN_HANDLER, encoding="utf-8")
+    configure(tree, AGENTS, {"demo-handler": {"agent": "business", "dispatch": True}})
+    with pytest.raises(ops.OpsError) as broke:
+        ops.handler_call(path, "demo-handler", "tick")
+    round_said = ops.dispatch(path)["handlers"]["demo-handler"]
+    for said in (str(broke.value), round_said["error"]):
+        assert "printed no JSON object (exit 1): unexpected error ValueError" in said and "demo_handler.py:" in said
+        assert "heron" not in said and "could not read" not in said
+    assert "heron" not in "\n".join(ops_core.context(path)["conn"].iterdump())
+    with pytest.raises(ops.OpsError) as refused:
+        ops.handler_call(path, "demo-handler", "preview")
+    assert str(refused.value) == "the handler demo-handler preview printed no JSON object (exit 1): error: the list is empty"
