@@ -90,6 +90,7 @@ import ops_natural_calendar
 import ops_natural_writes
 import ops_sources
 import phrases
+import recurrence
 import registry_data
 import snapshot_text
 import source_names
@@ -844,7 +845,9 @@ def ranked(rows: list, said: str, kind: str, value, today: datetime.date) -> lis
         score = _fit(title, _tokens(line_words))
         if score < SCORE_MIN:
             continue
-        if kind == "day":
+        if kind == "week":
+            ok = today <= row["day"] <= today + datetime.timedelta(days=6)
+        elif kind == "day":
             ok = row["day"] == value
         else:
             ok = today <= row["day"] <= today + datetime.timedelta(days=WINDOW_DAYS) and (kind != "weekday" or row["day"].weekday() == value)
@@ -1067,7 +1070,7 @@ def _none(ctx: dict, kind: str, problem, account) -> str:
         return _text(ctx, "EV_NONE_NO_SOURCE")
     if account and not _sources_of(ctx, account):
         return _text(ctx, "EV_ACCOUNT_NONE", service=SERVICE_NAME[account])
-    return _text(ctx, "EV_NAME_NONE_DAY" if kind == "day" else "EV_NAME_NONE", days=WINDOW_DAYS)
+    return _text(ctx, "EV_NAME_NONE_DAY" if kind in ("day", "week") else "EV_NAME_NONE", days=WINDOW_DAYS)
 
 
 def _code_time(said: str, now):
@@ -1205,6 +1208,8 @@ def _by_target(project: str, ctx: dict, decision: dict, said: str, sender, extra
         return _text(ctx, "IX_ASK_AGAIN")
     if not spans.get("day"):          # no day span: the day of the target's own words, else the window search, as before; the rest of the line is never read for a day
         own = _day_named(text, now)
+        if own[0] == "none" and recurrence.week_range(text):
+            own = ("week", None)          # "this week" in the event's words narrows the search to the seven days from today
         if own[0] == "unread":
             return _text(ctx, "EV_ASK_DAY")
         return _found(project, ctx, op, time_, spans, said, sender, extras, writes, now, text, own[0], own[1])
@@ -1214,6 +1219,8 @@ def _by_target(project: str, ctx: dict, decision: dict, said: str, sender, extra
     rest = _rest_of(said, spans)
     if rest is None:          # a span the line does not hold as written: no day is read from the unstripped line
         return _text(ctx, "EV_ASK_DAY")
+    if own[0] == "none" and recurrence.week_range(spans["day"]) and _day_named(rest, now)[0] == "none":          # "this week" given as the day (issue 1381)
+        return _found(project, ctx, op, time_, spans, said, sender, extras, writes, now, text, "week", None)
     if names_other_object(rest):          # the date of a mail is not the event's day
         other = ("none", None)
     elif own[0] == "none":          # the day span names no day: only a date written in the line may stand for it, never a day word of the rest
