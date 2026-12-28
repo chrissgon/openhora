@@ -157,7 +157,7 @@ def chat_memory(messages: list, settled: set, quiet=frozenset()) -> str:
     for n, m in enumerate(messages):
         if m["role"] == "assistant" and m.get("task_id") in settled:
             start = n + 1
-    private = ops_natural.private_ids(messages)      # a reminder in a language no table ships: the router named it after the line was stored
+    private = ops_natural.private_ids(messages)      # a reminder in a language no table ships: the interpreter named it after the line was stored
     kept = [m for m in messages[start:] if (m["role"] == "user" and m.get("id") not in private and not m["text"].startswith("/") and not state_question(m["text"])
                                             and natural.decision(m["text"]) is None and turn_gate.private_kind(m["text"]) is None
                                             and not ops_natural.is_placeholder(m["text"])) or
