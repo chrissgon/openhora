@@ -40,6 +40,7 @@ import importlib
 import re
 import sys
 import time
+import unicodedata
 
 import account_start
 import drafts
@@ -506,7 +507,7 @@ def _classify(ctx: dict, state: dict, said: str):
     if need in getattr(module, "NEEDS", ()):          # a need the family answers itself (the answer may be a number it showed, not a place in the list)
         got = module.answer(need, said, state["slots"], tables, now, options=state["options"])
         if got is None and need == "to" and state["options"]:          # the contacts listed for a recipient (issue 913)
-            got = _contact_pick(state, said, module.tokenize(said))
+            got = _contact_pick(state, said)
         if got is not None and need == "body" and state["op"] in ("mail-send", "mail-draft"):
             got["slots"]["_compose"] = True          # the answer describes the e-mail: the model words it when composing is on, "exact text:" sends it as written (runtime/mail_compose.py)
         if got is None:
@@ -540,12 +541,26 @@ def _classify(ctx: dict, state: dict, said: str):
     return _retry(state, said, tables)
 
 
-def _contact_pick(state: dict, said: str, tokens):
-    """The recipient an answer picks among the contacts listed, read as the answer to any numbered question (`_option`), or None. A line that holds anything beside words and
-    one number (an address beside a name, a comma, a reference) picks nobody: folded, it would read as the name alone."""
-    if not tokens or any(t.kind not in ("word", "num") for t in tokens) or sum(t.kind == "num" for t in tokens) > 1:
+def _as_written(text: str) -> str:
+    """The text in lower case with no accent, one space between words and no last "." or "!": every other sign stays, so that "Ana & Paula" is never read as "Ana Paula"."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    return " ".join(plain.lower().split()).rstrip(".!").rstrip()
+
+
+def _contact_pick(state: dict, said: str):
+    """The recipient an answer picks among the contacts listed, or None. It is a whole name of one option as written, or else one number or words alone, read as the answer
+    to any numbered question (`_option`). A line with anything more (an address beside a name, a sign, a question mark, a second line) picks nobody: folded, it would
+    read as a name."""
+    if len(said.strip().splitlines()) != 1:
         return None
-    picked = _option(state, said)
+    line = _as_written(said)
+    named = [o["value"] for o in state["options"] if line in {_as_written(name) for name in o.get("words") or []}]
+    if len(named) == 1:
+        picked = named[0]
+    elif re.fullmatch(r"\(?#?\s*[0-9]{1,9}\s*\)?", line) or all(c.isalpha() or c == " " for c in line):
+        picked = _option(state, said)
+    else:
+        picked = None
     return {"slots": {"to": [picked[1]], "_contact": picked}, "origin": "contact"} if picked else None
 
 

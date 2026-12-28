@@ -11,6 +11,7 @@
 **Known limits.**
 - An open approval request does not follow the list: it sends to the address it shows. A contact corrected later needs a new request.
 - The messaging app keeps the question's text, with the addresses, as it already keeps the approval request.
+- A right to read taken away while the question is open: an answer that picks nothing repeats the question as it was shown, with its addresses.
 - A name of several words given as one value picks only the contact whose whole name it is; a spelling one letter away is not tried for it.
 - One person is picked from a question. For more than one, the addresses are typed, as the question says; a second name that is not in the list is not mentioned.
 - On a waiting card, a change of recipient by a name is still refused.

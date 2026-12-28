@@ -288,3 +288,20 @@ def test_several_typed_addresses_answer_the_question_that_says_so(world, clock, 
     assert "For more than one person, write the addresses." in out["reply"]
     both = "a@clinic.example, b@clinic.example"
     sent_to(world, phone(world, both), both)
+
+
+@pytest.mark.parametrize("reply", ["Ana & Paula", "Ana / Paula", "Ana/Paula", "Ana + Paula", "Ana | Paula", "Ana\nPaula", "Ana\u2028Paula", "Ana Paula?", "Ana, Paula", "Ana; Paula", "Ana e Paula", "Ana and Paula", "1?", "1\n2"])
+def test_two_people_joined_by_a_sign_are_never_read_as_a_third(world, clock, monkeypatch, reply):
+    start(world, monkeypatch, ANA, ("Paula", "paula@clinic.example"), PAULA)
+    no_card(world, phone(world, reply))
+
+
+@pytest.mark.parametrize("reply", ["\u00c1NA PAULA", "Ana Paula!", "ana  paula"])
+def test_the_name_is_still_taken_however_it_is_written(world, clock, monkeypatch, reply):
+    start(world, monkeypatch, PAULA)
+    sent_to(world, phone(world, reply), PAULA[1])
+
+
+def test_a_name_with_a_sign_is_taken_as_written(world, clock, monkeypatch):
+    start(world, monkeypatch, ("Ana (RH)", "rh@clinic.example"))
+    sent_to(world, phone(world, "ana (rh)"), "rh@clinic.example")
