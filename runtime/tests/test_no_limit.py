@@ -318,15 +318,36 @@ def test_a_routine_approved_before_the_zero_stops_and_asks_and_one_approved_with
     assert ops_models.unlimited(ctx, task, "m")
 
 
+TASKS = [{"key": "a", "skill": "demo-writes"}, {"key": "b", "skill": "demo-writes", "max_cost_usd": 2}, {"key": "c", "step": "fetch"}]      # one task with no amount is enough
+
+
+def test_a_routine_whose_every_task_has_an_amount_of_its_own_says_nothing_and_asks_nothing_again(world, clock, monkeypatch):  # noqa: F811
+    write = zero(world, monkeypatch)
+    flow = with_limit(max_cost_usd=2)
+    folder = world["project"] / "docs" / "workbench" / "flows"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{flow['flow']}.json").write_text(json.dumps(flow), encoding="utf-8")
+    params = [f"{name}=dental" for name in flow.get("params") or {}]
+    made = make(world, flow=flow["flow"], params=params)
+    approve_routine(world, made["id"])
+    write()
+    ctx = ops_core.context(world["path"])
+    assert ops_routines._no_money_limit(ctx, "m", TASKS) == ["m"] and ops_routines._no_money_limit(ctx, "m", TASKS[1:]) == []
+    shown = ops.routines_read(world["path"], made["id"])
+    assert "no_money_limit" not in shown["content"] and shown["sha256"] == made["sha256"] and shown["current"] is True
+    [fired] = tick(world, clock.to(minutes=61))
+    assert fired["status"] == "created", fired
+
+
 def test_a_routine_on_auto_needs_it_too_when_a_listed_model_has_no_limit(own, monkeypatch):  # noqa: F811
     on_a_listed_model(monkeypatch)
     ctx = ops_core.context(str(own["project"]))
-    assert not ops_routines._no_money_limit(ctx, "auto")
+    assert not ops_routines._no_money_limit(ctx, "auto", TASKS)
     add(own["project"], limit_usd="0")
-    assert not ops_routines._no_money_limit(ops_core.context(str(own["project"])), "auto"), "auto never takes a model the person added"
+    assert not ops_routines._no_money_limit(ops_core.context(str(own["project"])), "auto", TASKS), "auto never takes a model the person added"
     add(own["project"], "m", limit_usd="0")
     ctx = ops_core.context(str(own["project"]))
-    assert ops_routines._no_money_limit(ctx, "auto") == ops_routines._no_money_limit(ctx, "m") == ["m"] and not ops_routines._no_money_limit(ctx, "fm")
+    assert ops_routines._no_money_limit(ctx, "auto", TASKS) == ops_routines._no_money_limit(ctx, "m", TASKS) == ["m"] and not ops_routines._no_money_limit(ctx, "fm", TASKS)
 
 
 def planned_run(world, monkeypatch, before: bool, by_hand: bool):  # noqa: F811
@@ -416,6 +437,18 @@ def test_the_consent_of_an_agent_says_it_before_and_after(own):  # noqa: F811
             ops.set_model(path, "business", OWN, channel="terminal")
         assert (line in str(refused.value)) is said
     assert ops.set_model(path, "business", OWN, consent=True, accept=True, channel="terminal")["no_limit"] == line
+
+
+def test_the_page_is_given_the_line_with_the_choice_that_needs_the_consent_apart_from_the_warning(own):  # noqa: F811
+    path, line = str(own["project"]), phrases.en("NO_LIMIT_CONSENT").format(model=OWN)
+    for limit in ("8", "0"):
+        add(own["project"], limit_usd=limit)
+        answer = ops.agents(path)
+        [agent] = answer["agents"]
+        rows = {c["model"]: c for c in agent["model_commands"]}
+        assert rows[OWN]["consent"] is True and rows[OWN].get("no_limit") == (line if limit == "0" else None)
+        assert not any("no_limit" in row for model, row in rows.items() if model != OWN)
+        assert agent["consent_warning"] == answer["consent_warning"] and line not in agent["consent_warning"], "the hash the page sends is of the warning alone"
 
 
 def test_the_answer_gives_the_time_of_each_try_as_data(own):  # noqa: F811
