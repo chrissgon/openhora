@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Docs · openhora</title>
+<meta name="description" content="The settings guide of openhora: where the main settings of a project are changed today, step by step.">
+<link rel="canonical" href="https://openhora.dev/docs">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="openhora">
+<meta property="og:title" content="Docs · openhora">
+<meta property="og:description" content="The settings guide of openhora: where the main settings of a project are changed today, step by step.">
+<meta property="og:url" content="https://openhora.dev/docs">
+<meta property="og:image" content="https://openhora.dev/assets/img/og-openhora.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="openhora: Leave it working unattended. The end-to-end, security-focused AI workbench.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Docs · openhora">
+<meta name="twitter:description" content="The settings guide of openhora: where the main settings of a project are changed today, step by step.">
+<meta name="twitter:image" content="https://openhora.dev/assets/img/og-openhora.png">
+<meta name="twitter:image:alt" content="openhora: Leave it working unattended. The end-to-end, security-focused AI workbench.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/assets/img/openhora-favicon.svg" type="image/svg+xml">
+<link rel="preload" href="/fonts/space-grotesk-700.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/inter-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/vendor/perfectui/perfectui.css">
+<link rel="stylesheet" href="/assets/css/docs.css">
+<script src="/assets/js/site.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the content</a>
+<header class="site-header">
+  <div class="wrap">
+    <a class="brandlink" href="/"><img src="/assets/img/openhora-mark.svg" alt="openhora" width="32" height="32"><span class="wordmark" aria-hidden="true">openhora</span></a>
+    <input class="nav-toggle-input" type="checkbox" id="nav-toggle" aria-label="Menu" aria-controls="site-nav">
+    <nav class="site-nav" id="site-nav" aria-label="Pages">
+      <a class="pui-btn btn-glow sm header-cta" href="https://github.com/chrissgon/openhora#install">Get started</a>
+      <ul><li><a href="/">Home</a></li><li><a href="/proof">Proof</a></li><li><a href="/first-steps">First steps</a></li><li><a href="/how-it-is-built">How it's built</a></li><li><a href="/interface">Interface</a></li><li><a href="/glossary">Glossary</a></li><li><a href="/docs" aria-current="page">Docs</a></li></ul>
+      <a class="pui-btn pui-outline pui-surface btn-ghost repo-in-nav" href="https://github.com/chrissgon/openhora"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Repository</a>
+    </nav>
+    <div class="header-tools">
+      <a class="pui-btn pui-outline pui-surface btn-ghost repo-link" href="https://github.com/chrissgon/openhora" aria-label="Repository"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="repo-label">Repository</span></a>
+      <button class="pui-btn pui-outline pui-surface mode-btn" type="button" data-mode-btn aria-label="Colour mode: System" data-current="system"><svg class="i-system" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="15" height="10" rx="1.5"/><path d="M7 17h6M10 13.5V17"/></svg><svg class="i-light" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 1.5v2M10 16.5v2M1.5 10h2M16.5 10h2M4 4l1.4 1.4M14.6 14.6 16 16M4 16l1.4-1.4M14.6 5.4 16 4"/></svg><svg class="i-dark" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7Z"/></svg></button>
+      <label class="nav-toggle" for="nav-toggle" aria-hidden="true"><span class="bars"></span><span>Menu</span></label>
+    </div>
+  </div>
+</header>
+<main id="main">
+<section class="band docs-band" aria-label="The settings guide">
+  <div class="wrap">
+    <p class="ph-kicker docs-kicker">Docs</p>
+    <p class="docs-intro">This page covers the main settings of a project: where each one is changed today. New to openhora? Start with <a href="/first-steps">First steps</a>.</p>
+    <!-- docs:begin project-settings -->
+<article class="docs" id="docs-body">
+<h1 id="project-settings-where-each-thing-is-done-today">Project settings: where each thing is done today</h1>
+<nav class="docs-toc" aria-label="Sections of this page"><ol><li><a href="#before-you-start">Before you start</a></li><li><a href="#1-accept-the-settings">1. Accept the settings</a></li><li><a href="#2-choose-people-and-permissions">2. Choose people and permissions</a></li><li><a href="#3-accept-a-wider-permission">3. Accept a wider permission</a></li><li><a href="#4-change-the-limits">4. Change the limits</a></li><li><a href="#5-connect-an-account-or-connect-it-again">5. Connect an account, or connect it again</a></li><li><a href="#6-choose-the-folders-calendars-and-task-lists">6. Choose the folders, calendars and task lists</a></li><li><a href="#7-add-a-mailbox-or-a-calendar">7. Add a mailbox or a calendar</a></li><li><a href="#8-turn-on-the-part-that-reads-sources">8. Turn on the part that reads sources</a></li><li><a href="#9-repair-the-place-where-the-sources-are-kept">9. Repair the place where the sources are kept</a></li><li><a href="#10-check-a-file-by-its-check-code">10. Check a file by its check code</a></li><li><a href="#11-sounds-of-the-video-library">11. Sounds of the video library</a></li><li><a href="#12-the-router">12. The router</a></li><li><a href="#13-use-a-model-of-your-own-choice">13. Use a model of your own choice</a></li></ol></nav>
+<p>When the platform says "do it in the project's settings", this page says how. The settings are one file of the project and a few commands. Checked against the code on 2026-12-26.</p>
+<p><strong>The platform's page shows your project. For most of the settings below it can only show what is set, or nothing.</strong></p>
+<h2 id="before-you-start">Before you start</h2>
+<ul><li><strong>Who does it.</strong> The person who looks after the platform, at the computer where it runs. Nothing here can be done from a messaging app.</li><li><strong>Where to type.</strong> In a terminal, in the folder of the platform's checkout. <code>&lt;project&gt;</code> is the project's folder.</li><li><strong>The settings file.</strong> <code>&lt;project&gt;/docs/workbench/runtime.json</code>. Its keys are listed in <a href="https://github.com/chrissgon/openhora/blob/main/runtime/README.md">runtime/README.md</a>, "The keys of <code>runtime.json</code>". It must always hold these four full paths:<pre><code class="language-json">{
+  "workbench": "/home/ana/openhora",
+  "data_dir": "/home/ana/openhora-data",
+  "store_db": "/home/ana/openhora-data/tasks.sqlite",
+  "sources_dir": "/home/ana/openhora-sources"
+}
+</code></pre><p>They are, in order: the platform's checkout, a folder for its data outside every repository, the database file in it, and a folder used only for this project's sources.</p></li><li><strong>Each example below is a part of the file, not the whole file.</strong> Add its keys inside the outer braces. Never replace the file with it. Never write a key twice: the last one wins, with no warning.</li><li><strong>No password goes in the file.</strong> Passwords and keys are typed at a hidden prompt and kept in the system's secret store. On a computer with no desktop session, read <a href="https://github.com/chrissgon/openhora/blob/main/docs/architecture/platform/unattended.md">unattended.md</a>.</li><li><strong>What you need.</strong> Python 3.9 or newer and <code>uv</code>. Docker too, for section 8. The GitHub CLI (<code>gh</code>), signed in, to get the image in section 8.</li></ul>
+<div class="docs-table"><table><thead><tr><th>What you want</th><th>Where it is done</th><th>What the platform's page does today</th></tr></thead><tbody><tr><td data-label="What you want">1. Accept the settings</td><td data-label="Where it is done">command</td><td data-label="What the platform&#x27;s page does today">says that they wait, and gives the command to copy</td></tr><tr><td data-label="What you want">2. People and permissions</td><td data-label="Where it is done">settings file</td><td data-label="What the platform&#x27;s page does today">not yet</td></tr><tr><td data-label="What you want">3. A wider permission</td><td data-label="Where it is done">command</td><td data-label="What the platform&#x27;s page does today">makes a permission narrower; for a wider one it gives the command</td></tr><tr><td data-label="What you want">4. Limits</td><td data-label="Where it is done">settings file</td><td data-label="What the platform&#x27;s page does today">shows each agent's daily limits and today's use; does not change them</td></tr><tr><td data-label="What you want">5. Connect an account</td><td data-label="Where it is done">command</td><td data-label="What the platform&#x27;s page does today">shows what is connected; does not connect</td></tr><tr><td data-label="What you want">6. Folders, calendars, task lists</td><td data-label="Where it is done">settings file</td><td data-label="What the platform&#x27;s page does today">not yet</td></tr><tr><td data-label="What you want">7. Add a mailbox or a calendar</td><td data-label="Where it is done">command</td><td data-label="What the platform&#x27;s page does today">not yet</td></tr><tr><td data-label="What you want">8. The part that reads sources</td><td data-label="Where it is done">command</td><td data-label="What the platform&#x27;s page does today">shows whether Docker and the image are ready; does not start them</td></tr><tr><td data-label="What you want">13. Use a model of your own choice</td><td data-label="Where it is done">command</td><td data-label="What the platform&#x27;s page does today">offers it for an agent once it is added</td></tr></tbody></table></div>
+<h2 id="1-accept-the-settings">1. Accept the settings</h2>
+<p>Do this after every change of the file. Until then, the platform refuses to work on the project.</p>
+<ol><li>Read the file.</li><li>See its hash (a code that changes when the file changes):<pre><code class="language-sh">python3 runtime/cli.py config --project &lt;project&gt;
+</code></pre><p><code>accepted</code> says whether this version is accepted, <code>sha256</code> is the hash, and <code>widening</code> lists what the file newly allows.</p></li><li>Accept it:<pre><code class="language-sh">python3 runtime/cli.py accept-config --project &lt;project&gt; --sha256 &lt;hash&gt;
+</code></pre></li><li>If it answers that the file widens something, go to section 3.</li></ol>
+<p>A mistake in the file (an unknown key, a number out of range) is refused with the name of the key.</p>
+<h2 id="2-choose-people-and-permissions">2. Choose people and permissions</h2>
+<p>A person is a sender id on a messaging app. A permission is a group, such as <code>ask</code> or <code>research</code>. A profile is a named list of groups.</p>
+<p>Start with one person and little:</p>
+<pre><code class="language-json">{
+  "policies": {
+    "guest": {"groups": ["read-limited", "talk"]}
+  },
+  "messaging": {
+    "senders": {"telegram": [{"id": "100000001", "policy": "guest"}]}
+  }
+}
+</code></pre>
+<p>This person sees what the work is and what waits, and can write to the planning agent. To give more, change the profile or add people:</p>
+<pre><code class="language-json">{
+  "policies": {
+    "family": {"groups": ["read-limited", "talk", "ask"], "sentence_language": "pt-BR"}
+  },
+  "messaging": {
+    "senders": {"telegram": ["100000001", {"id": "100000002", "policy": "family"}]}
+  }
+}
+</code></pre>
+<ul><li><strong>Warning, <code>100000001</code> has no profile here:</strong> this person sees everything the channel shows, the spend and the connections included, answers the questions of tasks, and pauses and cancels routines.</li><li><strong>Warning, <code>ask</code>:</strong> answers made from the full text of all the project's sources are sent through the messaging app, and pass its company's servers.</li></ul>
+<ol><li>Add the keys to the settings file.<ul><li>A sender with no profile has the groups of <code>channels.messaging</code>. With no such key, they are <code>read</code>, <code>talk</code>, <code>answer</code> and <code>routine-brakes</code>.</li><li>A sender with a profile has the groups of that profile, and only those.</li></ul></li><li>Accept the file (sections 1 and 3): a new person always counts as a wider permission.</li><li>To remove a person or a group, take it out of the file and accept again. The bridge reads the accepted file at each message, so it needs no restart.</li></ol>
+<p>What each group gives: <a href="https://github.com/chrissgon/openhora/blob/main/contracts/runtime.md">contracts/runtime.md</a>, "The channel policy". How to find a sender id and store a bot's token on each app: <a href="https://github.com/chrissgon/openhora/blob/main/providers/messenger/README.md">providers/messenger/README.md</a>.</p>
+<p><strong>To find a Telegram id</strong>, stop the bridge, send any message to your bot, and run the command below. The id is the <code>sender</code> of your message.</p>
+<pre><code class="language-sh">uv run --with keyring==25.7.0 python3 providers/messenger/telegram.py receive --platform telegram
+</code></pre>
+<h2 id="3-accept-a-wider-permission">3. Accept a wider permission</h2>
+<p>When the file gives something the accepted one did not, <code>accept-config</code> accepts nothing. It lists each new permission in words and prints the full command, with a second hash.</p>
+<ol><li>Read the list. Each line says who or what receives it, and what it allows.</li><li>If you agree with every line, run the command it printed:<pre><code class="language-sh">python3 runtime/cli.py accept-config --project &lt;project&gt; --sha256 &lt;hash&gt; --widen &lt;hash of the list&gt;
+</code></pre></li><li>If you do not agree with a line, take it out of the file and go back to section 1.</li></ol>
+<p>A new account, address, calendar, folder or task list is listed here too.</p>
+<p>Removing a person, or one group from a list, does not ask for this step. <strong>Removing can also give more, and then it asks:</strong> taking the profile off a person, taking away a channel's whole list, or removing the first calendar or task list (the next one becomes the default). Read the list every time.</p>
+<h2 id="4-change-the-limits">4. Change the limits</h2>
+<p>Every key is optional. These are the defaults, except the agent, which is an example (its own defaults are 0 a day):</p>
+<pre><code class="language-json">{
+  "max_running": 3,
+  "max_cost_usd_per_run": 0.5,
+  "text_limit": 8000,
+  "research": {"max_cost_usd": 0.6, "timeout_seconds": 300, "max_per_day": 10},
+  "file_ask": {"max_cost_usd": 0.25, "timeout_seconds": 180, "max_per_day": 20},
+  "area_agents": {
+    "marketing": {"pack": "marketing", "max_runs_per_day": 5, "max_usd_per_day": 2.0, "max_parallel": 1}
+  }
+}
+</code></pre>
+<div class="docs-table"><table><thead><tr><th>Key</th><th>What it limits</th><th>Range</th></tr></thead><tbody><tr><td data-label="Key"><code>max_running</code></td><td data-label="What it limits">tasks at the same time</td><td data-label="Range">1 to 14</td></tr><tr><td data-label="Key"><code>text_limit</code></td><td data-label="What it limits">the characters of a message, a request or an answer you type; a longer one is refused whole, never cut</td><td data-label="Range">1000 to 20000</td></tr><tr><td data-label="Key"><code>max_cost_usd_per_run</code></td><td data-label="What it limits">the spend of one task, on a paid key</td><td data-label="Range">more than 0; the platform does not check the value</td></tr><tr><td data-label="Key"><code>research</code></td><td data-label="What it limits">each web search, and how many a day</td><td data-label="Range">cost 0.01 to 5, seconds 30 to 900, 1 to 100 a day</td></tr><tr><td data-label="Key"><code>file_ask</code></td><td data-label="What it limits">each question about one file, and how many a day</td><td data-label="Range">the same</td></tr><tr><td data-label="Key"><code>max_runs_per_day</code></td><td data-label="What it limits">an agent's runs a day, on a subscription or a free model</td><td data-label="Range">0 or more</td></tr><tr><td data-label="Key"><code>max_usd_per_day</code></td><td data-label="What it limits">an agent's spend a day, on a paid key</td><td data-label="Range">0 or more</td></tr></tbody></table></div>
+<p>An agent's daily limit (<code>max_runs_per_day</code>, <code>max_usd_per_day</code>) that is not written is 0, never unlimited. Change the file, then accept it (section 1).</p>
+<p><strong>Nothing warns you about a higher limit, except <code>text_limit</code>,</strong> which is on the list of section 3 when it goes up. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.</p>
+<h2 id="5-connect-an-account-or-connect-it-again">5. Connect an account, or connect it again</h2>
+<p>Run it on a computer with a browser. Use the same command the first time and every time the platform says the connection ended.</p>
+<p><strong>Warning: this gives access to the whole account.</strong> Read, change and send e-mail, all the files of Drive or OneDrive, the calendars and the task lists. Google's and Microsoft's permissions even allow deleting some things for good; what prevents it is the platform's own code (<a href="https://github.com/chrissgon/openhora/blob/main/providers/accounts/README.md">providers/accounts/README.md</a>). To take the access away, see the <code>forget</code> step below.</p>
+<p><strong>Google</strong> (Gmail, Calendar, Drive, Tasks):</p>
+<pre><code class="language-sh">uv run providers/accounts/google_auth.py authorize
+uv run providers/accounts/google_auth.py check
+</code></pre>
+<p><strong>Microsoft</strong> (Outlook, OneDrive, To Do):</p>
+<pre><code class="language-sh">uv run providers/accounts/microsoft_auth.py authorize
+uv run providers/accounts/microsoft_auth.py check
+</code></pre>
+<ol><li><code>authorize</code> asks for the app's id at a hidden prompt (Google also asks for its secret), then opens the browser.</li><li>Sign in with the account and keep every box ticked. With one box missing, nothing is stored.</li><li><code>check</code> says whether the connection is stored and complete. It does not contact the service.</li><li>To let the platform write in the account, list it in the settings file (section 6).</li></ol>
+<p>The first time, the app itself must exist at Google or Microsoft: <a href="https://github.com/chrissgon/openhora/blob/main/providers/accounts/README.md">providers/accounts/README.md</a> and <code>--help</code> of each command say how. A connection made before task lists existed must be made again once: <code>check</code> fails and says so.</p>
+<p>To disconnect, run the same command with <code>forget</code>. It removes the stored connection only: remove the app's access in your Google or Microsoft account too.</p>
+<p><strong>Google Tasks says the platform has no access to it.</strong> The account is connected, but the Google Tasks API is off in the Google Cloud project that owns the app you connected with (the one whose id you typed at <code>authorize</code>). Turn it on once:</p>
+<ol><li>Open <a href="https://console.cloud.google.com">https://console.cloud.google.com</a> and choose that project at the top. Another project does not help.</li><li>Go to Menu &gt; APIs &amp; Services &gt; Library, search for "Google Tasks API", open it and click <strong>Enable</strong>.</li><li>Check: <code>uv run providers/tasks/google.py lists</code> shows your task lists. If it still says the API is not enabled, wait a few minutes and run it again.</li><li>If the command asks for <code>authorize</code> instead, the connection was made before task lists existed: connect again with the commands above and keep every box ticked.</li></ol>
+<p><strong>LinkedIn</strong> (publishing). The connection lasts 60 days, then run the first command again. <code>--help</code> says how to create the app.</p>
+<pre><code class="language-sh">uv run providers/publisher/auth.py --provider linkedin
+uv run providers/publisher/auth.py --provider linkedin --check
+</code></pre>
+<h2 id="6-choose-the-folders-calendars-and-task-lists">6. Choose the folders, calendars and task lists</h2>
+<p>Listing an account lets the platform write in it. With the <code>address</code> alone it can already prepare e-mails from it. Calendars, folders and task lists are changed only in the places the file lists. Each e-mail and each change waits for a person's approval.</p>
+<p>You choose each name (lowercase letters, digits and hyphens); the value is the place's id at the service. Start with one account and one calendar:</p>
+<pre><code class="language-json">{
+  "accounts": {
+    "google": {"address": "ana@mail.example", "calendars": {"home": "primary"}}
+  }
+}
+</code></pre>
+<p>A full example:</p>
+<pre><code class="language-json">{
+  "accounts": {
+    "google": {
+      "address": "ana@mail.example",
+      "calendars": {"home": "primary"},
+      "folders": {"default": "/Documents"},
+      "task_lists": {"home": "default"}
+    },
+    "microsoft": {
+      "address": "ana@office.example",
+      "folders": {"default": "/Documents"},
+      "task_lists": {"work": "default"}
+    },
+    "default": "google"
+  }
+}
+</code></pre>
+<ol><li>Connect the account first (section 5).</li><li>Find the ids:<div class="docs-table"><table><thead><tr><th>What</th><th>Google</th><th>Microsoft</th></tr></thead><tbody><tr><td data-label="What">Calendars</td><td data-label="Google"><code>uv run providers/calendar/google.py calendars</code></td><td data-label="Microsoft"><code>uv run providers/calendar/outlook.py calendars</code></td></tr><tr><td data-label="What">Task lists</td><td data-label="Google"><code>uv run providers/tasks/google.py lists</code></td><td data-label="Microsoft"><code>uv run providers/tasks/microsoft.py lists</code></td></tr><tr><td data-label="What">Folders</td><td data-label="Google">write the path, such as <code>/Documents</code></td><td data-label="Microsoft">write the path, such as <code>/Documents</code></td></tr></tbody></table></div></li><li>Add them to the file, then accept it (sections 1 and 3). A Google path is looked up when you accept: a folder that is missing, or that exists twice, is refused by its path.</li></ol>
+<ul><li>With no name in the request, an event goes to the first calendar listed, a task to the first task list, and a file to the folder named <code>default</code>.</li><li><code>accounts.default</code> is the account used when a request names no service and both could serve it.</li><li><code>mail_folders</code> lists where messages may be moved, by the label id (Gmail) or the folder id (Outlook). No command of the platform lists those ids today.</li></ul>
+<h2 id="7-add-a-mailbox-or-a-calendar">7. Add a mailbox or a calendar</h2>
+<p>This lets the platform answer questions about your messages and events. It changes nothing in your account. When you ask about these messages or events, their text is sent to the company of the model that answers. Connect the account first (section 5).</p>
+<p>Keep the quotes around <code>--origin</code>: without them, the terminal cuts the line at the first <code>;</code>.</p>
+<pre><code class="language-sh">python3 runtime/cli.py source-mail --project &lt;project&gt; --source inbox --origin "gmail:box=inbox;days=7;max=50"
+python3 runtime/cli.py source-calendar --project &lt;project&gt; --source agenda --origin "google:calendar=primary;past=0;ahead=14"
+</code></pre>
+<div class="docs-table"><table><thead><tr><th>Part</th><th>Gmail</th><th>Outlook</th></tr></thead><tbody><tr><td data-label="Part"><code>box</code></td><td data-label="Gmail"><code>inbox</code>, <code>important</code>, <code>starred</code>, <code>unread</code></td><td data-label="Outlook"><code>inbox</code>, <code>unread</code></td></tr><tr><td data-label="Part"><code>days</code></td><td data-label="Gmail">1 to 31 days back</td><td data-label="Outlook">the same</td></tr><tr><td data-label="Part"><code>max</code></td><td data-label="Gmail">1 to 100 messages</td><td data-label="Outlook">the same</td></tr></tbody></table></div>
+<div class="docs-table"><table><thead><tr><th>Part</th><th>Google Calendar</th><th>Outlook Calendar</th></tr></thead><tbody><tr><td data-label="Part"><code>calendar</code></td><td data-label="Google Calendar"><code>primary</code>, or an id</td><td data-label="Outlook Calendar"><code>default</code>, or an id</td></tr><tr><td data-label="Part"><code>past</code>, <code>ahead</code></td><td data-label="Google Calendar">0 to 7 days before, 0 to 31 after</td><td data-label="Outlook Calendar">the same</td></tr></tbody></table></div>
+<ul><li>For Microsoft, start with <code>outlook:</code> in place of <code>gmail:</code> or <code>google:</code>.</li><li>The first command adds it and reads it once. What was read is a picture of that moment.</li><li>To read it again: <code>python3 runtime/cli.py source-refresh --project &lt;project&gt; --source inbox</code>.</li><li>To see everything added: <code>python3 runtime/cli.py sources --project &lt;project&gt;</code>.</li><li>For another box or other days, add another one with another name.</li></ul>
+<h2 id="8-turn-on-the-part-that-reads-sources">8. Turn on the part that reads sources</h2>
+<p>The platform reads your sources, files and web pages in a closed environment that runs on Docker.</p>
+<ol><li>Start Docker. After a restart of the computer, this is usually the only step.</li><li>Check:<pre><code class="language-sh">uv run --with keyring==25.7.0 python3 runtime/cli.py service-check --project &lt;project&gt;
+</code></pre><p><code>secret_store</code>, <code>credential</code>, <code>docker</code> and <code>image</code> should each say <code>ok</code>.</p></li><li>If <code>image</code> is not <code>ok</code>, get the image, once for each version of it:<pre><code class="language-sh">python3 scripts/image_lock.py pull
+</code></pre></li><li>If <code>credential</code> is not <code>ok</code>, store the key it names, as <a href="https://github.com/chrissgon/openhora/blob/main/contracts/secrets.md">contracts/secrets.md</a> says.</li><li>To add files such as a PDF or a spreadsheet, prepare the converter, once for each version of it:<pre><code class="language-sh">python3 providers/converter/container.py build --confirmed
+python3 providers/converter/container.py --check
+</code></pre></li><li>Ask your question again.</li></ol>
+<h2 id="9-repair-the-place-where-the-sources-are-kept">9. Repair the place where the sources are kept</h2>
+<p>It is the folder <code>sources_dir</code> of the settings file. The command in the terminal names the reason; a messaging app does not. By reason:</p>
+<ul><li><strong>The folder does not exist:</strong> first look whether it was moved, or its disk is not connected: your sources are still there. Accepting the settings again (section 1) creates an <strong>empty</strong> folder.</li><li><strong>It is not a plain folder</strong> (a file, or a link to another place): put a real folder there: the old one, or an empty one, with <code>chmod 700 &lt;folder&gt;</code>. After an empty one, accept the settings again (section 1).</li><li><strong>It is not owned by the user the platform runs as:</strong> change the owner.</li><li><strong>Others can open it:</strong> run <code>chmod 700 &lt;folder&gt;</code>, as the message says.</li></ul>
+<h2 id="10-check-a-file-by-its-check-code">10. Check a file by its check code</h2>
+<p>The check code of a file is its SHA-256. To compare it yourself, run <code>sha256sum &lt;file&gt;</code> (on a Mac, <code>shasum -a 256 &lt;file&gt;</code>). A short code is the beginning of the full one. The check code of a whole approval is made by the platform from everything the approval lists, so it can only be compared with the one the platform shows.</p>
+<h2 id="11-sounds-of-the-video-library">11. Sounds of the video library</h2>
+<p><code>python3 runtime/cli.py audio-starter --project &lt;project&gt;</code> lists the starter sounds, their licences and where they come from, and sends nothing. It also prints a hash. The same command with <code>--confirm --hash &lt;sha256&gt;</code>, with that hash, downloads them, from the sources this project accepted. The volume on a video's approval is in LUFS and its peak in dBTP, the usual units for sound on the internet.</p>
+<h2 id="12-the-router">12. The router</h2>
+<p>The router reads a request and only chooses who does it. It makes two short calls with no tools at the same time and proposes a plan only when both agree. When they differ, you are told that the request was not understood. A question that needs no work gets a short answer from a third call. The text it sends to the model includes up to 600 characters of the first paragraph of your <code>README.md</code>.</p>
+<p>There is no key to set: a <code>runtime.json</code> that still has <code>router</code> is refused, so delete the key. The model is <code>default_model</code>, else <code>auto</code>. The router's test says which models are reliable. Its record, with each model's band and the date of its test, is <a href="https://github.com/chrissgon/openhora/blob/main/runtime/simple_router.json">runtime/simple_router.json</a>. A run on a model it does not mark reliable is supervised.</p>
+<p>The read operation <code>config</code> shows each model's standing, the flows and skills that wait for a test (<code>waiting</code>) and those whose line in the list file differs from the one in the routing table (<code>changed</code>).</p>
+<h2 id="13-use-a-model-of-your-own-choice">13. Use a model of your own choice</h2>
+<p>openhora tests a few models and chooses among them. You may use another one. We have not tested it, so each step it does waits for you, unless you let an agent or a routine go on alone. Today you can add any Claude model your subscription gives you.</p>
+<ol><li>See what you would accept. This writes nothing:<pre><code class="language-sh">python3 runtime/cli.py other-model --project &lt;project&gt; --model claude-opus-5-5
+</code></pre><p>It shows the price, the most one task may cost (5 dollars at list price, for each task and not for each day) and the command of step 2. Write the full name of the model: a short name such as <code>opus</code> is refused.</p></li><li>Run the command it shows, which is the same with <code>--accept</code>. It writes the model in the settings file and accepts the file.</li><li>Use it for one request, or for one step that is ready:<pre><code class="language-sh">python3 runtime/cli.py request --project &lt;project&gt; --text "&lt;what you want&gt;" --model claude-opus-5-5
+python3 runtime/cli.py run-next --project &lt;project&gt; --model claude-opus-5-5
+</code></pre></li></ol>
+<div class="docs-table"><table><thead><tr><th>If you want</th><th>Add to the command</th></tr></thead><tbody><tr><td data-label="If you want">Another limit for one task</td><td data-label="Add to the command"><code>--limit-usd 8</code></td></tr><tr><td data-label="If you want">No limit in money</td><td data-label="Add to the command"><code>--limit-usd 0</code>: a task goes on until it ends, until its time runs out or until you stop it. What it spends is still counted (<code>costs</code>). A plan you had already approved keeps its limit, and a routine you had approved stops and asks you again. If the task meets the limit of your account, that start counts as one of its tries. A paid key keeps its own limits: <code>max_cost_usd_per_run</code>, which is 0.50 dollars when you wrote nothing, and <code>max_usd_per_day</code>. To go back to 5 dollars, run the command again without <code>--limit-usd</code>. It works for the models openhora tests too, by their full name and with nothing else in the command: it then holds for every task on that model, also when openhora chose it, and <code>--remove</code> brings the limit back</td></tr><tr><td data-label="If you want">A model whose price openhora does not know</td><td data-label="Add to the command"><code>--price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source &lt;address of the price page&gt;</code>: dollars for a million tokens. If a long request costs more, the command's help says what to write in place of <code>long=none</code></td></tr><tr><td data-label="If you want">To use it without knowing the price</td><td data-label="Add to the command"><code>--price unknown</code>: the limit of a task is then a number of tokens (5 million, or what you write with <code>--limit-use</code>). A task that has its own limit in dollars does not start on it</td></tr><tr><td data-label="If you want">To let it use the web</td><td data-label="Add to the command"><code>--web</code></td></tr><tr><td data-label="If you want">To take it out</td><td data-label="Add to the command"><code>--remove</code></td></tr></tbody></table></div>
+<p>A second <code>--accept</code> replaces what you had written for that model. It is never the model used when nobody chose one.</p>
+<p><strong>Letting it go on alone</strong> is said for one agent (<code>set-model</code>) or one routine, after a warning. The command of step 1 names the ones you allowed. Taking the model out, adding it again, turning the web on or taking its limit in money away ends that, and you are asked again. A routine then starts nothing until you approve it again (<code>routine-approve</code>). If you change the file by hand instead, it does not end: use the command.</p>
+<p><strong>It shares your subscription.</strong> If this model reaches the limit of your account, everything on this computer that uses the same account waits, also the work of the other models, until the account works again.</p>
+</article>
+<!-- docs:end project-settings -->
+  </div>
+</section>
+</main>
+<footer class="site-footer">
+  <div class="wrap">
+    <div class="col">
+      <a class="brandlink" href="/"><img src="/assets/img/openhora-mark.svg" alt="openhora" width="32" height="32"><span class="wordmark" aria-hidden="true">openhora</span></a>
+      <ul class="pills" aria-label="Claims">
+        <li class="pui-chip pui-outline pui-surface pill">MIT licence</li><li class="pui-chip pui-outline pui-surface pill">self-hosted</li><li class="pui-chip pui-outline pui-surface pill">no telemetry</li>
+      </ul>
+    </div>
+    <nav class="col" aria-label="Pages, again">
+      <h2>Pages</h2>
+      <ul><li><a href="/">Home</a></li><li><a href="/proof">Proof</a></li><li><a href="/first-steps">First steps</a></li><li><a href="/how-it-is-built">How it's built</a></li><li><a href="/interface">Interface</a></li><li><a href="/glossary">Glossary</a></li><li><a href="/docs" aria-current="page">Docs</a></li></ul>
+    </nav>
+    <div class="col">
+      <h2>Repository</h2>
+      <ul>
+        <li><a href="https://github.com/chrissgon/openhora">github.com/chrissgon/openhora</a></li>
+        <li><a href="https://github.com/chrissgon/openhora#install">README, Install</a></li>
+        <li><a href="https://github.com/chrissgon/openhora/blob/main/LICENSE">LICENSE</a></li>
+      </ul>
+    </div>
+    <div class="footer-base">
+      <span>MIT licence · self-hosted · no telemetry</span>
+      <span>Copyright (c) 2026 Christopher Goncalves</span>
+    </div>
+    <p class="footer-mark" aria-hidden="true"><span>openhora</span></p>
+  </div>
+</footer>
+</body>
+</html>

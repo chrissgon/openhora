@@ -143,7 +143,7 @@ def checked(root: str, value) -> dict:
             if "limit_usd" in settings and not no_limit(settings) and not _number(settings["limit_usd"], *LIMIT_USD):
                 raise ValueError(f"limit_usd is a number from {LIMIT_USD[0]} to {LIMIT_USD[1]}, or {NO_LIMIT} for no limit in money")
             if "limit_tokens" in settings and (not isinstance(settings["limit_tokens"], int) or not _number(settings["limit_tokens"], *LIMIT_TOKENS)):
-                raise ValueError(f"limit_tokens is a whole number from {LIMIT_TOKENS[0]} to {LIMIT_TOKENS[1]}")
+                raise ValueError(f"--limit-use (limit_tokens) is a whole number of tokens from {LIMIT_TOKENS[0]} to {LIMIT_TOKENS[1]}")
             if "web" in settings and not isinstance(settings["web"], bool):
                 raise ValueError("web is true or false")
         except ValueError as e:

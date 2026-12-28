@@ -318,6 +318,8 @@ def _text_runner(model: str) -> tuple:
     """(the runner's path, the names of the model's credential) for a model of the gate file whose adapter declares a `text_runner` in its
     manifest; LabError("config") for any other."""
     ref = reference(model)
+    if ref.get("outside"):
+        resolve_model(model)      # refused as any name the gate file does not list: a row of the lab names no model of a person's own
     folder = os.path.join(LAB.ROOT, "adapters", ref["adapter"])
     try:
         with open(os.path.join(folder, "adapter.json"), encoding="utf-8") as f:

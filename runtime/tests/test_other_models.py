@@ -157,6 +157,11 @@ def test_a_model_with_no_price_asks_for_one_or_for_the_word_unknown(own):
     assert (bare["price"], bare["limit_usd"], bare["limit_tokens"]) == ("unknown", None, 5_000_000)
 
 
+def test_a_wrong_number_of_tokens_is_said_with_the_name_the_person_typed_and_its_unit(own):
+    with pytest.raises(ops.OpsError, match=r"--limit-use \(limit_tokens\) is a whole number of tokens from 100000 "):
+        add(own["project"], limit_use=5)
+
+
 def test_a_file_that_waits_for_its_acceptance_is_not_accepted_by_the_way(own):
     raw = json.loads(config_path(own).read_text(encoding="utf-8"))
     config_path(own).write_text(json.dumps({**raw, "max_running": 2}), encoding="utf-8")
