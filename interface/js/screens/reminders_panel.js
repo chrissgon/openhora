@@ -29,11 +29,11 @@ import { createDesktopFrame, createPhoneFrame, panelFocus, backdropOf, shows, he
 /**
  * The screen's handlers. `onClose` is called once the panel has closed (Close, Escape, or the phone's sheet brought down); `onNew` when New reminder
  * opened the form and `onBack` when Back to reminders left it; `onSet` with the form's value when Set reminder is pressed (the caller sends it and sets the
- * list again with the confirmation line, or the form with the refusal); `onForget` and `onRestore` with a reminder's number; `onTab` with the tab chosen;
+ * list again with the confirmation line, or the form with the refusal); `onType` with the three values on every change, so that the caller keeps them; `onForget` and `onRestore` with a reminder's number; `onTab` with the tab chosen;
  * `onRetry` reads the reminders again after a failed read. `frame` is passed to the frame's blocks.
  * @typedef {{
  *   onClose?: () => void, onNew?: () => void, onBack?: () => void, onSet?: (value: { time: string, text: string, recipient: string }) => void,
- *   onForget?: (id: number) => void, onRestore?: (id: number) => void, onTab?: (tab: string) => void, onRetry?: () => void, frame?: FrameHandlers,
+ *   onType?: (value: { time: string, text: string, recipient: string }) => void, onForget?: (id: number) => void, onRestore?: (id: number) => void, onTab?: (tab: string) => void, onRetry?: () => void, frame?: FrameHandlers,
  * }} RemindersScreenHandlers
  */
 
@@ -54,7 +54,7 @@ let made = 0;
 export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   made += 1;
   const prefix = `wb-scr-17-${made}-rem`;   // the form's field ids, one set for each screen on the page
-  const { onClose, onNew, onBack, onSet, onForget, onRestore, onTab, onRetry } = handlers;
+  const { onClose, onNew, onBack, onSet, onType, onForget, onRestore, onTab, onRetry } = handlers;
   const frameHandlers = handlers.frame || {};
   const phone = host ? "shell" in host : layout === "phone";
   let open = false;
@@ -67,14 +67,18 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   // what the person typed in the form shown: a redraw that brings no form of its own keeps it, so a new read never empties a field under the person's hands
   /** @type {{ time?: string, text?: string, recipient?: string }} */
   let typed = {};
+  let told = "";   // the refusal the form last drew: the same one drawn again is no new alert
+  let drawing = 0;   // the form's fields are heard only while they are the drawn ones: one that left the page may still say "change"
 
   /** @param {boolean} [tell] whether the caller hears it (not when the panel was already taken off by another screen) */
   function closed(tell = true) {
     if (!open) return;
     open = false;
+    drawing += 1;
     view = "list";
     tab = "waiting";
     typed = {};
+    told = "";
     if (tell && onClose) onClose();
   }
 
@@ -127,20 +131,27 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     const reminders = current && current.reminders;
     if (!reminders) return;
     // the form is offered only where the page's permissions allow writes, and only for a list that was read
+    drawing += 1;
     const formShown = view === "form" && Boolean(reminders.canWrite) && reminders.state !== "error";
     if (formShown) {
       const form = (current && current.form) || { recipients: [] };
-      panel.set(reminderFormView({ ...form, ...typed, sheet: null }, formHandlers, prefix));
+      const quiet = Boolean(form.error) && form.error === told;
+      told = form.error || "";
+      panel.set(reminderFormView({ ...form, ...typed, quiet, sheet: null }, formHandlers, prefix));
+      const mine = drawing;
       for (const [key, end] of FIELDS) {
         const control = /** @type {HTMLInputElement | null} */ (panel.el.querySelector(`#${prefix}-${end}`));
         if (!control) continue;
-        const keep = () => { typed[key] = control.value; };
+        const keep = () => {
+          if (mine !== drawing) return;
+          typed[key] = control.value;
+          if (onType) onType({ time: form.time || "", text: form.text || "", recipient: form.recipient || "", ...typed });
+        };
         control.addEventListener("input", keep);
         control.addEventListener("change", keep);
       }
     } else {
       view = "list";
-      typed = {};
       panel.set(remindersView({ ...reminders, tab, sheet: null }, listHandlers));
     }
   }

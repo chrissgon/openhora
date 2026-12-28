@@ -21,8 +21,6 @@ import "@FAKE@";
 const problems = new Map();
 const seen = new Set();
 globalThis.__keys = (root, nodes) => {
-  // the Reminders panel is another change's file (#1523): its controls are keyed with it
-  if (String(root.getAttribute("aria-label")).startsWith("Reminders")) return;
   const where = String(root.getAttribute("class") || root.getAttribute("aria-label") || root.tagName).split(" ").filter((c) => c.startsWith("wb-"))[0] || root.tagName;
   seen.add(where);
   const found = new Map();

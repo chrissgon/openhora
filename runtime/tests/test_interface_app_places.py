@@ -71,8 +71,8 @@ INTERPRETER = {"in_force": True, "status_line": "Messages are read by the daily 
 VERSIONS = {"source": SID, "versions": [
     {"version": 2, "name": "plans-v2.csv", "type": "text/csv", "bytes": 60, "label": "import", "at": "2026-10-10T09:15:00Z", "kept": True},
     {"version": 1, "name": "plans.csv", "type": "text/csv", "bytes": 55, "label": "import", "at": "2026-10-01T09:00:00Z", "kept": False}]}
-RECIPIENTS = {"recipients": [{"ref": "a1b2c3d4e5f6", "shown": "Demo Person on Telegram", "ordinal": None},
-                             {"ref": "0f1e2d3c4b5a", "shown": "Demo Person on Telegram", "ordinal": 2}]}
+RECIPIENTS = {"listed": 3, "recipients": [{"ref": "a1b2c3d4e5f6", "shown": "Telegram 1", "profile": "staff"},
+                             {"ref": "0f1e2d3c4b5a", "shown": "Telegram 2", "profile": "staff"}]}
 CONNECTIONS = {"connections": [{"provider": "google-drive", "connected": True, "command": None},
                                {"provider": "onedrive", "connected": False, "command": {"label": "Connect OneDrive", "command": "openhora connect --source onedrive"}},
                                {"provider": "notion", "connected": True, "command": None}]}
@@ -182,16 +182,28 @@ def test_the_reminders_panel_lists_the_waiting_and_the_not_sent_with_the_clock_a
     out = models(tmp_path, "out.r = M.remindersModel({ reminders: R, canWrite: true });"
                            "out.m = M.remindersModel({ reminders: R, canWrite: true, memory: { forgotten: [G], rowErrors: { [G.id]: 'no' }, saved: 'ok', fresh: R.open[0].id } });"
                            "out.form = M.reminderFormModel({ recipients: T });"
-                           "out.none = M.reminderFormModel({ recipients: { recipients: [] } });"
+                           "out.none = M.reminderFormModel({ recipients: { recipients: [], listed: 0 } });"
+                           "out.unallowed = M.reminderFormModel({ recipients: { recipients: [], listed: 2 } });"
+                           "out.reading = M.reminderFormModel({});"
+                           "out.one = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 } });"
+                           "out.kept = M.reminderFormModel({ recipients: T, kept: { time: '10:00', text: 'x', recipient: T.recipients[1].ref }, clock: { zone: 'BRT', now: '2026-10-18 14:02' } });"
+                           "out.offset = M.reminderFormModel({ recipients: T, clock: { zone: '-03', now: '2026-10-18 14:02' } }).zoneLine;"
+                           "out.gone = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: T.recipients[1].ref } });"
                            "out.old = M.reminderFormModel({ recipientsError: X });"
+                           "out.failed = M.reminderFormModel({ recipientsError: { status: 500, word: 'internal', message: '/home/x/store', next: null } });"
+                           "out.forbidden = M.reminderFormModel({ recipientsError: { status: 403, word: 'forbidden', message: 'not yours to read', next: null } });"
+                           "out.typed = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: '' } });"
+                           "out.maybeGone = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: T.recipients[1].ref }, error: M.MAYBE_SET });"
+                           "out.saidGone = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: T.recipients[1].ref }, error: 'That person can no longer get a reminder from this project. Nothing was set. Choose the person again.' });"
+                           "out.refusedOne = M.reminderFormModel({ recipients: { recipients: T.recipients.slice(0, 1), listed: 1 }, kept: { time: '10:00', text: 'x', recipient: '' }, error: 'refused' });"
                            "out.cancelled = M.remindersModel({ reminders: { ...R, recently_cancelled: [K] }, canWrite: true, memory: { forgotten: [K] } });"
-                           "out.refused = M.reminderFormModel({ recipients: T, sent: { time: '10:00', text: 'x', recipient: '' }, error: 'refused' });",
+                           "out.refused = M.reminderFormModel({ recipients: T, kept: { time: '10:00', text: 'x', recipient: '' }, error: 'refused' });",
                  R=REMINDERS, G=gone, T=RECIPIENTS, X=MISSING, K={**gone, "cancelled_at": "2026-10-11 11:58", "restore_until": "2026-10-11 12:58"})
     r = out["r"]
     assert [w["id"] for w in r["waiting"]] == [x["id"] for x in REMINDERS["open"]]
     for row, rem in zip(r["waiting"], REMINDERS["open"]):
         assert row["when"] == f"{rem['due']} · {rem['zone']}" and row["text"] == rem["text"]
-        assert row["meta"] == f"#{rem['id']} · {rem['status']} · for {rem['for']} · " + ("made on this page" if rem["created_by"] == "page" else f"made by {rem['created_by']}")
+        assert row["meta"] == f"#{rem['id']} · {rem['status']} · for {rem['for']} · " + ("made on this page" if rem["created_by"] in ("page", "page-lan") else f"made by {rem['created_by']}")
     assert [n["id"] for n in r["notSent"]] == [x["id"] for x in REMINDERS["not_sent"]]
     for row, rem in zip(r["notSent"], REMINDERS["not_sent"]):
         assert row["text"] == f"#{rem['id']} · {rem['text']}" and row["meta"].startswith(f"{rem['status']}: {rem['why']}")
@@ -202,10 +214,23 @@ def test_the_reminders_panel_lists_the_waiting_and_the_not_sent_with_the_clock_a
     m = out["m"]
     assert m["notSent"][0]["id"] == gone["id"] and m["notSent"][0]["error"] == "no", "a reminder forgotten on this page stands under Not sent (G-12)"
     assert m["saved"] == "ok" and m["waiting"][0]["isNew"] is True
-    assert out["form"] == {"recipients": [{"value": "a1b2c3d4e5f6", "label": "Demo Person on Telegram"}, {"value": "0f1e2d3c4b5a", "label": "Demo Person on Telegram (2)"}]}, \
-        "the recipients of the read (G-11), by reference, an ordinal telling two equal names apart"
-    assert out["none"]["recipients"] == [] and "No sender holds the group reminders" in out["none"]["recipientError"]
-    assert out["old"] == {"recipients": [], "recipientError": NEEDS_NEWER}, "a service that lacks the recipients read: the field says so"
+    two = [{"value": "a1b2c3d4e5f6", "label": "Telegram 1 (staff)"}, {"value": "0f1e2d3c4b5a", "label": "Telegram 2 (staff)"}]
+    assert out["form"] == {"recipients": two, "recipient": ""}, "with two people nobody is chosen for the person"
+    assert out["one"] == {"recipients": two[:1], "recipient": "a1b2c3d4e5f6"}, "one person alone is chosen"
+    assert out["kept"] == {"recipients": two, "time": "10:00", "text": "x", "recipient": "0f1e2d3c4b5a", "zoneLine": "Times are in BRT. It was 14:02 there when this page last looked."}
+    assert out["offset"].startswith("Times are in UTC-03. "), "a zone with no letters says what it is"
+    assert out["gone"]["recipient"] == "", "a person kept who left the list is never replaced by the one who is left"
+    gone_words = "That person can no longer get a reminder from this project. Choose the person again."
+    assert out["gone"]["recipientError"] == gone_words and out["maybeGone"]["recipientError"] == gone_words, "and is said to be gone"
+    assert "recipientError" not in out["saidGone"], "the refusal over the button has said it already"
+    assert out["typed"]["recipient"] == "" and "recipientError" not in out["typed"], "in a form where something was kept, one person is not chosen for the person"
+    assert out["none"]["recipientError"] == "This project has nobody to send a reminder to yet. People are added in the project's settings, with the right to get reminders."
+    assert out["unallowed"]["recipientError"] == "Nobody in this project may get a reminder yet. That right is given in the project's settings."
+    assert out["refusedOne"]["recipient"] == "" and out["refusedOne"]["error"] == "refused", "after a refusal the one who is left is not chosen for the person"
+    assert out["failed"]["recipientError"] == "This could not be read.", "the service's own words of a failed read are not drawn"
+    assert out["forbidden"]["recipientError"] == "not yours to read"
+    assert out["reading"] == {"recipients": [], "recipient": "", "recipientHelp": "Reading who may get a reminder..."}
+    assert out["old"] == {"recipients": [], "recipient": "", "recipientError": NEEDS_NEWER}, "a service that lacks the recipients read: the field says so"
     rows = out["cancelled"]["notSent"]
     assert [r["id"] for r in rows].count(gone["id"]) == 1, "a reminder forgotten here and listed by the read is drawn once"
     assert rows[0]["meta"].startswith("cancelled · Restore until 2026-10-11 12:58"), "the recently cancelled of the read (G-12), with until when Restore holds"
@@ -828,7 +853,7 @@ restoreOf(`#${FIRST} ·`).click();
 await settle(); await t.reads.reload("write"); t.redraw();
 out.back = p().textContent.includes("Back as 99.");
 buttons(p(), "New reminder")[0].click();
-out.form = { error: p().textContent.includes(NEEDS_NEWER), set: buttons(p(), "Set reminder")[0].attrs.disabled !== undefined,
+out.form = { error: p().textContent.includes(NEEDS_NEWER), set: buttons(p(), "Set reminder")[0].attrs["aria-disabled"] === "true",
   options: all(p()).filter((n) => n.tagName === "OPTION").map((n) => [n.attrs.value, n.textContent]) };
 out.writes = calls.filter((c) => !["reminders", "projects", "reminderRecipients"].includes(c[0]));
 """, FIRST=first["id"], MISSED=missed["id"])
@@ -838,8 +863,8 @@ out.writes = calls.filter((c) => !["reminders", "projects", "reminderRecipients"
     assert out["listed"], "the reminder forgotten stands under Not sent, where Restore brings it back"
     assert out["nothing"], "a missed reminder answers nothing to bring back: the row says why"
     assert out["back"]
-    assert out["form"] == {"error": False, "set": True, "options": [["a1b2c3d4e5f6", "Demo Person on Telegram"], ["0f1e2d3c4b5a", "Demo Person on Telegram (2)"]]}, \
-        "the recipients of the read (G-11) by reference; Set reminder stays off until the time and the text are given"
+    assert out["form"] == {"error": False, "set": True, "options": [["", "Choose a person"], ["a1b2c3d4e5f6", "Telegram 1 (staff)"], ["0f1e2d3c4b5a", "Telegram 2 (staff)"]]}, \
+        "the people of the read by reference; Set reminder stays off until the time and the text are given"
     assert out["writes"] == [["reminderForget", PID, first["id"]], ["reminderRestore", PID, missed["id"]], ["reminderRestore", PID, first["id"]]]
 
 
@@ -858,7 +883,7 @@ const set = buttons(t.panel(), "Set reminder")[0];
 set.click();
 await settle(); t.redraw();
 out.refused = t.panel().textContent.includes("the recipient does not hold the group reminders");
-out.kept = all(t.panel()).find((n) => n.tagName === "TEXTAREA").textContent;
+out.kept = (all(t.panel()).find((n) => n.tagName === "TEXTAREA") || {}).textContent;
 out.writes = calls.filter((c) => c[0] === "remind");
 """
 
@@ -867,9 +892,26 @@ out.writes = calls.filter((c) => c[0] === "remind");
 def test_set_reminder_sends_remind_with_the_recipients_reference_and_a_refusal_keeps_what_was_typed(tmp_path):
     ref = RECIPIENTS["recipients"][1]["ref"]
     out = mount_run(tmp_path, SET_REMINDER, TO=ref)
-    assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"recipient": ref}]], "remind with the time, the text and the recipient's reference (G-11)"
+    assert [len(w[4].pop("press")) for w in out["writes"]] == [32], "and the press id of the button"
+    assert out["writes"] == [["remind", PID, "10:00", "Call the supplier.", {"to": ref}]], "remind with the time, the text and the person's reference"
     assert out["refused"] and out["kept"] == "Call the supplier.", "the service's sentence, and the form keeps what was typed"
     assert out["missing"] is False
+
+
+@needs_node
+def test_no_answer_to_set_reminder_says_it_may_be_set_and_reads_the_list_again(tmp_path):
+    out = mount_run(tmp_path, SET_REMINDER.replace('apiError(409, "refused", "the recipient does not hold the group reminders")', 'apiError(0, "network", "The service could not be reached.")')
+                    + 'out.maybe = t.panel().textContent.includes("No answer came, so the reminder may have been set. Look under Waiting before you set it again.");\n'
+                      'out.reads = calls.filter((c) => c[0] === "reminders").length;\n', TO=RECIPIENTS["recipients"][1]["ref"])
+    assert out["maybe"] and not out["refused"] and out["kept"] == "Call the supplier." and out["reads"] >= 2, out
+
+
+@needs_node
+def test_a_reminder_set_says_the_day_the_hour_the_zone_and_the_person(tmp_path):
+    out = mount_run(tmp_path, SET_REMINDER.replace('fail.remind = apiError(409, "refused", "the recipient does not hold the group reminders");',
+                                                   'replies.remind = () => ({ reminder: { id: 41, for: "Telegram 2 (staff)" }, reply: "Reminder #41 set for 2026-10-19 10:00 (BRT)." });')
+                    + 'out.said = t.panel().textContent.includes("Reminder #41 set for 2026-10-19 10:00 (BRT). It goes to Telegram 2 (staff).");\n', TO=RECIPIENTS["recipients"][1]["ref"])
+    assert out["said"], out
 
 
 @needs_node

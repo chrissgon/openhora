@@ -41,7 +41,7 @@ const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSi
  * @typedef {{
  *   place?: "computer" | "drive" | "onedrive" | "notion" | null, files?: ChosenFile[], over?: boolean,
  *   picker?: { state: "ready" | "not-connected" | "error", crumbs?: string[], query?: string, items?: PickItem[], command?: string },
- *   one?: OneSource | null, sheet?: "half" | "full" | null, busy?: boolean
+ *   one?: OneSource | null, project?: string | null, sheet?: "half" | "full" | null, busy?: boolean
  * }} NewSourceModel
  */
 
@@ -61,16 +61,17 @@ function shortRow(name, short, onEditShort) {
  * The fields of one source: its short name (filled from the file name) and what is in it.
  * @param {OneSource} one
  * @param {string} prefix
+ * @param {string | null | undefined} project
  */
-function oneFields(one, prefix) {
+function oneFields(one, prefix, project) {
   const short = h("input", { class: "pui-input", type: "text", value: one.short });
   /** @type {HTMLInputElement} */ (short).value = one.short;
   const about = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "3", text: one.description || "" });
   return {
     short, about,
     nodes: [
-      field({ label: "Short name", control: short, info: SHORT_HELP, help: SHORT_HELP, error: one.error || null, id: `${prefix}-short` }),
-      field({ label: "What's in it (optional)", control: about, info: ABOUT_HELP, help: ABOUT_HELP, id: `${prefix}-about` }),
+      field({ label: "Short name", control: short, info: SHORT_HELP, help: SHORT_HELP, error: one.error || null, id: `${prefix}-short`, of: project }),
+      field({ label: "What's in it (optional)", control: about, info: ABOUT_HELP, help: ABOUT_HELP, id: `${prefix}-about`, of: project }),
     ],
   };
 }
@@ -114,7 +115,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
     const files = model.files || [];
     if (files.length === 1 && model.one) {
       // one file: the box keeps the file row (it takes more), then the fields of the one source
-      const made = oneFields(model.one, prefix);
+      const made = oneFields(model.one, prefix, model.project);
       fields = made;
       pick = [dropZone({ id: `${prefix}-file`, label: "File", hint: `${TYPES} each`, files: [{ name: files[0].name, size: files[0].size }], onFiles: handlers.onFiles, onRemove: handlers.onRemoveFile }), ...made.nodes];
       footer = foot(null, button("Add source", addOne, { kind: "solid", key: "add", busy: model.busy ? "Adding..." : null }));
@@ -164,7 +165,7 @@ export function newSourceView(model, handlers, prefix = "wb-blk-ns") {
         h("ul", { class: "pui-list pui-hoverable wb-blk-pl-list" }, ...rows))];
       const chosen = items.filter((i) => i.checked).length;
       if (chosen === 1 && model.one) {
-        const made = oneFields(model.one, prefix);
+        const made = oneFields(model.one, prefix, model.project);
         fields = made;
         pick.push(...made.nodes);
         footer = foot(null, button("Add source", addOne, { kind: "solid", key: "add", busy: model.busy ? "Adding..." : null }));

@@ -716,11 +716,17 @@ OPERATIONS = (
      "args": ({"name": "when", "kind": "str", "required": True, "label": "HH:MM | YYYY-MM-DD HH:MM | in <n>m|h|d"},
               {"name": "text", "kind": "text", "required": True}, {"name": "to", "kind": "str", "label": "platform:id"}),
      "channels": ("terminal", "page", "messaging"), "model": False, "channel_arg": True,
-     "help": "make a reminder: a line of your own words that the messaging bridge sends once, at that time, to the chat of a listed sender, with no model in between (--when HH:MM is today or, when past, tomorrow; YYYY-MM-DD HH:MM; in <n>m|h|d; the machine's local time; 1 minute to 366 days ahead; --text up to 300 characters, refused if it looks like a credential); --to names the listed sender it goes to (from a messaging app it is always the sender who asks); never an effect (limit L51), off for a messaging app until the project's configuration lists the group reminders; at most 100 wait in a project, 30 for one chat, and 30 are made for one chat in a day",
+     "help": "make a reminder: a line of your own words that the messaging bridge sends once, at that time, to the chat of a listed sender, with no model in between (--when HH:MM is today or, when past, tomorrow; YYYY-MM-DD HH:MM; in <n>m|h|d; the machine's local time; 1 minute to 366 days ahead; --text up to 300 characters, refused if it looks like a credential); --to names the listed sender it goes to (from a messaging app it is always the sender who asks; the page sends a reference of reminder-recipients, never an id); never an effect (limit L51), off for a messaging app until the project's configuration lists the group reminders; at most 100 wait in a project, 30 for one chat, and 30 are made for one chat in a day",
      "natural": {"class": "N", "since": 1, "order": 22, "privacy": "own", "cost": "none",
                  "what": "a reminder sent back once at a time",
                  "about": "Choose this to be reminded once at a time; text is what to remind, as the line says it, and when is the time. Not a calendar event and not an item of a to-do list.",
                  "slots": {"text": {"kind": "span", "param": "text", "since": 1}, "when": {"kind": "when", "param": "when", "since": 1}}}},
+    {"name": "reminder-recipients", "call": "reminder_recipients", "args": (), "channels": ("page",), "model": False,
+     "help": "who may get a reminder from the page: for each listed sender that holds the group reminders a reference (good until the service stops) and a short name such as Telegram 1, never the sender's id; and how many senders the project lists",
+     "natural": {"class": "G", "since": 5, "order": 224, "privacy": "own", "cost": "none",
+                 "what": "who may get a reminder",
+                 "about": "Who may get a reminder.",
+                 "slots": {}}},
     {"name": "reminders", "call": "reminders_read", "args": (), "channels": ("terminal", "page", "messaging"), "model": False, "channel_arg": True,
      "help": "the reminders that wait and the ones that did not go out in the last 7 days (missed: the bridge was down more than 6 hours past the time; dropped: the sender was removed or lost the group before it fired); from a messaging app only the ones made for you, and no text when the project's notices are `count`",
      "natural": {"class": "R", "since": 1, "order": 14, "privacy": "own", "cost": "none",
@@ -1457,7 +1463,7 @@ GROUPS = {
     "add-sources-direct": {"operations": ("attachment-hold",), "kind": "direct"},
     # RM-1: reminders, a one-shot notice the messaging bridge sends to the chat that made it (limit L51). In no default policy: a messaging app takes it only when the
     # project's configuration lists the group (accept-config --widen confirms it); never on the MCP mode (no row lists it). The group is a notice and never an effect.
-    "reminders": {"operations": ("remind", "reminders", "reminder-forget", "reminder-restore"), "kind": None},
+    "reminders": {"operations": ("remind", "reminder-recipients", "reminders", "reminder-forget", "reminder-restore"), "kind": None},
     # W1: the person's own calendar (SPEC-SECRETARY-WRITES 5). In no default policy: a messaging sender gets it only from a profile or channel entry accepted with
     # --widen; never on the MCP mode. It prepares a card and writes nothing: the write is the approval of the card's hash (`approve-effect-calendar` on a messaging app).
     "calendar-write": {"operations": ("event-create", "event-change", "event-cancel"), "kind": None},
