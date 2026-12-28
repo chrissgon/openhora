@@ -14,7 +14,7 @@ fixed (contracts/runtime.md, "Natural requests", limit L54):
      sender=sender)` has no refusal: the sentence the typed command gets, and no call. A decision (D) asks it for the operation AND for `pending`.
   2b. D5 (package BL2a, limit L65; `plan_confirm.ACTIVE`): on a messaging app a read or an act is not run until the person said yes to the sentence code wrote from the call: `run`
      returns "I understood: ... Shall I go ahead?" (`plan_confirm.ask`) unless the call is `confirmed` (`ops_say._confirmed`, from the bridge's `plan_ok`), and a decision (reject, release)
-     is asked about only when it is open (`_decision`). The number rule of step 4 stays whatever the person says.
+     is asked about only when it is open, and only for a kind whose card is not simply sent again (`_decision`, `AGAIN`). The number rule of step 4 stays whatever the person says.
   3. By class: R is called with the channel and sender as `_say_command` calls it and its result is written by code; N (a reminder) is asked first when the
      interpreter chose it (below); W runs nothing (the reply is the exact command to send); D decides nothing (the reply points to the card, which the messaging
      bridge sends again); E and G run nothing (the reply is the exact operation or command and the place: an E operation ends in a card the person approves);
@@ -705,10 +705,15 @@ def _stored_apart(reply: str, cfg: dict, row: dict, by_bridge: bool, extras: dic
     return reply
 
 
+# The decisions whose card "reject 3" and "release 3" send again, and the sentence that says so; another kind keeps today's path (a question has no reject button, and only a review is released)
+AGAIN = {"reject": (("plan", "acceptance", "effect"), "LP_AGAIN_REJECT"), "release": (("review",), "LP_AGAIN_RELEASE")}
+
+
 def _decision(project: str, ctx: dict, name: str, args: dict, channel, sender, extras: dict, said: str = "", when=None, routed: bool = False, confirmed: bool = False) -> str:
     """A decision named in words. `approve` is never made from words: on a messaging app the decision's card is sent again (S20: the sentence says so, and that the card is approved
-    with its button or by the word that follows it); `reject` and `release` (the safe direction: nothing is sent, written or spent) are run by their typed lines (`hand_over`), so that
-    the card the person was sent, the policy and the refusals are the typed command's own. A number that is not an open decision gets the one sentence NAT_NO_DECISION."""
+    with its button or by the word that follows it); so is the card of a `reject` of a plan, an acceptance or an effect and of a `release` of a review (issue 1381). A `reject` of another kind
+    and a `release` of another kind are run by their typed lines (`hand_over`), so that the card the person was sent, the policy and the refusals are the typed command's own. A number that is
+    not an open decision gets the one sentence NAT_NO_DECISION."""
     cfg = ctx["cfg"]
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     number = args.get("pending_id")
@@ -724,6 +729,9 @@ def _decision(project: str, ctx: dict, name: str, args: dict, channel, sender, e
     if item is None or item.get("status", "open") != "open":
         return t("NAT_NO_DECISION", id=number)      # the same sentence for one that does not exist and one that is closed: a sender learns nothing of another's decisions
     if channel == "messaging":
+        if item.get("kind") in AGAIN.get(name, ((), ""))[0]:      # issue 1381: a decision said with its number is decided from its card: no "Posso?" and no yes decides it, and a release only by its button (L54, L64)
+            extras.update(resend=number, resend_forced=True, again=name)
+            return t(AGAIN[name][1], id=number)
         if name in ("reject", "release"):
             if plan_confirm.needed(ctx, name, channel, sender, confirmed):      # D5: asked only about a decision that is open (above), never about one that does not exist or is closed
                 return plan_confirm.ask(project, ctx, name, args, said, sender, extras, when=when, routed=routed, words=extras.get("plan_words"))

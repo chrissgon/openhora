@@ -175,6 +175,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ops_any_question.py`: The answers to a question the interpreter read (ANY-QUESTION): a card's own lines as the sender may read them (`card_answer`, `card_lines`) and how the person's cards of the last 7 days ended (`question_done`, `done_reply`, run only after the person's OK of the plan); nothing is written, approved, rejected or run
 
+`item_name.py`: The name of one item of the numbered list of cards, said again in the reply to a position, and `AT_ONCE`, the effect words a position approves at once (issue 1381; limit L64); pure
+
 `messaging_outcome.py`: What an approved effect did, said to the chat in plain words (LIVE-2): the phrase family `OUT_`, from the decision's card and the effect module's closed facts
 
 `messaging_failure.py`: Why a write to the person's accounts was not made, said to a phone in plain words (LIVE-2): the phrase family `FAIL_`, by the closed code of a failed preparation or the words of a failed write AF-1: `api_disabled:` in a failed write's text says `FAIL_TASKS_API_OFF` before the authorization rule, and the code `event_gone` of a preparation says `FAIL_EVENT_GONE`.
