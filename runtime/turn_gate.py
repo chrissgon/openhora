@@ -52,7 +52,7 @@ Three checks of code over the person's own line. Each had one home and callers e
                                     and the docstring of the function); the old `natural.private` is gone (S41-11). Callers: `ops_interpret._no_decision`, `ops_natural.stored_line`, `interpreter.precheck` and `interpreter.check`.
   the_number(line)                  the one whole number a line writes (`natural.decision_numbers`), None for none or for two or more; a number glued to a mark, followed by a unit or beside a
                                     currency, and every number of a line that says a date or a time, is not a number of a decision. Caller: `ops_interpret._decided`.
-  number_believed(line, number)     a decision or an act that a MODEL or the router chose is believed for `number` only when `number` is a whole number (not a bool) and is the one number the line
+  number_believed(line, number)     a decision or an act that the interpreter chose is believed for `number` only when `number` is a whole number (not a bool) and is the one number the line
                                     writes (limit L54: decision numbers only from the line). What the line means is not read here: the person says yes to the sentence code wrote (limit L65).
                                     Caller: `ops_natural.run`.
 
@@ -702,7 +702,7 @@ def the_number(line):
 
 
 def number_believed(line, number) -> bool:
-    """Whether a decision or an act that a model or the router chose on `number` is believed against the person's line: `number` is a whole number (not a bool) and is the one number
+    """Whether a decision or an act that the interpreter chose on `number` is believed against the person's line: `number` is a whole number (not a bool) and is the one number
     the line writes. What the line MEANS is not read here: the person is shown the sentence code wrote from the call and says yes (limit L65)."""
     return isinstance(number, int) and not isinstance(number, bool) and the_number(line) == number
 
