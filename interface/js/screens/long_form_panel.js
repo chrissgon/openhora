@@ -160,7 +160,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     if (form.kind === "instructions") {
       const area = /** @type {HTMLTextAreaElement | null} */ (panel.el.querySelector(`#${prefix}-ins-text`));
       if (area) area.addEventListener("input", () => { draft = area.value; });
-      if (area && typing) {
+      // the caret goes back only to the same field: another project's instructions are another one
+      if (area && typing && active && active.getAttribute("data-key") === area.getAttribute("data-key")) {
         area.focus({ preventScroll: true });
         if (typeof area.setSelectionRange === "function") area.setSelectionRange(typing[0], typing[1]);
       }

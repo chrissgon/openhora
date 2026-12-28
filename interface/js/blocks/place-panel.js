@@ -297,13 +297,17 @@ export function statusLine(text, ...extra) {
   return h("p", { class: "wb-blk-pl-status", role: "status" }, h("span", { text }), ...extra);
 }
 
+/** A key with the project of its thing before it, where the model names one (ids are numbered in each project). @param {string | null | undefined} project @param {string} key */
+export const ofProject = (project, key) => (project ? `${project} ${key}` : key);
+
 /**
  * A field of a form: its label, the control, its help line, its error in the error ink and a count, each when given.
- * @param {{ label: string | null, control: HTMLElement, help?: string | null, error?: string | null, count?: string | null, info?: string | null, id: string }} spec
+ * `of`: the project the field writes in: the same field of another project is another one, so the focus is never carried from one to the other.
+ * @param {{ label: string | null, control: HTMLElement, help?: string | null, error?: string | null, count?: string | null, info?: string | null, id: string, of?: string | null }} spec
  */
-export function field({ label, control, help = null, error = null, count = null, info = null, id }) {
+export function field({ label, control, help = null, error = null, count = null, info = null, id, of = null }) {
   control.setAttribute("id", id);
-  if (control.getAttribute("data-key") === null) control.setAttribute("data-key", id);
+  if (control.getAttribute("data-key") === null) control.setAttribute("data-key", ofProject(of, id));
   if (error) control.setAttribute("aria-invalid", "true");
   const described = [help ? `${id}-help` : null, error ? `${id}-err` : null].filter(Boolean).join(" ");
   if (described) control.setAttribute("aria-describedby", described);

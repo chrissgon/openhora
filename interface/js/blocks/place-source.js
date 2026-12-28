@@ -7,7 +7,7 @@
 import { h } from "../dom.js";
 import { SOURCE_MAX_BYTES, byteSize } from "../format.js";
 import { icon } from "../frame/icons.js";
-import { section, kv, badge, button, command, leaves, failure, note, para, field } from "./place-panel.js";
+import { section, kv, badge, button, command, leaves, failure, note, para, field, ofProject } from "./place-panel.js";
 import { dropZone } from "./dropzone.js";
 import { createUnsaved } from "./unsaved.js";
 import { SOURCE_TONES } from "./place-archive.js";
@@ -24,7 +24,7 @@ const TYPES = `PDF, Word, Excel, PowerPoint, HTML, CSV or text · up to ${byteSi
  *   state: "ready" | "error", error?: string | null, id: string, status?: string, stale?: boolean, type?: string, versionsCount?: number, updated?: string | null,
  *   description?: string | null, saved?: string | null, began?: string | null, heldBack?: boolean, canWrite?: boolean, canRemove?: boolean, canOpen?: boolean, lastChecked?: string | null, staleLine?: string | null,
  *   changed?: number | null, openRefused?: boolean, editing?: boolean, upload?: Upload | null, origin?: string, newest?: Newest | null, versions?: VersionRow[],
- *   leave?: string[], never?: string[], command?: { label: string, text: string } | null, back?: string | null, sheet?: "half" | "full" | null
+ *   leave?: string[], never?: string[], command?: { label: string, text: string } | null, back?: string | null, project?: string | null, sheet?: "half" | "full" | null
  * }} SourceModel
  */
 
@@ -68,7 +68,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   const first = typeof model.saved === "string" ? model.description || "" : saved;
   const area = /** @type {HTMLTextAreaElement} */ (h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "2", text: first }));
   area.value = first;
-  area.setAttribute("data-key", `description ${model.id}`);
+  area.setAttribute("data-key", ofProject(model.project, `description ${model.id}`));
   const row = h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
     button("Save", () => { if (handlers.onSaveDescription) handlers.onSaveDescription(area.value); }, { kind: "solid", key: `save ${model.id}` }),
     button("Cancel", () => { edit(false); if (pencil) pencil.focus(); if (handlers.onCancelDescription) handlers.onCancelDescription(); }, { key: `cancel ${model.id}` }));
@@ -81,7 +81,7 @@ export function sourceView(model, handlers, prefix = "wb-blk-src") {
   area.addEventListener("input", () => { if (handlers.onTypeDescription) handlers.onTypeDescription(area.value, began); unsaved.sync(); });
   const editor = h("div", { class: "wb-blk-pl-edit" },
     model.heldBack && began.trim() !== saved.trim() ? note("error", CHANGED_DESCRIPTION) : null,
-    field({ label: "Description", control: area, help: "Agents read this to decide when to open it. An empty text clears it.", id: `${prefix}-desc` }),
+    field({ label: "Description", control: area, help: "Agents read this to decide when to open it. An empty text clears it.", id: `${prefix}-desc`, of: model.project }),
     row, unsaved.after);
   /** @param {boolean} open */
   const edit = (open) => { desc.hidden = open; editor.hidden = !open; };

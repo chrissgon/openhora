@@ -14,15 +14,25 @@
 //     `source-connections` and `source-browse` (G-31), added by `source-add-and-import` (G-30);
 //   - the source panel: every version of `source-versions` with Open (G-29), "last checked" from the source's `last_checked` (G-28), what leaves (G-10)
 //     and Remove from Archive (G-28);
-//   - the reminders: the recipients of `reminder-recipients` (G-11) and the recently cancelled of `reminders` (G-12) under Not sent.
+//   - the reminders: the people of `reminder-recipients` and the recently cancelled of `reminders` (G-12) under Not sent.
 // A read the service lacks (404 with no sentence of its own, an older service) still draws the one sentence NEEDS_NEWER where its part stands: the
 // channel falls back to the bridge's state of `GET /projects`, the source's versions to its newest one, the reminders to one line in place of New reminder.
 
 /** The one sentence of a part whose read the service lacks (Q-1 of the interface plan): no command. */
 export const NEEDS_NEWER = "This needs a newer openhora service.";
 
-/** The line that stands where New reminder would, while the service has no read of the recipients (G-11). */
+/** The line that stands where New reminder would, while the service has no read of who may get a reminder. */
 export const CANNOT_SET = "New reminders cannot be set here yet.";
+
+/** Why nobody can be chosen: the project lists nobody, or nobody it lists may get a reminder. */
+export const NOBODY_LISTED = "This project has nobody to send a reminder to yet. People are added in the project's settings, with the right to get reminders.";
+export const NOBODY_ALLOWED = "Nobody in this project may get a reminder yet. That right is given in the project's settings.";
+
+/** How the sentence about a person who left the list begins, here and in the service's own refusal. */
+const GONE = "That person can no longer get a reminder from this project.";
+
+/** Said when Set reminder got no answer: the service may have taken it. */
+export const MAYBE_SET = "No answer came, so the reminder may have been set. Look under Waiting before you set it again.";
 
 /** The sentence of a Restore the service answered with nothing to bring back (`reminder-restore`: only one cancelled in the last 10 minutes comes back). */
 export const NOTHING_BACK = "Nothing to bring back: only a reminder forgotten in the last 10 minutes comes back.";
@@ -610,7 +620,7 @@ export function typeWarning(name, newest, version) {
  * @returns {ReminderRow}
  */
 function waitingRow(r, fresh, errors) {
-  const by = r.created_by === "page" ? " · made on this page" : r.created_by ? ` · made by ${r.created_by}` : "";
+  const by = r.created_by === "page" || r.created_by === "page-lan" ? " · made on this page" : r.created_by ? ` · made by ${r.created_by}` : "";
   /** @type {ReminderRow} */
   const row = { id: r.id, when: `${r.due} · ${r.zone}`, text: String(r.text || ""), meta: `#${r.id} · ${r.status} · for ${r.for}${by}` };
   if (fresh === r.id) row.isNew = true;
@@ -683,32 +693,43 @@ export function remindersModel({ reminders, error = null, canWrite = false, canS
 }
 
 /**
- * The recipients of `reminder-recipients` (G-11) as the form's options: each reference with the words the page shows (and its ordinal when two names are
- * equal).
+ * The people of `reminder-recipients` as the form's options: each reference with the short name and, beside it, the profile the project's settings give.
  * @param {unknown} answer
  * @returns {Array<{ value: string, label: string }>}
  */
 export function recipientsOf(answer) {
   const list = isObject(answer) && Array.isArray(answer.recipients) ? answer.recipients : [];
   return list.filter((r) => isObject(r) && typeof r.ref === "string").map((r) => ({
-    value: String(r.ref), label: `${String(r.shown || r.ref)}${typeof r.ordinal === "number" ? ` (${r.ordinal})` : ""}`,
+    value: String(r.ref), label: `${String(r.shown || "")}${r.profile ? ` (${r.profile})` : ""}`,
   }));
 }
 
 /**
- * The form of a new reminder, with the recipients of `reminder-recipients` (G-11). The field says the read's error when it failed (NEEDS_NEWER for a
- * service that lacks it) and an empty list says no sender holds the group reminders; with no recipient Set reminder stays off. `sent` is what the person
- * sent and the service refused, with its sentence, so that the form keeps it.
- * @param {{ recipients?: unknown, recipientsError?: ReadError, sent?: { time: string, text: string, recipient: string } | null, error?: string | null }} [input]
+ * The form of a new reminder, with the people of `reminder-recipients`. The field says the read's error when it failed (NEEDS_NEWER for a service that lacks
+ * it; the service's own words for a 403 only) and why nobody can be chosen when nobody can; with no person chosen Set reminder stays off. `kept` is what was typed and is not set yet (KEEP-TYPED),
+ * with the service's sentence in `error`. A person kept who is not in the list any more is left unchosen, never replaced; one person alone is chosen, unless a
+ * refusal stands. `onWay`: a press that has no answer yet, so Set reminder stays off.
+ * `clock`: the answer of the reminders read, whose zone and time the form names.
+ * `before`: the person chosen in this form, by the person or by the page.
+ * @param {{ recipients?: unknown, recipientsError?: ReadError, kept?: Record<string, string> | null, before?: string | null, error?: string | null, clock?: unknown, onWay?: boolean }} [input]
  * @returns {ReminderFormModel}
  */
-export function reminderFormModel({ recipients = null, recipientsError = null, sent = null, error = null } = {}) {
+export function reminderFormModel({ recipients = null, recipientsError = null, kept = null, before = null, error = null, clock = null, onWay = false } = {}) {
   const options = recipientsOf(recipients);
   /** @type {ReminderFormModel} */
   const form = { recipients: options };
-  if (recipientsError || !isObject(recipients)) form.recipientError = recipientsError ? errorWords(recipientsError) : NEEDS_NEWER;
-  else if (!options.length) form.recipientError = "No sender holds the group reminders, so no reminder can be set.";
-  if (sent) Object.assign(form, { time: sent.time, text: sent.text, recipient: sent.recipient });
+  if (!recipientsError && !recipients) form.recipientHelp = "Reading who may get a reminder...";
+  else if (recipientsError) form.recipientError = isMissing(recipientsError) ? NEEDS_NEWER : (recipientsError.status === 403 && recipientsError.message) || READ_FAILED;
+  else if (!isObject(recipients)) form.recipientError = NEEDS_NEWER;
+  else if (!options.length) form.recipientError = Number(recipients.listed) > 0 ? NOBODY_ALLOWED : NOBODY_LISTED;
+  if (kept) Object.assign(form, { time: kept.time || "", text: kept.text || "" });
+  // one person is chosen by itself only where nothing was kept and nobody was chosen: a name in the list may be another person than it was
+  const chosen = (kept && kept.recipient) || before;
+  if (options.some((o) => o.value === chosen)) form.recipient = String(chosen);
+  else form.recipient = !kept && !chosen && !error && options.length === 1 ? options[0].value : "";
+  if (chosen && options.length && !form.recipient && !String(error || "").startsWith(GONE)) form.recipientError = `${GONE} Choose the person again.`;
+  if (onWay) form.onWay = true;
+  if (isObject(clock) && clock.zone && clock.now) form.zoneLine = `Times are in ${/^[+-]/.test(String(clock.zone)) ? "UTC" : ""}${clock.zone}. It was ${String(clock.now).slice(11, 16)} there when this page last looked.`;
   if (error) form.error = error;
   return form;
 }

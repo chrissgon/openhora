@@ -8,7 +8,7 @@
       "zone": "UTC",
       "status": "open",
       "platform": "telegram",
-      "for": "staff on telegram",
+      "for": "Telegram 1 (staff)",
       "created_by": "page",
       "text": "Check the pricing page on a phone before the launch."
     }
@@ -20,7 +20,7 @@
       "zone": "UTC",
       "status": "missed",
       "platform": "telegram",
-      "for": "staff on telegram",
+      "for": "Telegram 1 (staff)",
       "created_by": "page",
       "why": "late",
       "text": "Send the new prices to the support team."

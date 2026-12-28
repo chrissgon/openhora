@@ -7,7 +7,7 @@
 // No document.
 
 /** The places a typed text may be kept for. */
-export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "memory", "instructions", "description", "routine"]));
+export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "memory", "instructions", "description", "routine", "reminder"]));
 
 /**
  * @typedef {typeof PLACES[number]} Place
@@ -16,9 +16,9 @@ export const PLACES = Object.freeze(/** @type {const} */ (["chat", "profile", "m
  * @typedef {{
  *   text?: string | null, base?: string | null, item?: number | null, values?: Record<string, string> | null, after?: string | null, from?: string | null, wait?: number | null, written?: string | null, was?: number | null,
  *   unanswered?: { text: string, after: number } | null, created?: boolean | null,
- *   refused?: string | null, late?: number | null, lines?: Line[] | null, note?: string | null, posting?: boolean, onWay?: boolean
+ *   refused?: string | null, late?: number | null, lines?: Line[] | null, note?: string | null, posting?: boolean, onWay?: boolean, press?: { id: string, words: string } | null
  * }} Entry `text`; `base`, the hash (or, for a description, the text) given with what the person began from; `item`, the memory in edit; `values`, the
- *   routine form's; `after`, the text a Save wrote, until it is read; `from`, what the last Save was sent over; `wait`, the mark a read must start after to
+ *   form's (New routine, New reminder); `after`, the text a Save wrote, until it is read; `from`, what the last Save was sent over; `wait`, the mark a read must start after to
  *   end the wait, and `written`, the hash the Save answered with; `was`, the memory item of a Save that is not read yet; `unanswered`, the chat line given up with no answer; `created`, a routine
  *   created while its form was away; `refused`, the service's sentence; `late`, its order while nobody saw
  *   it; for the chat also its lines, the sentence under them and whether a line is being posted or answered

@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_app_keep_ty
 from __future__ import annotations
 
 import json
+import re
 
 from test_interface_app_card import OTHER, PID, node
 from test_interface_app_projects_apart import AGENT, apart
@@ -107,7 +108,7 @@ console.log(JSON.stringify(out));
 @needs_node
 def test_the_store_keeps_by_project_place_and_id_in_memory_only(tmp_path):
     o = run_node(tmp_path, STORE)
-    assert o["places"] == ["chat", "profile", "memory", "instructions", "description", "routine"] and o["frozen"]
+    assert o["places"] == ["chat", "profile", "memory", "instructions", "description", "routine", "reminder"] and o["frozen"]
     assert o["refusedKeys"] == [True, True, True, True], "no token, no pairing code, and no key without a project"
     assert o["apart"] and o["put"] == [{"text": "half"}, None, 0], "typing tells nobody"
     assert o["cleared"] == {"text": ""} and o["emptied"] is None and o["merged"] == {"text": "kept", "lines": [{"text": "l"}]} and o["dropped"] is None
@@ -999,3 +1000,337 @@ const act = async (w) => { all("button", notices()[0]).filter((b) => b.textConte
     assert out["routine"]["why"] and out["routine"]["fields"][0] == "mine", out
     assert len(out["second"]) == 1 and "It is the description of prices, in " in out["second"][0], out
     assert out["source"] == {"why": True, "text": "My words", "notices": 0}, out
+
+
+# --- New reminder (#1523) ----------------------------------------------------------------------------------------------------------------
+
+
+REMINDER = OTHERS + r"""
+const PEOPLE = { recipients: [{ ref: "aaaaaaaaaaaaaaaa", shown: "Telegram 1", profile: "staff" }, { ref: "bbbbbbbbbbbbbbbb", shown: "Telegram 2", profile: "staff" }], listed: 2 };
+const WAITING = [];
+api.reminders = async () => ({ now: "2026-10-18 14:02", zone: "BRT", open: WAITING.slice(), not_sent: [], limits: {} });
+api.reminderRecipients = async () => PEOPLE;
+api.remind = async (p, when, text, options) => { calls.push(["remind", p, when, text, options]); WAITING.push({ id: 1, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text }); writeHook({ method: "POST" }); return { reminder: { id: 1, for: "Telegram 2 (staff)" }, reply: "Reminder #1 set for 2026-10-19 10:00 (BRT)." }; };
+const reminders_ = async (p = A) => { await go(routes.objectHash(p, "reminders", "project")); };
+const box = (end) => all("input").concat(all("textarea"), all("select")).find((n) => String(n.attrs.id || "").endsWith(`rem-${end}`));
+const chosenOf = (n) => { const o = n.querySelectorAll("option").find((x) => x.attrs.selected !== undefined); return o ? o.attrs.value : ""; };
+const three = () => [box("time").attrs.value ?? "", box("text").textContent, chosenOf(box("to"))];
+const writeForm = async (values) => { ["time", "text", "to"].forEach((e, i) => { const n = box(e); n.value = values[i]; (n.listeners.input || []).forEach((f) => f({ target: n })); }); await settle(); };
+"""
+REMINDERS_ROUTE = f"#/p/{PID}/object/reminders/project"
+
+
+@needs_node
+def test_new_reminder_comes_back_after_back_a_close_a_project_change_and_the_token_and_goes_once_it_is_set(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Back to reminders"); await press_on("New reminder");
+const back = three();
+await gone(); await reminders_(); await press_on("New reminder");
+const closed = three();
+await reminders_(B); await press_on("New reminder");
+const other = three();
+await reminders_(); await token2(); await press_on("New reminder");
+const asked = three();
+await writeForm(asked);      // the stand-in document gives a field drawn with a value none of its own
+await press_on("Set reminder"); await again();
+const told = words("It goes to Telegram 2 (staff).");
+await press_on("New reminder");
+console.log(JSON.stringify({ back, closed, other, asked, said: told, sent: sent("remind"), after: three() }));
+""", extra=REMINDER)
+    mine = ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]
+    for name in ("back", "closed", "asked"):
+        assert out[name] == mine, (name, out)
+    assert out["other"] == ["", "", ""] and out["after"] == ["", "", ""], out
+    assert [len(c[4].pop("press")) for c in out["sent"]] == [32], out
+    assert out["said"] and out["sent"] == [["remind", PID, "10:00", "Call the supplier.", {"to": "bbbbbbbbbbbbbbbb"}]], out
+
+
+@needs_node
+def test_a_late_refusal_of_a_reminder_is_said_and_opens_the_form_with_what_was_typed(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+let end;
+api.remind = () => new Promise((resolve, reject) => { end = reject; });
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Set reminder"); await gone();
+end(new ApiError(409, "refused", "REFUSAL OF THE REMINDER")); await settle();
+const notice = all(".wb-blk-toast-term").filter((n) => /not confirmed/.test(n.textContent));
+const told = notice.map((n) => n.textContent);
+all("button", notice[0]).filter((b) => b.textContent === "Open").pop().click(); await settle(); await settle();
+console.log(JSON.stringify({ said: told, why: words("REFUSAL OF THE REMINDER"), fields: three() }));
+""", extra=REMINDER)
+    assert len(out["said"]) == 1 and "It is the new reminder, in " in out["said"][0], out
+    assert out["why"] and out["fields"] == ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"], out
+
+
+@needs_node
+def test_one_reminder_is_sent_while_the_first_press_is_out_also_after_a_close(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+let end;
+api.remind = (p, when, text, options) => { calls.push(["remind", p, when, text, options]); return new Promise((resolve) => { end = resolve; }); };
+const button_ = () => all("button").filter((b) => b.textContent === "Set reminder").pop();
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Set reminder"); await press_on("Set reminder");
+await gone(); await reminders_(); await press_on("New reminder");
+await writeForm(three());
+const off = "aria-disabled" in button_().attrs;
+await press_on("Set reminder");
+WAITING.push({ id: 1, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text: "Call the supplier." });
+end({ reminder: { id: 1, for: "Telegram 2 (staff)" }, reply: "Reminder #1 set for 2026-10-19 10:00 (BRT)." }); await again();
+const told = words("It goes to Telegram 2 (staff).");
+await press_on("New reminder");
+console.log(JSON.stringify({ off, sent: sent("remind").length, told, after: three() }));
+""", extra=REMINDER)
+    assert out["off"] and out["sent"] == 1, out
+    assert out["told"] and out["after"] == ["", "", ""], out
+
+
+@needs_node
+def test_a_reminder_with_no_answer_for_60_seconds_says_it_may_be_set_and_is_not_sent_again(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+const held = [];
+const real = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...rest) => (ms === 60000 ? (held.push(fn), 0) : real(fn, ms, ...rest));
+let end;
+api.remind = (p, when, text, options) => { calls.push(["remind", p, when, text, options]); return new Promise((resolve) => { end = resolve; }); };
+await press_on("New reminder");
+await writeForm(["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]);
+await press_on("Set reminder");
+held.forEach((fn) => fn()); await again();
+const maybe = words("No answer came, so the reminder may have been set. Look under Waiting before you set it again.");
+const kept = three();
+WAITING.push({ id: 1, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text: "Call the supplier." });
+end({ reminder: { id: 1, for: "Telegram 2 (staff)" }, reply: "Reminder #1 set for 2026-10-19 10:00 (BRT)." }); await again();
+const told = words("It goes to Telegram 2 (staff).");
+await press_on("New reminder");
+console.log(JSON.stringify({ waited: held.length, maybe, kept, told, sent: sent("remind").length, after: three() }));
+""", extra=REMINDER)
+    assert out["waited"] and out["maybe"] and out["kept"] == ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"], out
+    assert out["sent"] == 1 and out["told"] and out["after"] == ["", "", ""], "an answer that comes late says so and empties the form"
+
+
+# --- after the first review (#1523) --------------------------------------------------------------------------------------------------------
+
+
+AFTER = REMINDER + r"""
+const presses = () => sent("remind").map((c) => c[4].press);
+const button_ = () => all("button").filter((b) => b.textContent === "Set reminder").pop();
+const held = [];
+const real = globalThis.setTimeout;
+globalThis.setTimeout = (fn, ms, ...rest) => (ms === 60000 ? (held.push(fn), 0) : real(fn, ms, ...rest));
+const late = async () => { held.splice(0).forEach((fn) => fn()); await again(); };
+const ends = [];
+api.remind = (p, when, text, options) => { calls.push(["remind", p, when, text, options]); return new Promise((resolve, reject) => { ends.push({ resolve, reject }); }); };
+const done = { reminder: { id: 1, for: "Telegram 2 (staff)" }, reply: "Reminder #1 set for 2026-10-19 10:00 (BRT)." };
+const set_ = () => WAITING.push({ id: 1, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text: "x" });
+const SAME = ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"];
+const pressSet = async () => { await writeForm(three()); await press_on("Set reminder"); };
+const MAYBE = "No answer came, so the reminder may have been set.";
+"""
+
+
+@needs_node
+def test_the_same_words_go_with_the_same_press_until_an_answer_comes_and_changed_words_are_a_new_press(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder"); await writeForm(SAME);
+await press_on("Set reminder"); await late();
+await pressSet(); ends[1].reject(new ApiError(0, "network", "x")); await settle();
+await pressSet(); ends[2].reject(new ApiError(409, "refused", "REFUSED")); await settle();
+await pressSet(); await late();
+await writeForm(["10:00", "Call the supplier now.", "bbbbbbbbbbbbbbbb"]); await press_on("Set reminder"); await late();
+await writeForm(["10:00", "Call the supplier now.", "aaaaaaaaaaaaaaaa"]); await press_on("Set reminder");
+set_(); ends[5].resolve(done); await again();
+await press_on("New reminder"); await writeForm(["10:00", "Call the supplier now.", "aaaaaaaaaaaaaaaa"]); await press_on("Set reminder");
+console.log(JSON.stringify({ presses: presses() }));
+""", extra=AFTER)
+    p = out["presses"]
+    assert all(re.fullmatch(r"[0-9a-f]{32}", x) for x in p), p
+    assert p[0] == p[1] == p[2], "no answer came: the same press"
+    assert len({p[0], p[3], p[4], p[5], p[6]}) == 5, "a refusal, other words, another person and an answer each end a press"
+
+
+@needs_node
+def test_a_refusal_opens_the_form_from_the_list_and_a_late_one_takes_the_place_of_may_have_been_set(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder"); await writeForm(SAME);
+await press_on("Set reminder"); await press_on("Back to reminders");
+ends[0].reject(new ApiError(409, "refused", "REFUSAL ONE")); await again();
+const fromList = [words("REFUSAL ONE"), three()];
+await pressSet(); await late();
+const maybe = words(MAYBE);
+await press_on("Back to reminders");
+ends[1].reject(new ApiError(409, "refused", "REFUSAL TWO")); await again();
+console.log(JSON.stringify({ fromList, maybe, after: [words("REFUSAL TWO"), words(MAYBE), three()] }));
+""", extra=AFTER)
+    mine = ["10:00", "Call the supplier.", "bbbbbbbbbbbbbbbb"]
+    assert out["fromList"] == [True, mine] and out["maybe"] and out["after"] == [True, False, mine], out
+
+
+@needs_node
+def test_a_person_who_is_gone_is_said_to_be_gone_and_the_one_who_is_left_is_not_chosen(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+let people = { recipients: PEOPLE.recipients.slice(0, 1), listed: 1 };
+api.reminderRecipients = async () => people;
+api.reminderRecipients = async () => people;
+await token2(); await reminders_(); await press_on("New reminder");
+const alone = box("to").querySelectorAll("option").length;
+people = { recipients: [{ ref: "bbbbbbbbbbbbbbbb", shown: "Telegram 1", profile: "staff" }], listed: 1 };
+await again();
+const toldGone = words("That person can no longer get a reminder from this project. Choose the person again.");
+const untouched = chosenOf(box("to"));
+await writeForm(["10:00", "x", ""]); await again(); await press_on("Back to reminders"); await press_on("New reminder");
+console.log(JSON.stringify({ alone, gone: toldGone, untouched, after: chosenOf(box("to")), still: words("Choose the person again.") }));
+""", extra=AFTER)
+    assert out == {"alone": 1, "gone": True, "untouched": "", "after": "", "still": True}, out
+
+
+@needs_node
+def test_a_project_that_waits_is_said_in_the_pages_words_and_the_alert_is_put_in_once(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+const alerts = () => all(".wb-blk-pl-err").filter((n) => n.attrs.role === "alert");
+let waits = false;
+const real_ = api.reminderRecipients;
+api.reminderRecipients = async (...a) => { if (waits) throw new ApiError(412, "not_accepted", "run accept-config /home/x --sha256 1"); return real_(...a); };
+await token2(); await reminders_(); await press_on("New reminder"); await writeForm(SAME);
+await press_on("Set reminder");
+ends[0].reject(new ApiError(412, "not_accepted", "run accept-config /home/x --sha256 1")); await settle();
+const first = [words("This project's settings wait to be accepted. Until then its agents do not work."), words("accept-config"), alerts().length];
+await again(); await press_on("Back to reminders"); await press_on("New reminder");
+const redrawn = alerts().length;
+await pressSet(); ends[1].reject(new ApiError(409, "refused", "REFUSAL")); await settle();
+const nextAlerts = alerts().map((n) => n.textContent);
+waits = true;
+await again();
+const times = () => root.textContent.split("This project's settings wait to be accepted.").length - 1;
+waits = true; await pressSet(); ends[2].reject(new ApiError(412, "not_accepted", "x")); await again();
+const once = times();
+console.log(JSON.stringify({ once, first, redrawn, next: nextAlerts, read: [words("This project's settings wait to be accepted. Until then its agents do not work."), words("accept-config")] }));
+""", extra=AFTER)
+    assert out == {"first": [True, False, 1], "redrawn": 0, "next": ["REFUSAL"], "read": [True, False], "once": 1}, out
+
+
+@needs_node
+def test_a_late_success_keeps_what_was_typed_since_and_a_401_and_emptied_fields_leave_the_button_right(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+let readCount = 0;
+const real_ = api.reminderRecipients;
+api.reminderRecipients = async (...a) => { readCount += 1; return real_(...a); };
+await token2(); await reminders_(); await press_on("New reminder"); await writeForm(SAME);
+await press_on("Set reminder");
+await writeForm(["", "", ""]); await press_on("Back to reminders"); await press_on("New reminder");
+await writeForm(SAME);
+const offOnWay = "aria-disabled" in button_().attrs;
+const before = readCount;
+ends[0].reject(new ApiError(409, "refused", "REFUSED")); await settle();
+const readAgain = readCount > before;
+await pressSet(); await late();
+await writeForm(["11:00", "Another one.", "aaaaaaaaaaaaaaaa"]);
+set_(); ends[1].resolve(done); await again();
+const kept = three();
+await pressSet(); ends[2].reject(new ApiError(401, "token", "no")); await settle();
+await token2(); await reminders_(); await press_on("New reminder");
+await writeForm(three());
+console.log(JSON.stringify({ offOnWay, readAgain, kept, offAfter401: "aria-disabled" in button_().attrs }));
+""", extra=AFTER)
+    assert out == {"offOnWay": True, "readAgain": True, "kept": ["11:00", "Another one.", "aaaaaaaaaaaaaaaa"], "offAfter401": False}, out
+
+
+# --- what is typed never presses a button, and the focus is given back by a key (#1523) --------------------------------------------------------
+
+
+TYPING = AFTER + r"""
+const active = () => { const n = document.activeElement; return n ? [n.tagName, String(n.attrs.id || n.attrs["aria-label"] || n.textContent || "").replace(/^.*rem-/, "rem-")] : null; };
+const typeOn = async (end, value) => { const n = box(end); n.focus(); n.value = value; (n.listeners.input || []).forEach((f) => f({ target: n })); await settle(); };
+const theButton = (word) => all("button").filter((b) => b.textContent === word).pop();
+const range = [];
+Object.getPrototypeOf(document.createElement("textarea")).setSelectionRange = function (from, to) { this.selectionStart = from; this.selectionEnd = to; range.push([from, to]); };
+const row = (id) => ({ id, due: "2026-10-19 10:00", zone: "BRT", status: "open", for: "Telegram 2 (staff)", created_by: "page", text: "old" });
+"""
+
+
+@needs_node
+def test_a_success_that_arrives_while_the_person_types_keeps_the_newer_text_and_gives_no_button_the_focus(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+WAITING.push(row(9));
+await press_on("New reminder"); await writeForm(SAME);
+await press_on("Set reminder");
+await typeOn("text", "Call the supplier. And then ");
+set_(); ends[0].resolve(done); await again();
+const kept = [box("text").textContent, box("time").attrs.value, active(), words("Reminder #1 set for 2026-10-19 10:00 (BRT)."), Boolean(theButton("Forget"))];
+await pressSet();
+console.log(JSON.stringify({ kept, sent: sent("remind").length, fresh: presses()[0] !== presses()[1], gone: words("Reminder #1 set for") }));
+""", extra=TYPING)
+    assert out["kept"] == ["Call the supplier. And then ", "10:00", ["TEXTAREA", "rem-text"], True, False], out
+    assert out["sent"] == 2 and out["fresh"] and not out["gone"], "what was typed since is a new reminder, and the line leaves with its press"
+
+
+@needs_node
+def test_a_change_of_view_after_set_puts_the_focus_on_close_and_never_on_forget(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+WAITING.push(row(9));
+await press_on("New reminder"); await writeForm(SAME);
+const set = theButton("Set reminder"); set.focus(); set.click(); await settle();
+const onWay = [active(), "disabled" in theButton("Set reminder").attrs, theButton("Set reminder").attrs["aria-disabled"]];
+theButton("Set reminder").click(); await settle();
+set_(); ends[0].resolve(done); await again();
+console.log(JSON.stringify({ onWay, sent: sent("remind").length, view: Boolean(theButton("Forget")), after: active() }));
+""", extra=TYPING)
+    assert out["onWay"] == [["BUTTON", "Set reminder"], False, "true"], "the button stays where the focus is, and does nothing while its press is out"
+    assert out["sent"] == 1 and out["view"] and out["after"] == ["BUTTON", "Close"], out
+
+
+@needs_node
+def test_a_list_that_changes_while_the_person_types_keeps_the_caret_and_the_selection(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder");
+await typeOn("text", "Order the flour");
+box("text").selectionStart = 2; box("text").selectionEnd = 5;
+const before = box("text");
+WAITING.push(row(9)); await again();
+console.log(JSON.stringify({ anew: before !== box("text"), at: active(), value: box("text").value, range: range.slice(-1) }));
+""", extra=TYPING)
+    assert out == {"anew": True, "at": ["TEXTAREA", "rem-text"], "value": "Order the flour", "range": [[2, 5]]}, out
+
+
+@needs_node
+def test_the_focus_of_one_project_is_not_given_to_the_same_control_of_another(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+WAITING.push(row(9));
+await again();
+theButton("Forget").focus();
+const first = [active(), String(document.activeElement.attrs["data-key"])];
+await reminders_(B);
+const row_ = [active(), root.contains(document.activeElement), String(document.activeElement.attrs["data-key"] || "")];
+await press_on("New reminder"); box("time").focus();
+await reminders_();
+console.log(JSON.stringify({ first, row: row_, field: [active(), root.contains(document.activeElement), String(document.activeElement.attrs["data-key"] || "")] }));
+""", extra=TYPING)
+    assert out["first"] == [["BUTTON", "Forget"], f"{PID} forget 9"], out
+    assert out["row"][0] != ["BUTTON", "Forget"] or not out["row"][1], out
+    node, shown, key = out["field"]
+    assert not shown or node[0] not in ("INPUT", "TEXTAREA", "SELECT") or key.startswith(f"{PID} "), out
+
+
+@needs_node
+def test_choose_a_person_chosen_again_stays_chosen(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder");
+await writeForm(["10:00", "x", "bbbbbbbbbbbbbbbb"]); await writeForm(["10:00", "x", ""]);
+await press_on("Back to reminders"); await press_on("New reminder");
+console.log(JSON.stringify({ who: chosenOf(box("to")), gone: words("Choose the person again.") }));
+""", extra=AFTER)
+    assert out == {"who": "", "gone": False}, out
+
+
+@needs_node
+def test_a_401_that_comes_after_the_60_seconds_is_no_refusal(tmp_path):
+    out = drive(tmp_path, REMINDERS_ROUTE, r"""
+await press_on("New reminder"); await writeForm(SAME);
+await press_on("Set reminder"); await late();
+ends[0].reject(new ApiError(401, "token", "NO TOKEN")); await again();
+console.log(JSON.stringify({ maybe: words(MAYBE), said: words("NO TOKEN") }));
+""", extra=AFTER)
+    assert out == {"maybe": True, "said": False}, out

@@ -188,7 +188,7 @@ def path_of(world, route):
 
 OP_ROUTES = [r for r in service.ROUTES if r["op"] and not r["upload"] and not r["stream"] and not r["download"]]   # the two are tested in test_service_media.py
 VIEW_READS = ("agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact", "artifact-raw", "version", "commands")  # the reads of the views
-READ_OPS = ("status", "pending", "flows", "flow-check", "routines", "task", "progress", "sources", "instructions", "profile", "attachments", "reminders", "items", "agenda", "task-history",
+READ_OPS = ("status", "pending", "flows", "flow-check", "routines", "task", "progress", "sources", "instructions", "profile", "attachments", "reminders", "reminder-recipients", "items", "agenda", "task-history",
             "media-list", "captions-read", "video-download", "video-still", "video-catalogue", "video-checklist", "video-look-still-file", "video-storyboard-file", "video-watch", "video-media-sheet-file", "video-credits", "video-render-scan", "audio-list", "audio-listen-file", "video-media-set") + VIEW_READS
 
 
@@ -1530,3 +1530,75 @@ def test_a_press_refused_at_the_start_is_not_kept(world):
     gate.set()
     wait_job(world, first["job"])
     assert press_with(world, "video-media-find", "cd" * 16)[0] == 202
+
+
+# --- the press id of Set reminder (#1523): no job, one answer for one press -----------------------------------------------------------------------
+
+
+def remind_with(world, press_id=None, n=0, **more):
+    body = {"when": "09:00", "text": "Call.", "to": "ab" * 8, **more, **({} if press_id is None else {"press": press_id})}
+    return call(world, "POST", api(world, "/reminders", n=n), body)
+
+
+def reminding(world):
+    """A stand-in for `remind` that counts its calls, waits for the gate this returns and raises what `fail` holds."""
+    gate, ran, fail = threading.Event(), [], []
+
+    def made(project, **kwargs):
+        ran.append(kwargs)
+        number = len(ran)
+        gate.wait(WAIT)
+        if fail:
+            raise fail.pop()
+        return {"reminder": {"id": number}}
+
+    world.fake.answers["remind"] = made
+    world.fake.answers["reminders_read"] = lambda project, **kwargs: {"open": [{"id": n} for n in range(1, len(ran) + 1)]}
+    return gate, ran, fail
+
+
+def test_one_press_id_makes_one_reminder_and_the_second_request_gets_the_first_answer(world):
+    gate, ran, _fail = reminding(world)
+    got = []
+    threads = [threading.Thread(target=lambda: got.append(remind_with(world, PRESS))) for _ in range(3)]
+    for t in threads:
+        t.start()
+    time.sleep(0.2)          # the first is still at work when the others come
+    gate.set()
+    for t in threads:
+        t.join(WAIT)
+    again = remind_with(world, PRESS)
+    assert len(ran) == 1 and "press" not in ran[0], ran
+    assert [(s, b) for s, _, b in got] == [(200, {"reminder": {"id": 1}})] * 3 and (again[0], again[2]) == (200, {"reminder": {"id": 1}})
+
+
+def test_a_press_id_of_set_reminder_is_bound_to_its_project_and_its_words_and_no_press_is_as_before(world):
+    gate, ran, _fail = reminding(world)
+    gate.set()
+    assert remind_with(world, PRESS)[0] == 200
+    for more in ({"text": "Other."}, {"when": "10:00"}, {"to": "cd" * 8}):
+        status, _, body = remind_with(world, PRESS, **more)
+        assert (status, body["error"]) == (409, "refused"), (more, body)
+    assert len(ran) == 1
+    assert remind_with(world, PRESS, n=1)[0] == 200 and remind_with(world, "cd" * 16)[0] == 200 and len(ran) == 3
+    assert remind_with(world)[0] == 200 and remind_with(world)[0] == 200 and len(ran) == 5
+    for bad in ("AB" * 16, "ab" * 15, 7):
+        assert remind_with(world, bad)[0] == 400, bad
+    assert len(ran) == 5
+
+
+def test_a_press_of_set_reminder_that_was_refused_is_not_kept(world):
+    gate, ran, fail = reminding(world)
+    gate.set()
+    fail.append(ops.OpsError("no", 1))
+    assert remind_with(world, PRESS)[0] == 409
+    assert remind_with(world, PRESS)[0] == 200 and len(ran) == 2
+
+
+def test_the_presses_of_set_reminder_are_kept_up_to_a_bound_the_oldest_forgotten_first(world, monkeypatch):
+    monkeypatch.setattr(service.shell_kit, "ONCE_KEPT", 2)
+    made = []
+    once = lambda press: world.svc.once("p", press, "w", lambda: made.append(press) or len(made), lambda answer: True)  # noqa: E731
+    assert [once(x) for x in ("a", "b", "c")] == [1, 2, 3] and len(world.svc.said) == 2
+    assert once("c") == 3 and once("b") == 2 and made == ["a", "b", "c"], "the two newest are kept"
+    assert once("a") == 4, "the oldest was forgotten"

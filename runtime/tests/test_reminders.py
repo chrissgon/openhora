@@ -9,12 +9,20 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_reminders.py
 from __future__ import annotations
 
 import datetime
+import hashlib
 import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
 
 import pytest
 
 import phrase_kit as pk
 import standin_tree as st
+import service
 from test_attachments import IDENT, OTHER, accept, case, fake_key  # noqa: F401  (the project the attachment tests use)
 
 ops = st.load("ops")
@@ -411,7 +419,8 @@ def test_a_messaging_sender_reads_their_own_reminders_and_the_terminal_reads_the
     assert mine["limits"] == {"open": 100, "per_chat_per_day": 30, "text_characters": 300, "late_window_hours": 6}
     everyone = ops.reminders_read(world.path, channel="terminal")
     assert [(r["id"], r["text"], r["for"]) for r in everyone["open"]] == [(1, "Mine", "staff on telegram"), (2, "Another's", "staff on telegram")]
-    assert ops.reminders_read(world.path, channel="page")["open"] == everyone["open"]
+    paged = ops.reminders_read(world.path, channel="page")["open"]
+    assert [r["for"] for r in paged] == ["Telegram 1 (staff)", "Telegram 2 (staff)"] and [{**r, "for": ""} for r in paged] == [{**r, "for": ""} for r in everyone["open"]]
     with pytest.raises(ops.OpsError) as e:
         ops.reminders_read(world.path, channel="messaging", sender=f"telegram:{THIRD}")
     assert NOT_ENABLED in str(e.value)
@@ -597,7 +606,7 @@ def test_a_reminder_is_sent_to_the_chat_it_was_made_for_and_nothing_names_anothe
 
 def test_the_group_is_in_no_default_policy_and_never_on_the_mcp_mode():
     rows = ("remind", "reminders", "reminder-forget", "reminder-restore")
-    assert operations.GROUPS["reminders"] == {"operations": rows, "kind": None}
+    assert operations.GROUPS["reminders"] == {"operations": (rows[0], "reminder-recipients", *rows[1:]), "kind": None}, "and the page's list of who may get one"
     assert "reminders" not in operations.DEFAULT_POLICY["messaging"] and not any("reminders" in v for v in operations.DEFAULT_POLICY.values())
     assert all("reminders" not in groups for groups in operations.GRANTS.values()), "it is a group inside the ceiling, not a grant"
     for name in rows:
@@ -695,3 +704,232 @@ def test_a_mark_that_fails_after_a_send_that_went_out_leaves_the_reminder_sendin
     assert world.rows()[0]["status"] == "sending"
     world.clock.moment += datetime.timedelta(seconds=rm.CLAIM_STALE + 1)
     assert due_ids(world) == [(1, IDENT)], "the same reminder is offered again after the claim goes stale: a duplicate, never a loss"
+
+
+# --- 12. the page names a person by a reference, never by an id (#1523) ----------------------------------------------------------------------
+
+
+def people(world):
+    return ops.reminder_recipients(world.path)
+
+
+def from_page(world, ref, when="15:00", text="Call the dentist", channel="page"):
+    return ops.remind(world.path, when, text, ref, channel=channel)
+
+
+def test_the_page_reads_who_may_get_a_reminder_by_a_reference_and_a_short_name_and_no_id_is_in_the_answer(world):
+    got = people(world)
+    assert [(r["shown"], r["profile"]) for r in got["recipients"]] == [("Telegram 1", "staff"), ("Telegram 2", "staff"), ("Telegram 4", "staff"), ("Telegram 5", "staff")], \
+        "the third listed person has no `reminders`: they are left out, and the others keep the number of their place in the settings"
+    assert got["listed"] == 5 and set(got) == {"recipients", "listed"} and all(set(r) == {"ref", "shown", "profile"} for r in got["recipients"])
+    refs = [r["ref"] for r in got["recipients"]]
+    assert len(set(refs)) == 4 and all(re.fullmatch(r"[0-9a-f]{16}", r) for r in refs)
+    assert not any(i in json.dumps(got) for i in (IDENT, OTHER, THIRD, FOURTH, FIFTH))
+    assert people(world) == got, "the same people, the same references"
+
+
+def test_the_reference_is_no_plain_hash_of_the_id_that_a_reader_of_the_page_could_try(world):
+    ref = people(world)["recipients"][0]["ref"]
+    project = os.path.realpath(world.path)
+    for text in (IDENT, SENDER, f"{project}\0{SENDER}", f"{project}\0telegram\0{IDENT}"):
+        assert not hashlib.sha256(text.encode()).hexdigest().startswith(ref), text
+
+
+def test_the_page_sets_a_reminder_by_a_reference_and_the_answer_names_the_person_as_the_list_did(world):
+    second = people(world)["recipients"][1]
+    got = from_page(world, second["ref"])
+    [row] = world.rows()
+    assert (row["platform"], row["chat"], row["created_by"]) == ("telegram", OTHER, "page")
+    assert got["reminder"]["for"] == "Telegram 2 (staff)" and OTHER not in str(got)
+    assert ops.reminders_read(world.path, channel="page")["open"][0]["for"] == "Telegram 2 (staff)", "two people of one profile are told apart in the list too"
+    assert ops.reminders_read(world.path, channel="terminal")["open"][0]["for"] == "staff on telegram", "the terminal keeps its words"
+
+
+@pytest.mark.parametrize("given", [None, "", "0" * 16, SENDER, IDENT, "telegram:1", "x" * 400, "Telegram 1"])
+def test_the_page_is_refused_anything_but_a_reference_it_was_given_in_words_that_repeat_nothing(world, given):
+    with pytest.raises(ops.OpsError) as e:
+        from_page(world, given)
+    assert str(e.value) == rm.CHOOSE_AGAIN and e.value.code == 1 and world.rows() == []
+
+
+def test_a_reference_of_another_project_is_refused_also_for_the_same_person(world, tmp_path):
+    other = tmp_path / "other"
+    (other / "docs" / "workbench").mkdir(parents=True)
+    with open(os.path.join(world.path, "docs", "workbench", "runtime.json"), encoding="utf-8") as f:
+        config = json.load(f)
+    config.update(store_db=str(tmp_path / "other-store" / "tasks.sqlite"), data_dir=str(tmp_path / "other-data"))
+    config["sources_dir"] = str(tmp_path / "other-sources")
+    (other / "docs" / "workbench" / "runtime.json").write_text(json.dumps(config), encoding="utf-8")
+    shown = ops.config(str(other))
+    ops.accept_config(str(other), shown["sha256"], widen=shown["widening_sha256"])
+    theirs = ops.reminder_recipients(str(other))["recipients"]
+    assert [r["shown"] for r in theirs] == [r["shown"] for r in people(world)["recipients"]]
+    assert not {r["ref"] for r in theirs} & {r["ref"] for r in people(world)["recipients"]}
+    with pytest.raises(ops.OpsError) as e:
+        from_page(world, theirs[0]["ref"])
+    assert str(e.value) == rm.CHOOSE_AGAIN and world.rows() == []
+
+
+def test_a_person_removed_between_the_read_and_the_press_gets_nothing_and_nobody_takes_their_place(world):
+    first, second, *_ = people(world)["recipients"]
+    accept(world.path, policies=PROFILES, channels={"messaging": "staff"}, messaging={"senders": {"telegram": [OTHER, FOURTH]}})
+    with pytest.raises(ops.OpsError) as e:
+        from_page(world, first["ref"])
+    assert str(e.value) == rm.CHOOSE_AGAIN and world.rows() == []
+    now = people(world)["recipients"]
+    assert [r["shown"] for r in now] == ["Telegram 1", "Telegram 2"] and now[0]["ref"] == second["ref"], "the number moves, the reference stays with the person"
+    from_page(world, second["ref"])
+    assert world.rows()[0]["chat"] == OTHER, "a press made on the old list reaches the person it showed"
+
+
+def test_a_person_who_lost_the_group_between_the_read_and_the_press_is_refused_with_the_same_words(world):
+    first = people(world)["recipients"][0]
+    accept(world.path, policies=PROFILES, channels={"messaging": "staff"}, messaging={"senders": {"telegram": [{"id": IDENT, "policy": "reader"}, OTHER]}})
+    with pytest.raises(ops.OpsError) as e:
+        from_page(world, first["ref"])
+    assert str(e.value) == rm.CHOOSE_AGAIN and world.rows() == []
+
+
+def test_a_project_with_nobody_listed_and_one_whose_people_may_not_get_a_reminder_are_told_apart(world):
+    accept(world.path, policies=PROFILES, channels={"messaging": "reader"}, messaging={"senders": {"telegram": [IDENT, OTHER]}})
+    assert people(world) == {"recipients": [], "listed": 2}
+    accept(world.path, policies=PROFILES, channels={"messaging": "reader"}, messaging={"notices": "text"})
+    assert people(world) == {"recipients": [], "listed": 0}
+
+
+def test_two_apps_each_count_their_own_people(world):
+    accept(world.path, policies=PROFILES, channels={"messaging": "staff"}, messaging={"senders": {"telegram": [IDENT, OTHER], "whatsapp": ["5500000000001"]}})
+    assert [r["shown"] for r in people(world)["recipients"]] == ["Telegram 1", "Telegram 2", "WhatsApp 1"]
+
+
+def test_the_page_opened_over_the_network_names_a_person_by_a_reference_too(world):
+    ref = people(world)["recipients"][0]["ref"]
+    with ops.ops_actor.on_lan():
+        with pytest.raises(ops.OpsError) as e:
+            from_page(world, SENDER)
+        assert str(e.value) == rm.CHOOSE_AGAIN and world.rows() == []
+        from_page(world, ref)
+    assert world.rows()[0]["created_by"] == "page-lan"
+
+
+def test_the_terminal_and_a_messaging_app_keep_their_forms(world):
+    ref = people(world)["recipients"][0]["ref"]
+    with pytest.raises(ops.OpsError) as e:
+        world.remind("15:00", "x", ref)
+    assert str(e.value) == rm.TERMINAL_USAGE
+    with pytest.raises(ops.OpsError) as e:
+        ops.remind(world.path, "15:00", "x", ref, channel="messaging", sender=SENDER)
+    assert "your own chat" in str(e.value)
+    assert world.remind("15:00", "x")["reminder"]["for"] == "staff on telegram"
+    row = operations.by_name("reminder-recipients")
+    assert row["channels"] == ("page",) and "reminder-recipients" in operations.GROUPS["reminders"]["operations"]
+    assert operations.refusal("reminder-recipients", "page", {"page": ("read",)}), "a page whose policy leaves reminders out reads nobody"
+    assert operations.refusal("reminder-recipients", "page", {"page": ("read", "reminders")}) is None
+
+
+# --- 13. after the first review (#1523) -------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("given", ["9am", "9:00", "tomorrow 9:00", "in 5x"])
+def test_a_time_the_page_cannot_read_is_said_in_the_pages_words_and_the_terminal_keeps_its_own(world, given):
+    ref = people(world)["recipients"][0]["ref"]
+    with pytest.raises(ops.OpsError) as e:
+        from_page(world, ref, when=given)
+    assert str(e.value) == "Write the time like this: 09:00." and e.value.code == 2 and world.rows() == []
+    with pytest.raises(ops.OpsError) as e:
+        world.remind(given, "x")
+    assert str(e.value) == rm.USAGE
+
+
+def test_the_key_of_the_references_is_drawn_again_in_every_process():
+    runtime = os.path.dirname(os.path.abspath(ops.__file__))
+    code = f"import sys; sys.path.insert(0, {runtime!r}); import ops_reminders; print(ops_reminders.REF_KEY.hex())"
+    keys = [subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout.strip() for _ in range(2)]
+    assert keys[0] != keys[1] and all(len(k) == 64 for k in keys)
+
+
+def test_a_reminder_brought_back_on_the_page_names_the_person_as_the_list_does(world):
+    ref = people(world)["recipients"][1]["ref"]
+    made = from_page(world, ref)["reminder"]
+    ops.reminder_forget(world.path, made["id"], channel="page")
+    assert ops.reminder_restore(world.path, made["id"], channel="page")["reminder"]["for"] == "Telegram 2 (staff)"
+
+
+# --- 14. a press pressed again is answered again only while its reminder waits (#1523), over the service and the real operations --------------
+
+
+@pytest.fixture
+def pressing(world):
+    """`press(text)`: one POST of Set reminder to the service, always with the same press id, and its (status, body)."""
+    token = "t" * 40
+    project = {"id": service.project_id(world.path), "name": "p", "path": world.path}
+    svc = service.Service(ops, [project], token, 8765, None, log=lambda line: None)
+    ref = people(world)["recipients"][0]["ref"]
+
+    def press(text="Call."):
+        data = json.dumps({"when": "15:00", "text": text, "to": ref, "press": "ab" * 16}).encode()
+        headers = {"Host": "127.0.0.1:8765", "Authorization": f"Bearer {token}", "Origin": "http://127.0.0.1:8765",
+                   "Content-Type": "application/json", "Content-Length": str(len(data))}
+        status, _, payload = service.handle(svc, "POST", f"/api/v1/projects/{project['id']}/reminders", headers, data)
+        return status, json.loads(payload)
+
+    return press
+
+
+def made(answer):
+    status, body = answer
+    assert status == 200, body
+    return body["reminder"]["id"]
+
+
+def statuses(world):
+    return sorted((r["id"], r["status"]) for r in world.rows())
+
+
+def test_a_press_whose_reminder_still_waits_or_is_being_sent_makes_no_second_one(world, pressing):
+    first = made(pressing())
+    assert made(pressing()) == first and statuses(world) == [(first, "open")]
+    ops.reminders_due(world.path, "telegram", moment("2026-10-18 15:00"))
+    assert made(pressing()) == first and statuses(world) == [(first, "sending")]
+
+
+@pytest.mark.parametrize("ended", ["cancelled", "sent", "missed"])
+def test_a_press_whose_reminder_no_longer_waits_makes_it_anew(world, pressing, ended):
+    first = made(pressing())
+    if ended == "cancelled":
+        ops.reminder_forget(world.path, first, channel="page")
+    elif ended == "sent":
+        ops.reminders_due(world.path, "telegram", moment("2026-10-18 15:00"))
+        ops.reminders_sent(world.path, first)
+    else:
+        world.clock.set("2026-10-19 09:00")
+        ops.reminders_due(world.path, "telegram", moment("2026-10-19 09:00"))
+    status, body = pressing()
+    assert status == 200 and body["reminder"]["status"] == "open" and [r for r in statuses(world) if r[1] == "open"] == [(body["reminder"]["id"], "open")]
+    assert made(pressing()) == body["reminder"]["id"] and len(world.rows("open")) == 1, "the id stands for the new one now"
+
+
+def test_two_presses_at_once_after_a_forget_make_one(world, pressing, monkeypatch):
+    first = made(pressing())
+    ops.reminder_forget(world.path, first, channel="page")
+    real, got = ops.reminders_read, []
+    monkeypatch.setattr(ops, "reminders_read", lambda *a, **k: (time.sleep(0.1), real(*a, **k))[1])
+    threads = [threading.Thread(target=lambda: got.append(made(pressing()))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(20)
+    assert len(got) == 2 and got[0] == got[1] != first and len(world.rows("open")) == 1
+
+
+def test_a_press_whose_reminder_cannot_be_read_fails_and_never_says_it_is_set(world, pressing, monkeypatch):
+    first = made(pressing())
+
+    def locked(*args, **kwargs):
+        raise ops.OpsError("the store is busy", 1)
+
+    monkeypatch.setattr(ops, "reminders_read", locked)
+    status, body = pressing()
+    assert status == 409 and "reminder" not in body, body
+    monkeypatch.undo()
+    assert [r["id"] for r in world.rows("open")] == [first]
