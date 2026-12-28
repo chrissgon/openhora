@@ -853,7 +853,7 @@ restoreOf(`#${FIRST} ·`).click();
 await settle(); await t.reads.reload("write"); t.redraw();
 out.back = p().textContent.includes("Back as 99.");
 buttons(p(), "New reminder")[0].click();
-out.form = { error: p().textContent.includes(NEEDS_NEWER), set: buttons(p(), "Set reminder")[0].attrs.disabled !== undefined,
+out.form = { error: p().textContent.includes(NEEDS_NEWER), set: buttons(p(), "Set reminder")[0].attrs["aria-disabled"] === "true",
   options: all(p()).filter((n) => n.tagName === "OPTION").map((n) => [n.attrs.value, n.textContent]) };
 out.writes = calls.filter((c) => !["reminders", "projects", "reminderRecipients"].includes(c[0]));
 """, FIRST=first["id"], MISSED=missed["id"])

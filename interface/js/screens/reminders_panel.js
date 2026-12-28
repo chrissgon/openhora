@@ -68,11 +68,13 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
   /** @type {{ time?: string, text?: string, recipient?: string }} */
   let typed = {};
   let told = "";   // the refusal the form last drew: the same one drawn again is no new alert
+  let drawing = 0;   // the form's fields are heard only while they are the drawn ones: one that left the page may still say "change"
 
   /** @param {boolean} [tell] whether the caller hears it (not when the panel was already taken off by another screen) */
   function closed(tell = true) {
     if (!open) return;
     open = false;
+    drawing += 1;
     view = "list";
     tab = "waiting";
     typed = {};
@@ -129,16 +131,19 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     const reminders = current && current.reminders;
     if (!reminders) return;
     // the form is offered only where the page's permissions allow writes, and only for a list that was read
+    drawing += 1;
     const formShown = view === "form" && Boolean(reminders.canWrite) && reminders.state !== "error";
     if (formShown) {
       const form = (current && current.form) || { recipients: [] };
       const quiet = Boolean(form.error) && form.error === told;
       told = form.error || "";
       panel.set(reminderFormView({ ...form, ...typed, quiet, sheet: null }, formHandlers, prefix));
+      const mine = drawing;
       for (const [key, end] of FIELDS) {
         const control = /** @type {HTMLInputElement | null} */ (panel.el.querySelector(`#${prefix}-${end}`));
         if (!control) continue;
         const keep = () => {
+          if (mine !== drawing) return;
           typed[key] = control.value;
           if (onType) onType({ time: form.time || "", text: form.text || "", recipient: form.recipient || "", ...typed });
         };

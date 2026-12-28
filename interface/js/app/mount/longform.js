@@ -433,11 +433,12 @@ export function mount(first) {
    */
   function put(shown, extra = null) {
     if (!screen) return false;
-    const signature = JSON.stringify([shown, extra]);
+    const named = /** @type {LongForm} */ ({ ...shown, model: { ...shown.model, project } });   // the keys of its fields hold the project
+    const signature = JSON.stringify([named, extra]);
     if (signature === drawn) return false;
     drawn = signature;
     const own = screen;
-    if (waiting) waiting.give(() => own.set({ form: shown }), `${project}/${shown.kind}`); else own.set({ form: shown });
+    if (waiting) waiting.give(() => own.set({ form: named }), `${project}/${shown.kind}`); else own.set({ form: named });
     return true;
   }
 

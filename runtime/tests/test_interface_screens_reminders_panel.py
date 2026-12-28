@@ -88,10 +88,10 @@ const setBtn = () => named(drawer, "Set reminder")[0];
 const form = {
   region: drawer.attrs["aria-label"], title: drawer.querySelector("h2").textContent, back: named(drawer, "Back to reminders").length,
   labels: all(drawer).filter((n) => n.tagName === "LABEL").map((l) => l.textContent), options: drawer.querySelectorAll("option").map((o) => o.textContent),
-  disabled: setBtn().attrs.disabled !== undefined, tabs: tabs(drawer).length, overlay: s.frame.overlay.attrs.class,
+  disabled: setBtn().attrs["aria-disabled"] === "true", tabs: tabs(drawer).length, overlay: s.frame.overlay.attrs.class,
 };
 fill(drawer, "in 30m", "Send the pricing review to Dana.", "owner, Telegram");
-const ready = setBtn().attrs.disabled === undefined;
+const ready = setBtn().attrs["aria-disabled"] === undefined;
 setBtn().click();
 // the service refused it: the caller sets the form with the refusal, and what was typed stays
 s.set({ reminders: REMINDERS, view: "form", form: { ...FORM, time: "in 30m", text: "Send the pricing review to Dana.", recipient: "owner, Telegram",
@@ -251,7 +251,7 @@ fill(s.panel.el, "in 5m", "Typed", "owner, WhatsApp");
 s.set({ reminders: { ...REMINDERS } });
 const read = (root) => ({ region: root.attrs["aria-label"], time: root.querySelector("input").attrs.value || "", text: root.querySelector("textarea").textContent,
   options: root.querySelectorAll("option").map((o) => o.textContent), chosen: root.querySelectorAll("option").filter((o) => o.attrs.selected !== undefined).map((o) => o.textContent),
-  disabled: named(root, "Set reminder")[0].attrs.disabled !== undefined });
+  disabled: named(root, "Set reminder")[0].attrs["aria-disabled"] === "true" });
 const kept = read(s.panel.el);
 s.set({ reminders: REMINDERS, form: { ...FORM, time: "in 30m", text: "Refused text.", recipient: "owner, Telegram", error: "Refused." } });
 const given = read(s.panel.el);
@@ -360,3 +360,26 @@ def test_given_a_frame_the_screen_builds_none_and_stands_in_its_overlay_or_sheet
     out = hosted(tmp_path, "reminders_panel", 'import { REMINDERS } from "@DEMO@/screen-reminders_panel.js";', '{ reminders: REMINDERS }', '{ reminders: null }', "s.panel.el",
                  '{ onClose: () => calls.push("close") }')
     check_hosted(out, phone_place="full")
+
+
+# a field that left the page can still say "change" (a browser says it when the focus leaves a field that was typed in): it is heard by nobody
+STALE = COMMON + r"""
+const heard = [];
+const s = createScreen({ layout: "desk", backdrop, handlers: { onType: (v) => heard.push(v), onNew: () => {} }, agentLook });
+s.set({ reminders: REMINDERS, form: { ...FORM, time: "09:00" } });
+named(s.panel.el, "New reminder")[0].click();
+const change = (node) => (node.listeners.change || []).forEach((fn) => fn({}));
+const first = s.panel.el.querySelector("textarea");
+s.set({ reminders: REMINDERS, form: { ...FORM, time: "10:00" } });
+change(first);
+const afterRedraw = heard.length;
+const second = s.panel.el.querySelector("textarea");
+s.set({ reminders: null });
+change(second);
+console.log(JSON.stringify({ afterRedraw, afterClose: heard.length }));
+"""
+
+
+@needs_node
+def test_a_field_that_left_the_page_writes_nothing(tmp_path):
+    assert node(tmp_path, STALE) == {"afterRedraw": 0, "afterClose": 0}

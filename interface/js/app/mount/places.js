@@ -509,7 +509,7 @@ export function mount(first) {
           if (key === last && shows(f, screen.panel.el)) return;
           if (!shows(f, screen.panel.el)) screen.set({ archive });
           last = key;
-          screen.panel.set(newSourceView(model, viewHandlers, "wb-app-ns"));
+          screen.panel.set(newSourceView({ ...model, project }, viewHandlers, "wb-app-ns"));
           if (searching) {
             const field = /** @type {HTMLInputElement | null} */ (screen.panel.el.querySelector('input[type="search"]'));
             if (field) { field.focus(); const end = field.value.length; if (field.setSelectionRange) field.setSelectionRange(end, end); }
@@ -754,7 +754,7 @@ export function mount(first) {
         const key = JSON.stringify({ ...model, description: model.saved ?? model.description, saved: undefined, began: undefined, editing: undefined });
         if (key === last && shows(f, screen.panel.el)) return;
         last = key;
-        screen.set({ source: model });
+        screen.set({ source: { ...model, project } });
       });
     }
 
@@ -774,6 +774,8 @@ export function mount(first) {
     let saved = null;
     /** @type {number | null} */
     let fresh = null;
+    /** @type {{ project: string | null, line: string } | null} said over the form, when the person typed on while their press was out */
+    let formSaid = null;
     // what was typed and not set, and the refusal said beside it, are the page's store's (KEEP-TYPED): they come back after a close, never in another project
     const formKey = () => store().key(project, "reminder");
     const shower = {};
@@ -791,9 +793,10 @@ export function mount(first) {
       const entry = project ? store().get(formKey()) : null;
       if (!entry?.note) return;
       saved = entry.note;
-      picked = null;
       fresh = entry.item ?? null;
-      toView = "list";
+      // what was typed since the press is a new reminder: its form stays, with the line over it, and no button takes the place of a field
+      if (entry.values) formSaid = { project, line: entry.note };
+      else { picked = null; toView = "list"; }
       store().put(formKey(), { note: null, item: null });
     }
     // the form is given to the screen only when it changed (the screen keeps what the person typed otherwise), and the list's view after a set
@@ -831,6 +834,7 @@ export function mount(first) {
         const key = formKey();
         // one press is out at a time, also after the panel was closed and opened again
         if (kept.get(key)?.onWay) return;
+        formSaid = null;
         // the same words with no answer yet go with the same press, so they make one reminder
         const words = JSON.stringify(value);
         const before = kept.get(key)?.press;
@@ -886,7 +890,7 @@ export function mount(first) {
         formVersion += 1;
         draw();
       },
-      onNew: () => { formVersion += 1; draw(); },
+      onNew: () => { formSaid = null; formVersion += 1; draw(); },
       onType: (values) => {
         if (!project) return;
         // the entry stays while a press is out, also when the fields are emptied
@@ -936,6 +940,7 @@ export function mount(first) {
         const reminders = M.remindersModel({ reminders: state.value, error: state.error, canWrite: ctx.can("reminder-forget") && ctx.can("reminder-restore"),
           canSet: ctx.can("remind"), unsettable: M.isMissing(recipients.error), memory: { forgotten, rowErrors, saved, fresh } });
         if (!reminders) return;
+        reminders.project = project;
         const people = JSON.stringify([recipients.value, recipients.error && recipients.error.word]);
         if (people !== recipientsDrawn) { recipientsDrawn = people; formVersion += 1; }
         const newForm = formVersion !== formDrawn;
@@ -950,6 +955,8 @@ export function mount(first) {
             onWay: Boolean(kept?.onWay) });
           if (recipients.error?.status === 412) model.form.recipientError = failureOf(recipients.error).text;   // the page's own sentence for a project that waits
           if (model.form.recipient) picked = { project, ref: model.form.recipient };
+          model.form.project = project;
+          if (formSaid && formSaid.project === project) model.form.saved = formSaid.line;
           formDrawn = formVersion;
         }
         if (toView) { model.view = toView; toView = null; }

@@ -5,7 +5,7 @@
 
 import { h } from "../dom.js";
 import { icon } from "../frame/icons.js";
-import { section, kv, button, failure, emptyBlock, note, field } from "./place-panel.js";
+import { section, kv, button, failure, emptyBlock, note, field, ofProject } from "./place-panel.js";
 import { dropZone } from "./dropzone.js";
 import { createUnsaved, sameText } from "./unsaved.js";
 import { RECORDING_MAX_BYTES, byteSize } from "../format.js";
@@ -17,7 +17,7 @@ export const INSTRUCTIONS_MAX = 4000;
  * `saved` and `savedBase` are the saved text read now and its hash (absent where it is not read), `began` the saved text the field was filled from, and
  * `guard` the hash a Save sends.
  * @typedef {{ state: "ready" | "error", error?: string | null, text: string, refused?: string | null, saved?: string | null, savedBase?: string | null,
- *   began?: string | null, guard?: string | null, sheet?: "half" | "full" | null }} InstructionsModel
+ *   began?: string | null, guard?: string | null, project?: string | null, sheet?: "half" | "full" | null }} InstructionsModel
  */
 
 /**
@@ -33,8 +33,8 @@ export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onR
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   const area = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "8", maxlength: String(INSTRUCTIONS_MAX), text: model.text });
   const counted = (/** @type {string} */ t) => `${t.length} of ${INSTRUCTIONS_MAX} characters`;
-  area.setAttribute("data-key", "instructions");
-  const made = field({ label: "Standing instructions of the project", control: area, error: model.refused || null, count: counted(model.text), id: `${prefix}-text` });
+  area.setAttribute("data-key", ofProject(model.project, "instructions"));
+  const made = field({ label: "Standing instructions of the project", control: area, error: model.refused || null, count: counted(model.text), id: `${prefix}-text`, of: model.project });
   const count = /** @type {HTMLElement} */ (made.querySelector(".wb-blk-pl-count"));
   const written = /** @type {HTMLTextAreaElement} */ (area);
   written.value = model.text;
@@ -150,7 +150,7 @@ export function routinesView(model, handlers) {
 /**
  * @typedef {{ title: string, state: string, waiting?: boolean, actions: string[] }} VideoRow
  * @typedef {{ state: "ready" | "error", error?: string | null, posts: string[], videos: VideoRow[], lan?: boolean, recording?: import("./dropzone.js").DropFile | null,
- *   recordingError?: string | null, sheet?: "half" | "full" | null }} VideosModel
+ *   recordingError?: string | null, project?: string | null, sheet?: "half" | "full" | null }} VideosModel
  */
 
 /** The sentence that stands for the upload and the download on the LAN page. */
@@ -170,7 +170,7 @@ export function videosView(model, handlers, prefix = "wb-blk-vid") {
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const lanLine = () => h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-lan", text: LAN_LINE });
   const select = h("select", { class: "pui-input wb-blk-pl-select" }, ...model.posts.map((p) => h("option", { text: p })), h("option", { value: "", text: "Choose a post" }));
-  select.setAttribute("data-key", "post");
+  select.setAttribute("data-key", ofProject(model.project, "post"));
   const post = field({ label: "Post", control: select, id: `${prefix}-post` });
   const start = button("Upload and start", () => { if (handlers.onStart) handlers.onStart(/** @type {HTMLSelectElement} */ (select).value); }, { kind: "solid", key: "upload and start" });
   const recording = model.recording || null;

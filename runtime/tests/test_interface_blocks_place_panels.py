@@ -779,13 +779,13 @@ const sets = [];
 const f = reminderFormView({ recipients: ["owner, Telegram", "owner, WhatsApp"] }, { onSet: (x) => sets.push(x), onBack: () => calls.push("back") }, "r1");
 const fb = document.createElement("div"); fb.append(...f.body);
 const set = fb.querySelectorAll("button").find((x) => x.textContent === "Set reminder");
-const disabled0 = "disabled" in set.attrs;
+const disabled0 = "aria-disabled" in set.attrs;
 const [time] = fb.querySelectorAll("input"); const text = fb.querySelector("textarea"); const sel = fb.querySelector("select");
 sel.value = "owner, Telegram";
 time.value = "in 30m"; time.listeners.input.forEach((fn) => fn({}));
-const disabled1 = "disabled" in set.attrs;
+const disabled1 = "aria-disabled" in set.attrs;
 text.value = "Send the pricing review to Dana."; text.listeners.input.forEach((fn) => fn({}));
-const ready = ["disabled" in set.attrs, fb.querySelector(".wb-blk-pl-count").textContent];
+const ready = ["aria-disabled" in set.attrs, fb.querySelector(".wb-blk-pl-count").textContent];
 time.listeners.keydown.forEach((fn) => fn({ key: "Enter", preventDefault() {} }));
 fb.querySelector(".wb-blk-pl-back").click();
 const refused = reminderFormView({ time: "in 30m", text: "Send the pricing review to Dana.", recipient: "owner, Telegram", recipients: ["owner, Telegram"],
@@ -804,7 +804,7 @@ console.log(JSON.stringify({ alone, quiet: [quiet.querySelector(".wb-blk-pl-err"
   empty: e.querySelector(".wb-blk-pl-empty").textContent,
   form: [f.name, f.actions || null, fb.querySelectorAll("label").map((l) => l.textContent), fb.querySelectorAll(".wb-blk-pl-help").map((x) => x.textContent), disabled0, disabled1, ready],
   refused: [rb.querySelector(".wb-blk-pl-err").textContent, rb.querySelector(".wb-blk-pl-err").attrs.role, "aria-invalid" in rb.querySelector("textarea").attrs, rb.querySelector(".wb-blk-pl-count").textContent,
-    "disabled" in rb.querySelectorAll("button").find((x) => x.textContent === "Set reminder").attrs],
+    "aria-disabled" in rb.querySelectorAll("button").find((x) => x.textContent === "Set reminder").attrs],
   unset: [unset.actions.length, u.querySelector(".wb-blk-pl-empty").textContent, u.textContent.includes("New reminders cannot be set here yet."),
     u.querySelectorAll("button").filter((x) => x.textContent === "Restore").length],
   sets, calls }));
@@ -1008,3 +1008,28 @@ def test_the_views_draw_what_their_boards_draw(tmp_path):
     assert o["notion"] == "notebook", "a notion source draws the notebook (UB-18b, s13, R4-11)"
     assert o["saveRow"] == "wb-blk-actions wb-blk-pl-btns is-end", "Save at the right edge under the count (s16, R4-12)"
     assert o["panels"] == [["Waiting", 0], ["Not sent", 0]], "the tab panels draw no heading of their own: the tab names them (UB-18e, s17, R4-7)"
+
+
+FIELD_KEYS = r"""
+import "@FAKE@";
+import { reminderFormView } from "@JS@/blocks/place-reminders.js";
+import { instructionsView } from "@JS@/blocks/place-forms.js";
+import { newSourceView } from "@JS@/blocks/place-new-source.js";
+import { sourceView } from "@JS@/blocks/place-source.js";
+const keys = (view) => { const n = document.createElement("div"); n.append(...view.body); return [...n.querySelectorAll("input"), ...n.querySelectorAll("textarea"), ...n.querySelectorAll("select")].filter((x) => x.attrs.type !== "file").map((x) => x.attrs["data-key"]); };
+const all = (project) => [
+  keys(reminderFormView({ project, recipients: ["a"] }, {}, "r")),
+  keys(instructionsView({ project, state: "ready", text: "" }, {}, "i")),
+  keys(newSourceView({ project, place: "computer", files: [{ name: "a.md", size: "1 KB" }], one: { short: "a", description: "" } }, {}, "n")),
+  keys(sourceView({ project, state: "ready", id: "s", description: "d", canWrite: true, versions: [], facts: [] }, {}, "s")),
+];
+console.log(JSON.stringify({ a: all("p1"), b: all("p2") }));
+"""
+
+
+@needs_node
+def test_the_key_of_every_field_of_a_place_panel_holds_the_project(tmp_path):
+    out = run_node(tmp_path, FIELD_KEYS)
+    for one, other in zip(out["a"], out["b"]):
+        assert one and all(k.startswith("p1 ") for k in one), out
+        assert not set(one) & set(other), out

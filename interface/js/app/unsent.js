@@ -164,8 +164,6 @@ export function createUnsent({ changed = () => {} } = {}) {
       for (const [key, entry] of entries) {
         if (!entry.late || (found && found.order < entry.late)) continue;
         const [project, place, id] = JSON.parse(key);
-        // no notice names a reminder yet (`models/chrome.js`), and one that names another text is never shown: its refusal waits in its form
-        if (place === "reminder") continue;
         found = { key, project, place, id, order: entry.late };
       }
       return found;
