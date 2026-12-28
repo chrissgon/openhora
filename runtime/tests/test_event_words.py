@@ -223,3 +223,10 @@ def test_guard_a_range_with_both_marks_opens_its_own_hours(world, monkeypatch, l
     ready(world, monkeypatch)
     replies, opened = turn(world, monkeypatch, line, created(noun(line), time, f"2026-10-23T{start}"))
     assert len(opened) == 1 and card_says(world, opened[0], noun(line), f"Fri 23/10/2026 {when}"), replies
+
+
+@pytest.mark.parametrize("iso", ["2026-10-23T09:00", "2026-10-23T10:00"])
+def test_a_range_of_bare_hour_and_am_is_read_as_a_range(world, monkeypatch, iso):
+    ready(world, monkeypatch)
+    replies, opened = turn(world, monkeypatch, "book lunch friday from 9 to 10am", created("lunch", "friday from 9 to 10am", iso))
+    assert opened == [] and alone(replies[0], "NW_ASK_TIME", PT, title="lunch"), replies

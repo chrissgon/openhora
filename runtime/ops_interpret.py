@@ -87,6 +87,7 @@ import ops_natural_mail
 import ops_natural_writes
 import ops_todo
 import phone_refusal
+import natural_writes
 import natural_writes_calendar
 import phrases
 import plan_confirm
@@ -283,7 +284,7 @@ def _ask_model(ctx: dict, entry: dict, said: str, sender, admission, frame=None,
     try:
         allowed = _allowed(ctx, sender)
         decision = lenient(said, got.get("text"), decide(said, got.get("text"), now, zone, allowed, frame), now, zone, allowed, frame)
-        if decision.get("op") == "event-create":          # the model's own start, which `_time_asked` compares with code's reading of its words
+        if decision.get("op") in ("event-create", "event-change"):          # the model's own start, compared with code's reading of its words
             decision = dict(decision, time_iso=(interpreter.parse(got.get("text"))[0] or {}).get("time_iso"))
         return decision
     except Exception:      # noqa: BLE001
@@ -442,7 +443,7 @@ def _time_asked(project: str, ctx: dict, decision: dict, said: str, sender, extr
 
 
 def _range_or_other_hour(decision: dict, said: str, time_) -> bool:
-    """Whether a new event the check believed is read again by `_time_asked`: the model's time words hold a range (the check would keep its start alone, and with one mark,
+    """Whether a time of an event the check believed is not to be taken as it is (a new event is read again by `_time_asked`, a change is asked): the model's time words hold a range (the check would keep its start alone, and with one mark,
     "9-10am", it takes the END as the start), or code's hour is not the model's on the model's own day ("from 9 to 10am"). A repetition keeps its own path unless the hour
     code took is not the range's start."""
     span = (decision.get("spans") or {}).get("time")
@@ -458,6 +459,20 @@ def _range_or_other_hour(decision: dict, said: str, time_) -> bool:
     return not repeats or (got["slots"].get("start") or "")[11:] != local[11:]
 
 
+def _wrong_new_start(decision: dict, said: str, time_) -> bool:
+    """Whether the new start of a change is not the one said: a range whose start code's hour is not ("9-10am" read as 10:00), or another hour than the model's on its day. A
+    numbered form the family reads by itself is not asked here: its own reading of the range is on its card."""
+    reading = natural_writes.read(said, ops_natural._clock(), op="event-change")
+    if reading is not None and "event" in reading["slots"]:
+        return False
+    if not _range_or_other_hour(decision, said, time_):
+        return False
+    span = decision["spans"]["time"]
+    start = natural_writes_calendar.times(span, natural._tables(None), ops_natural._clock())["slots"].get("start") or ""
+    stated, local = decision.get("time_iso") or "", time_["local"]
+    return (bool(start) and start[11:] != local[11:]) or (bool(decision.get("time_disagree")) and stated[:10] == local[:10] and stated[11:] != local[11:])
+
+
 def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict) -> tuple:
     """An operation the check believed: a write opens its card through its family (a seed of the time when the model gave one; an event to change or cancel found by the
     words of the line, runtime/event_lookup.py), every other class goes through the dispatcher of the natural requests, which asks the policy again. Nothing is executed here."""
@@ -466,6 +481,9 @@ def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extra
         repeat = None
         if op == "event-create" and time_ and _range_or_other_hour(decision, said, time_):
             return _said(_time_asked(project, ctx, decision, said, sender, extras), extras)
+        if op == "event-change" and time_ and _wrong_new_start(decision, said, time_):
+            extras["stored"] = phrases.text("NW_PRIVATE_REPLY", ctx["cfg"])
+            return _said(phrases.text("IX_ASK_TIME", ctx["cfg"]), extras)
         if op == "event-create":
             repeat, understood = _repeat(decision, said, time_)
             if not understood:      # a repetition the line says and code cannot read opens no event, one or many (scenario 20)

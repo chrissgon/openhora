@@ -101,3 +101,28 @@ def test_guard_a_day_the_model_named_chooses_the_occurrence(world, monkeypatch):
     google_series(world, monkeypatch)
     reply, extras = cancel(world, "cancela a Academia teste do dia 16", target="Academia teste", day="dia 16")          # validate: allow english-only -- the line under test
     assert "resend" in extras, reply
+
+
+# --- the end of a range is never the new start of a change ------------------------------------------------------------------------------------------------
+
+
+def moved(line, time, iso):
+    return line, op_text("event-change", {"target": "corte de cabelo", "time": time}, time_iso=iso, weekday="fri")
+
+
+@pytest.mark.parametrize("line,answer", [
+    moved("move corte de cabelo to friday 9-10am", "friday 9-10am", "2026-10-23T09:00"),
+    moved("move corte de cabelo to friday from 9 to 10am", "friday from 9 to 10am", "2026-10-23T09:00"),
+    moved("move corte de cabelo to friday from 9 to 10am", "friday from 9 to 10am", "2026-10-23T10:00"),
+    moved("muda o corte de cabelo para sexta 13-15h", "sexta 13-15h", "2026-10-23T13:00"),          # validate: allow english-only -- the line under test
+])
+def test_a_change_never_takes_the_end_of_a_range_for_the_new_start(world, monkeypatch, line, answer):
+    ready(world, monkeypatch)
+    reply, opened = turn(world, monkeypatch, line, answer)
+    assert opened == [] and alone(reply, "IX_ASK_TIME", PT), reply
+
+
+def test_guard_a_change_to_one_hour_opens_its_card(world, monkeypatch):
+    ready(world, monkeypatch)
+    reply, opened = turn(world, monkeypatch, *moved("move corte de cabelo to friday at 10am", "friday at 10am", "2026-10-23T10:00"))
+    assert len(opened) == 1 and "Fri 23/10/2026 10:00" in pending(world, opened[0])["body"], reply

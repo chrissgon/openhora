@@ -6,6 +6,8 @@
 4. A number the model gave and the line writes, outside every day and clock of the line, needs no numbered form; it is used with the model's time and title. A clock with no day is asked.
 5. The day of one occurrence of a series is read from the model's `day` and `target` words, never from the rest of the line. A date only in the rest of the line is now the question of which is meant.
 
+6. A change is asked (day and hour again) when its new start would not be the one said: a range with one mark ("9-10am" opened 10:00), or code's hour not the model's on the model's day. A numbered form the family reads by itself keeps its own reading. "from 9 to 10am" is now read as a range by the calendar's reader, for a new event and a change (a limit of package 1).
+
 Every path still ends at a card that waits for the person, or a question. No new sentence, no change of prompt, catalog or protocol.
 
 Rejected: keeping the verb list as a fallback (it helped no recorded line and could open a cancel card from a line about a subscription).
