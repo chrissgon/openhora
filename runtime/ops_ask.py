@@ -64,7 +64,6 @@ import roles
 import router
 import source_resolve
 import sources
-import turn_gate
 import workcopy
 import ops_runs
 
@@ -218,19 +217,6 @@ def holds_mail(cfg: dict, channel, sender) -> bool:
 
 
 def ask(project: str, text: str, channel: str | None = None, sender: str | None = None) -> dict:
-    """`_ask`, and, when the question is written as a reminder (the private words of runtime/turn_gate.py), one more line at the end of the reply that
-    says how to ask for a reminder in words (package NR-2, contracts/runtime.md "Natural requests"). The question is never rerouted: an explicit
-    /ask stays an ask."""
-    return _with_hint(project, text, _ask(project, text, channel, sender))
-
-
-def _with_hint(project: str, text: str, out: dict) -> dict:
-    if turn_gate.private_kind(text) == "reminder" and isinstance(out.get("reply"), str):      # S41-11: the private words of S41-9 say it, not the claimers of the tables
-        out = dict(out, reply=out["reply"] + "\n\n" + phrases.text("NAT_ASK_REMIND_HINT", core._config_of(project)))
-    return out
-
-
-def _ask(project: str, text: str, channel: str | None = None, sender: str | None = None) -> dict:
     """Answer one question from the project's sources (see the module's text). `channel` is the shell that carries it (the terminal, the
     page, a messaging app, or `chat`, with the carrying channel recorded by ops_actor.carried_by when a typed line made the call);
     `sender` is the messaging sender (`<platform>:<id>`) who asked. Returns {"reply": the text for the person, "ran": whether a model

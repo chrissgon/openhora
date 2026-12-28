@@ -698,7 +698,6 @@ MR_WHICH_SAY_TWO: Diga "lê o 3 do Inbox" ou "do Archive".
 MR_WHICH_TYPED: Diga qual você quer: R-17, R-18.
 NAMES_MORE:  e mais 3
 NAT_ASK_ID: Qual número? Diga de novo com o número na mensagem.
-NAT_ASK_REMIND_HINT: Isso parece um lembrete: escreva em palavras, por exemplo "me lembra sexta às 17h de pegar a encomenda na portaria".
 NAT_ASK_WHICH: Qual arquivo você quer dizer? Responda com o número.\none, two, three
 NAT_DECISION_CARD: Uma decisão nunca é aprovada por uma frase solta. Enviei de novo o pedido de aprovação #42, para você ver exatamente o que aprova. Toque no botão dele, ou diga "aprovo" logo depois.
 NAT_DECISION_NO_CARD: Uma decisão nunca é tomada por uma frase solta, e não consegui enviar o pedido de aprovação agora. Envie /pending.
