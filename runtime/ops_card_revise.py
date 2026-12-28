@@ -38,6 +38,9 @@ a sentence. A card whose pending decision keeps the mark of an
 exact text (`mail_revise.EXACT`), and a conversation that is closed, keep the narrow gate: a word that asks for a change, a quoted text, a word about the recipients or a whole address. For a line that names another event than the
 card's ("muda o dentista para as 10h" on the card of "evento social") the event card is left alone and the line goes on.
 
+The second look (runtime/mail_look.py): when the model answers a changed text of an e-mail, one more closed question asks whether the line is about that e-mail. Only a clear "other" keeps the card
+as it was and lets the line go on; with no enabling entry that pins the look's prompt there is none.
+
 The change (limit L55, principle 11: an effect only after the approval of its exact content). The account of a mail card, its recipients (but for the case below), and everything of an event card the line does not
 name, are copied by code from the old card's document, and the new card is checked equal to it in everything but the change. Everything that can fail fails BEFORE the old card is touched
 (a sentence, and the old card is sent once more so that it is the last message and a word still decides it); then the old card is ended and the new one opened and checked, so the worst
@@ -67,6 +70,7 @@ import card_words  # noqa: E402
 import greeting  # noqa: E402
 import interpreter_enable  # noqa: E402
 import line_received  # noqa: E402
+import mail_look  # noqa: E402
 import mail_revise  # noqa: E402
 import natural  # noqa: E402
 import natural_writes  # noqa: E402
@@ -300,7 +304,8 @@ def swap(project: str, ctx: dict, old_id, open_new, matches, done_key: str, chan
 
 
 def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sender) -> dict:
-    """One call to the model. {"pass": True} (the line goes on as a normal line and nothing is said of the card) only when the line quotes no text and no call was made, or the model's answer says that the line is
+    """One call to the model, and a second look at a changed text (runtime/mail_look.py). {"pass": True} (the line goes on as a normal line and nothing is said of the card) only when the look says
+    the line is about something else, or when the line quotes no text and no call was made, or the model's answer says that the line is
     not about this e-mail: the e-mail as it was, or an empty recipient to a line that types an address the card does not hold (the prompt gives that answer also to an address written for another purpose). An
     empty recipient to any other line is the model's reading of a request about who receives it: the recipients sentence. A call that failed, and an answer code refuses, are a sentence and the card again: the line may
     have been a change, and the next reader does not see that a card can be changed."""
@@ -349,6 +354,9 @@ def _mail(project: str, ctx: dict, pending_id, entry, line, mail, channel, sende
     if problems:
         print(turn_gate.refusal_line(seed["op"], problems), file=sys.stderr)
         return say(ctx, "RV_FAILED", pending_id)      # nothing was ended and nothing opened: the card stays as it was
+    found = interpreter_enable.mail_look_active(ops_interpret._tag(ctx["cfg"]))
+    if mail_look.look(ctx, sender, found["entry"] if found else None, line, mail["subject"], mail["body"]) == mail_look.OTHER:      # asked only here, where the e-mail is about to change
+        return {"pass": True}      # the line is about something else: the card stays as it was and the line goes on
 
     def open_new():
         opened = ops_facade.function("natural_write")(project, "", channel=channel, sender=sender, seed=seed)
