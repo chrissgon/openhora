@@ -148,13 +148,17 @@ const P3B_EDITS = {
   "interface": [],
 };
 const FLOW_WORD = "FLOW-WORD: the entity is called flow everywhere (decision of 2026-10-16)";
+// The agent explorer (NS12): the entry "agent" of the glossary and of the first steps counts five.
+const AGENTS_EDIT = { op: "replace", ref: "NS12: five agents are defined, explorer among them",
+  match: ["A persona with a scope and a list of skills, used to delegate work in isolation or in parallel. Four are defined under", "agents/", ": implementer, researcher, reviewer, social-manager. Not to be confused with an area agent."],
+  with: ["A persona with a scope and a list of skills, used to delegate work in isolation or in parallel. Five are defined under", "agents/", ": explorer, implementer, researcher, reviewer, social-manager. Not to be confused with an area agent."] };
 const TEXT_EDITS = {
   home: [NAV_EDIT,
     { op: "replace", ref: FLOW_WORD, match: ["openhora is an open, self-hosted workbench of skills, agents and workflows that let an AI build a digital solution, in which"],
       with: ["openhora is an open, self-hosted workbench of skills, agents and flows that let an AI build a digital solution, in which"] },
     { op: "replace", ref: "The Replay control is gone: the teaser's badge reads \"fictional project\"", match: ["Replay · fictional project"], with: ["fictional project"] },
     ...P3B_EDITS.home],
-  proof: [NAV_EDIT, SHOTS_EDIT(1), ...P3B_EDITS.proof], "first-steps": [NAV_EDIT, SHOTS_EDIT(1)], "how-its-built": [NAV_EDIT, ...P3B_EDITS["how-its-built"]], glossary: [NAV_EDIT, ...P3B_EDITS.glossary, { op: "replace", ref: FLOW_WORD, match: ["workflow"], with: ["flow"] }], "404": [NAV_EDIT],
+  proof: [NAV_EDIT, SHOTS_EDIT(1), ...P3B_EDITS.proof], "first-steps": [NAV_EDIT, SHOTS_EDIT(1), AGENTS_EDIT], "how-its-built": [NAV_EDIT, ...P3B_EDITS["how-its-built"]], glossary: [NAV_EDIT, ...P3B_EDITS.glossary, { op: "replace", ref: FLOW_WORD, match: ["workflow"], with: ["flow"] }, AGENTS_EDIT], "404": [NAV_EDIT],
   interface: [NAV_EDIT, SHOTS_EDIT(5), ...P3B_EDITS.interface,
     { op: "insertAfter", ref: "DEV-7: the sentence that the interface runs on the person's machine and that the tour is a demo on fictional data",
       match: ["A person opens a local page and sees each project as a building in a small city: a room per area agent, each agent drawn as a small figure, the Reception, the Archive, the control room and the break room, and a card for whatever waits for the person. It is the view onto the task runtime, not a separate product."],
@@ -388,6 +392,19 @@ const REFRESH_EDITS = {
   ],
 };
 
+// adapters/api is deleted (#878): the glossary's entry "adapter" and the drawn `ls adapters/` of the home and proof pages lose it. They
+// apply after the facts edits, whose runs of the proof page still hold the line "api".
+const ADAPTERS_REF = "#878: adapters/api is deleted";
+const LS_ADAPTERS_EDIT = { op: "replace", ref: ADAPTERS_REF, match: ["ls adapters/", "agents-dir", "api", "claude-code"], with: ["ls adapters/", "agents-dir", "claude-code"] };
+const ADAPTERS_EDITS = {
+  home: [LS_ADAPTERS_EDIT],
+  proof: [LS_ADAPTERS_EDIT],
+  glossary: [
+    { op: "replace", ref: ADAPTERS_REF, match: ["claude-code", ",", "agents-dir", ",", "api", "."], with: ["claude-code", ",", "agents-dir", "."] },
+    { op: "text", ref: ADAPTERS_REF, match: "Three exist:", with: "Two exist:" },
+  ],
+};
+
 function applyEdits(page, entries) {
   let out = entries.slice();
   for (const e of [...(TEXT_EDITS[page] || []), ...(FACTS_EDITS[page] || [])]) {
@@ -401,6 +418,17 @@ function applyEdits(page, entries) {
       else if (e.op === "remove") out.splice(at, n);
       else if (e.op === "insertAfter") out.splice(at + n, 0, ...e.with);
     }
+  }
+  for (const e of ADAPTERS_EDITS[page] || []) {
+    if (e.op === "text") {
+      assert.equal(out.filter((t) => t.includes(e.match)).length, 1, `${page}: the edit "${e.ref}" must match one text entry`);
+      out = out.map((t) => t.replace(e.match, e.with));
+      continue;
+    }
+    const hits = [];
+    for (let i = 0; i + e.match.length <= out.length; i++) if (e.match.every((t, k) => out[i + k] === t)) hits.push(i);
+    assert.equal(hits.length, 1, `${page}: the edit "${e.ref}" must match one run of text entries (${JSON.stringify(e.match)}), found ${hits.length}`);
+    out.splice(hits[0], e.match.length, ...e.with);
   }
   for (const e of REFRESH_EDITS[page] || []) {
     const before = out.length;

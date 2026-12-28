@@ -110,10 +110,10 @@ def test_the_pause_still_holds_every_other_run(world, tmp_path):
     assert other["status"] == "ok" and (world["adapter"] / "probes.txt").exists()  # it waited until the account answered
 
 
-def test_a_task_without_a_limit_is_given_the_same_amounts_as_before(world, monkeypatch):
-    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.5)
-    out = run(world, "limit 0.49", "adapter 0.49", "ok 0.01", timeout_seconds=60)
-    assert given(world) == ["0.50", "0.50", "0.50"] and out["status"] == "ok"
+def test_the_limit_of_a_paid_key_is_shared_by_the_starts_of_a_task_that_names_none(world, monkeypatch):
+    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.5)      # before #1590 each start was given the whole 0.50
+    out = run(world, "limit 0.20", "adapter 0.20", "ok 0.01", timeout_seconds=60)
+    assert given(world) == ["0.50", "0.30"] and out["status"] == "failed" and out["failure"]["reason"].endswith(lab.NOT_ALLOWED)
 
 
 def test_the_days_smaller_budget_is_the_limit_the_starts_share(world, monkeypatch):

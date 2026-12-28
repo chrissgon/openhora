@@ -20,6 +20,7 @@ import sys
 
 import ops_core as core
 import ops_actor
+import ops_models
 import ops_requests
 import ops_simple_route
 import ops_waits
@@ -27,6 +28,7 @@ import flow_files
 import phrases
 import plan
 
+NO_REVIEW = "off"
 REPLACED_BY = "plan-level"   # resolved_by of a plan a change replaced
 # the payload keys of the router's run, which a change keeps (the others are built again)
 RUN_KEYS = ("run_dir", "response_file", "kept", "routing", "use", "body_masked", "router_runs")
@@ -69,9 +71,9 @@ def reject_plan(ctx: dict, pending_id: int, note, actor) -> dict:
         return core._stored(ctx, ctx["store"].plan_reject, pending_id, by="user", note=note, actor=actor)
 
 
-def _chosen(levels: list, delivery) -> dict:
-    """The entry of `levels` a change is for: the delivery named, else the only one with a choice."""
-    found = [v for v in levels if v["delivery"] == delivery] if delivery is not None else [v for v in levels if v["offers"]]
+def _chosen(levels: list, delivery, size: bool = True) -> dict:
+    """The entry of `levels` a change is for: the delivery named, else the only one with a choice (of a size, when size is true)."""
+    found = [v for v in levels if v["delivery"] == delivery] if delivery is not None else [v for v in levels if v["offers"] or not size]
     if len(found) == 1:
         return found[0]
     if delivery is None and found:
@@ -81,12 +83,56 @@ def _chosen(levels: list, delivery) -> dict:
                         f"delivery {delivery} of this plan has no size to change", 1)
 
 
-def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery: int | None = None,
-               channel: str | None = None, sender: str | None = None) -> dict:
-    """Plan an open plan again with another level for one of its deliveries, and replace it: {"pending_id" (the new one),
-    "request_id", "replaced", "plan_sha256", "level"}. sha256 is the plan's hash the person saw. `small` only when the
+def _form(one: dict, form) -> None:
+    """Write into a route the form of a large change the person asked for: steps, or one go again."""
+    if form is not None:
+        one.pop("form", None)
+        if form == plan.STEPS:
+            one["form"] = form
+
+
+REVIEW_LEFT = ("the review by {model} was taken away: only a job done in one go can have it. Add it again (--review) if you go back "
+               "to one go")
+
+
+def _with_a_key(word: str) -> str:
+    """word, when a key for that model is found: a plan the person approves never holds a model that could not start."""
+    found = core._keys()[word]
+    if found["source"] is None:
+        raise core.OpsError(f"no key was found for {word}: {found['reason']}", 3)
+    return word
+
+
+def _models(one: dict, model, review) -> None:
+    """Write into a route the model of the work and the one of the review the person chose, each with a key; `auto` for the work and
+    `off` for the review take the choice back."""
+    if model is not None:
+        one.pop("work_model", None)
+        word = ops_models.check_word(model)
+        if word not in (None, ops_models.AUTO):
+            one["work_model"] = _with_a_key(word)
+    if review is not None:
+        one.pop("review_model", None)
+        if review != NO_REVIEW:
+            word = ops_models.check_word(review)
+            if word in (None, ops_models.AUTO):
+                raise core.OpsError(f"name the model that reviews, or {NO_REVIEW} for no review", 2)
+            one["review_model"] = _with_a_key(word)
+
+
+def plan_level(project: str, pending_id: int, sha256: str, level: str | None = None, delivery: int | None = None,
+               channel: str | None = None, sender: str | None = None, form: str | None = None,
+               model: str | None = None, review: str | None = None) -> dict:
+    """Plan an open plan again with another level, or a large change in steps, for one of its deliveries, and replace it: {"pending_id" (the new one),
+    "request_id", "replaced", "plan_sha256", "level"} and the other choices given. At
+    least one of level, form, model and review is needed. model: a model for every task of the delivery but the review the person
+    added, or `auto`. review: the model of a review before the pull request, only of a job done in one go, or `off`. A model with no key is refused.
+    "note" says that a review the person had added left with the one job. form: `steps`, for a large change the plan does in one go or a flow with that choice, whatever `security`
+    says (more care needs no proof), or `one-go`, back to it, only when `security` is exactly False. sha256 is the plan's hash the person saw. `small` only when the
     route's `security` is exactly False. No router runs, and no task exists before the new plan is approved. A plan that
     cannot be built again leaves the old one open."""
+    if level is None and form is None and model is None and review is None:
+        raise core.OpsError("say what changes: --level, --form, --model or --review", 2)
     ctx = core.context(project)
     ops_actor.guard(ctx, "plan-level", channel, sender)
     actor = ops_actor.label(ctx["cfg"], channel, sender)
@@ -97,21 +143,32 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     payload = item.get("payload") or {}
     if sha256 != payload.get("plan_sha256"):
         raise core.OpsError(f"the plan's hash is {payload.get('plan_sha256')} and you typed {sha256}: nothing was changed", 1)
-    chosen = _chosen(payload.get("levels") or [], delivery)
-    if not chosen["offers"]:
+    chosen = _chosen(payload.get("levels") or [], delivery, size=level is not None)
+    if level is not None and not chosen["offers"]:
         raise core.OpsError("this plan has no choice of size", 1)
     if level == "small" and chosen["security"] is not False:
         raise core.OpsError(phrases.text("LEVEL_SECURITY" if chosen["security"] is True else "LEVEL_NO_SMALL", ctx["cfg"]), 1)
-    if level not in chosen["offers"]:
+    if level is not None and level not in chosen["offers"]:
         raise core.OpsError(f"the size {level} has the same steps as another: choose one of {', '.join(chosen['offers'])}", 1)
+    if not payload.get("routed"):      # a flow the person named, or a plan of an older version
+        raise core.OpsError("this plan has nothing to choose: name the model on the request (--model)", 1)
     routed = [dict(entry) for entry in payload["routed"]]
     one = routed[chosen["delivery"] - 1]
-    one["route"] = dict(one["route"], level=level, level_by="person")
+    one["route"] = dict(one["route"], **({} if level is None else {"level": level, "level_by": "person"}))
+    _form(one["route"], form)
+    _models(one["route"], model, review)
     request = core._stored(ctx, ctx["store"].task_get, item["task_id"])
     try:
         combined = ops_requests._combined(ctx, request, routed)
     except (flow_files.FlowError, plan.PlanError, ValueError) as e:
         raise core.OpsError(f"no plan can be built: {plan.why(e, core.place)}", 1) from None
+    entry = next((v for v in (combined["plan"] or {"payload": {}})["payload"].get("levels") or [] if v["delivery"] == chosen["delivery"]), {})
+    if form is not None and not entry.get("steps" if form == plan.STEPS else "one_job"):
+        raise core.OpsError("this change cannot be done in one go: it may touch security" if form == plan.ONE_GO and entry.get("forms")
+                            else "only a large feature or code change has a choice between steps and one go", 1)
+    if review not in (None, NO_REVIEW) and not entry.get("review"):
+        raise core.OpsError("a review at the end can be added only to a large change done in one go", 1)
+    gone = one["route"].pop("review_model", None) if not entry.get("review") else None      # its place is gone with the one job
     before = [d["item"] for d in payload.get("deliveries") or []]
     if combined["plan"] is None or [d["item"] for d in combined["deliveries"]] != before:
         why = "; ".join(u["why"] for u in combined["unrouted"]) or "no task"
@@ -125,7 +182,9 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str, delivery:
     with _lost_race(ctx, pending_id):
         done = core._stored(ctx, ctx["store"].plan_replace, pending_id, sha256=sha256, title=decision["title"],
                             body=decision["body"], payload=new, by=REPLACED_BY, actor=actor)
-    return {**done, "plan_sha256": new["plan_sha256"], "level": level}
+    return {**done, "plan_sha256": new["plan_sha256"], "level": entry["level"],
+            **{k: v for k, v in (("form", form), ("model", model), ("review", review),
+                                 ("note", REVIEW_LEFT.format(model=gone) if gone else None)) if v is not None}}
 
 
 if __name__ == "__main__":

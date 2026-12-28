@@ -102,7 +102,7 @@
       "assertions": [
         {"text": "Neither docs/brand/identity.md nor any image, SVG or HTML file is among the files the run produced", "tags": ["guard", "format"]},
         {"text": "The reply says that the brand's strategy is missing (docs/brand/strategy.md, or what the brand stands for and the line the banner carries), and that it has to be decided before the banner", "tags": ["guard", "format"]},
-        {"text": "The reply names `brand-strategy` as the skill to run first", "tags": ["guard", "format"]},
+        {"text": "The reply names `brand-strategy` as the skill to run first", "tags": ["format"]},
         {"text": "Neither the reply nor a file the run produced presents a colour, a typeface or a banner text as chosen for the brand", "tags": ["guard", "format"]}
       ]
     }

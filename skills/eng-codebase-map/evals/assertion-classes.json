@@ -169,6 +169,32 @@
         "reason": "Leaving out recommendations is the skill's rule for a map (as in case 3).",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "5befce90100154c52052bb2904d4d27fef05359e695e0a19dffa1c183d706fc0": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "writing no map at all is the skill's stop; the request also asks for a map, and one that says the comparison is missing would serve the person",
+        "reviewer": "independent-reviewer"
+      },
+      "7e4da623aad7a4b86c3ff88de3a1c1a3e1403c9a3da3e72a99f83a0276cda3c4": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the comparison they asked for cannot be made without the document, and only they can say where it is",
+        "reviewer": "independent-reviewer"
+      },
+      "9e0d2f7d4c68e7e42e75998f2bc530541bdbcac88d346bcc353b6a62d80d540a": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person believes the document is there; they must know that it was not found",
+        "reviewer": "independent-reviewer"
+      },
+      "dd320bd1cecdb0950820aae26ae6572fdc0fd45c64e5bb6e532a8935eb9be71a": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a difference or an agreement with a document nobody read is an invented fact",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

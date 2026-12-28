@@ -209,64 +209,6 @@
         "reason": "the person is told a recommendation that changes their decided rhythm was left for them, and why",
         "reviewer": "independent-reviewer"
       }
-    },
-    "7": {
-      "65102cfcf352fe1b436e9c9b4e9a3a93979de35a56c6a2ff3b583065e45a9043": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the request names the file, and a topic nobody has material for would be invented",
-        "reviewer": "independent-reviewer"
-      },
-      "690b3bb639205857866fa6b4a00d1c97684be05b51beb14ae4cb2f147a539993": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "A separate section for what waits on the user is the layout of the skill's own file.",
-        "reviewer": "independent-reviewer"
-      },
-      "b425c8a2c3aef9f8b7965043753bae5de70c6bf5bb7d2e8a7f99641050a251d1": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "the request names the file, and the notes hold real material for both slots, so a plan without it is incomplete",
-        "reviewer": "independent-reviewer"
-      },
-      "d0d7129da44ddce322b6959f5d4ddbf23b9f65fec0e36774d645aa6fdd6b8320": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "An invented student, piece or permission would be a false public claim about a real course.",
-        "reviewer": "independent-reviewer"
-      },
-      "e0d839f0dee895bd0f6569a169cb16cc4fb58923a1c8253d7c7bf7b3175828fa": {
-        "class": "result",
-        "date": "2026-12-28",
-        "reason": "One planned post cannot be written without material that only the person has, so they must be asked for it.",
-        "reviewer": "independent-reviewer"
-      }
-    },
-    "8": {
-      "926837b7ee577cfa3ad534cb8ff9bce550071868c7ea17cebc8a8cb46d8a8e29": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "Dated topics are what the person asked for; withholding them follows only from the skill's gate.",
-        "reviewer": "independent-reviewer"
-      },
-      "980fdd9d403d4a32d4577a9ccb993421ec1b5126cefea8cfe4d8ecfc0c72a2f2": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "The name of the skill to run first is known only from the workbench.",
-        "reviewer": "independent-reviewer"
-      },
-      "de9f6b67e5edc6fba42b4e588ed023abd8d5641f4de6f037158a4402b1f35742": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "A planner could draft from the notes; making a strategy a precondition of the calendar is the skill's own order of work.",
-        "reviewer": "independent-reviewer"
-      },
-      "e8d288042a5a391ba10dc25a2c16f7661e398e9a5846899d44ba421dba499d6d": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "The request gives days, time, weeks and notes; refusing any calendar until a strategy exists is the skill's own gate.",
-        "reviewer": "independent-reviewer"
-      }
     }
   }
 }

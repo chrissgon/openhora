@@ -58,6 +58,7 @@ def project(tmp_path: Path) -> Path:
     (root / "out").mkdir(parents=True)
     (root / "post.html").write_text("<!doctype html><html><body><h1>Check your chain.</h1></body></html>", encoding="utf-8")
     shutil.copy(SCRIPT, tmp_path / "screenshot.mjs")
+    shutil.copy(SCRIPT.with_name("browser.mjs"), tmp_path / "browser.mjs")
     browser = tmp_path / "bin" / "stand-in-browser"
     browser.parent.mkdir()
     browser.write_text(STAND_IN.replace("__PYTHON__", sys.executable), encoding="utf-8")

@@ -78,6 +78,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roles  # noqa: E402  (the same folder: the skill whose verdict the runtime reads)
 
 REVIEW_SKILL = roles.load()["review"]
+LAST_REVIEW = "last-review"      # the key of the review the person added to a job done in one go (runtime/flow_files.py at_level)
 PASSING = ("approve", "approve with changes")      # the verdicts of a review that a mode may release
 
 # The modes in the order of how much an agent may do on its own, the least first: this order is data, and "narrowing" is
@@ -390,6 +391,11 @@ def run_budget(entry: dict, spent: dict, per_run_usd: float):
     return math.floor(round(min(float(per_run_usd), left) * 100, 6)) / 100
 
 
+def last_review(task: dict) -> bool:
+    """Whether the task is the review the person added to a job done in one go, in a plan of one delivery or of several (`d<k>-`)."""
+    return task.get("skill") == REVIEW_SKILL and re.fullmatch(r"(?:d[0-9]+-)?" + LAST_REVIEW, task.get("key") or "") is not None
+
+
 def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: bool, consent: bool = False) -> str:
     """"release" or "hold" for one open pending decision, the first rule that matches:
     1. not a review: hold (a question, a plan, an effect, an acceptance always reach the person);
@@ -400,12 +406,14 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     3. a `done` whose reason says no file changed: hold;
     4. its change set is blocked, or could not be computed (nothing of the run entered the project), or an earlier try's
        work is left out of it: hold;
-    4c. a text the run had for the project is not there: the project's file changed or cannot be read, or a text that
-       waited for the yes can no longer be placed (payload "not_placed"):
+    4c. a text the run had for the project is not there: a declared file stayed out for any reason but that the run
+       deleted it, or a text that waited for the yes can no longer be placed (payload "not_placed"):
        hold, in every mode, and before a review can be sent back;
     4b. its task's skill is the review skill (REVIEW_SKILL) and its recorded verdict (payload "verdict", from
        endings.review_verdict) is not in PASSING: hold, in every mode, whatever the proof or the consent. A review
        opened before the verdict was recorded has none, so it is held; unless rule 9 sends it back;
+    4d. it is the review the person added to a job done in one go (LAST_REVIEW): hold, whatever its verdict, the proof or the consent.
+       They asked for it to read it, and its verdict is the word of a model that read the change;
     5. the pair that ran is not proven and the person gave no consent for it: hold. proven is lab or local evidence on the
        model that ran; consent is the person's consent (decision D38) for the agent's fixed model, true only for a run on
        that model recorded as autonomy by consent. Community evidence alone is neither: its output is reviewed;
@@ -432,7 +440,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     back = task.get("skill") == REVIEW_SKILL and payload.get("verdict") == "request changes" and payload.get("send_back") == "auto"
     if task.get("skill") == REVIEW_SKILL and payload.get("verdict") not in PASSING and not back:
         return "hold"
-    if not (proven or consent) or mandatory:
+    if last_review(task) or not (proven or consent) or mandatory:
         return "hold"
     if not f["enabled"] or f["checkpoints"] == "every-phase":
         return "hold"

@@ -1,0 +1,10 @@
+{
+  "package": "sonnet-3",
+  "table": {
+    "LEVEL_ONE_JOB": "Grande: um trabalho só, de uma vez, sem uma revisão separada. Leia as mudanças antes de aceitar.",
+    "LARGE_CHOSEN": "{model} vai fazer: é a nossa escolha para trabalho grande de código.",
+    "LARGE_NOT_FINISHED": "{model} vai fazer este trabalho grande. Ele não terminou um trabalho deste tamanho no nosso teste. Confira o resultado com cuidado.",
+    "LARGE_NOT_TESTED": "{model} vai fazer este trabalho grande. Não testamos esse modelo em um trabalho deste tamanho. Confira o resultado com cuidado."
+  },
+  "same_as_english": []
+}

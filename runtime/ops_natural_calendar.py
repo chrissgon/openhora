@@ -18,6 +18,7 @@ from __future__ import annotations
 import sys
 
 import item_refs
+import natural
 import ops_natural_writes
 import sources
 import sources_mail
@@ -66,7 +67,15 @@ def _create(ctx: dict, slots: dict):
     state, account = w.pick_account(ctx, slots.get("account"), "calendars")
     if state == "spec":
         return account
-    state, calendar = w.named_target(ctx, account, "calendars", slots.get("calendar"), "calendar")
+    wanted, origin = slots.get("calendar"), None
+    if wanted and slots.get("_model_calendar"):          # the model may say only the word for a calendar: a configured name is taken; else, with one calendar, the card is that one's (its line says which), and with more it is asked
+        listed = list(((ctx["cfg"].get("accounts") or {}).get(account) or {}).get("calendars") or {})
+        named = [name for name in listed if natural.normal(name) == natural.normal(wanted)]
+        if named:
+            wanted = named[0]
+        elif len(listed) == 1:
+            wanted, origin = listed[0], "config"
+    state, calendar = w.named_target(ctx, account, "calendars", wanted, "calendar")
     if state == "spec":
         return calendar
     pending = w.engine_spec(ctx, slots)
@@ -83,7 +92,7 @@ def _create(ctx: dict, slots: dict):
         origins["end"] = turn_gate.origin_of(slots, "end", "time-engine")
     if calendar:
         args["calendar"] = calendar
-        origins["calendar"] = turn_gate.origin_of(slots, "calendar", "line-span")
+        origins["calendar"] = origin or turn_gate.origin_of(slots, "calendar", "line-span")
     if slots.get("repeat"):          # CB-7: "daily" or "weekly", read by code from the closed words of the line (runtime/recurrence.py): the card says it, the writer expands it in the start's zone
         args["repeat"] = slots["repeat"]
         origins["repeat"] = turn_gate.origin_of(slots, "repeat", "time-engine")

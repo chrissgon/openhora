@@ -1,0 +1,13 @@
+{
+  "package": "list-position",
+  "table": {
+    "LP_REQUEST": "request {id}: {title}",
+    "LP_APPROVED_CANCEL": "I approved item {n}: {name}. If it was not this one, ask me to cancel it.",
+    "LP_APPROVED": "I approved item {n}: {name}.",
+    "LP_REJECTED": "I rejected item {n}: {name}.",
+    "LP_SHOWN_AGAIN": "Item {n} cannot be undone afterwards. Check the approval request below: to approve it, tap its button or say \"yes\".",
+    "LP_AGAIN_REJECT": "I sent the approval request #{id} again. To reject it, tap its button, or say \"no\" right after it.",
+    "LP_AGAIN_RELEASE": "I sent delivery #{id} again. To release it, use its button.",
+    "LP_AGAIN_RELEASE_NO_BUTTONS": "I sent delivery #{id} again. To release it, follow what is written on it."
+  }
+}

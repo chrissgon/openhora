@@ -8,7 +8,7 @@
 //     file, or for a service that lacks it `source-add` then `source-import` with the file; the Drive, OneDrive and Notion pickers read
 //     `source-connections` and `source-browse` (G-31) and add the items checked by `source-add-and-import`; the New source view
 //     (`blocks/place-new-source.js`) is drawn in the Archive screen's own panel, since the screen draws the list alone; a row → the source's route;
-//   - the source: `sources`, `source-versions` (G-29: Open → the version's original file) and `what-leaves`; Upload → `source-import` with the file;
+//   - the source: `sources`, `source-versions` (Download → the version's original file, saved and never drawn) and `what-leaves`; Upload → `source-import` with the file;
 //     Check for updates and Keep as version → `source-refresh` with no body; the description's Save → `source-describe`; Remove from Archive →
 //     `source-remove` (G-28), then the Archive with the line and its Undo;
 //   - the reminders: `reminders` (with the recently cancelled, G-12) and `reminder-recipients`; Set reminder → `remind` with the recipient's
@@ -32,7 +32,8 @@ import { plainFileName } from "../models/upload-name.js";
 import { newSourceView, PICKERS } from "../../blocks/place-new-source.js";
 import { controlHash, objectHash } from "../routes.js";
 import * as M from "../models/places.js";
-import { failureOf } from "../models/panel-state.js";
+import { failureOf, panelStateOf, waitsAcceptance } from "../models/panel-state.js";
+import { createWaiting } from "../waiting.js";
 import { newPress } from "../../longform/steps-running.js";
 import { keepFieldEscape } from "./detail.js";
 import { createUnsent } from "../unsent.js";
@@ -112,7 +113,7 @@ export function mount(first) {
   // the panel the route's source was opened from on this page ("Back to Archive"); a deep link opens it with Close alone
   /** @type {string | null} */
   let from = null;
-  // the object URL of the last version opened (G-29), let go when another is opened or the mount goes
+  // the object URL of the last version saved, let go when another is saved or the mount goes
   /** @type {string | null} */
   let openedUrl = null;
   // the source removed from its panel a moment ago: the Archive says so with Undo (G-28)
@@ -539,9 +540,26 @@ export function mount(first) {
     let of = null;
     let busy = false;
     let last = "";
+    // the download: the one file being read, and why the last one gave none. Apart from `memory`, which a write's answer replaces.
+    /** @type {{ version: number, stop: AbortController } | null} */
+    let saving = null;
+    /** @type {string | null} */
+    let notSavedWords = null;
+    let allShown = false;
+    /** The panel is of another source, or gone: its download is dropped. */
+    function forget() {
+      if (saving) saving.stop.abort();
+      saving = null;
+      notSavedWords = null;
+      allShown = false;
+    }
 
     const id = () => String(ctx.route.objectId || "");
     const descKey = () => store().key(project, "description", id());
+    /** Whether a refusal says the project waits to be accepted: said then as the page says it, never with the service's path or command. @param {unknown} e */
+    const waits = (e) => isObject(e) && waitsAcceptance(/** @type {any} */ (e), ctx.service.state !== "not-accepted" || Boolean(/** @type {{ accepted?: boolean }} */ (ctx.service).accepted));
+    /** The sentence of a refused write of this source. @param {unknown} e */
+    const why = (e) => (waits(e) ? failureOf({ status: 412 }).text : refusal(e));
     /** The description as the read gives it now. */
     function described() {
       const found = M.sourcesOf(stateOf(R.sources()).value).find((s) => s.id === id());
@@ -569,7 +587,7 @@ export function mount(first) {
           // a refusal of a text the person cancelled meanwhile, or that is read as saved after all, says nothing
           discarded = typeof kept.get(key)?.text !== "string";
           if (discarded || (isObject(e) && e.status === 401)) trip.unknown();
-          else trip.refused(refusal(e));
+          else trip.refused(why(e));
           throw e;
         }
         trip.taken({ after: text, from });
@@ -600,7 +618,7 @@ export function mount(first) {
       try {
         next = done(await send());
       } catch (e) {
-        next = failed(refusal(e));
+        next = failed(why(e));
       }
       busy = false;
       if (disposed || at !== id()) return;
@@ -660,11 +678,14 @@ export function mount(first) {
         else store().put(descKey(), { text, base: store().get(descKey())?.base ?? began });
       },
       onCancelDescription: () => { store().drop(descKey()); memory = { ...memory, editing: false, heldBack: false }; },
-      // Open: the newest version's original file; a version's Open: that version's (G-29)
-      onOpen: () => { const v = M.versionsOf(stateOf(R.versions(id())).value).find((x) => x.kept !== false); if (v) openVersion(v); },
+      onShowAll: () => { allShown = true; },
+      onUploadOpen: () => { memory = { ...memory, upload: { ...(memory.upload || {}), open: true } }; },
+      onEditDescription: () => { memory = { ...memory, editing: true }; },
+      // Download: the newest version's original file; a version's Download: that version's
+      onOpen: () => { const v = M.versionsOf(stateOf(R.versions(id())).value).find((x) => x.kept !== false); if (v) save(v); },
       onOpenVersion: (/** @type {string} */ name) => {
         const v = M.versionsOf(stateOf(R.versions(id())).value).find((x) => M.versionName(x) === name);
-        if (v) openVersion(v);
+        if (v) save(v);
       },
       // Remove from Archive (G-28): the Archive then says so, with Undo
       onRemove: () => {
@@ -680,40 +701,46 @@ export function mount(first) {
         }, (e) => {
           busy = false;
           if (disposed || at !== id()) return;
-          memory = { ...memory, line: missing(e) ? M.NEEDS_NEWER : refusal(e) };
+          memory = { ...memory, line: missing(e) ? M.NEEDS_NEWER : why(e) };
           draw();
         });
       },
-      onRetry: () => { for (const read of [R.sources(), R.versions(id()), R.leaves()]) read.reload(); },
+      onRetry: () => { again(); },
     };
+    const again = () => Promise.all([R.sources(), R.versions(id()), R.leaves()].map((read) => read.reload()));
 
     /**
-     * Open one version's original file (`source-versions/{n}/file`) in a new tab of the page's own origin (an object URL of the bytes read); a read that
-     * failed says the source could not be opened.
+     * Save one version's original file on this device. It is never opened from here: an address made of the bytes has the page's own origin, so a web page
+     * kept as a source would run with the page's token. One at a time. An answer that comes after the panel was left saves nothing.
      * @param {M.VersionEntry} v
      */
-    async function openVersion(v) {
-      if (!project) return;
+    async function save(v) {
+      if (!project || saving) return;
       const p = project;
       const at = id();
+      const press = { version: v.version, stop: new AbortController() };
+      saving = press;
+      notSavedWords = null;
+      draw();
+      const dropped = () => disposed || saving !== press || project !== p || at !== id();
       try {
-        const blob = /** @type {Blob} */ (await ctx.api.sourceVersionFile(p, at, v.version));
-        if (disposed || at !== id()) return;
-        const url = URL.createObjectURL(blob);
-        // the bytes stay addressable while the tab opens them: the URL is let go when the next one is made, or when the mount goes
+        const { blob, name } = await ctx.api.sourceVersionFile(p, at, v.version, { signal: press.stop.signal });
+        if (dropped()) return;
+        // the bytes stay addressable while the browser saves them: the URL is let go when the next one is made, or when the mount goes
         if (openedUrl) URL.revokeObjectURL(openedUrl);
-        openedUrl = url;
+        openedUrl = URL.createObjectURL(blob);
         const link = document.createElement("a");
-        link.href = url;
-        link.target = "_blank";
-        link.rel = "noopener";
+        link.href = openedUrl;
+        link.download = name;
         link.click();
-        if (memory.openRefused) { memory = { ...memory, openRefused: false }; draw(); }
-      } catch (_e) {
-        if (disposed || at !== id()) return;
-        memory = { ...memory, openRefused: true };
-        draw();
+        saving = null;
+      } catch (e) {
+        if (dropped()) return;
+        saving = null;
+        notSavedWords = waits(e) ? why(e) : M.notSaved(e, v);
+        R.versions(at).reload();      // a file cleaned meanwhile loses its Download
       }
+      draw();
     }
 
     /** Check for updates, or keep a file changed outside openhora as a version: `source-refresh` with no body. */
@@ -729,14 +756,15 @@ export function mount(first) {
       onBack: () => { goBack(objectHash(/** @type {string} */ (project), "archive", "sources")); },
     } });
     keepFieldEscape(screen.panel.el);   // a field with typed text keeps Escape: the panel does not close on it
+    // why the panel cannot be drawn, under the source's own title: the panel opened before never stays under this address (PAGE-STATES)
+    const waiting = createWaiting(f, { onClose: closed, onRetry: again, onBack: () => { goBack(objectHash(/** @type {string} */ (project), "archive", "sources")); } });
 
     function draw() {
       if (disposed || !shown || shown.kind !== "source") return;
-      if (of !== id()) { of = id(); memory = {}; file = null; last = ""; }
+      if (of !== id()) { of = id(); memory = {}; file = null; last = ""; forget(); }
       drawing(() => {
-        const state = stateOf(R.sources());
-        const versions = stateOf(R.versions(id()));
-        const leaves = stateOf(R.leaves());
+        const reads = [R.sources(), R.versions(id()), R.leaves()];
+        const [state, versions, leaves] = reads.map(stateOf);
         const key_ = descKey();
         store().show(shower, [key_], heard);
         // a description has no hash: the text read, trimmed, is what a Save was sent over
@@ -745,20 +773,28 @@ export function mount(first) {
         if (dropped) { memory = { ...memory, line: null, editing: false, heldBack: false }; last = ""; }
         const entry = store().get(key_);
         const written = typeof entry?.text === "string" ? { draft: entry.text, began: entry.base ?? null } : {};
-        const shownMemory = { ...memory, ...written, editing: Boolean(memory.editing || written.draft !== undefined), line: memory.line || entry?.refused || null };
+        const shownMemory = { ...memory, ...written, editing: Boolean(memory.editing || written.draft !== undefined), line: memory.line || entry?.refused || null,
+          opening: saving ? saving.version : null, openRefused: notSavedWords, allShown };
         const model = M.sourceModel({ id: id(), sources: state.value, error: state.error, versions: versions.value, versionsError: versions.error,
           leaves: leaves.value, leavesError: leaves.error, canWrite: ctx.can("source-describe") && ctx.can("source-import") && ctx.can("source-refresh"),
-          canRemove: ctx.can("source-remove"), back: from, memory: shownMemory });
-        if (!model) return;
+          canRemove: ctx.can("source-remove"), canDownload: ctx.can("source-version-file"), canReadMail: ctx.can("mail-read"), back: from, memory: shownMemory });
+        // the list is what the panel cannot do without; the versions and what leaves are waited for, and a failed one is said in the panel
+        const [listed, ...rest] = reads.map((read) => read.state());
+        const blocked = panelStateOf(ctx.service, [listed]) || (model ? null : panelStateOf(ctx.service, rest.filter((read) => !read.error)));
+        const of_ = `${project}/${id()}`;
+        if (blocked || !model) {
+          if (blocked) waiting.show({ of: of_, title: id(), name: `Source ${id()}`, back: from, sheet: { kind: "panel" }, state: blocked });
+          return;
+        }
         // what is typed is not in the key: a key press never draws the panel again
         const key = JSON.stringify({ ...model, description: model.saved ?? model.description, saved: undefined, began: undefined, editing: undefined });
         if (key === last && shows(f, screen.panel.el)) return;
         last = key;
-        screen.set({ source: { ...model, project } });
+        waiting.give(() => screen.set({ source: { ...model, project } }), of_);
       });
     }
 
-    return { kind: "source", draw, close() { store().show(shower, [], null); screen.set({ source: null }); } };
+    return { kind: "source", draw, close() { forget(); of = null; waiting.dispose(); store().show(shower, [], null); screen.set({ source: null }); } };
   }
 
   // --- the reminders panel (SCREEN-17) -----------------------------------------------------------------------------------------------------

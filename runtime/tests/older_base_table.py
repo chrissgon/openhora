@@ -15,7 +15,8 @@ ROWS = {
     "unread": ([[("write", "docs-read.txt", "theirs\n")]], []),
 }
 PAIRS = [("a/b", "a/b", True), ("A/b", "a/B", True), ("a", "a/b", True), ("a/b/c", "a/b", True), ("a/b", "a/bc", False),
-         ("a/b", "c/b", False), ("straße.txt", "STRASSE.TXT", True), ("a.txt", "a.tx", False)]
+         ("a/b", "c/b", False), ("straße.txt", "STRASSE.TXT", True), ("a.txt", "a.tx", False),
+         ("relat\u00f3rio.txt", "relato\u0301rio.txt", True), ("a\u00e7\u00e3o", "A\u00c7\u00c3O/x", True)]
 
 
 def commit(git, folder, operations) -> None:
