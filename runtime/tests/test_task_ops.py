@@ -23,6 +23,7 @@ ops_core = st.load("ops_core")
 cli = st.load("cli")
 phrases = st.load("phrases")
 refusal_note = st.load("refusal_note")
+workcopy = st.load("workcopy")
 
 
 @pytest.fixture
@@ -176,6 +177,41 @@ def test_a_declared_file_left_out_is_said_on_top_of_the_card_and_listed_at_its_e
     assert phrases.en(CHANGED) in card["body"]
     assert card["body"].rstrip().splitlines()[-1] == f"- not placed: {MARKET}"
     assert card["payload"]["body_cut"] is long_reply and CHANGED in refusal_note.ASKING
+
+
+NOT_READ = "RUN_FILES_NOT_READ"
+
+
+def too_big(tree) -> None:
+    """A file at the output's path that no run can be given."""
+    (tree["project"] / "docs" / "business").mkdir(exist_ok=True)
+    (tree["project"] / MARKET).write_bytes(b"x" * (workcopy.SCAN_MAX + 1))
+
+
+def test_a_file_that_never_entered_the_copy_is_not_said_to_have_been_changed(tree, monkeypatch):
+    too_big(tree)
+    card = meanwhile(tree, monkeypatch, lambda result, project: None)["card"]
+    assert card["payload"]["not_placed"] == [MARKET] and card["payload"]["notes"].count([NOT_READ, {}]) == 1
+    assert [CHANGED, {}] not in card["payload"]["notes"] and NOT_READ in refusal_note.ASKING
+    assert phrases.en(NOT_READ) in card["body"] and card["body"].rstrip().splitlines()[-1] == f"- not read: {MARKET}"
+
+
+def test_a_run_with_both_causes_says_both_each_with_its_files(tree, monkeypatch):
+    other = "docs/business/other.md"
+    declared = tree["tree"] / "skills" / "demo-asks" / "SKILL.md"
+    declared.write_text(declared.read_text().replace(f"outputs: [{MARKET}]", f"outputs: [{MARKET}, {other}]"))
+    too_big(tree)
+
+    def then(result, project):
+        with open(os.path.join(result["cwd"], *other.split("/")), "w", encoding="utf-8") as f:
+            f.write("the run's\n")
+        result["changes"]["created"].append(other)
+        (project / other).write_text("the person's\n")
+
+    card = meanwhile(tree, monkeypatch, then)["card"]
+    assert card["payload"]["not_placed"] == [MARKET, other]
+    assert [CHANGED, {}] in card["payload"]["notes"] and [NOT_READ, {}] in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-2:] == [f"- not placed: {other}", f"- not read: {MARKET}"]
 
 
 def test_the_card_says_that_the_new_version_may_replace_the_text_that_is_there():

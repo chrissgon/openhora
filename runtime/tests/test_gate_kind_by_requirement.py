@@ -106,6 +106,18 @@ def test_the_review_opened_at_a_gate_says_which_file_was_left_out(tree, monkeypa
     assert item["body"].rstrip().splitlines()[-1] == "- not placed: docs/design/design-system.md"
 
 
+def test_the_review_opened_at_a_gate_says_that_a_file_was_never_read(tree):
+    (tree["adapter"] / "design-gate").write_text("1\n")
+    path = design_project(tree)
+    document = tree["project"] / "docs" / "design" / "design-system.md"
+    document.parent.mkdir(parents=True, exist_ok=True)
+    document.write_bytes(b"x" * (st.load("workcopy").SCAN_MAX + 1))
+    request_design(path)
+    item = ops.pending(path, ops.run_next(path)["pending_id"])
+    assert ["RUN_FILES_NOT_READ", {}] in item["payload"]["notes"] and ["RUN_FILES_CHANGED_MEANWHILE", {}] not in item["payload"]["notes"]
+    assert item["body"].rstrip().splitlines()[-1] == "- not read: docs/design/design-system.md"
+
+
 # --- the rule: a kind applies to a skill that declares the class of provider that executes it ------------------------
 
 

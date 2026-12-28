@@ -430,8 +430,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_LEFT_OUT", {}])
         # never on a card whose text is asked or approved; a gate's decision says it in _effect_or_review
         lost = [] if ending == "question" or (ending == "gate" and gate_found is not None) else not_placed
-        if lost:
-            notes.append(["RUN_FILES_CHANGED_MEANWHILE", {}])
+        lost_notes, lost_list = _lost(lost, out["left_out"])
+        notes += lost_notes
         if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
         if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)
@@ -444,7 +444,6 @@ def _run_body(ctx: dict, started: dict) -> dict:
             body = body.rstrip("\n") + "\n\n" + made["text"]
         if documents_list:
             body = body.rstrip("\n") + "\n\n" + documents_list
-        lost_list = _lost_list(lost)
         if lost_list:
             body = body.rstrip("\n") + "\n\n" + lost_list
         if mandatory:
@@ -516,12 +515,20 @@ def _not_placed(project: str, cwd: str, meta: dict, kept: list) -> list:
     return out
 
 
-def _lost_list(paths: list) -> str:
-    """The lines at the end of a card that name the files left out, at most LISTED_MAX."""
-    lines = [f"- not placed: {hidden_text.shown_path(path)}" for path in paths[:LISTED_MAX]]
-    if len(paths) > LISTED_MAX:
-        lines.append(f"- and {len(paths) - LISTED_MAX} more")
-    return "\n".join(lines)
+def _lost(paths: list, left_out: list) -> tuple:
+    """(notes, lines) that a card says of the declared files left out: a file that never entered the run's copy (it is in
+    `left_out`: too big, say, or it looks like it holds a password) is not said to have been changed. The lines, at most
+    LISTED_MAX, go at the end of the card."""
+    unread = {item["path"] for item in left_out}
+    notes, lines = [], []
+    for key, word, own in (("RUN_FILES_CHANGED_MEANWHILE", "not placed", [p for p in paths if p not in unread]),
+                           ("RUN_FILES_NOT_READ", "not read", [p for p in paths if p in unread])):
+        if own:
+            notes.append([key, {}])
+            lines += [f"- {word}: {hidden_text.shown_path(path)}" for path in own]
+    if len(lines) > LISTED_MAX:
+        lines = lines[:LISTED_MAX] + [f"- and {len(lines) - LISTED_MAX} more"]
+    return notes, "\n".join(lines)
 
 
 def _written_texts(result: dict, meta: dict) -> tuple:
@@ -598,8 +605,9 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
                 cut = cut.encode("utf-8")[:ctx["store"].BODY_MAX - 2048 - len(documents_list.encode("utf-8"))].decode("utf-8", errors="ignore") + "\n\n" + documents_list
         lost = payload.get("not_placed") or []      # the same for the files left out: its list is never cut
         if lost:
-            notes.append(["RUN_FILES_CHANGED_MEANWHILE", {}])
-            lost_list, room = _lost_list(lost), ctx["store"].BODY_MAX - 2048
+            lost_notes, lost_list = _lost(lost, payload["left_out"])
+            notes += lost_notes
+            room = ctx["store"].BODY_MAX - 2048
             if len(f"{cut}\n\n{lost_list}".encode("utf-8")) > room:
                 tail = "\n\n".join(part for part in (documents_list if payload.get("held") else "", lost_list) if part)
                 cut = cut.encode("utf-8")[:room - len(tail.encode("utf-8")) - 2].decode("utf-8", errors="ignore") + "\n\n" + tail
