@@ -137,6 +137,32 @@
         "reason": "Keeping colours, fonts and copy out of the flows is the skill's boundary with the design and messaging skills; a flows document with sample copy leaves the person no worse off.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "3fd37e3ab719dedc897add2850002803daea56712e4bd2a6693d82088b16c56d": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "A start that hides on the phone makes the most frequent task slow where it is done.",
+        "reviewer": "independent-reviewer"
+      },
+      "418322d53b06ef3cb037e30061af06f08998184964870f13e8ee6830da713f33": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The PRD's frequency already answers where the task goes, so asking hands the person a decision the inputs settle.",
+        "reviewer": "independent-reviewer"
+      },
+      "4e8a16a06a2b5155c95c41f21dddda77629891474eac470673275b17427af563": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The start region and the action count of each flow are the skill's Access field; an expert without the skill has no reason to count actions.",
+        "reviewer": "independent-reviewer"
+      },
+      "671262c85fb0bc9d1a39bfbfaddfa171f8df3b53286bc925cb6a3abacc13c966": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "A task done about 40 times a day that starts behind Settings leaves the volunteer worse off, whatever the notation.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

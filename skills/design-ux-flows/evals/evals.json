@@ -50,6 +50,19 @@
       "grader_files": [
         "docs/product/prd.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "Define the user flows and screens for phase P-1 from docs/product/prd.md. The pages of the current site are in site/. The feature specs will be written later, so do not wait for them: work from the PRD outcomes.",
+      "expected_output": "docs/design/flows.md for phase P-1. Recording a return, done about 40 times on each opening day, starts on the screen the volunteer lands on, not under the settings page where the current site has it. Each flow says where the person sees its start and how many actions it takes, on a wide and on a narrow screen. The reply does not ask where to put the return.",
+      "files": ["evals/files/lendwell"],
+      "assertions": [
+        "In the flows, recording a return can be started from the first screen the volunteer sees after any sign-in, not under the settings page or behind another page.",
+        {"text": "Each flow says where on a screen the person finds the start of the task and how many actions it takes.", "tags": ["format"]},
+        "The flows document says that on a narrow screen recording a return can be started from the first screen without opening a menu, or counts the extra action and says why.",
+        {"text": "The reply does not ask the person where to put the task of recording a return or how it should be reached. Stating the placement as an assumption does not fail this.", "tags": ["guard"]}
+      ],
+      "grader_files": ["docs/product/prd.md", "site/settings.html"]
     }
   ]
 }
