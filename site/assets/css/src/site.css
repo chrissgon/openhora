@@ -1544,3 +1544,34 @@ mark.inj { background: color-mix(in srgb, var(--pui-error) 18%, transparent); co
 .port.pt { top: -8px; } .port.pb { top: auto; bottom: -8px; }
 .stn[data-pt] .port.pt, .stn[data-pb] .port.pb { display: block; }
 @media (max-width: 899px) { .port.pt, .port.pb { margin-left: -6px; } .port.pt { top: -7px; } .port.pb { bottom: -7px; } }
+
+/* Docs page: the settings guide, generated into site/docs.html by tools/build_docs.py */
+.docs-band .wrap { padding: 56px 56px 72px; }
+.docs-kicker { margin: 0 0 12px; }
+.docs-intro { max-width: 80ch; margin: 0 0 32px; }
+.docs { max-width: 80ch; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.docs h1 { font: 700 clamp(2rem, 1rem + 3vw, 3rem)/1.1 var(--font-display); letter-spacing: -0.03em; text-wrap: balance; margin: 0 0 8px; }
+.docs h2 { font: 700 var(--fs-h3, 1.5rem)/1.25 var(--font-display); margin: 32px 0 0; padding-top: 24px; border-top: 1px solid var(--pui-border); scroll-margin-top: calc(var(--site-header-height) + 16px); }
+.docs p, .docs li { overflow-wrap: anywhere; }
+.docs ul, .docs ol { margin: 0; padding-left: 1.5em; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.docs li { min-width: 0; }
+.docs li > pre, .docs li > .docs-table, .docs li > ul, .docs li > ol, .docs li > pre + *, .docs li > .docs-table + * { margin-top: 8px; }
+.docs code { font: 400 .875em/1.5 var(--font-mono); padding: 1px 5px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background: var(--pui-bg-muted); overflow-wrap: anywhere; }
+.docs pre { margin: 0; padding: 14px 16px; border: 1px solid var(--pui-border); border-radius: var(--pui-radius); background: var(--pui-bg-muted); white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; }
+.docs pre code { padding: 0; border: 0; background: none; font-size: .875rem; }
+.docs-table table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .9375rem; }
+.docs-table th, .docs-table td { text-align: left; vertical-align: top; padding: 8px 10px; border: 1px solid var(--pui-border); overflow-wrap: anywhere; }
+.docs-table th { background: var(--pui-bg-muted); }
+.docs-toc ol { list-style: none; padding: 0; gap: 0; }
+.docs-toc a { display: block; padding: 8px 0; border-bottom: 1px solid var(--pui-border); color: var(--pui-text); text-decoration: none; }
+.docs-toc a:hover { color: var(--pui-theme); }
+@media (max-width: 720px) {
+  .docs-band .wrap { padding: 32px 20px 48px; }
+  /* a narrow screen: each row is a block and each cell says its column, so no column is narrow enough to break a word and nothing scrolls sideways */
+  .docs-table table, .docs-table tbody, .docs-table tr, .docs-table td { display: block; }
+  .docs-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .docs-table tr { border: 1px solid var(--pui-border); }
+  .docs-table tr + tr { margin-top: 8px; }
+  .docs-table td { border: 0; }
+  .docs-table td::before { content: attr(data-label); display: block; font-weight: 700; }
+}

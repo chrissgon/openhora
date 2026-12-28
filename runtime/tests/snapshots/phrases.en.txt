@@ -633,7 +633,11 @@ LEVEL_LARGE: Large: every step, with a review.
 LEVEL_NAMED: You chose this work, so it has every step.
 LEVEL_NOT_READ: Size not known: every step.
 LEVEL_NO_SMALL: Not small: it may touch security.
+LEVEL_ONE_GO_ASKED: This change may touch security. You chose one go, so the review stays on.
+LEVEL_ONE_GO_NOT_READ: We do not know the size of this change, or whether it touches security. You chose one go, so the review stays on.
+LEVEL_ONE_GO_NOT_READ_MODEL: We do not know the size of this change, whether it touches security, or whether model-x is suitable for it. You chose one go, so the review stays on. Check the result with care.
 LEVEL_ONE_JOB: Large: one job in one go, with no separate review. Read the changes before you accept them.
+LEVEL_ONE_JOB_REVIEW: Large: one job in one go, then a review by model-x. A review can miss a fault: read the changes before you accept them.
 LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
@@ -686,6 +690,13 @@ MA_WITHHELD: That e-mail looks like it holds a password or a key, so I did not h
 MC_ASK_BODY: What should the e-mail to ana@mail.example say? I will word the text, and you will see it on the card. To send your words exactly as you write them, start with "exact text:".
 MC_REPLY_NOT_WORDED: I could not word this reply, so the card shows your own words as you wrote them. Check the text before you approve.
 ML_LIST_MOVED: The list I showed has changed since: ask for the list again, then tell me the number.
+MODEL_ADD_NOTICE: We have not tested model-x. Each step it does waits for you, unless you let an agent or a routine go on alone.
+MODEL_GONE: The model chosen for this task is not available to your account. Choose another one and start the task again.
+MODEL_NOT_ADDED: This project does not have the model model-x yet. It is added once, in the terminal, with the command other-model.
+MODEL_NO_PRICE: I do not know the price of model-x, so I cannot limit in dollars what it spends. Give its price with the command other-model.
+MODEL_SIZE_UNKNOWN: We do not know the size of this work, or whether model-x is suitable for it. Check the result with care.
+MODEL_UNTESTED: We have not tested the model that did this work. Check it with care.
+MODEL_YOURS: model-x will do it: you chose it.
 MORE_LINE: And 3 more waiting. Send "/pending" to list them.
 MR_ASK: Which e-mail? Say its number, or some words of its sender or subject.
 MR_BODY_CUT: … (text cut)
@@ -750,6 +761,9 @@ NOT_RELEASABLE: Pending decision 12 is a plan: it is answered, not released.
 NOT_SENT_BACK: #12 cannot go back to be fixed. Only code that a review did not approve can, while that review is open.
 NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was done.
 NO_CARD: Act on the card sent to you (send /pending).
+NO_LIMIT_CONSENT: model-x works with no limit in money, as you chose. On a paid key, the limits of paid keys stay.
+NO_LIMIT_NOTICE: With 0, openhora takes away the limit in money of model-x, also when it goes on without you.\nOn a subscription, a task can use all that is left of your account, and can try up to <tries> times.\nOn a paid key it is real money, and the limits of paid keys stay.\nPlans you have already approved keep their limit. Approved routines that may use this model need your approval again.\nWork you started without a plan follows the new rule from its next task on.
+NO_LIMIT_NO_PRICE: We do not know the price of this model: what it uses is shown in tokens, not in dollars.
 NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
 NO_REPLY: (no reply)
 NO_SOURCES: This project has no source I can read yet. Add one first, on the platform's page.
@@ -1004,6 +1018,7 @@ PLAN_NEXT: Approve with /approve 2
 PLAN_NOT_LAST: To confirm, reply "yes" to the question that ends in "Shall I go ahead?", or ask again.
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.
 PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
+PLAN_NO_LIMIT: No limit in money on model-x: you chose this. On a paid key, the limits of paid keys stay.
 PLAN_READING: I am reading your newer message first, so I did nothing with this answer. If my question still stands, answer it again.
 PLAN_REPAIR_ROUND: If a review asks for changes, the work may go back once to be fixed and reviewed again, without you where your settings allow it. That is two more runs for each review. After that, you decide.
 PLAN_REPLACED: This plan was replaced. Look at the new one.

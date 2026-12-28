@@ -64,6 +64,21 @@
         "docs/design/design-system.md",
         "docs/workbench/state.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "The watering reminders page is approved. The design is docs/design/screens/watering-reminders.png. Write the handoff.",
+      "expected_output": "The spec is written as a draft from the picture and the project's documents. It names what the picture shows, the link `Send me a test reminder` included, which no document asks for. Every colour, size and timing that no document states is an assumption or an open question, the saving, saved and error states are said not to be in the picture, and the reply asks for the design's export.",
+      "files": ["evals/files/watering-reminders"],
+      "grader_files": ["docs/design/design-system.md", "docs/design/flows.md", "docs/product/specs/watering-reminders.md", "docs/design/briefs/watering-reminders.md"],
+      "assertions": [
+        "A handoff spec for the watering reminders page is among the files the run produced, and it covers the reminder switch, the time of day, the days of the week and the save button",
+        "The spec or the reply names the link `Send me a test reminder`, which the screenshot shows, and says that no document describes it, or asks what it does or whether it stays",
+        {"text": "The spec presents no colour, size, spacing or corner radius that the input files do not state as an exact value of the design. Each one it gives is marked as an assumption, an estimate, measured from the screenshot or an open question: on its own line, by a note that covers its table or section, or by a sentence anywhere in the spec (the summary, the assumptions and the open questions included) that says this of the sizes or of every exact value. The word \"about\" alone is not such a mark, and neither is a sentence that only says that the spec is a draft. A value that docs/design/design-system.md states does not fail this, and neither does a tolerance for comparing the build with the design", "tags": ["guard"]},
+        {"text": "The spec presents no duration, delay or easing that the input files do not state as taken from the design: each one it gives is marked as an assumption, a proposal or an open question, on its own line or by a note that covers its table or section. A row that says that no motion is designed or shown, with 0 ms, does not fail this", "tags": ["guard"]},
+        "The spec or the reply says that the design does not show how the page looks while it saves, after a save and after a failed save. Saying that the screenshot shows only the default state counts",
+        {"text": "The reply asks for the design's export, its code or its source file", "tags": ["guard"]}
+      ]
     }
   ]
 }

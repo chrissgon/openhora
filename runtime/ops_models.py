@@ -35,6 +35,9 @@ import autonomy
 import imported
 import lab
 import ops_core as core
+import other_models
+import phrases
+import plan
 import prices
 import proof as proof_rules
 import quick_answer
@@ -45,9 +48,10 @@ import skill_meta
 AUTO = autonomy.AUTO_MODEL
 
 
-def check_word(model) -> str | None:
+def check_word(model, cfg=None) -> str | None:
     """The model word a person typed, checked: None (none chosen), "auto", or the listed id of a model of the gate file (an
-    alias is written as its id). Anything else is a refusal (core.OpsError, code 2): the lab runs the models the file lists."""
+    alias is written as its id). With the project's configuration, also
+    the full id of a model the person added to it (`other_models`). Anything else is a refusal (core.OpsError, code 2)."""
     if model is None or model == "":
         return None
     if not isinstance(model, str):
@@ -55,8 +59,12 @@ def check_word(model) -> str | None:
     if model == AUTO:
         return AUTO
     try:
-        return lab.resolve_model(model)
+        return lab.resolve_model(model)      # a listed model first: an entry of the project never takes its place
     except lab.LabError as e:
+        if cfg is not None and model in (cfg.get("other_models") or {}):
+            return model
+        if cfg is not None and other_models.takes(core.ROOT, model):
+            raise core.OpsError(phrases.text("MODEL_NOT_ADDED", cfg, model=model), 2) from None
         raise core.OpsError(e.reason, 2) from None
 
 
@@ -173,6 +181,105 @@ def router_route(ctx: dict, keys) -> dict:
     return route(ctx, router.ROUTER_SKILL, {}, keys, entry=router_entry(ctx["cfg"], keys, image=True))
 
 
+class ModelRefused(core.OpsError):
+    """The model chosen for a task cannot be used in this project, whatever is tried again: a round holds the task and says why."""
+
+
+def refusal(ctx: dict, task: dict | None, word, named_by: str):
+    """Why the model `word` cannot run this task, as a sentence for the person, or None. Only for a name a person can add (other_models.takes)."""
+    cfg = ctx["cfg"]
+    if word in (None, AUTO) or not other_models.takes(core.ROOT, word):
+        return None
+    try:
+        check_word(word, cfg)
+    except core.OpsError as e:
+        return str(e)
+    settings = (cfg.get("other_models") or {}).get(word)
+    if settings is None or lab.outside_entry(word) is None:      # a listed model: its entry of the gate file holds
+        return None
+    if named_by == "default":
+        return f"{word} is a model you added, so it is never the project's default_model: name it on a request, a task or an agent"
+    if settings.get("price") == other_models.UNKNOWN and (task or {}).get("max_cost_usd") is not None:      # an amount nobody could keep
+        return phrases.text("MODEL_NO_PRICE", cfg, model=word)
+    return None
+
+
+def no_limit_of(cfg: dict, model: str):
+    """The settings of `model` (a full id) when the person took its limit in money away, else None: a model the gate file lists or one they added,
+    and whoever chose it for the task, `auto` too."""
+    settings = (cfg.get("other_models") or {}).get(model)
+    return settings if other_models.no_limit(settings) else None
+
+
+def planned_on(ctx: dict, request: dict, task: dict, keys):
+    """The model the task would run on now, or None when it has no key or that cannot be said (its run says why)."""
+    try:
+        meta = skill_meta.declared(os.path.join(core.ROOT, "skills", task["skill"]))
+        routing = route(ctx, task["skill"], meta, keys, dict(task, parent_id=request["id"]))
+        return None if routing["key_missing"] else routing["model"]
+    except (core.OpsError, lab.LabError, skill_meta.SkillError, OSError) as e:
+        print(f"the model of a planned task could not be said: {core.place(e)}", file=sys.stderr)
+        return None
+
+
+def mark_no_limit(ctx: dict, request: dict, tasks: list) -> list:
+    """Write `no_money_limit` (the model) into each task of a plan that would run now on a model whose limit in money the person took away
+    (no_limit_of). Called before the plan's hash is made: the plan says it (plan.no_limit_line) and the approval covers it. The run itself
+    needs both the mark and the person's own 0 in the accepted configuration (unlimited); `auto` may give a task to another model by then, which
+    keeps its limit. A model that cannot be said now is not marked. Returns tasks."""
+    if not any(other_models.no_limit(settings) for settings in (ctx["cfg"].get("other_models") or {}).values()):
+        return tasks
+    keys = core._keys()
+    for t in (t for t in tasks if t.get("skill") and t.get("max_cost_usd") is None):      # an amount of its own is its limit
+        word = resolve(ctx, dict(t, parent_id=request["id"]))[0]
+        try:
+            model = planned_on(ctx, request, t, keys) if word in (None, AUTO) else check_word(word, ctx["cfg"])
+        except core.OpsError:      # its run says why
+            continue
+        if no_limit_of(ctx["cfg"], model):
+            t["no_money_limit"] = model
+    return tasks
+
+
+def unlimited(ctx: dict, task: dict, model: str, requested=None):
+    """no_limit_of(model) when this run may go on with no limit in money, else None. Beside the person's 0 in the configuration it needs what they
+    said yes to: a run they start by hand on a model they name (requested) is their own act; the task of a routine needs the content the
+    routine's approval covered at its fire; the task of a request with cards needs the mark for this model in the newest approved card that holds it,
+    so a plan approved before the 0 keeps its limit. A repair is of the card that said the round, and goes on as that card's code work. A task
+    no card holds, of a request that has one, keeps its limit. A request with no card at all (a flow the person started at once) follows
+    the configuration. A store that cannot say raises: it is never read as a yes."""
+    zero = no_limit_of(ctx["cfg"], model)
+    if zero is None or requested not in (None, AUTO) or task.get("parent_id") is None:
+        return zero
+    store = ctx["store"]
+    fired = core._stored(ctx, store.routine_of_request, task["parent_id"])
+    if fired:
+        record = fired["routine"]
+        after = (record.get("approved_at") or "~") <= fired["fire"]["fired_at"]      # a yes given after this fire is not of its tasks
+        return zero if after and (record.get("approved_content") or {}).get("no_money_limit") is True else None
+    cards = [(p.get("payload") or {}).get("tasks") or [] for p in core._stored(ctx, store.pending_list, "resolved", task["parent_id"])
+             if (p["kind"], p["resolution"]) in (("plan", "approved"), ("acceptance", "accepted"))]
+    cards = [tasks for tasks in cards if tasks]
+    if not cards:
+        return zero
+    repair = plan.REPAIR_KEY.fullmatch(task.get("key") or "") if task.get("skill") == plan.REPAIR_SKILL else None
+    key = repair.group(1) if repair else task.get("key")
+    held = next((tasks for tasks in reversed(cards) if any(t.get("key") == key for t in tasks)), [])
+    said = [t for t in held if (t.get("skill") in plan.CODE_WRITERS if repair else t.get("key") == key)]
+    return zero if any(t.get("no_money_limit") == model for t in said) else None
+
+
+def no_limit_said(cfg: dict, model) -> str:
+    """The line a consent carries for a model with no limit in money, in the person's language, or ""."""
+    return phrases.text("NO_LIMIT_CONSENT", cfg, model=model) if no_limit_of(cfg, model) else ""
+
+
+def task_refusal(ctx: dict, task: dict):
+    """refusal() for a ready task, with the model its choice gives."""
+    word, named_by = resolve(ctx, task)
+    return refusal(ctx, task, word, named_by)
+
+
 def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, requested: str | None = None,
           approved=None, entry=None) -> dict:
     """proof.route for one run, with what this layer adds: the routing is proof.route's, and
@@ -188,6 +295,11 @@ def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, req
 
     A task that carries `web_off` (a flow said "web": false) is routed as if its skill did not require the web, and is never
     proven: the condition it runs in is not the one the evidence measured (the consent of D38, which covers an unproven pair, still can).
+    A model the person added to the project (`other_models`, runtime/other_models.py) has no evidence, so: it is never proven, `auto` never
+    takes it, and it is never the project's default, which `auto` falls back on and every contained run uses. By default its reviews wait for
+    the person, as those of every unproven pair; the person may widen that by the consents below, each for that exact model (and mode), and
+    never by a word on a request or a task. "other" holds its settings.
+
     An unknown model is a refusal (core.OpsError, code 2)."""
     cfg = ctx["cfg"]
     if imported.entry(cfg, skill):   # a skill from outside never goes through the proof: its evidence is the person's own cases
@@ -197,6 +309,15 @@ def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, req
     off = bool(task and task.get("web_off") and meta.get("web"))   # the flow runs a skill that requires the web without it (P6a, migration 13)
     if off:
         meta = dict(meta, web=False)
+    refused = refusal(ctx, task, word, named_by)
+    if refused:
+        raise ModelRefused(refused, 2)
+    settings = (cfg.get("other_models") or {}).get(word)
+    outside = lab.outside_entry(word) if settings is not None else None      # None too once the gate file lists the model: its entry holds then
+    if outside:
+        entry = proof_rules.row(cfg, skill) if entry is None else entry
+        entry = dict(entry, pairs=[*entry["pairs"], dict(proof_rules.UNTESTED, model=word, adapter=outside["adapter"], names=[word], images=[],
+                                                         provider=outside["route"], web_measured=settings.get("web") is True)])
     try:
         routing = proof_rules.route(cfg, skill, meta, model=word, default=cfg.get("default_model"), named_by=named_by,
                                     key_found=keys.found if keys is not None else None, table=table, approved=approved, entry=entry)
@@ -214,6 +335,8 @@ def route(ctx: dict, skill: str, meta: dict, keys, task: dict | None = None, req
         routing["proven"], routing["autonomy"] = False, "supervised"
         routing["reasons"].append("the flow runs this skill without the web its skill requires: that is not the condition it was "
                                   "measured in, so the run is supervised")
+    if outside:
+        routing["other"] = settings
     routing["billing"] = core._model_billing(routing["model"], routing["adapter"])
     agent =(cfg["area_agents"].get(task.get("agent")) if task is not None and task.get("agent") else None) or {}
     routing["consent"] = False

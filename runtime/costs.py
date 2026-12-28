@@ -176,6 +176,14 @@ def attempt_cost(folder, price):
     return max(known) if known else None
 
 
+def attempt_tokens(folder):
+    """The tokens one attempt used, by the key proxy's count (the four kinds together); 0 when it never started; None when the count is not whole."""
+    if _never_started(os.path.join(folder, "outputs")):
+        return 0
+    counted = metered_usage(folder)
+    return None if counted is None or counted["unknown_responses"] else sum(counted[kind] for kind in KINDS)
+
+
 def counted_usd(outputs: str):
     """The dollars the key proxy counted for one attempt (outputs/meter.json, "usd": each answer at the price of its own model and size,
     a figure the run cannot change), or None when it counted none, or could not count every answer."""

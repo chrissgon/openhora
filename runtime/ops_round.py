@@ -239,7 +239,7 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
                     if not [d for d in t["depends_on"] if d in inside]:
                         t["depends_on"] = [task["key"]] + t["depends_on"]
                     plan.assign(t, skills, imported=(ctx["cfg"].get("imported_skills") or {}).get("skills", {}))
-                language_rules.with_language(tasks, request.get("language") or route_read.get("language"))
+                ops_models.mark_no_limit(ctx, request, language_rules.with_language(tasks, request.get("language") or route_read.get("language")))
             except (flow_files.FlowError, plan.PlanError, ValueError) as e:
                 why, tasks = f"no task can be planned from the route: {plan.why(e, core.place)}", None      # RUN-OUT-3: a mode prints it into a kept file
                 refused = e.record() if isinstance(e, plan.NotRunnable) else None
@@ -256,6 +256,7 @@ def _reroute(ctx: dict, task: dict, returned: list, k: int, delivery: dict, appr
         lines += [f"- {t['key']}: {t['title']} ({t.get('skill') or 'step ' + t['step']}, agent {t['agent'] or 'none'})" for t in tasks]
         lines += [""] + ([plan.passes_line(tasks), ""] if plan.passes_line(tasks) else [])
         lines += [language_rules.payload_line({"tasks": tasks, "project_language": ops_language.project_of(ctx["cfg"])})]
+        lines += ["", plan.no_limit_line(tasks)] if plan.no_limit_line(tasks) else []
         said = {"repair_rounds": 1} if plan.repairable(tasks) else {}      # #1449: this card says it, so its tasks may
         lines += ["", phrases.en("PLAN_REPAIR_ROUND")] if said else []
         decision = {"kind": "acceptance", "title": f"Accept the tasks of delivery {k}, routed after its brief",
@@ -316,6 +317,8 @@ def _backlog_subtasks(ctx: dict, task: dict) -> dict:
         lines += [f"- {t['key']}: {t['title']}" + (f" (after {', '.join(t['depends_on'])})" if t["depends_on"] else "")
                   for t in chosen["ask"]]
         lines += ["", language_rules.payload_line({"tasks": chosen["ask"], "project_language": ops_language.project_of(ctx["cfg"])})]
+        said = plan.no_limit_line(ops_models.mark_no_limit(ctx, {"id": request_id}, chosen["ask"]))
+        lines += ["", said] if said else []
         pending_id = core._stored(ctx, store.acceptance_open, task_id=request_id, what="subtasks",
                              title=f"Accept {len(chosen['ask'])} sub-task(s) of request {request_id}",
                              body="\n".join(lines), payload={"tasks": chosen["ask"]})["pending_id"]
@@ -391,6 +394,9 @@ def _snapshot(ctx: dict, keys) -> dict:
         if task.get("agent") in agents and task.get("skill"):
             try:
                 routing = routed(task["skill"], task)
+            except ops_models.ModelRefused:
+                out.setdefault("no_model", []).append(task["id"])
+                continue
             except core.OpsError as e:  # a model the gate file does not list: the task is held, the round goes on
                 out.setdefault("refused", {})[task["id"]] = str(e)
                 continue
@@ -528,7 +534,11 @@ def _credential_stop(model: str | None = None):
     nor found in the secret store (lab.credential_missing). The model is the default model (the first lab model) when none
     is named. The reason is `secret store` when this interpreter cannot read the store at all (the library is missing), else
     `credential`. Named with the interpreter, since a scheduled job's interpreter may not read the store (open point O1)."""
-    model = lab.resolve_model(model)
+    try:
+        model = lab.resolve_model(model)
+    except lab.LabError:
+        if lab.outside_entry(model) is None:      # a model the person added to the project has no entry in the gate file
+            raise
     missing = lab.credential_missing(model)
     if not missing:
         return None
