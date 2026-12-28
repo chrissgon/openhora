@@ -207,7 +207,8 @@ def _held_listed(ctx: dict, rows: list) -> list:
     out = refused
     for h in record.get("held") or []:
         if h.get("task_id") in ids:
-            out.append({**h, "at": record.get("at"), "next": held_next(project, h["reason"], record.get("missing")),
+            why = ops_models.task_refusal(ctx, next(t for t in ready if t["id"] == h["task_id"])) if h["reason"] == dispatcher.NO_MODEL else None
+            out.append({**h, "at": record.get("at"), "next": why or held_next(project, h["reason"], record.get("missing")),
                         "commands": held_commands(project, h["reason"], record.get("missing"))})
     return out
 
@@ -251,7 +252,7 @@ def agents(project: str) -> dict:
     if not day:
         return {"agents": [], "steps": brake}
     try:
-        listed = lab.models()
+        listed = [*lab.models(), *(m for m in ctx["cfg"].get("other_models") or {} if lab.outside_entry(m))]      # and the models the person added
     except lab.LabError:  # a gate file the facade refuses: the agents are still listed, without model commands
         listed = []
     rows = core._stored(ctx, ctx["store"].tasks_list)

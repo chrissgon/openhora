@@ -205,6 +205,32 @@
         "reason": "A usable cover at LinkedIn's size carrying the decided label is the piece asked for",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "1287b350a362304fda30ef91dca679f431198e8f59a8954be26f746aed19476f": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "A designer could draft from the profile; making a strategy a precondition of the banner is the skill's own order of work.",
+        "reviewer": "independent-reviewer"
+      },
+      "3bbfd424e5dc58f3f41d9a0394de22e002221c76bfde721a052e7be35a5f0d16": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The request asks for the banner and colours; refusing every file until a strategy exists is the skill's own gate.",
+        "reviewer": "independent-reviewer"
+      },
+      "674427f54ece2aac14b7002514dca96dec65cbe516a60d7a76e18e9852af088a": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The person asked for colours and fonts to be chosen; withholding a choice follows only from the skill's gate.",
+        "reviewer": "independent-reviewer"
+      },
+      "980fdd9d403d4a32d4577a9ccb993421ec1b5126cefea8cfe4d8ecfc0c72a2f2": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "The name of the skill to run first is known only from the workbench.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

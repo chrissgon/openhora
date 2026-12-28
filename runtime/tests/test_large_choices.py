@@ -286,3 +286,17 @@ def test_the_words_of_this_part():
                                 "accept them.",
         "MODEL_YOURS": "{model} will do it: you chose it.",
     }
+
+
+def test_the_person_picks_a_model_of_their_own_for_the_review_or_the_work(tree, monkeypatch):
+    """A model the project added (ANY-MODEL-1) is a choice like a listed one; a name it does not have is refused and the plan stays."""
+    import test_other_models as others
+    others.outside(monkeypatch, tree)
+    item = planned(tree)
+    with pytest.raises(ops_core.OpsError, match="does not have the model"):
+        change(tree, item, review=others.OWN)
+    others.add(tree["project"])
+    reviewed = change(tree, item, review=others.OWN)
+    assert {t["key"] for t in reviewed["payload"]["tasks"] if t.get("model") == others.OWN} == {"last-review"}
+    mine = change(tree, reviewed, model=others.OWN, review="off")
+    assert set(models(mine)) == {others.OWN} and f"{others.OWN} will do this large work. We have not tested it" in said(mine)
