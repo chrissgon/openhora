@@ -184,6 +184,24 @@ def test_a_review_that_does_not_approve_is_held_in_every_mode():
     assert autonomy.review_action(other, review(verdict="request changes"), f, True, False) == "release"
 
 
+def test_a_run_whose_declared_file_was_left_out_is_held_in_every_mode():
+    left = {"not_placed": ["docs/business/icp.md"]}
+    plain = {"milestone": 0, "skill": "demo-writes"}
+    reviewing = {"milestone": 0, "skill": autonomy.REVIEW_SKILL}
+    for mode in autonomy.MODES:
+        for proven, consent in ((True, False), (False, True)):
+            assert autonomy.review_action(plain, review(**left), facts_of(mode), proven, False, consent) == "hold", (mode, proven)
+            back = review(verdict="request changes", send_back="auto", **left)
+            assert autonomy.review_action(reviewing, back, facts_of(mode), proven, False, consent) == "hold", (mode, proven)
+
+
+def test_a_draft_that_passes_is_held_too_when_a_declared_file_was_left_out():
+    f, task = facts_of("autonomous"), {"milestone": 0, "draft_passes": True}
+    assert autonomy.review_action(task, review("draft_with_questions"), f, True, False) == "release"
+    left = review("draft_with_questions", not_placed=["docs/business/icp.md"])
+    assert autonomy.review_action(task, left, f, True, False) == "hold"
+
+
 def test_a_skill_that_is_not_proven_is_held_in_every_mode():
     for mode in autonomy.MODES:
         assert autonomy.review_action({"milestone": 0}, review(), facts_of(mode), False, False) == "hold", mode
