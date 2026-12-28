@@ -99,7 +99,7 @@ def _record_acceptance(ctx: dict, cfg: dict, sha256: str, by: str, folder: bool 
     answer then carries "adopted" {"from", "to"}, the old and the new identity.
     `record` writes `config:effective`, which holds the file's own entries: what the checkout adds to them (defaults, implied groups) is applied when it is read,
     so a rewrite under a newer checkout hides nothing. `shown` belongs to accept_config alone, which listed what the file gives before the person typed its hash:
-    it writes `config:accounts` and `config:fallbacks`, whose items the checkout decides (the fallback companies in force, a stock source's terms, a consent
+    it writes `config:team-limit`, `config:accounts` and `config:fallbacks`: the first is the limit of a team request it listed, and the others' items the checkout decides (the fallback companies in force, a stock source's terms, a consent
     word's terms version). Written by another caller, they would record as accepted what nobody was shown. Returns {"previous", "checkpoints"}."""
     adopted = None
     if folder:
@@ -120,6 +120,7 @@ def _record_acceptance(ctx: dict, cfg: dict, sha256: str, by: str, folder: bool 
         secret = _digest_key(ctx, create=True)      # the digests of both records are keyed: a name written into the file cannot be chosen to collide with one
         core._stored(ctx, ctx["store"].cursor_set, policy_widening.EFFECTIVE, policy_widening.dump(policy_widening.snapshot(cfg), secret))   # POL-1/POL-2: what the file accepted now effectively has is what the next acceptance compares with
         if shown:
+            core._stored(ctx, ctx["store"].cursor_set, policy_widening.TEAM_LIMIT, policy_widening.dump_team_limit(cfg, secret))   # issue #1032: no key is recorded too, so a limit written again is listed again
             core._stored(ctx, ctx["store"].cursor_set, policy_widening.ACCOUNTS, policy_widening.dump_accounts(cfg, secret))   # FND: the accounts it names, for the same comparison
             core._stored(ctx, ctx["store"].cursor_set, policy_widening.FALLBACKS, policy_widening.dump_fallbacks(None, secret))   # S41-10: the fallback companies in force that the person was shown: the runtime sends a line to one only while this record holds it
     core._stored(ctx, ctx["store"].cursor_set, project_config.ACCEPTED, sha256)
@@ -148,13 +149,14 @@ def _widening_refusal(cfg: dict, listed: list, digest) -> "core.OpsError":
 
 
 def _widening_of(ctx: dict, cfg: dict, row=None) -> list:
-    """The widenings of this configuration over the file the person accepted last (policy_widening): read from the store's two cursors."""
+    """The widenings of this configuration over the file the person accepted last (policy_widening): read from the store's cursors."""
     got = lambda name: core._stored(ctx, ctx["store"].cursor_get, name)
     before = got(project_config.ACCEPTED) is not None
     secret = _digest_key(ctx)
     wide = (policy_widening.widening(policy_widening.baseline(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), before), policy_widening.snapshot(cfg), secret)
             + policy_widening.account_widening(got(policy_widening.ACCOUNTS), cfg, secret))      # FND: the accounts the platform may write to
     wide += policy_widening.fallback_widening(got(policy_widening.FALLBACKS), policy_widening.snapshot(cfg), secret, wide)      # S41-10: a fallback company not shown yet
+    wide += policy_widening.team_limit_widening(got(policy_widening.TEAM_LIMIT), cfg, secret)      # issue #1032
     return wide + conversation.items(cfg, got(conversation.RECORD), secret, row)      # 1b: the conversation on the messaging app
 
 
