@@ -92,7 +92,7 @@ def next_week(world, statuses):
     return add(world, {"week": "2026-12-14"}), text
 
 
-@pytest.mark.parametrize("statuses", [("drafted",) * 3, ("scheduled", "drafted", "drafted"), ("manual",) * 3])
+@pytest.mark.parametrize("statuses", [("drafted",) * 3, ("scheduled", "drafted", "drafted"), ("manual",) * 3, ("scheduled (publish-x)", "published", "published")])
 def test_a_week_with_posts_still_in_work_is_never_closed_as_nothing_to_do(world, statuses):
     task, text = next_week(world, statuses)
     out = run_task(world, task)
@@ -100,7 +100,7 @@ def test_a_week_with_posts_still_in_work_is_never_closed_as_nothing_to_do(world,
     assert state_of(world, task) == "failed" and read(world, CALENDAR) == text
 
 
-@pytest.mark.parametrize("statuses", [("Proposed",) * 3, ("published", "scheduled (publish-x)", "published")])
+@pytest.mark.parametrize("statuses", [("Proposed",) * 3, ("published", "scheduled publish-x", "published")])
 def test_a_status_the_calendar_does_not_know_is_an_unreadable_calendar(world, statuses):
     task, _ = next_week(world, statuses)
     out = run_task(world, task)
@@ -108,6 +108,8 @@ def test_a_status_the_calendar_does_not_know_is_an_unreadable_calendar(world, st
     assert state_of(world, task) == "failed"
 
 
-def test_a_week_whose_posts_are_all_over_is_nothing_to_do(world):
-    task, _ = next_week(world, ("published", "missed", "failed"))
+@pytest.mark.parametrize("statuses", [("published", "missed", "failed"), ("published (https://social.example/p/a_(1))",) * 3,
+                                      ("failed (token expired)", "published", "missed")])
+def test_a_week_whose_posts_are_all_over_is_nothing_to_do(world, statuses):
+    task, _ = next_week(world, statuses)
     assert run_task(world, task)["nothing"] == "no_posts_planned"

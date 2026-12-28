@@ -52,6 +52,7 @@ FIELD_MAX = 400
 WEEK = re.compile(r"\d{4}-\d{2}-\d{2}")
 SHA = re.compile(r"[0-9a-f]{64}")
 CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+DETAIL = re.compile(r"\s+\(.*\)$")      # what mkt-publish writes after a status: the job id, the post's address, the reason
 HEADER = re.compile(r"^(- [^:\n]+:\s*)(proposed|topics approved \([^)\n]*\))(\s*)$")
 ROW = re.compile(r"^\s*\|.*\|\s*$")
 TITLE = "Approve the week's topics"
@@ -137,12 +138,12 @@ def proposed(text: str, now: str, week: "str | None" = None) -> tuple:
 
 def in_work(text: str, week: str) -> bool:
     """Whether the week of `week` (a Monday, YYYY-MM-DD) holds a slot whose status is in IN_WORK. A row with no date is of no week. ValueError when a slot of
-    that week has a status outside STATUSES: what it means is not known, so nothing is concluded from it."""
+    that week has a status outside STATUSES: what it means is not known, so nothing is concluded from it. A trailing " (...)" is not part of the status."""
     found = []
     for s in parse_calendar(text)["slots"]:
         stamp = stamp_of(s["when"])
         if stamp is not None and monday_of_day(stamp.date()) == week:
-            found.append(s["status"])
+            found.append(DETAIL.sub("", s["status"]))
     if any(status not in STATUSES for status in found):
         raise ValueError("a slot of the week has a status the calendar does not know")
     return any(status in IN_WORK for status in found)
