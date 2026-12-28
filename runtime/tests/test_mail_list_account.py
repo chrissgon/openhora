@@ -154,7 +154,7 @@ def test_a_list_of_unread_mail_or_of_a_day_still_asks_which_account(world, snaps
     boxes(world, snaps, "pt-BR")
     reply, _ = call(world, "lista os emails não lidos", {"state_span": "não lidos"})      # validate: allow english-only -- the Portuguese words under test
     assert reply == "Entendi: listar seus e-mails (só os não lidos). De qual conta? Gmail, Outlook ou todas."      # validate: allow english-only -- the Portuguese words under test
-    reply, _ = call(world, "lista os emails de amanhã", {"day_span": "amanhã"})      # validate: allow english-only -- the Portuguese words under test
+    reply, _ = call(world, "lista os emails de amanhã")      # validate: allow english-only -- the Portuguese words under test
     assert reply.endswith(". De qual conta? Gmail, Outlook ou todas.") and reply.startswith("Entendi: listar seus e-mails de ")      # validate: allow english-only -- the Portuguese words under test
 
 

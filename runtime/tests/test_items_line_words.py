@@ -45,9 +45,26 @@ def test_an_agenda_decision_on_a_new_line_is_the_calendar_whatever_noun_the_line
     assert ops_items.items_args("what is there tomorrow? I saw your e-mail", NOW, None, {}, default_kind="calendar")["kind"] == "calendar"
 
 
-def test_the_day_of_a_list_of_e_mails_is_only_the_day_span():
-    assert "first" not in ops_items.items_args("os e-mails de hoje", NOW)      # validate: allow english-only -- the Portuguese line under test
-    assert ops_items.items_args("os e-mails de hoje", NOW, None, {"day": "hoje"})["first"] == "2026-10-19"      # validate: allow english-only -- as above
+def test_a_new_line_with_a_day_and_no_day_slot_reads_the_day_from_the_line():
+    args = ops_items.items_args("liste os e-mails que chegaram hoje", NOW, None, {})      # validate: allow english-only -- the Portuguese line under test
+    assert (args["first"], args["last"]) == ("2026-10-19", "2026-10-19")
+
+
+@pytest.mark.parametrize("line, day", [("não, os de amanhã", "2026-10-20"), ("no, the one for Friday", "2026-10-23")])      # validate: allow english-only -- the Portuguese line under test
+def test_a_correction_with_no_day_slot_takes_the_day_the_line_names(line, day):
+    old = {"kind": "mail", "first": "2026-10-19", "last": "2026-10-19"}
+    args = ops_items.items_args(line, NOW, old, {})
+    assert (args["kind"], args["first"], args["last"]) == ("mail", day, day)
+
+
+def test_a_target_that_holds_the_mail_noun_stays_in_the_line_for_the_kind():
+    calendar = {"kind": "calendar", "first": "2026-10-19", "last": "2026-10-19"}
+    args = ops_items.items_args("não, os e-mails da Ana", NOW, calendar, {"target": "e-mails da Ana"}, default_kind="calendar")      # validate: allow english-only -- the Portuguese line under test
+    assert args["kind"] == "mail"
+
+
+def test_a_target_that_holds_the_mail_noun_stays_in_the_line_for_the_count():
+    assert ops_items.items_args("os 3 últimos e-mails do banco", NOW, None, {"target": "últimos e-mails do banco"})["count"] == 3      # validate: allow english-only -- the Portuguese line under test
 
 
 @pytest.mark.parametrize("line, count", [("os 3 últimos e-mails", 3), ("o último e-mail da Ana", 1)])      # validate: allow english-only -- the Portuguese lines under test

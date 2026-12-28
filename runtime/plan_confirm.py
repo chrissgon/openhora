@@ -135,7 +135,7 @@ def _number(value) -> str:
 
 def _day(ctx: dict, said: str, args=None) -> str:
     """The day (or week) a list of items is asked for, written as the operations layer writes a date (`Wed 28/10/2026`), or "" for no range. The range is the call's own (`args`, BL5B:
-    a corrected list may keep the range of the plan it corrects) when it has one, else the line's (`said` is "" for a list of e-mails, issue 1382: its days are the call's own or none)."""
+    a corrected list may keep the range of the plan it corrects) when it has one, else the line's (`said` is "" for a list of e-mails, issue 1382: `items_args` has already read its days, without the words of its target, so they are the call's own or none)."""
     found = args if isinstance(args, dict) and args.get("first") and args.get("last") else ops_items._line_args(said, _ops_natural()._clock())
     if "first" not in found:
         return ""
