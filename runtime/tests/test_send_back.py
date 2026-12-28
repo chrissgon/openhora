@@ -521,6 +521,23 @@ def test_a_failed_repair_keeps_the_note_of_a_document_that_waits(tree):
     assert (documents / "change.md").read_text() != "the person's own text\n"
 
 
+@pytest.mark.parametrize("long", [False, True])
+def test_a_failed_repair_keeps_the_list_its_card_promises_at_the_end(tree, monkeypatch, long):
+    held = tree["project"] / "checks/cases.json"
+    held.parent.mkdir(parents=True)
+    held.write_text(json.dumps({"case": "AKIA" + "Q" * 16}))      # a text in a credential's format, built at run time
+    path, request = repairing(tree)
+    if long:      # the reply fills the card: it is the reply that is cut, never the list
+        ctx = ops_core.context(path)
+        monkeypatch.setattr(ctx["store"], "BODY_MAX", 400)
+    break_repair(tree)
+    go(path)
+    card = review_card(path)
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "RUN_FILES_WITH_A_KEY"]
+    assert card["body"].rstrip().endswith("\n\n- not given to this task: checks/cases.json") and card["body"].count("- not given to this task") == 1
+    assert not long or len(card["body"].encode("utf-8")) == 400
+
+
 @pytest.mark.parametrize("verb", ["run_next", "dispatch"])
 def test_a_project_with_no_area_agents_gets_its_review_back(tree, verb):
     path, request = repairing(tree, mode=None)

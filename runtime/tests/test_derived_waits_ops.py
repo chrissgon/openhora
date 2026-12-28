@@ -207,7 +207,7 @@ def test_the_plan_says_a_required_input_nothing_writes_and_who_owns_it(tree):
     [missing] = item["payload"]["missing"]
     assert (missing["task_key"], missing["skill"], missing["path"]) == ("voice", "wk-voice", "docs/brand/profile.md")
     assert missing["sentence"] == ("wk-voice needs docs/brand/profile.md; nothing writes it: add the file or go ahead and it "
-                                   "will stop")
+                                   "may stop")
     assert "Inputs nothing writes:" in item["body"] and "- Voice: wk-voice needs docs/brand/profile.md" in item["body"]
     # A required input the project has is not missing.
     (tree["project"] / "docs" / "brand").mkdir(parents=True)
