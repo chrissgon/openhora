@@ -1,7 +1,7 @@
 {
   "package": "contacts-913",
   "table": {
-    "NW_MAIL_ASK_CONTACT": "Which address does the e-mail go to? Answer with the number, or write another address.",
+    "NW_MAIL_ASK_CONTACT": "Which address does the e-mail go to? Answer with the number, or write another address. For more than one person, write the addresses.",
     "NW_MAIL_CONTACTS_FAULT": "I did not use your contact list, because it has an error. What is the e-mail address of the person who will receive it?"
   }
 }

@@ -185,18 +185,15 @@ def test_the_origin_contact_is_allowed_for_the_recipient_alone():
     assert turn_gate.provenance("mail-reply", reply, {**origins, "message": "picked"}) == ["to: not an argument of mail-reply"]
 
 
-def test_the_answer_of_a_contact_question():
+def test_the_family_reads_typed_addresses_and_leaves_a_pick_to_the_reading_of_every_numbered_question():
     options = [{"value": [p[0], p[1]], "label": f"{p[0]} ({p[1]})"} for p in (ANA, PAULA)]
 
-    def answer(line, shown=options):
-        return natural_writes_mail.answer("to", line, {}, natural_writes_mail.nt.languages(), options=shown)
+    def answer(line):
+        return natural_writes_mail.answer("to", line, {}, natural_writes_mail.nt.languages(), options=options)
 
-    picked = {"slots": {"to": [PAULA[1]], "_contact": list(PAULA)}, "origin": "contact"}
-    assert answer("2") == answer("ana paula") == picked
     assert answer("other@clinic.example") == {"slots": {"to": ["other@clinic.example"], "to_names": None}}
-    for line in ("yes", "sim", "0", "3", "Paula", "the second one please"):
+    for line in ("2", "ana paula", "yes"):
         assert answer(line) is None, line
-    assert answer("1", []) is None
 
 
 # --- the terminal ----------------------------------------------------------------------------------------------------------------------------------

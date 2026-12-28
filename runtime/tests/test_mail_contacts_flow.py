@@ -263,3 +263,28 @@ def test_the_right_to_read_taken_away_after_the_question_shows_no_address(world,
     out = phone(world, "1")
     no_card(world, out)
     assert "clinic.example" not in out["reply"], out["reply"]
+
+
+@pytest.mark.parametrize("reply", ["1.", "#1", "(1)", "the first one", "o primeiro", "Ana Paula."])
+def test_the_answers_of_every_numbered_question_pick_the_contact(world, clock, monkeypatch, reply):
+    start(world, monkeypatch, PAULA)
+    sent_to(world, phone(world, reply), PAULA[1])
+
+
+@pytest.mark.parametrize("reply", ["the first one, new@other.example", "1 new@other.example", "#1, 2", "1 2"])
+def test_an_answer_with_more_than_words_and_one_number_picks_nobody(world, clock, monkeypatch, reply):
+    start(world, monkeypatch, ANA, PAULA)
+    no_card(world, phone(world, reply))
+
+
+def test_the_second_name_of_one_address_picks_its_row(world, clock, monkeypatch):
+    _, out = start(world, monkeypatch, ANA, ("Ana Paula", ANA[1]))
+    assert out["reply"] == question(world, ANA)
+    sent_to(world, phone(world, "Ana Paula"), ANA[1])
+
+
+def test_several_typed_addresses_answer_the_question_that_says_so(world, clock, monkeypatch):
+    _, out = start(world, monkeypatch, PAULA)
+    assert "For more than one person, write the addresses." in out["reply"]
+    both = "a@clinic.example, b@clinic.example"
+    sent_to(world, phone(world, both), both)

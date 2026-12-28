@@ -25,8 +25,7 @@ reply to several messages is not taken either.
                                                  and `refs` (the digits and the `<source>#<n>` references written), `over` (more than one card takes), `words` (what the person
                                                  said of the messages), `newest`, `plural`, `service` (google | microsoft), `state` (read | unread) and `folder_name` (as
                                                  written); `need` lists, in the order they are asked, the slots the line leaves open (to, subject, body, state)
-  answer(need, line, slots, tables, now=None, options=None)   {"slots": the update} that a line makes when it answers the question `need`, or None when it is not an answer; a
-                                                 contact picked from the list shown (issue 913) also has "origin": "contact"
+  answer(need, line, slots, tables, now=None, options=None)   {"slots": the update} that a line makes when it answers the question `need`, or None when it is not an answer
   match_words(entries, words, newest, sender=())  the entries of a snapshot's index whose from-address words and subject words hold EVERY one of `words`, as whole words; with `sender`
                                                  (GROUNDING-FROM: the words of a person's name that a target was widened from) every one of those must also be a from-address word
                                                  (`from_words`: the local part and the domain labels but the last), never a subject word only
@@ -742,23 +741,9 @@ def answer(need, line, slots, tables, now=None, options=None):
     """{"slots": the update} that `line` makes when it answers the question `need` of this family (the interface's optional `answer`: the needs in NEEDS), or None when the line is
     not an answer. `options` are the options the question stored ([{"value", "label"}]). The account, the mailbox, the message and the folder are options and are answered by the
     foundation's generic answer (the number shown or the word); this answers what is not an option: an address (only addresses and what joins them), a subject and a body (the
-    line itself, verbatim, unless it is a question or a request), and the state (its closed words, or the number of its option). Nothing is guessed. A recipient question may
-    carry the contacts listed (`{"value": [name, address]}`): the number shown, or a line of words that is the whole name of exactly one of them, picks it; an address typed alone
-    wins, and a line that holds anything besides words and numbers (an address beside a name, a comma) picks nobody."""
+    line itself, verbatim, unless it is a question or a request), and the state (its closed words, or the number of its option). Nothing is guessed."""
     update = _answer(need, line, options or [], tables)
-    if update is None:
-        return None
-    return {"slots": update, "origin": "contact"} if "_contact" in update else {"slots": update}
-
-
-def _picked_contact(text: str, options: list):
-    """The [name, address] the line picks among the contacts listed, else None."""
-    digits = unicodedata.normalize("NFKC", text)
-    if digits.isdecimal() and len(digits) <= NUMBER_DIGITS_MAX:
-        return options[int(digits) - 1]["value"] if 1 <= int(digits) <= len(options) else None
-    word = fold(text)
-    found = [option["value"] for option in options if word and fold(option["value"][0]) == word]
-    return found[0] if len(found) == 1 else None
+    return {"slots": update} if update is not None else None
 
 
 def _answer(need, line, options, tables):
@@ -772,9 +757,7 @@ def _answer(need, line, options, tables):
     if need == "to":
         toks = tokenize(text)
         if not toks or any(t.kind != "addr" and not (_is_comma(t) or (t.kind == "word" and t.norm in joiners)) for t in toks):
-            words = toks and all(t.kind in ("word", "num") for t in toks)      # `fold` drops an address, a comma and a reference: a line with one is not a name, and picks nobody
-            picked = _picked_contact(text, options) if words else None
-            return {"to": [picked[1]], "_contact": list(picked)} if picked else None
+            return None
         out = []
         for t in toks:
             if t.kind == "addr" and t.value.lower() not in [a.lower() for a in out]:

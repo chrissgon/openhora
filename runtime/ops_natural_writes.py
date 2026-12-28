@@ -505,6 +505,8 @@ def _classify(ctx: dict, state: dict, said: str):
     module = importlib.import_module(nw.FAMILIES[state["family"]])
     if need in getattr(module, "NEEDS", ()):          # a need the family answers itself (the answer may be a number it showed, not a place in the list)
         got = module.answer(need, said, state["slots"], tables, now, options=state["options"])
+        if got is None and need == "to" and state["options"]:          # the contacts listed for a recipient (issue 913)
+            got = _contact_pick(state, said, module.tokenize(said))
         if got is not None and need == "body" and state["op"] in ("mail-send", "mail-draft"):
             got["slots"]["_compose"] = True          # the answer describes the e-mail: the model words it when composing is on, "exact text:" sends it as written (runtime/mail_compose.py)
         if got is None:
@@ -536,6 +538,15 @@ def _classify(ctx: dict, state: dict, said: str):
             return {"kind": "slots", "slots": {state["slot"]: int(m.group(1))}}
         return _retry(state, said, tables)
     return _retry(state, said, tables)
+
+
+def _contact_pick(state: dict, said: str, tokens):
+    """The recipient an answer picks among the contacts listed, read as the answer to any numbered question (`_option`), or None. A line that holds anything beside words and
+    one number (an address beside a name, a comma, a reference) picks nobody: folded, it would read as the name alone."""
+    if not tokens or any(t.kind not in ("word", "num") for t in tokens) or sum(t.kind == "num" for t in tokens) > 1:
+        return None
+    picked = _option(state, said)
+    return {"slots": {"to": [picked[1]], "_contact": picked}, "origin": "contact"} if picked else None
 
 
 def _another_request(text: str, tables: list) -> bool:
@@ -635,7 +646,7 @@ def _option(state: dict, said: str):
             return [options[n - 1]["value"] for n in listed]
         return None
     digits = _folded(said)
-    if digits.isdigit() and 1 <= int(digits) <= len(options):
+    if digits.isdecimal() and len(digits) <= 9 and 1 <= int(digits) <= len(options):          # "\u1369" is a digit and no number, and int() refuses a very long one
         return options[int(digits) - 1]["value"]
     matches = [option["value"] for option in options if digits in _keys(option)]
     if matches:

@@ -69,6 +69,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import contacts  # noqa: E402
 import item_refs  # noqa: E402
+import mail_address  # noqa: E402
 import mail_compose  # noqa: E402
 import mail_refresh  # noqa: E402
 import mail_refs  # noqa: E402
@@ -567,7 +568,10 @@ def _recipient_question(ctx: dict, slots: dict, channel, sender, said) -> dict:
     found = contacts.candidates(pairs, names[0] if names else None, rest)
     if not found:
         return _typed_question(slots)
-    return _ask("to", "NW_MAIL_ASK_CONTACT", [([name, address], f"{name} ({address})") for name, address in found])
+    question = _ask("to", "NW_MAIL_ASK_CONTACT", [([name, address], f"{name} ({address})") for name, address in found])
+    for option in question["ask"]["options"]:          # every name of the address picks its row
+        option["words"] = [name for name, address in pairs if mail_address.address_key(address) == mail_address.address_key(option["value"][1])]
+    return question
 
 
 def _ask_recipient_again(ctx: dict, slots: dict, channel, sender, said):
