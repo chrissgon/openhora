@@ -19,6 +19,8 @@ those of a listed model of that adapter: the person writes none of them, and the
   entry(root, models, name)         the entry of an outside model in the form of the gate file, or None (a listed model, another form)
   price_entry(settings)             the typed price as an entry of the price table, or None
   parse_price(text, source, today)  the price a person typed in the terminal, in the form `checked` takes; ValueError
+  no_limit(settings)                whether the person wrote 0 as the limit in money: no amount stops a run of that model
+  typed_limit(text)                 the amount typed in the terminal, 0 for no limit; ValueError
   gone(root, adapter, reply)        whether a failed run's reply is the tool's own words for a model the provider does not offer
 
 Standard library only. Runs on Python 3.9: python3 runtime/other_models.py --help
@@ -39,6 +41,8 @@ UNKNOWN = "unknown"      # the person's word for a price nobody knows: the run i
 NONE = "none"            # the person's word for "no higher price for a long request"
 TYPED_TOKENS = 20_000_000      # the second stop beside a typed price, which may be wrong; the person may write another (limit_tokens)
 LIMIT_USD, LIMIT_TOKENS = (0.01, 1000), (100_000, 1_000_000_000)
+NO_LIMIT = 0             # the person's own word for "no limit in money" (limit_usd): the whole number, which no parse of another amount gives
+NO_LIMIT_TYPED = re.compile(r"0(\.0{1,6})?")      # how it is typed: "0.001", "-0", "0e3", an empty text and an amount too small for a float are not it
 
 
 def rules(root: str) -> dict:
@@ -105,6 +109,18 @@ def _price(value) -> None:
         raise ValueError("price.read is the day it was read, YYYY-MM-DD")
 
 
+def no_limit(settings) -> bool:
+    """Whether the person wrote 0 as the limit in money of a model. Only the whole number 0 is it: an absent key, None, False, 0.0 (what a
+    rounding or a too small number gives) and any error are not."""
+    value = (settings or {}).get("limit_usd")
+    return type(value) is int and value == NO_LIMIT
+
+
+def typed_limit(text: str):
+    """The amount a person typed for limit_usd: NO_LIMIT for a plain 0, else the number, which `checked` bounds; ValueError."""
+    return NO_LIMIT if NO_LIMIT_TYPED.fullmatch(text) else float(text)
+
+
 def checked(root: str, value) -> dict:
     """The key `other_models`: {} when absent."""
     if value is None:
@@ -112,6 +128,10 @@ def checked(root: str, value) -> dict:
     if not isinstance(value, dict) or len(value) > MOST:
         raise ValueError(f"other_models is an object of at most {MOST} models")
     for name, settings in value.items():
+        if _adapter(root, name)[0] is None and is_listed(root, name):      # a listed model: only its limit in money may be taken away
+            if not isinstance(settings, dict) or set(settings) != {"limit_usd"} or not no_limit(settings):
+                raise ValueError(f"other_models.{name}: a model of the workbench's own list takes one setting, limit_usd {NO_LIMIT} (no limit in money)")
+            continue
         if _adapter(root, name)[0] is None:
             examples = ", ".join(rule["example"] for rule in rules(root).values()) or "none"
             raise ValueError(f"other_models: {name!r} is not the full id of a model that can be added (for example: {examples})")
@@ -120,8 +140,8 @@ def checked(root: str, value) -> dict:
         try:
             if "price" in settings:
                 _price(settings["price"])
-            if "limit_usd" in settings and not _number(settings["limit_usd"], *LIMIT_USD):
-                raise ValueError(f"limit_usd is a number from {LIMIT_USD[0]} to {LIMIT_USD[1]}")
+            if "limit_usd" in settings and not no_limit(settings) and not _number(settings["limit_usd"], *LIMIT_USD):
+                raise ValueError(f"limit_usd is a number from {LIMIT_USD[0]} to {LIMIT_USD[1]}, or {NO_LIMIT} for no limit in money")
             if "limit_tokens" in settings and (not isinstance(settings["limit_tokens"], int) or not _number(settings["limit_tokens"], *LIMIT_TOKENS)):
                 raise ValueError(f"limit_tokens is a whole number from {LIMIT_TOKENS[0]} to {LIMIT_TOKENS[1]}")
             if "web" in settings and not isinstance(settings["web"], bool):

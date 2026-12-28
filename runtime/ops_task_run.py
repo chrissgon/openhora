@@ -170,7 +170,7 @@ def _prepare_run(ctx: dict, task: dict, requested, keys) -> dict:
         identity = {"version": facts["version"], "content_sha256": facts["content_sha256"], "manifest_sha256": facts["manifest_sha256"]}
     else:
         identity = lab.skill_identity(skill)
-    return {"meta": meta, "known": known, "keys": keys, "routing": routing, "identity": identity,
+    return {"requested": requested, "meta": meta, "known": known, "keys": keys, "routing": routing, "identity": identity,
             "imported": folder if listed else None,
             "instructions": ops_instructions.guard(ctx, task)}   # the person's standing instructions, read once; a file that fails a check stops the run
 
@@ -220,7 +220,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
     # the task's own cost and time limits (R24) beside the run's budget and the ceiling of the model (#1590)
     other = routing.get("other")      # the settings of a model the person added to the project
-    ceiling = None if (other or {}).get("price") == other_models.UNKNOWN else (other or {}).get("limit_usd") or lab.reference(routing["model"]).get("task_ceiling_usd")
+    zero = ops_models.unlimited(ctx, task, routing["model"], started["requested"])
+    free = zero is not None      # the person wrote 0 for this model: no amount of its own stops the run; the budget of a paid key does
+    ceiling = None if free or (other or {}).get("price") == other_models.UNKNOWN else (other or {}).get("limit_usd") or lab.reference(routing["model"]).get("task_ceiling_usd")
     limits = ops_runs.task_limits(task, budget, ceiling, cfg["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD))
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
@@ -349,7 +351,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         with lab.session(), ops_runs._key_in_environment(routing, keys):
             result = lab.run_skill(skill, prompt, files, dest, web=routing["web"], model=routing["model"],
                                    prepare=prepare, finish=finish, tmp_in_run=bool(gate),
-                                   max_cost=limits["max_cost"], skill_dir=copy, **total, **({} if other is None else {"other": other}),
+                                   max_cost=limits["max_cost"], skill_dir=copy, **total, **({} if other is None and not free else {"other": zero if other is None else other}),
+                                   **({"no_limit": True} if free and limits["max_cost"] is None else {}),
                                    **({} if limits["timeout"] is None else {"timeout": limits["timeout"]}))
         # The copy is removed below, so what it says of the skill's endings is read now: an imported skill's manifest is its own.
         ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None

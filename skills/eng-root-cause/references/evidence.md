@@ -24,6 +24,6 @@ Percent confidence invites invented numbers. The section uses three grades, each
 
 | Grade | Requires |
 |-------|----------|
-| confirmed | reproduced; the line found and quoted; every discriminating case matched its prediction in every installed supported runtime (runtimes `not run` and a rule quoted from memory do not lower it) |
-| probable | reproduced and the line found; at least one discriminating case not run (say which and why) |
-| unconfirmed | not reproduced, or two causes fit and nothing yet separates them |
+| confirmed | reproduced; the line found and quoted; every discriminating case matched its prediction in every installed supported runtime (runtimes `not run` and a platform's rule quoted from memory do not lower it) |
+| probable | reproduced and the line found; at least one discriminating case not run (say which and why), or the library's documentation could not settle it (Stop rule 3) |
+| unconfirmed | not reproduced, or two causes fit and nothing yet separates them (library or call not settled: `probable`, Stop rule 3) |

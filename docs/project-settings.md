@@ -349,6 +349,7 @@ openhora tests a few models and chooses among them. You may use another one. We 
 | If you want | Add to the command |
 |---|---|
 | Another limit for one task | `--limit-usd 8` |
+| No limit in money | `--limit-usd 0`: a task goes on until it ends, until its time runs out or until you stop it. What it spends is still counted (`costs`). A plan you had already approved keeps its limit, and a routine you had approved stops and asks you again. If the task meets the limit of your account, that start counts as one of its tries. A paid key keeps its own limits: `max_cost_usd_per_run`, which is 0.50 dollars when you wrote nothing, and `max_usd_per_day`. To go back to 5 dollars, run the command again without `--limit-usd`. It works for the models openhora tests too, by their full name and with nothing else in the command: it then holds for every task on that model, also when openhora chose it, and `--remove` brings the limit back |
 | A model whose price openhora does not know | `--price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>`: dollars for a million tokens. If a long request costs more, the command's help says what to write in place of `long=none` |
 | To use it without knowing the price | `--price unknown`: the limit of a task is then a number of tokens (5 million, or what you write with `--limit-use`). A task that has its own limit in dollars does not start on it |
 | To let it use the web | `--web` |
@@ -356,6 +357,6 @@ openhora tests a few models and chooses among them. You may use another one. We 
 
 A second `--accept` replaces what you had written for that model. It is never the model used when nobody chose one.
 
-**Letting it go on alone** is said for one agent (`set-model`) or one routine, after a warning. The command of step 1 names the ones you allowed. Taking the model out, adding it again or turning the web on ends that, and you are asked again. A routine then starts nothing until you approve it again (`routine-approve`). If you change the file by hand instead, it does not end: use the command.
+**Letting it go on alone** is said for one agent (`set-model`) or one routine, after a warning. The command of step 1 names the ones you allowed. Taking the model out, adding it again, turning the web on or taking its limit in money away ends that, and you are asked again. A routine then starts nothing until you approve it again (`routine-approve`). If you change the file by hand instead, it does not end: use the command.
 
 **It shares your subscription.** If this model reaches the limit of your account, everything on this computer that uses the same account waits, also the work of the other models, until the account works again.

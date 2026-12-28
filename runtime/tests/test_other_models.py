@@ -105,7 +105,7 @@ def test_only_the_full_id_of_a_model_can_be_added(name):
 
 
 @pytest.mark.parametrize("settings", [
-    [], {"adapter": "x"}, {"route": "x"}, {"price": 4}, {"price": "free"}, {"limit_usd": 0}, {"limit_usd": True}, {"limit_usd": float("nan")},
+    [], {"adapter": "x"}, {"route": "x"}, {"price": 4}, {"price": "free"}, {"limit_usd": 0.001}, {"limit_usd": True}, {"limit_usd": float("nan")},
     {"limit_usd": float("inf")}, {"limit_tokens": 5}, {"limit_tokens": 2e6}, {"web": "yes"}])
 def test_a_setting_out_of_its_form_is_refused(settings):
     with pytest.raises(ValueError):

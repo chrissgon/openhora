@@ -342,7 +342,7 @@ def set_mode(project: str, agent: str, mode: str, accept: bool = False, channel=
         carried = autonomy.consent_valid({**after, "consent": entry.get("consent")}, after["model"])
         if not carried and not consent:
             raise _consent_refusal(project, agent, f"{agent} is fixed to the model {after['model']}, and {mode} releases its "
-                                   "reviews without you.", verb="set-mode", mode=mode)
+                                   f"reviews without you. {ops_models.no_limit_said(cfg, after['model'])}".rstrip(), verb="set-mode", mode=mode)
         asked = not carried
     else:
         carried = False
@@ -356,6 +356,8 @@ def set_mode(project: str, agent: str, mode: str, accept: bool = False, channel=
             raw_entry.pop("consent", None)
 
     answer = {"agent": agent, "mode": mode, "consent": target}
+    if target and ops_models.no_limit_said(cfg, target["model"]):
+        answer["no_limit"] = ops_models.no_limit_said(cfg, target["model"])
     if asked:
         answer["warning"] = autonomy.CONSENT_WARNING
     return _change_agent(ctx, cfg, project, agent, edit, old == mode and entry.get("consent") == target, down, accept, answer)
@@ -405,7 +407,7 @@ def set_model(project: str, agent: str, model: str, accept: bool = False, channe
     valid = needs and autonomy.consent_valid({**after, "consent": entry.get("consent")}, after["model"])
     if needs and not valid and not consent:
         raise _consent_refusal(project, agent, f"{agent} is in {entry['mode']} mode, and fixing {word} on it means its reviews are "
-                               "released without you.", verb="set-model", model=word)
+                               f"released without you. {ops_models.no_limit_said(cfg, word)}".rstrip(), verb="set-model", model=word)
 
     def edit(raw_entry):
         if word is None:
@@ -420,6 +422,8 @@ def set_model(project: str, agent: str, model: str, accept: bool = False, channe
     stored = {"model": word, "mode": entry["mode"]} if needs else None
     unchanged = entry.get("model") == word and entry.get("consent") == stored
     answer = {"agent": agent, "model": word, "consent": stored}
+    if stored and ops_models.no_limit_said(cfg, word):
+        answer["no_limit"] = ops_models.no_limit_said(cfg, word)
     if needs and not valid:
         answer["warning"] = autonomy.CONSENT_WARNING
     return _change_agent(ctx, cfg, project, agent, edit, unchanged, word in (None, autonomy.AUTO_MODEL), accept, answer)
@@ -459,30 +463,38 @@ def other_model(project: str, model: str, price: str | None = None, price_source
                             {"model": model, "removed": True, "consents_cleared": holders, "routines_stopped": stops})
     try:
         settings = {} if price is None else {"price": other_models.parse_price(price, price_source, datetime.date.today().isoformat())}
-        settings.update({} if limit_usd is None else {"limit_usd": float(limit_usd)}, **({} if limit_use is None else {"limit_tokens": limit_use}))
+        settings.update({} if limit_usd is None else {"limit_usd": other_models.typed_limit(limit_usd)}, **({} if limit_use is None else {"limit_tokens": limit_use}))
         settings.update({"web": True} if web else {})
         other_models.checked(core.ROOT, {**{m: have[m] for m in have if m != model}, model: settings})
     except ValueError as e:
         raise core.OpsError(str(e), 2) from None
     bare = settings.get("price") == other_models.UNKNOWN
-    if bare and limit_usd is not None:
+    free = other_models.no_limit(settings)      # the person wrote 0: no amount stops a run
+    if bare and limit_usd is not None and not free:
         raise core.OpsError("with --price unknown there is no limit in dollars: use --limit-use", 2)
     outside = lab.outside_entry(model)
     if outside is None:
-        raise core.OpsError(f"{model} is on the workbench's own list: it needs nothing to be used", 2)
+        if settings != {"limit_usd": other_models.NO_LIMIT} or ops_models.check_word(model) != model:      # its full id, and 0 alone
+            raise core.OpsError(f"{model} is on the workbench's own list: it needs nothing to be used, and only its limit in money can be taken away (its full id, --limit-usd 0)", 2)
+        outside = lab.reference(model)
     typed = other_models.price_entry(settings)
-    prices = None if bare else lab.upstream_prices(model, outside, typed)
+    prices = None if bare else lab.upstream_prices(model, outside, typed) if lab.outside_entry(model) else lab.upstream_prices(model)
     if prices is None and not bare:
-        lacks = lab.unpriced(model, outside, typed)
+        lacks = lab.unpriced(model, outside, typed) if lab.outside_entry(model) else model
         raise core.OpsError(phrases.text("MODEL_NO_PRICE", cfg, model=model) + " (--price and --price-source, or --price unknown for a limit in tokens)" if lacks == model else
                             f"runtime/prices.json has no price for {lacks}, a small model the tool calls by itself: use --price unknown, for a limit in tokens", 1)
-    # a consent was given for the model as it was: a model added again, or with the web turned on, asks for it again
-    again = any(holders.values()) and (model not in have or (settings.get("web") is True and not have[model].get("web")))
+    # a consent was given for the model as it was: a model added again, with the web turned on or with no limit any more, asks for it again
+    again = any(holders.values()) and (model not in have or (settings.get("web") is True and not have[model].get("web"))
+                                       or (free and not other_models.no_limit(have[model])))
     answer = {"model": model, "settings": settings, "price": prices[model] if prices else other_models.UNKNOWN,
               "price_from": "you" if lab.typed_price(model, settings) else "runtime/prices.json" if prices else None,
-              "limit_usd": (settings.get("limit_usd") or outside["task_ceiling_usd"]) if prices else None,
-              "limit_tokens": settings.get("limit_tokens") or (outside["run_token_budget"] if prices is None else None),
-              "consents": holders, "consents_cleared": bool(again), "routines_stopped": stops if again else None, "notice": phrases.text("MODEL_ADD_NOTICE", cfg, model=model)}
+              "limit_usd": other_models.NO_LIMIT if free else (settings.get("limit_usd") or outside["task_ceiling_usd"]) if prices else None,
+              "limit_tokens": settings.get("limit_tokens") or (outside["run_token_budget"] if prices is None and not free else None),
+              "consents": holders, "consents_cleared": bool(again), "routines_stopped": stops if again else None, "notice": phrases.text("MODEL_ADD_NOTICE", cfg, model=model) if lab.outside_entry(model) else None}
+    if free:      # what ends such a run beside the person
+        asked = lab.reference(model)
+        answer["time_limit"] = {"seconds_each_try": asked["timeout_seconds"], "tries": asked["retries"] + 1}
+        answer["no_limit"] = phrases.text("NO_LIMIT_NOTICE", cfg, model=model, tries=asked["retries"] + 1).split("\n") + ([phrases.text("NO_LIMIT_NO_PRICE", cfg)] if bare else [])
     if not accept:
         return {**answer, "written": False, "next": core._command("other-model", project, model=model, price=price, price_source=price_source,
                                                                   limit_usd=limit_usd, limit_use=limit_use, web=web, accept=True)}
@@ -539,7 +551,8 @@ def give_consent(project: str, agent: str, model: str, mode: str, config_sha256:
 
     out = _change_agent(ctx, cfg, project, agent, edit, entry.get("model") == word and entry.get("consent") == stored, False,
                         True, {"agent": agent, "model": word, "mode": mode, "consent": stored,
-                               "warning": autonomy.CONSENT_WARNING}, person=PAGE_CONSENT_BY)
+                               "warning": autonomy.CONSENT_WARNING,
+                               **({"no_limit": ops_models.no_limit_said(cfg, word)} if ops_models.no_limit_said(cfg, word) else {})}, person=PAGE_CONSENT_BY)
     return out
 
 
