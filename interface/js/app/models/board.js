@@ -48,7 +48,7 @@ export const HELD_SENTENCES = Object.freeze({
   "a code task of the request runs": "Another code task of this request is running; code of one request runs one task at a time.",
   "could not start, tried again shortly": "It could not start just now; the next round tries again.",
   "start it by hand": "openhora never starts this kind of task by itself; run it from the terminal.",
-  waiting: "The task waits for another task.",
+  waiting: "The task waits for another task or request.",
   "no enabled agent owns the task": "No enabled agent owns this task.",
   other: "openhora held this task for a reason the page does not know.",
 });

@@ -1081,7 +1081,7 @@ def room(tmp_path, body: str, *, phone: bool = False, state: str = "held") -> di
 def test_the_held_sentences_say_what_is_true_of_every_case_of_their_reason():
     text = (cards.INTERFACE / "js" / "app" / "models" / "board.js").read_text(encoding="utf-8")
     for line in ('image: "The environment this task runs in cannot be used now."', 'credential: "The access key of the model is not set or cannot be read."',
-                 'waiting: "The task waits for another task."', 'other: "openhora held this task for a reason the page does not know."',
+                 'waiting: "The task waits for another task or request."', 'other: "openhora held this task for a reason the page does not know."',
                  '"start it by hand": "openhora never starts this kind of task by itself; run it from the terminal."'):
         assert line in text, line
 
