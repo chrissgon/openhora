@@ -23,7 +23,8 @@ BOTH hold, read from the file itself and not from a list of names or a header co
                    for its language (argv, argparse, __main__, standard input, `$1`, `$@`, a `#!` line, ...).
                    A mark in a comment counts too: in doubt the file is probed.
 
-So a command cannot leave the test by being imported, and a file nobody imports cannot leave it at all.
+The marks cannot name every way to read an argument, so a file left out is also run, with and without an
+argument, and must exit 0, print nothing and write nothing. A file nobody imports is always probed.
 
 Probes run in an empty folder, with no standard input and no route to the network, and never reach a
 script's work: `--help`, a flag without its value and an unknown flag are all refused while arguments are read.
@@ -524,10 +525,39 @@ def test_an_import_from_another_folder_does_not_make_a_module(tmp_path):
     assert script in skill_scripts(tmp_path)
 
 
-def test_the_only_module_of_the_repository_is_browser_mjs():
-    every = sorted(str(p.relative_to(REPO)) for p in REPO.glob("skills/*/scripts/*")
-                   if p.is_file() and not p.name.startswith("."))
-    assert sorted(set(every) - set(skill_scripts())) == ["skills/design-execute/scripts/browser.mjs"]
+def left_out(root=REPO):
+    """The files the probes leave out: every file directly under a skill's scripts/ folder that is a module."""
+    every = {str(p.relative_to(root)) for p in Path(root).glob("skills/*/scripts/*")
+             if p.is_file() and not p.name.startswith(".")}
+    return sorted(every - set(skill_scripts(root)))
+
+
+def silent(script, root=REPO):
+    """Whether a file does nothing when it is run, with and without an argument: exit 0 and no output."""
+    with tempfile.TemporaryDirectory() as cwd:
+        runs = [run(script, args, cwd, root) for args in ([], [UNKNOWN_FLAG])]
+        return all((r["code"], r["out"], r["err"]) == (0, "", "") for r in runs) and not os.listdir(cwd)
+
+
+def test_every_file_left_out_of_the_probes_does_nothing_when_run():
+    """The marks are read from the text and cannot name every way to read an argument, so what they leave out
+    is also run."""
+    found = left_out()
+    assert "skills/design-execute/scripts/browser.mjs" in found
+    if not all(shutil.which(RUNNERS[Path(s).suffix]) for s in found):
+        pytest.skip("a runner is not installed")
+    assert [s for s in found if not silent(s)] == []
+
+
+@pytest.mark.parametrize("source", [
+    "import fileinput\nfor line in fileinput.input():\n    print(line)\n",
+    "print(input())\n",
+    "import sys\nprint(sys.orig_argv)\n",
+])
+def test_a_command_the_marks_do_not_see_is_not_silent(tmp_path, source):
+    invented(tmp_path, "main.py", "import part\n")
+    script = invented(tmp_path, "part.py", source)
+    assert left_out(tmp_path) == [script] and not silent(script, tmp_path)
 
 
 def main(argv):
