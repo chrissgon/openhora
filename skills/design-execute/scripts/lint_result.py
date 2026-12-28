@@ -15,6 +15,9 @@ Checks:
     pass, partial or fail followed by ':' and evidence
   - when every run of the latest round is done, a Recommendation is written
   - the document status is "waiting on user" when any run is waiting on the user
+  - when the brief's type is screen, the tool is the code prototype and a run of round 2 is done (or approved):
+    a section Blocks with the columns Block, States, Width, File and Check and at least one row; each File
+    exists; each Check is 'ok' or 'finding F-<n>', a finding the Critique section lists as '- F-<n>: …'
 
 Prints JSON on stdout: ok, summary (the line a reply quotes), counts, errors. --report <path> also writes
 the record of the evidence convention to that file (script, date, arguments, ok, summary, errors, counts),
@@ -32,6 +35,7 @@ VALUE_FLAGS = ("--file", "--brief", "--root", "--report")
 SWITCHES = ("--json",)
 COLUMNS = ("Run", "Round", "Direction", "Status", "Pack", "Outputs")
 EMPTY = ("", "-", "—")
+BLOCK_COLUMNS = ("Block", "States", "Width", "File", "Check")
 
 
 def section(text, title):
@@ -49,6 +53,35 @@ def table(sec):
         if ln.startswith("|") and not re.match(r"^\|\s*-", ln):
             rows.append([c.strip() for c in ln.strip().strip("|").split("|")])
     return rows[0] if rows else [], rows[1:]
+
+
+def check_blocks(text, root):
+    """Errors of the table Blocks."""
+    if not re.search(r"^## Blocks\s*$", text, re.M):
+        return ["round 2 of a screen in a code prototype needs the section '## Blocks' with its table"]
+    head, rows = table(section(text, "Blocks"))
+    missing = [c for c in BLOCK_COLUMNS if c not in head]
+    if head and missing:
+        return ["Blocks lacks the column(s) " + ", ".join(missing)]
+    if not rows:
+        return ["Blocks has no rows"]
+    findings = set(re.findall(r"^\s*-\s*(F-\d+)\s*:\s*\S", section(text, "Critique"), re.M))
+    errors = []
+    for r in rows:
+        if len(r) < len(head):
+            errors.append(f"block row {r[0] if r else '?'} has fewer than {len(head)} cells")
+            continue
+        name, path, result = (r[head.index(c)].strip(" `") for c in ("Block", "File", "Check"))
+        if path in EMPTY:
+            errors.append(f"block {name}: File names no file")
+        elif not os.path.isfile(os.path.join(root, path)):
+            errors.append(f"block {name}: file {path} does not exist")
+        named = re.match(r"finding\s+(F-\d+)\b", result, re.I)
+        if named and named.group(1) not in findings:
+            errors.append(f"block {name}: check names {named.group(1)}, which Critique does not list")
+        elif not named and result.lower() != "ok":
+            errors.append(f"block {name}: check must be 'ok' or 'finding F-<n>', got {result!r}")
+    return errors
 
 
 def parse(argv):
@@ -90,6 +123,7 @@ def check(text, brief, root):
         return row[col[name]] if name in col and col[name] < len(row) else ""
 
     run_ids, done_ids, waiting, rounds, packs = [], [], False, {}, 0
+    blocks_needed = False
     for r in runs:
         if len(r) < len(run_head):
             errors.append(f"run row {r[0] if r else '?'} has fewer than {len(run_head)} cells")
@@ -100,6 +134,8 @@ def check(text, brief, root):
         if st not in STATUSES:
             errors.append(f"{rid}: status {status!r} is not one of {sorted(STATUSES)}")
         rounds.setdefault(cell(r, "Round"), []).append(st)
+        if cell(r, "Round") == "2" and st in ("done", "approved"):
+            blocks_needed = True
         if st == "waiting on user":
             waiting = True
         if "Pack" in col:
@@ -122,6 +158,9 @@ def check(text, brief, root):
                     errors.append(f"{rid}: output {p} does not exist")
     if not run_ids:
         errors.append("Runs has no rows")
+    screen = re.search(r"^- Type:\s*screen\b", brief, re.M | re.I)
+    if blocks_needed and screen and re.search(r"^- Tool:.*code prototype", text, re.M | re.I):
+        errors.extend(check_blocks(text, root))
     head, crit_rows = table(section(text, "Critique"))
     brief_crits = re.findall(r"^\s*-\s*(CRIT-\d+):", section(brief, "Evaluation criteria"), re.M)
     by_crit = {r[0]: r for r in crit_rows if r}
