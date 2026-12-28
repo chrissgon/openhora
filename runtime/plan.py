@@ -555,6 +555,12 @@ def level_line(entry: dict, say=phrases.en) -> str:
     return " ".join(size + model + reason + why)
 
 
+def no_limit_line(tasks: list, say=phrases.en) -> str:
+    """The sentence of the tasks that run with no limit in money (`no_money_limit`, ops_models.mark_no_limit), or "". `say`: as in level_line."""
+    models = list(dict.fromkeys(t["no_money_limit"] for t in tasks if t.get("no_money_limit")))
+    return say("PLAN_NO_LIMIT").replace("{model}", ", ".join(models)) if models else ""
+
+
 def level_lines(payload: dict, say=phrases.en) -> list:
     """level_line of each entry of a plan's `levels`, each named by its delivery when the request lists several."""
     levels = payload.get("levels") or []
@@ -640,6 +646,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
             f"{t['title']}: " + ", ".join(x for x in (f"at most ${t['max_cost_usd']} a run, new tries included" if t.get("max_cost_usd") is not None else "",
                                                    f"at most {t['timeout_seconds']} s a run" if t.get("timeout_seconds") is not None else "") if x)
             for t in limited) + "."]
+    if no_limit_line(tasks):
+        lines += ["", no_limit_line(tasks)]
     if passes_line(tasks):
         lines += ["", passes_line(tasks)]
     if repairable(tasks):      # the plan says the round, and only a plan that said it starts one by itself
@@ -1001,7 +1009,7 @@ def _needed_refusal(skills: list, planned: list, refused: list, root: str, exist
 
 
 def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: str, *, pack, limits: dict,
-            past: list, forced=(), project_language=None, imported, exists=lambda path: False, large=None) -> dict:
+            past: list, forced=(), project_language=None, imported, exists=lambda path: False, large=None, mark=None) -> dict:
     """One plan from the routes of the deliveries, in the order listed (decision P3). routed is [{"item", "route",
     "reply"}], route None when the router asked or gave no route line, else read_route() with "checked". A delivery
     whose route is not valid, or names a skill that cannot be run (NotRunnable, also kept as "not_runnable"), goes to "unrouted" with the whole reply and gets no task.
@@ -1012,6 +1020,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
     `agent_why`; imported is the project's imported entries; None for every task when no area agent is configured). The language of a delivery's tasks is the request's own (the person's choice), else the one the
     router proposed for it (`language` of its route), else none; project_language is the project's setting, for the plan's line.
     large(tasks): what runtime/ops_large.py writes into the tasks of a delivery at the largest level, and says of their model.
+    mark(tasks): what the caller writes into the tasks before the hash (ops_models.mark_no_limit).
     Returns {"plan": build(...) or None when no task, "tasks", "deliveries", "unrouted"}."""
     several = len(routed) > 1
     forced = list(forced or [])
@@ -1069,6 +1078,8 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
     flow = routes[0]["checked"].get("flow") if len(routes) == 1 else DELIVERIES_FLOW if routes else None
     shown = None if several or not routes else {k: v for k, v in routes[0].items() if k not in ("checked", "title")}
     built = None
+    if mark:
+        mark(tasks)
     if tasks:
         built = build(request, tasks, shown, "router", full, past, flow=flow, deliveries=deliveries, unrouted=unrouted,
                       project_language=project_language, levels=levels)

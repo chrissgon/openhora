@@ -666,7 +666,7 @@ gate file, `evals/eval-gate.json`.
 | `file_ask` | `{"max_cost_usd": 0.25, "timeout_seconds": 180, "max_per_day": 20}` | the bounds of each question about one file or one e-mail (FA-1, `ops_file_ask.py`; MAIL-SUMMARY, `ops_mail_ask.py`, which counts its day apart; the choices of the specification, not measured): the dollars one run may spend (0.01 to 5), the seconds one run may last (30 to 900) and the questions in a local day (1 to 100); the same shape as `research`, an object with any of the three keys, a key it does not know is refused |
 | `max_cost_usd_per_run` | 0.5 | what a metered run of unknown cost counts at against the dollars cap (`ops_runs.PER_RUN_USD`); the loader only passes it on, the operations layer reads it and nothing checks its value |
 | `default_model` | `auto` | the model a request or a task goes to when nothing else names one: a model id of `evals/eval-gate.json`, or `auto` |
-| `other_models` | none | models `evals/eval-gate.json` does not list, by full id, each with `price`, `limit_usd`, `limit_tokens` and `web`, all optional; written by the command `other-model` (contracts/runtime.md, "The choice of the model") |
+| `other_models` | none | models `evals/eval-gate.json` does not list, by full id, each with `price`, `limit_usd` (0: no limit in money), `limit_tokens` and `web`, all optional; written by the command `other-model` (contracts/runtime.md, "The choice of the model") |
 | `price_max_age_days` | 90 | a price in `runtime/prices.json` older than this is shown as stale; 1 to 3650 |
 | `run_retention_days` | 30 | the age after which the folder of a finished run is removed; 1 to 3650 (limit L29) |
 | `source_versions_kept` | 5 | how many versions of each source stay in the sources folder; 2 to 1000 (limit L29) |

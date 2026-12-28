@@ -22,6 +22,7 @@ flow_files = st.load("flow_files")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 ops_send_back = st.load("ops_send_back")
+phrases = st.load("phrases")
 plan = st.load("plan")
 ROOT = str(st.REPO)
 
@@ -300,3 +301,18 @@ def test_the_person_picks_a_model_of_their_own_for_the_review_or_the_work(tree, 
     assert {t["key"] for t in reviewed["payload"]["tasks"] if t.get("model") == others.OWN} == {"last-review"}
     mine = change(tree, reviewed, model=others.OWN, review="off")
     assert set(models(mine)) == {others.OWN} and f"{others.OWN} will do this large work. We have not tested it" in said(mine)
+
+
+def test_a_choice_of_a_model_with_no_limit_in_money_is_said_and_covered_by_the_new_hash(tree, monkeypatch):
+    """The person wrote 0 for the model they added (NO-LIMIT-1): only the tasks that would run on it carry the mark."""
+    import test_other_models as others
+    others.outside(monkeypatch, tree)
+    others.add(tree["project"], limit_usd="0")
+    line = phrases.en("PLAN_NO_LIMIT").format(model=others.OWN)
+    item = planned(tree)
+    assert line not in item["body"]
+    reviewed = change(tree, item, review=others.OWN)
+    assert line in reviewed["body"] and {t["key"] for t in reviewed["payload"]["tasks"] if t.get("no_money_limit") == others.OWN} == {"last-review"}
+    assert plan.plan_hash(reviewed["payload"]["tasks"]) == reviewed["payload"]["plan_sha256"]
+    back = change(tree, reviewed, review="off")
+    assert line not in back["body"] and back["payload"]["plan_sha256"] == item["payload"]["plan_sha256"]
