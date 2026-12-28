@@ -61,6 +61,7 @@ THE RULES (conservative: when the selector is unsure it selects more)
     and skills/*/evals/evidence/*.jsonl (committed lab or field evidence, a file a change may add or delete) selects EVIDENCE_TESTS: the
     tests that read the repository's own committed evidence, which no test names (a new file of another header shape once turned the base
     red, 2026-10-28).
+    Rule 10 adds one test to this.
  8. Fuzz files run in their default sampled mode; only the whole-suite shards and the nightly run set WB_FULL_FUZZ=1.
  9. `--direct`: the hook's fast set; CI's selection, not this, is the gate. It prints, sorted and without duplicates, exactly: every
     guard (rule 6); every changed test file that still exists, with no importers; for each changed .py file that is not inside a
@@ -68,6 +69,9 @@ THE RULES (conservative: when the selector is unsure it selects more)
     test_<stem>_*.py (`-` in the stem read as `_` too); and the identity tests of the copies when a shared script, one of its
     generated copies or shared/scripts/copies.json changed; and EVIDENCE_TESTS when a committed evidence file of a skill changed (rule 7).
     Nothing for any other file (data, documents, test kits, conftest files, the wiring, skills), and never a folder. A file of a DATA_FOLDERS folder is data: the hook does not run its tests; CI's selection does. It cannot be combined with --within.
+10. Any file added, changed or deleted directly under skills/<name>/scripts/ (not in its tests/) also selects
+    scripts/tests/test_cli_conformance.py: it probes every command of those folders, and reads which file is a module, so no
+    test names a new one. CI's selection only, not `--direct`.
 A shared script, its generated copies and the identity tests of the copies (scripts/tests/test_script_copies.py, test_sync_copies.py)
 go together: a change to either selects the others' tests.
 
@@ -139,6 +143,9 @@ EVIDENCE_TESTS = (
     "evals/tests/test_quick_pool.py", "evals/tests/test_community_evidence.py", "scripts/tests/test_verify_community.py",
 )
 EVIDENCE_PATH = re.compile(r"^skills/[^/]+/evals/evidence/[^/]+\.jsonl$")
+
+# Rule 10: the test that probes every file directly under a skill's scripts/ folder, which it finds by a glob.
+CONFORMANCE_TEST = "scripts/tests/test_cli_conformance.py"
 
 # The two tests that read the manifest of generated copies (shared/scripts/copies.json).
 COPY_IDENTITY_TESTS = ("scripts/tests/test_script_copies.py", "scripts/tests/test_sync_copies.py")
@@ -600,6 +607,8 @@ def handle_file(repo, sel, rel):
         manifest = len(parts) == 4 and parts[2] == "evals" and base == "runtime-manifest.json"
         if not in_scripts and not manifest:
             return
+        if in_scripts and len(parts) == 4:
+            sel.add(CONFORMANCE_TEST, "rule 10: %s is directly under a skill's scripts/" % rel)
 
     if base.endswith(".py"):
         handle_module(repo, sel, rel)
