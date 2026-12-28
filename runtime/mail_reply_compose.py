@@ -12,16 +12,22 @@ and opens nothing: the reply card shows the WHOLE text and its approval binds th
 
   as_written(body, line)            True when the person's own words are the text, False when the model words it. In this order, and the first rule that holds decides:
                                       1. a body that is not a text or is blank: True (there is nothing to word);
-                                      2. the literal marker: the body starts with it, or the RAW line holds one that ends at or before the body's place (the interpreter's span may leave it
-                                         out), or the body is not found in the line and the line holds one anywhere: True;
-                                      3. the line's shape marks a text: the raw character right before the body is a colon or an opening quote, or the body itself starts with a quote: True.
-                                         The colon of a time ("10:30") is no such colon, and an apostrophe inside a word is no quote;
-                                      4. otherwise False.
+                                      2. the literal marker at the start of the body: True;
+                                      3. a mark inside the body, when the span took the words before it: a colon after its first or second word ("saying: yes"; never after a digit,
+                                         never of a link), or a quotation that ends the body after them ('saying "yes"'): True;
+                                      4. the body is looked for in the RAW line, without regard to case or to the kind and number of white space. Not found: True only when the line
+                                         holds the literal marker anywhere;
+                                      5. for ANY place where it stands: the literal marker ends before it, or a colon or an opening quote is right before it (spaces, line breaks,
+                                         list dashes and the signs of bold aside), or it starts with a quote: True. The colon of a time ("10:30") is no such colon, and an apostrophe
+                                         inside a word is no quote;
+                                      6. otherwise False.
                                     Pure: nothing is read, written or called. A fault is True, the person's own words.
   text(ctx, channel, sender, body)  the reply's text: `mail_compose.write(ctx, channel, sender, [], None, body, reply=True)["body"]` when composing is on for the sender and the call
                                     gave a valid answer, else the person's own words (`body`). Never raises. Logs, prints and stores nothing.
   worded(ctx, channel, sender, body)
-                                    `(text, composed)`: the same, with whether the model's wording is the text (the caller adds a notice to the card when it is not).
+                                    `(text, composed)`: the same, with whether the model's wording is the text (the caller adds a notice to the card when it is not). The person's own
+                                    words, and the notice, also when they hold an address or a link (the model may write none, so it is not asked), and when a number they wrote in
+                                    digits is not in the model's text.
 
 What the model may see for a reply: the date, the chat's language, an EMPTY recipient line, an EMPTY subject line and the person's own words (at most 1000 characters). Never the
 message answered, its sender, its subject or its text, and never the reply's recipient (the index's From, L60): none of them is an argument of this file's functions, so none can be
@@ -32,6 +38,7 @@ Standard library only (the other modules are imported when a function needs them
 from __future__ import annotations
 
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,22 +46,27 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import mail_compose  # noqa: E402
 
-QUOTES = "\"\u201c\u2018\u00ab\u201e\u201a\u2039'"      # the opening quotes (the ASCII apostrophe counts only after a space, a bracket or a colon, `_marked_shape`)
+QUOTES = "\"\u201c\u201d\u2018\u00ab\u00bb\u201e\u201a\u2039'"      # the opening quotes (the ASCII apostrophe counts only after a space, a bracket or a colon, `_marked_shape`)
 COLONS = ":\uff1a"
 
 
-def _raw_context(body: str, line: str):
-    """(the raw text of the line before the body, True) when the body is a piece of the line as typed (compared without regard to case), else ("", False)."""
-    needle = body.strip().lower()
-    where = line.lower().find(needle) if needle and isinstance(line, str) else -1
-    return (line[:where], True) if where >= 0 else ("", False)
+# A mark inside the body, when the span took the words before it: a colon after its first or second word ("saying: yes"; never after a digit, never of a link), or a quotation that ends the body after them.
+LED_BY_COLON = re.compile(r"\s*(?:\S+\s+)?[^\W\d_]+\s*[" + COLONS + r"](?!//)\s*\S")
+LED_BY_QUOTE = re.compile(r"\s*(?:\S+\s+)?[^\W\d_]+\s+[" + QUOTES + r"]\S.*[\"'\u2019\u201c\u201d\u00ab\u00bb\u203a][\s.!?]*", re.S)
+BETWEEN = " \t\r\n*_~`-\u2013\u2014\u2022"      # what may stand between the mark and the text: white space, a list dash, the signs of bold
+
+
+def _heads(body: str, line: str) -> list:
+    """The raw text of the line before each place where the body stands. Case and the kind and number of white space do not count: the interpreter's span may be a piece of the line with its line breaks collapsed."""
+    words = body.split()
+    return [line[:m.start()] for m in re.finditer(r"\s+".join(re.escape(w) for w in words), line, re.I)] if words else []
 
 
 def _marked_shape(head: str, body: str) -> bool:
     """Whether the raw line shows the body as written words: a colon or an opening quote right before it, or a body that starts with a quote."""
     if body.strip()[:1] in QUOTES:
         return True
-    tail = head.rstrip()
+    tail = head.rstrip(BETWEEN)
     if not tail:
         return False
     if tail[-1] in COLONS:
@@ -67,23 +79,37 @@ def as_written(body: str, line: str) -> bool:
     try:
         if not isinstance(body, str) or not body.strip() or mail_compose.MARKER.match(body):
             return True      # the literal marker is checked first: "texto exato: ..." is the text
+        if LED_BY_COLON.match(body) or LED_BY_QUOTE.fullmatch(body):
+            return True
         text = line if isinstance(line, str) else ""
-        head, found = _raw_context(body, text)
-        if not found:
+        heads = _heads(body, text)
+        if not heads:
             return bool(mail_compose.MARKER.search(text))      # the body is not found as typed: a marker anywhere keeps the words
-        if any(m.end() <= len(head) for m in mail_compose.MARKER.finditer(text)):
-            return True      # the marker stands before the body, though the span left it out
-        return _marked_shape(head, body)
+        ends = [m.end() for m in mail_compose.MARKER.finditer(text)]      # a marker before the body, though the span left it out
+        return any(_marked_shape(head, body) or any(end <= len(head) for end in ends) for head in heads)      # any place: "responde assim: sim" holds "sim" twice
     except Exception:      # noqa: BLE001
         return True
+
+
+def _numbers(text: str) -> set:
+    """The numbers written in digits, "1.800", "1,800" and "1800" read as one, and a telephone number as one."""
+    return set(re.findall(r"\d+", re.sub(r"(?<=\d)[.,\s-](?=\d)", "", text)))
+
+
+def _lost(body: str, reply: str) -> bool:
+    """Whether a number of the person's words is not in the model's text (the prompt allows no telephone number, and a reply that drops one says nothing about it)."""
+    return not _numbers(body) <= _numbers(reply)
 
 
 def worded(ctx: dict, channel, sender, body: str) -> tuple:
     """(the text of the reply, whether the model worded it): the model's body when composing is on and its answer passed `mail_compose.validate`, else (`body`, False). Never raises."""
     try:
+        plain = mail_compose._plain(body)
+        if "@" in plain or mail_compose.LINK.search(plain):
+            return body, False      # the model may write no address and no link: it would drop the person's, so nothing is asked
         if mail_compose.available(ctx, channel, sender):
             got = mail_compose.write(ctx, channel, sender, [], None, body, reply=True)
-            if got.get("composed") and isinstance(got.get("body"), str) and got["body"].strip():
+            if got.get("composed") and isinstance(got.get("body"), str) and got["body"].strip() and not _lost(body, got["body"]):
                 return got["body"], True
     except Exception:      # noqa: BLE001 - nothing of the fault is kept: it can hold the person's words
         pass

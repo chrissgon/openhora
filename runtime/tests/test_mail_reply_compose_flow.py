@@ -214,7 +214,7 @@ def test_write_for_a_reply_drops_the_recipient_and_the_subject_before_anything_i
     ("chego às 10:30", "olha, responde a Marlene chego às 10:30"),      # validate: allow english-only -- the colon of a time is not a mark
 ])
 def test_an_unmarked_body_is_worded_like_a_new_email(world, clock, monkeypatch, body, line):
-    model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": body}))
+    model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": body}), compose=COMPOSED.replace("ir.", "ir \u00e0s 10:30."))      # the hour stays: a text that loses a number is not taken
     out = phone(world, line)
     assert out["resend"], out["reply"]
     assert text_of(card_lines(world, out)) != [body]
