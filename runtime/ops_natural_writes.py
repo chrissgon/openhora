@@ -40,6 +40,7 @@ import importlib
 import re
 import sys
 import time
+import unicodedata
 
 import account_start
 import drafts
@@ -518,9 +519,13 @@ def _classify(ctx: dict, state: dict, said: str):
     module = importlib.import_module(nw.FAMILIES[state["family"]])
     if need in getattr(module, "NEEDS", ()):          # a need the family answers itself (the answer may be a number it showed, not a place in the list)
         got = module.answer(need, said, state["slots"], tables, now, options=state["options"])
+        if got is None and need == "to" and state["options"]:          # the contacts listed for a recipient (issue 913)
+            got = _contact_pick(state, said)
         if got is not None and need == "body" and state["op"] in ("mail-send", "mail-draft"):
             got["slots"]["_compose"] = True          # the answer describes the e-mail: the model words it when composing is on, "exact text:" sends it as written (runtime/mail_compose.py)
-        return {"kind": "slots", "slots": got["slots"]} if got is not None else _retry(state, said, tables)
+        if got is None:
+            return _retry(state, said, tables)
+        return {"kind": "slots", "slots": got["slots"], **({"origin": got["origin"]} if got.get("origin") else {})}          # a family's answer may say where it came from (a contact picked)
     if need in ("time", "reading", "weekday"):
         engine = state["slots"].get("_engine")
         got = turn_gate.complete_reminder(engine, said, now, tables) if engine else None
@@ -547,6 +552,29 @@ def _classify(ctx: dict, state: dict, said: str):
             return {"kind": "slots", "slots": {state["slot"]: int(m.group(1))}}
         return _retry(state, said, tables)
     return _retry(state, said, tables)
+
+
+def _as_written(text: str) -> str:
+    """The text in lower case with no accent, one space between words and no last "." or "!": every other sign stays, so that "Ana & Paula" is never read as "Ana Paula"."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    return " ".join(plain.lower().split()).rstrip(".!").rstrip()
+
+
+def _contact_pick(state: dict, said: str):
+    """The recipient an answer picks among the contacts listed, or None. It is a whole name of one option as written, or else one number or words alone, read as the answer
+    to any numbered question (`_option`). A line with anything more (an address beside a name, a sign, a question mark, a second line) picks nobody: folded, it would
+    read as a name."""
+    if len(said.strip().splitlines()) != 1:
+        return None
+    line = _as_written(said)
+    named = [o["value"] for o in state["options"] if line in {_as_written(name) for name in o.get("words") or []}]
+    if len(named) == 1:
+        picked = named[0]
+    elif re.fullmatch(r"\(?#?\s*[0-9]{1,9}\s*\)?", line) or all(c.isalpha() or c == " " for c in line):
+        picked = _option(state, said)
+    else:
+        picked = None
+    return {"slots": {"to": [picked[1]], "_contact": picked}, "origin": "contact"} if picked else None
 
 
 def _another_request(text: str, tables: list) -> bool:
@@ -646,7 +674,7 @@ def _option(state: dict, said: str):
             return [options[n - 1]["value"] for n in listed]
         return None
     digits = _folded(said)
-    if digits.isdigit() and 1 <= int(digits) <= len(options):
+    if digits.isdecimal() and len(digits) <= 9 and 1 <= int(digits) <= len(options):          # "\u1369" is a digit and no number, and int() refuses a very long one
         return options[int(digits) - 1]["value"]
     matches = [option["value"] for option in options if digits in _keys(option)]
     if matches:
