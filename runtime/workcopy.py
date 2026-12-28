@@ -74,6 +74,7 @@ TRACKED_KEPT = "a versioned file: only a code task brings one back, as a change 
 HELD_KEPT = "the project versions this file and the change set does not hold it"
 NAME_KEPT = "a file of this name is never brought back"
 LINKED_KEPT = "a folder on the way to this file is a link in the project: it is not written"
+CHANGED_KEPT = "the project's file changed while the run was in progress"
 SECTION_START = "<!-- workbench:start -->"
 SECTION_END = "<!-- workbench:end -->"
 REMOVED_OPENINGS = ("Recording a use, where no hook does it:", "Skill check:")
@@ -610,7 +611,7 @@ def returning(project: str, result: dict, base: dict, base_state, skill: str, *,
             continue
         # L12. The state file is held line by line instead: the merge starts from what the project has now.
         if cls != "state" and (_sha256(target) if os.path.isfile(target) else None) != base.get(rel):
-            keep("the project's file changed while the run was in progress")
+            keep(CHANGED_KEPT)
             continue
         source = os.path.join(cwd, *rel.split("/"))
         with open(source, "rb") as f:
