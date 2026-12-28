@@ -242,7 +242,10 @@ def given_up(ctx: dict) -> list:
         first = sent[-1]
         notes = [["REVIEW_REPAIR_FAILED", {}]] + [n for n in first["payload"].get("notes") or [] if n[0] not in OWN_NOTES]
         body = refusal_note.noted(notes, refusal_note.unnoted(first))
-        again = {"kind": "review", "title": first["title"], "body": _cut(body, store.BODY_MAX),
+        listed = first["payload"].get("withheld_list")      # the note of the files with a key says that they are listed at the end
+        tail = f"\n\n{listed}" if listed else ""
+        body = _cut(body.rstrip("\n") if tail else body, store.BODY_MAX - len(tail.encode("utf-8"))) + tail
+        again = {"kind": "review", "title": first["title"], "body": body,
                  "payload": {**first["payload"], "notes": notes, "send_back": "person"}}
         try:
             out.append(core._stored(ctx, store.review_give_back, repair["id"], review["id"], first["run_id"], pending=again))

@@ -43,7 +43,7 @@ def use_engine(world, monkeypatch) -> None:
 def add_item(world, kind="music", name="calm-loop", licence="my own track", seconds=0.5, hertz=440.0) -> dict:
     """One sound imported into the world's project library through the operation; returns the item's row."""
     path = tone(Path(world["tmp"]) / f"{name}.wav", seconds=seconds, hertz=hertz)
-    done = ops_audio.audio_import(world["path"], path, kind, licence, item_id=name, confirm=True)
+    done = ops_audio.audio_import(world["path"], path, kind, licence, item_id=name, confirm=True, channel="terminal")
     assert done["stored"] is True, done
     return done["item"]
 

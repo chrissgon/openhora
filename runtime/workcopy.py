@@ -286,6 +286,9 @@ def drop_errors() -> tuple:
     return (OSError, drop.DropError)
 
 
+HELD_A_KEY = "holds what looks like a credential"      # why a file is left out of a copy; the labels follow, never the value
+
+
 def scan(data: bytes) -> str | None:
     """Why bytes may not leave or enter a copy: too large to scan, or what looks like a credential (with the labels,
     never the value); None when they may."""
@@ -293,7 +296,7 @@ def scan(data: bytes) -> str | None:
         return "too large to scan for credentials"
     found = credential_findings(data.decode("utf-8", errors="replace"))
     if found:
-        return f"holds what looks like a credential ({', '.join(sorted(set(found)))})"
+        return f"{HELD_A_KEY} ({', '.join(sorted(set(found)))})"
     return None
 
 
@@ -303,7 +306,8 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
     [{"path", "reason"}], "kind": "artifacts" or "general", "agents_md": None, "whole" or "section", "tracked":
     [the relative paths of the files the project's git tracks that entered], "undeclared": for a run with the web, how many
     versioned files and docs/ documents and state file stayed out that a run without the web could receive (AGENTS.md not
-    counted); 0 without the web}.
+    counted); 0 without the web, "withheld": {"tracked": [...], "untracked": [...]}, the paths of left_out whose file looks like it holds
+    a key: the name of one that git does not track is the person's own, and goes into no prompt}.
 
     meta is skill_meta.declared() of the skill; cfg is project_config.load() of the project; settings_names
     is lab.settings_names(); prepared_dir is a private folder for files written for this run only. handed is
@@ -448,9 +452,11 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
             agents_md = mode
     files.sort(key=lambda item: item[1])
     tracked = sorted(set(versioned) & {rel for _source, rel in files})
+    held = [item["path"] for item in left_out if item["reason"].startswith(HELD_A_KEY)]
+    withheld = {"tracked": [p for p in held if p in set(versioned)], "untracked": [p for p in held if p not in set(versioned)]}
     undeclared = _undeclared(project, declared, cfg, settings_names, {rel for _source, rel in files}) if web else 0
     return {"files": files, "base": base, "left_out": left_out, "kind": kind, "agents_md": agents_md, "tracked": tracked,
-            "undeclared": undeclared}
+            "undeclared": undeclared, "withheld": withheld}
 
 
 def _undeclared(project: str, declared, cfg: dict, settings_names, entered) -> int:

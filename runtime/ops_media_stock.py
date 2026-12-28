@@ -91,8 +91,10 @@ def _fail(code: str, text: str, status: int = 1) -> "core.OpsError":
     return core.OpsError(f"{code}: {text}", status)
 
 
-def _channel(operation: str, channel) -> None:
-    """The terminal, the page and a call that names no channel pass; every other channel is refused."""
+def _channel(operation: str, channel, yes: bool = False) -> None:
+    """The terminal and the page pass, and so does a call that names no channel, unless it carries the person's yes (`yes`); every other channel is refused."""
+    if yes and channel is None:
+        raise core.OpsError("a yes of the person is given in the terminal or on the page, and this call names no channel", 1)
     if channel not in CHANNELS:
         raise core.OpsError(operations.not_enabled(operation, project_config.clean_name(channel)), 1)
 
@@ -1049,7 +1051,7 @@ def video_media_approve(project: str, task_id, hash=None, channel=None) -> dict:
     the slots of the assets that need one of their own (a licence nobody checked) and have none yet, "own_approved": the slots that have it}. With `hash` equal to the set's current
     hash: `approved.json` is written, the previews, the full files and the quarantine are deleted, the credits record is written, and {"approved": True, "sha256", "credits"} is
     answered; an approval of the same set that is already there keeps the own approvals it holds (V9b-3b). A stale hash is refused (`stale_hash`)."""
-    _channel("video-media-approve", channel)
+    _channel("video-media-approve", channel, yes=hash is not None)
     ctx = core.context(project)
     task, rid, state = _task(ctx, task_id)
     _at_review(ctx, task, state)

@@ -99,7 +99,7 @@ def test_the_words_that_name_a_message_are_the_content_words_of_the_target_and_a
 def test_the_seed_holds_words_the_body_and_the_kind_of_object_and_never_a_number_or_an_address():
     read = {"kind": "day", "value": "2026-10-26", "today": "2026-10-27", "zone": "America/Sao_Paulo"}
     reply = seed_of("mail-reply", {"target": TARGET, "day": "dia 26/10/2026", "body": BODY})      # validate: allow english-only -- the Portuguese line under test
-    assert reply == {"op": "mail-reply", "by": "target", "slots": {"words": ["carla", "menezes", "contrato", "locacao"], "body": BODY, "day_read": read}}
+    assert reply == {"op": "mail-reply", "by": "target", "slots": {"words": ["carla", "menezes", "contrato", "locacao"], "body": BODY, "_compose_reply": True, "day_read": read}}, "1381: an unmarked body is worded"
     assert seed_of("mail-archive", {"target": "e-mails da Livraria Pinho"}) == {"op": "mail-archive", "by": "target", "slots": {"words": ["livraria", "pinho"], "plural": True}}, "a plural noun of the target"
     assert seed_of("mail-archive", {"target": "Livraria Pinho"}, said="arquiva os e-mails da Livraria Pinho")["slots"] == {"words": ["livraria", "pinho"], "plural": True}, "a plural noun of the line"
     assert seed_of("mail-archive", {"target": "e-mail da Livraria Pinho"}, said="arquiva o e-mail da Livraria Pinho")["slots"] == {"words": ["livraria", "pinho"]}, "singular: no `plural`"

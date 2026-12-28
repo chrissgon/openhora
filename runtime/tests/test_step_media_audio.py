@@ -57,7 +57,7 @@ def video(world, monkeypatch, choices=True, loudness=None):
 
 def approve(world, task):
     shown = ops_audio.video_audio_approve(world["path"], task)
-    return shown, ops_audio.video_audio_approve(world["path"], task, hash=shown["sha256"])
+    return shown, ops_audio.video_audio_approve(world["path"], task, hash=shown["sha256"], channel="terminal")
 
 
 def test_the_approval_shows_the_set_and_the_licences_and_binds_the_hash(world, monkeypatch):
@@ -70,9 +70,9 @@ def test_the_approval_shows_the_set_and_the_licences_and_binds_the_hash(world, m
     assert shown["licences"][0] == {"id": "calm-loop", "kind": "music", "licence": "my own track", "source": "own"}
     assert "Music: calm-loop, own, licence: my own track, check code " in shown["lines"][0] and shown["lines"][1].startswith("Sound effect: pop")
     assert not work_file(world, "audio-approved.json").exists()
-    assert "stale_hash" in refused(ops_audio.video_audio_approve, world["path"], v["task"], hash="0" * 64)
-    assert refused(ops_audio.video_audio_approve, world["path"], v["task"], hash="nothex")
-    done = ops_audio.video_audio_approve(world["path"], v["task"], hash=shown["sha256"])
+    assert "stale_hash" in refused(ops_audio.video_audio_approve, world["path"], v["task"], hash="0" * 64, channel="terminal")
+    assert refused(ops_audio.video_audio_approve, world["path"], v["task"], hash="nothex", channel="terminal")
+    done = ops_audio.video_audio_approve(world["path"], v["task"], hash=shown["sha256"], channel="terminal")
     assert done["approved"] is True and done["sha256"] == shown["sha256"]
     record = json.loads(work_file(world, "audio-approved.json").read_text())
     assert record["hash"] == shown["sha256"] and record["task"] == v["task"] and record["items"] == shown["set"]["items"] and record["at"]
@@ -88,7 +88,7 @@ def test_an_edit_or_a_changed_licence_voids_the_approval_and_a_review_with_no_so
     edit(world, v["task"], [{"op": "audio_bed", "item": None}, {"op": "audio_event", "event": "cut", "item": None}, {"op": "audio_sfx_remove", "id": "s1"}])
     none = ops_audio.video_audio_approve(world["path"], v["task"])
     assert none["needed"] is False and none["approved"] is False and none["set"]["items"] == []
-    assert "no_audio" in refused(ops_audio.video_audio_approve, world["path"], v["task"], hash=none["sha256"])
+    assert "no_audio" in refused(ops_audio.video_audio_approve, world["path"], v["task"], hash=none["sha256"], channel="terminal")
 
 
 def test_the_approval_needs_a_video_at_the_caption_review_and_a_library_item_of_the_right_kind(world, monkeypatch):
