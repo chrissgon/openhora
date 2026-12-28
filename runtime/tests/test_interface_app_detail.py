@@ -439,3 +439,48 @@ def test_a_task_or_a_request_of_a_project_whose_settings_wait_to_be_accepted_say
         out = node(tmp_path, prelude(failing={read: refused}) + ABSENT.replace("@WHAT@", what))
         assert out["note"] == "This project's settings wait to be accepted. Until then its agents do not work.", out
         assert out["region"] == name and out["alert"] is False and "could not be read" not in out["text"] and f"no {what}" not in out["text"], out
+
+
+# --- #1155: a task or a request that ended "nothing to do" -------------------------------------------------------------------------------------------
+
+
+@needs_node
+def test_a_task_and_a_request_with_a_nothing_code_say_nothing_to_do_and_a_plain_cancelled_says_cancelled(tmp_path):
+    ended = copy.deepcopy(TASK)
+    ended["task"].update({"state": "cancelled", "nothing_code": "no_posts_planned", "note": "Nothing to do: no posts are planned for the week."})
+    plain = copy.deepcopy(TASK)
+    plain["task"].update({"state": "cancelled", "nothing_code": None, "note": "Stopped."})
+    status = copy.deepcopy(STATUS)
+    request = status["requests"][0]
+    request.update({"state": "cancelled", "nothing_code": "no_posts_planned"})
+    request["tasks"][0].update({"state": "cancelled", "nothing_code": "no_posts_planned"})
+    request["tasks"][1].update({"state": "cancelled"})
+    out = node(tmp_path, r"""
+import { taskView, requestView } from "@JS@/app/models/detail.js";
+const STATUS = """ + json.dumps(status) + r""";
+const now = new Date();
+const view = (answer) => taskView({ answer, permitted: true, now }).task;
+console.log(JSON.stringify({ ended: view(""" + json.dumps(ended) + r"""), plain: view(""" + json.dumps(plain) + r"""),
+  request: requestView({ id: STATUS.requests[0].id, status: STATUS }).request }));
+""")
+    assert (out["ended"]["state"], out["ended"]["note"]) == ("nothing to do", "Nothing to do: no posts are planned for the week.")
+    assert out["plain"]["state"] == "cancelled" and "note" not in out["plain"], "an ordinary note stays where it was"
+    assert out["request"]["state"] == "nothing to do"
+    assert [s["state"] for s in out["request"]["steps"][:2]] == ["nothing to do", "cancelled"]
+
+
+@needs_node
+def test_a_request_that_did_work_and_had_one_step_with_nothing_to_do_is_headed_done(tmp_path):
+    status = copy.deepcopy(STATUS)
+    request = status["requests"][0]
+    request.update({"state": "cancelled", "nothing_code": "no_posts_planned"})
+    request["tasks"] = request["tasks"][:2]
+    request["tasks"][0].update({"state": "done"})                                                   # the post was scheduled
+    request["tasks"][1].update({"state": "cancelled", "nothing_code": "no_posts_planned"})          # the other step had nothing to do
+    out = node(tmp_path, r"""
+import { requestView } from "@JS@/app/models/detail.js";
+const STATUS = """ + json.dumps(status) + r""";
+console.log(JSON.stringify(requestView({ id: STATUS.requests[0].id, status: STATUS }).request));
+""")
+    assert out["state"] == "done" and out["done"] == 1
+    assert [s["state"] for s in out["steps"]] == ["done", "nothing to do"], "the step keeps its own word"

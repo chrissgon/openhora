@@ -699,3 +699,27 @@ import { progressLine } from "@JS@/blocks/task-detail-model.js";
 console.log(JSON.stringify([progressLine({ done: 0, total: 0 }), progressLine({})]));
 """)
     assert out == ["No steps yet", "No steps yet"]
+
+
+NOTHING = r"""
+import "@FAKE@";
+import { createTaskDetail } from "@JS@/blocks/task-detail.js";
+const d = createTaskDetail({ onClose: () => {}, onRetry: () => {}, onCopy: () => {} });
+const texts = (sel) => d.el.querySelectorAll(sel).map((n) => n.textContent);
+const snap = () => ({ badges: texts(".wb-blk-tk-state .pui-badge"), cls: d.el.querySelectorAll(".wb-blk-tk-state .pui-badge").map((n) => n.attrs.class),
+  why: texts(".wb-blk-tk-chosen"), retry: d.el.querySelectorAll(".wb-blk-tk-retry").length });
+const out = {};
+d.set({ task: { id: "3", title: "Approve the topics", state: "nothing to do", note: "Nothing to do: no posts are planned for the week.", runs: [] } });
+out.ended = snap();
+d.set({ task: { id: "3", title: "Approve the topics", state: "cancelled", runs: [] } });
+out.plain = snap();
+console.log(JSON.stringify(out));
+"""
+
+
+@needs_node
+def test_a_task_with_nothing_to_do_is_muted_says_why_under_the_state_and_offers_no_retry(tmp_path):
+    o = run_node(tmp_path, NOTHING)
+    assert o["ended"]["badges"] == ["nothing to do"] and "pui-muted" in o["ended"]["cls"][0]
+    assert o["ended"]["why"] == ["Nothing to do: no posts are planned for the week."] and o["ended"]["retry"] == 0
+    assert o["plain"]["badges"] == ["cancelled"] and o["plain"]["why"] == []

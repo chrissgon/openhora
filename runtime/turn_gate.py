@@ -96,9 +96,9 @@ came from, in `{"args", "origins"}`, and the card-opening paths ask the gate bef
   ORIGINS            the closed vocabulary: `line-span` (the person's words, in the line or in an answer), `line-number` (a number written in it), `time-engine` (a time the engine of NR-1 read: the interpreter's source "code"), `time-model` (a time the MODEL decided: its source "model"; allowed for a start and an end by the maintainer's decision of 2026-10-26, "Certo, pode ser assim": the card's approval is the protection, until a later v3 package adds time-engine tables for es/fr/de/it; one word of `ALLOWED`), `config` (a name of the
                      accepted `accounts`, their default, the account of a registered source), `picked` (an option code listed and the person chose), `listed` (a number of a list code showed this sender),
                      `grounded` (an item code found by searching with a span of the line: the event ranking, the mail index match, the file search: the ITEM, never an address), `index-from` (a reply's recipient
-                     from the index), `held` (a file this sender sent and the hold keeps), `card-copy` (a part copied by code from the card being revised), `card-words` (a new title or place of a waiting event card made of the card's own words changed by the person's: runtime/ops_event_revise.py `_grounded`), `composed` (the subject or the body of an e-mail worded by
+                     from the index), `held` (a file this sender sent and the hold keeps), `card-copy` (a part copied by code from the card being revised), `card-words` (a new title or place of a waiting event card made of the card's own words changed by the person's: runtime/ops_event_revise.py `_grounded`), `contact` (an address of the person's own list, picked from those shown: runtime/contacts.py), `composed` (the subject or the body of an e-mail worded by
                      the compose or the revise call).
-  ALLOWED            the origins each argument key may have. An address (`to`, `cc`, `bcc`) is `line-span`, `config`, `index-from` or `card-copy` and nothing else (L60); `composed` is the text of an e-mail
+  ALLOWED            the origins each argument key may have. An address (`to`, `cc`, `bcc`) is `line-span`, `config`, `index-from` or `card-copy` and nothing else (L60), and `to` also `contact`; `composed` is the text of an e-mail
                      (`subject`, `body`, `text`) and nothing else; a time is `time-engine`, `time-model` or `card-copy`; a message, an event or a file is `line-number`, `listed`, `picked` or `grounded` (an event may also be
                      `card-copy`); an account, a calendar and a folder are `config`, `picked`, `line-span` or `card-copy`; an attachment is `held`; a title, a content and a name are `line-span` or `card-copy`; a title is also `card-words`; a location is `line-span`, `card-words` or `card-copy`.
                      A key with no row is refused.
@@ -792,6 +792,7 @@ ORIGINS = (
     "held",           # a file this sender sent and the hold keeps
     "card-copy",      # copied by code from the card that is being revised
     "card-words",     # a new title or place of a waiting event card: every added word is the person's, the rest the card's own (runtime/ops_event_revise.py `_grounded`)
+    "contact",        # an address of the person's own list, picked by number or name among those code showed with the address (runtime/contacts.py)
     "composed",       # the subject or the body of an e-mail worded by the compose or the revise call (limits L63, slices S7 and S13)
 )
 _ADDRESSEES = ("line-span", "config", "index-from", "card-copy")      # L60: a recipient is never read from a body, a subject, a Reply-To or the index's other fields
@@ -802,7 +803,7 @@ _NAMES = ("config", "picked", "line-span", "card-copy")
 _TIMES = ("time-engine", "time-model", "card-copy")      # `time-model` is allowed by the maintainer's decision of 2026-10-26 ("Certo, pode ser assim"): it keeps slice S1's behaviour, the card shows the time and is approved by hash, until a later v3 package adds time-engine tables for es/fr/de/it so that code computes the date in every language; then refusing it is deleting this word
 # The origins an argument may have, by the key the operation's own function takes. A key with no row here is refused: the table is closed.
 ALLOWED = {
-    "to": _ADDRESSEES, "cc": _ADDRESSEES, "bcc": _ADDRESSEES,
+    "to": _ADDRESSEES + ("contact",), "cc": _ADDRESSEES, "bcc": _ADDRESSEES,
     "subject": _WORDED, "body": _WORDED, "text": _WORDED,
     "title": _TEXTS + ("card-words",), "content": _TEXTS, "name": _TEXTS, "file_name": _TEXTS,
     "event": _ITEMS + ("card-copy",), "message": _ITEMS, "messages": _ITEMS, "file": _ITEMS, "item": _ITEMS,      # `item`: a task of the list the sender was shown, or found by the words of the line (CB-5)

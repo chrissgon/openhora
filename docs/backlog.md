@@ -142,7 +142,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - NS8: Flow `flow-business-plan` (#923, `backlog: next skills`)
 - NS9: Flow `flow-design` (#924, `backlog: next skills`)
 - NS11: Flow `flow-new-product` (#926, `backlog: next skills`)
-- NS12: Agent `explorer` (#927, `backlog: next skills`)
 - NS13: The next version of `design-system` (#928, `backlog: next skills`)
 - NS14: Skill `biz-validate-idea` (#929, `backlog: next skills`)
 - DESIGN-BLOCKS: The design skills go from screen documents to component blocks before whole screens (#982, `backlog: next skills`)

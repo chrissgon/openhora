@@ -39,6 +39,11 @@ SLOTS = {"2027-10-11-launch": "2027-10-11T09:00:00-03:00", "2027-10-13-tips": "2
 FIRST = {"2027-10-11-launch": "Launch day is here", "2027-10-13-tips": "Three tips for the week", "2027-10-15-recap": "What we learned this week"}
 COMMENTS = {"2027-10-11-launch": None, "2027-10-13-tips": "Tip notes are at https://example.org/tips", "2027-10-15-recap": "Recap notes at https://example.org/recap"}
 IMAGE_PATH = "docs/assets/cover.png"
+EXPECTED_SUMMARY = ("The week of 2027-10-11 on linkedin: 3 posts.\n"
+                    "Mon 09:00 UTC-03:00: Launch day is here. (image: no). Its approval card follows.\n"
+                    "Wed 09:00 UTC-03:00: Three tips for the week. (image: no). Its approval card follows.\n"
+                    "Fri 09:00 UTC-03:00: What we learned this week. (image: no). Its approval card follows.\n"
+                    "Each post is approved on its own card, before its slot. Nothing is published without it.")
 HEAD = "# Calendar\n\n- Network: linkedin\n- Rhythm: 3 posts a week\n- Topics: topics approved (2027-10-01)\n\n## Slots\n\n"
 TABLE = "| # | When | Pillar | Language | Topic | Serves | Material and source | Approval | Content | Status |\n|---|---|---|---|---|---|---|---|---|---|\n"
 
@@ -287,6 +292,36 @@ def test_the_analytics_heading_is_what_makes_it_read_and_without_the_heading_it_
     run_week(world)
     [(chat, text, kw)] = deliver(world).sent
     assert "were not read." in text and "2027-W41" in text
+
+
+def test_an_analysis_with_translated_headings_is_read(world):
+    write_week(world)
+    project_file(world, "docs/marketing/trends.md", "# Trends\n")
+    project_file(world, "docs/marketing/analytics.md",
+                 "# Analytics\n\n## Recomendações para a próxima semana\n1. Publicar na terça de manhã, como teste (log:7).\n")  # validate: allow english-only -- a translated analysis is the case under test
+    run_week(world)
+    [(chat, text, kw)] = deliver(world).sent
+    assert "were not read" not in text, text
+
+
+def test_a_translated_analysis_with_no_numbered_line_that_cites_the_log_is_still_not_read(world):
+    write_week(world)
+    project_file(world, "docs/marketing/trends.md", "# Trends\n")
+    project_file(world, "docs/marketing/analytics.md",
+                 "# Analytics\n\n1. A line before any section (log:1).\n\n## Semana 2\n\n| Post | Log |\n|---|---|\n| conta | log:7 |\n\n"
+                 "## Recomendações para a próxima semana\n1. Publicar na terça de manhã.\n\n## Propostas\n- Parar a enquete (log:8).\n")  # validate: allow english-only -- a translated analysis is the case under test
+    run_week(world)
+    [(chat, text, kw)] = deliver(world).sent
+    assert "were not read." in text and "2027-W41" in text, text
+
+
+def test_an_analysis_with_the_english_heading_gives_the_same_summary_word_for_word(world):
+    write_week(world)
+    project_file(world, "docs/marketing/trends.md", "# Trends\n")
+    project_file(world, "docs/marketing/analytics.md", "# Analytics\n\n## Recommendations for next week\n\n- post at nine\n")
+    run_week(world)
+    [(chat, text, kw)] = deliver(world).sent
+    assert text == EXPECTED_SUMMARY
 
 
 def test_the_summary_goes_only_to_the_senders_the_group_pending_is_permitted_for(world):

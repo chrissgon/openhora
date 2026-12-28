@@ -361,7 +361,6 @@ TABLE = {
     "NAT_ASK_WHICH": "Qual arquivo você quer dizer? Responda com o número.\n{list}",
     "NAT_NO_SOURCE": "Nenhuma fonte deste projeto corresponde a isso. A busca nas suas contas está planejada, ainda não foi construída.",
     "NAT_USED": "Usei: {name}.",
-    "NAT_ASK_REMIND_HINT": "Isso parece um lembrete: escreva em palavras, por exemplo \"me lembra sexta às 17h de pegar a encomenda na portaria\".",
     # --- um telefone nunca lê um comando nem um caminho (messaging_guard.py, pacote LIVE-2): cada frase termina em {where}, que `phone` preenche ---
     "PHONE_WHERE": "na página da plataforma",
     "PHONE_WHERE_LINK": "na página da plataforma: {url}",

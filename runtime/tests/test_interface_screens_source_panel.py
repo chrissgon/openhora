@@ -83,7 +83,7 @@ def test_the_computer_frame_is_the_source_panel_in_the_right_drawer_over_the_bui
     assert p["sections"] == ["Summary", "Details", "Versions", "What leaves the platform", "Commands", "Remove from Archive"]
     assert p["summary"] == ["ok", "file · 4 versions · updated 28 Nov"], "the status, then type · versions · the date of the newest"
     assert p["desc"] == "The brand guide: logo, colours and voice."
-    assert p["acts"] == ["Open", "Upload new version"]
+    assert p["acts"] == ["Download", "Upload new version"]
     assert ["Type", "file"] in p["kv"] and ["Origin", "docs/brand/guide.pdf"] in p["kv"]
     assert [k for k, _ in p["kv"]] == ["Type", "Origin", "Name", "File type", "Size", "Date", "Warnings"]
     assert ["Size", "2.1 MB"] in p["kv"] and ["Date", "28 Nov 2026 10:00"] in p["kv"] and ["Warnings", "none"] in p["kv"]
@@ -94,10 +94,10 @@ def test_the_computer_frame_is_the_source_panel_in_the_right_drawer_over_the_bui
                           ["The files themselves", "The origin path", "Earlier versions"]]
     assert p["command"] == "openhora source refresh brand-guide --project northwind-site"
     assert "Check for updates" in p["text"]
-    for label in ("Back to Archive", "Close", "Edit description", "Open", "Upload new version", "Open v4 guide.pdf", "Open v3 guide.pdf", "Open v2 guide.pdf",
+    for label in ("Back to Archive", "Close", "Edit description", "Download", "Upload new version", "Download v4 guide.pdf", "Download v3 guide.pdf", "Download v2 guide.pdf",
                   "Show all 4", "Copy: Check for updates", "Remove from Archive"):
         assert label in p["buttons"], label
-    assert "Open v1 guide.pdf" not in p["buttons"] and "Save" not in p["buttons"] and "Upload" not in p["buttons"], "the editor and the upload start closed"
+    assert "Download v1 guide.pdf" not in p["buttons"] and "Save" not in p["buttons"] and "Upload" not in p["buttons"], "the editor and the upload start closed"
     assert "Agents stop reading it. Its files stay, and you can bring it back from Removed in the Archive." in p["text"]
     c = out["chrome"]
     assert c["top"] and c["follow"] and c["list"] and c["rail"] and c["feed"] and c["panelClosed"] and c["controls"], "the building view's chrome stands"
@@ -138,7 +138,7 @@ def test_the_phone_frame_is_the_same_panel_in_the_bottom_sheet_at_half(tmp_path)
     p = out["panel"]
     assert p["title"] == "brand-guide" and p["back"] == "Back to Archive" and not p["grip"]
     assert p["sections"] == ["Summary", "Details", "Versions", "What leaves the platform", "Commands", "Remove from Archive"]
-    assert p["summary"] == ["ok", "file · 4 versions · updated 28 Nov"] and p["acts"] == ["Open", "Upload new version"]
+    assert p["summary"] == ["ok", "file · 4 versions · updated 28 Nov"] and p["acts"] == ["Download", "Upload new version"]
     assert [v for v, shown in p["versions"] if shown] == ["v4 · guide.pdf · 28 Nov 10:00", "v3 · guide.pdf · 21 Nov 09:30", "v2 · guide.pdf · 14 Nov 16:45"]
     assert out["overlayHidden"], "nothing over the whole column"
     assert out["world"] == "ground is-phone" and out["follow"] and out["row"]
@@ -168,7 +168,7 @@ const key = (node, k) => (node.listeners.keydown || []).forEach((fn) => fn({ key
 const desk = createScreen({ layout: "desk", backdrop, handlers });
 desk.set({ source: BRAND_GUIDE });
 const panel = desk.frame.overlay.children[0];
-for (const label of ["Close", "Back to Archive", "Open", "Open v4 guide.pdf", "Copy: Check for updates", "Remove from Archive"]) press(panel, label);
+for (const label of ["Close", "Back to Archive", "Download", "Download v4 guide.pdf", "Copy: Check for updates", "Remove from Archive"]) press(panel, label);
 key(panel, "Escape");
 const afterClicks = calls.splice(0);
 

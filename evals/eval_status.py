@@ -98,7 +98,7 @@ The eval gate is configured in evals/eval-gate.json, committed: {"grader", "thre
 "measurement_version", "measurement_floor", "models", "lab_models"}, once a measurement version is closed
 "measurement_sha256", and the optional keys that control a test event (below). There is no fixed tier of models:
 "models" is {model id: {"aliases", "adapter", "pass_env", "route", "provider_pin", "upstream_models",
-"price_source", "run_token_budget"[, "web_pass_env"]}} (an entry may be the list of the model's aliases alone, but
+"price_source", "run_token_budget"[, "web_pass_env"][, "task_ceiling_usd"]}} (an entry may be the list of the model's aliases alone, but
 a lab model and the grader need the object form): the ids an evidence line may carry and, in the object form, the
 adapter its runs go through, the variables its key is passed in ("web_pass_env", when it has one, in place of
 "pass_env" on a run on the open network: a low-limit key) and what the key proxy of a run of that model is started
@@ -594,7 +594,9 @@ MODEL_ENTRY_KEYS = {"aliases": list, "adapter": str, "pass_env": list, "route": 
                     "provider_pin": (str, type(None)), "upstream_models": list, "price_source": str, "run_token_budget": int}
 # "web_pass_env": the model's low-limit key for runs on the open network (a case of "web_cases"), in place of
 # "pass_env" there; a model whose entry does not carry it uses "pass_env" on those runs too.
-MODEL_ENTRY_OPTIONAL = {"web_pass_env": list}
+# "task_ceiling_usd": the most a task's run of the model may cost in the task runtime, all its starts together, when the task
+# names no limit of its own (runtime/ops_runs.py, task_limits). A test of the lab never reads it.
+MODEL_ENTRY_OPTIONAL = {"web_pass_env": list, "task_ceiling_usd": (int, float)}
 
 
 def _token_var(name):
@@ -619,7 +621,7 @@ def model_entry_problems(entry):
     upstream provider the route's chat calls are pinned to, or null), "upstream_models" (the model names the
     runner sends in a request body: the key proxy refuses any other), "price_source" (the URL of the price),
     "run_token_budget" (the tokens a run of the model may use before its key proxy stops answering it)}, and, optionally,
-    "web_pass_env" (MODEL_ENTRY_OPTIONAL)."""
+    "web_pass_env" and "task_ceiling_usd" (MODEL_ENTRY_OPTIONAL)."""
     out = [f"has the unknown key {k!r}" for k in entry if k not in MODEL_ENTRY_KEYS and k not in MODEL_ENTRY_OPTIONAL]
     for key, kind in MODEL_ENTRY_KEYS.items():
         if key not in entry:
@@ -652,6 +654,8 @@ def model_entry_problems(entry):
         out.append("price_source must be an https URL")
     if entry["run_token_budget"] < 1:
         out.append("run_token_budget must be a positive number of tokens")
+    if not 0.01 <= entry.get("task_ceiling_usd", 0.01) <= 1000:
+        out.append("task_ceiling_usd must be a number of dollars from 0.01 to 1000")
     return out
 
 

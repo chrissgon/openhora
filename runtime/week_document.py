@@ -10,6 +10,7 @@ token's expiry, and the closed form of the week's summary record. Nothing here o
   monday(week)                  the Monday (ISO date) of `YYYY-Www` or of a `YYYY-MM-DD`
   week_rows(text, monday)       (the calendar rows of that week that are posts to prepare, the numbers of those that have no content file yet)
   network_of(text)              the calendar header's `- Network:` value, lower-cased, or None
+  has_recommendations(text)     whether an analysis holds recommendations, under the English heading or a translated one
   blocks(text)                  the post, the first comment and the slot of a content file, parsed as skills/mkt-publish/scripts/payload.py parses them
   limits(data) / over_limit(found, rules)   the platform's limits from its data file; the first limit a post breaks, or None
   is_late(slot, now) / after_token(slot, expires_at)   the slot's rules (publish_schedule's lead; the token's expiry)
@@ -41,6 +42,7 @@ CALENDAR = topics_document.CALENDAR
 TRENDS = "docs/marketing/trends.md"
 ANALYTICS = "docs/marketing/analytics.md"
 RECOMMENDATIONS = "## Recommendations for next week"
+CITED_ITEM = re.compile(r"^\d+\. .*\blog:\d+")    # a recommendation as mkt-analytics writes it in every language: a numbered line that cites the log
 TAKEN = ("topic-approved", "drafted")          # the calendar statuses a week's post is read from
 POSTS_MAX = 14
 LEAD_SECONDS = 120                              # equal to publish_schedule.LEAD_SECONDS (a test holds them equal; publish_schedule imports effects)
@@ -127,6 +129,21 @@ def network_of(calendar_text: str):
         if found:
             return found.group(1).strip().lower()
     return None
+
+
+def has_recommendations(analysis_text: str) -> bool:
+    """Whether an analysis holds recommendations: the English heading is there, or some `## ` section has a numbered line that cites `log:<n>` (the skill
+    translates its headings; its proposals use `- ` and its table rows have no number in front)."""
+    lines = analysis_text.splitlines()
+    if RECOMMENDATIONS in lines:
+        return True
+    in_section = False
+    for line in lines:
+        if line.startswith("## "):
+            in_section = True
+        elif in_section and CITED_ITEM.match(line):
+            return True
+    return False
 
 
 def blocks(text: str) -> dict:
