@@ -25,9 +25,17 @@ inventory or the gate file changes and the site is not rebuilt. The pages stay s
 figures of the home page draw one ring and one figure for each lab model of the gate file, in its order, however many there are, and `assets/js/proof.js`
 draws a row for each of them.
 
+## The Docs page is generated
+
+`docs.html` shows the settings guide, `docs/project-settings.md`. Everything between `<!-- docs:begin project-settings -->` and `<!-- docs:end project-settings -->` is written by a tool and never edited by hand; the rest of the page (head, menu, footer) is by hand. After any change of the guide:
+
+    python3 site/tools/build_docs.py --write
+
+`--check` says whether the page is behind the guide, and `scripts/tests/test_site_docs.py` runs it in CI, so the `tests` check fails when the guide changes and the page does not. A relative link of the guide becomes a link to that file on `main`; a link to a file that is not in the checkout is refused. The tool renders the Markdown the guide uses and refuses, with the line number, what it knows it would render wrong (a quote, an image, italic, a rule, an autolink, a backslash escape, a list marked `1)`); HTML in the guide is shown as text.
+
 ## Search engines and language models
 
-`robots.txt` lets every crawler in and names `sitemap.xml`, which lists the canonical URL of each of the six pages (not `/demo/`, not the 404 page). Home carries one JSON-LD block (`WebSite` and `SoftwareSourceCode`) that states only what the page states. `/demo/` is kept out of search results by the header `X-Robots-Tag: noindex` in `netlify.toml`, not by `robots.txt`: a crawler that may not fetch a page cannot read its noindex. `llms.txt` (the llmstxt.org format) is written by hand and only quotes the pages. A page's link carries its title and its meta description, and a differentiator's link carries its heading on Home. Every other text is a sentence of a page, and never a figure from a facts block. `site/tests/website.test.mjs` fails when a page it quotes changes, and `tools/check_links.py` checks its GitHub links. A new page is added to `sitemap.xml`, to `llms.txt` and to `ROUTES` in the test. Verifying the domain in Search Console and submitting the sitemap are done by the maintainer, outside the repository.
+`robots.txt` lets every crawler in and names `sitemap.xml`, which lists the canonical URL of each of the seven pages (not `/demo/`, not the 404 page). Home carries one JSON-LD block (`WebSite` and `SoftwareSourceCode`) that states only what the page states. `/demo/` is kept out of search results by the header `X-Robots-Tag: noindex` in `netlify.toml`, not by `robots.txt`: a crawler that may not fetch a page cannot read its noindex. `llms.txt` (the llmstxt.org format) is written by hand and only quotes the pages. A page's link carries its title and its meta description, and a differentiator's link carries its heading on Home. Every other text is a sentence of a page, and never a figure from a facts block. `site/tests/website.test.mjs` fails when a page it quotes changes, and `tools/check_links.py` checks its GitHub links. A new page is added to the menu and the footer of every page (the nav list of each `*.html`), to `sitemap.xml`, to `llms.txt`, to `PAGES` of `tools/build_css.py` and to `PAGES` and `ROUTES` in the test. Verifying the domain in Search Console and submitting the sitemap are done by the maintainer, outside the repository.
 
 ## Check it
 
