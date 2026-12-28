@@ -687,6 +687,11 @@ MA_WITHHELD: Esse e-mail parece conter uma senha ou chave, então não o entregu
 MC_ASK_BODY: O que o e-mail para ana@mail.example deve dizer? Eu escrevo o texto, e você o vê no pedido de aprovação. Para enviar suas palavras exatamente como escreveu, comece com "texto exato:".
 MC_REPLY_NOT_WORDED: Não consegui escrever esta resposta, então o pedido de aprovação mostra as suas próprias palavras, como você escreveu. Confira o texto antes de aprovar.
 ML_LIST_MOVED: A lista que mostrei mudou desde então: peça a lista de novo e depois diga o número.
+MODEL_ADD_NOTICE: Não testamos o model-x. Cada passo que ele faz espera por você, a menos que você deixe um agente ou uma rotina seguir sem você.
+MODEL_GONE: O modelo escolhido para esta tarefa não está disponível para a sua conta. Escolha outro e comece a tarefa de novo.
+MODEL_NOT_ADDED: Este projeto ainda não tem o modelo model-x. Ele é adicionado uma vez, no terminal, com o comando other-model.
+MODEL_NO_PRICE: Não sei o preço do model-x, então não consigo limitar em dólares o gasto dele. Informe o preço com o comando other-model.
+MODEL_UNTESTED: Não testamos o modelo que fez este trabalho. Confira com cuidado.
 MODEL_YOURS: model-x vai fazer: foi você quem escolheu.
 MORE_LINE: E mais 3 esperando. Envie "/pending" para listar.
 MR_ASK: Qual e-mail? Diga o número dele, ou algumas palavras do remetente ou do assunto.

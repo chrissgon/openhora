@@ -103,18 +103,18 @@ def _with_a_key(word: str) -> str:
     return word
 
 
-def _models(one: dict, model, review) -> None:
+def _models(one: dict, model, review, cfg: dict) -> None:
     """Write into a route the model of the work and the one of the review the person chose, each with a key; `auto` for the work and
     `off` for the review take the choice back."""
     if model is not None:
         one.pop("work_model", None)
-        word = ops_models.check_word(model)
+        word = ops_models.check_word(model, cfg)
         if word not in (None, ops_models.AUTO):
             one["work_model"] = _with_a_key(word)
     if review is not None:
         one.pop("review_model", None)
         if review != NO_REVIEW:
-            word = ops_models.check_word(review)
+            word = ops_models.check_word(review, cfg)
             if word in (None, ops_models.AUTO):
                 raise core.OpsError(f"name the model that reviews, or {NO_REVIEW} for no review", 2)
             one["review_model"] = _with_a_key(word)
@@ -156,7 +156,7 @@ def plan_level(project: str, pending_id: int, sha256: str, level: str | None = N
     one = routed[chosen["delivery"] - 1]
     one["route"] = dict(one["route"], **({} if level is None else {"level": level, "level_by": "person"}))
     _form(one["route"], form)
-    _models(one["route"], model, review)
+    _models(one["route"], model, review, ctx["cfg"])
     request = core._stored(ctx, ctx["store"].task_get, item["task_id"])
     try:
         combined = ops_requests._combined(ctx, request, routed)
