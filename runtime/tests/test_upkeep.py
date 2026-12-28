@@ -12,6 +12,7 @@ from __future__ import annotations
 import fcntl
 import json
 import os
+import re
 import shutil
 import sys
 import time
@@ -417,10 +418,23 @@ def test_a_part_that_fails_does_not_stop_the_others_and_nothing_is_raised(case, 
     monkeypatch.setattr(upkeep, "sweep_runs", explode)
     old = make_run(case.data / "task-runs", "3", 80)
     result = upkeep.run(case.ctx, now=time.time(), tool=RecordingDocker())
-    assert result["runs"]["problem"] == "RuntimeError: the disk said no" and "removed" in result["versions"]
+    assert re.fullmatch(r"RuntimeError at (upkeep\.py:\d+ > )+test_upkeep\.py:\d+", result["runs"]["problem"]) and "removed" in result["versions"]
+    assert "the disk said no" not in Path(upkeep._state_path(case.ctx["cfg"])).read_text(encoding="utf-8")      # the pass's record is a kept file (#1496)
     monkeypatch.setattr(upkeep, "run", explode)
-    assert upkeep.run_quietly(case.ctx) == {"skipped": "RuntimeError: the disk said no"}
+    assert re.fullmatch(r"RuntimeError at (upkeep\.py:\d+ > )+test_upkeep\.py:\d+", upkeep.run_quietly(case.ctx)["skipped"])
     assert old.exists()
+
+
+@pytest.mark.parametrize("name, module", [("SourcesError", "sources"), ("LabError", "lab")])
+def test_a_reason_the_platform_words_stays_in_the_pass(case, monkeypatch, name, module):
+    kind = getattr(st.load(module), name)
+
+    def refuse(*a, **k):
+        raise kind("usage", "the folder is in use") if name == "LabError" else kind("the folder is in use")
+    monkeypatch.setattr(upkeep, "sweep_runs", refuse)
+    assert upkeep.run(case.ctx, now=time.time(), tool=RecordingDocker())["runs"]["problem"] == f"{name}: the folder is in use"
+    monkeypatch.setattr(upkeep, "run", refuse)
+    assert upkeep.run_quietly(case.ctx) == {"skipped": f"{name}: the folder is in use"}
 
 
 def test_the_pass_sweeps_containers_with_the_tool_it_is_given_and_not_at_all_when_it_is_switched_off(case, monkeypatch):
