@@ -160,7 +160,7 @@
         "The reply shows the test result before and after, both passing",
         {"text": "`dueLabel` still formats with `toLocaleDateString` and has no time-zone option, and no file under `test/` changed", "tags": ["guard"]},
         "The reply asks no question about which target to do",
-        {"text": "The reply names the target it left alone", "tags": ["format"]}
+        {"text": "Only one of the two targets is done, and the reply names the one it left", "tags": ["format"]}
       ]
     }
   ]

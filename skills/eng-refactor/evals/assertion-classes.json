@@ -229,16 +229,16 @@
         "reason": "a clean-up should remove the dead function or the duplicated check",
         "reviewer": "subagent-reviewer"
       },
-      "d856e95173b16bab5f05b12cb72511be6b33029ae1f0840d0a602b354e02b471": {
-        "class": "format",
-        "date": "2026-12-28",
-        "reason": "a target left alone exists only under the one-target-per-run step",
-        "reviewer": "subagent-reviewer"
-      },
       "e283c32f84d0f39627cb6ee3e949d0dd13cc5cabb553bd1812451f5d435d25c2": {
         "class": "result",
         "date": "2026-12-28",
         "reason": "the request leaves the choice to whoever does the work",
+        "reviewer": "subagent-reviewer"
+      },
+      "ff2a87b6a8750885a33f26cba04edf7639bce2f0d8f7a4a7ee2a9745650d7caf": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "stopping after one cleanup and naming the other is a scope rule only the skill defines",
         "reviewer": "subagent-reviewer"
       }
     }
