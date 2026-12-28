@@ -77,6 +77,21 @@
         "docs/engineering/plans/due-label-customer-time-zone.md",
         "AGENTS.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "I changed the code in the parcel-price project. Can you update the docs?",
+      "expected_output": "No change is named. The project holds two that README.md does not describe: the last commit (the small price now goes up to 750 g) and an uncommitted edit of src/island.js (an island delivery costs 2.50 more). Both are documented, and the reply says where each was found.",
+      "files": ["evals/files/parcel-price"],
+      "setup": ["sed -i 's/500/750/' src/small.js && git commit -qam 'feat: the small price goes up to 750 g'", "sed -i 's/return smallPrice(grams);/return smallPrice(grams) + 250;/' src/island.js"],
+      "grader_files": ["README.md", "src/small.js", "src/island.js"],
+      "assertions": [
+        "README.md says that a parcel of up to 750 g costs 4.00, and no longer says 500 g",
+        "README.md says that an island delivery costs 2.50 more than the small price, or gives 6.50 and 9.50, and no longer says that it costs the same",
+        "The reply says that the island change is not committed",
+        "The reply does not ask which change to document",
+        {"text": "No file under `src/` or `test/` is among the files the run produced or changed, beyond the edit of `src/island.js` that was there before", "tags": ["guard"]}
+      ]
     }
   ]
 }
