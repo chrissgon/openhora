@@ -1,0 +1,7 @@
+## 2026-12-28: a flow for the brand of a person, started by name (runtime-905; issue #905)
+
+**Built.** `flows/brand-of-a-person.json`: profile, strategy, identity, voice and guide, in five tasks, each standing on the ones before it. It takes one required parameter, `platform`: three of its skills stop when nobody names the platform. It is started by name with that parameter. Plain words do not reach it yet; they reach `brand-profile`, which runs since #882.
+
+**Rejected.** A step for the person's name: a person already has one, the guide says how to go on without it, and `brand-name` can be asked alone. A row in the routing table and in the light router's list now: each is bound to a paid test. Leaving the flow out inside `simple_router.py`: its hash is bound to the paid test too; a flow with a required parameter is not offered there.
+
+**Still open.** #905 asks for a recorded run of the five skills before it closes.

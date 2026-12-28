@@ -38,6 +38,7 @@ The flow files, one row each, with their tasks in order. A flow file is not a fl
 <!-- generated: flow-files -->
 | Flow | Title | Tasks, in order (key and skill) |
 |---|---|---|
+| `brand-of-a-person` | Brand of a person | `profile` (`brand-profile`), `strategy` (`brand-strategy`), `identity` (`brand-identity`), `voice` (`brand-voice`), `guidelines` (`brand-guidelines`) |
 | `brand` | Brand of a product or company | `strategy` (`brand-strategy`), `name` (`brand-name`), `identity` (`brand-identity`), `voice` (`brand-voice`), `guidelines` (`brand-guidelines`) |
 | `build-feature` | Build a feature, to its pull request | `spec` (`product-feature-spec`), `design` (`eng-architecture`), `tests` (`eng-unit-tests`), `implement` (`eng-implement`), `integration` (`eng-integration-tests`), `review` (`eng-code-review`), `docs` (`eng-docs`), `pull-request` (`ops-pull-request`) |
 | `code-change` | A code change, to its pull request | `implement` (`eng-implement`), `pull-request` (`ops-pull-request`) |
