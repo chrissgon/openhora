@@ -225,3 +225,9 @@ def test_the_terminal_prints_the_fault_word_and_nothing_of_the_file(tmp_path, mo
     write(tmp_path, listed([ANA, ("ana", "x@clinic.example")]))
     code, out, err = run_cli(tmp_path, monkeypatch, capsys)
     assert code == 1 and out.splitlines()[1:] == ["fault: same-name"] and "clinic.example" not in out + err
+
+
+def test_a_recipient_of_several_words_is_the_contact_whose_whole_name_it_is():
+    assert found([ANA, PAULA, BRUNO], "Ana Paula", "draft to Ana Paula saying hello") == [ANA, PAULA]
+    assert found([PAULA, BRUNO], "Ana Paula", "draft to Ana Paula saying hello") == [PAULA]
+    assert found([ANA, BRUNO], "Ana and Bruno", "draft to Ana and Bruno saying hello") == []

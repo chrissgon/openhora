@@ -743,7 +743,8 @@ def answer(need, line, slots, tables, now=None, options=None):
     not an answer. `options` are the options the question stored ([{"value", "label"}]). The account, the mailbox, the message and the folder are options and are answered by the
     foundation's generic answer (the number shown or the word); this answers what is not an option: an address (only addresses and what joins them), a subject and a body (the
     line itself, verbatim, unless it is a question or a request), and the state (its closed words, or the number of its option). Nothing is guessed. A recipient question may
-    carry the contacts listed (`{"value": [name, address]}`): the number shown, or the whole name of exactly one of them, picks it; a typed address wins."""
+    carry the contacts listed (`{"value": [name, address]}`): the number shown, or a line of words that is the whole name of exactly one of them, picks it; an address typed alone
+    wins, and a line that holds anything besides words and numbers (an address beside a name, a comma) picks nobody."""
     update = _answer(need, line, options or [], tables)
     if update is None:
         return None
@@ -753,7 +754,7 @@ def answer(need, line, slots, tables, now=None, options=None):
 def _picked_contact(text: str, options: list):
     """The [name, address] the line picks among the contacts listed, else None."""
     digits = unicodedata.normalize("NFKC", text)
-    if digits.isdigit():
+    if digits.isdecimal() and len(digits) <= NUMBER_DIGITS_MAX:
         return options[int(digits) - 1]["value"] if 1 <= int(digits) <= len(options) else None
     word = fold(text)
     found = [option["value"] for option in options if word and fold(option["value"][0]) == word]
@@ -771,7 +772,8 @@ def _answer(need, line, options, tables):
     if need == "to":
         toks = tokenize(text)
         if not toks or any(t.kind != "addr" and not (_is_comma(t) or (t.kind == "word" and t.norm in joiners)) for t in toks):
-            picked = _picked_contact(text, options)
+            words = toks and all(t.kind in ("word", "num") for t in toks)      # `fold` drops an address, a comma and a reference: a line with one is not a name, and picks nobody
+            picked = _picked_contact(text, options) if words else None
             return {"to": [picked[1]], "_contact": list(picked)} if picked else None
         out = []
         for t in toks:

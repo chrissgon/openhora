@@ -238,3 +238,28 @@ def test_a_mail_draft_takes_the_same_path(world, clock, monkeypatch):
     model, out = start(world, monkeypatch, PAULA, name="mail-draft", line="Draft an e-mail to Ana Paula saying " + BODY, groups=OWNER + ("mail-organize",))
     assert out["reply"] == question(world, PAULA), out["reply"]
     sent_to(world, phone(world, "1"), PAULA[1])
+
+
+@pytest.mark.parametrize("reply", ["Ana Paula: new@other.example", "Ana Paula, new@other.example", "Ana Paula <new@other.example>", "new@other.example Ana Paula", "Ana new@other.example",
+                                   "Ana, Paula", "Ana Paula#3", "\u1369", "1" * 5000])
+def test_an_answer_that_holds_more_than_a_name_or_a_number_picks_nobody(world, clock, monkeypatch, reply):
+    start(world, monkeypatch, ANA, ("Paula", "paula@clinic.example"), PAULA)
+    no_card(world, phone(world, reply))
+
+
+def test_a_draft_to_a_name_of_two_words_that_the_closed_forms_read_is_listed(world, clock, monkeypatch):
+    _, out = start(world, monkeypatch, PAULA, to=None, name="mail-draft", line="Draft an e-mail to Ana Paula saying " + BODY, groups=OWNER + ("mail-organize",))
+    assert out["reply"] == question(world, PAULA), out["reply"]
+
+
+def test_a_name_of_the_text_is_not_offered_when_the_text_differs_from_the_line_by_blanks(world, clock, monkeypatch):
+    _, out = start(world, monkeypatch, ("Joana", "joana@clinic.example"), to=None, body="Joana arrived", line="Send an e-mail saying Joana  arrived")
+    assert out["reply"] == today(world, None), out["reply"]
+
+
+def test_the_right_to_read_taken_away_after_the_question_shows_no_address(world, clock, monkeypatch):
+    start(world, monkeypatch, PAULA, body=None, line="Send an e-mail to Ana Paula")
+    setup(world, monkeypatch, interpret=op("mail-send", {"to": "Ana"}), groups=("read", "talk", "interpret", "mail-send"))
+    out = phone(world, "1")
+    no_card(world, out)
+    assert "clinic.example" not in out["reply"], out["reply"]

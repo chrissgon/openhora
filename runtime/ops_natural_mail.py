@@ -557,8 +557,9 @@ def _recipient_question(ctx: dict, slots: dict, channel, sender, said) -> dict:
     pairs, fault = contacts.load(ctx["cfg"].get("data_dir"))
     if fault:
         return _ask("to", "NW_MAIL_CONTACTS_FAULT")
-    rest = (said or [""])[0]
+    rest = " ".join((said or [""])[0].split())
     for part in (slots.get("body"), slots.get("subject")):          # a name the person only wrote in the subject or the text is not a recipient
+        part = " ".join(str(part or "").split())          # a span and the line may differ by blanks alone
         at = rest.rfind(part) if part else -1
         if at >= 0:
             rest = rest[:at] + " " + rest[at + len(part):]
@@ -570,11 +571,12 @@ def _recipient_question(ctx: dict, slots: dict, channel, sender, said) -> dict:
 
 
 def _ask_recipient_again(ctx: dict, slots: dict, channel, sender, said):
-    """None when the contact picked still has the address picked (or none was picked), else the recipient question again, with today's list and the pick dropped."""
+    """None when the contact picked still has the address picked (or none was picked) and the caller may still read the mailbox, else the recipient question again, with
+    today's list and the pick dropped."""
     if turn_gate.origin_of(slots, "to", "line-span") != "contact":
         return None
     pairs, _fault = contacts.load(ctx["cfg"].get("data_dir"))
-    if tuple(slots.get("_contact") or ()) in pairs:
+    if tuple(slots.get("_contact") or ()) in pairs and item_refs.may_read(ctx, channel, sender):
         return None
     dropped = {"to": None, "_contact": None}
     question = _recipient_question(ctx, {**slots, **dropped}, channel, sender, said)
@@ -592,6 +594,10 @@ def _compose_args(ctx: dict, op: str, slots: dict, channel=None, sender=None, sa
     account_origin = _account_origin(slots)          # S41-7: the one named (or picked), else the project's configuration
     if not slots.get("to"):
         return _recipient_question(ctx, slots, channel, sender, said)
+    if not item_refs.may_read(ctx, channel, sender):          # the right was taken away after the pick: the next question must not show the address
+        again = _ask_recipient_again(ctx, slots, channel, sender, said)
+        if again:
+            return again
     to = _joined(slots["to"])
     if not slots.get("subject") and not slots.get("_ai_subject"):
         return _ask("subject", "NW_MAIL_ASK_SUBJECT", to=to)

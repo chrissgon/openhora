@@ -12,7 +12,7 @@ an address: runtime/ops_natural_mail.py lists the names that can be meant, each 
                                   turns the whole list off, and the word is one of FAULTS. The file is read at each call, never cached.
   candidates(pairs, to, rest)     the pairs a recipient can mean. `rest` is the person's line without its subject and body. With `to` (the name the reading gave): it must
                                   stand in `rest` as a whole word, else nobody; then every contact with a word equal to it (folded), or one letter away when both have 4
-                                  letters or more; when somebody fits, also every contact whose whole name stands in `rest`. With no `to`: every contact whose whole name
+                                  letters or more (a `to` of several words: the contact whose whole name it is); when somebody fits, also every contact whose whole name stands in `rest`. With no `to`: every contact whose whole name
                                   stands in `rest`. Two names with one address are one row; more than ROWS_MAX rows are nobody (a list is never cut in silence).
   python3 runtime/contacts.py --project <dir>
                                   prints the file's path, then the list or the fault word, and warns when others can read the file. Terminal only.
@@ -150,7 +150,10 @@ def candidates(pairs: list, to, rest: str) -> list:
         if not stands(to):
             return []
         wanted = natural_writes_mail.fold(to)
-        fits = [pair for pair in pairs if any(_near(wanted, word) for word in natural_writes_mail.fold(pair[0]).split())]
+        if " " in wanted:          # several words (the closed forms give a name whole): the contact whose whole name it is
+            fits = [pair for pair in pairs if natural_writes_mail.fold(pair[0]) == wanted]
+        else:
+            fits = [pair for pair in pairs if any(_near(wanted, word) for word in natural_writes_mail.fold(pair[0]).split())]
         found = [pair for pair in pairs if pair in fits or pair in whole] if fits else []
     else:
         found = whole
