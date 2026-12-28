@@ -167,7 +167,7 @@ def test_the_compose_call_is_exactly_five_lines_and_holds_nothing_of_the_message
     user = model.of("compose")[0]["user"]
     assert user.split("\n") == expected_user() and len(user.split("\n")) == 5
     assert leaks_into(user) == [], "no word of the planted subject, text or sender address"
-    assert model.of("compose")[0]["system"] == mail_compose.prompt_template(), "the same pinned compose prompt"
+    assert model.of("compose")[0]["system"] == mail_compose.prompt_template() + "\n" + mail_compose.REPLY_RULE, "the same pinned compose prompt, and the sentence of a reply"
     interpret = model.of("interpret")[0]["user"]
     assert LINE in interpret, "the interpreter's call is the person's line, as before"
 

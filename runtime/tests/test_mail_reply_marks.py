@@ -6,9 +6,17 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_mail_reply_marks.py
 """
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import pytest
 
+import standin_tree as st
+from test_mail_reply_compose_flow import SENDER
+
 from test_mail_reply_compose_flow import card_lines, clock, forget, mail_compose, mail_reply_compose, op, phone, prepare, text_of, world  # noqa: F401
+
+ops_core = st.load("ops_core")
 
 
 @pytest.mark.parametrize("body,line", [
@@ -41,10 +49,10 @@ def test_an_hour_an_apostrophe_a_title_and_a_later_colon_are_no_mark(body, line)
 
 @pytest.mark.parametrize("body,answer,calls", [
     ("meu novo numero \u00e9 555-0142", "Ol\u00e1, mudei de n\u00famero. Obrigada.", 1),
-    ("o formulario esta em www.casa.example/f e fecha sexta", "O formul\u00e1rio fecha na sexta. Obrigado.", 0),
-    ("me escreve em bia@casa.example", "Pode me escrever. Obrigada.", 0),
+    ("o formulario esta em www.casa.example/f e fecha sexta", "O formul\u00e1rio fecha na sexta. Obrigado.", 1),      # the answer lost the mark of the link
+    ("me escreve em bia@casa.example", "Pode me escrever. Obrigada.", 1),
 ])
-def test_a_number_a_link_or_an_address_the_model_would_drop_keeps_the_persons_words(monkeypatch, body, answer, calls):
+def test_a_number_a_link_or_an_address_the_model_drops_keeps_the_persons_words(monkeypatch, body, answer, calls):
     asked = []
     monkeypatch.setattr(mail_compose, "available", lambda *a: True)
     monkeypatch.setattr(mail_compose, "write", lambda *a, **k: asked.append(1) or {"composed": True, "body": answer, "subject": None})
@@ -95,3 +103,92 @@ def test_the_answer_to_what_should_the_reply_say_is_worded_unless_it_is_marked(w
     assert asked["reply"].endswith("?") and not asked.get("resend")
     out = phone(world, answer)
     assert out["resend"] and len(model.of("compose")) == calls
+
+
+# --- a link or an address goes to the model as a mark and comes back as the person wrote it -------------------------------------------------------
+
+
+def stand_in(monkeypatch, answer):
+    """`write` replaced by one that answers `answer`; returns the list of (the text asked, the keyword arguments) of each call."""
+    asked = []
+    monkeypatch.setattr(mail_compose, "available", lambda *a: True)
+    monkeypatch.setattr(mail_compose, "write", lambda *a, **k: asked.append((a[5], k)) or {"composed": True, "body": answer, "subject": None})
+    return asked
+
+
+def reply(body, language="pt-BR"):
+    return mail_reply_compose.worded({"cfg": {"language": language}}, "messaging", "s", body)
+
+
+@pytest.mark.parametrize("body,sent,answer,back", [
+    ("o formulario esta em www.casa.example/f, fecha sexta", "o formulario esta em \u27e61\u27e7, fecha sexta",      # validate: allow english-only -- a Portuguese line under test
+     "O formul\u00e1rio est\u00e1 em \u27e61\u27e7 e fecha na sexta.", "O formul\u00e1rio est\u00e1 em www.casa.example/f e fecha na sexta."),
+    ("manda pra bia@casa.example e pro Leo.Reis+x@casa.example.", "manda pra \u27e61\u27e7 e pro \u27e62\u27e7.",      # validate: allow english-only -- a Portuguese line under test
+     "Envie para \u27e62\u27e7 e \u27e61\u27e7.", "Envie para Leo.Reis+x@casa.example e bia@casa.example."),
+    ("veja (https://casa.example/n/4821?dia=12&p=3) ate dia 9", "veja (\u27e61\u27e7) ate dia 9",      # validate: allow english-only -- a Portuguese line under test
+     "Veja \u27e61\u27e7 at\u00e9 o dia 9.", "Veja https://casa.example/n/4821?dia=12&p=3 at\u00e9 o dia 9."),
+    ("o site e casa.example/Loja", "o site e \u27e61\u27e7", "O site \u00e9 \u27e61\u27e7.", "O site \u00e9 casa.example/Loja."),      # validate: allow english-only -- a Portuguese line under test
+])
+def test_a_link_or_an_address_is_sent_as_a_mark_and_put_back_as_typed(monkeypatch, body, sent, answer, back):
+    asked = stand_in(monkeypatch, answer)
+    assert reply(body) == (back, True)
+    assert asked == [(sent, {"reply": True, "marks": True})]
+
+
+@pytest.mark.parametrize("answer", [
+    "Segue o link. Obrigada.",      # lost
+    "Veja \u27e61\u27e7 ou \u27e61\u27e7.",      # doubled
+    "Veja \u27e61\u27e7 e \u27e62\u27e7.",      # invented
+    "Veja \u27e6 1 \u27e7.",      # changed
+    "Veja \u27e61\u27e7.\u27e7",      # a piece of one
+])
+def test_an_answer_without_each_mark_exactly_once_is_not_taken(monkeypatch, answer):
+    body = "veja https://casa.example/a"
+    stand_in(monkeypatch, answer)
+    assert reply(body) == (body, False)
+
+
+def test_a_text_that_already_holds_the_marks_form_is_not_asked_when_it_has_a_link(monkeypatch):
+    asked = stand_in(monkeypatch, "x \u27e61\u27e7")
+    body = "o item \u27e61\u27e7 esta em www.casa.example"
+    assert reply(body) == (body, False) and asked == []
+
+
+def test_the_marks_own_numbers_are_never_the_persons(monkeypatch):
+    body = "sao 1 e a lista esta em www.casa.example"
+    stand_in(monkeypatch, "A lista est\u00e1 em \u27e61\u27e7.")      # the person's "1" is gone: the "1" of the mark does not stand for it
+    assert reply(body) == (body, False)
+
+
+@pytest.mark.parametrize("line,body", [
+    ("responde a Marlene texto exato: veja www.casa.example", "veja www.casa.example"),
+    ("responde a Marlene: veja www.casa.example", "veja www.casa.example"),
+])
+def test_a_dictated_text_with_a_link_is_untouched(world, clock, monkeypatch, line, body):
+    model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": body}))
+    out = phone(world, line)
+    assert text_of(card_lines(world, out)) == [body] and model.of("compose") == []
+
+
+def test_the_model_never_sees_the_link_and_a_reply_alone_gets_the_two_sentences(world, clock, monkeypatch):
+    answer = json.dumps({"subject": "x", "body": "Veja \u27e61\u27e7."}, ensure_ascii=False)
+    body = "veja https://casa.example/a"
+    model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": body}), compose=answer)
+    out = phone(world, "responde a Marlene " + body)
+    assert text_of(card_lines(world, out)) == ["Veja https://casa.example/a."]
+    call = model.of("compose")[0]
+    assert "casa.example" not in call["system"] + call["user"]
+    assert call["system"] == mail_compose.prompt_template() + "\n" + mail_compose.REPLY_RULE + "\n" + mail_compose.MARK_RULE
+
+
+def test_a_new_email_gets_the_pinned_prompt_byte_for_byte(world, clock, monkeypatch):
+    model = prepare(world, monkeypatch, interpret="{}")
+    ctx = ops_core.context(world["path"])
+    mail_compose.write(ctx, "messaging", SENDER, ["ana@casa.example"], None, "diga oi e mande www.casa.example", True)
+    assert model.of("compose")[0]["system"].encode("utf-8") == Path(mail_compose.PROMPT_FILE).read_bytes()
+
+
+def test_a_reply_with_no_link_gets_the_reply_sentence_and_not_the_mark_sentence(world, clock, monkeypatch):
+    model = prepare(world, monkeypatch, interpret=op("mail-reply", {"target": "Marlene", "body": "aceito"}))      # validate: allow english-only -- the Portuguese span under test
+    phone(world, "responde a Marlene aceito")      # validate: allow english-only -- the Portuguese line under test
+    assert model.of("compose")[0]["system"] == mail_compose.prompt_template() + "\n" + mail_compose.REPLY_RULE
