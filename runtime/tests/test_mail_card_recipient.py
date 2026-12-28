@@ -154,7 +154,7 @@ def test_limit_63_the_contract_says_a_typed_address_and_no_other():
     assert "mail_revise.typed_recipient" in text and "`ops_card_revise._recipient`" in text and "{\"recipient\": \"<address>\"}" in text and "(for a change of the text, strict JSON with exactly the two keys," in text
     assert "the card's subject and body reach the provider for it" in text, "the privacy price of the model call is stated in the limit"
     assert "`mail_revise.typed_new_address`" in text and "passes no `fallback=`" in text and "a quotation mark left open leaves the address undecided" in text, "the refusal beside a text answer, the missing fallback and the quote rule are stated"
-    assert "`mail_revise.types_address`" in text and "a whole address outside quotation marks" in text and "read as a new request for a time" in text, "what reaches the model: an address in the line, and the time lines that do not"
+    assert "`mail_revise.types_address`" in text and "a whole address outside quotation marks" in text and "reaches the model, as on the card of an event (S41-11)" in text, "what reaches the model: an address in the line, and a line that is mostly a time"
     assert "`mail_revise.only_an_address`" not in text and "except when the model answers an empty recipient to a line that types an address the card does not hold, with no quoted text" in text, "only then the line may be a new request (issue 1381)"
     assert (old_sentence in f"planted {old_sentence} text") is True, "vacuity: the check above sees the old sentence when it is there"
 
@@ -507,9 +507,8 @@ def test_a_line_with_no_whole_address_and_no_word_that_asks_for_a_change_reaches
     assert f.revise(world, old, sha, line) == {"pass": True} and len(model.of("revise")) == 1 and f.open_cards(world) == [old]
 
 
-def test_a_time_change_such_as_troca_15h_por_16h_stops_at_the_gate_because_the_code_guard_new_request_reads_it_as_a_new_request(world, clock, monkeypatch):
-    """Why `troca 15h por 16h` never reaches the model on a mail card: `turn_gate.new_request` (the code guard that holds the reminders' and closed forms' words) reads a time in it, so `_recognised`
-    is true and the line is the event family's, as "muda para as 10h" is. By design (S41-11), not a gap of this package. The twin without a time, "troca R$ 15 por R$ 16", reaches the model."""
+def test_a_time_change_such_as_troca_15h_por_16h_stops_at_the_narrow_gate_of_an_exact_text_card(world, clock, monkeypatch):
+    """The live card is a text sent as written: its narrow gate still leaves a line `turn_gate.new_request` reads as a time to code. A card the model worded reads it (test_mail_card_any_line.py)."""
     model, old, sha = f.live_card(world, monkeypatch)
     assert turn_gate.new_request("troca 15h por 16h") is not None and f.check(world, old, sha, "troca 15h por 16h") is None      # validate: allow english-only -- the Portuguese line under test
     assert turn_gate.new_request("troca R$ 15 por R$ 16") is None and f.check(world, old, sha, "troca R$ 15 por R$ 16") == "mail"      # validate: allow english-only -- the Portuguese line under test

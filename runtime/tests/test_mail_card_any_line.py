@@ -135,3 +135,34 @@ def test_a_new_recipient_of_an_exact_text_card_keeps_the_mark(world, clock, monk
     model, old, sha = exact_card(world, monkeypatch, revise=json.dumps({"recipient": "ana@client.example"}))
     got = revise(world, old, sha, "troque o destinatário para ana@client.example")      # validate: allow english-only -- a change of the recipient
     assert says(got["say"], "RV_DONE_RECIPIENT") and marked(world, got["resend"])
+
+
+# --- a line that is mostly a time (the condition of S41-11, as on an event card) ------------------------------------------------------------------------------
+
+
+def test_a_line_that_is_mostly_a_time_changes_the_e_mail(world, clock, monkeypatch):
+    model, old, sha = plain_card(world, monkeypatch, revise=hostile(PLAIN.replace("16h", "15h"), SUBJECT))
+    got = revise(world, old, sha, "a reunião é as 15h, não as 16h")      # validate: allow english-only -- the line under test
+    assert says(got["say"], "RV_DONE_MAIL") and got["resend"] != old and len(model.of("revise")) == 1
+
+
+@pytest.mark.parametrize("answer", [None, "not json", json.dumps({"recipient": ""}), "same"], ids=["slow", "not-json", "no-recipient", "same"])
+def test_a_reminder_said_on_an_e_mail_card_goes_on_whatever_the_model_did_not_change(world, clock, monkeypatch, answer):
+    model, old, sha = plain_card(world, monkeypatch, revise=same() if answer == "same" else answer)
+    line = "me lembra as 16h"      # validate: allow english-only -- a reminder
+    assert check(world, old, sha, line) == "mail"
+    assert revise(world, old, sha, line) == {"pass": True}
+    assert len(model.of("revise")) == 1 and open_cards(world) == [old] and status(world, old) == "open"
+
+
+def test_an_exact_text_card_does_not_read_a_reminder(world, clock, monkeypatch):
+    model, old, sha = exact_card(world, monkeypatch, revise=same())
+    assert check(world, old, sha, "me lembra as 16h") is None and model.of("revise") == []      # validate: allow english-only -- a reminder
+
+
+def test_a_bare_time_that_answers_an_open_question_is_still_the_questions(world, clock, monkeypatch):
+    model, old, sha = plain_card(world, monkeypatch, revise=same())
+    assert check(world, old, sha, "16h") == "mail", "vacuity: with no question open the line reaches the model"
+    ops_natural = st.load("ops_natural")
+    monkeypatch.setattr(ops_natural, "peek", lambda ctx, said, channel, sender, claim=True: said == "16h")      # the sender's open question takes the line
+    assert check(world, old, sha, "16h") is None and model.of("revise") == []

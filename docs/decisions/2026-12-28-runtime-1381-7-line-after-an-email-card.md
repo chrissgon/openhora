@@ -2,7 +2,9 @@
 
 **Decision.** On the card of an e-mail that can be revised, the lists of words that chose which lines reach the revise call stop deciding. Every line code does not own goes to the same call as before. A line that quotes no text and leaves the e-mail as it was goes on to the interpreter as a normal line. The prompts, the catalog and the protocol are unchanged, and the checks on the model's answer stay. The recipients never go to the model.
 
-**What code still owns.** A card word, a closed form, a reminder or a write code reads by itself, a greeting, a command, a line with no letter, the project switch in words, help in words and a line about a file just sent.
+**A line that is mostly a time** (the supervisor, 2026-12-28): a reminder, a bare time or a write said in words reaches the model on an e-mail card, as on an event card, and goes on to code's own path when the e-mail did not change, a failed call included.
+
+**What code still owns.** A card word, a closed form, the answer to an open question, a greeting, a command, a line with no letter, the project switch in words, help in words and a line about a file just sent.
 
 **The mark of an exact text.** A text the person marked as exact keeps the narrow gate of word lists. Nothing recorded the mark, so the pending decision now keeps it (`exact_text` in its payload, set by the new store function `pending_mark`); a revised card keeps it, and a new card that cannot keep it is not left open. A closed conversation keeps the narrow gate too.
 

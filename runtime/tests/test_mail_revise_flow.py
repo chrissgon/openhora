@@ -296,7 +296,7 @@ def test_the_new_card_keeps_the_recipients_and_the_account_even_when_the_model_n
 
 def test_a_line_code_recognises_a_word_that_decides_a_card_a_command_and_a_greeting_are_not_a_change(world, clock, monkeypatch):
     model, old, sha = live_card(world, monkeypatch)
-    for line in ("aprovo", "sim", "não", "/pending", "oi", "me lembra de ligar amanhã às 9h", "quais são meus lembretes", "o que está pendente?"):      # validate: allow english-only -- the Portuguese lines under test
+    for line in ("aprovo", "sim", "não", "/pending", "oi", "quais são meus lembretes", "o que está pendente?"):      # validate: allow english-only -- the Portuguese lines under test
         assert check(world, old, sha, line) is None, line
     assert model.of("revise") == []
     assert check(world, old, sha, INSTRUCTION) == "mail", "vacuity: the live line is one"
