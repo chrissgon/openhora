@@ -297,9 +297,9 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
        question mark: `gate`. A payload under "<tmp>/" (a file the skill writes in a folder it makes under the
        temporary folder) is matched by its last part against facts["gate_files"], the files found under the run's
        returned temporary folder.
-    3. No file changed, or only the state file (path_rule.STATE) changed, and the reply asks (rule 1 above, with
-       the skill's own asking openings too): `question`. A run that changed only the state file and asks
-       nothing goes on to rules 6 and 7.
+    3. No file changed, or no declared output was written and every changed path is the state file (path_rule.STATE)
+       or lies under the local folder (path_rule.LOCAL_DIR), and the reply asks (rule 1 above, with the skill's
+       own asking openings too): `question`. Such a run that asks nothing goes on to rules 6 and 7.
     4. No file changed; a declared output is already in the copy (facts["outputs_present"]); the reply does not
        open with an asking opening, does not hold "Recommended:", and its last line does not end with a question
        mark: `done` (nothing was left to write: the delivery is the document already there).
@@ -311,7 +311,7 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
        `draft_with_questions`.
     9. A declared output without a placeholder is missing: `unclassified`. When the run wrote one path of a group of
        facts["one_of_outputs"], the other paths of that group are not missing; a path that was only there already
-       does not count.
+       does not count, and a path the run deleted stays missing.
     10. Otherwise: `done`.
 
     With facts, "the reply's last line ends with a question mark" also holds when the reply closes with a list of
@@ -350,10 +350,14 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
             seen = any(skill_meta.matches([payload], p) for p in left)
         if seen:
             return "gate", "the run wrote the file of its confirmation gate and asks for approval"
-    # For telling `question` from the other endings, a change limited to the state file counts as having written
-    # nothing (WP-2.13): the skills write their open questions and decisions there when they stop to ask.
-    state_only = bool(changed) and all(p == path_rule.STATE for p in changed)
+    # For telling `question` from the other endings, a change limited to the state file and to working files under the
+    # local folder counts as having written nothing (WP-2.13, #882): the skills write their open questions and decisions
+    # in the state file when they stop to ask, and one measures into a working file before its stop rules.
+    state_only = bool(changed) and not outputs_written and all(
+        p == path_rule.STATE or p.startswith(path_rule.LOCAL_DIR) for p in changed)
     if (not changed or state_only) and _asks(response, lines, openings, yes_no=True, facts=facts):
+        if state_only and any(p != path_rule.STATE for p in changed):
+            return "question", "only working files and the state file changed and the reply asks"
         return "question", ("only the state file changed and the reply asks" if state_only
                             else "no file changed and the reply asks")
     if not changed:
@@ -371,6 +375,7 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
     if any(OPEN_MARK.search(text or "") for text in output_texts) or last_asks:
         return "draft_with_questions", "a declared output was written and a question is open"
     spared = {p for group in facts.get("one_of_outputs") or [] if set(group) & set(outputs_written) for p in group}
+    spared -= set(changes.get("deleted") or [])
     outputs_missing = [p for p in outputs_missing if p not in spared]
     if outputs_missing:
         return "unclassified", "a declared output was written and another is missing: " + ", ".join(outputs_missing)

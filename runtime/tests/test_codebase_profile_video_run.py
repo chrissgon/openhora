@@ -31,6 +31,9 @@ ASKING = r'''Nothing was written: one decision is missing.
 '''
 BRANCH = r'''
 if [ -f "$(dirname "$0")/asks" ]; then
+  if [ -f "$(dirname "$0")/works" ]; then
+    mkdir -p "$cwd/.workbench-local/video"; echo '{"files": {"own": 0, "reference": 1}}' > "$cwd/.workbench-local/video/aggregate.json"
+  fi
   case "$skill" in eng-codebase-map|brand-profile|brand-video-identity) cp "$(dirname "$0")/asks" "$out/response.md"; exit 0 ;; esac
 fi
 if [ "$skill" = eng-codebase-map ]; then
@@ -128,6 +131,18 @@ def test_the_asking_reply_of_the_skill_is_a_question_and_nothing_comes_back(tree
     assert (out["status"], out["ending"]) == ("ok", "question"), out
     assert ops.pending(path, out["pending_id"])["kind"] == "question"
     assert out["returned"] == []
+
+
+def test_a_video_identity_that_stops_after_its_working_file_is_a_question_and_is_not_released(tree):
+    """The skill writes its aggregate under .workbench-local/ before stop rules 2 and 3 ask (#882)."""
+    (tree["adapter"] / "asks").write_text(ASKING, encoding="utf-8")
+    (tree["adapter"] / "works").write_text("1\n", encoding="utf-8")
+    path, out = started(tree, "brand-video-identity", "Write my video identity.")
+    assert (out["status"], out["ending"]) == ("ok", "question"), out
+    assert ops.pending(path, out["pending_id"])["kind"] == "question"
+    with pytest.raises(ops_core.OpsError):
+        ops.release(path, out["pending_id"])
+    assert not (tree["project"] / "docs" / "brand" / "video-identity.md").exists()
 
 
 def script(skill: str, name: str, *args) -> subprocess.CompletedProcess:

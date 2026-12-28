@@ -37,12 +37,15 @@ NO_MANIFEST = {
     "ops-repo-baseline": "a run's copy holds no history and no file with what looks like a credential, so it would report a repository as clean",
 }
 
-# A routed skill is in a pack of its area (#882), or it is named here with why it is in none.
-IN_NO_PACK = {
+# Every skill of skills/ has a manifest and is in a pack in use (runtime/roles.json), or it is named here with why (#882).
+NOT_IN_USE = {
     **REFUSED,
     **NO_MANIFEST,
+    "asst-answer": "it is of the optional assistant area: `ask` runs it once a project gives an area agent the pack `assistant`",
     "eng-security-review": "it reads the security alerts through the code host, which a run does not have",
+    "mkt-engage": "it runs through the marketing area agent's handlers, and packs/marketing.txt is not in use",
     "mkt-video-animations": "only the video operation runs it",
+    "mkt-vote-round": "it runs through the marketing area agent's handlers, and packs/marketing.txt is not in use",
 }
 
 
@@ -92,15 +95,14 @@ def test_the_manifests_of_routed_skills_in_no_pack_in_use_are_bound_to_the_skill
                 assert (folder / "scripts" / check[0]).is_file() and check[0] in text, (name, check)
 
 
-def test_every_routed_skill_is_in_a_pack_or_is_named_with_why_it_is_in_none():
-    # "default" and "all" hold every skill: they say nothing of which area agent may run one.
-    packs = [p.stem for p in (REPO / "packs").glob("*.txt") if p.stem not in ("default", "all")]
-    packed = {name for pack in packs for name in plan.resolve_pack(pack, str(REPO))}
-    names = set(routed_skills())
-    left = sorted(names - packed - set(IN_NO_PACK))
-    assert not left, f"routed skills in no pack and with no reason: {left}"
-    stale = sorted(n for n in IN_NO_PACK if n in packed or n not in names)
-    assert not stale, f"named as in no pack, and in one (or not routed): {stale}"
+def test_every_skill_is_in_a_pack_in_use_with_a_manifest_or_is_named_with_why_it_is_not():
+    names = {p.parent.name for p in (REPO / "skills").glob("*/SKILL.md")}
+    in_use = set(manifest.skills_in_use(str(REPO)))
+    runs = {n for n in names & in_use if os.path.isfile(manifest.path(str(REPO), n))}
+    left = sorted(names - runs - set(NOT_IN_USE))
+    assert not left, f"skills with no manifest or in no pack in use, and with no reason: {left}"
+    stale = sorted(n for n in NOT_IN_USE if n in runs or n not in names)
+    assert not stale, f"named as not run, and in a pack in use with a manifest (or no skill): {stale}"
 
 
 def test_the_two_checking_skills_are_refused_because_a_runs_copy_leaves_out_what_they_check(tmp_path):

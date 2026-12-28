@@ -205,6 +205,25 @@ def test_an_output_of_a_group_that_was_only_there_already_settles_nothing():
     assert ending("The map is written.", wrote(report), written=[report], missing=[MAPS[1]], facts=facts) == "unclassified"
 
 
+def test_an_output_of_a_group_that_the_run_deleted_is_still_missing():
+    changes = {**NONE, "created": [MAPS[1]], "deleted": [MAPS[0]]}
+    assert ending("The map is written.", changes, written=[MAPS[1]], missing=[MAPS[0]], facts=MAPPER) == "unclassified"
+
+
+WORKING = ".workbench-local/video/aggregate.json"
+ASKS = "Nothing was written: one decision is missing.\n\n1. Which one? Recommended: the first."
+
+
+@pytest.mark.parametrize("paths", [[WORKING], [WORKING, "docs/workbench/state.md"]], ids=["working file", "and the state"])
+def test_rule_3_question_when_only_working_files_and_the_state_file_changed(paths):
+    assert ending(ASKS, {**NONE, "created": paths}) == "question"
+
+
+def test_a_written_output_under_the_local_folder_is_not_a_working_file():
+    draft = ".workbench-local/plan.md"
+    assert ending(ASKS, wrote(draft), written=[draft]) == "draft_with_questions"
+
+
 def test_a_skill_with_no_group_and_a_missing_output_is_still_unclassified():
     assert ending("The map is written.", wrote(MAPS[0]), written=[MAPS[0]], missing=[MAPS[1]],
                   facts=dict(MAPPER, one_of_outputs=[])) == "unclassified"
