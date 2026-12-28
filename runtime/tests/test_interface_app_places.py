@@ -1307,3 +1307,15 @@ out.again = count().map((n, i) => n - before[i]);
 """)
     assert out["drawn"] == [False, 1], "a failed read of the versions is said in the panel, never waited for"
     assert out["again"] == [1, 1, 1]
+
+
+@needs_node
+def test_a_failed_read_of_the_versions_is_not_said_as_the_panels_failure_while_another_read_is_out(tmp_path):
+    out = mount_run(tmp_path, r"""
+fail.sourceVersions = apiError(500, "internal", "boom");
+api.whatLeaves = () => new Promise(() => {});
+const t = setup(R.objectHash(PID, "source", SID));
+await settle(); t.redraw();
+out.drawn = [t.panel().textContent.includes("Loading..."), buttons(t.panel(), "Try again").length];
+""")
+    assert out["drawn"] == [True, 0]
