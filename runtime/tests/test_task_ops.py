@@ -16,6 +16,7 @@ import sys
 import pytest
 
 import standin_tree as st
+from unreadable_kit import bytes_of, unreadable
 
 lab = st.load("lab")
 ops = st.load("ops")
@@ -223,6 +224,25 @@ def test_a_run_with_both_causes_says_both_each_with_its_files(tree, monkeypatch)
     assert card["payload"]["not_placed"] == [MARKET, other]
     assert [CHANGED, {}] in card["payload"]["notes"] and [NOT_READ, {}] in card["payload"]["notes"]
     assert card["body"].rstrip().splitlines()[-2:] == [f"- not placed: {other}", f"- not read: {MARKET}"]
+
+
+@pytest.mark.parametrize("when", ["before-the-run", "during-the-run"])
+def test_a_file_that_cannot_be_read_is_never_replaced(tree, monkeypatch, when):
+    market = tree["project"] / MARKET
+
+    def take_the_permission():
+        market.parent.mkdir(parents=True, exist_ok=True)
+        market.write_text("the person's\n")
+        unreadable(monkeypatch, market)
+
+    if when == "before-the-run":
+        take_the_permission()
+    made = meanwhile(tree, monkeypatch, lambda result, project: take_the_permission() if when == "during-the-run" else None)
+    card = made["card"]
+    assert bytes_of(market) == b"the person's\n" and made["out"]["task_state"] == "waiting"
+    assert card["payload"]["not_placed"] == [MARKET] and [NOT_READ, {}] in card["payload"]["notes"]
+    assert [CHANGED, {}] not in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not read: {MARKET}"
 
 
 def test_the_card_says_that_the_new_version_may_replace_the_text_that_is_there():
