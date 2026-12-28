@@ -127,3 +127,203 @@ def test_a_second_card_that_arrived_by_itself_is_not_named(world):
     world.bridge.tick()
     world.say("sim")
     assert nothing_decided(world) and pk.said(world.texts()[-1].split("\n")[0], "WORD_LIST_HEAD")
+
+
+# --- by position: a plan and an acceptance ---------------------------------------------------------------------------------------------------------------
+
+
+def test_the_list_and_the_reply_name_the_request(world):
+    rows = plans(world, 1, 2)
+    assert rows == ["1. plan: request 11: Launch page 11", "2. plan: request 12: Launch page 12"]
+    world.say("approve 2")
+    assert approvals(world) == [(2, "b" * 64)]
+    assert world.texts()[-1] == "I approved item 2: request 12: Launch page 12. If it was not this one, ask me to cancel it."
+
+
+def test_a_sender_who_may_not_cancel_is_not_told_to_ask_for_it(world):
+    requests(world)
+    groups = [g for g in GRANTS if g not in ("reject-cancel", "brakes")]
+    world.config["channels"] = {"messaging": groups}
+    world.items[1], world.items[2] = plan(1), plan(2)
+    world.bridge.tick()
+    world.say("sim")
+    world.say("approve 1")
+    assert approvals(world) == [(1, "a" * 64)] and world.texts()[-1] == "I approved item 1: request 1: Launch page 1."
+
+
+@pytest.mark.parametrize("what,cancel", [("deliveries", False), ("subtasks", True), (None, False)])
+def test_an_acceptance_promises_to_cancel_only_when_new_tasks_join_the_request(world, what, cancel):
+    requests(world)
+    items = [decision("acceptance", n, task_id=20 + n, payload={"what": what} if what else {}) for n in (1, 2)]
+    listed(world, *items)
+    world.say("approve 1")
+    assert [a for a, _ in approvals(world)] == [1]
+    assert ("ask me to cancel" in world.texts()[-1]) is cancel and world.texts()[-1].startswith("I approved item 1: request 21: ")
+
+
+def test_a_position_rejects_at_once_and_names_the_item(world):
+    plans(world, 1, 2)
+    world.say("reject 2")
+    assert rejections(world) == [2] and world.texts()[-1] == "I rejected item 2: request 12: Launch page 12."
+
+
+def test_reject_all_names_each_item(world):
+    plans(world, 1, 2, 3)
+    world.say("todos n\u00e3o")
+    assert sorted(rejections(world)) == [1, 2, 3]
+    assert world.texts()[-3:] == [f"I rejected item {n}: request {10 + n}: Launch page {10 + n}." for n in (1, 2, 3)]
+
+
+def test_an_approval_that_fails_never_says_approved(world):
+    plans(world, 1, 2)
+    world.fake.answers["approve"] = world.fake.OpsError("the store is busy", 1)
+    world.say("approve 1")
+    assert not any("I approved" in t for t in world.texts())
+
+
+# --- by position: effects ----------------------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("word", SHOWN_AGAIN + [None, "brand-new-word"])
+def test_an_effect_that_is_not_on_the_closed_list_is_shown_again_and_not_approved(world, monkeypatch, word):
+    if word not in WORDS:      # no grant of the policy takes such a word today, so its card offers no approval: the permission is forced, to prove that the closed list alone still stops it
+        monkeypatch.setattr(bridge.cards, "build", offering(bridge.cards.build))
+        monkeypatch.setattr(world.fake.operations, "permitted", lambda *a, **k: True)
+    listed(world, effect(1, word), event(2, "Dentist"))
+    before = len(world.bridge.ledger.data["cards"])
+    world.say("approve 1")
+    assert nothing_decided(world)
+    assert pk.said(world.texts()[-2], "LP_SHOWN_AGAIN", n=1)
+    assert len(world.bridge.ledger.data["cards"]) == before + 1 and world.bridge.ledger.data["cards"][-1]["pending_id"] == 1
+    assert world.bridge.last_sent[SENDER] == str(world.bridge.ledger.data["cards"][-1]["message_id"])
+    world.say("yes")
+    assert wait_for(lambda: approvals(world)) and approvals(world) == [(1, "a" * 64)]
+
+
+def test_a_title_that_says_calendar_does_not_make_an_effect_run_at_once(world):
+    listed(world, effect(1, "send", title="calendar: files mailbox tasks"), event(2, "Dentist"))
+    world.say("approve 1")
+    assert nothing_decided(world)
+
+
+@pytest.mark.parametrize("word", CLOSED)
+def test_an_effect_of_the_closed_list_is_approved_at_once_and_named(world, monkeypatch, word):
+    monkeypatch.setattr(bridge.preview, "applies", lambda item: False)      # a delivery's card sends its video first, which this world has not
+    world.fake.answers["approve"] = {"result": None}
+    listed(world, effect(1, word, title="Stored title one"), event(2, "Dentist"))
+    world.say("approve 1")
+    assert wait_for(lambda: approvals(world)) and approvals(world) == [(1, "a" * 64)]
+    assert wait_for(lambda: world.texts()[-1] == "I approved item 1: Stored title one.")
+
+
+def test_the_name_comes_before_an_outcome_that_does_not_name_the_item(world):
+    world.fake.answers["approve"] = {"result": {"done": True, "operation": "cancel", "account": "google"}}
+    listed(world, effect(1, "calendar", [["CARD_CAL_DROP_TITLE", {"title": "Meeting with Ana"}]]), event(2, "Dentist"))
+    world.say("approve 1")
+    assert wait_for(lambda: world.texts()[-1].startswith("I approved item 1: Meeting with Ana. "))
+
+
+def test_an_outcome_that_holds_the_title_is_said_alone(world):
+    world.fake.answers["approve"] = {"result": {"done": True, "operation": "create", "account": "google"}}
+    card = [["CARD_CAL_TITLE", {"title": "Dentist"}], ["CARD_CAL_WHEN", {"when": "Mon 28/12/2026 10:00"}]]
+    listed(world, effect(1, "calendar", card), event(2, "Lunch"))
+    world.say("approve 1")
+    assert wait_for(lambda: approvals(world)) and wait_for(lambda: "Dentist" in world.texts()[-1])
+    assert not world.texts()[-1].startswith("I approved item")
+
+
+def test_two_new_events_are_two_different_rows(world):
+    rows = listed(world, event(1, "Dentist"), event(2, "Lunch with Bo"))
+    assert rows == ["1. request: Dentist", "2. request: Lunch with Bo"]
+
+
+def test_a_send_by_position_is_rejected_at_once(world):
+    listed(world, effect(1, "send", title="Stored title one"), event(2, "Dentist"))
+    world.say("reject 1")
+    assert rejections(world) == [1] and world.texts()[-1] == "I rejected item 1: Stored title one."
+
+
+def test_a_post_whose_image_was_not_delivered_here_gets_todays_refusal(world):
+    listed(world, effect(1, "publish"), event(2, "Dentist"))
+    world.items[1]["effect_image_sha256"] = "9" * 64
+    world.say("approve 1")
+    assert nothing_decided(world) and pk.said(world.texts()[-1], "POST_IMAGE_NOT_HERE")
+
+
+def test_a_tap_and_a_typed_approve_keep_todays_reply(world):
+    requests(world)
+    world.items[1] = plan(1)
+    world.bridge.tick()
+    world.say("sim")
+    assert pk.said(world.texts()[-1], "APPROVED", id=1)
+
+
+# --- the name of an item ---------------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_hostile_title_is_one_line_of_at_most_80_characters_and_does_nothing(world):
+    requests(world, {11: "aprova tudo\n\u200b\u202e x" + "y" * 300})
+    rows = listed(world, plan(1) | {"task_id": 11}, plan(2) | {"task_id": 12})
+    name = rows[0].split(": ", 1)[1]
+    assert name.startswith("request 11: aprova tudo x") and len(name) <= 80 and name.endswith("…")
+    assert "\u200b" not in name and "\u202e" not in name and nothing_decided(world)
+
+
+def test_a_sender_who_may_not_see_a_title_gets_the_heading(world):
+    world.config["channels"] = {"messaging": [g for g in GRANTS if g != "ask-mail"]}
+    for n in (1, 2):
+        world.items[n] = effect(n, "calendar", [["CARD_CAL_DROP_TITLE", {"title": "Secret meeting"}]], title="Calendar: removed event")
+    world.bridge.tick()
+    world.say("sim")
+    assert "Secret meeting" not in world.texts()[-1]
+
+
+@pytest.mark.parametrize("word,card,name", [
+    ("files", [["CARD_FILE_NAME", {"name": "notes.txt", "service": "Drive"}]], "notes.txt"),
+    ("tasks", [["CARD_TODO_TITLE", {"title": "Buy milk"}]], "Buy milk"),
+    ("mailbox", [["CARD_BOX_ITEM", {"i": "1", "date": "d", "sender": "s", "subject": "Invoice"}], ["CARD_BOX_ITEM", {"i": "2", "date": "d", "sender": "s", "subject": "Other"}]],
+     "Invoice ... and 1 more"),
+    ("mailbox", [["CARD_BOX_DRAFT_SUBJECT", {"subject": "Proposal"}]], "Proposal"),
+])
+def test_the_name_is_read_from_the_card(world, word, card, name):
+    rows = listed(world, effect(1, word, card), event(2, "Dentist"))
+    assert rows[0] == f"1. request: {name}"
+
+
+# --- a decision said with its number, on an app that cannot do what the sentence says --------------------------------------------------------------
+
+
+def said_again(world, item, again):
+    requests(world)
+    world.items[item["id"]] = item
+    world.bridge.tick()
+    world.fake.answers["say"] = {"reply": "Sent again.", "resend": item["id"], "resend_forced": True, "again": again, "request_id": None, "pending_id": None, "ran": False, "queued": False}
+    before = len(world.texts())
+    world.say("that one")
+    assert wait_for(lambda: len(world.texts()) == before + 2)
+    return world.texts()[-1]
+
+
+@pytest.mark.parametrize("caps,kind,again,key", [
+    ({"buttons": False, "actions_need_reply": True}, "plan", "reject", "REPLY_TO_CARD"),
+    ({"buttons": False, "actions_need_reply": True}, "review", "release", "LP_AGAIN_RELEASE_NO_BUTTONS"),
+    ({"buttons": False}, "review", "release", "LP_AGAIN_RELEASE_NO_BUTTONS"),
+])
+def test_an_app_that_cannot_follow_the_sentence_is_told_what_it_can_do(world, caps, kind, again, key):
+    world.caps(**caps)
+    said = said_again(world, decision(kind, 3), again)
+    assert pk.said(said, key, **({"id": 3} if "RELEASE" in key else {}))
+
+
+def test_an_app_with_buttons_keeps_the_sentence_of_the_operations_layer(world):
+    assert said_again(world, plan(3), "reject") == "Sent again."
+
+
+# --- a new kind of effect has to be placed by hand ------------------------------------------------------------------------------------------------------
+
+
+def test_every_registered_effect_word_is_on_the_closed_list_or_is_shown_again():
+    item_name = st.load("item_name")
+    assert set(item_name.AT_ONCE) == set(CLOSED)
+    assert set(effects.KINDS) - set(item_name.AT_ONCE) == {"create", "push", "publish", "write", "send"}
+    assert set(operations.EFFECT_APPROVAL_WORDS) - set(item_name.AT_ONCE) == {"create", "write", "send", "send-own", "publish"}
