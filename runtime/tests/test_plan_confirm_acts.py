@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import pytest
 
+from test_interpret_router_frame import QUESTION
+from test_ops_natural import router_says
 from plan_confirm_kit import (ASKER, OFF, OWNER, ok_of, op, ops, ops_natural, ops_say, phrases, plan_confirm, pending_items, question, say, text, world, rig)  # noqa: F401
 
 
@@ -22,7 +24,8 @@ def typed(rig, monkeypatch):
 
 
 def decision_open(rig):
-    """The number of a real open decision (the stand-in router asks which market first)."""
+    """The number of a real open question (the router asks): the one decision a `reject` still asks "Posso?" about (issue 1381: the card of a plan, an acceptance or an effect is sent again instead)."""
+    router_says(rig.world, QUESTION)
     return ops.say(rig.world["path"], "Which market first?", channel="page")["pending_id"]
 
 

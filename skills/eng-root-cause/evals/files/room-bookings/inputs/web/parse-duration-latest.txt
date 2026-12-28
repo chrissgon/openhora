@@ -1,0 +1,12 @@
+Address: https://tidewheel.example/docs/latest/parse-duration
+Saved: 2038-11-12
+
+tidewheel 4.1 documentation
+parseDuration(text)
+
+Returns the length of time written in `text`, in seconds.
+
+A value with one colon is read as hours and minutes.
+A value with two colons is read as hours, minutes and seconds.
+
+This page is for tidewheel 4.0 and later. Older versions: /docs/3/

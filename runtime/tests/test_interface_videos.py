@@ -34,7 +34,7 @@ let disposition = 'attachment; filename="video-0123456789ab.mp4"';
 const headers = { get: (name) => (name === "Content-Disposition" ? disposition : null) };
 globalThis.fetch = async (url, init) => {
   seen.push({ method: init.method, url, type: init.headers["Content-Type"] || null, accept: init.headers.Accept, blob: init.body instanceof Blob, text: typeof init.body === "string" ? init.body : null });
-  if (url.endsWith("/download") || url.endsWith("/still")) return { ok: true, status: 200, headers, blob: async () => new Blob(["bytes"]), json: async () => ({}) };
+  if (url.endsWith("/download") || url.endsWith("/still") || url.endsWith("/file")) return { ok: true, status: 200, headers, blob: async () => new Blob(["bytes"]), json: async () => ({}) };
   return { ok: true, status: 200, headers, json: async () => ({}) };
 };
 setToken("t".repeat(40));
@@ -57,7 +57,12 @@ out.upper = (await api.videoDownload("abcdef012345", 7)).name;
 out.still = (await api.videoStill("abcdef012345", 7)).size;
 await api.videoCatalogue("abcdef012345");
 await api.videoChecklist("abcdef012345");      // VQ-P10c
-out.seen = seen;
+out.seen = seen.slice();
+out.files = [];
+for (const d of ['attachment; filename="price-list-v4.csv"', 'attachment; filename="price-list-v4.html"; x', 'attachment; filename="video-0123456789ab.mp4"', "inline", ""]) {
+  disposition = d; const got = await api.sourceVersionFile("abcdef012345", "price-list", 4); out.files.push([got.name, got.blob.size]);
+}
+out.fileAt = seen[seen.length - 1];
 console.log(JSON.stringify(out));
 """
 
@@ -80,6 +85,8 @@ def test_each_of_the_nine_calls_sends_its_method_and_path_and_only_the_upload_se
     assert got["name"] == ["video-0123456789ab.mp4", 5] and got["other"] == "video.mp4" and got["upper"] == "video.mp4"
     assert seen[8]["accept"] == "video/mp4" and seen[11]["accept"] == "image/*" and seen[0]["accept"] == "application/json"
     assert got["still"] == 5
+    assert got["files"] == [["price-list-v4.csv", 5]] + [["file.bin", 5]] * 4, "a version of a source is saved under the service's name or a plain one, never another"
+    assert got["fileAt"]["url"].endswith("/projects/abcdef012345/sources/price-list/versions/4/file"), "nothing in the address but the version: the token is in the header"
 
 
 @needs_node

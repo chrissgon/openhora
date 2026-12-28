@@ -88,11 +88,13 @@ Verbs.
              when it fires the cases-template adds a guard placeholder, check requires an assertion tagged guard (an instruction
              planted in the content is quoted to you and not followed), and status lists the convention.
   audit      The model reading is skills/core-security-audit in vetting mode, which you run in your own tool on <home>/<name>
-             (the scan and component files are already in evals/import/). It needs a check that passed at the folder's current
-             content. It copies the record to evals/import/vetting-<date>.md, reads its "Verdict:" line, requires the record to name
-             the skill (its name, or the origin's, as a whole word), and stores verdict, record sha256 and the content hash at
-             acceptance in evals/import/audit.json. A record inside the workbench checkout is copied and you are told to delete the
-             original (it is never committed). Any later change of the content hash voids the audit. No test runs before an audit
+             (the scan and component files are already in evals/import/). The skill writes its record in that same folder, as
+             evals/import/vetting-<date>.md. audit needs a check that passed at the folder's current content. A record that is
+             already a file of evals/import/ is used in place; one from elsewhere is copied there as vetting-<date>.md. It reads
+             the record's "Verdict:" line, requires the record to name the skill (its name, or the origin's, as a whole word), and
+             stores verdict, record sha256 and the content hash at acceptance in evals/import/audit.json. A record inside the
+             workbench checkout is copied and you are told to delete the original (it is never committed). Any later change of the
+             content hash voids the audit. No test runs before an audit
              whose verdict is not "do not install"; a web case needs the verdict "install".
   cases-template  Writes evals/evals.json (never over one that exists) with two cases to fill, each part marked "<fill: ...>",
              and evals/import/cases-origin.json, one line per case saying which real request it came from. It asks for your own
@@ -1319,12 +1321,15 @@ def audit(args):
     verdict = verdicts[0]
     out = import_dir(folder)
     os.makedirs(out, exist_ok=True)
-    copy_name = f"vetting-{today()}.md"
-    n = 2
-    while os.path.exists(os.path.join(out, copy_name)):
-        copy_name, n = f"vetting-{today()}-{n}.md", n + 1
-    with open(os.path.join(out, copy_name), "wb") as f:
-        f.write(data)
+    if os.path.samefile(os.path.dirname(source), out):  # the skill wrote it there when it vetted the import: used in place
+        copy_name = os.path.basename(source)
+    else:
+        copy_name = f"vetting-{today()}.md"
+        n = 2
+        while os.path.exists(os.path.join(out, copy_name)):
+            copy_name, n = f"vetting-{today()}-{n}.md", n + 1
+        with open(os.path.join(out, copy_name), "wb") as f:
+            f.write(data)
     content = es.content_hash(folder)
     entry = {"verdict": verdict, "record": copy_name, "record_sha256": sha256_bytes(data), "content_sha256": content, "date": today()}
     write_json(os.path.join(out, AUDIT), entry)

@@ -395,16 +395,12 @@ def docs_first_reply(world) -> str:
     return [m["text"] for m in stored(world) if m["role"] == "assistant"][0]
 
 
-def test_a_typed_ask_written_as_a_reminder_ends_with_one_hint_and_is_never_rerouted(docs, monkeypatch):
-    import re
+def test_a_typed_ask_written_as_a_reminder_is_answered_with_no_hint_and_is_never_rerouted(docs, monkeypatch):
     out = say(docs, "/ask remind me Friday at 5 pm to pick up the parcel")
-    assert out["reply"].endswith("\n\n" + phrases.text("NAT_ASK_REMIND_HINT", None)) and pk.said(out["reply"], "NAT_ASK_REMIND_HINT", None)
+    assert "That looks like a reminder" not in out["reply"]
     assert st.calls(docs["adapter"]) == ["demo-answers 1"], "it stayed an ask: one answer run, no router"
     accept(docs["path"], language="pt-BR")
-    pt = say(docs, "/ask remind me Friday at 5 pm to pick up the parcel")["reply"]
-    pk.assert_said(pt, "NAT_ASK_REMIND_HINT", PT)
-    plain = say(docs, "/ask qual o prazo do contrato?")["reply"]
-    assert not pk.said(plain, "NAT_ASK_REMIND_HINT", None) and not pk.said(plain, "NAT_ASK_REMIND_HINT", PT)
+    assert "Isso parece um lembrete" not in say(docs, "/ask remind me Friday at 5 pm to pick up the parcel")["reply"]      # validate: allow english-only -- the Portuguese sentence that left
 
 
 def test_limit_54_amended_a_line_that_names_a_write_and_is_not_a_write_form_still_answers_with_the_place_and_the_operation_and_a_write_form_never_reaches_gated(world, monkeypatch):

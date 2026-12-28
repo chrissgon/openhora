@@ -129,8 +129,7 @@ def test_every_kind_of_effect_is_listed_by_a_plain_name_with_its_place_and_remov
 # README records (#1308); the sound library's two lines (W2-165)
 WHY_ENTRY, WHY_THERE, WHY_SOUND = "#1303", "#1308", "W2-165"
 TERMINAL_EXCEPTIONS = {
-    "app/models/board.js": {WHY_THERE: ["The eval image is not on this machine.", "run it from the terminal (run-next or run-step)", "Run the next task from the terminal",
-                                         "Get past it from the terminal"]},
+    "app/models/board.js": {WHY_THERE: ["run it from the terminal.", "Run the next task from the terminal", "Get past it from the terminal"]},
     "app/models/control.js": {WHY_THERE: ['"the terminal"']},
     "app/models/drawer.js": {WHY_THERE: ["accept it in the terminal with accept-config", '"terminal"', "Run in the terminal"]},
     "app/models/tour.js": {WHY_THERE: ["the consent to give in the terminal"]},

@@ -157,7 +157,7 @@ def chat_memory(messages: list, settled: set, quiet=frozenset()) -> str:
     for n, m in enumerate(messages):
         if m["role"] == "assistant" and m.get("task_id") in settled:
             start = n + 1
-    private = ops_natural.private_ids(messages)      # a reminder in a language no table ships: the router named it after the line was stored
+    private = ops_natural.private_ids(messages)      # a reminder in a language no table ships: the interpreter named it after the line was stored
     kept = [m for m in messages[start:] if (m["role"] == "user" and m.get("id") not in private and not m["text"].startswith("/") and not state_question(m["text"])
                                             and natural.decision(m["text"]) is None and turn_gate.private_kind(m["text"]) is None
                                             and not ops_natural.is_placeholder(m["text"])) or
@@ -339,7 +339,7 @@ def _again(project: str, said: str, sender, message_id: int, extras: dict) -> di
 def _carried(extras: dict, channel: str, offered=None) -> dict:
     """What a turn hands back to the shell beside its reply (the proposal to add the line to the instructions; on a messaging app the card to send again, the lead, the typed line,
     the file and the plan's question)."""
-    return {**({"instruction_proposal": offered} if offered else {}), **({"resend": extras["resend"]} if "resend" in extras else {}), **({"lead": extras["lead"]} if channel == "messaging" and "lead" in extras else {}), **({"resend_forced": True} if extras.get("resend_forced") else {}),
+    return {**({"instruction_proposal": offered} if offered else {}), **({"resend": extras["resend"]} if "resend" in extras else {}), **({"lead": extras["lead"]} if channel == "messaging" and "lead" in extras else {}), **({"resend_forced": True} if extras.get("resend_forced") else {}), **({"again": extras["again"]} if "again" in extras else {}),
             **({"typed": extras["typed"]} if channel == "messaging" and "typed" in extras else {}),
             **({"attachment": extras["attachment"]} if channel == "messaging" and "attachment" in extras else {}),
             **({"plan_confirm": extras["plan_confirm"]} if channel == "messaging" and "plan_confirm" in extras else {}),
@@ -1177,6 +1177,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         lines = [item["title"]]
         lines += [_plan_line(t, ctx["cfg"], channel) for t in payload.get("tasks") or []]
         lines += plan.level_lines(payload, lambda key: phrases.text(key, ctx["cfg"]))     # the size of the change and why
+        lines += [x for x in [plan.no_limit_line(payload.get("tasks") or [], lambda key: phrases.text(key, ctx["cfg"]))] if x]
         lines.append(language_rules.payload_line(payload))     # the language the plan writes in, before the person approves
         if payload.get("repair_rounds"):      # #1449: the review's one round, before the person approves
             lines.append(phrases.text("PLAN_REPAIR_ROUND", ctx["cfg"]))

@@ -40,6 +40,7 @@ h1{margin:96px;font-size:88px}p{margin:0 96px;font-size:56px}
 def test_a_real_browser_renders_a_post_image_that_attach_image_accepts(tmp_path):
     (tmp_path / "post.html").write_text(PAGE, encoding="utf-8")
     shutil.copy(SCRIPT, tmp_path.parent / f"{tmp_path.name}-screenshot.mjs")
+    shutil.copy(SCRIPT.with_name("browser.mjs"), tmp_path.parent / "browser.mjs")
     media = json.loads((REPO / "shared/references/platforms/instagram.json").read_text(encoding="utf-8"))["media"]
     jpg = next(t for t in media["types"] if t["name"] == "jpg")
     cap = min(jpg.get("max_bytes", media["max_bytes"]), media["max_bytes"])

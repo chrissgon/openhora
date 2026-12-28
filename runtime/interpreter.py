@@ -12,7 +12,7 @@ code acts on. Nothing the model writes is ever shown to a person, and nothing it
   parse(text)                   (object | None, "ok" | "fenced" | "invalid" | "none", error code | None): one JSON object, at most `max_output_bytes`, optionally in one
                                 ```json fence; a repeated key, an unknown key, NaN, a wrong type or `v` other than 1 is refused
   check(obj, line, frame, catalog, now, zone, allowed)
-                                the decision (below). Operations go through `natural.check_operation`, UNCHANGED (the same checks as the router's outcome): a span is a
+                                the decision (below). Operations go through `natural.check_operation`, UNCHANGED: a span is a
                                 piece of the line, an integer is written in the line, an address is a word the sender typed
   precheck(line)                the decision for a line that must not be sent (too long), else None
   time_source(span, now, zone, line)  "code" | "ask" | "model": who may decide the time of a span. Code alone decides (a model never reports a language and so never

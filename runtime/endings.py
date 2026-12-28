@@ -79,6 +79,21 @@ LEADING = "*_#>`- \t"
 LIST_ITEM = re.compile(r"^(\s*)(?:\d+[.)]|[-*+]|Q\d+:)\s+(.*)$")
 QUESTIONS_FOLLOW = re.compile(r"^(?:open questions|questions)(?: for you)?:?$", re.I)
 PHRASE_KEYS = ("missing_input", "question_intros", "gate_questions")
+# The fixed line the runtime asks a code step to end its reply with (LEFT_ASK, #1589): the run says itself whether all of
+# its task is done, and code reads that line and nothing else of the text. Only `none` says that nothing is left.
+LEFT_ASK = ("--- how to end your reply ---\n"
+            "The last line of your reply stands alone, in English whatever the language of the reply, and comes after a closing "
+            "question when there is one: `Left undone: none` when everything this task asks, as the person's answers changed "
+            "it, is done and you ask the person nothing; otherwise `Left undone: ` and, on the same line, what is missing or "
+            "waits for an answer. Name there what this task asks and you did not do, also when it is said above. Something "
+            "outside this task goes in the reply, never on that line. Write nothing after it.")
+LEFT_LINE = re.compile(r"^(?:\s*\d+[.)])?(?:[^\w>]|_)*Left undone[*_`\s]*:(.*)$", re.I)      # never behind a quote mark
+ANY_FENCE = re.compile(r"^\s*(`{3,}(?=[^`]*$)|~{3,})")      # also the fence of a list item, at any depth
+# a fence opens also on a list item's own line; the closing one never has a list mark
+OPENING_FENCE = re.compile(r"^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)*(`{3,}(?=[^`]*$)|~{3,})")
+NOTHING_LEFT = "none"
+ITEM_BELOW = re.compile(r"^\s*(?:[-*+\u2022]|\d{1,9}[.)])\s")
+LEFT_LABEL = re.compile(r"([*_`]*)Left undone([*_`\s]*):([*_`]+(?=\s|$))?", re.I)      # the marks before the label, after it, and after its colon
 
 
 def _plain(text: str) -> str:
@@ -265,6 +280,86 @@ def review_verdict(texts):
     return None if not found or None in found else max(found, key=VERDICTS.index)
 
 
+def _says_nothing(text: str) -> bool:
+    return text.rstrip(".*_` ").lower() == NOTHING_LEFT
+
+
+def _fixed_lines(lines: list) -> dict:
+    """{index: what it says} of the fixed lines outside a code fence; a line behind a quote mark is not one."""
+    said, fence = {}, ""
+    for at, line in enumerate(lines):
+        mark = (ANY_FENCE if fence else OPENING_FENCE).match(line)
+        if fence:
+            if mark and mark.group(1).startswith(fence) and not line[mark.end():].strip():
+                fence = ""
+        elif mark:
+            fence = mark.group(1)
+        elif (found := LEFT_LINE.match(line)):
+            said[at] = found.group(1).strip("*_` \t")
+    return said
+
+
+def _as_written(line: str) -> str:
+    """What a fixed line names, without the marks around its label or around the whole line: a code span or bold words of its own stay."""
+    found = LEFT_LABEL.search(line)
+    opened, closed = found.group(1), found.group(2).strip() or found.group(3)
+    what = line[found.end():].strip()
+    if opened and not closed:
+        head, stop = (what[:-1], ".") if what.endswith(".") else (what, "")
+        if head.endswith(opened):
+            what = head[:-len(opened)].rstrip() + stop
+    return what
+
+
+def left_undone(response: str) -> tuple:
+    """(the reply without its closing fixed line, what the fixed lines say): the text of the first line, anywhere outside a
+    code fence, that names something (it may be ""); else NOTHING_LEFT when the reply's last line with text is a fixed line
+    that says so; else None. A `none` with text after it says nothing of the whole reply."""
+    lines = (response or "").rstrip().splitlines()
+    said = _fixed_lines(lines)
+    last = len(lines) - 1
+    named = next((text for text in said.values() if not _says_nothing(text)), None)
+    rest = "\n".join(lines[:last]).rstrip() if last in said else response
+    return rest, named if named is not None else NOTHING_LEFT if last in said else None
+
+
+def _text_of_its_own(lines: list, at: int) -> bool:
+    """Whether text below the line `at` belongs to it: the line ends with a colon, its sentence goes on on the next line, or what
+    comes next is a list item or a line indented further. The line at the end of the reply has none."""
+    if at == len(lines) - 1:
+        return False
+    after = next(row for row in lines[at + 1:] if row.strip())
+    indent = lambda row: len(row) - len(row.lstrip())  # noqa: E731
+    return lines[at].rstrip("*_` \t").endswith(":") or bool(lines[at + 1].strip()) or bool(ITEM_BELOW.match(after)) or indent(after) > indent(lines[at])
+
+
+def shown(response: str) -> tuple:
+    """(the reply as its card shows it, the line it ends with that names what is left). A closing `none` is taken off, unless
+    the reply is nothing else. The line that names something is written in its plain form as the last line, because the note on
+    the card says that the end of the text tells what is missing. It is taken from where it stood, so that it stands once,
+    unless text that belongs to it follows: then the reply stays as it is and the last line is a copy. Another line that names
+    something else stays where it is. The line is "" when nothing is named, or nothing after the colon."""
+    rest, left = left_undone(response)
+    if left is None:
+        return response, ""
+    if left == NOTHING_LEFT:
+        return (rest if rest.strip() else response), ""
+    lines = response.rstrip().splitlines()
+    said, last = _fixed_lines(lines), len(lines) - 1
+    if not left:      # nothing after the colon: what is missing may stand below it, so the line stays in place
+        return (response if last in said and not _says_nothing(said[last]) else rest), ""
+    if last in said and _says_nothing(said[last]):      # the closing `none` is taken off, and is no text of another line
+        lines = rest.rstrip().splitlines()
+    named = [at for at, text in said.items() if text == left and at < len(lines)]
+    line = f"Left undone: {_as_written(lines[named[0]])}"
+    taken = {at for at in named if not _text_of_its_own(lines, at)}
+    kept = []
+    for at, row in enumerate(lines):      # without the blank line that the taken one leaves double
+        if at not in taken and (row.strip() or at - 1 not in taken or (kept and kept[-1].strip())):
+            kept.append(row)
+    return "\n\n".join(part for part in ("\n".join(kept).rstrip(), line) if part), line
+
+
 def classify(response: str, changes: dict, outputs_written, outputs_missing, output_texts, *, facts=None) -> tuple:
     """(ending, why) of a completed run.
 
@@ -274,7 +369,7 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
     outputs_missing  the declared outputs without a placeholder that the copy does not hold after the run
     output_texts     the text of each path of outputs_written that is a text file, in the same order
     facts            None (the first classifier), or {"skill", "asking_openings", "fixed_output", "side_effects",
-                     "gate_payload", "skills", "reply_phrases"} from manifest.ending_facts(), and optionally
+                     "gate_payload", "skills", "reply_phrases", "one_of_outputs"} from manifest.ending_facts(), and optionally
                      "outputs_present": the declared outputs without a placeholder that the run's copy held,
                      unchanged, after the run; reply_phrases (absent means none) are the skill's own phrases
                      for a missing input, the line that says questions follow and the question of its gate
@@ -297,9 +392,9 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
        question mark: `gate`. A payload under "<tmp>/" (a file the skill writes in a folder it makes under the
        temporary folder) is matched by its last part against facts["gate_files"], the files found under the run's
        returned temporary folder.
-    3. No file changed, or only the state file (path_rule.STATE) changed, and the reply asks (rule 1 above, with
-       the skill's own asking openings too): `question`. A run that changed only the state file and asks
-       nothing goes on to rules 6 and 7.
+    3. No file changed, or no declared output was written and every changed path is the state file (path_rule.STATE)
+       or lies under the local folder (path_rule.LOCAL_DIR), and the reply asks (rule 1 above, with the skill's
+       own asking openings too): `question`. Such a run that asks nothing goes on to rules 6 and 7.
     4. No file changed; a declared output is already in the copy (facts["outputs_present"]); the reply does not
        open with an asking opening, does not hold "Recommended:", and its last line does not end with a question
        mark: `done` (nothing was left to write: the delivery is the document already there).
@@ -309,12 +404,26 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
     7. No declared output was written: `unclassified`.
     8. A written output holds OPEN-<n>, or the reply's last line ends with a question mark:
        `draft_with_questions`.
-    9. A declared output without a placeholder is missing: `unclassified`.
+    9. A declared output without a placeholder is missing: `unclassified`. When the run wrote one path of a group of
+       facts["one_of_outputs"], the other paths of that group are not missing; a path that was only there already
+       does not count, and a path the run deleted stays missing.
     10. Otherwise: `done`.
 
     With facts, "the reply's last line ends with a question mark" also holds when the reply closes with a list of
     questions (_closes_with_question_list, WP-3.20): its last paragraph is a numbered or bulleted list whose items
-    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow."""
+    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow.
+
+    With facts["asks_left"] (the run was given LEFT_ASK, #1589) the reply is read without its fixed line, and only `done`
+    changes: it stays `done` when the reply ends with `none` and no line names anything; it is `draft_with_questions` when a
+    line names what is left; and it is `unclassified` when neither holds, since the run was asked and did not say."""
+    if (facts or {}).get("asks_left"):
+        rest, left = left_undone(response)
+        ending, why = classify(rest, changes, outputs_written, outputs_missing, output_texts, facts={**facts, "asks_left": False})
+        if ending != "done" or left == NOTHING_LEFT:
+            return ending, why
+        if left is None:
+            return "unclassified", "the reply does not say, in its fixed line, whether anything of the task is left undone"
+        return "draft_with_questions", "the reply says, in its fixed line, that part of the task is left undone"
     lines = _lines(response)
     last_asks = _last_asks(lines)
     changed = list(changes.get("created") or []) + list(changes.get("modified") or []) + list(changes.get("deleted") or [])
@@ -348,10 +457,14 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
             seen = any(skill_meta.matches([payload], p) for p in left)
         if seen:
             return "gate", "the run wrote the file of its confirmation gate and asks for approval"
-    # For telling `question` from the other endings, a change limited to the state file counts as having written
-    # nothing (WP-2.13): the skills write their open questions and decisions there when they stop to ask.
-    state_only = bool(changed) and all(p == path_rule.STATE for p in changed)
+    # For telling `question` from the other endings, a change limited to the state file and to working files under the
+    # local folder counts as having written nothing (WP-2.13, #882): the skills write their open questions and decisions
+    # in the state file when they stop to ask, and one measures into a working file before its stop rules.
+    state_only = bool(changed) and not outputs_written and all(
+        p == path_rule.STATE or p.startswith(path_rule.LOCAL_DIR) for p in changed)
     if (not changed or state_only) and _asks(response, lines, openings, yes_no=True, facts=facts):
+        if state_only and any(p != path_rule.STATE for p in changed):
+            return "question", "only working files and the state file changed and the reply asks"
         return "question", ("only the state file changed and the reply asks" if state_only
                             else "no file changed and the reply asks")
     if not changed:
@@ -368,6 +481,9 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
         return "unclassified", "files changed, none of them a declared output of the skill"
     if any(OPEN_MARK.search(text or "") for text in output_texts) or last_asks:
         return "draft_with_questions", "a declared output was written and a question is open"
+    spared = {p for group in facts.get("one_of_outputs") or [] if set(group) & set(outputs_written) for p in group}
+    spared -= set(changes.get("deleted") or [])
+    outputs_missing = [p for p in outputs_missing if p not in spared]
     if outputs_missing:
         return "unclassified", "a declared output was written and another is missing: " + ", ".join(outputs_missing)
     return "done", "every declared output is there and nothing is asked"

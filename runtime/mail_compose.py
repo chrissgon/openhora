@@ -19,14 +19,15 @@ To, the Subject and the WHOLE text, and nothing is sent until the person approve
   available(ctx, channel, sender)   whether composing is on for this sender now: the interpreter is on for them (messaging, the group `interpret`, the newest entry of
                                     runtime/interpreter_enable.json in force) AND that entry pins THIS prompt's sha256 (`compose_prompt_sha256`). A changed prompt turns composing
                                     off and leaves the interpreter on
-  write(ctx, channel, sender, to, subject, text, ai_subject, *, reply=False)
+  write(ctx, channel, sender, to, subject, text, ai_subject, *, reply=False, marks=False)
                                     {"subject": str | None, "body": str, "composed": bool}. The model is called once, through the same limits as the interpreter's (the sender's
                                     rate, the project's day, the breaker: `turn_gate.admit`, `call` and `record`). When the call is not made, fails or the answer is not valid, the
                                     person's own text is the body and the subject is the one the person gave, or, when the seed left it to the model (`ai_subject`), the first sentence of the person's own
                                     words cut at 60 characters (None when the person gave none and the seed did not ask the model: the family asks). BL7-2: with `reply=True` (the text of a reply the person described,
                                     runtime/mail_reply_compose.py) the recipient and the subject are never sent: the user message's `to:` and `subject:` lines are empty, the
                                     model's subject is dropped (the reply's is the message's own) and only the body is validated (`validate(..., body_only=True)`); the subject
-                                    returned is always None. Nothing of the message answered is an argument of `write`, so nothing of it can be sent
+                                    returned is always None. A reply's call adds REPLY_RULE to the prompt (and MARK_RULE with `marks`, when the text holds marks in place of
+                                    links and addresses); a new e-mail's prompt is the pinned file, byte for byte. Nothing of the message answered is an argument of `write`, so nothing of it can be sent
   validate(text, to, subject, *, body_only=False)
                                     {"subject", "body"} for the model's text, or None. Code decides: strict JSON with exactly the two keys; a subject of one line; a body of
                                     plain text of at most 4000 characters; no header line, no HTML, no code fence, no link, no web address and no e-mail address other than the
@@ -76,6 +77,8 @@ SUBJECT_MAX = 200
 SUBJECT_FALLBACK = 60         # characters of the person's own first sentence that stand as the subject when the model gave none
 BODY_MAX = 4000
 OUTPUT_MAX = 8192             # bytes of the model's answer that are read
+REPLY_RULE = "This e-mail is a reply: ask for, promise and announce nothing the description does not say; a closing thanks is enough."      # added to the prompt for a reply only
+MARK_RULE = "A mark such as \u27e61\u27e7 stands for a text of the person: keep each mark exactly as it is, once, where it belongs in your sentence."      # and this, when a reply holds a mark
 DAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MARKER = re.compile(r"\s*(?:exact\s+text|texto\s+exato|texto\s+exacto|texte\s+exact|genauer\s+text|testo\s+esatto)\s*:\s*", re.I)
 FENCE = re.compile(r"```json[ \t]*\r?\n(.*?)\r?\n?```\s*", re.S)
@@ -117,7 +120,7 @@ def _bare(text: str) -> str:
     return "".join(c for c in unicodedata.normalize("NFD", unicodedata.normalize("NFKC", text)) if unicodedata.category(c) != "Mn")
 
 
-def _distance(a: str, b: str) -> int:
+def distance(a: str, b: str) -> int:
     """The Damerau-Levenshtein distance (adjacent swaps count one) of two short words."""
     rows = [[j for j in range(len(b) + 1)]] + [[i] + [0] * len(b) for i in range(1, len(a) + 1)]
     for i in range(1, len(a) + 1):
@@ -179,7 +182,7 @@ def _word_ok(at: int, old: str, new: str) -> bool:
     before_word, after_word = _fold(old), _fold(new)
     if len(before_word) != len(after_word) and (before_word[:1] != after_word[:1] or before_word[-1:] != after_word[-1:]):
         return False      # a letter added or removed at the start or the end of a word turns it into another (aprovado, reprovado; pago, pagou)
-    return _distance(before_word, after_word) <= (0 if len(before_word) <= 3 else 1 if len(before_word) <= 6 else 2)
+    return distance(before_word, after_word) <= (0 if len(before_word) <= 3 else 1 if len(before_word) <= 6 else 2)
 
 
 def _same_words(typed: str, shown: str) -> bool:
@@ -360,7 +363,7 @@ def _subject_of(described: str) -> str:
     return "" if "=?" in first else first.rstrip(".!?,;: ")
 
 
-def write(ctx: dict, channel, sender, to, subject, text: str, ai_subject: bool = False, *, reply: bool = False) -> dict:
+def write(ctx: dict, channel, sender, to, subject, text: str, ai_subject: bool = False, *, reply: bool = False, marks: bool = False) -> dict:
     """The subject and the body of the e-mail (see the module's text). Never raises, never blocks: the person's own words are the fallback. With `reply` (BL7-2) the recipient and the
     subject are dropped before anything is built (the reply's recipient is the index's From and is never sent to the model), and the answer is validated for its body alone."""
     if reply:
@@ -382,8 +385,11 @@ def write(ctx: dict, channel, sender, to, subject, text: str, ai_subject: bool =
         user = "\n".join([f"date: {now.strftime('%Y-%m-%d')} {DAY_NAMES[now.weekday()]}", f"language: {interpret._tag(ctx['cfg'])}", "to: " + ", ".join(to),
                           "subject: " + (subject or ""), "description: " + described])
         line_stage.publish("compose")      # S19: the model words the e-mail
+        system = prompt_template()
+        if reply:
+            system += "\n" + REPLY_RULE + ("\n" + MARK_RULE if marks else "")
         called = True
-        got = turn_gate.call(admission, entry, prompt_template(), user, deadline_ms=DEADLINE_MS, params=PARAMS)      # the route check and the call are the gate's
+        got = turn_gate.call(admission, entry, system, user, deadline_ms=DEADLINE_MS, params=PARAMS)      # the route check and the call are the gate's
         ok = bool(got.get("ok"))
         if ok:
             proposal = validate(got.get("text"), to, subject or None, **({"body_only": True} if reply else {}))

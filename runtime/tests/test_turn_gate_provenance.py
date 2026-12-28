@@ -99,7 +99,7 @@ def test_every_key_every_operation_takes_has_a_row_and_every_origin_of_a_row_is_
 
 def test_l60_a_recipient_is_the_persons_words_the_configuration_a_cards_own_or_the_index_from_and_never_anything_else():
     for key in ("to", "cc", "bcc"):
-        assert set(turn_gate.ALLOWED[key]) == {"line-span", "config", "index-from", "card-copy"}
+        assert set(turn_gate.ALLOWED[key]) == {"line-span", "config", "index-from", "card-copy"} | ({"contact"} if key == "to" else set())          # issue 913: a contact the person picked, `to` alone
         for origin in set(turn_gate.ORIGINS) - set(turn_gate.ALLOWED[key]):
             assert turn_gate.provenance("mail-send", {"account": "google", key: "bia@exemplo.example"}, {"account": "config", key: origin}) != [], (key, origin)
     assert "grounded" not in turn_gate.ALLOWED["to"], "an address is never read from a message found by words"

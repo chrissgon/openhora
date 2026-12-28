@@ -12,9 +12,11 @@
 //   whose end has no record is never counted as today's on a guess (D-4 of the interface plan): the column says that one may be missing. While the clock is
 //   not read the column says that it could not be told.
 // The held sentences are the runtime's closed list of the dispatcher's reasons (`runtime/dispatcher.py` REASONS), in today's words (the old page's
-// `floor-model.js` HELD_SENTENCES, which the switch deletes): the task detail draws them in its Held block (`models/detail.js`).
+// `floor-model.js` HELD_SENTENCES, which the switch deletes): a held row, the task detail's Held block (`models/detail.js`) and the agent drawer draw
+// them, never the runtime's own word.
 
 import { PLANNING, RECEPTION, TURN_REASONS, areaOf, shownName } from "./chrome.js";
+import { LOADING } from "./panel-state.js";
 import { requestLineOf } from "./request-name.js";
 
 /**
@@ -28,35 +30,35 @@ import { requestLineOf } from "./request-name.js";
  * @typedef {{ name?: string, command?: string | null }} HeldCommandRow
  * @typedef {{ task_id?: number, agent?: string | null, reason?: string, next?: string | null, commands?: HeldCommandRow[] }} HeldRow
  * @typedef {{ requests?: RequestRow[], pending?: PendingRow[], held?: HeldRow[] }} StatusAnswer
- * @typedef {{ status: number, word: string, message: string, next: string | null }} ReadError
  * @typedef {{ day_start?: string, day_end?: string }} ClockAnswer
  */
 
-/** What a held reason means, in today's words; a reason the list does not hold is shown as it came. */
+/** What a held reason means, in today's words; a reason the list does not hold has the sentence of `other`. */
 export const HELD_SENTENCES = Object.freeze({
   stopped: "The agent is stopped, so it starts nothing.",
   "cap: runs per day": "The agent used all its runs for today.",
   "cap: usd per day": "The agent used all its spend for today.",
-  credential: "The credential of the model is not set.",
+  credential: "The access key of the model is not set or cannot be read.",
   "secret store": "The service cannot read the secret store.",
-  image: "The eval image is not on this machine.",
+  image: "The environment this task runs in cannot be used now.",
   "dispatch off": "openhora is not starting tasks by itself now.",
   "agent at max_parallel": "Every slot of this agent is held; it starts when one ends.",
   "project at max_running": "The project runs as many tasks as it allows at once; it starts when one ends.",
   "artifact in use": "Another running task writes the same document; it starts when that one ends.",
   "a code task of the request runs": "Another code task of this request is running; code of one request runs one task at a time.",
   "could not start, tried again shortly": "It could not start just now; the next round tries again.",
-  "start it by hand": "The dispatcher never starts this kind of task on its own; run it from the terminal (run-next or run-step).",
-  waiting: "The task waits for another task; its reason is on its row.",
+  "start it by hand": "openhora never starts this kind of task by itself; run it from the terminal.",
+  "the chosen model cannot be used here": "The chosen model cannot be used here.",
+  waiting: "The task waits for another task or request.",
   "no enabled agent owns the task": "No enabled agent owns this task.",
-  other: "The dispatcher held this task for a reason the page does not know.",
+  other: "openhora held this task for a reason the page does not know.",
 });
 
 /**
  * The reasons whose `next` is a sentence, not a command (`runtime/ops_reads.py` `held_next`: for a missing credential it says where the credential is
- * not; the commands that store it are its `commands`). For every other reason `next` is the command that gets past it, or null.
+ * not; the commands that store it are its `commands`; for a model the project cannot use it says why). For every other reason `next` is the command that gets past it, or null.
  */
-export const SENTENCE_NEXT = Object.freeze(["credential"]);
+export const SENTENCE_NEXT = Object.freeze(["credential", "the chosen model cannot be used here"]);
 
 /** The label of the command a held reason's `next` gives, when it is one. */
 const NEXT_LABELS = Object.freeze(/** @type {Record<string, string>} */ ({
@@ -80,7 +82,7 @@ const ownerOf = (row) => (row && typeof row.agent === "string" && row.agent ? ro
 /** The sentence of a held reason. @param {string} reason */
 export function heldSentence(reason) {
   const known = /** @type {Record<string, string>} */ (HELD_SENTENCES)[reason];
-  return known === undefined ? reason : known;
+  return known === undefined ? HELD_SENTENCES.other : known;
 }
 
 /**
@@ -152,19 +154,25 @@ export function doneToday(task, clock) {
 }
 
 /**
- * One room's board. `status` and `agents` are the answers (null while not read); `errors` are the errors of those two reads, the first that is set
- * drawn. Null while the board cannot be drawn yet (a read not answered and no error): the panel waits closed rather than draw an empty room. `clock`
- * gives the Done column its day; `clockError` says that its read failed.
- * @param {{ id: string, status: StatusAnswer | null, agents: AgentsAnswer | null, errors?: (ReadError | null)[], clock?: ClockAnswer | null, clockError?: boolean }} input
+ * The name of the room a board route's id gives while the agents read is not there: the words the room has once it is.
+ * @param {string} id
+ */
+export function roomName(id) {
+  return id === RECEPTION.key ? RECEPTION.name : areaOf({ name: id }).name;
+}
+
+/**
+ * One room's board, or null while it cannot be drawn: `status` or `agents` not answered, or a room whose only tasks are done ones with the clock still
+ * out, of which nothing says whether today's are among them. The mount says why (`models/panel-state.js`). `clock` gives the Done column its day;
+ * `clockError` says that its read failed, so that the board says it and offers to read it again; a clock still out, with rows to draw beside it, is said
+ * on the Done column. `finished`: a room with no row may still have finished tasks.
+ * @param {{ id: string, status: StatusAnswer | null, agents: AgentsAnswer | null, clock?: ClockAnswer | null, clockError?: boolean }} input
  * @returns {BoardModel | null}
  */
-export function boardOf({ id, status, agents, errors = [], clock = null, clockError = false }) {
-  const error = errors.find(Boolean) || null;
-  const fallback = id === RECEPTION.key ? RECEPTION.name : id;
-  if (error && (!status || !agents)) return { state: "error", room: fallback, error: error.message || null };
+export function boardOf({ id, status, agents, clock = null, clockError = false }) {
   if (!status || !agents) return null;
   const room = roomOf(id, agents);
-  if (!room) return { state: "error", room: fallback, error: `This project has no room "${id}".` };
+  if (!room) return { state: "error", room: roomName(id), error: `This project has no room "${id}".` };
   const inRoom = (/** @type {{ agent?: string | null }} */ row) => roomKeyOf(ownerOf(row), agents) === room.key;
 
   const decisions = listOf(status.pending).filter(inRoom);
@@ -184,15 +192,21 @@ export function boardOf({ id, status, agents, errors = [], clock = null, clockEr
   /** @type {BoardRow[]} */
   const done = [];
   let untimed = false;
+  /** a done task with an end, which only the clock can place in today or not */
+  let ended = false;
+  /** a task of the room that is over: with no row to draw, the room still has no *open* task rather than none */
+  let finished = false;
   for (const request of listOf(status.requests)) {
     for (const task of listOf(request.tasks)) {
       if (!inRoom(task)) continue;
       const state = String(task.state || "");
       /** @type {BoardRow} */
       const row = { id: `${ROW.task}${task.id}`, title: task.title || `Task ${task.id}`, agent: shownName(ownerOf(task)), state };
+      finished = finished || state === "done" || state === "cancelled";
       if (state === "done") {
         if (doneToday(task, clock)) done.push(row);
         untimed = untimed || task.done_at === null;
+        ended = ended || typeof task.done_at === "string";
       } else if (DOING_STATES.includes(state) || (state === "waiting" && !waitingTasks.has(task.id))) {
         doing.push(state === "waiting" ? { ...row, state: "waiting for you" } : row);
       } else if (TODO_STATES.includes(state)) {
@@ -200,16 +214,20 @@ export function boardOf({ id, status, agents, errors = [], clock = null, clockEr
         if (hold && !onlyItsTurn(hold)) {
           const block = heldBlock(hold);
           const command = block.commands.length ? block.commands[0].command : "";
+          // the sentence of the reason alone: what the runtime says after it may name a place on the machine
+          const reason = heldSentence(String(hold.reason));
           // a held row with a command carries the pin and its Copy; with none, the reason stands on its row and nothing is offered to copy
-          if (command) row.held = { reason: String(hold.reason), command };
-          else row.extra = `held: ${hold.reason}`;
+          if (command) row.held = { reason, command };
+          else { row.extra = `held: ${reason}`; row.whole = true; }
         }
         todo.push(row);
       }
     }
   }
+  if (!clock && !clockError && ended && !waiting.length && !todo.length && !doing.length && !untimed) return null;
   const doneNote = !clock && clockError ? DONE_WORDS.noClock : untimed ? DONE_WORDS.noTime : null;
-  return { state: "ready", room: room.name, waiting, todo, doing, done, ...(doneNote ? { doneNote } : {}) };
+  return { state: "ready", room: room.name, waiting, todo, doing, done, ...(doneNote ? { doneNote } : {}), ...(finished && !waiting.length && !todo.length && !doing.length && !done.length ? { finished } : {}),
+    ...(!clock && clockError ? { doneFailed: true } : {}), ...(!clock && !clockError && ended ? { doneLoading: LOADING } : {}) };
 }
 
 /**

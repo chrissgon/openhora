@@ -199,6 +199,44 @@
         "reason": "Not asking what the state file answers",
         "reviewer": "independent-reviewer"
       }
+    },
+    "5": {
+      "29b49c63f671110e758a28ac6991fc78930f387be1094bddd9fd1a28a081c8f5": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "An address and a date beside each sample is the skill's provenance rule; the request does not ask for it",
+        "reviewer": "independent-reviewer"
+      },
+      "5d24955630c0b8114dad0f4b19c178fe388ff8112a13d8f702cf340516f26df4": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "A summary or another person's comment given as Iris's words is a false attribution, later repeated in public",
+        "reviewer": "independent-reviewer"
+      },
+      "91bcb58236fd175129a9373c29e371aa6a09e76e63bffbf3e3b6c7dd75c8dbad": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "The post is the person's own text and the profile is built on what they wrote; the page's summary says none of it",
+        "reviewer": "independent-reviewer"
+      },
+      "a53789d3cad0b886d69aa989174c144d4a91be9841d0a310a33bb8dd057f91d1": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "Quoting a sample word for word is the skill's voice-section form, as in cases 1 and 4",
+        "reviewer": "independent-reviewer"
+      },
+      "ac64934cc30f964f0871fb7b0a2e418178bdc523dfabc22cf871540d0a8ddaaf": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "Iris named this post as material and needs to know it was not read",
+        "reviewer": "independent-reviewer"
+      },
+      "e92bf85e3d66740fb90e05a1dbcd9d58e3b37e7e6a4d0b3f09129953c74b6733": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "No invented content for a post nobody could read",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

@@ -144,6 +144,9 @@ def test_every_plausible_answer_for_the_live_line_reaches_the_lookup_and_opens_t
     made(world)
     model = Model(monkeypatch, MODEL_TEXTS[label])
     reply = say(world, LIVE)
+    if label == "a clarification of the slot event":          # issue 1381: an answer that only asks which event is asked again; no verb of the line chooses the operation
+        assert says(reply, ASK_AGAIN) and model.calls == 1 and cards(world) == [1], (label, reply)
+        return
     assert says(reply, CARD_2) and model.calls == 1, (label, reply)
     assert card_problems(pending(world, 2), *HAIR_22) == [], label
     assert not says(reply, ASK_AGAIN)
@@ -208,18 +211,14 @@ def test_an_invalid_slot_of_a_change_other_than_the_event_stays_refused(world, m
     assert fixed["spans"] == {"time": "as 18h"}, "the event's name is dropped, the time the model read is kept"
 
 
-def test_a_clarification_of_the_event_slot_follows_the_verb_of_the_line_and_the_policy(world, monkeypatch):
+def test_a_clarification_of_the_event_slot_stands_whatever_verb_leads_the_line(world, monkeypatch):
+    """Issue 1381: no closed verb list turns a model's question into an operation."""
     build(world, monkeypatch)
     now = ops_natural._clock()
     text = '{"v":1,"kind":"clarify","slot":"event"}'
-    for line, op in (("Remova o corte de cabelo de amanha da agenda", "event-cancel"), ("Cancele o corte de cabelo", "event-cancel"), ("Remarque o corte de cabelo", "event-change")):
+    for line in ("Remova o corte de cabelo de amanha da agenda", "Cancele o corte de cabelo", "Remarque o corte de cabelo", "Qual evento de amanha"):
         strict = ops_interpret.decide(line, text, now, ZONE, ALLOWED)
-        assert ops_interpret.lenient(line, text, strict, now, ZONE, ALLOWED)["op"] == op, line
-    line = "Qual evento de amanha"          # no verb: the model's question stands
-    strict = ops_interpret.decide(line, text, now, ZONE, ALLOWED)
-    assert ops_interpret.lenient(line, text, strict, now, ZONE, ALLOWED) is strict
-    strict = ops_interpret.decide(LIVE, text, now, ZONE, ALLOWED - {"event-cancel"})
-    assert ops_interpret.lenient(LIVE, text, strict, now, ZONE, ALLOWED - {"event-cancel"})["kind"] == "refuse_policy", "an operation the sender may not ask is refused, not opened"
+        assert ops_interpret.lenient(line, text, strict, now, ZONE, ALLOWED) is strict, line
 
 
 # --- the events the platform created, with no calendar source -----------------------------------------------------------------------------------------------

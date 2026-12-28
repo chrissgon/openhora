@@ -89,6 +89,24 @@ def test_skill_mode_marks_scripts_hidden_files_and_links(tmp_path):
     assert json.loads(run("--skill", str(tmp_path / "loose")).stdout)["has_skill_md"] is False
 
 
+def test_skill_mode_lists_a_link_to_a_folder(tmp_path):
+    other = tmp_path / "elsewhere"
+    write(other / "import" / "record.json")
+    nested = tmp_path / "nested"
+    write(nested / "SKILL.md")
+    (nested / "evals").mkdir()
+    (nested / "evals" / "import").symlink_to(other / "import", target_is_directory=True)
+    top = tmp_path / "top"
+    write(top / "SKILL.md")
+    (top / "evals").symlink_to(other, target_is_directory=True)
+    named = tmp_path / "named"
+    named.symlink_to(top, target_is_directory=True)
+    for folder, links in ((nested, ["evals/import"]), (top, ["evals"]), (named, [".", "evals"])):
+        out = json.loads(run("--skill", str(folder)).stdout)
+        assert out["links"] == links, folder.name
+    assert json.loads(run("--skill", f"{named}/").stdout)["links"] == [".", "evals"]
+
+
 def test_bad_arguments_exit_two(tmp_path):
     for args in (["--root", str(tmp_path / "missing")], ["--root", str(tmp_path), "--slices", "0"],
                  ["--root", str(tmp_path), "--slices", "27"], [], ["--root", str(tmp_path), "--skill", str(tmp_path)]):

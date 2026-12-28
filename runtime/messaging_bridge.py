@@ -111,8 +111,8 @@ runs the same operation), and only when ALL of these hold: the update is a priva
 the LAST message the platform sent to that chat (`last_sent`, memory only: every message, a reply or a delivered reminder included, so any later message ends it and a restart forgets it; it is read again under
 the send lock just before the act, `still_last`, L64H: a message sent since decides nothing and the card is sent once more);
 it is the only decision card of that sender in that chat that a word could decide (sent whole, offering the act); the decision is open and its content hash is the card's (`CHANGED` and a
-new card otherwise). Several such cards: one numbered list is sent (kind and title, no id) and nothing is decided; for `LIST_SECONDS`, while the list is the last message, a position
-("aprovo o 2") decides that card; "approve all" is never done (`WORD_ONE_AT_A_TIME`); "todos nao" rejects every card of the list, each through its own card. A line that is a reply
+new card otherwise). Several such cards: one numbered list is sent (kind and name, `item_name`) and nothing is decided; a card the person named is the exception (`named_cards`), decided by the next word; for `LIST_SECONDS`, while the list is the last message, a position
+("aprovo o 2") rejects that card, or approves it when what it does is on `item_name.AT_ONCE` or it is a plan or an acceptance, else sends it again; "approve all" is never done (`WORD_ONE_AT_A_TIME`); "todos nao" rejects every card of the list, each through its own card. A line that is a reply
 (the reply gesture) to a decision card decides THAT card, whether or not it is the last message. A platform that declares `actions_need_reply` (e-mail) is decided only by a reply to
 the card. A bare word with no reply while no such card is the last message decides nothing and the card is sent again (several: the list; the kind `decision-card-again`, `word_again`, ACEITE-37). Anything else is not touched: the line goes on as it always did. A card on a platform with no buttons ends with `REPLY_WORDS_LINE` in place of "Send /approve 12".
 A table command typed on a phone (`/cancel 8`) is answered with a sentence in the project's language (`command_sentence`), never the operation's JSON.
@@ -157,12 +157,12 @@ import os
 import re
 import threading
 import time
-import traceback
 
 import card_words
 import command_words
 import drafts
 import greeting
+import item_name
 import line_card
 import line_received
 import messaging_ack as ack
@@ -396,6 +396,7 @@ class Bridge(shell_kit.Jobs):
         self.send_seq = {}                    # chat -> how many sends to it have started (memory only): `last_sent` is stored only by the send that started last
         self.send_lock = threading.Lock()     # guards `send_seq` and `last_sent`: the update thread and the job threads all send
         self.card_lists = {}                  # chat -> the numbered list of cards last sent: {"message_id", "at" (monotonic), "cards": [(project id, pending id, content hash)]} (memory only)
+        self.named_cards = {}                 # chat -> (project id, pending id, message id) of the card last sent because the person named it (memory only): the next word decides that card also when others wait
         self.list_message = {}                # chat -> the id of the message that showed the chat a numbered list the operations layer still holds (memory only): a list is open only while it is the last message (ACEITE-37)
         self.last_message = {}                # chat -> the id of the last message sent to it (memory only): the question a draft asked is answered by a reply to it
         self.waiting = []                     # the lines kept for a busy project, oldest first (memory only): {"n", "project", "chat", "text", "since", "after"}
@@ -1283,7 +1284,7 @@ class Bridge(shell_kit.Jobs):
             return True
         if word["all"] and word["op"] == "approve":
             self.keep_cards(chat, self.t("WORD_ONE_AT_A_TIME", project=newest[0]), newest[0])
-        elif len(found) > 1:
+        elif len(found) > 1 and not (word["n"] is None and not word["all"] and self.named_cards.get(chat) == (newest[0]["id"], newest[1]["pending_id"], newest[1]["message_id"])):
             self.send_list(chat, found)
         elif word["n"] is not None:
             return False      # a position chooses from the list only
@@ -1649,11 +1650,11 @@ class Bridge(shell_kit.Jobs):
             if not self.still_last(chat, shown["message_id"]):      # once, before the loop: each reject replies, and that reply is itself the last message (L64H)
                 self.send_list(chat, found)
                 return True
-            for project, card, _ in named:
-                self.word_act(project, chat, card, "reject")
+            for number, (project, card, _) in enumerate(named, 1):
+                self.word_act(project, chat, card, "reject", place=(number, shown["names"][number - 1]))
         elif word["n"] is not None and 1 <= word["n"] <= len(named):
             project, card, _ = named[word["n"] - 1]
-            if not self.word_act(project, chat, card, word["op"], last=shown["message_id"]):
+            if not self.word_act(project, chat, card, word["op"], last=shown["message_id"], place=(word["n"], shown["names"][word["n"] - 1])):
                 self.send_list(chat, found)
         else:
             self.send_list(chat, found)
@@ -1690,19 +1691,43 @@ class Bridge(shell_kit.Jobs):
         self.reply_alone(chat, text, project, restore=True)
 
     def send_list(self, chat: str, found: list) -> None:
-        """The numbered list of the cards a word could decide (the newest LIST_MAX): the position, the kind and the title as /pending shows them, no id. It is remembered with
-        the hash of each card, so that a position decides only the card it named; it is the last message only if nothing else was sent after it."""
+        """The numbered list of the cards a word could decide (the newest LIST_MAX): the position, the kind and the name of the item (runtime/item_name.py). It is remembered with
+        the hash of each card, so that a position decides only the card it named, and with each name, so that the reply says it again; it is the last message only if nothing else was sent after it."""
         found = found[-LIST_MAX:]
-        lines = []
+        lines, names = [], []
         for number, (project, _, item) in enumerate(found, 1):
-            cfg = self.cfg(project)
-            lines.append(f"{number}. {phrases.kind_word(item['kind'], cfg)}: {phrases.heading(' '.join(str(item.get('title') or '').split())[:80], cfg)}")
+            names.append(self.name_of(project, chat, item))
+            lines.append(f"{number}. {phrases.kind_word(item['kind'], self.cfg(project))}: {names[-1]}")
         project = found[-1][0]
         listed = self.reply_alone(chat, self.t("WORD_LIST_HEAD", project=project) + "\n" + "\n".join(lines), project)
         if listed:
-            self.card_lists[chat] = {"message_id": listed, "at": self.monotonic(), "cards": [(p["id"], r["pending_id"], r["content_sha256"]) for p, r, _ in found]}
+            self.card_lists[chat] = {"message_id": listed, "at": self.monotonic(), "cards": [(p["id"], r["pending_id"], r["content_sha256"]) for p, r, _ in found], "names": names}
 
-    def word_act(self, project: dict, chat: str, card: dict, op: str, last=None) -> bool:
+    def name_of(self, project: dict, chat: str, item: dict) -> str:
+        """The name of a decision as this sender may see it (runtime/item_name.py): a plan or an acceptance by its request's number and title, an effect by its card."""
+        cfg, sender = self.cfg(project), self.key(chat)
+        try:
+            if item["kind"] in ("plan", "acceptance"):
+                try:
+                    row = self.ops.task(project["path"], task_id=item["task_id"], channel=CHANNEL, sender=sender)["task"]
+                except (self.ops.OpsError, KeyError, TypeError):      # the number is still said, with the decision's own title
+                    row = None
+                return item_name.request(item["task_id"], row, item.get("title"), cfg)
+            settings = self.settings(project)
+            if item["kind"] == "effect" and settings is not None:
+                seen = self.for_reader(project, item, sender)
+                return item_name.effect(seen, cards.private_groups(settings["policy"], sender, self.ops.operations), seen.get("reader_sent_file") is True, cfg)
+        except self.ops.OpsError as e:
+            self.unseen(project, e)
+        return item_name.plain(item.get("title"), cfg)
+
+    def name_card(self, project: dict, chat: str, pending_id: int) -> None:
+        """The card of this decision that was just sent was asked for by name: the next word decides it (`word_last`). Each one replaces the older."""
+        card = self.ledger.last_card(project["id"], pending_id, chat)
+        if card is not None:
+            self.named_cards[chat] = (project["id"], pending_id, card.get("message_id"))
+
+    def word_act(self, project: dict, chat: str, card: dict, op: str, last=None, place=None) -> bool:
         """Decide `card` with `op` as its button would: the same call (`act`: the policy for the sender, the hash of the card, the operation). False, with nothing said and
         nothing done, when the card was not sent whole to this chat or did not offer the act; a decision no longer open or changed since the card is said so (TAP_REPLACED or TAP_CLOSED,
         CHANGED and a new card) and nothing is decided. With `last` (a word with no reply: the id of the message it was read against) the last message is read again, the last thing before
@@ -1722,7 +1747,7 @@ class Bridge(shell_kit.Jobs):
             if not self.resend(project, chat, card["pending_id"], force=True):      # the card again, the last message once more: the next word decides it
                 self.reply(chat, self.t("REPLY_TO_CARD", project=project), project)
         else:
-            self.act(project, chat, op, card["pending_id"], card=card)
+            self.act(project, chat, op, card["pending_id"], card=card, place=place)
         return True
 
     @staticmethod
@@ -1870,9 +1895,10 @@ class Bridge(shell_kit.Jobs):
             return
         self.reply(chat, phone_errors.said(str(error), self.cfg(project, chat), failure=True), project, guard=True)
 
-    def act(self, project: dict, chat: str, op: str, pending_id: int, card=None, note=None, text=None, typed_hash=None) -> None:
+    def act(self, project: dict, chat: str, op: str, pending_id: int, card=None, note=None, text=None, typed_hash=None, place=None) -> None:
         """approve, reject, release or answer one decision, bound to the card the person saw. A tap (or a card word) on a card whose decision is no longer open says so in one plain sentence
-        (`closed_card_key`) and does nothing: for a reject or a release the refusal comes before `run_op`; a typed `/reject 64` has no card in hand and keeps its path."""
+        (`closed_card_key`) and does nothing: for a reject or a release the refusal comes before `run_op`; a typed `/reject 64` has no card in hand and keeps its path. `place`: (the position, the
+        name) when a position of the numbered list decides; the reply then says both, and an effect outside `item_name.AT_ONCE` is shown again instead of approved (`approve_effect`)."""
         tapped = card is not None      # the card came with the act (a button or a card word), not from the ledger's newest card of the number a typed line named
         try:
             card = card or self.ledger.last_card(project["id"], pending_id, chat)
@@ -1890,10 +1916,11 @@ class Bridge(shell_kit.Jobs):
                 self.reply(chat, self.t(self.closed_card_key(project, item), project=project), project)      # nothing is rejected or released: the refusal comes before run_op
                 return
             if op == "approve":
-                self.approve(project, chat, item, card, typed_hash)
+                self.approve(project, chat, item, card, typed_hash, place)
             elif op == "reject":
                 self.run_op(project, "reject", sender=chat, pending_id=pending_id, **({"note": note} if note else {}))
-                self.reply(chat, self.t("QUESTION_DISMISSED" if item["kind"] == "question" else "REJECTED", project=project, id=pending_id), project)
+                said = self.t("LP_REJECTED", project=project, n=place[0], name=place[1]) if place else self.t("QUESTION_DISMISSED" if item["kind"] == "question" else "REJECTED", project=project, id=pending_id)
+                self.reply(chat, said, project)
             else:
                 self.release(project, chat, pending_id)
         except Refused as e:
@@ -1925,10 +1952,10 @@ class Bridge(shell_kit.Jobs):
         except self.ops.OpsError:
             pass
 
-    def approve(self, project: dict, chat: str, item: dict, card, typed_hash=None) -> None:
+    def approve(self, project: dict, chat: str, item: dict, card, typed_hash=None, place=None) -> None:
         kind, number = item["kind"], item["id"]
         if kind == "effect":
-            self.approve_effect(project, chat, item, card, typed_hash)
+            self.approve_effect(project, chat, item, card, typed_hash, place)
             return
         if kind not in ("plan", "acceptance"):
             self.reply(chat, self.t("NOT_APPROVABLE", project=project, number=number, kind=phrases.kind_word(kind, self.cfg(project))), project)
@@ -1956,14 +1983,21 @@ class Bridge(shell_kit.Jobs):
         if kind == "plan":
             args["sha256"] = card["content_sha256"]
         self.run_op(project, "approve", kind=kind, sender=chat, **args)
-        self.reply(chat, self.t("APPROVED", project=project, id=number), project)
+        if not place:
+            self.reply(chat, self.t("APPROVED", project=project, id=number), project)
+            return
+        # "ask me to cancel it" is said only when it is true: a plan, or new tasks that join the request, a sender who may cancel, and the project the next line goes to (the request's number says no project)
+        here = self.project_of(chat, self.projects_for(chat) or [project])["id"] == project["id"]
+        cancels = here and (kind == "plan" or (item.get("payload") or {}).get("what") == "subtasks") and self.ops.operations.permitted("cancel", CHANNEL, self.settings(project)["policy"], None, self.key(chat))
+        self.reply(chat, self.t("LP_APPROVED_CANCEL" if cancels else "LP_APPROVED", project=project, n=place[0], name=place[1]), project)
 
-    def approve_effect(self, project: dict, chat: str, item: dict, card, typed_hash=None) -> None:
+    def approve_effect(self, project: dict, chat: str, item: dict, card, typed_hash=None, place=None) -> None:
         """An effect, from a tap or a typed line. By default (the policy does not grant the word) the reply says to approve it on the page (no command: LIVE-2).
         Granted, every one of these must hold or nothing runs: a card (NO_CARD), a card that carried the whole text and a decision whose
         whole effect fits on a card (TOO_LONG), for a post with an image a card recorded after the provider confirmed THAT image in THIS chat
         (`image_sha256` equal to the decision's `effect_image_sha256`: POST_IMAGE_NOT_HERE; PB19), a typed hash that is the card's, a card whose hash is the decision's own payload hash
-        (CHANGED, and a new card), a decision still open. The call is the operations layer's approve with the CARD's hash, in a job thread."""
+        (CHANGED, and a new card), a decision still open. The call is the operations layer's approve with the CARD's hash, in a job thread. From a position of the numbered list (`place`) only a word of
+        `item_name.AT_ONCE` gets that far: any other, and no word, has its card sent again and nothing is approved."""
         number = item["id"]
         word = item.get("effect_word")
         ask = "effect:" + word if isinstance(word, str) and word else "effect"
@@ -1998,11 +2032,21 @@ class Bridge(shell_kit.Jobs):
             self.renew(project, chat, number, card)
             return
         shown = card["content_sha256"]
+        if place and word not in item_name.AT_ONCE:      # after every refusal above, before any call: the card is what the person decides from
+            say("LP_SHOWN_AGAIN", n=place[0])
+            if self.resend(project, chat, number, force=True):
+                self.name_card(project, chat, number)
+            else:
+                say("NAT_DECISION_NO_CARD")
+            return
 
         def call():
             try:
                 done = self.run_op(project, "approve", kind=ask, sender=chat, pending_id=number, sha256=shown)
                 said = outcome.sentence(item, (done or {}).get("result") if isinstance(done, dict) else None, settings)
+                if place and (not said or not outcome.names(item) or place[1].rstrip("…") not in said):      # the reply names the item the position chose
+                    named = self.t("LP_APPROVED", cfg=settings, n=place[0], name=place[1])
+                    said = f"{named} {said}" if said else named
                 self.reply(chat, said or self.t("APPROVED", cfg=settings, id=number), project)      # what was done in plain words, else the plain approval
             except Refused as e:
                 self.reply(chat, str(e), project, guard=True)
@@ -2375,6 +2419,9 @@ class Bridge(shell_kit.Jobs):
                 if carded and not self.resend(project, chat, result["resend"], force=bool(result.get("resend_forced")) or led):      # a decision named in words (NR-2): its card goes out again
                     said, carded = self.t("NAT_DECISION_NO_CARD", project=project), False      # and the sentence says so only when a card is there
                 else:
+                    if carded and result.get("resend_forced"):
+                        self.name_card(project, chat, result["resend"])      # the person named it: the next word decides it
+                        said = self.sent_again(said, result, project)
                     said = self.without_card_line(said, result.get("resend"), project) or ("" if result.get("resend") is not None else said)
                 if not said:
                     return
@@ -2418,6 +2465,15 @@ class Bridge(shell_kit.Jobs):
                 if plan_ok is not None:
                     self.plan_tell("plan_give_back", plan_ok)      # LINE-ONCE-2: an OK that was refused before it took the plan
         return call
+
+    def sent_again(self, said: str, result: dict, project: dict) -> str:
+        """The sentence after a card sent again for "reject 3" or "release 3", for an app that cannot do what it says: on e-mail a rejection is a reply to the card, and with no button a delivery is released as its card says."""
+        caps = self.messenger.capabilities()
+        if result.get("again") == "reject" and caps.get("actions_need_reply"):
+            return self.t("REPLY_TO_CARD", project=project)
+        if result.get("again") == "release" and (caps.get("actions_need_reply") or not caps.get("buttons")):
+            return self.t("LP_AGAIN_RELEASE_NO_BUTTONS", project=project, id=result["resend"])
+        return said
 
     def queued(self, project: dict, moment) -> str:
         """The sentence of a line that is kept; a shorter one, with what became of the older question, when the line ended a plan."""
@@ -2612,8 +2668,8 @@ class Bridge(shell_kit.Jobs):
     def drain_safely(self) -> None:
         try:
             self.drain()
-        except Exception:  # the loop goes on; the class says what failed, never the content
-            self.log("the waiting lines could not be looked at: " + traceback.format_exc().strip().splitlines()[-1].split(":")[0])
+        except Exception as e:  # the loop goes on; the type and the place say what failed, never the content
+            self.log(f"the waiting lines could not be looked at: {shell_kit.trail(e)}")
 
     def job_ended(self, job: dict) -> None:
         """The kit calls this when a job ended and its slot is free: the oldest waiting line of the project is started."""
@@ -2623,8 +2679,8 @@ class Bridge(shell_kit.Jobs):
         try:
             with self.sentences_for(chat, project):
                 self.reply(chat, self.t("QUEUE_STOPPED", project=project, chat=chat), project)
-        except Exception:  # best effort: the stop goes on, and the class says what failed, never the content
-            self.log("a waiting line's chat could not be told of the stop: " + traceback.format_exc().strip().splitlines()[-1].split(":")[0])
+        except Exception as e:  # best effort: the stop goes on, and the type and the place say what failed, never the content
+            self.log(f"a waiting line's chat could not be told of the stop: {shell_kit.trail(e)}")
 
     def close_queue(self) -> None:
         """At a stop (the end of `serve_loop`, before the runs end and the provider closes): every chat that has a line waiting is told QUEUE_STOPPED
@@ -2665,8 +2721,8 @@ class Bridge(shell_kit.Jobs):
             self.handle(update)
         except Fatal:
             raise
-        except Exception:  # one update never ends the bridge; the class says what failed, never the content
-            self.log("an update failed: " + traceback.format_exc().strip().splitlines()[-1].split(":")[0])
+        except Exception as e:  # one update never ends the bridge; the type and the place say what failed, never the content
+            self.log(f"an update failed: {shell_kit.trail(e)}")
             if update.get("private") and str(update.get("chat")) == str(update.get("sender")):
                 self.aside.broke(str(update.get("chat")))
 

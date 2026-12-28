@@ -1118,6 +1118,57 @@ def verify_version(folder: Folder, row: dict) -> dict:
     return {"ok": original and converted, "original": original, "converted": converted}
 
 
+def held_versions(folder: Folder, source_id: str, rows: list) -> set:
+    """The versions of `rows` whose original file is in the folder: a regular file, looked at by name and never opened or hashed. The cleaning removes a version's
+    whole folder, so one listing says which are left. SourcesError (folder) when the folder, or a file in it, cannot be looked at: not looked at is never "gone"."""
+    try:
+        if source_id not in os.listdir(folder.fd):
+            return set()
+        parent = folder.subdir([source_id])
+    except OSError as e:
+        raise SourcesError(f"the sources folder cannot be listed: {e.strerror}", "folder") from None
+    out = set()
+    try:
+        there = set(os.listdir(parent))
+        for row in rows:
+            if str(row["version"]) not in there:
+                continue
+            try:
+                info = os.stat(os.path.join(str(row["version"]), _plain(row["original_name"])), dir_fd=parent, follow_symlinks=False)
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+            if stat.S_ISREG(info.st_mode):
+                out.add(row["version"])
+    except OSError as e:
+        raise SourcesError(f"the sources folder cannot be listed: {e.strerror}", "folder") from None
+    finally:
+        os.close(parent)
+    return out
+
+
+def original_bytes(folder: Folder, row: dict) -> bytes:
+    """The original file of a recorded version, whole, and only when it is byte for byte the one that was recorded (limit L25): found with NOFOLLOW at each step,
+    never more than the record's size read, and compared with the record's size and sha256. The bytes returned are the bytes compared, so nothing that happens to the file
+    afterwards reaches the caller. SourcesError: `gone` when the version's folder is not there (the cleaning took it), `folder` when it cannot be looked at,
+    `changed` for anything else."""
+    parts = [row["source_id"], str(row["version"])]
+    try:
+        os.stat("/".join(parts), dir_fd=folder.fd, follow_symlinks=False)
+    except FileNotFoundError:
+        raise SourcesError("the version's folder is not there", "gone") from None
+    except NotADirectoryError:
+        pass
+    except OSError as e:
+        raise SourcesError(f"the sources folder cannot be read: {e.strerror}", "folder") from None
+    try:
+        data = folder.read(parts + [row["original_name"]], min(row["original_bytes"], ORIGINAL_CAP))
+    except SourcesError:
+        raise SourcesError("the file is not the one recorded", "changed") from None
+    if len(data) != row["original_bytes"] or hashlib.sha256(data).hexdigest() != row["original_sha256"]:
+        raise SourcesError("the file is not the one recorded", "changed")
+    return data
+
+
 def _stream_of(data):
     """(stream, length, closer) of an import's input: a path (a regular file, opened with NOFOLLOW; its length from fstat),
     bytes, or an open binary file with a length given as (file, length)."""

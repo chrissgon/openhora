@@ -13,7 +13,7 @@ a draft only until it is answered or swept (limit L51).
 Three kinds of owner keep a draft here, and each sees only its own:
 
   "remind"   the questions of the reminders (runtime/natural.py `draft` shapes: need confirm, time, reading, text, kind, forget...), asked by the messaging
-             bridge (runtime/messaging_remind.py, whose `drafts` is a `View` of this store) or by the operations layer for a reminder the router chose
+             bridge (runtime/messaging_remind.py, whose `drafts` is a `View` of this store) or by the operations layer for a reminder the interpreter chose
   "ops"      the choice of a file for a question to `ask` (runtime/ops_natural.py)
   "write"    the open question of a write to the person's own accounts asked in words (package NR-5, runtime/ops_natural_writes.py): the slots read so far, the question and
              the person's lines (for the check that no slot was guessed); memory only, ten minutes, one per channel and sender, so it replaces a reminder question and the other way round

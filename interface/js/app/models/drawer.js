@@ -18,7 +18,7 @@ import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
 import { SENTENCE_NEXT, heldBlock } from "./board.js";
 import { decisionIdsOf } from "./chat-decisions.js";
-import { failureOf } from "./panel-state.js";
+import { failureOf, rowState } from "./panel-state.js";
 
 /**
  * @typedef {import("../../blocks/agent-drawer.js").DrawerModel} DrawerModel
@@ -41,7 +41,7 @@ import { failureOf } from "./panel-state.js";
 /**
  * The service's answers as far as the drawer reads them (`api.agents`, `api.status`, `api.pending`, `api.profile`, `api.conversation`). Every field is
  * optional: an older or a newer service may leave one out, and a missing field reads as nothing.
- * @typedef {{ model: string, consent?: boolean, command?: string, band?: string | null, expected_cost?: number | null }} ModelCommand
+ * @typedef {{ model: string, consent?: boolean, command?: string, band?: string | null, expected_cost?: number | null, no_limit?: string }} ModelCommand
  * @typedef {{ name: string, pack?: string | null, enabled?: boolean, mode?: string, acting_mode?: string | null, max_runs_per_day?: number,
  *   max_usd_per_day?: number, runs_today?: number, runs_total_today?: number, usd_today?: number, usd_recorded?: number, usd_reserved?: number, caps_in_use?: { runs?: boolean, spend?: boolean },
  *   max_parallel?: number, slots_held?: number, queued?: number, held?: number, wider?: { mode: string, command: string }[], model?: string | null,
@@ -369,6 +369,7 @@ export function modelOf(agent, answer, chosen, canConsent) {
   const mode = String(agent.mode || "");
   const button = canConsent && Boolean(warning) && Boolean(config) && CONSENT_MODES.includes(mode);
   model.consent = { model: entry.model, command: typeof entry.command === "string" ? entry.command : "", warning, button };
+  if (typeof entry.no_limit === "string" && entry.no_limit) model.consent.noLimit = entry.no_limit;   // read with the warning, never part of what is hashed
   return { model, consent: button ? { model: entry.model, mode, warning, config } : null };
 }
 
@@ -769,7 +770,7 @@ export function drawerOf(input) {
   /** @type {Task[]} */
   const taskRows = tasks.map((t) => {
     /** @type {Task} */
-    const row = { id: num(t.id), state: String(t.state || ""), title: String(t.title || ""), age: "" };
+    const row = { id: num(t.id), state: rowState(t), title: String(t.title || ""), age: "" };
     if (t.state === "ready" && heldIds.has(t.id)) row.held = true;
     return row;
   });

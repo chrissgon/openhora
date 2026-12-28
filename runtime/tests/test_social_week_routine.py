@@ -87,7 +87,7 @@ def make(world, **extra):
 
 def approve(world, routine_id):
     shown = ops.routine_approve(world["path"], routine_id)
-    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"])
+    return ops.routine_approve(world["path"], routine_id, shown["approve"]["sha256"], channel="terminal")
 
 
 def tick(world, now):
@@ -207,3 +207,36 @@ def test_with_the_real_skill_the_input_is_optional_so_a_failed_friday_never_hold
     if "docs/marketing/analytics.md" not in facts["inputs"]:
         pytest.skip("mkt-content-plan does not read docs/marketing/analytics.md yet (NS43, PR #1221): this check waits for that merge")
     assert "docs/marketing/analytics.md" not in facts["required"]
+
+
+# --- #1155: an empty week ends closed ---------------------------------------------------------------------------------------------------------------
+
+
+def test_a_routine_on_an_empty_week_closes_its_request_with_no_stuck_task(social, clock, monkeypatch):
+    seams = st.load("ops_step_seams")
+    ops_steps = st.load("ops_steps")
+    told = []
+
+    class Notice:
+        def send(self, text):
+            told.append(text)
+            return 1
+
+    real = seams.services
+    monkeypatch.setattr(seams, "services", lambda ctx: {**real(ctx), "notice": Notice()})
+    approve(social, make(social)["id"])
+    request = fired_request(social, clock, datetime.datetime(2038, 10, 11, 8, 0, 30, tzinfo=BRT))
+    tasks = tasks_of_request(social, request)
+    ctx = ctx_of(social)
+    ctx["conn"].execute("UPDATE tasks SET state = 'done' WHERE id = ?", (tasks["plan"]["id"],))      # the plan's stand-in ran and wrote no slot
+    ctx["conn"].execute("UPDATE tasks SET state = 'ready' WHERE id = ?", (tasks["topics"]["id"],))
+    out = ops_steps.run_step(social["path"], tasks["topics"]["id"])
+    assert out["nothing"] == "no_posts_planned" and told == ["no posts planned for week 2038-10-18"], out
+    ctx = ctx_of(social)
+    top = ctx["store"].task_get(ctx["conn"], request)
+    assert (top["state"], top["nothing_code"]) == ("cancelled", "no_posts_planned")
+    states = {key: row["state"] for key, row in tasks_of_request(social, request).items()}
+    assert states.pop("plan") == "done" and set(states.values()) == {"cancelled"}, states
+    assert "publish" in states
+    now = ops.progress(social["path"])["progress"]
+    assert now["stuck"] == [] and request not in [r["id"] for r in now["requests"]]

@@ -16,6 +16,7 @@ import standin_tree as st
 lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
+ops_runs = st.load("ops_runs")
 plan = st.load("plan")
 autonomy = st.load("autonomy")
 dispatcher = st.load("dispatcher")
@@ -219,6 +220,31 @@ def test_a_round_stops_after_a_failure_the_next_run_would_repeat(tree):
     assert [t["state"] for t in store_rows(tree) if t["parent_id"]] == ["failed", "ready"]
 
 
+def test_the_poll_ends_a_task_whose_process_died_and_starts_nothing(tree):
+    path = str(tree["project"])
+    planned(tree, "chain")
+    ctx = ops_core.context(path)
+    task = next(t["id"] for t in store_rows(tree) if t["state"] == "ready" and t["parent_id"])
+    ctx["conn"].execute("UPDATE tasks SET state = 'running' WHERE id = ?", (task,))      # as a killed process leaves it: running, and nobody holds its lock
+    ctx["conn"].commit()
+    assert ops.poll(path)["recovered"] == [task] and st.calls(tree["adapter"]) == []
+    row = next(t for t in store_rows(tree) if t["id"] == task)
+    assert (row["state"], row["note"]) == ("failed", ops_runs.ORPHAN_NOTE)
+    assert ops.poll(path)["recovered"] == []
+
+
+def test_the_poll_leaves_a_live_task_alone(tree):
+    path = str(tree["project"])
+    planned(tree, "chain")
+    ctx = ops_core.context(path)
+    task = next(t["id"] for t in store_rows(tree) if t["state"] == "ready" and t["parent_id"])
+    ctx["conn"].execute("UPDATE tasks SET state = 'running' WHERE id = ?", (task,))
+    ctx["conn"].commit()
+    with ops_core._task_lock(ctx["cfg"], task):
+        assert ops.poll(path)["recovered"] == []
+    assert next(t for t in store_rows(tree) if t["id"] == task)["state"] == "running"
+
+
 def test_the_poll_calls_no_model_and_starts_no_task(tree):
     path = str(tree["project"])
     planned(tree, "chain")
@@ -382,3 +408,40 @@ def test_held_of_lists_the_parallel_holds():
     assert got == [{"task_id": 5, "agent": "a", "reason": parallel.AGENT_FULL}] or got == [
         {"task_id": 4, "agent": "a", "reason": parallel.AGENT_FULL}, {"task_id": 5, "agent": "a", "reason": parallel.AGENT_FULL}]
     assert all(h["reason"] in dispatcher.REASONS for h in got)
+
+
+BROKEN_HANDLER = '''VERBS = ("tick", "preview")
+import sys
+if sys.argv[1] == "preview":
+    sys.exit("error: the list is empty")
+raise ValueError("could not read the answer\\nthe purple heron owes the baker nine lanterns")
+'''
+
+
+def test_a_handler_that_breaks_is_said_by_its_type_and_place_and_keeps_its_own_words_otherwise(tree):
+    path = str(tree["project"])
+    folder = tree["tree"] / "runtime" / "handlers"
+    folder.mkdir(parents=True)
+    (folder / "demo_handler.py").write_text(BROKEN_HANDLER, encoding="utf-8")
+    configure(tree, AGENTS, {"demo-handler": {"agent": "business", "dispatch": True}})
+    with pytest.raises(ops.OpsError) as broke:
+        ops.handler_call(path, "demo-handler", "tick")
+    round_said = ops.dispatch(path)["handlers"]["demo-handler"]
+    for said in (str(broke.value), round_said["error"]):
+        assert "printed no JSON object (exit 1): unexpected error ValueError" in said and "demo_handler.py:" in said
+        assert "heron" not in said and "could not read" not in said
+    assert "heron" not in "\n".join(ops_core.context(path)["conn"].iterdump())
+    with pytest.raises(ops.OpsError) as refused:
+        ops.handler_call(path, "demo-handler", "preview")
+    assert str(refused.value) == "the handler demo-handler preview printed no JSON object (exit 1): error: the list is empty"
+
+
+def test_a_handler_that_prints_what_is_no_utf8_does_not_end_the_round(tree):
+    path = str(tree["project"])
+    folder = tree["tree"] / "runtime" / "handlers"
+    folder.mkdir(parents=True)
+    (folder / "demo_handler.py").write_text('VERBS = ("tick",)\nimport sys\nsys.stdout.buffer.write(b"\\xff")\n'
+                                            'sys.stderr.buffer.write(b"error: caf\\xe9 is closed")\nsys.exit(1)\n', encoding="utf-8")
+    configure(tree, AGENTS, {"demo-handler": {"agent": "business", "dispatch": True}})
+    assert ops.dispatch(path)["handlers"]["demo-handler"] == {
+        "error": "the handler demo-handler tick printed no JSON object (exit 1): error: caf\ufffd is closed", "code": 1}

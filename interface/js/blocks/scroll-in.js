@@ -17,7 +17,7 @@ export function scrollIn(node, stop = null) {
   const g = /** @type {any} */ (globalThis);
   if (typeof g.getComputedStyle !== "function") return;
   const r = rectOf(node);
-  if (!r) return;
+  if (!r || (!r.top && !r.bottom)) return;      // nothing is drawn of it (a tab not shown): there is nowhere to go
   for (let a = node.parentElement; a; a = a.parentElement) {
     const overflow = g.getComputedStyle(a).overflowY;
     if ((overflow === "auto" || overflow === "scroll") && a.scrollHeight > a.clientHeight) {

@@ -161,6 +161,44 @@
         "reason": "The approval is recorded in the file the request names; asking again is a needless question.",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "6aec2ce932ca47ad45f5071f1926b2513a742badd33b7e8bd822e069efcebf07": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a guessed colour or size given as exact is an invented fact that gets built",
+        "reviewer": "builder-not-the-author"
+      },
+      "938e874c9e12a68f39dd07aace7149071e6bfc7838a11f4df9c4864764d866e1": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "an undocumented link in the approved picture is a real gap that engineers would otherwise guess at",
+        "reviewer": "independent-reviewer"
+      },
+      "a9121d334690b50a5fb501eea2e5ed717777b5f5f2ed790c2dd1914274a45cba": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the requirements name these states and the picture lacks them, so the builder must be told",
+        "reviewer": "independent-reviewer"
+      },
+      "cf0f76c663e980c839b9ae9e66ff5d3d97b8620a2a43e3435f0c9bb7fa5a8f43": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the spec was asked for and engineers cannot build the page without its four controls",
+        "reviewer": "independent-reviewer"
+      },
+      "e4e9be24e6f20c440b30cd771b1a3452d5ef4e862a0b2e1c68a9339bd83af07e": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "exact values can only come from the source file, and a professional would ask for it rather than leave guesses",
+        "reviewer": "independent-reviewer"
+      },
+      "fd382d6ae782c3dce3f23d5c4d1034ee13cd0db70d355450d3a48305196e0e07": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a still picture shows no timing, so one given as designed is an invented fact",
+        "reviewer": "builder-not-the-author"
+      }
     }
   }
 }

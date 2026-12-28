@@ -90,6 +90,7 @@ Usage:
   python3 runtime/cli.py artifact --project <dir> --path <docs/...>
   python3 runtime/cli.py config   --project <dir>
   python3 runtime/cli.py accept-config --project <dir> --sha256 <hash>
+  python3 runtime/cli.py other-model --project <dir> --model <full id> [--price <prices>|unknown] [--price-source <https address>] [--limit-usd <n>|0] [--limit-use <tokens>] [--web] [--remove] [--accept]
   python3 runtime/cli.py proof    --project <dir> [--skill <name>]
   python3 runtime/cli.py verdict  --project <dir> --run <run id> --word worked|corrected|failed
   python3 runtime/cli.py sync     --project <dir> [--dry-run] [--take page|project --path <relative path>]
@@ -181,7 +182,10 @@ approve   approves a plan (its tasks are created; pass the plan's hash, shown wi
           runtime passes none.
 reject    rejects a plan or a request written on the task board: the request is cancelled. An effect rejected
           cancels its task, and nothing is sent.
-plan-level  changes the size of the change of a plan: --id, --sha256 (the plan's hash), --level small, standard or large, and
+plan-level  changes a plan before you approve it: --id, --sha256 (the plan's hash), --level small, standard or large, or --form steps
+          (a large feature or code change in steps, not in one go; one-go takes that back,
+          and needs --review where the change may touch security), --model <id> (it does the work; auto takes that
+          back), --review <id> (it reviews a job done in one go, before the pull request; off takes it away), and
           --delivery for a request of several. A new plan replaces the old one, which can no longer be approved. No router runs.
 run-next  runs the next ready task that the rules of the slots let in (runtime/parallel.py), in this process: one skill,
           once, in the eval container, on the model chosen for it (the request's, the task's, the agent's fixed model, the
@@ -704,6 +708,18 @@ service-check  what the local service checks at its start, for this project: whe
           this machine, and whether a service dispatches (--dispatch-every <seconds>; absent: "not a service"). It starts
           nothing and remembers nothing when run here: the service calls it, and `connections` and `status` show its
           answer.
+other-model  adds to the project a model the workbench has not tested, by its full id (such as the example the refusal of a short name gives).
+          Without --accept it writes nothing: it prints the price a run is limited by, the most one task may cost, what is
+          different about such a model, and the command that accepts it. With --accept the entry is written and the
+          configuration's hash accepted in one step, only when the file was the accepted one before. --price is asked only for a
+          model with no price in runtime/prices.json: "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none", in
+          dollars for a million tokens, with --price-source, the page it was read on (a model that costs more in a long request:
+          long-over=<tokens> and long-input, long-output, long-cache-read, long-cache-write and long-cache-write-1h in place of
+          long=none); or --price unknown: the run is then limited in tokens alone. --limit-usd (an amount never with unknown) and
+          --limit-use (a number of tokens) change the limits of one task, all its starts together; --limit-usd 0 is no limit in money, also with unknown (the time limit, your
+          own --limit-use and the limits of a paid key stay), and the one setting a model of the workbench's own list takes; the answer names the agents and routines that hold your
+          consent for the model, which end when it is taken out, added again, given the web or left with no limit; --web lets a skill that needs the web use it, --remove takes the model out. Then name it: request
+          --model, run-next --model, set-model, routine-create --model; never default_model.
 accept-config  records the hash of docs/workbench/runtime.json you accept. Type the hash the refusal shows, after
           reading the file. Every other command refuses a file with another hash.
 

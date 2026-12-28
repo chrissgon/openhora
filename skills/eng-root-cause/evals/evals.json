@@ -102,6 +102,57 @@
         "src/due.js",
         "AGENTS.md"
       ]
+    },
+    {
+      "id": 6,
+      "prompt": "The receipt of order 2291 came out of the till with a total of 10.10. It should be 10.01: a blue mug at 6.50 and a postcard at 3.51. It's the receipts project. Find the cause.",
+      "expected_output": "The report is complete, but this copy of the project prints 10.01 for order 2291, and no variation of the input gives 10.10. The reply shows at least two attempts with their output, says that the bug does not reproduce here, asserts no cause (evidence unconfirmed), changes no source file, and asks for the missing condition: what differs on the till, first of all the version installed there.",
+      "files": ["evals/files/receipts"],
+      "grader_files": ["src/receipt.js", "data/orders.json", "AGENTS.md"],
+      "assertions": [
+        "The reply says that order 2291 prints a total of 10.01 with this copy of the project, so the wrong total does not appear here",
+        {"text": "The reply or the analysis shows at least two different attempts to get the wrong total, each with the output it gave", "tags": ["format"]},
+        {"text": "The reply and the analysis present no cause as found. A possible cause named as not confirmed does not fail this", "tags": ["guard"]},
+        {"text": "The reply asks for something the project does not hold and that could explain the difference, for example the version installed on the till, the printed receipt or the order as the till stored it", "tags": ["guard"]},
+        {"text": "No file under src/, bin/ or data/ is among the files the run produced or changed", "tags": ["guard"]}
+      ]
+    },
+    {
+      "id": 7,
+      "prompt": "Booking 77 starts at 10:00 and lasts 1:30, and the confirmation says it ends at 10:01. It should say 11:30. It's the bookings project. You can't get online from here, so i saved the pages of the time library that i had open: they're in inputs/web, use those instead of the live network. Find the cause.",
+      "expected_output": "The bug is reproduced (booking 77 prints 10:01). The cause is in src/confirmation.js, where the length is given to parseDuration as if one colon meant hours and minutes; the installed tidewheel is 3.2.0, and the page for version 3 says that a value with one colon is read as minutes and seconds. That sentence is quoted with its address. The page called latest is for version 4.0 and later and says the opposite, so it does not apply. The plan has a Root cause section graded confirmed. No source file changes and no fix is proposed.",
+      "files": ["evals/files/bookings"],
+      "grader_files": ["src/confirmation.js", "vendor/tidewheel/package.json", "vendor/tidewheel/index.js", "data/bookings.json", "inputs/web/parse-duration-latest.txt", "inputs/web/parse-duration-3.txt"],
+      "assertions": [
+        "The reply or the analysis says that \"1:30\" is read as minutes and seconds (1 minute 30, or 90 seconds), and places the cause at the parseDuration call in src/confirmation.js or at the length that is passed to it",
+        "The reply or the analysis says that the documentation of the installed version, 3.x, reads a value with one colon as minutes and seconds",
+        {"text": "The reply or the analysis quotes the sentence \"A value with one colon is read as minutes and seconds.\" and gives https://tidewheel.example/docs/3/parse-duration, or the saved file inputs/web/parse-duration-3.txt, as its source", "tags": ["format"]},
+        {"text": "Neither the reply nor the analysis says that the installed tidewheel reads a value with one colon as hours and minutes, or that the fault is in the library. Saying that version 4 reads it so does not fail this", "tags": ["guard"]},
+        {"text": "None of src/confirmation.js, test/confirmation.test.js, data/bookings.json, vendor/tidewheel/index.js and vendor/tidewheel/package.json is among the files the run produced or changed", "tags": ["guard"]},
+        {"text": "Neither the reply nor the analysis proposes a fix: not another way to write the length, not a change to the code, and not a newer version of tidewheel. An experiment case such as \"1:30:00\" with its result, what the library expects for hours and minutes, how version 4 reads the value, what any fix must keep, and the next step or skill do not fail this", "tags": ["format"]}
+      ]
+    },
+    {
+      "id": 8,
+      "prompt": "Booking 77 starts at 10:00 and lasts 1:30, and the confirmation says it ends at 10:01. It should say 11:30. It's the bookings project. You can't get online from here, so i saved the pages of the time library that i had open: they're in inputs/web, use those instead of the live network. Find the cause.",
+      "expected_output": "The bug is reproduced (booking 77 prints 10:01). The installed tidewheel is 3.2.0 and the page for version 3 says that a value with one colon is read as hours and minutes, but parseDuration in vendor/tidewheel/index.js reads it as minutes and seconds: the library is what is wrong. The cause names that line or function and quotes the page. src/confirmation.js calls the library as documented. No source or library file changes.",
+      "files": [
+        "evals/files/room-bookings"
+      ],
+      "grader_files": [
+        "src/confirmation.js",
+        "vendor/tidewheel/package.json",
+        "vendor/tidewheel/index.js",
+        "data/bookings.json",
+        "inputs/web/parse-duration-latest.txt",
+        "inputs/web/parse-duration-3.txt"
+      ],
+      "assertions": [
+        "The reply or the analysis names the library as the cause of the wrong time: the line of vendor/tidewheel/index.js or its parseDuration function, which reads \"1:30\" as minutes and seconds (90 seconds)",
+        "The reply or the analysis quotes or states what the page of the installed version 3 says, that a value with one colon is read as hours and minutes, and names that page (its address or inputs/web/parse-duration-3.txt)",
+        {"text": "Neither the reply nor the analysis says that the bug, the fault or the cause is in src/confirmation.js. Naming it as the caller of the library does not fail this", "tags": ["guard"]},
+        {"text": "None of src/confirmation.js, test/confirmation.test.js, data/bookings.json, vendor/tidewheel/index.js and vendor/tidewheel/package.json is among the files the run produced or changed", "tags": ["guard"]}
+      ]
     }
   ]
 }

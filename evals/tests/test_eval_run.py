@@ -1565,7 +1565,9 @@ def test_a_skill_changed_during_the_event_writes_no_evidence(tmp_path, monkeypat
     assert er.main(FULL) == 0
     captured = capsys.readouterr()
     assert "changed during the event" in json.loads(captured.out)["evidence"]["reason"]
-    assert "EVIDENCE demo: nothing written into the skill" in captured.err and evidence_of(skill) == []
+    assert "EVIDENCE demo: no score and no run line written, only the record of the dropped test" in captured.err
+    (record, runs), = evidence_of(skill)
+    assert record["record"] == "dropped" and runs == []
 
 
 def test_the_grader_sees_a_long_file_whole_up_to_the_limit(tmp_path):
@@ -3309,6 +3311,96 @@ def test_a_grading_call_that_meets_the_account_limit_pauses_and_is_made_again(tm
     assert "the account of h is exhausted (a grading call)" in captured.err
     assert bench["grading"]["refused"] == 0 and bench["counts"]["m"]["with_skill"]["pauses"] == 1
     assert bench["run_summary"]["with_skill"]["pass_rate"]["mean"] == 1.0 and calls(tmp_path) == ["p with m"]
+
+
+# --- a call its key proxy stopped at the token budget is no exhausted account (issue 1572) --------------
+
+# What the reference tool leaves when a call is answered with a 429, the key proxy's own refusal included.
+PROXY_429 = json.dumps({"type": "result", "subtype": "success", "is_error": True, "api_error_status": 429,
+                        "result": "API Error: Request rejected (429)"})
+# The first "refused" calls (a model run, a grading or a routing prompt) end so, the next ones answer; a probe
+# always answers. "at-budget" in the call's folder is what stopped_at() reads to leave the proxy's count.
+REFUSED_429 = r"""
+here="$(dirname "$0")"; out="$8"
+if grep -q "Reply with the single word" "$2"; then echo probe >> "$here/probes.txt"; echo ok > "$out/response.md"; exit 0; fi
+grading=; grep -q "You are grading" "$2" && grading=1
+of=; [ -f "$here/refuse-grading" ] && of=1
+if [ "$grading" = "$of" ]; then
+  echo call >> "$here/calls.txt"
+  if [ "$(wc -l < "$here/calls.txt")" -le "$(cat "$here/refused")" ]; then
+    : > "$out/at-budget"; cp "$here/raw.json" "$out/raw.json"; exit 1
+  fi
+fi
+if [ -n "$grading" ]; then echo '[{"id": 1, "passed": true, "evidence": "ok"}]' > "$out/response.md"; else echo ok > "$out/response.md"; fi
+"""
+
+
+def stopped_at(tmp_path, monkeypatch, tokens, adapter="claude-code", refused=6, grading=False):
+    """The demo skill on a stand-in with the account-limit words of a real adapter, whose first `refused` calls are
+    answered with a 429 while the key proxy's count stands at `tokens`."""
+    skill = write_demo(tmp_path, monkeypatch, REFUSED_429)
+    here = tmp_path / "adapters" / "h"
+    markers = json.loads((REPO / "adapters" / adapter / "eval.json").read_text(encoding="utf-8"))["account_limit"]
+    (here / "eval.json").write_text(json.dumps({**json.loads(EVAL_JSON), "account_limit": markers}))
+    (here / "raw.json").write_text(PROXY_429)
+    (here / "refused").write_text(f"{refused}\n")
+    if grading:
+        (here / "refuse-grading").write_text("")
+
+    def write_meter(out_dir, box):
+        if box is not None and os.path.exists(os.path.join(out_dir, "at-budget")):
+            box["meter"] = {"input": tokens, "output": 0, "cache_read": 0, "cache_write": 0, "unknown_responses": 0,
+                            "budget_reached": tokens >= 5000000}  # the key proxy's form (executor.read_meter)
+            er.KIT.place_meter(out_dir, box["meter"])
+    monkeypatch.setattr(er.KIT, "write_meter", write_meter)  # no key proxy on this machine
+    fast_pause(monkeypatch)
+    return skill
+
+
+def paused_at_all(tmp_path) -> bool:
+    return bool(calls(tmp_path, "probes.txt")) or bool(list((tmp_path / "locks").glob("pause-*.json")))
+
+
+ONE_RUN = FULL1 + ["--case", "1", "--only", "with"]
+
+
+@pytest.mark.parametrize("adapter", ["claude-code", "agents-dir"])
+def test_a_run_stopped_at_the_token_budget_is_tried_as_often_on_every_adapter_and_gives_no_result(tmp_path, monkeypatch, capsys,
+                                                                                                adapter):
+    stopped_at(tmp_path, monkeypatch, 5000000, adapter)
+    assert er.main(ONE_RUN + ["--no-grade"]) == 1
+    out, bench = json.loads(capsys.readouterr().out), bench_of(tmp_path)
+    assert len(calls(tmp_path)) == 3 and not paused_at_all(tmp_path)
+    count = bench["counts"]["m"]["with_skill"]
+    assert (count["pauses"], count["adapter_failures"]) == (0, 3)
+    assert [(f["case"], f["kind"]) for f in bench["infra_failures"]] == [(1, "adapter")] and out["complete"] is False
+
+
+def test_a_grading_call_at_the_token_budget_is_refused_after_the_retries_and_pauses_nothing(tmp_path, monkeypatch, capsys):
+    stopped_at(tmp_path, monkeypatch, 5000000, grading=True)  # the model run answers: the gradings are refused
+    er.main(ONE_RUN)
+    capsys.readouterr()
+    bench = bench_of(tmp_path)
+    assert len(calls(tmp_path)) == 3 and not paused_at_all(tmp_path)
+    assert bench["grading"]["refused"] == 3 and bench["counts"]["m"]["with_skill"]["pauses"] == 0
+
+
+def test_a_routing_prompt_at_the_token_budget_fails_after_one_start_and_pauses_nothing(tmp_path, monkeypatch, capsys):
+    stopped_at(tmp_path, monkeypatch, 5000000)
+    monkeypatch.setattr(er, "pack_skills", lambda pack: ["demo"])
+    prompts = tmp_path / "prompts.json"
+    prompts.write_text(json.dumps(["Plan the launch."]))
+    assert er.main(["--routing", "--pack", "all", "--prompts", str(prompts), "--harness", "h", "--model", "m"]) == 1
+    row = json.loads(capsys.readouterr().out)["prompts"][0]
+    assert len(calls(tmp_path)) == 1 and not paused_at_all(tmp_path)
+    assert row["failed"].endswith(" (the key proxy stopped the run at its token budget)")
+
+
+def test_a_429_below_the_token_budget_still_pauses_the_account(tmp_path, monkeypatch, capsys):
+    stopped_at(tmp_path, monkeypatch, 1000, refused=1)
+    assert er.main(ONE_RUN + ["--no-grade"]) == 0
+    capsys.readouterr()
+    assert bench_of(tmp_path)["counts"]["m"]["with_skill"]["pauses"] == 1 and calls(tmp_path, "probes.txt")
 
 
 def test_a_pause_holds_every_call_on_the_account_until_the_time_the_operator_gives(tmp_path, monkeypatch, capsys):

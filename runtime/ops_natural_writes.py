@@ -40,12 +40,14 @@ import importlib
 import re
 import sys
 import time
+import unicodedata
 
 import account_start
 import drafts
 import line_received
 import line_stage
 import list_pick
+import mail_reply_compose
 import natural
 import natural_writes as nw
 import natural_writes_calendar
@@ -430,6 +432,17 @@ def _read(ctx: dict, said: str, seed, hint):
                 got["slots"].update(seed.get("bind") or {})
                 got["origins"] = _origins_of(seed, seed.get("bind") or {})
             return got
+        if op == "event-create" and "time" in seed:          # the model's words of a new event (runtime/ops_interpret.py): the time is `seed["time"]` (code's reading of the model's time words) or, when the model gave none, what the line's own reading says of it; the title, the calendar and the account are never the line's reading
+            got = seed["time"]
+            if got is None:
+                got = nw.read(said, now, op=op)
+                got = natural_writes_calendar.parts(got or natural_writes_calendar.times("", natural._tables(None), now))
+            slots = dict(got["slots"])
+            own = {key: seed[source] for key, source in (("title", "text"), ("calendar", "calendar"), ("account", "account")) if seed.get(source)}
+            slots.update(own)
+            if "calendar" in own:          # a model's word, not a closed form's: the family takes it only when it is a configured name
+                slots["_model_calendar"] = True
+            return dict(got, op=op, family="calendar", slots=slots, spans={}, ranges={}, need=[], origins=_origins_of(seed, own))
         if op == "event-create" and seed.get("reading"):
             reading = seed["reading"]
             slots = {"start": f"{reading['date']}T{reading['time']}"}
@@ -437,6 +450,8 @@ def _read(ctx: dict, said: str, seed, hint):
                 slots["title"] = seed["text"]
             if seed.get("account"):          # the account the line names (runtime/event_lookup.py `seed_service`): the family does not ask which
                 slots["account"] = seed["account"]
+            if seed.get("calendar"):          # the calendar the model named
+                slots["calendar"], slots["_model_calendar"] = seed["calendar"], True
             if seed.get("repeat"):          # CB-7: the repetition code read from the closed words of the line (runtime/recurrence.py); declared with its origin like the other parts
                 slots["repeat"] = seed["repeat"]
             return {"op": op, "family": "calendar", "slots": slots, "spans": {}, "ranges": {}, "need": [], "engine": None, "doubt": False, "reading": reading, "origins": _origins_of(seed, slots), "seeded": True}
@@ -459,7 +474,10 @@ def _read(ctx: dict, said: str, seed, hint):
             got["origins"] = _origins_of(seed, own)
             return got
         return nw.read(said, now, op=op)
-    return nw.read(said, now, op=hint)      # S41-11: `nw.read` reads nothing without an operation (no closed head claims a line any more): a decision of the interpreter, a number said after a list, a seed
+    got = nw.read(said, now, op=hint)      # S41-11: `nw.read` reads nothing without an operation (no closed head claims a line any more): a decision of the interpreter, a number said after a list, a seed
+    if got and got["op"] in ("mail-reply", "mail-draft") and got["slots"].get("body") and not mail_reply_compose.as_written(got["slots"]["body"], said):
+        got["slots"]["_compose_reply"] = True          # 1381: a reply to a message named by its number is worded too, unless the line marks its text
+    return got
 
 
 def open_line(project: str, ctx: dict, said: str, channel, sender, extras: dict, *, seed=None, hint=None):
@@ -505,9 +523,15 @@ def _classify(ctx: dict, state: dict, said: str):
     module = importlib.import_module(nw.FAMILIES[state["family"]])
     if need in getattr(module, "NEEDS", ()):          # a need the family answers itself (the answer may be a number it showed, not a place in the list)
         got = module.answer(need, said, state["slots"], tables, now, options=state["options"])
+        if got is None and need == "to" and state["options"]:          # the contacts listed for a recipient (issue 913)
+            got = _contact_pick(state, said)
         if got is not None and need == "body" and state["op"] in ("mail-send", "mail-draft"):
             got["slots"]["_compose"] = True          # the answer describes the e-mail: the model words it when composing is on, "exact text:" sends it as written (runtime/mail_compose.py)
-        return {"kind": "slots", "slots": got["slots"]} if got is not None else _retry(state, said, tables)
+        if got is not None and need == "body" and state["op"] in ("mail-reply", "mail-draft") and not mail_reply_compose.as_written(got["slots"]["body"], said):
+            got["slots"]["_compose_reply"] = True          # 1381: the answer that says what a reply should say is worded as that of a new e-mail is
+        if got is None:
+            return _retry(state, said, tables)
+        return {"kind": "slots", "slots": got["slots"], **({"origin": got["origin"]} if got.get("origin") else {})}          # a family's answer may say where it came from (a contact picked)
     if need in ("time", "reading", "weekday"):
         engine = state["slots"].get("_engine")
         got = turn_gate.complete_reminder(engine, said, now, tables) if engine else None
@@ -534,6 +558,29 @@ def _classify(ctx: dict, state: dict, said: str):
             return {"kind": "slots", "slots": {state["slot"]: int(m.group(1))}}
         return _retry(state, said, tables)
     return _retry(state, said, tables)
+
+
+def _as_written(text: str) -> str:
+    """The text in lower case with no accent, one space between words and no last "." or "!": every other sign stays, so that "Ana & Paula" is never read as "Ana Paula"."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+    return " ".join(plain.lower().split()).rstrip(".!").rstrip()
+
+
+def _contact_pick(state: dict, said: str):
+    """The recipient an answer picks among the contacts listed, or None. It is a whole name of one option as written, or else one number or words alone, read as the answer
+    to any numbered question (`_option`). A line with anything more (an address beside a name, a sign, a question mark, a second line) picks nobody: folded, it would
+    read as a name."""
+    if len(said.strip().splitlines()) != 1:
+        return None
+    line = _as_written(said)
+    named = [o["value"] for o in state["options"] if line in {_as_written(name) for name in o.get("words") or []}]
+    if len(named) == 1:
+        picked = named[0]
+    elif re.fullmatch(r"\(?#?\s*[0-9]{1,9}\s*\)?", line) or all(c.isalpha() or c == " " for c in line):
+        picked = _option(state, said)
+    else:
+        picked = None
+    return {"slots": {"to": [picked[1]], "_contact": picked}, "origin": "contact"} if picked else None
 
 
 def _another_request(text: str, tables: list) -> bool:
@@ -633,7 +680,7 @@ def _option(state: dict, said: str):
             return [options[n - 1]["value"] for n in listed]
         return None
     digits = _folded(said)
-    if digits.isdigit() and 1 <= int(digits) <= len(options):
+    if digits.isdecimal() and len(digits) <= 9 and 1 <= int(digits) <= len(options):          # "\u1369" is a digit and no number, and int() refuses a very long one
         return options[int(digits) - 1]["value"]
     matches = [option["value"] for option in options if digits in _keys(option)]
     if matches:

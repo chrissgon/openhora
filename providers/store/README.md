@@ -75,6 +75,8 @@ python3 providers/store/sqlite.py export --format json --since 2026-09-28T00:00:
 
 `init` applies the migrations the file does not have yet, in one transaction, and records each in `schema_version`; running it again changes nothing. Every other verb refuses a database whose version differs from the script's (exit 3 when older: run `init`; exit 1 when newer). A new migration is a new numbered entry in `MIGRATIONS` in `sqlite.py`, never an edit of an applied one.
 
+Schema version 25 adds `tasks.nothing_code` (#1155): why a `cancelled` task or request had nothing to do, a closed code; NULL for every other row, and the database refuses it on a row that is not `cancelled`. It is written by `step_task_nothing` (a running step task with no stop request ends `cancelled` with the code, and so do the tasks of its request that depend on it) and copied to a request by `_refresh`.
+
 ### Backup
 
 The database is one file plus its WAL. Copy it while no agent writes, or use SQLite's online backup, which is safe while others write:

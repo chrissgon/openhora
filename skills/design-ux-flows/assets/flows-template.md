@@ -7,6 +7,7 @@
 - PRD: docs/product/prd.md
 - Phase covered: {P-n}
 - Spec pending: {the must features of the phase with no spec, as F-n, F-m | none}
+- Entry: SCREEN-{n}
 
 ## Summary
 
@@ -28,7 +29,7 @@ Regions are listed in priority order: the first is what the user must see first.
 
 ## Flows
 
-- FLOW-1: {name}. Actor: U-{n}. Trigger: {…}. Steps: 1. on SCREEN-{x}: {action} → {result}{ (spec pending), on every step when the flow's feature is listed under Spec pending}; 2. on SCREEN-{y}: {…}. End: {observable state}. Failures: {step n: what the user sees}. Keyboard: {keys for the same path}. Source: {…}
+- FLOW-1: {name}. Actor: U-{n}. Trigger: {…}. Frequency: {often | sometimes | rarely}{ (assumed), when no PRD or spec says it}. Access: from SCREEN-{n}, region {name, as written in that screen's Regions}; {k} actions; narrow: {k} actions. {Why not first: {reason}. Only for an often flow that does not start on Entry in one of its first three regions. }Steps: 1. on SCREEN-{x}: {action} → {result}{ (spec pending), on every step when the flow's feature is listed under Spec pending}; 2. on SCREEN-{y}: {…}. End: {observable state}. Failures: {step n: what the user sees}. Keyboard: {keys for the same path}. Source: {…}
 
 ## Coverage
 

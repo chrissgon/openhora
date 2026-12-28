@@ -74,6 +74,7 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import attachments  # noqa: E402  (the same folder: the hold of the files a messaging app brought)
+import error_place  # noqa: E402  (an error nobody expected keeps no words of the content, #1496)
 import lab  # noqa: E402  (the same folder: the lab facade's container tool)
 import media  # noqa: E402  (the same folder: the store of the recordings and its retention)
 import media_stock  # noqa: E402  (the same folder: the credits records of the media sets, kept a year)
@@ -779,13 +780,20 @@ def run(ctx: dict, *, now=None, force: bool = False, tool=None, clock=None) -> d
             try:
                 summary[key] = part()
             except Exception as e:  # one failing part does not stop the others
-                summary[key] = {"problem": f"{type(e).__name__}: {e}"}
+                summary[key] = {"problem": _problem(e)}
         _write_state(cfg, now, {k: _counts(v) for k, v in summary.items()})
         return {**summary, "at": now}
     except OSError as e:
         return {"skipped": f"the upkeep could not record its pass: {e.strerror}"}
     finally:
         lock.release()
+
+
+def _problem(error: Exception) -> str:
+    """What the pass's answer and its record, a kept file, say of an error: a reason the platform words itself, else the type and the place."""
+    if isinstance(error, (sources.SourcesError, lab.LabError)):
+        return f"{type(error).__name__}: {error}"
+    return error_place.place(error)
 
 
 def _counts(part: dict) -> dict:
@@ -816,7 +824,7 @@ def run_quietly(ctx: dict) -> dict:
     try:
         return run(ctx)
     except Exception as e:  # the round must never fail for upkeep
-        return {"skipped": f"{type(e).__name__}: {e}"}
+        return {"skipped": _problem(e)}
 
 
 def main(argv=None) -> int:

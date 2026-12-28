@@ -16,15 +16,16 @@ import { createDayDecisions } from "../blocks/day-decisions.js";
 /**
  * The day's read: its state, the day, the reviews approved between agents, the decisions taken under a delegation that the feed does not show (past its
  * first 10) and the read's total of the day's delegated decisions.
- * @typedef {{ state: "loading" | "ready" | "error", day: string, reviews?: DayItem[], delegated?: DayItem[], delegatedTotal?: number }} DayView
+ * @typedef {{ state: "loading" | "ready" | "error", day: string, reviews?: DayItem[], delegated?: DayItem[], delegatedTotal?: number,
+ *   said?: Parameters<typeof import("../blocks/place-panel.js").stateParts>[0] }} DayView `said`: why the day cannot be drawn, in the state "error"
  */
 /**
  * The screen's model: the day it shows, or null when nothing is open (the building alone).
  * @typedef {{ day: DayView | null }} DayDecisionsModel
  */
 /**
- * What the list's controls call. Every one is optional; a missing one does nothing.
- * @typedef {{ onClose?: () => void, onOpenItem?: (id: number) => void }} DayHandlers
+ * What the list's controls call. Every one is optional; a missing one does nothing. `onRetry` reads the day again and returns when it answered.
+ * @typedef {{ onClose?: () => void, onOpenItem?: (id: number) => void, onRetry?: () => unknown }} DayHandlers
  */
 /** @typedef {import("./frame.js").FrameHandlers & { day?: DayHandlers }} ScreenHandlers */
 
@@ -72,7 +73,7 @@ export function sheetName(view) {
  */
 export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { day: given = {}, ...frameHandlers } = handlers;
-  const on = { onClose: none, onOpenItem: none, ...given };
+  const on = { onClose: none, onOpenItem: none, onRetry: /** @type {() => unknown} */ (none), ...given };
   const phone = host ? "shell" in host : layout === "phone";
   let shown = false;
   /** @type {HTMLElement | null} */
@@ -101,9 +102,9 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     closed();
   }
 
-  const list = createDayDecisions({ onClose: close, onOpenItem: (id) => on.onOpenItem(id), lookOf: agentLook });
+  const list = createDayDecisions({ onClose: close, onOpenItem: (id) => on.onOpenItem(id), onRetry: () => on.onRetry(), lookOf: agentLook });
   // the sheet went down (its handle, a drag, Escape, or Close above): the caller hears it once, when it held this list
-  if (pocket) pocket.onSheetClose(() => { if (heldLast(pocket, list.el)) closed(); });
+  const unhook = pocket ? pocket.onSheetClose(() => { if (heldLast(pocket, list.el)) closed(); }) : none;
 
   /** @param {DayDecisionsModel} model */
   function set({ day }) {
@@ -113,7 +114,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
       if (pocket) pocket.shell.sheet.setPosition("collapsed"); else if (desk) { focusBack(desk, opener); desk.setOverlay(null); }
       return;
     }
-    list.set({ state: day.state, day: day.day, reviews: day.reviews || [], delegated: day.delegated || [], delegatedTotal: day.delegatedTotal || 0 });
+    list.set({ state: day.state, day: day.day, reviews: day.reviews || [], delegated: day.delegated || [], delegatedTotal: day.delegatedTotal || 0, said: day.said });
     shown = true;
     if (pocket) {
       const sheet = pocket.shell.sheet;
@@ -125,5 +126,8 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     }
   }
 
-  return { el: built.el, set, frame: built, list };
+  /** For a mount that ends: the frame hears this screen no more. */
+  const dispose = () => unhook();
+
+  return { el: built.el, set, frame: built, list, dispose };
 }

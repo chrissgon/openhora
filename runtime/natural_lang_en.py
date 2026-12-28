@@ -240,7 +240,7 @@ TABLE = {
         # words that never name a source
         "generic": ["my", "mine", "our", "say", "says", "said", "about", "tell", "show", "read"],
         "short_stop": ["to", "of", "in", "on", "at", "is", "it", "be", "an", "as", "me", "el", "la", "le", "un", "une", "der", "die", "das"],
-        # the words of a confirmation: the table of `answers` holds this language's; these are the words of languages that no table ships (a router-chosen operation is
+        # the words of a confirmation: the table of `answers` holds this language's; these are the words of languages that no table ships (an operation the interpreter chose is
         # confirmed in the person's own language), in any script
         "yes": ["si", "oui", "ja", "da", "hai", "はい", "да", "是", "네",
                 # slice S4: whole-line confirmations of es, fr, de, it and pt that no shipped table of those languages holds (an interpreted reminder is confirmed in the person's own words)

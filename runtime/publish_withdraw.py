@@ -8,7 +8,7 @@ scheduled, the job `publish-<key>` that approval set is cancelled, through the s
 
   request(ctx, request_id, skip)   the posts of the request's `publish-post` tasks that have a job folder, withdrawn
   task(ctx, task_id)               the same for one task
-  after_approval(ctx, task)        the same for the task when its request was cancelled while the approval was scheduling
+  after_approval(ctx, task)        the same for the task when its request was cancelled while the approval was scheduling (not when it ended "nothing to do")
 
 A post is looked for only where this task's approval set a job: the task's effect document (a post of the word `publish`) names the key, the folder the
 scheduling made for that key and the first 16 characters of the task's approved hash must exist, and the scheduler's `list` must show the job of that id
@@ -28,6 +28,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import effect_publish  # noqa: E402
+import error_place  # noqa: E402
 import effects  # noqa: E402
 import publish_document  # noqa: E402
 import publish_schedule  # noqa: E402
@@ -142,7 +143,12 @@ def task(ctx: dict, task_id: int) -> list:
         call = effect_publish.caller(ctx["cfg"], ctx["root"])
         return [withdraw_job(call, k, d) for k, d in mine]
     except Exception as e:      # noqa: BLE001 - this runs after a cancel that is recorded: say what could not be done, never fail it
-        return [{"job": None, "state": "not_cancelled", "reason": f"{e.__class__.__name__}: {str(e)[:150]}",
+        if isinstance(e, effects.EffectError):      # the platform's own reason
+            why = f"{e.__class__.__name__}: {str(e)[:150]}"
+        else:      # this answer can reach a phone: the type alone, and the place goes to the log (#1496)
+            why = e.__class__.__name__
+            print(f"error: a scheduled post could not be withdrawn: {error_place.trail(e)}", file=sys.stderr)
+        return [{"job": None, "state": "not_cancelled", "reason": why,
                  "by_hand": "read the scheduler's `list` for jobs named publish-<key> and cancel the ones whose post should not go out"}]
 
 
@@ -160,10 +166,13 @@ def request(ctx: dict, request_id: int, skip=()) -> list:
 
 
 def after_approval(ctx: dict, task_row: dict) -> list:
-    """What an approval does once its job is set: if the request was cancelled meanwhile, the job is cancelled. [] otherwise."""
+    """What an approval does once its job is set: if the request was cancelled meanwhile, the job is cancelled. [] otherwise. A request that is
+    `cancelled` with a `nothing_code` was not cancelled by anybody: it ended "nothing to do" (#1155), possibly by this very approval closing its last
+    task, and the post the person approved stays."""
     try:
         parent = task_row.get("parent_id")
-        if parent is None or ctx["store"].task_get(ctx["conn"], parent)["state"] != "cancelled":
+        request = None if parent is None else ctx["store"].task_get(ctx["conn"], parent)
+        if request is None or request["state"] != "cancelled" or request.get("nothing_code"):
             return []
     except Exception:      # noqa: BLE001
         return []

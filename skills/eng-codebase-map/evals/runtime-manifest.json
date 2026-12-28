@@ -1,0 +1,27 @@
+{
+  "skill": "eng-codebase-map",
+  "documents": [
+    {
+      "path": "docs/engineering/architecture.md",
+      "checks": [],
+      "platform": "read_only",
+      "bound_to_approval": false
+    },
+    {
+      "path": "docs/engineering/codebase-map.md",
+      "checks": [],
+      "platform": "read_only",
+      "bound_to_approval": false
+    }
+  ],
+  "machine_files": [],
+  "mandatory_milestone": false,
+  "asking_openings": [],
+  "gate": null,
+  "one_of_outputs": [
+    [
+      "docs/engineering/architecture.md",
+      "docs/engineering/codebase-map.md"
+    ]
+  ]
+}

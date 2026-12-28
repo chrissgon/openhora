@@ -4,6 +4,7 @@ Run: uv run --with pytest pytest evals/tests/test_executor.py
 """
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import os
 from pathlib import Path
@@ -14,6 +15,9 @@ SCRIPT = Path(__file__).resolve().parents[1] / "executor.py"
 spec = importlib.util.spec_from_file_location("executor", SCRIPT)
 ex = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ex)
+# What the published image was built from: {its index digest: sha256 over Dockerfile and runners/}. A lock entry added by hand, or an artifact put
+# over an entry of `image_lock.py --same-image-as`, fails here. A pull request that locks a newly built image adds its line.
+BUILT_FROM = {"sha256:1c842cc06bb770667e5f28d89a40e72804815c71fbde7c41ee12fbf60ac55a90": "402ee06d20b026aa82665c16ee3dc752b2c8ade25996a24f0fc58f68d6708bc1"}
 COMMITTED_LOCK = ex.LOCK_FILE  # the repository's own evals/image-lock.json, read by one test only
 
 LOCK_SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "image_lock.py"
@@ -483,8 +487,10 @@ def test_a_lock_file_that_is_not_in_its_form_is_an_error_and_the_committed_one_i
     import json
     committed = ex.image_lock(COMMITTED_LOCK)  # well formed, or this raises
     entry = committed["images"][ex.definition_hash()]  # it names the image of the current definition
+    held = image_lock_script.run_image_files(image_lock_script.files_here(image_lock_script.ROOT))
+    assert BUILT_FROM.get(entry["index_digest"]) == hashlib.sha256(repr(sorted(held.items())).encode()).hexdigest()
     assert committed["repository"] == "ghcr.io/chrissgon/openhora-eval"
-    assert set(entry["platforms"]) == set(ex.IMAGE_PLATFORMS)
+    assert all(set(e["platforms"]) == set(ex.IMAGE_PLATFORMS) for e in committed["images"].values())
     import io
     out, err = io.StringIO(), io.StringIO()  # the script's own check, offline (no provenance is verified here: CI does that)
     code = image_lock_script.run(["--check", "--lock", COMMITTED_LOCK, "--source-repo", "chrissgon/openhora"], out=out, err=err)

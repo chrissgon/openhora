@@ -9,7 +9,7 @@ calls nothing.
 
   header   `<project name> · <kind> #<id>`
   body     with notices "text": the decision's own text (title, then body), cut to fit with "(continues on the page)", or,
-           when the platform takes documents, a short body and the whole text as a document; with notices "count":
+           when the platform takes documents, a short body and the whole text as a document (a cut body still ends with the line that names what a step left undone, #1589); with notices "count":
            "A <kind> waits for you." and nothing of the project's text
   footer   (only for a platform that declares `actions_need_reply`) the lines the card ends with, as a list, beside `text`, which still
            ends with them: the e-mail provider moves them up under the first line and must never guess where they start
@@ -107,10 +107,33 @@ def typed(op: str, pending_id: int) -> str:
     return f"/{op} {pending_id}"
 
 
-def _cut(text: str, room: int, note: str) -> str:
+LEFT_LINE_MAX = 500      # characters of the line below that a cut card keeps: a third of the shortest message a provider takes
+
+
+def _left_line(item: dict) -> str:
+    """The line of a step's review that names what it left undone (#1589; ops_task_run writes `left_line`): a cut card keeps it, because the note on top says that the text ends with it."""
+    payload = item.get("payload") if item.get("kind") == "review" else None
+    line = payload.get("left_line") if isinstance(payload, dict) else None
+    return " ".join(line.split()) if isinstance(line, str) else ""
+
+
+def _cut(text: str, room: int, note: str, end: str = "") -> str:
+    """The text cut to `room`, then `note`. `end` is a line of the text that a card never loses: where the part kept does not hold its
+    last whole line, the part kept stops before the one it would cut in half and it stands before the note, shortened to LEFT_LINE_MAX."""
     if len(text) <= room:
         return text
     keep = max(0, room - len(note) - 1)
+    if end:
+        rows, at = [], 0      # where `end` stands in the text as a whole line
+        for row in text.split("\n"):
+            if " ".join(row.split()) == end:
+                rows.append((at, at + len(row)))
+            at += len(row) + 1
+        if not rows or rows[-1][1] > keep:      # the last one is the end of the reply
+            short = end if len(end) <= LEFT_LINE_MAX else end[:LEFT_LINE_MAX - 1].rstrip() + "\u2026"
+            note = "\n" + short + "\n" + note
+            keep = max(0, room - len(note) - 1)
+            keep = min([keep] + [start for start, _stop in rows if start < keep])      # half a line counts as none
     return text[:keep].rstrip() + "\n" + note
 
 
@@ -312,12 +335,12 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     room_for_body = limit - len(header) - 2 - len(tail)
     if notices != "count" and len(body) > room_for_body:
         if delivery in ("failed", "image-failed") or not caps.get("documents"):
-            body = _cut(body, room_for_body, t("CUT"))
+            body = _cut(body, room_for_body, t("CUT"), _left_line(item))
         elif delivery == "sent":
-            body = _cut(body, room_for_body, t("WHOLE_ABOVE"))
+            body = _cut(body, room_for_body, t("WHOLE_ABOVE"), _left_line(item))
             whole = True      # the whole text went first, as a document the provider confirmed
         else:
-            body = _cut(body, room_for_body, t("WHOLE"))
+            body = _cut(body, room_for_body, t("WHOLE"), _left_line(item))
             document = {"name": f"{kind}-{pending_id}.txt", "text": full}
             whole = True      # the whole text follows as a document
     else:
