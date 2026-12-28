@@ -395,6 +395,7 @@ class Bridge(shell_kit.Jobs):
         self.send_seq = {}                    # chat -> how many sends to it have started (memory only): `last_sent` is stored only by the send that started last
         self.send_lock = threading.Lock()     # guards `send_seq` and `last_sent`: the update thread and the job threads all send
         self.card_lists = {}                  # chat -> the numbered list of cards last sent: {"message_id", "at" (monotonic), "cards": [(project id, pending id, content hash)]} (memory only)
+        self.named_cards = {}                 # chat -> (project id, pending id, message id) of the card last sent because the person named it (memory only): the next word decides that card also when others wait
         self.list_message = {}                # chat -> the id of the message that showed the chat a numbered list the operations layer still holds (memory only): a list is open only while it is the last message (ACEITE-37)
         self.last_message = {}                # chat -> the id of the last message sent to it (memory only): the question a draft asked is answered by a reply to it
         self.waiting = []                     # the lines kept for a busy project, oldest first (memory only): {"n", "project", "chat", "text", "since", "after"}
@@ -1282,7 +1283,7 @@ class Bridge(shell_kit.Jobs):
             return True
         if word["all"] and word["op"] == "approve":
             self.keep_cards(chat, self.t("WORD_ONE_AT_A_TIME", project=newest[0]), newest[0])
-        elif len(found) > 1:
+        elif len(found) > 1 and not (word["n"] is None and not word["all"] and self.named_cards.get(chat) == (newest[0]["id"], newest[1]["pending_id"], newest[1]["message_id"])):
             self.send_list(chat, found)
         elif word["n"] is not None:
             return False      # a position chooses from the list only
@@ -1700,6 +1701,12 @@ class Bridge(shell_kit.Jobs):
         listed = self.reply_alone(chat, self.t("WORD_LIST_HEAD", project=project) + "\n" + "\n".join(lines), project)
         if listed:
             self.card_lists[chat] = {"message_id": listed, "at": self.monotonic(), "cards": [(p["id"], r["pending_id"], r["content_sha256"]) for p, r, _ in found]}
+
+    def name_card(self, project: dict, chat: str, pending_id: int) -> None:
+        """The card of this decision that was just sent was asked for by name: the next word decides it (`word_last`). Each one replaces the older."""
+        card = self.ledger.last_card(project["id"], pending_id, chat)
+        if card is not None:
+            self.named_cards[chat] = (project["id"], pending_id, card.get("message_id"))
 
     def word_act(self, project: dict, chat: str, card: dict, op: str, last=None) -> bool:
         """Decide `card` with `op` as its button would: the same call (`act`: the policy for the sender, the hash of the card, the operation). False, with nothing said and
@@ -2374,6 +2381,8 @@ class Bridge(shell_kit.Jobs):
                 if carded and not self.resend(project, chat, result["resend"], force=bool(result.get("resend_forced")) or led):      # a decision named in words (NR-2): its card goes out again
                     said, carded = self.t("NAT_DECISION_NO_CARD", project=project), False      # and the sentence says so only when a card is there
                 else:
+                    if carded and result.get("resend_forced"):
+                        self.name_card(project, chat, result["resend"])      # the person named it: the next word decides it
                     said = self.without_card_line(said, result.get("resend"), project) or ("" if result.get("resend") is not None else said)
                 if not said:
                     return
