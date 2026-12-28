@@ -374,6 +374,7 @@ Exit codes: 0 ok, 1 the snapshot tables are behind (--check) or an evidence file
 A band never makes a command fail.
 """
 import datetime
+import functools
 import hashlib
 import json
 import os
@@ -2974,7 +2975,14 @@ def pool_row(state):
                          if deciding else None)}
 
 
-def field_view(root, skill_dir, cfg, authors, lab_events, version):
+def repository_owners(root, authors):
+    """The repository's owners: the authors of the commits that added lab evidence (`authors` as evidence_authors reads
+    them). It reads every lab file of the repository, so all_status calls it once and hands it down."""
+    return {who for path, who in authors.items()  # the record of a dropped test is no lab evidence: it makes nobody an owner
+            if os.path.basename(path).startswith("lab-") and not is_dropped_record(os.path.join(root, path))}
+
+
+def field_view(root, skill_dir, cfg, authors, lab_events, version, owners=None):
     """The field columns and the field signal of one skill (the model's section 7), from its contributed files.
 
     Columns, per model, over the lines of the current major version: uses, judged uses and the mean of their
@@ -2984,14 +2992,14 @@ def field_view(root, skill_dir, cfg, authors, lab_events, version):
     a file (authors), adds at most FIELD_CAP uses and FIELD_CAP verdicts, the newest. The signal counts the
     `failed` verdicts on the current X.Y, on the model, in the weeks after the newest lab event of that
     X.Y (all of them when it has none): at most one per contributor, except the repository's owner, the author
-    of the commits that added lab evidence. Without history (authors None) nothing is computed."""
+    of the commits that added lab evidence. Without history (authors None) nothing is computed. `owners`, when given,
+    is a function of no argument that returns repository_owners(root, authors)."""
     files = field_files(skill_dir)
     if not files:
         return {"computed": True, "models": {}, "signal": 0, "on": False}
     if authors is None or version is None:
         return {"computed": False, "models": {}, "signal": 0, "on": False}
-    owners = {who for path, who in authors.items()  # the record of a dropped test is no lab evidence: it makes nobody an owner
-              if os.path.basename(path).startswith("lab-") and not is_dropped_record(os.path.join(root, path))}
+    owners = owners() if owners else repository_owners(root, authors)
     by_contributor = {}
     for path in files:
         if field_file_problems(path, root):
@@ -3085,7 +3093,7 @@ def gain_failure(gate, threshold, tolerance):
     return held + f"the result gain is {gate['result_gain']:+.3f}, under {gate['min_result_gain']:+.3f}"
 
 
-def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, pool_rule=None):
+def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, pool_rule=None, owners=None):
     """The band of one skill on the subject model (the first of lab_models, or the model given), with its cause and the
     command that clears it, the score, the gate, the guards, the field columns and a row per model (the model's sections
     4 to 7; see --help). pool_rule describes the source of `events` for the pooled gate (pooled_state); None is the lab's.
@@ -3095,7 +3103,7 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
     model's band decides for another: the runtime reads the band of the pair it uses. The newest full test, its X.Y, the
     Y changes since it and the gate are those of the tests that list the model (model_events). events is the lab
     evidence read, as skill_evidence lists it (by default the skill's own files; a person's local evidence is read
-    by passing it)."""
+    by passing it). owners is handed to field_view."""
     skill = os.path.basename(os.path.normpath(skill_dir))
     events = skill_evidence(skill_dir) if events is None else events
     view = lab_view(root, skill_dir, cfg, events)
@@ -3252,7 +3260,7 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
             watch.append(("thin baseline", f"the baseline ({gate['baseline']:.3f}) is within {margin:.2f} of the mean with the skill "
                           f"({gate['with']:.3f}) and has fewer than {control['runs']} runs per case",
                           f"python3 evals/eval_run.py --skill {skill} --cases {every} --baseline"))
-    field = field_view(root, skill_dir, cfg, authors, mine, version)
+    field = field_view(root, skill_dir, cfg, authors, mine, version, owners)
     if not causes and field["on"]:
         watch.append(("field signal", f"{field['signal']} `failed` verdicts on {xy} since its newest lab test",
                       f"a lab test of {xy}: {run_full}, or a partial test"))
@@ -3277,7 +3285,7 @@ def skill_band(root, skill_dir, cfg, authors=None, per_model=True, events=None, 
     if per_model:
         for model, figures in models.items():
             other = standing if model == ref else skill_band(root, skill_dir, as_subject(cfg, model), authors, per_model=False,
-                                                             events=events, pool_rule=pool_rule)
+                                                             events=events, pool_rule=pool_rule, owners=owners)
             figures.update({k: other[k] for k in MODEL_BAND_KEYS})
             # the model's own result gap, information only: no band, score or gate reads it
             figures["difference_not_format"] = difference if model == ref else other.get("difference_not_format")
@@ -3590,7 +3598,7 @@ def community_pool(root, skill_dir, authors):
     return pool, info
 
 
-def community_status(root, name, config, authors):
+def community_status(root, name, config, authors, owners=None):
     """({model id: figures}, {model id: info}) of one skill's community evidence, or ({}, {}) when it has none. Each model's figures are the ones a
     lab model gets (skill_band on that model's lines, by the same rules, field signal included: three `failed` verdicts
     on the pair demote it here as they do a lab pair), computed from the community lines alone. The one difference from the
@@ -3605,7 +3613,8 @@ def community_status(root, name, config, authors):
         # its own for the cases the lab lacks, and closes only with lines from POOL_MIN_CONTRIBUTORS contributors.
         rule = {"baseline_events": lab_events, "baseline_first": "other", "who": info[model]["who"], "cap": COMMUNITY_CAP,
                 "pool_events": info[model]["pool_events"]}
-        row = skill_band(root, skill_dir, as_subject(config, model), authors, per_model=False, events=events, pool_rule=rule)
+        row = skill_band(root, skill_dir, as_subject(config, model), authors, per_model=False, events=events, pool_rule=rule,
+                         owners=owners)
         found[model] = {key: row[key] for key in COMMUNITY_ROW_KEYS}
         found[model]["tests"] = len(events)
         found[model].update({k: v for k, v in info[model].items() if k not in ("manifests", "who", "pool_events")})
@@ -3614,7 +3623,7 @@ def community_status(root, name, config, authors):
     return found, info
 
 
-def community_section(root, names, config, authors, rows):
+def community_section(root, names, config, authors, rows, owners=None):
     """The "community" section of the status: {"computed", "cap", "gaps", "run_gaps", "attempt_gaps", "other_callers",
     "skills": {skill: {model id: figures}}}, or None when none of the skills has a community file. The gaps are counted over
     the manifests of EVERY skill, whatever `names` is (the run numbers of a fork's workflow are one count across the skills it
@@ -3639,7 +3648,7 @@ def community_section(root, names, config, authors, rows):
         return section
     lab = {r["skill"]: r["models"] for r in rows}
     for name in names:
-        figures, info = community_status(root, name, config, authors)
+        figures, info = community_status(root, name, config, authors, owners)
         if not figures:
             continue
         for model, f in figures.items():
@@ -3663,7 +3672,8 @@ def all_status(root=ROOT, only=None, local_base=None):
     names = [only] if only else skill_names(root)
     config = load_gate(root)
     authors = evidence_authors(root)
-    rows = [skill_band(root, os.path.join(root, "skills", n), config, authors) for n in names]
+    owners = functools.lru_cache(maxsize=None)(lambda: repository_owners(root, authors))  # at most once, for this call alone
+    rows = [skill_band(root, os.path.join(root, "skills", n), config, authors, owners=owners) for n in names]
     counts = {b: sum(1 for r in rows if r["band"] == b) for b in BANDS}
     causes = {k: sum(1 for r in rows if any(c["kind"] == k for c in r["causes"])) for k in CAUSE_KINDS}
     out = {"skills": rows, "counts": counts, "causes": {k: v for k, v in causes.items() if v},
@@ -3673,7 +3683,7 @@ def all_status(root=ROOT, only=None, local_base=None):
         local = {n: found for n in names for found in [local_status(root, n, config, local_base)] if found}
         if local:
             out["local"] = {"folder": local_base, "skills": local}
-    community = community_section(root, names, config, authors, rows)
+    community = community_section(root, names, config, authors, rows, owners)
     if community:
         out["community"] = community
     return out

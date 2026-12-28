@@ -158,16 +158,11 @@ def test_two_brakes_at_once_stop_the_task_once_and_the_second_says_it_was_not_ru
     assert said(rig, "CMD_TASK_NOT_RUNNING", n=task) == 1, texts(rig)
 
 
-def test_two_brakes_on_a_slow_run_the_second_is_refused_while_the_first_ends_it(rig, real, monkeypatch):
-    """As it is today in every shell: the refusal gives an effect as the reason, which is false here (an issue of its own)."""
+def test_two_brakes_on_a_slow_run_the_second_waits_and_says_it_was_not_running(rig, real, monkeypatch):
+    """The second waits for the first to end the run (#1432), then answers as it does when the run ends at once."""
     monkeypatch.setattr(run_stop, "STOP_GRACE", 4.0)
     task = two_brakes(rig, real, "ignore")
-    refused = [text for text in texts(rig) if text != phrases.text("CMD_TASK_STOPPED", {"language": rig.language}, n=task)]
-    assert len(refused) == 1, texts(rig)
-    if rig.language == "en":      # an English phone gets the operations layer's own text, any other the general sentence of a failure (phone_errors)
-        assert "is executing; nothing was stopped" in refused[0], refused
-    else:
-        assert refused == [phone_errors.said("an effect is executing", {"language": rig.language}, failure=True)], refused
+    assert said(rig, "CMD_TASK_NOT_RUNNING", n=task) == 1, texts(rig)
 
 
 # --- 5: beside the end of the agent's job -----------------------------------------------------------------------------------------------------------------

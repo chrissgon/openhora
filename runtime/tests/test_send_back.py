@@ -327,6 +327,24 @@ def test_a_review_whose_work_leaves_an_earlier_try_out_promises_no_round(tree, m
     held_card(tree, path, request)
 
 
+def test_a_review_whose_own_file_was_left_out_promises_no_round(tree, monkeypatch):
+    real = lab.run_skill
+
+    def written_meanwhile(skill, *args, **kwargs):
+        result = real(skill, *args, **kwargs)
+        if skill == REVIEW:
+            other = tree["project"] / FILE
+            other.parent.mkdir(parents=True, exist_ok=True)
+            other.write_text("written by someone else\n")
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", written_meanwhile)
+    path, request = repairing(tree, ignored_docs=True)
+    go(path)
+    assert review_card(path)["payload"]["not_placed"] == [FILE]
+    held_card(tree, path, request)
+
+
 def test_a_review_that_is_a_mandatory_milestone_promises_no_round(tree):
     manifest_file = tree["tree"] / "skills" / REVIEW / "evals" / "runtime-manifest.json"
     manifest_file.write_text(json.dumps({**json.loads(manifest_file.read_text()), "mandatory_milestone": True}))
