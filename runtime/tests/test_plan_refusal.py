@@ -230,7 +230,7 @@ def test_a_routine_of_such_a_flow_is_not_made_or_approved_and_an_active_one_keep
     draft = routines_kit.make(world, name="evening")
     os.remove(manifest.path(str(world["tree"]), "demo-writes"))
     for refused in (lambda: routines_kit.make(world, name="noon"), lambda: ops.routine_change(path, made["id"], at=routines_kit.OTHER_AT),
-                    lambda: ops.routine_approve(path, draft["id"], ops.routine_approve(path, draft["id"])["approve"]["sha256"])):
+                    lambda: ops.routine_approve(path, draft["id"], ops.routine_approve(path, draft["id"])["approve"]["sha256"], channel="terminal")):
         with pytest.raises(ops_core.OpsError) as e:
             refused()
         assert str(e.value) == "the skill demo-writes cannot be run yet"

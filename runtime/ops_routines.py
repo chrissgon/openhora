@@ -454,6 +454,8 @@ def routine_approve(project: str, routine_id: int, sha256: str | None = None, la
         raise core.OpsError(f"routine {routine_id} is cancelled: it is not approved", 1)
     if sha256 is None:
         return routines_read(project, routine_id)
+    if channel not in operations.ROUTINE_LOCAL_CHANNELS:      # the yes, not the look; a call that names no channel is not the terminal
+        raise core.OpsError("a routine is approved in the terminal or on the page", 1)
     shown = _preview(ctx, record)
     if sha256 != shown["sha256"]:
         raise _other_hash(shown["sha256"], sha256)

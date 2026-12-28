@@ -170,7 +170,7 @@ def audio_import(project: str, file, kind, licence, item_id=None, confirm=False,
     {"stored": True, "replayed": bool, "item": the row}. core.OpsError for a file that cannot be used, a kind, a licence or an id that is not valid, a full library, or an engine
     that cannot make the sound. `description` (your own words, at most 60 characters) and `role` (a role of the sound guide for this kind) are optional; a role another sound holds moves to this one."""
     ctx = core.context(project)
-    ops_media._channel(ctx, "audio-import", channel)
+    ops_media._channel(ctx, "audio-import", channel, yes=bool(confirm))
     if not (type(confirm) is bool or confirm is None):
         raise core.OpsError("confirm is true or false", 2)
     data_dir = ctx["cfg"]["data_dir"]
@@ -737,7 +737,7 @@ def audio_starter(project: str, confirm=False, hash=None, channel=None) -> dict:
     that is not valid is `guide_invalid` and nothing is sent. A role another sound holds stays with that sound. A preview that would fetch something also answers `sha256`, of what would be
     fetched; `confirm` does it only with `hash` equal to it, and answers `stale` with the new preview otherwise."""
     ctx = core.context(project)
-    ops_media._channel(ctx, "audio-starter", channel)
+    ops_media._channel(ctx, "audio-starter", channel, yes=bool(confirm))
     if not (type(confirm) is bool or confirm is None):
         raise core.OpsError("confirm is true or false", 2)
     guide = _guide(ctx)

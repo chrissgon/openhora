@@ -356,7 +356,7 @@ class AudioStarter(Case):
         }
 
     def call(self, **kw):
-        return ops.audio_starter(self.world["path"], **kw)
+        return ops.audio_starter(self.world["path"], channel="terminal", **kw)
 
     def outside(self):
         return len(self.fake.calls)
