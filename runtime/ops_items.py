@@ -65,6 +65,7 @@ import sys
 
 import item_refs
 import natural
+import natural_time
 import ops_actor
 import ops_core as core
 import items_mail as mailtext
@@ -151,7 +152,7 @@ def _range_args(said, now, past=False) -> dict:
         monday = today - datetime.timedelta(days=today.weekday()) + (datetime.timedelta(days=7) if any(w in NEXT for w in words) else datetime.timedelta(0))
         return {"first": monday.isoformat(), "last": (monday + datetime.timedelta(days=6)).isoformat()}
     kind, value = importlib.import_module("event_lookup")._day_named(said, now)
-    hits = [h.get("spec") or {} for h in importlib.import_module("natural_time").find(said)["hits"] if h["kind"] == "date"] if past and kind in ("day", "weekday") else []
+    hits = [h.get("spec") or {} for h in natural_time.find(said)["hits"] if h["kind"] == "date"] if past and kind in ("day", "weekday") else []
     if len(hits) == 1 and hits[0].get("k") == "wd":      # the engine answers a bare weekday with the coming date: an e-mail has already come
         value = today - datetime.timedelta(days=(today.weekday() - hits[0]["i"]) % 7)
     elif kind == "weekday":
@@ -296,7 +297,7 @@ def items_args(said, now, previous=None, spans=None, default_kind=None, service=
     noun = natural_writes.items_noun(line) if isinstance(previous, dict) or not default_kind else None
     kind = noun or default_kind or old.get("kind") or natural_writes.items_kind(line)
     found = _line_args(line)      # no clock: the account and the count only
-    past = kind == "mail" and not any((h.get("spec") or {}).get("next") for h in importlib.import_module("natural_time").find(said if isinstance(said, str) else "")["hits"])      # "next Friday" stays the coming one
+    past = kind == "mail" and not any((h.get("spec") or {}).get("next") for h in natural_time.find(said if isinstance(said, str) else "")["hits"])      # "next Friday" stays the coming one
     found.update(_range_args(line if kind == "mail" else said, now, past))
     if isinstance(spans.get("day"), str) and spans["day"].strip():
         found.update(_range_args(spans["day"], now, past))
