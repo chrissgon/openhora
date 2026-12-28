@@ -298,6 +298,22 @@ def left_undone(response: str) -> tuple:
     return rest, named if named is not None else NOTHING_LEFT if last in said else None
 
 
+def shown(response: str) -> tuple:
+    """(the reply as its card shows it, the line it ends with that names what is left). A closing `none` is taken off, unless
+    the reply is nothing else. A reply that names something ends with that line, wherever it stood: the note on the card says
+    that the end of the text tells what is missing. The line is "" when nothing is named, or nothing after the colon."""
+    rest, left = left_undone(response)
+    if left is None:
+        return response, ""
+    if left == NOTHING_LEFT:
+        return (rest if rest.strip() else response), ""
+    own = left_undone(response.rstrip().splitlines()[-1])[1] if rest != response else None
+    if own not in (None, NOTHING_LEFT):
+        return response, f"Left undone: {own}" if own else ""
+    line = f"Left undone: {left}" if left else ""
+    return "\n\n".join(part for part in (rest.rstrip(), line) if part), line
+
+
 def classify(response: str, changes: dict, outputs_written, outputs_missing, output_texts, *, facts=None) -> tuple:
     """(ending, why) of a completed run.
 

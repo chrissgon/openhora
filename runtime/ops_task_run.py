@@ -394,10 +394,10 @@ def _run_body(ctx: dict, started: dict) -> dict:
                             result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
         said, left = endings.left_undone(result["response"]) if asks_left else (result["response"], None)
-        # the fixed line stays on the card only where it tells the person what is missing
-        # (or where the reply is nothing else: a card is never empty)
-        plain = said.strip() and (left == endings.NOTHING_LEFT or ending == "question")
-        body, masked = workcopy.masked_reply(said if plain else result["response"])
+        # the fixed line stays on the card only where it tells the person what is missing, and then it ends the reply
+        text, left_line = endings.shown(result["response"]) if asks_left else (result["response"], "")
+        body, masked = workcopy.masked_reply(said if said.strip() and ending == "question" else text)
+        left_line = workcopy.masked_reply(left_line)[0]
         if state_report is not None:
             out["state"] = {"accepted": len(state_report["accepted"]), "rejected": state_report["rejected"]}
         number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None
@@ -441,6 +441,9 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 back = "person"
             if back == "auto":
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
+        # #1589: why a code step waits, by its fixed line alone, whatever the ending. Never where a release is refused: both sentences offer one.
+        if asks_left and ending not in ("question", "gate") and left != endings.NOTHING_LEFT and not changeset.held_back((made or {}).get("summary")):
+            notes.append(["STEP_DID_NOT_SAY" if left is None else "STEP_LEFT_A_PART", {}])
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
         if no_voice:
@@ -474,7 +477,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         if mandatory:
             body = body.rstrip("\n") + "\n\n" + MANDATORY_LINE
         cut = len(body.encode("utf-8")) > store.BODY_MAX
-        listed = "\n\n".join(part for part in ((made or {}).get("listed"), documents_list, lost_list) if part)
+        listed = "\n\n".join(part for part in (left_line, (made or {}).get("listed"), documents_list, lost_list) if part)
         if cut and listed:      # the reply is cut, never the list of the files that are not there, or that wait
             tail = "\n\n" + listed + ("\n\n" + MANDATORY_LINE if mandatory else "")
             room = store.BODY_MAX - len(tail.encode("utf-8"))
@@ -498,6 +501,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             decision["payload"].update(send_back=back, review_files=review_files)
         if notes:
             decision["payload"]["notes"] = notes
+        if left_line and ending != "question":      # a card cut for a phone still ends with it (runtime/messaging_cards.py)
+            decision["payload"]["left_line"] = left_line
         if waiting:
             decision["payload"]["held"] = held_documents.named(waiting)
         if not_placed:

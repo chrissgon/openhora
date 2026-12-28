@@ -11,6 +11,8 @@ import time
 import pytest
 
 import standin_tree as st
+from test_refusal_note import speak
+from test_refusal_note_phone import make_bridge
 from test_send_back import IMPLEMENT, REVIEW, flow, go, opened, page, prompt_of, reviews, start, states, tree  # noqa: F401  (tree is a fixture)
 
 autonomy = st.load("autonomy")
@@ -18,6 +20,7 @@ endings = st.load("endings")
 manifest = st.load("manifest")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
+phrases = st.load("phrases")
 CORPUS = st.REPO / "runtime" / "tests" / "corpus" / "endings.jsonl"
 
 TESTS_REPLY = """Tests are written and failing for the reasons they name. Coverage is partial: the card tests are not written yet, and two questions are open.
@@ -230,3 +233,127 @@ def test_the_prompt_asks_the_code_step_and_not_the_review(tree):
     path, _ = flowed(tree, "Finished.\n\nLeft undone: none")
     go(path)
     assert endings.LEFT_ASK in prompt_of(tree, IMPLEMENT, 1) and endings.LEFT_ASK not in prompt_of(tree, REVIEW, 1)
+
+
+# --- the notes on the card ---
+
+MISSING = "Left undone: the title-length check, which needs the agreed maximum from you."
+# two measured replies, shortened: a question with a sentence after it, then a line that names the missing part; both end `unclassified`
+UNREAD = {
+    "a numbered question": "The address is fixed.\n\n1. What is the maximum title length? Once you give the number, I'll add the check. Recommended: give the number, because the spec is the source.\n\n" + MISSING,
+    "a question in prose": "The tests are written.\n\nCould you paste the ticket text? Recommended: send the text, because the case needs its values.\n\n" + MISSING,
+}
+SENDER = "830461975213"
+
+
+def note_of(card: dict) -> list:
+    return [key for key, _fields in card["payload"].get("notes") or []]
+
+
+def waiting(tree, reply: str, silent: bool = False) -> tuple:
+    if silent:
+        (tree["adapter"] / "says-nothing-left").write_text("no\n")
+    path, _ = flowed(tree, reply)
+    go(path)
+    return path, opened(path)[0]
+
+
+@pytest.mark.parametrize("name", UNREAD)
+def test_a_line_that_names_something_gives_the_first_note_whatever_the_ending(tree, name):
+    _path, card = waiting(tree, UNREAD[name])
+    assert (card["payload"]["ending"], note_of(card)) == ("unclassified", ["STEP_LEFT_A_PART"])
+    assert card["body"].startswith(phrases.en("STEP_LEFT_A_PART") + "\n\n") and card["payload"]["left_line"] == MISSING
+
+
+def test_a_draft_gives_the_first_note(tree):
+    assert note_of(waiting(tree, IMPLEMENT_REPLY + "\n\n" + MISSING)[1]) == ["STEP_LEFT_A_PART"]
+
+
+def test_silence_gives_the_second_note(tree):
+    _path, card = waiting(tree, IMPLEMENT_REPLY, silent=True)
+    assert note_of(card) == ["STEP_DID_NOT_SAY"] and "left_line" not in card["payload"]
+
+
+def test_a_card_whose_release_is_refused_gets_neither_note(tree, monkeypatch):
+    changeset = st.load("changeset")
+    monkeypatch.setattr(changeset, "held_back", lambda summary: "blocked" if summary else None)
+    assert not {"STEP_LEFT_A_PART", "STEP_DID_NOT_SAY"} & set(note_of(waiting(tree, IMPLEMENT_REPLY + "\n\n" + MISSING)[1]))
+
+
+@pytest.mark.parametrize("reply, text, line", [
+    ("Half.\n\n**Left undone**: the card", "Half.\n\n**Left undone**: the card", "Left undone: the card"),
+    ("Half.\nLeft undone: the card\nMore words.", "Half.\nLeft undone: the card\nMore words.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Left undone: the card\nMore.\nLeft undone: none", "Left undone: the card\nMore.\n\nLeft undone: the card", "Left undone: the card"),
+    ("Done.\n\nLeft undone: none", "Done.", ""), ("Left undone: none", "Left undone: none", ""), ("Done.", "Done.", ""), ("Half.\n\nLeft undone:", "Half.\n\nLeft undone:", "")])
+def test_what_is_missing_ends_the_text_on_the_card(reply, text, line):
+    assert endings.shown(reply) == (text, line)
+
+
+def test_every_reader_gets_the_note_in_their_language(tree):
+    path, card = waiting(tree, IMPLEMENT_REPLY + "\n\n" + MISSING)
+    speak(path, "pt-BR")
+    want = phrases.text("STEP_LEFT_A_PART", {"language": "pt-BR"})
+    assert want != phrases.en("STEP_LEFT_A_PART")
+    for channel in ("terminal", "page", "chat"):
+        body = ops.pending(path, card["id"], channel=channel)["body"]
+        assert body.startswith(want + "\n\n") and MISSING in body, channel
+
+
+def phoned(path, card, tmp_path, monkeypatch, language: str, caps: dict) -> tuple:
+    speak(path, language, policies={"mine": {"groups": ["read", "talk", "answer", "release", "reject-cancel"]}}, channels={"messaging": "mine"},
+          messaging={"senders": {"telegram": [SENDER]}, "notices": "text", "page_url": None})
+    made, project, sent = make_bridge({"path": path}, tmp_path, monkeypatch)
+    (tmp_path / "standin" / "caps.json").write_text(json.dumps(caps))
+    assert made.send_card(project, made.settings(project), ops.pending(path, card["id"]), SENDER) is True
+    ref = [c for c in made.ledger.data["cards"] if c["pending_id"] == card["id"]][-1]["message_id"]
+    texts = [json.loads(row)["message"]["text"] for row in sent().splitlines()]
+    return texts, lambda line: made.handle({"kind": "reply", "sender": SENDER, "chat": SENDER, "text": line, "reply_to": ref, "private": True, "update_id": 1})
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+@pytest.mark.parametrize("silent", [False, True])
+def test_a_reply_to_the_card_on_a_messaging_app_answers_the_step(tree, tmp_path, monkeypatch, language, silent):
+    path, card = waiting(tree, IMPLEMENT_REPLY + ("" if silent else "\n\n" + MISSING), silent=silent)
+    texts, reply = phoned(path, card, tmp_path, monkeypatch, language, {"buttons": True, "documents": True})
+    assert phrases.text("STEP_DID_NOT_SAY" if silent else "STEP_LEFT_A_PART", {"language": language}) in texts[-1]
+    reply("The maximum is 60.")
+    item = ops.pending(path, card["id"])
+    assert (item["status"], item["resolution"], item["answer"]) == ("resolved", "answered", "The maximum is 60.")
+
+
+@pytest.mark.parametrize("line", ["release it anyway", "liberar assim mesmo", "cancel the request"])
+def test_a_reply_that_says_another_choice_of_the_card_is_no_answer(tree, tmp_path, monkeypatch, line):
+    path, card = waiting(tree, IMPLEMENT_REPLY + "\n\n" + MISSING)
+    monkeypatch.setattr(st.load("messaging_bridge").Bridge, "say", lambda self, project, chat, text: None)
+    _texts, reply = phoned(path, card, tmp_path, monkeypatch, "en", {"buttons": True, "documents": True})
+    reply(line)
+    assert ops.pending(path, card["id"])["status"] == "open"
+
+
+SHORTEST = 1600      # the shortest message of the providers
+
+
+@pytest.mark.parametrize("caps", [{"documents": True}, {"documents": False}])
+@pytest.mark.parametrize("line", [MISSING, "Left undone: " + "a long part, " * 200])
+def test_a_cut_card_still_ends_with_what_is_missing(caps, line):
+    cards, operations = st.load("messaging_cards"), st.load("operations")
+    note = phrases.en("STEP_LEFT_A_PART")
+    item = {"id": 7, "kind": "review", "title": "eng-implement: draft with questions", "actions": ["released"],
+            "body": f"{note}\n\n" + "What was done. " * 400 + f"\n\n{line}\n\nChange set: 1 file(s), 0 removed", "payload": {"left_line": line}}
+    built = cards.build("Invented", item, {"buttons": True, "max_buttons": 3, "max_text": SHORTEST, **caps}, None, operations=operations)
+    text = built["message"]["text"]
+    assert len(text) <= SHORTEST and note in text
+    kept = text[text.index("Left undone: "):]
+    assert kept.startswith(line if line == MISSING else line[:400]) and "What was done" not in kept
+    assert (phrases.en("WHOLE") if caps["documents"] else phrases.en("CUT")) in kept
+    plain = cards.build("Invented", {**item, "payload": {}}, {"buttons": True, "max_buttons": 3, "max_text": SHORTEST, **caps}, None, operations=operations)
+    assert "Left undone" not in plain["message"]["text"]      # any other card is cut as before
+    assert cards.build("Invented", {**item, "body": f"{note}\n\nHalf.\n\n{MISSING}"}, {"max_text": SHORTEST}, None, operations=operations)["message"]["text"].count("Left undone") == 1
+
+
+def test_a_long_card_sent_to_a_messaging_app_says_the_note_first_and_what_is_missing_last(tree, tmp_path, monkeypatch):
+    path, card = waiting(tree, "What was done.\n" * 400 + "\n" + MISSING)
+    texts, _reply = phoned(path, card, tmp_path, monkeypatch, "pt-BR", {"buttons": True, "documents": True, "max_text": SHORTEST})
+    text = next(t for t in texts if phrases.text("STEP_LEFT_A_PART", {"language": "pt-BR"}) in t)
+    assert len(text) <= SHORTEST and text.index("What was done.") < text.index(MISSING) and "What was done." not in text[text.index(MISSING):]
+    assert "Change set" not in text      # it was cut: the list of files comes after the reply
