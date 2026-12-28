@@ -517,6 +517,8 @@ def frame(bridge, turn) -> bool:
     turn.bridge = bridge
     bridge.remind.discarded.discard(turn.chat)
     card = turn.of_card
+    if card is not None and all(p["id"] != card["project"] for p in turn.listed):
+        return False      # SERVICE-STARTS: its project does not serve this sender now: no kind reads it, the row `reply` drops it
     stopped = _stop_of_a_search(bridge, turn)
     if stopped:
         turn.frame_kind = "research-run"
@@ -703,6 +705,11 @@ def reply(bridge, turn) -> bool:
             bridge.log(bridge.DROPPED)
             return True
         bridge.handovers.replied(target, turn.chat, card, turn.first_line)
+        return True
+    if card and (card["project"] in bridge.aside.why or all(p["id"] != card["project"] for p in turn.listed)):      # SERVICE-STARTS: a card is never read as another project's than its own
+        bridge.log(bridge.DROPPED)      # its project does not serve this sender now: nothing is done there either
+        if any(p["id"] == card["project"] for p in bridge.everyone):
+            bridge.config_pending(turn.update, turn.sender, turn.chat, of=card["project"])      # a project that waits to be accepted has its own sentence
         return True
     asks = _answers_card(bridge, card, turn.intent["text"])
     target = next((p for p in bridge.projects if p["id"] == card["project"]), turn.project) if card and (asks or card["kind"] == "effect") else None

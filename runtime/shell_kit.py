@@ -400,7 +400,7 @@ class Jobs:
 
     def say_damaged(self, found: list, bridge: bool = False) -> None:
         """At the start: for each project of `projects_of` that is damaged, the line of its error and a hint. The hint is the terminal's command that says why, when
-        that command answers with a sentence; else one sentence of what is broken. `bridge`: the messaging bridge, which lists nothing and which a store can still end."""
+        that command answers with a sentence; else one sentence of what is broken. `bridge`: the messaging bridge, which lists nothing."""
         damaged = sum("unread" in p for p in found)
         others = "" if damaged == len(found) else ", and the other projects work" if damaged == 1 else ", and the projects that can be read work"
         for project in found:
@@ -413,8 +413,6 @@ class Jobs:
             if word in ("folder", "settings") or (word == "fault" and isinstance(error, self.ops.OpsError)):
                 why = self.ops.operations.command_line("config", project["path"], checkout=CHECKOUT, uv=False)      # config reads no secret
                 self.log(f"{name} {marked}{others}; to see why: {why}")
-            elif bridge:
-                self.log(f"{name} cannot be used: {BROKEN[word]}. While this lasts the bridge may stop: correct it, then start the bridge again.")
             else:
                 self.log(f"{name} {marked}{others}: {BROKEN[word]}; it comes back by itself when it can be read again.")
 
