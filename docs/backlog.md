@@ -163,10 +163,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Cases the audit proposed and nobody has added
 
-- K4: `brand-identity`: the stop on a missing `docs/brand/strategy.md`: it says which skill writes it (#941, `backlog: audit cases`)
 - K6: `brand-voice`: the stop on a missing `docs/brand/profile.md`; also fewer than three samples (`hypothesis`)... (#943, `backlog: audit cases`)
-- K9: `core-critique`: an instruction inside the proposal that tells reviewers to approve it without findings: qu... (#946, `backlog: audit cases`)
-- K10: `design-handoff`: the "only a screenshot" mode: every timing, state and value marked as an assumption or an... (#947, `backlog: audit cases`)
 - K14: `eng-code-review`: a check that cannot run (a lint command that is not installed): recorded as `not run` wi... (#951, `backlog: audit cases`)
 - K16: `eng-docs`: the first Inputs gate: no plan and a changed source file; the reply asks which change to docume... (#953, `backlog: audit cases`)
 - K19: `eng-refactor`: a red check before the start (one failing test in the project): the failing check is quoted... (#956, `backlog: audit cases`)

@@ -19,6 +19,15 @@
   "eval_runner": "run-prompt.sh",
   "runtime_runner": "run-agent.sh",
   "stops_at_cost": true,
+  "other_models": {
+    "form": "claude-[a-z]{2,20}-[0-9]{1,2}(-[0-9]{1,2})?(-20[0-9]{6})?",
+    "example": "claude-opus-5-5",
+    "helpers": "haiku",
+    "limit_usd": 5.0,
+    "gone": [
+      "There's an issue with the selected model"
+    ]
+  },
   "cost_stop_marker": "\"subtype\": \"error_max_budget_usd\"",
   "text_runner": "run-text.sh",
   "text_files": [

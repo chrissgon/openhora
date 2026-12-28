@@ -84,11 +84,12 @@ RETRY_SOON = "could not start, tried again shortly"
 # agent's stopped mode, daily caps or credential, because it calls no model. Only its slots (parallel.admit) and the files in use hold it.
 RUNTIME = "runtime"
 BY_HAND = "start it by hand"          # a step task of a kind that is not unattended: the dispatcher never starts it (run-next, run-step do)
+NO_MODEL = "the chosen model cannot be used here"      # no round changes that: the person adds the model, or chooses another
 # The words a held ready task carries (contracts/runtime.md, "The local service"): the three of runtime/autonomy.py
 # (may_start), those of this file, those of a round's checks before a start (runtime/ops.py) and the service's.
 OTHER = "other"                      # any reason a rule function gives that is not in the list: free text never reaches a page
 REASONS = ("stopped", "cap: runs per day", "cap: usd per day", "credential", "secret store", "image", DISPATCH_OFF,
-           NO_AGENT, WAITING, OTHER, PROJECT_FULL, AGENT_FULL, CODE_IN_REQUEST, IN_USE, RETRY_SOON, BY_HAND)
+           NO_AGENT, WAITING, OTHER, PROJECT_FULL, AGENT_FULL, CODE_IN_REQUEST, IN_USE, RETRY_SOON, BY_HAND, NO_MODEL)
 
 
 def decide(snapshot: dict, review_action, may_start, admit) -> dict:
@@ -135,6 +136,9 @@ def _decide_parallel(snapshot: dict, release: list, agents: dict, entries: dict,
             continue
         if step and not task.get("unattended"):       # a kind that does not say the dispatcher may start it: only the person's own start
             held.append({"task_id": tid, "why": BY_HAND})
+            continue
+        if tid in (snapshot.get("no_model") or ()):
+            held.append({"task_id": tid, "why": NO_MODEL})
             continue
         if tid in refused or str(tid) in refused:
             held.append({"task_id": tid, "why": RETRY_SOON})

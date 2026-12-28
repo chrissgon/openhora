@@ -12,6 +12,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 LINT = Path(__file__).resolve().parents[1] / "lint_flows.py"
 
 PRD = """# PRD: Tallybook
@@ -30,6 +32,7 @@ FLOWS = """# UX flows: Tallybook, phase P-1
 
 - Phase covered: P-1
 - Spec pending: {spec_pending}
+- Entry: SCREEN-1
 
 ## Summary
 
@@ -51,8 +54,8 @@ Two nodes, two screens and two flows.
 
 ## Flows
 
-- FLOW-1: See receipts. Actor: U-1. Trigger: opens the app. Steps: 1. on SCREEN-1: opens the list → sees receipts. End: the list is shown. Failures: step 1: the error state. Keyboard: Tab to the list. Source: F-1
-- FLOW-2: Read the digest. Actor: U-1. Trigger: Monday. Steps: 1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list. End: the list is shown. Failures: step 1: the email is not delivered. Keyboard: Enter on the link. Source: F-2
+- FLOW-1: See receipts. Actor: U-1. Trigger: opens the app. Frequency: sometimes. Access: from SCREEN-1, region list; 1 actions; narrow: 1 actions. Steps: 1. on SCREEN-1: opens the list → sees receipts. End: the list is shown. Failures: step 1: the error state. Keyboard: Tab to the list. Source: F-1
+- FLOW-2: Read the digest. Actor: U-1. Trigger: Monday. Frequency: sometimes. Access: from SCREEN-2, region total; 2 actions; narrow: 2 actions. Steps: 1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list. End: the list is shown. Failures: step 1: the email is not delivered. Keyboard: Enter on the link. Source: F-2
 
 ## Coverage
 
@@ -186,3 +189,168 @@ def test_marked_steps_of_a_spec_pending_feature_pass(tmp_path):
         "SCREEN-1: sees the list. End: the list is shown. Failures: step 1: the email", "SCREEN-1: sees the list (spec pending). End: the list is shown. Failures: step 1: the email")
     proc, _, _ = run(tmp_path, spec_pending="F-2", edit=marked)
     assert proc.returncode == 0, proc.stdout
+
+
+# How a task is reached: the fields Frequency and Access, the header Entry, and the three access checks.
+
+def errors_of(tmp_path, old, new, count=1):
+    def edit(body):
+        assert old in body, old
+        return body.replace(old, new, count)
+    proc, _, _ = run(tmp_path, edit=edit)
+    out = json.loads(proc.stdout)
+    assert proc.returncode == (1 if out["errors"] else 0)
+    return out["errors"]
+
+
+FIRST = "Frequency: sometimes. Access: from SCREEN-1, region list; 1 actions; narrow: 1 actions."
+OFTEN = "Frequency: often. Access: from SCREEN-1, region list; 1 actions; narrow: 1 actions."
+REGIONS = "Regions: list, filter."
+
+
+def test_the_action_count_must_be_the_number_of_numbered_steps(tmp_path):
+    errors = errors_of(tmp_path, FIRST, FIRST.replace("list; 1 actions", "list; 3 actions").replace(
+        "narrow: 1", "narrow: 3"))
+    assert errors == ["access-count: FLOW-1 Access: says 3 actions, its Steps: has 1 numbered steps"]
+
+
+def test_the_narrow_count_may_not_be_smaller(tmp_path):
+    errors = errors_of(tmp_path, "narrow: 2 actions", "narrow: 1 actions")
+    assert errors == ["access-count: FLOW-2 Access: says 1 actions on narrow, fewer than the 2 on wide"]
+
+
+def test_a_larger_narrow_count_is_accepted(tmp_path):
+    assert errors_of(tmp_path, "narrow: 1 actions", "narrow: 2 actions") == []
+
+
+def test_the_region_must_be_one_of_the_screens_regions(tmp_path):
+    errors = errors_of(tmp_path, "region list", "region toolbar")
+    assert errors == ["access-region: FLOW-1 names the region 'toolbar', which is not in Regions: of SCREEN-1; "
+                      "write one of: list | filter"]
+
+
+def test_a_region_with_a_note_in_parentheses_matches(tmp_path):
+    assert errors_of(tmp_path, REGIONS, "Regions: list (newest first, paged); filter.") == []
+
+
+def test_an_often_task_on_the_entry_screen_in_its_first_three_regions_is_accepted(tmp_path):
+    assert errors_of(tmp_path, FIRST, OFTEN) == []
+
+
+SECOND = "Frequency: sometimes. Access: from SCREEN-2"  # FLOW-2 starts on SCREEN-2, not on Entry
+SECOND_OFTEN = "Frequency: often. Access: from SCREEN-2"
+
+
+def test_an_often_task_that_starts_on_another_screen_fails(tmp_path):
+    errors = errors_of(tmp_path, SECOND, SECOND_OFTEN)
+    assert errors == ["access-often: FLOW-2 is done often and starts on SCREEN-2, not on the Entry screen SCREEN-1, "
+                      "with no 'Why not first:' reason"]
+
+
+def test_an_often_task_below_the_first_three_regions_fails(tmp_path):
+    def edit(s):
+        return s.replace(REGIONS, "Regions: banner, totals, filter, list.").replace(FIRST, OFTEN)
+    proc, _, _ = run(tmp_path, edit=edit)
+    assert json.loads(proc.stdout)["errors"] == [
+        "access-often: FLOW-1 is done often and starts in region 'list', not one of the first three of SCREEN-1, "
+        "with no 'Why not first:' reason"]
+
+
+def test_why_not_first_with_a_reason_is_accepted_and_without_one_is_not(tmp_path):
+    def why(reason):
+        def edit(body):
+            assert SECOND in body
+            return body.replace(SECOND, f"Why not first: {reason}. {SECOND_OFTEN}")
+        return json.loads(run(tmp_path, edit=edit)[0].stdout)["errors"]
+    assert why("it begins from the digest email") == []
+    assert [e.split(":")[0] for e in why("none")] == ["access-often"]
+
+
+@pytest.mark.parametrize("old, new, expected", [
+    ("- Entry: SCREEN-1\n", "", 'missing the "- Entry: SCREEN-n" header line'),
+    ("- Entry: SCREEN-1", "- Entry: SCREEN-9", "Entry: must be one SCREEN-n that is listed"),
+    ("- Entry: SCREEN-1", "- Entry: none", "Entry: must be one SCREEN-n that is listed"),
+    ("- Entry: SCREEN-1", "- Entry: Desk (SCREEN-1)", "Entry: must be one SCREEN-n that is listed"),
+    ("Frequency: sometimes. ", "", "FLOW-1 lacks Frequency: often, sometimes or rarely"),
+    ("Frequency: sometimes", "Frequency: daily", "FLOW-1 lacks Frequency: often, sometimes or rarely"),
+    (" Access: from SCREEN-1, region list; 1 actions; narrow: 1 actions.", "",
+     "FLOW-1 lacks Access: from SCREEN-n, region <name>; <k> actions; narrow: <k> actions"),
+])
+def test_the_new_fields_are_required(tmp_path, old, new, expected):
+    assert expected in errors_of(tmp_path, old, new)
+
+
+def test_a_frequency_marked_assumed_is_accepted(tmp_path):
+    assert errors_of(tmp_path, "Frequency: sometimes", "Frequency: sometimes (assumed)") == []
+
+
+def test_step_one_must_be_on_the_screen_access_names(tmp_path):
+    errors = errors_of(tmp_path, "1. on SCREEN-1: opens the list", "1. on SCREEN-2: opens the list")
+    assert errors == ["access-start: FLOW-1 Access: says SCREEN-1, but step 1 is on SCREEN-2; add the steps that lead "
+                      "there, or correct Access:"]
+
+
+@pytest.mark.parametrize("step", ["2. in the bank app: confirm", "2. On SCREEN-1: sees the list"])
+def test_a_malformed_step_is_counted_and_reported(tmp_path, step):
+    errors = errors_of(tmp_path, "2. on SCREEN-1: sees the list", step)
+    assert errors == ['FLOW-2 step 2 must read "2. on SCREEN-n: <action>"']
+
+
+def test_a_malformed_step_of_a_spec_pending_feature_still_needs_the_mark(tmp_path):
+    proc, _, _ = run(tmp_path, spec_pending="F-2",
+                     edit=lambda s: s.replace("2. on SCREEN-1: sees the list", "2. in the bank app: confirm"))
+    assert ('spec-pending-steps: FLOW-2 step 2 lacks "spec pending" (F-2 has no spec)'
+            in json.loads(proc.stdout)["errors"])
+
+
+@pytest.mark.parametrize("regions, named", [
+    ("list, filter", '"list"'),
+    ("list, filter", "`list`"),
+    ("list, filter", "'List'"),
+    ("list, filter", "the list"),
+    ("1. list, 2. filter", "list"),
+    ("list, filter", "1. list"),
+    ("list: every receipt, filter", "list"),
+    ("list with every receipt, filter", "list"),
+    ("the list, filter", "list"),
+])
+def test_a_true_region_written_another_way_is_accepted(tmp_path, regions, named):
+    def edit(s):
+        return s.replace(REGIONS, f"Regions: {regions}.").replace("region list; 1 actions", f"region {named}; 1 actions")
+    proc, _, _ = run(tmp_path, edit=edit)
+    assert json.loads(proc.stdout)["errors"] == []
+
+
+# Where a step starts: after ";", at a line start, or wherever "<n>. on SCREEN-n" appears.
+
+TWO_STEPS = "1. on SCREEN-2: opens the email → follows the link; 2. on SCREEN-1: sees the list."
+ON_LINES = "\n  1. on SCREEN-2: opens the email → follows the link\n  2. on SCREEN-1: sees the list\n  "
+
+
+def test_steps_on_their_own_lines_are_counted(tmp_path):
+    assert errors_of(tmp_path, TWO_STEPS, ON_LINES) == []
+
+
+def test_steps_separated_by_a_period_are_counted(tmp_path):
+    def edit(body):
+        body = body.replace("follows the link; 2.", "follows the link. 2.")
+        return body.replace("2 actions; narrow: 2", "1 actions; narrow: 1")
+    proc, _, _ = run(tmp_path, edit=edit)
+    assert json.loads(proc.stdout)["errors"] == [
+        "access-count: FLOW-2 Access: says 1 actions, its Steps: has 2 numbered steps"]
+
+
+def test_a_step_on_its_own_line_still_needs_the_spec_pending_mark(tmp_path):
+    lines = ON_LINES.replace("follows the link\n", "follows the link (spec pending)\n")
+    proc, _, _ = run(tmp_path, spec_pending="F-2", edit=lambda s: s.replace(TWO_STEPS, lines))
+    assert json.loads(proc.stdout)["errors"] == [
+        'spec-pending-steps: FLOW-2 step 2 lacks "spec pending" (F-2 has no spec)']
+
+
+def test_a_malformed_step_on_its_own_line_is_reported(tmp_path):
+    errors = errors_of(tmp_path, TWO_STEPS, ON_LINES.replace("2. on SCREEN-1:", "2. in the bank app:"))
+    assert errors == ['FLOW-2 step 2 must read "2. on SCREEN-n: <action>"']
+
+
+def test_a_note_in_parentheses_before_the_colon_is_accepted(tmp_path):
+    assert errors_of(tmp_path, "1. on SCREEN-1: opens", "1. on SCREEN-1 (Desk): opens") == []
