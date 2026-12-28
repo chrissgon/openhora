@@ -712,6 +712,54 @@ def _day_named(text: str, now):
     return "unread", None
 
 
+def _nearest(found: list, today: datetime.date, past: bool):
+    """The last of these dates up to today (`past`) or the first from today on, else None."""
+    kept = [d for d in found if (d <= today if past else d >= today)]
+    return (max(kept) if past else min(kept)) if kept else None
+
+
+def _dates_of(year, month, day, today: datetime.date) -> list:
+    """The dates that a written day can be: with a year, that one; with a month, one in each of three years; with neither, one in each month of two years. A day no calendar has is left out."""
+    if year is not None:
+        tried = [(year, month)]
+    elif month is not None:
+        tried = [(today.year + n, month) for n in (-1, 0, 1)]
+    else:
+        tried = [((today.year * 12 + today.month - 1 + n) // 12, (today.month - 1 + n) % 12 + 1) for n in range(-12, 13)]
+    out = []
+    for y, m in tried:
+        try:
+            out.append(datetime.date(y, m, day))
+        except ValueError:
+            continue
+    return out
+
+
+def list_day(text: str, now, past: bool):
+    """`_day_named` for the day of a list or of a message (issue 1382), with a date read whole. `past` (e-mails, which have already come): a date with no year is the last such day, today included, and
+    a weekday alone is ("weekday", 0-6); without it (the calendar) a date is the coming one, as before. A weekday beside one date must be that date's own, else ("unread", None): code never picks
+    between the two. Two dates that are read in one text are unread for e-mails. A line that says "next" and every other text are as `_day_named` reads them."""
+    got = _day_named(text, now)
+    hits = [h.get("spec") or {} for h in nt.find(text)["hits"] if h["kind"] == "date"]
+    if nt.doubt(text) or any(spec.get("next") for spec in hits) or any(spec.get("k") not in ("wd", *WRITTEN_DATES) for spec in hits):
+        return got
+    weekdays = [spec["i"] for spec in hits if spec["k"] == "wd"]
+    dates = [(int(m.group(3)) + (2000 if len(m.group(3)) == 2 else 0) if m.group(3) else None, int(m.group(2)), int(m.group(1))) for m in SLASH.finditer(text)]
+    dates += [(spec.get("y"), spec.get("m"), spec["d"]) for spec in hits if spec["k"] != "wd"]
+    if (past and len(dates) > 1) or any(year is not None and year < 1000 for year, _, _ in dates):      # two dates, or a year of three digits
+        return "unread", None
+    if past and not dates and len(weekdays) == 1:
+        return "weekday", weekdays[0]
+    if len(dates) != 1 or len(weekdays) > 1 or not (past or weekdays):
+        return got
+    year, month, day = dates[0]
+    found = _dates_of(year, month, day, now.date())
+    value = (found[0] if found else None) if year is not None else _nearest(found, now.date(), past)
+    if value is None or (weekdays and value.weekday() != weekdays[0]):
+        return "unread", None
+    return "day", value
+
+
 def _cut(text: str, span):
     """`text` without the first occurrence of `span` (both with every run of white space one space, as the interpreter accepts a span against the collapsed line), or None when
     the span is not in it."""
