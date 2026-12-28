@@ -354,6 +354,8 @@ def test_a_series_the_platform_created_is_found_by_its_name_and_cancelled_whole(
 READS = ("event_get", "event_instances")
 LINE_OF_READ = {"event_get": "cancela a série academia teste", "event_instances": "cancela a academia teste do dia 9"}      # validate: allow english-only -- the Portuguese lines under test
 
+DAY_OF_READ = {"event_get": {}, "event_instances": {"day": "do dia 9"}}      # issue 1381: the day of a series is the model's day or event words, so the model names it
+
 
 def failing(monkeypatch, read, code="not_configured"):
     """The named read of the calendar ends with the closed code of a writer; its reason holds a provider's words, which no reply may say."""
@@ -368,7 +370,7 @@ def test_a_read_of_an_account_that_is_not_connected_or_of_a_locked_store_says_wh
     google_series(world, monkeypatch)
     failing(monkeypatch, read)
     monkeypatch.setattr(sources_mail, "_closed_kind", lambda _cfg, _kind, names: kind if tuple(names) == ("GOOGLE_ACCOUNT_TOKEN",) else "failed")
-    reply, extras = cancel(world, LINE_OF_READ[read], target="academia teste")
+    reply, extras = cancel(world, LINE_OF_READ[read], target="academia teste", **DAY_OF_READ[read])
     pk.assert_said(reply, key, PT)
     assert not pk.said(reply, "EV_CHECK_FAILED", PT) and "invalid_grant" not in reply
     assert "resend" not in extras and nothing_started(world) and google_writes(world) == []
@@ -378,7 +380,7 @@ def test_a_read_of_an_account_that_is_not_connected_or_of_a_locked_store_says_wh
 def test_any_other_failure_of_the_read_keeps_its_own_sentence(world, monkeypatch, read):
     google_series(world, monkeypatch)
     failing(monkeypatch, read, code="provider_failed")
-    assert cancel(world, LINE_OF_READ[read], target="academia teste")[0] == text_of("EV_CHECK_FAILED")
+    assert cancel(world, LINE_OF_READ[read], target="academia teste", **DAY_OF_READ[read])[0] == text_of("EV_CHECK_FAILED")
 
 
 @pytest.mark.parametrize("kind,wanted", [("not-configured", ("FAIL_NOT_AUTHORIZED", {"service": "Google Agenda"})), ("store", ("EV_CHECK_FAILED", {}))])

@@ -101,7 +101,7 @@ TABLE = [
     ("es", "pon cena con Dana el viernes a las 20:00", op("event-create", {"title": "cena con Dana", "time": "el viernes a las 20:00"}, time_iso="2026-10-23T20:00", weekday="fri"),
      "CARD-REPLY", {"open_line": True, "seed": EVENT_SEED, "hint": None}),
     ("es", "archiva los mensajes 3 y 7", op("mail-archive", {"messages": "3,7"}), "CARD-REPLY", {"open_line": True, "seed": None, "hint": "mail-archive"}),
-    ("fr", "supprime l'evenement numero 4", op("event-cancel", {"event": "4"}), "CARD-REPLY", {"open_line": True, "seed": None, "hint": "event-cancel"}),
+    ("fr", "supprime l'evenement numero 4", op("event-cancel", {"event": "4"}), "CARD-REPLY", {"open_line": True, "seed": {"op": "event-cancel", "slots": {"event": 4}}, "hint": None}),      # issue 1381: the number needs no numbered form
     ("es", "cancela la solicitud 9", op("cancel", {"id": "9"}), "RUN-REPLY", {"run": "cancel", "args": {"request_id": 9}, "when": None, "routed": True}),
     ("de", "versuch Aufgabe 5 noch einmal", op("retry", {"id": "5"}), "RUN-REPLY", {"run": "retry", "args": {"task_id": 5}, "when": None, "routed": True}),
     ("en", "plan a three-day workshop for the new hires", '{"v":1,"kind":"route"}', "ROUTED", {"routed": "plan a three-day workshop for the new hires"}),

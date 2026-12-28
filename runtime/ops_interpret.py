@@ -201,42 +201,23 @@ def _event_slots_fixed(obj: dict, line: str):
     return out
 
 
-def _by_verb(line: str, strict: dict, now, zone: str, allowed, frame, obj) -> dict:
-    """The decision for a line that asks to change or cancel an event by its name when the model's answer cannot be believed (slices S16b): the operation is the one the line's own
-    leading verb names, the time is what the time engine reads without doubt (`event_lookup._code_time`), and the event is found by the closest name afterwards. It applies only when ALL
-    hold: (a) the model's answer is garbage (nothing parses), or a clarify of the slot `event`; (b) the line names no other object (a mail, a file, a reminder, a routine, a task, a
-    folder, a request, an address) and is no question, no condition and no two verbs; (c) a verb that changes or cancels leads the line. A model that named an operation (an event
-    one of the other kind is never swapped, and a refused op of another family stays refused) or asked about another slot keeps its refusal."""
-    op = event_lookup.verb_op(line)          # (c)
-    if op is None or event_lookup.names_other_object(line) or event_lookup.asks_again(line):          # (b)
-        return strict
-    if obj is not None and not (obj.get("kind") == "clarify" and obj.get("slot") == "event"):          # (a)
-        return strict
-    again = interpreter.check({"v": 1, "kind": "op", "op": op, "slots": {}}, line, frame, interpreter.SERVED, now, zone, allowed)
-    if again.get("kind") == "op" and op == "event-change":
-        again = dict(again, time=event_lookup._code_time(line, now))
-    return again if again.get("kind") in ("op", "refuse_policy") else strict
-
-
 def lenient(line: str, text, strict: dict, now, zone: str, allowed, frame=None) -> dict:
-    """`strict`, the decision `decide` gave, or the decision for the line read as the event it describes (slices S16, S16b). Only a refused decision is read again, and only for a
-    line whose leading verb asks to change or cancel an event (`event_lookup.verb_op`) and that names no other object, is no question, carries no condition and has one such verb.
-    When the model named the same operation as that verb, an op object whose `event` slot is not a number of the line (or, for a removal, that has a slot the operation lacks) is
-    checked again without those slots. A model that named the other event operation, or any other operation, keeps the refusal: it is never swapped for the verb's. Garbage, or a
-    clarify of the slot `event`, gets the operation of the verb and the event is found by the name in the line (`_by_verb`). The event is always found from the person's own words
-    by code afterwards, never from the model's."""
+    """`strict`, the decision `decide` gave, or, for a model that named the same event operation as the line's leading verb (slices S16, S16b), the decision for its object without
+    the slots the check cannot believe: an `event` slot that is not a number of the line and, for a removal, a slot the operation lacks. Only a refused decision is read again, and only
+    for a line that names no other object, is no question, carries no condition and has one such verb. A model that named another operation keeps the refusal, and an answer that
+    cannot be used (garbage, or a clarify of the slot `event`) is asked again: no verb of the line chooses an operation (issue 1381)."""
     if strict.get("kind") != "clarify" or strict.get("why") not in ("invalid", "model"):
         return strict
     obj, _, _ = interpreter.parse(text)
-    if obj is not None and obj.get("kind") == "op":
-        if obj.get("op") not in event_lookup.OPS or event_lookup.verb_op(line) != obj["op"] or event_lookup.names_other_object(line) or event_lookup.asks_again(line):
-            return strict
-        fixed = _event_slots_fixed(obj, line)
-        if fixed is None:
-            return strict
-        again = interpreter.check(fixed, line, frame, interpreter.SERVED, now, zone, allowed)
-        return again if again.get("kind") in ("op", "refuse_policy") else strict
-    return _by_verb(line, strict, now, zone, allowed, frame, obj)
+    if obj is None or obj.get("kind") != "op" or obj.get("op") not in event_lookup.OPS:
+        return strict
+    if event_lookup.verb_op(line) != obj["op"] or event_lookup.names_other_object(line) or event_lookup.asks_again(line):
+        return strict
+    fixed = _event_slots_fixed(obj, line)
+    if fixed is None:
+        return strict
+    again = interpreter.check(fixed, line, frame, interpreter.SERVED, now, zone, allowed)
+    return again if again.get("kind") in ("op", "refuse_policy") else strict
 
 
 def frame_for(age_s, plan=None):

@@ -14,7 +14,7 @@ here but the operation and the two spans the check already verified against the 
   take(project, ctx, said, sender, extras, writes, now)   a number after a list, or a row named by an ordinal word or a value the list shows (below): the reply, or None when the line is not one
   picks(ctx, said, sender, now)   whether `take` would answer the line as a pick of the sender's live list (read-only; the bridge asks it before a clock-only line becomes a reminder)
   account_named(said, title, hint)   "google" | "microsoft" | None: the account a line names
-  verb_op(said)   "event-cancel" | "event-change" | None: the operation a line's leading verb names (a model that asked only for "the event" gets it from here)
+  verb_op(said)   "event-cancel" | "event-change" | None: the operation a line's leading verb names (what the closed numbered form and the lenient read of a model's slots check against)
 
 How the calendar is read (the reading the numbered form reads, with its rights): the sender must pass `item_refs.may_read` (the group `ask-mail`; the same sentence as the family
 when not); the calendar sources are the registered ones (`ops_natural_calendar.calendar_sources`); for each, `item_refs.read_index` checks the newest snapshot (younger than 26
@@ -926,8 +926,8 @@ PROBLEM = {"not-readable": "NW_REF_NOT_READABLE"}          # the sender may not 
 
 
 def verb_op(said: str):
-    """`event-cancel`, `event-change` or None: the operation the line's leading verb names, by the closed verbs of the language tables (what the numbered form reads). Used when the
-    model could only say that it needs the event: the event is then found from the words of the line, whichever way the model asked."""
+    """`event-cancel`, `event-change` or None: the operation the line's leading verb names, by the closed verbs of the language tables (what the numbered form reads). It never
+    chooses the operation for a model's answer that cannot be used (issue 1381)."""
     tables = natural._tables(None)
     line = nw.Line(said)
     if line.lead(nw.listed(tables, "calendar", "cancel_verbs"), tables) is not None:
@@ -958,10 +958,11 @@ def names_other_object(said: str) -> bool:
     return any(words.intersection(group) for group in OTHER_OBJECTS.values())
 
 
-def asks_again(said: str) -> bool:
+def asks_again(said: str, named: bool = False) -> bool:
     """Whether a line is not a plain request to change or cancel one event: it ends in a question mark, it carries a condition after its verb ("... se chover", "... caso ..."), or it
-    holds two verbs that change or cancel ("cancela o corte e muda ..."). Such a line is asked again, whatever the model said."""
-    if said.rstrip().endswith(("?", "\uff1f")):
+    holds two verbs that change or cancel ("cancela o corte e muda ..."). Such a line is asked again, whatever the model said. `named`: the model named the change or the cancel, so a
+    question mark ("can you cancel it?") does not refuse it (issue 1381): the card asks before anything is done."""
+    if not named and said.rstrip().endswith(("?", "\uff1f")):
         return True
     tables = natural._tables(None)
     line = nw.Line(said)
@@ -1105,16 +1106,19 @@ def by_name(project: str, ctx: dict, said: str, sender, extras: dict, writes, no
 
 def open_event(project: str, ctx: dict, decision: dict, said: str, sender, extras: dict, writes, now):
     """The reply for a decision to change or cancel an event (module text). `writes` is the module ops_natural_writes, which opens the card. A number WRITTEN in the line
-    (`args["event"]`) is the numbered form; else the words the model took out of the line as the event's name and day (`spans` target, day: B''-lite, `_by_target`); else the
+    (`args["event"]`) is the numbered form, or, when the line is no numbered form, that number with the model's time and title (`_by_number`); else the words the model took out of the line as the event's name and day (`spans` target, day: B''-lite, `_by_target`); else the
     whole line is the search text, as before."""
     op, time_ = decision["op"], decision.get("time")
-    if asks_again(said):          # a question, a condition, or two verbs: nothing is opened, whatever the model said
+    if asks_again(said, named=decision.get("kind") == "op"):          # a condition or two verbs: nothing is opened, whatever the model said; a question mark only when no model named the operation
         extras["stored"] = _text(ctx, "NW_PRIVATE_REPLY")
         return _text(ctx, "IX_ASK_AGAIN")
     spans = decision.get("spans") or {}
     if "event" not in (decision.get("args") or {}) and (spans.get("target") or spans.get("day")):
         return _by_target(project, ctx, decision, said, sender, extras, writes, now)
     reading = nw.read(said, now, op=op)
+    number = (decision.get("args") or {}).get("event")
+    if number and (reading is None or "event" not in reading["slots"]) and _not_a_time(number, said, spans):
+        return _by_number(project, ctx, decision, int(number), said, sender, extras, writes, now)
     if reading is None or (not reading.get("say") and "event" in reading["slots"]):
         opened = writes.open_line(project, ctx, said, CHANNEL, sender, extras, hint=op)          # the call as before: the numbered form, or nothing the family reads
         if opened is not None:
@@ -1132,6 +1136,41 @@ def open_event(project: str, ctx: dict, decision: dict, said: str, sender, extra
     if kind == "unread":
         return _text(ctx, "EV_ASK_DAY")
     return _found(project, ctx, op, time_, spans, said, sender, extras, writes, now, text, kind, value)
+
+
+def _not_a_time(number, said: str, spans: dict) -> bool:
+    """Whether the number is written in the line outside every day and clock the time engine reads and outside the model's own time words: "sexta as 3" names no event 3."""
+    text = " ".join(said.split())
+    for piece in (spans.get("time"),):
+        cut = _cut(text, piece) if piece else None
+        text = cut if cut is not None else text
+    return re.search(rf"(?<![0-9]){int(number)}(?![0-9])", nt.without(text, nt._spans(nt.find(text)))) is not None
+
+
+def _by_number(project: str, ctx: dict, decision: dict, number: int, said: str, sender, extras: dict, writes, now):
+    """The reply for a change or a removal of the event whose number the model gave and the line writes, in a line that is no numbered form: the number with the model's time and
+    title. A clock with no day is asked (the day of a numbered event is not known here), and a time is checked as any time is."""
+    op, time_, spans = decision["op"], decision.get("time"), decision.get("spans") or {}
+    extras["stored"] = _text(ctx, "NW_PRIVATE_REPLY")
+    slots = {"event": number}
+    named = account_named(said, spans.get("title"))
+    if named:
+        slots["account"] = named
+    if op == "event-change":
+        if time_:
+            if _clock_only(time_, spans, now):
+                return _text(ctx, "IX_ASK_TIME")
+            problem = _past_problem(time_["local"], now)
+            if problem:
+                return _text(ctx, problem)
+            slots["start"] = time_["local"]
+        if spans.get("title"):
+            slots["title"] = spans["title"]
+        if "start" not in slots and "title" not in slots:
+            return _text(ctx, "EV_CHANGE_WHAT")
+    origins = {"event": "line-number", **({"account": "line-span"} if named else {}), **({"title": "line-span"} if "title" in slots else {}),
+               **({"start": turn_gate.time_origin(time_)} if "start" in slots else {})}
+    return writes.open_line(project, ctx, said, CHANNEL, sender, extras, seed=turn_gate.Seed({"op": op, "slots": slots}, origins))
 
 
 def _rest_of(said: str, spans: dict):
@@ -1188,7 +1227,7 @@ def _by_target(project: str, ctx: dict, decision: dict, said: str, sender, extra
     """The reply for a change or a removal whose event the model named by its words (B''-lite): `spans["target"]` is the event's name as the line writes it and
     `spans["day"]` the day it is on, both pieces of the line that the check verified. Code finds the event with them (`_found`: the closest name over the snapshot rows and the
     events created here), never with the model's word for a number: the new time and the new title are not part of the name, so nothing is cut from the target. A target with no
-    words is asked again, a target that names another object is no event, a day code cannot read is a question; none of them opens a card.
+    words is asked again, a day code cannot read is a question; neither opens a card. The target is the model's own words for the event and is not refused by the list of other objects (issue 1381).
 
     With no day span the day is that of the target's own words, else the window search, exactly as before: the rest of the line is never read for a day ("cancela o dentista, mas nao o de
     amanha" names no day of the event). With a day span (BL5C, 2026-10-25) the day is read from two places: `own`, the day span, and `rest`, the line with the target, day, time and title
@@ -1202,8 +1241,6 @@ def _by_target(project: str, ctx: dict, decision: dict, said: str, sender, extra
     text = " ".join(str(spans.get("target") or "").split())
     if not text:
         return _text(ctx, "IX_ASK_AGAIN")
-    if names_other_object(text):          # the TARGET names a mail, a file, an address...: it is not an event
-        return _text(ctx, "IX_CANNOT_WRITE")
     if not spans.get("day"):          # no day span: the day of the target's own words, else the window search, as before; the rest of the line is never read for a day
         own = _day_named(text, now)
         if own[0] == "unread":
