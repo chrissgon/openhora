@@ -22,8 +22,8 @@ sys.dont_write_bytecode = True
 pty = pytest.importorskip("pty")
 
 HEAD = "These files are not where the project keeps this kind of file. Nothing has moved yet."
-ASK = ("Do this when no work is running in the project. To move these {n} files, type \"move\" and press Enter. "
-       "Any other answer moves nothing.")
+ASK = ("Do this when no work is running in the project and no approved post is waiting to go out. To move these "
+       "{n} files, type \"move\" and press Enter. Any other answer moves nothing.")
 DONE = "{n} files moved. The links inside the documents were not changed."
 NOTHING = "Nothing moved."
 STOPPED = ("Stopped at {file}: {reason}. {n} files had already moved; the others are where they were. "
@@ -461,3 +461,154 @@ def test_a_name_with_a_line_break_cannot_write_a_line_of_the_list(tmp_path):
     out = cli(root, "--list").stdout
     assert '"docs/product/a\\nmoved: x/business-model.md" -> docs/business/business-model.md' in out
     assert not [line for line in out.splitlines() if line.startswith("moved: ")]
+
+
+# --- what the folder and its state file must be ----------------------------------------------------------------
+
+RELATIVE = "this file has links that will not work from there"
+
+
+def test_a_folder_with_no_state_file_moves_nothing(tmp_path):
+    root = project(tmp_path, names=())
+    put(root, "docs/product/prd.md", owned_by("product-prd"))
+    before = snapshot(root)
+    for folder in (root / "docs", root / "docs/product"):
+        r = cli(folder)
+        assert r.returncode == 2 and "docs/workbench/state.md" in r.stderr and r.stdout == "", r.stdout + r.stderr
+    assert snapshot(root) == before
+
+
+def test_a_state_file_that_cannot_be_read_moves_nothing(tmp_path):
+    rows = "| docs/design/design-system.md (at docs/marketing/pieces/a.svg) | existing | approved | 2026-01-01 |\n"
+    root = project(tmp_path, rows=rows)
+    state = root / "docs/workbench/state.md"
+    state.replace(tmp_path / "state.md")
+    state.symlink_to(tmp_path / "state.md")
+    before = snapshot(root)
+    r = cli(root)
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert "docs/workbench/state.md could not be read" in r.stderr and r.stdout.strip() == NOTHING
+    assert " -> " not in r.stdout and snapshot(root) == before
+
+
+# --- the notes ---------------------------------------------------------------------------------------------------
+
+def test_relative_links_to_the_old_place_are_found(tmp_path):
+    root = project(tmp_path, names=("a.svg",))
+    put(root, "docs/marketing/plan.md", "![x](pieces/a.svg)\n")
+    put(root, "docs/marketing/pieces/page.html", "<img src='./a.svg?v=2#x'>\n")
+    put(root, "docs/marketing/content/ref.md", "[x][r]\n\n[r]: <../pieces/a.svg> \"T\"\n")
+    put(root, ".github/note.md", "[a](../docs/marketing/pieces/a.svg)\n")
+    put(root, "docs/marketing/other.md", "[no](a.svg) [web](https://x.example/pieces/a.svg) [up](../../../a.svg)\n")
+    git(root, "init", "-q")
+    named = [n for n in under(cli(root, "--list").stdout, OLD + "a.svg") if n != UNCOMMITTED]
+    assert named == [MENTIONS + ".github/note.md, docs/marketing/content/ref.md, docs/marketing/pieces/page.html, "
+                     "docs/marketing/plan.md"]
+
+
+def test_a_hidden_folder_that_git_ignores_is_not_searched(tmp_path):
+    root = project(tmp_path, names=("a.svg",))
+    git(root, "init", "-q")
+    (root / ".git/info/exclude").write_text(".cache/\n", encoding="utf-8")
+    put(root, ".cache/x.md", f"{OLD}a.svg\n")
+    assert not [n for n in under(cli(root, "--list").stdout, OLD + "a.svg") if n.startswith(MENTIONS)]
+
+
+def test_a_moved_file_with_links_that_break_says_so(tmp_path):
+    root = project(tmp_path, names=())
+    put(root, "docs/design/note.md", owned_by("product-prd"))
+    put(root, "docs/product/business-model.md", owned_by("biz-business-model", "[t](../engineering/a.md)\n"))
+    put(root, "docs/marketing/pieces/page.html", '<a href="https://x.example/">w</a> <a href="#top">t</a>\n')
+    put(root, "docs/marketing/pieces/rel.html", '<link href="../style.css">\n<img src="b.svg">\n')
+    put(root, "docs/marketing/pieces/b.svg", "<svg/>\n")  # moves with rel.html, so that link still works
+    put(root, "docs/marketing/pieces/pair.html", '<img src="b.svg">\n')
+    out = cli(root, "--list").stdout
+    assert RELATIVE not in under(out, "docs/product/business-model.md")  # it resolves to the same file from there
+    assert RELATIVE not in under(out, OLD + "page.html") + under(out, OLD + "pair.html")
+    assert RELATIVE in under(out, OLD + "rel.html")
+
+
+def test_how_to_register_is_said_when_something_would_move(tmp_path):
+    root = project(tmp_path, names=("a.svg",))
+    hint = "A document kept where it is on purpose is registered in docs/workbench/state.md with core-project-init."
+    assert hint in cli(root, "--list").stdout
+    (root / OLD / "a.svg").unlink()
+    assert hint not in cli(root, "--list").stdout
+
+
+def committed(root):
+    git(root, "init", "-q")
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "start")
+
+
+def test_line_ends_of_a_checkout_are_not_a_change(tmp_path):
+    root = project(tmp_path, names=("a.svg",))
+    committed(root)
+    (root / OLD / "a.svg").write_bytes(b"<svg>a.svg</svg>\r\n")
+    assert under(cli(root, "--list").stdout, OLD + "a.svg") == []
+
+
+def test_a_name_with_pattern_characters_is_read_as_a_name(tmp_path):
+    root = project(tmp_path, names=("a.svg", "[a].svg"))
+    committed(root)
+    (root / OLD / "a.svg").write_text("changed\n", encoding="utf-8")
+    out = cli(root, "--list").stdout
+    assert under(out, OLD + "[a].svg") == [] and under(out, OLD + "a.svg") == [UNCOMMITTED]
+
+
+def test_a_file_with_a_filter_gets_no_note_of_changes(tmp_path):
+    root = project(tmp_path, names=("a.svg",))
+    put(root, ".gitattributes", "*.svg filter=x\n")
+    assert under(cli(root, "--list").stdout, OLD + "a.svg") == []
+    committed(root)
+    (root / OLD / "a.svg").write_text("changed\n", encoding="utf-8")
+    assert under(cli(root, "--list").stdout, OLD + "a.svg") == []
+
+
+def test_what_could_not_be_read_is_under_stays(tmp_path, monkeypatch, capsys):
+    module, root = load_module(), project(tmp_path, names=())
+    put(root, "docs/design/locked.md", "x\n")
+    real = module.lc.owner_of
+
+    def refuse(base, rel, known):
+        if rel == "docs/design/locked.md":
+            raise OSError(errno.EACCES, "denied")
+        return real(base, rel, known)
+
+    monkeypatch.setattr(module.lc, "owner_of", refuse)
+    assert module.main([str(root), "--list"]) == 0
+    assert "stays:\n  docs/design/locked.md: it could not be read" in capsys.readouterr().out
+
+
+# --- an ending that is said as it is -----------------------------------------------------------------------------
+
+@pytest.mark.parametrize("after,line,count", [(False, "both names", 0), (True, "moved", 1)])
+def test_an_interrupt_says_what_is_true(tmp_path, monkeypatch, capsys, after, line, count):
+    module, root = load_module(), project(tmp_path, names=("a.svg", "b.svg"))
+    real = os.unlink
+
+    def stopped(*args, **kwargs):
+        if after:
+            real(*args, **kwargs)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(module.os, "unlink", stopped)
+    code, out = run_here(module, root, monkeypatch, capsys)
+    assert code == 1
+    assert f"{line}: {OLD}a.svg -> {NEW}a.svg" in out and f"not moved: {OLD}b.svg" in out
+    reason = "you stopped it" if after else "you stopped it; the file now has both names"
+    assert STOPPED.format(file=OLD + "a.svg", reason=reason, n=count) in out
+    assert os.path.lexists(root / NEW / "a.svg") and os.path.lexists(root / OLD / "a.svg") is not after
+
+
+def test_both_names_is_said_when_neither_can_be_removed(tmp_path, monkeypatch, capsys):
+    module, root = load_module(), project(tmp_path, names=("a.svg",))
+
+    def refuse(*args, **kwargs):
+        raise OSError(errno.EACCES, os.strerror(errno.EACCES))
+
+    monkeypatch.setattr(module.os, "unlink", refuse)
+    code, out = run_here(module, root, monkeypatch, capsys)
+    assert code == 1 and out.count("; the file now has both names") == 1
+    assert f"both names: {OLD}a.svg -> {NEW}a.svg" in out

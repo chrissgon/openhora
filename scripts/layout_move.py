@@ -16,7 +16,11 @@ A file moves only when its finding has one known place, the place is free and ha
 differs from it in more than letter case. Nothing is overwritten: the file gets its new name with a hard link, which
 fails when the name exists, and only then loses the old one. Each folder is opened without following a link, so
 nothing is written outside the project. At the first problem the rest stays. No document is edited, nothing is
-committed, folders left empty stay. There is no flag that answers for the person.
+committed, folders left empty stay. There is no flag that answers for the person. Nothing moves without
+docs/workbench/state.md, or when it cannot be read: what is registered there would not be known.
+
+Limits: a folder this makes gets the usual mode (0755 with the usual umask), also for a file that came from a folder
+only its owner could open. Links written in other forms than Markdown's and src/href of HTML are not followed.
 
 exit codes: 0 moved, or nothing to move; 1 not moved, or stopped half way; 2 usage error or not a workbench
 project. Everything is printed on stdout, diagnostics on stderr. Standard library only. Runs on Python 3.9, on a
@@ -32,6 +36,7 @@ import posixpath
 import re
 import stat
 import sys
+import urllib.parse
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -49,8 +54,9 @@ NOW_IGNORED = "git keeps this file today and will ignore it there"
 NOW_KEPT = "git ignores this file today and will keep it there"
 UNCOMMITTED = "it has changes not committed yet"
 MENTIONS = "these files mention the old place: {names}"
-ASK = ("Do this when no work is running in the project. To move these {n} files, type \"move\" and press Enter. "
-       "Any other answer moves nothing.")
+RELATIVE = "this file has links that will not work from there"
+ASK = ("Do this when no work is running in the project and no approved post is waiting to go out. To move these "
+       "{n} files, type \"move\" and press Enter. Any other answer moves nothing.")
 DONE = "{n} files moved. The links inside the documents were not changed."
 NOTHING = "Nothing moved."
 STOPPED = ("Stopped at {file}: {reason}. {n} files had already moved; the others are where they were. "
@@ -59,6 +65,11 @@ STOPPED = ("Stopped at {file}: {reason}. {n} files had already moved; the others
 TAKEN = "the place is taken"
 CHANGED = "it changed since the list was shown"
 LINKED = "a folder on the way is a link"
+BOTH = "the file now has both names"
+DOCUMENTS = (".md", ".markdown", ".html", ".htm")
+# A Markdown link or image, a reference definition, src or href of HTML.
+LINK = re.compile(r"""\]\(\s*(<[^<>\n]*>|[^)\s]+)|^ {0,3}\[[^\]\n]+\]:[ \t]*(<[^<>\n]*>|\S+)"""
+                  r"""|\b(?:src|href)\s*=\s*(?:"([^"\n]*)"|'([^'\n]*)')""", re.M | re.I)
 
 
 class Problem(Exception):
@@ -149,7 +160,7 @@ def give_new_name(old_fd, old, new_fd, new, held):
             try:
                 os.unlink(new, dir_fd=new_fd)
             except OSError:
-                why += "; the file now has both names"
+                why += f"; {BOTH}"
         raise Problem(why) from None
 
 
@@ -234,8 +245,12 @@ def ignored(root, rel):
 
 
 def uncommitted(root, rel):
-    """Whether git has a state of the file that no commit holds. Only commands that run no filter of the project."""
+    """Whether git has a state of the file that no commit holds. Only commands that run no filter of the project; a
+    file with a filter is not judged, since what git holds of it is not its bytes."""
     folder, name = git_at(root, rel)
+    checked = lc.run_git(folder, ["check-attr", "-z", "filter", "--", name])
+    if checked and checked.stdout.split(b"\0")[2:3] not in ([], [b"unspecified"], [b"unset"]):
+        return False
     listed = lc.run_git(folder, ["--literal-pathspecs", "ls-files", "-s", "-z", "--", name])
     if not listed or listed.returncode != 0:
         return False
@@ -256,9 +271,11 @@ def uncommitted(root, rel):
 
 
 def texts(root):
-    """(path, first bytes as text) of each file of the project that is looked at."""
-    areas, aside = lc.contract()["areas"], (set(), set(), set())
-    for rel in lc.regular_files(root, lc.listing(root, areas, *aside), *aside):
+    """(path, first bytes as text) of each file that may mention a place: what git lists, hidden folders too."""
+    listed = lc.listing(root, lc.contract()["areas"], set(), set(), set())
+    for rel in sorted(listed)[:lc.MAX_FILES]:
+        if set(rel.split("/")) & set(lc.path_rule.DROPPED_DIRS):
+            continue
         try:
             text = lc.read_head(root, rel, SEARCHED_BYTES)
         except OSError:
@@ -267,18 +284,37 @@ def texts(root):
             yield rel, text
 
 
+def links(rel, text):
+    """(path from the folder of rel, the path from the root it names) of each relative link of a document."""
+    if not rel.lower().endswith(DOCUMENTS):
+        return
+    for found in LINK.finditer(text):
+        target = next((g for g in found.groups() if g is not None), "").strip("<>")
+        target = urllib.parse.unquote(re.split(r"[?#]", target)[0])
+        if target and not target.startswith("/") and not re.match(r"[A-Za-z][A-Za-z0-9+.-]*:", target):
+            yield target, posixpath.normpath(posixpath.join(posixpath.dirname(rel), target))
+
+
 def mentions(root, moves):
-    """{old path: the files that hold it}."""
-    forms = {old: re.compile(r"(?<![\w.-])" + re.escape(old) + r"(?![\w-]|\.\w)") for old, _, _ in moves}
-    found = {old: [] for old in forms}
+    """({old path: the files that name it}, the moved files whose own relative links would break)."""
+    places = {old: new for old, new, _ in moves}
+    forms = {old: re.compile(r"(?<![\w.-])" + re.escape(old) + r"(?![\w-]|\.\w)") for old in places}
+    found, broken = {old: [] for old in forms}, set()
     for rel, text in texts(root):
+        targets = list(links(rel, text))
+        named = {there for _, there in targets}
         for old, form in forms.items():
-            if rel != old and old in text and form.search(text):
+            if rel != old and (old in named or old in text and form.search(text)):
                 found[old].append(rel)
-    return found
+        if rel in places:
+            folder = posixpath.dirname(places[rel])
+            if any(posixpath.normpath(posixpath.join(folder, link)) != places.get(there, there)
+                   for link, there in targets):
+                broken.add(rel)
+    return found, broken
 
 
-def notes(root, old, new, named):
+def notes(root, old, new, named, broken):
     today, there = ignored(root, old), ignored(root, new)
     if today is False and there:
         yield NOW_IGNORED
@@ -289,20 +325,24 @@ def notes(root, old, new, named):
     if named:
         more = f" and {len(named) - MAX_MENTIONS} more" if len(named) > MAX_MENTIONS else ""
         yield MENTIONS.format(names=", ".join(map(lc.shown, named[:MAX_MENTIONS])) + more)
+    if broken:
+        yield RELATIVE
 
 
 def show(root, moves, stays):
     if moves or stays:
         print(HEAD)
-    named = mentions(root, moves)
+    named, broken = mentions(root, moves)
     for old, new, _ in moves:
         print(f"{lc.shown(old)} -> {lc.shown(new)}")
-        for note in notes(root, old, new, named[old]):
+        for note in notes(root, old, new, named[old], old in broken):
             print(f"    {note}")
     if stays:
         print("stays:")
         for path, reason in stays:
             print(f"  {lc.shown(path)}: {reason}")
+    if moves:
+        print(lc.HINT)
 
 
 # --- the command line -------------------------------------------------------------------------------------------
@@ -318,17 +358,39 @@ def said_yes(count):
         return False
 
 
-def move_all(root, root_fd, moves):
-    done = 0
-    for old, new, held in moves:
+def state_of(root_fd, old, new, held):
+    """What is true of a move now, read from both names: "moved", "both names" or "not moved"."""
+    names = []
+    for rel in (old, new):
+        parts = rel.split("/")
         try:
-            move_one(root_fd, old, new, held)
-        except (Problem, KeyboardInterrupt) as e:
-            for n, (was, to, _) in enumerate(moves):
-                print(f"{'moved' if n < done else 'not moved'}: {lc.shown(was)} -> {lc.shown(to)}")
-            print(STOPPED.format(file=lc.shown(old), reason=str(e) or "you stopped it", n=done))
-            return 1
-        done += 1
+            folder = open_folder(root_fd, parts[:-1])
+            try:
+                names.append(identity(folder, parts[-1]))
+            finally:
+                os.close(folder)
+        except (OSError, Problem):
+            names.append(None)
+    if names[1] != held[:2]:
+        return "not moved"
+    return "both names" if names[0] == held[:2] else "moved"
+
+
+def move_all(root, root_fd, moves):
+    current = moves[0][0]
+    try:
+        for current, new, held in moves:
+            move_one(root_fd, current, new, held)
+    except (Problem, KeyboardInterrupt) as e:
+        states = [state_of(root_fd, *move) for move in moves]
+        for state, (old, new, _) in zip(states, moves):
+            print(f"{state}: {lc.shown(old)} -> {lc.shown(new)}")
+        reason = str(e) or "you stopped it"
+        if "both names" in states and BOTH not in reason:
+            reason += f"; {BOTH}"
+        print(STOPPED.format(file=lc.shown(current), reason=reason, n=states.count("moved")))
+        return 1
+    done = len(moves)
     print(DONE.format(n=done))
     for folder in sorted({posixpath.dirname(old) for old, _, _ in moves}):
         if folder and not lc.link_on_way(root, folder):
@@ -361,6 +423,15 @@ def main(argv=None):
         return 2
     except RecursionError:
         print("layout_move: the folders are nested too deep to be read", file=sys.stderr)
+        return 1
+    if not data["state"]:
+        print(f"layout_move: this folder has no {lc.path_rule.STATE}, so nothing is moved; give the project's own "
+              "folder", file=sys.stderr)
+        return 2
+    if lc.path_rule.STATE in data["not_read"]:
+        print(f"layout_move: {lc.path_rule.STATE} could not be read, so what is registered there is not known",
+              file=sys.stderr)
+        print(NOTHING)
         return 1
     root = data["root"]
     root_fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
