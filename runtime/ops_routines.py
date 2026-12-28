@@ -61,6 +61,7 @@ import ops_instructions  # noqa: E402
 import ops_language  # noqa: E402
 import ops_models  # noqa: E402
 import ops_waits  # noqa: E402
+import phrases  # noqa: E402
 import plan  # noqa: E402
 import routines  # noqa: E402
 import skill_meta  # noqa: E402
@@ -89,7 +90,9 @@ def effective_model(ctx: dict, record: dict) -> str:
     """The word that chooses the model of a routine's tasks: its own, else the project's default_model, else `auto`; an alias is written
     as the id it names (the hash covers the id). Written into every request a fire makes, so that no agent's fixed model decides for a
     routine. OpsError (2) when the word is no model of the gate file."""
-    return ops_models.check_word(record.get("model") or ctx["cfg"].get("default_model") or AUTO) or AUTO
+    if record.get("model"):
+        return ops_models.check_word(record["model"], ctx["cfg"])
+    return _default(ctx)
 
 
 class ImageUnavailable(core.OpsError):
@@ -122,7 +125,13 @@ def content_of(ctx: dict, record: dict, loaded: dict | None = None) -> dict:
         model=word, consent=bool(record.get("consent")) and word != AUTO, warning_sha256=autonomy.CONSENT_WARNING_SHA256,
         providers=record.get("providers") or [] if word == AUTO else [],
         instructions=ops_instructions.hash_of(ctx["cfg"]["project"]),   # the person's standing instructions: the file's sha256, only when it is there
-        language=record.get("language"))
+        language=record.get("language"), no_money_limit=bool(_no_money_limit(ctx, word)))
+
+
+def _no_money_limit(ctx: dict, word: str) -> list:
+    """The models with no limit in money that a routine whose tasks run on `word` may use: that one, or, for `auto`, each listed one."""
+    names = [word] if word != AUTO else sorted(name for name in ctx["cfg"].get("other_models") or {} if lab.outside_entry(name) is None)
+    return [name for name in names if ops_models.no_limit_of(ctx["cfg"], name)]
 
 
 def _preview(ctx: dict, record: dict) -> dict:
@@ -322,7 +331,7 @@ def _view(ctx: dict, record: dict) -> dict:
 def routines_read(project: str, routine_id: int | None = None) -> dict:
     """The routines, each with its state, its approved hash, the hash of its content now and whether they are equal, and its last fire.
     With an id: that routine with its fires (newest first) and, while it is not approved, `approve`: what approving it needs
-    ({"sha256", "consent_needed", "warning", "warning_sha256", "command"})."""
+    ({"sha256", "consent_needed", "warning", "warning_sha256", "command"}, and "no_limit", the sentence of a routine that may run with no limit in money)."""
     ctx = core.context(project)
     if routine_id is None:
         return {"routines": [_view(ctx, r) for r in core._stored(ctx, ctx["store"].routines_list)]}
@@ -335,6 +344,8 @@ def routines_read(project: str, routine_id: int | None = None) -> dict:
                           "warning": autonomy.CONSENT_WARNING if needed else None,
                           "warning_sha256": autonomy.CONSENT_WARNING_SHA256 if needed else None,
                           "command": core._command("routine-approve", project, routine_id=routine_id, sha256=out["sha256"])}
+        if out["content"].get("no_money_limit"):      # what the hash covers, in words
+            out["approve"]["no_limit"] = phrases.text("NO_LIMIT_CONSENT", ctx["cfg"], model=", ".join(_no_money_limit(ctx, out["content"]["model"])))
     return out
 
 
@@ -374,7 +385,7 @@ def routine_create(project: str, name: str, flow: str, params: list | None = Non
     loaded = _check_flow(ctx, flow, fixed, channel)
     _require_local(ctx, channel, loaded)
     schedule = _schedule(None, {"every": every, "at": at, "weekday": weekday, "minutes": minutes})
-    chosen = ops_models.check_word(model)
+    chosen = ops_models.check_word(model, ctx["cfg"])
     word = chosen or _default(ctx)
     given = _consent_given(channel, consent, warning_sha256, word)
     if given and chosen is None:      # the consent is for a model: the one the project's default names is written on the record
@@ -405,7 +416,7 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
     if any(v is not None for v in (every, at, weekday, minutes)):
         fields["schedule"] = _schedule(old["schedule"], {"every": every, "at": at, "weekday": weekday, "minutes": minutes})
     if model is not None:
-        fields["model"] = ops_models.check_word(model)
+        fields["model"] = ops_models.check_word(model, ctx["cfg"])
     if window_seconds is not None:
         fields["window_seconds"] = window_seconds
     if language is not None:
@@ -661,6 +672,8 @@ def consent_in_force(record: dict | None, model) -> bool:
     that one. A routine on `auto` or on the default has none to give."""
     if not record or record["state"] != "active" or not record.get("consent") or not record.get("model") or record["model"] == AUTO:
         return False
+    if record["model"] == model:      # the id as it was written, a model the person added included
+        return True
     try:
         return lab.resolve_model(record["model"]) == model
     except lab.LabError:

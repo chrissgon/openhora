@@ -1,0 +1,9 @@
+{
+  "package": "sonnet-3c",
+  "table": {
+    "LEVEL_ONE_GO_ASKED": "This change may touch security. You chose one go, so the review stays on.",
+    "LEVEL_ONE_GO_NOT_READ": "We do not know the size of this change, or whether it touches security. You chose one go, so the review stays on.",
+    "LEVEL_ONE_GO_NOT_READ_MODEL": "We do not know the size of this change, whether it touches security, or whether {model} is suitable for it. You chose one go, so the review stays on. Check the result with care.",
+    "MODEL_SIZE_UNKNOWN": "We do not know the size of this work, or whether {model} is suitable for it. Check the result with care."
+  }
+}

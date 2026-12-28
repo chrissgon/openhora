@@ -98,14 +98,14 @@ def test_the_person_gets_every_step_whatever_was_read_of_security(name, security
     assert payload["plan_sha256"] == whole("build-feature"), "a change has the steps of a feature then: a design, tests, a review"
     [entry] = payload["levels"]
     assert entry["steps"] is True and "one_job" not in entry
-    assert entry["forms"] == (["one-go"] if security is False else []), "one go again only when nobody saw security in it"
+    assert entry["forms"] == ["one-go"] and entry.get("needs_review", False) is (security is not False)
 
 
 @pytest.mark.parametrize("name, route, forms", [
-    ("code-change", READ, ["steps"]), ("build-feature", READ, ["steps"]), ("code-change", {**READ, "security": True}, ["steps"]),
-    ("code-change", {}, ["steps"]), ("build-feature", {**READ, "security": True}, None), ("build-feature", {}, None),
+    ("code-change", READ, ["steps"]), ("build-feature", READ, ["steps"]), ("code-change", {**READ, "security": True}, ["steps", "one-go"]),
+    ("code-change", {}, ["steps", "one-go"]), ("build-feature", {**READ, "security": True}, ["one-go"]), ("build-feature", {}, ["one-go"]),
     ("fix-bug", READ, None), ("improve-code", READ, None), ("code-change", {**READ, "level": "standard"}, None)])
-def test_steps_are_offered_wherever_the_plan_does_not_have_them(name, route, forms):
+def test_each_form_is_offered_wherever_the_plan_does_not_have_it(name, route, forms):
     assert combined(name, **route)["levels"][0].get("forms") == forms
 
 
@@ -244,7 +244,7 @@ def test_a_warning_about_large_work_is_shown_only_when_the_work_is_known_to_be_l
         read_as(monkeypatch, **route)
     item = planned(tree, model="fm")
     assert ("this large work" in said(item)) is warned and set(models(item)) == {None}
-    assert ("model_note" in item["payload"]["levels"][0]) is warned
+    assert (item["payload"]["levels"][0].get("model_note") == "LARGE_NOT_FINISHED") is warned
 
 
 @pytest.mark.parametrize("size", ["small", "standard", "large"])
@@ -357,7 +357,7 @@ def test_the_person_asks_for_steps_and_for_one_go_again(tree, monkeypatch):
     assert back["plan_sha256"] == item["payload"]["plan_sha256"]
 
 
-def test_one_go_is_refused_when_security_may_be_touched_and_a_choice_needs_a_choice(tree, monkeypatch):
+def test_one_go_alone_is_refused_when_security_may_be_touched_and_a_choice_needs_a_choice(tree, monkeypatch):
     path = tree["tree"] / "flows" / "demo.json"
     flow = json.loads(path.read_text(encoding="utf-8"))
     path.write_text(json.dumps({**flow, "one_job": {"b": {"text": "all of it."}}}), encoding="utf-8")
@@ -404,3 +404,35 @@ def test_no_mode_opens_the_pull_request(mode):
     facts = {"enabled": True, "checkpoints": autonomy.CHECKPOINTS[mode], "standing": False}
     assert autonomy.review_action({"skill": "ops-pull-request"}, {"kind": "effect", "payload": {"ending": "gate"}}, facts, True, False, True) == "hold"
     assert st.load("effect_pull_request").POLICY is False
+
+
+UNKNOWN = "We do not know the size of this work, or whether fm is suitable for it. Check the result with care."
+
+
+@pytest.mark.parametrize("failed", [("fm",), ()], ids=["did not finish", "no record"])
+@pytest.mark.parametrize("route, shown", [
+    ({}, True), ({**READ, "security": True, "size_read": "standard"}, False), ({**READ, "security": True, "size_read": "large"}, False),
+    (READ, False), ({**READ, "level": "standard", "size_read": "standard"}, False)],
+    ids=["nobody read it", "standard with security", "large with security", "large", "standard"])
+def test_any_model_but_the_chosen_one_is_said_to_be_uncertain_when_nobody_read_the_size(tree, monkeypatch, route, shown, failed):
+    write(tree, not_finished=failed)
+    if route:
+        read_as(monkeypatch, **route)
+    item = planned(tree, model="fm")
+    assert (UNKNOWN in said(item)) is shown and set(models(item)) == {None}
+    assert not shown or said(item) == "Level: " + UNKNOWN, "the size is said once"
+
+
+def test_a_size_the_person_chose_is_known(tree):
+    path, item = str(tree["project"]), planned(tree, model="fm")
+    chosen = ops.pending(path, ops.plan_level(path, item["id"], item["payload"]["plan_sha256"], "large")["pending_id"])
+    assert UNKNOWN in said(item) and "We do not know" not in said(chosen) and "fm will do this large work. It did not finish" in said(chosen)
+
+
+def test_the_chosen_model_is_never_said_to_be_uncertain(tree):
+    assert said(planned(tree)) == "Level: m will do it: it is our choice for large code work. Size not known: every step."
+
+
+def test_steps_asked_for_and_an_unknown_size_read_well():
+    entry = {**combined("code-change", form="steps")["levels"][0], "model": "fm", "model_note": "MODEL_SIZE_UNKNOWN"}
+    assert plan.level_line(entry) == "Large: every step, with a review. " + UNKNOWN

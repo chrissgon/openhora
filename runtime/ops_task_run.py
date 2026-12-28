@@ -61,7 +61,9 @@ import endings
 import imported
 import lab
 import manifest
+import other_models
 import path_rule
+import phrases
 import plan
 import prices as price_table
 import refusal_note
@@ -168,9 +170,34 @@ def _prepare_run(ctx: dict, task: dict, requested, keys) -> dict:
         identity = {"version": facts["version"], "content_sha256": facts["content_sha256"], "manifest_sha256": facts["manifest_sha256"]}
     else:
         identity = lab.skill_identity(skill)
-    return {"meta": meta, "known": known, "keys": keys, "routing": routing, "identity": identity,
+    return {"requested": requested, "meta": meta, "known": known, "keys": keys, "routing": routing, "identity": identity,
             "imported": folder if listed else None,
             "instructions": ops_instructions.guard(ctx, task)}   # the person's standing instructions, read once; a file that fails a check stops the run
+
+
+def _gone(routing: dict, result: dict):
+    """The sentence of a run whose model the provider does not offer to the account (a model the person added; the tool's own words for it are
+    its adapter's data), else None."""
+    if routing.get("other") is not None and result["failure"]["kind"] == "adapter" and other_models.gone(core.ROOT, routing["adapter"], result["response"]):
+        return phrases.en("MODEL_GONE")
+    return None
+
+
+def _untested_work(ctx: dict, task: dict) -> bool:
+    """Whether what a gate's card sends holds work of a model a person added: a completed run of an earlier task of the request, on a model the
+    gate file does not list, that changed the change set or left a document waiting for the yes. It counts when what the run wrote is part of
+    what is sent: a review of the code does where the project keeps docs/ in git (its file enters the change set), and not where it does not. A run whose folder is gone counts: nothing says any more what it left."""
+    for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"]):
+        if t["parent_id"] is None or t["state"] == "cancelled":
+            continue
+        for run in core._stored(ctx, ctx["store"].task_runs_list, t["id"]):
+            if run["status"] != "ok" or not other_models.takes(core.ROOT, run["model"]) or lab.outside_entry(run["model"]) is None:
+                continue
+            folder = run["run_dir"]
+            if not folder or not os.path.isdir(folder) or os.path.isfile(os.path.join(folder, changeset.FOLDER, changeset.JSON_FILE)) \
+                    or os.path.lexists(os.path.join(folder, held_documents.FOLDER, held_documents.LIST)):
+                return True
+    return False
 
 
 def _run_start(ctx: dict, task: dict, prepared: dict) -> dict:
@@ -192,7 +219,11 @@ def _run_body(ctx: dict, started: dict) -> dict:
     skill, meta, known, keys = task["skill"], started["meta"], started["known"], started["keys"]
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
     # the task's own cost and time limits (R24) beside the run's budget and the ceiling of the model (#1590)
-    limits = ops_runs.task_limits(task, budget, lab.reference(routing["model"]).get("task_ceiling_usd"), cfg["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD))
+    other = routing.get("other")      # the settings of a model the person added to the project
+    zero = ops_models.unlimited(ctx, task, routing["model"], started["requested"])
+    free = zero is not None      # the person wrote 0 for this model: no amount of its own stops the run; the budget of a paid key does
+    ceiling = None if free or (other or {}).get("price") == other_models.UNKNOWN else (other or {}).get("limit_usd") or lab.reference(routing["model"]).get("task_ceiling_usd")
+    limits = ops_runs.task_limits(task, budget, ceiling, cfg["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD))
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],
@@ -315,12 +346,13 @@ def _run_body(ctx: dict, started: dict) -> dict:
             prepare = None
         total = {}      # the cost limit is for every start of the run together (R24, #1590), whoever set it
         if limits["max_cost"] is not None:
-            price = price_table.price_of(ops_models.price_table(ctx)[0], lab.names_of(routing["model"]))
+            price = price_table.price_of(ops_models.price_table(ctx)[0], lab.names_of(routing["model"])) or other_models.price_entry(other)
             total["cost_of"] = lambda folder: costs.attempt_cost(folder, price)
         with lab.session(), ops_runs._key_in_environment(routing, keys):
             result = lab.run_skill(skill, prompt, files, dest, web=routing["web"], model=routing["model"],
                                    prepare=prepare, finish=finish, tmp_in_run=bool(gate),
-                                   max_cost=limits["max_cost"], skill_dir=copy, **total,
+                                   max_cost=limits["max_cost"], skill_dir=copy, **total, **({} if other is None and not free else {"other": zero if other is None else other}),
+                                   **({"no_limit": True} if free and limits["max_cost"] is None else {}),
                                    **({} if limits["timeout"] is None else {"timeout": limits["timeout"]}))
         # The copy is removed below, so what it says of the skill's endings is read now: an imported skill's manifest is its own.
         ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None
@@ -343,7 +375,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
     counts, timing = result["counts"], result["timing"]
     if result["status"] != "ok":
         failure = result["failure"]
-        return fail(failure["kind"], ops_runs.limit_reached(limits, result) or failure["reason"], counts["attempts"], result["image_digest"],
+        return fail(failure["kind"], ops_runs.limit_reached(limits, result) or _gone(routing, result) or failure["reason"], counts["attempts"], result["image_digest"],
                     ops_runs._count(counts.get("redactions")), result.get("reported"))
     left = result["changes"]["created"] + result["changes"]["modified"]
     bound = manifest.bound_among(known, left)
@@ -472,6 +504,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_REFUSED_AGAIN", {}])
         if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
+        if other is not None or (known.get("gate") and _untested_work(ctx, task)):      # on every card: a question, a review, and a gate's, where it stands above what is approved
+            notes.append([refusal_note.UNTESTED, {}])
         if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)
             notes.append(["RUN_PROJECT_MOVED", {}])
         if entered["undeclared"] and ending != "gate":      # never on a gate run: an approval card's text is what is approved
@@ -706,7 +740,10 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),
                "changeset_dir": chosen["dir"], "payload_file": gate_found["payload_file"],
                "effect": {"opened": True, **kind.summary(doc)}}
-    return {"kind": "effect", "title": kind.title(doc)[:200], "body": kind.body(doc, digest),
+    notes = [n for n in payload.pop("notes", None) or [] if n[0] == refusal_note.UNTESTED]      # the one note such a card carries, above what the hash covers
+    if notes:
+        payload["notes"] = notes
+    return {"kind": "effect", "title": kind.title(doc)[:200], "body": refusal_note.noted(notes, kind.body(doc, digest)),
             "payload": payload, "payload_sha256": digest}
 
 

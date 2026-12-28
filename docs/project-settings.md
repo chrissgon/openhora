@@ -34,6 +34,7 @@ When the platform says "do it in the project's settings", this page says how. Th
 | 6. Folders, calendars, task lists | settings file | not yet |
 | 7. Add a mailbox or a calendar | command | not yet |
 | 8. The part that reads sources | command | shows whether Docker and the image are ready; does not start them |
+| 13. Use a model of your own choice | command | offers it for an agent once it is added |
 
 ## 1. Accept the settings
 
@@ -325,3 +326,37 @@ The router reads a request and only chooses who does it. It makes two short call
 There is no key to set: a `runtime.json` that still has `router` is refused, so delete the key. The model is `default_model`, else `auto`. The router's test says which models are reliable: of the four lab models, `claude-sonnet-5-5` alone (test of 2026-12-25). A run on any other model is supervised.
 
 The read operation `config` shows each model's standing, the flows and skills that wait for a test (`waiting`) and those whose line in the list file differs from the one in the routing table (`changed`).
+
+## 13. Use a model of your own choice
+
+openhora tests a few models and chooses among them. You may use another one. We have not tested it, so each step it does waits for you, unless you let an agent or a routine go on alone. Today you can add any Claude model your subscription gives you.
+
+1. See what you would accept. This writes nothing:
+
+   ```sh
+   python3 runtime/cli.py other-model --project <project> --model claude-opus-5-5
+   ```
+
+   It shows the price, the most one task may cost (5 dollars at list price, for each task and not for each day) and the command of step 2. Write the full name of the model: a short name such as `opus` is refused.
+2. Run the command it shows, which is the same with `--accept`. It writes the model in the settings file and accepts the file.
+3. Use it for one request, or for one step that is ready:
+
+   ```sh
+   python3 runtime/cli.py request --project <project> --text "<what you want>" --model claude-opus-5-5
+   python3 runtime/cli.py run-next --project <project> --model claude-opus-5-5
+   ```
+
+| If you want | Add to the command |
+|---|---|
+| Another limit for one task | `--limit-usd 8` |
+| No limit in money | `--limit-usd 0`: a task goes on until it ends, until its time runs out or until you stop it. What it spends is still counted (`costs`). A plan you had already approved keeps its limit, and a routine you had approved stops and asks you again. If the task meets the limit of your account, that start counts as one of its tries. A paid key keeps its own limits: `max_cost_usd_per_run`, which is 0.50 dollars when you wrote nothing, and `max_usd_per_day`. To go back to 5 dollars, run the command again without `--limit-usd`. It works for the models openhora tests too, by their full name and with nothing else in the command: it then holds for every task on that model, also when openhora chose it, and `--remove` brings the limit back |
+| A model whose price openhora does not know | `--price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>`: dollars for a million tokens. If a long request costs more, the command's help says what to write in place of `long=none` |
+| To use it without knowing the price | `--price unknown`: the limit of a task is then a number of tokens (5 million, or what you write with `--limit-use`). A task that has its own limit in dollars does not start on it |
+| To let it use the web | `--web` |
+| To take it out | `--remove` |
+
+A second `--accept` replaces what you had written for that model. It is never the model used when nobody chose one.
+
+**Letting it go on alone** is said for one agent (`set-model`) or one routine, after a warning. The command of step 1 names the ones you allowed. Taking the model out, adding it again, turning the web on or taking its limit in money away ends that, and you are asked again. A routine then starts nothing until you approve it again (`routine-approve`). If you change the file by hand instead, it does not end: use the command.
+
+**It shares your subscription.** If this model reaches the limit of your account, everything on this computer that uses the same account waits, also the work of the other models, until the account works again.

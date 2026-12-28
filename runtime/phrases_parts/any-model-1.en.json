@@ -1,0 +1,10 @@
+{
+  "package": "any-model-1",
+  "table": {
+    "MODEL_ADD_NOTICE": "We have not tested {model}. Each step it does waits for you, unless you let an agent or a routine go on alone.",
+    "MODEL_UNTESTED": "We have not tested the model that did this work. Check it with care.",
+    "MODEL_NOT_ADDED": "This project does not have the model {model} yet. It is added once, in the terminal, with the command other-model.",
+    "MODEL_NO_PRICE": "I do not know the price of {model}, so I cannot limit in dollars what it spends. Give its price with the command other-model.",
+    "MODEL_GONE": "The model chosen for this task is not available to your account. Choose another one and start the task again."
+  }
+}
