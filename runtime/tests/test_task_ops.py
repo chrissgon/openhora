@@ -383,6 +383,47 @@ def test_a_file_that_cannot_be_written_does_not_end_the_run(tree, monkeypatch):
     assert not list((tree["project"] / "docs" / "business").glob("*.tmp"))
 
 
+@pytest.mark.parametrize("rel", ["docs/workbench/state.md", "docs/other/note.md"], ids=["state-file", "undeclared-document"])
+def test_a_file_that_could_not_be_written_is_always_named(tree, monkeypatch, rel):
+    refused = os.path.realpath(tree["project"] / rel)
+    real = os.replace
+
+    def replace(source, target, *args, **kwargs):
+        if os.path.realpath(target) == refused:
+            raise PermissionError(13, "Permission denied", str(target))
+        return real(source, target, *args, **kwargs)
+
+    def then(result, project):
+        if rel != "docs/workbench/state.md":
+            wrote(result, rel, "the run's\n")
+        monkeypatch.setattr(os, "replace", replace)
+
+    made = meanwhile(tree, monkeypatch, then)
+    card = made["card"]
+    assert {item["path"]: item["reason"] for item in made["out"]["kept"]}[rel] == workcopy.UNWRITTEN_KEPT
+    assert made["out"]["task_state"] == "waiting" and card["payload"]["not_placed"] == [rel]
+    assert [NOT_PLACED, {}] in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not placed: {rel}: {workcopy.UNWRITTEN_KEPT}"
+    autonomy = st.load("autonomy")
+    facts = autonomy.facts("a", autonomy.agents({"a": {"pack": "code", "mode": "autonomous"}}), [], "2026-01-01T00:00:00Z")
+    assert autonomy.review_action({"milestone": 0}, card, facts, True, False) == "hold"
+
+
+def test_a_file_of_another_size_than_the_projects_is_not_read_to_compare(tmp_path, monkeypatch):
+    runner = st.load("ops_task_run")
+    for folder, data in (("copy", b"x" * 100), ("project", b"y")):
+        (tmp_path / folder / "docs").mkdir(parents=True)
+        (tmp_path / folder / "docs" / "big.md").write_bytes(data)
+
+    def read(*args):
+        raise AssertionError("read")
+
+    monkeypatch.setattr(runner, "_project_bytes", read)
+    kept = [{"path": "docs/big.md", "class": "document", "reason": "too large to scan for credentials"}]
+    meta = {"outputs": ["docs/big.md"], "updates": []}
+    assert runner._not_placed(str(tmp_path / "project"), str(tmp_path / "copy"), meta, kept, set(), []) == ["docs/big.md"]
+
+
 def test_a_state_file_whose_merge_is_refused_whole_is_not_named(tree, monkeypatch):
     def then(result, project):
         (project / "docs" / "workbench" / "state.md").unlink()

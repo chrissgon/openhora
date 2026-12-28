@@ -361,11 +361,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
         # what an earlier try left waiting and this run did not touch is in the copy as it was: it still waits
         touched = set() if ((made or {}).get("summary") or {}).get("error") else set(left) | set(result["changes"]["deleted"])
         unread_set = "error" in ((made or {}).get("summary") or {})
-        excluded = unread_set or known.get("gate")      # an unread change set holds by itself; a gate's card says its own
+        gate_run = known.get("gate")      # a gate's card names what it carried in its own document; what it did not carry is said as in any run
         gone, unsaid = [], []      # what waited, was not written again and can no longer go in; what no card of this run says
         for e in waited:
             if e["path"] in touched:
                 continue
+            excluded = unread_set or (gate_run and e in carried)      # an unread change set holds by itself
             why = None if excluded else held_documents.unplaceable(cfg, e)
             there = why is None and _project_bytes(cfg["project"], e["path"]) == e["data"]      # the project has the waiting text
             if why is None and not there and e not in carried and not excluded:
@@ -449,7 +450,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_LEFT_OUT", {}])
         # never on a card whose text is asked or approved; a gate's decision says it in _effect_or_review
         lost = [] if ending == "question" or (ending == "gate" and gate_found is not None) else not_placed
-        lost_notes, lost_list = _lost(lost, out["left_out"], kept)
+        lost_notes, lost_list = _lost(lost, out["left_out"], kept, summary)
         notes += lost_notes
         if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
@@ -520,7 +521,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
 
 
 def _not_placed(project: str, cwd: str, meta: dict, kept: list, waited: set, gone: list) -> list:
-    """The texts the run had for the project that are not there: a declared file of the skill (outputs and updates) or one
+    """The texts the run had for the project that are not there: every file that could not be written, a declared file of the skill (outputs and updates) or one
     an earlier try left waiting (`waited`), never the state file, kept for any reason but that the run deleted it; and every
     one of `gone`, a waiting text that can no longer be placed. A file the run wrote whose bytes are the project's now is
     none: nothing of it was lost. A card with one waits for the person (autonomy.review_action)."""
@@ -530,13 +531,18 @@ def _not_placed(project: str, cwd: str, meta: dict, kept: list, waited: set, gon
         if path in gone:      # the copy may hold the person's own new text: the project is not compared with it
             out.append(path)
             continue
+        if item["reason"] == workcopy.UNWRITTEN_KEPT:      # always said: the state file and an undeclared document too
+            out.append(path)
+            continue
         if item["reason"] == workcopy.DELETED_KEPT or path == path_rule.STATE \
                 or not (path in waited or skill_meta.matches(declared, path)):
             continue
         try:      # what the copy holds may be a link, or no file at all: then the text counts as lost
             same = False
-            if lab.readable(cwd, path):
-                with open(os.path.join(cwd, *path.split("/")), "rb") as f:
+            source, target = os.path.join(cwd, *path.split("/")), os.path.join(project, *path.split("/"))
+            # the sizes first: a text too large to enter is never read, under the write lock, only to be compared
+            if lab.readable(cwd, path) and os.path.isfile(target) and os.path.getsize(source) == os.path.getsize(target):
+                with open(source, "rb") as f:
                     same = f.read() == _project_bytes(project, path)
         except OSError:
             same = False
@@ -545,22 +551,25 @@ def _not_placed(project: str, cwd: str, meta: dict, kept: list, waited: set, gon
     return out
 
 
-def _lost(paths: list, left_out: list, kept: list) -> tuple:
+def _lost(paths: list, left_out: list, kept: list, made=None) -> tuple:
     """(notes, lines) that a card says of the files left out, the sentence chosen by the reason of `kept`: the project's
     file changed during the run; it cannot be read, or never entered the run's copy (it is in `left_out`, itself or a
     folder above it: too big, say, or a linked folder) and so is not said to have been changed; and any other reason, which
-    its line says. The lines, at most LISTED_MAX, go at the end of the card."""
+    its line says. The lines, at most LISTED_MAX, go at the end of the card. `made` is the change set summary: a blocked set
+    whose release is not offered gets no note that offers one, only the lines."""
     why = {item["path"]: item["reason"] for item in kept}
     out = [item["path"] for item in left_out]
     never = {p for p in paths if any(p == u or p.startswith(u.rstrip("/") + "/") for u in out)}
     unread = {p for p in paths if why[p] == workcopy.UNREAD_KEPT or (p in never and why[p] == workcopy.CHANGED_KEPT)}
     changed = {p for p in paths if p not in unread and why[p] == workcopy.CHANGED_KEPT}
+    blocked = bool((made or {}).get("blocked") and not made.get("can_go_without"))
     notes, lines = [], []
     for key, word, own in (("RUN_FILES_CHANGED_MEANWHILE", "not placed", [p for p in paths if p in changed]),
                            ("RUN_FILES_NOT_READ", "not read", [p for p in paths if p in unread]),
                            ("RUN_FILES_NOT_PLACED", "not placed", [p for p in paths if p not in changed and p not in unread])):
         if own:
-            notes.append([key, {}])
+            if key == "RUN_FILES_NOT_READ" or not blocked:
+                notes.append([key, {}])
             said = key == "RUN_FILES_NOT_PLACED"
             lines += [f"- {word}: {hidden_text.shown_path(path)}" + (f": {why[path]}" if said else "") for path in own]
     if len(lines) > LISTED_MAX:
@@ -642,7 +651,7 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
                 cut = cut.encode("utf-8")[:ctx["store"].BODY_MAX - 2048 - len(documents_list.encode("utf-8"))].decode("utf-8", errors="ignore") + "\n\n" + documents_list
         lost = payload.get("not_placed") or []      # the same for the files left out: its list is never cut
         if lost:
-            lost_notes, lost_list = _lost(lost, payload["left_out"], payload["kept"])
+            lost_notes, lost_list = _lost(lost, payload["left_out"], payload["kept"], payload.get("changeset"))
             notes += lost_notes
             room = ctx["store"].BODY_MAX - 2048
             if len(f"{cut}\n\n{lost_list}".encode("utf-8")) > room:
