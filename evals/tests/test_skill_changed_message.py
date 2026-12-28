@@ -332,7 +332,11 @@ def test_the_refused_resume_of_an_event_that_is_not_in_the_way_names_the_new_eve
     monkeypatch.chdir(tmp_path)
     event(tmp_path, monkeypatch, capsys, argv, **{"fail_q_with_m" if trial else "fail_q_with_f": 9})
     err = refused(capsys, ["--resume", FOLDER])
-    assert [c[:2] for c in named(err)] == [["--skill", "demo"]] and "--close" not in err
+    assert "--close" not in err
+    if trial:
+        assert [c[:2] for c in named(err)] == [["--skill", "demo"]]
+    else:  # its end left the record of a dropped test
+        assert "was closed with a record of a dropped test" in err and "start a new event" in err
 
 
 def test_an_open_event_with_the_folder_unchanged_says_what_it_said(tmp_path, monkeypatch, capsys):

@@ -1,5 +1,5 @@
-"""Tests of the record a `--close` leaves when the skill folder changed while its event was open ("record": "dropped"): its closed
-form, what the close does, and that no figure reads it. No model is called.
+"""Tests of the record left when the skill folder changed during an event ("record": "dropped"), by `--close` of an open event
+or by the end of a completed one: its closed form, who writes it, and that no figure reads it. No model is called.
 
 Run: uv run --with pytest pytest evals/tests/test_dropped_record.py
 """
@@ -626,3 +626,181 @@ def test_the_harness_named_is_the_one_of_the_unlisted_model():
     gate = {"models": {"m": {"aliases": [], "adapter": "h2"}}}
     o = {"skill": "demo", "models": ["m", "x"], "adapters": {"m": "h", "x": "k"}}
     assert er.same_event_command(o, gate).split()[-2:] == ["--harness", "k"]
+
+
+# --- a completed test whose evidence is refused leaves the record itself (no --close) -------------------------------------------
+
+def demo(tmp_path, monkeypatch, **markers):
+    monkeypatch.chdir(tmp_path)
+    skill = t.control_demo(tmp_path, monkeypatch, **markers)
+    t.configure_gate(tmp_path)
+    versioned(tmp_path, skill)
+    return skill
+
+
+def ended(capsys, argv):
+    code = er.main(argv)
+    captured = capsys.readouterr()
+    return code, json.loads(captured.out), captured.err
+
+
+def ended_changed(monkeypatch, capsys, folder, argv):
+    stop = sc.change_during(monkeypatch, folder)
+    found = ended(capsys, argv)
+    stop()
+    return found
+
+
+def state_of(tmp_path, out):
+    return json.loads((tmp_path / out["iteration_dir"] / "event.json").read_text())
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_a_completed_event_of_a_changed_folder_leaves_one_record(tmp_path, monkeypatch, capsys, kind):
+    skill = demo(tmp_path, monkeypatch)
+    original = es.content_hash(str(skill))
+    code, out, err = ended_changed(monkeypatch, capsys, skill, KINDS[kind][0])
+    (path, (record,)), = dropped_files(skill)
+    rel = str(path.relative_to(tmp_path))
+    runs = sc.benchmark(tmp_path, out)["expected_runs"]
+    assert code == 0 and record["kind"] == kind and (record["planned_runs"], record["scored_runs"]) == (runs, runs)
+    assert record["content_sha256"] == original and record["found_sha256"] == es.content_hash(str(skill)) != original
+    assert es.evidence_file_problems(str(path), str(tmp_path), "demo", strict=True) == []
+    evidence = out["evidence"]
+    assert (evidence["written"], evidence["path"], evidence["record"]) == (False, None, rel)
+    assert sc.benchmark(tmp_path, out)["evidence"] == evidence
+    state = state_of(tmp_path, out)
+    assert (state["state"], state["dropped"], state["written"]) == ("closed", True, rel)
+    reason = evidence["reason"]
+    assert reason.startswith(f"{sc.CHANGED}: its runs are of another content, and the dropped test is recorded in {rel}; "
+                             "the event cannot be resumed; start a new event, which runs everything again: `")
+    assert sc.named(reason) == [KINDS[kind][2]]
+    assert (f"EVIDENCE demo: no score and no run line written, only the record of the dropped test ({reason}). "
+            "Commit it; it is never edited.\n") in err
+    assert er.main(sc.named(reason)[0]) == 0 and last_json(capsys)["evidence"]["written"] is True
+
+
+@pytest.mark.parametrize("prior", [False, True], ids=["no prior test", "a prior passing full test"])
+def test_no_figure_nor_status_stdout_changes_with_the_record_of_a_completed_event(tmp_path, monkeypatch, capsys, prior):
+    skill = demo(tmp_path, monkeypatch)
+    original = (skill / "SKILL.md").read_text()
+    if prior:
+        assert er.main(["--skill", "demo"]) == 0
+        capsys.readouterr()
+    ended_changed(monkeypatch, capsys, skill, ["--skill", "demo"])
+    (skill / "SKILL.md").write_text(original)
+    (path, (record,)), = dropped_files(skill)
+    with_record = figures(tmp_path, skill)
+    out, err = status_of(tmp_path, capsys, "--skill", "demo")
+    line = (f"DROPPED TEST demo: full test {record['test']} of version 0.3.0, closed {record['date']}: the skill folder changed "
+            f"({record['scored_runs']} of {record['planned_runs']} runs scored)\n")
+    assert line in err
+    (tmp_path / "docs").mkdir()
+    shutil.copyfile(Path(es.__file__).parents[1] / "docs" / "inventory.md", tmp_path / "docs" / "inventory.md")
+    table = es.inventory_text(str(tmp_path))[1]
+    path.unlink()
+    assert figures(tmp_path, skill) == with_record
+    assert status_of(tmp_path, capsys, "--skill", "demo") == (out, err.replace(line, ""))
+    assert es.inventory_text(str(tmp_path))[1] == table
+
+
+def test_a_failed_run_of_another_model_is_not_counted_as_scored(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch, fail_q_with_f=9)
+    code, out, err = ended_changed(monkeypatch, capsys, skill, ["--skill", "demo"])
+    (_, (record,)), = dropped_files(skill)
+    assert code == 1 and record["scored_runs"] == record["planned_runs"] - 1
+    assert "INCOMPLETE:" in err and "--resume" not in err and "--close" not in err
+    assert "--resume" not in out["evidence"]["reason"] and "--close" not in out["evidence"]["reason"]
+
+
+@pytest.mark.parametrize("whole", [False, True], ids=["SKILL.md deleted", "folder deleted"])
+def test_a_record_that_cannot_be_written_leaves_the_event_open(tmp_path, monkeypatch, capsys, whole):
+    skill = demo(tmp_path, monkeypatch)
+    kept, real = tmp_path / "kept", er.early_end_stats
+
+    def gone(*args, **kwargs):  # after the last run, before the event's end reads the folder
+        shutil.copytree(skill, kept)
+        shutil.rmtree(skill) if whole else (skill / "SKILL.md").unlink()
+        return real(*args, **kwargs)
+    monkeypatch.setattr(er, "early_end_stats", gone)
+    code, out, err = ended(capsys, ["--skill", "demo"])
+    monkeypatch.setattr(er, "early_end_stats", real)
+    assert code == 1 and out["evidence"]["written"] is False and "record" not in out["evidence"]
+    assert state_of(tmp_path, out)["state"] == "open" and dropped_files(skill) == []
+    reason = out["evidence"]["reason"]
+    assert sc.named(reason)[0] == ["--close", FOLDER] and " The record could not be written now: " in reason
+    assert reason.index("--close") < reason.index("The record could not be written now")
+    shutil.copytree(kept, skill, dirs_exist_ok=True)
+    (skill / "SKILL.md").write_text((skill / "SKILL.md").read_text() + "Other content.\n")
+    assert "is open" in sc.refused(capsys, ["--skill", "demo"])
+    close(capsys, FOLDER)
+    assert len(dropped_files(skill)) == 1
+
+
+@pytest.mark.parametrize("problem", ["invalid", "unwritable"])
+def test_a_record_that_fails_its_check_or_its_write_leaves_the_event_open(tmp_path, monkeypatch, capsys, problem):
+    skill = demo(tmp_path, monkeypatch)
+    status = er.load_status()
+    if problem == "invalid":
+        real = status.evidence_file_problems
+        monkeypatch.setattr(status, "evidence_file_problems", lambda path, *a, **k:
+                            ["boom"] if f"{os.sep}dropped{os.sep}" in path else real(path, *a, **k))
+        monkeypatch.setattr(er, "load_status", lambda: status)
+    else:
+        (skill / "evals" / "evidence").write_text("a file where the folder goes\n")
+    code, out, _ = ended_changed(monkeypatch, capsys, skill, ["--skill", "demo"])
+    assert code == 1 and state_of(tmp_path, out)["state"] == "open"
+    assert " The record could not be written now: " in out["evidence"]["reason"]
+
+
+def test_a_completed_event_of_an_imported_skill_is_recorded_in_the_local_folder(tmp_path, tmp_path_factory, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(ti, "t", t)
+    monkeypatch.setattr(ti, "er", er)
+    ti.standin(tmp_path, monkeypatch, runner=t.CONTROL)
+    t.configure_gate(tmp_path)
+    folder = ti.imported(tmp_path, tmp_path_factory)
+    code, out, err = ended_changed(monkeypatch, capsys, folder, ["--skill-dir", str(folder)])
+    path = Path(out["evidence"]["record"])
+    record = json.loads(path.read_text())
+    assert code == 0 and path.parent == ti.local_base() / "imported" / "demo"
+    assert record["imported"] is True and record["found_sha256"] == es.content_hash(str(folder))
+    assert "Commit it" not in err and "It stays on this machine, outside the checkout.\n" in err
+    assert not (tmp_path / "skills").exists()
+
+
+def test_a_run_at_the_cap_of_resumptions_counts_as_scored_in_the_record(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch, fail_q_with_m=99)
+    t.configure_gate(tmp_path, max_resumes=1, retries=0)
+    code, out, _ = ended(capsys, ["--skill", "demo"])
+    assert code == 1 and state_of(tmp_path, out)["state"] == "open"
+    _, out, _ = ended_changed(monkeypatch, capsys, skill, ["--resume", FOLDER])
+    assert sc.benchmark(tmp_path, out)["timeouts"]
+    (_, (record,)), = dropped_files(skill)
+    assert record["scored_runs"] == record["planned_runs"] > 0
+
+
+def test_a_crash_after_the_record_of_a_completed_event_is_finished_by_close(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch)
+    _, out, _ = ended_changed(monkeypatch, capsys, skill, ["--skill", "demo"])
+    (path, _), = dropped_files(skill)
+    kept = path.read_bytes()
+    state = {k: v for k, v in state_of(tmp_path, out).items() if k != "dropped"}
+    (tmp_path / FOLDER / "event.json").write_text(json.dumps({**state, "state": "open", "written": None}))
+    result, _ = close(capsys, FOLDER)
+    assert path.read_bytes() == kept and result["evidence"]["record"] == str(path.relative_to(tmp_path))
+
+
+def test_a_completed_trial_leaves_no_record(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch)
+    _, out, _ = ended_changed(monkeypatch, capsys, skill, ["--skill", "demo", "--scratch"])
+    assert not (skill / "evals" / "evidence").exists() and "record" not in out["evidence"]
+
+
+def test_a_folder_put_back_before_the_end_leaves_its_lines_and_no_record(tmp_path, monkeypatch, capsys):
+    skill = demo(tmp_path, monkeypatch)
+    stop = sc.change_during(monkeypatch, skill, restore=True)
+    code, out, _ = ended(capsys, ["--skill", "demo", "--jobs", "1"])
+    stop()
+    assert code == 0 and out["evidence"]["written"] is True and "record" not in out["evidence"]
+    assert dropped_files(skill) == [] and t.evidence_of(skill)[0][1]

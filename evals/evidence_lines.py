@@ -42,12 +42,13 @@ the local evidence folder.
 
 The record of a dropped test
 ----------------------------
-A lab file may hold, in place of an event, ONE line with "record": "dropped" (eval_run.py --close of an open event whose skill
-folder changed during it). It says that a test was dropped, and nothing else: it has no score, no run line and no gate, and
-every reader of events leaves it out (eval_status.events_of), so it reaches no figure. Its closed form, every key required
-except "imported" (the marker of a skill from outside): record; skill; test; kind; version and content_sha256 (those the
-dropped event started with); found_sha256 (the folder's content hash at the close, not content_sha256, or null when it could
-not be read); reason (DROP_REASONS); started and date (the day of the close, UTC); models and adapters (the list header);
+A lab file may hold, in place of an event, ONE line with "record": "dropped", left when the skill folder changed during the
+event: by eval_run.py --close of an open event, or by the end of a completed test, which writes it itself. It says that a
+test was dropped, and nothing else: it has no score, no run line and no gate, and every reader of events leaves it out
+(eval_status.events_of), so it reaches no figure. Its closed form, every key required except "imported" (the marker of a
+skill from outside): record; skill; test; kind; version and content_sha256 (those the dropped event started with);
+found_sha256 (the folder's content hash when the record is written, not content_sha256, or null when it could not be read);
+reason (DROP_REASONS); started and date (the day the record is written, UTC); models and adapters (the list header);
 cases ({case id: hash}); planned_runs and scored_runs (numbers of runs, scored not above planned); imported (true). The
 strict reading asks of its models and adapters what it asks of an event line's. `dropped_line_problems` judges the line.
 
