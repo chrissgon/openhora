@@ -196,6 +196,17 @@ def test_a_file_that_never_entered_the_copy_is_not_said_to_have_been_changed(tre
     assert phrases.en(NOT_READ) in card["body"] and card["body"].rstrip().splitlines()[-1] == f"- not read: {MARKET}"
 
 
+def test_a_file_behind_a_linked_folder_is_not_said_to_have_been_changed(tree, monkeypatch):
+    shared = tree["project"] / "docs" / "shared"
+    shared.mkdir(parents=True)
+    (shared / "market.md").write_text("the person's\n")
+    os.symlink("shared", tree["project"] / "docs" / "business")
+    card = meanwhile(tree, monkeypatch, lambda result, project: None)["card"]
+    assert card["payload"]["not_placed"] == [MARKET]
+    assert [NOT_READ, {}] in card["payload"]["notes"] and [CHANGED, {}] not in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not read: {MARKET}"
+
+
 def test_a_run_with_both_causes_says_both_each_with_its_files(tree, monkeypatch):
     other = "docs/business/other.md"
     declared = tree["tree"] / "skills" / "demo-asks" / "SKILL.md"

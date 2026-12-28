@@ -517,9 +517,10 @@ def _not_placed(project: str, cwd: str, meta: dict, kept: list) -> list:
 
 def _lost(paths: list, left_out: list) -> tuple:
     """(notes, lines) that a card says of the declared files left out: a file that never entered the run's copy (it is in
-    `left_out`: too big, say, or it looks like it holds a password) is not said to have been changed. The lines, at most
+    `left_out`, itself or a folder above it: too big, say, or a linked folder) is not said to have been changed. The lines, at most
     LISTED_MAX, go at the end of the card."""
-    unread = {item["path"] for item in left_out}
+    out = [item["path"] for item in left_out]
+    unread = {p for p in paths if any(p == u or p.startswith(u.rstrip("/") + "/") for u in out)}
     notes, lines = [], []
     for key, word, own in (("RUN_FILES_CHANGED_MEANWHILE", "not placed", [p for p in paths if p not in unread]),
                            ("RUN_FILES_NOT_READ", "not read", [p for p in paths if p in unread])):
