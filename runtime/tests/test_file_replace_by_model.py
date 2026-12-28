@@ -240,16 +240,25 @@ def test_a_sender_without_the_right_to_write_files_costs_no_second_call(world, s
 
 
 @pytest.mark.parametrize("line, content, expected", [
-    ("x: a\nb", "a b", "a\nb"),
-    ("x: a \t\u2028 b.", "a b.", "a \t\u2028 b."),
-    ("x: a b, a b", "a b", "a b"),
-    ("x: a b, a\nb", "a b", None),
-    ("x: a a\na", "a a", None),
-    ("x: ab", "a b", None),
-    ("x: A b", "a b", None),
-    ("x: a b", "   ", None),
-    ("x: a b", "", None),
-    ("x: (a.*) b", "(a.*) b", "(a.*) b"),
+    ("cv: a\nb", "a b", "a\nb"),
+    ("cv: a \t\u2028 b.", "a b.", "a \t\u2028 b."),
+    ("cv: a b, a b", "a b", "a b"),
+    ("cv: a b, a\nb", "a b", None),
+    ("cv: a a\na", "a a", None),
+    ("cv: ab", "a b", None),
+    ("cv: A b", "a b", None),
+    ("cv: a b", "   ", None),
+    ("cv: a b", "", None),
+    ("cv: (a.*) b", "(a.*) b", "(a.*) b"),
+    ("cv: Segunda 19h", "9h", None),                      # cut inside a number
+    ("cv: Segunda 9h30", "Segunda 9h", None),             # cut inside a word
+    ("cv: caf\u00e9s", "caf\u00e9", None),
+    ("cv: cafe\u0301", "cafe", None),                     # an accent written apart is part of its letter
+    ("cv: total 10,50", "50", None),
+    ("cv: total 10,50", "total 10", None),
+    ("cv: as 10:30", "as 10", None),
+    ("cv: 19h e 9h", "9h", "9h"),                         # the one place that cuts nothing
+    ("cv: abre 9h.", "abre 9h", "abre 9h"),
 ])
 def test_the_text_of_the_seed_is_cut_from_the_line_as_typed(line, content, expected):
     got = ops_natural_files.replace_seed(decision({"file": "cv", "content": content}, "file-replace"), line)
@@ -263,6 +272,71 @@ def test_the_text_of_the_seed_is_cut_from_the_line_as_typed(line, content, expec
 @pytest.mark.parametrize("spans", [{"content": "a"}, {"file": "  ", "content": "a"}, {"file": "cv"}])
 def test_a_decision_without_a_file_or_a_content_gives_no_seed(spans):
     assert ops_natural_files.replace_seed(decision(spans, "file-replace"), "a") is None
+
+
+@pytest.mark.parametrize("line, file, content, found", [
+    ("coloca isto no arquivo: o cv agora diz oi", "cv", "o cv agora diz oi", False),          # named only inside the new text
+    ("troca o cv: novo cv de 2026", "cv", "novo cv de 2026", True),
+    ("o arquivo lista a b compras", "lista compras", "a b", False),                           # the words do not join across the text
+    ("o arquivo C\u00cd\u0056 fica: oi", "civ", "oi", True),                                     # as the check of the decision compares: case and accents apart
+    ("o arquivo cvv fica: oi", "cv", "oi", False),
+])
+def test_the_words_of_the_file_stand_in_the_line_outside_the_text(line, file, content, found):
+    assert (ops_natural_files.replace_seed(decision({"file": file, "content": content}, "file-replace"), line) is not None) is found
+
+
+def test_a_file_named_only_inside_the_new_text_opens_nothing_and_asks_no_second_time(world, stand_in):  # noqa: F811
+    model = stand_in(file="cv", content="o cv agora diz oi")
+    out = say(world, "coloca isto no arquivo: o cv agora diz oi")
+    assert no_card(world, out) and pk.said(out["reply"], "IX_CANNOT_WRITE", PT), out["reply"]
+    assert model.looked == [] and world["gd"].requests == []
+
+
+@pytest.mark.parametrize("words, name", [("loja 2", "Loja 1.md"), ("turma 7", "Turma 6.md"), ("cv.txt", "CV.md"), ("cv.txt", "CV 2026.md"), ("cv 2025", "CV 2026.md")])
+def test_a_number_or_an_extension_that_the_file_does_not_have_is_asked(words, name):
+    row = {"id": "arquivo-um", "type": "drive", "version": "1", "catalog": {"name": name}, "description": ""}
+    assert not ops_natural_files._holds_every_word(row, words)
+
+
+@pytest.mark.parametrize("words, name", [("loja 2", "Loja 2.md"), ("cv 2026", "CV 2026.md"), ("cv.md", "CV.md"), ("cv.md", "cv"), ("o cv", "CV 2026.md")])
+def test_the_numbers_and_the_extension_the_file_has_are_taken(words, name):
+    row = {"id": "arquivo-um", "type": "drive", "version": "1", "catalog": {"name": name}, "description": ""}
+    assert ops_natural_files._holds_every_word(row, words)
+
+
+@pytest.mark.parametrize("words", ["cv 7", "cv 2025"])
+def test_the_turn_asks_which_file_for_a_number_that_no_source_has(world, stand_in, words):  # noqa: F811
+    stand_in(file=words)
+    out = say(world, FREE.format(file=words))
+    assert no_card(world, out) and pk.said(out["reply"], "NW_ASK_FILE", PT), out["reply"]
+
+
+# --- what a `part` leaves behind -------------------------------------------------------------------------------------------------------------
+
+
+def test_a_private_part_ends_a_waiting_plan_and_the_person_is_told(world, stand_in, monkeypatch, planned):  # noqa: F811
+    model = stand_in(look="part")
+    reader = interpreter_route.complete
+    answer_first = [op({}, "pending")]
+
+    def complete(route_id, system, user, **kw):
+        if answer_first and not is_look(system):
+            return {"ok": True, "text": answer_first.pop(), "finish": "stop", "usage": {}, "latency_ms": 5}
+        return reader(route_id, system, user, **kw)
+    monkeypatch.setattr(interpreter_route, "complete", complete)
+    asked = say(world, "o que espera a minha resposta?")
+    assert asked["plan_confirm"], asked["reply"]
+    out = say(world, FIXED.format(file="cv"))
+    assert pk.said(out["reply"].split("\n\n")[0], "IX_ASK_AGAIN", PT) and pk.said(out["reply"].split("\n\n")[-1], "PLAN_ENDED", PT), out["reply"]
+    assert planned == [] and len(model.looked) == 1
+
+
+def test_a_part_with_a_bound_question_of_the_router_leaves_the_line_as_a_new_request(world, stand_in):  # noqa: F811
+    model = stand_in(file="card\u00e1pio", content="o pre\u00e7o do caf\u00e9 agora \u00e9 6", look="part")
+    ctx = st.load("ops_core").context(world["path"])
+    extras = {"frame_age": 5}
+    assert st.load("ops_interpret").turn(world["path"], ctx, PART_LINE, OWNER_KEY, extras) is None
+    assert extras["interpreted"] is False and extras["frame"] == "new" and len(model.looked) == 1
 
 
 # --- the question -----------------------------------------------------------------------------------------------------------------------------

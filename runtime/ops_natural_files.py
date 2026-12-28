@@ -16,8 +16,10 @@ seed(op, decision, line)                the seed of `ops_natural_writes.open_lin
                                         forms read nothing either: the person is told it could not be prepared); one with no `name`, or a name the check of the file names refuses, is asked the name by `resolve`.
 replace_seed(decision, line)            the seed for the new text of a file (file-replace, #1506): `words` from the span `file`, `content` the person's own text cut from the line AS TYPED (the model reads
                                         the line with its line breaks as spaces, so the words of its span are looked for with any white space between them), or None when a span is missing, the words are not
-                                        in the line, or they stand twice with other white space. The closed forms are not asked: every wording takes this path, after the second look (runtime/ops_interpret.py).
-                                        One source that does not hold every counted word of `words` in its name or id is asked, as several are.
+                                        in the line, or they stand twice with other white space. A place whose edge cuts a word or a number ("9h" of "19h", "50" of "10,50") is no place. The words of
+                                        the file must stand in the line outside the content, else None. The closed forms are not asked: every wording takes this path, after the second look
+                                        (runtime/ops_interpret.py). One source that does not hold every counted word of `words` and every number of it in its name or id, or that has another
+                                        extension than the one typed, is asked, as several are.
 
 Sibling of runtime/ops_natural_writes.py. Standard library only. Runs on Python 3.9: python3 runtime/ops_natural_files.py --help
 """
@@ -25,6 +27,7 @@ from __future__ import annotations
 
 import re
 import sys
+import unicodedata
 
 import attachments as att
 import files_document as fd
@@ -74,10 +77,23 @@ def _create(ctx: dict, slots: dict):
     return {"args": args, "origins": origins}
 
 
+def _numbers(text: str) -> set:
+    return set(re.findall(r"\d+", unicodedata.normalize("NFKC", text)))
+
+
+def _extension(name: str) -> str:
+    found = name.rpartition(".")[2].casefold() if "." in name else ""
+    return found if found in source_resolve.EXTENSIONS else ""
+
+
 def _holds_every_word(row: dict, words: str) -> bool:
-    """Whether every counted word of `words` (source_resolve.words) is in the source's name or its id."""
-    mine = set(source_resolve.words(source_resolve.label(row))) | set(source_resolve.words(row["id"].replace("-", " ")))
-    return set(source_resolve.words(words)) <= mine
+    """Whether the source's name or its id holds every counted word of `words` (source_resolve.words, which drops a word of one character and an extension) and every number of it, of
+    any length, as a whole number; and an extension typed in `words` is the name's, when the name has one."""
+    name, ident = source_resolve.label(row), row["id"].replace("-", " ")
+    if not set(source_resolve.words(words)) <= set(source_resolve.words(name)) | set(source_resolve.words(ident)) or not _numbers(words) <= _numbers(name) | _numbers(ident):
+        return False
+    typed = {e.casefold() for e in re.findall(r"\w\.(\w+)", words)} & source_resolve.EXTENSIONS
+    return not typed or not _extension(name) or typed == {_extension(name)}
 
 
 def _replace(ctx: dict, slots: dict):
@@ -171,22 +187,52 @@ def seed(op: str, decision: dict, line: str):
     return turn_gate.Seed({"op": op, "slots": slots}, {key: "line-span" for key in ("name", "content", "folder", "account") if key in slots})
 
 
-def _as_typed(span: str, line: str):
-    """The one piece of the line that holds the words of `span` with any white space between them, or None: none, or several that differ."""
+def _in_word(char: str) -> bool:
+    return char.isalnum() or char == "_" or unicodedata.category(char).startswith("M")      # an accent written apart belongs to its letter
+
+
+def _cuts(line: str, at: int) -> bool:
+    """Whether a cut of the line before its character `at` splits a word or a number (a figure with a point, a comma or a colon inside it is one number)."""
+    if not 0 < at < len(line):
+        return False
+    before, after = line[at - 1], line[at]
+    if _in_word(before) and _in_word(after):
+        return True
+    if after in ".,:" and before.isdigit():
+        return line[at + 1:at + 2].isdigit()
+    return before in ".,:" and after.isdigit() and line[max(at - 2, 0):at - 1].isdigit()
+
+
+def _places(span: str, line: str) -> list:
+    """The places (start, end) of the line that hold the words of `span` with any white space between them and cut no word and no number."""
     words = span.split()
     if not words:
-        return None
-    found = {m.group(1) for m in re.finditer("(?=(" + r"\s+".join(map(re.escape, words)) + "))", line)}          # a look-ahead, so that two places that overlap are both seen
-    return found.pop() if len(found) == 1 else None
+        return []
+    pattern = "(?=(" + r"\s+".join(map(re.escape, words)) + "))"          # a look-ahead, so that two places that overlap are both seen
+    return [m.span(1) for m in re.finditer(pattern, line) if not _cuts(line, m.start(1)) and not _cuts(line, m.end(1))]
+
+
+def _outside(line: str, places: list) -> list:
+    """The pieces of the line that no place covers."""
+    pieces, done = [], 0
+    for start, end in places:
+        pieces.append(line[done:max(start, done)])
+        done = max(done, end)
+    return pieces + [line[done:]]
 
 
 def replace_seed(decision: dict, line: str):
     """The seed of the new text of a file (see the module's text), or None."""
     spans = decision.get("spans") or {}
-    words, content = (spans.get("file") or "").strip(), _as_typed(spans.get("content") or "", line)
-    if not words or content is None:
+    words = (spans.get("file") or "").strip()
+    places = _places(spans.get("content") or "", line)
+    found = {line[start:end] for start, end in places}
+    if len(found) != 1:
         return None
-    return turn_gate.Seed({"op": "file-replace", "slots": {"words": words, "content": content}}, {"words": "line-span", "content": "line-span"})
+    named = natural.normal(words)
+    if not named or not any(f" {named} " in f" {natural.normal(piece)} " for piece in _outside(line, places)):
+        return None          # a file named only inside its new text was not named
+    return turn_gate.Seed({"op": "file-replace", "slots": {"words": words, "content": found.pop()}}, {"words": "line-span", "content": "line-span"})
 
 
 def resolve(ctx: dict, op: str, slots: dict, channel, sender, said):

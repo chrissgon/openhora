@@ -113,6 +113,8 @@ def _create(line: "nw.Line", tables: list):
 
 
 def _replace(line: "nw.Line", tables: list):
+    """The fixed wording of a new revision. No line of a person reaches a card through it (#1506: every wording of `file-replace` takes the path of runtime/ops_interpret.py, with the second look); it is
+    still the closed reading that the measurement of the interpreter (runtime/interpreter_pipeline.py) and the tests' stand-in model ask."""
     verb = line.lead(_list(tables, "replace_verbs"), tables)
     if verb is None:
         return None

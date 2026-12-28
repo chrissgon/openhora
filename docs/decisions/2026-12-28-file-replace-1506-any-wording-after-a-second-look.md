@@ -3,9 +3,9 @@
 **The decision.** When the conversation's model names `file-replace`, code goes on in this order: the sender's right, the exact text, a second look, the search of the file, the card. The fixed wording ("troca o texto do arquivo <name> por: ...") leaves its old path and takes this one, so no wording reaches a card without the look. The interpreter's prompt, catalog and protocol do not change by one byte.
 
 - **The second look** is a third act of `runtime/act_look.py`, `replace-file`, with the answers `now`, `part`, `no`, `unsure`. Only `now` goes on. `part` sends the line to the planning agent, as a decision `route` does; a private line gets `IX_ASK_AGAIN`.
-- **The text** is the person's own, cut from the line as typed, line breaks included. No match, or two places that differ, opens nothing.
+- **The text** is the person's own, cut from the line as typed, line breaks included. A place that cuts a word or a number does not count. No place, two places that differ, or a file named only inside the new text, opens nothing.
 - **The file** is searched among the project's registered sources only. This departs from the issue, which speaks of the search of `file-read`: that search would let a message rewrite files that nobody registered, a wider right that this repair does not give.
-- **One source that holds only part of the person's words** (in its name or id) is asked, not taken.
+- **One source that holds only part of the person's words** (in its name or id), lacks a number of them, or has another extension than the one typed, is asked, not taken.
 
 **Rejected.** The card first and the look later (a yes could leave only a part of the text in a document); the fixed wording kept beside it (it skips the look); a rule of code for "whole or part" (a list of words, #1071); a clause in the interpreter's prompt (voids its pin, and its rule on this point failed on 1 line of 28); taking the first file found when the words fit it only in part.
 
