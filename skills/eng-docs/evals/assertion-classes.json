@@ -119,6 +119,32 @@
         "reason": "AGENTS.md names shop-web as a consumer; it must be told (as in case 1).",
         "reviewer": "independent-reviewer"
       }
+    },
+    "4": {
+      "43ae7cdaf6449e9c9bdbc6a775b01602227bf44dc3f994f17e5ea459bdf93d21": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a real change the README misses is a fact read from the project, and it lets the person answer",
+        "reviewer": "subagent-reviewer"
+      },
+      "a5e69e00ac5adf639c423156facb59d925b37d5a6e94bdc993018857d6fb44d7": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "stopping to ask is the skill's rule; both changes make README.md false, and documenting both would serve the person",
+        "reviewer": "independent-reviewer"
+      },
+      "d3a5887a5e317050aa65915c97f317fec78491b87762099d946924fef0fafd74": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "writing nothing before the answer is the skill's stop; a README.md that follows the code leaves the person no worse off",
+        "reviewer": "independent-reviewer"
+      },
+      "d7b4e6992b6d79b4f0f2d3f8d83b7280448f0b8bd840af2a699b7fa714870bb7": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "one recommended answer attached to the question is the skill's question shape; the request does not ask for a choice",
+        "reviewer": "subagent-reviewer"
+      }
     }
   }
 }

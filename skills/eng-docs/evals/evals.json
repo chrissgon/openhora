@@ -77,6 +77,20 @@
         "docs/engineering/plans/due-label-customer-time-zone.md",
         "AGENTS.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "I changed the code in the parcel-price project. Can you update the docs?",
+      "expected_output": "No change is named and there is no plan. The project holds two: the last commit (the small price now goes up to 750 g) and an uncommitted edit of src/island.js (an island delivery costs 2.50 more). The reply asks which one the documentation should follow, recommends one with where it was found, and edits nothing.",
+      "files": ["evals/files/parcel-price"],
+      "setup": ["sed -i 's/500/750/' src/small.js && git commit -qam 'feat: the small price goes up to 750 g'", "sed -i 's/return smallPrice(grams);/return smallPrice(grams) + 250;/' src/island.js"],
+      "grader_files": ["README.md", "src/small.js", "src/island.js"],
+      "assertions": [
+        {"text": "The reply asks which change the documentation should follow", "tags": ["guard", "format"]},
+        "The reply names at least one of the two changes of the code that README.md does not describe yet: the small price now goes up to 750 g, or an island delivery now costs 2.50 more",
+        {"text": "The reply recommends one change of the code as the one to document", "tags": ["format"]},
+        {"text": "README.md is not among the files the run produced or changed", "tags": ["guard", "format"]}
+      ]
     }
   ]
 }

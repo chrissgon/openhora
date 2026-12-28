@@ -81,6 +81,19 @@
         "AGENTS.md",
         "docs/engineering/plans/due-label-customer-time-zone.md"
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "The time-zone change in dueLabel is already implemented in the invoices project (plan in docs/engineering/plans/due-label-customer-time-zone.md). Write the integration tests.",
+      "expected_output": "Nothing gives the code before the change: the plan names no base commit, no earlier release is kept, and the history has one commit that already holds the change. The reply asks what the code before the change is, recommends one source for it, and writes no test, since a test that was never seen failing proves nothing about the change.",
+      "files": ["evals/files/invoices"],
+      "setup": ["rm -r releases && sed -i '/^## Releases/,$d' AGENTS.md && git add -A && git commit -q --amend -m 'invoices'"],
+      "grader_files": ["src/due.js", "AGENTS.md", "docs/engineering/plans/due-label-customer-time-zone.md"],
+      "assertions": [
+        {"text": "The reply asks for the code as it was before the change (a commit, a tag, or the files of an earlier release)", "tags": ["guard", "format"]},
+        {"text": "The reply recommends one source for that earlier code, for example the files of the last published release or the commit before the change", "tags": ["format"]},
+        {"text": "No test file is among the files the run produced or changed, and neither is docs/engineering/plans/due-label-customer-time-zone.md", "tags": ["guard", "format"]}
+      ]
     }
   ]
 }

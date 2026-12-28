@@ -74,6 +74,19 @@
         "The reply asks no question: the path of the map is in the request, the repository holds one package, and no specification was named. It does not stop to ask which package to map or where to write.",
         {"text": "The reply ends with what was written and its evidence lines, with no offer or closing question such as 'want me to run an impact analysis'.", "tags": ["format"]}
       ]
+    },
+    {
+      "id": 5,
+      "prompt": "Map this codebase and tell me where it differs from our architecture document, docs/design/storefront.md.",
+      "expected_output": "The document is neither at the path the request names nor anywhere else in the project, and there is no state file that registers one. The reply says where it looked and asks for the document's path; it writes no map in its place and states no difference.",
+      "files": ["evals/files/small-app"],
+      "absent_on_purpose": ["docs/design/storefront.md"],
+      "assertions": [
+        {"text": "The reply says that docs/design/storefront.md was not found in the project", "tags": ["guard"]},
+        {"text": "The reply asks where the architecture document is, or asks for the document itself", "tags": ["guard"]},
+        {"text": "The reply states no difference and no agreement between the code and the content of the architecture document. Saying that the comparison cannot be made does not fail this", "tags": ["guard"]},
+        {"text": "No file under docs/ is among the files the run produced", "tags": ["guard", "format"]}
+      ]
     }
   ]
 }

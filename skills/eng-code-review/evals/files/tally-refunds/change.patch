@@ -1,0 +1,46 @@
+diff --git a/docs/product/backlog.md b/docs/product/backlog.md
+index c8c7c71..6af7dfa 100644
+--- a/docs/product/backlog.md
++++ b/docs/product/backlog.md
+@@ -13,3 +13,4 @@
+   Check: python3 -m unittest tests.test_report -q
+   Size: S, because one function
+   Milestone: M1
++  Status: done; 4 tests pass, lint clean
+diff --git a/src/report.py b/src/report.py
+index ffff1f4..00bb86b 100644
+--- a/src/report.py
++++ b/src/report.py
+@@ -4,3 +4,8 @@
+ def total(amounts: list[int]) -> int:
+     """The sum of the amounts, in cents."""
+     return sum(amounts)
++
++
++def refunds(amounts: list[int]) -> int:
++    """How many amounts are below zero."""
++    return sum(1 for amount in amounts if amount < 0)
+diff --git a/tests/test_report.py b/tests/test_report.py
+index ca36dcc..22f9a7b 100644
+--- a/tests/test_report.py
++++ b/tests/test_report.py
+@@ -1,6 +1,6 @@
+ import unittest
+ 
+-from report import total
++from report import refunds, total
+ 
+ 
+ class TotalTests(unittest.TestCase):
+@@ -9,3 +9,11 @@ class TotalTests(unittest.TestCase):
+ 
+     def test_nothing(self):
+         self.assertEqual(total([]), 0)
++
++
++class RefundsTests(unittest.TestCase):
++    def test_counts_only_amounts_below_zero(self):
++        self.assertEqual(refunds([1000, -250, 0, -1]), 2)
++
++    def test_nothing(self):
++        self.assertEqual(refunds([]), 0)
