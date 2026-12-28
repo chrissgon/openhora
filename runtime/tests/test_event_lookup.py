@@ -428,7 +428,8 @@ def test_a_language_with_no_write_forms_is_still_told_so_for_every_write(world, 
 def test_an_event_with_no_time_in_a_pt_br_project_says_what_is_missing(world, monkeypatch):
     build(world, monkeypatch)
     reply, extras = carry(world, "preciso de um evento novo", op_text("event-create"))
-    assert alone(reply, "IX_CANNOT_EVENT_CREATE", PT) and "resend" not in extras, reply
+    # issue 1378: a line no closed form reads is no longer refused; what is missing is asked, and this project has two calendar accounts, so which one comes first
+    assert pk.said(reply, "NW_ASK_ACCOUNT", PT) and "resend" not in extras, reply
 
 
 def test_the_sentence_of_a_failed_write_is_not_the_language_sentence_vacuity():

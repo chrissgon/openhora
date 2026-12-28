@@ -177,6 +177,11 @@ def _releases_refused(ctx: dict, rows: list) -> list:
     return out
 
 
+def _nothing_of(row: dict) -> dict:
+    """{"nothing_code"} of a task or request that ended "nothing to do" (#1155), else {}: `status` says the key only when there is one."""
+    return {"nothing_code": row["nothing_code"]} if row.get("nothing_code") else {}
+
+
 def _held_listed(ctx: dict, rows: list) -> list:
     """The held tasks `status` and `agents` show: [{"task_id", "agent", "reason", "at", "next", "commands"}] for the ready tasks
     among rows (the store's tasks). While the local service dispatches nothing, every ready task is held with `dispatch

@@ -17,6 +17,7 @@ import pytest
 import standin_tree as st
 from media_kit import ops, ops_core, world  # noqa: F401  (the fixture)
 from test_confirm_bound import BY_NAME, run_rows
+from test_token_budget_stop import REACHED, meters
 
 lab = st.load("lab")
 ops_contained = st.load("ops_contained")
@@ -26,6 +27,9 @@ phrases = st.load("phrases")
 REAL_EXECUTE = ops_contained.execute
 REAL_REPORTED_USAGE = lab.reported_usage
 PAID = ("WebSearch", "ScanExplain", "ExplainRender", "Direct")
+# What each step says of a run that failed: it did not finish. None of them speaks of the account's limit.
+NOT_FINISHED = {"WebSearch": "VID_WEB_FAILED", "ScanExplain": "VID_SCAN_EXPLAIN_FAILED", "ExplainRender": "VID_SCAN_EXPLAIN_FAILED",
+                "Direct": "VID_DIRECT_FAILED"}
 
 
 def paid(name, world, monkeypatch):
@@ -101,6 +105,20 @@ def test_a_limit_met_in_a_paid_run_ends_the_step_after_one_start(world, monkeypa
     assert case.pause.is_file(), "the pause stays set for everybody else"
     assert free(case) and run_rows(world) == 1
     assert [row["attempts"] for row in rows(case)] == [1], "a limit met after the start is one attempt: it is not proof that nothing was spent"
+
+
+@pytest.mark.parametrize("name", PAID)
+def test_a_paid_run_stopped_at_the_token_budget_is_started_once(world, monkeypatch, name):
+    """Issue 1572: the same 429 as an exhausted account, with the key proxy's count at the budget: an ordinary failure, not tried again."""
+    case = paid(name, world, monkeypatch)
+    shown = case.call()["sha256"]
+    st.fail(case.adapter, "limit", 9)
+    meters(monkeypatch, *[REACHED] * 9)
+    said = refusal(case, shown)
+    assert len(st.calls(case.adapter)) == 1, ("one start, one amount", said)
+    assert sentence(case, NOT_FINISHED[name]) in said, said
+    assert not case.pause.exists() and not (case.adapter / "probes.txt").exists()
+    assert free(case) and run_rows(world) == 1
 
 
 @pytest.mark.parametrize("name", PAID)

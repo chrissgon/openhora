@@ -15,7 +15,8 @@ Sending back releases, approves, sends and publishes nothing: what waited on the
       task said the round (`repair_rounds`); it is the task's first round; the review changed no code (`changed`); and a
       blocking or high finding names a line of a file of the request's change set (`points`). The caller offers nothing for a
       review whose change set is blocked or was not read, and turns "auto" into "person" when the card waits for the person
-      anyway: an ending other than `done`, work of an earlier try left out, a mandatory milestone.
+      anyway: an ending other than `done`, work of an earlier try left out, a declared file left out
+      (`not_placed`), a mandatory milestone.
   send_back(ctx, pending_id, by, actor)
       the send-back itself (store review_send_back): the decision resolved `sent_back`, a repair task of the role `repair`
       added, the review waiting on it. The repair keeps the milestone, model, language, limits and `web_off` of the code task

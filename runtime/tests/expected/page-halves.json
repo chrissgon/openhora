@@ -2,7 +2,9 @@
   "package": "page-halves",
   "add": {
     "interpreter_coverage.INTERNAL": [
-      "reminder-recipients"
+      "reminder-recipients",
+      "source-versions",
+      "source-version-file"
     ]
   }
 }

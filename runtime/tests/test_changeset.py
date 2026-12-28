@@ -6,10 +6,13 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_changeset.py
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import os
 import re
 import subprocess
+import sys
+import unicodedata
 from pathlib import Path
 
 import pytest
@@ -21,6 +24,7 @@ ops = st.load("ops")
 ops_core = st.load("ops_core")
 changeset = st.load("changeset")
 path_rule = st.load("path_rule")
+hidden_text = st.load("hidden_text")
 workcopy = st.load("workcopy")
 
 GIT = ["git", "-c", "user.name=Demo", "-c", "user.email=demo@example.test", "-c", "commit.gpgsign=false"]
@@ -174,12 +178,12 @@ def test_a_link_a_submodule_or_a_path_that_leaves_the_copy_blocks_the_change_set
 def test_a_path_the_code_provider_would_refuse_or_a_set_over_its_bounds_blocks_the_change_set(tree, tmp_path):
     run_dir, base = copy_of(tmp_path, {"app.py": "1\n"})
     cwd = run_dir / "cwd"
-    write(cwd, {"notes/a b.txt": "x\n", "-dash.txt": "x\n"})
+    write(cwd, {"notes/a=b.txt": "x\n", "-dash.txt": "x\n"})
     (cwd / "big.bin").write_bytes(b"0" * (changeset.LIMITS["file_bytes"] + 1))
     write(cwd, {".h/settings.json": "{}\n"})
     made = compute(run_dir, base, ["app.py"])
     reasons = {r["path"]: r["reason"] for r in made["refused"]}
-    assert reasons == {"notes/a b.txt": "a path the code provider does not take",
+    assert reasons == {"notes/a=b.txt": "a path the code provider does not take",
                        "-dash.txt": "a path the code provider does not take",
                        "big.bin": "over the code provider's size limit", ".h/settings.json": "a tool's settings"}
     many_dir, many_base = copy_of(tmp_path, {"app.py": "1\n"}, name="many")
@@ -251,8 +255,7 @@ def test_after_a_blocked_run_the_same_task_goes_on_from_its_good_files(tree):
     made = ops.pending(path, second["pending_id"])["payload"]["changeset"]
     assert made["blocked"] is True and made["refused"] == [{"path": "leak.txt", "reason": "credential format"}]
     assert (Path(second["run_dir"]) / "cwd" / "seen-2.txt").read_text() == "v2\n"
-    with pytest.raises(ops.OpsError, match="blocked"):
-        ops.release(path, second["pending_id"])
+    assert ops.pending(path, second["pending_id"])["payload"]["changeset"]["can_go_without"] is True      # or released without it
     ops.answer(path, second["pending_id"], "Do not write the key.")
     third = ops.run_next(path)
     assert (Path(third["run_dir"]) / "cwd" / "seen-3.txt").read_text() == "v2\n"  # and the refused file is not there
@@ -373,7 +376,117 @@ def test_the_bounds_repeated_here_are_the_code_providers():
     for factor in re.search(r"^MAX_FILE_BYTES = ([\d *]+)$", text, re.M).group(1).split("*"):
         size *= int(factor)
     assert changeset.LIMITS == {"paths": files, "file_bytes": size}
-    assert changeset.PART.pattern == re.search(r'^PATH_SEGMENT_RE = re.compile\(r"(.+)"\)$', text, re.M).group(1)
+
+
+# --- the names that are taken (#1456) ------------------------------------------------------------------------------------
+
+
+def provider_module():
+    spec = importlib.util.spec_from_file_location("names_of_provider", st.REPO / "providers" / "vcs" / "github.py")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def both_take(provider, path: str) -> bool:
+    """What the runtime answers, after checking that the code provider answers the same."""
+    try:
+        provider.check_path(path)
+        taken = True
+    except provider.ProviderError:
+        taken = False
+    assert changeset.provider_takes(path) is taken, ascii(path)
+    return taken
+
+
+def decomposed(text: str) -> str:
+    return unicodedata.normalize("NFD", text)
+
+
+TAKEN = ["a b.txt", "f (1).txt", "a,b", "D'Ávila", "a+b", "P&D", "x@y.md",      # each new sign
+         "relatório.txt", "\u00c7/ǅ/ˈ/日本.txt", "nº ٣.txt", "हिन्दी.txt", "ไทย.txt", "q̣́.txt",      # each category
+         "отчёт v2.txt", "отчёт.txt", "αβγ-abc.txt", "straße.txt", "src/a b/\u00e7\u00e3o.py", "a.-_b",      # the last two: 'ª', 'º' and the full-width digits have a plain form and are taken
+         "1ª", "資料２", "ก\u0e49.txt", "Ա.txt", "Ꭰ-a.txt"]
+REFUSED = {
+    "a sign that is not listed": ["a=b", "a:b", "a\\b", "a*b", "a?b", "a[b]", "a|b", "a<b", "a>b", 'a"b', "a;b", "$a", "`a`", "~a", "a!b", "a#b", "a%b", "a^b", "a{b}"],
+    "another category": ["😀.txt", "a–b", "a\u00a0b", "a\u200bb", "a\u202eb", "a\nb", "a\tb", "a\u3000b", "a½", "Ⅳ", "a\udce9", "a\ue000", "．git"],
+    "not in NFC": [decomposed("relatório.txt"), "a\u212a", "src/" + decomposed("a\u00e7\u00e3o") + "/x"],
+    "a space or '-' at an end, two spaces": [" a", "-a", "a ", "a  b", "src/ a", "src/a /b", "-\u00e7\u00e3o"],
+    "nobody sees it": ["a\u034fb", "a\u115fb", "a\u1160b", "a\u17b4b", "a\u17b5b", "a\u180bb", "a\u180db", "a\u180fb", "a\u3164b", "a\ufe00b", "a\ufe0fb",
+                       "a\uffa0b", "a\U000e0100b", "a\U000e01efb"],
+    "plain letters on a Mac": ["opencode.j\u017fon", "\ufb00", "\ufb01le", "\ufb06"],
+    "a word of two alphabets": ["\u0430pp.py", "src/p\u0430y.py", "a\u03bf", "\u03b1\u0430", "p\u0301\u0430"],
+    "ends with a space or a dot": ["a b.", "a .", "\u00e7.", ".git .", "a b./x"],
+    "an alphabet that looks like Latin, beside it": ["\u0531a", "a\u13a0", "\u2c81a", "\ua4d0a", "a\u1401"],
+    "a plain letter written another way": ["\uff41pp.py", "\U0001d41app.py", "\u02b0", "\u2113", "\uff21"],
+    "a mark that is not on a letter": ["\u0301", "1\u0301", "a-\u0301", "a \u0301", "\u00e7/\u0301"],
+    "a mark of another script on a Latin, Greek or Cyrillic letter": ["a\U00016fe4b", "a\u0e49", "\u03b1\u05b0", "\u0434\u064e", "q\u0323\u0e49"],
+    "as before": ["", ".", "..", ".git", "á/.GIT", "../á", "á/../b", "á//b", "á/", "/á", "é" * 1025],
+}
+
+
+def test_the_names_taken_and_refused_are_the_same_in_the_runtime_and_the_provider():
+    provider = provider_module()
+    assert [n for n in TAKEN if not both_take(provider, n)] == []
+    assert {why: [n for n in names if both_take(provider, n)] for why, names in REFUSED.items()} == {why: [] for why in REFUSED}
+
+
+def test_every_code_point_gets_the_same_answer_and_none_taken_is_one_that_nobody_sees():
+    provider = provider_module()
+    unseen = []
+    for code in range(0x110000):
+        c = chr(code)
+        for name in (c, f"1{c}1", f"\u0e01{c}"):      # digits make no word of two alphabets; a Thai letter takes a mark
+            if name != "1/1" and both_take(provider, name) and any(a <= code <= b for a, b in hidden_text.REFUSED):
+                unseen.append(f"U+{code:04X}")
+    assert unseen == []
+
+
+def test_the_providers_patterns_take_the_new_names_and_no_new_sign_of_a_pattern():
+    provider = provider_module()
+    for glob in ("src/a b (1).txt", "docs/a\u00e7\u00e3o/*", "D'Ávila, P&D + x@y.md", "src/*.py", "-x*", "\u043e\u0442\u0447*", "*\u0447?"):
+        assert provider.check_glob(glob) == glob
+    for glob in ("a$b", "a=b*", "a  *", "\u0430pp*", "a/**", "../\u00e7*"):
+        with pytest.raises(provider.ProviderError):
+            provider.check_glob(glob)
+
+
+@pytest.mark.parametrize("path, entry, protected", [
+    ("segredos/chave.txt", "segredos/", True),
+    ("segredos/a\u00e7\u00e3o.txt", "segredos/", True),
+    ("a\u00e7\u00e3o/x.txt", decomposed("a\u00e7\u00e3o/"), True),
+    ("A\u00e7\u00e3o/x.txt", "a\u00e7\u00e3o/", True),
+    ("a\u00e7\u00e3o2/x.txt", "a\u00e7\u00e3o/", False),
+    ("strasse/x.txt", "straße/", True),      # an entry that is not ASCII covers the ASCII spelling a Mac reads as its folder
+    ("strasse/x.txt", "straße/*", True),
+    ("Segredos/x.txt", "segredos/", False),      # both ASCII: compared as before
+    ("straße/x.txt", "stra?e/*", True),      # folding makes two letters of one: what was protected as written stays so
+])
+def test_a_protected_path_that_is_not_ascii_is_covered_in_every_spelling(path, entry, protected):
+    assert changeset.matches(path, [entry]) is protected
+
+
+@pytest.mark.parametrize("held, made", [
+    (decomposed("relatórios") + "/velho.txt", "relatórios/novo.txt"),      # the folder is there decomposed
+    ("A\u00e7\u00e3o.txt", "a\u00e7\u00e3o.txt"),                                              # the file is there in another case
+    ("docs-x/\u00c7\u00e3o/a.txt", "docs-x/\u00e7\u00e3o/b.txt"),                             # a folder above it is
+])
+def test_a_second_spelling_of_a_name_is_refused_and_the_other_files_are_kept(tree, tmp_path, held, made):
+    run_dir, base = copy_of(tmp_path, {held: "1\n"})
+    write(run_dir / "cwd", {made: "2\n", "good.txt": "3\n"})
+    found = compute(run_dir, base, [held])
+    assert found["refused"] == [{"path": made, "reason": "another file has this name in another spelling"}]
+    assert [f["path"] for f in found["files"]] == ["good.txt"]
+
+
+def test_a_rename_to_another_spelling_is_taken(tree, tmp_path):
+    run_dir, base = copy_of(tmp_path, {"A\u00e7\u00e3o/a.txt": "1\n"})
+    (run_dir / "cwd" / "A\u00e7\u00e3o" / "a.txt").unlink()
+    (run_dir / "cwd" / "A\u00e7\u00e3o").rmdir()
+    write(run_dir / "cwd", {"a\u00e7\u00e3o/a.txt": "1\n"})
+    found = compute(run_dir, base, ["A\u00e7\u00e3o/a.txt"])
+    assert found["blocked"] is False and found["removed"] == ["A\u00e7\u00e3o/a.txt"] and [f["path"] for f in found["files"]] == ["a\u00e7\u00e3o/a.txt"]
 
 
 # --- the executable bit of a project's file (#1457) ----------------------------------------------------------------------

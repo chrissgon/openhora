@@ -16,11 +16,15 @@ import sys
 import pytest
 
 import standin_tree as st
+from unreadable_kit import bytes_of, unreadable
 
 lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 cli = st.load("cli")
+phrases = st.load("phrases")
+refusal_note = st.load("refusal_note")
+workcopy = st.load("workcopy")
 
 
 @pytest.fixture
@@ -138,6 +142,296 @@ def test_a_file_that_changed_in_the_project_during_the_run_is_never_overwritten(
     assert [item["reason"] for item in out["state"]["rejected"]] == ["the project's state file has no such section"]
     assert (project / "docs" / "business" / "market.md").read_text() == "written by the person\n"
     assert (project / "docs" / "workbench" / "state.md").read_text().endswith("edited by the person\n")
+
+
+MARKET = "docs/business/market.md"
+CHANGED = "RUN_FILES_CHANGED_MEANWHILE"
+
+
+def meanwhile(tree, monkeypatch, then) -> dict:
+    """The second run of the first task, with `then(result, project)` done between the lab's run and the return."""
+    path = project_of(tree)
+    requested(tree)
+    ops.answer(path, ops.run_next(path)["pending_id"], "here")
+    real = lab.run_skill
+
+    def run(*args, **kwargs):
+        result = real(*args, **kwargs)
+        (tree["project"] / "docs" / "business").mkdir(exist_ok=True)
+        then(result, tree["project"])
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", run)
+    out = ops.run_next(path)
+    return {"out": out, "card": ops.pending(path, out["pending_id"])}
+
+
+@pytest.mark.parametrize("long_reply", [False, True])
+def test_a_declared_file_left_out_is_said_on_top_of_the_card_and_listed_at_its_end(tree, monkeypatch, long_reply):
+    def then(result, project):
+        (project / MARKET).write_text("written by the person\n")
+        if long_reply:
+            result["response"] = "a line of the reply\n" * 60000 + result["response"]
+
+    card = meanwhile(tree, monkeypatch, then)["card"]
+    assert card["payload"]["not_placed"] == [MARKET] and [CHANGED, {}] in card["payload"]["notes"]
+    assert phrases.en(CHANGED) in card["body"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not placed: {MARKET}"
+    assert card["payload"]["body_cut"] is long_reply and CHANGED in refusal_note.ASKING
+
+
+NOT_READ = "RUN_FILES_NOT_READ"
+
+
+def too_big(tree) -> None:
+    """A file at the output's path that no run can be given."""
+    (tree["project"] / "docs" / "business").mkdir(exist_ok=True)
+    (tree["project"] / MARKET).write_bytes(b"x" * (workcopy.SCAN_MAX + 1))
+
+
+def test_a_file_that_never_entered_the_copy_is_not_said_to_have_been_changed(tree, monkeypatch):
+    too_big(tree)
+    card = meanwhile(tree, monkeypatch, lambda result, project: None)["card"]
+    assert card["payload"]["not_placed"] == [MARKET] and card["payload"]["notes"].count([NOT_READ, {}]) == 1
+    assert [CHANGED, {}] not in card["payload"]["notes"] and NOT_READ in refusal_note.ASKING
+    assert phrases.en(NOT_READ) in card["body"] and card["body"].rstrip().splitlines()[-1] == f"- not read: {MARKET}"
+
+
+def test_a_file_behind_a_linked_folder_is_not_said_to_have_been_changed(tree, monkeypatch):
+    shared = tree["project"] / "docs" / "shared"
+    shared.mkdir(parents=True)
+    (shared / "market.md").write_text("the person's\n")
+    os.symlink("shared", tree["project"] / "docs" / "business")
+    card = meanwhile(tree, monkeypatch, lambda result, project: None)["card"]
+    assert card["payload"]["not_placed"] == [MARKET]
+    assert [NOT_READ, {}] in card["payload"]["notes"] and [CHANGED, {}] not in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not read: {MARKET}"
+
+
+def test_a_run_with_both_causes_says_both_each_with_its_files(tree, monkeypatch):
+    other = "docs/business/other.md"
+    declared = tree["tree"] / "skills" / "demo-asks" / "SKILL.md"
+    declared.write_text(declared.read_text().replace(f"outputs: [{MARKET}]", f"outputs: [{MARKET}, {other}]"))
+    too_big(tree)
+
+    def then(result, project):
+        with open(os.path.join(result["cwd"], *other.split("/")), "w", encoding="utf-8") as f:
+            f.write("the run's\n")
+        result["changes"]["created"].append(other)
+        (project / other).write_text("the person's\n")
+
+    card = meanwhile(tree, monkeypatch, then)["card"]
+    assert card["payload"]["not_placed"] == [MARKET, other]
+    assert [CHANGED, {}] in card["payload"]["notes"] and [NOT_READ, {}] in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-2:] == [f"- not placed: {other}", f"- not read: {MARKET}"]
+
+
+@pytest.mark.parametrize("when", ["before-the-run", "during-the-run"])
+def test_a_file_that_cannot_be_read_is_never_replaced(tree, monkeypatch, when):
+    market = tree["project"] / MARKET
+
+    def take_the_permission():
+        market.parent.mkdir(parents=True, exist_ok=True)
+        market.write_text("the person's\n")
+        unreadable(monkeypatch, market)
+
+    if when == "before-the-run":
+        take_the_permission()
+    made = meanwhile(tree, monkeypatch, lambda result, project: take_the_permission() if when == "during-the-run" else None)
+    card = made["card"]
+    assert bytes_of(market) == b"the person's\n" and made["out"]["task_state"] == "waiting"
+    assert card["payload"]["not_placed"] == [MARKET] and [NOT_READ, {}] in card["payload"]["notes"]
+    assert [CHANGED, {}] not in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not read: {MARKET}"
+
+
+def test_the_card_says_that_the_new_version_may_replace_the_text_that_is_there():
+    assert "(the new version may replace it)" in phrases.en(CHANGED)
+
+
+def test_a_file_the_project_already_has_byte_for_byte_is_not_reported_as_left_out(tree, monkeypatch):
+    def then(result, project):
+        (project / MARKET).write_bytes(open(os.path.join(result["cwd"], *MARKET.split("/")), "rb").read())
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert MARKET in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"] and "not placed:" not in made["card"]["body"]
+
+
+def test_an_undeclared_document_left_out_holds_nothing(tree, monkeypatch):
+    other = "docs/other/note.md"
+
+    def then(result, project):
+        for root, text in ((result["cwd"], "the run's\n"), (str(project), "the person's\n")):
+            os.makedirs(os.path.join(root, "docs", "other"), exist_ok=True)
+            with open(os.path.join(root, *other.split("/")), "w", encoding="utf-8") as f:
+                f.write(text)
+        result["changes"]["created"].append(other)
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert other in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"] and "not placed:" not in made["card"]["body"]
+
+
+NOT_PLACED = "RUN_FILES_NOT_PLACED"
+OTHER = "docs/business/other.md"
+
+
+def declare(tree, *outputs) -> None:
+    """The outputs of the first task's skill, in place of its one."""
+    declared = tree["tree"] / "skills" / "demo-asks" / "SKILL.md"
+    declared.write_text(declared.read_text().replace(f"outputs: [{MARKET}]", f"outputs: [{', '.join(outputs)}]"))
+
+
+def wrote(result, rel: str, text: str) -> None:
+    """The run also wrote rel."""
+    target = os.path.join(result["cwd"], *rel.split("/"))
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    with open(target, "w", encoding="utf-8") as f:
+        f.write(text)
+    if rel not in result["changes"]["created"] + result["changes"]["modified"]:
+        result["changes"]["created"].append(rel)
+
+
+def link_in_the_project(result, project):
+    (project / "docs" / "elsewhere.md").write_text("the person's\n")
+    os.symlink("../elsewhere.md", project / MARKET)
+
+
+def folder_in_the_project(result, project):
+    (project / MARKET).mkdir()
+
+
+def a_credential(result, project):
+    wrote(result, MARKET, "key: " + "AKIA" + "Q" * 16 + "\n")
+
+
+def over_the_limit(result, project):
+    wrote(result, MARKET, "x" * (workcopy.SCAN_MAX + 1))
+
+
+def a_link_in_the_copy(result, project):
+    target = os.path.join(result["cwd"], *MARKET.split("/"))
+    os.remove(target)
+    os.symlink("market.lint.json", target)
+
+
+@pytest.mark.parametrize("long_reply", [False, True])
+@pytest.mark.parametrize("then, rel, reason", [
+    (link_in_the_project, MARKET, "the project's path is a link or leaves the project"),
+    (folder_in_the_project, MARKET, workcopy.NOT_WRITABLE),
+    (a_credential, MARKET, "holds what looks like a credential ("),
+    (over_the_limit, MARKET, "too large to scan for credentials"),
+    (a_link_in_the_copy, MARKET, "not a regular file inside the copy"),
+    (lambda result, project: wrote(result, "AGENTS.md", "# The run's instructions\n"), "AGENTS.md",
+     "this class of path is not brought back yet"),
+], ids=["project-link", "project-folder", "credential", "too-big", "copy-link", "agents-md"])
+def test_a_declared_file_left_out_for_any_reason_waits_and_says_why(tree, monkeypatch, then, rel, reason, long_reply):
+    if rel != MARKET:
+        declare(tree, MARKET, rel)
+
+    def run(result, project):
+        then(result, project)
+        if long_reply:
+            result["response"] = "a line of the reply\n" * 60000 + result["response"]
+
+    made = meanwhile(tree, monkeypatch, run)
+    card = made["card"]
+    assert made["out"]["task_state"] == "waiting" and card["payload"]["not_placed"] == [rel]
+    assert [NOT_PLACED, {}] in card["payload"]["notes"] and NOT_PLACED in refusal_note.ASKING
+    assert [CHANGED, {}] not in card["payload"]["notes"] and phrases.en(NOT_PLACED) in card["body"]
+    last = card["body"].rstrip().splitlines()[-1]
+    assert last.startswith(f"- not placed: {rel}: {reason}") and card["payload"]["body_cut"] is long_reply
+
+
+def test_a_declared_file_the_run_deleted_is_not_named(tree, monkeypatch):
+    declare(tree, MARKET, OTHER)
+    (tree["project"] / "docs" / "business").mkdir(exist_ok=True)
+    (tree["project"] / OTHER).write_text("the person's\n")
+
+    def then(result, project):
+        result["changes"]["deleted"].append(OTHER)
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert OTHER in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"] and "not placed:" not in made["card"]["body"]
+
+
+def test_a_file_that_cannot_be_written_does_not_end_the_run(tree, monkeypatch):
+    declare(tree, MARKET, OTHER)
+    refused = os.path.realpath(tree["project"] / OTHER)
+    real = os.replace
+
+    def replace(source, target, *args, **kwargs):
+        if os.path.realpath(target) == refused:
+            raise PermissionError(13, "Permission denied", str(target))
+        return real(source, target, *args, **kwargs)
+
+    def then(result, project):
+        wrote(result, OTHER, "the run's\n")
+        monkeypatch.setattr(os, "replace", replace)
+
+    made = meanwhile(tree, monkeypatch, then)
+    out, card = made["out"], made["card"]
+    assert out["status"] == "ok" and out["task_state"] == "waiting" and (tree["project"] / MARKET).is_file()
+    assert {"path": MARKET, "class": "document"} in out["returned"] and not (tree["project"] / OTHER).exists()
+    assert {item["path"]: item["reason"] for item in out["kept"]}[OTHER] == "the project's file could not be written"
+    with open(os.path.join(out["run_dir"], "returned.json"), encoding="utf-8") as f:
+        record = f.read()
+    assert MARKET in record and OTHER not in record
+    assert card["payload"]["not_placed"] == [OTHER] and [NOT_PLACED, {}] in card["payload"]["notes"]
+    assert not list((tree["project"] / "docs" / "business").glob("*.tmp"))
+
+
+@pytest.mark.parametrize("rel", ["docs/workbench/state.md", "docs/other/note.md"], ids=["state-file", "undeclared-document"])
+def test_a_file_that_could_not_be_written_is_always_named(tree, monkeypatch, rel):
+    refused = os.path.realpath(tree["project"] / rel)
+    real = os.replace
+
+    def replace(source, target, *args, **kwargs):
+        if os.path.realpath(target) == refused:
+            raise PermissionError(13, "Permission denied", str(target))
+        return real(source, target, *args, **kwargs)
+
+    def then(result, project):
+        if rel != "docs/workbench/state.md":
+            wrote(result, rel, "the run's\n")
+        monkeypatch.setattr(os, "replace", replace)
+
+    made = meanwhile(tree, monkeypatch, then)
+    card = made["card"]
+    assert {item["path"]: item["reason"] for item in made["out"]["kept"]}[rel] == workcopy.UNWRITTEN_KEPT
+    assert made["out"]["task_state"] == "waiting" and card["payload"]["not_placed"] == [rel]
+    assert [NOT_PLACED, {}] in card["payload"]["notes"]
+    assert card["body"].rstrip().splitlines()[-1] == f"- not placed: {rel}: {workcopy.UNWRITTEN_KEPT}"
+    autonomy = st.load("autonomy")
+    facts = autonomy.facts("a", autonomy.agents({"a": {"pack": "code", "mode": "autonomous"}}), [], "2026-01-01T00:00:00Z")
+    assert autonomy.review_action({"milestone": 0}, card, facts, True, False) == "hold"
+
+
+def test_a_file_of_another_size_than_the_projects_is_not_read_to_compare(tmp_path, monkeypatch):
+    runner = st.load("ops_task_run")
+    for folder, data in (("copy", b"x" * 100), ("project", b"y")):
+        (tmp_path / folder / "docs").mkdir(parents=True)
+        (tmp_path / folder / "docs" / "big.md").write_bytes(data)
+
+    def read(*args):
+        raise AssertionError("read")
+
+    monkeypatch.setattr(runner, "_project_bytes", read)
+    kept = [{"path": "docs/big.md", "class": "document", "reason": "too large to scan for credentials"}]
+    meta = {"outputs": ["docs/big.md"], "updates": []}
+    assert runner._not_placed(str(tmp_path / "project"), str(tmp_path / "copy"), meta, kept, set(), []) == ["docs/big.md"]
+
+
+def test_a_state_file_whose_merge_is_refused_whole_is_not_named(tree, monkeypatch):
+    def then(result, project):
+        (project / "docs" / "workbench" / "state.md").unlink()
+        (project / "docs" / "workbench" / "state.md").mkdir()
+
+    made = meanwhile(tree, monkeypatch, then)
+    assert "docs/workbench/state.md" in {item["path"] for item in made["out"]["kept"]}
+    assert "not_placed" not in made["card"]["payload"]
 
 
 def test_a_run_that_fails_fails_the_task_and_brings_nothing_back_and_retry_runs_it_again(tree):

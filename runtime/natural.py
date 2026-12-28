@@ -15,7 +15,7 @@ NR-1 built the reminders (`remind`, `reminders`, `reminder-forget`, `reminder-re
 CANDIDATE-OUT this module no longer says what a line IS: the interpreter names the operation (L63), and the code guard `turn_gate.new_request` tells a reply that starts a request of its own from
 the answer to an open question (its verdict is passed in as `new`). What is left here is the engine of the reminder question and, in the second half of this file, the other operations of the
 platform, the class of each (`CLASSES`, the one table that says it), their closed tier-1 forms (language data), the dispatcher that executes them by class
-(runtime/ops_natural.py) and the router's `operation` outcome (package NR-2); a line that no form matches goes on to the router as before.
+(runtime/ops_natural.py) and the interpreter's operations (package NR-2); a line that no form matches goes on to the router as before.
 
   understand(line, now, how)         the reading of the reminder the line asks for, with the clock, as the question to show: it NEVER returns a reminder to make (a reminder
                                      in free text is made only after the person's yes; the guard of runtime/natural_time.py `leftover_doubt` makes a reading a confirmation
@@ -815,7 +815,7 @@ def forget_question(shown: list, cfg=None, with_text: bool = True) -> tuple:
 #
 # `views(version)` builds the pair for any version (a test, runtime/registry.py, `interpreter_catalog.py --version 2 --print`); the module's own pair is `views(operations.LINE_CATALOG)`
 # and is read once, at import: raising `LINE_CATALOG` is a change of the file, and takes effect when the process starts.
-LINE_WORK = ("ask",)      # the one operation of class `work` a line may name (the router's `Operation: ask`); say, request and route are the planning agent's own. `check_operation` names it by hand (its source is pinned: a test holds the two together)
+LINE_WORK = ("ask",)      # the one operation of class `work` a line may name (the interpreter's `ask`); say, request and route are the planning agent's own. `check_operation` names it by hand (its source is pinned: a test holds the two together; the function's own text is older than the interpreter)
 
 
 def views(version: int) -> tuple:

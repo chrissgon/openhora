@@ -191,7 +191,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
     cfg, store, task = ctx["cfg"], ctx["store"], started["task"]
     skill, meta, known, keys = task["skill"], started["meta"], started["known"], started["keys"]
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
-    limits = ops_runs.task_limits(task, budget)    # the task's own cost and time limits (R24) beside the run's budget
+    # the task's own cost and time limits (R24) beside the run's budget and the ceiling of the model (#1590)
+    limits = ops_runs.task_limits(task, budget, lab.reference(routing["model"]).get("task_ceiling_usd"))
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],
@@ -261,14 +262,15 @@ def _run_body(ctx: dict, started: dict) -> dict:
             code = _code_state(ctx, task, resume=not gate)
             if code.get("refused"):
                 return fail("internal", code["refused"])
-            code["rules"] = rules
+            code["rules"], code["gate"] = rules, bool(gate)
             if code["project_commit"] != listed_at:
                 return fail("internal", "the project moved to another commit while the run was being prepared: run the task again")
         current = (code or {}).get("current")
-        carried = []      # the texts an earlier try left waiting for the yes, where the project still is as that try found it (#1486)
+        waited, carried = [], []      # the texts an earlier try left waiting for the yes, where the project still is as that try found it (#1486)
         if ops_runs.code_task(meta):
             try:
-                carried = [e for e in _waiting_of(earlier) if entered["base"].get(e["path"]) == e["before"]]
+                waited = _waiting_of(earlier)
+                carried = [e for e in waited if entered["base"].get(e["path"]) == e["before"]]
             except held_documents.HeldError as e:
                 return fail("internal", str(e))
         # what an earlier try of this work holds that the copy does not: what was named before, and the last refused try
@@ -283,6 +285,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
             if refused:
                 return fail("internal", refused)
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
+        asks_left = _asks_left(task, meta, gate)      # #1589
         task_text = "\n\n".join(x for x in (task["text"], ops_send_back.second_look(ctx, task)) if x)      # #1449
         prompt = ops_runs.task_prompt(request_text, task_text, [p for p in answered if not brand_texts.texts_only(p)],
                              handed=[rel for _source, rel in handed if rel in entered_rels] + texts, edited=edited,
@@ -290,7 +293,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                              instructions=started["instructions"], language_line=ops_language.run_line(cfg, task),
                              unseen=entered["undeclared"],
                              start=current, tried=(code or {}).get("tried"), absent=absent,
-                             earlier=given, platform=note(cfg, current) if note else ())
+                             earlier=given, platform=note(cfg, current) if note else (),
+                             closing=endings.LEFT_ASK if asks_left else "")
         try:
             installed = _dependencies(cfg, entered, read=_reader(cfg, current))
         except deps_sets.DepsError as e:
@@ -309,8 +313,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         finish = (lambda copy, _root: [deps_sets.remove(copy, r["produces"]) for r in installed]) if installed else None
         if current is None and not installed and not gate and not carried:
             prepare = None
-        total = {}      # a task's own cost limit is for every start of the run together (R24); the day's smaller budget, when in force, too
-        if task.get("max_cost_usd") is not None:
+        total = {}      # the cost limit is for every start of the run together (R24, #1590), whoever set it
+        if limits["max_cost"] is not None:
             price = price_table.price_of(ops_models.price_table(ctx)[0], lab.names_of(routing["model"]))
             total["cost_of"] = lambda folder: costs.attempt_cost(folder, price)
         with lab.session(), ops_runs._key_in_environment(routing, keys):
@@ -359,19 +363,43 @@ def _run_body(ctx: dict, started: dict) -> dict:
         _record_returned(dest, run_id, task["id"], record)
         # what an earlier try left waiting and this run did not touch is in the copy as it was: it still waits
         touched = set() if ((made or {}).get("summary") or {}).get("error") else set(left) | set(result["changes"]["deleted"])
-        waiting += [e for e in carried if e["path"] not in touched]
+        unread_set = "error" in ((made or {}).get("summary") or {})
+        gate_run = known.get("gate")      # a gate's card names what it carried in its own document; what it did not carry is said as in any run
+        gone, unsaid = [], []      # what waited, was not written again and can no longer go in; what no card of this run says
+        for e in waited:
+            if e["path"] in touched:
+                continue
+            excluded = unread_set or (gate_run and e in carried)      # an unread change set holds by itself
+            why = None if excluded else held_documents.unplaceable(cfg, e)
+            there = why is None and _project_bytes(cfg["project"], e["path"]) == e["data"]      # the project has the waiting text
+            if why is None and not there and e not in carried and not excluded:
+                why = workcopy.CHANGED_KEPT      # it can go in again, but the run did not start from it: it is not waiting
+            if why:
+                kept.append({"path": e["path"], "class": e["class"], "reason": why})
+                gone.append(e["path"])
+            elif e in carried and (excluded or not there):
+                waiting.append(e)
+            elif unread_set and not there:
+                unsaid.append(e)
+        not_placed = [] if unread_set else _not_placed(cfg["project"], result["cwd"], meta, kept, {e["path"] for e in waited}, gone)
         waiting.sort(key=lambda e: e["path"])
+        gate_files = _tmp_files(result.get("tmp"))
+        ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts, asks_left=asks_left)
+        if ending in ("question", "blocked"):      # their cards say nothing of a lost text: the next try must
+            unsaid += [e for e in waited if e["path"] in not_placed and e not in waiting and e not in unsaid]
         documents_list = held_documents.listed(cfg["project"], waiting, LISTED_MAX)      # before anything is placed
-        if waiting:
+        if waiting or unsaid:
             try:
-                held_documents.keep(dest, waiting)
+                held_documents.keep(dest, waiting, unsaid)
             except OSError as e:      # never done with a lost text
                 return fail("internal", f"the new version of the documents could not be kept: {e.strerror}", counts["attempts"],
                             result["image_digest"], ops_runs._count(counts.get("redactions")), lab.reported_usage(dest))
-        gate_files = _tmp_files(result.get("tmp"))
-        ending, why = _ending(result, meta, skill, [rel for rel, _size in gate_files], facts=ending_facts)
         gate_found = _gate_payload(result, dest, gate_files, kind) if known.get("gate") else None
-        body, masked = workcopy.masked_reply(result["response"])
+        said, left = endings.left_undone(result["response"]) if asks_left else (result["response"], None)
+        # the fixed line stays on the card only where it tells the person what is missing
+        # (or where the reply is nothing else: a card is never empty)
+        plain = said.strip() and (left == endings.NOTHING_LEFT or ending == "question")
+        body, masked = workcopy.masked_reply(said if plain else result["response"])
         if state_report is not None:
             out["state"] = {"accepted": len(state_report["accepted"]), "rejected": state_report["rejected"]}
         number = lambda key, kind: timing.get(key) if isinstance(timing.get(key), kind) and not isinstance(timing.get(key), bool) else None
@@ -411,7 +439,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 touched = None
             back = ops_send_back.offered(ctx, task, verdict, written, touched, current)
             # A card that waits for the person whatever the mode (runtime/autonomy.py review_action) promises no round.
-            if back == "auto" and (ending != "done" or made["summary"].get("left_out") or known.get("mandatory_milestone")):
+            if back == "auto" and (ending != "done" or made["summary"].get("left_out") or not_placed or known.get("mandatory_milestone")):
                 back = "person"
             if back == "auto":
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
@@ -422,11 +450,21 @@ def _run_body(ctx: dict, started: dict) -> dict:
             why = f"{why}; no voice was written, the reply is {'hidden' if no_voice == brand_texts.ASK else 'shown'}"
             body = "" if no_voice == brand_texts.ASK else body
         summary = (made or {}).get("summary") or {}
-        if not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
+        if summary.get("can_go_without"):      # never on a task with a gate: the key is not there
+            notes.append(["RUN_FILES_REFUSED_CHOICE", {}])
+        elif not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
             # whether the next run of this task goes on from the good files
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
+        # never on a card whose text is asked or approved; a gate's decision says it in _effect_or_review
+        lost = [] if ending == "question" or (ending == "gate" and gate_found is not None) else not_placed
+        lost_notes, lost_list = _lost(lost, out["left_out"], kept, summary)
+        notes += lost_notes
+        # a blocked set offers no release, so those notes were dropped: without a note of its own, the card still asks for an answer
+        if lost and summary.get("blocked") and not summary.get("can_go_without") \
+                and not any(key in ("RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN") for key, _fields in notes):
+            notes.append(["RUN_FILES_REFUSED_AGAIN", {}])
         if waiting and ending not in ("question", "gate"):      # a pull request's card says it in its own document
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
         if moved and ending != "gate":      # a gate's card says it in its own document (_effect_or_review)
@@ -439,10 +477,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
             body = body.rstrip("\n") + "\n\n" + made["text"]
         if documents_list:
             body = body.rstrip("\n") + "\n\n" + documents_list
+        if lost_list:
+            body = body.rstrip("\n") + "\n\n" + lost_list
         if mandatory:
             body = body.rstrip("\n") + "\n\n" + MANDATORY_LINE
         cut = len(body.encode("utf-8")) > store.BODY_MAX
-        listed = "\n\n".join(part for part in ((made or {}).get("listed"), documents_list) if part)
+        listed = "\n\n".join(part for part in ((made or {}).get("listed"), documents_list, lost_list) if part)
         if cut and listed:      # the reply is cut, never the list of the files that are not there, or that wait
             tail = "\n\n" + listed + ("\n\n" + MANDATORY_LINE if mandatory else "")
             room = store.BODY_MAX - len(tail.encode("utf-8"))
@@ -468,6 +508,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             decision["payload"]["notes"] = notes
         if waiting:
             decision["payload"]["held"] = held_documents.named(waiting)
+        if not_placed:
+            decision["payload"]["not_placed"] = not_placed
         if made is not None:
             decision["payload"]["changeset"] = made["summary"]
         if gate_found is not None:
@@ -491,6 +533,63 @@ def _run_body(ctx: dict, started: dict) -> dict:
 # --- what comes back (runtime/workcopy.py: limits L7, L8, L12, L14) and the gate: the payload, then the effect or the review (principle 11) ---
 
 
+def _not_placed(project: str, cwd: str, meta: dict, kept: list, waited: set, gone: list) -> list:
+    """The texts the run had for the project that are not there: every file that could not be written, a declared file of the skill (outputs and updates) or one
+    an earlier try left waiting (`waited`), never the state file, kept for any reason but that the run deleted it; and every
+    one of `gone`, a waiting text that can no longer be placed. A file the run wrote whose bytes are the project's now is
+    none: nothing of it was lost. A card with one waits for the person (autonomy.review_action)."""
+    declared, out = meta["outputs"] + meta["updates"], []
+    for item in kept:
+        path = item["path"]
+        if path in gone:      # the copy may hold the person's own new text: the project is not compared with it
+            out.append(path)
+            continue
+        if item["reason"] == workcopy.UNWRITTEN_KEPT:      # always said: the state file and an undeclared document too
+            out.append(path)
+            continue
+        if item["reason"] == workcopy.DELETED_KEPT or path == path_rule.STATE \
+                or not (path in waited or skill_meta.matches(declared, path)):
+            continue
+        try:      # what the copy holds may be a link, or no file at all: then the text counts as lost
+            same = False
+            source, target = os.path.join(cwd, *path.split("/")), os.path.join(project, *path.split("/"))
+            # the sizes first: a text too large to enter is never read, under the write lock, only to be compared
+            if lab.readable(cwd, path) and os.path.isfile(target) and os.path.getsize(source) == os.path.getsize(target):
+                with open(source, "rb") as f:
+                    same = f.read() == _project_bytes(project, path)
+        except OSError:
+            same = False
+        if not same:
+            out.append(path)
+    return out
+
+
+def _lost(paths: list, left_out: list, kept: list, made=None) -> tuple:
+    """(notes, lines) that a card says of the files left out, the sentence chosen by the reason of `kept`: the project's
+    file changed during the run; it cannot be read, or never entered the run's copy (it is in `left_out`, itself or a
+    folder above it: too big, say, or a linked folder) and so is not said to have been changed; and any other reason, which
+    its line says. The lines, at most LISTED_MAX, go at the end of the card. `made` is the change set summary: a blocked set
+    whose release is not offered gets no note that offers one, only the lines."""
+    why = {item["path"]: item["reason"] for item in kept}
+    out = [item["path"] for item in left_out]
+    never = {p for p in paths if any(p == u or p.startswith(u.rstrip("/") + "/") for u in out)}
+    unread = {p for p in paths if why[p] == workcopy.UNREAD_KEPT or (p in never and why[p] == workcopy.CHANGED_KEPT)}
+    changed = {p for p in paths if p not in unread and why[p] == workcopy.CHANGED_KEPT}
+    blocked = bool((made or {}).get("blocked") and not made.get("can_go_without"))
+    notes, lines = [], []
+    for key, word, own in (("RUN_FILES_CHANGED_MEANWHILE", "not placed", [p for p in paths if p in changed]),
+                           ("RUN_FILES_NOT_READ", "not read", [p for p in paths if p in unread]),
+                           ("RUN_FILES_NOT_PLACED", "not placed", [p for p in paths if p not in changed and p not in unread])):
+        if own:
+            if not blocked:
+                notes.append([key, {}])
+            said = key == "RUN_FILES_NOT_PLACED"
+            lines += [f"- {word}: {hidden_text.shown_path(path)}" + (f": {why[path]}" if said else "") for path in own]
+    if len(lines) > LISTED_MAX:
+        lines = lines[:LISTED_MAX] + [f"- and {len(lines) - LISTED_MAX} more"]
+    return notes, "\n".join(lines)
+
+
 def _written_texts(result: dict, meta: dict) -> tuple:
     """(paths, texts) of the declared outputs of the skill among the files the run created or modified, in the same order; "" for a file that is no text."""
     cwd, changes = result["cwd"], result["changes"]
@@ -498,7 +597,15 @@ def _written_texts(result: dict, meta: dict) -> tuple:
     return written, [(_read(os.path.join(cwd, *p.split("/"))) or "") if lab.readable(cwd, p) else "" for p in written]
 
 
-def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None) -> tuple:
+def _asks_left(task: dict, meta: dict, gate) -> bool:
+    """Whether a run is asked for the fixed line that says what it left undone (endings.LEFT_ASK, #1589): a code task,
+    except the three whose result code or a later step already reads: the review (its verdict), a task with a gate (its
+    payload) and a repair (the review runs again after it)."""
+    return (ops_runs.code_task(meta) and not gate and task["skill"] != autonomy.REVIEW_SKILL
+            and not plan.REPAIR_KEY.fullmatch(task.get("key") or ""))
+
+
+def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None, asks_left: bool = False) -> tuple:
     """(ending, why) of a completed run, from runtime/endings.py, with the skill's facts (manifest.ending_facts),
     the declared outputs without a placeholder that the copy held, unchanged, after the run, and the files found
     under the run's returned temporary folder (gate_files). `facts` is manifest.ending_facts of the skill when the caller read
@@ -509,7 +616,7 @@ def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None) -> 
     fixed = [p for p in meta["outputs"] if "<" not in p and not p.endswith("/")]
     missing = [p for p in fixed if p not in after]
     facts = dict(facts or manifest.ending_facts(core.ROOT, skill), outputs_present=[p for p in fixed if p in set(changes["unchanged"])],
-                 gate_files=list(gate_files))
+                 gate_files=list(gate_files), asks_left=asks_left)
     return endings.classify(result["response"], changes, written, missing, texts, facts=facts)
 
 
@@ -563,6 +670,16 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
             notes.append(["RUN_DOCUMENTS_WAIT", {}])
             if documents_list and documents_list not in cut:      # a long body was cut: never the list of what waits
                 cut = cut.encode("utf-8")[:ctx["store"].BODY_MAX - 2048 - len(documents_list.encode("utf-8"))].decode("utf-8", errors="ignore") + "\n\n" + documents_list
+        lost = payload.get("not_placed") or []      # the same for the files left out: its list is never cut
+        if lost:
+            lost_notes, lost_list = _lost(lost, payload["left_out"], payload["kept"], payload.get("changeset"))
+            notes += lost_notes
+            room = ctx["store"].BODY_MAX - 2048
+            if len(f"{cut}\n\n{lost_list}".encode("utf-8")) > room:
+                tail = "\n\n".join(part for part in (documents_list if payload.get("held") else "", lost_list) if part)
+                cut = cut.encode("utf-8")[:room - len(tail.encode("utf-8")) - 2].decode("utf-8", errors="ignore") + "\n\n" + tail
+            else:
+                cut = f"{cut}\n\n{lost_list}"
         if notes:
             payload["notes"] = notes + list(decision["payload"].get("notes") or [])
             cut = refusal_note.noted(notes, cut)
@@ -675,7 +792,7 @@ def _records(ctx: dict, request_id: int) -> dict:
 def _waiting_of(earlier: list) -> list:
     """What the newest completed earlier run of this task left waiting for the yes (runtime/held_documents.py)."""
     done = [r for r in earlier if r["status"] == "ok" and r["run_dir"]]
-    return held_documents.load(max(done, key=lambda r: r["id"])["run_dir"]) if done else []
+    return held_documents.load(max(done, key=lambda r: r["id"])["run_dir"], unsaid=True) if done else []
 
 
 def _left_in_project(ctx: dict, task: dict, chosen: dict) -> list:
@@ -881,6 +998,9 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         left = _left_out(code.get("absent") or {}, made, current)
         if made["refused"]:
             changeset.good_part(made, current)
+            if made["can_go_without"]:      # what the next copy will lack, if the person releases it (go_without())
+                words = changeset.missing(left, made, made, entered["base"])
+                made["left_if_without"] = [{"path": path, **item} for path, item in sorted(words.items())]
         tried_blocked = bool((code.get("tried") or current or {}).get("blocked"))      # a newer set must take its place
         if made["refused"] or tried_blocked or made["sha256"] != (current["sha256"] if current else EMPTY_CHANGESET):
             made.update({"left_out_earlier": left} if left else {})
@@ -893,14 +1013,14 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
-               "blocked": made["blocked"], "kept": made.get("kept", False), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
+               "blocked": made["blocked"], "kept": made.get("kept", False), **({"can_go_without": True} if made.get("can_go_without") and not code["gate"] else {}), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
                **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
-    lines += [f"- {item['change']}: {hidden_text.shown_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
-    lines += [f"- removed: {hidden_text.shown_path(rel)}" for rel in made["removed"]]
-    listed = [f"- refused: {hidden_text.shown_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
-    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.shown_path(item['path'])}" for item in left]
+    lines += [f"- {item['change']}: {hidden_text.line_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
+    lines += [f"- removed: {hidden_text.line_path(rel)}" for rel in made["removed"]]
+    listed = [f"- refused: {hidden_text.line_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
+    listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"],

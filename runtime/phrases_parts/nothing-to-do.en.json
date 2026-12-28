@@ -1,0 +1,8 @@
+{
+ "package": "nothing-to-do",
+ "table": {
+  "NOTHING_NO_POSTS_PLANNED": "Nothing to do: no posts are planned for the week.",
+  "NOTHING_NO_REPLY": "Nothing to do: nobody answered with the week's numbers.",
+  "NOTHING_UPSTREAM": "Not needed: an earlier step had nothing to do."
+ }
+}

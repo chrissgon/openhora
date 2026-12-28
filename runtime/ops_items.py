@@ -169,7 +169,7 @@ SPAN_PARAMS = {"target": "match", "day": "day_span", "state": "state_span", "ser
 
 
 def span_args_of(args) -> dict:
-    """{slot: the person's span} of the v2 slots of `items` from the arguments a decision or the router checked (`SPAN_PARAMS`): only a text that is there. Pure."""
+    """{slot: the person's span} of the v2 slots of `items` from the checked arguments of a decision (`SPAN_PARAMS`): only a text that is there. Pure."""
     return {slot: args[param] for slot, param in SPAN_PARAMS.items() if isinstance(args, dict) and isinstance(args.get(param), str) and args[param].strip()}
 
 
@@ -259,21 +259,43 @@ def unreadable_filter(spans, now):
     return None
 
 
+def _line_without(said, spans: dict) -> str:
+    """The line without the words of the verified `target` and `day` spans (issue 1382): the words of a sender, a subject or a day are never read as a count, a kind or an account. A `target` that
+    is only the plain name of the account the line names stays: it is that account (`without_named_account`). A `target` that holds a mail noun itself stays too: taken out, the line would lose the
+    noun that says the kind and the word "last" that says the count. A span that is not in the line (an inherited one) takes nothing out. Pure."""
+    line = natural_writes.Line(said if isinstance(said, str) else "")
+    taken = []
+    for slot in ("target", "day"):
+        span = spans.get(slot)
+        if not isinstance(span, str) or not span.strip():
+            continue
+        named = _named_account(said).get("account") if slot == "target" else None
+        if named and [w for w in natural.normal(span).split() if w not in LEAD_WORDS] == natural.normal(LABEL["mail"][named]).split():
+            continue
+        if slot == "target" and natural_writes.items_noun(span) == "mail":
+            continue
+        found = line.find([natural_writes.Line(span).norm.strip()])
+        if found:
+            taken.append(found)
+    return line.without(taken) if taken else line.text
+
+
 def items_args(said, now, previous=None, spans=None, default_kind=None, service=None) -> dict:
     """The arguments a line gives `items`, whole, so that a plan's hash binds them (BL5B): `kind` ("calendar" or "mail"), `account`, the range (`first`, `last`), `count`, and, from the interpreter's
     verified spans (`spans`, {slot: span}: CB-1), `match` (the content words of the `target` span as code reads them, [] when it holds none) and `unread` (True when the `state` span is the closed word for
-    unread). Each is read from the line as `_line_args` reads it; the range comes from the `day` span when there is one. `previous` is the arguments of the plan this line corrects (the sender's own
-    live plan, never a third party's): the kind the new line names wins ("no, the e-mails"), else the old kind is kept, else `default_kind` (P5: "calendar" for a line the interpreter read as `agenda`), else the line alone decides (`items_kind`); the account, the range and the `match`
+    unread). The count, the kind and the account are read from the line without the words of the `target` and `day` spans (`_line_without`). The range comes from the `day` span when there is one, else from the line:
+    a list of e-mails reads it from the line without those words, a calendar list from the whole line. `previous` is the arguments of the plan this line corrects (the sender's own
+    live plan, never a third party's): with no plan to correct, `default_kind` is the kind whatever noun the line holds; with one, the kind the new line names wins ("no, the e-mails"), else the old kind is kept, else `default_kind` (P5: "calendar" for a line the interpreter read as `agenda`), else the line alone decides (`items_kind`); the account, the range and the `match`
     the old plan had are kept when the new line names none. A number of messages (`count`) is only the line's own. P5b: `service` is the account the interpreter's `service` word names (read by the caller, `ops_mail_read._service_of`); it is the `account` when the line names none itself. Pure: nothing is read."""
     spans = spans if isinstance(spans, dict) else {}
-    found = _line_args(said, now)
-    if isinstance(spans.get("day"), str) and spans["day"].strip():
-        read = _range_args(spans["day"], now)
-        if read:
-            found = {**{k: v for k, v in found.items() if k not in ("first", "last")}, **read}
-    noun = natural_writes.items_noun(said)
+    line = _line_without(said, spans)
     old = previous if isinstance(previous, dict) else {}
-    kind = noun or default_kind or old.get("kind") or natural_writes.items_kind(said)
+    noun = natural_writes.items_noun(line) if isinstance(previous, dict) or not default_kind else None
+    kind = noun or default_kind or old.get("kind") or natural_writes.items_kind(line)
+    found = _line_args(line)      # no clock: the account and the count only
+    found.update(_range_args(line if kind == "mail" else said, now))
+    if isinstance(spans.get("day"), str) and spans["day"].strip():
+        found.update(_range_args(spans["day"], now))
     out = {"kind": kind, **found}
     if "account" not in out and service in ACCOUNTS:
         out["account"] = service

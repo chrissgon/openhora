@@ -8,6 +8,31 @@ bash adapters/agents-dir/install.sh --pack all     # optional areas too
 bash adapters/agents-dir/install.sh --project .    # project-level: ./.agents/skills
 ```
 
+## The list of skills
+
+A tool shows its model the name of each installed skill and, within a room of its own, the description that says when to use it. Measured on 2026-12-28, with no model call: a local stand-in for the provider received the tool's request, which holds the list. The home was empty, the key a placeholder and every other address closed.
+
+| Tool | Setting | Pack | Descriptions that arrive whole |
+|---|---|---|---|
+| OpenCode 1.19.4 | its own | each of the 10 packs | all (`default` 56 of 56) |
+| Codex 0.180.0 | its own | `default`, `code` | none: names only |
+| Codex 0.180.0 | `omit_skill_descriptions = false` | `default` | none: all 56 arrive cut |
+| Codex 0.180.0 | the same | `code` | 11 of 11 |
+| Codex 0.180.0 | the same, and `max_context_tokens = 10000` | `default` | 56 of 56 |
+
+To give Codex the descriptions, add these two keys to its settings (`~/.codex/config.toml`), each inside its table when the table is already there, and restart Codex. Pasting the block beside an existing `[features]` or `[skills]` table makes the file invalid. The installer does not write it:
+
+```toml
+[features]
+omit_skill_descriptions = false
+[skills]
+max_context_tokens = 10000
+```
+
+- Codex was run with a model name it does not know, where its limit for the list is 8,000 characters. With a model it knows, the limit is 2% of the context.
+- Codex's own page says the same of its default: from 0.176.0 the list has only names and places (<https://learn.chatgpt.com/docs/build-skills>, read 2026-12-28).
+- Not measured: Cursor, Cline and OpenClaw, which the workbench runs none of.
+
 ## Limitations
 
 - Agents (`agents/`) are not installed by this adapter: agent formats differ per tool. Add a dedicated adapter when a tool's subagent format is needed.

@@ -29,7 +29,7 @@ export const INSTRUCTIONS_MAX = 4000;
  * @returns {import("./place-panel.js").PanelView}
  */
 export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onRetry }, prefix = "wb-blk-ins") {
-  const base = { title: "Instructions", name: "Instructions", sheet: model.sheet };
+  const base = { title: "Instructions", name: "Instructions", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   const area = h("textarea", { class: "pui-input wb-blk-pl-textarea", rows: "8", maxlength: String(INSTRUCTIONS_MAX), text: model.text });
   const counted = (/** @type {string} */ t) => `${t.length} of ${INSTRUCTIONS_MAX} characters`;
@@ -69,8 +69,8 @@ export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onR
 }
 
 /**
- * @typedef {{ id: string, name: string, what: string, line: string }} HeldFile
- * @typedef {{ state: "ready" | "error", error?: string | null, files: HeldFile[], decisions: string[], sheet?: "half" | "full" | null }} HeldModel
+ * @typedef {{ id: string, name: string, what: string, line: string, noted?: boolean }} HeldFile
+ * @typedef {{ state: "ready" | "error", error?: string | null, files: HeldFile[], decisions: string[], project?: string | null, sheet?: "half" | "full" | null }} HeldModel
  */
 
 /**
@@ -80,29 +80,35 @@ export function instructionsView(model, { onSave, onSaveMine, onDiscardText, onR
  * @returns {import("./place-panel.js").PanelView}
  */
 export function heldFilesView(model, { onDiscard, onAdd, onRetry }) {
-  const base = { title: "Held files", name: "Held files", sheet: model.sheet };
+  const base = { title: "Held files", name: "Held files", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, onRetry)] };
   if (!model.files.length && !model.decisions.length) {
     return { ...base, body: [emptyBlock("No file is held. A file sent from a messaging app waits here until you add it as a source or discard it.")] };
   }
+  /** @type {HTMLElement[]} the lines that answer a press */
+  const said = [];
   const files = model.files.length ? section("Files waiting for your answer", { count: model.files.length },
-    h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.files.map((f) => h("li", { class: "pui-list-item wb-blk-pl-filerow" },
-      h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: f.name }), " ", h("span", { class: "wb-blk-t-muted", text: f.what })),
-      h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-file-l", text: f.line }),
-      h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
-        button("Discard", () => { if (onDiscard) onDiscard(f.id); }, { key: `discard ${f.id}` }), button("Add as a source", () => { if (onAdd) onAdd(f.id); }, { kind: "solid", key: `add ${f.id}` })))))) : null;
+    h("ul", { class: "pui-list wb-blk-pl-files" }, ...model.files.map((f) => {
+      const line = h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-file-l", "data-heed": f.id, text: f.line });
+      if (f.noted) said.push(line);
+      return h("li", { class: "pui-list-item wb-blk-pl-filerow" },
+        h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: f.name }), " ", h("span", { class: "wb-blk-t-muted", text: f.what })),
+        line,
+        h("div", { class: "wb-blk-actions wb-blk-pl-btns" },
+          button("Discard", () => { if (onDiscard) onDiscard(f.id); }, { key: `discard ${f.id}` }), button("Add as a source", () => { if (onAdd) onAdd(f.id); }, { kind: "solid", key: `add ${f.id}` })));
+    }))) : null;
   const decisions = model.decisions.length ? section("Latest decisions", { count: model.decisions.length, note: "What was decided about held files, newest first." },
     h("ul", { class: "wb-blk-pl-bullets" }, ...model.decisions.map((d) => h("li", { text: d })))) : null;
-  return { ...base, body: [
+  return { ...base, heed: said, body: [
     h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-note", text: "A file sent from a messaging app waits here until you add it as a source or discard it. It is not read by any task until you add it." }),
     files, decisions,
   ] };
 }
 
 /**
- * @typedef {{ name: string, flow: string, schedule: string, state: string, lastFire: string, paused?: boolean, draft?: boolean }} RoutineRow
+ * @typedef {{ name: string, flow: string, schedule: string, state: string, lastFire: string, paused?: boolean, draft?: boolean, noted?: boolean }} RoutineRow
  * @typedef {{ name: string, schedule: string, flow: string, model: string, covers: Array<[string, string]>, warning?: string | null, changed?: boolean }} RoutinePreview
- * @typedef {{ state: "ready" | "error", error?: string | null, routines: RoutineRow[], preview?: RoutinePreview | null, canWrite?: boolean, sheet?: "half" | "full" | null }} RoutinesModel
+ * @typedef {{ state: "ready" | "error", error?: string | null, routines: RoutineRow[], preview?: RoutinePreview | null, canWrite?: boolean, project?: string | null, sheet?: "half" | "full" | null }} RoutinesModel
  */
 
 /**
@@ -114,7 +120,7 @@ export function heldFilesView(model, { onDiscard, onAdd, onRetry }) {
  * @returns {import("./place-panel.js").PanelView}
  */
 export function routinesView(model, handlers) {
-  const base = { title: "Routines", name: "Routines", sheet: model.sheet };
+  const base = { title: "Routines", name: "Routines", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const canWrite = Boolean(model.canWrite);
   const newRoutine = canWrite ? h("details", { class: "wb-blk-pl-new", "data-part": "new-routine" }, h("summary", { "data-key": "new routine" }, icon("chevron-right", 16), h("span", { text: "New routine" })), handlers.newRoutine || null) : null;
@@ -122,14 +128,18 @@ export function routinesView(model, handlers) {
     return { ...base, body: [emptyBlock("No routine yet. A routine starts a flow on a schedule, after you approve its exact content."), newRoutine] };
   }
   const call = (/** @type {((name: string) => void) | undefined} */ fn, /** @type {string} */ name) => () => { if (fn) fn(name); };
+  /** @type {HTMLElement[]} the lines that answer a press */
+  const said = [];
   const rows = model.routines.map((r) => {
     const buttons = [button("Cancel", call(handlers.onCancel, r.name), { key: `cancel ${r.name}` })];
     if (r.draft) { if (canWrite) buttons.push(button("Review and approve", call(handlers.onReview, r.name), { key: `review ${r.name}` })); }
     else if (r.paused) { if (canWrite) buttons.push(button("Resume", call(handlers.onResume, r.name), { key: `pause ${r.name}` })); }
     else buttons.push(button("Pause", call(handlers.onPause, r.name), { key: `pause ${r.name}` }));
+    const state = h("p", { class: "wb-blk-t-small wb-blk-pl-rt-s", "data-heed": r.name, text: r.state });
+    if (r.noted) said.push(state);
     return h("li", { class: "pui-list-item wb-blk-pl-filerow" },
       h("p", { class: "wb-blk-pl-file-name" }, h("b", { text: r.name }), " ", h("span", { class: "wb-blk-t-muted", text: `· ${r.flow} · ${r.schedule}` })),
-      h("p", { class: "wb-blk-t-small wb-blk-pl-rt-s", text: r.state }),
+      state,
       h("p", { class: "wb-blk-t-small wb-blk-t-muted", text: r.lastFire }),
       h("div", { class: "wb-blk-actions wb-blk-pl-btns" }, ...buttons));
   });
@@ -144,7 +154,7 @@ export function routinesView(model, handlers) {
     h("div", { class: "wb-blk-actions wb-blk-pl-btns is-wrap" },
       button("Close", handlers.onClosePreview, { key: `close preview ${p.name}` }), p.warning ? button("Give this routine's consent", call(handlers.onConsent, p.name), { key: `consent ${p.name}` }) : null,
       button("Approve this content", call(handlers.onApprove, p.name), { kind: "solid", key: `approve ${p.name}` }))) : null;
-  return { ...base, body: [h("ul", { class: "pui-list wb-blk-pl-files" }, ...rows), preview, newRoutine] };
+  return { ...base, heed: said, body: [h("ul", { class: "pui-list wb-blk-pl-files" }, ...rows), preview, newRoutine] };
 }
 
 /**
@@ -166,7 +176,7 @@ export const LAN_LINE = "Recordings, stills and videos are added, seen and downl
  * @returns {import("./place-panel.js").PanelView}
  */
 export function videosView(model, handlers, prefix = "wb-blk-vid") {
-  const base = { title: "Videos", name: "Videos", sheet: model.sheet };
+  const base = { title: "Videos", name: "Videos", sheet: model.sheet, of: model.project };
   if (model.state === "error") return { ...base, body: [failure(model.error, handlers.onRetry)] };
   const lanLine = () => h("p", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-pl-lan", text: LAN_LINE });
   const select = h("select", { class: "pui-input wb-blk-pl-select" }, ...model.posts.map((p) => h("option", { text: p })), h("option", { value: "", text: "Choose a post" }));

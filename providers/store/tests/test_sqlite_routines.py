@@ -57,7 +57,7 @@ def test_a_store_at_13_with_a_drive_row_migrates_to_the_type_and_the_bare_id_and
     before = {t: old.execute(f"SELECT * FROM {t} ORDER BY 1, 2").fetchall() for t in ("source_versions", "task_sources")}
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 13 and out["applied"] == [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] and out["schema_version"] == 24
+    assert out["migrated_from"] == 13 and out["applied"] == [14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] and out["schema_version"] == 25
     conn = store.open_db(path)
     rows = {r["id"]: r for r in store.sources_list(conn)}
     assert (rows["notes"]["type"], rows["notes"]["origin"]) == ("drive", DOC)
@@ -239,7 +239,7 @@ def test_a_store_at_23_migrates_to_24_keeps_every_routine_row_and_adds_an_empty_
     before = [tuple(r) for r in old.execute("SELECT * FROM routines ORDER BY 1")]
     old.close()
     out = store.init_db(path)
-    assert out["migrated_from"] == 23 and out["applied"] == [24] and out["schema_version"] == 24
+    assert out["migrated_from"] == 23 and out["applied"] == [24, 25] and out["schema_version"] == 25
     conn = store.open_db(path)
     after = [tuple(r) for r in conn.execute("SELECT * FROM routines ORDER BY 1")]
     assert [row[:-1] for row in after] == before and [row[-1] for row in after] == [None]

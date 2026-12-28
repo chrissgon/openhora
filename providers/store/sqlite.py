@@ -34,6 +34,8 @@ was made (`terminal`, `page`, `mcp`, or `messaging:<platform>:<profile>:<sender 
 messaging account, so it lives in the store only; the approvals trigger refuses to change it, as it refuses every other column but the status.
 Schema version 24 adds the `language` column of routines (the language tag the person set for the routine's deliverables, NULL when none: the
 project's `language` setting decides then).
+Schema version 25 adds the `nothing_code` column of tasks (#1155): why a `cancelled` task or request had nothing to do (`step_task_nothing`), NULL
+otherwise; the database refuses it on a row that is not `cancelled`.
 
 Concurrency: the database runs in WAL mode (readers never block the writer) with a 10-second busy
 timeout, and every write is one BEGIN IMMEDIATE transaction, so several agents and overlapping
@@ -62,7 +64,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-SCHEMA_VERSION = 24
+SCHEMA_VERSION = 25
 BUSY_TIMEOUT_SECONDS = 10
 PATH_ENV = "STORE_SQLITE_PATH"
 
@@ -720,6 +722,11 @@ MIGRATIONS = {
     24: ("the language a routine asks its deliverables in", [
         "ALTER TABLE routines ADD COLUMN language TEXT CHECK (language IS NULL OR language GLOB '[a-z][a-z]' "
         "OR language GLOB '[a-z][a-z]-[A-Z][A-Z]')",
+    ]),
+    # #1155: a step task that ended "nothing to do" is `cancelled`, and the column says why (a closed code); so are the tasks that depended on it and,
+    # at the end, the request. NULL everywhere else: an ordinary cancel, and every row older than the column.
+    25: ("why a cancelled task had nothing to do", [
+        "ALTER TABLE tasks ADD COLUMN nothing_code TEXT CHECK (nothing_code IS NULL OR state = 'cancelled')",
     ]),
 }
 
@@ -1701,6 +1708,7 @@ TASK_JSON = ("depends_on", "sources", "step_args", "step_footprint", "step_state
 # steps in `step_state`, and its states move through step_task_move. Its owner is the runtime's pseudo-agent, STEP_OWNER.
 STEP_OWNER = "runtime"
 STEP_KIND_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+STEP_CODE_RE = re.compile(r"[a-z][a-z0-9_]{1,40}")      # an engine code (runtime/steps.py CODE): why a task had nothing to do
 STEP_KIND_MAX = 40
 STEP_ARGS_MAX = 16 * 1024          # bytes of a step's arguments as canonical JSON
 STEP_FOOTPRINT_MAX = 20            # paths a kind may declare for one task
@@ -1843,16 +1851,21 @@ def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
     """Inside a transaction: a request whose tasks are all done becomes done; a planned request whose tasks are all
     cancelled and at least one of which was cancelled by a rejected `effect` becomes cancelled (the person turned the
     effect down and nothing else of the request can move: a cancelled task is final; it is not listed as completed, and a
-    request whose only task was stopped by `task_stop` has no rejected effect and stays as it is). Because every
+    request whose only task was stopped by `task_stop` has no rejected effect and stays as it is). Else a planned request
+    whose tasks are all done or cancelled, at least one with a `nothing_code`, becomes cancelled with the code and the note
+    of the lowest-numbered one that has one (#1155; not listed as completed; a request being cancelled is left to the
+    cancel, so that a request the person cancels never has a code). Because every
     resolving transaction runs this, the same rule ends a request an earlier rejection left planned. A wait ends
     (cleared) when its awaited row is done or cancelled, or when the task that waited is (a cancelled task waits for
     nothing), a planned task whose dependencies are all done and that has no open wait becomes ready.
     A repair that was given back (`cancelled`, its review sent back: _given_back) does not keep its request open.
     Returns (ids made ready, ids of the requests completed)."""
     ready, completed = [], []
-    for row in conn.execute("SELECT id FROM tasks WHERE state = 'planned' AND parent_id IS NULL ORDER BY id").fetchall():
-        states = [r["state"] for r in conn.execute("SELECT id, key, state FROM tasks WHERE parent_id = ?", (row["id"],)).fetchall()
-                  if not _given_back(conn, row["id"], r["key"], r["state"])]
+    for row in conn.execute("SELECT id, stop_requested_at FROM tasks WHERE state = 'planned' AND parent_id IS NULL ORDER BY id").fetchall():
+        kids = [r for r in conn.execute("SELECT id, key, state, note, nothing_code FROM tasks WHERE parent_id = ? ORDER BY id",
+                                        (row["id"],)).fetchall() if not _given_back(conn, row["id"], r["key"], r["state"])]
+        states = [r["state"] for r in kids]
+        nothing = next((r for r in kids if r["nothing_code"]), None)
         if states and all(state == "done" for state in states):
             conn.execute("UPDATE tasks SET state = 'done', updated_at = ? WHERE id = ?", (now, row["id"]))
             completed.append(row["id"])
@@ -1860,6 +1873,9 @@ def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
                 "SELECT 1 FROM pending_decisions d JOIN tasks t ON t.id = d.task_id WHERE t.parent_id = ? "
                 "AND d.kind = 'effect' AND d.status = 'resolved' AND d.resolution = 'rejected'", (row["id"],)).fetchone():
             conn.execute("UPDATE tasks SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, row["id"]))
+        elif nothing is not None and not row["stop_requested_at"] and all(state in TASK_FINAL_STATES for state in states):
+            conn.execute("UPDATE tasks SET state = 'cancelled', nothing_code = ?, note = ?, updated_at = ? WHERE id = ?",
+                         (nothing["nothing_code"], nothing["note"], now, row["id"]))
     conn.execute("UPDATE task_waits SET status = 'cleared', ended_at = ?, ended_by = 'runtime' WHERE status = 'open' "
                  "AND (awaited_id IN (SELECT id FROM tasks WHERE state IN ('done', 'cancelled')) "
                  "OR task_id IN (SELECT id FROM tasks WHERE state IN ('done', 'cancelled')))", (now,))
@@ -2448,6 +2464,43 @@ def step_task_move(conn: sqlite3.Connection, task_id: int, *, state: str, note: 
                 "VALUES (?, NULL, ?, ?, ?, ?, ?, ?)", (task_id, *item, now)).lastrowid
         ready, _completed = _refresh(conn, now)
     return {"task_id": task_id, "state": state, "pending_id": pending_id, "ready": ready}
+
+
+def step_task_nothing(conn: sqlite3.Connection, task_id: int, *, code: str, note: str, note_after: str, step_state=None) -> dict:
+    """End a running step task "nothing to do" (#1155), in one transaction: it becomes `cancelled` with the closed `code`, `note`
+    and the engine's state, its open decisions closed as a cancel closes them; every task of the same request that depends on it,
+    directly or through others, and is neither final nor `running`, becomes `cancelled` with the same code and `note_after`; then
+    the request is refreshed (_refresh). Refused for a task that is not a running step task, and for one with a stop request (the
+    stop wins). Returns the shape of step_task_move, plus "nothing" (the code) and "cancelled" (the ids of the later tasks)."""
+    if not isinstance(code, str) or not STEP_CODE_RE.fullmatch(code):
+        raise StoreError("a code is lowercase letters, digits and underscores", EXIT_USAGE)
+    note = text_arg(note, "note", NOTE_MAX, multiline=True)
+    note_after = text_arg(note_after, "note_after", NOTE_MAX, multiline=True)
+    saved = None if step_state is None else _step_state_arg(step_state)
+    now = iso(utcnow())
+    with write(conn):
+        task = _task(conn, task_id)
+        if not is_step_task(task):
+            raise StoreError(f"task {task_id} is not a step task")
+        if task["state"] != "running":
+            raise StoreError(f"task {task_id} is {task['state']}: only a running task ends with nothing to do")
+        if stop_of(conn, task_id) is not None:
+            raise StoreError(f"task {task_id} has a stop request: it does not move")
+        siblings = [row_dict(r, ("depends_on",)) for r in conn.execute(
+            "SELECT id, state, depends_on FROM tasks WHERE parent_id = ? ORDER BY id", (task["parent_id"],)).fetchall()]
+        reached = {task_id}
+        while True:      # a task depends on a lower id, but a repair adds a higher one: go on until nothing is added
+            more = {r["id"] for r in siblings if r["id"] not in reached and reached.intersection(r["depends_on"])}
+            if not more:
+                break
+            reached |= more
+        later = [r["id"] for r in siblings if r["id"] in reached and r["id"] != task_id and r["state"] not in (*TASK_FINAL_STATES, "running")]
+        _cancel_rows(conn, [task_id, *later], "code", now)
+        conn.execute("UPDATE tasks SET nothing_code = ?, note = ?, step_state = COALESCE(?, step_state) WHERE id = ?", (code, note, saved, task_id))
+        for row_id in later:
+            conn.execute("UPDATE tasks SET nothing_code = ?, note = ? WHERE id = ?", (code, note_after, row_id))
+        ready, _completed = _refresh(conn, now)
+    return {"task_id": task_id, "state": "cancelled", "pending_id": None, "ready": ready, "nothing": code, "cancelled": later}
 
 
 def step_state_save(conn: sqlite3.Connection, task_id: int, step_state) -> dict:
@@ -4262,6 +4315,11 @@ def source_latest(conn: sqlite3.Connection, source_id: str):
 def source_versions(conn: sqlite3.Connection, source_id: str) -> list:
     """Every version of a source, oldest first."""
     return [_version_dict(r) for r in conn.execute("SELECT * FROM source_versions WHERE source_id = ? ORDER BY version", (source_id,))]
+
+
+def source_versions_newest(conn: sqlite3.Connection, source_id: str, limit: int) -> list:
+    """The newest `limit` versions of a source, newest first (the page's list: a mailbox read every hour has thousands)."""
+    return [_version_dict(r) for r in conn.execute("SELECT * FROM source_versions WHERE source_id = ? ORDER BY version DESC LIMIT ?", (source_id, limit))]
 
 
 def source_version_count(conn: sqlite3.Connection, source_id: str) -> int:

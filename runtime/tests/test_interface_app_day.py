@@ -45,8 +45,9 @@ console.log(JSON.stringify({
         "the decision's own kind and title, the time in the runtime's zone"
     assert ready["delegated"] == [{"id": 60, "kind": "decision", "title": "Decision 60", "time": "12:05", "agent": A1, "delegation": "copy-reviews"}], \
         "a decision whose read failed is named by its number, never by an invented title"
-    assert out["missing"] == {"state": "error", "day": DAY, "error": out["newer"]} and out["newer"] == "This needs a newer openhora service."
-    assert out["failed"] == {"state": "error", "day": DAY, "error": ""}, "any other failure: the block's own sentence"
+    assert out["missing"] == {"state": "error", "day": DAY, "said": {"kind": "newer", "text": out["newer"], "retry": False}}
+    assert out["newer"] == "This needs a newer openhora service."
+    assert out["failed"] == {"state": "error", "day": DAY, "said": {"kind": "failed", "text": "This could not be read.", "retry": True}}
 
 
 def day_prelude(**kwargs) -> str:

@@ -14,6 +14,8 @@ from __future__ import annotations
 import copy
 import json
 
+import pytest
+
 from test_interface_app_detail import AGENTS, PID, PLANNING, STATUS, fixture, node, prelude, shown
 from test_interface_blocks import needs_node
 
@@ -68,7 +70,9 @@ def expected(key: str, status: dict) -> dict:
                 todo.append(row)
     waiting = [{"id": f"decision:{d['id']}", "title": d["title"], "agent": shown(d.get("agent")), "state": "waiting for you", "extra": f"{named(d, status)}waits for you: {d['kind']}"}
                for d in decisions]
-    return {"state": "ready", "room": dict(rooms())[key], "waiting": waiting, "todo": todo, "doing": doing, "done": []}
+    # no clock is given: a room with a task that ended says that its Done column is being read
+    ended = any(area(t.get("agent"))[0] == key and t["state"] == "done" and t.get("done_at") for r in status["requests"] for t in r["tasks"])
+    return {"state": "ready", "room": dict(rooms())[key], "waiting": waiting, "todo": todo, "doing": doing, "done": [], **({"doneLoading": "Loading..."} if ended else {})}
 
 
 @needs_node
@@ -108,26 +112,25 @@ const KEYS = """ + json.dumps([k for k, _ in rooms()]) + r""";
 console.log(JSON.stringify(KEYS.flatMap((k) => boardOf({ id: k, status: STATUS, agents: AGENTS }).todo)));
 """)
     rows = {r["id"]: r for r in out}
-    assert rows[f"task:{ready[0]['id']}"]["held"] == {"reason": "dispatch off", "command": "the run-next command"}
+    assert rows[f"task:{ready[0]['id']}"]["held"] == {"reason": "openhora is not starting tasks by itself now.", "command": "the run-next command"}
     assert "held" not in rows[f"task:{ready[1]['id']}"] and "extra" not in rows[f"task:{ready[1]['id']}"], "a task that waits its turn is not held (REQ-42)"
-    assert "held" not in rows[f"task:{ready[2]['id']}"] and rows[f"task:{ready[2]['id']}"]["extra"] == "held: stopped", "no command to copy: the reason alone"
+    assert "held" not in rows[f"task:{ready[2]['id']}"] and rows[f"task:{ready[2]['id']}"]["extra"] == "held: The agent is stopped, so it starts nothing.", \
+        "no command to copy: the reason alone, in the page's words"
 
 
 @needs_node
-def test_a_room_no_agent_stands_in_a_failed_read_and_a_board_not_read_yet(tmp_path):
+def test_a_room_no_agent_stands_in_and_a_board_not_read_yet(tmp_path):
     taken = {k for k, _ in rooms()}
     unknown = next(f"room-{n}" for n in range(100) if f"room-{n}" not in taken)
     out = node(tmp_path, r"""
 import { boardOf, rowTarget } from "@JS@/app/models/board.js";
 const STATUS = """ + json.dumps(STATUS) + r""";
 const AGENTS = """ + json.dumps(AGENTS) + r""";
-const lost = { status: 0, word: "network", message: "The service could not be reached. Is it still running?", next: null };
 console.log(JSON.stringify({ unknown: boardOf({ id: """ + json.dumps(unknown) + r""", status: STATUS, agents: AGENTS }),
-  failed: boardOf({ id: "reception", status: null, agents: AGENTS, errors: [lost, null] }), waiting: boardOf({ id: "reception", status: null, agents: AGENTS }),
+  waiting: boardOf({ id: "reception", status: null, agents: AGENTS }),
   targets: ["decision:7", "task:12", "task:x", "12", "decision:1234567890"].map(rowTarget) }));
 """)
-    assert out["unknown"] == {"state": "error", "room": unknown, "error": f'This project has no room "{unknown}".'}
-    assert out["failed"] == {"state": "error", "room": "Reception", "error": "The service could not be reached. Is it still running?"}
+    assert out["unknown"] == {"state": "error", "room": unknown.capitalize().replace("-", " "), "error": f'This project has no room "{unknown}".'}
     assert out["waiting"] is None, "nothing is drawn before both reads answered"
     assert out["targets"] == [{"kind": "card", "decision": 7}, {"kind": "task", "task": 12}, None, None, None]
 
@@ -242,7 +245,7 @@ sheet.el.querySelector(".wb-blk-tfail button").click();
 await settle();
 console.log(JSON.stringify({ name: sheet.name, text: sheet.el.textContent, again: calls.filter((c) => c[0] === "status").length - before, writes: writes() }));
 """)
-    assert out["name"] == "Reception board" and "The service could not be reached" in out["text"]
+    assert out["name"] == "Reception board" and "This could not be read." in out["text"] and "could not be reached" not in out["text"]
     assert out["again"] == 1 and out["writes"] == [], "Try again reads the board again"
 
 
@@ -296,3 +299,28 @@ console.log(JSON.stringify({ text: frame.overlay.children[0].textContent, words:
 """)
         texts.append(out)
     assert all(out["words"] in out["text"] for out in texts), "the note is drawn under the columns and under the empty board"
+
+
+@needs_node
+@pytest.mark.parametrize("end, error, said", [("2026-10-01T00:00:00Z", True, True), ("2999-01-01T00:00:00Z", True, False), ("2026-10-01T00:00:00Z", False, False)],
+                         ids=["over-and-failed", "on-and-failed", "over-and-read"])
+def test_a_clock_whose_day_is_over_and_whose_read_failed_counts_as_not_read(tmp_path, end, error, said):
+    status = {"requests": [{"id": 1, "title": "Bread", "tasks": [{"id": 2, "title": "Bake", "state": "planned"},
+                                                                  {"id": 3, "title": "Sell", "state": "done", "done_at": "2026-09-30T09:00:00Z"}]}],
+              "pending": [], "held": []}
+    out = node(tmp_path, prelude(status=status) + r"""
+import { mount } from "@JS@/app/mount/board.js";
+import { DONE_WORDS } from "@JS@/app/models/board.js";
+const at = `#/p/${PID}/object/board/reception`;
+const frame = createDesktopFrame({ backdrop });
+const clock = { day_start: "2026-09-30T00:00:00Z", day_end: """ + json.dumps(end) + r""", offset_minutes: 0 };
+const failed = """ + json.dumps(error) + r""" ? { status: 500, word: "internal", message: "" } : null;
+const values = { status: """ + json.dumps(status) + r""", agents: { agents: [] }, clock };
+const stub = context(at, { frame });
+stub.reads = { use: (key) => ({ state: () => ({ value: values[key.read], error: key.read === "clock" ? failed : null, loaded: true }), reload() {}, release() {} }) };
+mount(stub).update(stub);
+await settle();
+const text = frame.overlay.children[0].textContent;
+console.log(JSON.stringify({ said: text.includes(DONE_WORDS.noClock), done: text.includes("Sell") }));
+""")
+    assert out == {"said": said, "done": not said}

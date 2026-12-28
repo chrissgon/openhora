@@ -58,7 +58,7 @@ def test_migration_12_adds_the_four_columns_and_a_store_at_11_migrates_and_keeps
         store.open_db(path)
     assert refused.value.code == store.EXIT_NOT_CONFIGURED
     out = store.init_db(path)
-    assert out["migrated_from"] == 11 and out["applied"] == [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24] and out["schema_version"] == 24
+    assert out["migrated_from"] == 11 and out["applied"] == [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25] and out["schema_version"] == 25
     conn = store.open_db(path)
     names = [r["name"] for r in conn.execute("PRAGMA table_info(tasks)")]
     assert all(c in names for c in COLUMNS)
@@ -68,7 +68,7 @@ def test_migration_12_adds_the_four_columns_and_a_store_at_11_migrates_and_keeps
 
 
 def test_the_version_row_and_the_migrations_table_name_the_step_task():
-    assert store.SCHEMA_VERSION == 24 and "step task" in store.MIGRATIONS[12][0] and "without the web" in store.MIGRATIONS[13][0]
+    assert store.SCHEMA_VERSION == 25 and "step task" in store.MIGRATIONS[12][0] and "without the web" in store.MIGRATIONS[13][0]
     assert store.STEP_OWNER == "runtime"
 
 
@@ -355,3 +355,123 @@ def test_pending_resolve_never_takes_lapsed(conn):
     with pytest.raises(store.StoreError):
         store.pending_resolve(conn, pending_id, resolution="lapsed", by="user")
     assert store.pending_get(conn, pending_id)["status"] == "open"
+
+
+# --- a step that ends "nothing to do" (#1155) -----------------------------------------------------------------------------------------------------------
+
+NOTHING = {"code": "no_posts_planned", "note": "Nothing to do: the test's sentence.", "note_after": "Not needed: the test's sentence."}
+
+
+def chain(conn, *items):
+    """One request with the step tasks `items` ((key, depends_on keys)): {key: id} and the request's id."""
+    made, request = {}, None
+    for key, depends_on in items:
+        added = store.step_task_add(conn, key=key, title=key.title(), text="x", step="ingest", request_id=request, depends_on=list(depends_on))
+        made[key], request = added["task"], added["request"]
+    return made, request
+
+
+def claim(conn, task_id):
+    assert store.task_claim(conn, task_id)["task"] is not None
+
+
+def end_nothing(conn, task_id, **changes):
+    claim(conn, task_id)
+    return store.step_task_nothing(conn, task_id, **{**NOTHING, **changes})
+
+
+def states(conn, ids):
+    return {key: store.task_get(conn, task_id)["state"] for key, task_id in ids.items()}
+
+
+def test_an_independent_task_still_runs_and_the_request_closes_only_after_it_still_with_the_code(conn):
+    ids, request = chain(conn, ("topics", ()), ("other", ()))
+    out = end_nothing(conn, ids["topics"])
+    assert out["state"] == "cancelled" and out["nothing"] == "no_posts_planned" and out["cancelled"] == [] and out["pending_id"] is None
+    assert states(conn, ids) == {"topics": "cancelled", "other": "ready"} and store.task_get(conn, request)["state"] == "planned"
+    claim(conn, ids["other"])
+    store.step_task_move(conn, ids["other"], state="done")
+    top = store.task_get(conn, request)
+    assert (top["state"], top["nothing_code"], top["note"]) == ("cancelled", "no_posts_planned", NOTHING["note"])
+    assert store.task_get(conn, ids["other"])["state"] == "done" and store.task_get(conn, ids["other"])["nothing_code"] is None
+
+
+def test_later_tasks_reached_through_another_are_cancelled_a_done_one_stays_and_the_request_is_not_completed(conn):
+    ids, request = chain(conn, ("topics", ()), ("copy", ("topics",)), ("brief", ("copy",)), ("kept", ("topics",)))
+    conn.execute("UPDATE tasks SET state = 'done' WHERE id = ?", (ids["kept"],))
+    out = end_nothing(conn, ids["topics"])
+    assert out["cancelled"] == [ids["copy"], ids["brief"]] and out["ready"] == []
+    assert states(conn, ids) == {"topics": "cancelled", "copy": "cancelled", "brief": "cancelled", "kept": "done"}
+    for key in ("copy", "brief"):
+        row = store.task_get(conn, ids[key])
+        assert (row["nothing_code"], row["note"]) == ("no_posts_planned", NOTHING["note_after"])
+    assert store.task_get(conn, ids["kept"])["nothing_code"] is None
+    assert store.task_get(conn, request)["state"] == "cancelled" and store.task_get(conn, request)["note"] == NOTHING["note"]
+    with conn:
+        assert request not in store._refresh(conn, "2026-12-28T00:00:00.000000Z")[1]
+
+
+def test_a_failed_task_keeps_the_request_open_and_its_retry_to_done_closes_it(conn):
+    ids, request = chain(conn, ("topics", ()), ("other", ()))
+    claim(conn, ids["other"])
+    store.step_task_move(conn, ids["other"], state="failed", note="x")
+    end_nothing(conn, ids["topics"])
+    assert store.task_get(conn, request)["state"] == "planned"
+    store.task_retry(conn, ids["other"])
+    claim(conn, ids["other"])
+    store.step_task_move(conn, ids["other"], state="done")
+    assert store.task_get(conn, request)["state"] == "cancelled" and store.task_get(conn, request)["nothing_code"] == "no_posts_planned"
+
+
+def test_a_request_the_person_cancels_has_no_code_and_one_being_cancelled_is_not_ended_as_nothing_to_do(conn):
+    ids, request = chain(conn, ("topics", ()), ("copy", ("topics",)))
+    store.request_cancel(conn, request, by="user")
+    assert store.task_get(conn, request)["state"] == "cancelled" and store.task_get(conn, request)["nothing_code"] is None
+    ids, request = chain(conn, ("topics", ()), ("other", ()))
+    end_nothing(conn, ids["topics"])
+    conn.execute("UPDATE tasks SET stop_requested_at = 'x', stop_requested_by = 'user' WHERE id = ?", (request,))
+    conn.execute("UPDATE tasks SET state = 'done' WHERE id = ?", (ids["other"],))
+    with conn:
+        store._refresh(conn, "2026-12-28T00:00:00.000000Z")
+    assert store.task_get(conn, request)["state"] == "planned", "the end of a cancel is the cancel's, never `nothing to do`"
+
+
+def test_step_task_nothing_refuses_a_task_that_is_not_a_running_step_task_or_is_being_stopped(conn):
+    ids, request = chain(conn, ("topics", ()), ("copy", ()))
+    with pytest.raises(store.StoreError):
+        store.step_task_nothing(conn, ids["topics"], **NOTHING)          # ready, not running
+    with pytest.raises(store.StoreError):
+        store.step_task_nothing(conn, request, **NOTHING)                # a request
+    made = store.request_add(conn, title="Skill", text="x", flow="demo", tasks=skill_plan())
+    skill = made["tasks"][0]["id"]
+    claim(conn, skill)
+    with pytest.raises(store.StoreError):
+        store.step_task_nothing(conn, skill, **NOTHING)
+    claim(conn, ids["topics"])
+    with pytest.raises(store.StoreError):
+        store.step_task_nothing(conn, ids["topics"], **{**NOTHING, "code": "Not A Code"})
+    store.task_stop(conn, ids["topics"], by="user")
+    with pytest.raises(store.StoreError):
+        store.step_task_nothing(conn, ids["topics"], **NOTHING)
+    assert store.task_get(conn, ids["topics"])["state"] == "running"
+
+
+def test_migration_25_keeps_every_row_and_the_code_stands_only_on_a_cancelled_one(tmp_path):
+    path = tmp_path / "twentyfour.sqlite"
+    old = sqlite3.connect(path)
+    old.execute("CREATE TABLE schema_version (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL, description TEXT NOT NULL)")
+    for version in range(1, 25):
+        for statement in store.MIGRATIONS[version][1]:
+            old.execute(statement)
+        old.execute("INSERT INTO schema_version VALUES (?, '2026-12-28T00:00:00.000000Z', 'x')", (version,))
+    old.execute("INSERT INTO tasks (title, text, state, created_at, updated_at) VALUES ('Old', 'An old request.', 'planned', 'a', 'a')")
+    old.commit()
+    old.close()
+    out = store.init_db(path)
+    assert out["applied"] == [25]
+    conn = store.open_db(path)
+    assert store.task_get(conn, 1)["title"] == "Old" and store.task_get(conn, 1)["nothing_code"] is None
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("UPDATE tasks SET nothing_code = 'no_reply' WHERE id = 1")
+    conn.execute("UPDATE tasks SET state = 'cancelled' WHERE id = 1")
+    conn.execute("UPDATE tasks SET nothing_code = 'no_reply' WHERE id = 1")
