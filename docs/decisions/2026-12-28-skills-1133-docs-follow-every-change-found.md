@@ -6,4 +6,4 @@
 
 **Rejected.** Asking with one change recommended (today's rule): in the stored runs of the first version of the case, the smaller model did the useful thing in 4 of 4.
 
-**What is not shown yet.** No model was run for this text.
+**What the tests showed.** The lab evidence of the Claude models is committed (events 20261228T074559Z-04c61e34 and 20261228T074910Z-21d59064). The models run through OpenRouter are not measured yet for this text.
