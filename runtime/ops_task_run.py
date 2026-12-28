@@ -191,7 +191,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
     cfg, store, task = ctx["cfg"], ctx["store"], started["task"]
     skill, meta, known, keys = task["skill"], started["meta"], started["known"], started["keys"]
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
-    limits = ops_runs.task_limits(task, budget)    # the task's own cost and time limits (R24) beside the run's budget
+    # the task's own cost and time limits (R24) beside the run's budget and the ceiling of the model (#1590)
+    limits = ops_runs.task_limits(task, budget, lab.reference(routing["model"]).get("task_ceiling_usd"))
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],
@@ -312,8 +313,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         finish = (lambda copy, _root: [deps_sets.remove(copy, r["produces"]) for r in installed]) if installed else None
         if current is None and not installed and not gate and not carried:
             prepare = None
-        total = {}      # a task's own cost limit is for every start of the run together (R24); the day's smaller budget, when in force, too
-        if task.get("max_cost_usd") is not None:
+        total = {}      # the cost limit is for every start of the run together (R24, #1590), whoever set it
+        if limits["max_cost"] is not None:
             price = price_table.price_of(ops_models.price_table(ctx)[0], lab.names_of(routing["model"]))
             total["cost_of"] = lambda folder: costs.attempt_cost(folder, price)
         with lab.session(), ops_runs._key_in_environment(routing, keys):
