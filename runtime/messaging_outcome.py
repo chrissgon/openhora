@@ -58,6 +58,12 @@ def _card_fields(item: dict) -> dict:
     return out
 
 
+def names(item) -> bool:
+    """Whether the outcome of this decision may say its title: only then can a title found in the sentence be the item's, not a word of the sentence ("Google", "removed")."""
+    fields = _card_fields(item)
+    return bool(fields.get("title") or fields.get("task"))
+
+
 def sentence(item, result, cfg=None):
     """The outcome of an approved effect in the project's language, or None (see the module's text). Dates are said in the language (phrases.localize_dates) by the
     bridge's send point, like every other text."""

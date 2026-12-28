@@ -327,3 +327,28 @@ def test_every_registered_effect_word_is_on_the_closed_list_or_is_shown_again():
     assert set(item_name.AT_ONCE) == set(CLOSED)
     assert set(effects.KINDS) - set(item_name.AT_ONCE) == {"create", "push", "publish", "write", "send"}
     assert set(operations.EFFECT_APPROVAL_WORDS) - set(item_name.AT_ONCE) == {"create", "write", "send", "send-own", "publish"}
+
+
+def test_the_promise_to_cancel_is_made_only_for_the_project_the_next_line_goes_to(world, tmp_path):
+    """Two projects may each hold a request 12, and "cancel request 12" goes to the chat's current project."""
+    path = tmp_path / "second-shop"
+    path.mkdir()
+    world.config["channels"] = {"messaging": GRANTS}
+    world.projects.append({"id": bridge.shell_kit.project_id(str(path)), "name": "second-shop", "path": str(path), "data_dir": str(tmp_path / "data2")})
+    own = {p["path"]: {n: plan(n) | {"task_id": 12}} for n, p in enumerate(world.projects, 1)}
+    world.fake.answers["pending"] = lambda project, pending_id=None, **k: own[project][pending_id] if pending_id is not None else {"pending": list(own[project].values())}
+    requests(world)
+    world.bridge = world.make()
+    world.bridge.tick()
+    world.say("sim")
+    world.say("approve 2")
+    assert approvals(world) == [(2, "b" * 64)] and world.texts()[-1] == "I approved item 2: request 12: Launch page 12."
+
+
+@pytest.mark.parametrize("title,name", [("Google", "Google"), ("removed", "removed"), ("   ", "Calendar: removed event")])
+def test_a_title_that_is_empty_or_a_word_of_the_outcome_is_still_named(world, title, name):
+    world.fake.answers["approve"] = {"result": {"done": True, "operation": "cancel", "account": "google"}}
+    rows = listed(world, effect(1, "calendar", [["CARD_CAL_DROP_TITLE", {"title": title}]], title="Calendar: removed event"), event(2, "Dentist"))
+    assert rows[0] == f"1. request: {name}"
+    world.say("approve 1")
+    assert wait_for(lambda: world.texts()[-1].startswith(f"I approved item 1: {name}. "))

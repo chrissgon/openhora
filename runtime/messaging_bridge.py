@@ -1986,8 +1986,9 @@ class Bridge(shell_kit.Jobs):
         if not place:
             self.reply(chat, self.t("APPROVED", project=project, id=number), project)
             return
-        # "ask me to cancel it" is said only when it is true: a plan, or new tasks that join the request, and a sender who may cancel
-        cancels = (kind == "plan" or (item.get("payload") or {}).get("what") == "subtasks") and self.ops.operations.permitted("cancel", CHANNEL, self.settings(project)["policy"], None, self.key(chat))
+        # "ask me to cancel it" is said only when it is true: a plan, or new tasks that join the request, a sender who may cancel, and the project the next line goes to (the request's number says no project)
+        here = self.project_of(chat, self.projects_for(chat) or [project])["id"] == project["id"]
+        cancels = here and (kind == "plan" or (item.get("payload") or {}).get("what") == "subtasks") and self.ops.operations.permitted("cancel", CHANNEL, self.settings(project)["policy"], None, self.key(chat))
         self.reply(chat, self.t("LP_APPROVED_CANCEL" if cancels else "LP_APPROVED", project=project, n=place[0], name=place[1]), project)
 
     def approve_effect(self, project: dict, chat: str, item: dict, card, typed_hash=None, place=None) -> None:
@@ -2043,7 +2044,7 @@ class Bridge(shell_kit.Jobs):
             try:
                 done = self.run_op(project, "approve", kind=ask, sender=chat, pending_id=number, sha256=shown)
                 said = outcome.sentence(item, (done or {}).get("result") if isinstance(done, dict) else None, settings)
-                if place and (not said or place[1].rstrip("…") not in said):      # the reply names the item the position chose
+                if place and (not said or not outcome.names(item) or place[1].rstrip("…") not in said):      # the reply names the item the position chose
                     named = self.t("LP_APPROVED", cfg=settings, n=place[0], name=place[1])
                     said = f"{named} {said}" if said else named
                 self.reply(chat, said or self.t("APPROVED", cfg=settings, id=number), project)      # what was done in plain words, else the plain approval

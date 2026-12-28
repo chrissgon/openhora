@@ -43,7 +43,7 @@ def plain(title, cfg=None) -> str:
 
 def request(number, row, fallback, cfg=None) -> str:
     """"request 12: <title>": the title of the request's row (`plan.request_title`), else `fallback` (the decision's own title). The number is at the start and is never cut."""
-    title = plan.request_title(row) if isinstance(row, dict) else ""
+    title = snapshot_text.one_line(plan.request_title(row), NAME_MAX) if isinstance(row, dict) else ""
     return snapshot_text.one_line(phrases.text("LP_REQUEST", cfg, id=number, title=title or plain(fallback, cfg)), NAME_MAX)
 
 
@@ -55,9 +55,9 @@ def effect(item: dict, groups=(), owner: bool = False, cfg=None) -> str:
         keys, field = found
         shown = phrases.card_without_private(card, owner, groups)
         for key in keys:
-            values = [fields.get(field) for name, fields in shown if name == key]
-            if values and values[0] not in (None, "", "-"):
-                name = snapshot_text.one_line(values[0], NAME_MAX)
+            values = [fields.get(field) for line, fields in shown if line == key]
+            name = snapshot_text.one_line(values[0], NAME_MAX) if values and values[0] is not None else ""
+            if name not in ("", "-"):
                 if len(values) > 1:
                     more = phrases.text("NW_ITEMS_MORE", cfg, n=len(values) - 1)
                     name = snapshot_text.one_line(values[0], NAME_MAX - len(more) - 1) + " " + more
