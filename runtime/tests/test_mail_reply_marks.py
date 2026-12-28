@@ -57,6 +57,25 @@ def test_a_number_written_another_way_is_not_lost(monkeypatch):
     assert mail_reply_compose.worded({"cfg": {}}, "messaging", "s", "s\u00e3o 1.800 \u00e0s 15h")[1] is True
 
 
+@pytest.mark.parametrize("language,body,answer,kept", [
+    ("en", "thank them for 6 years, the price stays at $240", "Thank you for six years with us. The price stays at $240.", True),      # the development line ra-015
+    ("pt-BR", "somos 2 e chegamos dia 12", "Somos duas e chegamos no dia doze.", True),
+    ("es", "somos 3", "Seremos tres.", True), ("fr", "on sera 5", "Nous serons cinq.", True), ("de", "wir sind 5", "Wir sind f\u00fcnf.", True), ("it", "siamo in 8", "Saremo in otto.", True),
+    ("en", "thank them for 6 years, the price stays at $240", "Thank you for six years with us. The price stays the same.", False),      # an amount
+    ("en", "see you at 7", "See you soon.", False),      # an hour
+    ("pt-BR", "a nota 3371 venceu dia 5", "A nota 3371 venceu.", False),      # a day
+    ("pt-BR", "a nota 3371 venceu dia 5", "A nota venceu no dia 5.", False),      # a document
+    ("en", "we are 2", "We are twenty-two.", False),
+    ("en", "invoice 2 is late", "The invoice is due.", False),      # "due" is two in Italian only
+    ("it", "siamo in 6", "Sei gentile, ci saremo.", False),      # "sei" is also "you are"
+    ("pt-BR", "quero 1 vaga", "Quero um lugar.", False),
+])
+def test_a_small_number_the_model_writes_as_a_word_is_not_lost_and_any_other_is(monkeypatch, language, body, answer, kept):
+    monkeypatch.setattr(mail_compose, "available", lambda *a: True)
+    monkeypatch.setattr(mail_compose, "write", lambda *a, **k: {"composed": True, "body": answer, "subject": None})
+    assert mail_reply_compose.worded({"cfg": {"language": language}}, "messaging", "s", body) == ((answer, True) if kept else (body, False))
+
+
 @pytest.mark.parametrize("line,calls", [
     ("responde o email 1 dizendo que aceito a proposta", 1),
     ("responde o email 1 dizendo: aceito a proposta", 0),

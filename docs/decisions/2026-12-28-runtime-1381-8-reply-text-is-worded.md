@@ -10,4 +10,4 @@
 
 **Rejected.** A shorter list for the cases the lists got right: it is a list again.
 
-**Limits.** A number the model writes in words or in another form ("5 pm" as "17:00") keeps the person's words. A lost name or day is not checked by code: the card shows the whole text.
+**Limits.** A number the model writes in another form ("5 pm" as "17:00"), or in words outside 2 to 12, keeps the person's words. A lost name or day is not checked by code: the card shows the whole text.

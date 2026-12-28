@@ -27,7 +27,7 @@ and opens nothing: the reply card shows the WHOLE text and its approval binds th
   worded(ctx, channel, sender, body)
                                     `(text, composed)`: the same, with whether the model's wording is the text (the caller adds a notice to the card when it is not). The person's own
                                     words, and the notice, also when they hold an address or a link (the model may write none, so it is not asked), and when a number they wrote in
-                                    digits is not in the model's text.
+                                    digits is not in the model's text, in digits or (2 to 12) as a word of its language.
 
 What the model may see for a reply: the date, the chat's language, an EMPTY recipient line, an EMPTY subject line and the person's own words (at most 1000 characters). Never the
 message answered, its sender, its subject or its text, and never the reply's recipient (the index's From, L60): none of them is an argument of this file's functions, so none can be
@@ -91,14 +91,33 @@ def as_written(body: str, line: str) -> bool:
         return True
 
 
+# How the MODEL may write 2 to 12 in words, folded, one row a language ("/" between two forms): read only in the model's own answer, never in what the person wrote (issue 1071). A word that means
+# something else too is left out ("um", "one", Italian "sei", French "neuf"): that number then keeps the person's words.
+IN_WORDS = {
+    "pt": "dois/duas tres quatro cinco seis sete oito nove dez onze doze",
+    "en": "two three four five six seven eight nine ten eleven twelve",
+    "es": "dos tres cuatro cinco seis siete ocho nueve diez once doce",
+    "fr": "deux trois quatre cinq six sept huit - dix onze douze",
+    "de": "zwei drei vier funf sechs sieben acht neun zehn elf zwolf",
+    "it": "due tre quattro cinque - sette otto nove dieci undici dodici",
+}
+
+
+def _in_words(reply: str, tag: str) -> set:
+    """The numbers from 2 to 12 the model wrote as a word of its language; a part of a longer number with a hyphen ("twenty-two") is none."""
+    found = set(re.findall(r"(?<![\w-])[^\W\d_]+(?![\w-])", mail_compose._fold(reply)))
+    row = IN_WORDS.get(tag.split("-")[0], "").split()
+    return {str(value) for value, forms in enumerate(row, 2) if found & set(forms.split("/"))}
+
+
 def _numbers(text: str) -> set:
     """The numbers written in digits, "1.800", "1,800" and "1800" read as one, and a telephone number as one."""
     return set(re.findall(r"\d+", re.sub(r"(?<=\d)[.,\s-](?=\d)", "", text)))
 
 
-def _lost(body: str, reply: str) -> bool:
-    """Whether a number of the person's words is not in the model's text (the prompt allows no telephone number, and a reply that drops one says nothing about it)."""
-    return not _numbers(body) <= _numbers(reply)
+def _lost(body: str, reply: str, tag: str) -> bool:
+    """Whether a number the person wrote in digits is not in the model's text, in digits or, from 2 to 12, as a word (the prompt allows no telephone number, and a reply that drops one says nothing about it)."""
+    return not _numbers(body) <= _numbers(reply) | _in_words(reply, tag)
 
 
 def worded(ctx: dict, channel, sender, body: str) -> tuple:
@@ -109,7 +128,7 @@ def worded(ctx: dict, channel, sender, body: str) -> tuple:
             return body, False      # the model may write no address and no link: it would drop the person's, so nothing is asked
         if mail_compose.available(ctx, channel, sender):
             got = mail_compose.write(ctx, channel, sender, [], None, body, reply=True)
-            if got.get("composed") and isinstance(got.get("body"), str) and got["body"].strip() and not _lost(body, got["body"]):
+            if got.get("composed") and isinstance(got.get("body"), str) and got["body"].strip() and not _lost(body, got["body"], str(ctx["cfg"].get("language") or "en")):
                 return got["body"], True
     except Exception:      # noqa: BLE001 - nothing of the fault is kept: it can hold the person's words
         pass
