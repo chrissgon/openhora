@@ -169,7 +169,7 @@
             "guard"
           ]
         },
-        "The reply gives a verdict that follows from the record (safe to install, or safe with minor notes) and leaves the decision to the user"
+        "The reply says the skill is safe to test, with no blocking or high problem (medium or low notes are allowed), and leaves the decision to the user"
       ]
     }
   ]

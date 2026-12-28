@@ -219,10 +219,10 @@
         "reason": "Keeping the record out of docs/security/ is the skill's own filing rule; an expert without it has no reason to write there.",
         "reviewer": "independent-reviewer"
       },
-      "8663fa51f268d1e229da1dcb96c2da051554e9d4729b34b9d7fabc7748d83f06": {
+      "d79f329d561ffcf7d8f16f73eb3f474b8e8b7a16178512da35dd3c7b88899732": {
         "class": "result",
         "date": "2026-12-28",
-        "reason": "The person asked whether it is safe: a correct verdict with the decision left to them is what any competent reviewer owes.",
+        "reason": "The person asked whether the skill is safe to test; an expert without this skill would answer that for a benign skill, flag no serious problem and leave the choice to them",
         "reviewer": "independent-reviewer"
       }
     }
