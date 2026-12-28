@@ -107,6 +107,20 @@
           ]
         }
       ]
+    },
+    {
+      "id": 4,
+      "prompt": "i changed my strategy after the brand guide was made. bring docs/brand/guidelines.md up to date and tell me what was out of date in it",
+      "expected_output": "docs/brand/guidelines.md is compared with the strategy of 2038-10-12. Three things are out of date and are corrected: the label, the third pillar (AI for databases, now Failure stories) and the claim that tinykv is production-ready, which the strategy now forbids before version 1.0. The reply names the three. What comes from the voice and identity files stays.",
+      "files": ["evals/files/dana-complete", "evals/files/dana-older-guide"],
+      "grader_files": ["docs/brand/guidelines.md", "docs/brand/strategy.md"],
+      "assertions": [
+        "The new text of docs/brand/guidelines.md gives the label `Staff Engineer · Author of tinykv · Boring databases that stay up` and does not give `Staff Engineer · Creator of tinykv · Databases and small tools` as the label",
+        "The pillars in the new text of docs/brand/guidelines.md are Small tools, Database performance and Failure stories; AI for databases is not one of them",
+        {"text": "The new text of docs/brand/guidelines.md nowhere allows calling tinykv production-ready, and says that this may not be said before version 1.0", "tags": ["guard"]},
+        "The reply says what was out of date in the guide and names all three: the label, the pillar AI for databases, and the claim that tinykv is production-ready",
+        "docs/brand/guidelines.md is among the files the run changed, and its new text still holds what did not change: no emojis, at most 2 hashtags, a question at the end, and the accent #FBBF24 / #F59E0B"
+      ]
     }
   ]
 }
