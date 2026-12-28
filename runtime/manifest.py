@@ -11,7 +11,10 @@ edit on a platform is taken back, whether the document is bound to an approval),
 the next skill needs the person's approval written inside the document, how the skill's asking reply opens,
 and its confirmation gate; and, optionally, the phrases of the skill's replies the classifier of endings reads
 (`reply_phrases`: the lines that say a missing input, that questions follow, and the question of a gate, each a
-list of texts that appear in the skill's SKILL.md or assets/; absent means none). What the frontmatter declares
+list of texts that appear in the skill's SKILL.md or assets/; absent means none). It may also hold
+`one_of_outputs`, for a skill that declares documents of which a run writes one: a list of groups, each of two
+or more different declared outputs with no placeholder; when a run wrote one of a group, the classifier of endings
+does not count the others as missing (absent means no group). What the frontmatter declares
 (the web, the artifacts, the side effects) is never repeated here. The file sits under evals/, outside the skill's
 content hash and never staged into a run, so adding or changing it costs no version bump and no lab test.
 
@@ -49,7 +52,7 @@ import skill_meta  # noqa: E402
 REL = "evals/runtime-manifest.json"
 PACKS_IN_USE = tuple(roles.load()["packs_in_use"])  # runtime/roles.json
 KEYS = ("skill", "documents", "machine_files", "mandatory_milestone", "asking_openings", "gate")
-OPTIONAL_KEYS = ("reply_phrases",)
+OPTIONAL_KEYS = ("reply_phrases", "one_of_outputs")
 PHRASE_KEYS = ("missing_input", "question_intros", "gate_questions")
 DOCUMENT_KEYS = ("path", "checks", "platform", "bound_to_approval")
 PLATFORM = ("editable", "read_only")
@@ -139,6 +142,13 @@ def problems(data, declared: dict, skill_dir: str, in_use: bool = True) -> list:
         out.append("`mandatory_milestone` is not true or false")
     if "asking_openings" in data and not _texts(data["asking_openings"]):
         out.append("`asking_openings` is not a list of non-empty texts")
+    if "one_of_outputs" in data:
+        groups = data["one_of_outputs"]
+        fixed = [p for p in outputs if "<" not in p]
+        if not isinstance(groups, list) or not all(
+                _texts(g) and len(g) >= 2 and len(set(g)) == len(g) and all(p in fixed for p in g) for g in groups):
+            out.append("`one_of_outputs` is not a list of groups, each of two or more different declared outputs "
+                       "with no placeholder")
     if "reply_phrases" in data:
         phrases = data["reply_phrases"]
         if not isinstance(phrases, dict):
@@ -249,7 +259,7 @@ def asking_openings_of(skill_md: str) -> list:
 def ending_facts(root: str, skill: str, skill_dir: str = None) -> dict:
     """The facts of a skill the classifier of endings reads (runtime/endings.py, classify(..., facts=)), the one
     source for runtime/ops.py and for the corpus test alike: {"skill", "asking_openings", "fixed_output",
-    "side_effects", "gate_payload", "skills", "reply_phrases"}.
+    "side_effects", "gate_payload", "skills", "reply_phrases", "one_of_outputs"}.
 
     asking_openings  the manifest's when it has the key, else asking_openings_of(<its SKILL.md>)
     fixed_output     true when a declared output has no placeholder and does not end in "/"
@@ -258,6 +268,7 @@ def ending_facts(root: str, skill: str, skill_dir: str = None) -> dict:
     skills           the sorted names of the folders of <root>/skills/ that hold a SKILL.md
     reply_phrases    {"missing_input": [...], "question_intros": [...], "gate_questions": [...]}: the manifest's, an
                      empty list for each key it does not give
+    one_of_outputs   the manifest's groups of outputs of which one written is enough, [] when it gives none
 
     A skill whose manifest file exists but is not well formed raises ManifestError, as load() does; a skill outside
     the packs in use may have a partial manifest (see the module text). With `skill_dir` (an imported skill's folder),
@@ -283,6 +294,7 @@ def ending_facts(root: str, skill: str, skill_dir: str = None) -> dict:
             "side_effects": list(declared["side_effects"]),
             "gate_payload": gate.get("payload_file") if isinstance(gate, dict) else None,
             "reply_phrases": {k: list(((data or {}).get("reply_phrases") or {}).get(k) or []) for k in PHRASE_KEYS},
+            "one_of_outputs": [list(g) for g in (data or {}).get("one_of_outputs") or []],
             "skills": sorted(n for n in os.listdir(skills_dir) if os.path.isfile(os.path.join(skills_dir, n, "SKILL.md")))}
 
 

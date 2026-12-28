@@ -23,6 +23,17 @@ manifest = st.load("manifest")
 flow_files = st.load("flow_files")
 
 
+def refused(monkeypatch, skill: str) -> None:
+    """Make one real skill one that cannot be run: its manifest reads as missing, inside this test alone."""
+    real = plan.manifest.load
+
+    def load(root, name, *args, **kwargs):
+        if name == skill:
+            raise plan.manifest.ManifestError(f"{name} has no runtime manifest")
+        return real(root, name, *args, **kwargs)
+    monkeypatch.setattr(plan.manifest, "load", load)
+
+
 def without_manifest(tree, skill: str = "demo-writes") -> None:
     os.remove(manifest.path(str(tree["tree"]), skill))
 
@@ -53,7 +64,8 @@ def test_a_named_flow_with_such_a_skill_is_refused_with_its_name(tree):
     assert ops.status(path)["requests"][0]["tasks"] == [] and ops.status(path)["pending"] == []
 
 
-def test_one_delivery_that_cannot_be_run_leaves_the_others_planned():
+def test_one_delivery_that_cannot_be_run_leaves_the_others_planned(monkeypatch):
+    refused(monkeypatch, "eng-codebase-map")
     def routed(item, skill):
         return {"item": item, "reply": f"reply {skill}", "route": {"kind": "route", "line": skill,
                                                                   "checked": {"ok": True, "skill": skill}}}
@@ -137,7 +149,8 @@ def two(first: str, second: str, exists=lambda path: False) -> dict:
                         imported={}, exists=exists)
 
 
-def test_a_delivery_that_needs_what_a_refused_one_writes_is_not_planned_either():
+def test_a_delivery_that_needs_what_a_refused_one_writes_is_not_planned_either(monkeypatch):
+    refused(monkeypatch, "brand-profile")
     out = two("brand-profile", "brand-voice")
     assert out["tasks"] == [] and out["plan"] is None
     second = out["unrouted"][1]
@@ -145,12 +158,14 @@ def test_a_delivery_that_needs_what_a_refused_one_writes_is_not_planned_either()
     assert (second["not_runnable"]["skill"], second["not_runnable"]["needs"]) == ("brand-profile", "a")
 
 
-def test_a_delivery_whose_input_the_project_already_has_is_planned():
+def test_a_delivery_whose_input_the_project_already_has_is_planned(monkeypatch):
+    refused(monkeypatch, "brand-profile")
     out = two("brand-profile", "brand-voice", exists=lambda path: path == "docs/brand/profile.md")
     assert [t["skill"] for t in out["tasks"]] == ["brand-voice"]
 
 
-def test_a_delivery_that_only_may_read_what_a_refused_one_writes_is_planned():
+def test_a_delivery_that_only_may_read_what_a_refused_one_writes_is_planned(monkeypatch):
+    refused(monkeypatch, "eng-codebase-map")
     assert [t["skill"] for t in two("eng-codebase-map", "product-prd")["tasks"]] == ["product-prd"]
 
 

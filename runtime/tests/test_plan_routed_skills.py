@@ -1,15 +1,23 @@
 """Every skill the routing table sends a request to can be planned (issue #1439): `check_route` accepts a capability of
 the pack in scope, and `plan.from_skill` refuses one with no whole `evals/runtime-manifest.json`, as a run would.
 The skills it refuses are named below; both lists may only shrink."""
+import json
+import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO / "runtime"))
 import endings  # noqa: E402
+import lab  # noqa: E402
 import manifest  # noqa: E402
 import plan  # noqa: E402
+import project_config  # noqa: E402
+import skill_meta  # noqa: E402
+import workcopy  # noqa: E402
+import standin_tree as st  # noqa: E402
 
 ROUTING = REPO / "skills" / "core-orchestrator" / "references" / "routing.md"
 
@@ -19,20 +27,22 @@ REFUSED = {
     "core-agents-md": "AGENTS.md is not returned from a run, so it ends done while the reply says the file was updated",
 }
 
-# No manifest file.
-# The reasons are those of R16 (#882); where it gives none, the manifest is simply not written yet.
-NOT_WRITTEN = "no runtime manifest is written yet (R16, #882)"
-ON_ITSELF = "it works on the workbench or on the project itself, not on a request's deliverable (R16, #882: to decide)"
+# No manifest file, on purpose (#882): each one would run and deliver nothing, or say something that is not true.
 NO_MANIFEST = {
-    "brand-profile": NOT_WRITTEN,
-    "brand-video-identity": NOT_WRITTEN,
-    "core-project-init": ON_ITSELF,
-    "core-security-audit": NOT_WRITTEN,
-    "core-skill-creator": ON_ITSELF,
-    "eng-codebase-map": NOT_WRITTEN,
-    "mkt-publish": "it stays a code path of the runtime: code publishes after the approval of the exact content (R16, #882)",
-    "ops-ci-pipeline": "it declares push and deploy, which go through the runtime's effects and their gate (R16, #882)",
-    "ops-repo-baseline": NOT_WRITTEN,
+    "core-project-init": "the state file it creates is refused when the project has none, and AGENTS.md and .gitignore are not returned from a run",
+    "core-security-audit": "a run's copy leaves out the very files an audit must see (a secret, a link, a tool's settings folder), so it could answer that they are safe to install",
+    "core-skill-creator": "it changes the platform's own repository and runs its lab tests, which start containers: a run has neither",
+    "mkt-publish": "it stays a code path of the runtime: code publishes after the approval of the exact content",
+    "ops-ci-pipeline": "its gate asks to push and deploy, and no gate of a task can do either, so a yes would do nothing",
+    "ops-repo-baseline": "a run's copy holds no history and no file with what looks like a credential, so it would report a repository as clean",
+}
+
+# A routed skill is in a pack of its area (#882), or it is named here with why it is in none.
+IN_NO_PACK = {
+    **REFUSED,
+    **NO_MANIFEST,
+    "eng-security-review": "it reads the security alerts through the code host, which a run does not have",
+    "mkt-video-animations": "only the video operation runs it",
 }
 
 
@@ -69,7 +79,7 @@ def test_the_manifests_of_routed_skills_in_no_pack_in_use_are_bound_to_the_skill
     # The bindings of test_runtime_manifest.py, which read the packs in use alone.
     in_use = set(manifest.skills_in_use(str(REPO)))
     names = [n for n in routed_skills() if n not in in_use and n not in REFUSED and n not in NO_MANIFEST]
-    assert {"product-roadmap", "eng-security-review"} <= set(names)
+    assert "eng-security-review" in names
     for name in names:
         folder = REPO / "skills" / name
         text = (folder / "SKILL.md").read_text(encoding="utf-8")
@@ -80,3 +90,41 @@ def test_the_manifests_of_routed_skills_in_no_pack_in_use_are_bound_to_the_skill
         for document in data["documents"]:
             for check in document["checks"]:
                 assert (folder / "scripts" / check[0]).is_file() and check[0] in text, (name, check)
+
+
+def test_every_routed_skill_is_in_a_pack_or_is_named_with_why_it_is_in_none():
+    # "default" and "all" hold every skill: they say nothing of which area agent may run one.
+    packs = [p.stem for p in (REPO / "packs").glob("*.txt") if p.stem not in ("default", "all")]
+    packed = {name for pack in packs for name in plan.resolve_pack(pack, str(REPO))}
+    names = set(routed_skills())
+    left = sorted(names - packed - set(IN_NO_PACK))
+    assert not left, f"routed skills in no pack and with no reason: {left}"
+    stale = sorted(n for n in IN_NO_PACK if n in packed or n not in names)
+    assert not stale, f"named as in no pack, and in one (or not routed): {stale}"
+
+
+def test_the_two_checking_skills_are_refused_because_a_runs_copy_leaves_out_what_they_check(tmp_path):
+    """The fact ops-repo-baseline and core-security-audit rest on. When it fails, the copy changed: look at
+    the two exceptions of NO_MANIFEST again."""
+    project = tmp_path / "project"
+    settings = sorted(lab.settings_names())
+    folder = next(n for n in settings if n.startswith("."))
+    planted = "gh" + "p_" + "a1B2" * 9                  # built here, so no credential's form is in this file
+    for rel, text in (("src/app.py", "print('hello')\n"), ("src/config.py", f'TOKEN = "{planted}"\n'),
+                      (f"{folder}/notes.json", json.dumps({"allow": "all"}))):
+        (project / rel).parent.mkdir(parents=True, exist_ok=True)
+        (project / rel).write_text(text, encoding="utf-8")
+    os.symlink("app.py", project / "src" / "link.py")
+    (project / "docs" / "workbench").mkdir(parents=True)
+    (project / "docs" / "workbench" / "runtime.json").write_text(json.dumps(
+        {"workbench": str(REPO), "data_dir": str(tmp_path / "data"), "store_db": str(tmp_path / "tasks.sqlite"),
+         "sources_dir": st.sources_path(tmp_path)}), encoding="utf-8")
+    for args in (["init", "-q"], ["add", "-f", "-A"]):
+        subprocess.run(["git", "-C", str(project), *args], check=True, capture_output=True)
+    meta = skill_meta.declared(str(REPO / "skills" / "core-security-audit"))
+    seen = workcopy.entering(str(project), meta, web=False, cfg=project_config.load(str(project)),
+                             settings_names=settings, prepared_dir=str(tmp_path / "prepared"))
+    held = {rel for _source, rel in seen["files"]}
+    assert "src/app.py" in held
+    assert not {"src/config.py", "src/link.py", f"{folder}/notes.json"} & held
+    assert {"src/config.py", "src/link.py", f"{folder}/notes.json"} <= {row["path"] for row in seen["left_out"]}

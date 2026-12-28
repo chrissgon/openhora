@@ -274,7 +274,7 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
     outputs_missing  the declared outputs without a placeholder that the copy does not hold after the run
     output_texts     the text of each path of outputs_written that is a text file, in the same order
     facts            None (the first classifier), or {"skill", "asking_openings", "fixed_output", "side_effects",
-                     "gate_payload", "skills", "reply_phrases"} from manifest.ending_facts(), and optionally
+                     "gate_payload", "skills", "reply_phrases", "one_of_outputs"} from manifest.ending_facts(), and optionally
                      "outputs_present": the declared outputs without a placeholder that the run's copy held,
                      unchanged, after the run; reply_phrases (absent means none) are the skill's own phrases
                      for a missing input, the line that says questions follow and the question of its gate
@@ -309,7 +309,9 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
     7. No declared output was written: `unclassified`.
     8. A written output holds OPEN-<n>, or the reply's last line ends with a question mark:
        `draft_with_questions`.
-    9. A declared output without a placeholder is missing: `unclassified`.
+    9. A declared output without a placeholder is missing: `unclassified`. When the run wrote one path of a group of
+       facts["one_of_outputs"], the other paths of that group are not missing; a path that was only there already
+       does not count.
     10. Otherwise: `done`.
 
     With facts, "the reply's last line ends with a question mark" also holds when the reply closes with a list of
@@ -368,6 +370,8 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
         return "unclassified", "files changed, none of them a declared output of the skill"
     if any(OPEN_MARK.search(text or "") for text in output_texts) or last_asks:
         return "draft_with_questions", "a declared output was written and a question is open"
+    spared = {p for group in facts.get("one_of_outputs") or [] if set(group) & set(outputs_written) for p in group}
+    outputs_missing = [p for p in outputs_missing if p not in spared]
     if outputs_missing:
         return "unclassified", "a declared output was written and another is missing: " + ", ".join(outputs_missing)
     return "done", "every declared output is there and nothing is asked"

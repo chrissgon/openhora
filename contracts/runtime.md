@@ -194,7 +194,7 @@ One paragraph each, `path`: what it owns, a blank line between (SPEC-HOTSPOTS: a
 
 `runtime/isolated.py`: Skill code the runtime runs on the host (a document's checker, the backlog's task reader): an isolated interpreter with a scrubbed environment, never loaded into the runtime's process
 
-`runtime/manifest.py`: A skill's runtime manifest, `skills/<name>/evals/runtime-manifest.json`, read and checked, with its optional `reply_phrases`; a task whose skill has no whole one does not run. The skills of the packs in use (`packs_in_use` of `runtime/roles.json`: `packs/business.txt`, `packs/brand.txt`, `packs/design.txt`, `packs/planning.txt` and `packs/code.txt`) have a whole one; another skill may have a partial one
+`runtime/manifest.py`: A skill's runtime manifest, `skills/<name>/evals/runtime-manifest.json`, read and checked, with its optional `reply_phrases` and `one_of_outputs` (groups of declared outputs of which a run writes one: a written one is enough for the run to end `done`); a task whose skill has no whole one does not run. The skills of the packs in use (`packs_in_use` of `runtime/roles.json`: `packs/business.txt`, `packs/brand.txt`, `packs/design.txt`, `packs/planning.txt` and `packs/code.txt`) have a whole one; another skill may have a partial one
 
 `runtime/brand_texts.py`: The card that asks for the texts a brand wrote (#1453; "A task run"): which sentence it opens with, the file of answers in the copy of the next voice run, the `voice.md` "not defined" after a release, and the refusal of a recognised credential format in an answer.
 
