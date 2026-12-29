@@ -14,6 +14,7 @@
   "PBH_WHY_NO_IMAGE": "a imagem não foi feita",
   "PBH_AFTER": "Depois de publicar, me diga o endereço do post.",
   "PBH_NONE": "Não há post para você publicar à mão.",
+  "PBH_PROGRESS_COUNT": "Para publicar à mão: {count}.",
   "PBH_PROGRESS": "Para publicar à mão: {count}. O próximo: {day} {time} {zone}."
 },
 "same_as_english": ["PBH_POST"]

@@ -152,7 +152,7 @@ def test_both_are_refused_from_a_messaging_app_and_the_mcp_mode(manual, channel)
     assert all(set(operations.by_name(n)["channels"]) == {"terminal", "page"} for n in ("posts-by-hand", "posted"))
 
 
-def test_l88_b_the_address_is_recorded_from_the_person_in_the_terminal_or_on_the_page_only_for_a_hand_over_of_the_project(manual):
+def test_limit_88_b_the_address_is_recorded_from_the_person_in_the_terminal_or_on_the_page_only_for_a_hand_over_of_the_project(manual):
     prepare(manual)
     for bad in ("instagram/no-such-post", "../../etc/passwd", "linkedin/2027-10-11-launch"):
         with pytest.raises(ops_core.OpsError):
@@ -173,9 +173,9 @@ def test_no_text_of_a_post_is_in_a_record_or_a_steps_result(manual):
 
 def test_progress_names_the_posts_and_stops_when_all_are_posted(manual, monkeypatch):
     prepare(manual)
-    assert ops.progress(manual["path"])["text"].splitlines()[-1] == "To publish by hand: 2. The next one: Mon 09:00 UTC-03:00."
+    assert ops.progress(manual["path"])["text"].splitlines()[-1] == "To publish by hand: 2. The next one: Mon 11/10/2027 09:00 UTC-03:00."
     mark(manual)
-    assert "To publish by hand: 1. The next one: Wed 09:00 UTC-03:00." in ops.progress(manual["path"])["text"]
+    assert "To publish by hand: 1. The next one: Wed 13/10/2027 09:00 UTC-03:00." in ops.progress(manual["path"])["text"]
     mark(manual, "https://www.instagram.com/p/Other123/", id=SECOND)
     assert "To publish by hand" not in ops.progress(manual["path"])["text"]
 
@@ -220,3 +220,34 @@ def test_no_policy_file_accepted_before_posted_reads_as_widened(manual, monkeypa
         accept(manual["path"], channels)
     shown = ops.config(manual["path"])
     assert shown["accepted"] is True and shown["widening"] == []
+
+
+def test_posted_on_a_missed_record_records_the_address(manual):
+    prepare(manual)
+    handovers = st.load("handover_record")
+    handovers.write(data_dir(manual), {**first(manual), "state": "missed"})
+    assert mark(manual)["address"] == GOOD and first(manual)["state"] == "marked"
+
+
+def test_when_every_post_is_late_progress_says_only_how_many_and_the_list_says_each_date(manual, monkeypatch):
+    prepare(manual)
+    set_clock(monkeypatch, "2027-10-20T00:00:00-03:00")
+    assert ops.progress(manual["path"])["text"].splitlines()[-1] == "To publish by hand: 2."
+    assert "Mon 11/10/2027 09:00 UTC-03:00, instagram" in listed(manual)["text"] and "Wed 13/10/2027" in listed(manual)["text"]
+
+
+def test_a_week_of_one_post_never_says_1_posts(manual):
+    instagram_week(manual, keys=("2027-10-11-launch",))
+    task, _ = week_task(manual, {"week": WEEK, "platform": "instagram"})
+    out = ops_steps.run_step(manual["path"], task)
+    assert out["next"].startswith("To publish by hand: 1. The next one: Mon 11/10/2027 09:00 UTC-03:00. ") and "1 posts" not in out["next"]
+
+
+@pytest.mark.parametrize("bad", ["\x1b]52;c;aGk=\x07", "\u202e", "\x1b[2J"])
+def test_a_character_nobody_can_see_never_reaches_the_terminal_raw(manual, capsys, bad):
+    prepare(manual, image=False)
+    write_content(manual, "2027-10-11-launch", text=f"Launch{bad} day \U0001f469\u200d\U0001f4bb", comment=None)
+    for argv in (["posts-by-hand", "--project", manual["path"], "--handover", ID], ["posts-by-hand", "--project", manual["path"]]):
+        assert cli.main(argv) == 0
+        out = capsys.readouterr().out
+        assert bad[0] not in out and "<U+" in out and "written as codes: 1" in out

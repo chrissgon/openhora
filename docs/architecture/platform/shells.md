@@ -298,6 +298,8 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
 | `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` `[--model]` `[--review]` | `plan_level` |
+| `posts-by-hand` | `[--handover]` | `posts_by_hand` |
+| `posted` | `--handover` `--address` | `posted` |
 | `retry` | `--task` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
@@ -530,6 +532,8 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | POST | `/projects/{p}/agents/{name}/model` | `set-model` | `agent` from `{name}` | `model` | - | - |
 | POST | `/projects/{p}/agents/{name}/consent` | `give-consent` | `agent` from `{name}` | `model`, `mode`, `config_sha256`, `warning_sha256` | - | - |
 | GET | `/projects/{p}/progress` | `progress` | - | every other argument | - | - |
+| GET | `/projects/{p}/posts-by-hand` | `posts-by-hand` | - | `handover_id` | - | - |
+| POST | `/projects/{p}/posts-by-hand/posted` | `posted` | - | `handover_id`, `address` | - | - |
 | GET | `/projects/{p}/agents` | `agents` | - | none | - | - |
 | GET | `/projects/{p}/conversation` | `conversation` | - | `conversation`, `after` | - | - |
 | GET | `/projects/{p}/skills` | `skills` | - | none | - | - |

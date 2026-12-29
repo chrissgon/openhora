@@ -20,6 +20,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import datetime
 import os
 import sys
 
@@ -27,8 +28,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 import handover_record  # noqa: E402
+import hidden_text  # noqa: E402
 import manual_document  # noqa: E402
 import ops_actor  # noqa: E402
+import ops_changes  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_grants  # noqa: E402
 import ops_handover  # noqa: E402
@@ -69,7 +72,8 @@ def _place(say, platform: str, account_kind) -> str:
 
 def _when(say, slot: str) -> dict:
     parts = manual_document.slot_parts(slot)
-    return {"day": say(phrases.WEEKDAY_KEYS[parts["weekday"]]), "time": parts["time"], "zone": parts["zone"]}
+    date = datetime.datetime.fromisoformat(slot.strip().replace("Z", "+00:00")).strftime("%d/%m/%Y")      # the slot's own day, in its own offset
+    return {"day": f"{say(phrases.WEEKDAY_KEYS[parts['weekday']])} {date}", "time": parts["time"], "zone": parts["zone"]}
 
 
 def _state(record: dict, now: str) -> str:
@@ -78,14 +82,24 @@ def _state(record: dict, now: str) -> str:
     return "late" if manual_document._time(record["slot"]) < manual_document._time(now) else "to post"
 
 
+def _printable(text: str) -> tuple:
+    """(the text as the terminal prints it, how many of its lines were coded). A clean text is itself, to the byte; one with a character nobody can see and that has no
+    use where it is (a control, an override of the direction) has each such character written as its code, as `changes` does, so that nothing reaches the terminal."""
+    if not hidden_text.refused(text):
+        return text, 0
+    coded = [ops_changes._coded(line) for line in text.split("\n")]
+    return "\n".join(line for line, _ in coded), sum(1 for _, count in coded if count)
+
+
 STATE_KEYS = {"to post": "PBH_STATE_TO_POST", "late": "PBH_STATE_LATE", "posted": "PBH_STATE_POSTED"}
 
 
 def _entry(say, ctx: dict, record: dict, now: str) -> dict:
     caption = ops_handover._post_of(ctx["cfg"], record, with_image=False)[0]
     state = _state(record, now)
+    line, coded = _printable(next((text for text in (caption or "").split("\n") if text.strip()), ""))      # coded first: the cut of the first line drops controls without a word
     return {"id": record["id"], "platform": record["platform"], "account_kind": record["account_kind"], "slot": record["slot"], **_when(say, record["slot"]),
-            "first_line": week_document.first_line(caption) if caption else "", "state": state, "state_text": say(STATE_KEYS[state]), "address": record["address"]}
+            "first_line": week_document.first_line(line), "coded": coded, "state": state, "state_text": say(STATE_KEYS[state]), "address": record["address"]}
 
 
 def _why_image(say, refusal: dict) -> str:
@@ -142,12 +156,15 @@ def posts_by_hand(project: str, handover_id: str | None = None, channel: str | N
     records = sorted(handover_record.records(data_dir), key=_slot_order)
     posts = [_entry(say, ctx, record, now) for record in records]
     not_ready = _not_ready(say, data_dir, {r["id"] for r in records if r["state"] == "marked"})
-    lines = []
+    lines, coded = [], 0
     for post in posts:
         head = say("PBH_POST", day=post["day"], time=post["time"], zone=post["zone"], place=_place(say, post["platform"], post["account_kind"]))
+        coded += post["coded"]
         lines.append(f"{head}: {post['first_line'] or say('HANDOVER_NO_TEXT', content=_content_of(post['id']))} ({post['state_text']})")
         lines.append(f"  {post['id']}" + (f"  {post['address']}" if post["address"] else ""))
     lines.extend(f"{entry['platform']}" + (f"/{entry['post']}" if entry["post"] else "") + f": {entry['why']}" for entry in not_ready)
+    if coded:
+        lines.append(say("CHG_CODED", n=coded))
     if not lines:
         lines.append(say("PBH_NONE"))
     elif channel == "terminal" and posts:
@@ -175,12 +192,17 @@ def _one(ctx: dict, say, record: dict, now: str, channel: str) -> dict:
             "image": found, "image_why": image_why}
     lines = [say("PBH_POST", day=post["day"], time=post["time"], zone=post["zone"], place=_place(say, post["platform"], post["account_kind"])),
              post["state_text"] + (f": {post['address']}" if post["address"] else "")]
+    coded = 0
     if problem:
         lines.append(say("HANDOVER_NO_TEXT", content=record["content"]))
     else:
-        lines += [say("PBH_HEAD_TEXT"), RULE, caption, RULE]
-    if comment:
-        lines += [say("PBH_HEAD_COMMENT"), RULE, comment, RULE]
+        for head, text in (("PBH_HEAD_TEXT", caption), ("PBH_HEAD_COMMENT", comment)):
+            if text:
+                shown, lines_coded = _printable(text)
+                coded += lines_coded
+                lines += [say(head), RULE, shown, RULE]
+    if coded:
+        lines.append(say("CHG_CODED", n=coded))
     if found or image_why:
         lines += [say("PBH_HEAD_IMAGE"), found["path"] if found and "path" in found else (found["source"] if found else image_why)]
     if state != "posted":
@@ -203,22 +225,31 @@ def posted(project: str, handover_id: str, address: str, channel: str | None = N
     return {"id": record["id"], **found, "text": line}
 
 
-def _progress_text(ctx: dict, channel, sender, text: str) -> str:
-    """`text` of `progress`, with one line more while a post is still to publish by hand: how many, and the next one (the first whose slot has not passed, else the
-    oldest that is late). It reads the records alone, never a post's text."""
+def _progress_line(ctx: dict, say) -> str:
+    """How many posts are still to publish by hand and the next one, the first whose slot has not passed; only how many when every one is late; "" when there is
+    none. It reads the records alone, never a post's text."""
     now = manual_document._time(ops_handover._now())
     left = sorted((r for r in handover_record.records(ctx["cfg"]["data_dir"]) if r["state"] != "marked"), key=_slot_order)
     if not left:
-        return text
+        return ""
     ahead = [r for r in left if manual_document._time(r["slot"]) >= now]
-    say = _sayer(ctx, channel, sender)
-    return text + "\n" + say("PBH_PROGRESS", count=len(left), **_when(say, (ahead or left)[0]["slot"]))
+    if not ahead:
+        return say("PBH_PROGRESS_COUNT", count=len(left))
+    return say("PBH_PROGRESS", count=len(left), **_when(say, ahead[0]["slot"]))
+
+
+def _progress_text(ctx: dict, channel, sender, text: str) -> str:
+    """`text` of `progress`, with one line more while a post is still to publish by hand (`_progress_line`)."""
+    line = _progress_line(ctx, _sayer(ctx, channel, sender))
+    return text + "\n" + line if line else text
 
 
 def _ready_next(ctx: dict, count: int) -> str:
-    """What a week prepared by hand ends with, in the terminal: the sentence, and the command that lists the posts."""
+    """What a week prepared by hand ends with, in the terminal: the sentence, and the command that lists the posts. With one post the line of `progress` is said, so
+    that no sentence reads "1 posts"."""
     say = _sayer(ctx, "terminal", None)
-    return say("PBH_READY", count=count) + " " + core._command("posts-by-hand", ctx["cfg"]["project"])
+    line = _progress_line(ctx, say) if count == 1 else say("PBH_READY", count=count)
+    return line + " " + core._command("posts-by-hand", ctx["cfg"]["project"])
 
 
 if __name__ == "__main__":

@@ -14,5 +14,6 @@
   "PBH_WHY_NO_IMAGE": "its image was not made",
   "PBH_AFTER": "After you publish it, tell me the post's address.",
   "PBH_NONE": "There is no post for you to publish by hand.",
+  "PBH_PROGRESS_COUNT": "To publish by hand: {count}.",
   "PBH_PROGRESS": "To publish by hand: {count}. The next one: {day} {time} {zone}."
 }}
