@@ -1,0 +1,13 @@
+{
+  // How Cloudflare serves the public website: a Worker with static files and no code of its own (docs: site/README.md, "Publishing").
+  // The settings typed in Cloudflare's dashboard are in that section too. The headers are in cloudflare/_headers.
+  "name": "openhora",
+  "compatibility_date": "2026-12-28",
+  "workers_dev": true,        // the test address; a route made in the dashboard is left alone, since none is named here
+  "preview_urls": false,
+  "assets": {
+    "directory": "./site-dist",                  // written by scripts/build_site.py, never committed
+    "html_handling": "auto-trailing-slash",      // /proof is proof.html, /demo/ is demo/index.html
+    "not_found_handling": "404-page"             // site/404.html, with the status 404
+  }
+}
