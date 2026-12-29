@@ -5,6 +5,9 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_plan_most.py
 """
 from __future__ import annotations
 
+import json
+import shutil
+
 import pytest
 
 import standin_tree as st
@@ -191,12 +194,7 @@ def named(tree) -> dict:
     return ops.pending(path, out["pending_id"])
 
 
-def test_a_task_with_no_key_beside_tasks_with_one_is_not_left_out_in_silence():
-    payload = {"tasks": [{"key": "a"}, {"key": "b"}], "models": [{"model": "x", "tasks": ["a"], "unproven": []}, {"model": None, "tasks": ["b"], "unproven": []}]}
-    assert plan.models_line(payload) == "Model now: x for tasks 1. No key was found for the model of tasks 2."
-
-
-def test_the_plan_names_the_tasks_whose_model_has_no_key(tree, monkeypatch):
+def test_a_task_whose_model_has_no_key_is_not_named_beside_tasks_with_one(tree, monkeypatch):
     real = ops_large.ops_models.route
 
     def route(ctx, skill, meta, keys, task=None, **kwargs):
@@ -206,8 +204,59 @@ def test_the_plan_names_the_tasks_whose_model_has_no_key(tree, monkeypatch):
     monkeypatch.setattr(ops_large.ops_models, "route", route)
     item = named(tree)
     said = line(item["body"], "Model now: ")
-    assert " for tasks 1, 3." in said and said.endswith("No key was found for the model of tasks 2.")
-    assert [one["tasks"] for one in item["payload"]["models"] if one["model"] is None] == [["b"]]
+    assert " for tasks 1, 3." in said and "tasks 2" not in said and "No key" not in item["body"]
+    assert [one["tasks"] for one in item["payload"]["models"]] == [["a", "c"]]
+
+
+def test_a_default_model_with_no_key_beside_another_models_key_says_nothing(tree, monkeypatch):
+    path = tree["project"] / "docs" / "workbench" / "runtime.json"
+    path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "default_model": "fm"}), encoding="utf-8")
+    ops.accept_config(str(tree["project"]), ops.project_config.load(str(tree["project"]))["sha256"])
+    monkeypatch.delenv("FM_KEY")
+    item = named(tree)
+    assert "models" not in item["payload"] and "No key" not in item["body"] and "Model now:" not in item["body"]
+
+
+@pytest.mark.parametrize("keyed, said", [("added-model", []), (None, [{"model": None, "tasks": ["a"], "unproven": []}])])
+def test_the_key_of_a_model_the_project_added_counts(tree, monkeypatch, keyed, said):
+    class Keys:
+        def found(self, model):
+            return model == keyed
+
+    monkeypatch.setattr(core, "_keys", Keys)
+    monkeypatch.setattr(ops_large.ops_models, "route", lambda *a, **k: {"model": "x", "key_missing": True, "proven": False})
+    ctx = core.context(str(tree["project"]))
+    ctx["cfg"]["other_models"] = {OURS: {}}
+    assert ops_large.models_now(ctx, {"id": 1})([{"key": "a", "skill": "demo-asks"}]) == said
+
+
+@pytest.mark.parametrize("error", [KeyError, TypeError, ValueError])
+def test_any_error_of_the_route_leaves_the_line_out_and_is_told_by_type_and_place(tree, monkeypatch, capsys, error):
+    def broken(*a, **k):
+        raise error("a private word")
+
+    monkeypatch.setattr(ops_large.ops_models, "route", broken)
+    assert ops_large.models_now(core.context(str(tree["project"])), {"id": 1})([{"key": "a", "skill": "demo-asks"}]) == []
+    err = capsys.readouterr().err
+    assert error.__name__ in err and "a private word" not in err
+
+
+def test_a_skill_the_project_imported_is_read_from_its_own_folder(tree, monkeypatch, tmp_path):
+    seen = []
+
+    def route(ctx, skill, meta, keys, task=None, **kwargs):
+        seen.append(skill)
+        return {"model": "m", "key_missing": False, "proven": False}
+
+    monkeypatch.setattr(ops_large.ops_models, "route", route)
+    folder = tmp_path / "home" / "mkt-outside"
+    shutil.copytree(tree["tree"] / "skills" / "demo-asks", folder)
+    text = (folder / "SKILL.md").read_text(encoding="utf-8").replace("name: demo-asks", "name: mkt-outside")
+    (folder / "SKILL.md").write_text(text, encoding="utf-8")
+    ctx = core.context(str(tree["project"]))
+    ctx["cfg"]["imported_skills"] = {"skills": {"mkt-outside": {"folder": str(folder)}}}
+    held = ops_large.models_now(ctx, {"id": 1})([{"key": "a", "skill": "mkt-outside"}])
+    assert seen == ["mkt-outside"] and held == [{"model": "m", "tasks": ["a"], "unproven": ["a"]}]
 
 
 def test_with_no_key_the_plan_says_so(tree, monkeypatch):

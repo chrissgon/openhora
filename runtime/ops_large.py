@@ -21,10 +21,10 @@ Sibling of runtime/ops.py; no shell imports this file. Standard library only. Ru
 """
 from __future__ import annotations
 
-import os
 import sys
 
 import autonomy
+import imported
 import lab
 import large_code
 import ops_core as core
@@ -119,26 +119,38 @@ def most(ctx: dict, request: dict):
 
 def models_now(ctx: dict, request: dict):
     """The function of the module's docstring: [{"model", "tasks", "unproven"}] (keys of tasks), from ops_models.route, which the
-    run uses too. The tasks whose model has no key are in one entry whose "model" is None, the last one. A task whose model cannot be said is left out: the plan is always made."""
+    run uses too. A task whose model has no key or cannot be said is left out. One entry whose "model" is None, with those tasks,
+    only when no model of the gate file, nor one the project added, has a key. Whatever goes wrong, the plan is made: the line
+    only informs."""
+
+    def said(e: Exception) -> None:
+        print(f"the model of a planned task could not be said: {core.place(e)}", file=sys.stderr)
 
     def of(tasks: list) -> list:
         now, keyless, keys = {}, [], None
         for t in tasks:
             try:
                 keys = keys or core._keys()
-                meta = skill_meta.declared(os.path.join(core.ROOT, "skills", t["skill"]))
+                meta = skill_meta.declared(imported.skill_dir(ctx["cfg"], t["skill"]))      # the folder the run reads too
                 routing = ops_models.route(ctx, t["skill"], meta, keys, dict(t, parent_id=request["id"]))
-            except (core.OpsError, lab.LabError, skill_meta.SkillError, OSError) as e:
-                print(f"the model of a planned task could not be said: {core.place(e)}", file=sys.stderr)
-                continue
-            if routing["key_missing"]:
-                keyless.append(t["key"])
-                continue
-            one = now.setdefault(routing["model"], {"model": routing["model"], "tasks": [], "unproven": []})
-            one["tasks"].append(t["key"])
-            if not routing["proven"]:
-                one["unproven"].append(t["key"])
-        return list(now.values()) + ([{"model": None, "tasks": keyless, "unproven": []}] if keyless else [])
+                if routing["key_missing"]:
+                    keyless.append(t["key"])
+                    continue
+                one = now.setdefault(routing["model"], {"model": routing["model"], "tasks": [], "unproven": []})
+                one["tasks"].append(t["key"])
+                if not routing["proven"]:
+                    one["unproven"].append(t["key"])
+            except Exception as e:
+                said(e)
+        if now or not keyless:
+            return list(now.values())
+        try:
+            if any(keys.found(m) for m in [*lab.models(), *(ctx["cfg"].get("other_models") or {})]):
+                return []
+        except Exception as e:
+            said(e)
+            return []
+        return [{"model": None, "tasks": keyless, "unproven": []}]
 
     return of
 

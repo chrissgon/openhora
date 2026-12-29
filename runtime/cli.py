@@ -157,7 +157,7 @@ request   records what you want. With --flow, plans it from the flow file flows/
           request waits for its route. A flow of the project, a flow with a step and a flow with parameters are not started
           this way: record the request, then route it (route --flow), so that you approve the plan by its hash.
           --language <tag> (two lower-case letters, optionally a hyphen and two upper-case letters: en, pt-BR) is your choice of the
-          language its deliverables are written in; the plan shows it ("Language: en (requested)") and its hash covers it. Without
+          language its deliverables are written in; the plan shows it ("Language of the documents: en (requested)") and its hash covers it. Without
           it the project's `language` setting decides (en when none is set); a language asked for in a message or an answer does not.
 route     plans a request that waits for its route. Without --flow: one run of the router, which only chooses the
           work (it calls a model, like run-next; nothing it writes comes back); a route it gives

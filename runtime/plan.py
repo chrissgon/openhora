@@ -624,21 +624,18 @@ def writes_posts(tasks: list) -> bool:
 
 def models_line(payload: dict) -> str:
     """The sentence of the model each task would take now (the payload's `models`, ops_large.models_now), or "". The tasks are
-    said by their number in the plan's table. A None model holds the tasks whose model has no key: with no other entry, no key was
-    found at all, else they are named after the others. It is what holds now, never a promise: `auto`
+    said by their number in the plan's table. A None model: no key was found for any model. It is what holds now, never a promise: `auto`
     chooses when the task runs."""
     held = payload.get("models") or []
     if not held:
         return ""
-    if all(one["model"] is None for one in held):
+    if any(one["model"] is None for one in held):
         return "No key for a model was found. Add one before the first task runs."
     numbers = {t["key"]: n for n, t in enumerate(payload["tasks"], 1)}
     said = lambda keys: ", ".join(map(str, sorted(numbers[k] for k in keys)))      # noqa: E731
-    out = "Model now: " + "; ".join(f"{one['model']} for tasks {said(one['tasks'])}" for one in held if one["model"]) + "."
+    out = "Model now: " + "; ".join(f"{one['model']} for tasks {said(one['tasks'])}" for one in held) + "."
     unproven = [k for one in held for k in one["unproven"]]
-    out += f" Not yet proven on this machine: tasks {said(unproven)}." if unproven else ""
-    keyless = [k for one in held if one["model"] is None for k in one["tasks"]]
-    return out + (f" No key was found for the model of tasks {said(keyless)}." if keyless else "")
+    return out + (f" Not yet proven on this machine: tasks {said(unproven)}." if unproven else "")
 
 
 def build(request: dict, tasks: list, route, source: str, limits: dict, past: list, flow=None, deliveries=None,
