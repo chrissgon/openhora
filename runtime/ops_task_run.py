@@ -1057,12 +1057,12 @@ def _shown(left: list) -> list:
     return [{"path": hidden_text.shown_path(item["path"]), "state": item["state"]} for item in left]
 
 
-def _left_out(absent: dict, made: dict, start) -> list:
+def _left_out(absent: dict, made: dict, start, base=()) -> list:
     """[{"path", "state", "had"}] of what the run was told is missing and did not itself write or remove. A path refused again
-    has its own line."""
+    has its own line. base: the paths the project had; one of them that the run put back to the project's text is still said to be back."""
     given = {f["path"]: f["sha256"] for f in (start or {}).get("files") or []}
     done = {f["path"] for f in made["files"] if f["sha256"] != given.get(f["path"])}
-    done |= set(made["removed"]) - set((start or {}).get("removed") or [])
+    done |= set(made["removed"]) - set((start or {}).get("removed") or []) | set(given) - {f["path"] for f in made["files"]} - set(base)
     done |= {r["path"] for r in made["refused"]}
     return [{"path": path, **item} for path, item in sorted(absent.items()) if path not in done]
 
@@ -1080,7 +1080,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         made = changeset.compute(dest, result.get("base_commit"), entered["tracked"], facts, checks,
                                  protected=sources.protected_paths(ctx["cfg"]), project=ctx["cfg"]["project"],
                                  copied=entered["base"], rules=code.get("rules"), start=current)
-        left = _left_out(code.get("absent") or {}, made, current)
+        left = _left_out(code.get("absent") or {}, made, current, entered["base"])
         if made["refused"]:
             changeset.good_part(made, current, entered["base"])
             if made["can_go_without"]:      # what the next copy will lack, if the person releases it (go_without())

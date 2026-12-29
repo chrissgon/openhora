@@ -414,6 +414,23 @@ def test_what_a_try_undid_of_its_own_start_is_named(tree, first, undo, rel, word
     assert f"- {word}: {rel}" in item["body"]
 
 
+def test_a_file_the_run_itself_takes_out_again_is_not_said_to_be_back(tree):
+    """The try that was refused had renamed it; the next one renames it too."""
+    path = start(tree, tries("echo r > src/r.txt", f"mv src/r.txt src/new.txt; {SPACE}", "mv src/r.txt src/new.txt", last="true"))
+    out, _item = run(path)
+    out, _item = release(path, out)
+    out, item = answer(path, out)
+    assert holds(out) == {"src/new.txt"} and "src/r.txt" not in item["body"] and "src/a=b.txt" in item["body"]
+
+
+def test_a_project_file_the_run_puts_back_itself_is_still_said_to_be_back(tree):
+    path = start(tree, tries("echo v2 > src/app.py; echo n > src/n.txt", f"echo v1 > src/app.py; {SPACE}", "echo v1 > src/app.py", last="true"))
+    out, _item = run(path)
+    out, _item = release(path, out)
+    out, item = answer(path, out)
+    assert holds(out) == {"src/n.txt"} and "- back again: src/app.py" in item["body"]
+
+
 def test_a_project_folder_that_becomes_a_file_does_not_stick_the_request(tree):
     path = start(tree, tries(f"rm -r lib; echo now > lib; {SPACE}", last="cat lib > seen.txt"), files={"lib/x.py": "x\n", "src/app.py": "v1\n"})
     first, item = run(path)
