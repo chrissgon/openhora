@@ -155,6 +155,8 @@ def test_a_week_whose_posts_already_had_a_task_is_handed_over_once_and_its_reque
     assert [c["state"] for c in children(world, request)] == ["cancelled"] * len(SLOTS)
     assert run_parent(world, task)["done"] is True
     assert [r["state"] for r in waiting(world)] == ["waiting"] * len(SLOTS)
+    for child in children(world, request):      # a cancelled post's task cannot be run, so there is nothing to approve and nothing to schedule
+        assert ops_steps.run_step(world["path"], child["id"], unattended=True)["ran"] is None
     assert open_decisions(world) == [] and scheduled_jobs(world) == []
     ops_steps.run_step(world["path"], decision, unattended=True)
     assert task_row(world, decision)["state"] == "done" and task_row(world, request)["state"] == "done"

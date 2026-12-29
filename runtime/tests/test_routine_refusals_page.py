@@ -38,3 +38,13 @@ def test_the_providers_named_are_those_with_a_reliable_model_for_the_flows_skill
     monkeypatch.setattr(ops_routines.proof_rules, "row", lambda cfg, skill: {"pairs": pairs})
     loaded = ops_routines._flow(ops_core.context(social["path"]), "social-week")
     assert ops_routines._providers_for(ops_core.context(social["path"])["cfg"], loaded) == ["openrouter"]
+
+
+@pytest.mark.parametrize("by_skill, named", [
+    ({"mkt-content-plan": ["anthropic", "openrouter"], "mkt-social-copy": ["openrouter"], "design-brief": ["openrouter", "anthropic"], "design-execute": ["openrouter"]}, ["openrouter"]),
+    ({"mkt-content-plan": ["anthropic"], "mkt-social-copy": ["openrouter"], "design-brief": ["anthropic"], "design-execute": ["anthropic"]}, ["anthropic", "openrouter"]),
+])
+def test_the_providers_named_serve_every_skill_and_else_any_of_them(social, monkeypatch, by_skill, named):
+    monkeypatch.setattr(ops_routines.proof_rules, "row", lambda cfg, skill: {"pairs": [{"provider": p, "band": "reliable"} for p in by_skill[skill]]})
+    cfg = ops_core.context(social["path"])["cfg"]
+    assert ops_routines._providers_for(cfg, ops_routines._flow(ops_core.context(social["path"]), "social-week")) == named

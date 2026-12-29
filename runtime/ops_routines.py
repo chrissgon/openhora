@@ -259,12 +259,11 @@ def _providers_known() -> set:
 
 
 def _providers_for(cfg: dict, loaded: dict) -> list:
-    """The providers that have a reliable model for a skill of the flow, sorted: what a person may choose from. Every provider of the gate file when none has one."""
-    found = set()
-    for t in loaded["tasks"]:
-        if "skill" in t and not imported.entry(cfg, t["skill"]):
-            found |= {pair.get("provider") or DIRECT for pair in proof_rules.row(cfg, t["skill"])["pairs"] if pair["band"] == proof_rules.RELIABLE}
-    return sorted(found or _providers_known())
+    """What a person may choose from, sorted: the providers with a reliable model for every skill of the flow; when none serves them all, those with one for any skill; and
+    every provider of the gate file when none has one."""
+    each = [{pair.get("provider") or DIRECT for pair in proof_rules.row(cfg, t["skill"])["pairs"] if pair["band"] == proof_rules.RELIABLE}
+            for t in loaded["tasks"] if "skill" in t and not imported.entry(cfg, t["skill"])]
+    return sorted((set.intersection(*each) if each else set()) or set().union(*each) or _providers_known())
 
 
 def _check_providers(word: str, providers, channel: str | None = None, cfg: dict | None = None, loaded: dict | None = None) -> list:
