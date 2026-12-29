@@ -378,7 +378,7 @@ def _service_of(decision: dict, said):
 def _day_read(span: str, now) -> dict:
     """The day a verified `day` span names, read by code for the mail family, which reads no calendar and no clock (runtime/ops_natural_mail.py `_on_day`): {"kind": "day" | "weekday" |
     "none" | "unread", "value" (an ISO date, a weekday number 0-6 or None), "today" (an ISO date), "zone" (the machine's IANA zone name, or None when none can be named)}."""
-    kind, value = event_lookup._day_named(span, now)
+    kind, value = event_lookup.list_day(span, now, True)
     try:
         zone = _zone(now)
     except ValueError:

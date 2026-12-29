@@ -274,11 +274,29 @@ def test_a_line_code_owns_goes_on_through_the_first_leg_of_a_plain_line_and_any_
 
 def test_vacuity_a_pass_without_the_decide_flag_goes_on_as_the_plain_call_it_was(world):
     mail_card(world)
-    Revise(world, result={"pass": True})
+    Revise(world, found="event", result={"pass": True})
     world.say("what time is it in Lisbon")
     assert wait_for(lambda: world.calls("say")) and settle(world)
     (call,) = world.calls("say")
     assert "decide" not in call[2], "the oracle of the test above fails on this call: the flag is what moves the line to the first leg"
+
+
+def test_a_line_that_was_no_change_of_an_e_mail_card_goes_on_by_the_first_leg(world):
+    mail_card(world)
+    Revise(world, result={"pass": True})
+    world.say("what time is it in Lisbon")
+    assert wait_for(lambda: world.calls("say")) and settle(world)
+    (call,) = world.calls("say")
+    assert call[2]["decide"] is True and call[2]["text"] == "what time is it in Lisbon"
+
+
+def test_the_rows_code_owns_after_the_frame_take_their_line_before_an_e_mail_card_reads_it(world):
+    mail_card(world)
+    revise = Revise(world)
+    before = len(world.sent())
+    world.say("muda para o projeto northwind-shop")      # validate: allow english-only -- the Portuguese project switch under test
+    assert settle(world) and wait_for(lambda: len(world.sent()) > before)
+    assert revise.changes == [] and world.calls("say") == []
 
 
 def test_the_acknowledgement_timer_starts_before_the_card_call(world):
