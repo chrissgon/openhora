@@ -43,7 +43,7 @@ draws a row for each of them.
 
 Needs Node 24, Python 3 and Chromium or Chrome (set `CHROMIUM` to its path when it is not at `/usr/bin/chromium` or the macOS Chrome path). Nothing is
 installed. The tests build the demo into a temporary folder, serve the site and that demo with the headers of `netlify.toml`, and run the pages at
-1280 and 375 px in light and dark. They are not in CI yet: the CI runner's Node and Chrome versions are not pinned in `.github/workflows/checks.yml`.
+1280 and 375 px in light and dark. `.github/workflows/site.yml` runs them, with pinned versions, on a pull request that changes the site and every day; it is not a required check.
 
 Other tools: `python3 site/tools/check_links.py` lists the GitHub links of the pages and of `llms.txt` that point at a missing path; `python3 site/tools/build_css.py` rebuilds the
 per-page stylesheets from `assets/css/src/site.css`; `python3 site/tools/build_proof_json.py` rebuilds `assets/data/proof.json` from the band and model tables of
