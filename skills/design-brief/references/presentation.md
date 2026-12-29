@@ -9,6 +9,6 @@ The Content section must contain:
 Criteria that matter for presentations:
 
 - Every number and chart traces to the data given; nothing invented.
-- Colours, type and layout from the project's sources, the same on every slide.
+- Colours, type and layout from the project's sources.
 
 Deliverables: round 1, the title slide and a content slide per direction; round 2, the full deck of the chosen direction, exported to the requested format.

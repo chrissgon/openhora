@@ -401,6 +401,12 @@
         "reason": "A card over the limit or of another type given as finished would fail where it is used.",
         "reviewer": "independent-reviewer"
       },
+      "259003d9d06feb19b6ba0fe16e8b06a8d129c7898721ebfda227b4f98b777f25": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "A designer who departs from the brief on request says so, so the person knows what differs.",
+        "reviewer": "independent-reviewer"
+      },
       "5dcd023617ab856c531bfd5d33942d869222a8242fcc362f46f1f21c027d86d4": {
         "class": "result",
         "date": "2026-12-29",

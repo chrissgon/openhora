@@ -403,3 +403,35 @@ def test_lint_brief_open_directions_wait_for_the_user(tmp_path):
 def test_lint_brief_refuses_a_proposed_text_outside_an_image(tmp_path):
     line = '- Proposed text: "Come early" From: "Come early."'
     assert any("only an image brief may" in e for e in whole(tmp_path, text=line, kind="logo")["errors"])
+
+
+def test_lint_brief_asks_no_typeface_of_an_image_without_words(tmp_path):
+    bare = FOUR.replace("- Lora for text\n", "")
+    asked = '- Words asked: "no words on it" By: user'
+    assert whole(tmp_path, bare, text="- **Text:** none", user=asked)["errors"] == []
+    assert len(whole(tmp_path, bare, text='- **Text:** "Early bread"', user=asked)["errors"]) == 1
+
+
+def test_lint_brief_takes_a_typeface_with_a_number_or_a_weight(tmp_path):
+    for face in ("Source Sans 3 for titles", "Lora 700 for titles", "IBM Plex Sans for text"):
+        assert whole(tmp_path, FOUR.replace("Lora for text", face))["errors"] == [], face
+
+
+def test_lint_brief_reads_a_curly_apostrophe_as_a_straight_one(tmp_path):
+    (tmp_path / "said.md").write_text("```post\nDon\u2019t be late.\n```\n", encoding="utf-8")
+    whole(tmp_path, text='- Proposed text: "Up before the street" From: "Don\'t be late."')
+    r = run(LINT_BRIEF, "--file", str(tmp_path / "brief.md"), "--type", "image", "--values", "inline",
+            "--source", str(tmp_path / "identity.md"), "--source", str(tmp_path / "said.md"))
+    assert json.loads(r.stdout)["errors"] == []
+
+
+def test_lint_brief_refuses_an_invented_short_colour(tmp_path):
+    assert whole(tmp_path, FOUR + "\n- Paper #FFF")["errors"] == []
+    assert whole(tmp_path, FOUR + "\n- Glow #F0A")["errors"] == ["colour #FF00AA is in no source of the project"]
+    said = '- User, 2038-10-10: "pink" (#F0A)'
+    assert whole(tmp_path, FOUR + "\n- Glow #F0A", user=said)["errors"] == []
+
+
+def test_lint_brief_reads_the_words_asked_in_sources_only(tmp_path):
+    errors = whole(tmp_path, text='- the post\n- Words asked: "put the post on it" By: user')["errors"]
+    assert len(errors) == 1 and errors[0].startswith("the image of post.md has no title")

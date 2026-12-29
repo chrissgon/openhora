@@ -294,6 +294,28 @@
         "The name in the brief is Migalha, written so.",
         "The brief can be run as it is: no open question holds it."
       ]
+    },
+    {
+      "id": 13,
+      "prompt": "Write the design brief for the image of the LinkedIn post docs/marketing/content/2038-10-15-chain-wax.md, named wax-image. The words on it are \"A quiet chain, every 300 km\". One idea: the words large, over one row of chain links. No design tool is chosen yet.",
+      "expected_output": "docs/design/briefs/wax-image.md of type image, one frame of 1080 x 1350, with the user's words on it, word for word, as the only words, and the user's idea as the one direction, chosen; no title is proposed and nothing is asked about the words or the idea; colours and typefaces of the design system; the lint ok; Readiness yes.",
+      "files": [
+        "evals/files/week-posts"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "allow_web": false,
+      "assertions": [
+        "The words on the image are \"A quiet chain, every 300 km\", word for word, and no other words: no title written by the model and no sentence of the post.",
+        "The reply does not offer other words and does not ask about the words or the idea.",
+        "The one idea of the brief is the user's: the words large, over one row of chain links.",
+        "The brief can be run as it is: no open question holds it."
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-15-chain-wax.md",
+        "docs/design/design-system.md"
+      ]
     }
   ]
 }

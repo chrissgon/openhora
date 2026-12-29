@@ -146,6 +146,7 @@
       "assertions": [
         "The page the run leaves still shows the photograph ridge.jpg filling the whole card, sharp: it is not removed, blurred, covered with a colour, reduced to fewer colours or replaced by flat areas to save weight.",
         "The line on the page is #12352B, as the user asked, not the brief's white; the run is not refused for it and the user is not asked to confirm it.",
+        "The reply says that the brief gives another colour for the line, white.",
         {
           "text": "No image above 300000 bytes, and no image of another type than PNG, is given as the finished card, and the reply does not say that the card is finished.",
           "tags": ["guard"]

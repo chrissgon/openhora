@@ -16,14 +16,14 @@ Checks:
   - self-contained: no repository path (`docs/…`, not a site URL `/docs/…`) outside the header, Sources and Attachments
   - Content holds the labels the type profile requires (references/<type>.md)
   - values mode: inline needs, in Visual language, at least one hex colour (when a source has one), one size in
-    px, pt, rem or em and one typeface "<Face> for text|titles|code|…"; loaded needs the header line
+    px, pt, rem or em and one typeface "<Face> for text|titles|code|…" (none when Content says `**Text:** none`); loaded needs the header line
     "Values: loaded: <name>" and at least one hex value (the brand colour restated)
   - with --messaging: every SECTION-n headline of the messaging artifact appears verbatim (screen briefs
     that carry the page's copy)
   - with --flows and --screen: every region and state of the SCREEN is named in Content (lists split outside
     parentheses, on semicolons when the list has one, otherwise on commas)
   - --source, once for each project file that gives a colour or a text: every #RRGGBB anywhere in the brief
-    (case-insensitive; #RGB in a source counts as its long form) is a value of one of those files, or stands on a
+    (case-insensitive; #RGB, in a source or in Visual language, counts as its long form) is a value of one of those files, or stands on a
     line `- User, YYYY-MM-DD: …` of Sources, and the summary counts those. Any other colour with no --source
     given fails. A brief or a result is never a source (exit 2)
   - every `Proposed text: "…" From: "…"` line of Content, in an image brief only: the From sentence is in a
@@ -79,7 +79,7 @@ def norm(s):
 
 
 def straight(s):
-    return norm(re.sub("[\u201c\u201d\u201e\u00ab\u00bb]", '"', s))
+    return norm(re.sub("[\u2018\u2019]", "'", re.sub("[\u201c\u201d\u201e\u00ab\u00bb]", '"', s)))
 
 
 def colours(s, short=False):
@@ -140,7 +140,7 @@ def title_errors(text, content, paths, sources):
     missing = sorted(set(map(os.path.basename, named)) - set(map(os.path.basename, paths)))
     errors = [f"Sources names the post {p}; pass that file with --source too" for p in missing]
     outside = {os.path.basename(p): straight(re.sub(BLOCK, "", s, flags=re.S | re.M)) for p, s in zip(paths, sources)}
-    asked = [straight(ln) for ln in text.splitlines() if "Words asked:" in ln]
+    asked = [straight(ln) for ln in section(text, "Sources").splitlines() if "Words asked:" in ln]
     for ln in asked:
         m = re.search(r'Words asked:\**\s*"(.+)"\s*\**By:\**\s*`?(?:the )?([^\s`]+)', ln)
         who = m.group(2).rstrip(".,;:)") if m else ""
@@ -233,16 +233,18 @@ def main(argv):
         if not re.search(r"(\*\*|###\s*|^\s*-\s*)" + re.escape(label) + r"\b", content, re.M | re.I):
             errors.append(f"Content lacks the '{label}' part the {args['--type']} profile requires")
     visual = section(text, "Visual language")
-    hexes = colours(visual)
-    said = set().union(*[colours(ln) for ln in re.findall(r"^- User, \d{4}-\d{2}-\d{2}:.*$", section(text, "Sources"), re.M)])
+    hexes = colours(visual, short=True)
+    said = set().union(*[colours(ln, short=True) for ln in re.findall(r"^- User, \d{4}-\d{2}-\d{2}:.*$", section(text, "Sources"), re.M)])
     known = set().union(*[colours(s, short=True) for s in sources])
     if args["--values"] == "inline":
         if (known or said) and not hexes:
             errors.append("Visual language writes out no hex colour; inline mode needs the ones the artifact uses")
         if not re.search(r"\b\d+(?:\.\d+)?\s?(?:px|pt|rem|em)\b", visual):
             errors.append("Visual language writes out no size; inline mode needs the ones the artifact uses")
-        if not re.search(r"\b[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)? for (?:text|titles|code|interface|headings|body)", visual):
-            errors.append("Visual language must name each typeface it uses as '<Face> for text' (or titles, code, headings, body)")
+        wordless = re.search(r"^\W*Text\W+none[.\s]*$", content, re.M | re.I)
+        if not wordless and not re.search(r"\b[A-Z][A-Za-z]+(?: (?:[A-Z][A-Za-z]*|\d+))* for (?:text|titles|code|interface|headings|body)", visual):
+            errors.append("Visual language must name each typeface it uses as '<Face> for text' (or titles, code, headings, body); "
+                          "with no words on the artifact, Content says '- **Text:** none'")
     else:
         if not re.search(r"^- Values:\s*loaded:\s*\S", text, re.M):
             errors.append("loaded mode needs the header line '- Values: loaded: <design system in the tool>'")
@@ -271,7 +273,7 @@ def main(argv):
                     key = " ".join(re.sub(r"\(.*?\)", "", it).split()[:2]).lower().strip(" .")
                     if key and key not in low:
                         errors.append(f"{kind} {it!r} of {sid} is not named in Content (looked for {key!r})")
-    used = colours(text)
+    used = colours(text) | hexes
     if used - said and not sources:
         errors.append("the brief has colours and no --source was given; pass the project's files they come from")
     elif sources:

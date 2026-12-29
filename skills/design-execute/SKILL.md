@@ -48,7 +48,7 @@ This skill turns an approved brief into results: one run per creative direction 
 
 Check these before creating or editing any file, and again before replying. They override the procedure. A plain yes to a message that recommended one answer for each question accepts those answers; it supplies no missing fact, and it is never the yes of the confirmation gate.
 
-1. **No ready brief.** If there is no brief for the artifact, its header lacks `Lint: ok`, its Readiness is not `yes`, or the request needs a text the brief lacks, write no file: reply with the stop template below, saying that `design-brief` writes or updates the brief and to run it first. No prompt goes to any tool before the brief is ready.
+1. **No ready brief.** If there is no brief for the artifact, its header lacks `Lint: ok`, its Readiness is not `yes`, or a text is missing from both the brief and the request, write no file: reply with the stop template below, saying that `design-brief` writes or updates the brief and to run it first. No prompt goes to any tool before the brief is ready.
 2. **No tool chosen.** If the user named no tool, or named a product whose kind the tool notes cannot match, write no file: ask which tool, recommending the first choice of [references/tools.md](references/tools.md) for the artifact type, because of what that table says it is good at.
 3. **Workbench path unknown.** If the chosen tool would be driven through a provider and neither the environment variable `WORKBENCH_ROOT` nor a decision in `docs/workbench/state.md` gives the workbench checkout path, write no file: ask for that path once, recommended: the checkout this project already uses; record the answer as a decision. If the user has none, the mode is assisted.
 4. **The choice of direction is the user's.** Step 8 is an open question in a draft, not a stop: the results document is written with the decision `pending`, and the question closes the reply.
@@ -153,7 +153,7 @@ Approve the results only if all of the following hold:
 
 ## Gotchas
 
-- Tools cannot be driven the same way: most AI design tools have no generation interface for agents, and a design-tool integration composes existing parts well but does not invent. The tool notes say which is which; do not promise automatic runs the environment cannot do.
+- Tools cannot be driven the same way: most AI design tools have no generation interface for agents, and a design-tool integration composes existing parts well but does not invent. Do not promise automatic runs the environment cannot do.
 - A tool with the design system "loaded" may still ignore it; the first thing to check in any output is whether the components are the product's real ones and the brand colour is the brand colour.
 - A result that looks great and fails a non-negotiable (invented copy, restyled components) is a finding to fix in round 2, not a reason to drop the criterion.
 

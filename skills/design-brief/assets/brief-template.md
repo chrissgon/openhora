@@ -7,7 +7,7 @@
 - Type: {screen | mockup | logo | presentation | animation | image}
 - For: {where the artifact is used; for a screen, the SCREEN id in the flows}
 - Values: {inline | loaded: <design system as named in the tool>}
-- Direction: {open: <n> directions | chosen: <name>}
+- Direction: {open: <n> directions | chosen: <name> | chosen: all, drawn to compare}
 - Lint: {ok (YYYY-MM-DD), written after the lint passes}
 
 ## Summary
@@ -66,7 +66,7 @@ loaded: the design system's name in the tool, its rules, and the values the dire
 ## Attachments
 
 - Send: {the brief, reference images, the product's own assets}
-- Do not send in round 1: {an existing design of this artifact}
+- Do not send in round 1: {an existing design of this artifact the user did not ask to follow}
 
 ## Prompt
 
