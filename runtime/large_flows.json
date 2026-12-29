@@ -1,0 +1,6 @@
+{
+  "eng-implement": "code-change",
+  "eng-integration-tests": "code-change",
+  "eng-refactor": "improve-code",
+  "eng-unit-tests": "code-change"
+}
