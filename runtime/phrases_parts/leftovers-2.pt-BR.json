@@ -1,0 +1,7 @@
+{
+  "package": "leftovers-2",
+  "table": {
+    "STEP_LEFT_A_PART_MAY_PASS": "Esta etapa diz que uma parte do trabalho dela não foi feita. O fim do texto diz o que falta. Se ela estiver esperando por você, você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar."
+  },
+  "same_as_english": []
+}
