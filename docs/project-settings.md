@@ -152,7 +152,34 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 
 An agent's daily limit (`max_runs_per_day`, `max_usd_per_day`) that is not written is 0, never unlimited. Change the file, then accept it (section 1).
 
-**Nothing warns you about a higher limit, except `text_limit`,** which is on the list of section 3 when it goes up. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
+**Nothing warns you about a higher limit, except `text_limit` and `team_limit` (below),** which are on the list of section 3 when they give more. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
+
+### A limit for requests to the team
+
+With this key, a request whose plan fits the limit starts without waiting for your yes. You still get the plan, and you can stop it. Without the key, every plan waits, as before.
+
+```json
+{
+  "team_limit": {"agents": ["marketing"], "skills": ["mkt-social-copy"], "max_usd_per_request": 10}
+}
+```
+
+- All three are required.
+- `agents`: names from `area_agents`.
+- `skills`: each skill by its exact name, from the platform's `skills/` folder. There is no word for "all", and a skill from outside is refused.
+- `max_usd_per_request`: 0.05 to 100. It is one amount for all the work of a request, at list price. A run can pass it by the price of its last answer, and the planning agent's own runs are outside it.
+
+**A plan waits** when it uses an agent or a skill that is not in the limit, a stopped agent, a part with no plan or a missing file, a task that reads your files and uses the internet, a change that may touch security, or a model whose cost cannot be known. It also waits when the request came from the MCP mode, from a routine or from the task board, or from a phone whose sender may not approve plans and cancel. A task that writes code waits too, unless the planning agent read its change as touching no security.
+
+**It never publishes, sends, deletes or pays:** those still ask for your approval, and each result is still reviewed as before.
+
+**When the money of a request ends,** the work stops and you are asked for the same amount again. You say yes in the terminal or on the page (not by typing it into a conversation, and not from a phone). A no cancels the request.
+
+**To stop:** `/cancel <number>` for a request, `/stop-task <number>` for one task, a stopped agent, or take the key out (new requests only).
+
+**If you rename or remove a skill or an agent** that the limit names, the whole settings file is refused until you correct the limit. Fix the name (or take the key out), then accept the file (section 1).
+
+A new limit, one more agent, one more skill or a higher amount is on the list of section 3. Less of any of them, or taking the key out, needs only section 1.
 
 ## 5. Connect an account, or connect it again
 

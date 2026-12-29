@@ -414,10 +414,12 @@ CHG_LARGE: o arquivo antigo é grande demais para procurar chaves nele, então a
 CHG_LINE_CODED: Caracteres invisíveis na linha acima, escritos como códigos: 3
 CHG_LINE_LAST: (o arquivo termina sem quebra de linha)
 CHG_LINE_MASKED: linha não mostrada: parece ter uma chave
+CHG_LINE_MORE: Mostrar mais 3 caracteres
 CHG_LINE_PROJECT: antes, isto era outro projeto dentro deste, na versão 0123456789abcdef
 CHG_LONG: Todas as linhas juntas são longas demais para mostrar de uma vez. Leia um arquivo por vez: acrescente --file e o caminho dele.
 CHG_MASKED: Linhas não mostradas porque parecem ter uma chave: 3
 CHG_NOT_TEXT_OF_REFUSED: A versão recusada de um arquivo não faz parte da alteração. Só o nome e o motivo são mostrados.
+CHG_ON_THE_PAGE: Para ler as linhas alteradas, abra este cartão na página.
 CHG_REFUSED_COMMIT: O projeto não tem mais a versão que serviu de base para esta alteração (<commit>), então nada é mostrado.
 CHG_REFUSED_DIFFERENT: Os arquivos guardados do cartão 42 não são os mesmos de quando o cartão foi criado, então nada é mostrado.
 CHG_REFUSED_FILE: O arquivo docs/notes.md foi recusado e não faz parte da alteração do cartão 42: the file is too large.
@@ -1343,6 +1345,16 @@ TASK_LIMIT_TOKENS: Esta tarefa parou porque chegou ao máximo que uma tarefa pod
 TASK_LIMIT_TOKENS_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
+TEAM_STARTED: Este plano cabe no limite que você aprovou, então o trabalho já começou. Este pedido pode usar até <usd> dólares. Para parar tudo: /cancel move the review
+TEAM_WAITS: Este plano está fora do seu limite: it is the only free slot. Nada começou. Ele espera a sua aprovação.
+TEAM_WHY_AGENT: o agente planner não está no limite
+TEAM_WHY_COST: não dá para saber quanto uma tarefa custa
+TEAM_WHY_OTHER: este tipo de pedido sempre espera você
+TEAM_WHY_PART: uma parte do pedido ficou sem plano, ou falta um arquivo
+TEAM_WHY_SECURITY: a mudança pode mexer com a segurança
+TEAM_WHY_SKILL: uma tarefa usa uma habilidade que não está no limite
+TEAM_WHY_STOPPED: o agente planner está parado
+TEAM_WHY_WEB: uma tarefa lê arquivos seus e usa a internet
 TEXT_LIMIT_FILE_LEFT: O arquivo que veio junto não foi guardado.
 TEXT_LIMIT_POINT: .
 TEXT_LIMIT_WAY_FILES: Envie em partes menores ou como arquivo.

@@ -414,10 +414,12 @@ CHG_LARGE: the old file is too large to be searched for keys, so its lines are n
 CHG_LINE_CODED: Characters nobody can see in the line above, written as codes: 3
 CHG_LINE_LAST: (the file ends with no line break)
 CHG_LINE_MASKED: line not shown: it looks like it holds a key
+CHG_LINE_MORE: Show 3 more characters
 CHG_LINE_PROJECT: before, this was another project inside this one, at the version 0123456789abcdef
 CHG_LONG: All the lines together are too long to show at once. Read one file at a time: add --file and its path.
 CHG_MASKED: Lines not shown because they look like they hold a key: 3
 CHG_NOT_TEXT_OF_REFUSED: A refused version of a file is not part of the change. Only its name and the reason are shown.
+CHG_ON_THE_PAGE: To read the changed lines, open this card on the page.
 CHG_REFUSED_COMMIT: The project no longer has the version this change was made from (<commit>), so nothing is shown.
 CHG_REFUSED_DIFFERENT: The files kept for card 42 are not the ones the card was made with, so nothing is shown.
 CHG_REFUSED_FILE: The file docs/notes.md was refused and is not part of the change of card 42: the file is too large.
@@ -1343,6 +1345,16 @@ TASK_LIMIT_TOKENS: This task stopped because it reached the most that one task m
 TASK_LIMIT_TOKENS_FILES: This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD_FILES: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
+TEAM_STARTED: This plan fits the limit you approved, so the work has already started. This request can use up to <usd> dollars. To stop everything: /cancel move the review
+TEAM_WAITS: This plan is outside your limit: it is the only free slot. Nothing has started. It waits for your approval.
+TEAM_WHY_AGENT: the agent planner is not in the limit
+TEAM_WHY_COST: the cost of a task cannot be known
+TEAM_WHY_OTHER: this kind of request always waits for you
+TEAM_WHY_PART: a part of the request has no plan, or a file is missing
+TEAM_WHY_SECURITY: the change may touch security
+TEAM_WHY_SKILL: a task uses a skill that is not in the limit
+TEAM_WHY_STOPPED: the agent planner is stopped
+TEAM_WHY_WEB: a task reads your files and uses the internet
 TEXT_LIMIT_FILE_LEFT: The file that came with it was not kept.
 TEXT_LIMIT_POINT: ,
 TEXT_LIMIT_WAY_FILES: Send it in shorter parts, or as a file.

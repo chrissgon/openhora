@@ -497,6 +497,7 @@ The routes of the local service, from `ROUTES` of `runtime/service.py`:
 | GET | `/projects/{p}/status` | `status` | - | none | - | - |
 | GET | `/projects/{p}/pending` | `pending` | - | none | - | - |
 | GET | `/projects/{p}/pending/{id}` | `pending` | `pending_id` from `{id}` | none | - | - |
+| GET | `/projects/{p}/pending/{id}/changes` | `changes` | `pending_id` from `{id}` | `file` | - | query value capped |
 | POST | `/projects/{p}/pending/{id}/answer` | `answer` | `pending_id` from `{id}` | every other argument | - | - |
 | POST | `/projects/{p}/pending/{id}/release` | `release` | `pending_id` from `{id}` | every other argument | - | - |
 | POST | `/projects/{p}/pending/{id}/approve` | `approve` | `pending_id` from `{id}` | every other argument | - | - |

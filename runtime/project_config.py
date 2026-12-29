@@ -115,6 +115,10 @@ the one in force (the default, when none was accepted) is a widening item of acc
 It also reads "small_text_px" (absent means 1/30 of the image's width; 1 to 500, or false): the smallest text of a post's image, in px, that the card of
 the run which made it does not tell the person about (runtime/small_text.py); false tells nothing. It only tells: nothing is held. A change asks nothing more.
 
+It also reads "team_limit" (absent means none; issue #1032): the limit of a request to the team, {"agents": [<names of area_agents>], "skills": [<names of
+folders of the workbench's skills/>], "max_usd_per_request": 0.05 to 100}, all three required, the lists not empty. There is no word for "all skills", so a
+pack that grows gives nothing new, and an imported skill is refused. A plan inside it starts by itself (runtime/team_limit.py). A new limit, an added agent or skill and a higher amount are a widening item of accept-config; less of anything, or no key, is none.
+
 It also reads "default_model" (absent means auto): the model a request or a task is routed to when nothing else chooses
 one (not the request, not the task, not the agent's fixed model): a model id of the gate file, or "auto" (the cheapest
 reliable pair, runtime/proof.py). When auto finds no pair it can choose, this model runs supervised, if it is an id, else the
@@ -177,7 +181,7 @@ TASK_RUNTIME_KEYS = ("workbench", "data_dir", "store_db", "sources_dir", "area_a
                      "protected_paths", "code", "dependencies", "max_cost_usd_per_run", "model_prices", "messaging", "channels",
                      "max_running", "default_model", "other_models", "price_max_age_days", "run_retention_days", "source_versions_kept",
                      "sweep_orphan_containers", "language", "outbox", "policies", "accounts", "research", "file_ask", "media",
-                     "imported_skills", "conversation", "text_limit", "small_text_px")
+                     "imported_skills", "conversation", "text_limit", "small_text_px", "team_limit")
 # The top-level keys runtime/handlers/social.py, social_vote.py and social_vote_job.py read from the same file
 # (the social agent, which the first runtime was ported to).
 FIRST_RUNTIME_KEYS = ("agent", "harness", "model", "mailbox", "publisher", "store", "scheduler", "notification_query",
@@ -291,6 +295,7 @@ def load(project: str) -> dict:
     out["outbox"] = _outbox(raw.get("outbox"), out["workbench"])
     out["media"] = _media(raw.get("media"), out["workbench"])
     out["imported_skills"] = _imported_skills(raw.get("imported_skills"), out["workbench"])
+    out["team_limit"] = _team_limit(raw.get("team_limit"), out["area_agents"], out["imported_skills"]["skills"], out["workbench"])
     out["accounts"], out["google_folders"] = with_google_ids(_accounts(raw.get("accounts")), resolved_google_paths(out["data_dir"]))
     return out
 
@@ -353,6 +358,44 @@ def _imported_skills(value, workbench: str) -> dict:
             raise ConfigError(f"{where}.{name}.agent: {agent} is the runtime's own name, the owner of step tasks; name an area agent")
         out[name] = {"folder": os.path.join(real, name), "without_external_line": accepted, "agent": agent}
     return {"home": real, "skills": out}
+
+
+TEAM_LIMIT_KEYS = ("agents", "skills", "max_usd_per_request")
+TEAM_LIMIT_MIN, TEAM_LIMIT_MAX = 0.05, 100   # the dollars one request may use
+
+
+def _team_limit(value, agents: dict, imported: dict, workbench: str):
+    """The key "team_limit", checked: {"agents", "skills", "max_usd_per_request"}, a repeated name once; None when the file has none."""
+    if value is None:
+        return None
+    where = "runtime.json team_limit"
+    if not isinstance(value, dict):
+        raise ConfigError(f"{where} must be an object with the keys {', '.join(TEAM_LIMIT_KEYS)}")
+    unknown = sorted(set(value) - set(TEAM_LIMIT_KEYS))
+    if unknown:
+        raise ConfigError(f"{where} has an unknown key {unknown[0]!r}; the keys are {', '.join(TEAM_LIMIT_KEYS)}")
+    if set(value) != set(TEAM_LIMIT_KEYS):
+        raise ConfigError(f"{where} needs the keys {', '.join(TEAM_LIMIT_KEYS)}")
+    out = {}
+    for key in ("agents", "skills"):
+        names = value[key]
+        if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
+            raise ConfigError(f"{where}.{key} must be a list of names, at least one")
+        out[key] = list(dict.fromkeys(names))
+    for name in out["agents"]:
+        if name not in agents:
+            raise ConfigError(f"{where}, agents: {name!r} is not an agent of area_agents")
+    for name in out["skills"]:
+        if name in imported:
+            raise ConfigError(f"{where}, skills: {name} is an imported skill, and the limit takes only skills of the workbench")
+        if not IMPORTED_NAME.fullmatch(name) or not os.path.isfile(os.path.join(workbench, "skills", name, "SKILL.md")):   # the form first: a name is never a path
+            raise ConfigError(f"{where}, skills: {name!r} is not a skill of the workbench (each skill is named: there is no word for all)")
+    amount = value["max_usd_per_request"]
+    number = isinstance(amount, (int, float)) and not isinstance(amount, bool)
+    if not number or not TEAM_LIMIT_MIN <= amount <= TEAM_LIMIT_MAX:   # a NaN or an infinity is in no range
+        raise ConfigError(f"{where}.max_usd_per_request must be a number from {TEAM_LIMIT_MIN} to {TEAM_LIMIT_MAX}")
+    out["max_usd_per_request"] = amount
+    return out
 
 
 def _bounded(raw: dict, key: str, default: int, low: int, high: int) -> int:
