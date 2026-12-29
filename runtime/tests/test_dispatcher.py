@@ -563,3 +563,69 @@ def test_a_request_the_person_cancels_asks_nothing(tree):
     ops.cancel(path, request)
     ops.dispatch(path)
     assert released_by_mode(path) and acceptances(path, "all") == []
+
+
+# --- never early, never about the past, and one refusal stops nothing ------------------------------------------------
+
+
+def test_a_request_whose_planner_is_still_running_is_not_asked_about(tree):
+    path, request = with_step(tree, "done")
+    ctx = ops_core.context(path)
+    run = ctx["conn"].execute("INSERT INTO task_runs (task_id, skill, model, adapter, web, started_at) VALUES (?, 'core-orchestrator', "
+                              "'m', 'a', 0, '2026-01-01T00:00:00.000000Z')", (request,)).lastrowid
+    ctx["conn"].commit()
+    assert ctx["store"].unlisted_releases(ctx["conn"]) == {}
+    ctx["conn"].execute("UPDATE task_runs SET status = 'ok' WHERE id = ?", (run,))
+    ctx["conn"].commit()
+    assert list(ctx["store"].unlisted_releases(ctx["conn"])) == [request]
+
+
+def unmarked(tree) -> tuple:
+    """A request a mode ended with no round after it, as one that ended before this version: (path, request)."""
+    path = str(tree["project"])
+    request = planned(tree, "single")
+    ran = ops.run_next(path)
+    ops_round._release(ops_core.context(path), ran["pending_id"], by="mode:autonomous")
+    assert next(t for t in store_rows(tree) if t["id"] == request)["state"] == "done"
+    return path, request
+
+
+def test_a_request_that_ended_before_the_first_round_asks_nothing_and_a_new_one_asks(tree):
+    path, old = unmarked(tree)
+    ops.poll(path)
+    ctx = ops_core.context(path)
+    ctx["store"].task_remote_set(ctx["conn"], old, remote_id="item-1", remote_version="1", written_sha256=None)  # the board moves its time
+    ops.dispatch(path)
+    assert acceptances(path, "all") == []
+    (tree["project"] / "docs" / "business" / "icp.md").unlink()
+    new = planned(tree, "single")
+    ops.dispatch(path)
+    assert [p["task_id"] for p in acceptances(path, "all")] == [new]
+
+
+def test_a_request_on_the_board_that_ends_after_the_first_round_is_asked_about(tree):
+    path = str(tree["project"])
+    ops.poll(path)
+    request = planned(tree, "single")
+    ctx = ops_core.context(path)
+    ctx["store"].task_remote_set(ctx["conn"], request, remote_id="item-1", remote_version="1", written_sha256=None)
+    ops.dispatch(path)
+    assert [p["task_id"] for p in acceptances(path, "all")] == [request]
+
+
+def test_a_request_that_refuses_its_acceptance_is_held_and_the_round_goes_on(tree, monkeypatch):
+    path, request = with_step(tree, "done")
+    ctx = ops_core.context(path)
+
+    def refuses(*args, **kwargs):
+        raise ctx["store"].StoreError("a pending decision's body is too long")
+
+    monkeypatch.setattr(ctx["store"], "acceptance_open", refuses)
+    sent = []
+    monkeypatch.setattr(ops_round.ops_send_back, "send_back", lambda ctx, pending_id, by: sent.append(pending_id) or {"repair_id": 0})
+    snapshot = {"reviews": [{"pending": {"id": 999}, "agent": "business", "task": {"id": 1}}],
+                "agents": {"business": agent()}}
+    decided = {"release": [], "send_back": [999]}
+    ops_round._mode_releases(ctx, [], snapshot, decided)
+    assert sent == [999] and [(h["task_id"], "too long" in h["why"]) for h in decided["held"]] == [(request, True)]
+    assert "too long" in str(ops.dispatch(path)["held"])

@@ -3859,15 +3859,36 @@ def action_count(conn: sqlite3.Connection, *, kind: str, since: str) -> int:
     return _action_count(conn, kind, since)
 
 
+RELEASES_SINCE = "acceptance:since"      # a cursor: from when an ended request is asked about (releases_mark)
+
+
+def releases_mark(conn: sqlite3.Connection) -> None:
+    """Keep, once, the moment from which a request that ends is asked about (unlisted_releases): the first round's.
+    A request that ended before it asks nothing."""
+    if cursor_peek(conn, RELEASES_SINCE) is None:
+        now = iso(utcnow())
+        with write(conn):
+            conn.execute("INSERT OR IGNORE INTO cursors (name, value, updated_at) VALUES (?, ?, ?)", (RELEASES_SINCE, now, now))
+
+
 def unlisted_releases(conn: sqlite3.Connection, request_id: int | None = None) -> dict:
     """{request id: [ids of its reviews that a mode released and no acceptance of the request lists]}, for each request
-    that ended by itself: `done`, or `cancelled` with a `nothing_code` (one the person cancelled has none). With
-    request_id, that request alone. Plain reads, no transaction of its own."""
+    that ended by itself: `done`, or `cancelled` with a `nothing_code` (one the person cancelled has none). Left out:
+    one that still plans (a run of its own is in progress, or a card of its sub-tasks is open), and one that ended
+    before releases_mark's moment. The end is the request's last change, and, since the task board's mirror moves
+    that too (task_remote_set), for a mirrored one a decision that ended one of its tasks. With request_id, that
+    request alone. Plain reads, no transaction of its own."""
     rows = conn.execute(
         "SELECT q.id AS request_id, d.id AS pending_id FROM pending_decisions d JOIN tasks t ON t.id = d.task_id "
         "JOIN tasks q ON q.id = t.parent_id WHERE d.kind = 'review' AND d.resolution = 'released' "
         "AND d.resolved_by LIKE 'mode:%' AND (q.state = 'done' OR (q.state = 'cancelled' AND q.nothing_code IS NOT NULL)) "
-        "AND (?1 IS NULL OR q.id = ?1) ORDER BY q.id, d.id", (request_id,)).fetchall()
+        "AND NOT EXISTS (SELECT 1 FROM task_runs r WHERE r.task_id = q.id AND r.status = 'running') "
+        "AND NOT EXISTS (SELECT 1 FROM pending_decisions o WHERE o.task_id = q.id AND o.kind = 'acceptance' "
+        "AND o.status = 'open' AND json_extract(o.payload, '$.what') = 'subtasks') "
+        "AND ((q.remote_id IS NULL AND q.updated_at >= (SELECT value FROM cursors WHERE name = ?2)) "
+        "OR EXISTS (SELECT 1 FROM pending_decisions e JOIN tasks k ON k.id = e.task_id WHERE k.parent_id = q.id "
+        "AND e.resolution IN ('released', 'approved') AND e.resolved_at >= (SELECT value FROM cursors WHERE name = ?2))) "
+        "AND (?1 IS NULL OR q.id = ?1) ORDER BY q.id, d.id", (request_id, RELEASES_SINCE)).fetchall()
     found, listed = {}, {}
     for row in rows:
         request = row["request_id"]

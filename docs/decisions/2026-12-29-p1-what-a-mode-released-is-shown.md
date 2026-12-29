@@ -11,4 +11,10 @@ that nobody saw.
 - **Rejected:** opening it in each place that can end a request, since the next new place would be silent again; opening it
   inside the store's refresh, since the store would write texts for people.
 - **Not done:** the question's text stays in English; the sentence that would stand on top of it has no approval yet.
-- **Known:** the first round after this change may ask about requests that ended before it.
+- **Never early:** a request whose planner is at work, or whose card of sub-tasks is open, is not asked about: it is `done`
+  and goes on. **Known:** between the release of a brief and the planner's run row there is a short moment in which a `poll`
+  of another process can still ask early; the rest then comes in a second acceptance, and nothing is lost.
+- **Never about the past:** the first round keeps its moment in the cursor `acceptance:since`; only a request that ends from
+  then on is asked about. No migration and nothing filled in. **Known:** a request on the task board that was released
+  before that moment and ended by a step after it is not asked about.
+- A request whose acceptance the store refuses is listed as held, and the round goes on.
