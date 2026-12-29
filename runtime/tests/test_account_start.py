@@ -55,6 +55,8 @@ def _check(args):
 
 
 def _prepare(ctx, state):
+    if ctx.args.get("fail") == "bare":      # a failure that names nothing to do
+        raise steps.StepFailure("invented_code", "calendar")
     if ctx.args.get("fail"):
         raise steps.StepFailure("not_configured", "calendar", "", "run the authorize command of the account")
     doc = {"effect": "mailbox" if ctx.args.get("mode") == "other-word" else "calendar", "task": ctx.task_id, "account": ctx.args["account"], "title": ctx.args["title"], "start": ctx.args.get("start", "")}
@@ -328,6 +330,15 @@ def test_a_preparation_that_fails_says_the_steps_own_sentence_and_leaves_nothing
         refused(world, args={**ARGS, "fail": True})
     tasks, _ = store_rows(world)
     assert len(tasks) == 8 and {t["state"] for t in tasks} == {"cancelled"}
+
+
+def test_a_preparation_that_fails_with_no_next_asks_for_no_step_to_be_started_again(world):
+    """The request of an account write is dropped when its preparation fails: there is no step to start and no request to cancel."""
+    error = refused(world, args={**ARGS, "fail": "bare"})
+    assert "invented_code" in str(error)
+    for said in (str(error), error.phone):
+        assert "Start this step again" not in said and "cancel this request" not in said
+    left_nothing(world)
 
 
 def test_a_start_held_by_a_cap_leaves_nothing_behind(world, monkeypatch):

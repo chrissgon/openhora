@@ -1,0 +1,6 @@
+{
+  "package": "step-refusals",
+  "table": {
+    "STEP_START_AGAIN": "Start this step again. If it stops in the same place, cancel this request."
+  }
+}
