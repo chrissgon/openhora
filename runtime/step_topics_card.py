@@ -20,6 +20,8 @@ Two steps, as in a write-back:
             lists every topic. The task waits, and a decision nobody answers stays open: nothing is drafted or prepared, and the slots pass unpublished. The
             approval is the person's, by the hash, in the terminal or on the page, or in the chat when the project granted `approve-effect-topics` (the card
             then carries the whole text and an approve button); runtime/ops_step_effects.py then calls the effect module (runtime/effect_topics.py).
+            It is a yes or a no, and no `answer`: a no with a note sends the task that wrote the topics to run again with the note, and this step
+            asks again after it; a no without one changes nothing (runtime/ops_waits.py `topics_no`).
 
 Arguments (checked when the task is planned): none, `{}`, or `{"week": "YYYY-MM-DD"}`, optional, a date of the week the routine prepares (its Monday is
 what the zero-slot notice names; without it the notice names the Monday after the run day). The week of the topics is what the calendar holds as `proposed`

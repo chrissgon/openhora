@@ -2163,8 +2163,11 @@ def _pending_item(pending: dict) -> tuple:
             json.dumps(payload, ensure_ascii=True, sort_keys=True), digest)
 
 
+TOPICS_NO_TITLE = "The week's topics were not approved."      # the review a sent-back task reads as what it had asked
+
+
 def pending_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution: str, by: str,
-                    answer: str | None = None, actor: str | None = None) -> dict:
+                    answer: str | None = None, actor: str | None = None, drop_after: bool = False) -> dict:
     """Record the person's decision on an open pending decision and move the task that waited, in one
     transaction. `answered` (with the answer's text) makes the task ready again: its next run gets the answer.
     `released` (a review only) makes it done; then the tasks that depended on it become ready, and a request
@@ -2174,8 +2177,12 @@ def pending_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution: st
     `answered` (the task is ready again, its next run gets the comment) or `rejected` (the task is cancelled, and its
     request too once no task of it is left that is not cancelled: `_refresh`); both revoke a `pending-execution`
     approval of it in the same transaction; it is approved through effect_done only.
+    drop_after (a rejected effect only): the tasks of the request that depend on this one, directly or through others, are
+    cancelled with it, and the request too once no task of it is left open (runtime/ops_waits.py topics_no).
     `actor` (POL-2) is who acted, kept beside `by`: see migration 17.
     Returns {"pending_id", "task_id", "task_state", "ready": [ids], "completed": [request ids]}."""
+    if drop_after and resolution != "rejected":
+        raise StoreError("only a rejection drops the tasks after it", EXIT_USAGE)
     if resolution not in RESOLUTIONS and resolution not in EFFECT_RESOLUTIONS:
         raise StoreError(f"resolution must be one of {', '.join(sorted({*RESOLUTIONS, *EFFECT_RESOLUTIONS}))}",
                          EXIT_USAGE)
@@ -2217,8 +2224,65 @@ def pending_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution: st
         if not moved:
             raise StoreError(f"task {row['task_id']} is not waiting: the decision is not recorded")
         _revoke_pending_execution(conn, pending_id, now)
+        if drop_after:
+            _drop_after(conn, task, now)
         ready, completed = _refresh(conn, now)
     return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": state, "ready": ready,
+            "completed": completed}
+
+
+def _drop_after(conn: sqlite3.Connection, task: dict, now: str) -> None:
+    """Inside a transaction: cancel the planned tasks of the request that depend on `task`, directly or through others,
+    and the request when every task of it is then final."""
+    dropped, found = {task["id"]}, True
+    rows = conn.execute("SELECT id, state, depends_on FROM tasks WHERE parent_id = ? ORDER BY id", (task["parent_id"],)).fetchall()
+    while found:
+        found = [r["id"] for r in rows if r["id"] not in dropped and r["state"] == "planned"
+                 and dropped.intersection(json.loads(r["depends_on"]))]
+        dropped.update(found)
+    for task_id in sorted(dropped - {task["id"]}):
+        conn.execute("UPDATE tasks SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, task_id))
+    states = [r["state"] for r in conn.execute("SELECT state FROM tasks WHERE parent_id = ?", (task["parent_id"],))]
+    if all(state in TASK_FINAL_STATES for state in states):
+        conn.execute("UPDATE tasks SET state = 'cancelled', updated_at = ? WHERE id = ? AND state = 'planned'", (now, task["parent_id"]))
+
+
+def topics_send_back(conn: sqlite3.Connection, pending_id: int, *, to_task: int, answer: str, by: str,
+                     actor: str | None = None) -> dict:
+    """A no with words to a step's approval goes back to the task that made what it shows, in one transaction: the decision
+    is resolved `answered` with the words, the step task goes back to `planned`, `to_task` (done) is `ready` again, and a
+    review of it, already answered with the same words and with no body and no run, is what its next run reads. It approves,
+    sends and writes nothing. Refused unless the decision is an open effect of a waiting step task, `to_task` is a done skill
+    task of the same request that the step depends on, and the request is not being cancelled. Returns {"pending_id",
+    "task_id" (the step), "task_state", "to_task", "ready", "completed"}."""
+    by = text_arg(by, "by", LABEL_MAX)
+    actor = text_arg(actor, "actor", ACTOR_MAX, required=False)
+    answer = text_arg(answer, "answer", TEXT_MAX, multiline=True)
+    now = iso(utcnow())
+    with write(conn):
+        row = conn.execute("SELECT task_id, kind, status FROM pending_decisions WHERE id = ?", (pending_id,)).fetchone()
+        if row is None:
+            raise StoreError(f"no pending decision {pending_id}")
+        if row["status"] != "open" or row["kind"] != "effect":
+            raise StoreError(f"pending decision {pending_id} is a {row['status']} {row['kind']}: only an open effect is sent back")
+        task = _task(conn, row["task_id"])
+        if not is_step_task(task) or task["parent_id"] is None or task["state"] != "waiting":
+            raise StoreError(f"task {row['task_id']} is not a waiting step task of a request: the decision is not recorded")
+        if stop_of(conn, task["parent_id"]) is not None:
+            raise StoreError(f"request {task['parent_id']} is being cancelled: its tasks are not sent back")
+        back = _task(conn, to_task)
+        if back["parent_id"] != task["parent_id"] or to_task not in task["depends_on"] or back["state"] != "done" \
+                or is_step_task(back) or not back["skill"]:
+            raise StoreError(f"task {to_task} is not a done task of a skill that task {task['id']} depends on")
+        _resolve(conn, pending_id, "answered", by, now, answer, actor)
+        conn.execute("UPDATE tasks SET state = 'planned', note = NULL, updated_at = ? WHERE id = ?", (now, task["id"]))
+        conn.execute("UPDATE tasks SET state = 'ready', note = NULL, updated_at = ? WHERE id = ?", (now, to_task))
+        given = conn.execute("INSERT INTO pending_decisions (task_id, run_id, kind, title, body, payload, payload_sha256, created_at) "
+                             "VALUES (?, NULL, 'review', ?, '', '{}', NULL, ?)", (to_task, TOPICS_NO_TITLE, now)).lastrowid
+        _resolve(conn, given, "answered", by, now, answer, actor)
+        _revoke_pending_execution(conn, pending_id, now)
+        ready, completed = _refresh(conn, now)
+    return {"pending_id": pending_id, "task_id": task["id"], "task_state": "planned", "to_task": to_task, "ready": ready,
             "completed": completed}
 
 

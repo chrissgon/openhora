@@ -193,7 +193,7 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
                       "Each answer is the user's decision: record it where the skill says decisions are recorded, and do "
                       "not ask it again."]
         for n, item in enumerate(answered, 1):
-            said = earlier_answers.from_run(refusal_note.unnoted(item)).splitlines()
+            said = earlier_answers.from_run(refusal_note.unnoted(item) or (item.get("title") or "")).splitlines()      # no body: the title says what was answered
             words, mark, comments = (item.get("answer") or "").strip().partition(earlier_answers.COMMENTS_LINE)
             parts += ["", f"--- your reply {n} ---", *earlier_answers.quoted(said), "",
                       f"--- the user's answer {n} ---", words.rstrip()]

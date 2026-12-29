@@ -1934,8 +1934,13 @@ class Bridge(shell_kit.Jobs):
             if op == "approve":
                 self.approve(project, chat, item, card, typed_hash, place)
             elif op == "reject":
-                self.run_op(project, "reject", sender=chat, pending_id=pending_id, **({"note": note} if note else {}))
-                said = self.t("LP_REJECTED", project=project, n=place[0], name=place[1]) if place else self.t("QUESTION_DISMISSED" if item["kind"] == "question" else "REJECTED", project=project, id=pending_id)
+                out = self.run_op(project, "reject", sender=chat, pending_id=pending_id, **({"note": note} if note else {}))
+                if isinstance(out, dict) and out.get("topics_back"):      # nothing was turned down for good: the plan redoes the topics
+                    said = self.t("TOPICS_SENT_BACK", project=project)
+                elif place:
+                    said = self.t("LP_REJECTED", project=project, n=place[0], name=place[1])
+                else:
+                    said = self.t("QUESTION_DISMISSED" if item["kind"] == "question" else "REJECTED", project=project, id=pending_id)
                 self.reply(chat, said, project)
             else:
                 self.release(project, chat, pending_id)

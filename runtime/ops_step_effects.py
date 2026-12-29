@@ -49,6 +49,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import effects  # noqa: E402
 import ops_cancel  # noqa: E402  (the name of the lock of a decision's write, shared with the cancel)
 import publish_withdraw  # noqa: E402  (PB18: a post scheduled while its request was being cancelled is withdrawn)
+import held_documents  # noqa: E402  (the documents that wait for the yes)
 import ops_core as core  # noqa: E402
 import ops_items  # noqa: E402
 import ops_waits  # noqa: E402
@@ -252,6 +253,20 @@ def resolution_guard(ctx: dict, item: dict):
         return
     with _decision_lock(ctx["cfg"], item["id"], RESOLVE_BUSY):
         yield
+
+
+def reject(ctx: dict, item: dict, note, actor, channel=None) -> dict:
+    """ops.reject for an `effect`: its task is cancelled and nothing is sent. A no to the week's topics goes back to the plan
+    instead (ops_waits.topics_no)."""
+    with resolution_guard(ctx, item):    # refused while the write of an output runs: it would end with no record
+        back = ops_waits.topics_no(ctx, item, note, actor, channel)
+        if back is not None:
+            return back
+        said = core._text(note, "the note") if note is not None else None
+        out = ops_waits.settled(ctx, core._stored(ctx, held_documents.resolving(ctx, item), item["id"], resolution="rejected",
+                                                  by="user", answer=said, actor=actor))
+    withdrawn = publish_withdraw.task(ctx, item["task_id"])      # PB18: a job this task's approval may have set is cancelled (the rejection is recorded)
+    return {**out, "withdrawn": withdrawn} if withdrawn and isinstance(out, dict) else out
 
 
 def decision_age_days(item: dict):

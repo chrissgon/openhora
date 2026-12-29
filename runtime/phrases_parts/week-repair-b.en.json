@@ -1,0 +1,6 @@
+{"package": "week-repair-b", "table": {
+  "TOPICS_SENT_BACK": "I will redo the topics with what you said and ask you again.",
+  "TOPICS_NO_WORDS": "Nothing was changed. Say what to change in the topics, or cancel the week.",
+  "STEP_ANSWER_TOPICS": "This asks for a yes or a no. To change the topics, say no and write what to change.",
+  "STEP_ANSWER_OTHER": "This asks for a yes or a no. Nothing was changed."
+}}

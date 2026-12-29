@@ -1,0 +1,208 @@
+"""A no to the week's topics goes back to the plan, and an answer nobody reads is refused (runtime/ops_waits.py topics_no, providers/store topics_send_back).
+The approval of a step is a yes or a no: its words are read only with a no, by the plan that runs again. Offline: the stand-in tree and its adapter, no model, no
+platform and no provider is called; every name is invented.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_topics_no.py
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+import phrase_kit as pk
+import standin_tree as st
+from test_channel_grants import accept
+from test_messaging import OPEN_POLICY, SENDER, decision, world as phone  # noqa: F401  (the bridge world of test_messaging.py)
+from test_topics_card import CALENDAR, add, calendar, opened, pending_of, run_task, state_of, world  # noqa: F401
+
+ops = st.load("ops")
+ops_core = st.load("ops_core")
+steps = st.load("steps")
+
+WORDS = "Change the second topic: write about the migration instead."
+SENDER_ID = "telegram:830461975213"
+
+
+def senders(world):
+    """The chat may reject: the group is granted and the sender listed."""
+    file = Path(world["path"], "docs", "workbench", "runtime.json")
+    raw = json.loads(file.read_text())
+    raw["messaging"] = {"senders": {"telegram": ["830461975213"]}, "notices": "text"}
+    file.write_text(json.dumps(raw))
+    accept(world["path"], {"messaging": ["read", "answer", "reject-cancel"]})
+
+
+def context(world):
+    return ops_core.context(world["path"])
+
+
+def row(world, task_id):
+    ctx = context(world)
+    return ctx["store"].task_get(ctx["conn"], task_id)
+
+
+def every_task(world, request):
+    ctx = context(world)
+    return {t["key"]: t for t in ctx["store"].tasks_list(ctx["conn"], request)}
+
+
+def week(world):
+    """A request as the weekly flow makes it: the plan (a skill that writes the calendar), the topics, the copy."""
+    st.skill(world["tree"], "demo-plan", "docs/workbench/state.md", CALENDAR, area="marketing")
+    ctx = context(world)
+    items = [{"key": "plan", "skill": "demo-plan", "title": "Plan the week", "text": "Plan the week's posts.", "depends_on": []},
+             steps.plan_task("topics-card", {}, key="topics", title="Approve the topics", text="Approve them.", depends_on=["plan"]),
+             {"key": "copy", "skill": "demo-plan", "title": "Draft the posts", "text": "Draft them.", "depends_on": ["topics"]}]
+    made = ctx["store"].request_add(ctx["conn"], title="The week", text="Plan and publish the week.", flow="demo", tasks=items)
+    ids = {t["key"]: t["id"] for t in made["tasks"]}
+    return made["request"], ids
+
+
+def plan_runs(world, task_id) -> str:
+    """The plan's task runs on the stand-in and is released; the prompt it was given."""
+    out = ops.run_next(world["path"])
+    assert out["status"] == "ok" and out["ran"] == task_id, out
+    ops.release(world["path"], out["pending_id"])
+    return (Path(out["run_dir"]) / "prompt.md").read_text(encoding="utf-8")
+
+
+def asked(world):
+    """(request, ids, the open approval of the topics)."""
+    request, ids = week(world)
+    plan_runs(world, ids["plan"])
+    out = run_task(world, ids["topics"])
+    assert out["task_state"] == "waiting", out
+    return request, ids, pending_of(world, ids["topics"])[0]
+
+
+def test_a_no_with_words_sends_the_plan_back_with_them_and_a_new_approval_follows(world):
+    request, ids, item = asked(world)
+    out = ops.reject(world["path"], item["id"], note=WORDS)
+    assert out["topics_back"] is True and pk.said(out["next"], "TOPICS_SENT_BACK")
+    assert [state_of(world, ids[k]) for k in ("plan", "topics", "copy")] == ["ready", "planned", "planned"]
+    assert row(world, request)["state"] == "planned"
+    with pytest.raises(ops.OpsError):      # the old approval is gone: its hash approves nothing
+        ops.approve(world["path"], item["id"], sha256=item["payload_sha256"], channel="terminal")
+    Path(world["path"], CALENDAR).write_text(calendar(topics=("tinykv 0.6 keeps zero dependencies", "The migration", "Schema in the prompt")), encoding="utf-8")
+    prompt = plan_runs(world, ids["plan"])
+    assert WORDS in prompt and "--- the user's answer 1 ---\n" + WORDS in prompt
+    assert "> The week's topics were not approved." in prompt, "the plan is told what the words answer"
+    assert state_of(world, ids["topics"]) == "ready"
+    run_task(world, ids["topics"])
+    again = pending_of(world, ids["topics"])
+    assert len(again) == 1 and again[0]["id"] != item["id"] and again[0]["payload_sha256"] != item["payload_sha256"]
+    ops.approve(world["path"], again[0]["id"], sha256=again[0]["payload_sha256"], channel="terminal")
+    assert state_of(world, ids["topics"]) == "done"
+    later = plan_runs(world, ids["copy"])
+    assert "--- earlier question 1 ---\n> The week's topics were not approved." in later and WORDS in later
+
+
+def test_two_noes_one_after_the_other_keep_the_week(world):
+    request, ids, item = asked(world)
+    ops.reject(world["path"], item["id"], note=WORDS)
+    plan_runs(world, ids["plan"])
+    run_task(world, ids["topics"])
+    second = pending_of(world, ids["topics"])[0]
+    ops.reject(world["path"], second["id"], note="And a shorter first topic.")
+    assert [state_of(world, ids[k]) for k in ("plan", "topics")] == ["ready", "planned"] and row(world, request)["state"] == "planned"
+    prompt = plan_runs(world, ids["plan"])
+    assert WORDS in prompt and "And a shorter first topic." in prompt
+
+
+@pytest.mark.parametrize("channel", ["terminal", "page", "messaging"])
+@pytest.mark.parametrize("note", [None, "   "], ids=["no-note", "blank-note"])
+def test_a_no_without_words_is_refused_and_changes_nothing(world, channel, note):
+    senders(world)
+    request, ids, item = asked(world)
+    with pytest.raises(ops.OpsError) as refused:
+        ops.reject(world["path"], item["id"], note=note, channel=channel, sender=SENDER_ID if channel == "messaging" else None)
+    assert pk.said(str(refused.value).split("\n")[0], "TOPICS_NO_WORDS"), refused.value
+    assert [p["id"] for p in pending_of(world, ids["topics"])] == [item["id"]]
+    assert [state_of(world, ids[k]) for k in ("plan", "topics", "copy")] == ["done", "waiting", "planned"]
+
+
+
+
+def test_a_no_to_the_topics_alone_in_their_request_closes_it(world):
+    task, item = opened(world)
+    request = row(world, task)["parent_id"]
+    ops.reject(world["path"], item["id"])
+    assert state_of(world, task) == "cancelled" and row(world, request)["state"] == "cancelled"
+
+
+def test_with_no_plan_to_go_back_to_the_tasks_after_are_cancelled_and_the_request_closes(world):
+    st.skill(world["tree"], "demo-other", "docs/workbench/state.md", "docs/business/icp.md")
+    ctx = context(world)
+    items = [{"key": "first", "skill": "demo-other", "title": "First", "text": "First.", "depends_on": []},
+             steps.plan_task("topics-card", {}, key="topics", title="Approve the topics", text="Approve them.", depends_on=["first"]),
+             {"key": "copy", "skill": "demo-other", "title": "Copy", "text": "Copy.", "depends_on": ["topics"]},
+             {"key": "after", "skill": "demo-other", "title": "After", "text": "After.", "depends_on": ["copy"]}]
+    made = ctx["store"].request_add(ctx["conn"], title="Odd", text="Odd.", flow="demo", tasks=items)
+    ids = {t["key"]: t["id"] for t in made["tasks"]}
+    plan_runs(world, ids["first"])
+    run_task(world, ids["topics"])
+    item = pending_of(world, ids["topics"])[0]
+    ops.reject(world["path"], item["id"], note=WORDS)
+    assert [state_of(world, ids[k]) for k in ("first", "topics", "copy", "after")] == ["done", "cancelled", "cancelled", "cancelled"]
+    assert row(world, made["request"])["state"] == "cancelled"
+
+
+def test_a_request_being_cancelled_takes_no_no(world):
+    request, ids, item = asked(world)
+    ctx = context(world)
+    ctx["conn"].execute("UPDATE tasks SET stop_requested_at = '2026-12-10T08:00:00+00:00', stop_requested_by = 'user' WHERE id = ?", (request,))
+    with pytest.raises(ops.OpsError):
+        ops.reject(world["path"], item["id"], note=WORDS)
+    assert [p["id"] for p in pending_of(world, ids["topics"])] == [item["id"]] and state_of(world, ids["plan"]) == "done"
+
+
+# --- an answer nobody reads ------------------------------------------------------------------------------------------------------------------------
+
+
+def waiting_step(world, word, payload):
+    """A task that waits on an effect decision with `payload`, put there through the store."""
+    task = add(world)
+    ctx = context(world)
+    ctx["store"].task_claim(ctx["conn"], task)
+    moved = ctx["store"].step_task_move(ctx["conn"], task, state="waiting",
+                                        pending={"kind": "effect", "title": word, "body": "Do it.", "payload_sha256": "a" * 64, "payload": payload})
+    return task, moved["pending_id"]
+
+
+@pytest.mark.parametrize("kind, word, key", [("topics-card", "topics", "STEP_ANSWER_TOPICS"), ("send-email", "send", "STEP_ANSWER_OTHER"),
+                                             ("week-post", "publish", "STEP_ANSWER_OTHER"), ("calendar-event", "calendar", "STEP_ANSWER_OTHER")])
+def test_an_answer_to_the_approval_of_a_step_is_refused_and_writes_nothing(world, kind, word, key):
+    task, number = waiting_step(world, word, {"step": {"kind": kind, "step": "approval"}, "cycle": 0, "gate": word})
+    before = pending_of(world, task)
+    with pytest.raises(ops.OpsError) as refused:
+        ops.answer(world["path"], number, "Please change the second one.")
+    assert pk.said(str(refused.value).split("\n")[0], key), refused.value
+    assert pending_of(world, task) == before and state_of(world, task) == "waiting"
+
+
+def test_an_answer_to_the_real_topics_card_is_refused_on_the_terminal_too(world):
+    task, item = opened(world)
+    with pytest.raises(ops.OpsError) as refused:
+        ops.answer(world["path"], item["id"], "Change the second topic.")
+    assert pk.said(str(refused.value).split("\n")[0], "STEP_ANSWER_TOPICS") and state_of(world, task) == "waiting"
+
+
+def test_an_answer_to_an_effect_of_a_skill_still_reaches_it(world):
+    task, number = waiting_step(world, "push", {"gate": {"recovered": False}})
+    ops.answer(world["path"], number, "Write the title again.")
+    assert state_of(world, task) == "ready"
+
+
+# --- the chat --------------------------------------------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("result, key", [({"topics_back": True}, "TOPICS_SENT_BACK"), ({}, "REJECTED")], ids=["topics", "any-other"])
+def test_the_chat_is_told_the_plan_will_redo_the_topics(phone, result, key):  # noqa: F811
+    phone.config["channels"] = {"messaging": OPEN_POLICY}
+    phone.items[1] = decision("effect", 1, title="Topics", body="Do it.", payload_sha256="a" * 64, payload={})
+    phone.fake.answers["reject"] = result
+    phone.bridge.tick()
+    phone.say(f"/reject 1 {WORDS}")
+    assert pk.said(phone.texts()[-1], key, **({"id": 1} if key == "REJECTED" else {})), phone.texts()[-1]

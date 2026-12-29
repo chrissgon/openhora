@@ -52,14 +52,19 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autonomy  # noqa: E402  (the review skill: a repair and its review wait for no other request, #1449)
 import brand_texts  # noqa: E402  (the one input a card asks the person for)
+import imported  # noqa: E402  (where a skill's folder is, a listed one included)
 import operations  # noqa: E402  (the table: the channel policy, operations.permitted)
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
+import person_text  # noqa: E402  (the limit of a text the person typed)
+import phrases  # noqa: E402
 import plan  # noqa: E402
 import refusal_note  # noqa: E402  (the note of a refused post, in the person's language)
+import skill_meta  # noqa: E402  (what a skill declares it writes)
 import state_merge  # noqa: E402
 import steps  # noqa: E402  (a plan that holds a step of a networked kind: networked_steps)
+import topics_document  # noqa: E402  (the gate's word of the week's topics, and the calendar's path)
 
 FINAL = ("done", "cancelled")
 LIVE = ("planned", "ready")      # the states in which a task has not started and may still wait
@@ -370,6 +375,70 @@ def settled(ctx: dict, out):
     """Derive the waits again after an operation that ended a task or a request, and return what it returned."""
     rederive(ctx)
     return out
+
+
+def step_of(item: dict) -> bool:
+    """Whether a pending decision is the approval of a step (runtime/steps.py, a Gate): an effect that names its step. The
+    approval a skill's run opened names none."""
+    return item.get("kind") == "effect" and isinstance((item.get("payload") or {}).get("step"), dict)
+
+
+def _terminal(channel, command: str) -> str:
+    """The command under a refusal, for the terminal alone: a phone and the page are told the sentence."""
+    return f"\n  {command}" if channel in (None, "terminal") else ""
+
+
+def refuse_step_answer(ctx: dict, item: dict, channel=None) -> None:
+    """Nobody reads the words of an answer to a step's approval (the step would only ask the same again), so it is refused
+    before anything is written."""
+    if item.get("status") != "open" or not step_of(item):
+        return
+    number = item["id"]
+    if item["payload"].get("gate") == topics_document.WORD:
+        raise core.OpsError(phrases.text("STEP_ANSWER_TOPICS", ctx["cfg"])
+                            + _terminal(channel, f'reject --id {number} --note "<what to change>"'), 2)
+    raise core.OpsError(phrases.text("STEP_ANSWER_OTHER", ctx["cfg"])
+                        + _terminal(channel, f"approve --id {number} --sha256 <its hash>, or reject --id {number}"), 2)
+
+
+def _planner_of(ctx: dict, task: dict):
+    """The done task the step depends on whose skill writes the calendar: the one that made the topics. None when there is none."""
+    rows = {t["id"]: t for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"])}
+    for number in task["depends_on"]:
+        row = rows.get(number)
+        if row is None or row["state"] != "done" or not row["skill"]:
+            continue
+        try:
+            written = skill_meta.declared(imported.skill_dir(ctx["cfg"], row["skill"]))["outputs"]
+        except skill_meta.SkillError:
+            continue
+        if skill_meta.matches(written, topics_document.CALENDAR):
+            return row
+    return None
+
+
+def topics_no(ctx: dict, item: dict, note, actor=None, channel=None):
+    """A no to the week's topics. With words, the plan runs again with them and the step asks again. Without words nothing
+    changes and the refusal says what to do. With no plan to go back to (the step alone, or nothing before it wrote the
+    calendar), the no cancels the step and what comes after it, so that the request closes. None when `item` is not an open
+    approval of topics: the caller goes on as for any effect. Code reads none of the words."""
+    if item.get("status") != "open" or not step_of(item) or item["payload"].get("gate") != topics_document.WORD:
+        return None
+    task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
+    planner = _planner_of(ctx, task)
+    said = core._text(note, "the note") if note is not None and note.strip() else None
+    if planner is None:
+        return settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, item["id"], resolution="rejected", by="user",
+                                         answer=said, actor=actor, drop_after=True))
+    if said is None:
+        raise core.OpsError(phrases.text("TOPICS_NO_WORDS", ctx["cfg"])
+                            + _terminal(channel, f'reject --id {item["id"]} --note "<what to change>", or cancel --id {task["parent_id"]}'), 2)
+    too_long = person_text.refusal(said, ctx["cfg"], "parts" if channel == "messaging" else "project")
+    if too_long:
+        raise core.OpsError(too_long, 2)
+    out = settled(ctx, core._stored(ctx, ctx["store"].topics_send_back, item["id"], to_task=planner["id"], answer=said,
+                                    by="user", actor=actor))
+    return {**out, "topics_back": True, "next": phrases.text("TOPICS_SENT_BACK", ctx["cfg"])}
 
 
 def retry(ctx: dict, task_id: int) -> dict:
