@@ -679,7 +679,7 @@ def run_next(project: str, requested=None, past_the_limit: bool = False) -> dict
         out.update(daily_limit.named(ctx, *capped, "run-next", requested) if capped else {})
         return {**out, "documents": pulled} if pulled is not None else out
     out = run_task(project, chosen, requested=requested, checked=False, past_the_limit=past_the_limit)
-    out["recovered"] = list(dict.fromkeys(recovered["tasks"] + list(out.get("recovered") or [])))
+    out.update(recovered=list(dict.fromkeys(recovered["tasks"] + list(out.get("recovered") or []))), **daily_limit.passed_over(capped))
     if pulled is not None:
         if out.get("ran") is None:
             out["pulled"] = pulled  # a refusal keeps its own "documents": the ones not taken

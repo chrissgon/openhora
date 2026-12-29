@@ -148,6 +148,8 @@ def test_run_next_takes_the_next_task_of_an_agent_that_is_not_at_its_limit(tree,
     second = [t for t in ctx["store"].tasks_list(ctx["conn"]) if t["skill"] == "demo-other"][0]
     out = ops.run_next(str(tree["project"]))
     assert out["status"] == "ok" and out["ran"] == second["id"]
+    first = [t for t in ctx["store"].tasks_list(ctx["conn"]) if t["skill"] == "demo-writes"][0]
+    assert out["passed_over"] == {"task": first["id"], "reason": "cap: runs per day"} and "said" not in out
 
 
 def test_the_sentences_are_in_the_language_of_the_project(tree):

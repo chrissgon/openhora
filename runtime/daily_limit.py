@@ -70,6 +70,11 @@ def named(ctx: dict, task: dict, why: str, verb: str, requested) -> dict:
     return {"held": True, "task": task["id"], "said": sentence, "commands": [command]}
 
 
+def passed_over(capped) -> dict:
+    """What an answer of run-next says of the older task a cap kept back when it ran another: its number and the cap's word, no sentence."""
+    return {"passed_over": {"task": capped[0]["id"], "reason": capped[1]}} if capped else {}
+
+
 def word_of_next(ctx: dict, task: dict, requested):
     """The cap that keeps run-next from choosing this task, or None; a routing that cannot be made is left to the run, which
     says why. Only to choose: the check that counts is made under the claim lock."""
