@@ -56,6 +56,7 @@ import operations  # noqa: E402  (the table: the channel policy, operations.perm
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
+import phrases  # noqa: E402
 import plan  # noqa: E402
 import refusal_note  # noqa: E402  (the note of a refused post, in the person's language)
 import state_merge  # noqa: E402
@@ -372,11 +373,15 @@ def settled(ctx: dict, out):
     return out
 
 
-def retry(ctx: dict, task_id: int) -> dict:
-    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction."""
+def retry(ctx: dict, task_id: int, by_hand: bool = False, channel: str | None = None) -> dict:
+    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction. With by_hand,
+    in the terminal or on the page only: a week that failed because the publishing account is not connected is prepared again to be published by hand."""
+    if by_hand and channel not in (None, "terminal", "page"):
+        raise core.OpsError("/retry --by-hand is done in the terminal or on the page", 1)
     task = core._stored(ctx, ctx["store"].task_get, task_id)
     waits = for_task(ctx, task_id) if task["state"] in ("failed", "blocked") else []
-    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits))
+    chosen = (phrases.en("BY_HAND_CHOSEN"), phrases.text("BY_HAND_NOT_WAITING", ctx["cfg"])) if by_hand else None
+    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits, by_hand=chosen))
 
 
 def request_flow(ctx: dict, tasks: list, after, **fields) -> dict:

@@ -5,6 +5,11 @@
     "platform": {
       "description": "the platform the week's posts go to: its name in lowercase, as its data file and its publisher are named",
       "type": "text"
+    },
+    "manual": {
+      "description": "yes when the week's posts are published by hand, for example on a company page; no when the connected account publishes them",
+      "type": "text",
+      "default": "no"
     }
   },
   "tasks": [
@@ -72,7 +77,7 @@
     {
       "key": "publish",
       "step": "prepare-week",
-      "args": {"week": "{next_week}", "platform": "{platform}"},
+      "args": {"week": "{next_week}", "platform": "{platform}", "manual": "{manual}"},
       "title": "Prepare the week's posts for approval",
       "text": "Open one approval card in the chat for each post of the week that is ready, with its exact text and image.",
       "depends_on": ["attach"],

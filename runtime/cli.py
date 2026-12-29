@@ -57,7 +57,7 @@ Usage:
   python3 runtime/cli.py pending  --project <dir> [--id <pending id>]
   python3 runtime/cli.py answer   --project <dir> --id <pending id> (--text <text> | --text-file <file>) [--with-comments]
   python3 runtime/cli.py release  --project <dir> --id <pending id>
-  python3 runtime/cli.py retry    --project <dir> --task <task id>
+  python3 runtime/cli.py retry    --project <dir> --task <task id> [--by-hand]
   python3 runtime/cli.py cancel   --project <dir> --request <request id>
   python3 runtime/cli.py stop-task --project <dir> --task <task id>
   python3 runtime/cli.py status   --project <dir>
@@ -337,7 +337,8 @@ release   releases a delivery (a pending decision of kind review): the task is d
           becomes ready. The delivery stays a draft: releasing is not approving. A run that wrote a document
           and still asks (ending draft_with_questions) opens a review too: release it as it stands, its open
           questions left in it, or answer it. A run that wrote nothing and asks opens a question: answer it.
-retry     makes a failed or blocked task ready again.
+retry     makes a failed or blocked task ready again. With --by-hand, a week of posts that failed because the publishing account is not
+          connected is prepared again to be published by hand: nothing is published.
 go-ahead  (--task <id>) ends the derived waits of a task that waits for another request's task, and records your decision in
           the state file; an `after` request is yours and stays unless you add --drop-after, which ends it for that task.
           approve takes --go-ahead <task key> for a plan's tasks.

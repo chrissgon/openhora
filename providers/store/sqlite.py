@@ -2324,20 +2324,33 @@ def pending_lapse(conn: sqlite3.Connection, pending_id: int, *, now: str) -> dic
     return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": "ready", "ready": ready, "completed": completed}
 
 
-def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None) -> dict:
+def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None, by_hand: tuple | None = None) -> dict:
     """Make a failed or blocked task ready again, or, when the runtime derived waits for it (each {"kind", "awaited_id",
-    "path", "reason"}), planned with those waits, in the same transaction. Returns {"task_id", "state", "previous"}."""
+    "path", "reason"}), planned with those waits, in the same transaction. With by_hand (the task's note, the refusal), only a
+    `prepare-week` step that failed with `not_configured`: its arguments get `manual: yes` and its steps begin again (the
+    cycle is kept), in the same transaction; any other task is refused with nothing changed. Returns {"task_id", "state",
+    "previous"}."""
     now = iso(utcnow())
     with write(conn):
         task = _task(conn, task_id)
         previous = task["state"]
+        args, progress = task.get("step_args") or {}, task.get("step_state") or {}
+        if by_hand is not None and not (task.get("step_kind") == "prepare-week" and previous == "failed" and args.get("manual") != "yes"
+                                        and (progress.get("failure") or {}).get("code") == "not_configured"):
+            raise StoreError(by_hand[1])
         if previous not in ("failed", "blocked"):
             raise StoreError(f"task {task_id} is {previous}: only a failed or a blocked task is retried")
         if task["parent_id"] is not None and stop_of(conn, task["parent_id"]) is not None:
             raise StoreError(f"request {task['parent_id']} is being cancelled: its tasks are not retried")
         state = "planned" if waits else "ready"
-        conn.execute("UPDATE tasks SET state = ?, note = NULL, stop_requested_at = NULL, stop_requested_by = NULL, "
-                     "updated_at = ? WHERE id = ?", (state, now, task_id))   # a task stopped on its own is retried: the stop ends
+        note = None
+        if by_hand is not None:
+            note = by_hand[0]
+            conn.execute("UPDATE tasks SET step_args = ?, step_state = ? WHERE id = ?",
+                         (canonical_json({**args, "manual": "yes"}),
+                          _step_state_arg({**progress, "steps": {}, "failure": None, "decisions": {}}), task_id))
+        conn.execute("UPDATE tasks SET state = ?, note = ?, stop_requested_at = NULL, stop_requested_by = NULL, "
+                     "updated_at = ? WHERE id = ?", (state, note, now, task_id))   # a task stopped on its own is retried: the stop ends
         for wait in waits or []:
             _insert_one_wait(conn, task_id, task["parent_id"], {task_id}, wait, now)
     return {"task_id": task_id, "state": state, "previous": previous}

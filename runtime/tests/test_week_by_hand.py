@@ -1,0 +1,134 @@
+"""A week that could not be prepared because the publisher is not connected, turned into a week published by hand (`retry --by-hand`: runtime/ops.py `retry`,
+providers/store/sqlite.py `task_retry`, runtime/step_prepare_week.py). The world is test_prepare_week_manual.py's; the publisher resolves and its check says it is
+not connected. Every name is invented.
+
+Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_week_by_hand.py
+"""
+from __future__ import annotations
+
+import pytest
+
+import standin_tree as st
+from test_prepare_week import SLOTS, children, data_dir, open_decisions, run_parent, store, week_task, write_week
+from test_prepare_week_manual import NOW, set_clock, waiting
+from test_publish_post import ops, ops_core, ops_steps, scheduled_jobs, world  # noqa: F401  (the fixture)
+
+ops_step_seams = st.load("ops_step_seams")
+phrases = st.load("phrases")
+refusal_note = st.load("refusal_note")
+ops_waits = st.load("ops_waits")
+
+
+class NotConnected:
+    """A publisher that resolves, and whose check says it is not set up or its connection ended."""
+
+    def __init__(self):
+        self.seen = []
+
+    def provider(self, platform):
+        self.seen.append("provider")
+
+    def check(self, platform):
+        self.seen.append("check")
+        raise ops_step_seams.StepServiceError("not_configured", "not connected")
+
+    def preview(self, content, platform):
+        self.seen.append("preview")
+        raise AssertionError("a publisher that is not connected is asked for no dry run")
+
+
+@pytest.fixture
+def unconnected(world, monkeypatch):  # noqa: F811
+    set_clock(monkeypatch, NOW)
+    publisher = NotConnected()
+    current = ops_step_seams.services
+    monkeypatch.setattr(ops_step_seams, "services", lambda ctx: {**current(ctx), "publisher": publisher})
+    world["publisher"] = publisher
+    yield world
+
+
+def task_row(world, task):
+    s, conn = store(world)
+    return s.task_get(conn, task)
+
+
+def failed_week(world):
+    write_week(world)
+    task, request = week_task(world)
+    out = run_parent(world, task)
+    assert out["ok"] is False and out["code"] == "not_configured", out
+    return task, request
+
+
+def test_the_failed_step_says_the_account_is_not_connected_and_names_the_second_way(unconnected):
+    task, _ = failed_week(unconnected)
+    note = task_row(unconnected, task)["note"]
+    assert phrases.en("BY_HAND_NOT_CONNECTED") in note and f"retry --task {task} --by-hand" in note
+    said = refusal_note.note(task_row(unconnected, task), None, "pt-BR")
+    assert phrases.TABLE["pt-BR"]["BY_HAND_NOT_CONNECTED"] in said and f"--task {task} --by-hand" in said
+    assert "--by-hand" not in refusal_note.note(task_row(unconnected, task), None, "pt-BR", phone=True)
+
+
+def test_retry_by_hand_ends_with_one_hand_over_a_post_and_no_decision(unconnected):
+    task, request = failed_week(unconnected)
+    before, args = list(unconnected["publisher"].seen), task_row(unconnected, task)["step_args"]
+    out = ops.retry(unconnected["path"], task, by_hand=True, channel="terminal")
+    assert out["state"] == "ready"
+    row = task_row(unconnected, task)
+    assert row["step_args"] == {**args, "manual": "yes"}
+    assert row["note"] == phrases.en("BY_HAND_CHOSEN") and row["step_state"]["steps"] == {}      # it begins at `read`, not at the step that failed
+    out = run_parent(unconnected, task)
+    assert out["ok"] is True and out.get("done") is True, out
+    assert unconnected["publisher"].seen == before      # no `check`, no `preview`, nothing asked at all
+    assert [r["state"] for r in waiting(unconnected)] == ["waiting"] * len(SLOTS)
+    assert open_decisions(unconnected) == [] and children(unconnected, request) == [] and scheduled_jobs(unconnected) == []
+    assert task_row(unconnected, task)["step_state"]["steps"]["read"]["result"]["mode"] == "manual-chosen"
+
+
+@pytest.mark.parametrize("channel", ["chat", "messaging", "mcp"])
+def test_by_hand_is_refused_outside_the_terminal_and_the_page(unconnected, channel):
+    task, _ = failed_week(unconnected)
+    before = task_row(unconnected, task)
+    with pytest.raises(ops_core.OpsError):
+        ops.retry(unconnected["path"], task, by_hand=True, channel=channel, sender="telegram:830461975213")
+    with pytest.raises(ops_core.OpsError, match="in the terminal or on the page"):      # also where the channel's policy would let a plain retry through
+        ops_waits.retry(ops_core.context(unconnected["path"]), task, True, channel)
+    assert task_row(unconnected, task) == before
+
+
+def test_by_hand_is_taken_from_the_page(unconnected):
+    task, _ = failed_week(unconnected)
+    assert ops.retry(unconnected["path"], task, by_hand=True, channel="page")["state"] == "ready"
+
+
+@pytest.mark.parametrize("change", [
+    "UPDATE tasks SET step_kind = 'attach-image' WHERE id = ?",
+    "UPDATE tasks SET step_state = replace(step_state, '\"not_configured\"', '\"provider_failed\"') WHERE id = ?",
+    "UPDATE tasks SET state = 'done' WHERE id = ?",
+])
+def test_by_hand_is_refused_for_a_task_that_does_not_wait_for_an_account(unconnected, change):
+    task, _ = failed_week(unconnected)
+    s, conn = store(unconnected)
+    conn.execute(change, (task,))
+    conn.commit()
+    before = task_row(unconnected, task)
+    with pytest.raises(ops_core.OpsError) as refused:
+        ops.retry(unconnected["path"], task, by_hand=True, channel="terminal")
+    assert str(refused.value) == phrases.en("BY_HAND_NOT_WAITING")
+    assert task_row(unconnected, task) == before
+
+
+def test_a_plain_retry_is_as_before(unconnected):
+    task, _ = failed_week(unconnected)
+    args = task_row(unconnected, task)["step_args"]
+    assert ops.retry(unconnected["path"], task, channel="terminal")["state"] == "ready"
+    row = task_row(unconnected, task)
+    assert row["step_args"] == args and "manual" not in args and row["note"] is None and "read" in row["step_state"]["steps"]
+    assert data_dir(unconnected) and ops_steps.run_step(unconnected["path"], task, unattended=True)["code"] == "not_configured"
+
+
+def test_the_terminal_takes_the_flag(unconnected):
+    cli = st.load("cli")
+    task, _ = failed_week(unconnected)
+    assert cli.run(["retry", "--project", unconnected["path"], "--task", str(task), "--by-hand"])["state"] == "ready"
+    assert task_row(unconnected, task)["step_args"]["manual"] == "yes"

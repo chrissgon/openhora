@@ -63,7 +63,8 @@ def test_ac_1_the_flow_checks_clean_and_lists_the_chain_in_order(capsys):
     flow = load()
     assert "social-week" in flow_files.names(ROOT) and flow["title"]
     assert [(t["key"], t.get("skill") or t["step"], t["depends_on"]) for t in flow["tasks"]] == CHAIN
-    assert flow["params"] == {"platform": {"description": flow["params"]["platform"]["description"], "type": "text"}}
+    assert flow["params"] == {"platform": {"description": flow["params"]["platform"]["description"], "type": "text"},
+                              "manual": {"description": flow["params"]["manual"]["description"], "type": "text", "default": "no"}}
     assert not [n for n, s in flow["params"].items() if s["type"] == "file"]
     assert all(t["milestone"] is False for t in flow["tasks"])
 
@@ -137,13 +138,18 @@ def test_i_12_a_monday_firing_prepares_the_next_week():
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
     assert tasks["topics"]["args"] == {"week": "2038-10-18"}
     assert tasks["attach"]["args"] == {"platform": "linkedin", "week": "2038-W42"}
-    assert tasks["publish"]["args"] == {"week": "2038-W42", "platform": "linkedin"}
+    assert tasks["publish"]["args"] == {"week": "2038-W42", "platform": "linkedin", "manual": "no"}
     assert tasks["decision"]["args"] == {"week": "2038-W42"}
     for key in ("brief", "render"):
         assert "social-2038-W42" in tasks[key]["text"] and "2038-W41" not in tasks[key]["text"]
     assert "the planning date is today, 2038-10-11" in tasks["plan"]["text"] and "the start date is 2038-10-18" in tasks["plan"]["text"]
     assert "2038-W41" not in json.dumps(got["flow"]) and not flow_files.placeholders(got["flow"])
     assert got["bound"]["dates"]["week"] == "2038-W41" and got["bound"]["dates"]["next_week"] == "2038-W42"
+
+
+def test_a_week_published_by_hand_is_said_with_the_parameter_manual():
+    got = bound(datetime.datetime(2038, 10, 11, 8, 0, tzinfo=BRT), {**PARAMS, "manual": "yes"})
+    assert {t["key"]: t for t in got["flow"]["tasks"]}["publish"]["args"]["manual"] == "yes"
 
 
 @pytest.mark.parametrize("now", [datetime.datetime(2038, 10, 14, 15, 0, tzinfo=BRT), datetime.datetime(2038, 10, 17, 23, 30, tzinfo=BRT)])
