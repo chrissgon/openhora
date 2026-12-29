@@ -356,7 +356,7 @@ class AudioStarter(Case):
         }
 
     def call(self, **kw):
-        return ops.audio_starter(self.world["path"], **kw)
+        return ops.audio_starter(self.world["path"], channel="terminal", **kw)
 
     def outside(self):
         return len(self.fake.calls)
@@ -635,7 +635,7 @@ def test_the_preview_of_the_picks_keeps_the_approval_and_the_files_fetched_befor
     case = FetchPicks(world, monkeypatch)
     case.press(case.call()["sha256"])
     shown = ops.video_media_approve(world["path"], case.task)
-    ops.video_media_approve(world["path"], case.task, hash=shown["sha256"])
+    ops.video_media_approve(world["path"], case.task, hash=shown["sha256"], channel="terminal")
     before = case.state()
     answer = case.call()
     assert answer["confirmed"] is False and answer["count"] == 2 and case.state() == before

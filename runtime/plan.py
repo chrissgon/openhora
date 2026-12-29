@@ -118,7 +118,7 @@ TOLD_BY_REQUEST = (SUBTASK_SKILL, roles.load()["review"])
 DESIGN_SKILL = roles.load()["design"]  # runtime/roles.json: it designs from the code and the brief, which a run with the web never receives (L3)
 DELIVERIES_FLOW = "deliveries"   # the flow label of a plan of several deliveries: no flow file has this name
 RUNS_PER_TASK = 2
-ESTIMATE_FORMULA = "2 runs per task (consolidated plan, section 4)"
+ESTIMATE_FORMULA = "2 runs per task"
 BACKLOG_ID = re.compile(r"T-[a-z0-9]+-\d+")
 BACKLOG_TASK_LINE = re.compile(r"^- (" + BACKLOG_ID.pattern + r"):", re.M)  # where the backlog defines a task
 BACKLOG_TIMEOUT = 30   # seconds for one read of one task
@@ -571,15 +571,36 @@ def level_lines(payload: dict, say=phrases.en) -> list:
     return [(f"{v['delivery']}. " if several else "") + level_line(v, say) for v in levels]
 
 
+def task_limits(tasks: list, limits: dict, most=None) -> list:
+    """What a run of each task that runs a skill may use at most, equal ones together: [{"tasks": [keys], "usd", "seconds"}]. usd is
+    most(task), else the task's own number, else None (not known); seconds the task's own number, else the gate file's. [] when no
+    task has a time of its own and no amount is known: every run then has the one time that the plan's next line says."""
+    mine = [t for t in tasks if t.get("skill")]
+    found = [(t["key"], most(t) if most else t.get("max_cost_usd"), t.get("timeout_seconds") or limits.get("timeout_seconds")) for t in mine]
+    if not any(t.get("timeout_seconds") for t in mine) and not any(usd for _key, usd, _seconds in found):
+        return []
+    out = {}
+    for key, usd, seconds in found:
+        out.setdefault((usd, seconds), {"tasks": [], "usd": usd, "seconds": seconds})["tasks"].append(key)
+    return list(out.values())
+
+
+def most_lines(payload: dict, cfg) -> list:
+    """The line of a conversation that says the most one run of a task of this plan can use, in the language of who reads; [] when one task's amount is not known."""
+    most = [held["usd"] for held in payload.get("most") or []]
+    return [phrases.text("PLAN_MOST", cfg, limit=phrases.decimal(f"{max(most):.2f}", cfg))] if most and all(most) else []
+
+
 def build(request: dict, tasks: list, route, source: str, limits: dict, past: list, flow=None, deliveries=None,
-          unrouted=None, bound=None, project_language=None, levels=None) -> dict:
+          unrouted=None, bound=None, project_language=None, levels=None, most=None) -> dict:
     """{"title", "body", "payload"} of the pending decision of kind `plan`. request is the request's row; route the
     route read from the router's reply (None for a flow the person named); source `router` or `named`; limits from
     the gate file; past the rows of task_runs of the plan's skills in this store. deliveries and unrouted (stage 6,
     combine) add the plan's deliveries, what was not routed, and the estimate's runs and formula. bound (a flow with parameters or
     dates, flow_files.bind()'s "bound") adds the values the request gave and the dates, with their time zone, to the payload and
     to the plan's text: the tasks the hash covers already hold them. project_language is the key `language` of the project's
-    configuration (None: not set, so `en`), which the plan's language line states for the tasks that asked for none."""
+    configuration (None: not set, so `en`), which the plan's language line states for the tasks that asked for none. most(task) is
+    the most dollars a run of the task may use, or None when that is not known (runtime/ops_large.py)."""
     if source not in ("router", "named"):
         raise PlanError("a plan's source is router or named")
     skills = list(dict.fromkeys(t["skill"] for t in tasks if t.get("skill")))
@@ -643,12 +664,13 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
         lines += ["", "Owner of a skill from outside: " + "; ".join(f"{t['title']}: {t['agent']} ({t['agent_why']})" for t in owned) + "."]
     if any(t.get("web_off") for t in tasks):
         lines += ["", "Runs without the web although its skill requires it: " + ", ".join(t["title"] for t in tasks if t.get("web_off")) + "."]
-    limited = [t for t in tasks if t.get("max_cost_usd") is not None or t.get("timeout_seconds") is not None]
-    if limited:   # a task's own spend and time limits (R24): a run that reaches one stops, with the limit named
+    held = task_limits(tasks, limits, most)
+    if held:   # a run that reaches a limit stops, with the limit named (R24, #1590)
+        payload["most"] = held
+        titles = {t["key"]: t["title"] for t in tasks}
         lines += ["", "Limits of a task: " + "; ".join(
-            f"{t['title']}: " + ", ".join(x for x in (f"at most ${t['max_cost_usd']} a run, new tries included" if t.get("max_cost_usd") is not None else "",
-                                                   f"at most {t['timeout_seconds']} s a run" if t.get("timeout_seconds") is not None else "") if x)
-            for t in limited) + "."]
+            f"{', '.join(titles[k] for k in h['tasks'])}: " + (f"at most ${h['usd']:g} a run, new tries included, " if h["usd"] else "")
+            + f"at most {h['seconds']} s a run" for h in held) + "."]
     if no_limit_line(tasks):
         lines += ["", no_limit_line(tasks)]
     if passes_line(tasks):
@@ -657,7 +679,7 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
         payload["repair_rounds"] = 1
         lines += ["", phrases.en("PLAN_REPAIR_ROUND")]
     pace = f"Up to {limits['max_running']} tasks at a time; each" if limits.get("max_running") else "Each"
-    lines += ["", f"{pace} run at most {limits.get('timeout_seconds')} s, retried at most "
+    lines += ["", f"{pace} run " + ("" if held else f"at most {limits.get('timeout_seconds')} s, ") + "retried at most "
                   f"{limits.get('retries')} times. At least {runs} runs.",
               "Past runs of these skills here: " + "; ".join(
                   f"{p['skill']} {p['runs']}" + (f" (mean {p['mean_duration_ms']} ms)" if p["mean_duration_ms"] is not None else "")
@@ -1012,7 +1034,7 @@ def _needed_refusal(skills: list, planned: list, refused: list, root: str, exist
 
 
 def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: str, *, pack, limits: dict,
-            past: list, forced=(), project_language=None, imported, exists=lambda path: False, large=None, mark=None) -> dict:
+            past: list, forced=(), project_language=None, imported, exists=lambda path: False, large=None, mark=None, most=None) -> dict:
     """One plan from the routes of the deliveries, in the order listed (decision P3). routed is [{"item", "route",
     "reply"}], route None when the router asked or gave no route line, else read_route() with "checked". A delivery
     whose route is not valid, or names a skill that cannot be run (NotRunnable, also kept as "not_runnable"), goes to "unrouted" with the whole reply and gets no task.
@@ -1023,7 +1045,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
     `agent_why`; imported is the project's imported entries; None for every task when no area agent is configured). The language of a delivery's tasks is the request's own (the person's choice), else the one the
     router proposed for it (`language` of its route), else none; project_language is the project's setting, for the plan's line.
     large(tasks): what runtime/ops_large.py writes into the tasks of a delivery at the largest level, and says of their model.
-    mark(tasks): what the caller writes into the tasks before the hash (ops_models.mark_no_limit).
+    mark(tasks): what the caller writes into the tasks before the hash (ops_models.mark_no_limit). most: as in build().
     Returns {"plan": build(...) or None when no task, "tasks", "deliveries", "unrouted"}."""
     several = len(routed) > 1
     forced = list(forced or [])
@@ -1085,7 +1107,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
         mark(tasks)
     if tasks:
         built = build(request, tasks, shown, "router", full, past, flow=flow, deliveries=deliveries, unrouted=unrouted,
-                      project_language=project_language, levels=levels)
+                      project_language=project_language, levels=levels, most=most)
     return {"plan": built, "tasks": tasks, "deliveries": deliveries, "unrouted": unrouted, "limits": full}
 
 

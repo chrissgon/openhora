@@ -9,6 +9,7 @@
                          chosen for large code work (runtime/large_code.py) into each task whose model nobody named, and
                          returns {"model", "model_note"}: the model its code step would run on now, and the phrase that says
                          what is known of it at this size; {} when no model could start now, so that the card names none
+  most(ctx, request)     the function build calls with one task: the dollars of the limit its run will be given (REAL-JOB-2)
 
 A model the person named (on the plan, the request's, the agent's, the project's default) is never replaced. The model is in the tasks, so
 it is in the hash the person approves. It is a choice and not a proof: whether a run is released stays with
@@ -24,6 +25,8 @@ import lab
 import large_code
 import ops_core as core
 import ops_models
+import ops_runs
+import other_models
 import plan
 
 CHOSEN, NOT_FINISHED, NOT_TESTED = "LARGE_CHOSEN", "LARGE_NOT_FINISHED", "LARGE_NOT_TESTED"
@@ -59,6 +62,39 @@ def models(ctx: dict, request: dict):
         return {"model": model, "model_note": note}
 
     return write
+
+
+def most(ctx: dict, request: dict):
+    """The function of the module's docstring. The limit is the run's own (ops_runs.task_limits), for the model the task names. A task on
+    `auto` names none: the greatest limit among the models with a key, since any of them may be chosen. What is left of an agent's day
+    can only make it less. None when one of those models has no limit or its price is not known, or when there is none. It is what holds
+    now: the run reads the settings again."""
+    per_run, kept = ctx["cfg"]["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD), {}
+
+    def limit(task: dict, model: str):
+        facts = lab.reference(model)
+        budget = per_run if core._model_billing(facts["model"], facts["adapter"]) in (None, "metered") else None      # as ops_runs._budget
+        mine = (ctx["cfg"].get("other_models") or {}).get(model) or {}      # what the person wrote for a model (runtime/other_models.py)
+        if facts.get("outside") and mine.get("price") == other_models.UNKNOWN:
+            return None
+        # as runtime/ops_task_run.py gives it to the run: a 0 takes the ceiling away from a task the plan marks (ops_models.mark_no_limit),
+        # never the task's own amount or a paid key's limit
+        ceiling = None if task.get("no_money_limit") == facts["model"] else facts.get("outside") and mine.get("limit_usd") or facts.get("task_ceiling_usd")
+        return ops_runs.task_limits(task, budget, ceiling)["max_cost"]
+
+    def of(task: dict):
+        try:
+            if not kept:
+                kept["keys"] = core._keys()
+            word, _ = ops_models.resolve(ctx, dict(task, parent_id=request["id"]))
+            named = [word] if word not in (None, ops_models.AUTO) else [m for m in lab.models() if kept["keys"].found(m)]
+            found = [limit(task, model) for model in named]
+        except (core.OpsError, lab.LabError) as e:
+            print(f"the limit of a task could not be said: {core.place(e)}", file=sys.stderr)
+            return None
+        return max(found) if found and all(found) else None
+
+    return of
 
 
 if __name__ == "__main__":
