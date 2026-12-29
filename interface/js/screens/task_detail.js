@@ -34,7 +34,7 @@ import { createRequestDetail } from "../blocks/request-detail.js";
 /**
  * What the detail's controls call. Every one is optional; a missing one does nothing.
  * @typedef {{
- *   onClose?: () => void, onBack?: () => void, onRetry?: (id: string) => void, onCopy?: (command: string) => void,
+ *   onClose?: () => void, onBack?: () => void, onRetry?: (id: string) => void, onGoOn?: (id: string) => void, onCopy?: (command: string) => void,
  *   stepHref?: (taskId: string) => string, decisionsHref?: string, messagesHref?: string,
  * }} DetailHandlers
  */
@@ -77,7 +77,7 @@ export function sheetName(view) {
  */
 export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLook, frame: host }) {
   const { detail: given = {}, ...frameHandlers } = handlers;
-  const on = { onClose: none, onBack: none, onRetry: none, onCopy: none, ...given };
+  const on = { onClose: none, onBack: none, onRetry: none, onGoOn: none, onCopy: none, ...given };
   const phone = host ? "shell" in host : layout === "phone";
   /** @type {"task" | "request" | null} */
   let shown = null;
@@ -110,7 +110,7 @@ export function createScreen({ layout = "desk", backdrop, handlers = {}, agentLo
     closed();
   }
 
-  const task = createTaskDetail({ onClose: close, onBack: () => on.onBack(), onRetry: (id) => on.onRetry(id), onCopy: (command) => on.onCopy(command) });
+  const task = createTaskDetail({ onClose: close, onBack: () => on.onBack(), onRetry: (id) => on.onRetry(id), onGoOn: (id) => on.onGoOn(id), onCopy: (command) => on.onCopy(command) });
   const request = createRequestDetail({ onClose: close, onBack: () => on.onBack(), stepHref: on.stepHref || (() => "#"), decisionsHref: on.decisionsHref || "#",
     messagesHref: on.messagesHref || "#", lookOf: agentLook });
   // the sheet went down (its handle, a drag, Escape, or Close above): the caller hears it once, when it held this detail

@@ -130,7 +130,8 @@ def test_the_table_is_a_pure_literal_and_its_rows_are_well_formed():
         assert row["help"].strip() and set(row["channels"]) <= set(CHANNELS) and row["channels"], row["name"]
         assert row["model"] in (True, False) or isinstance(row["model"], str), row["name"]
         for arg in row["args"]:
-            assert arg["kind"] in KINDS and set(arg) <= {"name", "kind", "required", "flag", "label", "choices", "keeps"}, row["name"]
+            assert arg["kind"] in KINDS and set(arg) <= {"name", "kind", "required", "flag", "label", "choices", "keeps", "word"}, row["name"]
+            assert not arg.get("word") or (arg["kind"] == "flag" and arg.get("flag") and "chat" in row["channels"]), row["name"]      # the name of a flag that may close a line of the conversation
             assert "keeps" not in arg or (arg["kind"] == "list" and arg["keeps"] is True), row["name"]
             assert (arg["kind"] == "choice") == ("choices" in arg), row["name"]
         positional = [a for a in row["args"] if a["kind"] in operations.POSITIONAL]

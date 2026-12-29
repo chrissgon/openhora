@@ -493,7 +493,7 @@ export function task(p, id, options) {
   return mocked("task", () => send("GET", `/projects/${enc(p)}/tasks/${enc(id)}`, options));
 }
 
-/** POST /projects/{p}/tasks/{id}/retry. */
+/** POST /projects/{p}/tasks/{id}/retry: from zero, or with the body `{go_on: true}` from the unfinished files of a task that a limit stopped. */
 export function retry(p, id, options) {
   return mocked("retry", () => send("POST", `/projects/${enc(p)}/tasks/${enc(id)}/retry`, options));
 }

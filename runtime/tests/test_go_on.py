@@ -14,6 +14,7 @@ import standin_tree as st
 from test_effects import CODE
 from test_money_stop import PRICE, count
 from test_send_back import IMPLEMENT, REVIEW, flow, git, go, opened, prompt_of, start, states, tasks, tree  # noqa: F401  (tree: the fixture)
+from test_sender_profiles import OWNER_KEY, POLICIES, SENDERS, STAFF_KEY, accept
 from test_token_budget_stop import REACHED, meters
 
 changeset = st.load("changeset")
@@ -443,3 +444,53 @@ def test_a_step_with_a_gate_that_was_stopped_is_not_offered(tree, monkeypatch, k
     row = ops.task(path, tasks(path, request)["pull-request"]["id"])["task"]
     assert "go_on" not in row and OFFER not in row["note"] and not (Path(out["run_dir"]) / "changeset").exists()
     assert refused(path, row["id"]) == phrases.en("GO_ON_NOT_READABLE")
+
+
+# --- the page and the phone (package 2) ---
+
+
+def on_a_phone(tree, monkeypatch) -> tuple:  # noqa: F811
+    path, request, one, _out = stopped(tree, monkeypatch, language="pt-BR")
+    accept(path, policies=POLICIES, messaging={"senders": SENDERS})
+    git(tree["project"], "commit", "-qam", "settings")
+    return path, one
+
+
+def test_a_phone_shows_the_line_that_goes_on_and_takes_it(tree, monkeypatch):  # noqa: F811
+    path, one = on_a_phone(tree, monkeypatch)
+    said = st.load("ops_say").state_reply(path, channel="messaging", sender=OWNER_KEY)
+    assert phrases.text("GO_ON_OFFER", PT) + f"\n/retry {one} go-on \u2014 " + phrases.text("GO_ON_LABEL", PT) in said
+    assert "go-on" not in st.load("ops_say").state_reply(path, channel="messaging", sender=STAFF_KEY), "a person who may not retry is not shown the line"
+    ops.say(path, f"/retry {one} go-on", channel="messaging", sender=STAFF_KEY)
+    assert ops.task(path, one)["task"]["state"] == "failed"
+    out = ops.say(path, f"/Retry {one} go-on", channel="messaging", sender=OWNER_KEY)
+    assert json.loads(out["reply"])["state"] == "ready"
+    ops.run_next(path)
+    assert saw(tree) == ["v2", "app.py", "new.py"]
+
+
+def test_a_refusal_is_said_on_the_phone_in_the_persons_language(tree, monkeypatch):  # noqa: F811
+    path, one = on_a_phone(tree, monkeypatch)
+    (tree["project"] / "src" / "app.py").write_text("mine\n")
+    out = ops.say(path, f"/retry {one} go-on", channel="messaging", sender=OWNER_KEY)
+    assert phrases.text("GO_ON_PROJECT_CHANGED", PT) in out["reply"]
+
+
+def test_a_model_client_never_makes_the_choice(tree, monkeypatch):  # noqa: F811
+    path, request, one, _out = stopped(tree, monkeypatch)
+    reply = ops.say(path, f"/retry {one} go-on", channel="mcp")["reply"]
+    assert reply.startswith("error: ") and ops.task(path, one)["task"]["state"] == "failed"
+    assert json.loads(ops.say(path, f"/retry {one} go-on", channel="page")["reply"])["state"] == "ready"
+
+
+@pytest.mark.parametrize("line, found", [("/retry 12", {"task_id": 12}), ("/retry 12 go-on", {"task_id": 12, "go_on": True}), ("/retry 12 --go-on", {"task_id": 12, "go_on": True}),
+                                         ("/retry 12 by-hand", None), ("/retry go-on", None), ("/retry 12 go-on now", None), ("/retry 12 goon", None)])
+def test_the_line_of_the_conversation_names_the_choice_in_one_way(line, found):
+    assert st.load("operations").parse_chat(line) == (None if found is None else ("retry", found))
+
+
+def test_the_line_of_the_phone_goes_when_the_choice_is_gone(tree, monkeypatch):  # noqa: F811
+    path, request, one = two_steps_apart(tree, monkeypatch)
+    for channel, sender in (("messaging", OWNER_KEY), (None, None)):
+        assert "go-on" not in st.load("ops_say").state_reply(path, channel=channel, sender=sender)
+    assert phrases.en("GO_ON_OTHER_WORK") in ops.say(path, f"/retry {one} go-on")["reply"]

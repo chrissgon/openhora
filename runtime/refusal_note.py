@@ -271,10 +271,11 @@ def _known(text, cfg):
     return None
 
 
-def whole(rows: list, cfg=None, phone: bool = False) -> dict:
+def whole(rows: list, cfg=None, phone: bool = False, may_retry: bool = False) -> dict:
     """{task id: the sentence, without its last full stop} for the newest WHOLE_MAX failed tasks (the highest ids) whose note, as `status` said it, is a sentence of this module.
     On a messaging app (`phone`) the note of an error nobody expected says neither its type nor its place, and where the page is. The engine's
-    own sentence of a failed step stands alone there, without the step and the code."""
+    own sentence of a failed step stands alone there, without the step and the code. A note that offers to go on from the unfinished files ends with the line
+    that does it (`/retry 12 go-on`), for a reader who may retry (`may_retry`)."""
     out = {}
     for row in sorted((r for r in rows if r.get("state") == "failed" and isinstance(r.get("note"), str)), key=lambda r: -r["id"]):
         key = _known(row["note"], cfg)
@@ -282,6 +283,8 @@ def whole(rows: list, cfg=None, phone: bool = False) -> dict:
             short = {UNEXPECTED: lambda: phrases.phone(SHORT, cfg), steps.START_AGAIN: lambda: phrases.text(steps.START_AGAIN, cfg),
                      **{k: (lambda k=k: phrases.text(k, cfg)) for k in WEEK_BY_HAND}}.get(key) if phone else None      # a phone runs no command
             out[row["id"]] = (short() if short else row["note"]).rstrip(".")
+            if may_retry and row["note"].endswith(phrases.text(GO_ON, cfg)):
+                out[row["id"]] += f".\n/retry {row['id']} go-on \u2014 {phrases.text('GO_ON_LABEL', cfg)}"
     return out
 
 

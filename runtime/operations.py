@@ -21,7 +21,7 @@ do, so that the generated tables and the shells cannot differ). A row:
   call         the function of ops.py that runs it
   args         the arguments, in the order the conversation reads them; each {"name": the function's parameter,
                "kind": int | str | text | file | list | flag | choice | pairs, "required": True, "flag": the terminal flag when it
-               is not the name with hyphens, "label": the placeholder in a help line, "choices": for a choice,
+               is not the name with hyphens, "word": True for a flag that may close a line of the conversation, "label": the placeholder in a help line, "choices": for a choice,
                "keeps": True on a list argument that, not given, keeps what is there; in the terminal the flag
                once with an empty value then clears it}.
                `text` is the terminal's --text / --text-file pair and, in the conversation, the rest of the line;
@@ -279,7 +279,7 @@ OPERATIONS = (
                  "slots": {}}},
     {"name": "retry", "call": "retry",
      "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},
-              {"name": "by_hand", "kind": "flag", "flag": "by-hand"}, {"name": "go_on", "kind": "flag", "flag": "go-on"}),
+              {"name": "by_hand", "kind": "flag", "flag": "by-hand"}, {"name": "go_on", "kind": "flag", "flag": "go-on", "word": True}),
      "channels": ("terminal", "chat", "page", "messaging"), "model": False, "channel_arg": True,
      "help": "make a failed or blocked task ready again",
      "natural": {"class": "W", "since": 1, "order": 27, "privacy": "own", "cost": "none",
@@ -2034,7 +2034,7 @@ def parse_chat(line: str):
     the help and runs nothing. ("help", rest) and ("new", text) are the conversation's own; (name, kwargs) is an
     operation of the table that lists the chat channel, kwargs being the function's parameters. The arguments are
     read in the row's order, one word each; an integer is digits only; the last argument that is not an integer takes
-    the rest of the line; anything left over, or a required argument missing, is None. The command word is read in any case
+    the rest of the line; after them, the name of a flag whose row has `word` (`/retry 12 go-on`) is that flag; anything left over, or a required argument missing, is None. The command word is read in any case
     and ends at any blank (runtime/typed_command.py); `@name` on it is not read here (#1435)."""
     typed = typed_command.split(line)
     if typed is None:
@@ -2065,6 +2065,9 @@ def parse_chat(line: str):
                 return None
             value = int(value)
         kwargs[arg["name"]] = value
+    word = next((a for a in row["args"] if a.get("word") and rest.lower().lstrip("-") == a["flag"]), None)
+    if word is not None:
+        kwargs[word["name"]], rest = True, ""
     if rest or any(a.get("required") and a["name"] not in kwargs for a in args):
         return None
     return (name, kwargs)

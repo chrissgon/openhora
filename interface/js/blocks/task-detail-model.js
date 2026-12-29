@@ -11,7 +11,7 @@ import * as format from "../format.js";
  *   cost?: number | null, sentence?: string | null, command?: string | null }} Run
  * @typedef {{ label: string, command: string }} HeldCommand
  * @typedef {{ reason: string, commands: HeldCommand[] }} Held
- * @typedef {{ id: string, title?: string | null, state?: string, note?: string, held?: Held | null, runs?: Run[] }} Task
+ * @typedef {{ id: string, title?: string | null, state?: string, note?: string, goOn?: boolean, held?: Held | null, runs?: Run[] }} Task
  * @typedef {{ n: number, title: string, agent: string, agentState: string, state: string, taskId: string }} Step
  * @typedef {{ number: number, title?: string | null, state?: string, done?: number, total?: number, room?: string, chosen?: string, steps?: Step[], waiting?: number }} Request
  * @typedef {{ id: number, kind: string, title: string, time: string, task?: string, agent?: string, agentState?: string, delegation?: string }} DayItem
@@ -62,6 +62,7 @@ export const WORDS = Object.freeze({
   heldBadge: "held",
   retry: "Retry",
   retrying: "Retrying...",
+  goOn: "Go on from the unfinished files",
   retryWithheld: "The project's settings do not allow this on the page: retry.",
   reopen: "Reopen",
   reopenWithheld: "The project's settings do not allow this on the page: reopen.",
@@ -92,6 +93,9 @@ export const backWord = (opener) => `Back to ${opener}`;
 
 /** "Retry task t-0415". @param {string} id */
 export const retryName = (id) => `Retry task ${id}`;
+
+/** "Go on from the unfinished files, task t-0415". @param {string} id */
+export const goOnName = (id) => `${WORDS.goOn}, task ${id}`;
 
 /** "Copy: Run the next task from the terminal". @param {string} label */
 export const copyName = (label) => `Copy: ${label}`;

@@ -603,6 +603,7 @@ FS_TOO_BIG: Encontrei Ana Lima (ana@mail.example), mas ele é grande demais para
 FS_WITHHELD: Encontrei Ana Lima (ana@mail.example), mas não envio por aqui: o arquivo parece conter uma senha ou uma chave.
 FT_SEVERAL_PICK: Encontrei 3 arquivos que combinam. Qual deles vai para a lixeira? Diga o número, por exemplo "o 2".
 FWD_NOT_A_REQUEST: Não atendo mensagens encaminhadas. Para pedir algo, escreva com suas palavras.
+GO_ON_LABEL: Continuar dos arquivos incompletos
 GO_ON_NOT_READABLE: Não dá mais para ler os arquivos incompletos desta tarefa. Comece de novo do zero.
 GO_ON_OFFER: Você pode começar de novo do zero, ou pedir para ela continuar destes arquivos incompletos. Nesse caso, ela confere os arquivos primeiro. Dos dois jeitos, ela pode usar o limite inteiro de novo.
 GO_ON_OTHER_WORK: Outra parte deste pedido ficou pronta depois que esta tarefa foi interrompida. Para não perder esse trabalho, comece esta tarefa de novo do zero.

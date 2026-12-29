@@ -569,7 +569,7 @@ def _names(rows: list, cfg=None) -> str:
     return shown + (phrases.text("NAMES_MORE", cfg, n=len(titles) - LISTED) if len(titles) > LISTED else "")
 
 
-def state_reply(project: str, cfg: dict | None = None, channel: str | None = None) -> str:
+def state_reply(project: str, cfg: dict | None = None, channel: str | None = None, sender=None) -> str:
     """Where the project stands, in prose, written by code from `status` and `progress` (the store's records): for each
     open request what finished, what runs, what waits for the person, what is ready or held, and what is stuck, then
     what waits for the person across the project. No model is called and nothing is estimated: every number and name
@@ -579,7 +579,7 @@ def state_reply(project: str, cfg: dict | None = None, channel: str | None = Non
     state, progress = ops_facade.function("status")(project), ops_facade.function("progress")(project)["progress"]
     held = {h["task_id"]: phrases.held_reason(h["reason"], cfg) for h in state.get("held") or []}
     lines, open_requests = [], [r for r in state["requests"] if r["state"] not in ("done", "cancelled")]
-    whole = refusal_note.whole([task for r in open_requests for task in r["tasks"]], cfg, channel == "messaging")
+    whole = refusal_note.whole([task for r in open_requests for task in r["tasks"]], cfg, channel == "messaging", operations.permitted("retry", channel or "chat", cfg.get("channels"), None, sender))
     for r in open_requests:
         tasks, title = r["tasks"], _title(r["title"], cfg)
         by = lambda *states: [t for t in tasks if t["state"] in states]  # noqa: E731

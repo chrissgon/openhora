@@ -33,7 +33,7 @@ import { requestLanguageWords, requestModelWords } from "../../models.js";
  * @typedef {import("./chrome.js").AgentRow} ChromeAgentRow
  * @typedef {{ id: number, skill?: string | null, skill_version?: string | null, status?: string, failure?: string | null, ending?: string | null,
  *   started_at?: string | null, duration_ms?: number | null, cost_usd?: number | null, error?: string | null }} RunRow
- * @typedef {{ task?: { id: number, title?: string | null, state?: string, nothing_code?: string | null, note?: string | null } | null, runs?: RunRow[] }} TaskAnswer
+ * @typedef {{ task?: { id: number, title?: string | null, state?: string, nothing_code?: string | null, note?: string | null, go_on?: { files: number } } | null, runs?: RunRow[] }} TaskAnswer
  * @typedef {{ status: "idle" | "sending" | "refused", refusal?: string }} RetryState
  */
 
@@ -119,8 +119,8 @@ export function taskView({ answer, status = null, permitted, retry = null, now }
     kind: "task", back: null, retry: offer,
     task: {
       id: String(row.id), title: row.title || null, state, held: heldOf(status, row.id),
-      // why there was nothing to do: the service's own sentence, in the reader's language
-      ...(state === NOTHING_WORD && row.note ? { note: row.note } : {}),
+      // why there was nothing to do, or what a stopped task offers beside Retry: the service's own sentence, in the reader's language
+      ...((state === NOTHING_WORD || row.go_on) && row.note ? { note: row.note } : {}), ...(row.go_on ? { goOn: true } : {}),
       runs: listOf(answer && answer.runs).map((run) => runOf(run, now)),
     },
   };

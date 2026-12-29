@@ -603,6 +603,7 @@ FS_TOO_BIG: I found Ana Lima (ana@mail.example), but it is too big to send here.
 FS_WITHHELD: I found Ana Lima (ana@mail.example), but I will not send it here: the file seems to hold a password or a key.
 FT_SEVERAL_PICK: I found 3 files that fit. Which one goes to the trash? Say its number, for example "the 2".
 FWD_NOT_A_REQUEST: I don't act on forwarded messages. To ask for something, write it in your own words.
+GO_ON_LABEL: Go on from the unfinished files
 GO_ON_NOT_READABLE: The unfinished files of this task can no longer be read. Start it again from the beginning.
 GO_ON_OFFER: You can start it again from the beginning, or have it go on from these unfinished files. It then checks them first. Either way it can use the whole limit again.
 GO_ON_OTHER_WORK: Another part of this request was finished after this task was stopped. So that this work is not lost, start this task again from the beginning.
