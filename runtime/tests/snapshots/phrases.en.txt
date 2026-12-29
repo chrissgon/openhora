@@ -307,7 +307,7 @@ CARD_MAIL_FROM_ACCOUNT: From your own account: ana@mail.example (ana@mail.exampl
 CARD_MAIL_HASH: Check code of this request (it covers every recipient above, the text and the attachments): 0123456789abcdef
 CARD_MAIL_IN_REPLY: In reply to the message m-9001
 CARD_MAIL_MESSAGE: ----- the message, exactly as it will be sent (every line starts with │) -----\nSee you on Friday.\n----- end of the message -----
-CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.
+CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also reject it: nothing is sent until you approve.
 CARD_MAIL_REPLY: The platform sends this reply from your own account when you approve, to exactly the recipient below and no one else, and nothing else.
 CARD_MAIL_REPLY_MARKS: The subject of the message had signs that show nothing or pile up on one letter. They were taken out, and the subject above goes without them.
 CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, who sent R-17 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday

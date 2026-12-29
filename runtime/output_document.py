@@ -282,7 +282,7 @@ def body(doc: dict, digest: str) -> str:
               f"Hash of this effect (it covers the operation, the parent or table, the title, every column, type and cell, and the key): {digest}",
               "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>",
                                                                  sha256=digest),
-              "Or answer with what to change, or reject it: nothing is written until you approve.", ""]
+              "Or reject it: nothing is written until you approve.", ""]
     if operation == "create_page":
         lines += ["----- the content, exactly as it will be written -----", doc["content"].rstrip("\n"), "----- end of the content -----"]
     else:

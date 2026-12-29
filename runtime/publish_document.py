@@ -323,7 +323,7 @@ def body(doc: dict, digest: str) -> str:
               json.dumps(doc["dry_run"], indent=1, sort_keys=True, ensure_ascii=False), "----- end of the dry run -----", "",
               f"Hash of this effect (it covers the text, the first comment, the image, the ledger and the dry run): {digest}",
               "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest),
-              "It is scheduled once and published once, whatever the number of approvals of this hash. Or answer with what to change, or reject it: "
+              "It is scheduled once and published once, whatever the number of approvals of this hash. Or reject it: "
               "nothing is scheduled or published until you approve.",
               "To withdraw it after you approved: cancel the request or reject the task, or by hand " + withdraw_by_hand(doc["idempotency_key"]) + "."]
     return "\n".join(lines) + "\n"

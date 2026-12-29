@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_topics_no.py
 """
 from __future__ import annotations
 
+import inspect
 import json
 import shutil
 from pathlib import Path
@@ -547,3 +548,46 @@ def test_the_question_is_the_one_open_item_the_reading_is_given(world, tmp_path,
     say("no")
     say(CHANGE)
     assert [(i["id"], i["kind"], i["need"], sorted(i)) for i in seen[0]["items"]] == [("i1", "router-question", "text", ["age_s", "id", "kind", "need"])]
+
+
+def _card_gates() -> list:
+    """(kind, step, word) of every step approval whose card is one that offered "answer with what to change"."""
+    steps.load_builtin()
+    return sorted((name, step, gate.word) for name, kind in steps.REGISTRY.items() for step, gate in kind.gates.items()
+                  if gate.word in ("publish", "write", "send"))
+
+
+def test_the_cards_that_offered_an_answer_are_the_steps_of_these_gates():
+    assert {word for _, _, word in _card_gates()} == {"publish", "write", "send"}
+    effects = st.load("effects")
+    for word in ("publish", "write", "send"):      # no skill's own gate opens one of these cards, and that is the one that takes an answer
+        assert effects.module_for(word).GATE is False
+
+
+@pytest.mark.parametrize("kind, step, word", _card_gates())
+def test_an_answer_to_each_of_these_cards_is_refused(world, kind, step, word):
+    task, number = waiting_step(world, word, {"step": {"kind": kind, "step": step}, "cycle": 0, "gate": word})
+    with pytest.raises(ops.OpsError) as refused:
+        ops.answer(world["path"], number, "Please change it.")
+    assert pk.said(str(refused.value).split("\n")[0], "STEP_ANSWER_OTHER") and state_of(world, task) == "waiting"
+
+
+OFFERS = {"publish_document": "Or reject it: nothing is scheduled or published until you approve.",
+          "write_document": "Or reject it: nothing is written until you approve.",
+          "output_document": "Or reject it: nothing is written until you approve.",
+          "send_document": "You can also reject it: nothing is sent until you approve."}
+
+
+@pytest.mark.parametrize("name", sorted(OFFERS))
+def test_no_card_of_a_step_offers_an_answer(name):
+    source = inspect.getsource(st.load(name).body)
+    assert OFFERS[name] in source.replace('"\n              "', "") and "answer with what to change" not in source.lower()
+
+
+def test_the_mail_card_and_the_busy_line_offer_no_answer():
+    phrases = st.load("phrases")
+    assert phrases.text("CARD_MAIL_ONCE").endswith("You can also reject it: nothing is sent until you approve.")
+    assert phrases.text("CARD_MAIL_ONCE", {"language": "pt-BR"}) == (
+        "Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. "  # validate: allow english-only -- an approved Portuguese sentence
+        "Você também pode rejeitar: nada é enviado até você aprovar.")  # validate: allow english-only -- an approved Portuguese sentence
+    assert st.load("ops_step_effects").RESOLVE_BUSY == "is being written; wait for the write to finish, then reject it"

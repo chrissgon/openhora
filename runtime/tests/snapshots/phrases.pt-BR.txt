@@ -307,7 +307,7 @@ CARD_MAIL_FROM_ACCOUNT: Da sua própria conta: ana@mail.example (ana@mail.exampl
 CARD_MAIL_HASH: Código de conferência deste pedido de aprovação (vale para todos os destinatários acima, o texto e os anexos): 0123456789abcdef
 CARD_MAIL_IN_REPLY: Em resposta à mensagem m-9001
 CARD_MAIL_MESSAGE: ----- a mensagem, exatamente como será enviada (cada linha começa com │) -----\nSee you on Friday.\n----- fim da mensagem -----
-CARD_MAIL_ONCE: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar.
+CARD_MAIL_ONCE: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode rejeitar: nada é enviado até você aprovar.
 CARD_MAIL_REPLY: A plataforma envia esta resposta da sua própria conta quando você aprovar, só para o destinatário abaixo e mais ninguém, e nada mais.
 CARD_MAIL_REPLY_MARKS: O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.
 CARD_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou R-17 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
