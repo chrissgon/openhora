@@ -1187,8 +1187,9 @@ class Slots:
 def account_limit(out_dir, markers):
     """The words of an exhausted account in what a failed call left (the markers are the adapter's data:
     "account_limit" of its eval.json), else None. None too when the key proxy stopped the call at its token budget
-    (budget_stop()): its 429 reads like the account's."""
-    if budget_stop(out_dir):
+    (at_budget()) or because it could not read an answer (at_unread()): its 429 reads like the account's."""
+    meter = load_executor().read_meter(os.path.join(out_dir, "meter.json"))
+    if at_budget(meter) or at_unread(meter):
         return None
     for name in ("response.md", "raw.json", "error.log", "stderr.log"):
         text = read_text(os.path.join(out_dir, name), 400000)
@@ -1207,11 +1208,20 @@ def at_budget(meter):
     """True when a run's key proxy stopped it at its token budget or at its limit in dollars, by the proxy's own count (the content of
     meter.json): the tokens counted reach the budget, the dollars the limit, or a request was refused because they reach it with the ones reserved. False for no count, a
     count that was lost, and a proxy that refused for another reason."""
-    if not isinstance(meter, dict):
-        return False
+    return isinstance(meter, dict) and (meter.get("budget_reached") is True or at_money(meter) or turned_away(meter, "budget"))
+
+
+def at_unread(meter):
+    """True when a run's key proxy turned a request away because it could not read an earlier answer, so that the run could no longer be
+    counted (the content of meter.json). An answer it could not read is not enough: until a request was turned away for it, a 429 is the provider's."""
+    return isinstance(meter, dict) and turned_away(meter, "uncountable")
+
+
+def turned_away(meter, why):
+    """True when the count says the key proxy itself refused at least one request for this reason, a key of its "refused"."""
     refused = meter.get("refused")
-    turned_away = refused.get("budget") if isinstance(refused, dict) else None
-    return meter.get("budget_reached") is True or at_money(meter) or (isinstance(turned_away, int) and not isinstance(turned_away, bool) and turned_away > 0)
+    times = refused.get(why) if isinstance(refused, dict) else None
+    return isinstance(times, int) and not isinstance(times, bool) and times > 0
 
 
 def budget_stop(out_dir):
