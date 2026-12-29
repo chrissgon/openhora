@@ -164,6 +164,38 @@ def test_a_large_file_made_to_be_slow_ends_at_once(tmp_path, text):
     assert time.monotonic() - started < 10
 
 
+def round_two(project, href):
+    """An image made again in a folder of its own, whose page links a stylesheet by `href`."""
+    put(project, f"{FOLDER}/round-2/a/two.png", png(1080, 1350))
+    put(project, f"{FOLDER}/round-2/a/two.html", f'<link rel="stylesheet" href="{href}"><style>.copy {{ width: 824px }} h1 {{ font-size: 46px }}</style>')
+    listed(project, "round-2/a/two")
+    put(project, RESULTS, f"| {FOLDER}/two.png |\n")
+    task = {**ATTACH, "step_args": {"platform": "linkedin", "posts": [{"post": "p.md", "image": f"{FOLDER}/round-2/a/two.png"}]}}
+    return told(project, returned=[f"{FOLDER}/round-2/a/two.png"], tasks=[task])
+
+
+SHEET = "html { width: 1080px } p { font-size: 13px }"
+
+
+@pytest.mark.parametrize("href", ["../../round-1/frame.css", "../../round-1/frame.css?v=2", "../../../social-2027-W01/round-1/frame.css"])
+def test_a_stylesheet_of_another_folder_of_the_week_is_read(tmp_path, href):
+    put(tmp_path, f"{FOLDER}/round-1/frame.css", SHEET)
+    assert [n["found"] for n in round_two(tmp_path, href)] == [13]
+
+
+@pytest.mark.parametrize("href", ["../../../social-2027-W02/frame.css", "../../../frame.css", "../../linked/frame.css", "../../linked.css",
+                                  "{root}/docs/design/results/social-2027-W01/round-1/frame.css", "/docs/design/results/social-2027-W01/round-1/frame.css",
+                                  "file:../../round-1/frame.css", "https://example.invalid/frame.css"])
+def test_no_other_stylesheet_is_read(tmp_path, href):
+    put(tmp_path, f"{FOLDER}/round-1/frame.css", SHEET)
+    put(tmp_path, "docs/design/results/social-2027-W02/frame.css", SHEET)
+    put(tmp_path, "docs/design/results/frame.css", SHEET)
+    put(tmp_path, "docs/design/frame.css", SHEET)
+    (tmp_path / FOLDER / "linked").symlink_to(tmp_path / FOLDER / "round-1")
+    (tmp_path / FOLDER / "linked.css").symlink_to(tmp_path / FOLDER / "round-1" / "frame.css")
+    assert round_two(tmp_path, href.format(root=tmp_path)) == []
+
+
 def config(tmp_path, **more):
     project = tmp_path / "project"
     project.mkdir(exist_ok=True)

@@ -6,9 +6,10 @@
 """Text too small on a post's image, told on the card of the run that made it (package S6). It only tells: it holds nothing and changes no review.
 
 The image is made from an HTML file beside it (same folder, same name). The smallest `font-size` written in `px` in that file's `<style>` elements, its
-`style=` attributes and the stylesheets of the same folder that it links is compared with the smallest size the project takes: the key "small_text_px"
+`style=` attributes and the stylesheets it links is compared with the smallest size the project takes: the key "small_text_px"
 of runtime.json (absent: 1/30 of the image's width; a whole number: that many px; false: nothing is told). No size found, no HTML, or an image whose
-width cannot be read: nothing is told. An enlarged page is not judged, since its px are not the image's: nothing is told when a style has `zoom` or
+width cannot be read: nothing is told. A stylesheet is read when its path, `..` worked out, stays in the results folder of the
+image's week (docs/design/results/social-<week>/); for an image kept elsewhere, in the image's own folder. An enlarged page is not judged, since its px are not the image's: nothing is told when a style has `zoom` or
 `scale(`, or when the image is wider than the widest `width` in px of its styles. A size in another unit, a `font` shorthand and the attributes of an SVG are not read.
 
 The images looked at are those the request's `attach-image` step will take, and only when the run returned a file of that week (or one of those images):
@@ -22,6 +23,7 @@ stops the result of the run. Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import os
+import posixpath
 import re
 import sys
 from html.parser import HTMLParser
@@ -44,7 +46,9 @@ PX = r"\s*:\s*([0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})px"      # the digits ar
 SIZE = re.compile(r"(?<![-\w])font-size" + PX, re.I)      # not a custom property such as --title-font-size
 WIDTH = re.compile(r"(?<![-\w])width" + PX, re.I)
 ENLARGED = re.compile(r"(?<![-\w])(?:zoom\s*:|scale(?:x|y|3d)?\()", re.I)
-NAME = re.compile(r"(?:\./)?([A-Za-z0-9_-][A-Za-z0-9._-]*\.css)(?:[?#].*)?")      # a stylesheet of the same folder and no other
+HREF = re.compile(r"[A-Za-z0-9._/-]+\.css")      # a path alone: no scheme, no percent sign, no backslash
+HREF_MAX = 500
+WEEK_FOLDER = re.compile(r"docs/design/results/social-[0-9]{4}-W[0-9]{2}/")
 
 
 class _Page(HTMLParser):
@@ -59,9 +63,7 @@ class _Page(HTMLParser):
         self.styles.append(found.get("style") or "")
         self._in_style = tag == "style"
         if tag == "link" and "stylesheet" in (found.get("rel") or "").lower().split():
-            name = NAME.fullmatch(found.get("href") or "")
-            if name:
-                self.sheets.append(name.group(1))
+            self.sheets.append(found.get("href") or "")
 
     def handle_endtag(self, tag):
         if tag == "style":
@@ -97,13 +99,27 @@ def _width(project: str, image: str):
     return size[0] if size else None
 
 
+def _sheets(image: str, hrefs: list) -> list:
+    """The paths of the project the linked stylesheets name, for those that may be read: at most SHEETS_MAX."""
+    folder = image.rsplit("/", 1)[0]
+    week = WEEK_FOLDER.match(image)
+    out = {}
+    for href in hrefs:
+        name = href[:HREF_MAX + 1].split("?")[0].split("#")[0]
+        if len(href) > HREF_MAX or name.startswith("/") or not HREF.fullmatch(name):
+            continue
+        path = posixpath.normpath(f"{folder}/{name}")
+        if path.startswith(week.group(0)) if week else posixpath.dirname(path) == folder:
+            out[path] = None
+    return list(out)[:SHEETS_MAX]
+
+
 def smallest(project: str, image: str):
     """The smallest font size in px of the HTML beside `image` (a path of the project), or None when none is found or the page is enlarged."""
     folder, name = image.rsplit("/", 1)
     page = _Page()
     page.feed(_text(project, f"{folder}/{os.path.splitext(name)[0]}.html"))
-    sheets = list(dict.fromkeys(page.sheets))[:SHEETS_MAX]
-    texts = [COMMENT.sub(" ", text) for text in page.styles + [_text(project, f"{folder}/{sheet}") for sheet in sheets]]
+    texts = [COMMENT.sub(" ", text) for text in page.styles + [_text(project, sheet) for sheet in _sheets(image, page.sheets)]]
     if any(ENLARGED.search(text) for text in texts):
         return None
     widest = max((float(found) for text in texts for found in WIDTH.findall(text)), default=None)
