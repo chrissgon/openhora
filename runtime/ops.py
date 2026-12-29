@@ -203,6 +203,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import brand_texts  # noqa: E402  (#1453: an answer that holds a credential is refused before the card closes)
+import team_limit  # noqa: E402  (a plan inside the accepted limit starts at once: `route`)
 import ops_large  # noqa: E402  (the most a run of a task may use, for the plan the person named)
 import ops_plan_level  # noqa: E402  (the level of a plan: `plan-level`, and the refusal of a replaced plan; #1450)
 from ops_plan_level import plan_level  # noqa: E402,F401  (the operation `plan-level`)
@@ -1079,7 +1080,7 @@ def config(project: str) -> dict:
             "data_dir": cfg["data_dir"], "messaging": cfg["messaging"], "channels": cfg["channels"], "policies": cfg["policies"],
             "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "text_limit": cfg["text_limit"], **ops_simple_route.router_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
             **policy_grants.view(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), cfg, accepted is not None, got(policy_widening.ACCOUNTS),
-                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"))}   # POL-1/POL-2: grants, widening, its hash, warnings
+                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"), got(policy_widening.TEAM_LIMIT))}   # POL-1/POL-2: grants, widening, its hash, warnings
 
 
 def task(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:
@@ -1168,7 +1169,7 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
         try:
             if channel in ops_say.QUEUING_CHANNELS and ops_say.waiting(ctx):  # first in, first out
                 raise core.RunBusy("older lines or requests wait for the planning agent", 1)
-            return ops_requests._route_request(ctx, request_id)
+            return team_limit.routed(ctx, ops_requests._route_request(ctx, request_id), channel)
         except core.RunBusy:
             if channel not in ops_say.QUEUING_CHANNELS:
                 raise
@@ -1185,8 +1186,8 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
         raise core.OpsError(f"no plan can be built: {e}", 1) from None
     opened = core._stored(ctx, ctx["store"].plan_open, request_id, title=decision["title"], body=decision["body"],
                           payload=decision["payload"])
-    return {"routed": True, "pending_id": opened["pending_id"], "source": "named", "flow": loaded["flow"],
-            "cancelled": opened["cancelled"], "recovered": []}
+    return team_limit.routed(ctx, {"routed": True, "pending_id": opened["pending_id"], "source": "named", "flow": loaded["flow"],
+                                   "cancelled": opened["cancelled"], "recovered": []}, channel)
 
 
 EFFECT_CHANNELS = operations.EFFECT_CHANNELS  # the channels an effect may be approved from (decision D8, extended); the source is operations.py

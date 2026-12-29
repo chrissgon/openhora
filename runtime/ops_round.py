@@ -47,6 +47,7 @@ import ops_models
 import ops_requests
 import ops_runs
 import request_money
+import team_limit
 import ops_send_back
 import ops_steps
 import ops_waits
@@ -310,7 +311,7 @@ def _backlog_subtasks(ctx: dict, task: dict) -> dict:
             p["agent"] = plan.agent_of(p["skill"], skills) if skills else None
         except ValueError:
             p["agent"] = None  # no agent owns it: it waits, and the person can run it by hand
-    chosen = plan.subtasks(limits, len([t for t in rows if t.get("key") not in planned]), proposed, known)
+    chosen = team_limit.subtasks(ctx, request_id, plan.subtasks(limits, len([t for t in rows if t.get("key") not in planned]), proposed, known))
     created = ops_waits.add_subtasks(ctx, request_id, chosen["create"])["tasks"] if chosen["create"] else []
     pending_id = None
     if chosen["ask"]:
