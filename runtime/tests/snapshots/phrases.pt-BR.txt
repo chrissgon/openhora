@@ -1323,6 +1323,8 @@ STATE_WAITING: Esperando você: Ana Lima, Bruno Reis.
 STATE_WAITS: O que espera por você: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decisão 42)
 STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
+STEP_ANSWER_OTHER: Aqui é sim ou não. Nada mudou.
+STEP_ANSWER_TOPICS: Aqui é sim ou não. Para mudar os temas, diga não e escreva o que mudar.
 STEP_DID_NOT_SAY: Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_LEFT_A_PART: Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
@@ -1391,6 +1393,8 @@ TOO_LARGE_ONE: Uma mensagem grande enviada a este canal (mais de 1 MB) não foi 
 TOO_LONG: Longo demais para aprovar aqui. Aprove on the platform's page
 TOO_LONG_LINE: Longo demais para aprovar aqui: aprove na página da plataforma.
 TOO_MANY: Uma pergunta lê no máximo 10 fontes, e você indicou 3.
+TOPICS_NO_WORDS: Nada mudou. Diga o que mudar nos temas ou cancele a semana.
+TOPICS_SENT_BACK: Vou refazer os temas com o que você disse e pedir a sua aprovação de novo.
 TWO_WAIT: Mais de uma coisa espera a sua resposta, então não fiz nada. Responda à mensagem certa.
 UNCHECKED: Esta resposta não está na forma esperada; confira com as fontes.
 UNDERSTOOD_AGENTS: mostrar os agentes e o uso de hoje

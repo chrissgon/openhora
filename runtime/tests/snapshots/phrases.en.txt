@@ -1323,6 +1323,8 @@ STATE_WAITING: Waiting for you: Ana Lima, Bruno Reis.
 STATE_WAITS: What waits for you: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decision 42)
 STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
+STEP_ANSWER_OTHER: This asks for a yes or a no. Nothing was changed.
+STEP_ANSWER_TOPICS: This asks for a yes or a no. To change the topics, say no and write what to change.
 STEP_DID_NOT_SAY: This step did not say whether it finished all of its work, so the work stopped here. Read below what it did. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART: This step says that part of its work is not done, so the work stopped here. The end of its text says what is missing. You can release it anyway, cancel the request, or answer here to have the step go on.
 STILL_WORKING: Still working on the last message.
@@ -1391,6 +1393,8 @@ TOO_LARGE_ONE: A large message sent to this channel (over 1 MB) was not accepted
 TOO_LONG: Too long to approve here. Approve it on the platform's page
 TOO_LONG_LINE: Too long to approve here: approve it on the platform's page.
 TOO_MANY: A question reads at most 10 sources, and you named 3.
+TOPICS_NO_WORDS: Nothing was changed. Say what to change in the topics, or cancel the week.
+TOPICS_SENT_BACK: I will redo the topics with what you said and ask you again.
 TWO_WAIT: More than one thing waits for your answer, so I did nothing. Reply to the message you mean.
 UNCHECKED: This answer is not in the expected form; check it against the sources.
 UNDERSTOOD_AGENTS: show the agents and their use today
