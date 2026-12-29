@@ -85,7 +85,7 @@ def phone(chat_tree, tmp_path, monkeypatch):  # noqa: F811
 
     def texts(chat):
         file = folder / "sent.jsonl"
-        rows = [json.loads(line) for line in file.read_text().splitlines()] if file.is_file() else []
+        rows = [json.loads(line) for line in st.whole_lines(file)]
         return [r["message"]["text"] for r in rows if r["chat"] == chat]
     w.texts = texts
 

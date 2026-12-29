@@ -67,7 +67,7 @@ def lab(tree, tmp_path, monkeypatch):  # noqa: F811
 
     def sent(chat=None):
         file = folder / "sent.jsonl"
-        rows = [json.loads(line) for line in file.read_text().splitlines()] if file.is_file() else []
+        rows = [json.loads(line) for line in st.whole_lines(file)]
         return [r for r in rows if chat is None or r["chat"] == chat]
     w.sent = sent
     w.texts = lambda chat=None: [r["message"]["text"] for r in sent(chat)]
