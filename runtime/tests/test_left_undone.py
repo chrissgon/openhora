@@ -410,7 +410,7 @@ def test_a_cut_card_shows_the_line_exactly_once(documents, name, reply, after):
     assert whole[0] == line or (len(line) > 500 and line.startswith(whole[0][:-1]))
 
 
-def test_a_step_whose_draft_passes_gets_no_note_that_the_work_stopped(tree):
+def test_a_step_whose_draft_passes_is_not_told_that_the_work_stopped(tree):
     (tree["tree"] / "flows" / "p-passes.json").write_text(json.dumps({"flow": "p-passes", "title": "p-passes", "tasks": [
         {"key": "one", "skill": IMPLEMENT, "title": "one", "text": "do it.", "depends_on": [], "draft_passes": True},
         {"key": "two", "skill": "demo-code", "title": "two", "text": "do it.", "depends_on": ["one"]}]}))
@@ -421,7 +421,23 @@ def test_a_step_whose_draft_passes_gets_no_note_that_the_work_stopped(tree):
     ctx = ops_core.context(path)
     card = next(p for p in ops_core._stored(ctx, ctx["store"].pending_list, "resolved") if p["title"].startswith(IMPLEMENT))
     assert card["payload"]["ending"] == "draft_with_questions" and states(path, request)["one"] == "done"
-    assert not {"STEP_LEFT_A_PART", "STEP_DID_NOT_SAY"} & set(note_of(card))
+    assert note_of(card) == ["STEP_LEFT_A_PART_MAY_PASS"] and "stopped" not in phrases.en("STEP_LEFT_A_PART_MAY_PASS")
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_a_step_whose_draft_passes_says_what_is_missing_where_the_mode_makes_it_wait(tree, tmp_path, monkeypatch, language):
+    (tree["tree"] / "flows" / "p-passes.json").write_text(json.dumps({"flow": "p-passes", "title": "p-passes", "tasks": [
+        {"key": "one", "skill": IMPLEMENT, "title": "one", "text": "do it.", "depends_on": [], "draft_passes": True}]}))
+    (tree["adapter"] / f"{IMPLEMENT}.1.sh").write_text("echo v2 > src/app.py\n")
+    (tree["adapter"] / f"{IMPLEMENT}.1.reply").write_text(IMPLEMENT_REPLY + "\n\n" + MISSING)
+    path, _request = start(tree, "p-passes", mode=None)      # every step waits for the person
+    ops.run_next(path)
+    card = opened(path)[0]
+    assert (card["payload"]["ending"], note_of(card)) == ("draft_with_questions", ["STEP_LEFT_A_PART_MAY_PASS"])
+    texts, reply = phoned(path, card, tmp_path, monkeypatch, language, {"buttons": True, "documents": True})
+    assert phrases.text("STEP_LEFT_A_PART_MAY_PASS", {"language": language}) in texts[-1]
+    reply("Write the check too.")
+    assert ops.pending(path, card["id"])["resolution"] == "answered"
 
 
 def test_a_step_whose_draft_passes_keeps_the_note_when_it_still_waits(tree):
