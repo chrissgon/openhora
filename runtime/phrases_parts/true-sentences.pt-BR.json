@@ -1,7 +1,8 @@
 {
     "package": "true-sentences",
     "table": {
-        "DELIVERIES_WITHOUT_YOU": "Algumas partes deste pedido seguiram sem você, como as suas configurações permitem. Elas estão na lista abaixo. Leia e diga se aceita."
+        "DELIVERIES_WITHOUT_YOU": "Algumas partes deste pedido seguiram sem você, como as suas configurações permitem. Elas estão na lista abaixo. Leia e diga se aceita.",
+        "BODY_TWO_ANSWERS": "Li este pedido duas vezes e cheguei a duas respostas diferentes, então não comecei nada. Peça de novo, dizendo o que precisa estar pronto no fim."
     },
     "same_as_english": []
 }

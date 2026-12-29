@@ -267,7 +267,8 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
     if kind == "question" and router_asks(item):
         shown_title = phrases.text("PEND_CARD_TITLE", cfg)      # a phone is not told "the router asks" (S14); the stored title is the card's hash
     elif kind == "question" and shown_body is None and pending_view.unclassified(item) and not pending_view.refused(item):
-        shown_title, shown_body = phrases.text("PEND_NOT_UNDERSTOOD_TITLE", cfg), phrases.text("PHONE_NOT_UNDERSTOOD", cfg)      # a request the router could not read: one plain sentence, not the route and the flow (S14)
+        shown_title = phrases.text("PEND_NOT_UNDERSTOOD_TITLE", cfg)      # a request the router could not read: one plain sentence, not the route and the flow (S14)
+        shown_body = None if (item.get("payload") or {}).get("two_answers") else phrases.text("PHONE_NOT_UNDERSTOOD", cfg)      # two readings that differ keep the decision's own sentence
     full = decision_text(dict(item, title=shown_title,
                               body=shown_body if shown_body is not None else phrases.body(item.get("said_body", item.get("body")), cfg)))      # the heading and the body code wrote whole, said in the language; the hash is made of the stored ones
     if kind in ("effect", "review", "question"):      # how the terminal shows the changed lines: a phone has no terminal, and is sent to the page
