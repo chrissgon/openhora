@@ -57,6 +57,7 @@ import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, n
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
 import plan  # noqa: E402
+import phrases  # noqa: E402  (the stored note of a run the money stopped)
 import request_money  # noqa: E402  (the money of a request: its decision)
 import refusal_note  # noqa: E402  (the note of a refused post, in the person's language)
 import state_merge  # noqa: E402
@@ -399,8 +400,9 @@ def accept(ctx: dict, item: dict, actor=None) -> dict:
         if payload.get("what") == "subtasks" else None
     done = core._stored(ctx, ctx["store"].acceptance_resolve, item["id"], resolution="accepted", by="user", waits=waits, actor=actor)
     if payload.get("what") == request_money.WHAT:      # resolved first, so that a second yes retries nothing
+        said = phrases.en("REQUEST_MONEY_STOPPED")      # two runs may stop for it before the person answers: the decision names the first alone
         stopped = [t["id"] for t in core._stored(ctx, ctx["store"].tasks_list, item["task_id"])
-                   if t["id"] in (payload.get("stopped") or []) and t["state"] in ("failed", "blocked")]
+                   if t["state"] in ("failed", "blocked") and (t["id"] in (payload.get("stopped") or []) or t["note"] == said)]
         for task_id in stopped:
             retry(ctx, task_id)
         done = {**done, "retried": stopped}
@@ -416,11 +418,11 @@ def reject_acceptance(ctx: dict, item: dict, channel, actor, cancel) -> dict:
     money = (item.get("payload") or {}).get("what") == request_money.WHAT
     if money and channel == "mcp":
         raise core.OpsError(MONEY_NOT_FROM_MCP, 1)
-    out = core._stored(ctx, ctx["store"].acceptance_resolve, item["id"], resolution="rejected", by="user", actor=actor)
-    if money:
-        out = {**out, "cancelled": cancel(ctx, item["task_id"])["cancelled"]}
-        out["task_state"] = core._stored(ctx, ctx["store"].task_get, item["task_id"])["state"]
-    return out
+    if money and item["status"] == "open":      # the cancel first: when it cannot be done now, the question stays open
+        ended = cancel(ctx, item["task_id"])["cancelled"]
+        return {"pending_id": item["id"], "task_id": item["task_id"], "cancelled": ended,
+                "task_state": core._stored(ctx, ctx["store"].task_get, item["task_id"])["state"]}
+    return core._stored(ctx, ctx["store"].acceptance_resolve, item["id"], resolution="rejected", by="user", actor=actor)
 
 
 def add_subtasks(ctx: dict, request_id: int, tasks: list) -> dict:

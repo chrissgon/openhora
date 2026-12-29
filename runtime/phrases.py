@@ -1198,7 +1198,7 @@ def en(key: str) -> str:
 
 
 # The words of a held task (runtime/dispatcher.py, REASONS) that are said whole, in the person's language.
-HELD_SAID = {"waits for another task of this request": "REQUEST_MONEY_WAITS", "the cost of a task cannot be known": "REQUEST_COST_UNKNOWN"}
+HELD_SAID = {"the money of this request ran out": "REQUEST_MONEY_TITLE", "waits for another task of this request": "REQUEST_MONEY_WAITS", "the cost of a task cannot be known": "REQUEST_COST_UNKNOWN"}
 
 
 def held_reason(word: str, cfg=None) -> str:

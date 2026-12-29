@@ -83,7 +83,7 @@ def _spent(ctx: dict, run: dict):
     aside = [costs.attempt_cost(os.path.join(folder, n), price) for n in names if n.startswith(costs.ATTEMPT_PREFIXES)]
     if main is None or None in aside:
         return None
-    if costs.counted_usd(os.path.join(folder, "outputs")) is not None:      # the proxy's dollars of the last start alone
+    if costs.counted_usd(os.path.join(folder, "outputs")) is not None or costs.metered_usage(folder) is None:      # the dollars of the last start alone: the proxy's, or, with no proxy, the adapter's
         return main + sum(aside)
     return max(main, sum(aside))      # a figure of the tokens, which already holds every start
 
@@ -200,7 +200,7 @@ def ran_out(ctx: dict, request_id: int, run_id: int, money: dict, bound: bool, r
     reached = result.get("money_stop") is not None or bool(result.get("budget_stop")) or stop is not None
     if not reached:
         return False
-    if bound and (result.get("money_stop") is not None or result.get("budget_stop") or stop.get("spent") is not None):
+    if bound and (result.get("money_stop") is not None or (stop or {}).get("spent") is not None):      # a stop at the count of tokens is not the money's
         return True
     found = account(ctx, request_id)      # this run is still in progress there: it counts what it may spend
     held = money["given"] if money["hold"] is None else money["hold"]

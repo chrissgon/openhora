@@ -306,4 +306,43 @@ def test_a_model_with_an_unknown_price_does_not_start(money, monkeypatch):
     held = {h["task_id"]: h for h in ops.status(money["path"])["held"]}
     assert held[tasks["one"]["id"]]["next"] == phrases.en("REQUEST_COST_UNKNOWN")
     assert phrases.held_reason(dispatcher.MONEY_WAITS) == phrases.en("REQUEST_MONEY_WAITS").rstrip(".")
-    assert set(phrases.HELD_SAID) == {dispatcher.MONEY_WAITS, dispatcher.MONEY_UNKNOWN}
+    assert set(phrases.HELD_SAID) == {dispatcher.MONEY_ENDED, dispatcher.MONEY_WAITS, dispatcher.MONEY_UNKNOWN}
+
+
+def test_a_yes_retries_every_run_the_money_stopped(money):
+    """Two runs that fit together reach their limits: the second one stops while the person is already asked."""
+    rid, tasks = approve(money, 2.0)
+    plan_starts(money, "adapter 1.00", "adapter 1.00")
+    ctx, body = ops_core.context(money["path"]), ops_runs._task_run_module()._run_body
+    for started in [claim(money, tasks["one"]), claim(money, tasks["two"])]:
+        assert body(ctx, {**started, "child": False})["failure"]["reason"] == phrases.en("REQUEST_MONEY_STOPPED")
+    [asked] = decisions(money, rid)
+    assert sorted(ops.approve(money["path"], asked["id"])["retried"]) == sorted(t["id"] for t in tasks.values())
+
+
+def test_a_stop_at_the_count_of_tokens_is_not_the_end_of_the_money(money, monkeypatch):
+    rid, tasks = approve(money, 1.30)
+    plan_starts(money, "ok 0.90", "adapter 0.02", "adapter 0.02", "adapter 0.02")
+    ops.run_task(money["path"], tasks["one"]["id"])
+    real = lab.run_skill
+    monkeypatch.setattr(lab, "run_skill", lambda *a, **k: {**real(*a, **k), "budget_stop": True})
+    out = ops.run_task(money["path"], tasks["two"]["id"])
+    assert out["failure"]["reason"] != phrases.en("REQUEST_MONEY_STOPPED") and decisions(money, rid) == []
+
+
+def test_every_start_of_a_run_counts_also_with_no_key_proxy(money):
+    rid, tasks = approve(money, 5.0, flow=two_tasks(max_cost_usd=3))
+    plan_starts(money, "adapter 0.80", "adapter 0.70", "adapter 0.60")
+    ops.run_task(money["path"], tasks["one"]["id"])
+    assert round(request_money.account(ops_core.context(money["path"]), rid)["used"], 2) == 2.10 and len(given(money)) == 3
+
+
+def test_a_no_that_cannot_cancel_now_leaves_the_question_open(money, monkeypatch):
+    rid, _tasks, _out = stopped_by_money(money)
+
+    def busy(*_args, **_kwargs):
+        raise ops_core.OpsError("invented", 1)
+    monkeypatch.setattr(st.load("ops_cancel"), "cancel_request", busy)
+    with pytest.raises(ops.OpsError):
+        ops.reject(money["path"], decisions(money, rid)[0]["id"])
+    assert decisions(money, rid)[0]["status"] == "open"
