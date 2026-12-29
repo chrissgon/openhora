@@ -564,6 +564,10 @@ OPERATIONS = (
     {"name": "task-history", "call": "task_history", "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},), "channels": ("terminal", "page"), "model": False,
      "help": "the changes of one task or request that a record holds the time of: created, ran, waited, ended",
      "natural": {"class": "G", "since": 5, "order": 220, "privacy": "own", "cost": "none", "what": "the changes of one task, each with its time", "about": "The changes of one task, each with its time.", "slots": {}}},
+    {"name": "changes", "call": "changes", "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "file", "kind": "str"}),
+     "channels": ("terminal",), "model": False,
+     "help": "the changed lines of a card that holds changed files, a review of a code job or a pull request, before you say yes: the list of the files, then the lines that go and the lines that come; --file <path> shows one file; it reads and approves nothing",
+     "natural": {"class": "G", "since": 5, "order": 228, "privacy": "own", "cost": "none", "what": "the changed lines of a card", "about": "The changed lines of a card.", "slots": {}}},
     {"name": "commands", "call": "commands", "args": (), "channels": ("page",), "model": False,
      "help": "the commands of the conversation as rows, command, arguments and help line, in the order /help prints them (the page lists them when the person types /)",
      "natural": {"class": "R", "since": 1, "order": 18, "privacy": "own", "cost": "none",
@@ -2111,6 +2115,9 @@ def command_line(name: str, project: str, /, *, checkout=None, uv=None, **args) 
         else:
             parts += [flag, _word(value)]
     return " ".join(parts)
+
+
+SEE_CHANGES = "See the changed lines: " + command_line("changes", "<project>", pending_id="<this pending decision's id>")      # a line of every card that holds changed files; a phone and a prompt drop it
 
 
 def keyring_line(username: str) -> str:

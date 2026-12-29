@@ -1,0 +1,14 @@
+{
+  "package": "show-changes-1",
+  "add": {
+    "interpreter_coverage.INTERNAL": [
+      "changes"
+    ],
+    "operations_table.PUBLIC_MODULES": [
+      "ops_changes"
+    ],
+    "operations_table.NOT_OPERATIONS": [
+      "changes_text"
+    ]
+  }
+}
