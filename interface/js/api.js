@@ -238,6 +238,15 @@ export function pendingItem(p, id, options) {
   return mocked("pendingItem", () => send("GET", `/projects/${enc(p)}/pending/${enc(id)}`, options));
 }
 
+/**
+ * GET /projects/{p}/pending/{id}/changes?file= (op `changes`): what the change set of a card changes, checked by its hash: {pending_id, sends, changeset_sha256,
+ * project_commit, total, files: [{path, change, added, removed, notes}], refused, waiting, masked, coded, words, diff}; `diff` is null when all of it is too
+ * long, and `file` then asks for the lines of one file. It approves nothing.
+ */
+export function changes(p, id, { file, signal } = {}) {
+  return mocked("changes", () => send("GET", `/projects/${enc(p)}/pending/${enc(id)}/changes`, file === undefined ? { signal } : { query: { file }, signal }));
+}
+
 /** POST /projects/{p}/pending/{id}/answer: {text, with_comments?}. */
 export function answer(p, id, text, { withComments, signal } = {}) {
   return mocked("answer", () => send("POST", `/projects/${enc(p)}/pending/${enc(id)}/answer`, { body: { text, with_comments: withComments }, signal }));

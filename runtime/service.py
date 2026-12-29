@@ -326,6 +326,8 @@ ROUTES = (
     _route("GET", "/projects/{p}/status", "status", take=()),
     _route("GET", "/projects/{p}/pending", "pending", take=()),
     _route("GET", "/projects/{p}/pending/{id}", "pending", bind={"pending_id": "id"}, take=()),
+    # SHOW-CHANGES-2: the changed lines of a card. Text of the project under the token: it may cross the LAN socket, as the card itself does (not in operations.LAN_REFUSED_OPS).
+    _route("GET", "/projects/{p}/pending/{id}/changes", "changes", bind={"pending_id": "id"}, take=("file",), query_max=QUERY_VALUE_LIMIT),
     _route("POST", "/projects/{p}/pending/{id}/answer", "answer", bind={"pending_id": "id"}),
     _route("POST", "/projects/{p}/pending/{id}/release", "release", bind={"pending_id": "id"}),
     _route("POST", "/projects/{p}/pending/{id}/approve", "approve", bind={"pending_id": "id"}),

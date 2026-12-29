@@ -582,7 +582,7 @@ OPERATIONS = (
      "help": "the changes of one task or request that a record holds the time of: created, ran, waited, ended",
      "natural": {"class": "G", "since": 5, "order": 220, "privacy": "own", "cost": "none", "what": "the changes of one task, each with its time", "about": "The changes of one task, each with its time.", "slots": {}}},
     {"name": "changes", "call": "changes", "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "file", "kind": "str"}),
-     "channels": ("terminal",), "model": False,
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
      "help": "the changed lines of a card that holds changed files, a review of a code job or a pull request, before you say yes: the list of the files, then the lines that go and the lines that come; --file <path> shows one file; it reads and approves nothing",
      "natural": {"class": "G", "since": 5, "order": 228, "privacy": "own", "cost": "none", "what": "the changed lines of a card", "about": "The changed lines of a card.", "slots": {}}},
     {"name": "commands", "call": "commands", "args": (), "channels": ("page",), "model": False,
@@ -1461,7 +1461,7 @@ CHAT_OWN = (
 GROUPS = {
     "read": {"operations": ("status", "progress", "pending", "task", "agents", "costs", "skills", "artifacts", "artifact",
                             "flows", "flow-check", "routines", "instructions", "profile", "conversation", "connections", "version", "config", "commands", "artifact-raw", "items", "agenda",
-                            "clock", "task-history", "posts-by-hand"),
+                            "clock", "task-history", "changes", "posts-by-hand"),
              "kind": None},
     # POL-2: what a limited reader sees on a messaging app: `read` without the spend (costs, agents' caps and spend), the connections and
     # the configuration, and without `task` and `progress`, which carry a run's cost. A profile lists `read` or `read-limited`, not both.

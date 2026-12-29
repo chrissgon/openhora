@@ -1,0 +1,8 @@
+{
+ "package": "search-stop-job",
+ "add": {
+  "operations_table.NOT_OPERATIONS": [
+   "stop_end"
+  ]
+ }
+}

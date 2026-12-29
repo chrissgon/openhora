@@ -202,7 +202,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/ops_calendar.py` | The operations over the person's own calendar (package W1): create an event, change one, remove one. |
 | `runtime/ops_cancel.py` | Cancel a request, or stop a task, at any moment (R18, limit L41): the two operations `cancel` and `stop-task`, and what the runs and the shells ask of them. |
 | `runtime/ops_card_revise.py` | Change a waiting card by words (slice S13): the calls the messaging bridge makes, and nothing that sends or writes. |
-| `runtime/ops_changes.py` | The changed lines of a card, for the person who is about to say yes (package SHOW-CHANGES-1): a read, in the terminal. |
+| `runtime/ops_changes.py` | The changed lines of a card, for the person who is about to say yes (packages SHOW-CHANGES-1 and 2): a read, in the terminal and on the page. |
 | `runtime/ops_config.py` | The configuration's acceptance in the operations layer: who may accept a change of docs/workbench/runtime.json, and the three operations that change or accept it. |
 | `runtime/ops_contained.py` | The contained run (stage 7): one run of one skill of an area agent's pack, in the eval container, for a caller that is not a task (a handler's agent run). |
 | `runtime/ops_conversation.py` | The operations the messaging bridge reaches for the setting of the conversation (package 1b, issue #1071). |
@@ -1030,7 +1030,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `version` | `version` | page, mcp | no | the change signal of the project's store: a number that grows on every write, and about when the store was last written (the time can move with no write) |
 | `clock` | `clock` | terminal, page | no | the time now, the zone and the day by the clock of the computer that runs openhora |
 | `task_history` | `task-history` | terminal, page | no | the changes of one task or request that a record holds the time of: created, ran, waited, ended |
-| `changes` | `changes` | terminal | no | the changed lines of a card that holds changed files, a review of a code job or a pull request, before you say yes: the list of the files, then the lines that go and the lines that come; --file <path> shows one file; it reads and approves nothing |
+| `changes` | `changes` | terminal, page | no | the changed lines of a card that holds changed files, a review of a code job or a pull request, before you say yes: the list of the files, then the lines that go and the lines that come; --file <path> shows one file; it reads and approves nothing |
 | `commands` | `commands` | page | no | the commands of the conversation as rows, command, arguments and help line, in the order /help prints them (the page lists them when the person types /) |
 | `stop_runs` | `stop-runs` | terminal | no | end the runs this process started (the local service calls it before it exits); with --all, every task run of the project that a live process holds |
 | `service_check` | `service-check` | terminal | no | what the local service checks at its start: the secret store, the credential, docker, the eval image and whether it dispatches (the service calls it for each project) |

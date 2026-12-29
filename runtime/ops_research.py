@@ -7,7 +7,8 @@
 
   research(project, question, [channel, sender])          the operation (the terminal, a messaging app): {"reply", "ran", "status", "refusal", "request_id", "run_id", "links"}
   reply(project, ctx, args, said, channel, sender, extras) the reply a line in words gets (runtime/ops_natural.py `run` calls it for `research`)
-  stop(project, sender)                                    the brake (BL2a): the sender's own running search is cancelled; True when one was running (below)
+  stop(project, sender)                                    the brake (BL2a), its quick half: the sender's own running search is marked; True when one is running (below)
+  stop_end(project, sender)                                the slow half: the marked search is cancelled
 
 The interpreter picks `research` for a question of general information (the weather, a price or a quote, the news, a fact) that no file or source of the person's own answers. It is a
 read in the interpreter's catalog and the one read that calls a model: code, not the router, runs one task with the skill NAMED HERE (SKILL), so no question is put to the person first
@@ -30,7 +31,8 @@ ask it to send them out (a run on the open network gets nothing of the project, 
 message, with no skill, flow or file name and no code fence; a run that is not proven says so in one sentence. A failure (no web, a timeout, the cost cap, any other) is one plain sentence.
 
 The brake (BL2a, the maintainer's decision of 2026-10-24). On a messaging app a search that runs is recorded in memory for the sender who asked it (runtime/pending_items.py, kind `research-run`,
-the request id only); that sender's stop word (runtime/plan_confirm.py `stop_form`, a closed list; the messaging bridge reads it under L64's conditions) calls `stop`, which cancels THAT
+the request id only); that sender's stop word (runtime/plan_confirm.py `stop_form`, a closed list; the messaging bridge reads it under L64's conditions) calls `stop`, which marks the record,
+and then, in a job that takes no model slot (the wait for the run to end must not hold the thread that reads every chat), `stop_end`, which cancels THAT
 request through the cancel path that stops what runs (runtime/ops_cancel.py `cancel_request`: its watcher is the one `_run` passes to the run). It reaches no other sender's search and no request that
 is not a research. The reply is RS_CANCELLED. Nothing of the question is in the record.
 
@@ -49,6 +51,7 @@ import contextlib
 import os
 import shutil
 import sys
+import threading
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -79,6 +82,7 @@ TASK_TEXT = ("answer the question above with a web search, as your skill does. T
              "docs/workbench/research/answer.md and keep the answer short: at most five lines under Answer in brief, each with its source number. "
              "Write the brief and the reply in the language of the question.")
 FAILURES = {"timeout": "RS_TIMEOUT"}      # a failure kind with a sentence of its own; every other one is RS_FAILED
+_STOPPING = threading.Lock()               # one `stop_end` at a time takes a search's cancel
 
 
 def _outcome(reply: str, status: str, **more) -> dict:
@@ -258,11 +262,9 @@ def _binding(project: str, sender) -> tuple:
 
 
 def stop(project: str, sender) -> bool:
-    """The brake: cancel THIS sender's running web search. True when one was running and was cancelled; False for no search, a search of another sender, and a sender whose profile does not
-    hold `research` now (the policy again, as `_still_may` asks it). It says nothing to the person (the search's own reply, RS_CANCELLED, does) and keeps nothing. The cancel is the path that
-    stops what runs, called with the request id this sender's own record names; no other request can be named here. The call is not made as the messaging sender: that path would ask the
-    group `cancel`, which a sender who may search need not hold, and the stop word is the answer to this sender's own search. The stop label carries the sender's profile as R18's does
-    ("user from messaging, profile <name>", never the sender); the record is marked `stopped` first, so that only this path makes the reply RS_CANCELLED."""
+    """The brake, its quick half: mark THIS sender's running web search as stopped by their word. True when one is running (also when it is marked already); False for no search, a search
+    of another sender, and a sender whose profile does not hold `research` now (the policy again, as `_still_may` asks it). It waits for nothing, says nothing to the person (the search's
+    own reply, RS_CANCELLED, does) and keeps nothing: `stop_end` cancels. The record is marked `stopped`, so that only this path makes the reply RS_CANCELLED."""
     ctx = core.context(project)
     if not operations.permitted("research", "messaging", ctx["cfg"]["channels"], None, sender):
         return False
@@ -270,8 +272,28 @@ def stop(project: str, sender) -> bool:
     if item is None:
         return False
     item["state"]["stopped"] = True
-    ops_cancel.cancel_request(ctx, item["state"]["request_id"], by=f"user from messaging, profile {ops_actor.profile_of(ctx['cfg'], sender)}")
     return True
+
+
+def stop_end(project: str, sender) -> None:
+    """The slow half of `stop`: cancel the search it marked. It waits for the run to end (runtime/ops_cancel.py), so it is not called on a thread that reads messages. Nothing when the
+    search ended meanwhile, or when another call is at its cancel. The cancel is the path that stops what runs, called with the request id this sender's own record names; no other request
+    can be named here. It is not made as the messaging sender: that path would ask the group `cancel`, which a sender who may search need not hold, and the stop word is the answer to this
+    sender's own search. The stop label carries the sender's profile as R18's does ("user from messaging, profile <name>", never the sender). A cancel that is refused or fails takes both
+    marks back and raises: the next stop word tries again."""
+    ctx = core.context(project)
+    with _STOPPING:
+        item = pending_items.find(_binding(project, sender), "research-run")
+        if item is None or not item["state"].get("stopped") or item["state"].get("ending"):
+            return
+        item["state"]["ending"] = True
+    try:
+        ops_cancel.cancel_request(ctx, item["state"]["request_id"], by=f"user from messaging, profile {ops_actor.profile_of(ctx['cfg'], sender)}")
+    except BaseException:
+        with _STOPPING:
+            item["state"].pop("stopped", None)
+            item["state"].pop("ending", None)
+        raise
 
 
 def _question(value, what: str = "the question") -> str:

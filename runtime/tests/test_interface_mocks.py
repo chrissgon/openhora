@@ -69,7 +69,7 @@ GAPS = {
 }
 
 # API-B1: the reads whose route the service has, and every gap line (their routes answer 404 on today's service: the page draws Q-1's sentence).
-LIVE_READS = {"sourceVersions", "sourceVersionFile", "clock", "taskHistory", "projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
+LIVE_READS = {"changes", "sourceVersions", "sourceVersionFile", "clock", "taskHistory", "projects", "version", "versions", "status", "pending", "pendingItem", "flows", "flowCheck", "routines", "instructions", "profile",
     "sources", "attachments", "reminders", "reminderRecipients", "task", "progress", "agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact",
     "artifactRaw", "mediaList", "captionsRead", "videoDownload", "videoStill", "videoCatalogue", "videoChecklist", "videoLookStillFile",
     "videoStoryboardFile", "videoWatch", "videoMediaFile", "videoCredits", "videoRenderScan", "audioList", "audioListenFile", "commands", "job"}
@@ -104,7 +104,7 @@ P, H, A = "3f9a1c07d2b4", "a84e6b2f0c19", "5c27d90e81fa"     # the dataset's thr
 # its mock answers 404 not_mocked (those panels open on the running service), which is a state the page draws.
 CALLS = {
     "projects": "api.projects()", "version": f"api.version('{P}')", "versions": "api.versions()", "status": f"api.status('{P}')", "pending": f"api.pending('{H}')",
-    "pendingItem": f"api.pendingItem('{H}', 1)", "answer": f"api.answer('{A}', 1, 'New users.')", "release": f"api.release('{H}', 1)", "approve": f"api.approve('{P}', 999, 'x')",
+    "changes": f"api.changes('{H}', 1)", "pendingItem": f"api.pendingItem('{H}', 1)", "answer": f"api.answer('{A}', 1, 'New users.')", "release": f"api.release('{H}', 1)", "approve": f"api.approve('{P}', 999, 'x')",
     "reject": f"api.reject('{P}', 999)", "flows": f"api.flows('{P}')", "flowCheck": f"api.flowCheck('{P}', 'launch-page')", "flowSave": f"api.flowSave('{P}', {{ name: 'x' }})",
     "routines": f"api.routines('{P}')", "routineCreate": f"api.routineCreate('{P}', {{}})", "routineChange": f"api.routineChange('{P}', 1, {{}})",
     "routineApprove": f"api.routineApprove('{P}', 1)", "routinePause": f"api.routinePause('{P}', 1)", "routineResume": f"api.routineResume('{P}', 1)",
@@ -563,7 +563,7 @@ out.noWords = await take(() => api.feedSearch('{P}', '  '));
 
 
 def test_the_batches_live_set_is_the_reads_the_gaps_and_the_writes_so_far():
-    assert len(LIVE_READS) == 45 and len(GAPS) == 43 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 149
+    assert len(LIVE_READS) == 46 and len(GAPS) == 43 and len(LIVE_WRITES) == 12 and len(LIVE_FILES) == 7 and len(LIVE_STOPS) == 3 and len(LIVE_DECISIONS) == 8 and len(LIVE_SETTINGS) == 3 and len(LIVE_CONSENTS) == 4 and len(LIVE_VIDEO) == 6 and len(LIVE_HIDDEN) == 4 and len(LIVE_REST) == 12 and len(LIVE_SET) == 2 and len(LIVE) == 150
     source = CLIENT.read_text(encoding="utf-8")
     for name in LIVE_READS:
         body = source[source.index(f"function {name}("):]

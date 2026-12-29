@@ -1543,9 +1543,10 @@ from ops_files import file_create, file_replace, file_save  # noqa: E402,F401
 # The text of a file found by its name in the folders the project lists for the person's accounts (runtime/ops_file_read.py, slice S8).
 from ops_file_read import file_read  # noqa: E402,F401
 # A question of general information answered by a web search, one run of the research skill with web access (runtime/ops_research.py, slice R2-F1).
-from ops_research import (  # noqa: E402,F401      # BL2a: `research_stop` ends the sender's own search by their stop word (not an operation of the table)
+from ops_research import (  # noqa: E402,F401      # BL2a: `research_stop` and `research_stop_end` end the sender's own search by their stop word (not operations of the table)
     research,
     stop as research_stop,
+    stop_end as research_stop_end,
 )
 from source_names import (  # noqa: E402,F401      # BL5D: the plain names a phone shows for the sources; not an operation of the table
     for_project as source_names,
