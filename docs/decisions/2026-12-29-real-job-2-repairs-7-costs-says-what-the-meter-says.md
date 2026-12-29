@@ -1,6 +1,6 @@
 ## 2026-12-29: `costs` shows the dollars the key proxy counted, for a listed model too (REAL-JOB-2-REPAIRS-7)
 
-For one job `costs` said 3.62 dollars and the key proxy 4.28. The whole difference is the cache: the tool writes it for one hour, at 4 dollars per million, and `costs` took the price of five minutes, 2.50. The count of tokens in a run's folder does not say which it was, nor which prompts were long enough for a higher price.
+For one job `costs` said less than the key proxy counted. The whole difference is the cache: the tool writes it for one hour, at 4 dollars per million, and `costs` took the price of five minutes, 2.50. The count of tokens in a run's folder does not say which it was, nor which prompts were long enough for a higher price.
 
 **Decision.** A run whose key proxy counted dollars shows those. A run with none (a limit in tokens alone, an older run) is recomputed from the table as before. No price changes and no file of the measurement fingerprint is touched.
 
