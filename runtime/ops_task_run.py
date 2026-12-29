@@ -765,7 +765,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     parsed = None
     if kind is not None and gate_found.get("payload_file"):
         with open(gate_found["payload_file"], encoding="utf-8", errors="replace") as f:
-            parsed = kind.parse(f.read())
+            text = f.read()
+        parsed, lacking = kind.parse(text), getattr(kind, "lacks", lambda _text: "")(text)
     stored = (made or {}).get("summary") or {}
     reason, said, chosen = None, None, None      # said: the reason as a phrase, for the person's language (runtime/refusal_note.py)
     mismatch = kind.mismatch(parsed, cfg, task) if parsed is not None else None
@@ -774,7 +775,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     elif not gate_found.get("recovered"):
         reason, said = f"the payload was not recovered: {gate_found.get('why')}", ("REFUSED_PR_TEXT_MISSING", {})
     elif parsed is None:
-        reason, said = "the payload is not in the form its kind reads", ("REFUSED_PR_TEXT_FORM", {})
+        reason = "the payload is not in the form its kind reads" + (f': no line begins with "{lacking}"' if lacking else "")
+        said = ("REFUSED_PR_TEXT_LACKS", {"line": lacking}) if lacking else ("REFUSED_PR_TEXT_FORM", {})
     elif mismatch:
         reason, said = mismatch
     elif stored.get("blocked"):
