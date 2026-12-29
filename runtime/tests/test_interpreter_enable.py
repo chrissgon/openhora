@@ -72,6 +72,7 @@ STATUS_LINE = ANY_QUESTION_STATUS_LINE.replace("the outage path or-gpt-6-luna en
 assert STATUS_LINE != ANY_QUESTION_STATUS_LINE and len(STATUS_LINE) <= 600
 PROBE_DATE = "2026-11-03"      # the day the probe entry of ANY-QUESTION Q3 was written, and the day of the entry of RESERVE-V3 after it
 LOOK_DATE = "2026-12-24"      # conversation-4: the newest entry, which adds the pin of the second look before the card of a file
+MAIL_LOOK_DATE = "2026-12-28"      # package 7 of #1381: the newest entry, which pins the second look at a change of an e-mail card
 REVISION_DATE = "2026-12-26"      # the newest entry: the revised prompt, entered below the go gate by the maintainer's decision
 P5_DATE = "2026-11-05"      # the day the probe entry of P5 (catalog version 4 and prompt rule 3) was written
 P5_STATUS_LINE = ("enabled by maintainer decision 2026-10-21, below the gate; the e-mail text is worded and revised by the model; the catalog grew and moved to version 2 (CB-9, 2026-10-28), 3 (MAIL-SUMMARY-FLIP, 2026-10-31) and 4 (P5, 2026-11-05: agenda, service); "
@@ -114,7 +115,10 @@ def variant(tmp_path, name, **changes) -> Path:
 def test_the_committed_entry_names_the_decided_hashes_the_languages_and_the_date():
     doc = committed()
     assert set(doc) == {"v", "entries"} and doc["v"] == 1 and len(doc["entries"]) >= 3
-    p5, look, revision = doc["entries"][-3:]
+    p5, look, revision, mail = doc["entries"][-4:]
+    assert {key for key in set(revision) | set(mail) if revision.get(key) != mail.get(key)} == {"date", "reason", "mail_look_prompt_sha256"}, "package 7 adds the pin of its look: every other pin stands"
+    assert mail["date"] == MAIL_LOOK_DATE and mail["mail_look_prompt_sha256"] == st.load("mail_look").prompt_sha256() and len(mail["reason"]) <= interpreter_enable.TEXT_MAX
+    doc = dict(doc, entries=doc["entries"][:-1])
     assert {key for key in set(look) | set(revision) if look.get(key) != revision.get(key)} == {"date", "prompt_sha256", "reason", "status_line"}, "the interpreter revision re-pins the prompt: every other pin stands"
     assert revision["date"] == REVISION_DATE and revision["prompt_sha256"] == PINNED_HASHES["interpreter_prompt"] != look["prompt_sha256"] == PINNED_HASHES["interpreter_prompt_24a8"]
     assert revision["basis"] == "maintainer-decision" and revision["status_line"] == REVISION_STATUS_LINE and len(revision["reason"]) <= interpreter_enable.TEXT_MAX
@@ -232,7 +236,7 @@ def test_the_checkout_has_the_hashes_the_entry_was_decided_on_and_it_is_in_force
     assert interpreter_evidence.hashes(interpreter_route.find(ROUTE))["protocol_sha256"] == HASHES["protocol_sha256"]
     for language in LANGUAGES:
         found = interpreter_enable.active(language)
-        assert found is not None and found["route"]["id"] == ROUTE and found["route"]["kind"] == "http" and found["entry"]["date"] == REVISION_DATE, language
+        assert found is not None and found["route"]["id"] == ROUTE and found["route"]["kind"] == "http" and found["entry"]["date"] == MAIL_LOOK_DATE, language
     for language in ("ja", "pt-br", "en-GB", "", None):
         assert interpreter_enable.active(language) is None, language
 
@@ -311,7 +315,7 @@ def test_the_committed_entries_are_in_date_order_and_an_entry_appended_with_an_e
 def test_the_status_reads_the_same_committed_file_and_prints_the_decision_beside_the_route():
     status = status_module()
     read = status.enable_status(str(REPO), status.load_inputs())
-    assert read["present"] and read["in_force"] and read["date"] == REVISION_DATE and read["route"] == ROUTE and read["languages"] == LANGUAGES and read["status_line"] == REVISION_STATUS_LINE
+    assert read["present"] and read["in_force"] and read["date"] == MAIL_LOOK_DATE and read["route"] == ROUTE and read["languages"] == LANGUAGES and read["status_line"] == REVISION_STATUS_LINE
     assert interpreter_enable.active("en") is not None
     assert f"  {ROUTE}: {REVISION_STATUS_LINE}" in status.table(status.status(str(REPO)))
 

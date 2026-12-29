@@ -54,6 +54,7 @@ import costs
 import deps as deps_sets  # the name ops.py gives it: its operation `deps` would hide the module; the bodies read it so
 import documents
 import drop
+import earlier_answers  # noqa: E402  (what an earlier step of the request said)
 import hidden_text  # noqa: E402  (a path as a person reads it)
 import effects
 import held_documents
@@ -125,6 +126,26 @@ def _said(item: dict) -> str:
         if head in body:
             return body[:body.rindex(head)]
     return body
+
+
+def _report_of(ctx: dict, task: dict, current, commit: str) -> str:
+    """The reply of the step of this request that made the change `current` over `commit`, the project's commit now, or "": the newest
+    decision whose set has the same hash and was made over the same commit. The hash covers the files alone, so the same set over another
+    commit is another result, and a report of it says nothing of this one; nor does one whose commit cannot be read."""
+    store, found = ctx["store"], []
+    for row in core._stored(ctx, store.tasks_list, task["parent_id"]):
+        if row["id"] == task["id"] or row["state"] != "done":
+            continue
+        found += [p for p in core._stored(ctx, store.pending_list, "resolved", row["id"])
+                  if p["kind"] == "review" and ((p.get("payload") or {}).get("changeset") or {}).get("sha256") == (current or {}).get("sha256")]
+    for item in sorted(found if current else [], key=lambda p: p["id"], reverse=True):
+        try:
+            made = changeset.load(item["payload"].get("run_dir") or "")
+        except (changeset.ChangesetError, OSError):
+            made = None
+        if made and made.get("sha256") == current["sha256"] and commit and made.get("project_commit") == commit:
+            return _said(item)
+    return ""
 
 
 def _earlier_answers(ctx: dict, task: dict, web: bool) -> list:
@@ -340,7 +361,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 return fail("internal", refused)
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
         withheld = entered["withheld"] if ops_runs.code_task(meta) else {"tracked": [], "untracked": []}      # the names, never the content
-        told = ["\n".join(lines) for lines in (_withheld_lines(withheld), note(cfg, current) if note else []) if lines]
+        told = ["\n".join(lines) for lines in (_withheld_lines(withheld), *((note(cfg, current), earlier_answers.checked(_report_of(ctx, task, current, (code or {}).get("project_commit")))) if note else ())) if lines]
         asks_left = _asks_left(task, meta, gate)      # #1589
         task_text = "\n\n".join(x for x in (task["text"], ops_send_back.second_look(ctx, task)) if x)      # #1449
         prompt = ops_runs.task_prompt(request_text, task_text, [p for p in answered if not brand_texts.texts_only(p)],
