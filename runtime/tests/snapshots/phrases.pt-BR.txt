@@ -1680,6 +1680,7 @@ WD_SUN: dom
 WD_THU: qui
 WD_TUE: ter
 WD_WED: qua
+WEEK_IMAGES_NOT_READY: 3 de 4 posts não têm uma imagem que possa sair. Linhas do calendário sem imagem: <missing>. Com mais de uma imagem: <several>. Com imagem de tamanho ou tipo errado: <wrong>. Nada foi alterado. Conserte a imagem, deixe só uma no documento de resultados ou escreva "text only" nessa linha, em "<column>". Depois comece este passo de novo.
 WEEK_NETWORK_NO_IMAGES: O openhora ainda não prepara imagens para social-x. Cancele esta semana ou planeje para outra rede.
 WEEK_NETWORK_OTHER: O calendário não é para social-x. Em docs/marketing/calendar.md, escreva social-x na linha "Network" e comece este passo de novo.
 WEEK_NETWORK_TWO: O calendário fala de mais de uma rede. Em docs/marketing/calendar.md, deixe só social-x na linha "Network" e comece este passo de novo.
