@@ -490,7 +490,7 @@ def test_a_request_that_a_step_ends_shows_what_the_mode_released(tree, end, stat
     [shown] = acceptances(path)
     assert next(t for t in store_rows(tree) if t["id"] == request)["state"] == state
     assert shown["task_id"] == request and shown["payload"]["released"] == released_by_mode(path)
-    assert shown["body"].startswith(f"Request {request} has ended, and an autonomy mode released these deliveries")
+    assert shown["body"].startswith(f"Request {request} is done, and an autonomy mode released these deliveries")
 
 
 @pytest.mark.parametrize("word", ["approve", "reject"])

@@ -565,7 +565,7 @@ def _deliveries_acceptance(ctx: dict, request_id: int, released: list):
     store = ctx["store"]
     tasks = {t["id"]: t for t in core._stored(ctx, store.tasks_list, request_id) if t["parent_id"] is not None}
     by_mode = [p for p in core._stored(ctx, store.pending_list, "resolved") if p["id"] in released]
-    lines = [f"Request {request_id} has ended, and an autonomy mode released these deliveries without you. Each stays a "
+    lines = [f"Request {request_id} is done, and an autonomy mode released these deliveries without you. Each stays a "
              "draft: read it, then accept (a note records what you think), or reject.", ""]
     lines += [f"- task {p['task_id']} ({tasks[p['task_id']]['skill']}): {tasks[p['task_id']]['title']}, released by "
               f"{p['resolved_by']}, pending decision {p['id']}" for p in by_mode]
