@@ -57,6 +57,8 @@ Usage:
   python3 runtime/cli.py pending  --project <dir> [--id <pending id>]
   python3 runtime/cli.py answer   --project <dir> --id <pending id> (--text <text> | --text-file <file>) [--with-comments]
   python3 runtime/cli.py release  --project <dir> --id <pending id>
+  python3 runtime/cli.py posts-by-hand --project <dir> [--handover <post id>]
+  python3 runtime/cli.py posted   --project <dir> --handover <post id> --address <address>
   python3 runtime/cli.py retry    --project <dir> --task <task id>
   python3 runtime/cli.py cancel   --project <dir> --request <request id>
   python3 runtime/cli.py stop-task --project <dir> --task <task id>
@@ -336,6 +338,9 @@ release   releases a delivery (a pending decision of kind review): the task is d
           becomes ready. The delivery stays a draft: releasing is not approving. A run that wrote a document
           and still asks (ending draft_with_questions) opens a review too: release it as it stands, its open
           questions left in it, or answer it. A run that wrote nothing and asks opens a question: answer it.
+posts-by-hand  lists the posts to publish by hand, in the order of their slots, and the posts of the newest week that are not ready, with why. With
+          --handover <post id>, one whole: the text and the first comment alone between two lines, so that they copy clean, and the image's path.
+posted    records the address of a post you published by hand (--handover <post id> --address <address>); it publishes nothing.
 retry     makes a failed or blocked task ready again.
 go-ahead  (--task <id>) ends the derived waits of a task that waits for another request's task, and records your decision in
           the state file; an `after` request is yours and stays unless you add --drop-after, which ends it for that task.
@@ -881,8 +886,11 @@ def main(argv=None) -> int:
     except ops.OpsError as e:
         print(f"error: {e}", file=sys.stderr)
         return e.code
-    json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
-    print()
+    if row["name"] == "posts-by-hand":      # plain text, so that a post's text copies clean
+        print(out["text"])
+    else:
+        json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
+        print()
     if row["name"] in ("set-mode", "set-model") and isinstance(out, dict) and out.get("warning"):
         print(f"consent recorded for {out['agent']}: {out['warning']}", file=sys.stderr)  # the warning the consent answered, once more
     if row["name"] in ("run-task", "run-step") and out.get("ran") is None and not out.get("held"):

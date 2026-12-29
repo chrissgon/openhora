@@ -39,6 +39,7 @@ import threading
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_cancel  # noqa: E402
+import ops_posts_by_hand  # noqa: E402
 import ops_core as core  # noqa: E402
 import ops_runs  # noqa: E402
 import ops_step_seams  # noqa: E402
@@ -189,6 +190,9 @@ def _body(ctx: dict, task: dict) -> dict:
         state = steps.state_of(kind, task.get("step_state"))
         with _stop_signals():
             out.update(steps.run(_context(ctx, task), kind, state))
+        opened = (state["steps"].get("open") or {}).get("result") or {}
+        if out.get("ok") and opened.get("next") == "posts-by-hand":      # a week published by hand: say what is ready and the command that lists it
+            out["next"] = ops_posts_by_hand._ready_next(ctx, opened["handovers"])
     except steps.StepFailure as e:   # the kind is not in this checkout, or the stored state is not this kind's
         _fail(ctx, task, steps.note_of("start", e))
         out.update({"ok": False, "failed": "start", "code": e.code, "field": e.field, "next": e.next})

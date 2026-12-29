@@ -12,6 +12,7 @@ runtime/messaging_publish.py) and each post is approved on its own card.
 
   write(data_dir, record, cycle)   check the record and write it atomically (0600 in a 0700 folder); the same record is the same file
   pending(data_dir)                [(path, record)] of the valid records waiting, oldest first, at most PER_TICK
+  records(data_dir)                the valid records, waiting and sent
   mark_sent(data_dir, path)        move the file to sent/
   lines(record)                    [(phrase key, fields)] in the order they are said; a field named `<x>_key` holds a phrase key the sender renders as `<x>`
 
@@ -63,28 +64,43 @@ def write(data_dir: str, record: dict, cycle: int = 0) -> str:
     return path
 
 
-def pending(data_dir: str) -> list:
-    """The valid records waiting, oldest first, at most PER_TICK. A file that is a link, too large or not a valid record is skipped."""
-    where = os.path.join(folder(data_dir), "pending")
+def _read(path: str):
+    """The checked record of a file, or None for a link, a file too large or one that is not a valid record."""
     try:
-        names = sorted(n for n in os.listdir(where) if n.endswith(".json") and not n.startswith("."))
+        if os.path.islink(path) or os.path.getsize(path) > MAX_FILE:
+            return None
+        with open(path, encoding="utf-8") as f:
+            record = json.load(f)
+        week_document.check_record(record)
+    except (OSError, ValueError):
+        return None
+    return record
+
+
+def _files(data_dir: str, where: str) -> list:
+    found = os.path.join(folder(data_dir), where)
+    try:
+        return [os.path.join(found, n) for n in sorted(os.listdir(found)) if n.endswith(".json") and not n.startswith(".")]
     except OSError:
         return []
+
+
+def pending(data_dir: str) -> list:
+    """The valid records waiting, oldest first, at most PER_TICK. A file that is a link, too large or not a valid record is skipped."""
     out = []
-    for name in names:
-        path = os.path.join(where, name)
-        try:
-            if os.path.islink(path) or os.path.getsize(path) > MAX_FILE:
-                continue
-            with open(path, encoding="utf-8") as f:
-                record = json.load(f)
-            week_document.check_record(record)
-        except (OSError, ValueError):
+    for path in _files(data_dir, "pending"):
+        record = _read(path)
+        if record is None:
             continue
         out.append((path, record))
         if len(out) >= PER_TICK:
             break
     return out
+
+
+def records(data_dir: str) -> list:
+    """Every valid record, waiting or already sent."""
+    return [record for where in ("pending", "sent") for path in _files(data_dir, where) for record in [_read(path)] if record is not None]
 
 
 def mark_sent(data_dir: str, path: str) -> None:
