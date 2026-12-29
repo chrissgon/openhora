@@ -470,6 +470,66 @@ def test_review_files_that_git_ignores_still_reach_the_repair(tree):
     assert FOUND in tasks(path, request)["review-repair-1"]["text"]
 
 
+# --- why the work does not go back by itself (FINDINGS 5) ---
+
+
+def noted_no_line(card: dict) -> None:
+    assert card["payload"]["send_back"] == "person", card["payload"]
+    assert [n[0] for n in card["payload"]["notes"]] == ["REVIEW_ASKS_CHANGES", "REVIEW_NO_LINE", "REVIEW_MAY_GO_BACK"], card["payload"]["notes"]
+    assert card["body"].startswith(phrases.en("REVIEW_ASKS_CHANGES") + "\n\n" + phrases.en("REVIEW_NO_LINE") + "\n\n")
+
+
+@pytest.mark.parametrize("first", [
+    page("request changes").replace("## Findings", "## Achados"),
+    page("request changes").replace("Severity", "Gravidade").replace("Location", "Local"),
+    page("request changes", severity="alta"),
+    page("request changes", where="src/app.py")], ids=["heading", "columns", "severity", "no line"])
+def test_the_card_says_why_the_work_does_not_go_back_by_itself(tree, first):
+    path, request = repairing(tree, first=first)
+    go(path)
+    assert "review-repair-1" not in states(path, request) and states(path, request)["review"] == "waiting"
+    noted_no_line(review_card(path))
+
+
+def test_a_review_in_the_right_form_goes_back_with_no_such_note(tree):
+    path, request = repairing(tree)
+    go(path)
+    ctx = ops_core.context(path)
+    cards = ops_core._stored(ctx, ctx["store"].pending_list, "resolved")
+    assert "review-repair-1" in states(path, request)
+    assert not [p for p in cards if "REVIEW_NO_LINE" in [n[0] for n in (p.get("payload") or {}).get("notes") or []]]
+
+
+@pytest.mark.parametrize("kept_by", ["plan", "second round", "changed code", "open question"])
+def test_a_card_that_waits_for_another_reason_does_not_say_it(tree, monkeypatch, kept_by):
+    bad = page("request changes", where="src/app.py")
+    if kept_by == "plan":
+        monkeypatch.setattr(plan, "repairable", lambda made: False)
+    path, request = repairing(tree, first=None if kept_by == "second round" else bad)
+    if kept_by == "second round":
+        reviews(tree, 2, page("request changes", where="src/app.py", more="second look\n"))
+    elif kept_by == "changed code":
+        reviews(tree, 1, bad, extra="echo sneaky >> src/app.py")
+    elif kept_by == "open question":
+        (tree["adapter"] / f"{REVIEW}.1.reply").write_text("The review is written.\n\n1. Which group? Recommended: all, because the request says so.\n")
+    go(path)
+    card = review_card(path)
+    assert card["payload"]["verdict"] == "request changes" and card["payload"]["send_back"] == "person", card["payload"]
+    assert "REVIEW_NO_LINE" not in [n[0] for n in card["payload"]["notes"]]
+
+
+def test_a_repair_that_fails_after_the_person_sent_it_does_not_say_it_again(tree):
+    path, request = repairing(tree, first=page("request changes", where="src/app.py"))
+    go(path)
+    card = review_card(path)
+    noted_no_line(card)
+    break_repair(tree)
+    ops.release(path, card["id"], send_back=True)
+    go(path)
+    again = review_card(path)
+    assert [n[0] for n in again["payload"]["notes"]] == ["REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK"], again["payload"]["notes"]
+
+
 # --- a repair that does not finish ---
 
 

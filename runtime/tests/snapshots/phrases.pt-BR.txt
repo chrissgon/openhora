@@ -1221,6 +1221,7 @@ REVIEW_ASKS_CHANGES_AUTO: A revisão pediu mudanças. Veja abaixo o que ela enco
 REVIEW_MAY_GO_BACK: No terminal, você também pode mandar o trabalho de volta para ser corrigido e revisado de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_NOT_TESTED: Não testamos o model-x, que faz a revisão. Leia a revisão dele com cuidado.
+REVIEW_NO_LINE: A revisão não diz com clareza qual linha corrigir, então o trabalho não volta sozinho.
 REVIEW_REPAIR_FAILED: O trabalho voltou depois da revisão, mas a correção não terminou, então ele parou aqui. Veja abaixo o que a revisão encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.

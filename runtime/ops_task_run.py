@@ -531,7 +531,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 touched = None
             back = ops_send_back.offered(ctx, task, verdict, written, touched, current)
             # A card that waits for the person whatever the mode (runtime/autonomy.py review_action) promises no round.
-            if back == "auto" and (ending != "done" or made["summary"].get("left_out") or not_placed or known.get("mandatory_milestone")):
+            kept_anyway = ending != "done" or made["summary"].get("left_out") or not_placed or known.get("mandatory_milestone")
+            if back == "unclear":      # only the line is missing: say so, unless something else holds the card as well
+                back = "person"
+                if not kept_anyway:
+                    notes.append(["REVIEW_NO_LINE", {}])
+            elif back == "auto" and kept_anyway:
                 back = "person"
             if back == "auto":
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
