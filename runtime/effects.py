@@ -108,13 +108,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import path_rule  # noqa: E402  (the same folder)
 import project_config  # noqa: E402  (the same folder: the resolver is loaded from here)
+from reply_marks import MARKS, label  # noqa: E402  (the Markdown a model puts around a label)
 import skill_meta  # noqa: E402
 
 PAYLOAD_NAME = "payload.md"
 CANDIDATES_MAX = 20
 TMP_LISTED = 20                 # the temporary files of a run that its card names
 TMP_LEFT_FILE = "tmp-left.json"      # and, when there were more, all of them, in the run folder
-PAYLOAD_LINE = re.compile(r"^\s*Payload file:\s*`?(?P<path>[^`]+?)`?\s*,\s*sha256\s*`?(?P<sha>[0-9a-f]{64})`?\s*\.?\s*$")
+PAYLOAD_LINE = re.compile("^" + label("Payload file") + rf"{MARKS}(?P<path>[^\s*`](?:[^*`]*[^\s*`])?){MARKS}\s*,\s*{MARKS}sha256{MARKS}\s*{MARKS}(?P<sha>[0-9a-f]{{64}}){MARKS}\s*\.?{MARKS}\s*$")
 
 
 def _sha(data: bytes) -> str:
@@ -137,7 +138,7 @@ def tmp_files(tmp) -> list:
 
 def recover_payload(reply: str, tmp_dir, readable) -> dict:
     """The payload file a skill wrote at its gate: {"recovered": True, "file", "sha256", "text"} or {"recovered":
-    False, "why"}. In order: (1) the reply holds exactly one line "Payload file: `<path>`, sha256 `<64 hex>`"; (2) the
+    False, "why"}. In order: (1) the reply holds exactly one line "Payload file: `<path>`, sha256 `<64 hex>`", with or without the marks of runtime/reply_marks.py; (2) the
     candidates are the regular files named payload.md under tmp_dir, found without following a link and each
     accepted by readable(tmp_dir, rel); none, or more than 20, is not recovered; (3) the chosen one is the candidate
     whose path ends with the stated path's last two parts, else the only candidate whose sha256 is the stated hash;

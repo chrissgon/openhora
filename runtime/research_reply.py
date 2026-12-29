@@ -32,6 +32,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import card_words  # noqa: E402  (the same folder: the closed list of the words that decide a card)
 import phrases  # noqa: E402  (the same folder)
+from reply_marks import MARKS, label  # noqa: E402  (the Markdown a model puts around a label)
 
 BRIEF_DIR = ("docs", "workbench", "research")
 BRIEF_MAX = 128 * 1024          # bytes of a brief that are read
@@ -49,7 +50,8 @@ KINDS = ("fact", "estimate", "opinion")
 CONFIDENCE = re.compile(r"[—–-]+\s*confidence:\s*(high|medium|low)\b[^\n]*$", re.I)
 CITE = re.compile(r"\[(\d{1,3})(?:\s+single-source)?\]")
 KIND_TAG = re.compile(r"\((fact|estimate|opinion)\)", re.I)
-CAPABILITY = re.compile(r"Search capability:\s*([A-Za-z]+)", re.I)
+CAPABILITY = re.compile(rf"Search capability{MARKS}:{MARKS}\s*{MARKS}([A-Za-z]+)", re.I)
+STATUS_LIMITED = re.compile("^" + label("Status") + rf"{MARKS}limited\b", re.I | re.M)
 # What would read as a decision of the person's, or as a card, in a chat: a slash line, a whole card word (runtime/card_words.py, "sim", "approve"...), a card's number or hash, a command of
 # the decisions anywhere in the line. A claim of that shape is dropped, never sent.
 CARD_LIKE = re.compile(r"^\s*#\d+|(?:^|\s)/(?:approve|reject|release|answer|go-ahead|cancel|retry|stop-task|set-mode|pending|add|discard)\b|\b[0-9a-f]{64}\b", re.I)
@@ -144,7 +146,7 @@ def _reply_lines(response: str) -> list:
     """The lines the skill's reply gives under "Answer in brief" (the line that starts with the words, and the bullets that follow it)."""
     out, inside = [], False
     for line in (response or "").splitlines():
-        head = re.match(r"^\s*(?:[-*]\s*)?Answer in brief:?\s*(.*)$", line, re.I)
+        head = re.match(rf"^\s*(?:[-*]\s+)?{MARKS}Answer in brief{MARKS}:?{MARKS}\s*(.*)$", line, re.I)
         if head:
             inside = True
             if head.group(1).strip():
@@ -195,7 +197,7 @@ def parse(response, brief) -> dict:
     if ASKS.search(response):
         return {"status": "ask-again", "claims": [], "links": {}}
     capability = _capability(response, brief)
-    limited = bool(brief) and re.search(r"^\s*-?\s*Status:\s*limited\b", brief, re.I | re.M) is not None
+    limited = bool(brief) and STATUS_LIMITED.search(brief) is not None
     if (capability is not None and capability != "full") or limited:
         return {"status": "no-web", "claims": [], "links": {}}
     lines = _bullets(_section(brief, "Answer in brief")) if brief else []
