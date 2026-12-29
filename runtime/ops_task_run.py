@@ -71,6 +71,7 @@ import prices as price_table
 import refusal_note
 import request_money
 import skill_meta
+import small_text  # noqa: E402  (S6: text too small on a post's image, told on the card)
 import sources
 import workcopy
 
@@ -577,6 +578,10 @@ def _run_body(ctx: dict, started: dict) -> dict:
         if withheld_list and ending != "gate":      # on the person's own card every name may stand
             notes.append(["RUN_FILES_WITH_A_KEY", {}])
             lost_list = "\n".join(x for x in (lost_list, withheld_list) if x)
+        small = [] if ending in ("question", "gate") or not task["parent_id"] else \
+            small_text.notice(cfg["project"], cfg.get("small_text_px"), core._stored(ctx, store.tasks_list, task["parent_id"]), task["id"], returned)
+        if small:      # S6: told first, and nothing more: no review is held for it
+            notes.insert(0, ["RUN_IMAGE_SMALL_TEXT", {}])
         body = refusal_note.noted(notes, body)
         mandatory = ending == "done" and bool(known.get("mandatory_milestone"))
         if made is not None:
@@ -612,6 +617,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             decision["payload"].update(send_back=back, review_files=review_files)
         if notes:
             decision["payload"]["notes"] = notes
+        if small:
+            decision["payload"]["small_text"] = small
         if withheld_list and ending != "gate":
             decision["payload"]["withheld_list"] = withheld_list      # so that no later run reads it (refusal_note.unnoted)
         if left_line and ending != "question":      # a card cut for a phone still ends with it (runtime/messaging_cards.py)

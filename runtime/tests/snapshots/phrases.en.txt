@@ -1040,6 +1040,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Open the page
 PAGE_LINE: Act on it on the platform's page.
+PBH_AFTER: After you publish it, tell me the post's address.
+PBH_HEAD_COMMENT: First comment
+PBH_HEAD_IMAGE: Image
+PBH_HEAD_TEXT: Text
+PBH_NONE: There is no post for you to publish by hand.
+PBH_NOT_READY: Not ready: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: To publish by hand: 3. The next one: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: To publish by hand: 3.
+PBH_READY: 3 posts are ready for you to publish by hand.
+PBH_SIDE_HIGH: high
+PBH_SIDE_WIDE: wide
+PBH_STATE_LATE: late
+PBH_STATE_POSTED: posted
+PBH_STATE_TO_POST: to post
+PBH_WHY_NO_IMAGE: its image was not made
+PBH_WHY_SIZE: the image is <found> pixels <side>, and it must be <allowed>
 PEND_CARD_TITLE: Question from the assistant
 PEND_DISMISS_REPLY: To dismiss one, reply to its message with "/reject" and its number.
 PEND_DISMISS_TYPED: To dismiss one, send "/reject" and its number.
@@ -1298,6 +1315,8 @@ RS_STORED: (answered by a web search)
 RS_TIMEOUT: The search took too long and was stopped.
 RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
+RUN_CAP_RUNS: planner has used its <limit> runs of today. Nothing was started.
+RUN_CAP_USD: planner has used its <limit> dollars of today. Nothing was started.
 RUN_DOCUMENTS_WAIT: This work has a new version of documents that were already in the project. They are listed at the end, and they only change when you release this work.
 RUN_FILES_CHANGED_MEANWHILE: Some files of this work did not go into the project, because they were changed there while the work was being done. They are listed at the end. Answer here to have the work done again from what is in the project now (the new version may replace it), or release it to go on without them.
 RUN_FILES_LEFT_OUT: Some files from an earlier try are not in this work, or went back to how they were before. They are listed at the end. Check that nothing here depends on what was left out.
@@ -1308,6 +1327,7 @@ RUN_FILES_REFUSED: Some files cannot go with this work. The list at the end says
 RUN_FILES_REFUSED_AGAIN: Some files cannot go with this work. The list at the end says why. Answer here and the work is done again.
 RUN_FILES_REFUSED_CHOICE: Some files cannot go with this work. The list at the end says why. Release it to go on without them, or answer here with what to change.
 RUN_FILES_WITH_A_KEY: The project has files that look like they hold a key, so this task did not get them. They are listed at the end. A test that failed here may pass in your project.
+RUN_IMAGE_SMALL_TEXT: Some text on these images is too small to read on a phone. Look at them before you say yes.
 RUN_PROJECT_MOVED: The project changed after this work began. None of the files of this work were touched, but check that it still fits.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.

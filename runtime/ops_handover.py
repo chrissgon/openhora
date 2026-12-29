@@ -23,7 +23,8 @@ Five public helpers of the operations layer, not rows of the table of operations
                                                    calendar's slot for that post (`topic-approved` or `drafted` to `manual`). Anything refused writes nothing.
 
 The hand-over's timing is the bridge's tick; no scheduler job is made, no publisher is called and no effect is approved. The grant `approve-effect-publish` is the right to receive a
-post and to send back its address (decision of 2026-12-19, PB29; limit L88).
+post and to send back its address (decision of 2026-12-19, PB29; limit L88). The person in the terminal or on the page records one too, with `posted` (runtime/ops_posts_by_hand.py),
+through the same checks and writes (`_record_address`).
 
 Standard library only. Runs on Python 3.9.
 """
@@ -142,7 +143,15 @@ def handover_parts(project: str, handover_id: str, channel=None, sender=None) ->
     phase = manual_document.phase(record, _now())
     if phase not in ("send", "send-late"):
         raise core.OpsError(NOT_DUE, 1)
-    cfg = ctx["cfg"]
+    caption, comment, problem, image, image_problem = _post_of(ctx["cfg"], record)
+    return {"id": record["id"], "platform": record["platform"], "content": record["content"], "account_kind": record["account_kind"], "slot_parts": manual_document.slot_parts(record["slot"]),
+            "late": phase == "send-late", "caption": caption, "comment": comment, "content_problem": problem, "image": image, "image_problem": image_problem,
+            "image_sha256": record["image"]["sha256"] if record["image"] else None}
+
+
+def _post_of(cfg: dict, record: dict, with_image: bool = True) -> tuple:
+    """(caption, comment, problem, image, image_problem) of a hand-over record, read from the project now: the content file's text and comment (never stored), and the
+    image's bytes only when they hash to the sha256 the attach step recorded. Shared with runtime/ops_posts_by_hand.py; the callers check who may read it."""
     caption = comment = problem = None
     try:
         text = steps.read_file(_steps_context(cfg, ()), record["content"], publish_document.CONTENT_MAX).decode("utf-8")
@@ -154,15 +163,13 @@ def handover_parts(project: str, handover_id: str, channel=None, sender=None) ->
         caption = comment = None
         problem = "unreadable"
     image, image_problem = None, record["image_problem"]
-    if image_problem is None and record["image"] is not None:
+    if with_image and image_problem is None and record["image"] is not None:
         source = record["image"]["source"]
         try:
             image = ops_post_image.read_image(cfg["project"], source, record["image"]["sha256"], "image" + os.path.splitext(source)[1].lower())
         except core.OpsError as e:
             image_problem = "changed" if str(e) == ops_post_image.CHANGED else "missing"
-    return {"id": record["id"], "platform": record["platform"], "content": record["content"], "account_kind": record["account_kind"], "slot_parts": manual_document.slot_parts(record["slot"]),
-            "late": phase == "send-late", "caption": caption, "comment": comment, "content_problem": problem, "image": image, "image_problem": image_problem,
-            "image_sha256": record["image"]["sha256"] if record["image"] else None}
+    return caption, comment, problem, image, image_problem
 
 
 def handover_sent(project: str, handover_id: str, sent_to: list, late: bool, channel=None, wait=None) -> None:
@@ -211,14 +218,24 @@ def handover_mark(project: str, handover_id: str, text, channel=None, sender=Non
     record = _record(ctx, handover_id)
     if record["state"] not in ("sent", "marked") or sender not in record["sent_to"]:
         raise core.OpsError(NOT_HERE, 1)
+    def still_allowed(fresh: dict) -> None:
+        if fresh["state"] not in ("sent", "marked") or sender not in fresh["sent_to"]:
+            raise core.OpsError(NOT_HERE, 1)
+
+    return _record_address(ctx, handover_id, record, text, still_allowed, lambda reason: core.OpsError(REFUSED + reason, 1))
+
+
+def _record_address(ctx: dict, handover_id: str, record: dict, text, may, refusal) -> dict:
+    """The address `text` checked and recorded, the one way for every caller (a chat's reply, and `posted`): the platform data file's `post.url` form, then, under the
+    write lock and on the record read again (`may` refuses it there), the ledger, the record and the one calendar cell. Nothing is written when anything refuses:
+    `refusal(reason)` is the error of an address that does not pass."""
     reason, address = manual_document.check_address(text, manual_document.url_form(_platform_data(record["platform"])))
     if reason is not None:
-        raise core.OpsError(REFUSED + reason, 1)
+        raise refusal(reason)
     cfg = ctx["cfg"]
     with core._write_lock(cfg):
         fresh = _record(ctx, handover_id)      # the lock is held from here: the record is read again, as the checks above were made on the one read before it
-        if fresh["state"] not in ("sent", "marked") or sender not in fresh["sent_to"]:
-            raise core.OpsError(NOT_HERE, 1)
+        may(fresh)
         at = _now()
         replaced = handover_record.publish(cfg["data_dir"], fresh["platform"], fresh["key"], address, at)
         handover_record.write(cfg["data_dir"], {**fresh, "state": "marked", "address": address, "marked_at": at})
