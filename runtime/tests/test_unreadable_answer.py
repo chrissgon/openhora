@@ -80,6 +80,19 @@ def test_an_account_exhausted_behind_it_pauses_at_the_next_start(world, tmp_path
     assert out["status"] == "ok" and starts(world) == 3 and out["counts"]["pauses"] == 1 and out["counts"]["adapter_failures"] == 1
 
 
+@pytest.mark.parametrize("adapter, words", [("claude-code", "Credit balance is too low"), ("agents-dir", "Insufficient credits")])
+def test_the_accounts_own_words_pause_it_also_when_the_answer_that_said_them_could_not_be_read(world, tmp_path, monkeypatch, adapter, words):  # noqa: F811
+    """The provider said it inside an answer: every new start would meet the same, and the proxy's refusal does not explain the words."""
+    plan_starts(world, "none", "ok", markers=markers(adapter))
+    script = world["adapter"] / "run-prompt.sh"
+    script.write_text(script.read_text(encoding="utf-8").replace("the call was refused", f"error: {words}"), encoding="utf-8")
+    meters(monkeypatch, unread(), BELOW)
+    with lab.session():
+        out = lab.run_skill("demo-asks", "please\n", [], str(tmp_path / "data" / "run"))
+    assert out["status"] == "ok" and paused(world, tmp_path)
+    assert (out["counts"]["attempts"], out["counts"]["adapter_failures"], out["counts"]["pauses"]) == (1, 0, 1)
+
+
 def test_a_paid_step_with_one_start_says_the_run_failed_and_not_that_the_account_is_exhausted(world, tmp_path, monkeypatch):  # noqa: F811
     plan_starts(world, "429", "ok", markers=markers("claude-code"))
     meters(monkeypatch, unread())

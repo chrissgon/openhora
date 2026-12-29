@@ -1187,10 +1187,13 @@ class Slots:
 def account_limit(out_dir, markers):
     """The words of an exhausted account in what a failed call left (the markers are the adapter's data:
     "account_limit" of its eval.json), else None. None too when the key proxy stopped the call at its token budget
-    (at_budget()) or because it could not read an answer (at_unread()): its 429 reads like the account's."""
+    (at_budget()): its 429 reads like the account's. When it turned requests away because it could not read an answer (at_unread()),
+    that explains the 429 and nothing else: a marker that names the 429 is passed over, the account's own words still count."""
     meter = load_executor().read_meter(os.path.join(out_dir, "meter.json"))
-    if at_budget(meter) or at_unread(meter):
+    if at_budget(meter):
         return None
+    if at_unread(meter):
+        markers = [marker for marker in markers or () if "429" not in marker]
     for name in ("response.md", "raw.json", "error.log", "stderr.log"):
         text = read_text(os.path.join(out_dir, name), 400000)
         for marker in markers or ():
