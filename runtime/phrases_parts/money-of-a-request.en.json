@@ -4,7 +4,6 @@
     "REQUEST_MONEY_TITLE": "The money of this request has run out",
     "REQUEST_MONEY_BODY": "This request used about {used} of the {total} dollars it could use, and the work stopped. If you approve, it can use {more} dollars more and goes on. The task that stopped in the middle starts again. If you refuse, the request ends, and what is already done is kept.",
     "REQUEST_MONEY_STOPPED": "It stopped because the money of this request ran out.",
-    "REQUEST_MONEY_WAITS": "It waits for another task of this request to end, to know how much money is left.",
-    "REQUEST_COST_UNKNOWN": "the cost of a task cannot be known"
+    "REQUEST_MONEY_WAITS": "It waits for another task of this request to end, to know how much money is left."
   }
 }
