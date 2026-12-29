@@ -20,6 +20,7 @@ ops_runs = st.load("ops_runs")
 plan = st.load("plan")
 autonomy = st.load("autonomy")
 dispatcher = st.load("dispatcher")
+ops_round = st.load("ops_round")
 
 AGENTS = {"business": {"pack": "biz", "mode": "autonomous", "max_runs_per_day": 10, "max_usd_per_day": 1.0}}
 PACKS = {"biz": ["demo-asks", "demo-writes"], "code": ["demo-code"]}
@@ -445,3 +446,120 @@ def test_a_handler_that_prints_what_is_no_utf8_does_not_end_the_round(tree):
     configure(tree, AGENTS, {"demo-handler": {"agent": "business", "dispatch": True}})
     assert ops.dispatch(path)["handlers"]["demo-handler"] == {
         "error": "the handler demo-handler tick printed no JSON object (exit 1): error: caf\ufffd is closed", "code": 1}
+
+
+# --- what a mode released is shown when the request ends, however it ends --------------------------------------------
+
+
+steps = st.load("steps")
+
+
+def acceptances(path, status="open") -> list:
+    ctx = ops_core.context(path)
+    return [p for p in ctx["store"].pending_list(ctx["conn"], status) if p["kind"] == "acceptance"]
+
+
+def released_by_mode(path) -> list:
+    ctx = ops_core.context(path)
+    return [p["id"] for p in ctx["store"].pending_list(ctx["conn"], "resolved") if str(p["resolved_by"]).startswith("mode:")]
+
+
+def with_step(tree, end: str):
+    """'single', one text, and a step after it: the mode releases the text, and the store's own moves end the step (no container)."""
+    path = str(tree["project"])
+    request = planned(tree, "single")
+    ctx = ops_core.context(path)
+    step = steps.add_task(ctx["store"], ctx["conn"], "ingest", {"source": "survey", "file": "a.csv", "sha256": "0" * 64}, key="last",
+                          title="Last", text="Last.", request_id=request, depends_on=["profile"])["task"]
+    ops.run_next(path)
+    ops.poll(path)  # the mode releases the text; a poll starts no task
+    assert released_by_mode(path) and acceptances(path) == []  # the request has not ended yet
+    ctx = ops_core.context(path)
+    ctx["store"].task_claim(ctx["conn"], step)
+    if end == "done":
+        ctx["store"].step_task_move(ctx["conn"], step, state="done", by="code")
+    else:
+        ctx["store"].step_task_nothing(ctx["conn"], step, code="no_posts_planned", note="Nothing.", note_after="Nothing.")
+    return path, request
+
+
+@pytest.mark.parametrize("end, state", [("done", "done"), ("nothing", "cancelled")])
+def test_a_request_that_a_step_ends_shows_what_the_mode_released(tree, end, state):
+    path, request = with_step(tree, end)
+    ops.dispatch(path)
+    [shown] = acceptances(path)
+    assert next(t for t in store_rows(tree) if t["id"] == request)["state"] == state
+    assert shown["task_id"] == request and shown["payload"]["released"] == released_by_mode(path)
+    assert shown["body"].startswith(f"Request {request} has ended, and an autonomy mode released these deliveries")
+
+
+@pytest.mark.parametrize("word", ["approve", "reject"])
+def test_the_acceptance_of_a_request_with_nothing_to_do_is_decided_and_not_asked_again(tree, word):
+    path, request = with_step(tree, "nothing")
+    ops.dispatch(path)
+    [shown] = acceptances(path)
+    getattr(ops, word)(path, shown["id"])
+    ops.dispatch(path)
+    ops.poll(path)
+    assert acceptances(path) == [] and len(acceptances(path, "all")) == 1
+    assert next(t for t in store_rows(tree) if t["id"] == request)["state"] == "cancelled"
+
+
+def test_a_text_the_mode_released_is_shown_when_the_person_releases_the_last(tree):
+    path = str(tree["project"])
+    (tree["tree"] / "flows" / "two.json").write_text(json.dumps({"flow": "two", "title": "Two", "tasks": [
+        {"key": "first", "skill": "demo-writes", "title": "First", "text": "write it."},
+        {"key": "second", "skill": "demo-writes", "title": "Second", "text": "write it.", "depends_on": ["first"], "milestone": True}]}),
+        encoding="utf-8")
+    configure(tree, {"business": {**AGENTS["business"], "mode": "milestones"}})
+    planned(tree, "two")
+    ops.dispatch(path)
+    [waiting] = [p for p in ops.pending(path)["pending"] if p["kind"] == "review"]
+    ops.release(path, waiting["id"])
+    ops.dispatch(path)
+    [shown] = acceptances(path)
+    assert shown["payload"]["released"] == released_by_mode(path) and waiting["id"] not in shown["payload"]["released"]
+
+
+def test_a_poll_of_a_project_with_no_area_agents_left_shows_what_a_mode_released(tree):
+    path, _ = with_step(tree, "done")
+    configure(tree, {})
+    ops.poll(path)
+    [shown] = acceptances(path)
+    assert shown["payload"]["released"] == released_by_mode(path)
+
+
+def test_two_rounds_that_read_the_same_releases_open_one_acceptance(tree):
+    path, request = with_step(tree, "done")
+    ctx = ops_core.context(path)
+    seen = ctx["store"].unlisted_releases(ctx["conn"])[request]  # what a second round read before the first one wrote
+    ops.poll(path)
+    assert ops_round._deliveries_acceptance(ops_core.context(path), request, seen) is None
+    ops.poll(path)
+    assert len(acceptances(path, "all")) == 1
+
+
+def test_a_second_acceptance_lists_only_what_the_first_did_not(tree):
+    path, request = with_step(tree, "done")
+    ops.poll(path)
+    first = released_by_mode(path)
+    ctx = ops_core.context(path)
+    ctx["store"].tasks_add(ctx["conn"], request, [{"key": "more", "skill": "demo-writes", "title": "More", "text": "write it."}])
+    # tasks_add leaves the task with no agent; the plan's own tasks name theirs
+    ctx["conn"].execute("UPDATE tasks SET agent = 'business' WHERE key = 'more'")
+    ctx["conn"].commit()
+    (tree["project"] / "docs" / "business" / "icp.md").unlink()  # so that the new task changes a file, and the mode releases it
+    ops.dispatch(path)  # the new text is written
+    ops.dispatch(path)  # and the mode releases it, which ends the request again
+    new = [i for i in released_by_mode(path) if i not in first]
+    assert new and [p["payload"]["released"] for p in acceptances(path)] == [first, new]
+
+
+def test_a_request_the_person_cancels_asks_nothing(tree):
+    path = str(tree["project"])
+    request = planned(tree, "chain")
+    ops.run_next(path)
+    ops.poll(path)
+    ops.cancel(path, request)
+    ops.dispatch(path)
+    assert released_by_mode(path) and acceptances(path, "all") == []

@@ -3859,9 +3859,34 @@ def action_count(conn: sqlite3.Connection, *, kind: str, since: str) -> int:
     return _action_count(conn, kind, since)
 
 
-def acceptance_open(conn: sqlite3.Connection, *, task_id: int, what: str, title: str, body: str, payload: dict) -> dict:
-    """Open a pending decision of kind `acceptance` on a request that is not cancelled, with payload["what"] set to
-    what (`subtasks` or `deliveries`). The request's state does not change. Returns {"pending_id", "task_id"}."""
+def unlisted_releases(conn: sqlite3.Connection, request_id: int | None = None) -> dict:
+    """{request id: [ids of its reviews that a mode released and no acceptance of the request lists]}, for each request
+    that ended by itself: `done`, or `cancelled` with a `nothing_code` (one the person cancelled has none). With
+    request_id, that request alone. Plain reads, no transaction of its own."""
+    rows = conn.execute(
+        "SELECT q.id AS request_id, d.id AS pending_id FROM pending_decisions d JOIN tasks t ON t.id = d.task_id "
+        "JOIN tasks q ON q.id = t.parent_id WHERE d.kind = 'review' AND d.resolution = 'released' "
+        "AND d.resolved_by LIKE 'mode:%' AND (q.state = 'done' OR (q.state = 'cancelled' AND q.nothing_code IS NOT NULL)) "
+        "AND (?1 IS NULL OR q.id = ?1) ORDER BY q.id, d.id", (request_id,)).fetchall()
+    found, listed = {}, {}
+    for row in rows:
+        request = row["request_id"]
+        if request not in listed:
+            listed[request] = {i for item in conn.execute(
+                "SELECT payload FROM pending_decisions WHERE task_id = ? AND kind = 'acceptance'", (request,))
+                for i in json.loads(item["payload"]).get("released") or []}
+        if row["pending_id"] not in listed[request]:
+            found.setdefault(request, []).append(row["pending_id"])
+    return found
+
+
+def acceptance_open(conn: sqlite3.Connection, *, task_id: int, what: str, title: str, body: str, payload: dict,
+                    unlisted_only: bool = False) -> dict | None:
+    """Open a pending decision of kind `acceptance` on a request, with payload["what"] set to what (ACCEPTANCE_WHATS).
+    A cancelled request takes one only for `deliveries` and only when it has a `nothing_code`. With unlisted_only,
+    payload["released"] is looked at again in the same transaction (unlisted_releases) and None is returned, with
+    nothing written, when one of its ids is listed by now: two processes never ask twice. The request's state does not
+    change. Returns {"pending_id", "task_id"}."""
     if what not in ACCEPTANCE_WHATS:
         raise StoreError(f"what must be one of {', '.join(ACCEPTANCE_WHATS)}", EXIT_USAGE)
     if not isinstance(payload, dict):
@@ -3870,8 +3895,10 @@ def acceptance_open(conn: sqlite3.Connection, *, task_id: int, what: str, title:
     now = iso(utcnow())
     with write(conn):
         request = _request(conn, task_id)
-        if request["state"] == "cancelled":
+        if request["state"] == "cancelled" and not (what == "deliveries" and request["nothing_code"]):
             raise StoreError(f"request {task_id} is cancelled: nothing is accepted on it")
+        if unlisted_only and not set(payload["released"]) <= set(unlisted_releases(conn, task_id).get(task_id, [])):
+            return None
         pending_id = conn.execute(
             "INSERT INTO pending_decisions (task_id, kind, title, body, payload, payload_sha256, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)", (task_id, *item, now)).lastrowid

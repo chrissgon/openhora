@@ -1411,11 +1411,7 @@ def poll(project: str) -> dict:
             text, found = state_merge.with_checkpoints(current, autonomy.state_checkpoints(cfg["area_agents"]))
             if found and text != current and isinstance(ops_config.write_checkpoints(cfg), dict):
                 state = "written"
-    released = []
-    if cfg["area_agents"]:
-        snapshot = ops_round._snapshot(ctx, core._keys())
-        decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
-        released = ops_round._mode_releases(ctx, [], snapshot, decided, skip=lambda task: ops_round._brief_delivery(ctx, task) is not None)
+    released = ops_round._poll_releases(ctx)
     return {"recovered": recovered, "synced": synced, "expired": expired, "released": released, "state": state}
 
 
