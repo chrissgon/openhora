@@ -1,0 +1,7 @@
+{
+  "package": "real-job-2-repairs-3",
+  "table": {
+    "RUN_FILES_PROTECTED": "This project protects some of these files: no task can change them, only you. If the change is needed, make it yourself. The rest of the work can go on without it.",
+    "RUN_FILES_PROTECTED_NOW": "This project protects some of these files: no task can change them, only you. If the change is needed, make it yourself."
+  }
+}

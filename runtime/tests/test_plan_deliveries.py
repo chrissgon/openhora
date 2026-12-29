@@ -31,8 +31,8 @@ FIXTURE_BACKLOG = Path(__file__).resolve().parent / "fixtures" / "backlog.md"
 TASK_SCRIPT = st.REPO / "skills" / "eng-implement" / "scripts" / "task.py"
 PACKS = {"planning": ["core-clarify", "core-orchestrator"], "biz": ["demo-asks", "demo-writes"],
          "product": ["product-backlog"], "code": ["eng-implement"], "other": ["demo-code"]}
-AGENTS = {"planning": {"pack": "planning"}, "business": {"pack": "biz"}, "product": {"pack": "product"},
-          "code": {"pack": "code"}}
+AGENTS = {"planning": {"pack": "planning", "max_runs_per_day": 10}, "business": {"pack": "biz", "max_runs_per_day": 10}, "product": {"pack": "product", "max_runs_per_day": 10},
+          "code": {"pack": "code", "max_runs_per_day": 10}}
 
 # The stand-in router answers with reply-<word>.md when <word> is in its prompt (else router-reply.md), and with
 # reroute-reply.md when the prompt holds the brief. The brief skill writes a brief and names another path in
@@ -490,7 +490,7 @@ def test_the_acceptance_card_of_a_delivery_routed_again_after_its_brief_shows_th
     approve(tree, out["pending_id"])
     after = run_and_release(tree)["after"]["reroute"]
     accept = ops.pending(path, after["pending_id"])
-    assert "Language: es (requested)" in accept["body"].splitlines()
+    assert "Language of the documents: es (requested)" in accept["body"].splitlines()
     assert [t.get("language") for t in accept["payload"]["tasks"]] == ["es", "es"]
 
 
@@ -679,3 +679,113 @@ def test_a_request_on_a_model_with_no_limit_says_it_in_the_reply_and_on_the_card
     reply(tree, FLOW)
     configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "autonomous", "max_runs_per_day": 60, "max_usd_per_day": 9.0}})
     assert line in json.dumps(ops.say(path, "Add the page for every group."))
+
+
+# --- what a mode released is asked about once, when nothing more is planned ------------------------------------------
+
+
+@pytest.mark.parametrize("two", [False, True])
+def test_one_acceptance_lists_all_after_the_tasks_a_brief_planned(tree, two):
+    """A brief alone released by a mode; or a text of the first delivery released by the mode and the brief of the second by the
+    person. While the card with the next tasks is open the request is `done`, and it goes on: nothing is asked yet."""
+    path = str(tree["project"])
+    daily = {"mode": "autonomous", "max_runs_per_day": 10, "max_usd_per_day": 1.0}
+    configure(tree, {**AGENTS, "business": {"pack": "biz", **daily},
+                     "planning": {"pack": "planning", **daily, **({"mode": "supervised"} if two else {})}})
+    market = tree["project"] / "docs" / "business" / "market.md"
+    market.parent.mkdir(parents=True)
+    market.write_text("# Market analysis\n\n- Owner: demo-asks\n- Status: draft\n", encoding="utf-8")
+    reply(tree, WRITES, "reply-alpha.md")
+    reply(tree, CLARIFY, "reply-beta.md" if two else "router-reply.md")
+    reply(tree, FLOW, "reroute-reply.md")
+    (tree["tree"] / "flows" / "demo.json").write_text(json.dumps({"flow": "demo", "title": "Demo flow", "tasks": [      # a text a mode releases
+        {"key": "profile", "skill": "demo-writes", "title": "Profile", "text": "choose the profile."}]}), encoding="utf-8")
+    out = routed(tree, TWO if two else "Make the invented studio known.")
+    approve(tree, out["pending_id"])
+
+    def opened(what):
+        ctx = ops_core.context(path)
+        return [p for p in ctx["store"].pending_list(ctx["conn"], "open") if p["kind"] == ("review" if what is None else "acceptance")
+                and (what is None or p["payload"]["what"] == what)]
+
+    for _ in range(3):
+        ops.dispatch(path)
+    if two:
+        [brief] = opened(None)
+        ops.release(path, brief["id"])
+        ops.dispatch(path)
+    [card] = opened("subtasks")
+    assert opened("deliveries") == []
+    (tree["project"] / "docs" / "business" / "icp.md").unlink(missing_ok=True)  # so that the next task changes a file
+    ops.approve(path, card["id"])
+    for _ in range(3):
+        ops.dispatch(path)
+    [asked] = opened("deliveries")
+    ctx = ops_core.context(path)
+    released = [p["id"] for p in ctx["store"].pending_list(ctx["conn"], "resolved") if str(p["resolved_by"]).startswith("mode:")]
+    assert len(released) == 2 and asked["payload"]["released"] == released
+
+
+# --- the tasks that follow a brief can be accepted ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("two", [False, True], ids=["one delivery", "the second of two deliveries"])
+def test_a_brief_routed_again_to_one_skill_is_accepted_and_its_task_runs(tree, two):
+    """A task of one skill has no text of its own, as in a first plan: the yes adds it and its run gets the plain request."""
+    path = str(tree["project"])
+    if two:
+        reply(tree, WRITES, "reply-alpha.md")
+    reply(tree, CLARIFY, "reply-beta.md" if two else "router-reply.md")
+    reply(tree, WRITES, "reroute-reply.md")
+    text = TWO if two else "Make the invented studio known."
+    approve(tree, routed(tree, text)["pending_id"])
+    after = None
+    while after is None:
+        after = run_and_release(tree).get("after", {}).get("reroute")
+    [added] = ops.approve(path, after["pending_id"])["added"]
+    assert added["state"] == "ready"
+    ran = ops.run_next(path)
+    assert (ran["ran"], ran["status"]) == (added["id"], "ok")
+    assert text.split("\n")[0] in prompt_of(tree, ran["run_id"])
+
+
+# --- the delivery after a brief keeps its number in the person's list -----------------------------------------------
+
+
+def after_the_brief(tree, text: str) -> dict:
+    """The card of the tasks that follow the brief of the planned request `text`."""
+    path = str(tree["project"])
+    approve(tree, routed(tree, text)["pending_id"])
+    after = None
+    for _ in range(4):
+        after = run_and_release(tree).get("after", {}).get("reroute")
+        if after:
+            break
+    ctx = ops_core.context(path)
+    return ctx["store"].pending_get(ctx["conn"], after["pending_id"])
+
+
+@pytest.mark.parametrize("flow_before", [False, True], ids=["item 1 not routed", "item 1 not routed, item 2 the same flow"])
+def test_the_card_after_a_brief_names_the_delivery_s_own_number_and_its_yes_adds_the_tasks(tree, flow_before):
+    (tree["tree"] / "flows" / "one.json").write_text(json.dumps({"flow": "one", "title": "One", "tasks": [
+        {"key": "w", "skill": "demo-writes", "title": "W", "text": "write it."}]}), encoding="utf-8")
+    one = FLOW.replace("demo", "one", 1)
+    reply(tree, PROSE, "reply-alpha.md")
+    text, brief_at = TWO, "reply-beta.md"
+    if flow_before:
+        reply(tree, one, "reply-beta.md")
+        text, brief_at = "We are an invented studio.\n- alpha: x\n- beta: which market\n- gamma: who buys first\n", "reply-gamma.md"
+    reply(tree, CLARIFY, brief_at)
+    reply(tree, one, "reroute-reply.md")
+    card = after_the_brief(tree, text)
+    k = 3 if flow_before else 2
+    assert card["title"] == f"Accept the tasks of delivery {k}, routed after its brief"
+    assert [t["key"] for t in card["payload"]["tasks"]] == [f"d{k}-w"] and card["payload"]["delivery"] == k
+    assert [t["key"] for t in ops.approve(str(tree["project"]), card["id"])["added"]] == [f"d{k}-w"]
+
+
+def test_one_delivery_with_a_brief_is_delivery_1(tree):
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    card = after_the_brief(tree, "Make the invented studio known.")
+    assert card["payload"]["delivery"] == 1 and [t["key"] for t in card["payload"]["tasks"]] == ["d1-market", "d1-profile"]

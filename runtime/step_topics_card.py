@@ -20,6 +20,8 @@ Two steps, as in a write-back:
             lists every topic. The task waits, and a decision nobody answers stays open: nothing is drafted or prepared, and the slots pass unpublished. The
             approval is the person's, by the hash, in the terminal or on the page, or in the chat when the project granted `approve-effect-topics` (the card
             then carries the whole text and an approve button); runtime/ops_step_effects.py then calls the effect module (runtime/effect_topics.py).
+            It is a yes or a no, and no `answer`: a no with a note sends the task that wrote the topics to run again with the note, and this step
+            asks again after it; a no without one changes nothing (runtime/ops_waits.py `topics_no`).
 
 Arguments (checked when the task is planned): none, `{}`, or `{"week": "YYYY-MM-DD"}`, optional, a date of the week the routine prepares (its Monday is
 what the zero-slot notice names; without it the notice names the Monday after the run day). The week of the topics is what the calendar holds as `proposed`
@@ -38,6 +40,7 @@ from __future__ import annotations
 import datetime
 import hashlib
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -50,14 +53,23 @@ CALENDAR, STATE = topics_document.CALENDAR, topics_document.STATE
 FILE_MAX = 2 * 1024 * 1024
 GATE_STEP = "approval"
 NOTICE = "no posts planned for week {week}"
+PLATFORM = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")      # publish_document.PLATFORM: a step with a gate imports only the engine and its own document
 
 
 def check(args) -> dict:
-    """The arguments of a topics-card: none, or `week`, a date (`YYYY-MM-DD`) of the week the routine prepares."""
+    """The arguments of a topics-card, both optional: `week`, a date (`YYYY-MM-DD`) of the week the routine prepares, and `platform`, the platform the week's posts go to."""
     if args in ({}, None):
         return {}
-    if not isinstance(args, dict) or set(args) != {"week"}:
-        raise steps.StepFailure("bad_args", "args", "", "this step takes no argument but an optional `week`, a date")
+    if not isinstance(args, dict) or not set(args) <= {"week", "platform"}:
+        raise steps.StepFailure("bad_args", "args", "", "this step takes only an optional `week`, a date, and `platform`")
+    out = {}
+    if "platform" in args:
+        platform = args["platform"]
+        if not isinstance(platform, str) or not PLATFORM.fullmatch(platform.strip().lower()):
+            raise steps.StepFailure("bad_args", "platform", "", "give the platform's name: lowercase letters, digits and hyphens")
+        out["platform"] = platform.strip().lower()
+    if "week" not in args:
+        return out
     value = args["week"]
     try:
         if not isinstance(value, str) or not topics_document.WEEK.fullmatch(value):
@@ -65,7 +77,7 @@ def check(args) -> dict:
         datetime.date.fromisoformat(value)
     except ValueError:
         raise steps.StepFailure("bad_args", "week", "", "`week` is a date, YYYY-MM-DD") from None
-    return {"week": value}
+    return {**out, "week": value}
 
 
 def footprint(args) -> tuple:
@@ -146,6 +158,10 @@ def _prepare(ctx: steps.Context, state: dict) -> dict:
     if not slots:
         raise steps.StepFailure("topics_missing", "calendar", "", "every proposed slot is waiting for its topic: give the topics to the plan, then start this "
                                 "task again")
+    platform = (ctx.args or {}).get("platform")
+    if platform:      # before anything is paid for: the calendar's line, and, when a slot needs an image, what the platform's data file says of one
+        images = any("text only" not in (s.get("material") or "").lower() for s in slots)
+        _service(ctx, "week_platform").check(ctx, calendar, platform, images)
     if topics_document.parse_calendar(calendar)["header"] is None:
         raise steps.StepFailure("calendar_unreadable", "calendar", "", "the calendar has no status line in its header")
     text, _ = _text(ctx, STATE, "state")

@@ -50,6 +50,7 @@ if HERE not in sys.path:
 import autonomy  # noqa: E402
 import flow_check  # noqa: E402
 import flow_files  # noqa: E402
+import imported  # noqa: E402
 import lab  # noqa: E402
 import language as language_rules  # noqa: E402
 import operations  # noqa: E402
@@ -63,6 +64,7 @@ import ops_models  # noqa: E402
 import ops_waits  # noqa: E402
 import phrases  # noqa: E402
 import plan  # noqa: E402
+import proof as proof_rules  # noqa: E402
 import routines  # noqa: E402
 import skill_meta  # noqa: E402
 import steps  # noqa: E402
@@ -229,6 +231,9 @@ def _check_flow(ctx: dict, name: str, params: dict, channel: str | None = None) 
     try:
         bound = flow_files.bind(loaded, params, ops_flows.now(), {})
     except (flow_files.FlowError, ValueError) as e:
+        missing = getattr(e, "missing", None)
+        if channel == "page" and missing:      # the page has a field, not a flag
+            raise core.OpsError(phrases.text("ROUTINE_NEEDS_VALUE", ctx["cfg"], names=", ".join(missing), example=f"{missing[0]}=..."), 2) from None
         raise core.OpsError(str(e), 2) from None
     for t in bound["flow"]["tasks"]:      # PB29: the arguments a routine gives its steps are checked when it is made or changed, as a plan checks them
         if "step" in t:
@@ -253,13 +258,23 @@ def _providers_known() -> set:
     return {lab.reference(m).get("route") or DIRECT for m in lab.models()}
 
 
-def _check_providers(word: str, providers) -> list:
+def _providers_for(cfg: dict, loaded: dict) -> list:
+    """What a person may choose from, sorted: the providers with a reliable model for every skill of the flow; when none serves them all, those with one for any skill; and
+    every provider of the gate file when none has one."""
+    each = [{pair.get("provider") or DIRECT for pair in proof_rules.row(cfg, t["skill"])["pairs"] if pair["band"] == proof_rules.RELIABLE}
+            for t in loaded["tasks"] if "skill" in t and not imported.entry(cfg, t["skill"])]
+    return sorted((set.intersection(*each) if each else set()) or set().union(*each) or _providers_known())
+
+
+def _check_providers(word: str, providers, channel: str | None = None, cfg: dict | None = None, loaded: dict | None = None) -> list:
     known = _providers_known()
     chosen = sorted(set(providers or []))
     unknown = [p for p in chosen if p not in known]
     if unknown:
         raise core.OpsError(f"{', '.join(unknown)} is not a provider of the gate file's models; they are: {', '.join(sorted(known))}", 2)
     if word == AUTO and not chosen:
+        if channel == "page":
+            raise core.OpsError(phrases.text("ROUTINE_NEEDS_PROVIDER", cfg, providers=", ".join(_providers_for(cfg, loaded))), 2)
         raise core.OpsError("a routine on `auto` names the providers it may use (--provider, repeated): the cheapest reliable pair inside "
                             "them is chosen, and a better candidate outside them stops the routine and asks", 2)
     return chosen
@@ -394,7 +409,7 @@ def routine_create(project: str, name: str, flow: str, params: list | None = Non
     if given and chosen is None:      # the consent is for a model: the one the project's default names is written on the record
         chosen = word
     record = core._stored(ctx, ctx["store"].routine_add, name=name, flow=flow, params=fixed, schedule=schedule, model=chosen, consent=given,
-                          providers=_check_providers(word, providers) if word == AUTO else [], window_seconds=window_seconds, language=tag)
+                          providers=_check_providers(word, providers, channel, ctx["cfg"], loaded) if word == AUTO else [], window_seconds=window_seconds, language=tag)
     return routines_read(project, record["id"])
 
 
@@ -430,7 +445,7 @@ def routine_change(project: str, routine_id: int, flow: str | None = None, param
     if fields["consent"] and fields.get("model", old["model"]) is None:      # the consent is for a model: the project's default is written on the record
         fields["model"] = word
     if word == AUTO:
-        fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"])
+        fields["providers"] = _check_providers(word, providers if providers is not None else old["providers"], channel, ctx["cfg"], loaded)
     elif fields.get("model", old["model"]) is not None:
         fields["providers"] = []      # a fixed model has none; a routine that only follows the project's default keeps its set, for when that is `auto` again
     core._stored(ctx, ctx["store"].routine_change, routine_id, read=old, **fields)

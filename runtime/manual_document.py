@@ -61,6 +61,13 @@ VERSION = 1
 RECORD_KEYS = ("version", "id", "platform", "key", "content", "task", "mode", "account_kind", "slot", "lead_minutes", "due_at", "image", "image_problem",
                "state", "sent_at", "late", "sent_to", "reminded_at", "address", "marked_at", "listed")
 ADDRESS_MAX = 2048
+# The phrase keys of what a hand-over says, for the bridge and for `posts-by-hand` and `posted`: why there is no image, what an address did to the calendar, why an address is refused.
+WHY_KEYS = {"changed": "HANDOVER_WHY_CHANGED", "missing": "HANDOVER_WHY_MISSING", "not_attached": "HANDOVER_WHY_NOT_ATTACHED", "other_image": "HANDOVER_WHY_OTHER_IMAGE",
+            "app": "HANDOVER_WHY_APP"}
+RECORDED_KEYS = {"set": "HANDOVER_RECORDED", "already": "HANDOVER_RECORDED", "kept": "HANDOVER_RECORDED_KEPT", "no_row": "HANDOVER_RECORDED_NO_ROW",
+                 "unreadable": "HANDOVER_RECORDED_CALENDAR_UNREADABLE"}
+REFUSAL_KEYS = {"not_an_address": "HANDOVER_REFUSED_NOT_AN_ADDRESS", "scheme": "HANDOVER_REFUSED_SCHEME", "host": "HANDOVER_REFUSED_HOST", "path": "HANDOVER_REFUSED_PATH",
+                "no_form": "HANDOVER_REFUSED_NO_FORM"}
 
 
 def _int(value) -> bool:

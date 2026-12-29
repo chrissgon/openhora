@@ -1,0 +1,8 @@
+{
+  "package": "real-job-3-repairs-2",
+  "table": {
+    "STEP_PR_NOT_READY": "This step ended without the text of the pull request for you to approve. Answer here to have it try again, or cancel the request. A yes written here does not open the pull request.",
+    "STEP_PR_ASKS": "Your answer here does not open the pull request: it only lets this step go on. The pull request comes on a card of its own, for you to approve.",
+    "TITLE_PR_NOT_OPENED": "The pull request was not opened"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "package": "real-job-3-repairs-0",
+  "table": {
+    "REFUSED_PR_STEP_CHANGED": "Esta etapa só pode escrever o texto do pull request, mas também alterou arquivos do projeto. Ninguém conferiu essas alterações, então elas ficaram de fora: a lista no fim diz quais arquivos. Responda aqui para que o texto seja escrito de novo. Você pode pedir essas alterações em um novo pedido, quando este trabalho já estiver no projeto.",
+    "PR_FILES_SET_ASIDE": "Esta etapa também alterou estes arquivos. Ninguém conferiu essas alterações, então elas não estão neste pull request. O texto acima pode falar delas: leia antes de aprovar:"
+  },
+  "same_as_english": []
+}

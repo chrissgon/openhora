@@ -106,7 +106,7 @@ def test_one_refused_new_file_among_good_ones_is_kept_out_and_the_good_ones_go_o
                  protected=["src/locked.txt"] if kind == "protected" else ())
     keep_prompts(tree)
     first, item = run(path)
-    assert item["payload"]["changeset"]["blocked"] is True and item["payload"]["notes"] == [CHOICE]
+    assert item["payload"]["changeset"]["blocked"] is True and item["payload"]["notes"] == [CHOICE] + [PROTECTED] * (kind == "protected")
     assert item["body"].startswith(phrases.en("RUN_FILES_REFUSED_CHOICE") + "\n\n") and f"- refused: {refused}: {reason}" in item["body"]
     second, item = answer(path, first)
     assert copy_of(second, "src/one.txt") == "one\n" and copy_of(second, refused) is None
@@ -329,7 +329,7 @@ def test_a_task_with_a_gate_never_starts_from_its_own_blocked_set(tree):
     first, _item = run(path)
     ops.release(path, first["pending_id"])
     gate, item = run(path)
-    assert item["payload"]["changeset"]["blocked"] is True and "notes" not in item["payload"]
+    assert item["payload"]["changeset"]["set_aside"] == ["a=b.txt", "g.txt"] and item["payload"]["notes"] == [["REFUSED_PR_STEP_CHANGED", {}]]
     ops.answer(path, gate["pending_id"], "Leave that one out.")
     again, _item = run(path)
     assert "g.txt" not in (Path(again["run_dir"]) / "outputs" / "seen.txt").read_text()
@@ -412,6 +412,23 @@ def test_what_a_try_undid_of_its_own_start_is_named(tree, first, undo, rel, word
     second, _item = release(path, out)
     _third, item = answer(path, second)
     assert f"- {word}: {rel}" in item["body"]
+
+
+def test_a_file_the_run_itself_takes_out_again_is_not_said_to_be_back(tree):
+    """The try that was refused had renamed it; the next one renames it too."""
+    path = start(tree, tries("echo r > src/r.txt", f"mv src/r.txt src/new.txt; {SPACE}", "mv src/r.txt src/new.txt", last="true"))
+    out, _item = run(path)
+    out, _item = release(path, out)
+    out, item = answer(path, out)
+    assert holds(out) == {"src/new.txt"} and "src/r.txt" not in item["body"] and "src/a=b.txt" in item["body"]
+
+
+def test_a_project_file_the_run_puts_back_itself_is_still_said_to_be_back(tree):
+    path = start(tree, tries("echo v2 > src/app.py; echo n > src/n.txt", f"echo v1 > src/app.py; {SPACE}", "echo v1 > src/app.py", last="true"))
+    out, _item = run(path)
+    out, _item = release(path, out)
+    out, item = answer(path, out)
+    assert holds(out) == {"src/n.txt"} and "- back again: src/app.py" in item["body"]
 
 
 def test_a_project_folder_that_becomes_a_file_does_not_stick_the_request(tree):
@@ -520,7 +537,7 @@ def test_only_a_path_with_a_space_is_quoted_and_a_quote_inside_cannot_close_it()
 
 # --- a blocked review is released to go on without the refused files (#1456, part B) --------------------------------------
 
-CHOICE = ["RUN_FILES_REFUSED_CHOICE", {}]
+CHOICE, PROTECTED = ["RUN_FILES_REFUSED_CHOICE", {}], ["RUN_FILES_PROTECTED", {}]
 ODD = 'echo x > "src/a=b.txt"'
 BIG = "head -c 6000000 /dev/zero > src/big.bin"
 
@@ -539,7 +556,7 @@ def open_decision(path, out) -> str:
 def test_a_blocked_review_is_released_to_go_on_without_the_refused_file(tree, line, refused, protected):
     path = start(tree, tries(f"echo one > src/one.txt; {line}", "ls src > seen.txt"), protected=protected)
     first, item = run(path)
-    assert item["payload"]["changeset"]["can_go_without"] is True and item["payload"]["notes"] == [CHOICE]
+    assert item["payload"]["changeset"]["can_go_without"] is True and item["payload"]["notes"] == [CHOICE] + [PROTECTED] * bool(protected)
     assert item["body"].startswith(phrases.en("RUN_FILES_REFUSED_CHOICE") + "\n\n") and f"- refused: {refused}: " in item["body"]
     before = stored(first)["sha256"]
     assert ops.release(path, first["pending_id"])["without"] == [refused]
@@ -606,8 +623,8 @@ def test_a_task_with_a_gate_is_never_offered_the_release(tree):
     first, _item = run(path)
     ops.release(path, first["pending_id"])
     gate, item = run(path)
-    assert item["payload"]["changeset"]["blocked"] is True and "can_go_without" not in item["payload"]["changeset"]
-    with pytest.raises(ops.OpsError, match="blocked"):
+    assert item["payload"]["changeset"]["set_aside"] and "can_go_without" not in item["payload"]["changeset"]
+    with pytest.raises(ops.OpsError, match="its pull request was not opened"):
         ops.release(path, gate["pending_id"])
 
 
@@ -710,3 +727,52 @@ def test_a_file_of_the_start_that_is_protected_now_is_not_offered_the_release(tr
     assert "can_go_without" not in item["payload"]["changeset"] and CHOICE not in item["payload"]["notes"]
     with pytest.raises(ops.OpsError, match="blocked"):
         ops.release(path, second["pending_id"])
+
+
+# --- a refused edit is no half of a rename (REAL-JOB-2-REPAIRS-4) ---------------------------------------------------------
+
+LOCKED = {"src/app.py": "v1\n", "ci/run.txt": "one\n"}
+RENAME = "mv src/r.txt src/renamed.txt; echo more >> src/renamed.txt"
+
+
+def renamed(tree, line: str) -> tuple:
+    """A file the first task made is released; the second task renames it, and `line` touches a file that cannot go."""
+    path = start(tree, tries("echo r > src/r.txt", f"{RENAME}; {line}", last="ls src > seen.txt"), files=LOCKED, protected=["ci/**"])
+    first, _item = run(path)
+    ops.release(path, first["pending_id"])
+    return path, *run(path)
+
+
+def test_a_rename_beside_a_refused_edit_goes_on_without_the_edit(tree):
+    path, out, item = renamed(tree, "echo two > ci/run.txt")
+    assert item["payload"]["changeset"]["blocked"] and item["payload"]["changeset"]["can_go_without"] is True and CHOICE in item["payload"]["notes"]
+    assert "released" in item["actions"] and "- not in this work: src/r.txt" in item["body"] and LEFT in item["payload"]["notes"]
+    assert ops.release(path, out["pending_id"])["without"] == ["ci/run.txt"]
+    made = stored(out)
+    assert not made["blocked"] and holds(out) == {"src/renamed.txt"} and [r["path"] for r in made["without"]] == ["ci/run.txt"]
+
+
+@pytest.mark.parametrize("line", ["echo x > ci/new.txt", "rm src/renamed.txt; echo r > ci/new.txt"], ids=["beside-a-new-one", "into-the-protected-folder"])
+def test_a_rename_beside_a_new_refused_file_still_waits_and_offers_no_release(tree, line):
+    path, out, item = renamed(tree, line)
+    assert "can_go_without" not in item["payload"]["changeset"] and "released" not in item["actions"] and "answered" in item["actions"]
+    with pytest.raises(ops.OpsError, match="blocked"):
+        ops.release(path, out["pending_id"])
+
+
+def test_a_rename_onto_a_refused_file_names_the_file_that_is_gone(tree):
+    """src/r.txt lands on ci/run.txt: the refused file alone holds its text."""
+    path = start(tree, tries("echo r > src/r.txt", "echo n > src/n.txt; mv src/r.txt ci/run.txt", last="true"), files=LOCKED, protected=["ci/**"])
+    first, _item = run(path)
+    out, item = release(path, first)
+    assert item["payload"]["changeset"]["can_go_without"] is True and "- not in this work: src/r.txt" in item["body"] and LEFT in item["payload"]["notes"]
+    ops.release(path, out["pending_id"])
+    assert "src/r.txt" in [entry["path"] for entry in stored(out)["left_out_earlier"]], "the next card says it too"
+
+
+def test_a_removal_beside_a_refused_edit_goes_on(tree):
+    path = start(tree, tries("echo n > src/n.txt; rm src/app.py; echo two > ci/run.txt"), files=LOCKED, protected=["ci/**"])
+    out, item = run(path)
+    assert item["payload"]["changeset"]["can_go_without"] is True
+    ops.release(path, out["pending_id"])
+    assert stored(out)["removed"] == ["src/app.py"] and holds(out) == {"src/n.txt"}

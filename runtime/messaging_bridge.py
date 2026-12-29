@@ -151,6 +151,7 @@ Standard library only. Runs on Python 3.9.
 from __future__ import annotations
 
 import contextlib
+import datetime
 import inspect
 import json
 import os
@@ -242,6 +243,7 @@ QUEUE_STOP_WAIT = 10.0   # seconds, in all, the stop messages may take (they go 
 LIST_SECONDS = 600.0   # seconds the numbered list of cards waits for a position: the conversation spec's choice (3.5, LIST_TTL), not measured
 LIST_MAX = 10          # cards the numbered list names (the newest)
 NOT_DECISION = ("reminder", "question", "attachment", "plan-confirm", "handover", "conversation-notice")   # the kinds of ledger record that are not a decision card a word could decide
+NOTE_ASKED_S = 3600      # how long "say what to change" stays asked on a card
 RESEND_EVERY = 60.0   # seconds: a decision named in words has its card sent again at most this often to one chat
 SENT_IDS = 50   # message ids of each chat the bridge remembers having sent (memory only): an e-mail stop word must reply to one of them
 PLAN_TEXT = "plan"   # what the typing indicator and the acknowledgement are shown for a confirmed plan, whose line is a bare "yes" (a card word, which neither of them serves)
@@ -1423,6 +1425,18 @@ class Bridge(shell_kit.Jobs):
         except Exception:      # noqa: BLE001 - nothing of the fault is kept: no card is in view
             return None
 
+    def note_age(self, project: dict, pending_id: int, chat: str):
+        """How many seconds ago a note was asked on the card of a decision, or None: never asked, over NOTE_ASKED_S ago, or
+        another card was sent to the chat since."""
+        when = self.ledger.note_asked(project["id"], pending_id, chat)
+        if not isinstance(when, str):
+            return None
+        try:
+            age = (datetime.datetime.fromisoformat(self.clock()) - datetime.datetime.fromisoformat(when)).total_seconds()
+        except (TypeError, ValueError):
+            return None
+        return max(0, int(age)) if age < NOTE_ASKED_S else None
+
     def revise_waiting(self, card, replied, text: str, kind: str, listed: list, chat: str, earlier=None) -> bool:
         """A plain line that changes a word of the card that waits ("after Regards, put my name", "muda para as 10h"): True when it was taken. The kind `decision-card-revise` of
         runtime/messaging_turn.py read the line (a plain line, no command, no forward, not on a platform whose acts are replies) and found the record `card` of the message it is about: the one the line
@@ -1441,7 +1455,12 @@ class Bridge(shell_kit.Jobs):
             item = self.ops.pending(project["path"], pending_id=card["pending_id"])
             if cards.content_sha256(item) != card["content_sha256"] or (item.get("status", "open") != "open" and not (isinstance(replied, str) and replied)):
                 return False      # a card that is not open is asked about only when the line replies to it (the layer says whether a revision replaced it)
-            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat))
+            # after a bare no to the week's topics the bridge asked what to change: the next line about that card may be the note, once
+            age = self.note_age(project, card["pending_id"], chat)
+            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat),
+                            **({} if age is None else {"asked": age}))
+            if age is not None and found != "topics":      # a line code takes as its own spends the question
+                self.ledger.ask_note(project["id"], card["pending_id"], chat, None)
         except self.ops.OpsError:
             return False
         if found == "sentence":
@@ -1509,7 +1528,10 @@ class Bridge(shell_kit.Jobs):
             except Exception:      # never a lost reply
                 shown = None
             acked = self.ack_begin(project, chat, text)      # the acknowledgement starts with the card call, not with the plain call that may follow it: the card call is a model call too
-            result = self.ops.card_revise(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat))
+            age = self.note_age(project, card["pending_id"], chat)
+            asked = {} if age is None else {"asked": age}
+            self.ledger.ask_note(project["id"], card["pending_id"], chat, None)      # spent as it is read
+            result = self.ops.card_revise(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat), **asked)
         except self.ops.OpsError:
             result = {"say": self.t("RV_FAILED", project=project), "resend": None, "unread": True}
         finally:
@@ -1523,6 +1545,9 @@ class Bridge(shell_kit.Jobs):
         if result.get("notice"):          # 1c: the lock behind the two places: the card call was not made
             self.notice.hold(project, chat, text, card=card)
             return
+        if result.get("cancel"):      # the line cancels what the card belongs to: as a no or a cancel replied to a card does, with its question
+            self.card_cancel([project], chat, card, text)
+            return
         if result.get("pass"):
             if kind == "natural":
                 self.write_now(project, chat, text, moment=moment)
@@ -1535,6 +1560,8 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, result["say"], project)
         if result.get("resend") is not None and not self.resend(project, chat, result["resend"], force=True):          # the old card, sent once more after a sentence, is the last message again
             self.reply(chat, self.t("NW_CARD_NOT_SENT", project=project, pending=result["resend"]), project)
+        elif result.get("ask_note"):      # nobody read the line: the question stands on the card just sent
+            self.ledger.ask_note(project["id"], result["resend"], chat, self.clock())
 
     def word_reply(self, listed: list, chat: str, word: dict, card) -> bool:
         """A word sent as a reply to a message: it decides THAT card when the message is a decision card of this chat (it need not be the last message: the reply names it). `card` is the ledger's
@@ -1934,8 +1961,13 @@ class Bridge(shell_kit.Jobs):
             if op == "approve":
                 self.approve(project, chat, item, card, typed_hash, place)
             elif op == "reject":
-                self.run_op(project, "reject", sender=chat, pending_id=pending_id, **({"note": note} if note else {}))
-                said = self.t("LP_REJECTED", project=project, n=place[0], name=place[1]) if place else self.t("QUESTION_DISMISSED" if item["kind"] == "question" else "REJECTED", project=project, id=pending_id)
+                out = self.run_op(project, "reject", sender=chat, pending_id=pending_id, **({"note": note} if note else {}))
+                if isinstance(out, dict) and out.get("topics_back"):      # nothing was turned down for good: the plan redoes the topics
+                    said = self.t("TOPICS_SENT_BACK", project=project)
+                elif place:
+                    said = self.t("LP_REJECTED", project=project, n=place[0], name=place[1])
+                else:
+                    said = self.t("QUESTION_DISMISSED" if item["kind"] == "question" else "REJECTED", project=project, id=pending_id)
                 self.reply(chat, said, project)
             else:
                 self.release(project, chat, pending_id)
@@ -1943,6 +1975,9 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, str(e), project, guard=True)
         except self.ops.OpsError as e:
             self.oops(chat, e, project)
+            if op == "reject" and card is not None and str(e) == phrases.text("TOPICS_NO_WORDS", self.cfg(project)):
+                if self.resend(project, chat, pending_id, force=True):      # the card is the last message again: what is said next is about it
+                    self.ledger.ask_note(project["id"], pending_id, chat, self.clock())
             if op == "approve":
                 self.renew(project, chat, pending_id, card)
 

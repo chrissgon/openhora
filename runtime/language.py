@@ -18,8 +18,8 @@ sets the language, reaches every run. It is never in a contained run (a handler'
 reply's the comment's), never in a step task (code), never in the first runtime's run-agent.sh and never in a lab run: evals/
 and runtime/lab.py do not name this module (a test reads both).
 
-What the person sees, `plan_line`: one line on every plan before approval, "Language: pt-BR" (the project's) or "Language: en
-(requested)", on the page, in the terminal and in the messaging reply and card. The language is a field of each task in the
+What the person sees, `plan_line`: one line on every plan before approval, "Language of the documents: pt-BR" (the project's) or
+"Language of the documents: en (requested)", and in a plan that writes posts the sentence POSTS after it, on the page, in the terminal and in the messaging reply and card. The language is a field of each task in the
 plan's payload (`language`, absent as None when not requested), so the plan hash covers it: changing it is a new plan.
 
 The router may propose a language: a `Language: <tag>` line of the route lines, read by runtime/router.py with `RULE`, written only
@@ -30,7 +30,7 @@ Functions:
   check(value)              None, or the tag; a bad tag raises LanguageError (str() is the sentence)
   effective(requested, key) (tag, requested?) by the order above
   line(requested, key)      the paragraph of a task run's prompt
-  plan_line(languages, key) the line of a plan: languages is the language of each task (None: not requested)
+  plan_line(languages, key) the line of a plan: languages is the language of each task (None: not requested); posts=True adds POSTS
   with_language(tasks, tag) the requested language as a field of the tasks that run a skill
   payload_line(payload)     the same line, read from a plan decision's payload
 
@@ -60,6 +60,11 @@ PROJECT_LINE = ("Project language: `{tag}` (the project's `language` setting; `e
                 "(with no such line, the language it is written in). " + KEEP)
 REQUESTED_LINE = ("Language of this deliverable: `{tag}` (requested). Write every artifact of this task in this language, an "
                   "existing one included, and set its `Language:` line to `{tag}`. " + KEEP)
+
+# The plan's line. The language is that of the documents: a post keeps the one its calendar row gives it.
+DOCUMENTS = "Language of the documents: "
+POSTS = "Each post is written in the language the calendar gives it."
+
 
 class LanguageError(ValueError):
     """The text is not a language tag; str() is the one sentence that says so."""
@@ -97,23 +102,26 @@ def line(requested, key) -> str:
     return (REQUESTED_LINE if asked else PROJECT_LINE).format(tag=tag)
 
 
-def plan_line(languages, key, numbers=None) -> str:
+def plan_line(languages, key, numbers=None, posts=False) -> str:
     """The line a plan shows before approval. languages: the `language` of each task that runs a skill (None: not requested), key
-    the project's setting, numbers the position of each of those tasks in the plan's table (default 1, 2, 3...). "Language: pt-BR"
-    when no task asks for one, "Language: en (requested)" when every task asks for the same, else the groups: "Language: pt-BR for
-    tasks 1, 3; en (requested) for task 2". A plan with no task that runs a skill shows the project's."""
+    the project's setting, numbers the position of each of those tasks in the plan's table (default 1, 2, 3...). DOCUMENTS and then
+    "pt-BR" when no task asks for one, "en (requested)" when every task asks for the same, else the groups: "pt-BR for tasks 1, 3;
+    en (requested) for task 2". A plan with no task that runs a skill shows the project's. posts: the plan writes posts, and the
+    line ends with POSTS."""
     project = key or DEFAULT
     groups = {}
     for n, tag in zip(numbers or range(1, len(languages) + 1), languages):
         groups.setdefault(tag or None, []).append(n)
     if len(groups) <= 1:
         tag = next(iter(groups), None)
-        return f"Language: {tag} (requested)" if tag else f"Language: {project}"
-    parts = []
-    for tag, at in groups.items():
-        word = "task" if len(at) == 1 else "tasks"
-        parts.append(f"{tag + ' (requested)' if tag else project} for {word} {', '.join(map(str, at))}")
-    return "Language: " + "; ".join(parts)
+        said = f"{tag} (requested)" if tag else project
+    else:
+        parts = []
+        for tag, at in groups.items():
+            word = "task" if len(at) == 1 else "tasks"
+            parts.append(f"{tag + ' (requested)' if tag else project} for {word} {', '.join(map(str, at))}")
+        said = "; ".join(parts)
+    return DOCUMENTS + said + (f". {POSTS}" if posts else "")
 
 
 def with_language(tasks: list, tag) -> list:
@@ -128,10 +136,11 @@ def with_language(tasks: list, tag) -> list:
 
 
 def payload_line(payload) -> str:
-    """plan_line for a plan decision's payload: the `language` of its tasks that run a skill and its `project_language`."""
+    """plan_line for a plan decision's payload: the `language` of its tasks that run a skill, its `project_language` and its `posts`."""
     payload = payload if isinstance(payload, dict) else {}
     tasks = [(n, t) for n, t in enumerate(payload.get("tasks") or [], 1) if isinstance(t, dict) and not t.get("step")]
-    return plan_line([t.get("language") for _n, t in tasks], payload.get("project_language"), [n for n, _t in tasks])
+    return plan_line([t.get("language") for _n, t in tasks], payload.get("project_language"), [n for n, _t in tasks],
+                     posts=bool(payload.get("posts")))
 
 
 if __name__ == "__main__":

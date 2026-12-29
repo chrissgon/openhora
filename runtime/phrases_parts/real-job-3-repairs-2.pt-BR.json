@@ -1,0 +1,9 @@
+{
+  "package": "real-job-3-repairs-2",
+  "table": {
+    "STEP_PR_NOT_READY": "Esta etapa terminou sem o texto do pull request para você aprovar. Responda aqui para que ela tente de novo, ou cancele o pedido. Um sim escrito aqui não abre o pull request.",
+    "STEP_PR_ASKS": "Sua resposta aqui não abre o pull request: ela só faz esta etapa continuar. O pull request chega em um cartão próprio, para você aprovar.",
+    "TITLE_PR_NOT_OPENED": "O pull request não foi aberto"
+  },
+  "same_as_english": []
+}

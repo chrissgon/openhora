@@ -1,0 +1,4 @@
+{"package": "review-open", "table": {
+  "REVIEW_LEFT_OPEN": "The review of this work left points open: {count}. They are listed below. If you approve, the work goes on as it is. The platform does not know whether a later step solved them.",
+  "REVIEW_LEFT_NOT_READ": "The platform could not read the whole review of this work, so there may be open points that are not shown here. Read {file} before you approve."
+}}

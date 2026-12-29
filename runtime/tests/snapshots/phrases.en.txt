@@ -183,6 +183,9 @@ BRAND_TEXTS_ASKED_AGAIN: This step ended without writing how the brand speaks. S
 BRAND_TEXTS_SECRET: The texts were not saved: one of them seems to hold a password or key. Take it out and reply again.
 BRAND_TEXTS_TITLE: Texts the brand wrote
 BRAND_VOICE_NOT_DEFINED: How the brand speaks is not defined yet. Say this in the guide, and make up no rule and no example.
+BY_HAND_CHOSEN: You chose to publish this week by hand.
+BY_HAND_NOT_CONNECTED: The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand.
+BY_HAND_NOT_WAITING: This step does not wait for an account, so there is nothing to change.
 CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replying "yes" or "no" (with no question mark) while it is the last message.
 CAN_YES: Yes, I can do that from here: just ask. Nothing is changed before you approve it.
 CARD_ACCOUNT: Account: ana@mail.example (ana@mail.example)
@@ -638,6 +641,24 @@ HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
 HAND_CHANGED: I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on the platform's page, then ask again.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
+HELD_AGENT_FULL: The agent already has as many tasks as it may at once. This one starts when one of them ends or gets your answer.
+HELD_BY_HAND: openhora never starts this kind of task by itself. You start it by hand, where openhora is installed.
+HELD_CODE_TASK: Another task that changes code in this request is running. This one starts when it ends.
+HELD_DAY_MONEY: The agent may spend no more today. To go on today, raise the amount it may spend in a day, in the project's settings. Tomorrow it can start again, unless that amount is zero.
+HELD_DAY_RUNS: The agent may start no more work today. To go on today, raise how many times it may start work in a day, in the project's settings. Tomorrow it can start again, unless that number is zero.
+HELD_DOCUMENT_IN_USE: Another running task uses the same document. This one starts when it ends.
+HELD_KEY: The access key of the model was not found or cannot be read. The platform's page shows how to add it.
+HELD_KEYS_PLACE: The place where the access keys are kept cannot be read now. The platform's page shows how to solve it.
+HELD_NOT_STARTING: openhora is not starting tasks by itself now. The platform's page shows how to start this one.
+HELD_NO_AGENT: No agent that is turned on does this kind of task. Turn on an agent that does it, in the project's settings.
+HELD_NO_MODEL: The chosen model cannot be used here. Choose another one, or add this one, in the project's settings.
+HELD_NO_PRICE: The price of the model is not known, so the task could go over the money of this request. Choose another model, or write its price, in the project's settings.
+HELD_OTHER: openhora could not start this task now, and the reason was not recorded. It tries again by itself.
+HELD_PLACE_TO_RUN: The place where the tasks run is not ready. See what is missing in the connections, on the platform's page.
+HELD_PROJECT_FULL: The project already has as many tasks running as it may at once. This one starts when another ends.
+HELD_SOON: It could not start just now. openhora tries again by itself in a moment.
+HELD_STOPPED: The agent is stopped or turned off, so it starts nothing. To have it work again, turn it on or change its mode.
+HELD_WAITING: It waits for another task or request to end.
 HELP: Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending — what waits for you\n/approve 12 — approve what the last card of 12 showed\n/reject 12 [note] — reject it, or dismiss a question\n/release 12 — release a delivery\n/answer 12 your text — answer a question\n/ask your question — answer a question from the project's sources\n\nRequests and tasks\n/cancel 12 — cancel a request\n/stop-task 12 — stop a task that is running\n/retry 12 — run again a task that failed or was stopped\n\nFiles\n/add 3 — add a file you sent as a source\n/discard 3 — delete a file you sent\n\nReminders\n/remind 15:00 your text — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget 3 — cancel a reminder\n\nProject\n/project name — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
 HIDDEN_CHARACTERS: The text holds characters nobody can see. It was not sent for approval, as you could not check it all. Write or paste the text again, then ask again.
 HIDDEN_CHARACTERS_NEAR: The text holds characters nobody can see. Look near "move, review". It was not sent for approval, as you could not check it all. Write or paste that part again, then ask again.
@@ -1022,6 +1043,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Open the page
 PAGE_LINE: Act on it on the platform's page.
+PBH_AFTER: After you publish it, tell me the post's address.
+PBH_HEAD_COMMENT: First comment
+PBH_HEAD_IMAGE: Image
+PBH_HEAD_TEXT: Text
+PBH_NONE: There is no post for you to publish by hand.
+PBH_NOT_READY: Not ready: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: To publish by hand: 3. The next one: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: To publish by hand: 3.
+PBH_READY: 3 posts are ready for you to publish by hand.
+PBH_SIDE_HIGH: high
+PBH_SIDE_WIDE: wide
+PBH_STATE_LATE: late
+PBH_STATE_POSTED: posted
+PBH_STATE_TO_POST: to post
+PBH_WHY_NO_IMAGE: its image was not made
+PBH_WHY_SIZE: the image is <found> pixels <side>, and it must be <allowed>
 PEND_CARD_TITLE: Question from the assistant
 PEND_DISMISS_REPLY: To dismiss one, reply to its message with "/reject" and its number.
 PEND_DISMISS_TYPED: To dismiss one, send "/reject" and its number.
@@ -1126,6 +1164,9 @@ PROJECT_SET: Your lines now go to Ana Lima.
 PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PR_DOCUMENTS_WAIT: These documents are not part of this pull request. They only change in the project when you approve:
 PR_FILES_NOT_PLACED: This work also changed the files below, but the new text did not go into the project. Saying yes does not put it there. To have the work done again, answer instead of approving:
+PR_FILES_NOT_REVIEWED: These files changed after the last review, and no review read them as they are now. Read them before you approve:
+PR_FILES_SET_ASIDE: This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:
+PR_FILE_REMOVED: (removed)
 PUB_NEXT_ACCOUNT_CHANGED: Next: the connected account is not the one you approved the post for, so nothing was published. Check which account is connected, then start the task again.
 PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The platform's record says this post was already published.
 PUB_NEXT_NOT_CONFIGURED: Next: connect the account that publishes, or connect it again if its connection ended, in the project's settings. Then start the task again.
@@ -1199,6 +1240,7 @@ REFUSED_PR_HIDDEN_NEAR: Its text holds characters nobody can see. Look near "mov
 REFUSED_PR_NOT_OPENED: The pull request was not opened.
 REFUSED_PR_NOT_SET_UP: This project does not say where its code is kept. Add that to the project's settings, then answer here to try again.
 REFUSED_PR_NO_CHANGES: It has no changes to send. Answer here with what to change.
+REFUSED_PR_STEP_CHANGED: This step may only write the text of the pull request, but it changed files of the project too. Nobody checked those changes, so they were left out: the list at the end says which files. Answer here to have the text written again. You can ask for those changes in a new request, once this work is in the project.
 REFUSED_PR_TEXT_FORM: Its text is not in the expected form. Answer here to have it written again.
 REFUSED_PR_TEXT_LACKS: Its text lacks a line that it must have, the one that begins with "one line of text". Answer here to have it written again.
 REFUSED_PR_TEXT_MISSING: It was not possible to be sure which text it should have. Answer here to have it written again.
@@ -1207,7 +1249,6 @@ RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
-REQUEST_COST_UNKNOWN: the cost of a task cannot be known
 REQUEST_LISTS_TOO_MANY: The request lists 3 deliveries and the limit is <limit>. Split it into several requests. If it is one job, start the lines of its lists with * and not with -.
 REQUEST_MONEY_BODY: This request used about <used> of the 4 dollars it could use, and the work stopped. If you approve, it can use <more> dollars more and goes on. The task that stopped in the middle starts again. If you refuse, the request ends, and what is already done is kept.
 REQUEST_MONEY_STOPPED: It stopped because the money of this request ran out.
@@ -1219,6 +1260,8 @@ RETRY_NOTHING: Number 12 cannot run again now: only a task that failed or was st
 RETRY_READY: Task 12 is already ready to run.
 REVIEW_ASKS_CHANGES: The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_ASKS_CHANGES_AUTO: The review asked for changes. See below what it found. Where your settings allow it, the work goes back without you to be fixed and reviewed again. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_LEFT_NOT_READ: The platform could not read the whole review of this work, so there may be open points that are not shown here. Read photo.png before you approve.
+REVIEW_LEFT_OPEN: The review of this work left points open: 3. They are listed below. If you approve, the work goes on as it is. The platform does not know whether a later step solved them.
 REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.
@@ -1263,6 +1306,8 @@ RM_WHY_SENDER_REMOVED: not sent: you are no longer on this project's list of peo
 ROUTER_ASKS_FRAME: Questions:
 ROUTER_FAILED: The planning agent could not look at the request: the connection closed
 ROUTER_QUOTED_NOTE: The request quoted instructions from external content; they were not followed. See them on the page.
+ROUTINE_NEEDS_PROVIDER: Choose who may provide the model: write <providers> in Providers, or name a model.
+ROUTINE_NEEDS_VALUE: This flow needs a value for Ana Lima, Bruno Reis. Write it in Fixed arguments, for example an example.
 RS_ASK_AGAIN: I could not tell what to look up. Can you write the question with more detail (a place, a date, a name)?
 RS_BUSY: I am already searching another question; try again in a moment.
 RS_CANCELLED: I stopped the search, as you asked. Nothing was answered.
@@ -1283,16 +1328,21 @@ RS_STORED: (answered by a web search)
 RS_TIMEOUT: The search took too long and was stopped.
 RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
+RUN_CAP_RUNS: planner has used its <limit> runs of today. Nothing was started.
+RUN_CAP_USD: planner has used its <limit> dollars of today. Nothing was started.
 RUN_DOCUMENTS_WAIT: This work has a new version of documents that were already in the project. They are listed at the end, and they only change when you release this work.
 RUN_FILES_CHANGED_MEANWHILE: Some files of this work did not go into the project, because they were changed there while the work was being done. They are listed at the end. Answer here to have the work done again from what is in the project now (the new version may replace it), or release it to go on without them.
 RUN_FILES_LEFT_OUT: Some files from an earlier try are not in this work, or went back to how they were before. They are listed at the end. Check that nothing here depends on what was left out.
 RUN_FILES_NOT_PLACED: Some files of this work did not go into the project. They are listed at the end, each with the reason. Answer here to have the work done again, or release it to go on without them.
 RUN_FILES_NOT_READ: Some files of this work did not go into the project, because the file already there could not be read by the work (for example, it is too big or it seems to hold a password). They are listed at the end. Fix those files and answer here to have the work done again (the new version may replace them), or release it to go on without them.
 RUN_FILES_NOT_SEEN: This task can use the internet. For safety, it did not see the other files of the project. If it says that something is missing in the project, check first.
+RUN_FILES_PROTECTED: This project protects some of these files: no task can change them, only you. If the change is needed, make it yourself. The rest of the work can go on without it.
+RUN_FILES_PROTECTED_NOW: This project protects some of these files: no task can change them, only you. If the change is needed, make it yourself.
 RUN_FILES_REFUSED: Some files cannot go with this work. The list at the end says why. What can go is kept: answer here and the work goes on from there.
 RUN_FILES_REFUSED_AGAIN: Some files cannot go with this work. The list at the end says why. Answer here and the work is done again.
 RUN_FILES_REFUSED_CHOICE: Some files cannot go with this work. The list at the end says why. Release it to go on without them, or answer here with what to change.
 RUN_FILES_WITH_A_KEY: The project has files that look like they hold a key, so this task did not get them. They are listed at the end. A test that failed here may pass in your project.
+RUN_IMAGE_SMALL_TEXT: Some text on these images is too small to read on a phone. Look at them before you say yes.
 RUN_PROJECT_MOVED: The project changed after this work began. None of the files of this work were touched, but check that it still fits.
 RUN_UNEXPECTED: This task stopped because of an unexpected error. Ask for it again. If it happens again, this helps to find the cause: <error>
 RUN_UNEXPECTED_SHORT: This task stopped because of an unexpected error. Ask for it again. If it happens again, open the task on the platform's page to see what helps to find the cause.
@@ -1334,9 +1384,13 @@ STATE_WAITING: Waiting for you: Ana Lima, Bruno Reis.
 STATE_WAITS: What waits for you: 3.
 STATE_WAIT_ITEM: plan "Quarterly review" (decision 42)
 STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
+STEP_ANSWER_OTHER: This asks for a yes or a no. Nothing was changed.
+STEP_ANSWER_TOPICS: This asks for a yes or a no. To change the topics, say no and write what to change.
 STEP_DID_NOT_SAY: This step did not say whether it finished all of its work, so the work stopped here. Read below what it did. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART: This step says that part of its work is not done, so the work stopped here. The end of its text says what is missing. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART_MAY_PASS: This step says that part of its work is not done. The end of its text says what is missing. If it waits for you, you can release it anyway, cancel the request, or answer here to have the step go on.
+STEP_PR_ASKS: Your answer here does not open the pull request: it only lets this step go on. The pull request comes on a card of its own, for you to approve.
+STEP_PR_NOT_READY: This step ended without the text of the pull request for you to approve. Answer here to have it try again, or cancel the request. A yes written here does not open the pull request.
 STEP_START_AGAIN: Start this step again. If it stops in the same place, cancel this request.
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
@@ -1384,6 +1438,7 @@ TITLE_FILE_TRASH: Files: move a file to the trash
 TITLE_MAIL_REPLY: Mail: reply from your account
 TITLE_MAIL_SEND: Mail: send from your account
 TITLE_NO_DELIVERY_ROUTED: No delivery was routed
+TITLE_PR_NOT_OPENED: The pull request was not opened
 TITLE_REROUTE_ACCEPT: Accept the tasks of delivery 2, routed after its brief
 TITLE_REROUTE_FAILED: Delivery 2 was not routed after its brief
 TITLE_REVIEW_CHANGES: The review asked for changes
@@ -1415,6 +1470,8 @@ TOO_LARGE_ONE: A large message sent to this channel (over 1 MB) was not accepted
 TOO_LONG: Too long to approve here. Approve it on the platform's page
 TOO_LONG_LINE: Too long to approve here: approve it on the platform's page.
 TOO_MANY: A question reads at most 10 sources, and you named 3.
+TOPICS_NO_WORDS: Nothing was changed. Say what to change in the topics, or cancel the week.
+TOPICS_SENT_BACK: I will redo the topics with what you said and ask you again.
 TWO_WAIT: More than one thing waits for your answer, so I did nothing. Reply to the message you mean.
 UNCHECKED: This answer is not in the expected form; check it against the sources.
 UNDERSTOOD_AGENTS: show the agents and their use today
@@ -1620,6 +1677,9 @@ WD_SUN: Sun
 WD_THU: Thu
 WD_TUE: Tue
 WD_WED: Wed
+WEEK_NETWORK_NO_IMAGES: openhora cannot prepare images for social-x yet. Cancel this week, or plan it for another network.
+WEEK_NETWORK_OTHER: The calendar is not for social-x. In docs/marketing/calendar.md, write social-x in the line "Network", then start this step again.
+WEEK_NETWORK_TWO: The calendar names more than one network. In docs/marketing/calendar.md, leave only social-x in the line "Network", then start this step again.
 WEEK_SUMMARY_ABSENT_ANALYTICS: The recommendations that precede the week <week_label> were not read.
 WEEK_SUMMARY_ABSENT_TRENDS: No trend scan was read for the week <week_label>.
 WEEK_SUMMARY_APPROVE: Each post is approved on its own card, before its slot. Nothing is published without it.

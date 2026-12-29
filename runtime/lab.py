@@ -47,6 +47,7 @@ import load_once
 import math
 import os
 import other_models
+import path_rule
 import prices as price_table
 import re
 import shutil
@@ -630,8 +631,9 @@ def _no_docker_client(error) -> bool:
 
 
 def _asked(found):
-    """The result of a docker call; DockerDown when it failed because the daemon is not running."""
-    if found.returncode != 0 and "daemon" in (getattr(found, "stderr", "") or "").lower():
+    """The result of a docker call; DockerDown when it failed because the daemon is not running. A daemon that answers "no such image" is running: the image is missing."""
+    said = (getattr(found, "stderr", "") or "").lower()
+    if found.returncode != 0 and "daemon" in said and "no such image" not in said:
         raise DockerDown(DAEMON_DOWN)
     return found
 
@@ -911,11 +913,17 @@ def standing(skill: str) -> dict:
             "evidence_images": sorted(images)}
 
 
-def carries_settings(rel: str) -> bool:
+def carries_settings(rel: str, known=()) -> bool:
     """True when a part of the relative path rel is one of the names that carry a tool's settings, by the lab's own
-    list (harness_settings()): such a path never enters a run and never leaves one in a change set."""
-    names = set(settings_names())
-    return any(part in names for part in str(rel).replace("\\", "/").split("/"))
+    list (harness_settings()): such a path never leaves a run in a change set. The names are asked in the one form a disk may read
+    them (path_rule.on_disk). known holds the paths the project already has: one of them whose name is a tool's only in that form,
+    and begins with no dot, is the project's own file (`docs/context.md`), and may be changed."""
+    names = settings_names()
+    parts = str(rel).replace("\\", "/").split("/")
+    if any(part in names for part in parts):
+        return True
+    alike = {name.casefold() for name in names} & {path_rule.on_disk(part) for part in parts}
+    return any(name.startswith(".") for name in alike) or bool(alike) and rel not in known
 
 
 def readable(cwd: str, rel: str) -> bool:
@@ -1004,6 +1012,26 @@ def set_aside_refused(dest: str) -> str:
     evals/run_attempts.py, and return that folder. For an answer the caller refused: it has spent all the same,
     and reported_usage() and costs.metered_usage() count failed-<n>/."""
     return _lab_call(LAB.load_attempts).set_aside(LAB, dest, "failed")
+
+
+def once_more(first: dict, start) -> dict:
+    """One new start of a run that ended "ok" with a result its caller cannot use: what the first left is set aside (set_aside_refused, so it
+    counts in what the run spent and in its limit), then start() runs. Returns the new result with the counts of both; when the new start failed or could not be
+    made, the first one, put back in its place: what it left is still what the person reads. A run that was stopped stays stopped."""
+    dest = first["run_dir"]
+    kept = set_aside_refused(dest)
+    try:
+        second = start()
+    except LabError as e:
+        second = {"status": "failed", "failure": {"kind": e.kind}, "counts": {"attempts": getattr(e, "attempts", 0)}}
+    counts = {key: n + (second["counts"].get(key) or 0) for key, n in first["counts"].items()}
+    if second["status"] == "ok" or second["failure"]["kind"] == "stopped":
+        return {**second, "counts": counts}
+    set_aside_refused(dest)
+    for name in os.listdir(kept):
+        shutil.move(os.path.join(kept, name), os.path.join(dest, name))
+    os.rmdir(kept)
+    return {**first, "counts": counts}
 
 
 PLATFORMS_CITED = "shared/references/platforms/"

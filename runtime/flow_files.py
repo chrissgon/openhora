@@ -834,7 +834,9 @@ def bind(flow: dict, params, now, files=None) -> dict:
             values[name + ".sha256"] = digest
             handed[name] = {"name": value, "sha256": digest}
     if missing:
-        raise FlowError(f"the flow {flow['flow']} needs a value for {', '.join(missing)} (--param name=value)")
+        error = FlowError(f"the flow {flow['flow']} needs a value for {', '.join(missing)} (--param name=value)")
+        error.missing = missing      # for a caller that says it in other words than the terminal's
+        raise error
     tasks = []
     for t in flow["tasks"]:
         one = copy.deepcopy(t)

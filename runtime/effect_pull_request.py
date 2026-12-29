@@ -90,7 +90,8 @@ def prompt_note(cfg: dict, current: dict) -> list:
     except (changesets.ChangesetError, OSError, subprocess.SubprocessError):
         return []
     said = ("From the platform, not from the user: this step commits nothing, not even the state file, so list no approval "
-            "record. After the user approves, the platform commits exactly the change. The change's files under docs/ are:")
+            "record. After the user approves, the platform commits exactly the change. The change is closed: change, add and remove no file of the project, "
+            "not even to fix what a report asks for. What you change is left out of the pull request. The change's files under docs/ are:")
     if not docs:
         return [said + " none."]
     lines = [f"- {'removed: ' if p in removed else ''}{json.dumps(hidden_text.shown_path(p), ensure_ascii=False)}"      # quoted: a name may read as a sentence
@@ -196,11 +197,24 @@ def document(effect: str, cfg: dict, request: dict, payload: dict, changeset: di
             "removed": sorted(changeset["removed"])}
 
 
+def _left_open(doc: dict) -> list:
+    """The lines that name what the review left open (runtime/review_open.py), [] when it left nothing."""
+    found = doc.get("review_left") or {}
+    if not found.get("open"):
+        return []
+    out = [f"Left open by the review ({found['open']}):"]
+    for point in found["points"]:
+        first = " ".join(part for part in (point["number"], f"({point['severity']})" if point["severity"] else "", point["where"]) if part)
+        out.append("- " + ": ".join(part for part in (first, point["what"]) if part))
+    more = found["open"] - len(found["points"])
+    return out + ([f"- and {more} more"] if more > 0 else []) + [""]
+
+
 def body(doc: dict, sha256: str) -> str:
-    """What the person reads before approving: the repository, base and head, the title, the body whole, each file
+    """What the person reads before approving: what the review left open, the repository, base and head, the title, the body whole, each file
     with its hash, each removed path, the hash, and the command that approves."""
     nothing_else = "" if doc.get("documents") else ", and nothing else"      # documents that wait change too, and are named below
-    lines = [f"Code opens this pull request after your approval{nothing_else}:", "",
+    lines = [f"Code opens this pull request after your approval{nothing_else}:", "", *_left_open(doc),
              f"Repository: {doc['repo']}", f"Base ← head: {doc['base']} ← {doc['head']}",
              f"Commit: one commit, made by the code provider with your own git and signature, over {doc['project_commit']}",
              f"Title: {doc['title']}", "Body:", doc["body"].rstrip("\n"), "", "Files:"]
@@ -209,6 +223,14 @@ def body(doc: dict, sha256: str) -> str:
     lines += [f"- {hidden_text.line_path(f['path'])}" + (" (executable)" if f["executable"] else "") + f" sha256 {f['sha256']}" for f in doc["files"]]
     if doc["removed"]:
         lines += ["Removed:"] + [f"- {hidden_text.line_path(rel)}" for rel in doc["removed"]]
+    if doc.get("set_aside"):
+        lines += ["", phrases.en("PR_FILES_SET_ASIDE")]
+        lines += [f"- {hidden_text.line_path(path) or '(the whole set)'}" for path in doc["set_aside"][:50]]
+        if len(doc["set_aside"]) > 50:
+            lines.append(f"- and {len(doc['set_aside']) - 50} more")
+    if doc.get("not_reviewed"):
+        lines += ["", phrases.en("PR_FILES_NOT_REVIEWED")]
+        lines += [f"- {hidden_text.line_path(path)}" + (f" {phrases.en('PR_FILE_REMOVED')}" if path in doc["removed"] else "") for path in doc["not_reviewed"]]
     if doc.get("left_out"):
         lines += ["", phrases.en("RUN_FILES_LEFT_OUT")]
         lines += [f"- {changesets.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in doc["left_out"][:50]]

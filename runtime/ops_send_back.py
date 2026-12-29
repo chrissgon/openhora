@@ -108,6 +108,19 @@ def changed(outputs, pairs) -> list:
     return sorted(p for p in moved if not skill_meta.matches(outputs, p))
 
 
+def only_reviewed(ctx: dict, task: dict, run_dirs: list, held) -> bool:
+    """Whether every run of this review left all but its declared outputs as it found it, in the change set and among the documents that
+    wait for the yes; False when that is not known. `held` is the module held_documents, handed over by the caller: an import of it here
+    would close a cycle through ops_runs."""
+    try:
+        outputs = skill_meta.declared(os.path.join(core.ROOT, "skills", task["skill"]))["outputs"]
+        runs = [run["run_dir"] for run in core._stored(ctx, ctx["store"].task_runs_list, task["id"]) if run["status"] == "ok"]
+        waiting = [entry["path"] for folder in runs for entry in held.load(folder, unsaid=True)]
+        return changed(outputs, changeset.of_task(run_dirs, task["id"])) == [] and all(skill_meta.matches(outputs, path) for path in waiting)
+    except (changeset.ChangesetError, held.HeldError, skill_meta.SkillError, OSError, TypeError):
+        return False
+
+
 def points(texts, start) -> bool:
     """Whether a blocking or high row of a findings table names a line, `path:line`, of a file of the change set `start`."""
     have = {f["path"] for f in (start or {}).get("files") or []} | set((start or {}).get("removed") or [])
@@ -129,6 +142,23 @@ def points(texts, start) -> bool:
                 if found and found.group(1) in have:
                     return True
     return False
+
+
+def not_reviewed(ctx: dict, task: dict, sent: dict) -> list:
+    """The paths of the change set `sent` that are not as the last review of the request read them: what `sent` holds differently from the set
+    in force when that review's last run that ended well started, outside the review's own declared outputs. [] with no review that is done: its plan said
+    that the work had none, and with no change since."""
+    store, runs = ctx["store"], []
+    for t in _siblings(ctx, task):
+        runs += [(r, t) for r in core._stored(ctx, store.task_runs_list, t["id"]) if r["status"] == "ok" and r["run_dir"]]
+    runs.sort(key=lambda pair: pair[0]["id"], reverse=True)
+    read = next((pair for pair in runs if pair[1].get("skill") == autonomy.REVIEW_SKILL and pair[1]["state"] == "done"), None)
+    if read is None:
+        return []
+    review = read[0]
+    before = [r["run_dir"] for r, _t in runs if r["id"] < review["id"] and (r["ended_at"] or "") <= review["started_at"]]
+    own = skill_meta.declared(os.path.join(core.ROOT, "skills", autonomy.REVIEW_SKILL))["outputs"]
+    return changed(own, [(sent, changeset.current(before))])
 
 
 def offered(ctx: dict, task: dict, verdict, texts, changed_paths, start):
@@ -159,8 +189,28 @@ def second_look(ctx: dict, task: dict) -> str:
     return ""
 
 
+def set_aside(own, made: dict, start: dict) -> list:
+    """Every path a step to which the work is closed (the one that prepares the pull request) changed in it, or tried to: `made` held
+    against `start`, the set the step was given, and what was refused of it. [] when it moved only files it may write (`own`)."""
+    refused = [r["path"] for r in made["refused"]]
+    if not changed(own, [(made, start)]) and all(skill_meta.matches(own, p) for p in refused):
+        return []
+    return sorted({*changed((), [(made, start)]), *refused})
+
+
+def told_of_set_aside(ctx: dict, task: dict) -> bool:
+    """Whether the person already answered a card of this task that said its changes were left out. A check the step runs may write a new file each time: without
+    this, no answer would ever reach the approval."""
+    return any(p["resolution"] == "answered" and ((p.get("payload") or {}).get("changeset") or {}).get("set_aside")
+               for p in core._stored(ctx, ctx["store"].pending_list, "resolved", task["id"]))
+
+
 def actions(item: dict, words: list) -> list:
-    """The resolution words of an open decision: a review whose card may be sent back also takes `sent_back`."""
+    """The resolution words of an open decision: a review whose card may be sent back also takes `sent_back`, and one whose change set nobody
+    may release (changeset.held_back) does not take `released`, unless the person may go on without its refused files."""
+    made = (item.get("payload") or {}).get("changeset") or {}
+    if item["kind"] == "review" and changeset.held_back(made) and not made.get("can_go_without"):
+        words = [word for word in words if word != "released"]
     return words + ["sent_back"] if item["kind"] == "review" and (item.get("payload") or {}).get("send_back") else words
 
 

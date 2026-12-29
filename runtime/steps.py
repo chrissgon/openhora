@@ -53,7 +53,7 @@ Rules that hold here, each with a test (runtime/tests/test_steps_engine.py):
     which has no executor and opens an `effect` decision whose hash is the hash of the exact content (P8). The person approves that
     hash in the terminal or on the page and no other channel (runtime/ops.py approve), code reads the effect file by that hash and
     executes it (runtime/ops_step_effects.py), and only then is the task `done`. An effect answered instead of approved (the target
-    changed, or a comment) writes nothing and starts the task over from the gate's `redo` step.
+    changed: only code answers a step's approval) writes nothing and starts the task over from the gate's `redo` step.
   - The request of the task cancelled: the engine stops without a word of failure (Cancelled).
   - Nothing here runs a model, and nothing leaves the machine unless a kind's executor does it.
 
@@ -737,7 +737,7 @@ def _reply_at(ctx: Context, kind: Kind, state: dict, name: str, rule):
 
 def _gate_at(ctx: Context, kind: Kind, state: dict, name: str):
     """The effect gate. When the gate's decision was resolved: `approved` (code executed the effect and the task is done: the step is
-    recorded done), or `answered` (a comment, or the target changed: nothing was written, so the steps from the gate's `redo` are
+    recorded done), or `answered` (the target changed) or `sent_back` (a no to the week's topics): nothing was written, so the steps from the gate's `redo` are
     prepared again and RESTART is returned, the run going on from there). Otherwise the decision is opened: kind `effect`, its hash the
     one the kind's `open` gave, bound to the stop and the cycle like a stop's (the task becomes `waiting` with it) and the stop is
     returned. Nothing is executed here."""

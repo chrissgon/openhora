@@ -50,7 +50,6 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
-import json
 import os
 import re
 import struct
@@ -63,6 +62,7 @@ import publish_document  # noqa: E402  (the post path rule and the content file'
 import steps  # noqa: E402
 import topics_document  # noqa: E402  (the calendar's rows, pure)
 import week_document  # noqa: E402  (the week's rows, pure)
+import week_network  # noqa: E402  (the calendar's network line and the platform's image limits)
 
 KEYS = ("platform", "posts")
 POST_KEYS = ("post", "image")
@@ -78,12 +78,7 @@ STATUS_HEADER = re.compile(r"^\s*-\s*Status:")
 IMAGE_PATH = re.compile(r"docs/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 FENCE = re.compile(r"^```[\w-]*\s*$")
 IMAGE_LINE = re.compile(r"^\s*-\s*Image:")
-DEFAULT_PLATFORMS = os.path.normpath(os.path.join(HERE, "..", "shared", "references", "platforms"))
-DATA_MAX = 256 * 1024
-TYPE_KEYS = ("name", "extensions", "magic_hex")
-CONFIG_KEYS = ("media.max_bytes", "media.types", "media.post_image.width", "media.post_image.height")
 STEP = "attach"
-FIELD_OK = re.compile(r"[A-Za-z0-9_.\[\]-]{1,40}")
 IMAGE_TYPES = ("png", "jpg", "gif")      # the types whose header this module can read
 
 
@@ -125,57 +120,6 @@ def check(args) -> dict:
 
 
 # --- the platform's data file ---------------------------------------------------------------------------------------------------
-
-
-def _dig(data, dotted: str):
-    """The value at a dotted key of the data file, or the marker MISSING."""
-    node = data
-    for part in dotted.split("."):
-        if not isinstance(node, dict) or part not in node:
-            return MISSING
-        node = node[part]
-    return node
-
-
-MISSING = object()
-
-
-def _limits(ctx: steps.Context, platform: str) -> dict:
-    """The image limits of the platform, read from its data file; StepFailure platform_unknown (no file) or platform_key_missing (the key in
-    the failure's field)."""
-    folder = ctx.services.get("platforms_dir") or DEFAULT_PLATFORMS
-    path = os.path.join(folder, f"{platform}.json")
-    try:
-        with open(path, "rb") as f:
-            raw = f.read(DATA_MAX + 1)
-        if len(raw) > DATA_MAX:
-            raise ValueError("too large")
-        data = json.loads(raw.decode("utf-8"))
-    except (OSError, ValueError):
-        raise steps.StepFailure("platform_unknown", "platform", "", "the platform has no readable data file in shared/references/platforms/") from None
-    found = {}
-    for key in CONFIG_KEYS:
-        value = _dig(data, key)
-        ok = value is not MISSING
-        if key.endswith(("max_bytes", "width", "height")):
-            ok = ok and isinstance(value, int) and not isinstance(value, bool) and value > 0
-        else:
-            ok = ok and isinstance(value, list) and bool(value) and all(
-                isinstance(t, dict) and all(k in t for k in TYPE_KEYS) and isinstance(t["extensions"], list) and isinstance(t["magic_hex"], list)
-                for t in value)
-        if not ok:
-            raise steps.StepFailure("platform_key_missing", key, "", f"the platform's data file needs a usable {key} to attach an image")
-        found[key] = value
-    for t in found["media.types"]:
-        if "max_bytes" in t:
-            value = t["max_bytes"]
-            if not isinstance(value, int) or isinstance(value, bool) or value <= 0:
-                name = str(t.get("name"))
-                key = f"media.types[{name}].max_bytes"
-                raise steps.StepFailure("platform_key_missing", key if FIELD_OK.fullmatch(key) else "media.types.max_bytes", "",
-                                        "a type's own max_bytes is a positive integer")
-    return {"max_bytes": found["media.max_bytes"], "types": found["media.types"],
-            "width": found["media.post_image.width"], "height": found["media.post_image.height"]}
 
 
 # --- the image's bytes ----------------------------------------------------------------------------------------------------------
@@ -341,16 +285,14 @@ def _week_posts(ctx: steps.Context) -> list:
     calendar = _text_of(ctx, topics_document.CALENDAR, publish_document.CONTENT_MAX, "calendar")
     if calendar is None:
         raise steps.StepFailure("calendar_missing", "calendar", "", "the plan's calendar is written by mkt-content-plan: run it first")
-    net = week_document.network_of(calendar)
-    if net is not None and net != args["platform"]:
-        raise steps.StepFailure("platform_differs", "platform", "", "")
+    week_network.check_network(ctx, calendar, args["platform"])
     try:
         posts, _missing = week_document.week_rows(calendar, week_document.monday(args["week"]))
         material = {s["n"]: s["material"] for s in topics_document.parse_calendar(calendar)["slots"]}
     except ValueError as e:
         if str(e) == "too_many_posts":
-            raise steps.StepFailure("too_many_posts", "calendar", "", "") from None
-        raise steps.StepFailure("calendar_unreadable", "calendar", "", "") from None
+            raise steps.StepFailure("too_many_posts", "calendar", "", week_document.FIX_ROWS) from None
+        raise steps.StepFailure("calendar_unreadable", "calendar", "", week_document.FIX_ROWS) from None
     results = _text_of(ctx, RESULTS.format(week=args["week"]), RESULTS_MAX, "results")
     images = week_images(results, args["week"]) if results is not None else {}
     out = []
@@ -377,10 +319,12 @@ def _read(ctx: steps.Context, rel: str, limit: int, what: str) -> bytes:
 
 
 def _attach(ctx: steps.Context, state: dict) -> dict:
-    limits = _limits(ctx, ctx.args["platform"])
     attached, refused, text_only, pending = [], [], [], []
     week_form = "week" in ctx.args
     items = _week_posts(ctx) if week_form else ctx.args["posts"]
+    limits = None      # read only when a post has an image or a refusal: a week of text-only posts asks the platform for no image size
+    if any(i["image"] is not None or i.get("refusal") for i in items):
+        limits = week_network.limits(ctx, ctx.args["platform"])
     for item in items:
         post, image = item["post"], item["image"]
         if week_form and item["refusal"] is not None:     # no image, or two: the post is refused with no image to judge

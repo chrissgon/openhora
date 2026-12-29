@@ -6,7 +6,10 @@ from __future__ import annotations
 
 import hashlib
 import importlib.util
+import json
 import os
+import re
+import shutil
 from pathlib import Path
 
 import pytest
@@ -67,6 +70,33 @@ def test_the_definition_hash_follows_the_files_and_names_everything(tmp_path):
     n = ex.names(str(tmp_path))
     assert all(second[:12] in value for value in n.values())
     assert set(n) == {"image", "proxy_image", "network", "proxy", "keys_image", "tag"}
+
+
+def test_what_python_and_a_desktop_leave_in_the_folder_changes_no_definition(tmp_path):
+    """Else a machine that once loaded the key proxy as a module finds no published image for its own definition."""
+    copy = tmp_path / "container"
+    shutil.copytree(ex.DEFINITION, copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc", ".DS_Store"))
+    clean = ex.definition_hash(str(copy))
+    assert clean in json.loads((SCRIPT.parent / "image-lock.json").read_text(encoding="utf-8"))["images"]
+    for rel in ("keyproxy/__pycache__/keyproxy.cpython-313.pyc", "__pycache__/x.txt", "keyproxy/keyproxy.pyc", ".pytest_cache/README.md", "proxy/.DS_Store"):
+        (copy / rel).parent.mkdir(exist_ok=True)
+        (copy / rel).write_bytes(b"left behind")
+        assert ex.definition_hash(str(copy)) == clean, rel
+    (copy / "keyproxy" / "more.py").write_text("x = 1\n")
+    assert ex.definition_hash(str(copy)) != clean      # a file of its own still counts
+
+
+def test_each_image_of_the_definition_copies_its_files_by_name():
+    """So nothing the hash leaves out can enter an image: no folder is copied whole, and a pattern names its ending."""
+    seen = 0
+    for dockerfile in Path(ex.DEFINITION).rglob("Dockerfile"):
+        for line in dockerfile.read_text(encoding="utf-8").splitlines():
+            if re.match(r"\s*(COPY|ADD)\s", line, re.I) and "--from=" not in line:
+                for source in line.split()[1:-1]:
+                    seen += 1
+                    found = list(dockerfile.parent.glob(source))
+                    assert found and all(p.is_file() for p in found) and re.search(r"\.(json|py|conf|txt)$", source), f"{dockerfile}: {source}"
+    assert seen
 
 
 def test_a_command_sees_the_run_folder_and_the_one_adapter_script_and_nothing_else(tmp_path):

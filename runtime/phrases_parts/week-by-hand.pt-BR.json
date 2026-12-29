@@ -1,0 +1,9 @@
+{
+ "package": "week-by-hand",
+ "table": {
+  "BY_HAND_CHOSEN": "Você escolheu publicar esta semana à mão.",
+  "BY_HAND_NOT_CONNECTED": "A conta que publica não está conectada, então nada foi preparado para sair. Conecte a conta ou publique esta semana à mão.",
+  "BY_HAND_NOT_WAITING": "Este passo não está esperando uma conta, então não há o que mudar."
+ },
+ "same_as_english": []
+}

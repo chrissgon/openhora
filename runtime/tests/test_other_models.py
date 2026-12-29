@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_other_models.py
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 
@@ -473,6 +474,39 @@ def test_whose_work_a_pull_request_holds(own, tmp_path, monkeypatch, model, stat
     monkeypatch.setattr(ctx["store"], "tasks_list", lambda conn, request_id: rows)
     monkeypatch.setattr(ctx["store"], "task_runs_list", lambda conn, task_id: [{"model": model, "status": status, "run_dir": str(folder)}] if task_id == 2 else [])
     assert ops_task_run._untested_work(ctx, rows[2]) is counts
+
+
+REVIEW_FILE = "docs/engineering/reviews/change.md"
+
+
+@pytest.mark.parametrize("more, waits, counts", [
+    ({}, [], False), ({"src/app.py": "v3\n"}, [], True), ({"src/own.py": "x\n"}, [], True),
+    ({}, [REVIEW_FILE], False), ({}, [REVIEW_FILE, "docs/product/prd.md"], True), ({}, None, True)])      # None: what waits cannot be read
+def test_a_reviewer_that_wrote_its_review_alone_did_not_do_the_work(own, tmp_path, monkeypatch, more, waits, counts):
+    """The code by a tested model; the review, whose file goes into the pull request, by one the person added."""
+    work = {"src/app.py": "v2\n"}
+    review = {**work, REVIEW_FILE: "# Review\n", **more}
+    for run_id, (task, files) in enumerate([(2, work), (3, review)], 1):
+        folder = tmp_path / str(run_id)
+        made = []
+        for rel, text in files.items():
+            (folder / "cwd" / rel).parent.mkdir(parents=True, exist_ok=True)
+            (folder / "cwd" / rel).write_text(text, encoding="utf-8")
+            made.append({"path": rel, "sha256": changeset._sha(text.encode()), "executable": False})
+        changeset.store(str(folder), {"files": made, "removed": [], "sha256": changeset.canonical_sha256(made, []), "blocked": False, "task": task})
+    held = ops_task_run.held_documents
+    held.keep(str(tmp_path / "2"), [{"path": rel, "class": "document", "before": None, "after": hashlib.sha256(b"t").hexdigest(), "data": b"t"} for rel in waits or []])
+    if waits is None:
+        (tmp_path / "2" / held.FOLDER / held.LIST).write_text("not a list", encoding="utf-8")
+    ctx = ops_core.context(str(own["project"]))
+    monkeypatch.setattr(ops_core, "ROOT", ROOT)      # the real review skill, for its outputs
+    rows = [{"id": 1, "parent_id": None, "state": "ready"}, {"id": 2, "parent_id": 1, "state": "done", "skill": "eng-implement"},
+            {"id": 3, "parent_id": 1, "state": "done", "skill": "eng-code-review"}, {"id": 4, "parent_id": 1, "state": "running", "skill": "ops-pull-request"}]
+    runs_of = {2: [{"id": 1, "model": "m", "status": "ok", "run_dir": str(tmp_path / "1")}], 3: [{"id": 2, "model": OWN, "status": "ok", "run_dir": str(tmp_path / "2")}]}
+    monkeypatch.setattr(ctx["store"], "tasks_list", lambda conn, request_id: rows)
+    monkeypatch.setattr(ctx["store"], "task_runs_list", lambda conn, task_id: runs_of.get(task_id, []))
+    monkeypatch.setattr(ops_task_run, "_request_run_dirs", lambda c, request_id: [str(tmp_path / "2"), str(tmp_path / "1")])
+    assert ops_task_run._untested_work(ctx, rows[3]) is counts
 
 
 def test_once_the_gate_file_lists_it_an_old_entry_does_not_keep_it_from_being_the_default(own, monkeypatch):

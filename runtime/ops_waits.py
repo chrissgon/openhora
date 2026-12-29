@@ -52,17 +52,21 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autonomy  # noqa: E402  (the review skill: a repair and its review wait for no other request, #1449)
 import brand_texts  # noqa: E402  (the one input a card asks the person for)
+import imported  # noqa: E402  (where a skill's folder is, a listed one included)
 import operations  # noqa: E402  (the table: the channel policy, operations.permitted)
 import ops_actor  # noqa: E402  (a yes to more money names its channel)
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
+import person_text  # noqa: E402  (the limit of a text the person typed)
 import plan  # noqa: E402
 import phrases  # noqa: E402  (the stored note of a run the money stopped)
 import request_money  # noqa: E402  (the money of a request: its decision)
 import refusal_note  # noqa: E402  (the note of a refused post, in the person's language)
+import skill_meta  # noqa: E402  (what a skill declares it writes)
 import state_merge  # noqa: E402
 import steps  # noqa: E402  (a plan that holds a step of a networked kind: networked_steps)
+import topics_document  # noqa: E402  (the gate's word of the week's topics, and the calendar's path)
 
 FINAL = ("done", "cancelled")
 LIVE = ("planned", "ready")      # the states in which a task has not started and may still wait
@@ -301,7 +305,8 @@ def go_ahead(ctx: dict, task_id: int, drop_after: bool = False) -> dict:
 def task_row(ctx: dict, row: dict) -> dict:
     """The store's task row as `task` shows it: `after` for the raw column, and waiting_for."""
     return {**{k: v for k, v in row.items() if k != "after_request"}, "after": row["after_request"],
-            "waiting_for": waiting_for(ctx).get(row["id"], [])}
+            "waiting_for": waiting_for(ctx).get(row["id"], []),
+            **({"by_hand": True} if ctx["store"].offers_by_hand(row) else {})}      # the page offers its button by this
 
 
 def in_status(ctx: dict, requests: list, rows: list, tag=None) -> list:
@@ -377,11 +382,97 @@ def settled(ctx: dict, out):
     return out
 
 
-def retry(ctx: dict, task_id: int) -> dict:
-    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction."""
+def step_of(item: dict) -> bool:
+    """Whether a pending decision is the approval of a step (runtime/steps.py, a Gate): an effect that names its step. The
+    approval a skill's run opened names none."""
+    return item.get("kind") == "effect" and isinstance((item.get("payload") or {}).get("step"), dict)
+
+
+def _terminal(channel, command: str) -> str:
+    """The command under a refusal, for the terminal alone: a phone and the page are told the sentence."""
+    return f"\n  {command}" if channel in (None, "terminal") else ""
+
+
+def refuse_step_answer(ctx: dict, item: dict, channel=None) -> None:
+    """Nobody reads the words of an answer to a step's approval (the step would only ask the same again), so it is refused
+    before anything is written."""
+    if item.get("status") != "open" or not step_of(item):
+        return
+    number = item["id"]
+    if item["payload"].get("gate") == topics_document.WORD:
+        raise core.OpsError(phrases.text("STEP_ANSWER_TOPICS", ctx["cfg"])
+                            + _terminal(channel, f'reject --id {number} --note "<what to change>"'), 2)
+    raise core.OpsError(phrases.text("STEP_ANSWER_OTHER", ctx["cfg"])
+                        + _terminal(channel, f"approve --id {number} --sha256 <its hash>, or reject --id {number}"), 2)
+
+
+def planner_of(ctx: dict, task: dict) -> tuple:
+    """(whether a task before the step wrote the calendar, the done task a no goes back to or None). That task is one the step depends on,
+    directly or through others, whose skill writes the calendar: a direct dependency when one writes it, else the only one
+    further back. None when there is none, when there are several further back, or when a step stands between it and the
+    topics: a step that is done does not run again."""
+    rows = {t["id"]: t for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"])}
+
+    def above(number) -> set:
+        found, left = set(), list(rows[number]["depends_on"])
+        while left:
+            one = left.pop()
+            if one in rows and one not in found:
+                found.add(one)
+                left.extend(rows[one]["depends_on"])
+        return found
+
+    def writes(row) -> bool:
+        if row["state"] != "done" or not row["skill"]:
+            return False
+        try:
+            written = skill_meta.declared(imported.skill_dir(ctx["cfg"], row["skill"]))["outputs"]
+        except skill_meta.SkillError:
+            return False
+        return skill_meta.matches(written, topics_document.CALENDAR)
+
+    found = [rows[n] for n in sorted(above(task["id"])) if writes(rows[n])]
+    direct = [r for r in found if r["id"] in task["depends_on"]]
+    one = direct[0] if direct else found[0] if len(found) == 1 else None
+    if one is not None and any(rows[n]["step_kind"] for n in above(task["id"]) if one["id"] in above(n)):
+        one = None
+    return bool(found), one
+
+
+def topics_no(ctx: dict, item: dict, note, actor=None, channel=None):
+    """A no to the week's topics. With words, the plan runs again with them and the step asks again. Without words nothing
+    changes and the refusal says what to do. When a plan was made and there is no single one to go back to, the no is refused
+    with words too: only `cancel` ends the week, so that one press never loses a paid plan. When nothing before the step
+    wrote the calendar, the no cancels the step and what comes after it, so that the request closes. None when `item` is not an open
+    approval of topics: the caller goes on as for any effect. Code reads none of the words."""
+    if item.get("status") != "open" or not step_of(item) or item["payload"].get("gate") != topics_document.WORD:
+        return None
+    task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
+    planned, planner = planner_of(ctx, task)
+    said = core._text(note, "the note") if note is not None and note.strip() else None
+    if not planned:
+        return settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, item["id"], resolution="rejected", by="user",
+                                         answer=said, actor=actor, drop_after=True))
+    if said is None or planner is None:
+        how = f'reject --id {item["id"]} --note "<what to change>", or ' if planner is not None else ""
+        raise core.OpsError(phrases.text("TOPICS_NO_WORDS", ctx["cfg"]) + _terminal(channel, f'{how}cancel --id {task["parent_id"]}'), 2)
+    too_long = person_text.refusal(said, ctx["cfg"], "parts" if channel == "messaging" else "project")
+    if too_long:
+        raise core.OpsError(too_long, 2)
+    out = settled(ctx, core._stored(ctx, ctx["store"].topics_send_back, item["id"], to_task=planner["id"], answer=said,
+                                    by="user", actor=actor))
+    return {**out, "topics_back": True, "next": phrases.text("TOPICS_SENT_BACK", ctx["cfg"])}
+
+
+def retry(ctx: dict, task_id: int, by_hand: bool = False, channel: str | None = None) -> dict:
+    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction. With by_hand,
+    in the terminal or on the page only: a week that failed because the publishing account is not connected is prepared again to be published by hand."""
+    if by_hand and channel not in ("terminal", "page"):
+        raise core.OpsError("/retry --by-hand is done in the terminal or on the page", 1)
     task = core._stored(ctx, ctx["store"].task_get, task_id)
     waits = for_task(ctx, task_id) if task["state"] in ("failed", "blocked") else []
-    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits))
+    chosen = (phrases.en("BY_HAND_CHOSEN"), phrases.text("BY_HAND_NOT_WAITING", ctx["cfg"])) if by_hand else None
+    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits, by_hand=chosen))
 
 
 def request_flow(ctx: dict, tasks: list, after, **fields) -> dict:

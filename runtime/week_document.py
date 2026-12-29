@@ -120,6 +120,9 @@ def week_rows(calendar_text: str, monday_day: str) -> tuple:
     return posts, missing
 
 
+FIX_ROWS = "fix the calendar's rows (the plan's template has ten cells), or plan fewer posts for the week"
+
+
 def network_of(calendar_text: str):
     """The value of the calendar header's `- Network: <name>` line (lower-cased), or None. Only the lines before the first `## ` heading are read."""
     for line in calendar_text.splitlines():
@@ -129,6 +132,23 @@ def network_of(calendar_text: str):
         if found:
             return found.group(1).strip().lower()
     return None
+
+
+def platform_names(folder: str) -> set:
+    """The platforms openhora knows: the names of the data files of `folder` (`<name>.json`, `<name>.fetch.json`). OSError when it cannot be listed."""
+    return {f.split(".")[0] for f in os.listdir(folder) if f.endswith(".json")}
+
+
+def network_problem(calendar_text: str, platform: str, names: set):
+    """None when the calendar has no `- Network:` line, or when its line names `platform` and no other known platform (a whole word, capitals ignored); else `two`
+    (it names the platform and another), `other` (another one only) or `none` (no known one)."""
+    line = network_of(calendar_text)
+    if line is None:
+        return None
+    found = {n for n in set(names) | {platform} if re.search(rf"(?<![a-z0-9]){re.escape(n)}(?![a-z0-9])", line)}
+    if found == {platform}:
+        return None
+    return "two" if platform in found else "other" if found else "none"
 
 
 def has_recommendations(analysis_text: str) -> bool:

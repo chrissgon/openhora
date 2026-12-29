@@ -167,6 +167,36 @@ def test_a_gate_task_sees_the_change_set_as_one_commit_on_a_branch_over_its_base
     assert (tree["project"] / "src" / "app.py").read_text() == "v1\n"
 
 
+def test_the_card_carries_few_names_of_the_temporary_files_and_the_run_folder_all_of_them(tree):
+    path = gate_project(tree)
+    script, line = tree["adapter"] / "run-prompt.sh", 'echo "$TMPDIR" > "$out/gate-tmpdir.txt"'
+    many = 'i=0; while [ $i -lt 60 ]; do mkdir -p "$TMPDIR/a-test/d$i/e"; echo x > "$TMPDIR/a-test/d$i/e/f$i.txt"; i=$((i+1)); done'
+    assert line in script.read_text()
+    script.write_text(script.read_text().replace(line, f"{line}\n{many}"))
+    out = to_the_gate(tree, path)
+    gate = ops.pending(path, out["pending_id"])["payload"]["gate"]
+    assert gate["recovered"] is True and len(gate["tmp_left"]) == effects.TMP_LISTED
+    assert gate["tmp_left"][0]["name"].endswith("/payload.md"), "what the approval rests on is named, however many files there are"
+    assert gate["tmp_left_total"] == 61 and gate["tmp_left_file"] == str(Path(out["run_dir"]) / "tmp-left.json")
+    whole = json.loads(Path(gate["tmp_left_file"]).read_text())
+    assert len(whole) == 61 and all(item in whole for item in gate["tmp_left"]) and {"name": "a-test/d59/e/f59.txt", "bytes": 2} in whole
+
+
+def test_a_short_list_is_whole_in_the_card_and_a_long_one_starts_with_the_nearest(tmp_path):
+    few = [(f"z/f{n}", n) for n in range(effects.TMP_LISTED)]
+    assert effects.tmp_left(str(tmp_path), few) == {"tmp_left": [{"name": rel, "bytes": size} for rel, size in few]}
+    assert os.listdir(tmp_path) == []
+    many = [(f"a/b/c/{n:03}", 1) for n in range(100)] + [("notes.md", 7), ("x/deep/er/payload.md", 9)]
+    found = effects.tmp_left(str(tmp_path), many)
+    assert [t["name"] for t in found["tmp_left"][:3]] == ["x/deep/er/payload.md", "notes.md", "a/b/c/000"]
+    assert found["tmp_left_total"] == 102 and len(json.loads((tmp_path / "tmp-left.json").read_text())) == 102
+
+
+def test_a_list_that_cannot_be_written_never_stops_the_card(tmp_path):
+    found = effects.tmp_left(str(tmp_path / "gone"), [(f"f{n:03}", 1) for n in range(50)])
+    assert len(found["tmp_left"]) == effects.TMP_LISTED and found["tmp_left_total"] == 50 and "tmp_left_file" not in found
+
+
 def test_a_gate_task_with_no_change_set_fails_before_any_model_call(tree):
     path = gate_project(tree)
     out = to_the_gate(tree, path, change="true\n")

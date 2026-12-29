@@ -220,7 +220,6 @@ import ops_say  # noqa: E402  (the conversation and its queue; this file re-expo
 import sources  # noqa: E402  (limit L26: the protected paths gain the sources folder when it sits inside the project)
 import ops_sources  # noqa: E402  (the sources of the project: the ingest operations and the pieces the planner and a run ask of them)
 import ops_step_effects  # noqa: E402  (the approval of an effect that a step task opened: the write-back)
-import publish_withdraw  # noqa: E402  (PB18: a rejected post's job is cancelled)
 import ops_grants  # noqa: E402  (the effect's word and whether it fits on a card: what the channel policy asks of an effect)
 import refusal_note  # noqa: E402
 import policy_grants  # noqa: E402  (the grants a configuration asks for, the widening list and its hash)
@@ -329,7 +328,7 @@ def request(project: str, text: str, flow: str | None = None, title: str | None 
     return {**out, "flow": loaded["flow"]}
 
 
-def run_next(project: str, model: str | None = None) -> dict:
+def run_next(project: str, model: str | None = None, past_the_limit: bool = False) -> dict:
     """Run the next ready task of the project that the rules of the slots let in, in this process: one skill, once, on the
     model the choice gives (runtime/ops_models.py: the request's, the task's, the agent's fixed model, the project's
     default_model, else `auto`, the cheapest reliable pair). Other tasks may be running meanwhile (runtime/parallel.py decides
@@ -341,16 +340,16 @@ def run_next(project: str, model: str | None = None) -> dict:
     ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running.
     The board's kept releases are made first and listed under "released" (runtime/ops_board.py)."""
     word = ops_models.check_word(model, core.context(project)["cfg"] if model else None)
-    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word))
+    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word, past_the_limit))
 
 
-def run_task(project: str, task_id: int, model: str | None = None) -> dict:
+def run_task(project: str, task_id: int, model: str | None = None, past_the_limit: bool = False) -> dict:
     """Run one named task in this process (what the dispatcher starts as a child process of its own, one per task; a
     person uses run_next). It takes the task's lock, ends what dead processes left, and admits and claims the task under
     the claim lock (runtime/ops_runs.py). model is as in run_next. Returns what run_next returns, or {"ran": None, "reason",
     "held"} for a task that was refused: the terminal exits 4 for that, unless the reason is a word of the held tasks
     (runtime/dispatcher.py)."""
-    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model, core.context(project)["cfg"] if model else None))
+    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model, core.context(project)["cfg"] if model else None), past_the_limit=past_the_limit)
 
 
 def _provider_path(cfg: dict, cls: str, platform: str | None = None) -> str:
@@ -611,6 +610,7 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
             said = "\n".join([said, "", COMMENTS_LINE, *lines])
             used = [c["id"] for c in saved]
     with ops_step_effects.resolution_guard(ctx, core._stored(ctx, ctx["store"].pending_get, pending_id)):    # not while its write runs
+        ops_waits.refuse_step_answer(ctx, before, channel)      # after "being written", which wins
         out = core._stored(ctx, held_documents.resolving(ctx, before), pending_id, resolution="answered", by="user", answer=said,
                            actor=actor or ops_actor.label(ctx["cfg"], channel, sender))
     if used:
@@ -659,11 +659,11 @@ def release(project: str, pending_id: int, channel: str | None = None, sender: s
     return (ops_send_back.send_back if send_back else ops_round._release)(ctx, pending_id, by="user", actor=ops_actor.label(ctx["cfg"], channel, sender))
 
 
-def retry(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:
+def retry(project: str, task_id: int, channel: str | None = None, sender: str | None = None, by_hand: bool = False) -> dict:
     """Make a failed or blocked task ready again. From a messaging app the sender's profile must cover `retry` (a task row has no actor: nothing is recorded)."""
     ctx = core.context(project)
     ops_actor.guard(ctx, "retry", channel, sender)
-    return ops_waits.retry(ctx, task_id)
+    return ops_waits.retry(ctx, task_id, by_hand, channel)
 
 
 def go_ahead(project: str, task_id: int, drop_after: bool = False) -> dict:
@@ -1117,7 +1117,7 @@ def progress(project: str, since: str | None = None, channel: str | None = None,
     executed = core._stored(ctx, ctx["store"].approvals_list, status="executed")
     now_progress = progress_calc.progress([t for t in tasks if t["parent_id"] is None], tasks, pending_rows, now)
     period = progress_calc.summary(tasks, runs, pending_rows, executed, start, end)
-    return {"progress": now_progress, "summary": period, "text": progress_calc.render(now_progress, period)}
+    return {"progress": now_progress, "summary": period, "text": _progress_text(ctx, channel, sender, progress_calc.render(now_progress, period))}
 
 
 # --- stage 3: the route, the plan, its approval ------------------------------------------------------------------
@@ -1146,7 +1146,7 @@ def _plan_pending(ctx: dict, request: dict, tasks: list, route_read, source: str
     tasks = ops_models.mark_no_limit(ctx, request, language_rules.with_language([dict(t) for t in tasks], request.get("language")))   # the person's choice is a field of each task: the hash covers it
     built = plan.build(request, tasks, route_read, source, limits, past, flow=flow, bound=bound,
                        project_language=ops_language.project_of(ctx["cfg"]),
-                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request))
+                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request), models=ops_large.models_now(ctx, request))
     return ops_waits.annotate(ctx, request, {"kind": "plan", **built})
 
 
@@ -1307,7 +1307,7 @@ def hand_over(project: str, task_id: int, file: str) -> dict:
 
 def reject(project: str, pending_id: int, note: str | None = None, channel: str | None = None, sender: str | None = None) -> dict:
     """Reject a pending decision of kind `plan` or `acceptance`: the request is cancelled, with what is open under
-    it. A note is kept on a rejected plan. An `effect` rejected cancels its task, and nothing is sent. A `question`
+    it. A note is kept on a rejected plan. An `effect` rejected: ops_step_effects.reject. A `question`
     rejected is dismissed: it closes, with its request when nothing else of it is open."""
     ctx = core.context(project)
     ops_actor.guard(ctx, "reject", channel, sender)
@@ -1322,12 +1322,7 @@ def reject(project: str, pending_id: int, note: str | None = None, channel: str 
     if item["kind"] == "acceptance":
         return ops_waits.reject_acceptance(ctx, item, channel, sender, actor, ops_cancel.cancel_request)
     if item["kind"] == "effect":
-        said = core._text(note, "the note") if note is not None else None
-        with ops_step_effects.resolution_guard(ctx, item):    # refused while the write of an output runs: it would end with no record
-            out = ops_waits.settled(ctx, core._stored(ctx, held_documents.resolving(ctx, item), pending_id, resolution="rejected",
-                                                      by="user", answer=said, actor=actor))
-        withdrawn = publish_withdraw.task(ctx, item["task_id"])      # PB18: a job this task's approval may have set is cancelled (the rejection is recorded)
-        return {**out, "withdrawn": withdrawn} if withdrawn and isinstance(out, dict) else out
+        return ops_step_effects.reject(ctx, item, note, actor, channel)
     if item["kind"] == "question":     # S14: turning a question down closes it, with its request when nothing else of it is open (runtime/ops_question.py)
         return ops_question.dismiss(ctx, item, channel=channel, sender=sender)
     raise core.OpsError(f"pending decision {pending_id} is a {item['kind']}: reject takes a plan, an acceptance, an effect or a question", 2)
@@ -1412,11 +1407,7 @@ def poll(project: str) -> dict:
             text, found = state_merge.with_checkpoints(current, autonomy.state_checkpoints(cfg["area_agents"]))
             if found and text != current and isinstance(ops_config.write_checkpoints(cfg), dict):
                 state = "written"
-    released = []
-    if cfg["area_agents"]:
-        snapshot = ops_round._snapshot(ctx, core._keys())
-        decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
-        released = ops_round._mode_releases(ctx, [], snapshot, decided, skip=lambda task: ops_round._brief_delivery(ctx, task) is not None)
+    released = ops_round._poll_releases(ctx)
     return {"recovered": recovered, "synced": synced, "expired": expired, "released": released, "state": state}
 
 
@@ -1566,6 +1557,7 @@ from ops_media import captions_edit, captions_read, media_in, media_list, video_
 from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
 from ops_post_image import post_image, read_image  # noqa: E402,F401  (PB19: the image of a post for a messaging card; helpers, not operations)
 from ops_handover import handovers_due, handover_parts, handover_sent, handover_reminded, handover_mark  # noqa: E402,F401  (PB29: a week published by hand on a messaging app; helpers, not operations)
+from ops_posts_by_hand import posts_by_hand, posted, _progress_text  # noqa: E402,F401  (the posts to publish by hand, in the terminal and on the page)
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_checklist import video_checklist, video_phone_checklist  # noqa: E402,F401  (VQ-P10c: the recording checklist)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)
