@@ -1344,6 +1344,16 @@ TASK_LIMIT_TOKENS: This task stopped because it reached the most that one task m
 TASK_LIMIT_TOKENS_FILES: This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD_FILES: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
+TEAM_STARTED: This plan fits the limit you approved, so the work has already started. This request can use up to <usd> dollars. To stop everything: /cancel move the review
+TEAM_WAITS: This plan is outside your limit: it is the only free slot. Nothing has started. It waits for your approval.
+TEAM_WHY_AGENT: the agent planner is not in the limit
+TEAM_WHY_COST: the cost of a task cannot be known
+TEAM_WHY_OTHER: this kind of request always waits for you
+TEAM_WHY_PART: a part of the request has no plan, or a file is missing
+TEAM_WHY_SECURITY: the change may touch security
+TEAM_WHY_SKILL: a task uses a skill that is not in the limit
+TEAM_WHY_STOPPED: the agent planner is stopped
+TEAM_WHY_WEB: a task reads your files and uses the internet
 TEXT_LIMIT_FILE_LEFT: The file that came with it was not kept.
 TEXT_LIMIT_POINT: ,
 TEXT_LIMIT_WAY_FILES: Send it in shorter parts, or as a file.
