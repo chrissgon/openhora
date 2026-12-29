@@ -71,7 +71,7 @@ def project_of(tree) -> str:
 
 def approve(tree, days: int = 30) -> dict:
     digest = hashlib.sha256((tree["project"] / POLICY).read_bytes()).hexdigest()
-    return ops.approve_policy(project_of(tree), POLICY, "marketing", digest, ahead(days))
+    return ops.approve_policy(project_of(tree), POLICY, "marketing", digest, ahead(days), channel="terminal")
 
 
 def calls(tree) -> list:

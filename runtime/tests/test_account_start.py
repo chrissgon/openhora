@@ -438,7 +438,7 @@ def test_a_messaging_start_is_refused_while_the_step_brake_is_stopped_and_the_te
     assert error.code == 1 and "stopped" in str(error)
     made_nothing(world)
     assert start(world, channel="terminal")["pending"], "the person's own start still runs one"
-    st.load("ops_steps").set_steps_mode(world["path"], "autonomous")
+    st.load("ops_steps").set_steps_mode(world["path"], "autonomous", channel="terminal")
     assert start(world, channel="messaging", sender=SENDER)["pending"]
 
 

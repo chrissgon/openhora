@@ -812,12 +812,12 @@ def _standing_rows(ctx: dict) -> dict:
 
 
 def approve_policy(project: str, file: str, agent: str, sha256: str | None = None, expires: str | None = None,
-                   what: str | None = None) -> dict:
+                   what: str | None = None, channel: str | None = None) -> dict:
     """A standing approval of a policy file for one area agent (limits L15, L17; contracts/environment.md, rule 7).
     Without sha256: a preview ({"file", "agent", "policy", "bounds", "sha256", "next"}), nothing written. With it:
     refused unless it is the file's hash now and expires is a date YYYY-MM-DD after today and at most 365 days ahead;
     then, in one transaction, an active approval of the same policy and agent is revoked and the new row added, and
-    the state file's generated standing rows are rewritten. Never granted by default, never without an expiry."""
+    the state file's generated standing rows are rewritten. Never granted by default, never without an expiry, and only by a call that names the terminal."""
     ctx = core.context(project)
     cfg = ctx["cfg"]
     if agent not in cfg["area_agents"]:
@@ -826,8 +826,8 @@ def approve_policy(project: str, file: str, agent: str, sha256: str | None = Non
     bounds = _policy_bounds(rel, real, agent)
     now_hash = _sha256(real)
     if sha256 is None:
-        return {"file": rel, "agent": agent, "policy": bounds["policy"], "bounds": bounds, "sha256": now_hash,
-                "next": f"approve-policy --file {rel} --agent {agent} --sha256 {now_hash} --expires <YYYY-MM-DD>"}
+        return {"file": rel, "agent": agent, "policy": bounds["policy"], "bounds": bounds, "sha256": now_hash, "next": f"approve-policy --file {rel} --agent {agent} --sha256 {now_hash} --expires <YYYY-MM-DD>"}
+    ops_actor.only_in(("terminal",), channel, "a standing approval is given in the terminal")      # the yes, not the look
     if sha256 != now_hash:
         raise core.OpsError(f"{rel} has the hash {now_hash} now, not {sha256}: nothing was approved", 1)
     today = datetime.date.today()

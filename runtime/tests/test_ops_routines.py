@@ -208,7 +208,7 @@ def test_a_paused_routine_fires_nothing_and_makes_up_nothing_a_cancelled_one_nev
     approve(world, made["id"])
     assert ops.routine_pause(world["path"], made["id"])["state"] == "paused"
     assert tick(world, clock.to(days=2)) == [] and fires(world, made["id"]) == []
-    assert ops.routine_resume(world["path"], made["id"])["state"] == "active"
+    assert ops.routine_resume(world["path"], made["id"], channel="terminal")["state"] == "active"
     assert ops.routine_cancel(world["path"], made["id"])["state"] == "cancelled"
     assert tick(world, clock.to(days=3)) == []
     with pytest.raises(ops_core.OpsError, match="is cancelled"):
@@ -216,7 +216,7 @@ def test_a_paused_routine_fires_nothing_and_makes_up_nothing_a_cancelled_one_nev
     with pytest.raises(ops_core.OpsError, match="is cancelled"):
         ops.routine_change(world["path"], made["id"], at="01:00")
     with pytest.raises(ops_core.OpsError, match="cancelled"):
-        ops.routine_resume(world["path"], made["id"])
+        ops.routine_resume(world["path"], made["id"], channel="terminal")
 
 
 # --- what moves the hash, and what does not ------------------------------------------------------------------------------------------
@@ -409,7 +409,7 @@ def test_the_routines_own_consent_releases_a_fixed_unproven_model_and_the_agents
     ops.routine_pause(world["path"], made["id"])
     assert ops_models.consent_for_review(ctx, run, None, False) == (False, False)
     # changing the model asks for the consent again
-    ops.routine_resume(world["path"], made["id"])
+    ops.routine_resume(world["path"], made["id"], channel="terminal")
     moved = ops.routine_change(world["path"], made["id"], model="m")
     assert moved["consent"] == 0 and moved["content"]["consent"] == {"given": False}
     back = ops.routine_change(world["path"], made["id"], model=fixed)
@@ -568,7 +568,7 @@ def test_slots_that_passed_while_a_routine_was_paused_or_a_draft_are_not_made_up
     clock.to(hours=2)
     ops.routine_pause(world["path"], rid)
     clock.to(days=3, hours=1)                                                          # the slots of three days pass while it is paused
-    ops.routine_resume(world["path"], rid)
+    ops.routine_resume(world["path"], rid, channel="terminal")
     assert routine(world, rid)["resumed_at"] is not None
     assert tick(world, clock.to(days=3, hours=2)) == [], "the paused slots are not made up on the resume"
     [next_slot] = tick(world, clock.to(days=4, minutes=61))
@@ -672,7 +672,7 @@ def test_a_pause_or_a_change_between_the_read_of_a_routine_and_its_fire_wins(wor
     assert out["status"] == "inactive" and fires(world, made["id"]) == []
     requests = [t for t in ctx["store"].tasks_list(ctx["conn"]) if t["parent_id"] is None]
     assert requests == []
-    ops.routine_resume(world["path"], made["id"])
+    ops.routine_resume(world["path"], made["id"], channel="terminal")
     ops.routine_change(world["path"], made["id"], at=OTHER_AT)                           # a change: a draft, approval cleared
     again = ops_routines.fire(ctx, stale, SLOT, clock.to(minutes=62))
     assert again["status"] == "inactive" and fires(world, made["id"]) == []
@@ -941,7 +941,7 @@ def test_the_brakes_leave_the_language_the_content_and_the_hash_alone(world, clo
     rid = approved_routine(world, language="pt-BR")
     before = routine(world, rid)
     for move in (ops.routine_pause, ops.routine_resume, ops.routine_cancel):
-        move(world["path"], rid)
+        move(world["path"], rid, **({} if move is ops.routine_cancel else {"channel": "terminal"}))
         now = routine(world, rid)
         for key in ("language", "approved_content", "approved_sha256"):
             assert now[key] == before[key], key
