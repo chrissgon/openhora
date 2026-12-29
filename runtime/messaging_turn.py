@@ -474,8 +474,10 @@ def decision_card_revise_take(bridge, turn, found):
     """The card the line is about: the one it replies to or, with no reply, the card that is the LAST message (`Bridge.revise_waiting` checks that it is a decision card of this chat, whole, open and unchanged)."""
     replied = turn.update.get("reply_to")
     card = turn.replied_record if isinstance(replied, str) and replied else turn.last_record
+    def earlier():      # an e-mail card reads any line, so the rows after the frame that code owns are asked first: the project in words, help in words, a line about a file
+        return project_switch(bridge, turn) or help_in_words(bridge, turn) or attachment_line(bridge, turn)
     with bridge.about_card(turn.of_card):      # CARD-CANCEL: a line that proves to be no change goes on, and is still about this card only
-        return bridge.revise_waiting(card, replied, turn.said, turn.kind, turn.listed, turn.chat)
+        return bridge.revise_waiting(card, replied, turn.said, turn.kind, turn.listed, turn.chat, earlier)
 
 
 KINDS = {

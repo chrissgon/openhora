@@ -421,6 +421,20 @@ def _kept(project: str, ctx: dict, name: str, row: dict, args: dict, channel):
     return "\n".join([_clip(_render(name, out, ctx["cfg"], channel), channel), *cut])
 
 
+def keep_mark(project: str, ctx: dict, pending_id, mark: str, channel, sender) -> bool:
+    """Keep `mark` on the pending decision of a card just opened (the person's mark of an exact text, limit L63). False when it could not be kept: the card is then ended, never left open
+    without its mark."""
+    try:
+        core._stored(ctx, ctx["store"].pending_mark, pending_id, mark)
+    except core.OpsError:
+        try:
+            ops_facade.function("reject")(project, pending_id, channel=channel, sender=sender)
+        except core.OpsError:
+            pass      # nothing more to do: the reply says the card was not kept
+        return False
+    return True
+
+
 def _error(cfg: dict, error, channel) -> str:
     """An error of the operations layer as a person is told: its message in the project's language where a table has it; on a messaging app a message with a path
     in it, or a problem of this machine, is a fixed sentence."""

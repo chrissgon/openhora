@@ -154,8 +154,8 @@ def test_limit_63_the_contract_says_a_typed_address_and_no_other():
     assert "mail_revise.typed_recipient" in text and "`ops_card_revise._recipient`" in text and "{\"recipient\": \"<address>\"}" in text and "(for a change of the text, strict JSON with exactly the two keys," in text
     assert "the card's subject and body reach the provider for it" in text, "the privacy price of the model call is stated in the limit"
     assert "`mail_revise.typed_new_address`" in text and "passes no `fallback=`" in text and "a quotation mark left open leaves the address undecided" in text, "the refusal beside a text answer, the missing fallback and the quote rule are stated"
-    assert "`mail_revise.types_address`" in text and "a whole e-mail address outside quotation marks" in text and "`turn_gate.new_request` reads as a new request for a time" in text, "what reaches the model: an address in the line, and the time lines that do not"
-    assert "`mail_revise.only_an_address`" in text and "when the model answers an empty recipient: that line is a new request in free words" in text, "a new request that holds an address goes on when the model finds nothing about the card"
+    assert "`mail_revise.types_address`" in text and "a whole address outside quotation marks" in text and "is no longer code's on an e-mail card and reaches the model" in text, "what reaches the model: an address in the line, and a line that is mostly a time"
+    assert "`mail_revise.only_an_address`" not in text and "except when the model answers an empty recipient to a line that types an address the card does not hold, with no quoted text" in text, "only then the line may be a new request (issue 1381)"
     assert (old_sentence in f"planted {old_sentence} text") is True, "vacuity: the check above sees the old sentence when it is there"
 
 
@@ -219,17 +219,19 @@ def test_what_is_not_one_whole_new_address_is_refused(world, clock, monkeypatch,
     f.nothing_sent(world)
 
 
-@pytest.mark.parametrize("line", [
-    "troca para a Ana",      # validate: allow english-only -- the Portuguese line under test
-    "adiciona outra@example.com",      # validate: allow english-only -- the Portuguese line under test
-    "tira joana.silva@clinica.example",      # validate: allow english-only -- the Portuguese line under test
-    "add cc other@example.com",
-    "troca para x@y.example e muda o assunto",      # validate: allow english-only -- the Portuguese line under test
+@pytest.mark.parametrize("line, goes_on", [
+    ("troca para a Ana", False),      # validate: allow english-only -- the Portuguese line under test
+    ("tira joana.silva@clinica.example", False),      # the card's own address      # validate: allow english-only -- the Portuguese line under test
+    ("adiciona outra@example.com", True),      # validate: allow english-only -- the Portuguese line under test
+    ("add cc other@example.com", True),
+    ("troca para x@y.example e muda o assunto", True),      # validate: allow english-only -- the Portuguese line under test
 ])
-def test_a_name_and_every_other_request_about_recipients_gets_the_sentence(world, clock, monkeypatch, line):
+def test_an_empty_recipient_is_the_sentence_unless_the_line_types_an_address_the_card_does_not_hold(world, clock, monkeypatch, line, goes_on):
+    """With no such address the prompt gives an empty recipient only for a request about who receives the e-mail. With one it gives it also for an address written for another purpose ("write to ana@... that I
+    am late"): code cannot tell the two apart without a list of words, and a new request must not be stuck behind the card, so it goes on."""
     model, old, sha = f.live_card(world, monkeypatch, revise=R(""))
     got = f.revise(world, old, sha, line)
-    assert f.reply_is(got, RV_RECIPIENTS, old), got
+    assert got == {"pass": True} if goes_on else f.reply_is(got, RV_RECIPIENTS, old), got
     assert len(model.of("revise")) == 1 and f.open_cards(world) == [old] and pending_ids(world) == [old]
     f.nothing_sent(world)
 
@@ -495,17 +497,18 @@ def test_a_line_with_a_whole_address_outside_quotes_reaches_the_model_on_a_mail_
 
 
 @pytest.mark.parametrize("line", [
-    "manda pra Ana", "envia pro João", "na verdade é pra Ana", "lista os emails", "obrigado", "mensagem:\nx@y.example", "manda pra x@", "o endereço é x@y",      # validate: allow english-only -- the Portuguese lines under test
+    "manda pra Ana", "envia pro João", "na verdade é pra Ana", "obrigado", "mensagem:\nx@y.example", "manda pra x@", "o endereço é x@y",      # validate: allow english-only -- the Portuguese lines under test
 ])
-def test_a_line_with_no_whole_address_and_no_word_that_asks_for_a_change_still_never_reaches_the_model(world, clock, monkeypatch, line):
-    model, old, sha = f.live_card(world, monkeypatch)
-    assert f.check(world, old, sha, line) is None, line
-    assert f.revise(world, old, sha, line) == {"pass": True} and model.of("revise") == [] and f.open_cards(world) == [old]
+def test_a_line_with_no_whole_address_and_no_word_that_asks_for_a_change_reaches_the_model_and_goes_on(world, clock, monkeypatch, line):
+    """Issue 1381: no list decides. The card of a text sent as written keeps the old gate (test_mail_card_any_line.py); here the mark is taken away, the card being one the model worded."""
+    model, old, sha = f.live_card(world, monkeypatch, revise=text_answer(f.SUBJECT))
+    monkeypatch.setattr(st.load("ops_card_revise"), "_exact", lambda item: False)
+    assert f.check(world, old, sha, line) == "mail", line
+    assert f.revise(world, old, sha, line) == {"pass": True} and len(model.of("revise")) == 1 and f.open_cards(world) == [old]
 
 
-def test_a_time_change_such_as_troca_15h_por_16h_stops_at_the_gate_because_the_code_guard_new_request_reads_it_as_a_new_request(world, clock, monkeypatch):
-    """Why `troca 15h por 16h` never reaches the model on a mail card: `turn_gate.new_request` (the code guard that holds the reminders' and closed forms' words) reads a time in it, so `_recognised`
-    is true and the line is the event family's, as "muda para as 10h" is. By design (S41-11), not a gap of this package. The twin without a time, "troca R$ 15 por R$ 16", reaches the model."""
+def test_a_time_change_such_as_troca_15h_por_16h_stops_at_the_narrow_gate_of_an_exact_text_card(world, clock, monkeypatch):
+    """The live card is a text sent as written: its narrow gate still leaves a line `turn_gate.new_request` reads as a time to code. A card the model worded reads it (test_mail_card_any_line.py)."""
     model, old, sha = f.live_card(world, monkeypatch)
     assert turn_gate.new_request("troca 15h por 16h") is not None and f.check(world, old, sha, "troca 15h por 16h") is None      # validate: allow english-only -- the Portuguese line under test
     assert turn_gate.new_request("troca R$ 15 por R$ 16") is None and f.check(world, old, sha, "troca R$ 15 por R$ 16") == "mail"      # validate: allow english-only -- the Portuguese line under test
@@ -527,48 +530,30 @@ NEW_REQUESTS = ["Envie um email para ana@client.example. Quero marcar uma reunia
 
 
 @pytest.mark.parametrize("line", NEW_REQUESTS)
-def test_a_line_that_reached_the_model_only_by_an_address_and_gets_an_empty_recipient_goes_on_and_the_card_is_untouched(world, clock, monkeypatch, line):
+def test_a_line_with_an_address_that_gets_an_empty_recipient_goes_on_and_the_card_is_untouched(world, clock, monkeypatch, line):
     model, old, sha = f.live_card(world, monkeypatch, revise=R(""))
     before = json.dumps(document(world, old), sort_keys=True)
-    assert mail_revise.only_an_address(line) is True and f.check(world, old, sha, line) == "mail"
-    got = f.revise(world, old, sha, line)
-    assert got == {"pass": True}, "no sentence about the recipients: the line goes on to the turn that reads it, as before this change"
+    assert f.check(world, old, sha, line) == "mail"
+    assert f.revise(world, old, sha, line) == {"pass": True}, "no sentence about the recipients: the line goes on to the turn that reads it"
     assert len(model.of("revise")) == 1 and f.open_cards(world) == [old] and pending_ids(world) == [old] and json.dumps(document(world, old), sort_keys=True) == before
     f.nothing_sent(world)
 
 
-@pytest.mark.parametrize("line", [
-    "troca o destinatário para a Ana",      # a word about the recipients      # validate: allow english-only -- the Portuguese line under test
-    "troca o destinatário para ana@client.example e muda o assunto",      # recipient word, change word, an address      # validate: allow english-only -- the Portuguese line under test
-    "adiciona ana@client.example",      # a change word      # validate: allow english-only -- the Portuguese line under test
-    "Envie o email para ana@client.example",      # an object of the card      # validate: allow english-only -- the Portuguese line under test
-    'escreva "x@y.example" para ana@client.example',      # a quoted text      # validate: allow english-only -- the Portuguese line under test
-], ids=["recipient-word", "recipient-change-address", "change-word", "object-of-the-card", "quoted-text"])
-def test_a_line_that_does_ask_about_the_card_keeps_the_recipients_sentence_on_an_empty_recipient(world, clock, monkeypatch, line):
-    """Vacuity of the test above: the same empty answer on a line that has a word about the card is the sentence, and the card is sent again."""
+def test_a_line_with_a_quoted_text_keeps_the_recipients_sentence_on_an_empty_recipient(world, clock, monkeypatch):
+    """Vacuity of the test above: the same empty answer on a line that quotes a text is the sentence, and the card is sent again."""
     model, old, sha = f.live_card(world, monkeypatch, revise=R(""))
-    assert mail_revise.only_an_address(line) is False
-    got = f.revise(world, old, sha, line)
+    got = f.revise(world, old, sha, 'escreva "x@y.example" para ana@client.example')      # validate: allow english-only -- the Portuguese line under test
     assert f.reply_is(got, RV_RECIPIENTS, old), got
     assert f.open_cards(world) == [old] and pending_ids(world) == [old]
 
 
 def test_the_other_answers_to_a_line_that_reached_the_model_only_by_an_address_do_not_change(world, clock, monkeypatch):
-    """A non-empty recipient still needs the check of the typed address and opens a new card for approval; an answer that is the card back keeps the recipients sentence (a typed address the card does not hold)."""
+    """A non-empty recipient still needs the check of the typed address and opens a new card for approval; an answer that is the card back leaves the e-mail as it was, so the line goes on."""
     model, old, sha = f.live_card(world, monkeypatch, revise=R("x@y.example"))
     got = f.revise(world, old, sha, "x@y.example")
     assert isinstance(got["resend"], int) and got["resend"] != old and f.says(got["say"], "RV_DONE_RECIPIENT") and document(world, got["resend"])["to"] == ["x@y.example"]
     model2, old2, sha2 = f.live_card(world, monkeypatch, revise=text_answer(f.SUBJECT))
-    assert f.reply_is(f.revise(world, old2, sha2, "manda pra x@y.example"), RV_RECIPIENTS, old2)      # validate: allow english-only -- the Portuguese line under test
-
-
-@pytest.mark.parametrize("line, expected", [
-    ("Envie um email para ana@client.example. Quero marcar uma reuniao", True), ("x@y.example", True), ("manda pra x@y.example", True),      # validate: allow english-only -- Portuguese lines under test
-    ("troca o destinatário para x@y.example", False), ("adiciona x@y.example", False), ("Envie o email para x@y.example", False), ('escreva "a" para x@y.example', False),      # validate: allow english-only -- Portuguese lines under test
-    ("manda pra Ana", False), ("obrigado", False),      # validate: allow english-only -- Portuguese lines under test
-])
-def test_only_an_address_table(line, expected):
-    assert mail_revise.only_an_address(line) is expected
+    assert f.revise(world, old2, sha2, "manda pra x@y.example") == {"pass": True} and f.status(world, old2) == "open"      # validate: allow english-only -- the Portuguese line under test
 
 
 # --- a question about the recipient that writes an address (prompt rule 3, third text) -----------------------------------------------------------------
@@ -589,16 +574,14 @@ def old_card_stands(world, got, old, before):
 
 
 @pytest.mark.parametrize("line", QUESTIONS)
-def test_a_question_about_the_recipient_that_writes_an_address_ends_with_a_sentence_and_the_old_card_open_when_the_model_returns_the_text_unchanged(world, clock, monkeypatch, line):
-    """The third text of rule 3 asks the model to return the text as it is for a question about who receives the e-mail. Code's side, with a stand-in that answers so: the line reaches the model (it holds a
-    whole address outside quotes), the answer is the card back, and the person gets the recipients sentence (`RV_RECIPIENTS`, `typed_new_address`: the address is one the card does not hold)
-    with the old card open and no new card. Nothing is sent. The model's reading of the question is not proved here: the paid proof measures it."""
+def test_a_question_about_the_recipient_that_writes_an_address_goes_on_and_the_old_card_stays_when_the_model_returns_the_text_unchanged(world, clock, monkeypatch, line):
+    """The third text of rule 3 asks the model to return the text as it is for a question about who receives the e-mail. Code's side, with a stand-in that answers so: the line reaches the model, the answer
+    is the card back, the e-mail is as it was and the line goes on to the turn that reads it (issue 1381), with the old card open and no new card. The model's reading of the question is not proved here."""
     model, old, sha = f.live_card(world, monkeypatch, revise=text_answer(f.SUBJECT))
     before = json.dumps(document(world, old), sort_keys=True)
     assert f.check(world, old, sha, line) == "mail", "the line reaches the model"
-    got = f.revise(world, old, sha, line)
-    assert old_card_stands(world, got, old, before), got
-    assert f.reply_is(got, RV_RECIPIENTS, old), "the phrase key the person gets is RV_RECIPIENTS: " + got["say"]
+    assert f.revise(world, old, sha, line) == {"pass": True}
+    assert f.open_cards(world) == [old] and pending_ids(world) == [old] and json.dumps(document(world, old), sort_keys=True) == before
     assert len(model.of("revise")) == 1 and model.of("compose") == []
     f.nothing_sent(world)
 
@@ -614,12 +597,11 @@ def test_vacuity_the_oracle_of_the_question_group_fails_on_a_planted_wrong_resul
     f.nothing_sent(world)
 
 
-def test_a_question_about_the_address_the_card_already_holds_ends_with_a_sentence_and_the_old_card_open(world, clock, monkeypatch):
-    """The address the question writes is the card's own recipient: `typed_new_address` finds nothing new and the unchanged text is the plain failure sentence (`RV_FAILED`), the old card open."""
+def test_a_question_about_the_address_the_card_already_holds_goes_on_and_the_old_card_stays(world, clock, monkeypatch):
     model, old, sha = f.live_card(world, monkeypatch, revise=text_answer(f.SUBJECT))
     before = json.dumps(document(world, old), sort_keys=True)
-    got = f.revise(world, old, sha, f"is the recipient {OLD}?")
-    assert old_card_stands(world, got, old, before) and f.reply_is(got, "RV_FAILED", old), got
+    assert f.revise(world, old, sha, f"is the recipient {OLD}?") == {"pass": True}
+    assert f.open_cards(world) == [old] and pending_ids(world) == [old] and json.dumps(document(world, old), sort_keys=True) == before
     f.nothing_sent(world)
 
 

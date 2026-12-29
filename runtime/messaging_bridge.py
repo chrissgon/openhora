@@ -1423,12 +1423,14 @@ class Bridge(shell_kit.Jobs):
         except Exception:      # noqa: BLE001 - nothing of the fault is kept: no card is in view
             return None
 
-    def revise_waiting(self, card, replied, text: str, kind: str, listed: list, chat: str) -> bool:
+    def revise_waiting(self, card, replied, text: str, kind: str, listed: list, chat: str, earlier=None) -> bool:
         """A plain line that changes a word of the card that waits ("after Regards, put my name", "muda para as 10h"): True when it was taken. The kind `decision-card-revise` of
         runtime/messaging_turn.py read the line (a plain line, no command, no forward, not on a platform whose acts are replies) and found the record `card` of the message it is about: the one the line
         replies to (`replied`) or, with no reply, the chat's LAST message. It is a card to change when it is a decision card of this chat sent whole, still open and unchanged (its hash is the card's),
         in a project that lists the sender. A line that is a word that decides a card went before (`word_last`). What the line is for that card is the operations layer's (`card_revise_check`): None goes
-        on as it always did, a card of a write that cannot be changed by words gets one sentence, and the change itself runs in a job (it calls a model) and ends in the new card or one plain sentence."""
+        on as it always did, a card of a write that cannot be changed by words gets one sentence, and the change itself runs in a job (it calls a model) and ends in the new card or one plain sentence.
+        For an e-mail card the layer answers "mail" for any line that code does not own, so `earlier` (the rows of the bridge that code owns and that stand after this one) is asked first, and the
+        job waits its turn behind the chat's earlier lines, as `decide` does."""
         project = next((p for p in listed if card and p["id"] == card["project"]), None)
         if card is None or project is None or card.get("kind") in NOT_DECISION or card.get("pending_id") is None or card.get("whole") is not True or card.get("chat") != chat:
             return False
@@ -1450,6 +1452,8 @@ class Bridge(shell_kit.Jobs):
             return True
         if found is None:
             return False
+        if found == "mail" and earlier is not None and earlier():
+            return True
         try:
             closed = self.closed_state(project, chat)
             told = None if closed is not None else self.notice_state(project, chat, text, card=True)
@@ -1468,24 +1472,36 @@ class Bridge(shell_kit.Jobs):
         moment = self.arrived(project, chat, text)
         to_card = card if getattr(self.scope, "of_card", None) else None
 
+        mail = found == "mail"
+        waiting = self.waiting_card(project, chat) if mail else None      # read now: an acknowledgement sent while the model reads the line would hide the card from a line that goes on
+
         def revise():
             with self.about_card(to_card):
-                self.revise_now(project, chat, card, text, kind, moment)
-        self.start(project, chat, "event-create", revise, moment)          # the label of a row that takes no model slot: the model here is the daily route's
+                self.revise_now(project, chat, card, text, kind, moment, *((True, waiting) if mail else ()))
+        if not mail:
+            self.start(project, chat, "event-create", revise, moment)          # the label of a row that takes no model slot: the model here is the daily route's
+            return True
+        number, call = self.in_turn(chat, revise)
+        started = False
+        try:
+            started = self.start(project, chat, "event-create", call, moment)
+        finally:
+            if not started:      # a job that does not start leaves no number behind: the lines after it must not wait for it
+                self.turn_passed(chat, number)
         return True
 
-    def revise_now(self, project: dict, chat: str, card: dict, text: str, kind: str, moment=None) -> None:
+    def revise_now(self, project: dict, chat: str, card: dict, text: str, kind: str, moment=None, mail: bool = False, waiting=None) -> None:
         """The body of the job of `revise_waiting`: the change, then the new card (sent as every card is) after one sentence, or one plain sentence and the old card still open; a line
         that proved not to be a change goes on as it would have (a write form to its family, any other line to the conversation). A plan that waited stays when the line was the card's, and ends when the line could not be read."""
         try:
-            self._revise_now(project, chat, card, text, kind, moment)
+            self._revise_now(project, chat, card, text, kind, moment, mail, waiting)
         except Exception:
             self.lost(project, chat, moment)
             raise
         finally:
             self.settled(moment)
 
-    def _revise_now(self, project: dict, chat: str, card: dict, text: str, kind: str, moment) -> None:
+    def _revise_now(self, project: dict, chat: str, card: dict, text: str, kind: str, moment, mail: bool = False, waiting=None) -> None:
         shown = acked = None
         try:
             try:
@@ -1510,8 +1526,8 @@ class Bridge(shell_kit.Jobs):
         if result.get("pass"):
             if kind == "natural":
                 self.write_now(project, chat, text, moment=moment)
-            elif result.get("decide"):
-                self.line(project, chat, text, None, decide=True, moment=moment)()      # a line code owns (a reminder, a bare time, a write in words) goes on as it went before the card call: the first leg of a plain line, which takes no model slot, in this job so that the acknowledgement is not sent twice
+            elif result.get("decide") or mail:
+                self.line(project, chat, text, None, decide=True, moment=moment, waiting=waiting)()      # a line code owns (a reminder, a bare time, a write in words) and any line that was not a change of an e-mail card go on as they went before the card call: the first leg of a plain line, which takes no model slot, in this job so that the acknowledgement is not sent twice
             else:
                 self.line(project, chat, text, None, moment=moment)()
             return
@@ -2165,13 +2181,10 @@ class Bridge(shell_kit.Jobs):
         except self.ops.OpsError:
             return False
 
-    def decide(self, project: dict, chat: str, text: str) -> None:
-        """The first leg of a plain line of a sender whom the interpreter reads (A11-2, SPEC-S41-11-BRAKE): a job that takes no model slot, run behind the earlier lines of this chat (a plan or a draft
-        changes in the order the lines came). Everything that takes the line answers from it; a line nothing takes comes back (`line` sees `to_agent`) and is queued for the agent's turn."""
-        moment = self.arrived(project, chat, text)      # before the number: a line that fails here leaves none behind for the next one to wait for
+    def in_turn(self, chat: str, inner) -> tuple:
+        """(the number of this line in the chat, the call that runs `inner` when the chat's earlier lines are done and then lets the next one go)."""
         with self.turn_lock:
             self.turn_taken[chat] = number = self.turn_taken.get(chat, 0) + 1
-        inner = self.line(project, chat, text, None, decide=True, moment=moment)
 
         def call():
             with self.turn_lock:
@@ -2179,15 +2192,23 @@ class Bridge(shell_kit.Jobs):
             try:
                 inner()
             finally:
-                with self.turn_lock:
-                    self.turn_next[chat] = max(self.turn_next.get(chat, 1), number + 1)
-                    self.turn_lock.notify_all()
+                self.turn_passed(chat, number)
+        return number, call
+
+    def turn_passed(self, chat: str, number: int) -> None:
+        with self.turn_lock:
+            self.turn_next[chat] = max(self.turn_next.get(chat, 1), number + 1)
+            self.turn_lock.notify_all()
+
+    def decide(self, project: dict, chat: str, text: str) -> None:
+        """The first leg of a plain line of a sender whom the interpreter reads (A11-2, SPEC-S41-11-BRAKE): a job that takes no model slot, run behind the earlier lines of this chat (a plan or a draft
+        changes in the order the lines came). Everything that takes the line answers from it; a line nothing takes comes back (`line` sees `to_agent`) and is queued for the agent's turn."""
+        moment = self.arrived(project, chat, text)      # before the number: a line that fails here leaves none behind for the next one to wait for
+        number, call = self.in_turn(chat, self.line(project, chat, text, None, decide=True, moment=moment))
         try:
             self.start_job(project["id"], "say", self.inherit(self.aside.told(project, chat, call)), slot=False)
         except BaseException as e:      # a job that does not start leaves no number behind: the lines after it must not wait for it
-            with self.turn_lock:
-                self.turn_next[chat] = max(self.turn_next.get(chat, 1), number + 1)
-                self.turn_lock.notify_all()
+            self.turn_passed(chat, number)
             if isinstance(e, shell_kit.Stopping):
                 self.settled(moment)
                 return
@@ -2351,7 +2372,7 @@ class Bridge(shell_kit.Jobs):
             self.attach.resend(project, chat, result["cards"])
         return result["resend"] if opened else None
 
-    def line(self, project: dict, chat: str, text: str, entry, plan_ok=None, allow_as=None, decide=False, route_pass=None, stored_line=None, moment=None):
+    def line(self, project: dict, chat: str, text: str, entry, plan_ok=None, allow_as=None, decide=False, route_pass=None, stored_line=None, moment=None, waiting=None):
         """The call that runs one line through `say`. `entry` is the kept line this run answers (None: the line has just come); it leaves the waiting
         list when the run begins. The policy is read by `run_op` now; a kept line also needs the project to be accepted and its sender still listed in
         it, else it is dropped with no reply, as an update from an unlisted sender is. `plan_ok` ({"item", "sha256"}, D5) makes the call the confirmed run of the plan those name,
@@ -2366,7 +2387,7 @@ class Bridge(shell_kit.Jobs):
         def call():
             if entry is not None:
                 self.leave(entry)
-            waiting = self.waiting_card(project, chat) if plan_ok is None and route_pass is None else None      # ANY-QUESTION: before the indicator and the acknowledgement, which can send a message
+            seen_card = (waiting or self.waiting_card(project, chat)) if plan_ok is None and route_pass is None else None      # ANY-QUESTION: before the indicator and the acknowledgement, which can send a message
             try:
                 if entry is not None:
                     try:
@@ -2387,7 +2408,7 @@ class Bridge(shell_kit.Jobs):
                     acked = self.ack_begin(project, chat, seen)      # S19: one short sentence if the reply takes more than a moment
                     if plan_ok is None:
                         legs = ({"decide": True} if decide else {}) | ({"route_pass": route_pass} if route_pass is not None else {}) | ({"stored_line": stored_line} if stored_line is not None else {}) | ({"moment": moment} if moment is not None else {})
-                        with line_card.hold(waiting):
+                        with line_card.hold(seen_card):
                             result = self.run_op(project, "say", kind="interpret" if decide and self.reads_words(project, chat) and not self.talks(project, chat) else None, sender=chat, allow_as=self.needs(text, project, chat), text=text, **legs, **self.send_arguments())      # review C1-b: leg 1 asks the policy with the kind `interpret`, so that `interpret` alone reaches the decision (the refusal after it is the operations layer's, decision #6)
                     else:
                         result = self.run_op(project, "say", sender=chat, allow_as=allow_as, text=text, plan_ok=plan_ok, **self.send_arguments())

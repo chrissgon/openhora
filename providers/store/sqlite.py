@@ -3942,6 +3942,16 @@ def task_runs_running(conn: sqlite3.Connection) -> list:
         "SELECT id, task_id, skill, started_at FROM task_runs WHERE status = 'running' ORDER BY id")]
 
 
+def pending_mark(conn: sqlite3.Connection, pending_id: int, mark: str) -> dict:
+    """Set `mark` to true in the payload of an open effect decision. The effect's content and its hash are not touched: a mark says how code treats the card, never what is approved."""
+    mark = text_arg(mark, "mark", LABEL_MAX)
+    with write(conn):
+        item = _open_of_kind(conn, pending_id, "effect")
+        payload = dict(item["payload"] or {}, **{mark: True})
+        conn.execute("UPDATE pending_decisions SET payload = ? WHERE id = ?", (json.dumps(payload, ensure_ascii=True, sort_keys=True), pending_id))
+    return {"pending_id": pending_id, "mark": mark}
+
+
 def pending_get(conn: sqlite3.Connection, pending_id: int) -> dict:
     """One pending decision, with its payload as an object."""
     row = conn.execute("SELECT * FROM pending_decisions WHERE id = ?", (pending_id,)).fetchone()
