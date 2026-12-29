@@ -494,6 +494,8 @@ def _carry_out(project: str, ctx: dict, decision: dict, said: str, sender, extra
     """An operation the check believed: a write opens its card through its family (a seed of the time when the model gave one; an event to change or cancel found by the
     words of the line, runtime/event_lookup.py), every other class goes through the dispatcher of the natural requests, which asks the policy again. Nothing is executed here."""
     op, time_ = decision["op"], decision.get("time")
+    if op == ops_natural_writes.NOT_FROM_A_LINE:          # 1506: whatever the words, so nothing is read, searched or asked
+        return _said(phrases.text("IX_NO_FILE_REPLACE", ctx["cfg"]), extras)
     if natural.class_of(op) == "E":
         repeat = None
         if op == "event-create" and time_ and _range_or_other_hour(decision, said, time_):
@@ -606,7 +608,7 @@ def _question(project: str, ctx: dict, decision: dict, said: str, sender, extras
         if op in {row["op"] for row in interpreter.SERVED["refused"]}:
             return phrases.text("CAN_CARD", cfg) if op in ("approve", "reject") else ops_natural.phone_sentence(ctx, op)
         if op in _allowed(ctx, sender):
-            return phrases.text("CAN_YES", cfg)
+            return phrases.text("IX_NO_FILE_REPLACE" if op == ops_natural_writes.NOT_FROM_A_LINE else "CAN_YES", cfg)
         return _refusal(ctx, op, sender)
     if about == "done":
         op = decision.get("op")

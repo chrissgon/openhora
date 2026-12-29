@@ -509,7 +509,6 @@ _CORE_EN = (
         "NW_ASK_END": "The end has to be after the start. At what time does it end?",
         "NW_ASK_EVENT": "Which event? Say its number (ask \"list my events\" to see them).",
         "NW_ASK_FILE_NAME": "What is the file name? Give it with its extension (for example \"notes.md\"), or say \"google doc\".",
-        "NW_ASK_FILE": "Which file do you mean?",
         "NW_ASK_ATTACHMENT": "Which file?",
         "NW_NO_HELD": "I have no file of yours waiting. Send the file and say where to save it.",
         "NW_WHICH_FILE": "Which file? Choose on its card:",

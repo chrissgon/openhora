@@ -75,7 +75,7 @@ ACCOUNTS = {"google": {"address": "owner@example.com", "calendars": {"personal":
 WATCHED = ("reminders", "pending_decisions", "tasks", "attachments", "approvals", "routines")
 # The resolvers the arm stubs (every lookup of a thing the project would have to hold): each is replaced for the run and counted, and a test proves each is reached.
 RESOLVERS = [("ops_natural_writes", "pick_account"), ("ops_natural_writes", "named_target"), ("ops_natural_calendar", "_reference"), ("ops_natural_mail", "_messages"),
-             ("ops_natural_mail", "_folder"), ("ops_natural_mail", "_compose_account"), ("ops_natural_files", "_replace"), ("ops_natural_files", "held_files")]
+             ("ops_natural_mail", "_folder"), ("ops_natural_mail", "_compose_account"), ("ops_natural_files", "held_files")]
 # The catalog slot -> the slot of today's family state (the state's own names are not the catalog's), per operation: read from the code's reading (natural_writes*.py), written here.
 STATE_OF = {
     "event-create": {"title": "title", "calendar": "calendar", "service": "account", "time": "start"},
@@ -232,7 +232,6 @@ def install(w, monkeypatch):
     monkeypatch.setattr(ops_natural_mail, "_folder", counted("_folder", lambda ctx, account, slots: (slots["folder_name"], None) if slots.get("folder_name") else
                                                              (None, ops_natural_mail._ask("folder", "NW_ASK_FOLDER", [("inbox", "inbox")], slot="folder_name", name="", names="inbox"))))
     monkeypatch.setattr(ops_natural_mail, "_compose_account", counted("_compose_account", lambda ctx, slots: ("google", None)))
-    monkeypatch.setattr(ops_natural_files, "_replace", counted("_replace", lambda ctx, slots: {"args": {"account": "google", "file": slots.get("file") or "drive-1", "content": slots["content"]}}))
     monkeypatch.setattr(ops_natural_files, "held_files", counted("held_files", lambda ctx, channel, sender: [{"id": n, "name": f"file-{n}.pdf", "kind": "pdf", "save_only": False} for n in w.held]))
 
     # the router: reaching it is `route`; an answer to its open question is `answer`

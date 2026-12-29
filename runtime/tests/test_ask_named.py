@@ -113,7 +113,7 @@ def test_a_choice_among_listed_files_asks_the_question_again_about_the_one_chose
     assert pk.said(first["reply"], "NAT_ASK_WHICH") and first["ran"] is False and drafts.count() == 1
     before = len(runs(two))
     chosen = ops.say(two["path"], "2", channel="page")
-    assert len(runs(two)) == before + 1 and not pk.said(chosen["reply"], "NAT_ASK_WHICH") and not pk.said(chosen["reply"], "NW_ASK_FILE") and drafts.count() == 0
+    assert len(runs(two)) == before + 1 and not pk.said(chosen["reply"], "NAT_ASK_WHICH") and drafts.count() == 0
     last = [m for m in ops.conversation(two["path"], channel="page")["messages"] if m["role"] == "assistant"][-1]
     assert last["run_id"] and last["task_id"] is None, "stored with its answer run: only the page that asked reads it back"
     again = ops.say(two["path"], "/ask what does the report say about the prazo?", channel="page")
