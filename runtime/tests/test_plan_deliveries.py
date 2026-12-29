@@ -490,7 +490,7 @@ def test_the_acceptance_card_of_a_delivery_routed_again_after_its_brief_shows_th
     approve(tree, out["pending_id"])
     after = run_and_release(tree)["after"]["reroute"]
     accept = ops.pending(path, after["pending_id"])
-    assert "Language: es (requested)" in accept["body"].splitlines()
+    assert "Language of the documents: es (requested)" in accept["body"].splitlines()
     assert [t.get("language") for t in accept["payload"]["tasks"]] == ["es", "es"]
 
 
@@ -679,3 +679,48 @@ def test_a_request_on_a_model_with_no_limit_says_it_in_the_reply_and_on_the_card
     reply(tree, FLOW)
     configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "autonomous", "max_runs_per_day": 60, "max_usd_per_day": 9.0}})
     assert line in json.dumps(ops.say(path, "Add the page for every group."))
+
+
+# --- what a mode released is asked about once, when nothing more is planned ------------------------------------------
+
+
+@pytest.mark.parametrize("two", [False, True])
+def test_one_acceptance_lists_all_after_the_tasks_a_brief_planned(tree, two):
+    """A brief alone released by a mode; or a text of the first delivery released by the mode and the brief of the second by the
+    person. While the card with the next tasks is open the request is `done`, and it goes on: nothing is asked yet."""
+    path = str(tree["project"])
+    daily = {"mode": "autonomous", "max_runs_per_day": 10, "max_usd_per_day": 1.0}
+    configure(tree, {**AGENTS, "business": {"pack": "biz", **daily},
+                     "planning": {"pack": "planning", **daily, **({"mode": "supervised"} if two else {})}})
+    market = tree["project"] / "docs" / "business" / "market.md"
+    market.parent.mkdir(parents=True)
+    market.write_text("# Market analysis\n\n- Owner: demo-asks\n- Status: draft\n", encoding="utf-8")
+    reply(tree, WRITES, "reply-alpha.md")
+    reply(tree, CLARIFY, "reply-beta.md" if two else "router-reply.md")
+    reply(tree, FLOW, "reroute-reply.md")
+    (tree["tree"] / "flows" / "demo.json").write_text(json.dumps({"flow": "demo", "title": "Demo flow", "tasks": [      # a text a mode releases
+        {"key": "profile", "skill": "demo-writes", "title": "Profile", "text": "choose the profile."}]}), encoding="utf-8")
+    out = routed(tree, TWO if two else "Make the invented studio known.")
+    approve(tree, out["pending_id"])
+
+    def opened(what):
+        ctx = ops_core.context(path)
+        return [p for p in ctx["store"].pending_list(ctx["conn"], "open") if p["kind"] == ("review" if what is None else "acceptance")
+                and (what is None or p["payload"]["what"] == what)]
+
+    for _ in range(3):
+        ops.dispatch(path)
+    if two:
+        [brief] = opened(None)
+        ops.release(path, brief["id"])
+        ops.dispatch(path)
+    [card] = opened("subtasks")
+    assert opened("deliveries") == []
+    (tree["project"] / "docs" / "business" / "icp.md").unlink(missing_ok=True)  # so that the next task changes a file
+    ops.approve(path, card["id"])
+    for _ in range(3):
+        ops.dispatch(path)
+    [asked] = opened("deliveries")
+    ctx = ops_core.context(path)
+    released = [p["id"] for p in ctx["store"].pending_list(ctx["conn"], "resolved") if str(p["resolved_by"]).startswith("mode:")]
+    assert len(released) == 2 and asked["payload"]["released"] == released

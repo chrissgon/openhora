@@ -1146,7 +1146,7 @@ def _plan_pending(ctx: dict, request: dict, tasks: list, route_read, source: str
     tasks = ops_models.mark_no_limit(ctx, request, language_rules.with_language([dict(t) for t in tasks], request.get("language")))   # the person's choice is a field of each task: the hash covers it
     built = plan.build(request, tasks, route_read, source, limits, past, flow=flow, bound=bound,
                        project_language=ops_language.project_of(ctx["cfg"]),
-                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request))
+                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request), models=ops_large.models_now(ctx, request))
     return ops_waits.annotate(ctx, request, {"kind": "plan", **built})
 
 
@@ -1412,11 +1412,7 @@ def poll(project: str) -> dict:
             text, found = state_merge.with_checkpoints(current, autonomy.state_checkpoints(cfg["area_agents"]))
             if found and text != current and isinstance(ops_config.write_checkpoints(cfg), dict):
                 state = "written"
-    released = []
-    if cfg["area_agents"]:
-        snapshot = ops_round._snapshot(ctx, core._keys())
-        decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
-        released = ops_round._mode_releases(ctx, [], snapshot, decided, skip=lambda task: ops_round._brief_delivery(ctx, task) is not None)
+    released = ops_round._poll_releases(ctx)
     return {"recovered": recovered, "synced": synced, "expired": expired, "released": released, "state": state}
 
 

@@ -172,7 +172,11 @@ def second_look(ctx: dict, task: dict) -> str:
 
 
 def actions(item: dict, words: list) -> list:
-    """The resolution words of an open decision: a review whose card may be sent back also takes `sent_back`."""
+    """The resolution words of an open decision: a review whose card may be sent back also takes `sent_back`, and one whose change set nobody
+    may release (changeset.held_back) does not take `released`, unless the person may go on without its refused files."""
+    made = (item.get("payload") or {}).get("changeset") or {}
+    if item["kind"] == "review" and changeset.held_back(made) and not made.get("can_go_without"):
+        words = [word for word in words if word != "released"]
     return words + ["sent_back"] if item["kind"] == "review" and (item.get("payload") or {}).get("send_back") else words
 
 

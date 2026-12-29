@@ -315,10 +315,10 @@ def test_a_review_whose_work_leaves_an_earlier_try_out_promises_no_round(tree, m
     task_run = st.load("ops_task_run")
     real = task_run._left_out
 
-    def left(absent, made, start):
+    def left(absent, made, start, base=()):
         if any(f["path"] == FILE for f in made["files"]):      # the review's run alone
             return [{"path": "src/x.py", "state": "not in your copy", "had": None}]
-        return real(absent, made, start)
+        return real(absent, made, start, base)
 
     monkeypatch.setattr(task_run, "_left_out", left)
     path, request = repairing(tree)
