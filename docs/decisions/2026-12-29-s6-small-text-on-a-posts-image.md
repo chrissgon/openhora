@@ -4,7 +4,15 @@
 
 **Why.** In a real week, images with a line of 13 px on a width of 1080 passed with nobody told. Sizes are a design choice of each project, so the platform fixes none and stops nothing for one (maintainer, 2026-12-29).
 
-**What is accepted.** In a mode that lets proven work go on, the card is released and the sentence is not seen. A size written another way (another unit, the `font` shorthand, an SVG attribute) is not read. A rule of the stylesheet that no element uses still counts.
+**What is accepted.** In a mode that lets proven work go on, the card is released and the sentence is not seen.
+
+**Wrong notices accepted.** A size the image never shows still counts: a rule inside `@media print`, a rule no element uses or under `display: none`, a size on `body` that every element overrides.
+
+**Not read.** The `font` shorthand, `var()`, `clamp()`, the units `em`, `rem`, `%` and `pt`, SVG attributes, and a stylesheet brought in by `@import`.
+
+**An enlarged page is not judged**, because its px are not the image's: a style with `zoom` or `scale(`, or an image wider than the widest `width` in px of its styles. So a page that writes only small widths in px, and none for its frame, says nothing too.
+
+**Bounds.** The text is read under the project's write lock, so each pattern takes time in line with the text, an HTML or stylesheet over 512 KB is not read, and at most 10 stylesheets and 20 images are looked at.
 
 **Which images.** Every image the `attach-image` step will take, not only those the run returned: after one image is made again, the run returns that one alone, and the others would pass in silence.
 

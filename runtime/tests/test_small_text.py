@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_small_text.py
 from __future__ import annotations
 
 import json
+import time
 
 import pytest
 
@@ -130,6 +131,37 @@ def test_a_file_that_cannot_be_read_says_nothing_and_stops_nothing(tmp_path, mon
         return real(project, image)
     monkeypatch.setattr(small_text, "smallest", smallest)
     assert [n["path"] for n in told(tmp_path)] == [f"{FOLDER}/two.png"]
+
+
+@pytest.mark.parametrize("css, width", [
+    (".frame { width: 1080px; zoom: 2 } p { font-size: 13px }", 1080),
+    (".frame { transform: scale(3) } p { font-size: 13px }", 1080),
+    (".frame { transform: scaleX(2) } p { font-size: 13px }", 1080),
+    ("html, body { width: 540px } p { font-size: 18px }", 1080),      # a page of half the size, rendered at scale 2
+])
+def test_an_enlarged_page_says_nothing(tmp_path, css, width):
+    frame(tmp_path, "one", css, width=width)
+    listed(tmp_path, "one")
+    assert told(tmp_path) == []
+
+
+@pytest.mark.parametrize("css", [".frame { width: 1080px } .owl { width: 96px; stroke-width: 2px } p { font-size: 13px }",
+                                 ".a { max-width: 500px; border-width: 1px; text-transform: lowercase } p { font-size: 13px }"])
+def test_a_page_of_the_images_size_is_judged(tmp_path, css):
+    frame(tmp_path, "one", css)
+    listed(tmp_path, "one")
+    assert [n["found"] for n in told(tmp_path)] == [13]
+
+
+@pytest.mark.parametrize("text", ["/* ", "font-size:" + "1" * 90, "width: " + "9" * 90, "<", "font-size" + " " * 90])
+def test_a_large_file_made_to_be_slow_ends_at_once(tmp_path, text):
+    big = (text * (small_text.TEXT_MAX // len(text)))[:small_text.TEXT_MAX]
+    frame(tmp_path, "one", big)
+    put(tmp_path, f"{FOLDER}/one.html", ('<link rel="stylesheet" href="frame.css">' + big)[:small_text.TEXT_MAX])
+    listed(tmp_path, "one")
+    started = time.monotonic()
+    told(tmp_path)
+    assert time.monotonic() - started < 10
 
 
 def config(tmp_path, **more):

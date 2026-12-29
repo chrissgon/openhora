@@ -382,4 +382,4 @@ With nothing written, the smallest size is 1/30 of the image's width (36 px on a
 
 Any other value is refused with the name of the key. Add the key to the settings file and accept it (section 1).
 
-openhora reads the `font-size` written in `px` in the HTML beside each image and in the stylesheet of the same folder. A size written another way is not read.
+openhora reads the `font-size` written in `px` in the HTML beside each image and in the stylesheet of the same folder. A size written another way is not read, and a page enlarged with `zoom` or `scale(`, or smaller than its image, is not judged.

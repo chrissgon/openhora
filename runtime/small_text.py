@@ -8,7 +8,8 @@
 The image is made from an HTML file beside it (same folder, same name). The smallest `font-size` written in `px` in that file's `<style>` elements, its
 `style=` attributes and the stylesheets of the same folder that it links is compared with the smallest size the project takes: the key "small_text_px"
 of runtime.json (absent: 1/30 of the image's width; a whole number: that many px; false: nothing is told). No size found, no HTML, or an image whose
-width cannot be read: nothing is told. A size in another unit, a `font` shorthand and the attributes of an SVG are not read.
+width cannot be read: nothing is told. An enlarged page is not judged, since its px are not the image's: nothing is told when a style has `zoom` or
+`scale(`, or when the image is wider than the widest `width` in px of its styles. A size in another unit, a `font` shorthand and the attributes of an SVG are not read.
 
 The images looked at are those the request's `attach-image` step will take, and only when the run returned a file of that week (or one of those images):
 after one image is made again, the others are still told of. An image of a task no `attach-image` step waits for is not looked at.
@@ -32,11 +33,17 @@ import lab  # noqa: E402  (the same folder: readable)
 import step_attach_image as attach  # noqa: E402  (the week's images and an image's pixel size, as the step reads them)
 
 SHARE = 30      # with no setting, no text is under 1/SHARE of the image's width
-TEXT_MAX = 2 * 1024 * 1024
+# The files are a run's own words and are read under the project's write lock, so every bound here is on time: each pattern is linear in its text.
+TEXT_MAX = 512 * 1024
+SHEETS_MAX = 10
+IMAGES_MAX = attach.POSTS_MAX
 IMAGE_MAX = 20 * 1024 * 1024
 TYPES = {".png": "png", ".jpg": "jpg", ".jpeg": "jpg", ".gif": "gif"}
-COMMENT = re.compile(r"/\*.*?\*/", re.S)
-SIZE = re.compile(r"(?<![-\w])font-size\s*:\s*([0-9]*\.?[0-9]+)px", re.I)      # not a custom property such as --title-font-size
+COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.S)      # an unclosed one runs to the end, as a browser reads it
+PX = r"\s*:\s*([0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})px"      # the digits are bounded, so that a long row of them is left at once
+SIZE = re.compile(r"(?<![-\w])font-size" + PX, re.I)      # not a custom property such as --title-font-size
+WIDTH = re.compile(r"(?<![-\w])width" + PX, re.I)
+ENLARGED = re.compile(r"(?<![-\w])(?:zoom\s*:|scale(?:x|y|3d)?\()", re.I)
 NAME = re.compile(r"(?:\./)?([A-Za-z0-9_-][A-Za-z0-9._-]*\.css)(?:[?#].*)?")      # a stylesheet of the same folder and no other
 
 
@@ -82,23 +89,35 @@ def _text(project: str, rel: str) -> str:
     return "" if data is None else data.decode("utf-8", errors="replace")
 
 
+def _width(project: str, image: str):
+    """The pixel width of the image, or None when it cannot be read."""
+    data = _read(project, image, IMAGE_MAX)
+    kind = TYPES.get(os.path.splitext(image)[1].lower())
+    size = attach.pixel_size(kind, data) if data is not None and kind else None
+    return size[0] if size else None
+
+
 def smallest(project: str, image: str):
-    """The smallest font size in px of the HTML beside `image` (a path of the project), or None when none is found."""
+    """The smallest font size in px of the HTML beside `image` (a path of the project), or None when none is found or the page is enlarged."""
     folder, name = image.rsplit("/", 1)
     page = _Page()
     page.feed(_text(project, f"{folder}/{os.path.splitext(name)[0]}.html"))
-    texts = page.styles + [_text(project, f"{folder}/{sheet}") for sheet in dict.fromkeys(page.sheets)]
-    sizes = [float(found) for text in texts for found in SIZE.findall(COMMENT.sub(" ", text))]
+    sheets = list(dict.fromkeys(page.sheets))[:SHEETS_MAX]
+    texts = [COMMENT.sub(" ", text) for text in page.styles + [_text(project, f"{folder}/{sheet}") for sheet in sheets]]
+    if any(ENLARGED.search(text) for text in texts):
+        return None
+    widest = max((float(found) for text in texts for found in WIDTH.findall(text)), default=None)
+    if widest is not None and (_width(project, image) or 0) > widest:
+        return None
+    sizes = [float(found) for text in texts for found in SIZE.findall(text)]
     return min((size for size in sizes if size > 0), default=None)      # 0 hides a text: it is not a small one
 
 
 def _wanted(project: str, setting, image: str):
     if setting is not None:
         return setting
-    data = _read(project, image, IMAGE_MAX)
-    kind = TYPES.get(os.path.splitext(image)[1].lower())
-    size = attach.pixel_size(kind, data) if data is not None and kind else None
-    return round(size[0] / SHARE, 2) if size else None
+    width = _width(project, image)
+    return round(width / SHARE, 2) if width else None
 
 
 def _images(project: str, args: dict, returned: set) -> list:
@@ -112,7 +131,7 @@ def _images(project: str, args: dict, returned: set) -> list:
     results = attach.RESULTS.format(week=week)
     if not any(path == results or path.startswith(attach.RESULTS_DIR.format(week=week)) for path in returned):
         return []
-    return [path for paths in attach.week_images(_text(project, results), week).values() for path in paths]
+    return [path for paths in attach.week_images(_text(project, results), week).values() for path in paths][:IMAGES_MAX]
 
 
 def notice(project: str, setting, tasks: list, task_id: int, returned: list) -> list:
