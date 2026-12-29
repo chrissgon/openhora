@@ -32,6 +32,7 @@ autonomy = st.load("autonomy")
 plan = st.load("plan")
 sources = st.load("sources")
 steps = st.load("steps")
+refusal_note = st.load("refusal_note")
 
 CSV = "name,price\napple,1.20\npear,3.10\n"
 PACKS = {"biz": ["demo-asks", "demo-writes"], "eng": ["demo-code"]}
@@ -255,7 +256,7 @@ def test_an_unknown_kind_in_a_task_row_fails_the_task_and_never_leaves_it_runnin
     made = ctx["store"].step_task_add(ctx["conn"], key="x", title="X", text="X.", step="vanished-kind")
     out = ops.run_step(world["path"], made["task"])
     assert out["ok"] is False and out["code"] == "unknown_kind" and out["task_state"] == "failed"
-    assert task(world, made["task"])["note"] == "start: unknown_kind step"
+    assert task(world, made["task"])["note"] == f"start: unknown_kind step -- {AGAIN}"
 
 
 def test_a_bug_in_a_kind_fails_the_task_with_a_note_and_the_next_run_goes_on(world, monkeypatch):
@@ -267,7 +268,7 @@ def test_a_bug_in_a_kind_fails_the_task_with_a_note_and_the_next_run_goes_on(wor
     out = ops.run_step(world["path"], made["task"])
     assert out["ok"] is False and out["failed"] == "ingest" and out["code"] == "step_error" and out["task_state"] == "failed"
     row = task(world, made["task"])
-    assert row["state"] == "failed" and row["note"] == "ingest: step_error ingest" and "secret" not in repr(row)
+    assert row["state"] == "failed" and row["note"] == f"ingest: step_error ingest -- {AGAIN}" and "secret" not in repr(row)
     assert row["step_state"]["steps"]["ingest"]["status"] == "failed" and row["step_state"]["failure"]["code"] == "step_error"
     ctx = ctx_of(world)
     assert ctx["store"].task_retry(ctx["conn"], made["task"])["state"] == "ready"
@@ -868,3 +869,70 @@ def test_retry_a_derived_after_wait_the_go_ahead_and_cancel_work_on_a_step_task(
     assert f"Go ahead on step-ingest (task {second['task']})" in state_file and "None" not in state_file
     cancelled = ops.cancel(world["path"], first["request"])
     assert task(world, first["task"])["state"] == "cancelled" and first["task"] in cancelled["cancelled"]
+
+
+# --- a refusal with no sentence of its own gets the one fixed sentence --------------------------------------------------------------
+
+
+AGAIN = "Start this step again. If it stops in the same place, cancel this request."
+AGAIN_PT = "Comece este passo de novo. Se ele parar no mesmo lugar, cancele este pedido."
+
+
+def _raises(error):
+    def executor(ctx, state):
+        raise error
+    return executor
+
+
+def _failing(world, monkeypatch, executor):
+    made = add_step(world, file=csv_file(world))
+    monkeypatch.setitem(steps.REGISTRY, "ingest", steps.Kind(name="ingest", order=("ingest",), executors={"ingest": executor}))
+    return made["task"], ops.run_step(world["path"], made["task"])
+
+
+@pytest.mark.parametrize("executor, code", [
+    (_raises(steps.StepFailure("invented_code", "file")), "invented_code"),
+    (_raises(RuntimeError("an unknown error")), "step_error"),
+    (_raises(OSError("a file error")), "io_error"),
+    (lambda ctx, state: "not a result", "step_output_invalid"),
+])
+def test_a_refusal_with_no_next_ends_with_a_sentence_in_the_answer_and_in_the_note(world, monkeypatch, executor, code):
+    task_id, out = _failing(world, monkeypatch, executor)
+    assert (out["code"], out["next"]) == (code, AGAIN)
+    row = task(world, task_id)
+    assert row["note"].startswith(f"ingest: {code}") and row["note"].endswith(f" -- {AGAIN}")
+    assert refusal_note.note(row, ctx_of(world)["cfg"], "pt-BR") == AGAIN_PT
+    assert refusal_note.whole([dict(row, note=AGAIN_PT)], {"language": "pt-BR"}) == {task_id: AGAIN_PT.rstrip(".")}
+
+
+def test_a_task_that_fails_at_its_start_and_an_engine_bug_end_with_the_sentence_too(world, monkeypatch):
+    ctx = ctx_of(world)
+    made = ctx["store"].step_task_add(ctx["conn"], key="x", title="X", text="X.", step="vanished-kind")
+    out = ops.run_step(world["path"], made["task"])
+    assert out["next"] == AGAIN and task(world, made["task"])["note"] == f"start: unknown_kind step -- {AGAIN}"
+    assert refusal_note.note(task(world, made["task"]), ctx["cfg"], "pt-BR") == AGAIN_PT
+
+    def boom(ctx, kind, state):
+        raise RuntimeError("an invented bug of the engine")
+    monkeypatch.setattr(steps, "run", boom)
+    other = add_step(world, file=csv_file(world), key="y")
+    out = ops.run_step(world["path"], other["task"])
+    assert out["next"] == AGAIN and task(world, other["task"])["note"] == f"internal error (RuntimeError) -- {AGAIN}"
+    assert refusal_note.note(task(world, other["task"]), ctx_of(world)["cfg"], "pt-BR") == AGAIN_PT
+
+
+def test_a_failure_with_its_own_next_keeps_it_and_a_note_that_only_ends_alike_is_left_as_stored(world, monkeypatch):
+    task_id, out = _failing(world, monkeypatch, _raises(steps.StepFailure("invented_code", "file", "", "fix the file")))
+    assert out["next"] == "fix the file"
+    assert refusal_note.note(task(world, task_id), ctx_of(world)["cfg"], "pt-BR") == "ingest: invented_code file -- fix the file"
+    typed = {"state": "failed", "note": f"the person wrote this -- {AGAIN}"}
+    assert refusal_note.note(typed, {}, "pt-BR") == typed["note"]
+
+
+def test_the_engines_sentence_is_the_phrase_tables_english():
+    assert steps.START_AGAIN_SENTENCE == refusal_note.phrases.en(steps.START_AGAIN) == AGAIN
+
+
+def test_a_cancelled_run_has_no_sentence(world, monkeypatch):
+    _task_id, out = _failing(world, monkeypatch, _raises(steps.Cancelled()))
+    assert (out["code"], out["next"]) == ("cancelled", "")
