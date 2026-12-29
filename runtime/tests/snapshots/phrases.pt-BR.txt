@@ -1204,7 +1204,12 @@ RELEASED: #42 liberada.
 REPLY_LINE: Responda a esta mensagem com a sua resposta.
 REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
+REQUEST_COST_UNKNOWN: não dá para saber quanto uma tarefa custa
 REQUEST_LISTS_TOO_MANY: O pedido lista 3 entregas e o limite é <limit>. Divida em vários pedidos. Se for um trabalho só, comece as linhas das listas com * e não com -.
+REQUEST_MONEY_BODY: Este pedido usou cerca de <used> dos 4 dólares que podia usar, e o trabalho parou. Se você aprovar, ele pode usar mais <more> dólares e continua. A tarefa que parou no meio começa de novo. Se você recusar, o pedido termina, e o que já ficou pronto continua guardado.
+REQUEST_MONEY_STOPPED: Parou porque o dinheiro deste pedido acabou.
+REQUEST_MONEY_TITLE: O dinheiro deste pedido acabou
+REQUEST_MONEY_WAITS: Espera outra tarefa deste pedido terminar, para saber quanto dinheiro sobra.
 REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
 REST_OF_REQUEST: o resto deste pedido
 RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode.

@@ -57,6 +57,8 @@ import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, n
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
 import plan  # noqa: E402
+import phrases  # noqa: E402  (the stored note of a run the money stopped)
+import request_money  # noqa: E402  (the money of a request: its decision)
 import refusal_note  # noqa: E402  (the note of a refused post, in the person's language)
 import state_merge  # noqa: E402
 import steps  # noqa: E402  (a plan that holds a step of a networked kind: networked_steps)
@@ -191,12 +193,12 @@ def annotate(ctx: dict, request: dict, decision: dict) -> dict:
                         "cycles": got["cycles"]}}
 
 
-def approve_plan(ctx: dict, item: dict, go_ahead, actor=None) -> dict:
+def approve_plan(ctx: dict, item: dict, go_ahead, actor=None, by: str = "user", note=None) -> dict:
     """Approve a plan decision: its tasks are created with the waits derived for them (and the go-ahead of the keys the
     person named, in the same transaction, so no task is ever ready for a moment before its wait exists), the go-ahead is
     written to the state file as the person's decision, and the waits of the other tasks are derived again (a task
     already there may now wait for one of the new ones). Returns plan_approve's result with "waits" (the shown ones) and,
-    for a go-ahead, "state"."""
+    for a go-ahead, "state". by and note: a plan approved by a limit says "limit" and keeps its amount (runtime/request_money.py)."""
     store = ctx["store"]
     payload = item.get("payload") or {}
     request = core._stored(ctx, store.task_get, item["task_id"])
@@ -206,7 +208,7 @@ def approve_plan(ctx: dict, item: dict, go_ahead, actor=None) -> dict:
     if idle:
         raise core.OpsError(f"go ahead names {', '.join(idle)}, which waits for no task to derive: nothing was approved", 2)
     ops_flows.before_approve(ctx, item)    # a file the plan names must be there with the plan's hash, before anything is approved
-    done = core._stored(ctx, store.plan_approve, item["id"], by="user", waits=got["store"], go_ahead=keys, actor=actor)
+    done = core._stored(ctx, store.plan_approve, item["id"], by=by, waits=got["store"], go_ahead=keys, actor=actor, note=note)
     out = {**done, "waits": got["shown"]}
     placed = ops_flows.after_approve(ctx, item, done)    # and then it goes to the drop of the task that reads it
     if placed:
@@ -345,6 +347,8 @@ def only_on_plans(item: dict, go_ahead, sha256=None, channel=None, policy=None, 
     A plan approved from a messaging app or the MCP mode carries its hash: the tap, the typed command or the tool call names exactly
     what the person saw (an acceptance has none; the bridge binds it to the card, runtime/messaging.py). `sender` (POL-2) is the messaging sender who
     acted (operations.sender_key): the policy is asked for that sender's profile, never for the channel's alone."""
+    if channel == "mcp" and (item.get("payload") or {}).get("what") == request_money.WHAT:
+        raise core.OpsError(MONEY_NOT_FROM_MCP.format(verb="approve"), 1)
     if go_ahead and item["kind"] != "plan":
         raise core.OpsError(f"pending decision {item['id']} is a {item['kind']}: go ahead is said on the tasks of a plan", 2)
     if item["kind"] == "plan" and channel not in operations.NETWORKED_PLAN_CHANNELS and networked_steps(item) \
@@ -389,12 +393,41 @@ def request_flow(ctx: dict, tasks: list, after, **fields) -> dict:
 
 
 def accept(ctx: dict, item: dict, actor=None) -> dict:
-    """acceptance_resolve `accepted` for the person: the accepted sub-tasks begin with their waits, then derived again."""
+    """acceptance_resolve `accepted` for the person: the accepted sub-tasks begin with their waits, then derived again. A yes to the money
+    of a request retries the tasks that stopped for it ("retried")."""
     payload = item.get("payload") or {}
     waits = for_plan(ctx, payload.get("tasks") or [], None, request=item["task_id"])["store"] \
         if payload.get("what") == "subtasks" else None
-    return settled(ctx, core._stored(ctx, ctx["store"].acceptance_resolve, item["id"], resolution="accepted", by="user",
-                                     waits=waits, actor=actor))
+    done = core._stored(ctx, ctx["store"].acceptance_resolve, item["id"], resolution="accepted", by="user", waits=waits, actor=actor)
+    if payload.get("what") == request_money.WHAT:      # resolved first, so that a second yes retries nothing
+        said = phrases.en("REQUEST_MONEY_STOPPED")      # two runs may stop for it before the person answers: the decision names the first alone
+        stopped = [t["id"] for t in core._stored(ctx, ctx["store"].tasks_list, item["task_id"])
+                   if t["state"] in ("failed", "blocked") and (t["id"] in (payload.get("stopped") or []) or t["note"] == said)]
+        for task_id in stopped:
+            retry(ctx, task_id)
+        done = {**done, "retried": stopped}
+    return settled(ctx, done)
+
+
+# More money for a request is never a connected AI client's to give or refuse, whatever the project grants it: the refusal such a client already
+# reads for a command typed into `say` (runtime/ops_say.py).
+MONEY_NOT_FROM_MCP = "/{verb} is done in the terminal or on the page"
+
+
+def reject_acceptance(ctx: dict, item: dict, channel, sender, actor, cancel) -> dict:
+    """acceptance_resolve `rejected` for the person. A no to the money of a request is never the MCP mode's (whatever the project grants it)
+    and cancels the request: what was written stays. The request keeps the channel (and a messaging sender's profile), the decision the actor.
+    cancel: ops_cancel.cancel_request, which imports this file."""
+    money = (item.get("payload") or {}).get("what") == request_money.WHAT
+    if money and channel == "mcp":
+        raise core.OpsError(MONEY_NOT_FROM_MCP.format(verb="reject"), 1)
+    if money and item["status"] == "open":      # the cancel first: when it cannot be done now, the question stays open
+        ended = cancel(ctx, item["task_id"], channel=channel, sender=sender)["cancelled"]
+        if actor:
+            core._stored(ctx, ctx["store"].pending_actor_set, item["id"], actor=actor)
+        return {"pending_id": item["id"], "task_id": item["task_id"], "cancelled": ended,
+                "task_state": core._stored(ctx, ctx["store"].task_get, item["task_id"])["state"]}
+    return core._stored(ctx, ctx["store"].acceptance_resolve, item["id"], resolution="rejected", by="user", actor=actor)
 
 
 def add_subtasks(ctx: dict, request_id: int, tasks: list) -> dict:
