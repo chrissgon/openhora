@@ -181,7 +181,7 @@ Flows may invoke flows one level deep (`flow-new-product` invokes `flow-business
 | explorer | read-only codebase exploration, returns a map or impact list | eng-codebase-map, eng-impact-analysis | create | 1 |
 | implementer | writes code and tests for one task in isolation, stack from the project's `AGENTS.md` | eng-implement, eng-unit-tests | rewrite, stack-agnostic | 1 |
 | reviewer | one review perspective per instance; several run in parallel when the harness allows | eng-code-review, core-critique | rewrite | 1 |
-| social-manager | classifies each new comment on a person's own posts and drafts a reply in their voice; returns a proposal the runtime checks against the approved engagement policy, never acts | mkt-engage, mkt-vote-round | create | 4 |
+| social-manager | classifies each new comment on a person's own posts and drafts a reply in their voice; returns a proposal the runtime checks against the approved engagement policy, never acts | mkt-engage | create | 4 |
 
 ## Counts
 
@@ -286,7 +286,7 @@ Generated at commit `71a11f787034` by `python3 evals/eval_status.py inventory --
 | `product-prd` | 2.0.0 | reliable | - | 0.82 | 0.95 | 15 | 2026-12-09, passed | 0, 0, n/a |
 | `product-roadmap` | 2.0.0 | reliable | - | 0.83 | 0.94 | 18 | 2026-12-08, passed | 0, 0, n/a |
 
-Counts: 0 needs a test, 0 watch, 57 reliable; 57 skills.
+Counts: 0 needs a test, 0 watch, 56 reliable; 56 skills.
 
 | Skill | Model | Band | Cause | Gate: with vs baseline | Score | Mean | Lab runs (N) | Field: uses, judged, mean (self-reported) | Platforms: mean (runs) |
 |-------|-------|------|-------|------------------------|-------|------|--------------|-------------------------------------------|------------------------|

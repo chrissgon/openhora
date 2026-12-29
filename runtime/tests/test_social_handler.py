@@ -921,6 +921,28 @@ def test_add_comment_refuses_a_link_without_comment_ids(env, tmp_path):
     assert code == 2 and "commentUrn" in err
 
 
+def test_a_vote_key_is_refused_before_any_event_is_claimed(env, tmp_path):
+    # The child (the contained run) refuses the whole configuration: a tick that claimed first used the event up.
+    env["operation"] = False  # accept-config refuses the key too
+    shutil.copy(REPO / "skills/mkt-engage/scripts/parse_notification.py",
+                env["wb"] / "skills/mkt-engage/scripts/parse_notification.py")
+    text = tmp_path / "comment.txt"
+    text.write_text("Nice, I will try it!")
+    assert rt(env, "add-comment", "--link", REAL_LINK, "--commenter", "Rita", "--text-file", str(text))[0] == 0
+    config = env["proj"] / "docs/workbench/runtime.json"
+    original = config.read_text()
+    config.write_text(json.dumps({**json.loads(original), "vote": {}}))
+    set_case(env, [], decision())
+    code, out, err = rt(env, "tick")
+    assert code == 2 and out is None and "runtime.json has an unknown key 'vote'" in err, (code, out, err)
+    config.write_text(original)
+    code, status, err = rt(env, "status")
+    assert code == 0, err
+    import sqlite3
+    with sqlite3.connect(env["data"] / "store.sqlite") as db:
+        assert [row[0] for row in db.execute("select status from events")] == ["pending"]
+
+
 def test_a_mailbox_failure_does_not_stop_pasted_comments(env, tmp_path, monkeypatch):
     shutil.copy(REPO / "skills/mkt-engage/scripts/parse_notification.py",
                 env["wb"] / "skills/mkt-engage/scripts/parse_notification.py")

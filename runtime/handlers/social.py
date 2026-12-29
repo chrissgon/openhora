@@ -37,7 +37,7 @@ below are configuration keys of runtime.json and keep their names; the class eac
              function chooses among the implementations that declare that platform.
   store      class `store:runtime`; the optional key "store" names an implementation explicitly.
   Without an explicit name the order is the resolution function's: the <CLASS>_PROVIDER variable, the platform
-  default (scheduler:job: launchd on macOS, systemd on Linux), the only implementation shipped.
+  default, the only implementation shipped.
   The resolution module is loaded from the first of: resolve.py next to this script (the copy a scheduled job
   keeps when its "snapshot" lists providers/resolve.py), ../providers/resolve.py, <workbench>/providers/resolve.py.
 
@@ -214,9 +214,6 @@ class Providers:
         except (self.resolution.UnknownClass, self.resolution.Unresolved) as e:
             raise Fail(f"runtime.json: {e}", 3)
 
-    def secret_resolver(self) -> Path:
-        return self.resolution.secret_resolver(root=self.workbench)
-
 
 def config_path(project: Path) -> Path:
     return project / "docs" / "workbench" / "runtime.json"
@@ -308,6 +305,8 @@ def load_config(project: Path) -> dict:
         cfg = json.loads(path.read_text(encoding="utf-8"))
     except json.JSONDecodeError as e:
         raise Fail(f"{path}: {e}", 2)
+    if "vote" in cfg:  # the child refuses the whole file, so refuse it here, before an event is claimed
+        raise Fail("runtime.json has an unknown key 'vote'", 2)
     for key in ("agent", "workbench", "data_dir", "store_db", "mailbox", "publisher"):
         if not isinstance(cfg.get(key), str) or not cfg[key]:
             raise Fail(f"runtime.json needs {key}", 3)
@@ -356,12 +355,6 @@ def load_config(project: Path) -> dict:
         raise Fail(f"not found: {', '.join(missing)}", 3)
     cfg["limits"] = platform_limits(cfg["paths"]["platform_file"], platform)
     return cfg
-
-
-def helpers(cfg: dict) -> dict:
-    return {"run": run, "run_json": run_json, "write_private": write_private, "Fail": Fail, "nz": nz,
-            "end_failed_run": end_failed_run, "credential_in": lambda text: credential_in(cfg, text),
-            "masked": lambda text: masked(cfg, text)}
 
 
 def one_line(error: BaseException, limit: int = 1000) -> str:
@@ -1040,7 +1033,7 @@ def cmd_replay(a, cfg: dict, project: Path) -> dict:
         run_id = int(folder.name)
         response = next((p for p in (folder / "out" / "response.md", folder / "response.md") if p.is_file()), None)
         if not (folder / "comment.json").is_file():
-            continue  # not the run of a comment 
+            continue  # not the run of a comment
         if since and response and datetime.fromtimestamp(response.stat().st_mtime, timezone.utc) < since:
             continue
         missing = next((name for name, there in (("reply.txt", (folder / "reply.txt").is_file()), ("response.md", bool(response)))
@@ -1106,7 +1099,7 @@ def main(argv=None) -> int:
             out = cmd_replay(a, cfg, project)
         elif a.verb == "reject":
             store = Store(cfg)
-            item = open_item(store, a.id)
+            open_item(store, a.id)
             out = store("inbox-resolve", "--id", a.id, "--status", "rejected", "--by", "user", "--note", a.note)
         elif a.verb == "inbox":
             out = Store(cfg)("inbox-list", "--status", "open")
