@@ -78,7 +78,7 @@ class DesignDecisions:
                     post = item.get("post") if isinstance(item, dict) else None
                     if isinstance(post, str) and publish_document.CONTENT_PATH.fullmatch(post):
                         attached.add(post)
-            elif kind == WEEK_CHILD_KIND:
+            elif kind == WEEK_CHILD_KIND and row.get("state") != "cancelled":      # cancelled: the week went by hand
                 post = (row.get("step_args") or {}).get("post")
                 if isinstance(post, str):
                     children[post] = row["key"]

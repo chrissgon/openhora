@@ -56,6 +56,7 @@ PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
 NOT_CONNECTED = "BY_HAND_NOT_CONNECTED"      # prepare-week: its `next` is the sentence and then the command, which is shown as it is (not on a messaging app)
+NOT_CONNECTED_COMMAND = re.compile(r" \(providers/publisher/auth\.py; retry --task [1-9][0-9]* --by-hand\)")
 CHOSEN = "BY_HAND_CHOSEN"      # the note of a task the person chose to publish by hand (`retry --by-hand`)
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
 RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK")      # every note on top of a run's card; the last seven only tell
@@ -197,6 +198,9 @@ def _known(text, cfg):
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
+    said = phrases.text(NOT_CONNECTED, cfg)
+    if text.startswith(said) and (text == said or NOT_CONNECTED_COMMAND.fullmatch(text[len(said):])):
+        return NOT_CONNECTED
     for key in (*POST, UNEXPECTED):
         parts = [(re.escape(before), name) for before, name, _spec, _conversion in string.Formatter().parse(phrases.text(key, cfg))]
         found = re.fullmatch("".join(before + (f"(?P<{name}>.+)" if name else "") for before, name in parts), text)
@@ -212,7 +216,12 @@ def whole(rows: list, cfg=None, phone: bool = False) -> dict:
     for row in sorted((r for r in rows if r.get("state") == "failed" and isinstance(r.get("note"), str)), key=lambda r: -r["id"]):
         key = _known(row["note"], cfg)
         if key is not None and len(out) < WHOLE_MAX:
-            out[row["id"]] = (phrases.phone(SHORT, cfg) if phone and key == UNEXPECTED else row["note"]).rstrip(".")
+            note_ = row["note"]
+            if phone and key == UNEXPECTED:
+                note_ = phrases.phone(SHORT, cfg)
+            elif phone and key == NOT_CONNECTED:
+                note_ = phrases.text(NOT_CONNECTED, cfg)      # a phone runs no command
+            out[row["id"]] = note_.rstrip(".")
     return out
 
 

@@ -11,12 +11,13 @@ import pytest
 import standin_tree as st
 from test_prepare_week import SLOTS, children, data_dir, open_decisions, run_parent, store, week_task, write_week
 from test_prepare_week_manual import NOW, set_clock, waiting
-from test_publish_post import ops, ops_core, ops_steps, scheduled_jobs, world  # noqa: F401  (the fixture)
+from test_publish_post import ops, ops_core, ops_steps, scheduled_jobs, steps, world  # noqa: F401  (the fixture)
 
 ops_step_seams = st.load("ops_step_seams")
 phrases = st.load("phrases")
 refusal_note = st.load("refusal_note")
 ops_waits = st.load("ops_waits")
+ops_step_week = st.load("ops_step_week")
 
 
 class NotConnected:
@@ -85,7 +86,7 @@ def test_retry_by_hand_ends_with_one_hand_over_a_post_and_no_decision(unconnecte
     assert task_row(unconnected, task)["step_state"]["steps"]["read"]["result"]["mode"] == "manual-chosen"
 
 
-@pytest.mark.parametrize("channel", ["chat", "messaging", "mcp"])
+@pytest.mark.parametrize("channel", ["chat", "messaging", "mcp", None])
 def test_by_hand_is_refused_outside_the_terminal_and_the_page(unconnected, channel):
     task, _ = failed_week(unconnected)
     before = task_row(unconnected, task)
@@ -132,3 +133,45 @@ def test_the_terminal_takes_the_flag(unconnected):
     task, _ = failed_week(unconnected)
     assert cli.run(["retry", "--project", unconnected["path"], "--task", str(task), "--by-hand"])["state"] == "ready"
     assert task_row(unconnected, task)["step_args"]["manual"] == "yes"
+
+
+def test_a_week_whose_posts_already_had_a_task_is_handed_over_once_and_its_request_ends(world, monkeypatch):  # noqa: F811
+    """The first run added the `week-post` tasks and failed after that; the next one found the account not connected. By hand, those tasks must not publish too."""
+    set_clock(monkeypatch, NOW)
+    write_week(world)
+    task, request = week_task(world)
+    decision = steps.add_task(*[ops_core.context(world["path"])[k] for k in ("store", "conn")], "design-decision", {"week": "2027-W41"}, key="decision",
+                              title="Record the direction", text="Record it.", request_id=request, depends_on=["publish"])["task"]
+    with monkeypatch.context() as broken:
+        def refuse(self, cycle, record):
+            raise ops_step_seams.StepServiceError("summary_refused", "no")
+        broken.setattr(ops_step_week.WeekPosts, "summary", refuse)
+        assert run_parent(world, task)["code"] == "summary_refused"
+    assert [c["state"] for c in children(world, request)] == ["planned"] * len(SLOTS)
+    current = ops_step_seams.services
+    monkeypatch.setattr(ops_step_seams, "services", lambda ctx: {**current(ctx), "publisher": NotConnected()})
+    assert run_parent(world, task)["code"] == "not_configured"
+    ops.retry(world["path"], task, by_hand=True, channel="terminal")
+    assert [c["state"] for c in children(world, request)] == ["cancelled"] * len(SLOTS)
+    assert run_parent(world, task)["done"] is True
+    assert [r["state"] for r in waiting(world)] == ["waiting"] * len(SLOTS)
+    assert open_decisions(world) == [] and scheduled_jobs(world) == []
+    ops_steps.run_step(world["path"], decision, unattended=True)
+    assert task_row(world, decision)["state"] == "done" and task_row(world, request)["state"] == "done"
+
+
+def test_the_short_answer_about_the_state_says_the_whole_sentence_and_the_phone_has_no_command(unconnected):
+    task, _ = failed_week(unconnected)
+    row = task_row(unconnected, task)
+    said = {**row, "note": refusal_note.note(row)}
+    sentence = phrases.en("BY_HAND_NOT_CONNECTED")
+    assert refusal_note.whole([said]) == {task: said["note"].rstrip(".")} and "--by-hand" in said["note"]
+    assert refusal_note.whole([said], None, True) == {task: sentence.rstrip(".")}
+    assert refusal_note.whole([{**row, "note": sentence}]) == {task: sentence.rstrip(".")}
+
+
+def test_the_tasks_row_offers_by_hand_only_where_the_retry_takes_it(unconnected):
+    task, _ = failed_week(unconnected)
+    assert ops.task(unconnected["path"], task)["task"]["by_hand"] is True
+    ops.retry(unconnected["path"], task, by_hand=True, channel="page")
+    assert "by_hand" not in ops.task(unconnected["path"], task)["task"]
