@@ -11,7 +11,7 @@ held_of(snapshot, decided, blocked=None) -> [{"task_id", "agent", "reason"}]: ev
                 with the reason, in the words of REASONS (the record `status` shows, runtime/ops.py)
 
   snapshot      {"running": [{"id", "agent", "request_id", "code", "footprint"}, ...: the tasks that run and the children started and not yet claimed], "holding": [{"id", "agent"}: the slot holders], "ready": [tasks, oldest first], "reviews": [{"pending", "task", "agent",
-                "proven", "consent", "mandatory"}], "agents": {"<name>": {"facts", "spent", "entry"}}, "model": {"<task id>":
+                "proven", "consent", "mandatory"}], "agents": {"<name>": {"facts", "spent", "entry"}}, "money": {"<task id>": why the money of its request holds it, a word of REASONS}, "model": {"<task id>":
                 the id of the model the task would run on}, "billing": {"<task id>": the billing of the credential the task's route would
                 use, "subscription", "metered" or "free", or None when no manifest says}, "waits": {"<task id>": [open
                 waits]}}, built by runtime/ops.py (dispatch, poll) from the store, the proof and the runtime manifests
@@ -85,11 +85,15 @@ RETRY_SOON = "could not start, tried again shortly"
 RUNTIME = "runtime"
 BY_HAND = "start it by hand"          # a step task of a kind that is not unattended: the dispatcher never starts it (run-next, run-step do)
 NO_MODEL = "the chosen model cannot be used here"      # no round changes that: the person adds the model, or chooses another
+# The words of a request with an amount (runtime/request_money.py): the money ended and the person is asked, another task holds it, or its cost cannot be known.
+MONEY_ENDED = "the money of this request ran out"
+MONEY_WAITS = "waits for another task of this request"
+MONEY_UNKNOWN = "the cost of a task cannot be known"      # a model with no known price: no limit in dollars could hold its run
 # The words a held ready task carries (contracts/runtime.md, "The local service"): the three of runtime/autonomy.py
 # (may_start), those of this file, those of a round's checks before a start (runtime/ops.py) and the service's.
 OTHER = "other"                      # any reason a rule function gives that is not in the list: free text never reaches a page
 REASONS = ("stopped", "cap: runs per day", "cap: usd per day", "credential", "secret store", "image", DISPATCH_OFF,
-           NO_AGENT, WAITING, OTHER, PROJECT_FULL, AGENT_FULL, CODE_IN_REQUEST, IN_USE, RETRY_SOON, BY_HAND, NO_MODEL)
+           NO_AGENT, WAITING, OTHER, PROJECT_FULL, AGENT_FULL, CODE_IN_REQUEST, IN_USE, RETRY_SOON, BY_HAND, NO_MODEL, MONEY_ENDED, MONEY_WAITS, MONEY_UNKNOWN)
 
 
 def decide(snapshot: dict, review_action, may_start, admit) -> dict:
@@ -139,6 +143,10 @@ def _decide_parallel(snapshot: dict, release: list, agents: dict, entries: dict,
             continue
         if tid in (snapshot.get("no_model") or ()):
             held.append({"task_id": tid, "why": NO_MODEL})
+            continue
+        money = (snapshot.get("money") or {}).get(tid)      # the request's amount does not cover a run now (runtime/request_money.py)
+        if money:
+            held.append({"task_id": tid, "why": money})
             continue
         if tid in refused or str(tid) in refused:
             held.append({"task_id": tid, "why": RETRY_SOON})

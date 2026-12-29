@@ -380,6 +380,8 @@ def held_next(project: str, reason: str, missing=None):
     for a variable with no registered username (`command` None) the second sentence (store it once, or export it) and a
     line that points to the table of contracts/secrets.md, and, when the round named no variable and the reference
     model's credential cannot be read, that pointer alone. It gives no value and invents none."""
+    if reason in phrases.HELD_SAID:
+        return phrases.text(phrases.HELD_SAID[reason], core._config_of(project))
     if reason == "secret store":
         return operations.service_line(core.ROOT, [project], uv=True)
     if reason != "credential":

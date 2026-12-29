@@ -576,7 +576,7 @@ def state_reply(project: str, cfg: dict | None = None, channel: str | None = Non
     cfg = cfg if cfg is not None else core._config_of(project)
     t = lambda key, **fields: phrases.text(key, cfg, **fields)  # noqa: E731
     state, progress = ops_facade.function("status")(project), ops_facade.function("progress")(project)["progress"]
-    held = {h["task_id"]: h["reason"] for h in state.get("held") or []}
+    held = {h["task_id"]: phrases.held_reason(h["reason"], cfg) for h in state.get("held") or []}
     lines, open_requests = [], [r for r in state["requests"] if r["state"] not in ("done", "cancelled")]
     whole = refusal_note.whole([task for r in open_requests for task in r["tasks"]], cfg, channel == "messaging")
     for r in open_requests:

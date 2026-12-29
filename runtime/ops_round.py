@@ -46,6 +46,7 @@ import ops_language
 import ops_models
 import ops_requests
 import ops_runs
+import request_money
 import ops_send_back
 import ops_steps
 import ops_waits
@@ -390,6 +391,7 @@ def _snapshot(ctx: dict, keys) -> dict:
                                                         _proven_on(ctx, routed, task, run))
         out["reviews"].append({"pending": item, "task": task, "agent": task.get("agent"), "proven": proven, "consent": consent,
                                "mandatory": plan.mandatory(task["skill"], core.ROOT)})
+    _money(ctx, out, tasks, starting, routed)
     for task in out["ready"]:
         if task.get("agent") in agents and task.get("skill"):
             try:
@@ -404,6 +406,40 @@ def _snapshot(ctx: dict, keys) -> dict:
     out["waits"] = ops_waits.waiting_for(ctx)  # a ready task with an open wait starts nowhere (dispatcher.decide)
     ops_steps.annotate(ctx, out)  # the brake of the step tasks, and which kinds the dispatcher may start (runtime/ops_steps.py)
     return out
+
+
+def _money(ctx: dict, out: dict, tasks: list, starting: set, routed) -> None:
+    """For the ready tasks of the requests with an amount (runtime/request_money.py): out["money"] holds those it holds now, with the word,
+    and the person is asked when it ended; out["money_starts"] and out["money_requests"] are what request_money.trim reads of the others. A
+    child started and not yet claimed takes its part of the money first."""
+    accounts = {}
+    for task in sorted(tasks, key=lambda t: (t["id"] not in starting, t["id"])):
+        request_id = task["parent_id"]
+        if request_id is None or not task.get("skill") or task["state"] != "ready":
+            continue
+        if request_id not in accounts:
+            accounts[request_id] = request_money.account(ctx, request_id)
+        found = accounts[request_id]
+        if found is None:
+            continue
+        try:
+            routing = routed(task["skill"], task)
+            hold = request_money.hold_of(request_money.ceiling_of(ctx, task, routing)[0], task)
+        except (core.OpsError, ops_models.ModelRefused, lab.LabError):      # the loop below holds it with its own reason
+            continue
+        money = out.setdefault("money_requests", {}).setdefault(request_id, {"left": found["left"], "busy": bool(found["running"])})
+        if task["id"] in starting:
+            money["left"] = 0.0 if hold is None else max(money["left"] - hold, 0.0)
+            money["busy"] = True
+            continue
+        why = request_money.word(found, hold, routing)
+        if why:
+            out.setdefault("money", {})[task["id"]] = why
+            if why == dispatcher.MONEY_ENDED and found["open"] is None:
+                with core._claim_lock(ctx["cfg"]):
+                    request_money.open_decision(ctx, request_id, [])
+        else:
+            out.setdefault("money_starts", {})[task["id"]] = {"request": request_id, "hold": hold}
 
 
 def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, skip=None) -> list:

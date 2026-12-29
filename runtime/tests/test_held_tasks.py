@@ -26,7 +26,8 @@ operations = st.load("operations")
 WORDS = ("stopped", "cap: runs per day", "cap: usd per day", "credential", "secret store", "image", "dispatch off",
          "no enabled agent owns the task", "waiting", "other", "project at max_running",
          "agent at max_parallel", "a code task of the request runs", "artifact in use", "could not start, tried again shortly",
-         "start it by hand", "the chosen model cannot be used here")
+         "start it by hand", "the chosen model cannot be used here", "the money of this request ran out", "waits for another task of this request",
+         "the cost of a task cannot be known")
 
 
 @pytest.fixture(autouse=True)
