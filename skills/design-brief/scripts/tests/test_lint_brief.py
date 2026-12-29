@@ -211,7 +211,10 @@ FOUR = "- Lora for text\n- Ink #2B2118, paper #FFF8EC, crust #B5651D, sage #7A8B
 POST = "```post\nThe oven opens at 6:30, from Tuesday to Saturday.\nCome early.\n```\n"
 
 
-def whole(tmp_path: Path, visual: str = FOUR, text: str = "", user: str = "", sources=("identity", "post"),
+TITLE = '- Proposed text: "Up before the street" From: "Come early."'
+
+
+def whole(tmp_path: Path, visual: str = FOUR, text: str = TITLE, user: str = "", sources=("identity", "post"),
           kind: str = "image") -> dict:
     files = {"identity": "Ink #2b2118, paper #FFF8EC, crust #B5651D, sage #7A8B69; white #FFF\n", "post": POST,
              "system": "- Brand: #1A6B3C\n"}
@@ -233,22 +236,22 @@ def test_lint_brief_passes_a_brand_of_four_colours_and_one_typeface(tmp_path):
 
 def test_lint_brief_takes_a_colour_of_any_source_in_any_case(tmp_path):
     visual = FOUR + "\n- Brand #1a6b3c, white #FFFFFF"
-    assert whole(tmp_path, visual, sources=("system", "identity"))["errors"] == []
-    assert whole(tmp_path, visual, sources=("identity",))["errors"] == ["colour #1A6B3C is in no source of the project"]
+    assert whole(tmp_path, visual, text="", sources=("system", "identity"))["errors"] == []
+    assert whole(tmp_path, visual, text="", sources=("identity",))["errors"] == ["colour #1A6B3C is in no source of the project"]
 
 
 def test_lint_brief_refuses_an_invented_colour_once_wherever_it_stands(tmp_path):
-    out = whole(tmp_path, FOUR + "\n- Glow #FF00AA", text="- a shape in #ff00aa")
+    out = whole(tmp_path, FOUR + "\n- Glow #FF00AA", text=TITLE + "\n- a shape in #ff00aa")
     assert out["ok"] is False and out["errors"] == ["colour #FF00AA is in no source of the project"]
 
 
 def test_lint_brief_takes_a_colour_the_user_said_and_counts_it(tmp_path):
     said = '- User, 2038-10-10: "o fundo desta e azul-marinho" (#10204A)'
     out = whole(tmp_path, FOUR + "\n- Ground #10204A", user=said)
-    assert out["ok"] is True and out["summary"].endswith("colours from the user's words: 1")
+    assert out["ok"] is True and "colours from the user's words: 1" in out["summary"]
     assert whole(tmp_path, FOUR + "\n- Ground #10204A", user="- a note (#10204A)")["ok"] is False
     alone = '- User, 2038-10-10: "look B" (#2B2118, #FFF8EC, #B5651D, #7A8B69)'
-    assert whole(tmp_path, user=alone, sources=())["ok"] is True
+    assert whole(tmp_path, text="", user=alone, sources=())["ok"] is True
 
 
 def test_lint_brief_with_colours_and_no_source_fails(tmp_path):
@@ -296,6 +299,44 @@ def test_lint_brief_refuses_a_proposed_text_that_is_its_sentence_again(tmp_path)
     for words in ("Come early.", "come early", "Come early!"):
         assert any("From sentence again" in e for e in whole(tmp_path, text=line.format(words))["errors"])
     assert whole(tmp_path, text=line.format("The first loaf waits for no one"))["errors"] == []
+
+
+def test_lint_brief_refuses_the_post_itself_in_place_of_a_title(tmp_path):
+    copied = '- Headline: "Come early." From: "Come early."\n- Subline: "The oven opens at 6:30, from Tuesday to Saturday."'
+    for text in ("", copied):
+        errors = whole(tmp_path, text=text)["errors"]
+        assert len(errors) == 1 and errors[0].startswith("the image of post.md has no title: write one in Content")
+
+
+def test_lint_brief_asks_a_title_for_each_post(tmp_path):
+    other = tmp_path / "wax.md"
+    other.write_text("```post\nWax the chain.\n```\n", encoding="utf-8")
+    brief = tmp_path / "brief.md"
+    assert whole(tmp_path)["errors"] == []
+    r = run(LINT_BRIEF, "--file", str(brief), "--type", "image", "--values", "inline", "--source", str(tmp_path / "identity.md"),
+            "--source", str(tmp_path / "post.md"), "--source", str(other))
+    errors = json.loads(r.stdout)["errors"]
+    assert len(errors) == 1 and errors[0].startswith("the image of wax.md has no title")
+
+
+def test_lint_brief_lets_the_user_or_a_document_put_the_post_on_the_image(tmp_path):
+    copied = '- Text: "Come early."'
+    flow = '- Words asked: "The text on each image is what the recorded direction says goes there, in the post\'s own words" By: user'
+    assert whole(tmp_path, text=copied, user=flow)["errors"] == []
+    guide = tmp_path / "identity.md"
+    line = '- Words asked: "{}" By: docs/brand/identity.md'
+    real = "Ink #2b2118, paper #FFF8EC"
+    assert whole(tmp_path, text=copied, user=line.format(real))["errors"] == [] and guide.exists()
+    for wrong in (line.format("The image carries the post."), line.format("Come early.").replace("docs/brand/identity.md", "post.md"),
+                  "- Words asked: the post"):
+        errors = whole(tmp_path, text=copied, user=wrong)["errors"]
+        assert len(errors) == 1 and errors[0].startswith("the line is written 'Words asked:")
+
+
+def test_lint_brief_wants_the_post_it_names_among_the_sources(tmp_path):
+    named = "- docs/marketing/content/2038-11-04-forno.md"
+    assert whole(tmp_path, text="", user=named, sources=("identity",))["errors"] == [
+        "Sources names the post 2038-11-04-forno.md; pass that file with --source too"]
 
 
 def test_lint_brief_open_directions_wait_for_the_user(tmp_path):

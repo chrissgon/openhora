@@ -28,7 +28,7 @@ AI design tools produce work as good as what they are told. The brief is the inp
 
 - Tokens, type, components, or a design system from code, images or answers: `design-system`.
 - Which screens exist, their regions and states: `design-ux-flows` (a screen brief reads them).
-- Headlines, bodies, taglines: `mkt-messaging`. A brief copies them; it writes only the words an image has of its own (Stop rule 3).
+- Headlines, bodies, taglines: `mkt-messaging`. A brief copies them, except an image's own title (Stop rule 3).
 - Running the brief in a tool, collecting and critiquing the results: `design-execute`.
 
 ## Inputs
@@ -37,7 +37,7 @@ AI design tools produce work as good as what they are told. The brief is the inp
 |----------|----------|------------|
 | `docs/design/design-system.md` or `docs/brand/identity.md` | yes | Go on from what the user or a decision says of the look; with nothing, Stop rule 1. |
 | `docs/design/flows.md` with the SCREEN | for a screen | Stop rule 2. |
-| The source of every text on the artifact (`docs/marketing/messaging.md`, a spec, the page's own content file or a post's `docs/marketing/content/<post>.md`, the user) | when the artifact shows text beyond the product name | Stop rule 3. |
+| Where the artifact's words come from (`docs/marketing/messaging.md`, a spec, the page's own content file, the user; for a post's image, `docs/marketing/content/<post>.md`, which its title is written from) | when the artifact shows text beyond the product name | Stop rule 3. |
 | `docs/brand/guidelines.md`, and any document of the look the others name | no | Go on without it. |
 | A previous version and the user's review of it | no | Skip the diagnosis paragraph. |
 | `docs/workbench/state.md` | no | Skip the decision check; do not register the artifact. |
@@ -82,7 +82,7 @@ The scripts are in the `scripts/` folder next to this file, not in the project. 
 
 Progress:
 - [ ] Step 1: Classify. Name the artifact and its type: `screen`, `mockup`, `logo`, `presentation`, `animation` or `image`. Read the profile for the type in `references/<type>.md`.
-- [ ] Step 2: Ground. Read the inputs at the paths of the Inputs table: every source of the look, the flows entry (screens) and the copy source. The copy source is the file that holds the text the artifact shows (the Inputs table lists them); for a documentation or application page, a named example page ("use the Button page") is that page's content file. Write the Sources list; what the user said of the look goes there as `- User, <date from date +%F>: "<their words>"`, with the hex values after it when they named a colour or left it to you. A missing look, flows entry or text: Stop rules 1 to 3.
+- [ ] Step 2: Ground. Read the inputs at the paths of the Inputs table: every source of the look, the flows entry (screens) and the file its words come from. A named example page ("use the Button page") is that page's content file. Write the Sources list; what the user said of the look goes there as `- User, <date from date +%F>: "<their words>"`, with the hex values after it when they named a colour or left it to you. A missing look, flows entry or text: Stop rules 1 to 3.
 - [ ] Step 3: Values mode. `loaded` only when the user named the target tool for this artifact and that tool holds the design system (the user says so, or a recorded decision does): the brief names it and restates only the rules and the few values the direction depends on. With no tool named the mode is `inline`, whatever the design system says of a tool. `inline`: write out, with their token names, the values the artifact uses (colours, in light and dark when it has both, type with size and weight, spacing, radii, borders, elevation, motion), because the tool cannot read the repository. Never add a colour or a typeface the sources do not have, however few they are.
 - [ ] Step 4: Subject, audience and voice in words a stranger can act on: what the product is in two paragraphs with one concrete example, who looks at the artifact and what they fear, the voice rules, words to use and to avoid.
 - [ ] Step 5: Creative direction. When a previous version exists, say in one paragraph what it got wrong, quoting the user's review. A reference that is somebody else's work gives an attitude (scale, depth, motion, illustration style), never a layout or copy to reproduce, unless the user asked to follow it. A direction is an idea in two or three sentences. When the user, a decision or a document states the idea of this piece, it is the one direction, `chosen`; colours, tokens and a style are not an idea. When nobody does, write two or three in the brief, different in idea and not only in colour, all with the project's colours and style, and ask once: `- OPEN-n: Which direction: <A>, <B> or <C>, or all of them drawn, to compare? Blocks: the images. Recommended: <one>, because <reason>.` Record the answer in the state file's Decisions. List the identity hooks every direction keeps and what is allowed and not allowed. Read [references/prompting.md](references/prompting.md) first.

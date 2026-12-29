@@ -29,6 +29,9 @@ Checks:
   - every `Proposed text: "…" From: "…"` line of Content, in an image brief only: the From sentence is in a
     --source file word for word, every number of the proposed text is in that sentence, and the proposed text is
     not that sentence again
+  - an image brief with a post among its --source files (a file with a ```post block): each post has a `Proposed
+    text:` line whose From sentence is in its block, or Sources has one line `Words asked: "…" By: <user, or a
+    --source file that holds the quote outside its ```post block>`. A post named in Sources is a --source too
   - Creative direction names at least one "Direction <X>"; when the header does not say one was chosen, two or
     more, and Readiness is not yes: the user has not chosen yet
   - Evaluation criteria has at least 5 `- CRIT-n:` lines; Deliverables has at least one line
@@ -103,11 +106,37 @@ def proposed_errors(content, kind, sources):
         if not any(origin.rstrip(".") in s for s in known):
             errors.append(f"proposed text {words!r}: its From sentence is in none of the --source files word for word")
         if words.lower().rstrip(".!?… ") == origin.lower().rstrip(".!?… "):
-            errors.append(f"proposed text {words!r} is its From sentence again; write words of its own, or drop the mark if the user asked for the post's text")
+            errors.append(f"proposed text {words!r} is its From sentence again; write words of its own, or drop the mark when the words are copied, not written")
         number = r"\d+(?:[.,]\d+)*"
         for n in sorted(set(re.findall(number, words)) - set(re.findall(number, origin))):
             errors.append(f"proposed text {words!r}: the number {n} is not in its From sentence")
     return len(lines), errors
+
+
+def title_errors(text, paths, sources):
+    """One error for each post whose image has neither a title written from it nor somebody's word for other words."""
+    block = r"^```post[^\n]*\n(.*?)^```"
+    named = re.findall(r"docs/marketing/content/[\w.-]+\.md", section(text, "Sources"))
+    missing = sorted(set(map(os.path.basename, named)) - set(map(os.path.basename, paths)))
+    errors = [f"Sources names the post {p}; pass that file with --source too" for p in missing]
+    lines = [straight(ln) for ln in text.splitlines()]
+    outside = {os.path.basename(p): straight(re.sub(block, "", s, flags=re.S | re.M)) for p, s in zip(paths, sources)}
+    asked = [ln for ln in lines if re.search(r"Words asked:", ln)]
+    for ln in asked:
+        m = re.search(r'Words asked:\**\s*"(.+)"\s*\**By:\**\s*`?([^\s`]+)', ln)
+        if m and (m.group(2).lower().startswith("user") or m.group(1) in outside.get(os.path.basename(m.group(2)), "")):
+            return errors
+    if asked:
+        return errors + ["the line is written 'Words asked: \"<what they said, word for word>\" By: <user, or the file that says it>', in "
+                         "Sources; that file is given with --source, and it is not the post's own text"]
+    origins = [m.group(1).rstrip(".") for m in (re.search(r'Proposed text:.*?From:\**\s*"(.+)"', ln) for ln in lines) if m]
+    for p, s in zip(paths, sources):
+        post = straight(" ".join(re.findall(block, s, re.S | re.M)))
+        if post and not any(o in post for o in origins):
+            errors.append(f"the image of {os.path.basename(p)} has no title: write one in Content, in other words than the post, as 'Proposed "
+                          "text: \"<words>\" From: \"<sentence of the post>\"'. Only when the user or a document says which words go on the "
+                          "image, copy those and add to Sources 'Words asked: \"<what they said>\" By: <user, or the file that says it>'")
+    return errors
 
 
 def split_list(s):
@@ -230,6 +259,8 @@ def main(argv):
             errors.append(f"colour {h} is in no source of the project")
     proposed, wrong = proposed_errors(content, args["--type"], sources)
     errors += wrong
+    if args["--type"] == "image":
+        errors += title_errors(text, args.get("--source", []), sources)
     directions = re.findall(r"Direction [A-Z]\b", section(text, "Creative direction"))
     chosen = re.search(r"^- Direction:\s*chosen", text, re.M)
     if not directions:
