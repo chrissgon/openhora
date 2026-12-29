@@ -11,8 +11,8 @@ machine's own port and nothing else. Not a test file.
   - `live_service` runs `service.serve` in a thread on port 0 with the real operations module and returns its address and token.
 
 A test skips, with the reason, when no Chromium is found (set `WB_E2E_CHROMIUM` to name one); where the browser is required, a
-missing one is a failure: `WB_E2E_REQUIRED=1` says so, and so does GitHub Actions itself (`GITHUB_ACTIONS=true`), so no workflow
-has to be edited for CI to fail instead of skipping.
+missing one is a failure: `WB_E2E_REQUIRED=1` says so, and so does GitHub Actions itself (`GITHUB_ACTIONS=true`), so neither
+`checks.yml` nor `nightly.yml` has to be edited for CI to fail instead of skipping.
 """
 from __future__ import annotations
 
