@@ -106,6 +106,7 @@ LIST_MAX = 8                    # events listed when several fit
 TITLE_MIN = 3                   # letters a title needs before its words can name an event
 HEADING = re.compile(r"## ([0-9]{4}-[0-9]{2}-[0-9]{2}) \([A-Za-z]+\)")
 SLASH = re.compile(r"(?<![0-9/])([0-9]{1,2})/([0-9]{1,2})(?:/([0-9]{2,4}))?(?![0-9/])")
+YEAR_AFTER = re.compile(r"[^a-z0-9]*(?:[a-z]{1,3}(?![a-z0-9])[^a-z0-9]*)?((?:19|20)[0-9]{2})(?![a-z0-9/:])")          # `_year_beside`
 EVENT_LINE = re.compile(r"([0-9]{1,4})\. (.+)")
 DAY_HITS = ("date", "slash")    # the hits of the time engine that name a day (a clock alone names none)
 ENGLISH_WEEKDAY = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")      # the shape phrases.localize_dates turns into the language's word on a phone
@@ -735,10 +736,18 @@ def _dates_of(year, month, day, today: datetime.date) -> list:
     return out
 
 
+def _year_beside(text: str) -> set:
+    """The four-digit years written right after a date of `text`, past signs and at most one word of up to three letters: the time engine reads no year beside a month's name, or apart from a
+    date with slashes. Digits and lengths only, no word of a language: a year further off is another thing's (a subject)."""
+    found = nt.find(text)
+    ends = [m.end() for m in SLASH.finditer(found["norm"])] + [h["e"] for h in found["hits"] if h["kind"] == "date" and (h.get("spec") or {}).get("k") in WRITTEN_DATES]
+    return {int(m.group(1)) for m in (YEAR_AFTER.match(found["norm"], end) for end in ends) if m}
+
+
 def list_day(text: str, now, past: bool):
     """`_day_named` for the day of a list or of a message (issue 1382), with a date read whole. `past` (e-mails, which have already come): a date with no year is the last such day, today included, and
     a weekday alone is ("weekday", 0-6); without it (the calendar) a date is the coming one, as before. A weekday beside one date must be that date's own, else ("unread", None): code never picks
-    between the two. Two dates that are read in one text are unread for e-mails. A line that says "next" and every other text are as `_day_named` reads them."""
+    between the two. Two dates that are read in one text are unread for e-mails, and so is a year beside the date (`_year_beside`) that is not the year of the date it gives. A line that says "next" and every other text are as `_day_named` reads them."""
     got = _day_named(text, now)
     hits = [h.get("spec") or {} for h in nt.find(text)["hits"] if h["kind"] == "date"]
     if nt.doubt(text) or any(spec.get("next") for spec in hits) or any(spec.get("k") not in ("wd", *WRITTEN_DATES) for spec in hits):
@@ -755,7 +764,7 @@ def list_day(text: str, now, past: bool):
     year, month, day = dates[0]
     found = _dates_of(year, month, day, now.date())
     value = (found[0] if found else None) if year is not None else _nearest(found, now.date(), past)
-    if value is None or (weekdays and value.weekday() != weekdays[0]):
+    if value is None or (weekdays and value.weekday() != weekdays[0]) or (past and _year_beside(text) - {value.year}):
         return "unread", None
     return "day", value
 

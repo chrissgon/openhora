@@ -81,6 +81,27 @@ def test_a_written_date_of_a_list_of_e_mails(today, span, day):
     assert ops_items.unreadable_filter({"day": span}, at(today), True) == (None if day else "NW_ITEMS_MATCH_DAY")
 
 
+@pytest.mark.parametrize("span, day", [
+    ("12 de outubro de 2025", None), ("October 12, 2025", None), ("09/10 de 2025", None), ("12 de outubro de 2027", None),      # validate: allow english-only -- the Portuguese spans
+    ("12 de outubro de 2026", "2026-10-12"), ("October 12, 2026", "2026-10-12"), ("09/10 de 2026", "2026-10-09"),      # validate: allow english-only -- the Portuguese spans
+])
+def test_a_year_beside_the_date_that_is_not_its_year_is_asked(span, day):
+    assert days_of(f"os emails de {span}", MONDAY, {"day": span}) == (day, day)      # validate: allow english-only -- the Portuguese line
+    assert ops_items.unreadable_filter({"day": span}, at(MONDAY), True) == (None if day else "NW_ITEMS_MATCH_DAY")
+    got = ops_interpret._day_read(span, at(MONDAY))
+    assert (got["kind"], got["value"]) == (("day", day) if day else ("unread", None))
+
+
+@pytest.mark.parametrize("spans", [{"day": "12 de outubro", "target": "orçamento 2025"}, {"target": "orçamento 2025"}, {}])      # validate: allow english-only -- the Portuguese spans
+def test_a_year_of_a_subject_does_not_move_the_day(spans):
+    line = "os emails de 12 de outubro sobre o orçamento 2025"      # validate: allow english-only -- the Portuguese line
+    assert days_of(line, MONDAY, spans) == ("2026-10-12", "2026-10-12")
+
+
+def test_the_calendar_does_not_read_a_year_beside_the_date():
+    assert days_of("minha agenda de 12 de outubro de 2025", MONDAY, {"day": "12 de outubro de 2025"}, default_kind="calendar") == ("2027-10-12", "2027-10-12")      # validate: allow english-only -- the Portuguese line
+
+
 @pytest.mark.parametrize("span, day", [("09/10", "2027-10-09"), ("dia 12", "2027-01-12"), ("quinta 31/12", "2026-12-31"), ("sexta 09/10", None), ("sexta", "2027-01-01")])      # validate: allow english-only -- the Portuguese spans
 def test_a_written_date_of_the_calendar_is_the_coming_one(span, day):
     assert days_of(f"minha agenda de {span}", MONDAY, {"day": span}, default_kind="calendar") == (day, day)      # validate: allow english-only -- the Portuguese line
