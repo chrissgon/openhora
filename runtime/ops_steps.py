@@ -53,7 +53,7 @@ import steps  # noqa: E402
 MODE_CURSOR = "steps:mode"              # the store's cursor that holds the brake: absent or "autonomous", or "stopped"
 MODES = ("stopped", "autonomous")       # the two modes of the runtime's own pseudo-agent (set-mode --agent runtime)
 STOP_NOTE = "stopped: the run was ended by stop-runs; retry the task"
-INTERNAL_NOTE = "internal error ({kind}); retry the task, and tell the maintainer if it happens again"
+INTERNAL_NOTE = "internal error ({kind}) -- {next}"      # the form runtime/refusal_note.py says in the person's language
 
 
 class Stopped(BaseException):
@@ -190,6 +190,7 @@ def _body(ctx: dict, task: dict) -> dict:
         with _stop_signals():
             out.update(steps.run(_context(ctx, task), kind, state))
     except steps.StepFailure as e:   # the kind is not in this checkout, or the stored state is not this kind's
+        steps.with_next(e)
         _fail(ctx, task, steps.note_of("start", e))
         out.update({"ok": False, "failed": "start", "code": e.code, "field": e.field, "next": e.next})
     except Stopped:
@@ -197,8 +198,8 @@ def _body(ctx: dict, task: dict) -> dict:
             _fail(ctx, task, STOP_NOTE)
         out.update({"ok": False, "failed": None, "code": "stopped", "field": "", "next": ""})
     except Exception as e:           # a bug in a kind: the task must not stay running
-        _fail(ctx, task, INTERNAL_NOTE.format(kind=type(e).__name__))
-        out.update({"ok": False, "failed": None, "code": "internal", "field": "", "next": ""})
+        _fail(ctx, task, INTERNAL_NOTE.format(kind=type(e).__name__, next=phrases.en(steps.START_AGAIN)))
+        out.update({"ok": False, "failed": None, "code": "internal", "field": "", "next": phrases.en(steps.START_AGAIN)})
     out["task_state"] = _stored_state(ctx, task_id)
     return out
 
