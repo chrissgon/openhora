@@ -5,9 +5,10 @@
 # ///
 """What the week's steps ask of the platform before anything is paid for (package week-network-line): `attach-image` and `prepare-week` import it, `topics-card` asks it as the service `week_platform`.
 
-  check_network(ctx, calendar)  the calendar's `- Network:` line names the platform asked for and no other known one (runtime/week_document.py `network_problem`), else
+  check_network(ctx, calendar, platform)  the calendar's `- Network:` line names the platform asked for and no other known one (runtime/week_document.py `network_problem`), else
                                 StepFailure `platform_differs`
-  limits(ctx, platform)         the image limits of the platform's data file, else StepFailure `platform_unknown` or `platform_key_missing`
+  data_of(ctx, platform)        the platform's data file, else StepFailure `platform_unknown`
+  limits(ctx, platform)         the image limits of that file, else StepFailure `platform_unknown` or `platform_key_missing`
 
 Each failure carries the sentence a person reads (`next`) and its phrase (`said`), which runtime/refusal_note.py says in the person's language.
 
@@ -61,18 +62,23 @@ def _dig(data, dotted: str):
     return data
 
 
-def limits(ctx: steps.Context, platform: str) -> dict:
-    """The image limits of the platform, read from its data file; StepFailure platform_unknown (no file) or platform_key_missing (the key in
-    the failure's field)."""
+def data_of(ctx: steps.Context, platform: str) -> dict:
+    """The platform's data file `<name>.json`, which the week's steps read for their limits; StepFailure platform_unknown when there is none."""
     path = os.path.join(_folder(ctx), f"{platform}.json")
     try:
         with open(path, "rb") as f:
             raw = f.read(DATA_MAX + 1)
         if len(raw) > DATA_MAX:
             raise ValueError("too large")
-        data = json.loads(raw.decode("utf-8"))
+        return json.loads(raw.decode("utf-8"))
     except (OSError, ValueError):
         raise _refusal("platform_unknown", "platform", NO_IMAGES, platform) from None
+
+
+def limits(ctx: steps.Context, platform: str) -> dict:
+    """The image limits of the platform, read from its data file; StepFailure platform_unknown (no file) or platform_key_missing (the key in
+    the failure's field)."""
+    data = data_of(ctx, platform)
     found = {}
     for key in CONFIG_KEYS:
         value = _dig(data, key)
@@ -104,6 +110,8 @@ class Platforms:
         check_network(ctx, calendar, platform)
         if images:
             limits(ctx, platform)
+        else:      # no image, and prepare-week still reads the text limits of the data file
+            data_of(ctx, platform)
 
 
 if __name__ == "__main__":

@@ -78,9 +78,7 @@ STATUS_HEADER = re.compile(r"^\s*-\s*Status:")
 IMAGE_PATH = re.compile(r"docs/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 FENCE = re.compile(r"^```[\w-]*\s*$")
 IMAGE_LINE = re.compile(r"^\s*-\s*Image:")
-DEFAULT_PLATFORMS = os.path.normpath(os.path.join(HERE, "..", "shared", "references", "platforms"))
 STEP = "attach"
-FIELD_OK = re.compile(r"[A-Za-z0-9_.\[\]-]{1,40}")
 IMAGE_TYPES = ("png", "jpg", "gif")      # the types whose header this module can read
 
 
@@ -321,10 +319,12 @@ def _read(ctx: steps.Context, rel: str, limit: int, what: str) -> bytes:
 
 
 def _attach(ctx: steps.Context, state: dict) -> dict:
-    limits = week_network.limits(ctx, ctx.args["platform"])
     attached, refused, text_only, pending = [], [], [], []
     week_form = "week" in ctx.args
     items = _week_posts(ctx) if week_form else ctx.args["posts"]
+    limits = None      # read only when a post has an image or a refusal: a week of text-only posts asks the platform for no image size
+    if any(i["image"] is not None or i.get("refusal") for i in items):
+        limits = week_network.limits(ctx, ctx.args["platform"])
     for item in items:
         post, image = item["post"], item["image"]
         if week_form and item["refusal"] is not None:     # no image, or two: the post is refused with no image to judge

@@ -194,3 +194,13 @@ def test_with_blocked_status_replaces_only_the_header_status_line():
     text = "# T\n\n- Status: draft\n- Slot: x\n\n```post\n- Status: not this\n```\n"
     assert step_attach.with_blocked_status(text, "bytes") == "# T\n\n- Status: blocked (image bytes)\n- Slot: x\n\n```post\n- Status: not this\n```\n"
     assert step_attach.with_blocked_status("# T\n\n```post\n- Status: x\n```\n", "bytes") is None
+
+
+@pytest.mark.parametrize("line, code", [('LinkedIn, company page "Acme"', None), ("LinkedIn and Instagram", "platform_differs")])
+def test_the_week_form_reads_the_network_line_by_the_platforms_it_names(project, line, code):
+    calendar = project / "docs" / "marketing" / "calendar.md"
+    calendar.write_text(calendar.read_text(encoding="utf-8").replace("- Network: linkedin", f"- Network: {line}"), encoding="utf-8")
+    results(project, put(project, f"{TIRE}.png", png(1080, 1350)), put(project, f"{CHAIN}.png", png(1080, 1350)))
+    out, _task = run(project)
+    assert out.get("code") == code and out["ok"] is (code is None)
+    assert code is None or out["next"] == st.load("phrases").en("WEEK_NETWORK_TWO").format(platform="linkedin")
