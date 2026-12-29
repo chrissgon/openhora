@@ -144,7 +144,7 @@ def test_the_flow_leaves_the_words_on_an_image_to_the_brief():
     """A sentence of the flow is read as the person's own request and would win over the project's documents: the flow says nothing of the words."""
     text = {t["key"]: t["text"] for t in load()["tasks"]}["brief"]
     assert "own words" not in text and "the post's text" not in text and "post block" not in text
-    assert "The direction is the one the state file's decisions record for the post images, written as chosen" in text
+    assert "The direction is the one a decision of the person or, without one, a brand document gives for the post images, written as chosen; when none gives it, ask" in text
 
 
 def test_the_flow_sets_no_text_size_of_its_own():

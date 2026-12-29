@@ -48,7 +48,7 @@
       "key": "brief",
       "skill": "design-brief",
       "title": "Brief the week's post images",
-      "text": "Write one brief for the images of the week's posts, docs/design/briefs/social-{next_week}.md, for {platform}: one frame for each content file, docs/marketing/content/<post>.md, of the week {next_week} that the content calendar, docs/marketing/calendar.md, lists, except a slot whose Material and source cell says text only. Each frame is at the post-image size of the platform's data file. A text size the project decided for its post images holds, whatever it is; a size recorded for another piece does not hold here. Name each frame after its content file's name without .md. The direction is the one the state file's decisions record for the post images, written as chosen; when none is recorded, ask for it as an open question and leave the brief not ready.",
+      "text": "Write one brief for the images of the week's posts, docs/design/briefs/social-{next_week}.md, for {platform}: one frame for each content file, docs/marketing/content/<post>.md, of the week {next_week} that the content calendar, docs/marketing/calendar.md, lists, except a slot whose Material and source cell says text only. Each frame is at the post-image size of the platform's data file. A text size the project decided for its post images holds, whatever it is; a size recorded for another piece does not hold here. Name each frame after its content file's name without .md. The direction is the one a decision of the person or, without one, a brand document gives for the post images, written as chosen; when none gives it, ask for it as an open question and leave the brief not ready.",
       "depends_on": ["copy"],
       "milestone": false,
       "max_cost_usd": 1.2,
