@@ -1200,6 +1200,7 @@ REFUSED_PR_NOT_OPENED: O pull request não foi aberto.
 REFUSED_PR_NOT_SET_UP: Este projeto não diz onde o código dele fica guardado. Coloque isso nas configurações do projeto e responda aqui para tentar de novo.
 REFUSED_PR_NO_CHANGES: Ele não tem mudanças para enviar. Responda aqui com o que mudar.
 REFUSED_PR_TEXT_FORM: O texto dele não está na forma esperada. Responda aqui para que seja escrito de novo.
+REFUSED_PR_TEXT_LACKS: Falta no texto dele uma linha que é obrigatória, a que começa com "one line of text". Responda aqui para que seja escrito de novo.
 REFUSED_PR_TEXT_MISSING: Não foi possível ter certeza de qual é o texto dele. Responda aqui para que seja escrito de novo.
 REJECTED: #42 rejeitada.
 RELEASED: #42 liberada.

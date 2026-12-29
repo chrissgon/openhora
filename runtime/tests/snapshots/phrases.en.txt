@@ -1200,6 +1200,7 @@ REFUSED_PR_NOT_OPENED: The pull request was not opened.
 REFUSED_PR_NOT_SET_UP: This project does not say where its code is kept. Add that to the project's settings, then answer here to try again.
 REFUSED_PR_NO_CHANGES: It has no changes to send. Answer here with what to change.
 REFUSED_PR_TEXT_FORM: Its text is not in the expected form. Answer here to have it written again.
+REFUSED_PR_TEXT_LACKS: Its text lacks a line that it must have, the one that begins with "one line of text". Answer here to have it written again.
 REFUSED_PR_TEXT_MISSING: It was not possible to be sure which text it should have. Answer here to have it written again.
 REJECTED: Rejected #42.
 RELEASED: Released #42.

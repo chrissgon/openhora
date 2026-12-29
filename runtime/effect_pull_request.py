@@ -141,9 +141,15 @@ def describe(doc: dict) -> str:
     return f"pull request {doc['head']} into {doc['base']} of {doc['repo']}: {doc['title']}"
 
 
+def lacks(text: str) -> str:
+    """The first line of the form that no line of the text begins, as the person and the next run read it, or "" when each is there."""
+    lines = (text or "").replace("\r\n", "\n").split("\n")
+    return next((word for word in ("Base ← head:", "Title:", "Body:") if not any(line.startswith(word) for line in lines)), "")
+
+
 def parse(text: str):
-    """{"repository", "base", "head", "title", "body"} of a payload in the pull-request skill's form, or None. The
-    form, line by line: "Repository: ..."; "Base ← head: <base> ← <head>"; optionally "Commits:" and its "- ..."
+    """{"base", "head", "title", "body"} of a payload in the pull-request skill's form, or None. The
+    form, line by line: optionally "Repository: ...", which nothing reads (the configuration names the repository); "Base ← head: <base> ← <head>"; optionally "Commits:" and its "- ..."
     lines; "Title: <title>"; "Body:"; then the body, everything after it. One leading and one trailing code-fence
     line are dropped. Anything else is None."""
     lines = (text or "").replace("\r\n", "\n").split("\n")
@@ -153,13 +159,14 @@ def parse(text: str):
         lines = lines[1:]
     if lines and FENCE.match(lines[-1]):
         lines = lines[:-1]
-    if len(lines) < 4 or not lines[0].startswith("Repository:"):
+    if lines and lines[0].startswith("Repository:"):
+        lines = lines[1:]
+    if len(lines) < 3:
         return None
-    repository = lines[0][len("Repository:"):].strip()
-    found = BASE_HEAD.match(lines[1])
-    if not repository or not found:
+    found = BASE_HEAD.match(lines[0])
+    if not found:
         return None
-    i = 2
+    i = 1
     if lines[i] == "Commits:":
         i += 1
         while i < len(lines) and lines[i].startswith("- "):
@@ -170,7 +177,7 @@ def parse(text: str):
     body = "\n".join(lines[i + 2:])
     if not title or not body.strip():
         return None
-    return {"repository": repository, "base": found.group("base"), "head": found.group("head"), "title": title,
+    return {"base": found.group("base"), "head": found.group("head"), "title": title,
             "body": body}
 
 
