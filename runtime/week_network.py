@@ -9,7 +9,8 @@
                                 StepFailure `platform_differs`
   data_of(ctx, platform)        the platform's data file, else StepFailure `platform_unknown`
   limits(ctx, platform)         the image limits of that file, else StepFailure `platform_unknown` or `platform_key_missing`
-  images_not_ready(rows, total) the StepFailure `images_not_ready` of `attach-image`: `rows` are the calendar's rows whose image cannot go out, of `total` posts that need one
+  images_not_ready(rows, total) the StepFailure `images_not_ready` of `attach-image`: `rows` are (calendar row, {"limit", "found", "allowed"}) for the images that cannot go out, of
+                                `total` posts that need one
 
 Each failure carries the sentence a person reads (`next`) and its phrase (`said`), which runtime/refusal_note.py says in the person's language.
 
@@ -33,7 +34,9 @@ DATA_MAX = 256 * 1024
 TYPE_KEYS = ("name", "extensions", "magic_hex")
 CONFIG_KEYS = ("media.max_bytes", "media.types", "media.post_image.width", "media.post_image.height")
 MISSING = object()
-NOT_READY = "WEEK_IMAGES_NOT_READY"      # a number, a number and the calendar's rows: nothing of a post
+NOT_READY = "WEEK_IMAGES_NOT_READY"      # counts and the calendar's rows: nothing of a post
+LIMIT_GROUPS = {"missing": "missing", "ambiguous": "several", "bytes": "wrong", "type": "wrong", "extension": "wrong", "unreadable": "wrong",
+                "width": "wrong", "height": "wrong"}      # an image's limit (step_attach_image.LIMITS), and the part of the sentence that lists its row
 OTHER, TWO, NO_IMAGES = "WEEK_NETWORK_OTHER", "WEEK_NETWORK_TWO", "WEEK_NETWORK_NO_IMAGES"
 
 
@@ -42,8 +45,11 @@ def _refusal(code: str, field: str, key: str, platform: str):
 
 
 def images_not_ready(rows: list, total: int):
-    values = {"count": str(len(rows)), "total": str(total), "rows": ", ".join(str(n) for n in rows)}
-    return steps.StepFailure("images_not_ready", "image", "", phrases.en(NOT_READY).format(**values), said=(NOT_READY, values))
+    values = {"count": str(len(rows)), "total": str(total)}
+    for group in ("missing", "several", "wrong"):
+        values[group] = ", ".join(str(n) for n, why in rows if LIMIT_GROUPS[why["limit"]] == group) or "-"
+    detail = "; ".join(f"line {n}: {why['limit']}" + "".join(f", {key} {why[key]}" for key in ("found", "allowed") if why[key] is not None) for n, why in rows)
+    return steps.StepFailure("images_not_ready", "image", "", phrases.en(NOT_READY).format(**values), detail=detail, said=(NOT_READY, values))
 
 
 def _folder(ctx: steps.Context) -> str:

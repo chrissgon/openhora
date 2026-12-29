@@ -1675,7 +1675,7 @@ WD_SUN: Sun
 WD_THU: Thu
 WD_TUE: Tue
 WD_WED: Wed
-WEEK_IMAGES_NOT_READY: 3 of 4 posts have no image that can go out: lines 8 of the calendar. Nothing was changed. Fix the image, or write "text only" in that line, under "Material and source". Then start this step again.
+WEEK_IMAGES_NOT_READY: 3 of 4 posts have no image that can go out. Lines of the calendar with no image: <missing>. With more than one image: <several>. With an image of the wrong size or type: <wrong>. Nothing was changed. Fix the image, leave only one in the results document, or write "text only" in that line, under "Material and source". Then start this step again.
 WEEK_NETWORK_NO_IMAGES: openhora cannot prepare images for social-x yet. Cancel this week, or plan it for another network.
 WEEK_NETWORK_OTHER: The calendar is not for social-x. In docs/marketing/calendar.md, write social-x in the line "Network", then start this step again.
 WEEK_NETWORK_TWO: The calendar names more than one network. In docs/marketing/calendar.md, leave only social-x in the line "Network", then start this step again.

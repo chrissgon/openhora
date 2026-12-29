@@ -41,7 +41,8 @@ The week form (PB23): `{"platform", "week"}` with `week` an ISO week `YYYY-Www`.
 - It reads their images from `docs/design/results/social-<week>.md`.
 - A post whose calendar row's `Material and source` cell says `text only` is text only.
 - Any other post is an image post. Its image is the file named in the results document under `docs/design/results/social-<week>/`, at any depth, whose name without its extension is the post's content key, with an extension of `png`, `jpg`, `jpeg` or `gif`. When each of the post's files has a `round-<n>` folder, those of the highest round are kept (the design skill saves one folder for each round). None is the limit `missing`; more than one left is the limit `ambiguous`.
-- When any image post has no image that can go out, the step fails `images_not_ready` before it writes anything, and its sentence names the calendar's rows. The person repairs the image, or writes `text only` in the row, and retries the task (EDGE-18: no card ever offers an image post without its image).
+- When any image post has no image that can go out, the step fails `images_not_ready` before it writes anything. Its sentence names the calendar's rows by reason (no image, more than one, wrong size or type); the exact limit of each row is in the failure's `detail`, which is not stored. The person repairs the image, or writes `text only` in the row, and retries the task (EDGE-18: no card ever offers an image post without its image).
+- A post that the step once marked `- Status: blocked (image <limit>)` goes back to `draft` when its image is attached; any other block stays.
 
 The kind is `unattended`: a routine or a round may start it without the person, because it has no external effect. It reads files and writes only
 its footprint (the posts it attaches an image to) through the engine's `write_file`, and reads only through the engine's `read_file`.
@@ -79,6 +80,8 @@ IMAGE_PATH = re.compile(r"docs/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*")
 FENCE = re.compile(r"^```[\w-]*\s*$")
 IMAGE_LINE = re.compile(r"^\s*-\s*Image:")
 STEP = "attach"
+LIMITS = ("missing", "ambiguous", "bytes", "type", "extension", "unreadable", "width", "height")      # the closed list; week_network.LIMIT_GROUPS says each in the sentence
+OLD_BLOCK = re.compile(r"^(\s*-\s*Status:)\s*blocked \(image (?:%s)\)\s*$" % "|".join(LIMITS))      # what this step wrote before it refused the week
 IMAGE_TYPES = ("png", "jpg", "gif")      # the types whose header this module can read
 
 
@@ -239,6 +242,18 @@ def with_image_line(text: str, image: str) -> str:
     return "\n".join(kept + lines[end:])
 
 
+def without_old_block(text: str) -> str:
+    """The content text with the header's first `- Status:` line back to `draft`, when it is the block this step once wrote for an image;
+    any other status, a person's `blocked` among them, stays."""
+    lines = text.split("\n")
+    end = next((i for i, line in enumerate(lines) if FENCE.match(line)), len(lines))
+    for i in range(end):
+        if re.match(r"^\s*-\s*Status:", lines[i]):
+            lines[i] = OLD_BLOCK.sub(r"\1 draft", lines[i])
+            break
+    return "\n".join(lines)
+
+
 def week_images(results_text: str, week: str) -> dict:
     """{stem: [paths]}: every image path the results document names under `docs/design/results/social-<week>/`, de-duplicated, in the order found,
     grouped by the file's name without its extension."""
@@ -326,7 +341,7 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
         post, image = item["post"], item["image"]
         if week_form and item["refusal"] is not None:     # no image, or two: the post is refused with no image to judge
             refused.append({"post": post, "image": None, **item["refusal"]})
-            rows.append(item["n"])
+            rows.append((item["n"], refused[-1]))
             continue
         if image is None:
             text_only.append(post)
@@ -349,8 +364,8 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
                 entry["applied"] = why[3]      # the key the size limit came from
             refused.append(entry)
             if week_form:
-                rows.append(item["n"])
-    if week_form and rows:      # before the first write; the sentence holds numbers only, so nothing of a post enters a note
+                rows.append((item["n"], entry))
+    if week_form and rows:      # before the first write; numbers and closed words only, so nothing of a post enters a note
         raise week_network.images_not_ready(rows, sum(1 for i in items if i["image"] is not None or i["refusal"]))
     writes = []
     for post, image, digest in pending:        # every post file is read before one is written, so a missing one writes nothing
@@ -360,6 +375,8 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
         except UnicodeDecodeError:
             raise steps.StepFailure("post_not_text", "post") from None
         changed = with_image_line(text, image)
+        if week_form:
+            changed = without_old_block(changed)
         if changed != text:
             writes.append((post, changed))
         attached.append({"post": post, "image": image, "sha256": digest})
