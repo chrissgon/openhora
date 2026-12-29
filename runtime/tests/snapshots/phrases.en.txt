@@ -769,6 +769,7 @@ MC_REPLY_NOT_WORDED: I could not word this reply, so the card shows your own wor
 ML_LIST_MOVED: The list I showed has changed since: ask for the list again, then tell me the number.
 MODEL_ADD_NOTICE: We have not tested model-x. Each step it does waits for you, unless you let an agent or a routine go on alone.
 MODEL_GONE: The model chosen for this task is not available to your account. Choose another one and start the task again.
+MODEL_LIMIT_ABOVE: One task of model-x may cost at most <ceiling> dollars. Write a smaller amount, or 0 for no limit.
 MODEL_NOT_ADDED: This project does not have the model model-x yet. It is added once, in the terminal, with the command other-model.
 MODEL_NO_PRICE: I do not know the price of model-x, so I cannot limit in dollars what it spends. Give its price with the command other-model.
 MODEL_NO_SMALL_PRICE: I do not know the price of <small>, a small model that model-x uses by itself, so I cannot limit in dollars what it spends. Write --price unknown: the limit of a task is then a number of tokens.
@@ -843,7 +844,9 @@ NOT_SENT_BACK: #12 cannot go back to be fixed. Only code that a review did not a
 NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was done.
 NO_CARD: Act on the card sent to you (send /pending).
 NO_LIMIT_CONSENT: model-x works with no limit in money, as you chose. On a paid key, the limits of paid keys stay.
-NO_LIMIT_NOTICE: With 0, openhora takes away the limit in money of model-x, also when it goes on without you.\nOn a subscription, a task can use all that is left of your account, and can try up to <tries> times.\nOn a paid key it is real money, and the limits of paid keys stay.\nPlans you have already approved keep their limit. Approved routines that may use this model need your approval again.\nWork you started without a plan follows the new rule from its next task on.
+NO_LIMIT_KEPT_TOKENS: <amount> tokens
+NO_LIMIT_KEPT_USD: <amount> dollars
+NO_LIMIT_NOTICE: With 0, openhora takes away the limit in money of model-x, also when it goes on without you.\nOn a subscription, a task can use all that is left of your account, and can try up to <tries> times.\nOn a paid key it is real money, and the limits of paid keys stay.\nPlans you have already approved keep a limit: <ceiling> for each task with no amount of its own. Approved routines that may use this model need your approval again.\nWork you started without a plan follows the new rule from its next task on.
 NO_LIMIT_NO_PRICE: We do not know the price of this model: what it uses is shown in tokens, not in dollars.
 NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
 NO_REPLY: (no reply)
@@ -1164,6 +1167,7 @@ PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
 PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PR_DOCUMENTS_WAIT: These documents are not part of this pull request. They only change in the project when you approve:
+PR_FILES_NOT_PLACED: This work also changed the files below, but the new text did not go into the project. Saying yes does not put it there. You can ask for those changes in a new request, once this work is in the project:
 PR_FILES_NOT_REVIEWED: These files changed after the last review, and no review read them as they are now. Read them before you approve:
 PR_FILES_SET_ASIDE: This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:
 PR_FILE_REMOVED: (removed)
@@ -1265,6 +1269,7 @@ REVIEW_LEFT_OPEN: The review of this work left points open: 3. They are listed b
 REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.
+REVIEW_NO_LINE: The platform did not find, in the review, a serious problem on a line of a changed file, so the work cannot go back by itself.
 REVIEW_REPAIR_FAILED: The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.

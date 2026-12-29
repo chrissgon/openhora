@@ -135,18 +135,24 @@ def account(ctx: dict, request_id: int):
 
 def run_ceiling(facts: dict, mine, free: bool):
     """The ceiling in dollars of one run of a model (#1590), the one rule of the run itself, of the plan's card (ops_large.most) and of the
-    money of a request: the person's own `limit_usd` of a model they added, else `task_ceiling_usd` of its gate entry. None for a model whose
-    money limit the person took away for this run (free), or whose price they say nobody knows. facts: lab.reference; mine: the person's
-    settings of the model, or None."""
-    if free or (mine or {}).get("price") == other_models.UNKNOWN:
+    money of a request: the person's own `limit_usd`, else `task_ceiling_usd` of its gate entry. For a model of the workbench's own list their
+    amount only lowers that ceiling, whatever the file says. None for a model whose money limit the person took away for this run (free), or,
+    of a model they added, whose price they say nobody knows. facts: lab.reference; mine: the person's settings of the model, or None."""
+    mine, outside = mine or {}, facts.get("outside")
+    if free or (outside and mine.get("price") == other_models.UNKNOWN):
         return None
-    return (mine or {}).get("limit_usd") or facts.get("task_ceiling_usd")
+    own, most = mine.get("limit_usd"), facts.get("task_ceiling_usd")
+    if not own:
+        return most
+    return own if outside or most is None else min(own, most)
 
 
 def ceiling_of(ctx: dict, task: dict, routing: dict, requested=None) -> tuple:
     """(run_ceiling of this task's run, the settings of no limit or None): what a run given this routing has."""
     zero = ops_models.unlimited(ctx, task, routing["model"], requested)      # the person wrote 0 for this model: no amount of its own stops the run
     mine = routing.get("other")
+    if mine is None:      # a model of the workbench's own list: what the person wrote for it is in the project's settings alone
+        mine = (ctx["cfg"].get("other_models") or {}).get(routing["model"])
     if zero is None and mine is None:
         return lab.reference(routing["model"]).get("task_ceiling_usd"), None
     return run_ceiling(lab.reference(routing["model"]) if zero is None else {}, mine, zero is not None), zero

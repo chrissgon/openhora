@@ -43,7 +43,7 @@ def test_the_person_writes_zero_reads_what_it_means_and_accepts_it(own, typed): 
     assert shown["written"] is False and listed(own["project"]) is None and "--limit-usd 0" in shown["next"]
     assert shown["limit_usd"] == 0 and shown["limit_tokens"] is None
     tries = lab.reference(OWN)["retries"] + 1
-    assert shown["no_limit"] == phrases.en("NO_LIMIT_NOTICE").format(model=OWN, tries=tries).split("\n") and len(shown["no_limit"]) == 5
+    assert shown["no_limit"] == phrases.en("NO_LIMIT_NOTICE").format(model=OWN, tries=tries, ceiling="5.00 dollars").split("\n") and len(shown["no_limit"]) == 5
     assert shown["notice"] == phrases.en("MODEL_ADD_NOTICE").format(model=OWN) and f"up to {tries} times" in shown["no_limit"][1]
     assert add(own["project"], limit_usd=typed)["accepted"] is True
     [settings] = listed(own["project"]).values()
@@ -264,18 +264,18 @@ def test_the_run_of_a_listed_model_counts_without_a_stop_also_when_auto_chose_it
     assert seen[0]["usd"] == 1e9
 
 
-def test_no_other_amount_is_taken_for_a_listed_model_whatever_its_id_looks_like(own, monkeypatch):  # noqa: F811
+def test_nothing_but_the_limit_in_money_is_taken_for_a_listed_model_whatever_its_id_looks_like(own, monkeypatch):  # noqa: F811
     listed_now = json.loads((st.REPO / "evals" / "eval-gate.json").read_text(encoding="utf-8"))["models"]
     others = [name for name in listed_now if not other_models.takes(ROOT, name)]
     for name in others:
         assert other_models.checked(ROOT, {name: {"limit_usd": 0}})
-        for settings in ({}, {"limit_usd": 8}, {"limit_usd": 0, "web": True}):
+        for settings in ({}, {"limit_usd": 0.001}, {"limit_usd": 0, "web": True}):
             with pytest.raises(ValueError):
                 other_models.checked(ROOT, {name: settings})
     assert others
     monkeypatch.setitem(GATE, OWN, {**GATE["m"]})      # an id of the form a person can add, listed by now
     monkeypatch.setattr(lab, "resolve_model", lambda model=None: model or "m")
-    for more in ({}, {"limit_usd": "8"}, {"limit_usd": "0", "web": True}):
+    for more in ({}, {"limit_usd": "0", "web": True}):
         with pytest.raises(ops.OpsError, match="only its limit in money"):
             add(own["project"], OWN, **more)
 
