@@ -579,8 +579,8 @@ def costs(project: str, since: str | None = None) -> dict:
     "usd_reserved", "runs_total_today"}]} (the caps carry the day's use in the words of `agents`). The runs
     are read task by task (the store's runs_since has no token count and no run folder) and the token counts of a
     run from its own folder (runtime/costs.py, usage_of): a folder outside <data_dir>/task-runs/ is not read, and the
-    run is unknown. recomputed_usd is computed from the prices of the one price table (runtime/prices.json; price says their
-    source, the day they were read, their age and whether they are stale) and is None, never a guess, for a model with no price or a group with a run of unknown usage
+    run is unknown. recomputed_usd is the dollars the key proxy counted when the run ran and, for a run with none, what its token counts cost at the prices of the one price table
+    (runtime/prices.json; price says their source, the day they were read, their age and whether they are stale), so a row may add the prices of two days; it is None, never a guess, for a model with no price or a group with a run of unknown usage
     (unknown_runs counts them). A model the person added has the dollars its key proxy counted, also when the table prices it, and `price_from`: `you` for a
     price they typed, `unknown` when they said nobody knows it; unknown_runs then counts the runs with no whole count in dollars. A run whose key proxy could not count every answer is counted from what it did count, a
     lower bound, and lower_bound_runs counts such runs; the run's own report is never read in place of the proxy's count
