@@ -129,6 +129,14 @@ def b_tolerance(f):
     return str(f.proof["tolerance"])
 
 
+def b_result_gain(f):
+    return str(f.proof["min_result_gain"])
+
+
+def b_result_ceiling(f):
+    return f"{f.proof['result_ceiling']:.2f}"
+
+
 def b_gate_values(f):
     return f"threshold {f.proof['threshold']}, tolerance {f.proof['tolerance']}, {f.proof['runs_per_case']} runs per case"
 
@@ -359,7 +367,7 @@ def b_route_default(f, name="mkt-social-copy"):
 
 
 BLOCKS = {
-    "skills": b_skills, "commit": b_commit, "full-range": b_full_range, "threshold": b_threshold, "tolerance": b_tolerance, "gate-values": b_gate_values,
+    "skills": b_skills, "commit": b_commit, "full-range": b_full_range, "threshold": b_threshold, "tolerance": b_tolerance, "result-gain": b_result_gain, "result-ceiling": b_result_ceiling, "gate-values": b_gate_values,
     "models-n": b_models_n, "external-skills": b_external, "guard-assertions": b_guards,
     "dial": b_dial, "dial-key": b_dial_key, "ledger": b_ledger, "proof-figures": b_proof_figures, "lab-models": b_lab_models,
     "claim-rows": b_claim_rows, "evidence-rows": b_evidence_rows, "status-excerpt": b_status_excerpt, "result-card": b_result_card,

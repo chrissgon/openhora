@@ -390,9 +390,15 @@ const REFRESH_EDITS = {
     {"op": "text", "ref": "Site proof refresh 2026-11-23", "match": " (counted 2026-11-05)", "with": ""},
     {"op": "text", "ref": "Site proof refresh 2026-11-23", "match": "# 88 files, 2,215 run lines at the snapshot of 2026-11-05", "with": "# one file for each test event; the count grows with every test"},
     {"op": "drop", "ref": "Site proof refresh 2026-11-23", "match": "88"},
+    {"op": "text", "ref": "The gate has a third condition, the result gain (2026-12-29); the widget simulates the other two", "match": "both means are taken per case first. Move the runs.", "with": "both means are taken per case first. On the checks about the result itself, it must also do better than the runs without the skill, by at least 0.1. This gain is not asked when the runs without the skill already score 0.90 or more. A core skill is judged on following the platform's rules instead. Move the runs."},
+    {"op": "text", "ref": "The gate has a third condition, the result gain (2026-12-29); the widget simulates the other two", "match": "Not simulated here: guard assertions,", "with": "Not simulated here: the result gain, guard assertions,"},
+    {"op": "text", "ref": "The gate has a third condition, the result gain (2026-12-29); the widget simulates the other two", "match": "The gate passes", "with": "Both conditions here pass"},
   ],
   "how-its-built": [
     {"op": "text", "ref": "Site proof refresh 2026-11-23", "match": "skills carry this line (counted 2026-11-05).", "with": "skills carry this line."},
+  ],
+  "glossary": [
+    {"op": "text", "ref": "The gate has a third condition, the result gain, and no gain is asked at the ceiling (2026-12-29)", "match": "by more than the tolerance (0.05). A partial test never moves the gate.", "with": "by more than the tolerance (0.05). On the checks about the result itself, it must also do better than the runs without the skill, by at least 0.1. This gain is not asked when the runs without the skill already score 0.90 or more. A core skill is judged on following the platform's rules instead. A partial test never moves the gate."},
   ],
 };
 
