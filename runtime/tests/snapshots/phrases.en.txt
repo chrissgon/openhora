@@ -1332,6 +1332,7 @@ STATE_WAIT_ITEM: plan "Quarterly review" (decision 42)
 STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
 STEP_DID_NOT_SAY: This step did not say whether it finished all of its work, so the work stopped here. Read below what it did. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART: This step says that part of its work is not done, so the work stopped here. The end of its text says what is missing. You can release it anyway, cancel the request, or answer here to have the step go on.
+STEP_START_AGAIN: Start this step again. If it stops in the same place, cancel this request.
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
 TAP_REPLACED: This card was replaced by a newer one, so nothing was done. Use the newer card.
