@@ -468,6 +468,8 @@ def other_model(project: str, model: str, price: str | None = None, price_source
     if remove:
         if model not in have:
             raise core.OpsError(f"{model} is not in other_models of this project: there is nothing to take out", 2)
+        if not (lab.outside_entry(model) or other_models.no_limit(have[model])):      # a lower amount of a listed model: nothing was given for it
+            holders, stops = {"agents": [], "routines": []}, None
         clear_routines()
         return _change_file(ctx, cfg, project, lambda raw: (raw["other_models"].pop(model), clear(raw)), False, True, accept,
                             {"model": model, "removed": True, "consents_cleared": holders, "routines_stopped": stops})
@@ -510,7 +512,9 @@ def other_model(project: str, model: str, price: str | None = None, price_source
     if free:      # what ends such a run beside the person
         asked = lab.reference(model)
         answer["time_limit"] = {"seconds_each_try": asked["timeout_seconds"], "tries": asked["retries"] + 1}
-        answer["no_limit"] = phrases.text("NO_LIMIT_NOTICE", cfg, model=model, tries=asked["retries"] + 1).split("\n") + ([phrases.text("NO_LIMIT_NO_PRICE", cfg)] if bare else [])
+        most = outside.get("task_ceiling_usd")      # what a plan approved before keeps; every model of the list and every adapter has one
+        answer["no_limit"] = phrases.text("NO_LIMIT_NOTICE", cfg, model=model, tries=asked["retries"] + 1,
+                                          ceiling=phrases.decimal(f"{most:.2f}", cfg) if most else "-").split("\n") + ([phrases.text("NO_LIMIT_NO_PRICE", cfg)] if bare else [])
     if not accept:
         return {**answer, "written": False, "next": core._command("other-model", project, model=model, price=price, price_source=price_source,
                                                                   limit_usd=limit_usd, limit_use=limit_use, web=web, accept=True)}

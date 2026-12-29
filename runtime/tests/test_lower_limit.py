@@ -176,6 +176,33 @@ def test_the_limit_of_a_paid_key_still_holds_when_it_is_the_smaller(ran, monkeyp
     assert ops.run_next(ran["path"])["status"] == "ok" and given(ran) == [amount]
 
 
+def test_a_plan_approved_under_a_lower_amount_gets_the_ceiling_after_the_0_and_the_notice_says_so(ran):
+    add(ran["project"], "m", limit_usd="0.8")
+    approved_task(ran, with_limit(timeout_seconds=60))
+    said = add(ran["project"], "m", limit_usd="0")["no_limit"]
+    assert "Plans you have already approved keep a limit: 5.00 dollars for each task with no amount of its own." in "\n".join(said)
+    plan_starts(ran, "ok 0.01")
+    assert ops.run_next(ran["path"])["status"] == "ok" and given(ran) == ["5.00"]
+
+
+def test_taking_out_a_lower_amount_ends_no_consent_and_stops_no_routine(mine):
+    path = str(mine["project"])
+    add(mine["project"], "m", limit_usd="0.8")
+    ops.set_model(path, "business", "m", consent=True, accept=True, channel="terminal")
+    ctx = ops_core.context(path)
+    ctx["store"].routine_add(ctx["conn"], name="mine", flow="single", params={}, schedule={"every": "day", "at": "08:00"}, model="m", consent=True)
+    done = add(mine["project"], "m", remove=True)
+    assert done["consents_cleared"] == {"agents": [], "routines": []} and done["routines_stopped"] is None
+    ctx = ops_core.context(path)
+    assert "consent" in agent_of(mine) and [r["consent"] for r in ctx["store"].routines_list(ctx["conn"])] == [1] and listed(mine["project"]) == {}
+
+
+def test_taking_out_the_0_ends_the_consents_as_before(mine):
+    add(mine["project"], "m", limit_usd="0")
+    ops.set_model(str(mine["project"]), "business", "m", consent=True, accept=True, channel="terminal")
+    assert add(mine["project"], "m", remove=True)["consents_cleared"]["agents"] == ["business"] and "consent" not in agent_of(mine)
+
+
 # --- the plan's card and the money of a request -------------------------------------------------------------------------------------------------
 
 
