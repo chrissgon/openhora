@@ -37,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autonomy  # noqa: E402  (the same folder: the review skill and the verdicts that pass)
 import changeset  # noqa: E402
 import earlier_answers  # noqa: E402  (a text the person did not write, as a prompt may hold it)
+import held_documents  # noqa: E402  (what a run left waiting for the yes)
 import lab  # noqa: E402
 import operations  # noqa: E402
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
@@ -105,6 +106,18 @@ def changed(outputs, pairs) -> list:
         moved |= {p for p in set(was) | set(now) if was.get(p) != now.get(p)}
         moved |= set((start or {}).get("removed") or []) ^ set(made["removed"])
     return sorted(p for p in moved if not skill_meta.matches(outputs, p))
+
+
+def only_reviewed(ctx: dict, task: dict, run_dirs: list) -> bool:
+    """Whether every run of this review left all but its declared outputs as it found it, in the change set and among the documents that
+    wait for the yes; False when that is not known."""
+    try:
+        outputs = skill_meta.declared(os.path.join(core.ROOT, "skills", task["skill"]))["outputs"]
+        runs = [run["run_dir"] for run in core._stored(ctx, ctx["store"].task_runs_list, task["id"]) if run["status"] == "ok"]
+        waiting = [entry["path"] for folder in runs for entry in held_documents.load(folder, unsaid=True)]
+        return changed(outputs, changeset.of_task(run_dirs, task["id"])) == [] and all(skill_meta.matches(outputs, path) for path in waiting)
+    except (changeset.ChangesetError, held_documents.HeldError, skill_meta.SkillError, OSError, TypeError):
+        return False
 
 
 def points(texts, start) -> bool:
