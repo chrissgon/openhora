@@ -1,0 +1,6 @@
+{
+  "package": "leftovers-4",
+  "table": {
+    "TASK_DAY_MONEY": "This task stopped because its agent reached the amount it may spend today. It did not finish, and nothing entered your project. Tomorrow the agent has its full daily amount again, and you can start the task again. If the work is large, or to go on today, first raise the amount this agent may spend in a day, in the project's settings."
+  }
+}

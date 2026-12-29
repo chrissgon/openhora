@@ -188,12 +188,12 @@ def test_the_run_that_stops_for_money_opens_one_decision_that_holds_the_rest(mon
 def test_a_yes_adds_the_amount_once_and_retries_the_stopped_task(money):
     rid, tasks, _out = stopped_by_money(money)
     item = decisions(money, rid)[0]
-    done = ops.approve(money["path"], item["id"])
+    done = ops.approve(money["path"], item["id"], channel="terminal")
     assert done["retried"] == [tasks["two"]["id"]] and states(money, rid)["two"] == "ready"
     account = request_money.account(ops_core.context(money["path"]), rid)
     assert account["total"] == 2.60 and account["open"] is None
     with pytest.raises(ops.OpsError):
-        ops.approve(money["path"], item["id"])
+        ops.approve(money["path"], item["id"], channel="terminal")
     assert request_money.account(ops_core.context(money["path"]), rid)["total"] == 2.60
     assert ops.run_task(money["path"], tasks["two"]["id"])["status"] == "ok"
 
@@ -317,7 +317,7 @@ def test_a_yes_retries_every_run_the_money_stopped(money):
     for started in [claim(money, tasks["one"]), claim(money, tasks["two"])]:
         assert body(ctx, {**started, "child": False})["failure"]["reason"] == phrases.en("REQUEST_MONEY_STOPPED")
     [asked] = decisions(money, rid)
-    assert sorted(ops.approve(money["path"], asked["id"])["retried"]) == sorted(t["id"] for t in tasks.values())
+    assert sorted(ops.approve(money["path"], asked["id"], channel="terminal")["retried"]) == sorted(t["id"] for t in tasks.values())
 
 
 def test_a_stop_at_the_count_of_tokens_is_not_the_end_of_the_money(money, monkeypatch):

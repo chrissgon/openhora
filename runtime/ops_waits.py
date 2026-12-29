@@ -53,6 +53,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autonomy  # noqa: E402  (the review skill: a repair and its review wait for no other request, #1449)
 import brand_texts  # noqa: E402  (the one input a card asks the person for)
 import operations  # noqa: E402  (the table: the channel policy, operations.permitted)
+import ops_actor  # noqa: E402  (a yes to more money names its channel)
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
@@ -349,8 +350,8 @@ def only_on_plans(item: dict, go_ahead, sha256=None, channel=None, policy=None, 
     A plan approved from a messaging app or the MCP mode carries its hash: the tap, the typed command or the tool call names exactly
     what the person saw (an acceptance has none; the bridge binds it to the card, runtime/messaging.py). `sender` (POL-2) is the messaging sender who
     acted (operations.sender_key): the policy is asked for that sender's profile, never for the channel's alone."""
-    if channel == "mcp" and (item.get("payload") or {}).get("what") == request_money.WHAT:
-        raise core.OpsError(MONEY_NOT_FROM_MCP.format(verb="approve"), 1)
+    if (item.get("payload") or {}).get("what") == request_money.WHAT:      # more money is a yes that names its channel, as a standing approval's
+        ops_actor.only_in(("terminal", "page"), channel, MONEY_NOT_FROM_MCP.format(verb="approve"))
     if go_ahead and item["kind"] != "plan":
         raise core.OpsError(f"pending decision {item['id']} is a {item['kind']}: go ahead is said on the tasks of a plan", 2)
     if item["kind"] == "plan" and channel not in operations.NETWORKED_PLAN_CHANNELS and networked_steps(item) \

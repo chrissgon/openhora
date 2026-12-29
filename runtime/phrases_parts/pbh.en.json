@@ -1,0 +1,19 @@
+{"package": "pbh", "table": {
+  "PBH_READY": "{count} posts are ready for you to publish by hand.",
+  "PBH_POST": "{day} {time} {zone}, {place}",
+  "PBH_STATE_TO_POST": "to post",
+  "PBH_STATE_LATE": "late",
+  "PBH_STATE_POSTED": "posted",
+  "PBH_HEAD_TEXT": "Text",
+  "PBH_HEAD_COMMENT": "First comment",
+  "PBH_HEAD_IMAGE": "Image",
+  "PBH_NOT_READY": "Not ready: {reason}.",
+  "PBH_WHY_SIZE": "the image is {found} pixels {side}, and it must be {allowed}",
+  "PBH_SIDE_HIGH": "high",
+  "PBH_SIDE_WIDE": "wide",
+  "PBH_WHY_NO_IMAGE": "its image was not made",
+  "PBH_AFTER": "After you publish it, tell me the post's address.",
+  "PBH_NONE": "There is no post for you to publish by hand.",
+  "PBH_PROGRESS_COUNT": "To publish by hand: {count}.",
+  "PBH_PROGRESS": "To publish by hand: {count}. The next one: {day} {time} {zone}."
+}}

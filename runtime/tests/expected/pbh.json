@@ -1,0 +1,16 @@
+{
+  "package": "pbh",
+  "add": {
+    "operations_table.PUBLIC_MODULES": [
+      "ops_posts_by_hand"
+    ],
+    "mcp.CHANNEL_ARG": [
+      "posts-by-hand",
+      "posted"
+    ],
+    "interpreter_coverage.INTERNAL": [
+      "posts-by-hand",
+      "posted"
+    ]
+  }
+}

@@ -203,6 +203,7 @@ import traceback
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import brand_texts  # noqa: E402  (#1453: an answer that holds a credential is refused before the card closes)
+import team_limit  # noqa: E402  (a plan inside the accepted limit starts at once: `route`)
 import ops_large  # noqa: E402  (the most a run of a task may use, for the plan the person named)
 import ops_plan_level  # noqa: E402  (the level of a plan: `plan-level`, and the refusal of a replaced plan; #1450)
 from ops_plan_level import plan_level  # noqa: E402,F401  (the operation `plan-level`)
@@ -1079,7 +1080,7 @@ def config(project: str) -> dict:
             "data_dir": cfg["data_dir"], "messaging": cfg["messaging"], "channels": cfg["channels"], "policies": cfg["policies"],
             "channel_profiles": cfg["channel_profiles"], "language": cfg.get("language"), "text_limit": cfg["text_limit"], **ops_simple_route.router_view(cfg), **({"google_folders": cfg["google_folders"]} if cfg.get("google_folders") else {}),
             **policy_grants.view(got(policy_widening.EFFECTIVE), got(policy_widening.LEGACY), cfg, accepted is not None, got(policy_widening.ACCOUNTS),
-                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"))}   # POL-1/POL-2: grants, widening, its hash, warnings
+                                     got(policy_widening.KEY) or policy_widening.PENDING_SECRET, got(policy_widening.FALLBACKS), got("config:conversation"), got(policy_widening.TEAM_LIMIT))}   # POL-1/POL-2: grants, widening, its hash, warnings
 
 
 def task(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:
@@ -1116,7 +1117,7 @@ def progress(project: str, since: str | None = None, channel: str | None = None,
     executed = core._stored(ctx, ctx["store"].approvals_list, status="executed")
     now_progress = progress_calc.progress([t for t in tasks if t["parent_id"] is None], tasks, pending_rows, now)
     period = progress_calc.summary(tasks, runs, pending_rows, executed, start, end)
-    return {"progress": now_progress, "summary": period, "text": progress_calc.render(now_progress, period)}
+    return {"progress": now_progress, "summary": period, "text": _progress_text(ctx, channel, sender, progress_calc.render(now_progress, period))}
 
 
 # --- stage 3: the route, the plan, its approval ------------------------------------------------------------------
@@ -1168,7 +1169,7 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
         try:
             if channel in ops_say.QUEUING_CHANNELS and ops_say.waiting(ctx):  # first in, first out
                 raise core.RunBusy("older lines or requests wait for the planning agent", 1)
-            return ops_requests._route_request(ctx, request_id)
+            return team_limit.routed(ctx, ops_requests._route_request(ctx, request_id), channel)
         except core.RunBusy:
             if channel not in ops_say.QUEUING_CHANNELS:
                 raise
@@ -1185,8 +1186,8 @@ def route(project: str, request_id: int, flow: str | None = None, channel: str |
         raise core.OpsError(f"no plan can be built: {e}", 1) from None
     opened = core._stored(ctx, ctx["store"].plan_open, request_id, title=decision["title"], body=decision["body"],
                           payload=decision["payload"])
-    return {"routed": True, "pending_id": opened["pending_id"], "source": "named", "flow": loaded["flow"],
-            "cancelled": opened["cancelled"], "recovered": []}
+    return team_limit.routed(ctx, {"routed": True, "pending_id": opened["pending_id"], "source": "named", "flow": loaded["flow"],
+                                   "cancelled": opened["cancelled"], "recovered": []}, channel)
 
 
 EFFECT_CHANNELS = operations.EFFECT_CHANNELS  # the channels an effect may be approved from (decision D8, extended); the source is operations.py
@@ -1543,9 +1544,10 @@ from ops_files import file_create, file_replace, file_save  # noqa: E402,F401
 # The text of a file found by its name in the folders the project lists for the person's accounts (runtime/ops_file_read.py, slice S8).
 from ops_file_read import file_read  # noqa: E402,F401
 # A question of general information answered by a web search, one run of the research skill with web access (runtime/ops_research.py, slice R2-F1).
-from ops_research import (  # noqa: E402,F401      # BL2a: `research_stop` ends the sender's own search by their stop word (not an operation of the table)
+from ops_research import (  # noqa: E402,F401      # BL2a: `research_stop` and `research_stop_end` end the sender's own search by their stop word (not operations of the table)
     research,
     stop as research_stop,
+    stop_end as research_stop_end,
 )
 from source_names import (  # noqa: E402,F401      # BL5D: the plain names a phone shows for the sources; not an operation of the table
     for_project as source_names,
@@ -1564,6 +1566,7 @@ from ops_media import captions_edit, captions_read, media_in, media_list, video_
 from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
 from ops_post_image import post_image, read_image  # noqa: E402,F401  (PB19: the image of a post for a messaging card; helpers, not operations)
 from ops_handover import handovers_due, handover_parts, handover_sent, handover_reminded, handover_mark  # noqa: E402,F401  (PB29: a week published by hand on a messaging app; helpers, not operations)
+from ops_posts_by_hand import posts_by_hand, posted, _progress_text  # noqa: E402,F401  (the posts to publish by hand, in the terminal and on the page)
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_checklist import video_checklist, video_phone_checklist  # noqa: E402,F401  (VQ-P10c: the recording checklist)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)

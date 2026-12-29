@@ -417,10 +417,12 @@ CHG_LARGE: o arquivo antigo é grande demais para procurar chaves nele, então a
 CHG_LINE_CODED: Caracteres invisíveis na linha acima, escritos como códigos: 3
 CHG_LINE_LAST: (o arquivo termina sem quebra de linha)
 CHG_LINE_MASKED: linha não mostrada: parece ter uma chave
+CHG_LINE_MORE: Mostrar mais 3 caracteres
 CHG_LINE_PROJECT: antes, isto era outro projeto dentro deste, na versão 0123456789abcdef
 CHG_LONG: Todas as linhas juntas são longas demais para mostrar de uma vez. Leia um arquivo por vez: acrescente --file e o caminho dele.
 CHG_MASKED: Linhas não mostradas porque parecem ter uma chave: 3
 CHG_NOT_TEXT_OF_REFUSED: A versão recusada de um arquivo não faz parte da alteração. Só o nome e o motivo são mostrados.
+CHG_ON_THE_PAGE: Para ler as linhas alteradas, abra este cartão na página.
 CHG_REFUSED_COMMIT: O projeto não tem mais a versão que serviu de base para esta alteração (<commit>), então nada é mostrado.
 CHG_REFUSED_DIFFERENT: Os arquivos guardados do cartão 42 não são os mesmos de quando o cartão foi criado, então nada é mostrado.
 CHG_REFUSED_FILE: O arquivo docs/notes.md foi recusado e não faz parte da alteração do cartão 42: the file is too large.
@@ -697,6 +699,7 @@ LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
 LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
 LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
 LEVEL_YOURS: Você escolheu o tamanho.
+LEVEL_YOURS_SECURITY: Esta mudança mexe com segurança. Você escolheu o tamanho.
 LINE_BROKE: Algo deu errado, e talvez eu não tenha terminado o que você pediu. Antes de enviar de novo, envie "/pending" para ver o que espera por você.
 LP_AGAIN_REJECT: Enviei de novo o pedido de aprovação #42. Para recusar, toque no botão dele ou diga "não" logo depois.
 LP_AGAIN_RELEASE: Enviei de novo a entrega #42. Para liberar, use o botão dela.
@@ -1022,6 +1025,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Abrir a página
 PAGE_LINE: Resolva isso na página da plataforma.
+PBH_AFTER: Depois de publicar, me diga o endereço do post.
+PBH_HEAD_COMMENT: Primeiro comentário
+PBH_HEAD_IMAGE: Imagem
+PBH_HEAD_TEXT: Texto
+PBH_NONE: Não há post para você publicar à mão.
+PBH_NOT_READY: Não está pronto: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: Para publicar à mão: 3. O próximo: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: Para publicar à mão: 3.
+PBH_READY: 3 posts estão prontos para você publicar à mão.
+PBH_SIDE_HIGH: altura
+PBH_SIDE_WIDE: largura
+PBH_STATE_LATE: atrasado
+PBH_STATE_POSTED: publicado
+PBH_STATE_TO_POST: para publicar
+PBH_WHY_NO_IMAGE: a imagem não foi feita
+PBH_WHY_SIZE: a imagem tem <found> pixels de <side>, e precisa ter <allowed>
 PEND_CARD_TITLE: Pergunta do assistente
 PEND_DISMISS_REPLY: Para dispensar, responda à mensagem dela com "/reject" e o número dela.
 PEND_DISMISS_TYPED: Para dispensar, envie "/reject" e o número dela.
@@ -1199,6 +1219,7 @@ REFUSED_PR_NOT_OPENED: O pull request não foi aberto.
 REFUSED_PR_NOT_SET_UP: Este projeto não diz onde o código dele fica guardado. Coloque isso nas configurações do projeto e responda aqui para tentar de novo.
 REFUSED_PR_NO_CHANGES: Ele não tem mudanças para enviar. Responda aqui com o que mudar.
 REFUSED_PR_TEXT_FORM: O texto dele não está na forma esperada. Responda aqui para que seja escrito de novo.
+REFUSED_PR_TEXT_LACKS: Falta no texto dele uma linha que é obrigatória, a que começa com "one line of text". Responda aqui para que seja escrito de novo.
 REFUSED_PR_TEXT_MISSING: Não foi possível ter certeza de qual é o texto dele. Responda aqui para que seja escrito de novo.
 REJECTED: #42 rejeitada.
 RELEASED: #42 liberada.
@@ -1335,6 +1356,7 @@ STATE_WAIT_ITEM: plan "Quarterly review" (decisão 42)
 STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
 STEP_DID_NOT_SAY: Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_LEFT_A_PART: Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
+STEP_LEFT_A_PART_MAY_PASS: Esta etapa diz que uma parte do trabalho dela não foi feita. O fim do texto diz o que falta. Se ela estiver esperando por você, você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_START_AGAIN: Comece este passo de novo. Se ele parar no mesmo lugar, cancele este pedido.
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
@@ -1342,10 +1364,21 @@ TAP_REPLACED: Este pedido de aprovação foi trocado por um mais novo, então na
 TASK_COST_PAUSED: O limite da conta que roda o modelo foi atingido no meio desta tarefa. Ela usou cerca de <spent> de <limit> dólares, e o que sobrou é pouco para refazer o trabalho. Nada foi guardado. Se você começar de novo mais tarde, ela pode usar até mais <limit> dólares.
 TASK_COST_STOPPED: Esta tarefa parou para não passar do limite de custo dela. Ela usou cerca de <spent> de <limit> dólares e não terminou. Nada foi guardado. Se você começar de novo, ela pode usar até mais <limit> dólares.
 TASK_COST_UNKNOWN: Esta tarefa parou no meio, e não deu para saber quanto ela usou dos <limit> dólares dela. Para não passar do limite, ela não começou de novo sozinha. Nada foi guardado. Se você começar de novo, ela pode usar até mais <limit> dólares.
+TASK_DAY_MONEY: Esta tarefa parou porque o agente dela chegou ao valor que pode gastar hoje. Ela não terminou, e nada entrou no seu projeto. Amanhã o agente volta a ter o valor inteiro do dia, e você pode começar a tarefa de novo. Se o trabalho for grande, ou para continuar hoje, aumente antes o valor que esse agente pode gastar por dia, nas configurações do projeto.
 TASK_LIMIT_TOKENS: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_TOKENS_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
+TEAM_STARTED: Este plano cabe no limite que você aprovou, então o trabalho já começou. Este pedido pode usar até <usd> dólares. Para parar tudo: /cancel move the review
+TEAM_WAITS: Este plano está fora do seu limite: it is the only free slot. Nada começou. Ele espera a sua aprovação.
+TEAM_WHY_AGENT: o agente planner não está no limite
+TEAM_WHY_COST: não dá para saber quanto uma tarefa custa
+TEAM_WHY_OTHER: este tipo de pedido sempre espera você
+TEAM_WHY_PART: uma parte do pedido ficou sem plano, ou falta um arquivo
+TEAM_WHY_SECURITY: a mudança pode mexer com a segurança
+TEAM_WHY_SKILL: uma tarefa usa uma habilidade que não está no limite
+TEAM_WHY_STOPPED: o agente planner está parado
+TEAM_WHY_WEB: uma tarefa lê arquivos seus e usa a internet
 TEXT_LIMIT_FILE_LEFT: O arquivo que veio junto não foi guardado.
 TEXT_LIMIT_POINT: .
 TEXT_LIMIT_WAY_FILES: Envie em partes menores ou como arquivo.

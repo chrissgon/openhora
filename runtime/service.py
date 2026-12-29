@@ -326,6 +326,8 @@ ROUTES = (
     _route("GET", "/projects/{p}/status", "status", take=()),
     _route("GET", "/projects/{p}/pending", "pending", take=()),
     _route("GET", "/projects/{p}/pending/{id}", "pending", bind={"pending_id": "id"}, take=()),
+    # SHOW-CHANGES-2: the changed lines of a card. Text of the project under the token: it may cross the LAN socket, as the card itself does (not in operations.LAN_REFUSED_OPS).
+    _route("GET", "/projects/{p}/pending/{id}/changes", "changes", bind={"pending_id": "id"}, take=("file",), query_max=QUERY_VALUE_LIMIT),
     _route("POST", "/projects/{p}/pending/{id}/answer", "answer", bind={"pending_id": "id"}),
     _route("POST", "/projects/{p}/pending/{id}/release", "release", bind={"pending_id": "id"}),
     _route("POST", "/projects/{p}/pending/{id}/approve", "approve", bind={"pending_id": "id"}),
@@ -363,6 +365,8 @@ ROUTES = (
     _route("POST", "/projects/{p}/agents/{name}/consent", "give-consent", bind={"agent": "name"},
            take=("model", "mode", "config_sha256", "warning_sha256")),
     _route("GET", "/projects/{p}/progress", "progress"),
+    _route("GET", "/projects/{p}/posts-by-hand", "posts-by-hand", take=("handover_id",)),
+    _route("POST", "/projects/{p}/posts-by-hand/posted", "posted", take=("handover_id", "address")),      # limit L88: the person says where the post is
     _route("GET", "/projects/{p}/agents", "agents", take=()),
     _route("GET", "/projects/{p}/conversation", "conversation", take=("conversation", "after")),
     _route("GET", "/projects/{p}/skills", "skills", take=()),
