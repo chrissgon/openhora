@@ -47,6 +47,7 @@ import ops_core as core
 import ops_send_back
 import ops_waits
 import autonomy
+import daily_limit
 import dispatcher
 import documents
 import earlier_answers  # noqa: E402
@@ -521,11 +522,12 @@ def _recover(ctx: dict, holding_route: bool = False) -> dict:
 # --- one task run -----------------------------------------------------------------------------------------------------
 
 
-def run_task(project: str, task_id: int, requested=None, checked: bool = True) -> dict:
+def run_task(project: str, task_id: int, requested=None, checked: bool = True, past_the_limit: bool = False) -> dict:
     """Run one named task in this process: take its lock, end what dead processes left, admit and claim it under the claim
     lock, run it, write back the documents it returned. What it returns is what `run_next` returns; a refusal is
     {"ran": None, "reason", "held"} (held: the reason is one of the words of the held tasks, not an error). `checked`
-    false is the person's own start: the daily caps are not asked, the rest is. `requested` is the model the person asked
+    false is the person's own start: of the agent's rules only the daily caps are asked, and `past_the_limit` starts this
+    one run although a cap is reached (runtime/daily_limit.py). `requested` is the model the person asked
     for this run (a checked id or "auto", ops_models.check_word), which wins over the request's, the task's, the agent's and the
     project's default.
 
@@ -533,7 +535,7 @@ def run_task(project: str, task_id: int, requested=None, checked: bool = True) -
     `_child_answer` and its errors by `core.for_file`: no words of the content. The variable is taken out before anything is started."""
     child = os.environ.pop(STARTED_BY, None) == DISPATCHER and checked
     if not child:
-        return _run_task(project, task_id, requested, checked)
+        return _run_task(project, task_id, requested, checked, past_the_limit=past_the_limit)
     try:
         return _child_answer(_run_task(project, task_id, requested, checked, child=True))
     except core.NotStarted as e:
@@ -560,14 +562,14 @@ def _child_answer(out: dict) -> dict:
     return said
 
 
-def _run_task(project: str, task_id: int, requested, checked: bool, child: bool = False) -> dict:
+def _run_task(project: str, task_id: int, requested, checked: bool, child: bool = False, past_the_limit: bool = False) -> dict:
     ctx = core.context(project)
     cfg = ctx["cfg"]
     if _is_step(ctx, task_id):   # a step task runs no skill: it has its own process, `run-step` (runtime/ops_steps.py)
         return importlib.import_module("ops_steps").run_step(project, task_id, unattended=checked)
     with core._task_lock(cfg, task_id):
         recovered = _recover(ctx)
-        started = _start(ctx, task_id, requested, checked)
+        started = _start(ctx, task_id, requested, checked, past_the_limit)
         if started.get("ran", True) is None:
             return {**started, "recovered": recovered["tasks"], "pending": len(core._stored(ctx, ctx["store"].pending_list))}
         out = {**_task_run_module()._run_body(ctx, {**started, "child": child}), "recovered": recovered["tasks"]}
@@ -585,7 +587,7 @@ def _is_step(ctx: dict, task_id: int) -> bool:
         return False
 
 
-def _start(ctx: dict, task_id: int, requested, checked: bool) -> dict:
+def _start(ctx: dict, task_id: int, requested, checked: bool, past_the_limit: bool = False) -> dict:
     """Admit, claim and open the run row of one task, under the claim lock. The slow work (the task, its skill, the secret
     store, the routing) is done before the lock. Returns the run's start (what ops_task_run._run_body takes), or a refusal
     {"ran": None, "reason", "held"}."""
@@ -614,13 +616,8 @@ def _start(ctx: dict, task_id: int, requested, checked: bool) -> dict:
             cache = {}
             running = [r for r in running_and_effects(ctx, cache) if r["id"] != task_id]
             holders = core._stored(ctx, store.task_slot_holders)
-            if checked and prepared is not None and task.get("agent") in cfg["area_agents"]:
-                found = _agents_of_the_day(ctx, keys).get(task["agent"])
-                if found is not None:
-                    ok, why = autonomy.may_start(task["agent"], cfg["area_agents"], found["facts"], found["spent"],
-                                                 prepared["routing"]["billing"])
-                    if not ok:
-                        return {"ran": None, "reason": why, "held": True, "task": task_id}
+            if prepared is not None and (held := daily_limit.hold(ctx, task, prepared["routing"]["billing"], _agents_of_the_day(ctx, keys), checked, past_the_limit, requested)):
+                return held
             ok, why = parallel.admit(item_of(task, cache, cfg), running, holders, cfg["area_agents"], cfg["max_running"])
             if not ok or (prepared is not None and (why := request_money.gate(ctx, task, prepared["routing"], requested))):      # the money, for a start by hand too
                 return {"ran": None, "reason": why, "held": True, "task": task_id}
@@ -641,10 +638,10 @@ def _start(ctx: dict, task_id: int, requested, checked: bool) -> dict:
         return {**started, "unattended": checked}   # a task the dispatcher starts is unattended; run-next is the person's own start
 
 
-def run_next(project: str, requested=None) -> dict:
+def run_next(project: str, requested=None, past_the_limit: bool = False) -> dict:
     """The person's verb: end what dead processes left, read the documents platform, pick the oldest ready task that the
     rules of the slots let in (only to choose; the real check is made under the claim lock) and run it in this process.
-    Nothing admissible: {"ran": None, "reason"} naming why. Works on a project with no area agents."""
+    Nothing admissible: {"ran": None, "reason"} naming why. A task at a daily cap is passed over (daily_limit). Works with no area agents."""
     ctx = core.context(project)
     cfg, store = ctx["cfg"], ctx["store"]
     recovered = _recover(ctx)
@@ -663,12 +660,14 @@ def run_next(project: str, requested=None) -> dict:
     cache, waits = {}, ops_waits.waiting_for(ctx)
     ready = [t for t in core._stored(ctx, store.tasks_list) if t["state"] == "ready" and t["parent_id"] is not None
              and t["id"] not in waits]
-    chosen, why = None, []
+    chosen, why, capped, at_cap = None, [], None, daily_limit.of_next(ctx, requested, _agents_of_the_day)
     if ready:
         running = running_and_effects(ctx, cache)
         holders = core._stored(ctx, store.task_slot_holders)
         for task in sorted(ready, key=lambda t: t["id"]):
             ok, word = parallel.admit(item_of(task, cache, cfg), running, holders, cfg["area_agents"], cfg["max_running"])
+            if ok and not past_the_limit and (cap := at_cap(task)):      # before the money, which asks the person
+                ok, word, capped = False, cap, capped or (task, cap)
             if ok and not (word := request_money.gate_next(ctx, task, requested)):
                 chosen = task["id"]
                 break
@@ -677,9 +676,10 @@ def run_next(project: str, requested=None) -> dict:
         reason = "no task is ready" if not ready else "nothing may start now: " + "; ".join(why)
         out = {"ran": None, "reason": ops_waits.explain(ctx, None, reason) if not ready else reason,
                "recovered": recovered["tasks"], "pending": len(core._stored(ctx, store.pending_list))}
+        out.update(daily_limit.named(ctx, *capped, "run-next", requested) if capped else {})
         return {**out, "documents": pulled} if pulled is not None else out
-    out = run_task(project, chosen, requested=requested, checked=False)
-    out["recovered"] = list(dict.fromkeys(recovered["tasks"] + list(out.get("recovered") or [])))
+    out = run_task(project, chosen, requested=requested, checked=False, past_the_limit=past_the_limit)
+    out.update(recovered=list(dict.fromkeys(recovered["tasks"] + list(out.get("recovered") or []))), **daily_limit.passed_over(capped))
     if pulled is not None:
         if out.get("ran") is None:
             out["pulled"] = pulled  # a refusal keeps its own "documents": the ones not taken

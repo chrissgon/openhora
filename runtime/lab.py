@@ -47,6 +47,7 @@ import load_once
 import math
 import os
 import other_models
+import path_rule
 import prices as price_table
 import re
 import shutil
@@ -911,11 +912,17 @@ def standing(skill: str) -> dict:
             "evidence_images": sorted(images)}
 
 
-def carries_settings(rel: str) -> bool:
+def carries_settings(rel: str, known=()) -> bool:
     """True when a part of the relative path rel is one of the names that carry a tool's settings, by the lab's own
-    list (harness_settings()): such a path never enters a run and never leaves one in a change set."""
-    names = set(settings_names())
-    return any(part in names for part in str(rel).replace("\\", "/").split("/"))
+    list (harness_settings()): such a path never leaves a run in a change set. The names are asked in the one form a disk may read
+    them (path_rule.on_disk). known holds the paths the project already has: one of them whose name is a tool's only in that form,
+    and begins with no dot, is the project's own file (`docs/context.md`), and may be changed."""
+    names = settings_names()
+    parts = str(rel).replace("\\", "/").split("/")
+    if any(part in names for part in parts):
+        return True
+    alike = {name.casefold() for name in names} & {path_rule.on_disk(part) for part in parts}
+    return any(name.startswith(".") for name in alike) or bool(alike) and rel not in known
 
 
 def readable(cwd: str, rel: str) -> bool:

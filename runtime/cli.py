@@ -12,8 +12,8 @@ Usage:
   python3 runtime/cli.py approve  --project <dir> --id <pending id> [--sha256 <plan hash> | --sha256 <effect hash>]
   python3 runtime/cli.py reject   --project <dir> --id <pending id> [--note <text>]
   python3 runtime/cli.py deps     --project <dir>
-  python3 runtime/cli.py run-next --project <dir> [--model <id>|auto]
-  python3 runtime/cli.py run-task --project <dir> --task <task id> [--model <id>|auto]
+  python3 runtime/cli.py run-next --project <dir> [--model <id>|auto] [--past-the-limit]
+  python3 runtime/cli.py run-task --project <dir> --task <task id> [--model <id>|auto] [--past-the-limit]
   python3 runtime/cli.py run-step --project <dir> --task <task id> [--unattended]
   python3 runtime/cli.py media-in --project <dir> --path <file>
   python3 runtime/cli.py media-list --project <dir>
@@ -57,6 +57,8 @@ Usage:
   python3 runtime/cli.py pending  --project <dir> [--id <pending id>]
   python3 runtime/cli.py answer   --project <dir> --id <pending id> (--text <text> | --text-file <file>) [--with-comments]
   python3 runtime/cli.py release  --project <dir> --id <pending id>
+  python3 runtime/cli.py posts-by-hand --project <dir> [--handover <post id>]
+  python3 runtime/cli.py posted   --project <dir> --handover <post id> --address <address>
   python3 runtime/cli.py retry    --project <dir> --task <task id>
   python3 runtime/cli.py cancel   --project <dir> --request <request id>
   python3 runtime/cli.py stop-task --project <dir> --task <task id>
@@ -157,7 +159,7 @@ request   records what you want. With --flow, plans it from the flow file flows/
           request waits for its route. A flow of the project, a flow with a step and a flow with parameters are not started
           this way: record the request, then route it (route --flow), so that you approve the plan by its hash.
           --language <tag> (two lower-case letters, optionally a hyphen and two upper-case letters: en, pt-BR) is your choice of the
-          language its deliverables are written in; the plan shows it ("Language: en (requested)") and its hash covers it. Without
+          language its deliverables are written in; the plan shows it ("Language of the documents: en (requested)") and its hash covers it. Without
           it the project's `language` setting decides (en when none is set); a language asked for in a message or an answer does not.
 route     plans a request that waits for its route. Without --flow: one run of the router, which only chooses the
           work (it calls a model, like run-next; nothing it writes comes back); a route it gives
@@ -197,11 +199,14 @@ run-next  runs the next ready task that the rules of the slots let in (runtime/p
           max_running at once, each agent up to its max_parallel, never two that write the same file. Start it with
           the secret store's library available, as the eval runner is started:
             uv run --with keyring==25.7.0 python3 runtime/cli.py run-next --project <dir>
+          At an agent's daily limit (max_runs_per_day, max_usd_per_day) it starts nothing and says which limit;
+          --past-the-limit starts that one run.
 run-task  runs one named task in this process (--task <id>): what the dispatcher starts for every task it runs, one process
           each. It takes the task's lock, ends what dead processes left, and admits and claims the task under the claim
-          lock; a task that was refused (not ready, waiting, a document not taken, a cap) is not run and exits 4, except
-          when the reason is one of the words of the held tasks (a slot, the project's limit, an artifact in use), which
-          exits 0 and prints it. A person uses run-next.
+          lock; a task that was refused (not ready, waiting, a document not taken) is not run and exits 4, except when the
+          reason is one of the words of the held tasks (a daily limit, a slot, the project's limit, an artifact in use),
+          which exits 0 and prints it. Typed by a person it stops at a daily limit as run-next does, and --past-the-limit
+          starts that one run. A person uses run-next.
 run-step  runs one named step task in this process (--task <id>), as run-task runs a task: what the dispatcher starts for every step
           task. A step task runs no skill and calls no model: code runs its steps (runtime/steps.py), the kind of the task names
           them (today `ingest`, which brings a version of a source into the project), and the task is `done`, `failed` (resumable at
@@ -337,6 +342,9 @@ release   releases a delivery (a pending decision of kind review): the task is d
           becomes ready. The delivery stays a draft: releasing is not approving. A run that wrote a document
           and still asks (ending draft_with_questions) opens a review too: release it as it stands, its open
           questions left in it, or answer it. A run that wrote nothing and asks opens a question: answer it.
+posts-by-hand  lists the posts to publish by hand, in the order of their slots, and the posts of the newest week that are not ready, with why. With
+          --handover <post id>, one whole: the text and the first comment alone between two lines, so that they copy clean, and the image's path.
+posted    records the address of a post you published by hand (--handover <post id> --address <address>); it publishes nothing.
 retry     makes a failed or blocked task ready again.
 go-ahead  (--task <id>) ends the derived waits of a task that waits for another request's task, and records your decision in
           the state file; an `after` request is yours and stays unless you add --drop-after, which ends it for that task.
@@ -889,8 +897,11 @@ def main(argv=None) -> int:
     if row["name"] == "changes":
         print(ops.changes_text(out))
         return 0
-    json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
-    print()
+    if row["name"] == "posts-by-hand":      # plain text, so that a post's text copies clean
+        print(out["text"])
+    else:
+        json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
+        print()
     if row["name"] in ("set-mode", "set-model") and isinstance(out, dict) and out.get("warning"):
         print(f"consent recorded for {out['agent']}: {out['warning']}", file=sys.stderr)  # the warning the consent answered, once more
     if row["name"] in ("run-task", "run-step") and out.get("ran") is None and not out.get("held"):
