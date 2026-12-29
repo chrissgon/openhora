@@ -70,7 +70,8 @@ def test_the_senders_own_search_is_cancelled_by_their_stop_and_its_reply_says_it
     run = Blocked(research, monkeypatch)
     item = pending_items.find(key(research), "research-run")
     assert item is not None and set(item["state"]) == {"request_id"}, "the record holds the request id and nothing of the question"
-    assert ops_research.stop(research["path"], ASKER_KEY) is True
+    assert ops_research.stop(research["path"], ASKER_KEY) is True and run.cancelled == [], "the first half only marks"
+    ops_research.stop_end(research["path"], ASKER_KEY)
     assert [id_ for id_, _ in run.cancelled] == [item["state"]["request_id"]]
     cfg = ops_core.context(research["path"])["cfg"]
     assert run.end() == phrases.text("RS_CANCELLED", cfg)
@@ -109,13 +110,15 @@ def test_a_sender_without_the_group_research_stops_nothing_and_no_run_means_fals
 
 
 def test_ops_exposes_the_brake_and_it_is_not_an_operation_of_the_table():
-    assert ops.research_stop is ops_research.stop
-    assert "research_stop" not in {row["call"] for row in st.load("operations").OPERATIONS}
+    assert ops.research_stop is ops_research.stop and ops.research_stop_end is ops_research.stop_end
+    assert not {"research_stop", "research_stop_end"} & {row["call"] for row in st.load("operations").OPERATIONS}
 
 
 def test_vacuity_a_stop_that_ignores_the_key_cancels_another_senders_search(research, monkeypatch):
     two_researchers(research)
     run = Blocked(research, monkeypatch)
     monkeypatch.setattr(ops_research, "_binding", lambda project, sender: key(research, ASKER_KEY))      # the planted fault: whoever asks reaches the one search
-    assert ops_research.stop(research["path"], OTHER_KEY) is True and len(run.cancelled) == 1, "the assertion of the test above can fail"
+    assert ops_research.stop(research["path"], OTHER_KEY) is True
+    ops_research.stop_end(research["path"], OTHER_KEY)
+    assert len(run.cancelled) == 1, "the assertion of the test above can fail"
     run.end()
