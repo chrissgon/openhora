@@ -317,6 +317,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/reminders.py` | Reminders, the pure part (package RM-1): what a person types, as a moment and a text, and the rules that decide whether a reminder is still to be sent. |
 | `runtime/request_money.py` | The money of a request (issue 1032, package 2). |
 | `runtime/research_reply.py` | The reply of a web research, written by code (slice R2-F1): what the research skill left becomes a few plain lines and the links of its sources. |
+| `runtime/review_open.py` | What a review of the code left open, read by code from the review's own file, so that the card of the pull request says it (review-open). |
 | `runtime/roles.py` | The skills the runtime names, as data: runtime/roles.json, read and checked. |
 | `runtime/route_pass.py` | The route pass (S41-11, SPEC-S41-11-BRAKE): what the decide leg of a line hands to the route leg so that the interpreter is asked once. |
 | `runtime/router.py` | The router step of the task runtime: what code reads of the route lines. |

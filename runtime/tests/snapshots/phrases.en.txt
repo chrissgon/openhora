@@ -1239,6 +1239,8 @@ RETRY_NOTHING: Number 12 cannot run again now: only a task that failed or was st
 RETRY_READY: Task 12 is already ready to run.
 REVIEW_ASKS_CHANGES: The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_ASKS_CHANGES_AUTO: The review asked for changes. See below what it found. Where your settings allow it, the work goes back without you to be fixed and reviewed again. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_LEFT_NOT_READ: The platform could not read the whole review of this work, so there may be open points that are not shown here. Read photo.png before you approve.
+REVIEW_LEFT_OPEN: The review of this work left points open: 3. They are listed below. If you approve, the work goes on as it is. The platform does not know whether a later step solved them.
 REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.

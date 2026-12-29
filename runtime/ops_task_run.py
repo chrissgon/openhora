@@ -70,6 +70,7 @@ import plan
 import prices as price_table
 import refusal_note
 import request_money
+import review_open
 import skill_meta
 import small_text  # noqa: E402  (S6: text too small on a post's image, told on the card)
 import sources
@@ -622,7 +623,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                                 "response_file": os.path.join(result["outputs"], "response.md"), "body_cut": cut,
                                 "body_masked": masked}}
         if skill == autonomy.REVIEW_SKILL:
-            decision["payload"]["verdict"] = verdict
+            decision["payload"].update(verdict=verdict, review_open=review_open.read(*_written_texts(result, meta)))
         if back:
             decision["payload"].update(send_back=back, review_files=review_files)
         if notes:
@@ -802,7 +803,7 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
             payload["notes"] = notes + list(decision["payload"].get("notes") or [])
             cut = refusal_note.noted(notes, cut)
         return {**decision, "body": f"{refusal_note.opening(reason, said)}\n\n{cut}", "payload": payload}
-    doc = kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"])
+    doc = {**kind.document(effect, cfg, request, parsed, chosen, task, gate_found["payload_sha256"]), **review_open.left(ctx, task)}
     if moved:
         doc = {**doc, "project_moved": True}      # only when it applies: every other document keeps its form and its hash
     if chosen.get("left_out_earlier"):      # what an earlier try did and this pull request does not carry
@@ -821,7 +822,7 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),
                "changeset_dir": chosen["dir"], "payload_file": gate_found["payload_file"],
                "effect": {"opened": True, **kind.summary(doc)}, **({"lists": lists} if (lists := [key for key, name in refusal_note.LISTS.items() if doc.get(name)]) else {})}
-    notes = [n for n in payload.pop("notes", None) or [] if n[0] == refusal_note.UNTESTED]      # the one note such a card carries, above what the hash covers
+    notes = review_open.notes(doc) + [n for n in payload.pop("notes", None) or [] if n[0] == refusal_note.UNTESTED]      # above what the hash covers
     if notes:
         payload["notes"] = notes
     return {"kind": "effect", "title": kind.title(doc)[:200], "body": refusal_note.noted(notes, kind.body(doc, digest)),
@@ -843,7 +844,6 @@ def _gate_payload(result: dict, dest: str, tmp_files, kind) -> dict:
     if result.get("tmp") and os.path.isdir(result["tmp"]) and not os.path.islink(result["tmp"]):
         shutil.rmtree(result["tmp"])
     return out
-
 
 
 # --- the code of a run: git in the project, the change set, the dependency sets ------------------------------------------------

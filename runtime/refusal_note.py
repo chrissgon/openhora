@@ -15,7 +15,7 @@ the place of the error, so the stored text itself says whether it is that note.
   unexpected(error)            that note, in English: what is stored; `error` is what ops_core.place makes
   limit_stopped(result, limit)  the note of a task stopped at a limit it did not name (a key of LIMIT), in English
   cost_stopped(key, limit, spent)  the note of a task stopped by its cost limit (a key of COST), in English: said the same way
-A run whose card says something on top (why a review waits, or that a web run did not see the project's other files) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {}], a
+A run whose card says something on top (why a review waits, or that a web run did not see the project's other files) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {field: value}], a
 key of RUN), and its body begins with the English sentences.
 
   noted(notes, body)           the body with the English sentences of `notes` before it: what is stored
@@ -86,7 +86,9 @@ SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: wi
 NUMBER = re.compile(r"[1-9][0-9]*")
 MONEY_OF_REQUEST = "REQUEST_MONEY_STOPPED"      # a task stopped because the money of its request ran out (runtime/request_money.py)
 GONE = "MODEL_GONE"      # a task whose model, one the person added, the provider does not offer to the account
-UNTESTED = "MODEL_UNTESTED"      # the one note an approval card carries: it is no part of what is approved
+UNTESTED = "MODEL_UNTESTED"      # a note an approval card carries: it is no part of what is approved
+ON_APPROVAL = (UNTESTED, "REVIEW_LEFT_OPEN", "REVIEW_LEFT_NOT_READ")      # the notes such a card may carry (what the review left open: runtime/review_open.py)
+RUN += ON_APPROVAL[1:]      # they only tell
 NOT_GIVEN = "- not given to this task: "      # begins each line of the list of the files that look like they hold a key, on the person's card
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
@@ -251,7 +253,7 @@ def opening(why: str, said) -> str:
 
 
 def noted(notes: list, body: str) -> str:
-    return "".join(phrases.en(key) + "\n\n" for key, _fields_of in notes) + body
+    return "".join(phrases.en(key).format(**fields) + "\n\n" for key, fields in notes) + body
 
 
 def asks(item: dict) -> bool:
@@ -316,7 +318,7 @@ def decision(item: dict, cfg=None, tag=None) -> dict:
     item = _lists(item, cfg, tag)
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
-    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and notes == [[UNTESTED, {}]])
+    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and isinstance(notes, list) and all(n[:1] and n[0] in ON_APPROVAL for n in notes))
     with_notes = allowed and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
     said_notes = "".join(_text(n, cfg, tag) + "\n\n" for n in notes) if with_notes else ""
     if with_notes and body.startswith(noted(notes, "")):

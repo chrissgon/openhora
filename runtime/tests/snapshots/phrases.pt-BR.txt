@@ -1239,6 +1239,8 @@ RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que fa
 RETRY_READY: A tarefa 12 já está pronta para rodar.
 REVIEW_ASKS_CHANGES: A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_ASKS_CHANGES_AUTO: A revisão pediu mudanças. Veja abaixo o que ela encontrou. Se as suas configurações permitirem, o trabalho volta sem você para ser corrigido e revisado de novo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_LEFT_NOT_READ: A plataforma não conseguiu ler toda a revisão deste trabalho, então pode haver pontos em aberto que não aparecem aqui. Leia photo.png antes de aprovar.
+REVIEW_LEFT_OPEN: A revisão deste trabalho deixou pontos em aberto: 3. Eles estão na lista abaixo. Se você aprovar, o trabalho segue como está. A plataforma não sabe se uma etapa posterior resolveu algum deles.
 REVIEW_MAY_GO_BACK: No terminal, você também pode mandar o trabalho de volta para ser corrigido e revisado de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_NOT_TESTED: Não testamos o model-x, que faz a revisão. Leia a revisão dele com cuidado.

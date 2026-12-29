@@ -1,0 +1,4 @@
+{"package": "review-open", "table": {
+  "REVIEW_LEFT_OPEN": "A revisão deste trabalho deixou pontos em aberto: {count}. Eles estão na lista abaixo. Se você aprovar, o trabalho segue como está. A plataforma não sabe se uma etapa posterior resolveu algum deles.",
+  "REVIEW_LEFT_NOT_READ": "A plataforma não conseguiu ler toda a revisão deste trabalho, então pode haver pontos em aberto que não aparecem aqui. Leia {file} antes de aprovar."
+}}

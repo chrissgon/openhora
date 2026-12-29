@@ -197,11 +197,24 @@ def document(effect: str, cfg: dict, request: dict, payload: dict, changeset: di
             "removed": sorted(changeset["removed"])}
 
 
+def _left_open(doc: dict) -> list:
+    """The lines that name what the review left open (runtime/review_open.py), [] when it left nothing."""
+    found = doc.get("review_left") or {}
+    if not found.get("open"):
+        return []
+    out = [f"Left open by the review ({found['open']}):"]
+    for point in found["points"]:
+        first = " ".join(part for part in (point["number"], f"({point['severity']})" if point["severity"] else "", point["where"]) if part)
+        out.append("- " + ": ".join(part for part in (first, point["what"]) if part))
+    more = found["open"] - len(found["points"])
+    return out + ([f"- and {more} more"] if more > 0 else []) + [""]
+
+
 def body(doc: dict, sha256: str) -> str:
-    """What the person reads before approving: the repository, base and head, the title, the body whole, each file
+    """What the person reads before approving: what the review left open, the repository, base and head, the title, the body whole, each file
     with its hash, each removed path, the hash, and the command that approves."""
     nothing_else = "" if doc.get("documents") else ", and nothing else"      # documents that wait change too, and are named below
-    lines = [f"Code opens this pull request after your approval{nothing_else}:", "",
+    lines = [f"Code opens this pull request after your approval{nothing_else}:", "", *_left_open(doc),
              f"Repository: {doc['repo']}", f"Base ← head: {doc['base']} ← {doc['head']}",
              f"Commit: one commit, made by the code provider with your own git and signature, over {doc['project_commit']}",
              f"Title: {doc['title']}", "Body:", doc["body"].rstrip("\n"), "", "Files:"]
