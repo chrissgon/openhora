@@ -188,7 +188,7 @@ def path_of(world, route):
 
 OP_ROUTES = [r for r in service.ROUTES if r["op"] and not r["upload"] and not r["stream"] and not r["download"]]   # the two are tested in test_service_media.py
 VIEW_READS = ("agents", "conversation", "skills", "costs", "connections", "artifacts", "artifact", "artifact-raw", "version", "commands")  # the reads of the views
-READ_OPS = ("status", "pending", "flows", "flow-check", "routines", "task", "progress", "sources", "instructions", "profile", "source-versions", "source-version-file", "attachments", "reminders", "reminder-recipients", "items", "agenda", "task-history",
+READ_OPS = ("status", "pending", "changes", "flows", "flow-check", "routines", "task", "progress", "sources", "instructions", "profile", "source-versions", "source-version-file", "attachments", "reminders", "reminder-recipients", "items", "agenda", "task-history",
             "media-list", "captions-read", "video-download", "video-still", "video-catalogue", "video-checklist", "video-look-still-file", "video-storyboard-file", "video-watch", "video-media-sheet-file", "video-credits", "video-render-scan", "audio-list", "audio-listen-file", "video-media-set") + VIEW_READS
 
 
