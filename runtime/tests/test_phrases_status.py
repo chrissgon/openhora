@@ -67,7 +67,13 @@ def test_a_heading_code_wrote_whole_is_said_in_the_language_and_any_other_headin
     pk.assert_said(phrases.heading(english("TITLE_NO_DELIVERY_ROUTED"), PT_CFG), "TITLE_NO_DELIVERY_ROUTED", PT_CFG)
     pk.assert_said(phrases.heading(english("TITLE_REROUTE_FAILED", k=2), PT_CFG), "TITLE_REROUTE_FAILED", PT_CFG, k=2)
     pk.assert_said(phrases.heading(english("TITLE_REROUTE_ACCEPT", k=3), PT_CFG), "TITLE_REROUTE_ACCEPT", PT_CFG, k=3)
-    for title in ("Plan: flow-demo (3 tasks)", "demo-asks: question", "Pull request: Carry the providers", "The router asks about the budget", "", None):
+    # a pull request's card: only the fixed words are said in the language, the words of the change stay, and the stored title is never touched
+    stored = english("PR_CARD_TITLE", title="Carry the providers")
+    assert stored == "Pull request: Carry the providers"
+    pk.assert_said(phrases.heading(stored, PT_CFG), "PR_CARD_TITLE", PT_CFG, title="Carry the providers")
+    for cfg in (None, {"language": "en"}, {"language": "fr"}):
+        assert phrases.heading(stored, cfg) == stored
+    for title in ("Plan: flow-demo (3 tasks)", "demo-asks: question", "The router asks about the budget", "About a Pull request: the providers", "Pull request: ", "", None):
         assert phrases.heading(title, PT_CFG) == title, title
     for cfg in (None, {"language": "en"}, {"language": "fr"}):
         pk.assert_said(phrases.heading(english("TITLE_ROUTER_ASKS"), cfg), "TITLE_ROUTER_ASKS", None)

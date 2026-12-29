@@ -129,7 +129,7 @@ def mismatch(parsed: dict, cfg: dict, task: dict):
 
 def title(doc: dict) -> str:
     """The title of the pending decision."""
-    return f"Pull request: {doc['title']}"
+    return phrases.en("PR_CARD_TITLE").format(title=doc['title'])      # said in the person's language when shown (phrases.heading)
 
 
 def summary(doc: dict) -> dict:
