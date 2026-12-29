@@ -1,0 +1,6 @@
+{
+  "package": "lower-task-limit",
+  "table": {
+    "MODEL_LIMIT_ABOVE": "One task of {model} may cost at most {ceiling} dollars. Write a smaller amount, or 0 for no limit."
+  }
+}

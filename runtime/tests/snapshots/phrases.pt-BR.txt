@@ -747,6 +747,7 @@ MC_REPLY_NOT_WORDED: Não consegui escrever esta resposta, então o pedido de ap
 ML_LIST_MOVED: A lista que mostrei mudou desde então: peça a lista de novo e depois diga o número.
 MODEL_ADD_NOTICE: Não testamos o model-x. Cada passo que ele faz espera por você, a menos que você deixe um agente ou uma rotina seguir sem você.
 MODEL_GONE: O modelo escolhido para esta tarefa não está disponível para a sua conta. Escolha outro e comece a tarefa de novo.
+MODEL_LIMIT_ABOVE: Uma tarefa do model-x pode custar no máximo <ceiling> dólares. Escreva um valor menor, ou 0 para ficar sem limite.
 MODEL_NOT_ADDED: Este projeto ainda não tem o modelo model-x. Ele é adicionado uma vez, no terminal, com o comando other-model.
 MODEL_NO_PRICE: Não sei o preço do model-x, então não consigo limitar em dólares o gasto dele. Informe o preço com o comando other-model.
 MODEL_NO_SMALL_PRICE: Não sei o preço do <small>, um modelo pequeno que o model-x usa sozinho, então não consigo limitar em dólares o gasto dele. Escreva --price unknown: o limite de uma tarefa passa a ser um número de tokens.

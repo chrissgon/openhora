@@ -747,6 +747,7 @@ MC_REPLY_NOT_WORDED: I could not word this reply, so the card shows your own wor
 ML_LIST_MOVED: The list I showed has changed since: ask for the list again, then tell me the number.
 MODEL_ADD_NOTICE: We have not tested model-x. Each step it does waits for you, unless you let an agent or a routine go on alone.
 MODEL_GONE: The model chosen for this task is not available to your account. Choose another one and start the task again.
+MODEL_LIMIT_ABOVE: One task of model-x may cost at most <ceiling> dollars. Write a smaller amount, or 0 for no limit.
 MODEL_NOT_ADDED: This project does not have the model model-x yet. It is added once, in the terminal, with the command other-model.
 MODEL_NO_PRICE: I do not know the price of model-x, so I cannot limit in dollars what it spends. Give its price with the command other-model.
 MODEL_NO_SMALL_PRICE: I do not know the price of <small>, a small model that model-x uses by itself, so I cannot limit in dollars what it spends. Write --price unknown: the limit of a task is then a number of tokens.

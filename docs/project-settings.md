@@ -143,7 +143,7 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 |---|---|---|
 | `max_running` | tasks at the same time | 1 to 14 |
 | `text_limit` | the characters of a message, a request or an answer you type; a longer one is refused whole, never cut | 1000 to 20000 |
-| `max_cost_usd_per_run` | the spend of one task, on a paid key | more than 0; the platform does not check the value |
+| `max_cost_usd_per_run` | the spend of one task, on a paid key. On a subscription a task stops at the limit of its model; to lower it, see `other-model` (section 13) | more than 0; the platform does not check the value |
 | `research` | each web search, and how many a day | cost 0.01 to 5, seconds 30 to 900, 1 to 100 a day |
 | `file_ask` | each question about one file, and how many a day | the same |
 | `max_runs_per_day` | an agent's runs a day, on a subscription or a free model | 0 or more |
@@ -376,6 +376,7 @@ openhora tests a few models and chooses among them. You may use another one. We 
 | If you want | Add to the command |
 |---|---|
 | Another limit for one task | `--limit-usd 8` |
+| A lower limit for a model openhora tests | `--limit-usd 1.5`, by the full name of the model and with nothing else in the command: from 0.01 up to the most that model may cost for one task. It holds for every task on that model, also when openhora chose it. An amount a flow writes on a task still wins, lower or higher. `--remove` gives the usual limit back |
 | No limit in money | `--limit-usd 0`: a task goes on until it ends, until its time runs out or until you stop it. What it spends is still counted (`costs`). A plan you had already approved keeps its limit, and a routine you had approved stops and asks you again. If the task meets the limit of your account, that start counts as one of its tries. A paid key keeps its own limits: `max_cost_usd_per_run`, which is 0.50 dollars when you wrote nothing, and `max_usd_per_day`. To go back to 5 dollars, run the command again without `--limit-usd`. It works for the models openhora tests too, by their full name and with nothing else in the command: it then holds for every task on that model, also when openhora chose it, and `--remove` brings the limit back |
 | A model whose price openhora does not know | `--price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>`: dollars for a million tokens. If a long request costs more, the command's help says what to write in place of `long=none` |
 | To use it without knowing the price | `--price unknown`: the limit of a task is then a number of tokens (5 million, or what you write with `--limit-use`). A task that has its own limit in dollars does not start on it |

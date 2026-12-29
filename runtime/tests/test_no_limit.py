@@ -264,18 +264,18 @@ def test_the_run_of_a_listed_model_counts_without_a_stop_also_when_auto_chose_it
     assert seen[0]["usd"] == 1e9
 
 
-def test_no_other_amount_is_taken_for_a_listed_model_whatever_its_id_looks_like(own, monkeypatch):  # noqa: F811
+def test_nothing_but_the_limit_in_money_is_taken_for_a_listed_model_whatever_its_id_looks_like(own, monkeypatch):  # noqa: F811
     listed_now = json.loads((st.REPO / "evals" / "eval-gate.json").read_text(encoding="utf-8"))["models"]
     others = [name for name in listed_now if not other_models.takes(ROOT, name)]
     for name in others:
         assert other_models.checked(ROOT, {name: {"limit_usd": 0}})
-        for settings in ({}, {"limit_usd": 8}, {"limit_usd": 0, "web": True}):
+        for settings in ({}, {"limit_usd": 0.001}, {"limit_usd": 0, "web": True}):
             with pytest.raises(ValueError):
                 other_models.checked(ROOT, {name: settings})
     assert others
     monkeypatch.setitem(GATE, OWN, {**GATE["m"]})      # an id of the form a person can add, listed by now
     monkeypatch.setattr(lab, "resolve_model", lambda model=None: model or "m")
-    for more in ({}, {"limit_usd": "8"}, {"limit_usd": "0", "web": True}):
+    for more in ({}, {"limit_usd": "0", "web": True}):
         with pytest.raises(ops.OpsError, match="only its limit in money"):
             add(own["project"], OWN, **more)
 

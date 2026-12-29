@@ -88,12 +88,12 @@ def most(ctx: dict, request: dict):
     def limit(task: dict, model: str):
         facts = lab.reference(model)
         budget = per_run if core._model_billing(facts["model"], facts["adapter"]) in (None, "metered") else None      # as ops_runs._budget
-        mine = (ctx["cfg"].get("other_models") or {}).get(model) or {}      # what the person wrote for a model (runtime/other_models.py)
+        mine = (ctx["cfg"].get("other_models") or {}).get(facts["model"]) or {}      # what the person wrote for a model (runtime/other_models.py)
         if facts.get("outside") and mine.get("price") == other_models.UNKNOWN:
             return None
         # as runtime/ops_task_run.py gives it to the run: a 0 takes the ceiling away from a task the plan marks (ops_models.mark_no_limit),
         # never the task's own amount or a paid key's limit
-        ceiling = request_money.run_ceiling(facts, mine if facts.get("outside") else None, task.get("no_money_limit") == facts["model"])
+        ceiling = request_money.run_ceiling(facts, mine, task.get("no_money_limit") == facts["model"])
         return ops_runs.task_limits(task, budget, ceiling)["max_cost"]
 
     def of(task: dict):

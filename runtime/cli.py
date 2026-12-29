@@ -722,7 +722,7 @@ other-model  adds to the project a model the workbench has not tested, by its fu
           long-over=<tokens> and long-input, long-output, long-cache-read, long-cache-write and long-cache-write-1h in place of
           long=none); or --price unknown: the run is then limited in tokens alone. --limit-usd (an amount never with unknown) and
           --limit-use (a number of tokens) change the limits of one task, all its starts together; --limit-usd 0 is no limit in money, also with unknown (the time limit, your
-          own --limit-use and the limits of a paid key stay), and the one setting a model of the workbench's own list takes; the answer names the agents and routines that hold your
+          own --limit-use and the limits of a paid key stay). A model of the workbench's own list takes --limit-usd alone: 0, or a lower amount up to its own ceiling; the answer names the agents and routines that hold your
           consent for the model, which end when it is taken out, added again, given the web or left with no limit; --web lets a skill that needs the web use it, --remove takes the model out. Then name it: request
           --model, run-next --model, set-model, routine-create --model; never default_model.
 accept-config  records the hash of docs/workbench/runtime.json you accept. Type the hash the refusal shows, after
