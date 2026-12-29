@@ -1163,7 +1163,7 @@ PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
 PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte deste pull request e continuam no projeto:
 PR_DOCUMENTS_WAIT: Estes documentos não fazem parte deste pull request. Eles só mudam no projeto quando você aprovar:
-PR_FILES_NOT_PLACED: Este trabalho também mudou os arquivos abaixo, mas o texto novo não entrou no projeto. Dizer sim não coloca esse texto lá. Para o trabalho ser feito de novo, responda em vez de aprovar:
+PR_FILES_NOT_PLACED: Este trabalho também mudou os arquivos abaixo, mas o texto novo não entrou no projeto. Dizer sim não coloca esse texto lá. Você pode pedir essas mudanças em um pedido novo, depois que este trabalho estiver no projeto:
 PR_FILES_NOT_REVIEWED: Estes arquivos foram alterados depois da última revisão, e nenhuma revisão leu como eles estão agora. Leia cada um antes de aprovar:
 PR_FILES_SET_ASIDE: Esta etapa também alterou estes arquivos. Ninguém conferiu essas alterações, então elas não estão neste pull request. O texto acima pode falar delas: leia antes de aprovar:
 PR_FILE_REMOVED: (removido)

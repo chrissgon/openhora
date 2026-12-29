@@ -1163,7 +1163,7 @@ PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
 PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PR_DOCUMENTS_WAIT: These documents are not part of this pull request. They only change in the project when you approve:
-PR_FILES_NOT_PLACED: This work also changed the files below, but the new text did not go into the project. Saying yes does not put it there. To have the work done again, answer instead of approving:
+PR_FILES_NOT_PLACED: This work also changed the files below, but the new text did not go into the project. Saying yes does not put it there. You can ask for those changes in a new request, once this work is in the project:
 PR_FILES_NOT_REVIEWED: These files changed after the last review, and no review read them as they are now. Read them before you approve:
 PR_FILES_SET_ASIDE: This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:
 PR_FILE_REMOVED: (removed)
