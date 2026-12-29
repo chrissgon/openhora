@@ -1,0 +1,6 @@
+{
+  "package": "real-job-2-repairs-5",
+  "table": {
+    "REFUSED_PR_TEXT_LACKS": "Its text lacks a line that it must have, the one that begins with \"{line}\". Answer here to have it written again."
+  }
+}

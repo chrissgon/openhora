@@ -1,0 +1,7 @@
+{
+  "package": "real-job-2-repairs-5",
+  "table": {
+    "REFUSED_PR_TEXT_LACKS": "Falta no texto dele uma linha que é obrigatória, a que começa com \"{line}\". Responda aqui para que seja escrito de novo."
+  },
+  "same_as_english": []
+}

@@ -1058,7 +1058,7 @@ def level_of(route: dict, flow: dict, root: str) -> dict:
         if tasks not in seen:
             seen.append(tasks)
             offers.append(name)
-    reason = "LEVEL_YOURS" if person else "LEVEL_SECURITY" if security is True else "" if read else "LEVEL_NOT_READ"
+    reason = ("LEVEL_YOURS_SECURITY" if security is True else "LEVEL_YOURS") if person else "LEVEL_SECURITY" if security is True else "" if read else "LEVEL_NOT_READ"
     form = _form(route, flow["flow"], level, root)
     if form.get("asked"):
         reason = "LEVEL_ONE_GO_ASKED" if security is True or person else "LEVEL_ONE_GO_NOT_READ"      # the person knows it and went on: said in the place of why it was in steps
