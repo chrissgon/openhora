@@ -16,7 +16,7 @@ metadata:
   updates: [docs/marketing/calendar.md]
   requires: []
   side_effects: []
-  version: "6.2.0"
+  version: "6.3.0"
 ---
 
 # Social copy
@@ -105,7 +105,7 @@ Progress:
 
 ## Output template
 
-`docs/marketing/content/<YYYY-MM-DD>-<slug>.md`, headings translated into the artifact language; the text inside the blocks is in the post's language. `mkt-vote-round` writes its post files in this format too, without the `Format:` line and the script.
+`docs/marketing/content/<YYYY-MM-DD>-<slug>.md`, headings translated into the artifact language; the text inside the blocks is in the post's language.
 
 ````markdown
 # Post: <topic>

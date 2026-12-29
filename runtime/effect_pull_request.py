@@ -287,7 +287,7 @@ def verify(doc: dict, changeset: dict, facts: dict, protected) -> dict:
 
 
 def execute(doc: dict, changeset_dir: str, work_dir: str, provider: str, key_prefix: str, run=None) -> dict:
-    """Run the code provider's verbs, as runtime/handlers/social_vote.py starts the same verb (the interpreter the script's header asks for, then the verb): the
+    """Run the code provider's verbs (the interpreter the script's header asks for, then the verb): the
     runtime passes no credential, the provider reads its own. In order: write the commit message, the title and the
     body into work_dir (a private folder); a dry run of commit-files from the document's project_commit, which must
     still be in the base branch's history with no path of the change touched since (the provider checks it again in

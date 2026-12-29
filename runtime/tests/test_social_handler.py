@@ -1531,7 +1531,7 @@ def test_a_verb_the_handler_forgets_or_invents_fails_the_verbs_check(monkeypatch
 def test_a_scheduled_jobs_copy_loads_the_files_beside_it_and_not_the_checkouts(tmp_path):
     """The scheduler runs a copy of social.py beside copies of redact.py and resolve.py: the ones the person approved, checked by
     hash at each firing. Both loaders must take those, so neither may be deleted or made to read the workbench first."""
-    for source in (RUNTIME, RUNTIME.parent / "social_vote.py", REPO / "scripts" / "redact.py", REPO / "providers" / "resolve.py"):
+    for source in (RUNTIME, REPO / "scripts" / "redact.py", REPO / "providers" / "resolve.py"):
         shutil.copy(source, tmp_path / source.name)
     spec = importlib.util.spec_from_file_location("social_handler_scheduled_copy", tmp_path / "social.py")
     handler = importlib.util.module_from_spec(spec)

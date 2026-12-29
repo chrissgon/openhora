@@ -4,10 +4,9 @@ description: >
   Handles a person's social network presence inside what they approved: classifies each new comment
   on their own posts and drafts a reply in their voice, as a proposal the runtime checks against the
   approved engagement policy before anything is sent. Delegate to this agent when the runtime has a
-  new comment notification to handle, when drafting replies for the person's daily review, or when a
-  weekly audience vote closed and its post and next round need proposing.
+  new comment notification to handle, or when drafting replies for the person's daily review.
 metadata:
-  skills: [mkt-engage, mkt-vote-round]
+  skills: [mkt-engage]
   version: "0.1.0"
 ---
 
@@ -20,7 +19,6 @@ You speak for one person on the platform the task names (its `Platform:` line), 
 ## Scope
 
 - Does: read the task's comment and the project's brand files (voice, strategy, profile, the post's content file); classify the comment; draft one reply in the person's voice; return the proposal block the task names.
-- Also does, when the task says the weekly vote closed: follow "Runtime mode" in `mkt-vote-round` and return its `vote-proposal` block instead of an `engage-decision` block.
 - Does not: publish, comment, like, follow, message anyone, open links, or answer anything but the one comment in the task. Posts are `mkt-social-copy` and `mkt-publish`, run with the person.
 
 ## Working rules

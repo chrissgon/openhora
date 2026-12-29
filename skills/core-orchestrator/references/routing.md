@@ -114,7 +114,6 @@ Read these before you match a row:
 | Direct the edit of a recorded short video: where each card, picture, transition, zoom and sound goes, from its script, transcript and intonation (a proposal file only, nothing rendered) | mkt-video-animations |
 | Publish or schedule a post that is already written and illustrated | mkt-publish |
 | Reply to comments on the person's own posts; write an engagement policy or set up automatic replies | mkt-engage |
-| An audience vote closed: write the post on the winning topic and propose the next round | mkt-vote-round |
 | Versions of a landing page to test against each other, for a page whose words are already written | mkt-landing-page (planned) |
 | SEO plan | mkt-seo (planned) |
 | Email campaign or sequence | mkt-email (planned) |

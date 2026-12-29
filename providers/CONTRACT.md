@@ -97,7 +97,7 @@ One function runs a provider's verb for every caller of the task runtime: `provi
 A scheduler starts its jobs with the system interpreter (`/usr/bin/python3`, Python 3.9 on macOS), because that path and its hash survive package upgrades and cache cleaning. So one set of scripts must run on Python 3.9, standard library only:
 
 - the scheduler providers themselves (`providers/scheduler/*.py`), whose runner copy the scheduler calls;
-- the agent runtime the scheduler runs (`runtime/handlers/social.py`, `social_vote.py`, `social_vote_job.py`) and `providers/resolve.py`, which it imports;
+- the agent runtime the scheduler runs (`runtime/handlers/social.py`) and `providers/resolve.py`, which it imports;
 - every script the runtime starts with its own interpreter: the store provider (`providers/store/*.py`) and the skill scripts it calls (the gate, the parsers, the builders).
 
 Rules for a script in that set:

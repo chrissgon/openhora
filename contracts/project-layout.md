@@ -144,8 +144,8 @@ Generated from the skills' frontmatter by `python3 scripts/owner_table.py`; neve
 | `docs/engineering/security-reviews/<date>.md` | eng-security-review | - |
 | `docs/marketing/analytics-log.jsonl` | mkt-analytics | - |
 | `docs/marketing/analytics.md` | mkt-analytics | - |
-| `docs/marketing/calendar.md` | mkt-content-plan | mkt-publish, mkt-social-copy, mkt-vote-round |
-| `docs/marketing/content/<post>.md` | mkt-social-copy | mkt-vote-round |
+| `docs/marketing/calendar.md` | mkt-content-plan | mkt-publish, mkt-social-copy |
+| `docs/marketing/content/<post>.md` | mkt-social-copy | - |
 | `docs/marketing/engagement-inbox.md` | mkt-engage | - |
 | `docs/marketing/engagement-log.jsonl` | mkt-engage | - |
 | `docs/marketing/engagement-policy.md` | mkt-engage | - |
