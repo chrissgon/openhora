@@ -177,3 +177,16 @@ def test_the_tasks_row_offers_by_hand_only_where_the_retry_takes_it(unconnected)
     assert ops.task(unconnected["path"], task)["task"]["by_hand"] is True
     ops.retry(unconnected["path"], task, by_hand=True, channel="page")
     assert "by_hand" not in ops.task(unconnected["path"], task)["task"]
+
+
+def test_by_hand_cancels_only_the_posts_of_its_own_step_when_a_request_has_two(unconnected):
+    task, request = failed_week(unconnected)
+    ctx = ops_core.context(unconnected["path"])
+    add = lambda kind, key, args, after: steps.add_task(ctx["store"], ctx["conn"], kind, args, key=key, title=key, text="Do it.", request_id=request,  # noqa: E731
+                                                        depends_on=after)["task"]
+    other = add("prepare-week", "publish-two", {"week": "2027-W42", "platform": "linkedin"}, [])
+    mine = add("week-post", "post-one", {"post": "docs/marketing/content/2027-10-11-launch.md", "platform": "linkedin"}, ["publish"])
+    theirs = add("week-post", "post-two", {"post": "docs/marketing/content/2027-10-18-next.md", "platform": "linkedin"}, ["publish-two"])
+    ops.retry(unconnected["path"], task, by_hand=True, channel="terminal")
+    assert task_row(unconnected, mine)["state"] == "cancelled" and task_row(unconnected, theirs)["state"] == "planned"
+    assert task_row(unconnected, other)["state"] != "cancelled"

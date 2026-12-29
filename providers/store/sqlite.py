@@ -1848,11 +1848,13 @@ def _given_back(conn: sqlite3.Connection, request_id: int, key, state: str) -> b
 
 
 def _went_by_hand(conn: sqlite3.Connection, task_id: int, request_id: int) -> bool:
-    """A cancelled `week-post` of a request whose week is published by hand (`retry --by-hand` cancels them): it keeps the request open no longer."""
-    if not conn.execute("SELECT 1 FROM tasks WHERE id = ? AND step_kind = 'week-post' AND state = 'cancelled'", (task_id,)).fetchone():
+    """A cancelled `week-post` of a `prepare-week` step whose week is published by hand (`retry --by-hand` cancels them): it keeps the request open no longer."""
+    row = conn.execute("SELECT depends_on FROM tasks WHERE id = ? AND step_kind = 'week-post' AND state = 'cancelled'", (task_id,)).fetchone()
+    if row is None:
         return False
-    return any(json.loads(r["step_args"] or "{}").get("manual") == "yes"
-               for r in conn.execute("SELECT step_args FROM tasks WHERE parent_id = ? AND step_kind = 'prepare-week'", (request_id,)))
+    needed = json.loads(row["depends_on"])
+    return any(r["id"] in needed and json.loads(r["step_args"] or "{}").get("manual") == "yes"
+               for r in conn.execute("SELECT id, step_args FROM tasks WHERE parent_id = ? AND step_kind = 'prepare-week'", (request_id,)))
 
 
 def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
@@ -2344,7 +2346,7 @@ def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None
     """Make a failed or blocked task ready again, or, when the runtime derived waits for it (each {"kind", "awaited_id",
     "path", "reason"}), planned with those waits, in the same transaction. With by_hand (the task's note, the refusal), only a
     `prepare-week` step that failed with `not_configured`: its arguments get `manual: yes` and its steps begin again (the
-    cycle is kept), and the request's `week-post` tasks still `planned` are cancelled, so that no post goes out twice, in the same
+    cycle is kept), and the `week-post` tasks of this step still `planned` are cancelled, so that no post goes out twice, in the same
     transaction; any other task is refused with nothing changed. Returns {"task_id", "state",
     "previous"}."""
     now = iso(utcnow())
@@ -2362,8 +2364,8 @@ def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None
         note = None
         if by_hand is not None:
             note = by_hand[0]
-            _cancel_rows(conn, [r["id"] for r in conn.execute("SELECT id FROM tasks WHERE parent_id = ? AND step_kind = 'week-post' AND state = 'planned'",
-                                                              (task["parent_id"],))], "user", now)
+            _cancel_rows(conn, [r["id"] for r in conn.execute("SELECT id, depends_on FROM tasks WHERE parent_id = ? AND step_kind = 'week-post' AND state = 'planned'",
+                                                              (task["parent_id"],)) if task_id in json.loads(r["depends_on"])], "user", now)
             conn.execute("UPDATE tasks SET step_args = ?, step_state = ? WHERE id = ?",
                          (canonical_json({**args, "manual": "yes"}),
                           _step_state_arg({**progress, "steps": {}, "failure": None, "decisions": {}}), task_id))
