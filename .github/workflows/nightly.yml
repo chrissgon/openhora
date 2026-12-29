@@ -3,7 +3,7 @@
 # launcher of the whole-suite shards of checks.yml), and the python39 list of checks.yml in full, in six shards as there, and, since CI-1, every live job (container, converter, renderer, go: the reusable workflow live-jobs.yml, which checks.yml calls only by path). Three slow meta-tests run only here,
 # in the whole-suite runs and when the wiring changes (the selector's rule 5): the selector's import oracle, the CI wiring and the
 # whole-tree security scan. A failing test is run again up to three times: one that then passes is reported as a rerun, one that fails
-# every time fails the job. The report is each job's summary; GitHub mails a failed scheduled run to whoever last changed the cron line.
+# every time fails the job. The report is each job's summary, whose words follow how the step that ran the tests ended (#1598); GitHub mails a failed scheduled run to whoever last changed the cron line.
 # GitHub starts a schedule only from the default branch. While a delivery is open on an integration branch, the repository variable
 # NIGHTLY_REF names the branch the scheduled run tests (unset: the default branch). A manual run tests the branch it is started on, or
 # its input `ref`. The label `nightly` on a pull request runs it on that pull request: how a change to this file is tried.
@@ -53,6 +53,7 @@ jobs:
           version: "0.12.19"
           python-version: "3.11"
       - name: The whole suite with the full fuzz, a failure run again
+        id: run
         env:
           WB_FULL_FUZZ: "1"
           SHARD: ${{ matrix.shard }}
@@ -66,11 +67,26 @@ jobs:
         if: always()
         env:
           SHARD: ${{ matrix.shard }}
+          # success, failure, cancelled or skipped: it decides the words, the log only details them
+          RAN: ${{ steps.run.outcome }}
         shell: bash
         run: |
           {
             echo "### nightly shard $SHARD of 3"
-            grep -E '^(FAILED|ERROR|RERUN) ' "$RUNNER_TEMP/pytest.log" || echo "No failure and no rerun."
+            log="$RUNNER_TEMP/pytest.log"
+            found="$(grep -E '^(FAILED|ERROR|RERUN) ' "$log" 2>/dev/null || true)"
+            if [ -n "$found" ]; then printf '%s\n' "$found"; fi
+            case "$RAN" in
+              success) if [ -z "$found" ]; then echo "No failure and no rerun."; fi ;;
+              cancelled) echo "The run did not finish: it was cancelled." ;;
+              failure)
+                if grep -qE '^INTERNALERROR>|^!+ .*(outcomes\.Exit|KeyboardInterrupt|keyboard-interrupt)' "$log" 2>/dev/null; then echo "The run did not finish: the test runner stopped before its end."
+                elif grep -qE '^(=+ )?no tests ran in ' "$log" 2>/dev/null; then echo "The run collected no test."
+                elif ! grep -qE '^(=+ )?[0-9]+( [a-z]+)+(, [0-9]+( [a-z]+)+)* in [0-9]' "$log" 2>/dev/null; then echo "The run did not finish: the test runner left no result."
+                elif ! grep -qE '^(FAILED|ERROR) ' "$log"; then echo "The step that ran the tests failed, with no failure line: see its log."
+                fi ;;
+              *) echo "The tests did not run." ;;
+            esac
           } >> "$GITHUB_STEP_SUMMARY"
 
   nightly-python39:
@@ -95,6 +111,7 @@ jobs:
           version: "0.12.19"
           python-version: "3.9"
       - name: The python39 list in full, a failure run again
+        id: run
         env:
           WB_SKIP_JS_ONLY_TESTS: "1"
           SHARD: ${{ matrix.shard }}
@@ -109,11 +126,26 @@ jobs:
         if: always()
         env:
           SHARD: ${{ matrix.shard }}
+          # success, failure, cancelled or skipped: it decides the words, the log only details them
+          RAN: ${{ steps.run.outcome }}
         shell: bash
         run: |
           {
             echo "### nightly python39 shard $SHARD of 6"
-            grep -E '^(FAILED|ERROR|RERUN) ' "$RUNNER_TEMP/pytest.log" || echo "No failure and no rerun."
+            log="$RUNNER_TEMP/pytest.log"
+            found="$(grep -E '^(FAILED|ERROR|RERUN) ' "$log" 2>/dev/null || true)"
+            if [ -n "$found" ]; then printf '%s\n' "$found"; fi
+            case "$RAN" in
+              success) if [ -z "$found" ]; then echo "No failure and no rerun."; fi ;;
+              cancelled) echo "The run did not finish: it was cancelled." ;;
+              failure)
+                if grep -qE '^INTERNALERROR>|^!+ .*(outcomes\.Exit|KeyboardInterrupt|keyboard-interrupt)' "$log" 2>/dev/null; then echo "The run did not finish: the test runner stopped before its end."
+                elif grep -qE '^(=+ )?no tests ran in ' "$log" 2>/dev/null; then echo "The run collected no test."
+                elif ! grep -qE '^(=+ )?[0-9]+( [a-z]+)+(, [0-9]+( [a-z]+)+)* in [0-9]' "$log" 2>/dev/null; then echo "The run did not finish: the test runner left no result."
+                elif ! grep -qE '^(FAILED|ERROR) ' "$log"; then echo "The step that ran the tests failed, with no failure line: see its log."
+                fi ;;
+              *) echo "The tests did not run." ;;
+            esac
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The live jobs, every night (CI-1): the same file that checks.yml calls by path, here with every input true, on the branch the other jobs test.

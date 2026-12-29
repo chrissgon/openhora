@@ -1093,6 +1093,18 @@ describe("text contrast, WCAG AA, light and dark (DEV-21, M-37)", () => {
     }
   });
 
+  test("proof: the gate by hand shows the baseline the sliders are at, and writes no text inside a slider", async () => {
+    await page.setup(WIDTHS[0], "light", { reduced: true });
+    await page.goto(base + "/proof");
+    for (const value of ["0.80", "0.15"]) {
+      const r = await page.eval(`(() => { const g = document.querySelector("[data-gate]"); g.querySelectorAll("input[data-base]").forEach((r) => { r.value = "${value}"; }); g.dispatchEvent(new Event("input", { bubbles: true }));
+        return { shown: g.querySelector("b[data-base]").textContent, bar: parseFloat(g.querySelector("[data-base-bar]").style.width), inSliders: [...g.querySelectorAll("input")].map((r) => r.textContent).join("") }; })()`);
+      assert.equal(r.shown, value, "the number beside the baseline bar");
+      assert.ok(Math.abs(r.bar - value * 100) < 0.01, `the bar is at ${r.bar}%, not at ${value}`);
+      assert.equal(r.inSliders, "", "a text inside a slider: nobody sees it");
+    }
+  });
+
   test("a state is never colour alone: a band word or label has the text colour and a coloured dot beside it", async () => {
     const SEL = ".band-word, .limit .tag, .hold.code, .hold.guard, .sc-real, .ext-term .term-bar .meta";
     for (const mode of MODES) for (const p of PAGES) {

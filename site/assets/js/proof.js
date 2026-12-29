@@ -92,7 +92,7 @@
       var mean = function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; };
       var w = mean(withMeans), b = mean(baseMeans);
       var atThr = w >= THRESHOLD - SLACK, inTol = w >= b - TOLERANCE - SLACK, pass = atThr && inTol;
-      $("[data-with]").textContent = f2(w); $("[data-base]").textContent = f2(b);
+      $("[data-with]").textContent = f2(w); $("b[data-base]").textContent = f2(b);
       $("[data-with-bar]").style.width = (w * 100) + "%"; $("[data-base-bar]").style.width = (b * 100) + "%";
       var v = $("[data-verdict]");
       v.classList.toggle("is-pass", pass); v.classList.toggle("is-fail", !pass);

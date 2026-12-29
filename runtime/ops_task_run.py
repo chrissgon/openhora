@@ -69,6 +69,7 @@ import phrases
 import plan
 import prices as price_table
 import refusal_note
+import request_money
 import skill_meta
 import sources
 import workcopy
@@ -227,11 +228,30 @@ def _run_start(ctx: dict, task: dict, prepared: dict) -> dict:
     day's spend yet) and the run row. Returns what _run_body takes."""
     routing, identity = prepared["routing"], prepared["identity"]
     budget = ops_runs._budget(ctx, task.get("agent"), routing, prepared["keys"])
+    money = _money_of(ctx, task, prepared, budget)
     run_id = core._stored(ctx, ctx["store"].task_run_start, task["id"], skill=task["skill"], model=routing["model"],
                           adapter=routing["adapter"], skill_version=identity["version"],
                           skill_sha256=identity["content_sha256"], web=routing["web"],
                           billing=routing["billing"] or "unknown", autonomy=routing["autonomy"])["run_id"]
-    return {**prepared, "task": task, "budget": budget, "run_id": run_id}
+    if money is not None:
+        request_money.record(ctx, run_id, money)
+    return {**prepared, "task": task, "budget": budget, "run_id": run_id, "money": money}
+
+
+def _money_of(ctx: dict, task: dict, prepared: dict, budget):
+    """What the amount of the task's request gives this run (runtime/request_money.py), or None for a request with none. Under the claim
+    lock, before the run's own row: {"left", "given" (the limit of the run), "hold" (what it may spend, or None), "usual" (its limit without
+    the request's, or None)}."""
+    found = request_money.account(ctx, task["parent_id"])
+    if found is None:
+        return None
+    routing = prepared["routing"]      # an unknown price never gets here: the claim lock holds it first (runtime/request_money.py gate)
+    ceiling = request_money.ceiling_of(ctx, task, routing, prepared["requested"])[0]
+    usual = ops_runs.task_limits(task, budget, ceiling)["max_cost"]
+    given = request_money.given_of(usual, found["left"])
+    if given <= 0:
+        raise core.OpsError("the money of this request ran out", 1)
+    return {"left": found["left"], "given": given, "hold": request_money.hold_of(ceiling, task), "usual": usual}
 
 
 def _run_body(ctx: dict, started: dict) -> dict:
@@ -242,10 +262,13 @@ def _run_body(ctx: dict, started: dict) -> dict:
     routing, budget, run_id = started["routing"], started["budget"], started["run_id"]
     # the task's own cost and time limits (R24) beside the run's budget and the ceiling of the model (#1590)
     other = routing.get("other")      # the settings of a model the person added to the project
-    zero = ops_models.unlimited(ctx, task, routing["model"], started["requested"])
+    ceiling, zero = request_money.ceiling_of(ctx, task, routing, started["requested"])
     free = zero is not None      # the person wrote 0 for this model: no amount of its own stops the run; the budget of a paid key does
-    ceiling = None if free or (other or {}).get("price") == other_models.UNKNOWN else (other or {}).get("limit_usd") or lab.reference(routing["model"]).get("task_ceiling_usd")
     limits = ops_runs.task_limits(task, budget, ceiling, cfg["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD))
+    money = started.get("money")      # the request's amount, only when it was approved by a limit
+    capped = money is not None and (limits["max_cost"] is None or money["given"] < limits["max_cost"])      # below its usual limit
+    if capped:
+        limits = {**limits, "max_cost": money["given"], "cost_named": None, "day": False}
     dest = os.path.join(cfg["data_dir"], core.RUNS_DIR, str(run_id))
     out = {"ran": task["id"], "skill": skill, "run_id": run_id, "run_dir": dest, "status": "failed", "ending": None,
            "failure": None, "task_state": "failed", "pending_id": None, "returned": [], "kept": [], "left_out": [],
@@ -373,6 +396,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             price = price_table.price_of(ops_models.price_table(ctx)[0], lab.names_of(routing["model"])) or other_models.price_entry(other)
             total["cost_of"] = lambda folder: costs.attempt_cost(folder, price)
         with lab.session(), ops_runs._key_in_environment(routing, keys):
+            if money is not None:
+                request_money.sent(ctx, run_id)
             result = lab.run_skill(skill, prompt, files, dest, web=routing["web"], model=routing["model"],
                                    prepare=prepare, finish=finish, tmp_in_run=bool(gate),
                                    max_cost=limits["max_cost"], skill_dir=copy, **total, **({} if other is None and not free else {"other": zero if other is None else other}),
@@ -399,8 +424,18 @@ def _run_body(ctx: dict, started: dict) -> dict:
     counts, timing = result["counts"], result["timing"]
     if result["status"] != "ok":
         failure = result["failure"]
-        return fail(failure["kind"], ops_runs.limit_reached(limits, result) or _gone(routing, result) or failure["reason"], counts["attempts"], result["image_digest"],
-                    ops_runs._count(counts.get("redactions")), result.get("reported"))
+        def failed(reason):
+            return fail(failure["kind"], reason, counts["attempts"], result["image_digest"], ops_runs._count(counts.get("redactions")), result.get("reported"))
+        usual = ops_runs.limit_reached(limits, result) or _gone(routing, result) or failure["reason"]
+        if money is None:
+            return failed(usual)
+        with core._claim_lock(cfg):      # no run of the request starts between the end of this one and the question to the person
+            if not request_money.ran_out(ctx, task["parent_id"], run_id, money, capped, result):
+                return failed(usual)
+            done = failed(phrases.en("REQUEST_MONEY_STOPPED"))
+            if done["failure"] is not None:      # None: the person cancelled meanwhile
+                request_money.open_decision(ctx, task["parent_id"], [task["id"]])
+            return done
     left = result["changes"]["created"] + result["changes"]["modified"]
     bound = manifest.bound_among(known, left)
     made = _changeset_of(ctx, task, run_id, dest, result, entered, code, bound) if code is not None else None

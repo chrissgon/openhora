@@ -1319,7 +1319,7 @@ def reject(project: str, pending_id: int, note: str | None = None, channel: str 
         ops_flows.discard_staged(ctx, item["task_id"])      # and the files handed over for it
         return out
     if item["kind"] == "acceptance":
-        return core._stored(ctx, ctx["store"].acceptance_resolve, pending_id, resolution="rejected", by="user", actor=actor)
+        return ops_waits.reject_acceptance(ctx, item, channel, sender, actor, ops_cancel.cancel_request)
     if item["kind"] == "effect":
         return ops_step_effects.reject(ctx, item, note, actor, channel)
     if item["kind"] == "question":     # S14: turning a question down closes it, with its request when nothing else of it is open (runtime/ops_question.py)

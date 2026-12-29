@@ -29,6 +29,7 @@ import ops_models
 import ops_runs
 import other_models
 import plan
+import request_money
 
 CHOSEN, NOT_FINISHED, NOT_TESTED = "LARGE_CHOSEN", "LARGE_NOT_FINISHED", "LARGE_NOT_TESTED"
 
@@ -92,7 +93,7 @@ def most(ctx: dict, request: dict):
             return None
         # as runtime/ops_task_run.py gives it to the run: a 0 takes the ceiling away from a task the plan marks (ops_models.mark_no_limit),
         # never the task's own amount or a paid key's limit
-        ceiling = None if task.get("no_money_limit") == facts["model"] else facts.get("outside") and mine.get("limit_usd") or facts.get("task_ceiling_usd")
+        ceiling = request_money.run_ceiling(facts, mine if facts.get("outside") else None, task.get("no_money_limit") == facts["model"])
         return ops_runs.task_limits(task, budget, ceiling)["max_cost"]
 
     def of(task: dict):
