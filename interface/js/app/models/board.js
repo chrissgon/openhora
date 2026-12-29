@@ -35,30 +35,34 @@ import { requestLineOf } from "./request-name.js";
 
 /** What a held reason means, in today's words; a reason the list does not hold has the sentence of `other`. */
 export const HELD_SENTENCES = Object.freeze({
-  stopped: "The agent is stopped, so it starts nothing.",
-  "cap: runs per day": "The agent used all its runs for today.",
-  "cap: usd per day": "The agent used all its spend for today.",
-  credential: "The access key of the model is not set or cannot be read.",
-  "secret store": "The service cannot read the secret store.",
-  image: "The environment this task runs in cannot be used now.",
+  "cap: usd per day": "The agent may spend no more today. To go on today, raise the amount it may spend in a day, in the project's settings. Tomorrow it can start again, unless that amount is zero.",
+  stopped: "The agent is stopped or turned off, so it starts nothing. To have it work again, turn it on or change its mode.",
+  "cap: runs per day": "The agent may start no more work today. To go on today, raise how many times it may start work in a day, in the project's settings. Tomorrow it can start again, unless that number is zero.",
+  credential: "The access key of the model was not found or cannot be read.",
+  "secret store": "The place where the access keys are kept cannot be read now.",
+  image: "The place where the tasks run is not ready. See what is missing in the connections.",
   "dispatch off": "openhora is not starting tasks by itself now.",
-  "agent at max_parallel": "Every slot of this agent is held; it starts when one ends.",
-  "project at max_running": "The project runs as many tasks as it allows at once; it starts when one ends.",
-  "artifact in use": "Another running task writes the same document; it starts when that one ends.",
-  "a code task of the request runs": "Another code task of this request is running; code of one request runs one task at a time.",
-  "could not start, tried again shortly": "It could not start just now; the next round tries again.",
+  "no enabled agent owns the task": "No agent that is turned on does this kind of task. Turn on an agent that does it, in the project's settings.",
+  waiting: "It waits for another task or request to end.",
+  other: "openhora could not start this task now, and the reason was not recorded. It tries again by itself.",
+  "project at max_running": "The project already has as many tasks running as it may at once. This one starts when another ends.",
+  "agent at max_parallel": "The agent already has as many tasks as it may at once. This one starts when one of them ends or gets your answer.",
+  "a code task of the request runs": "Another task that changes code in this request is running. This one starts when it ends.",
+  "artifact in use": "Another running task uses the same document. This one starts when it ends.",
+  "could not start, tried again shortly": "It could not start just now. openhora tries again by itself in a moment.",
   "start it by hand": "openhora never starts this kind of task by itself; run it from the terminal.",
   "the chosen model cannot be used here": "The chosen model cannot be used here.",
-  waiting: "The task waits for another task or request.",
-  "no enabled agent owns the task": "No enabled agent owns this task.",
-  other: "openhora held this task for a reason the page does not know.",
+  "the money of this request ran out": "The money of this request has run out.",
+  "waits for another task of this request": "It waits for another task of this request to end, to know how much money is left.",
+  "the cost of a task cannot be known": "The price of the model is not known, so the task could go over the money of this request. Choose another model, or write its price, in the project's settings.",
 });
 
 /**
- * The reasons whose `next` is a sentence, not a command (`runtime/ops_reads.py` `held_next`: for a missing credential it says where the credential is
- * not; the commands that store it are its `commands`; for a model the project cannot use it says why). For every other reason `next` is the command that gets past it, or null.
+ * The reasons whose `next` (`runtime/ops_reads.py` `held_next`) adds a sentence to the page's own: for a missing credential where it is not (the commands
+ * that store it are its `commands`), for a model the project cannot use why. The `next` of the reasons of NEXT_LABELS is a command. Of any other it is
+ * the reason again, in the project's language, and the page says its own sentence alone.
  */
-export const SENTENCE_NEXT = Object.freeze(["credential", "the chosen model cannot be used here"]);
+const SENTENCE_NEXT = Object.freeze(["credential", "the chosen model cannot be used here"]);
 
 /** The label of the command a held reason's `next` gives, when it is one. */
 const NEXT_LABELS = Object.freeze(/** @type {Record<string, string>} */ ({
@@ -97,7 +101,7 @@ export function heldBlock(held) {
   const next = typeof held.next === "string" && held.next ? held.next : null;
   /** @type {{ label: string, command: string }[]} */
   const commands = [];
-  if (next && !sentenceNext) commands.push({ label: NEXT_LABELS[reason] || "Get past it from the terminal", command: next });
+  if (next && NEXT_LABELS[reason]) commands.push({ label: NEXT_LABELS[reason], command: next });
   for (const row of listOf(held.commands)) {
     if (typeof row.command === "string" && row.command && !commands.some((c) => c.command === row.command)) {
       commands.push({ label: row.name ? `Store ${row.name}` : "Get past it from the terminal", command: row.command });

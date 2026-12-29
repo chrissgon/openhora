@@ -322,7 +322,7 @@ def test_the_runs_of_the_owning_agent_are_counted_against_its_cap_and_the_cap_re
     assert [ask(two)["ran"], ask(two)["ran"]] == [True, True]
     held = ask(two)
     assert held["ran"] is False and held["refusal"] == "not-started"
-    only(held["reply"], "NOT_STARTED", agent="assistant", why="cap: runs per day")
+    only(held["reply"], "NOT_STARTED", agent="assistant", why=phrases.held_reason("cap: runs per day"))
     assert len(st.calls(two["adapter"])) == 2 and len(requests(two)) == 2 and len(runs(two)) == 2
     [agent] = [a for a in ops.agents(two["path"])["agents"] if a["name"] == "assistant"]
     assert agent["runs_today"] == 2
@@ -336,7 +336,7 @@ def test_the_runs_of_the_owning_agent_are_counted_against_its_cap_and_the_cap_re
 def test_an_agent_that_is_stopped_or_has_no_cap_refuses_the_question_and_runs_nothing(two):
     write_config(two["path"], area_agents={"assistant": {"pack": "assist"}})                   # an absent cap is 0
     ops.accept_config(two["path"], project_config.load(two["path"])["sha256"])
-    only(ask(two)["reply"], "NOT_STARTED", agent="assistant", why="cap: runs per day")
+    only(ask(two)["reply"], "NOT_STARTED", agent="assistant", why=phrases.held_reason("cap: runs per day"))
     write_config(two["path"], area_agents={"assistant": {"pack": "assist", "enabled": False, "max_runs_per_day": 3}})
     ops.accept_config(two["path"], project_config.load(two["path"])["sha256"])
     with pytest.raises(ops.OpsError, match="in the pack of no enabled area agent"):            # not in scope at all

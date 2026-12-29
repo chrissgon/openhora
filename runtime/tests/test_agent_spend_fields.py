@@ -153,7 +153,7 @@ def test_a_missing_credential_with_a_readable_store_says_where_it_is_stored(tree
 def test_an_unreadable_secret_store_still_gets_the_service_start_line(tree):
     line = ops_reads.held_next(str(tree["project"]), "secret store")
     assert line.startswith("uv run --with keyring==25.7.0 python3 ") and line.endswith(f"--project {tree['project']}")
-    assert ops_reads.held_next(str(tree["project"]), "stopped") is None
+    assert ops_reads.held_next(str(tree["project"]), "waiting") is None
 
 
 def test_a_job_that_fails_with_a_command_carries_it_in_its_error(tree):
