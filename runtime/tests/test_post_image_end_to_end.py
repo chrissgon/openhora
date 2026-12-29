@@ -66,7 +66,7 @@ def rig(world, tmp_path, monkeypatch):  # noqa: F811
 
     def sent():
         path = folder / "sent.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+        return [json.loads(line) for line in st.whole_lines(path)]
     r.sent = sent
     r.say = lambda text, sender: b.handle({"update_id": 1, "sender": sender, "chat": sender, "private": True, "text": text, "action": None, "action_ref": None, "reply_to": None})
     r.tap = lambda action, sender: b.handle({"update_id": 1, "sender": sender, "chat": sender, "private": True, "text": None, "action": action, "action_ref": "ref-1", "reply_to": None})

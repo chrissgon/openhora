@@ -37,7 +37,7 @@ GATED = [
     "video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch", "media-remove",
     "reference-add", "reference-video", "reference-list", "reference-read", "reference-remove", "video-storyboard", "video-storyboard-file",
     "video-media-find", "video-media-fetch-picks", "video-media-sheet-file", "video-media-approve", "video-credits", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain",
-    "profile", "profile-set", "profile-propose", "profile-accept", "profile-reject", "video-render-scan", "audio-import", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file", "reference-export", "audio-role", "audio-starter", "video-direct", "video-checklist", "video-look-stills", "video-look-still-file", "video-media-set", "plan-level", "clock", "task-history", "reminder-recipients", "source-versions", "source-version-file", "other-model"]
+    "profile", "profile-set", "profile-propose", "profile-accept", "profile-reject", "video-render-scan", "audio-import", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-listen-file", "reference-export", "audio-role", "audio-starter", "video-direct", "video-checklist", "video-look-stills", "video-look-still-file", "video-media-set", "plan-level", "clock", "task-history", "reminder-recipients", "source-versions", "source-version-file", "other-model", "changes"]
 OPERATIONAL = ["routine-resume", "instructions-set", "instructions-add", "source-refresh", "source-describe", "flow-save", "stage-file", "sync", "hand-over",
                "dispatch", "verdict", "run-next", "run-task", "run-step", "proof", "revoke-policy", "stop-runs"]
 WIDENING = ["give-consent", "set-mode", "set-model", "config", "accept-config", "routine-approve", "source-add", "source-import", "source-drive",
@@ -47,7 +47,7 @@ INTERNAL = ["profile", "profile-set", "profile-propose", "profile-accept", "prof
             "media-in", "media-list", "video-new", "video-run", "captions-read", "captions-edit", "video-download", "video-still", "video-catalogue", "video-checklist", "video-look-stills", "video-look-still-file", "video-watch",
             "video-phone-in", "video-phone-start", "video-phone-reply", "video-phone-run", "video-phone-fetch", "media-remove",
     "reference-add", "reference-video", "reference-list", "reference-read", "reference-remove", "reference-export", "video-storyboard", "video-storyboard-file",
-    "video-media-find", "video-media-fetch-picks", "video-media-set", "video-media-sheet-file", "video-media-approve", "video-credits", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "video-render-scan", "audio-import", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file", "plan-level", "clock", "task-history", "reminder-recipients", "source-versions", "source-version-file"]
+    "video-media-find", "video-media-fetch-picks", "video-media-set", "video-media-sheet-file", "video-media-approve", "video-credits", "video-media-websearch", "video-media-approve-asset", "video-media-scan-explain", "video-direct", "video-render-scan", "audio-import", "audio-list", "audio-remove", "video-audio-approve", "video-draft-approve", "audio-find", "audio-fetch", "audio-keep", "audio-role", "audio-starter", "audio-listen-file", "plan-level", "clock", "task-history", "changes", "reminder-recipients", "source-versions", "source-version-file"]
 DECISIONS = ["approve", "reject", "release", "answer", "go-ahead"]
 NOT_SERVED = ["say", "request", "route"]
 READS = ["status", "progress", "pending", "task", "agents", "skills", "costs", "artifacts", "artifact", "instructions", "routines", "sources", "attachments",
@@ -132,13 +132,13 @@ def snapshot_problems(snap: dict) -> list:
 # --- runtime/gated_ops.json ----------------------------------------------------------------------------------------------------------------------
 
 def test_the_literal_lists_are_what_the_test_says_they_are():
-    assert len(GATED) == 104 and len(set(GATED)) == 104
-    assert len(OPERATIONAL) == 17 and len(WIDENING) == 16 and len(UNSERVED) == 1 and len(INTERNAL) == 70
+    assert len(GATED) == 105 and len(set(GATED)) == 105
+    assert len(OPERATIONAL) == 17 and len(WIDENING) == 16 and len(UNSERVED) == 1 and len(INTERNAL) == 71
     assert sorted(OPERATIONAL + WIDENING + UNSERVED + INTERNAL) == sorted(GATED)
     assert len(DECISIONS) == 5
 
 
-def test_the_gated_rows_are_exactly_the_104_ops_of_class_g():
+def test_the_gated_rows_are_exactly_the_105_ops_of_class_g():
     doc = load(RUNTIME / "gated_ops.json")
     assert gated_problems(doc) == []
     # the oracle's own list is the class G of the table, both ways

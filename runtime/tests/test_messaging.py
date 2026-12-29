@@ -103,7 +103,7 @@ def world(tmp_path, monkeypatch):
 
     def sent():
         path = folder / "sent.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+        return [json.loads(line) for line in st.whole_lines(path)]
     w.sent = sent
     w.texts = lambda: [s["message"]["text"] for s in sent()]
     w.cards = lambda: [s for s in sent() if s["message"]["actions"] or "·" in s["message"]["text"]]

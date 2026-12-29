@@ -342,7 +342,7 @@ def test_a_task_with_an_amount_of_its_own_is_held_with_the_reason_when_the_price
 def test_a_small_model_with_no_price_is_named(own, monkeypatch):
     table = prices.load()
     del table["models"]["small-haiku"]
-    with pytest.raises(ops.OpsError, match="no price for small-haiku"):
+    with pytest.raises(ops.OpsError, match="the price of small-haiku, a small model that "):
         add(own["project"])
     assert add(own["project"], price="unknown")["accepted"] is True
 

@@ -280,12 +280,14 @@ def set_steps_mode(project: str, mode: str, channel=None) -> dict:
     """The brake of the step tasks: `set-mode --agent runtime --mode stopped|autonomous` (ops_config.set_mode hands the runtime agent to
     this). While the runtime is `stopped` the dispatcher starts no step task; the person's own start still runs one. Like an area agent's
     mode, a move down (to `stopped`) is never withheld, from the terminal or the page; a move up is the terminal's, and the page's only
-    when its policy lists the group `set-mode`. The mode is not configuration: it is a cursor of the store, so no hash is accepted.
+    when its policy lists the group `set-mode`; a call that names no channel, or another, moves nothing up. The mode is not configuration: it is a cursor of the store, so no hash is accepted.
     Returns {"agent", "mode", "unchanged"}."""
     if mode not in MODES:
         raise core.OpsError(f"the runtime's mode is one of {', '.join(MODES)}", 2)
     ctx = core.context(project)
     old = steps_mode(ctx)
+    if old != mode and mode == "autonomous" and channel not in ("terminal", "page"):
+        raise core.OpsError("the step tasks are started again in the terminal or on the page", 1)
     if channel == "page" and old != mode and mode == "autonomous" \
             and not operations.policy_allows("set-mode", channel, ctx["cfg"]["channels"]):
         raise core.OpsError(operations.not_enabled("set-mode", channel), 1)

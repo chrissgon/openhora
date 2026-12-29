@@ -1,0 +1,9 @@
+{
+  "package": "real-review-3",
+  "table": {
+    "MODEL_PRICE_FORM": "Write the price like this, in dollars for a million tokens: --price \"input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none\" --price-source <address of the price page>. These numbers are an example. If you do not know the price, write --price unknown: the limit of a task is then a number of tokens.",
+    "MODEL_NO_SMALL_PRICE": "I do not know the price of {small}, a small model that {model} uses by itself, so I cannot limit in dollars what it spends. Write --price unknown: the limit of a task is then a number of tokens.",
+    "MODEL_PRICE_FORM_NO_LIMIT": "Write the price like this, in dollars for a million tokens: --price \"input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none\" --price-source <address of the price page>. These numbers are an example. If you do not know the price, write --price unknown.",
+    "MODEL_NO_SMALL_PRICE_NO_LIMIT": "I do not know the price of {small}, a small model that {model} uses by itself. Write --price unknown."
+  }
+}

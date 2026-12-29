@@ -74,6 +74,8 @@ def _route_request(ctx: dict, request_id: int, held: bool = False) -> dict:
         request = _routable(ctx, request_id)
         try:
             parts = plan.split(request["text"])
+        except plan.TooMany as e:
+            raise core.OpsError(phrases.text("REQUEST_LISTS_TOO_MANY", ctx["cfg"], n=e.listed, limit=plan.MAX_DELIVERIES), 2) from None
         except ValueError as e:
             raise core.OpsError(str(e), 2) from None
         if len(parts["items"]) > 1:

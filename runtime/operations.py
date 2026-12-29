@@ -264,7 +264,7 @@ OPERATIONS = (
      "args": ({"name": "handover_id", "kind": "str", "flag": "handover", "label": "post id"},),
      "channels": ("terminal", "page"), "model": False, "channel_arg": True,
      "help": "the posts to publish by hand, with their day and time and whether each is posted; with --handover, one whole: its text, first comment and image, ready to copy",
-     "natural": {"class": "R", "since": 5, "order": 228, "privacy": "own", "cost": "none",
+     "natural": {"class": "R", "since": 5, "order": 229, "privacy": "own", "cost": "none",
                  "what": "the posts to publish by hand",
                  "about": "List the posts the person publishes by hand, or show one whole.",
                  "slots": {}}},
@@ -273,7 +273,7 @@ OPERATIONS = (
               {"name": "address", "kind": "str", "required": True}),
      "channels": ("terminal", "page"), "model": False, "channel_arg": True,
      "help": "record the address of a post you published by hand (--handover, --address); it publishes nothing",
-     "natural": {"class": "W", "since": 5, "order": 229, "privacy": "own", "cost": "none",
+     "natural": {"class": "W", "since": 5, "order": 230, "privacy": "own", "cost": "none",
                  "what": "say that a post was published, with its address",
                  "about": "Record the address of a post the person published by hand.",
                  "slots": {}}},
@@ -427,7 +427,7 @@ OPERATIONS = (
     {"name": "approve-policy", "call": "approve_policy",
      "args": ({"name": "file", "kind": "str", "required": True}, {"name": "agent", "kind": "str", "required": True},
               {"name": "sha256", "kind": "str"}, {"name": "expires", "kind": "str"}, {"name": "what", "kind": "str"}),
-     "channels": ("terminal",), "model": False,
+     "channels": ("terminal",), "model": False, "channel_arg": True,
      "help": "approve a policy file for one area agent (a standing approval)",
      "natural": {"class": "G", "since": 1, "order": 81, "privacy": "own", "cost": "none",
                  "what": "a standing approval of a policy file",
@@ -581,6 +581,10 @@ OPERATIONS = (
     {"name": "task-history", "call": "task_history", "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},), "channels": ("terminal", "page"), "model": False,
      "help": "the changes of one task or request that a record holds the time of: created, ran, waited, ended",
      "natural": {"class": "G", "since": 5, "order": 220, "privacy": "own", "cost": "none", "what": "the changes of one task, each with its time", "about": "The changes of one task, each with its time.", "slots": {}}},
+    {"name": "changes", "call": "changes", "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "file", "kind": "str"}),
+     "channels": ("terminal",), "model": False,
+     "help": "the changed lines of a card that holds changed files, a review of a code job or a pull request, before you say yes: the list of the files, then the lines that go and the lines that come; --file <path> shows one file; it reads and approves nothing",
+     "natural": {"class": "G", "since": 5, "order": 228, "privacy": "own", "cost": "none", "what": "the changed lines of a card", "about": "The changed lines of a card.", "slots": {}}},
     {"name": "commands", "call": "commands", "args": (), "channels": ("page",), "model": False,
      "help": "the commands of the conversation as rows, command, arguments and help line, in the order /help prints them (the page lists them when the person types /)",
      "natural": {"class": "R", "since": 1, "order": 18, "privacy": "own", "cost": "none",
@@ -1015,7 +1019,7 @@ OPERATIONS = (
                  "about": "Choose this to pause a routine, only when the line names a routine (rotina, routine) or its number; id is the routine's number written in the line. An event of the person's calendar, once or repeating (academia, aula, reunião), is event-cancel or event-change.",      # validate: allow english-only -- the Portuguese words of the text the model reads
                  "slots": {"id": {"kind": "int", "param": "routine_id", "since": 1}}}},
     {"name": "routine-resume", "call": "routine_resume", "args": ({"name": "routine_id", "kind": "int", "required": True, "flag": "id"},),
-     "channels": ("terminal", "page"), "model": False, "help": "resume a paused routine; its approval stands and every fire still compares the hash",
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True, "help": "resume a paused routine; its approval stands and every fire still compares the hash",
      "natural": {"class": "G", "since": 1, "order": 59, "privacy": "own", "cost": "none",
                  "what": "resume a paused routine",
                  "about": "Choose this to resume a paused routine, only when the line names a routine (resume routine 2, retoma a rotina 2); id is the routine's number written in the line. Never for resume o 2 or resume el 2: in Portuguese and Spanish resume means summarize, so that is mail-ask with message 2.",
@@ -2128,6 +2132,9 @@ def command_line(name: str, project: str, /, *, checkout=None, uv=None, **args) 
         else:
             parts += [flag, _word(value)]
     return " ".join(parts)
+
+
+SEE_CHANGES = "See the changed lines: " + command_line("changes", "<project>", pending_id="<this pending decision's id>")      # a line of every card that holds changed files; a phone and a prompt drop it
 
 
 def keyring_line(username: str) -> str:

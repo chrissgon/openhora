@@ -1,0 +1,6 @@
+{
+  "package": "yes-channel-2",
+  "add": {
+    "mcp.CHANNEL_ARG": ["approve-policy", "routine-resume"]
+  }
+}

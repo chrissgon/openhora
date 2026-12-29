@@ -397,6 +397,58 @@ CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: the picture shows text (<chars> characters).
 CARD_VIDEO_VERIFIED: verified for social-x
 CARD_VIDEO_WEB: Found on the web, licence not checked: <host>
 CHANGED: This decision changed since you saw it.
+CHG_ADDED: 3 lines added
+CHG_ADDED_ONE: 3 line added
+CHG_AFTER: after: 2.0 KB bytes, code 0123456789abcdef
+CHG_BEFORE: before: 2.0 KB bytes, code 0123456789abcdef
+CHG_BINARY: not a text file, so no lines to show
+CHG_CODED: Lines with characters nobody can see, written as codes: 3
+CHG_COMMIT: Made from the version of the project: <commit>
+CHG_FILE: File docs/notes.md
+CHG_FILES: 3 files
+CHG_FILES_OF: 3 of 4 files
+CHG_FILES_ONE: 3 file
+CHG_FROM_LINE: From line 3:
+CHG_HEAD: Changes of card 42: <files>, <added>, <removed>
+CHG_LARGE: the old file is too large to be searched for keys, so its lines are not shown
+CHG_LINE_CODED: Characters nobody can see in the line above, written as codes: 3
+CHG_LINE_LAST: (the file ends with no line break)
+CHG_LINE_MASKED: line not shown: it looks like it holds a key
+CHG_LINE_PROJECT: before, this was another project inside this one, at the version 0123456789abcdef
+CHG_LONG: All the lines together are too long to show at once. Read one file at a time: add --file and its path.
+CHG_MASKED: Lines not shown because they look like they hold a key: 3
+CHG_NOT_TEXT_OF_REFUSED: A refused version of a file is not part of the change. Only its name and the reason are shown.
+CHG_REFUSED_COMMIT: The project no longer has the version this change was made from (<commit>), so nothing is shown.
+CHG_REFUSED_DIFFERENT: The files kept for card 42 are not the ones the card was made with, so nothing is shown.
+CHG_REFUSED_FILE: The file docs/notes.md was refused and is not part of the change of card 42: the file is too large.
+CHG_REFUSED_GIT: The files could not be compared, so nothing is shown.
+CHG_REFUSED_GONE: The changed files of card 42 are no longer on this computer, so they cannot be shown.
+CHG_REFUSED_NONE: Card 42 holds no changed file.
+CHG_REFUSED_NO_FILE: The file docs/notes.md is not in the change of card 42.
+CHG_REFUSED_OLD_TEXT: This copy of the project does not have the old text of a changed file, so nothing is shown.
+CHG_REMOVED: 3 lines removed
+CHG_REMOVED_ONE: 3 line removed
+CHG_RUNS: it can now be run as a program
+CHG_RUNS_NO_MORE: it can no longer be run as a program
+CHG_SET: Code of the changes: 0123456789abcdef (the ones of this card)
+CHG_SET_SENT: Code of the changes: 0123456789abcdef (the ones this card sends)
+CHG_WAITING: A document that waits is not among these changes, so its lines are not shown here.
+CHG_WAS_LINK: it was a shortcut to another file before
+CHG_WHOLE_SET: (all the changes)
+CHG_WHY_BIG: it is too large to be sent
+CHG_WHY_KEY: it looks like it holds a key
+CHG_WHY_KIND: it is not a common file inside the project
+CHG_WHY_MANY: there are more files than can be sent at once
+CHG_WHY_NAME: a file with this name cannot be sent
+CHG_WHY_PROTECTED: the project protects this file
+CHG_WHY_SETTINGS: it holds the settings of a tool
+CHG_WHY_TWICE: another file has the same name in another spelling
+CHG_WINDOWS: every line ends the Windows way
+CHG_WORD_CHANGED: changed
+CHG_WORD_NEW: new
+CHG_WORD_REFUSED: refused
+CHG_WORD_REMOVED: removed
+CHG_WORD_WAITING: waits
 CMD_ATTACHMENTS: Files waiting for your answer: 3.
 CMD_CANCELLED: Request 3 cancelled.
 CMD_CANCEL_ALREADY: Request 3 was already cancelled.
@@ -694,6 +746,10 @@ MODEL_ADD_NOTICE: We have not tested model-x. Each step it does waits for you, u
 MODEL_GONE: The model chosen for this task is not available to your account. Choose another one and start the task again.
 MODEL_NOT_ADDED: This project does not have the model model-x yet. It is added once, in the terminal, with the command other-model.
 MODEL_NO_PRICE: I do not know the price of model-x, so I cannot limit in dollars what it spends. Give its price with the command other-model.
+MODEL_NO_SMALL_PRICE: I do not know the price of <small>, a small model that model-x uses by itself, so I cannot limit in dollars what it spends. Write --price unknown: the limit of a task is then a number of tokens.
+MODEL_NO_SMALL_PRICE_NO_LIMIT: I do not know the price of <small>, a small model that model-x uses by itself. Write --price unknown.
+MODEL_PRICE_FORM: Write the price like this, in dollars for a million tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>. These numbers are an example. If you do not know the price, write --price unknown: the limit of a task is then a number of tokens.
+MODEL_PRICE_FORM_NO_LIMIT: Write the price like this, in dollars for a million tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>. These numbers are an example. If you do not know the price, write --price unknown.
 MODEL_SIZE_UNKNOWN: We do not know the size of this work, or whether model-x is suitable for it. Check the result with care.
 MODEL_UNTESTED: We have not tested the model that did this work. Check it with care.
 MODEL_YOURS: model-x will do it: you chose it.
@@ -1021,6 +1077,7 @@ PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or re
 PLAN_NOT_PLANNED: Not planned 3: the first item. What the planning agent said:
 PLAN_NO_LIMIT: No limit in money on model-x: you chose this. On a paid key, the limits of paid keys stay.
 PLAN_READING: I am reading your newer message first, so I did nothing with this answer. If my question still stands, answer it again.
+PLAN_READ_AS_ONE: I read this request as one job, because it has headings and more than one list. If these are separate jobs, send one request for each.
 PLAN_REPAIR_ROUND: If a review asks for changes, the work may go back once to be fixed and reviewed again, without you where your settings allow it. That is two more runs for each review. After that, you decide.
 PLAN_REPLACED: This plan was replaced. Look at the new one.
 PLAN_REPLY_HOW_ACCOUNT: Reply with the name of the account.
@@ -1145,13 +1202,16 @@ RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
+REQUEST_LISTS_TOO_MANY: The request lists 3 deliveries and the limit is <limit>. Split it into several requests. If it is one job, start the lines of its lists with * and not with -.
 REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
 REST_OF_REQUEST: the rest of this request
 RETRY_NOTHING: Number 12 cannot run again now: only a task that failed or was stopped can.
 RETRY_READY: Task 12 is already ready to run.
 REVIEW_ASKS_CHANGES: The review asked for changes, so the work stopped here. See below what it found. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_ASKS_CHANGES_AUTO: The review asked for changes. See below what it found. Where your settings allow it, the work goes back without you to be fixed and reviewed again. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
+REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.
 REVIEW_REPAIR_FAILED: The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
@@ -1302,6 +1362,8 @@ TITLE_MAIL_SEND: Mail: send from your account
 TITLE_NO_DELIVERY_ROUTED: No delivery was routed
 TITLE_REROUTE_ACCEPT: Accept the tasks of delivery 2, routed after its brief
 TITLE_REROUTE_FAILED: Delivery 2 was not routed after its brief
+TITLE_REVIEW_CHANGES: The review asked for changes
+TITLE_REVIEW_NOT_CLEAR: It is not clear whether the review approves the work
 TITLE_ROUTER_ASKS: The planning agent asks
 TITLE_ROUTE_UNRECOGNISED: The planning agent's answer was not understood
 TITLE_TODO_ADD: Tasks: add a task
