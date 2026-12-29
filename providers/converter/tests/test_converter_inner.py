@@ -40,6 +40,17 @@ def inner():
     os.environ.pop("CONVERTER_TOOL_PATH", None)
 
 
+@pytest.fixture(autouse=True)
+def sockets_restored(monkeypatch):
+    """main() and convert_pptx switch the socket guard on for the process (forbid_network); the monkeypatch puts the real
+    functions back after each test, so that no later test of the same process is left without a network."""
+    import socket
+    for attribute in ("connect", "connect_ex"):
+        monkeypatch.setattr(socket.socket, attribute, getattr(socket.socket, attribute))
+    monkeypatch.setattr(socket, "create_connection", socket.create_connection)
+    monkeypatch.setattr(socket, "getaddrinfo", socket.getaddrinfo)
+
+
 needs_pandoc = pytest.mark.skipif(shutil.which("pandoc") is None, reason="pandoc is not on this machine")
 needs_pdftotext = pytest.mark.skipif(shutil.which("pdftotext") is None, reason="poppler's pdftotext is not on this machine")
 
@@ -190,13 +201,9 @@ def test_text_boxes_levels_a_pipe_in_a_cell_an_untitled_slide_and_a_hidden_slide
     assert "Draft pricing" not in text and notes == ["the hidden slide 3 was not read"]
 
 
-def test_only_python_pptx_reads_a_presentation_and_the_process_cannot_open_a_connection_while_it_does(inner, monkeypatch):
+def test_only_python_pptx_reads_a_presentation_and_the_process_cannot_open_a_connection_while_it_does(inner):
     """Nothing in the program imports a converter library but the one for the format, and a presentation is read with the socket guard on."""
     import socket
-    for attribute in ("connect", "connect_ex"):
-        monkeypatch.setattr(socket.socket, attribute, getattr(socket.socket, attribute))
-    monkeypatch.setattr(socket, "create_connection", socket.create_connection)
-    monkeypatch.setattr(socket, "getaddrinfo", socket.getaddrinfo)
     source = INNER.read_text()
     assert "markitdown" not in source.lower()
     with pytest.raises(inner.Failed):
@@ -234,16 +241,6 @@ def test_a_broken_presentation_is_a_conversion_error_with_a_closed_message_and_n
 # --- the kind of an Office package, the size caps of a presentation, the spreadsheet's link ------------------------------------------
 
 
-@pytest.fixture
-def sockets_restored(monkeypatch):
-    """convert_pptx switches the socket guard on for the process; the monkeypatch puts the real functions back after the test."""
-    import socket
-    for attribute in ("connect", "connect_ex"):
-        monkeypatch.setattr(socket.socket, attribute, getattr(socket.socket, attribute))
-    monkeypatch.setattr(socket, "create_connection", socket.create_connection)
-    monkeypatch.setattr(socket, "getaddrinfo", socket.getaddrinfo)
-
-
 def package(path, names, types=""):
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", f"<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>{types}</Types>")
@@ -271,7 +268,7 @@ def test_the_main_part_decides_the_kind_of_a_package_not_a_type_string_so_a_deck
         inner.ooxml_kind(str(no_types))
 
 
-def test_a_presentation_has_lower_caps_so_a_huge_deck_is_a_named_error_before_the_library_reads_it(inner, tmp_path, sockets_restored, monkeypatch):
+def test_a_presentation_has_lower_caps_so_a_huge_deck_is_a_named_error_before_the_library_reads_it(inner, tmp_path, monkeypatch):
     big = tmp_path / "big.pptx"
     with zipfile.ZipFile(big, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", "<Types/>")
