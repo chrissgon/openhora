@@ -200,7 +200,7 @@ def build(tmp_path, monkeypatch) -> Lab:
 
 def sent(w):
     target = w.folder / "sent.jsonl"
-    return [json.loads(line)["message"]["text"] for line in target.read_text().splitlines()] if target.is_file() else []
+    return [json.loads(line)["message"]["text"] for line in st.whole_lines(target)]
 
 
 def install(w, monkeypatch):

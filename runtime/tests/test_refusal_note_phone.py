@@ -93,7 +93,7 @@ def make_bridge(case, tmp_path, monkeypatch):
     data = ops.config(case["path"])["data_dir"]
     project = {"id": shell_kit.project_id(case["path"]), "name": "northwind-shop", "path": case["path"], "data_dir": data}
     made = bridge.Bridge(ops, [project], providers.Messenger("telegram", root=str(root)), ledgers.Ledger(data, "telegram"), "telegram", [].append)
-    return made, project, lambda: (folder / "sent.jsonl").read_text(encoding="utf-8")
+    return made, project, lambda: "\n".join(st.whole_lines(folder / "sent.jsonl"))
 
 
 @pytest.mark.parametrize("language, profile, want", [("pt-BR", None, PT), ("en", None, EN), ("en", "pt-BR", PT)])

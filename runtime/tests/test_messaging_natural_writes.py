@@ -78,7 +78,7 @@ def day(world, tmp_path, monkeypatch):  # noqa: F811
 
     def sent(chat=None):
         target = folder / "sent.jsonl"
-        rows = [json.loads(line) for line in target.read_text().splitlines()] if target.is_file() else []
+        rows = [json.loads(line) for line in st.whole_lines(target)]
         return [r for r in rows if chat is None or r["chat"] == chat]
 
     def settle():

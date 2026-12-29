@@ -47,7 +47,7 @@ def update(text="hello there", sender=SENDER, **more):
 
 
 def lines(path):
-    return [json.loads(x) for x in path.read_text().splitlines()] if path.is_file() else []
+    return [json.loads(x) for x in st.whole_lines(path)]
 
 
 class Processes:

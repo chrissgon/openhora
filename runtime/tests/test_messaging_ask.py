@@ -60,7 +60,7 @@ def world(two, tmp_path, monkeypatch):
 
     def sent():
         path = folder / "sent.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+        return [json.loads(line) for line in st.whole_lines(path)]
     w.sent = sent
 
     def update(sender, text, **more):
