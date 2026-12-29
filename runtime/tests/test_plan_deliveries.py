@@ -747,3 +747,45 @@ def test_a_brief_routed_again_to_one_skill_is_accepted_and_its_task_runs(tree, t
     ran = ops.run_next(path)
     assert (ran["ran"], ran["status"]) == (added["id"], "ok")
     assert text.split("\n")[0] in prompt_of(tree, ran["run_id"])
+
+
+# --- the delivery after a brief keeps its number in the person's list -----------------------------------------------
+
+
+def after_the_brief(tree, text: str) -> dict:
+    """The card of the tasks that follow the brief of the planned request `text`."""
+    path = str(tree["project"])
+    approve(tree, routed(tree, text)["pending_id"])
+    after = None
+    for _ in range(4):
+        after = run_and_release(tree).get("after", {}).get("reroute")
+        if after:
+            break
+    ctx = ops_core.context(path)
+    return ctx["store"].pending_get(ctx["conn"], after["pending_id"])
+
+
+@pytest.mark.parametrize("flow_before", [False, True], ids=["item 1 not routed", "item 1 not routed, item 2 the same flow"])
+def test_the_card_after_a_brief_names_the_delivery_s_own_number_and_its_yes_adds_the_tasks(tree, flow_before):
+    (tree["tree"] / "flows" / "one.json").write_text(json.dumps({"flow": "one", "title": "One", "tasks": [
+        {"key": "w", "skill": "demo-writes", "title": "W", "text": "write it."}]}), encoding="utf-8")
+    one = FLOW.replace("demo", "one", 1)
+    reply(tree, PROSE, "reply-alpha.md")
+    text, brief_at = TWO, "reply-beta.md"
+    if flow_before:
+        reply(tree, one, "reply-beta.md")
+        text, brief_at = "We are an invented studio.\n- alpha: x\n- beta: which market\n- gamma: who buys first\n", "reply-gamma.md"
+    reply(tree, CLARIFY, brief_at)
+    reply(tree, one, "reroute-reply.md")
+    card = after_the_brief(tree, text)
+    k = 3 if flow_before else 2
+    assert card["title"] == f"Accept the tasks of delivery {k}, routed after its brief"
+    assert [t["key"] for t in card["payload"]["tasks"]] == [f"d{k}-w"] and card["payload"]["delivery"] == k
+    assert [t["key"] for t in ops.approve(str(tree["project"]), card["id"])["added"]] == [f"d{k}-w"]
+
+
+def test_one_delivery_with_a_brief_is_delivery_1(tree):
+    reply(tree, CLARIFY)
+    reply(tree, FLOW, "reroute-reply.md")
+    card = after_the_brief(tree, "Make the invented studio known.")
+    assert card["payload"]["delivery"] == 1 and [t["key"] for t in card["payload"]["tasks"]] == ["d1-market", "d1-profile"]
