@@ -44,7 +44,7 @@ CAPS = {"attachments": True, "max_attachment_bytes": 20 * 1024 * 1024}
 
 
 def lines(path):
-    return [json.loads(x) for x in path.read_text().splitlines()] if path.is_file() else []
+    return [json.loads(x) for x in st.whole_lines(path)]
 
 
 def make_world(case, monkeypatch, platform="telegram", caps=CAPS):

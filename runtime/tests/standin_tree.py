@@ -157,6 +157,15 @@ ROUTE_LINE = re.compile(r"^Route: (?P<name>[a-z0-9.-]+)(?P<rest>.*)$", re.M)
 ASKED = re.compile(r"^(?:Next: )?Q[0-9]+:[ \t]*(.*?)[ \t]*Recommended:[ \t]*(.*)$", re.M)
 
 
+def whole_lines(path) -> list:
+    """The lines of a file a stand-in appends to (sent.jsonl and its likes), the whole ones only: a test may read while the stand-in, another process, is still writing a long line, and a line
+    counts when it ends with its newline. [] when there is no file."""
+    if not path.is_file():
+        return []
+    data = path.read_bytes()
+    return data[:data.rfind(b"\n") + 1].decode("utf-8").splitlines()
+
+
 def as_answer(lines: str, prompt: str) -> str:
     """What a call of the light router answers, for a reply written in route lines: the quick answer's call gives the text of
     `Next:`; the choice gives the same choice as one JSON object. A reply with no route line and no question is left as it is,

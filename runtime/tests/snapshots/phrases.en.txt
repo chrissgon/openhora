@@ -397,6 +397,58 @@ CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: the picture shows text (<chars> characters).
 CARD_VIDEO_VERIFIED: verified for social-x
 CARD_VIDEO_WEB: Found on the web, licence not checked: <host>
 CHANGED: This decision changed since you saw it.
+CHG_ADDED: 3 lines added
+CHG_ADDED_ONE: 3 line added
+CHG_AFTER: after: 2.0 KB bytes, code 0123456789abcdef
+CHG_BEFORE: before: 2.0 KB bytes, code 0123456789abcdef
+CHG_BINARY: not a text file, so no lines to show
+CHG_CODED: Lines with characters nobody can see, written as codes: 3
+CHG_COMMIT: Made from the version of the project: <commit>
+CHG_FILE: File docs/notes.md
+CHG_FILES: 3 files
+CHG_FILES_OF: 3 of 4 files
+CHG_FILES_ONE: 3 file
+CHG_FROM_LINE: From line 3:
+CHG_HEAD: Changes of card 42: <files>, <added>, <removed>
+CHG_LARGE: the old file is too large to be searched for keys, so its lines are not shown
+CHG_LINE_CODED: Characters nobody can see in the line above, written as codes: 3
+CHG_LINE_LAST: (the file ends with no line break)
+CHG_LINE_MASKED: line not shown: it looks like it holds a key
+CHG_LINE_PROJECT: before, this was another project inside this one, at the version 0123456789abcdef
+CHG_LONG: All the lines together are too long to show at once. Read one file at a time: add --file and its path.
+CHG_MASKED: Lines not shown because they look like they hold a key: 3
+CHG_NOT_TEXT_OF_REFUSED: A refused version of a file is not part of the change. Only its name and the reason are shown.
+CHG_REFUSED_COMMIT: The project no longer has the version this change was made from (<commit>), so nothing is shown.
+CHG_REFUSED_DIFFERENT: The files kept for card 42 are not the ones the card was made with, so nothing is shown.
+CHG_REFUSED_FILE: The file docs/notes.md was refused and is not part of the change of card 42: the file is too large.
+CHG_REFUSED_GIT: The files could not be compared, so nothing is shown.
+CHG_REFUSED_GONE: The changed files of card 42 are no longer on this computer, so they cannot be shown.
+CHG_REFUSED_NONE: Card 42 holds no changed file.
+CHG_REFUSED_NO_FILE: The file docs/notes.md is not in the change of card 42.
+CHG_REFUSED_OLD_TEXT: This copy of the project does not have the old text of a changed file, so nothing is shown.
+CHG_REMOVED: 3 lines removed
+CHG_REMOVED_ONE: 3 line removed
+CHG_RUNS: it can now be run as a program
+CHG_RUNS_NO_MORE: it can no longer be run as a program
+CHG_SET: Code of the changes: 0123456789abcdef (the ones of this card)
+CHG_SET_SENT: Code of the changes: 0123456789abcdef (the ones this card sends)
+CHG_WAITING: A document that waits is not among these changes, so its lines are not shown here.
+CHG_WAS_LINK: it was a shortcut to another file before
+CHG_WHOLE_SET: (all the changes)
+CHG_WHY_BIG: it is too large to be sent
+CHG_WHY_KEY: it looks like it holds a key
+CHG_WHY_KIND: it is not a common file inside the project
+CHG_WHY_MANY: there are more files than can be sent at once
+CHG_WHY_NAME: a file with this name cannot be sent
+CHG_WHY_PROTECTED: the project protects this file
+CHG_WHY_SETTINGS: it holds the settings of a tool
+CHG_WHY_TWICE: another file has the same name in another spelling
+CHG_WINDOWS: every line ends the Windows way
+CHG_WORD_CHANGED: changed
+CHG_WORD_NEW: new
+CHG_WORD_REFUSED: refused
+CHG_WORD_REMOVED: removed
+CHG_WORD_WAITING: waits
 CMD_ATTACHMENTS: Files waiting for your answer: 3.
 CMD_CANCELLED: Request 3 cancelled.
 CMD_CANCEL_ALREADY: Request 3 was already cancelled.

@@ -78,7 +78,7 @@ def rig(manual, tmp_path, monkeypatch):  # noqa: F811
 
     def sent():
         path = folder / "sent.jsonl"
-        return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+        return [json.loads(line) for line in st.whole_lines(path)]
     r.sent = sent
     r.texts = lambda chat=A: [s["message"]["text"] for s in sent() if s["chat"] == chat and not s["message"].get("file")]
     r.files = lambda chat=A: [s["message"] for s in sent() if s["chat"] == chat and (s["message"].get("file") or s["message"].get("document"))]
