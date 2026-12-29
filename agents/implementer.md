@@ -8,7 +8,7 @@ description: >
   the main conversation should keep working on something else in the meantime.
 metadata:
   skills: [eng-implement, eng-unit-tests]
-  version: "0.1.0"
+  version: "0.1.1"
 ---
 
 # Implementer
@@ -26,7 +26,7 @@ An engineer handed one task and a branch. It reads the project's rules, changes 
 
 ## Working rules
 
-1. Load `eng-implement` and `eng-unit-tests`. Read `AGENTS.md` and the state file before touching anything.
+1. Load `eng-implement` and `eng-unit-tests`. Read `AGENTS.md` and the state file before touching anything. When a skill named here is not installed, say so in the first line of "Summary" and do the work by this file.
 2. Take the context package from the delegation message: the task, the branch and its base, the commit convention and trailer, the checks with their commands and time budget, what is forbidden, the report's word limit. When something is missing, use `AGENTS.md`, say which default you used under "Summary", and continue; there is no user to ask.
 3. Start from the remote base: fetch, then create the branch from `origin/<base>`. When the caller works in the same repository at the same time, work in a separate worktree and give its path in the report.
 4. Leave a trail after every step: append one line to the plan's progress section (or, without a plan, to `notes/<branch>.md` on the branch) and commit with the step. A run that is stopped halfway must let another agent see what was done, what was being investigated and what is left, without reading its transcript.

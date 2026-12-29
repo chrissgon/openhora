@@ -70,7 +70,7 @@ PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?:
 VALUE_MAX = 60      # characters of one value
 NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
-LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LIMIT_TOKENS_FILES")      # a task stopped at the most one task may use, a limit it did not name itself (#1590)
+LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LIMIT_TOKENS_FILES", "TASK_DAY_MONEY")      # a task stopped at the most one task may use, a limit it did not name itself (#1590)
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: with the decimal mark of the language
 NUMBER = re.compile(r"[1-9][0-9]*")
@@ -134,6 +134,11 @@ def limit_stopped(result: dict, limit) -> str:
     key, fields = ("TASK_LIMIT_TOKENS", {}) if limit is None else ("TASK_LIMIT_USD", {"limit": f"{limit:.2f}"})
     files = result.get("files_left") or 0
     return phrases.en(key + "_FILES").format(**fields, count=files) if files else phrases.en(key).format(**fields)
+
+
+def day_stopped() -> str:
+    """The note stored for a task stopped by what was left of its agent's day (`max_usd_per_day`), in English."""
+    return phrases.en("TASK_DAY_MONEY")
 
 
 def _shaped(fields: dict, money) -> bool:
