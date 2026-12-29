@@ -591,7 +591,6 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
         raise core.OpsError(f"pending decision {pending_id} is an effect: an approval is given with approve --id {pending_id} "
                        "--sha256 <its hash>, never as an answer (the next run would read it as the skill's yes)", 2)
     brand_texts.refuse(ctx, before, said)
-    ops_waits.refuse_step_answer(ctx, before, channel)
     used = []
     if with_comments:
         item = core._stored(ctx, ctx["store"].pending_get, pending_id)
@@ -610,6 +609,7 @@ def answer(project: str, pending_id: int, text: str, with_comments: bool = False
             said = "\n".join([said, "", COMMENTS_LINE, *lines])
             used = [c["id"] for c in saved]
     with ops_step_effects.resolution_guard(ctx, core._stored(ctx, ctx["store"].pending_get, pending_id)):    # not while its write runs
+        ops_waits.refuse_step_answer(ctx, before, channel)      # after "being written", which wins
         out = core._stored(ctx, held_documents.resolving(ctx, before), pending_id, resolution="answered", by="user", answer=said,
                            actor=actor or ops_actor.label(ctx["cfg"], channel, sender))
     if used:
