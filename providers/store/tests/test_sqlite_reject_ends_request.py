@@ -182,6 +182,15 @@ def test_a_request_being_cancelled_is_left_to_the_cancel(conn):
     assert state(conn, ids["tell"]) == "planned" and state(conn, request) == "planned"
 
 
+def test_a_request_being_cancelled_with_nothing_behind_is_not_done(conn):
+    request, ids = planned(conn, item("write"), item("send"))
+    finish(conn, ids["write"])
+    pending = gate(conn, ids["send"])
+    conn.execute("UPDATE tasks SET stop_requested_at = updated_at, stop_requested_by = 'user' WHERE id = ?", (request,))
+    out = store.pending_resolve(conn, pending, resolution="rejected", by="user")
+    assert state(conn, request) == "planned" and out["completed"] == []
+
+
 @pytest.mark.parametrize("beside_a_rejected_effect", [False, True])
 def test_a_step_with_nothing_to_do_still_cancels_the_request_with_its_code(conn, beside_a_rejected_effect):
     first = store.step_task_add(conn, key="write", title="Write", text="Write.", step="ingest")
@@ -200,6 +209,20 @@ def test_a_step_with_nothing_to_do_still_cancels_the_request_with_its_code(conn,
     store.step_task_nothing(conn, empty["task"], code="no_topics", note="nothing to do.", note_after="nothing before it.")
     if other:
         store.pending_resolve(conn, waiting["pending_id"], resolution="rejected", by="user")
+    row = store.task_get(conn, request)
+    assert (row["state"], row["nothing_code"]) == ("cancelled", "no_topics")
+
+
+def test_nothing_done_one_rejected_and_one_with_nothing_to_do_takes_the_code(conn):
+    empty = store.step_task_add(conn, key="empty", title="Empty", text="Empty.", step="ingest")
+    request = empty["request"]
+    other = store.step_task_add(conn, key="send", title="Send", text="Send.", step="ingest", request_id=request)
+    store.task_claim(conn, empty["task"])
+    store.task_claim(conn, other["task"])
+    waiting = store.step_task_move(conn, other["task"], state="waiting",
+                                   pending={"kind": "effect", "title": "Send", "body": "x", "payload_sha256": HASH})
+    store.step_task_nothing(conn, empty["task"], code="no_topics", note="nothing to do.", note_after="nothing before it.")
+    store.pending_resolve(conn, waiting["pending_id"], resolution="rejected", by="user")
     row = store.task_get(conn, request)
     assert (row["state"], row["nothing_code"]) == ("cancelled", "no_topics")
 
