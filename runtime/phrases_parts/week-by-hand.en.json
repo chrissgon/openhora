@@ -5,6 +5,6 @@
   "BY_HAND_NOT_CONNECTED": "The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand.",
   "BY_HAND_NOT_ASKED": "The program that publishes did not start or did not answer, so nothing was prepared to go out. Start this step again, or publish this week by hand.",
   "BY_HAND_NOT_WAITING": "This step does not wait for an account, so there is nothing to change.",
-  "WEEK_SUMMARY_POST_MAY_GO_OUT": "{day} {time} {zone}: {first_line}. Not handed to you: a request to publish this post is still open or was already approved, so it may go out by itself. Look at your profile before you post it."
+  "WEEK_SUMMARY_POST_MAY_GO_OUT": "{day} {time} {zone}: {first_line}. Not handed to you: a request to publish this post is still open or was already approved, so it may go out by itself. Wait until that time has passed and look at your profile: post it by hand only if it is not there."
  }
 }

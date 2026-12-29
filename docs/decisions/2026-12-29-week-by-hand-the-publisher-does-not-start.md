@@ -4,7 +4,7 @@
 
 **Rejected:** reading the error's text (it is free text); reading the exit code (a launcher that could not fetch the program ends with the same codes as the program's own refusal).
 
-**No post twice.** Judged post by post, not for the whole week. A post is not handed over when a `week-post` or `publish-post` task of it, in another request, is alive or done, or when such a task, cancelled or failed, of any request made a snapshot folder at its approval (a job may have been set). The other posts are handed over. This holds for every week published by hand, the account that is not connected included.
+**No post twice.** Judged post by post, not for the whole week. A post is not handed over when a `week-post` or `publish-post` task of it, in another request, is alive or done (in the same request: done, running, waiting or blocked), or when such a task, cancelled or failed, of any request made a snapshot folder at its approval (a job may have been set). The other posts are handed over. This holds for every week published by hand, the account that is not connected included.
 
 **Price:** a post withdrawn cleanly is held back too: the folder stays, and the withdrawal's answer `cancelled` is recorded nowhere.
 

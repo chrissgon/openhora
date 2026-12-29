@@ -314,6 +314,24 @@ def test_a_post_with_a_task_that_may_have_reached_the_publisher_is_not_handed_ov
     assert handed(real) == set(others)
 
 
+@pytest.mark.parametrize("state", ("done", "waiting", "blocked"))
+def test_a_post_of_another_step_of_the_same_request_that_may_have_reached_the_publisher_is_not_handed_over(real, monkeypatch, state):
+    """A request with two `prepare-week` steps of one week: the post task is the first one's, and the second is published by hand."""
+    ctx = ops_core.context(real["path"])
+    first, *others = list(SLOTS)
+    task, request = week_task(real)
+    mine = steps.add_task(ctx["store"], ctx["conn"], "week-post", {"post": f"docs/marketing/content/{first}.md", "platform": "linkedin"},
+                          key="one", title="One post", text="Publish it.", request_id=request)["task"]
+    s, conn = store(real)
+    with conn:
+        conn.execute("UPDATE tasks SET state = ? WHERE id = ?", (state, mine))
+    break_publisher(real, NO_START.format(code=2))
+    assert run_parent(real, task)["code"] == "not_asked"
+    ops.retry(real["path"], task, by_hand=True, channel="terminal")
+    assert run_parent(real, task)["done"] is True
+    assert handed(real) == set(others)
+
+
 @pytest.mark.parametrize("status", ("scheduled", "published"))
 def test_a_post_the_calendar_says_was_handed_over_is_not_read_and_the_others_are_handed_over(real, monkeypatch, status):
     calendar = Path(real["path"]) / "docs" / "marketing" / "calendar.md"
