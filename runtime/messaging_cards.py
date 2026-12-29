@@ -286,6 +286,9 @@ def build(project_name: str, item: dict, caps: dict, policy, notices: str = "tex
         op = WORD_OPERATION.get(word)
         if op is None or (needs_whole and op == "approve" and not approval_ok):
             continue
+        if op == "approve" and (item.get("payload") or {}).get("what") == "request-money":      # more money is given in the terminal or on the page (request_money.WHAT): no yes a phone would have refused
+            refused = True
+            continue
         if needs_whole and op == "approve":
             allowed.append(op)
         elif operations.permitted(op, CHANNEL, policy, kind, sender):
