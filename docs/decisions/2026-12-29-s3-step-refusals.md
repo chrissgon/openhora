@@ -4,7 +4,7 @@
 
 **Why.** Found in a real run of the weekly flow: most refusals of a step named nothing to do. It is true for every step, since no step has an effect outside before its approval, so to start it again is safe.
 
-**What a person reads.** Where the sentence can be said in their language, it stands alone, without the step and the code; the stored note keeps both. A note of an error nobody expected no longer asks to tell the maintainer.
+**What a person reads.** The step and the code, which are the reason, and then the sentence in their language: without the reason a person could cancel paid work that one repair would save. A phone gets the sentence alone. A note of an error nobody expected no longer asks to tell the maintainer.
 
 **Not for an account write** (`runtime/account_start.py`): its request is dropped when the preparation fails, so there is no step to start again and no request to cancel. It says what it said before.
 

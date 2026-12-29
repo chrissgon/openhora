@@ -901,8 +901,12 @@ def test_a_refusal_with_no_next_ends_with_a_sentence_in_the_answer_and_in_the_no
     assert (out["code"], out["next"]) == (code, AGAIN)
     row = task(world, task_id)
     assert row["note"].startswith(f"ingest: {code}") and row["note"].endswith(f" -- {AGAIN}")
-    assert refusal_note.note(row, ctx_of(world)["cfg"], "pt-BR") == AGAIN_PT
-    assert refusal_note.whole([dict(row, note=AGAIN_PT)], {"language": "pt-BR"}) == {task_id: AGAIN_PT.rstrip(".")}
+    cfg = {"language": "pt-BR"}
+    said = refusal_note.note(row, cfg)
+    assert said == f"{row['note'][:-len(AGAIN)]}{AGAIN_PT}" and said.startswith(f"ingest: {code}")      # the reason stays
+    assert refusal_note.note(row, cfg, phone=True) == AGAIN_PT
+    for shown in (said, AGAIN_PT):
+        assert refusal_note.whole([dict(row, note=shown)], cfg) == {task_id: shown.rstrip(".")}
 
 
 def test_a_task_that_fails_at_its_start_and_an_engine_bug_end_with_the_sentence_too(world, monkeypatch):
@@ -910,7 +914,7 @@ def test_a_task_that_fails_at_its_start_and_an_engine_bug_end_with_the_sentence_
     made = ctx["store"].step_task_add(ctx["conn"], key="x", title="X", text="X.", step="vanished-kind")
     out = ops.run_step(world["path"], made["task"])
     assert out["next"] == AGAIN and task(world, made["task"])["note"] == f"start: unknown_kind step -- {AGAIN}"
-    assert refusal_note.note(task(world, made["task"]), ctx["cfg"], "pt-BR") == AGAIN_PT
+    assert refusal_note.note(task(world, made["task"]), ctx["cfg"], "pt-BR") == f"start: unknown_kind step -- {AGAIN_PT}"
 
     def boom(ctx, kind, state):
         raise RuntimeError("an invented bug of the engine")
@@ -918,7 +922,8 @@ def test_a_task_that_fails_at_its_start_and_an_engine_bug_end_with_the_sentence_
     other = add_step(world, file=csv_file(world), key="y")
     out = ops.run_step(world["path"], other["task"])
     assert out["next"] == AGAIN and task(world, other["task"])["note"] == f"internal error (RuntimeError) -- {AGAIN}"
-    assert refusal_note.note(task(world, other["task"]), ctx_of(world)["cfg"], "pt-BR") == AGAIN_PT
+    assert refusal_note.note(task(world, other["task"]), ctx_of(world)["cfg"], "pt-BR") == f"internal error (RuntimeError) -- {AGAIN_PT}"
+    assert refusal_note.note(task(world, other["task"]), ctx_of(world)["cfg"], "pt-BR", phone=True) == AGAIN_PT
 
 
 def test_a_failure_with_its_own_next_keeps_it_and_a_note_that_only_ends_alike_is_left_as_stored(world, monkeypatch):

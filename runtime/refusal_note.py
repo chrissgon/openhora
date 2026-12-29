@@ -29,7 +29,8 @@ key of RUN), and its body begins with the English sentences.
 
 A task or request that ended "nothing to do" (a row with a `nothing_code`, #1155) holds one of three sentences with no value (NOTHING), said the same way.
 
-A step that failed with no sentence of its own holds the one of STEP, said the same way; a task that failed at its start or on an error of the engine keeps no
+A step that failed with no sentence of its own holds the one of STEP: it is said in the person's language after the step and the code, which are the reason
+(on a phone, alone); a task that failed at its start or on an error of the engine keeps no
 record, and is told by the form of its note (START_AGAIN_FORM).
 
 A stored text is replaced only when it is exactly what its own record makes, so three things are shown as they are: a note or a review stored before this
@@ -159,6 +160,14 @@ def _cost_said(stored):
     return None
 
 
+def _before_start_again(text, sentence: str):
+    """What a note holds before `sentence`, when the note is a step's or an engine error's (START_AGAIN_FORM) followed by it, else None."""
+    if not isinstance(text, str) or not text.endswith(" -- " + sentence):
+        return None
+    begins = text[:-len(sentence)]
+    return begins if START_AGAIN_FORM.fullmatch(begins) else None
+
+
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
     if row.get("nothing_code"):
@@ -174,9 +183,10 @@ def note(row: dict, cfg=None, tag=None, phone: bool = False):
             with phrases.scope(tag or phrases.current_scope()):
                 return phrases.phone(SHORT, cfg)
         return _text((UNEXPECTED, {"error": _unexpected_place(stored)}), cfg, tag)
-    again = " -- " + phrases.en(steps.START_AGAIN)      # a task that failed at its start, or on an error of the engine, has no record of its own
-    if row.get("state") == "failed" and isinstance(stored, str) and stored.endswith(again) and START_AGAIN_FORM.fullmatch(stored[:-len(again)] + " -- "):
-        return _text((steps.START_AGAIN, {}), cfg, tag)
+    begins = _before_start_again(stored, phrases.en(steps.START_AGAIN)) if row.get("state") == "failed" else None
+    if begins is not None:      # the engine's own sentence: the step and the code stay before it, as they are the reason; a phone gets the sentence alone
+        said = _text((steps.START_AGAIN, {}), cfg, tag)
+        return said if phone else begins + said
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
     if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP):
@@ -197,6 +207,8 @@ def _known(text, cfg):
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
+    if _before_start_again(text, phrases.text(steps.START_AGAIN, cfg)) is not None:
+        return steps.START_AGAIN
     for key in (*POST, *STEP, UNEXPECTED):
         parts = [(re.escape(before), name) for before, name, _spec, _conversion in string.Formatter().parse(phrases.text(key, cfg))]
         found = re.fullmatch("".join(before + (f"(?P<{name}>.+)" if name else "") for before, name in parts), text)
