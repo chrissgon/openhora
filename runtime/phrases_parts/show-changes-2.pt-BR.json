@@ -1,0 +1,8 @@
+{
+  "package": "show-changes-2",
+  "table": {
+    "CHG_ON_THE_PAGE": "Para ler as linhas alteradas, abra este cartão na página.",
+    "CHG_LINE_MORE": "Mostrar mais {n} caracteres"
+  },
+  "same_as_english": []
+}

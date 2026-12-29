@@ -3,7 +3,7 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The changed lines of a card, for the person who is about to say yes (package SHOW-CHANGES-1): a read, in the terminal.
+"""The changed lines of a card, for the person who is about to say yes (packages SHOW-CHANGES-1 and 2): a read, in the terminal and on the page.
 
   changes(project, pending_id, file=None)   what the change set of a card changes: its files, and their lines as a diff
   changes_text(found)                       the same as the text the terminal prints, in the project's language
@@ -56,6 +56,11 @@ DIFF = ["diff", "--no-index", "--no-color", "--no-ext-diff", "--no-textconv", "-
 
 def _refusal(ctx: dict, key: str, **fields) -> core.OpsError:
     return core.OpsError(phrases.text(key, ctx["cfg"], **fields), 1)
+
+
+def _say(ctx: dict, key: str, **fields) -> str:
+    """A sentence inside the answer: in the project's language, or in English for the page, which is in English (`english`)."""
+    return phrases.en(key).format(**fields) if ctx.get("english") else phrases.text(key, ctx["cfg"], **fields)
 
 
 def _coded(line: str) -> tuple:
@@ -201,7 +206,7 @@ def _lines(ctx: dict, old: bytes, new: bytes, path: str, scratch: str) -> dict:
     if done.returncode not in (0, 1) or (done.returncode == 1) != (old != new):
         raise _refusal(ctx, "CHG_REFUSED_GIT")
     secret = _secret_lines(old, path)      # the old side decides: a line the change adds is never hidden, whatever its file is called
-    say = lambda key, **fields: phrases.text(key, ctx["cfg"], **fields)  # noqa: E731
+    say = lambda key, **fields: _say(ctx, key, **fields)  # noqa: E731
     out = {"lines": [], "added": 0, "removed": 0, "masked": 0, "coded": 0, "windows": _windows([old, new])}
     at, begun, rows = 0, False, done.stdout.decode("utf-8", "surrogateescape").split("\n")[:-1]      # at: the number of the line in the old text
     for n, line in enumerate(rows):
@@ -247,7 +252,7 @@ def _one(ctx: dict, made: dict, item: dict, before, scratch: str) -> tuple:
             "executable": bool(item.get("executable")), "notes": []}
     heading = [f"diff {shown}", f"--- {shown if before else '/dev/null'}", f"+++ {'/dev/null' if item.get('gone') else shown}"]      # `diff `: no line of a file begins with a letter
     if before and before[0] == REPOSITORY:
-        heading.append("\\ " + phrases.text("CHG_LINE_PROJECT", ctx["cfg"], sha=before[1]))
+        heading.append("\\ " + _say(ctx, "CHG_LINE_PROJECT", sha=before[1]))
     if before and before[0] == LINK:
         fact["notes"].append(["CHG_WAS_LINK", {}])
     if not item.get("gone") and fact["executable"] != was_executable:
@@ -272,21 +277,22 @@ def _one(ctx: dict, made: dict, item: dict, before, scratch: str) -> tuple:
 # --- the operation ---------------------------------------------------------------------------------------------------------------
 
 
-def changes(project: str, pending_id: int, file: str | None = None) -> dict:
+def changes(project: str, pending_id: int, file: str | None = None, channel: str | None = None) -> dict:
     """What the change set of a card changes: {"pending_id", "sends" (whether the card sends the set, or only shows it), "changeset_sha256", "project_commit", "total" (files of the
     set), "files": [{"path", "change" ("new", "changed" or "removed"), "added", "removed" (lines; null for a file that is no text), "binary",
-    "executable", "notes" ([key of a phrase, its fields])}], "refused": [{"path", "reason"}], "waiting" (the paths of the documents that wait outside the set), "masked", "coded"
-    (lines), "diff" (null when all of it is over DIFF_MAX: the list alone), "language"}. With `file`, that file alone, whatever its size. The card may be open or closed. It
-    reads and records nothing, and approves nothing."""
-    ctx = core.context(project)
+    "executable", "notes" ([key of a phrase, its fields])}], "refused": [{"path", "reason", "why" (the key of the reason's sentence, or null)}], "waiting" (the paths of the documents that wait outside the set), "masked", "coded"
+    (lines), "words" ({key: the English sentence} of the texts a person reads: the page is in English, and says what the terminal says), "diff" (null when all of it is over DIFF_MAX: the list alone), "language"}. With `file`, that file alone, whatever its size. The card may be open or closed. It
+    reads and records nothing, and approves nothing. `channel` "page": the sentences inside the answer are in English, as the page is; a refusal is in the project's
+    language on every channel, as every refusal of the operations."""
+    ctx = {**core.context(project), "english": channel == "page"}
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
     made, sends = _set_of(ctx, item)
     commit = made.get("project_commit")
     if not isinstance(commit, str) or not changeset.COMMIT.fullmatch(commit):
         raise _refusal(ctx, "CHG_REFUSED_DIFFERENT", id=pending_id)
-    refused = [{"path": hidden_text.line_path(r["path"]), "reason": _coded(r["reason"])[0]} for r in made.get("refused") or made.get("without") or []]
+    refused = [{"path": hidden_text.line_path(r["path"]), "reason": _coded(r["reason"])[0], "why": WHY.get(r["reason"])} for r in made.get("refused") or made.get("without") or []]
     every = sorted([*made["files"], *({"path": path, "gone": True} for path in made["removed"])], key=lambda f: f["path"])
-    wanted = every if file is None else [f for f in every if file in (f["path"], hidden_text.shown_path(f["path"]))]
+    wanted = every if file is None else [f for f in every if file in (f["path"], hidden_text.shown_path(f["path"]), hidden_text.line_path(f["path"]))]
     if not wanted and file is not None:
         named = {hidden_text.shown_path(file), hidden_text.line_path(file)}
         why = next((r["reason"] for r in refused if r["path"] in named), None)
@@ -312,7 +318,7 @@ def changes(project: str, pending_id: int, file: str | None = None) -> dict:
     return {"pending_id": pending_id, "sends": sends, "changeset_sha256": made["sha256"], "project_commit": commit, "total": len(every), "files": files, "refused": refused,
             "waiting": [hidden_text.line_path(h["path"]) for h in (item.get("payload") or {}).get("held") or []],
             "masked": sum(f.get("masked", 0) for f in files), "coded": sum(f.get("coded", 0) for f in files), "diff": None if diff is None else "\n".join(diff),
-            "language": ctx["cfg"].get("language")}
+            "words": {key: phrases.en(key) for key in phrases.TABLE["en"] if key.startswith("CHG_")}, "language": "en" if ctx["english"] else ctx["cfg"].get("language")}
 
 
 def _printed(diff: str, say) -> list:

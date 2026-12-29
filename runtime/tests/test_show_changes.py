@@ -421,7 +421,7 @@ def test_a_line_of_a_file_passes_for_no_line_of_the_platform(tree):
 def test_a_blocked_set_names_the_refused_file_and_never_shows_its_text(tree):
     path, card = job(tree, CHANGE + f"echo 'KEY={token()} and more words' > src/leak.txt\n")
     found = ops.changes(path, card["id"])
-    assert found["refused"] == [{"path": "src/leak.txt", "reason": "credential format"}] and "src/leak.txt" not in by_path(found)
+    assert found["refused"] == [{"path": "src/leak.txt", "reason": "credential format", "why": "CHG_WHY_KEY"}] and "src/leak.txt" not in by_path(found)
     printed = ops_changes.changes_text(found)
     assert "  refused  src/leak.txt  it looks like it holds a key\n" in printed and said("CHG_NOT_TEXT_OF_REFUSED") in printed and "more words" not in printed + json.dumps(found)
     assert refused(path, card["id"], file="src/leak.txt") == said("CHG_REFUSED_FILE", id=card["id"], path="src/leak.txt", reason="it looks like it holds a key")
@@ -454,18 +454,20 @@ def test_a_card_with_no_changed_file_is_a_plain_refusal(tree):
 # --- 8: who may ask ----------------------------------------------------------------------------------------------------------------------------
 
 
-def test_only_the_terminal_may_ask():
+def test_the_terminal_and_the_page_may_ask_and_nobody_else():
     row = operations.by_name("changes")
-    assert row["channels"] == ("terminal",) and row["model"] is False and row["natural"]["class"] == "G"
-    for channel in ("messaging", "mcp", "page"):
+    assert row["channels"] == ("terminal", "page") and row["model"] is False and row["natural"]["class"] == "G"
+    for channel in ("messaging", "mcp"):
         assert not operations.permitted("changes", channel, {channel: sorted(operations.GROUPS)}, None, "telegram:42")
-    assert all("changes" not in group["operations"] for group in operations.GROUPS.values())
+    assert [name for name, group in operations.GROUPS.items() if "changes" in group["operations"]] == ["read"] and operations.is_read("changes")
+    assert "changes" not in operations.LAN_REFUSED_OPS, "text of the project crosses the local network under the token, as the card itself and a document do"
 
 
 # --- 9: the line on the cards ----------------------------------------------------------------------------------------------------------------------
 
 
-def test_the_line_is_on_both_cards_and_not_on_a_phone(tree):
+@pytest.mark.parametrize("language, said_there", [("en", "To read the changed lines, open this card on the page."), ("pt-BR", "Para ler as linhas alteradas, abra este cart\u00e3o na p\u00e1gina.")])      # validate: allow english-only -- the Portuguese the person reads
+def test_the_line_is_on_both_cards_and_a_phone_is_sent_to_the_page(tree, language, said_there):
     assert operations.SEE_CHANGES == SEE
     case = gate_project(tree)
     effect = case["item"]
@@ -473,8 +475,8 @@ def test_the_line_is_on_both_cards_and_not_on_a_phone(tree):
     caps = {"buttons": True, "max_buttons": 6, "max_text": 4096, "documents": False, "url_buttons": True, "reply_context": True}
     for card in (review, effect):
         assert card["body"].split("\n").count(SEE) == 1, card["kind"]
-        built = cards.build("office", {**card, "actions": []}, caps, {"messaging": ["read"]}, "text", None, operations=operations, sender="telegram:42")
-        assert "cli.py" not in built["message"]["text"] and "src/app.py" in built["message"]["text"] and built["whole"]
+        built = cards.build("office", {**card, "actions": []}, caps, {"messaging": ["read"]}, "text", None, operations=operations, sender="telegram:42", cfg={"language": language})
+        assert built["message"]["text"].split("\n").count(said_there) == 1 and "cli.py" not in built["message"]["text"] and "src/app.py" in built["message"]["text"] and built["whole"]
         own = {**card, "actions": [], "body": card["body"] + "\nSee the changed lines: python3 runtime/cli.py is my own note"}
         assert "is my own note" in cards.build("office", own, caps, {"messaging": ["read"]}, "text", None, operations=operations, sender="telegram:42")["message"]["text"]
     assert SEE not in Path(effect["payload"]["effect_file"]).read_text(), "the line is on the card, not in what is approved"
@@ -569,3 +571,29 @@ def test_no_text_of_the_answer_has_a_technical_term(language):
     for key, sentence in texts.items():
         plain = re.sub(r"\{\w+\}", "", sentence).lower()
         assert not re.search(r"\bgit\b|commit|sha|diff|changeset|change set|conjunto|hash|repositor|cr lf|u\+", plain), (key, sentence)
+
+
+def test_the_page_gets_the_words_of_the_terminal_and_the_lines_of_one_file(tree):
+    service = st.load("service")
+    path, card = job(tree, "mkdir -p 'my notes'\necho a > 'my notes/a b.txt'\n")
+    route = next(r for r in service.ROUTES if r["op"] == "changes")
+    assert (route["method"], route["pattern"], route["take"]) == ("GET", "/projects/{p}/pending/{id}/changes", ("file",))
+    found = ops.changes(path, card["id"])
+    assert found["words"] == {key: phrases.en(key) for key in phrases.TABLE["en"] if key.startswith("CHG_")}
+    name = found["files"][0]["path"]      # the name as the list says it, in quotes, is how the page asks for it
+    assert name == '"my notes/a b.txt"' and ops.changes(path, card["id"], file=name)["diff"] == found["diff"]
+
+
+def test_the_page_is_in_one_language_and_the_terminal_in_the_projects(tree):
+    path, card = job(tree, f"printf 'if {RLO}x\\nKEY=none\\nlast' > src/set.txt\n", {"src/set.txt": f"KEY={token()}\n", "src/app.py": "x\n"})
+    config = tree["project"] / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "language": "pt-BR"}))
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    ours = ("CHG_LINE_MASKED", "CHG_LINE_LAST", "CHG_LINE_CODED")
+    text = lambda key, language: phrases.text(key, {"language": language}).replace("{n}", "1")  # noqa: E731
+    for channel, language, other in (("page", "en", "pt-BR"), ("terminal", "pt-BR", "en"), (None, "pt-BR", "en")):
+        found = ops.changes(path, card["id"], channel=channel)
+        assert found["language"] == language and all(text(key, language) in found["diff"] and text(key, other) not in found["diff"] for key in ours), channel
+    with pytest.raises(ops_core.OpsError) as why:      # a refusal is said as every refusal of the operations: in the project's language, on the page too
+        ops.changes(path, card["id"], file="none.txt", channel="page")
+    assert str(why.value) == phrases.text("CHG_REFUSED_NO_FILE", {"language": "pt-BR"}, id=card["id"], path="none.txt")
