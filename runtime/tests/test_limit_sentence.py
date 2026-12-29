@@ -136,12 +136,21 @@ def test_the_dollars_are_the_reason_also_when_one_answer_could_not_be_counted(wo
 
 @pytest.mark.parametrize("budget, said", [(0.37, False), (0.5, True)])
 def test_what_is_left_of_a_day_is_not_the_most_one_task_may_use(world, monkeypatch, boxes, budget, said):  # noqa: F811
-    """0.50 is the limit of any run on a paid key; less than that is what is left of the agent's day, and no approved sentence says it."""
+    """0.50 is the limit of any run on a paid key; less than that is what is left of the agent's day, which has a sentence of its own (leftovers-4)."""
     monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: budget)
     plan_starts(world, "none", "ok")
     meters(monkeypatch, count(budget, refused=1, cache_write=130_000))
-    reason = run_task(world)["failure"]["reason"]
-    assert reason == EN.format(amount=" (0.50 USD)", files="") if said else reason.endswith("(the key proxy stopped the run at its limit in dollars)")
+    stored, told = both(run_task(world))
+    assert stored == (EN.format(amount=" (0.50 USD)", files="") if said else phrases.en("TASK_DAY_MONEY")) and starts(world) == 1
+    assert said or told == phrases.text("TASK_DAY_MONEY", {"language": "pt-BR"}) != stored
+
+
+def test_the_tasks_own_limit_is_named_when_what_is_left_of_the_day_is_the_same_amount(world, monkeypatch, boxes):  # noqa: F811
+    """Else the person raises the amount of the day and the task stops at the same point."""
+    monkeypatch.setattr(ops_runs, "_budget", lambda *a, **k: 0.37)
+    plan_starts(world, "none", "ok")
+    meters(monkeypatch, count(0.37, refused=1, cache_write=100_000))
+    assert run_task(world, max_cost_usd=0.37)["failure"]["reason"] == phrases.en("TASK_COST_STOPPED").format(spent="0.40", limit="0.37")
 
 
 @pytest.mark.parametrize("own, budget, ceiling, per_run, day", [
