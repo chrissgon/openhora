@@ -140,6 +140,15 @@ def test_no_title_or_text_of_the_flow_speaks_of_a_chat():
     assert [text for text in said if re.search(r"\bchat", text, re.I)] == []
 
 
+def test_the_brief_says_where_the_text_on_an_image_comes_from():
+    """The recorded direction says what goes on the image; only when it says nothing of it is the post's text used."""
+    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
+    text = {t["key"]: t["text"] for t in flow["tasks"]}["brief"]
+    assert "what the recorded direction says goes there, in the post's own words" in text
+    assert "when the direction says nothing of it, the post's text" in text
+    assert "verbatim" not in text
+
+
 def test_i_12_a_monday_firing_prepares_the_next_week():
     got = bound(datetime.datetime(2038, 10, 11, 8, 0, tzinfo=BRT))
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
