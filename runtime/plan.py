@@ -547,6 +547,8 @@ def level_line(entry: dict, say=phrases.en) -> str:
     size = [say("LEVEL_ONE_JOB_REVIEW").replace("{model}", entry["review"]) if entry.get("review")
             else say("LEVEL_ONE_JOB" if entry.get("one_job") else "LEVEL_" + entry["level"].upper())] \
         if entry.get("one_job") or entry.get("steps") or (entry.get("offers") and entry["reason"] != "LEVEL_NOT_READ") else []
+    if size and entry.get("review") and entry.get("review_note"):      # what is known of the model of the review (ops_large.review_note)
+        size.append(say(entry["review_note"]).replace("{model}", entry["review"]))
     model = [say(entry["model_note"]).replace("{model}", entry["model"])] if entry.get("model_note") else []
     reason = [say(entry["reason"])] if entry["reason"] and not (entry.get("steps") and entry["reason"] == "LEVEL_NOT_READ") else []
     if entry.get("model_note") == "MODEL_SIZE_UNKNOWN":      # it says that the size is not known: nothing beside it says so again

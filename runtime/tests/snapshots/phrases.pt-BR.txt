@@ -694,6 +694,10 @@ MODEL_ADD_NOTICE: Não testamos o model-x. Cada passo que ele faz espera por voc
 MODEL_GONE: O modelo escolhido para esta tarefa não está disponível para a sua conta. Escolha outro e comece a tarefa de novo.
 MODEL_NOT_ADDED: Este projeto ainda não tem o modelo model-x. Ele é adicionado uma vez, no terminal, com o comando other-model.
 MODEL_NO_PRICE: Não sei o preço do model-x, então não consigo limitar em dólares o gasto dele. Informe o preço com o comando other-model.
+MODEL_NO_SMALL_PRICE: Não sei o preço do <small>, um modelo pequeno que o model-x usa sozinho, então não consigo limitar em dólares o gasto dele. Escreva --price unknown: o limite de uma tarefa passa a ser um número de tokens.
+MODEL_NO_SMALL_PRICE_NO_LIMIT: Não sei o preço do <small>, um modelo pequeno que o model-x usa sozinho. Escreva --price unknown.
+MODEL_PRICE_FORM: Escreva o preço assim, em dólares por um milhão de tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <endereço da página de preços>. Esses números são um exemplo. Se você não sabe o preço, escreva --price unknown: o limite de uma tarefa passa a ser um número de tokens.
+MODEL_PRICE_FORM_NO_LIMIT: Escreva o preço assim, em dólares por um milhão de tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <endereço da página de preços>. Esses números são um exemplo. Se você não sabe o preço, escreva --price unknown.
 MODEL_SIZE_UNKNOWN: Não sabemos o tamanho deste trabalho, nem se o model-x é apropriado para ele. Confira o resultado com cuidado.
 MODEL_UNTESTED: Não testamos o modelo que fez este trabalho. Confira com cuidado.
 MODEL_YOURS: model-x vai fazer: foi você quem escolheu.
@@ -1151,7 +1155,9 @@ RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que fa
 RETRY_READY: A tarefa 12 já está pronta para rodar.
 REVIEW_ASKS_CHANGES: A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_ASKS_CHANGES_AUTO: A revisão pediu mudanças. Veja abaixo o que ela encontrou. Se as suas configurações permitirem, o trabalho volta sem você para ser corrigido e revisado de novo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_MAY_GO_BACK: No terminal, você também pode mandar o trabalho de volta para ser corrigido e revisado de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_NOT_TESTED: Não testamos o model-x, que faz a revisão. Leia a revisão dele com cuidado.
 REVIEW_REPAIR_FAILED: O trabalho voltou depois da revisão, mas a correção não terminou, então ele parou aqui. Veja abaixo o que a revisão encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.
@@ -1302,6 +1308,8 @@ TITLE_MAIL_SEND: E-mail: enviar da sua conta
 TITLE_NO_DELIVERY_ROUTED: Nenhuma entrega foi encaminhada
 TITLE_REROUTE_ACCEPT: Aceitar as tarefas da entrega 2, encaminhadas depois do briefing
 TITLE_REROUTE_FAILED: A entrega 2 não foi encaminhada depois do briefing
+TITLE_REVIEW_CHANGES: A revisão pediu mudanças
+TITLE_REVIEW_NOT_CLEAR: Não está claro se a revisão aprova o trabalho
 TITLE_ROUTER_ASKS: O agente de planejamento pergunta
 TITLE_ROUTE_UNRECOGNISED: A resposta do agente de planejamento não foi entendida
 TITLE_TODO_ADD: Tarefas: adicionar uma tarefa

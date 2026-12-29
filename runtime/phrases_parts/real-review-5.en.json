@@ -1,0 +1,8 @@
+{
+  "package": "real-review-5",
+  "table": {
+    "REVIEW_MAY_GO_BACK": "In the terminal, you can also send the work back to be fixed and reviewed again.",
+    "TITLE_REVIEW_CHANGES": "The review asked for changes",
+    "TITLE_REVIEW_NOT_CLEAR": "It is not clear whether the review approves the work"
+  }
+}
