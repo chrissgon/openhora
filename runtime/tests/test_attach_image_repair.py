@@ -119,3 +119,24 @@ def test_a_line_marked_text_only_after_the_topics_were_approved_is_attached_past
     assert out["ok"] is True and out.get("done") is True, out
     assert "Image:" not in texts(world, posts)[first]
     assert prepared(world) == len(posts)
+
+
+def test_a_text_only_post_the_old_code_left_blocked_goes_back_to_draft_and_is_prepared(world):  # noqa: F811
+    posts, numbers = drafted(world)
+    first = sorted(posts)[0]
+    path = Path(world["path"], posts[first])
+    path.write_text(path.read_text(encoding="utf-8").replace("- Status: draft", "- Status: blocked (image missing)"), encoding="utf-8")
+    calendar_path = Path(world["path"], CALENDAR)
+    lines = calendar_path.read_text(encoding="utf-8").split("\n")
+    for i, line in enumerate(lines):
+        if posts[first] in line:
+            cells = line.split("|")
+            cells[7] = " text only "
+            lines[i] = "|".join(cells)
+    calendar_path.write_text("\n".join(lines), encoding="utf-8")
+    images(world, {key: rel for key, rel in posts.items() if key != first})
+    _task, out = step(world, "attach-image", ARGS, "attach")
+    assert out["ok"] is True and out.get("done") is True, out
+    text = texts(world, posts)[first]
+    assert "- Status: draft" in text and "blocked" not in text and "Image:" not in text
+    assert prepared(world) == len(posts)

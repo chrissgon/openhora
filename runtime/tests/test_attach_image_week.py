@@ -210,6 +210,15 @@ def test_a_status_the_old_code_blocked_goes_back_to_draft_and_a_persons_block_st
     assert f"- Status: {after}\n" in text_of(project, TIRE) and f"- Image: {DIR}{TIRE}.png" in text_of(project, TIRE)
 
 
+@pytest.mark.parametrize("status", ["draft", "blocked (waiting for the client)", "blocked (image rights not cleared)"])
+def test_a_text_only_post_with_no_block_of_this_step_is_not_written(project, status):
+    text = post_text(REST, status=f"- Status: {status}\n").replace("- Network: linkedin\n", "- Network: linkedin\n- Image: docs/mine.png\n")
+    (project / content_path(REST)).write_text(text, encoding="utf-8")
+    results(project, put(project, f"{TIRE}.png", png(1080, 1350)), put(project, f"{CHAIN}.png", png(1080, 1350)))
+    out, _task = run(project)
+    assert out["ok"] is True and text_of(project, REST) == text
+
+
 def test_a_post_marked_text_only_goes_without_an_image(project):
     results(project, put(project, f"{CHAIN}.png", png(1080, 1350)))
     calendar = project / "docs" / "marketing" / "calendar.md"

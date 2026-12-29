@@ -42,7 +42,7 @@ The week form (PB23): `{"platform", "week"}` with `week` an ISO week `YYYY-Www`.
 - A post whose calendar row's `Material and source` cell says `text only` is text only.
 - Any other post is an image post. Its image is the file named in the results document under `docs/design/results/social-<week>/`, at any depth, whose name without its extension is the post's content key, with an extension of `png`, `jpg`, `jpeg` or `gif`. When each of the post's files has a `round-<n>` folder, those of the highest round are kept (the design skill saves one folder for each round). None is the limit `missing`; more than one left is the limit `ambiguous`.
 - When any image post has no image that can go out, the step fails `images_not_ready` before it writes anything. Its sentence names the calendar's rows by reason (no image, more than one, wrong size or type); the exact limit of each row is in the failure's `detail`, which is not stored. The person repairs the image, or writes `text only` in the row, and retries the task (EDGE-18: no card ever offers an image post without its image).
-- A post that the step once marked `- Status: blocked (image <limit>)` goes back to `draft` when its image is attached; any other block stays.
+- A post that the step once marked `- Status: blocked (image <limit>)` goes back to `draft` when its image is attached, or when its row says `text only`; any other block stays. An `- Image:` line a `text only` post already has is left as it is: nothing tells a line this step wrote from one the person wrote.
 
 The kind is `unattended`: a routine or a round may start it without the person, because it has no external effect. It reads files and writes only
 its footprint (the posts it attaches an image to) through the engine's `write_file`, and reads only through the engine's `read_file`.
@@ -380,6 +380,10 @@ def _attach(ctx: steps.Context, state: dict) -> dict:
         if changed != text:
             writes.append((post, changed))
         attached.append({"post": post, "image": image, "sha256": digest})
+    for post in text_only if week_form else []:      # a post that now goes without an image loses the block this step once wrote; nothing else of it changes
+        text = _text_of(ctx, post, publish_document.CONTENT_MAX, "post")
+        if text is not None and without_old_block(text) != text:
+            writes.append((post, without_old_block(text)))
     for post, changed in writes:
         steps.write_file(ctx, post, changed.encode("utf-8"))
     return {"attached": attached, "refused": refused, "text_only": text_only}
