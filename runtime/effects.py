@@ -112,6 +112,8 @@ import skill_meta  # noqa: E402
 
 PAYLOAD_NAME = "payload.md"
 CANDIDATES_MAX = 20
+TMP_LISTED = 20                 # the temporary files of a run that its card names
+TMP_LEFT_FILE = "tmp-left.json"      # and, when there were more, all of them, in the run folder
 PAYLOAD_LINE = re.compile(r"^\s*Payload file:\s*`?(?P<path>[^`]+?)`?\s*,\s*sha256\s*`?(?P<sha>[0-9a-f]{64})`?\s*\.?\s*$")
 
 
@@ -206,6 +208,25 @@ def short_of_card(result: dict, ending: str, kind, cfg: dict, task: dict, readab
         lacking = getattr(kind, "lacks", lambda _text: "")(found["text"])
         return "the text is not in the form the skill gives" + (f': no line begins with "{lacking}"' if lacking else "")
     return (kind.mismatch(parsed, cfg, task) or ("",))[0]
+
+
+def tmp_left(dest: str, files: list) -> dict:
+    """What a gate's card says of the files the run left in its temporary folder, [(relative path, bytes)]: {"tmp_left": [{"name", "bytes"}]}.
+    A run that tested something can leave thousands, and every read of the card would carry them: above TMP_LISTED it names that many, the files named
+    like the payload first and then the ones nearest to the top, with "tmp_left_total", and "tmp_left_file", the file of the run folder that
+    names every one. A list that cannot be written stops nothing: the total still says that there were more."""
+    named = [{"name": rel, "bytes": size} for rel, size in files]
+    if len(named) <= TMP_LISTED:
+        return {"tmp_left": named}
+    near = sorted(named, key=lambda f: (f["name"].rsplit("/", 1)[-1] != PAYLOAD_NAME, f["name"].count("/"), f["name"]))
+    out = {"tmp_left": near[:TMP_LISTED], "tmp_left_total": len(named)}
+    path = os.path.join(dest, TMP_LEFT_FILE)
+    try:
+        with open(path, "w", encoding="utf-8", errors="surrogateescape") as f:
+            json.dump(named, f)
+    except OSError:
+        return out
+    return {**out, "tmp_left_file": path}
 
 
 # --- the effect: approved by its hash, executed by code (WP-4.8; limits L15, L16, L17) -----------------------------

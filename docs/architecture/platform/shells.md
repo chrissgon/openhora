@@ -303,7 +303,7 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` `[--model]` `[--review]` | `plan_level` |
 | `posts-by-hand` | `[--handover]` | `posts_by_hand` |
 | `posted` | `--handover` `--address` | `posted` |
-| `retry` | `--task` | `retry` |
+| `retry` | `--task` `[--by-hand]` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
 | `stop-task` | `--task` | `stop_task` |

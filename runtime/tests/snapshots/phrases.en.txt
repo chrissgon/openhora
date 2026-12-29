@@ -183,6 +183,9 @@ BRAND_TEXTS_ASKED_AGAIN: This step ended without writing how the brand speaks. S
 BRAND_TEXTS_SECRET: The texts were not saved: one of them seems to hold a password or key. Take it out and reply again.
 BRAND_TEXTS_TITLE: Texts the brand wrote
 BRAND_VOICE_NOT_DEFINED: How the brand speaks is not defined yet. Say this in the guide, and make up no rule and no example.
+BY_HAND_CHOSEN: You chose to publish this week by hand.
+BY_HAND_NOT_CONNECTED: The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand.
+BY_HAND_NOT_WAITING: This step does not wait for an account, so there is nothing to change.
 CAN_CARD: Yes: a card is approved or rejected with its own buttons, or by replying "yes" or "no" (with no question mark) while it is the last message.
 CAN_YES: Yes, I can do that from here: just ask. Nothing is changed before you approve it.
 CARD_ACCOUNT: Account: ana@mail.example (ana@mail.example)
@@ -1284,6 +1287,8 @@ RM_WHY_SENDER_REMOVED: not sent: you are no longer on this project's list of peo
 ROUTER_ASKS_FRAME: Questions:
 ROUTER_FAILED: The planning agent could not look at the request: the connection closed
 ROUTER_QUOTED_NOTE: The request quoted instructions from external content; they were not followed. See them on the page.
+ROUTINE_NEEDS_PROVIDER: Choose who may provide the model: write <providers> in Providers, or name a model.
+ROUTINE_NEEDS_VALUE: This flow needs a value for Ana Lima, Bruno Reis. Write it in Fixed arguments, for example an example.
 RS_ASK_AGAIN: I could not tell what to look up. Can you write the question with more detail (a place, a date, a name)?
 RS_BUSY: I am already searching another question; try again in a moment.
 RS_CANCELLED: I stopped the search, as you asked. Nothing was answered.

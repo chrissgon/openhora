@@ -59,7 +59,7 @@ Usage:
   python3 runtime/cli.py release  --project <dir> --id <pending id>
   python3 runtime/cli.py posts-by-hand --project <dir> [--handover <post id>]
   python3 runtime/cli.py posted   --project <dir> --handover <post id> --address <address>
-  python3 runtime/cli.py retry    --project <dir> --task <task id>
+  python3 runtime/cli.py retry    --project <dir> --task <task id> [--by-hand]
   python3 runtime/cli.py cancel   --project <dir> --request <request id>
   python3 runtime/cli.py stop-task --project <dir> --task <task id>
   python3 runtime/cli.py status   --project <dir>
@@ -345,7 +345,8 @@ release   releases a delivery (a pending decision of kind review): the task is d
 posts-by-hand  lists the posts to publish by hand, in the order of their slots, and the posts of the newest week that are not ready, with why. With
           --handover <post id>, one whole: the text and the first comment alone between two lines, so that they copy clean, and the image's path.
 posted    records the address of a post you published by hand (--handover <post id> --address <address>); it publishes nothing.
-retry     makes a failed or blocked task ready again.
+retry     makes a failed or blocked task ready again. With --by-hand, a week of posts that failed because the publishing account is not
+          connected is prepared again to be published by hand: nothing is published.
 go-ahead  (--task <id>) ends the derived waits of a task that waits for another request's task, and records your decision in
           the state file; an `after` request is yours and stays unless you add --drop-after, which ends it for that task.
           approve takes --go-ahead <task key> for a plan's tasks.

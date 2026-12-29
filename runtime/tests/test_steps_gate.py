@@ -423,6 +423,7 @@ def test_the_source_id_pattern_of_the_write_back_is_the_sources():
 def test_a_week_post_kind_with_an_extra_hook_or_another_field_fails_the_binding():
     """Every field of `week-post` equals `publish-post`'s except its name and `unattended`: a cleanup, a `prepared`, another `check` or a footprint fails."""
     steps = st.load("steps")
+    steps.load_builtin()      # the kinds are registered when their modules load, which no other test may have done
     base, kind = steps.REGISTRY["publish-post"], steps.REGISTRY["week-post"]
     args = {"post": "docs/social/posts/2027-10-11-launch.md", "platform": "linkedin"}
     assert kind_differences(kind, base, args) == []

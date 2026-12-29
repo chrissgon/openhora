@@ -1,0 +1,8 @@
+{
+ "package": "week-by-hand",
+ "table": {
+  "BY_HAND_CHOSEN": "You chose to publish this week by hand.",
+  "BY_HAND_NOT_CONNECTED": "The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand.",
+  "BY_HAND_NOT_WAITING": "This step does not wait for an account, so there is nothing to change."
+ }
+}

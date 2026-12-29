@@ -659,11 +659,11 @@ def release(project: str, pending_id: int, channel: str | None = None, sender: s
     return (ops_send_back.send_back if send_back else ops_round._release)(ctx, pending_id, by="user", actor=ops_actor.label(ctx["cfg"], channel, sender))
 
 
-def retry(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:
+def retry(project: str, task_id: int, channel: str | None = None, sender: str | None = None, by_hand: bool = False) -> dict:
     """Make a failed or blocked task ready again. From a messaging app the sender's profile must cover `retry` (a task row has no actor: nothing is recorded)."""
     ctx = core.context(project)
     ops_actor.guard(ctx, "retry", channel, sender)
-    return ops_waits.retry(ctx, task_id)
+    return ops_waits.retry(ctx, task_id, by_hand, channel)
 
 
 def go_ahead(project: str, task_id: int, drop_after: bool = False) -> dict:
