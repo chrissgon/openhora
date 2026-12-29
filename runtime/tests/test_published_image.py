@@ -21,6 +21,8 @@ REPO = "ghcr.io/example-owner/openhora-eval"
 INDEX = "sha256:" + "1" * 64
 MANIFEST = "sha256:" + "2" * 64
 CONFIG = "sha256:" + "3" * 64
+AMD_MANIFEST = "sha256:" + "4" * 64
+ELSEWHERE = "sha256:" + "6" * 64
 LOCAL_ID = "sha256:" + "a" * 64
 OTHER_ID = "sha256:" + "b" * 64
 
@@ -35,14 +37,15 @@ class Machine:
 
     IMAGE_PLATFORM = "linux/arm64"
 
-    def __init__(self, *, repo_digests=None, local_id=None, down=False):
+    def __init__(self, *, repo_digests=None, local_id=None, down=False, platform="linux/arm64"):
+        self.platform = platform
         self.repo_digests, self.local_id, self.down, self.asked, self.built = repo_digests, local_id, down, [], []
 
     def definition_hash(self):
         return DEF
 
     def image_platform(self):
-        return "linux/arm64"
+        return self.platform
 
     def names(self):
         return {"image": "wb-eval:demo"}
@@ -206,3 +209,61 @@ def test_the_proof_holds_when_the_repo_digest_here_is_the_published_one_in_the_e
     # and the published image not yet pulled is asked for, by command
     machine["machine"] = Machine(repo_digests=None, local_id=LOCAL_ID)
     assert proof.checks(entry)["image"] == "the published eval image is not on this machine: run python3 scripts/image_lock.py pull"
+
+
+# --- the two builds of one published image (decision D20) ---------------------------------------------------------------
+
+
+def two_builds(tmp_path):
+    """A lock with one definition in two builds, and another definition with one build of its own."""
+    build = lambda digest: {"manifest_digest": digest, "config_digest": CONFIG}  # noqa: E731
+    (tmp_path / "image-lock.json").write_text(json.dumps({"repository": REPO, "images": {
+        DEF: {"index_digest": INDEX, "platforms": {"linux/arm64": build(MANIFEST), "linux/amd64": build(AMD_MANIFEST)}},
+        "e" * 64: {"index_digest": INDEX, "platforms": {"linux/arm64": build(ELSEWHERE)}}}}))
+
+
+@pytest.mark.parametrize("platform, here, measured", [("linux/amd64", AMD_MANIFEST, MANIFEST),
+                                                     ("linux/arm64", MANIFEST, AMD_MANIFEST)])
+def test_evidence_made_on_one_build_holds_on_the_other(machine, tmp_path, monkeypatch, platform, here, measured):
+    two_builds(tmp_path)
+    monkeypatch.setattr(lab, "measurement_problem", lambda: None)
+    machine["machine"] = Machine(repo_digests=[f"{REPO}@{here}"], platform=platform)
+    assert lab.image()["digest"] == here
+    assert proof.checks({"evidence_images": [measured]})["image"] is None
+
+
+@pytest.mark.parametrize("measured", [ELSEWHERE, OTHER_ID])
+def test_another_definitions_image_and_a_local_build_hold_no_twin(machine, tmp_path, monkeypatch, measured):
+    two_builds(tmp_path)
+    monkeypatch.setattr(lab, "measurement_problem", lambda: None)
+    machine["machine"] = Machine(repo_digests=[f"{REPO}@{AMD_MANIFEST}"], platform="linux/amd64")
+    assert proof.checks({"evidence_images": [measured]})["image"] is not None
+
+
+def test_the_builds_of_one_image_are_the_manifests_of_the_entries_that_hold_it(machine, tmp_path):
+    two_builds(tmp_path)
+    assert lab.same_image(MANIFEST) == lab.same_image(AMD_MANIFEST) == sorted([MANIFEST, AMD_MANIFEST])
+    assert lab.same_image(ELSEWHERE) == [ELSEWHERE]
+    assert lab.same_image(LOCAL_ID) == [LOCAL_ID] and lab.same_image(INDEX) == [INDEX]
+
+
+@pytest.mark.parametrize("text", [None, "{", json.dumps([]), json.dumps({"repository": None, "images": {DEF: {}}})])
+def test_a_lock_that_cannot_be_read_gives_an_image_no_twin(machine, tmp_path, text):
+    if text is not None:
+        (tmp_path / "image-lock.json").write_text(text)
+    assert lab.same_image(MANIFEST) == [MANIFEST]
+
+
+def test_a_lock_with_no_repository_gives_no_twin_though_its_entries_are_whole(machine, tmp_path):
+    two_builds(tmp_path)
+    lock = tmp_path / "image-lock.json"
+    lock.write_text(json.dumps(dict(json.loads(lock.read_text()), repository=None)))
+    assert lab.same_image(MANIFEST) == [MANIFEST] and lab.same_image(AMD_MANIFEST) == [AMD_MANIFEST]
+
+
+def test_a_local_build_is_not_spoken_of_when_some_evidence_is_of_a_published_image(machine, tmp_path, monkeypatch):
+    two_builds(tmp_path)
+    monkeypatch.setattr(lab, "measurement_problem", lambda: None)
+    machine["machine"] = Machine(repo_digests=[f"{REPO}@{AMD_MANIFEST}"], platform="linux/amd64")
+    reason = proof.checks({"evidence_images": [ELSEWHERE, LOCAL_ID]})["image"]
+    assert reason == "the image on this machine is not the one the evidence was measured in"
