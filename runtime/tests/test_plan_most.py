@@ -204,8 +204,10 @@ def test_a_task_whose_model_has_no_key_is_not_named_beside_tasks_with_one(tree, 
     monkeypatch.setattr(ops_large.ops_models, "route", route)
     item = named(tree)
     said = line(item["body"], "Model now: ")
-    assert " for tasks 1, 3." in said and "tasks 2" not in said and "No key" not in item["body"]
-    assert [one["tasks"] for one in item["payload"]["models"]] == [["a", "c"]]
+    assert " for tasks 1, 3." in said and "tasks 2." not in said.split(" No key was found")[0]
+    assert line(item["body"], "Model now: ").endswith(" No key was found for the model of tasks 2.") and NO_KEY not in item["body"]
+    assert [(one["model"] is None, one["tasks"]) for one in item["payload"]["models"]] == [(False, ["a", "c"]), (True, ["b"])]
+    assert item["payload"]["plan_sha256"] == plan.plan_hash(item["payload"]["tasks"]), "the line is outside the hash"
 
 
 def test_a_default_model_with_no_key_beside_another_models_key_says_nothing(tree, monkeypatch):
