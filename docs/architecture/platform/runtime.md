@@ -81,6 +81,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/contacts.py` | The person's own list of contacts, and who a name of a line can mean (issue 913, part 2; limits L60 and L63). |
 | `runtime/conversation.py` | The setting of the conversation (package 1b, issue #1071): what the project's owner accepted, what each sender chose, and the widening `accept-config` shows. |
 | `runtime/costs.py` | The cost of the runs, recomputed from the token counts the adapter left in a run folder and the prices of the one price table of the workbench (runtime/prices.json, read by runtime/prices.py; the project's `model_prices` is retired). |
+| `runtime/daily_limit.py` | The daily caps at a start of one task (contracts/runtime.md, "The daily caps"). |
 | `runtime/deliver_document.py` | The document of a delivery, and nothing that delivers: what the step kind `media` builds and the effect kind `deliver` approves. |
 | `runtime/deps.py` | A project's dependencies, installed by code: in the eval image, in a step with no model that sees only the dependency files, and copied into each run that needs them. |
 | `runtime/direct_record.py` | The pure parts of the director's proposal (package VQ-P8e; the operation is runtime/ops_media_direct.py): what the model's edits become, and the record the person's review keeps of them. |
@@ -815,8 +816,8 @@ The limit's text and the stage that built it come from the contract's table; the
 | `cancel` | `--request` | `cancel` |
 | `stop-task` | `--task` | `stop_task` |
 | `deps` | - | `deps` |
-| `run-next` | `[--model]` | `run_next` |
-| `run-task` | `--task` `[--model]` | `run_task` |
+| `run-next` | `[--model]` `[--past-the-limit]` | `run_next` |
+| `run-task` | `--task` `[--model]` `[--past-the-limit]` | `run_task` |
 | `run-step` | `--task` `[--unattended]` | `run_step` |
 | `other-model` | `--model` `[--price]` `[--price-source]` `[--limit-usd]` `[--limit-use]` `[--web]` `[--remove]` `[--accept]` | `other_model` |
 | `accept-config` | `--sha256` `[--adopt-sources]` `[--widen]` | `accept_config` |
@@ -999,7 +1000,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `cancel` | `cancel` | terminal, chat, page, messaging | no | cancel a request at any moment, even while a task of it runs: the run is ended and returns nothing, what it used so far is spent |
 | `stop_task` | `stop-task` | terminal, chat, page, messaging | no | stop one running task: its run is ended and returns nothing, the task is blocked, and retry resumes it |
 | `deps` | `deps` | terminal | no | install the dependency sets of runtime.json, by code |
-| `run_next` | `run-next` | terminal | yes | run the next ready task: one skill, once, on the model chosen for it (or the one you name with --model) |
+| `run_next` | `run-next` | terminal | yes | run the next ready task: one skill, once, on the model chosen for it (or the one you name with --model); at an agent's daily limit it starts nothing, unless you give --past-the-limit |
 | `run_task` | `run-task` | terminal | yes | run one named task in this process; the dispatcher starts it, a person uses run-next |
 | `run_step` | `run-step` | terminal | no | run one named step task in this process, no model: what the dispatcher starts (with --unattended, which asks again for the brake and the kind's flag) for a step task of a kind it may start on its own (ingest, and the kinds that follow); a flow can hold a step task since P6a |
 | `other_model` | `other-model` | terminal | no | add a model the workbench has not tested to this project, by its full id: it shows the price, the limit of one task and the command that accepts it; --accept writes it and accepts the configuration's hash; --remove takes it out |

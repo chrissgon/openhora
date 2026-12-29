@@ -31,8 +31,8 @@ FIXTURE_BACKLOG = Path(__file__).resolve().parent / "fixtures" / "backlog.md"
 TASK_SCRIPT = st.REPO / "skills" / "eng-implement" / "scripts" / "task.py"
 PACKS = {"planning": ["core-clarify", "core-orchestrator"], "biz": ["demo-asks", "demo-writes"],
          "product": ["product-backlog"], "code": ["eng-implement"], "other": ["demo-code"]}
-AGENTS = {"planning": {"pack": "planning"}, "business": {"pack": "biz"}, "product": {"pack": "product"},
-          "code": {"pack": "code"}}
+AGENTS = {"planning": {"pack": "planning", "max_runs_per_day": 10}, "business": {"pack": "biz", "max_runs_per_day": 10}, "product": {"pack": "product", "max_runs_per_day": 10},
+          "code": {"pack": "code", "max_runs_per_day": 10}}
 
 # The stand-in router answers with reply-<word>.md when <word> is in its prompt (else router-reply.md), and with
 # reroute-reply.md when the prompt holds the brief. The brief skill writes a brief and names another path in

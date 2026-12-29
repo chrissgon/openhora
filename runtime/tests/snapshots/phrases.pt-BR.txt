@@ -1298,6 +1298,8 @@ RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
+RUN_CAP_RUNS: planner já usou as <limit> execuções de hoje. Nada foi iniciado.
+RUN_CAP_USD: planner já usou os <limit> dólares de hoje. Nada foi iniciado.
 RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
 RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.

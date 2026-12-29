@@ -121,6 +121,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `request_money.py`: The money of a request (limit L89): the amount of a plan approved by a limit, what its runs used and may spend, the two words of a held task and the one decision when it ends; a part of the operations layer.
 
+`daily_limit.py`: The daily caps at a start of one task: which cap holds a start the person makes by hand (`run-next`, `run-task`), the sentence that names it, the command that goes past it, and every rule of the agent for a round of the service. It starts nothing.
+
 `team_limit.py`: The start of a request inside the limit (issue 1032): the six checks of a plan that opens, the approval code gives when it fits, and the sentence under the plan; a part of the operations layer.
 
 `ops_plan_level.py`: The level of a plan (#1450): the operation `plan-level` (the same routes planned again with another level, in steps or in one go, with the person's model or a review at the end of a large job, SONNET-3; the old decision replaced), `refuse_replaced` (which `approve` and `reject` call), `approve_plan` and `reject_plan` (the same words for a write that lost to a change), `named` (the `levels` of a flow the person named); a part of the operations layer that `ops.py` hooks into

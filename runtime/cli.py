@@ -12,8 +12,8 @@ Usage:
   python3 runtime/cli.py approve  --project <dir> --id <pending id> [--sha256 <plan hash> | --sha256 <effect hash>]
   python3 runtime/cli.py reject   --project <dir> --id <pending id> [--note <text>]
   python3 runtime/cli.py deps     --project <dir>
-  python3 runtime/cli.py run-next --project <dir> [--model <id>|auto]
-  python3 runtime/cli.py run-task --project <dir> --task <task id> [--model <id>|auto]
+  python3 runtime/cli.py run-next --project <dir> [--model <id>|auto] [--past-the-limit]
+  python3 runtime/cli.py run-task --project <dir> --task <task id> [--model <id>|auto] [--past-the-limit]
   python3 runtime/cli.py run-step --project <dir> --task <task id> [--unattended]
   python3 runtime/cli.py media-in --project <dir> --path <file>
   python3 runtime/cli.py media-list --project <dir>
@@ -199,11 +199,14 @@ run-next  runs the next ready task that the rules of the slots let in (runtime/p
           max_running at once, each agent up to its max_parallel, never two that write the same file. Start it with
           the secret store's library available, as the eval runner is started:
             uv run --with keyring==25.7.0 python3 runtime/cli.py run-next --project <dir>
+          At an agent's daily limit (max_runs_per_day, max_usd_per_day) it starts nothing and says which limit;
+          --past-the-limit starts that one run.
 run-task  runs one named task in this process (--task <id>): what the dispatcher starts for every task it runs, one process
           each. It takes the task's lock, ends what dead processes left, and admits and claims the task under the claim
-          lock; a task that was refused (not ready, waiting, a document not taken, a cap) is not run and exits 4, except
-          when the reason is one of the words of the held tasks (a slot, the project's limit, an artifact in use), which
-          exits 0 and prints it. A person uses run-next.
+          lock; a task that was refused (not ready, waiting, a document not taken) is not run and exits 4, except when the
+          reason is one of the words of the held tasks (a daily limit, a slot, the project's limit, an artifact in use),
+          which exits 0 and prints it. Typed by a person it stops at a daily limit as run-next does, and --past-the-limit
+          starts that one run. A person uses run-next.
 run-step  runs one named step task in this process (--task <id>), as run-task runs a task: what the dispatcher starts for every step
           task. A step task runs no skill and calls no model: code runs its steps (runtime/steps.py), the kind of the task names
           them (today `ingest`, which brings a version of a source into the project), and the task is `done`, `failed` (resumable at
