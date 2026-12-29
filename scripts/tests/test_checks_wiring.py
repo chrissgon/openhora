@@ -953,6 +953,127 @@ def nightly_problems(text):
     return found
 
 
+# The two jobs of the nightly that run tests, pinned (#1598). The command is compared whole: a word added (`-k`, `-m`, `--deselect`), a
+# `|| true` or a lost `tee` is a difference, whatever its spelling. A change to a command on purpose changes it here too.
+NIGHTLY_PYTEST = "-q -n auto --assert=plain --dist worksteal -o faulthandler_timeout=120 --durations=20 --reruns 3 --reruns-delay 2 -rfER"
+NIGHTLY_TEE = '2>&1 | tee "$RUNNER_TEMP/pytest.log"'
+NIGHTLY_RUNS = {  # job: (the step, N of its shards, the words of its heading, the step's env, the command)
+    "nightly-shard": (NIGHTLY_WHOLE, 3, "nightly shard", {"WB_FULL_FUZZ": '"1"', "SHARD": "${{ matrix.shard }}"},
+                      "uv run --with pytest==9.1.1 --with pytest-xdist==3.8.0 --with pytest-rerunfailures==16.7 "
+                      'python scripts/shard_tests.py --shard "$SHARD/3" -- ' + NIGHTLY_PYTEST + " $(python3 scripts/test_dirs.py) " + NIGHTLY_TEE),
+    "nightly-python39": (NIGHTLY_PY39, 6, "nightly python39 shard", {"WB_SKIP_JS_ONLY_TESTS": '"1"', "SHARD": "${{ matrix.shard }}"},
+                         "uv run --python 3.9 --with pytest==8.4.2 --with pytest-xdist==3.8.0 --with pytest-rerunfailures==16.0.1 "
+                         'python scripts/shard_tests.py --shard "$SHARD/6" -- ' + NIGHTLY_PYTEST + " $(grep -v '^#' scripts/python39_tests.txt) " + NIGHTLY_TEE),
+}
+
+
+def env_of(text, indent):
+    """The `env:` mapping written at that indent in the text of a job or of a step."""
+    found = re.search(r"^%senv:\s*\n((?:%s  \S.*\n?)+)" % (indent, indent), text, re.M)
+    return dict(line.strip().split(": ", 1) for line in found.group(1).splitlines()) if found else {}
+
+
+def nightly_run_problems(text):
+    """What could hide a red of a nightly job, or name the wrong shard in its summary."""
+    found = ["the workflow has a top-level " + key for key in re.findall(r"^(env|defaults):", text, re.M)]
+    for job, (name, n, words, env, command) in NIGHTLY_RUNS.items():
+        block = job_block(text, job)
+        if re.search(r"^\s*(-\s+)?continue-on-error:", block, re.M):
+            found.append(job + ": continue-on-error")
+        if env_of(block.split("    steps:")[0] + "\n", "    ") != {"WB_GENERATED_BLOCKS": "strict"}:
+            found.append(job + ": the env of the job")
+        run, report = step_text(block, name), step_text(block, "Report")
+        head, _, body = run.partition("        run: >-\n")
+        head, report = (re.sub(r"(?m)[ \t]+#.*$", "", part) for part in (head, report))  # a comment after a value is not the value
+        if squash(body) != command:
+            found.append(job + ": the command that runs the tests is not the pinned one")
+        lines = head.splitlines()
+        if "        id: run" not in lines or "        shell: bash" not in lines or any(line.startswith("        if:") for line in lines):
+            found.append(job + ": the step that runs the tests needs `id: run`, `shell: bash` and no `if:`")
+        if env_of(head, "        ") != env:
+            found.append(job + ": the env of the step that runs the tests")
+        if "        if: always()" not in report.splitlines():
+            found.append(job + ": the report does not always run")
+        if env_of(report, "        ") != {"SHARD": "${{ matrix.shard }}", "RAN": "${{ steps.run.outcome }}"}:
+            found.append(job + ": the report does not read its shard and the outcome of the step that ran the tests")
+        if 'echo "### %s $SHARD of %d"' % (words, n) not in report:
+            found.append(job + ": the heading of the summary does not name its shard of %d" % n)
+    return found
+
+
+# The words of the summary, run for real on the lines pytest leaves (taken from a run of the pinned versions).
+NO_RESULT = "The run did not finish: the test runner left no result."
+NO_TEST = "The run collected no test."
+REPORT_CASES = [  # (the outcome of the step that ran the tests, the log or None for no file, the lines under the heading)
+    ("success", ".\n1 passed in 0.43s\n", ["No failure and no rerun."]),
+    ("success", "RERUN t.py::test_a\n===== 1 passed, 1 rerun in 75.00s (0:01:15) =====\n", ["RERUN t.py::test_a"]),
+    ("failure", "FAILED t.py::test_a - boom\n1 failed in 0.65s\n", ["FAILED t.py::test_a - boom"]),
+    ("failure", "ERROR t.py - ImportError\n1 error in 0.54s\n", ["ERROR t.py - ImportError"]),
+    ("failure", "\nno tests ran in 0.37s\n", [NO_TEST]),
+    ("failure", "===== no tests ran in 0.01s =====\n", [NO_TEST]),
+    ("failure", "bringing up nodes...\n..", [NO_RESULT]),
+    ("failure", None, [NO_RESULT]),
+    ("failure", "RERUN t.py::test_a\n..", ["RERUN t.py::test_a", NO_RESULT]),
+    ("failure", "1 passed in 0.43s\n", ["The step that ran the tests failed, with no failure line: see its log."]),
+    ("cancelled", "bringing up nodes...\n..", ["The run did not finish: it was cancelled."]),
+    ("cancelled", "FAILED t.py::test_a - boom\n..", ["FAILED t.py::test_a - boom", "The run did not finish: it was cancelled."]),
+    ("cancelled", "1 passed in 0.43s\n", ["The run did not finish: it was cancelled."]),
+    ("skipped", None, ["The tests did not run."]),
+    ("", None, ["The tests did not run."]),
+]
+
+
+@pytest.mark.parametrize("job", sorted(NIGHTLY_RUNS))
+def test_the_summary_of_a_nightly_job_says_what_the_step_that_ran_the_tests_ended_in(job, tmp_path):
+    _, n, words, _, _ = NIGHTLY_RUNS[job]
+    script = step_script(job_block(NIGHTLY.read_text(encoding="utf-8"), job), "Report")
+    for i, (outcome, log, wanted) in enumerate(REPORT_CASES):
+        temp = tmp_path / str(i)
+        temp.mkdir()
+        if log is not None:
+            (temp / "pytest.log").write_text(log)
+        env = dict(os.environ, RUNNER_TEMP=str(temp), GITHUB_STEP_SUMMARY=str(temp / "summary"), SHARD="2", RAN=outcome)
+        subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script], env=env, check=True)
+        assert (temp / "summary").read_text().splitlines() == ["### %s 2 of %d" % (words, n)] + wanted, (outcome, log)
+
+
+@pytest.mark.parametrize("job", sorted(NIGHTLY_RUNS))
+def test_vacuity_a_nightly_job_that_hides_a_red_or_names_the_wrong_shard_is_caught(job):
+    text = NIGHTLY.read_text(encoding="utf-8")
+    name, n, words, _, _ = NIGHTLY_RUNS[job]
+    block = job_block(text, job)
+    step = "      - name: %s\n" % name
+    heading = "%s $SHARD of %d" % (words, n)
+    plants = {
+        "continue-on-error on the run step": (step, step + "        continue-on-error: true\n"),
+        "continue-on-error on the job": ("    steps:\n", "    continue-on-error: true\n    steps:\n"),
+        "|| true before the log": ("2>&1 | tee", "|| true 2>&1 | tee"),
+        "|| true in the pipe": ("2>&1 | tee", "2>&1 || true | tee"),
+        "an added -k": ("-rfER", "-rfER -k one"),
+        "an added -m": ("-rfER", "-rfER -m one"),
+        "-k through the environment": ("          SHARD: ${{ matrix.shard }}\n", "          SHARD: ${{ matrix.shard }}\n          PYTEST_ADDOPTS: -k one\n"),
+        "no pipefail": ("        shell: bash", "        shell: sh"),
+        "the step is skipped": (step, step + "        if: false\n"),
+        "a wrong shard number in the heading": (heading, "%s $SHARD of %d" % (words, n + 1)),
+        "no shard number in the heading": (heading, words),
+        "a fixed shard number in the heading": (heading, "%s 1 of %d" % (words, n)),
+        "the report is given a fixed shard": ("          SHARD: ${{ matrix.shard }}\n          RAN", '          SHARD: "1"\n          RAN'),
+        "the report reads no outcome": ("steps.run.outcome", "job.status"),
+        "the report runs on success only": ("        if: always()\n", ""),
+    }
+    assert nightly_run_problems(text) == []
+    for why, (old, new) in plants.items():
+        planted = block.replace(old, new, 1)
+        assert planted != block, why
+        assert nightly_run_problems(text.replace(block, planted, 1)), why
+    for top in ("env:\n  PYTEST_ADDOPTS: -k one\n", "defaults:\n  run:\n    shell: sh\n"):
+        assert nightly_run_problems(text.replace("jobs:\n", top + "jobs:\n", 1)), top
+
+
+def test_no_step_that_runs_the_tests_of_the_nightly_can_hide_a_red():
+    assert nightly_run_problems(NIGHTLY.read_text(encoding="utf-8")) == []
+
+
 def test_the_nightly_runs_every_test_folder_with_the_full_fuzz_in_three_shards_and_runs_a_failure_again():
     text = NIGHTLY.read_text(encoding="utf-8")
     block = job_block(text, "nightly-shard")
@@ -1304,6 +1425,127 @@ def live_problems(text):
         if run and "${{" in chunk[run.end():]:
             found.append("an expression in a run line: " + chunk[run.end():].strip().splitlines()[0])
     return found
+
+
+# The two jobs of the nightly that run tests, pinned (#1598). The command is compared whole: a word added (`-k`, `-m`, `--deselect`), a
+# `|| true` or a lost `tee` is a difference, whatever its spelling. A change to a command on purpose changes it here too.
+NIGHTLY_PYTEST = "-q -n auto --assert=plain --dist worksteal -o faulthandler_timeout=120 --durations=20 --reruns 3 --reruns-delay 2 -rfER"
+NIGHTLY_TEE = '2>&1 | tee "$RUNNER_TEMP/pytest.log"'
+NIGHTLY_RUNS = {  # job: (the step, N of its shards, the words of its heading, the step's env, the command)
+    "nightly-shard": (NIGHTLY_WHOLE, 3, "nightly shard", {"WB_FULL_FUZZ": '"1"', "SHARD": "${{ matrix.shard }}"},
+                      "uv run --with pytest==9.1.1 --with pytest-xdist==3.8.0 --with pytest-rerunfailures==16.7 "
+                      'python scripts/shard_tests.py --shard "$SHARD/3" -- ' + NIGHTLY_PYTEST + " $(python3 scripts/test_dirs.py) " + NIGHTLY_TEE),
+    "nightly-python39": (NIGHTLY_PY39, 6, "nightly python39 shard", {"WB_SKIP_JS_ONLY_TESTS": '"1"', "SHARD": "${{ matrix.shard }}"},
+                         "uv run --python 3.9 --with pytest==8.4.2 --with pytest-xdist==3.8.0 --with pytest-rerunfailures==16.0.1 "
+                         'python scripts/shard_tests.py --shard "$SHARD/6" -- ' + NIGHTLY_PYTEST + " $(grep -v '^#' scripts/python39_tests.txt) " + NIGHTLY_TEE),
+}
+
+
+def env_of(text, indent):
+    """The `env:` mapping written at that indent in the text of a job or of a step."""
+    found = re.search(r"^%senv:\s*\n((?:%s  \S.*\n?)+)" % (indent, indent), text, re.M)
+    return dict(line.strip().split(": ", 1) for line in found.group(1).splitlines()) if found else {}
+
+
+def nightly_run_problems(text):
+    """What could hide a red of a nightly job, or name the wrong shard in its summary."""
+    found = ["the workflow has a top-level " + key for key in re.findall(r"^(env|defaults):", text, re.M)]
+    for job, (name, n, words, env, command) in NIGHTLY_RUNS.items():
+        block = job_block(text, job)
+        if re.search(r"^\s*(-\s+)?continue-on-error:", block, re.M):
+            found.append(job + ": continue-on-error")
+        if env_of(block.split("    steps:")[0] + "\n", "    ") != {"WB_GENERATED_BLOCKS": "strict"}:
+            found.append(job + ": the env of the job")
+        run, report = step_text(block, name), step_text(block, "Report")
+        head, _, body = run.partition("        run: >-\n")
+        head, report = (re.sub(r"(?m)[ \t]+#.*$", "", part) for part in (head, report))  # a comment after a value is not the value
+        if squash(body) != command:
+            found.append(job + ": the command that runs the tests is not the pinned one")
+        lines = head.splitlines()
+        if "        id: run" not in lines or "        shell: bash" not in lines or any(line.startswith("        if:") for line in lines):
+            found.append(job + ": the step that runs the tests needs `id: run`, `shell: bash` and no `if:`")
+        if env_of(head, "        ") != env:
+            found.append(job + ": the env of the step that runs the tests")
+        if "        if: always()" not in report.splitlines():
+            found.append(job + ": the report does not always run")
+        if env_of(report, "        ") != {"SHARD": "${{ matrix.shard }}", "RAN": "${{ steps.run.outcome }}"}:
+            found.append(job + ": the report does not read its shard and the outcome of the step that ran the tests")
+        if 'echo "### %s $SHARD of %d"' % (words, n) not in report:
+            found.append(job + ": the heading of the summary does not name its shard of %d" % n)
+    return found
+
+
+# The words of the summary, run for real on the lines pytest leaves (taken from a run of the pinned versions).
+NO_RESULT = "The run did not finish: the test runner left no result."
+NO_TEST = "The run collected no test."
+REPORT_CASES = [  # (the outcome of the step that ran the tests, the log or None for no file, the lines under the heading)
+    ("success", ".\n1 passed in 0.43s\n", ["No failure and no rerun."]),
+    ("success", "RERUN t.py::test_a\n===== 1 passed, 1 rerun in 75.00s (0:01:15) =====\n", ["RERUN t.py::test_a"]),
+    ("failure", "FAILED t.py::test_a - boom\n1 failed in 0.65s\n", ["FAILED t.py::test_a - boom"]),
+    ("failure", "ERROR t.py - ImportError\n1 error in 0.54s\n", ["ERROR t.py - ImportError"]),
+    ("failure", "\nno tests ran in 0.37s\n", [NO_TEST]),
+    ("failure", "===== no tests ran in 0.01s =====\n", [NO_TEST]),
+    ("failure", "bringing up nodes...\n..", [NO_RESULT]),
+    ("failure", None, [NO_RESULT]),
+    ("failure", "RERUN t.py::test_a\n..", ["RERUN t.py::test_a", NO_RESULT]),
+    ("failure", "1 passed in 0.43s\n", ["The step that ran the tests failed, with no failure line: see its log."]),
+    ("cancelled", "bringing up nodes...\n..", ["The run did not finish: it was cancelled."]),
+    ("cancelled", "FAILED t.py::test_a - boom\n..", ["FAILED t.py::test_a - boom", "The run did not finish: it was cancelled."]),
+    ("cancelled", "1 passed in 0.43s\n", ["The run did not finish: it was cancelled."]),
+    ("skipped", None, ["The tests did not run."]),
+    ("", None, ["The tests did not run."]),
+]
+
+
+@pytest.mark.parametrize("job", sorted(NIGHTLY_RUNS))
+def test_the_summary_of_a_nightly_job_says_what_the_step_that_ran_the_tests_ended_in(job, tmp_path):
+    _, n, words, _, _ = NIGHTLY_RUNS[job]
+    script = step_script(job_block(NIGHTLY.read_text(encoding="utf-8"), job), "Report")
+    for i, (outcome, log, wanted) in enumerate(REPORT_CASES):
+        temp = tmp_path / str(i)
+        temp.mkdir()
+        if log is not None:
+            (temp / "pytest.log").write_text(log)
+        env = dict(os.environ, RUNNER_TEMP=str(temp), GITHUB_STEP_SUMMARY=str(temp / "summary"), SHARD="2", RAN=outcome)
+        subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", "-c", script], env=env, check=True)
+        assert (temp / "summary").read_text().splitlines() == ["### %s 2 of %d" % (words, n)] + wanted, (outcome, log)
+
+
+@pytest.mark.parametrize("job", sorted(NIGHTLY_RUNS))
+def test_vacuity_a_nightly_job_that_hides_a_red_or_names_the_wrong_shard_is_caught(job):
+    text = NIGHTLY.read_text(encoding="utf-8")
+    name, n, words, _, _ = NIGHTLY_RUNS[job]
+    block = job_block(text, job)
+    step = "      - name: %s\n" % name
+    heading = "%s $SHARD of %d" % (words, n)
+    plants = {
+        "continue-on-error on the run step": (step, step + "        continue-on-error: true\n"),
+        "continue-on-error on the job": ("    steps:\n", "    continue-on-error: true\n    steps:\n"),
+        "|| true before the log": ("2>&1 | tee", "|| true 2>&1 | tee"),
+        "|| true in the pipe": ("2>&1 | tee", "2>&1 || true | tee"),
+        "an added -k": ("-rfER", "-rfER -k one"),
+        "an added -m": ("-rfER", "-rfER -m one"),
+        "-k through the environment": ("          SHARD: ${{ matrix.shard }}\n", "          SHARD: ${{ matrix.shard }}\n          PYTEST_ADDOPTS: -k one\n"),
+        "no pipefail": ("        shell: bash", "        shell: sh"),
+        "the step is skipped": (step, step + "        if: false\n"),
+        "a wrong shard number in the heading": (heading, "%s $SHARD of %d" % (words, n + 1)),
+        "no shard number in the heading": (heading, words),
+        "a fixed shard number in the heading": (heading, "%s 1 of %d" % (words, n)),
+        "the report is given a fixed shard": ("          SHARD: ${{ matrix.shard }}\n          RAN", '          SHARD: "1"\n          RAN'),
+        "the report reads no outcome": ("steps.run.outcome", "job.status"),
+        "the report runs on success only": ("        if: always()\n", ""),
+    }
+    assert nightly_run_problems(text) == []
+    for why, (old, new) in plants.items():
+        planted = block.replace(old, new, 1)
+        assert planted != block, why
+        assert nightly_run_problems(text.replace(block, planted, 1)), why
+    for top in ("env:\n  PYTEST_ADDOPTS: -k one\n", "defaults:\n  run:\n    shell: sh\n"):
+        assert nightly_run_problems(text.replace("jobs:\n", top + "jobs:\n", 1)), top
+
+
+def test_no_step_that_runs_the_tests_of_the_nightly_can_hide_a_red():
+    assert nightly_run_problems(NIGHTLY.read_text(encoding="utf-8")) == []
 
 
 def test_the_live_jobs_file_reads_nothing_it_should_not():
