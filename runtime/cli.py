@@ -135,6 +135,7 @@ Usage:
   python3 runtime/cli.py progress --project <dir> [--since 7d | <n>d | YYYY-MM-DD]
   python3 runtime/cli.py clock --project <dir>
   python3 runtime/cli.py task-history --project <dir> --task <task id>
+  python3 runtime/cli.py changes  --project <dir> --id <pending decision's id> [--file <path>]
   python3 runtime/cli.py approve-policy --project <dir> --file <docs/...> --agent <name> [--sha256 <hash> --expires <YYYY-MM-DD>] [--what <text>]
   python3 runtime/cli.py revoke-policy --project <dir> --id <approval id>
   python3 runtime/cli.py standing --project <dir> --policy <name>
@@ -627,6 +628,10 @@ progress  where the work stands (each open request, what waits for you, what is 
           the store's records; it calls no model. "text" holds the same as plain lines.
 clock     the time now, the zone, today's date and the moment today began, by the clock of this computer.
 task-history  the changes of one task or request that a record holds the time of, oldest first. "left_out" names what no record says.
+changes   the changed lines of a card that holds changed files (the review of a code job, or a pull request), open or closed: the list
+          of the files, then the lines that go (-) and the lines that come (+); --file shows one. It prints text. What it shows is
+          what the card sends, or nothing. An old line that looks like it holds a key is not shown, and is counted; a character
+          nobody can see is written as its code. It only reads, and approves nothing.
 approve-policy  approves a policy file for one area agent (a standing approval). Without --sha256 it shows the
           file's bounds and hash and writes nothing; type the hash it shows with --expires, a date at most 365 days
           ahead. A bounds file (docs/workbench/policies/<policy>.json) is checked whole; any other file under docs/
@@ -725,7 +730,7 @@ accept-config  records the hash of docs/workbench/runtime.json you accept. Type 
 
 --text-file - reads the text from standard input.
 The project is configured in <project>/docs/workbench/runtime.json (runtime/project_config.py).
-Prints one JSON object on stdout; diagnostics on stderr.
+Prints one JSON object on stdout (changes: text); diagnostics on stderr.
 Exit codes: 0 ok, 1 the operation failed or was refused, 2 usage error, 3 the project is not configured, 4 refused and
 not run (run-task and run-step only).
 Standard library only. Runs on Python 3.9.
@@ -881,6 +886,9 @@ def main(argv=None) -> int:
     except ops.OpsError as e:
         print(f"error: {e}", file=sys.stderr)
         return e.code
+    if row["name"] == "changes":
+        print(ops.changes_text(out))
+        return 0
     json.dump(out, sys.stdout, ensure_ascii=False, indent=1, default=str)
     print()
     if row["name"] in ("set-mode", "set-model") and isinstance(out, dict) and out.get("warning"):

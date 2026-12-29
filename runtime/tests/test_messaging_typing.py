@@ -22,7 +22,7 @@ ack = st.load("messaging_ack")
 
 def typed(world):
     path = world.standin / "typing.jsonl"
-    return [json.loads(line) for line in path.read_text().splitlines()] if path.is_file() else []
+    return [json.loads(line) for line in st.whole_lines(path)]
 
 
 def typing_over():

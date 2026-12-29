@@ -204,7 +204,7 @@ def day(world, tmp_path, monkeypatch):
 
     def sent():
         target = folder / "sent.jsonl"
-        return [json.loads(line) for line in target.read_text().splitlines()] if target.is_file() else []
+        return [json.loads(line) for line in st.whole_lines(target)]
 
     def settle():
         for thread in list(w.bridge.threads):

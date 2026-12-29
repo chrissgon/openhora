@@ -299,7 +299,10 @@ def test_the_person_picks_a_model_of_their_own_for_the_review_or_the_work(tree, 
     others.add(tree["project"])
     reviewed = change(tree, item, review=others.OWN)
     assert {t["key"] for t in reviewed["payload"]["tasks"] if t.get("model") == others.OWN} == {"last-review"}
+    note = phrases.en("REVIEW_NOT_TESTED").format(model=others.OWN)
+    assert note in said(reviewed) and note not in said(item), "said where the person approves"
     mine = change(tree, reviewed, model=others.OWN, review="off")
+    assert note not in said(mine)
     assert set(models(mine)) == {others.OWN} and f"{others.OWN} will do this large work. We have not tested it" in said(mine)
 
 
@@ -316,3 +319,13 @@ def test_a_choice_of_a_model_with_no_limit_in_money_is_said_and_covered_by_the_n
     assert plan.plan_hash(reviewed["payload"]["tasks"]) == reviewed["payload"]["plan_sha256"]
     back = change(tree, reviewed, review="off")
     assert line not in back["body"] and back["payload"]["plan_sha256"] == item["payload"]["plan_sha256"]
+
+
+def test_a_review_by_a_listed_model_says_nothing_more_and_a_phone_reads_the_note_in_its_language(tree, monkeypatch):
+    import test_other_models as others
+    others.outside(monkeypatch, tree)
+    reviewed = change(tree, planned(tree), review="fm")
+    assert "review_note" not in reviewed["payload"]["levels"][0]
+    entry = {**reviewed["payload"]["levels"][0], "review": others.OWN, "review_note": "REVIEW_NOT_TESTED"}
+    with phrases.scope("pt-BR"):
+        assert phrases.text("REVIEW_NOT_TESTED", model=others.OWN) in plan.level_line(entry, phrases.text)

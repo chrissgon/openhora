@@ -62,6 +62,7 @@ import endings
 import imported
 import lab
 import manifest
+import operations
 import other_models
 import path_rule
 import phrases
@@ -512,11 +513,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
         unread = "error" in ((made or {}).get("summary") or {})      # nothing came back: that note alone says what to do
         started = (code or {}).get("current")      # the work began on an older commit of the project
         moved = bool(started) and started.get("project_commit") != code["project_commit"] and not unread
-        verdict, notes = None, []      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
+        verdict, notes, heading = None, [], None      # a review that does not approve says so on top of its card (autonomy.review_action holds it)
         if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate"):
             verdict = endings.review_verdict(_written_texts(result, meta)[1])
             if verdict not in autonomy.PASSING and not unread:      # its sentence offers a release, which is refused
                 notes = [["REVIEW_ASKS_CHANGES" if verdict == "request changes" else "REVIEW_NOT_READ", {}]]
+                heading = phrases.en("TITLE_REVIEW_CHANGES" if verdict == "request changes" else "TITLE_REVIEW_NOT_CLEAR")
         back, review_files = None, []      # #1449: whether this review's work may be sent back to be repaired
         if skill == autonomy.REVIEW_SKILL and ending not in ("question", "gate") and verdict not in autonomy.PASSING and not unread \
                 and made is not None and not changeset.held_back(made["summary"]):
@@ -533,6 +535,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 back = "person"
             if back == "auto":
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
+            if back:
+                notes.append([ops_send_back.MAY_GO_BACK, {}])
         # #1589: why a code step waits, by its fixed line alone, whatever the ending. Never where a release is refused: both sentences offer one.
         if asks_left and ending not in ("question", "gate") and left != endings.NOTHING_LEFT and not changeset.held_back((made or {}).get("summary")):
             goes_on = ending == "draft_with_questions" and bool(task.get("draft_passes"))      # that step does not stop the work
@@ -594,7 +598,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
         # draft) or answers it, and the next run is given the answer. A run that stopped at its confirmation gate
         # (ending `gate`) opens a review too until stage 4 of the platform plan turns it into an `effect`.
         decision = {"kind": "question" if ending == "question" else "review",
-                    "title": brand_texts.title(cfg) if no_voice else f"{skill}: {ending.replace('_', ' ')}",
+                    "title": brand_texts.title(cfg) if no_voice else heading or f"{skill}: {ending.replace('_', ' ')}",
                     "body": body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore") if cut else body,
                     "payload": {"ending": ending, "why": why, "returned": returned, "kept": kept, "run_dir": dest,
                                 "entered": out["entered"], "left_out": out["left_out"], "state": out["state"],
@@ -1138,7 +1142,7 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         first = (str(getattr(e, "reason", None) or getattr(e, "strerror", None) or "").splitlines() or [""])[0]
         why = f"the change set could not be computed: {first or type(e).__name__}"
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
-    summary = {"file": file, "sha256": made["sha256"], "files": len(made["files"]), "removed": len(made["removed"]),
+    summary = {"file": file, "sha256": made["sha256"], "project_commit": code["project_commit"] if file else (current or {}).get("project_commit"), "files": len(made["files"]), "removed": len(made["removed"]),
                "blocked": made["blocked"], "kept": made.get("kept", False), **({"can_go_without": True} if made.get("can_go_without") and not code["gate"] else {}), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
                **({"left_out": _shown(left)} if left else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
@@ -1149,6 +1153,8 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
     listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in left]
     if len(listed) > LISTED_MAX:
         listed = listed[:LISTED_MAX] + [f"- and {len(listed) - LISTED_MAX} more"]
+    if made["files"] or made["removed"] or made["refused"]:
+        listed.append(operations.SEE_CHANGES)      # in the list: a card that is cut keeps it
     return {"summary": summary, "text": "\n".join(lines + listed), "listed": "\n".join(listed), "versioned": made["versioned"],
             "held": made["held"], "files": made["files"], "removed": made["removed"]}
 

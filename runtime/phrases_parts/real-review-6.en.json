@@ -1,0 +1,7 @@
+{
+  "package": "real-review-6",
+  "table": {
+    "PLAN_READ_AS_ONE": "I read this request as one job, because it has headings and more than one list. If these are separate jobs, send one request for each.",
+    "REQUEST_LISTS_TOO_MANY": "The request lists {n} deliveries and the limit is {limit}. Split it into several requests. If it is one job, start the lines of its lists with * and not with -."
+  }
+}

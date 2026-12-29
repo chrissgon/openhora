@@ -497,8 +497,9 @@ def routine_pause(project: str, routine_id: int, channel: str | None = None, sen
     return routines_read(project, routine_id)
 
 
-def routine_resume(project: str, routine_id: int) -> dict:
-    """Resume a paused routine. Its approval stands; a fire still compares the hash."""
+def routine_resume(project: str, routine_id: int, channel: str | None = None) -> dict:
+    """Resume a paused routine, in the terminal or on the page, by name. Its approval stands; a fire still compares the hash."""
+    ops_actor.only_in(operations.ROUTINE_LOCAL_CHANNELS, channel, "a routine is resumed in the terminal or on the page")
     ctx = core.context(project)
     core._stored(ctx, ctx["store"].routine_move, routine_id, "resume")
     return routines_read(project, routine_id)

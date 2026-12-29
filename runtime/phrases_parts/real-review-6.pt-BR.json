@@ -1,0 +1,7 @@
+{
+  "package": "real-review-6",
+  "table": {
+    "PLAN_READ_AS_ONE": "Li este pedido como um trabalho só, porque ele tem títulos e mais de uma lista. Se são trabalhos separados, mande um pedido para cada um.",
+    "REQUEST_LISTS_TOO_MANY": "O pedido lista {n} entregas e o limite é {limit}. Divida em vários pedidos. Se for um trabalho só, comece as linhas das listas com * e não com -."
+  }
+}

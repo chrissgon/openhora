@@ -397,6 +397,58 @@ CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: a imagem mostra texto (<chars> caracteres). 
 CARD_VIDEO_VERIFIED: verificado para social-x
 CARD_VIDEO_WEB: Encontrado na internet, licença não verificada: <host>
 CHANGED: Esta decisão mudou desde que você a viu.
+CHG_ADDED: 3 linhas adicionadas
+CHG_ADDED_ONE: 3 linha adicionada
+CHG_AFTER: depois: 2.0 KB bytes, código 0123456789abcdef
+CHG_BEFORE: antes: 2.0 KB bytes, código 0123456789abcdef
+CHG_BINARY: não é um arquivo de texto, então não há linhas para mostrar
+CHG_CODED: Linhas com caracteres invisíveis, escritos como códigos: 3
+CHG_COMMIT: Feitas a partir da versão do projeto: <commit>
+CHG_FILE: Arquivo docs/notes.md
+CHG_FILES: 3 arquivos
+CHG_FILES_OF: 3 de 4 arquivos
+CHG_FILES_ONE: 3 arquivo
+CHG_FROM_LINE: A partir da linha 3:
+CHG_HEAD: Alterações do cartão 42: <files>, <added>, <removed>
+CHG_LARGE: o arquivo antigo é grande demais para procurar chaves nele, então as linhas não são mostradas
+CHG_LINE_CODED: Caracteres invisíveis na linha acima, escritos como códigos: 3
+CHG_LINE_LAST: (o arquivo termina sem quebra de linha)
+CHG_LINE_MASKED: linha não mostrada: parece ter uma chave
+CHG_LINE_PROJECT: antes, isto era outro projeto dentro deste, na versão 0123456789abcdef
+CHG_LONG: Todas as linhas juntas são longas demais para mostrar de uma vez. Leia um arquivo por vez: acrescente --file e o caminho dele.
+CHG_MASKED: Linhas não mostradas porque parecem ter uma chave: 3
+CHG_NOT_TEXT_OF_REFUSED: A versão recusada de um arquivo não faz parte da alteração. Só o nome e o motivo são mostrados.
+CHG_REFUSED_COMMIT: O projeto não tem mais a versão que serviu de base para esta alteração (<commit>), então nada é mostrado.
+CHG_REFUSED_DIFFERENT: Os arquivos guardados do cartão 42 não são os mesmos de quando o cartão foi criado, então nada é mostrado.
+CHG_REFUSED_FILE: O arquivo docs/notes.md foi recusado e não faz parte da alteração do cartão 42: the file is too large.
+CHG_REFUSED_GIT: Não foi possível comparar os arquivos, então nada é mostrado.
+CHG_REFUSED_GONE: Os arquivos alterados do cartão 42 não estão mais neste computador, então não podem ser mostrados.
+CHG_REFUSED_NONE: O cartão 42 não tem nenhum arquivo alterado.
+CHG_REFUSED_NO_FILE: O arquivo docs/notes.md não está na alteração do cartão 42.
+CHG_REFUSED_OLD_TEXT: Esta cópia do projeto não tem o texto antigo de um arquivo alterado, então nada é mostrado.
+CHG_REMOVED: 3 linhas removidas
+CHG_REMOVED_ONE: 3 linha removida
+CHG_RUNS: agora pode ser executado como programa
+CHG_RUNS_NO_MORE: não pode mais ser executado como programa
+CHG_SET: Código das alterações: 0123456789abcdef (as deste cartão)
+CHG_SET_SENT: Código das alterações: 0123456789abcdef (as que este cartão envia)
+CHG_WAITING: Um documento em espera não está entre estas alterações, então as linhas dele não aparecem aqui.
+CHG_WAS_LINK: antes era um atalho para outro arquivo
+CHG_WHOLE_SET: (todas as alterações)
+CHG_WHY_BIG: é grande demais para ser enviado
+CHG_WHY_KEY: parece ter uma chave
+CHG_WHY_KIND: não é um arquivo comum dentro do projeto
+CHG_WHY_MANY: há mais arquivos do que é possível enviar de uma vez
+CHG_WHY_NAME: um arquivo com este nome não pode ser enviado
+CHG_WHY_PROTECTED: o projeto protege este arquivo
+CHG_WHY_SETTINGS: tem a configuração de uma ferramenta
+CHG_WHY_TWICE: outro arquivo tem o mesmo nome, escrito de outro jeito
+CHG_WINDOWS: todas as linhas terminam no formato do Windows
+CHG_WORD_CHANGED: alterado
+CHG_WORD_NEW: novo
+CHG_WORD_REFUSED: recusado
+CHG_WORD_REMOVED: removido
+CHG_WORD_WAITING: em espera
 CMD_ATTACHMENTS: Arquivos esperando sua resposta: 3.
 CMD_CANCELLED: Pedido 3 cancelado.
 CMD_CANCEL_ALREADY: O pedido 3 já estava cancelado.
@@ -694,6 +746,10 @@ MODEL_ADD_NOTICE: Não testamos o model-x. Cada passo que ele faz espera por voc
 MODEL_GONE: O modelo escolhido para esta tarefa não está disponível para a sua conta. Escolha outro e comece a tarefa de novo.
 MODEL_NOT_ADDED: Este projeto ainda não tem o modelo model-x. Ele é adicionado uma vez, no terminal, com o comando other-model.
 MODEL_NO_PRICE: Não sei o preço do model-x, então não consigo limitar em dólares o gasto dele. Informe o preço com o comando other-model.
+MODEL_NO_SMALL_PRICE: Não sei o preço do <small>, um modelo pequeno que o model-x usa sozinho, então não consigo limitar em dólares o gasto dele. Escreva --price unknown: o limite de uma tarefa passa a ser um número de tokens.
+MODEL_NO_SMALL_PRICE_NO_LIMIT: Não sei o preço do <small>, um modelo pequeno que o model-x usa sozinho. Escreva --price unknown.
+MODEL_PRICE_FORM: Escreva o preço assim, em dólares por um milhão de tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <endereço da página de preços>. Esses números são um exemplo. Se você não sabe o preço, escreva --price unknown: o limite de uma tarefa passa a ser um número de tokens.
+MODEL_PRICE_FORM_NO_LIMIT: Escreva o preço assim, em dólares por um milhão de tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <endereço da página de preços>. Esses números são um exemplo. Se você não sabe o preço, escreva --price unknown.
 MODEL_SIZE_UNKNOWN: Não sabemos o tamanho deste trabalho, nem se o model-x é apropriado para ele. Confira o resultado com cuidado.
 MODEL_UNTESTED: Não testamos o modelo que fez este trabalho. Confira com cuidado.
 MODEL_YOURS: model-x vai fazer: foi você quem escolheu.
@@ -1021,6 +1077,7 @@ PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou 
 PLAN_NOT_PLANNED: Não planejado 3: the first item. O que o agente de planejamento disse:
 PLAN_NO_LIMIT: Sem limite de dinheiro no model-x: foi você quem escolheu. Numa chave paga, os limites de chaves pagas continuam.
 PLAN_READING: Estou lendo primeiro a sua mensagem mais nova, então não fiz nada com esta resposta. Se a minha pergunta ainda valer, responda de novo.
+PLAN_READ_AS_ONE: Li este pedido como um trabalho só, porque ele tem títulos e mais de uma lista. Se são trabalhos separados, mande um pedido para cada um.
 PLAN_REPAIR_ROUND: Se uma revisão pedir mudanças, o trabalho pode voltar uma vez para ser corrigido e revisado de novo, sem você se as suas configurações permitirem. São mais duas execuções por revisão. Depois disso, você decide.
 PLAN_REPLACED: Este plano foi trocado. Veja o novo.
 PLAN_REPLY_HOW_ACCOUNT: Responda com o nome da conta.
@@ -1145,13 +1202,16 @@ RELEASED: #42 liberada.
 REPLY_LINE: Responda a esta mensagem com a sua resposta.
 REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
+REQUEST_LISTS_TOO_MANY: O pedido lista 3 entregas e o limite é <limit>. Divida em vários pedidos. Se for um trabalho só, comece as linhas das listas com * e não com -.
 REQUEST_NOT_ROUTED: O pedido 42 não foi planejado: it is the only free slot. Peça de novo quando quiser que ele seja planejado.
 REST_OF_REQUEST: o resto deste pedido
 RETRY_NOTHING: O número 12 não pode rodar de novo agora: só uma tarefa que falhou ou foi parada pode.
 RETRY_READY: A tarefa 12 já está pronta para rodar.
 REVIEW_ASKS_CHANGES: A revisão pediu mudanças, então o trabalho parou aqui. Veja abaixo o que ela encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_ASKS_CHANGES_AUTO: A revisão pediu mudanças. Veja abaixo o que ela encontrou. Se as suas configurações permitirem, o trabalho volta sem você para ser corrigido e revisado de novo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_MAY_GO_BACK: No terminal, você também pode mandar o trabalho de volta para ser corrigido e revisado de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
+REVIEW_NOT_TESTED: Não testamos o model-x, que faz a revisão. Leia a revisão dele com cuidado.
 REVIEW_REPAIR_FAILED: O trabalho voltou depois da revisão, mas a correção não terminou, então ele parou aqui. Veja abaixo o que a revisão encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.
@@ -1302,6 +1362,8 @@ TITLE_MAIL_SEND: E-mail: enviar da sua conta
 TITLE_NO_DELIVERY_ROUTED: Nenhuma entrega foi encaminhada
 TITLE_REROUTE_ACCEPT: Aceitar as tarefas da entrega 2, encaminhadas depois do briefing
 TITLE_REROUTE_FAILED: A entrega 2 não foi encaminhada depois do briefing
+TITLE_REVIEW_CHANGES: A revisão pediu mudanças
+TITLE_REVIEW_NOT_CLEAR: Não está claro se a revisão aprova o trabalho
 TITLE_ROUTER_ASKS: O agente de planejamento pergunta
 TITLE_ROUTE_UNRECOGNISED: A resposta do agente de planejamento não foi entendida
 TITLE_TODO_ADD: Tarefas: adicionar uma tarefa

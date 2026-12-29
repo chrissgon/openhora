@@ -426,7 +426,7 @@ def test_the_messenger_called_in_this_process_answers_as_the_provider_process(tm
         (folder / "caps.json").write_text(json.dumps({"buttons": False, "actions_need_reply": True}))
         message = {"text": "Pick one.", "actions": [{"id": "1:plan-yes", "label": "Yes"}], "link": None, "document": None}
         seen[name] = (messenger.capabilities(), str(messenger.send("5511", message)), str(messenger.send("5511", dict(message, text="Again."))),
-                      [json.loads(line) for line in (folder / "sent.jsonl").read_text().splitlines()])
+                      [json.loads(line) for line in st.whole_lines(folder / "sent.jsonl")])
     assert seen["process"] == seen["here"]
 
 
