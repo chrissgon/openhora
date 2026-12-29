@@ -1205,7 +1205,12 @@ RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
+REQUEST_COST_UNKNOWN: the cost of a task cannot be known
 REQUEST_LISTS_TOO_MANY: The request lists 3 deliveries and the limit is <limit>. Split it into several requests. If it is one job, start the lines of its lists with * and not with -.
+REQUEST_MONEY_BODY: This request used about <used> of the 4 dollars it could use, and the work stopped. If you approve, it can use <more> dollars more and goes on. The task that stopped in the middle starts again. If you refuse, the request ends, and what is already done is kept.
+REQUEST_MONEY_STOPPED: It stopped because the money of this request ran out.
+REQUEST_MONEY_TITLE: The money of this request has run out
+REQUEST_MONEY_WAITS: It waits for another task of this request to end, to know how much money is left.
 REQUEST_NOT_ROUTED: Request 42 was not planned: it is the only free slot. Ask for it again when you want it planned.
 REST_OF_REQUEST: the rest of this request
 RETRY_NOTHING: Number 12 cannot run again now: only a task that failed or was stopped can.
