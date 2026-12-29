@@ -141,7 +141,6 @@ class Env:
                         "mail_index": {s["id"]: copy.deepcopy(MAIL_INDEX) for s in self.mail_sources}}          # grows with every option code lists in a question the walk reaches
         monkeypatch.setattr(ops_natural_calendar, "calendar_sources", lambda ctx: list(self.sources))
         monkeypatch.setattr(ops_natural_files, "held_files", lambda ctx, channel, sender: list(self.held))
-        monkeypatch.setattr(ops_natural_files, "sources", SimpleNamespace(list_catalog=lambda ctx, hashes=False: list(self.file_rows)))
         monkeypatch.setattr(ops_natural_mail, "_mail_sources", lambda ctx: list(self.mail_sources))
         monkeypatch.setattr(item_refs, "may_read", lambda ctx, channel, sender=None: channel != "mcp")
         monkeypatch.setattr(item_refs, "read_index", lambda ctx, source_id, **kw: {"source": source_id, "type": "mail", "entries": copy.deepcopy(MAIL_INDEX)})

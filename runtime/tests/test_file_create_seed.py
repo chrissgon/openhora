@@ -175,3 +175,22 @@ def test_the_closed_form_opens_the_same_card_as_before_and_the_seed_is_only_for_
     setup(world, monkeypatch, model)
     text = card(world, say(world, line))
     assert pk.said(text, "CARD_FILE_NAME", None, name="ideias.txt", service="OneDrive") and "comprar tinta azul" in text
+
+
+@pytest.mark.parametrize("line, content", [
+    ("faz um arquivo a.txt com:\nSegunda 9h\nTer\u00e7a 10h", "Segunda 9h\nTer\u00e7a 10h"),
+    ("cria um arquivo chamado a.txt com o texto:\nSegunda 9h\n\nTer\u00e7a 10h", "Segunda 9h\n\nTer\u00e7a 10h"),
+])
+def test_a_new_file_asked_in_words_keeps_its_line_breaks(world, monkeypatch, line, content):  # noqa: F811
+    setup(world, monkeypatch, op({"name": "a.txt", "content": " ".join(content.split())}), accounts={"google": GOOGLE})
+    text = card(world, say(world, line))
+    assert "\n".join("\u2502 " + row if row else "\u2502" for row in content.split("\n")) in "\n".join(row.rstrip() for row in text.split("\n"))
+
+
+@pytest.mark.parametrize("line, content, kept", [
+    ("a.txt: Segunda 9h\nTer\u00e7a, e de novo Segunda 9h Ter\u00e7a", "Segunda 9h Ter\u00e7a", "Segunda 9h Ter\u00e7a"),          # two forms: left as the model copied it
+    ("a.txt: Segunda\n9h30", "Segunda 9h", "Segunda 9h"),          # the only place cuts a number: not taken
+])
+def test_the_text_of_the_line_is_taken_only_when_it_stands_in_one_form_and_cuts_nothing(line, content, kept):
+    got = ops_natural_files.seed("file-create", decision({"name": "a.txt", "content": content}), line)
+    assert got["slots"]["content"] == kept

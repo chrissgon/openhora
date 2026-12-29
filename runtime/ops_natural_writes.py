@@ -71,6 +71,7 @@ TEXT_NEEDS = {"title": "title", "subject": "subject", "body": "body", "content":
 NUMBER_NEEDS = ("event",)
 ANSWER_RETRIES = 1
 REASKS = 2                       # a question asked again after answers that left it open (a file name that fails the check) is given up at the second
+NOT_FROM_A_LINE = "file-replace"      # 1506: the one write no line opens, since the rest of the file could be lost; the terminal's command and the page's route keep it
 
 
 def _t(ctx: dict, key: str, **fields) -> str:
@@ -321,6 +322,10 @@ def _opened(project: str, ctx: dict, state: dict, args: dict, channel, sender, e
 def advance(project: str, ctx: dict, state: dict, channel, sender, extras: dict) -> str:
     """Resolve what the project decides and either open the card or ask the next question. The draft is kept only while a question is open."""
     slot = _slot(channel, sender)
+    if state["op"] == NOT_FROM_A_LINE:          # the closed form, and a question left open from before
+        drafts.drop(*slot)
+        extras["stored"] = _t(ctx, "NW_PRIVATE_REPLY")
+        return _t(ctx, "IX_NO_FILE_REPLACE")
     if state.get("recurring"):
         drafts.drop(*slot)
         extras["stored"] = _t(ctx, "NW_PRIVATE_REPLY")

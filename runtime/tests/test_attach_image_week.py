@@ -1,6 +1,6 @@
 """Tests of the week form of the step kind `attach-image` (PB23: runtime/step_attach_image.py): `{"platform", "week"}` reads the week's posts from the calendar and their
-images from the week's results document, attaches each checked image on its post's `- Image:` line, leaves a post whose Material says `text only` alone, and marks
-a post whose image is missing, ambiguous or refused `blocked` so that the week's preparation never offers it without its image (EDGE-18). The images are
+images from the week's results document, attaches each checked image on its post's `- Image:` line, leaves a post whose Material says `text only` alone, and
+refuses, before anything is written, a week with a post whose image is missing, ambiguous or refused. The images are
 generated here, offline; the week and the names are fictional.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_attach_image_week.py
@@ -8,6 +8,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_attach_image_week.py
 from __future__ import annotations
 
 import hashlib
+import re
 
 import pytest
 
@@ -55,6 +56,7 @@ def project(tmp_path):
 
 
 def put(project, name, data):
+    (project / DIR / name).parent.mkdir(parents=True, exist_ok=True)
     (project / DIR / name).write_bytes(data)
     return DIR + name
 
@@ -100,52 +102,147 @@ def test_ac_7_two_image_posts_name_their_image_and_the_text_only_post_names_none
         assert "\n".join(l for l in text_of(project, key).split("\n") if not l.startswith("- Image:")) == before[key]
 
 
-def edge_18(project):
-    """Run the week form, then say, per post, whether it has its image line or a blocked status."""
+def attached(task):
+    return {x["post"]: x["image"] for x in result(task)["attached"]}
+
+
+def sentence_values(total, missing=(), several=(), wrong=()):
+    listed = lambda rows: ", ".join(map(str, rows)) or "-"
+    return {"count": str(len(missing) + len(several) + len(wrong)), "total": str(total), "column": "Material and source", "missing": listed(missing), "several": listed(several), "wrong": listed(wrong)}
+
+
+def refused_run(project, **groups):
+    """Run the week form and expect the refusal that names these calendar rows by reason, with no file changed."""
+    before = snapshot(project)
     out, task = run(project)
-    return out, task, {k: (("- Image: " in text_of(project, k)), publish_document.header_facts(text_of(project, k))["blocked"]) for k in SLOTS}
+    assert (out["ok"], out["code"], out["field"]) == (False, "images_not_ready", "image"), out
+    assert out["next"] == st.load("phrases").en("WEEK_IMAGES_NOT_READY").format(**sentence_values(2, **groups))
+    assert snapshot(project) == before, "nothing is written"
+    return out
 
 
-def test_edge_18_no_image_post_is_left_without_its_image_or_a_block_when_the_results_are_missing(project):
-    out, task, state = edge_18(project)     # no results document at all
-    assert out["ok"] is True
-    assert [(r["post"], r["limit"], r["found"], r["allowed"]) for r in result(task)["refused"]] == [(content_path(TIRE), "missing", 0, 1), (content_path(CHAIN), "missing", 0, 1)]
-    assert state == {TIRE: (False, True), CHAIN: (False, True), REST: (False, False)}
-    assert "- Status: blocked (image missing)" in text_of(project, TIRE)
+@pytest.mark.parametrize("names, chosen", [
+    (("{k}.png",), "{k}.png"),
+    (("round-1/a/{k}.png",), "round-1/a/{k}.png"),
+    (("round-1/a/{k}.png", "round-2/a/{k}.png"), "round-2/a/{k}.png"),
+    (("round-2/a/{k}.png", "round-1/a/{k}.png"), "round-2/a/{k}.png"),
+    (("round-9/a/{k}.png", "round-10/a/{k}.png"), "round-10/a/{k}.png"),
+    (("round-1/a/{k}.png", "round-1/b/{k}.png"), None),
+    (("{k}.png", "round-1/a/{k}.png"), None),
+    (("round-1/a/{k}.png", "a/{k}.png"), None),
+    (("round-1/a/{k}.png", "round-2/a/{k}.png", "round-2/b/{k}.png"), None),
+])
+def test_the_image_of_a_post_is_found_at_any_depth_and_the_highest_round_wins(project, names, chosen):
+    tire = [put(project, n.format(k=TIRE), png(1080, 1350)) for n in names]
+    results(project, *tire, put(project, f"{CHAIN}.png", png(1080, 1350)))
+    if chosen is None:
+        refused_run(project, several=(1,))
+        return
+    out, task = run(project)
+    assert out["ok"] is True, out
+    assert attached(task)[content_path(TIRE)] == DIR + chosen.format(k=TIRE)
 
 
-def test_edge_18_results_that_name_only_html_pages_block_both_image_posts(project):
+def test_a_results_document_of_the_design_skills_own_shape_is_read(project):
+    named = []
+    for folder, key in (("round-1/ledger", TIRE), ("round-1/ledger", CHAIN), ("round-2/ledger", CHAIN)):
+        for suffix in (".html", ".prompt.md"):
+            named.append(put(project, f"{folder}/{key}{suffix}", b"x"))
+        named.append(put(project, f"{folder}/{key}.png", png(1080, 1350)))
+    results(project, *named)
+    out, task = run(project)
+    assert out["ok"] is True, out
+    assert attached(task) == {content_path(TIRE): f"{DIR}round-1/ledger/{TIRE}.png", content_path(CHAIN): f"{DIR}round-2/ledger/{CHAIN}.png"}
+
+
+def test_with_no_results_document_the_step_refuses_and_writes_nothing(project):
+    refused_run(project, missing=(1, 2))
+
+
+def test_results_that_name_only_html_pages_refuse_the_week(project):
     (project / DIR / f"{TIRE}.html").write_text("<p>x</p>", encoding="utf-8")
     results(project, DIR + f"{TIRE}.html", DIR + f"{CHAIN}.html")        # an engine-less run: the pages, no image
-    _out, task, state = edge_18(project)
-    assert {r["limit"] for r in result(task)["refused"]} == {"missing"} and state[TIRE] == (False, True) and state[CHAIN] == (False, True)
+    refused_run(project, missing=(1, 2))
 
 
-def test_edge_18_a_png_of_the_wrong_size_is_refused_and_its_post_blocked_while_the_other_is_attached(project):
+def test_one_png_of_the_wrong_size_holds_the_good_one_too(project):
     bad, good = put(project, f"{TIRE}.png", png(1200, 1350)), put(project, f"{CHAIN}.png", png(1080, 1350))
     results(project, bad, good)
-    _out, task, state = edge_18(project)
-    assert result(task)["refused"] == [{"post": content_path(TIRE), "image": bad, "limit": "width", "found": 1200, "allowed": 1080}]
-    assert state == {TIRE: (False, True), CHAIN: (True, False), REST: (False, False)}
-    assert "- Status: blocked (image width)" in text_of(project, TIRE)
+    refused_run(project, wrong=(1,))
 
 
-def test_edge_18_two_images_for_one_post_are_ambiguous_and_block_it(project):
+def test_an_image_that_is_named_and_not_there_refuses(project):
+    results(project, DIR + f"round-1/a/{TIRE}.png", put(project, f"{CHAIN}.png", png(1080, 1350)))
+    refused_run(project, missing=(1,))
+
+
+def test_two_images_for_one_post_refuse_the_week(project):
     one, two = put(project, f"{TIRE}.png", png(1080, 1350)), put(project, f"{TIRE}.jpg", jpeg(1080, 1350))
     results(project, one, two, put(project, f"{CHAIN}.gif", gif(1080, 1350)))
-    _out, task, state = edge_18(project)
-    assert (result(task)["refused"][0]["limit"], result(task)["refused"][0]["found"]) == ("ambiguous", 2) and state[TIRE] == (False, True)
-    assert state[CHAIN] == (True, False)
+    refused_run(project, several=(1,))
 
 
-def test_edge_18_a_content_file_with_no_status_line_fails_before_any_write(project):
-    a, b = put(project, f"{TIRE}.png", png(1200, 1350)), put(project, f"{CHAIN}.png", png(1080, 1350))
-    results(project, a, b)
-    (project / content_path(TIRE)).write_text(post_text(TIRE, status=""), encoding="utf-8")
+def test_each_reason_has_its_own_lines_and_the_one_who_started_the_step_is_told_the_limit(project):
+    results(project, put(project, f"{TIRE}.png", png(1200, 1350)))
+    out = refused_run(project, missing=(2,), wrong=(1,))
+    assert out["detail"] == "line 1: width, found 1200, allowed 1080; line 2: missing, found 0, allowed 1"
+
+
+def test_every_limit_word_falls_in_one_group_of_the_sentence():
+    network = st.load("week_network")
+    source = (st.REPO / "runtime" / "step_attach_image.py").read_text(encoding="utf-8")
+    words = set(re.findall(r'return "([a-z]+)",', source)) | set(re.findall(r'"limit": "([a-z]+)"', source)) | set(re.findall(r'why = \("([a-z]+)"', source))
+    assert words == set(step_attach.LIMITS) == set(network.LIMIT_GROUPS)
+    assert set(network.LIMIT_GROUPS.values()) == {"missing", "several", "wrong"}
+
+
+@pytest.mark.parametrize("status, after", [
+    ("blocked (image missing)", "draft"),
+    ("blocked (image width)", "draft"),
+    ("blocked (waiting for the client)", "blocked (waiting for the client)"),
+    ("blocked (image rights not cleared)", "blocked (image rights not cleared)"),
+])
+def test_a_status_the_old_code_blocked_goes_back_to_draft_and_a_persons_block_stays(project, status, after):
+    (project / content_path(TIRE)).write_text(post_text(TIRE, status=f"- Status: {status}\n"), encoding="utf-8")
+    results(project, put(project, f"{TIRE}.png", png(1080, 1350)), put(project, f"{CHAIN}.png", png(1080, 1350)))
+    out, _task = run(project)
+    assert out["ok"] is True, out
+    assert f"- Status: {after}\n" in text_of(project, TIRE) and f"- Image: {DIR}{TIRE}.png" in text_of(project, TIRE)
+
+
+@pytest.mark.parametrize("status", ["draft", "blocked (waiting for the client)", "blocked (image rights not cleared)"])
+def test_a_text_only_post_with_no_block_of_this_step_is_not_written(project, status):
+    text = post_text(REST, status=f"- Status: {status}\n").replace("- Network: linkedin\n", "- Network: linkedin\n- Image: docs/mine.png\n")
+    (project / content_path(REST)).write_text(text, encoding="utf-8")
+    results(project, put(project, f"{TIRE}.png", png(1080, 1350)), put(project, f"{CHAIN}.png", png(1080, 1350)))
+    out, _task = run(project)
+    assert out["ok"] is True and text_of(project, REST) == text
+
+
+def test_a_post_marked_text_only_goes_without_an_image(project):
+    results(project, put(project, f"{CHAIN}.png", png(1080, 1350)))
+    calendar = project / "docs" / "marketing" / "calendar.md"
+    calendar.write_text(calendar.read_text(encoding="utf-8").replace("topic 1 | goal | the maintenance notes", "topic 1 | goal | text only"), encoding="utf-8")
+    out, task = run(project)
+    assert out["ok"] is True, out
+    assert result(task)["text_only"] == [content_path(TIRE), content_path(REST)] and "Image:" not in text_of(project, TIRE)
+
+
+@pytest.mark.parametrize("what", ["the image", "a folder on the way"])
+def test_a_link_fails_the_step_and_nothing_is_written(project, tmp_path, what):
+    away = tmp_path / "away"
+    away.mkdir()
+    (away / f"{TIRE}.png").write_bytes(png(1080, 1350))
+    if what == "the image":
+        (project / DIR / "round-1").mkdir()
+        (project / DIR / "round-1" / f"{TIRE}.png").symlink_to(away / f"{TIRE}.png")
+    else:
+        (project / DIR / "round-1").symlink_to(away)
+    results(project, DIR + f"round-1/{TIRE}.png", put(project, f"{CHAIN}.png", png(1080, 1350)))
     before = snapshot(project)
     out, _task = run(project)
-    assert out["ok"] is False and out["code"] == "status_unwritable"
-    assert snapshot(project) == before, "nothing is written, the good post's image line included"
+    assert out["ok"] is False and out["code"] == "path_unsafe", out
+    assert snapshot(project) == before
 
 
 def test_the_week_form_refuses_another_platform_and_a_bad_week(project):
@@ -170,17 +267,15 @@ def test_the_week_form_attaches_only_under_the_week_folder(project):
     (project / "docs" / "brand").mkdir(parents=True)
     (project / "docs" / "brand" / f"{TIRE}.png").write_bytes(png(1080, 1350))
     results(project, f"docs/brand/{TIRE}.png", f"docs/design/results/social-2038-W40/{CHAIN}.png")
-    _out, task, state = edge_18(project)
-    assert result(task)["attached"] == [] and {r["limit"] for r in result(task)["refused"]} == {"missing"}
-    assert state[TIRE] == (False, True) and "docs/brand" not in text_of(project, TIRE)
-    assert step_attach.week_images(results_text(f"docs/brand/{TIRE}.png", DIR + "../x.png", DIR + "sub/y.png"), WEEK) == {}
+    refused_run(project, missing=(1, 2))
+    assert step_attach.week_images(results_text(f"docs/brand/{TIRE}.png", DIR + "../x.png", DIR + "round-1/../y.png", DIR + "./z.png"), WEEK) == {}
 
 
 def test_the_week_form_takes_a_jpeg_named_in_the_outputs(project):
     a, b = put(project, f"{TIRE}.jpg", jpeg(1080, 1350)), put(project, f"{CHAIN}.jpg", jpeg(1080, 1350))
     results(project, a, b)
-    _out, task, state = edge_18(project)
-    assert [x["image"] for x in result(task)["attached"]] == [a, b] and state[TIRE] == (True, False)
+    _out, task = run(project)
+    assert [x["image"] for x in result(task)["attached"]] == [a, b] and f"- Image: {a}" in text_of(project, TIRE)
 
 
 def test_the_footprint_of_the_week_form_is_the_content_files_alone():
@@ -188,12 +283,6 @@ def test_the_footprint_of_the_week_form_is_the_content_files_alone():
     assert steps.footprint_of(kind, {"platform": "linkedin", "week": WEEK}) == ["docs/marketing/content/<post>.md"]
     assert steps.in_footprint(("docs/marketing/content/<post>.md",), content_path(TIRE))
     assert not steps.in_footprint(("docs/marketing/content/<post>.md",), RESULTS)
-
-
-def test_with_blocked_status_replaces_only_the_header_status_line():
-    text = "# T\n\n- Status: draft\n- Slot: x\n\n```post\n- Status: not this\n```\n"
-    assert step_attach.with_blocked_status(text, "bytes") == "# T\n\n- Status: blocked (image bytes)\n- Slot: x\n\n```post\n- Status: not this\n```\n"
-    assert step_attach.with_blocked_status("# T\n\n```post\n- Status: x\n```\n", "bytes") is None
 
 
 @pytest.mark.parametrize("line, code", [('LinkedIn, company page "Acme"', None), ("LinkedIn and Instagram", "platform_differs")])

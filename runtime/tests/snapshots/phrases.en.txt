@@ -683,6 +683,7 @@ IX_DOWN: I cannot read messages in words right now. Buttons and commands still w
 IX_LIMIT: That is more messages than I can read for now. Buttons and commands still work: /help.
 IX_LONG_LINE: That message is too long for me to read here. Send it in shorter parts.
 IX_NONE: I did not see a request in that message.
+IX_NO_FILE_REPLACE: I do not replace the text of a file from a message.
 IX_NO_KEY: Conversation is on, but the access to the AI service is missing. Please tell the project's owner. Buttons and commands still work: /help.
 IX_OUTAGE: I could not understand that right now. Try again in a few minutes.
 IX_PRIVATE_LINE: (a message)
@@ -905,7 +906,6 @@ NW_ASK_DAY: Which day is the all-day event?
 NW_ASK_DAY_INVALID: That date does not exist. Which day is the event?
 NW_ASK_END: The end has to be after the start. At what time does it end?
 NW_ASK_EVENT: Which event? Say its number (ask "list my events" to see them).
-NW_ASK_FILE: Which file do you mean?
 NW_ASK_FILE_NAME: What is the file name? Give it with its extension (for example "notes.md"), or say "google doc".
 NW_ASK_FOLDER: I do not have the folder 'Ana Lima'. The folders set up: Ana Lima, Bruno Reis. Which one?
 NW_ASK_FOLDER_NONE: Which folder? The folders set up: Ana Lima, Bruno Reis.
@@ -1685,6 +1685,7 @@ WD_SUN: Sun
 WD_THU: Thu
 WD_TUE: Tue
 WD_WED: Wed
+WEEK_IMAGES_NOT_READY: 3 of 4 posts have no image that can go out. Lines of the calendar with no image: <missing>. With more than one image: <several>. With an image of the wrong size or type: <wrong>. Nothing was changed. Fix the image, leave only one in the results document, or write "text only" in that line, under "<column>". Then start this step again.
 WEEK_NETWORK_NO_IMAGES: openhora cannot prepare images for social-x yet. Cancel this week, or plan it for another network.
 WEEK_NETWORK_OTHER: The calendar is not for social-x. In docs/marketing/calendar.md, write social-x in the line "Network", then start this step again.
 WEEK_NETWORK_TWO: The calendar names more than one network. In docs/marketing/calendar.md, leave only social-x in the line "Network", then start this step again.

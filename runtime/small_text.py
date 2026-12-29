@@ -154,7 +154,7 @@ def _images(project: str, args: dict, returned: set) -> list:
     results = attach.RESULTS.format(week=week)
     if not any(path == results or path.startswith(attach.RESULTS_DIR.format(week=week)) for path in returned):
         return []
-    return [path for paths in attach.week_images(_text(project, results), week).values() for path in paths][:IMAGES_MAX]
+    return [path for paths in attach.week_images(_text(project, results), week).values() for path in attach.newest(paths)][:IMAGES_MAX]
 
 
 def notice(project: str, setting, tasks: list, task_id: int, returned: list) -> list:

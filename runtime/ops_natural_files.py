@@ -3,23 +3,25 @@
 # requires-python = ">=3.9"
 # dependencies = []
 # ///
-"""The files family of the natural writes, with the project (package NR-5a): a new file, a new revision of a file that is a source, the saving of a file the sender sent. Each
+"""The files family of the natural writes, with the project (package NR-5a): a new file and the saving of a file the sender sent. Each
 slot is code: the account is a service word of the line (or a Google Doc), the one account that lists folders, `accounts.default`, or the person's choice; a folder is a name the
-account lists, folded, or the default; a file name must pass the same check the typed command's does (runtime/files_document.py) and is asked when it does not; the file to
-replace is `source_resolve.resolve` over the registered Drive and OneDrive sources (one is used and named on the card, several are listed, none is said); the file to save is
+account lists, folded, or the default; a file name must pass the same check the typed command's does (runtime/files_document.py) and is asked when it does not; no line replaces the text of a file
+(`ops_natural_writes.NOT_FROM_A_LINE`, 1506); the file to save is
 a file THIS sender sent: exactly one, or exactly one of the kind the line names, else the sender's files are listed (a file of someone else is never named).
 
 resolve(ctx, op, slots, channel, sender, said) -> {"args"} | {"ask"} | {"say"} (the interface of runtime/natural_writes.py).
 seed(op, decision, line)                the seed of `ops_natural_writes.open_line` for a new file the interpreter decided (file-create), built from the spans its check verified, or None: the closed
                                         forms ("chamado <name>") are not asked. It carries `name`, `content` and `folder`; a `folder` span that is only a word for a service ("drive", "onedrive") is no folder: it
-                                        names the account when it names exactly one service and nothing when it is the bare "drive" (ops_file_read.GENERIC). A decision with no `content` gives None (the closed
+                                        names the account when it names exactly one service and nothing when it is the bare "drive" (ops_file_read.GENERIC). The `content` is cut from the line as typed, line breaks included, when the line holds it in one form. A decision with no `content` gives None (the closed
                                         forms read nothing either: the person is told it could not be prepared); one with no `name`, or a name the check of the file names refuses, is asked the name by `resolve`.
 
 Sibling of runtime/ops_natural_writes.py. Standard library only. Runs on Python 3.9: python3 runtime/ops_natural_files.py --help
 """
 from __future__ import annotations
 
+import re
 import sys
+import unicodedata
 
 import attachments as att
 import files_document as fd
@@ -28,12 +30,9 @@ import ops_actor
 import ops_core as core
 import ops_file_read
 import ops_natural_writes
-import source_resolve
-import sources
 import turn_gate
 
 CARDS_MAX = 5      # the most cards of held files one line brings back
-SOURCE_ACCOUNT = {"drive": "google", "onedrive": "microsoft"}      # the type of a file source -> the account it belongs to
 
 
 def held_files(ctx: dict, channel, sender) -> list:
@@ -67,27 +66,6 @@ def _create(ctx: dict, slots: dict):
         args["folder"] = folder
         origins["folder"] = turn_gate.origin_of(slots, "folder", "line-span")
     return {"args": args, "origins": origins}
-
-
-def _replace(ctx: dict, slots: dict):
-    w = ops_natural_writes
-    rows = [r for r in sources.list_catalog(ctx, hashes=False) if r["type"] in SOURCE_ACCOUNT]
-    if "file" in slots:
-        chosen = [r for r in rows if r["id"] == slots["file"]]
-    else:
-        cue = (natural.words_of("cues") or [""])[0]
-        found = source_resolve.resolve(f"{cue} {slots['words']}".strip(), rows)
-        if found["kind"] == "ask":
-            labels = {r["id"]: source_resolve.label(r) for r in found["rows"]}
-            return w.ask_spec("file", "NW_ASK_FILE", options=[{"value": i, "label": labels[i]} for i in found["ids"]])
-        if found["kind"] != "one":
-            return w.say_spec("NAT_NO_SOURCE")
-        chosen = found["rows"]
-    if not chosen:
-        return w.say_spec("NAT_NO_SOURCE")
-    row = chosen[0]
-    return {"args": {"account": SOURCE_ACCOUNT[row["type"]], "file": row["id"], "content": slots["content"]},
-            "origins": {"account": "config", "file": turn_gate.origin_of(slots, "file", "grounded"), "content": turn_gate.origin_of(slots, "content", "line-span")}}      # the file: found by the words (the search over the registered sources) or chosen among those listed
 
 
 def _save(ctx: dict, slots: dict, channel, sender):
@@ -134,6 +112,37 @@ def _save(ctx: dict, slots: dict, channel, sender):
     return {"args": args, "origins": origins}
 
 
+def _in_word(char: str) -> bool:
+    return char.isalnum() or char == "_" or unicodedata.category(char).startswith("M")      # an accent written apart belongs to its letter
+
+
+def _cuts(line: str, at: int) -> bool:
+    """Whether a cut of the line before its character `at` splits a word or a number (a figure with a point, a comma or a colon inside it is one number)."""
+    if not 0 < at < len(line):
+        return False
+    before, after = line[at - 1], line[at]
+    if _in_word(before) and _in_word(after):
+        return True
+    if after in ".,:" and before.isdigit():
+        return line[at + 1:at + 2].isdigit()
+    return before in ".,:" and after.isdigit() and line[max(at - 2, 0):at - 1].isdigit()
+
+
+def _places(span: str, line: str) -> list:
+    """The places (start, end) of the line that hold the words of `span` with any white space between them and cut no word and no number."""
+    words = span.split()
+    if not words:
+        return []
+    pattern = "(?=(" + r"\s+".join(map(re.escape, words)) + "))"          # a look-ahead, so that two places that overlap are both seen
+    return [m.span(1) for m in re.finditer(pattern, line) if not _cuts(line, m.start(1)) and not _cuts(line, m.end(1))]
+
+
+def _as_typed(content: str, line: str):
+    """The text as typed, line breaks included, when the line holds it in one form; else as the model copied it."""
+    found = {line[a:b] for a, b in _places(content, line)}
+    return found.pop() if len(found) == 1 else content
+
+
 def seed(op: str, decision: dict, line: str):
     """The seed of a new file (see the module's text), or None when the operation is not a new file or the decision has no content."""
     if op != "file-create":
@@ -142,7 +151,7 @@ def seed(op: str, decision: dict, line: str):
     content = spans.get("content")
     if not content or not content.strip():
         return None
-    slots = {"content": content}
+    slots = {"content": _as_typed(content, line)}
     name = (spans.get("name") or "").strip()
     if name:
         slots["name"] = name
@@ -161,8 +170,6 @@ def seed(op: str, decision: dict, line: str):
 def resolve(ctx: dict, op: str, slots: dict, channel, sender, said):
     if op == "file-create":
         return _create(ctx, slots)
-    if op == "file-replace":
-        return _replace(ctx, slots)
     return _save(ctx, slots, channel, sender)
 
 
