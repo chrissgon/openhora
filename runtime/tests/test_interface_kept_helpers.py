@@ -528,7 +528,7 @@ def test_the_control_models_chips_filters_notice_platform_chart_and_words_follow
     assert got["recomputed"] == [{"text": "$3.84", "muted": False}, {"text": "no price", "muted": True}, {"text": "unknown (1 run)", "muted": True}, {"text": "unknown (3 runs)", "muted": True}]
     assert got["tokens"] == ["412,300", "-", "0"] and got["agentLabel"] == ["no agent", "brand"]
     assert got["newest"] == ["2026-10-07 a", "2026-10-07 b", "2026-10-06 b", "2026-10-06 a"], "newest day first; within a day the operation's order stays"
-    assert got["footnote"] == "Recomputed from token counts and the prices of the workbench's price table (runtime/prices.json; source: provider price page, read 2026-09-30). A run whose usage is unknown shows unknown and is counted."
+    assert got["footnote"] == "The dollars counted when the run ran; where none were counted, worked out from its tokens and the price table (runtime/prices.json; source: provider price page, read 2026-09-30). A run whose usage is unknown shows unknown and is counted."
     assert "source: provider price page, read 2026-09-30; other page, read 2026-10-01, stale)" in got["footnoteTwo"]
     assert "source:" not in got["footnoteNone"] and "A model with no price shows no price." in got["footnoteNone"]
     assert got["caps"]["text"] == "Caps · engineering: runs 5 / 12, spend $1.87 / $4.00; marketing: runs - / 6, spend - / $3.50"

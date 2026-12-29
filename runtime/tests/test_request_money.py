@@ -304,9 +304,9 @@ def test_a_model_with_an_unknown_price_does_not_start(money, monkeypatch):
     assert states(money, rid)["one"] == "ready" and decisions(money, rid) == []
     ops_runs._record_held(ops_core.context(money["path"]), [{"task_id": tasks["one"]["id"], "agent": None, "reason": out["reason"]}], [])
     held = {h["task_id"]: h for h in ops.status(money["path"])["held"]}
-    assert held[tasks["one"]["id"]]["next"] == phrases.en("REQUEST_COST_UNKNOWN")
+    assert held[tasks["one"]["id"]]["next"] == phrases.en("HELD_NO_PRICE")
     assert phrases.held_reason(dispatcher.MONEY_WAITS) == phrases.en("REQUEST_MONEY_WAITS").rstrip(".")
-    assert set(phrases.HELD_SAID) == {dispatcher.MONEY_ENDED, dispatcher.MONEY_WAITS, dispatcher.MONEY_UNKNOWN}
+    assert set(phrases.HELD_SAID) == set(dispatcher.REASONS)
 
 
 def test_a_yes_retries_every_run_the_money_stopped(money):

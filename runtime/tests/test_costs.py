@@ -406,6 +406,15 @@ def test_a_price_nobody_knows_is_said_and_a_model_taken_out_keeps_its_dollars(tm
     assert gone["recomputed_usd"] == pytest.approx(4.12) and gone["price"] is None and "price_from" not in gone
 
 
-def test_a_listed_model_is_as_before(tmp_path, utc):
+def test_a_listed_model_has_the_key_proxys_dollars_where_it_counted_them_and_the_table_s_where_not(tmp_path, utc):
+    """A count of tokens does not say that a cache write was for an hour, which costs more."""
+    rows = [run(paid(tmp_path / "a", 4.12, 0.5)), run(paid(tmp_path / "b", None))]
+    [table_alone] = costs.summary(rows[1:], table(**{"model-alpha": PRICE}), today="2026-10-15")
+    assert 0 < table_alone["recomputed_usd"] < 0.01
+    [row] = costs.summary(rows, table(**{"model-alpha": PRICE}), today="2026-10-15")
+    assert row["recomputed_usd"] == pytest.approx(4.62 + table_alone["recomputed_usd"]) and row["unknown_runs"] == 0
+
+
+def test_a_listed_model_the_person_did_not_add_has_no_price_of_theirs(tmp_path, utc):
     [row] = costs.summary([run(paid(tmp_path / "a", 4.12))], table(**{"model-alpha": PRICE}), today="2026-10-15", own={"model-own": YOURS})
-    assert "price_from" not in row and row["recomputed_usd"] < 0.01 and row["unknown_runs"] == 0
+    assert "price_from" not in row and row["recomputed_usd"] == pytest.approx(4.12) and row["unknown_runs"] == 0

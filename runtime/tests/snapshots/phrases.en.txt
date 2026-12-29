@@ -641,6 +641,24 @@ HANDOVER_WHY_OTHER_IMAGE: the post names another image than the one attached
 HAND_CHANGED: I did not answer: the newest version of a source for this question is a file changed by hand, and I do not read it on my own. Import a new file for that source on the platform's page, then ask again.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · file #42
+HELD_AGENT_FULL: The agent already has as many tasks as it may at once. This one starts when one of them ends or gets your answer.
+HELD_BY_HAND: openhora never starts this kind of task by itself. You start it by hand, where openhora is installed.
+HELD_CODE_TASK: Another task that changes code in this request is running. This one starts when it ends.
+HELD_DAY_MONEY: The agent may spend no more today. To go on today, raise the amount it may spend in a day, in the project's settings. Tomorrow it can start again, unless that amount is zero.
+HELD_DAY_RUNS: The agent may start no more work today. To go on today, raise how many times it may start work in a day, in the project's settings. Tomorrow it can start again, unless that number is zero.
+HELD_DOCUMENT_IN_USE: Another running task uses the same document. This one starts when it ends.
+HELD_KEY: The access key of the model was not found or cannot be read. The platform's page shows how to add it.
+HELD_KEYS_PLACE: The place where the access keys are kept cannot be read now. The platform's page shows how to solve it.
+HELD_NOT_STARTING: openhora is not starting tasks by itself now. The platform's page shows how to start this one.
+HELD_NO_AGENT: No agent that is turned on does this kind of task. Turn on an agent that does it, in the project's settings.
+HELD_NO_MODEL: The chosen model cannot be used here. Choose another one, or add this one, in the project's settings.
+HELD_NO_PRICE: The price of the model is not known, so the task could go over the money of this request. Choose another model, or write its price, in the project's settings.
+HELD_OTHER: openhora could not start this task now, and the reason was not recorded. It tries again by itself.
+HELD_PLACE_TO_RUN: The place where the tasks run is not ready. See what is missing in the connections, on the platform's page.
+HELD_PROJECT_FULL: The project already has as many tasks running as it may at once. This one starts when another ends.
+HELD_SOON: It could not start just now. openhora tries again by itself in a moment.
+HELD_STOPPED: The agent is stopped or turned off, so it starts nothing. To have it work again, turn it on or change its mode.
+HELD_WAITING: It waits for another task or request to end.
 HELP: Commands:\nUse the number of your item in place of 12 or 3.\n\nDecisions and questions\n/pending — what waits for you\n/approve 12 — approve what the last card of 12 showed\n/reject 12 [note] — reject it, or dismiss a question\n/release 12 — release a delivery\n/answer 12 your text — answer a question\n/ask your question — answer a question from the project's sources\n\nRequests and tasks\n/cancel 12 — cancel a request\n/stop-task 12 — stop a task that is running\n/retry 12 — run again a task that failed or was stopped\n\nFiles\n/add 3 — add a file you sent as a source\n/discard 3 — delete a file you sent\n\nReminders\n/remind 15:00 your text — a reminder sent back to you once (15:00, 2026-10-20 09:30 or in 2h)\n/reminders — the reminders that wait\n/forget 3 — cancel a reminder\n\nProject\n/project name — choose the project your lines go to\n/conversation on or off — turn reading of messages in words on or off\n/help — this list\n\nEvery command above can also be asked for in your own words. Which of these are active depends on your permissions.
 HIDDEN_CHARACTERS: The text holds characters nobody can see. It was not sent for approval, as you could not check it all. Write or paste the text again, then ask again.
 HIDDEN_CHARACTERS_NEAR: The text holds characters nobody can see. Look near "move, review". It was not sent for approval, as you could not check it all. Write or paste that part again, then ask again.
@@ -1226,7 +1244,6 @@ RELEASED: Released #42.
 REPLY_LINE: Reply to this message to answer.
 REPLY_TO_CARD: Reply to the card of this decision to act on it.
 REPLY_WORDS_LINE: Reply "yes" to approve or "no" to decline.
-REQUEST_COST_UNKNOWN: the cost of a task cannot be known
 REQUEST_LISTS_TOO_MANY: The request lists 3 deliveries and the limit is <limit>. Split it into several requests. If it is one job, start the lines of its lists with * and not with -.
 REQUEST_MONEY_BODY: This request used about <used> of the 4 dollars it could use, and the work stopped. If you approve, it can use <more> dollars more and goes on. The task that stopped in the middle starts again. If you refuse, the request ends, and what is already done is kept.
 REQUEST_MONEY_STOPPED: It stopped because the money of this request ran out.

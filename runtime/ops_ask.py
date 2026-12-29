@@ -298,7 +298,7 @@ def _answer(ctx, said, skill, meta, keys, routing, agent, actor, attended, picke
         ok, why = autonomy.may_start(agent, cfg["area_agents"], found["facts"], found["spent"], routing["billing"]) \
             if found else (False, "stopped")
         if not ok:
-            return _outcome(phrases.text("NOT_STARTED", cfg, agent=agent, why=why), refusal="not-started")
+            return _outcome(phrases.text("NOT_STARTED", cfg, agent=agent, why=phrases.held_reason(why, cfg)), refusal="not-started")
         budget = ops_runs._budget(ctx, agent, routing, keys)
         started = core._stored(ctx, store.answer_run_start, skill=skill, model=routing["model"], adapter=routing["adapter"],
                                skill_version=identity["version"], skill_sha256=identity["content_sha256"],

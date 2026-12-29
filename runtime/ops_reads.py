@@ -373,20 +373,19 @@ def held_commands(project: str, reason: str, missing=None) -> list:
 
 
 def held_next(project: str, reason: str, missing=None):
-    """What gets past a reason, as the sentence the terminal reads, or None when nothing a command or a sentence can say
-    does (a cap, an agent that is stopped: edits of the configuration). `secret store`: the command that starts the
+    """What gets past a reason, as the sentence the terminal reads, or None for one that ends by itself
+    (`phrases.HELD_ENDS_ALONE`). Any reason but the two below: its sentence of `phrases.HELD_SAID`, in the project's language. `secret store`: the command that starts the
     service with the secret store's library. `credential` (the store is readable, the key is not in it): the first
     sentence says where the credential is not; the command that stores each variable is a field of `held_commands`
     that a page draws, so it is not written here a second time (A-34). What a field cannot say stays in the sentence:
     for a variable with no registered username (`command` None) the second sentence (store it once, or export it) and a
     line that points to the table of contracts/secrets.md, and, when the round named no variable and the reference
     model's credential cannot be read, that pointer alone. It gives no value and invents none."""
-    if reason in phrases.HELD_SAID:
-        return phrases.text(phrases.HELD_SAID[reason], core._config_of(project))
     if reason == "secret store":
         return operations.service_line(core.ROOT, [project], uv=True)
     if reason != "credential":
-        return None
+        known = reason in phrases.HELD_SAID and reason not in phrases.HELD_ENDS_ALONE
+        return phrases.text(phrases.HELD_SAID[reason], core._config_of(project)) if known else None
     locked = secret_state.unreadable_sentence(core.ROOT, names=missing or [c["name"] for c in held_commands(project, reason, missing)])   # a locked store or an unsafe credentials directory is not a key that is not stored (I3)
     if locked:
         return (f"{locked[0].upper()}{locked[1:]}. Clear that first: the key may be stored and unreadable, or it may be missing, and the "
@@ -579,8 +578,8 @@ def costs(project: str, since: str | None = None) -> dict:
     "usd_reserved", "runs_total_today"}]} (the caps carry the day's use in the words of `agents`). The runs
     are read task by task (the store's runs_since has no token count and no run folder) and the token counts of a
     run from its own folder (runtime/costs.py, usage_of): a folder outside <data_dir>/task-runs/ is not read, and the
-    run is unknown. recomputed_usd is computed from the prices of the one price table (runtime/prices.json; price says their
-    source, the day they were read, their age and whether they are stale) and is None, never a guess, for a model with no price or a group with a run of unknown usage
+    run is unknown. recomputed_usd is the dollars the key proxy counted when the run ran and, for a run with none, what its token counts cost at the prices of the one price table
+    (runtime/prices.json; price says their source, the day they were read, their age and whether they are stale), so a row may add the prices of two days; it is None, never a guess, for a model with no price or a group with a run of unknown usage
     (unknown_runs counts them). A model the person added has the dollars its key proxy counted, also when the table prices it, and `price_from`: `you` for a
     price they typed, `unknown` when they said nobody knows it; unknown_runs then counts the runs with no whole count in dollars. A run whose key proxy could not count every answer is counted from what it did count, a
     lower bound, and lower_bound_runs counts such runs; the run's own report is never read in place of the proxy's count

@@ -344,5 +344,5 @@ def test_the_held_sentence_of_a_credential_with_no_command_to_build_keeps_the_ta
     assert "EXAMPLE_KEY_A" not in ops_reads.held_next(path, "credential", ["EXAMPLE_KEY_A", "EXAMPLE_KEY_C"]), \
         "a variable that has a command is left to its field, the other is still told"
     assert "EXAMPLE_KEY_C" in ops_reads.held_next(path, "credential", ["EXAMPLE_KEY_A", "EXAMPLE_KEY_C"])
-    assert ops_reads.held_next(path, "stopped") is None
+    assert ops_reads.held_next(path, "stopped") == st.load("phrases").en("HELD_STOPPED") and ops_reads.held_next(path, "waiting") is None
     assert ops_reads.held_next(path, "secret store").startswith("uv run --with keyring==25.7.0 python3 ")

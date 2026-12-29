@@ -1153,7 +1153,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
     quick answer alone; one that names no route opens the question of an unrecognised route."""
     ok, why = _planning_may_start(ctx)
     if not ok:
-        return phrases.text("PLANNING_NOT_STARTED", ctx["cfg"], why=why), None, None, False, None
+        return phrases.text("PLANNING_NOT_STARTED", ctx["cfg"], why=phrases.held_reason(why, ctx["cfg"])), None, None, False, None
     extras = extras if extras is not None else {}; line_stage.publish("plan")      # S19: the planning agent is about to work
     with contextlib.ExitStack() as lock:      # the router's, entered by `_route_line`; let go when the block ends, whatever ends it
         request_id, routed = _route_line(project, ctx, said, line_id, channel, lock, answer_to, after, sender)
