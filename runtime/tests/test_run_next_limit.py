@@ -16,6 +16,8 @@ from test_caps_by_billing import AGENTS, API_KEY, PACKS, configure, credentials,
 lab = st.load("lab")
 ops = st.load("ops")
 ops_core = st.load("ops_core")
+ops_runs = st.load("ops_runs")
+daily_limit = st.load("daily_limit")
 phrases = st.load("phrases")
 cli = st.load("cli")
 
@@ -61,7 +63,9 @@ def test_at_a_daily_limit_a_start_by_hand_starts_nothing_and_says_which(tree, mo
     task = the_task(tree)
     out = start(path, verb, task["id"])
     assert out["ran"] is None and out["held"] is True and out["task"] == task["id"]
-    assert word in out["reason"] and out["said"] == sentence
+    assert word in out["reason"]
+    key = "max_runs_per_day" if "runs" in word else "max_usd_per_day"
+    assert out["said"] == f"{sentence} ({key} in docs/workbench/runtime.json; --past-the-limit)", "the way out, after the approved sentence"
     [command] = out["commands"]
     assert f" {verb} " in command and command.endswith("--past-the-limit")
     assert the_task(tree)["state"] == "ready" and len(runs_of(tree)) == seeded
@@ -161,3 +165,49 @@ def test_the_sentences_are_in_the_language_of_the_project(tree):
 @pytest.mark.parametrize("verb, more", [("run-next", []), ("run-task", ["--task", "1"])])
 def test_the_terminal_takes_past_the_limit(verb, more):
     assert cli.build_parser().parse_args([verb, "--project", "p", *more, "--past-the-limit"]).f_past_the_limit is True
+
+
+def test_of_two_starts_at_the_same_moment_with_one_run_left_the_second_is_told_the_limit(tree, monkeypatch):
+    """The second run-next has chosen its task when the first takes the last run of the day: the check under the claim lock holds it."""
+    monkeypatch.setitem(PACKS, "biz", ["demo-writes", "demo-other"])
+    st.skill(tree["tree"], "demo-other", "docs/workbench/state.md", "docs/business/other.md")
+    configure(tree, business(max_runs_per_day=1, max_parallel=2))
+    (tree["tree"] / "flows" / "single.json").write_text(json.dumps({"flow": "single", "title": "Single", "tasks": [
+        {"key": "profile", "skill": "demo-writes", "title": "Profile", "text": "write the profile."},
+        {"key": "other", "skill": "demo-other", "title": "Other", "text": "write the other."}]}), encoding="utf-8")
+    credentials(monkeypatch)
+    plan_single(tree)
+    path = str(tree["project"])
+    real, first = daily_limit.of_next, []
+
+    def of_next(ctx, requested, read_day):
+        look = real(ctx, requested, read_day)
+
+        def looked(task):
+            found = look(task)
+            if not first:      # the other run-next claims the other task between this one's look and its claim
+                other = next(t for t in ctx["store"].tasks_list(ctx["conn"]) if t["skill"] == "demo-other")
+                assert ops_core._try_lock(ctx["cfg"], f"task-{other['id']}.lock") is not None
+                first.append(ops_runs._start(ops_core.context(path), other["id"], None, False))
+            return found
+        return looked
+
+    monkeypatch.setattr(daily_limit, "of_next", of_next)
+    second = ops.run_next(path)
+    assert first[0]["run_id"], "the first runs"
+    assert second["ran"] is None and second["reason"] == "cap: runs per day" and second["said"].startswith("business has used its 1 runs")
+    assert len(runs_of(tree)) == 1
+
+
+def test_run_next_reads_the_day_once_for_all_the_ready_tasks(tree, monkeypatch):
+    monkeypatch.setitem(PACKS, "biz", ["demo-writes", "demo-other"])
+    st.skill(tree["tree"], "demo-other", "docs/workbench/state.md", "docs/business/other.md")
+    configure(tree, business(max_runs_per_day=0))
+    (tree["tree"] / "flows" / "single.json").write_text(json.dumps({"flow": "single", "title": "Single", "tasks": [
+        {"key": "profile", "skill": "demo-writes", "title": "Profile", "text": "write the profile."},
+        {"key": "other", "skill": "demo-other", "title": "Other", "text": "write the other."}]}), encoding="utf-8")
+    credentials(monkeypatch)
+    plan_single(tree)
+    read, real = [], ops_runs._agents_of_the_day
+    monkeypatch.setattr(ops_runs, "_agents_of_the_day", lambda *a: read.append(1) or real(*a))
+    assert ops.run_next(str(tree["project"]))["ran"] is None and len(read) == 1

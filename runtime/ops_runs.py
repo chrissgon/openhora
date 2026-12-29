@@ -660,13 +660,13 @@ def run_next(project: str, requested=None, past_the_limit: bool = False) -> dict
     cache, waits = {}, ops_waits.waiting_for(ctx)
     ready = [t for t in core._stored(ctx, store.tasks_list) if t["state"] == "ready" and t["parent_id"] is not None
              and t["id"] not in waits]
-    chosen, why, capped = None, [], None
+    chosen, why, capped, at_cap = None, [], None, daily_limit.of_next(ctx, requested, _agents_of_the_day)
     if ready:
         running = running_and_effects(ctx, cache)
         holders = core._stored(ctx, store.task_slot_holders)
         for task in sorted(ready, key=lambda t: t["id"]):
             ok, word = parallel.admit(item_of(task, cache, cfg), running, holders, cfg["area_agents"], cfg["max_running"])
-            if ok and not past_the_limit and (cap := daily_limit.word_of_next(ctx, task, requested, _agents_of_the_day(ctx))):      # before the money, which asks the person
+            if ok and not past_the_limit and (cap := at_cap(task)):      # before the money, which asks the person
                 ok, word, capped = False, cap, capped or (task, cap)
             if ok and not (word := request_money.gate_next(ctx, task, requested)):
                 chosen = task["id"]

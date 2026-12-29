@@ -67,7 +67,8 @@ def named(ctx: dict, task: dict, why: str, verb: str, requested) -> dict:
         sentence = phrases.text(key, cfg, agent=task["agent"], limit=limit)
     args = {"task_id": task["id"]} if verb == "run-task" else {}
     command = core._command(verb, cfg["project"], uv=True, model=requested, past_the_limit=True, **args)
-    return {"held": True, "task": task["id"], "said": sentence, "commands": [command]}
+    way_out = f"({entry_key} in docs/workbench/runtime.json; --past-the-limit)"      # both verbs are the terminal's alone
+    return {"held": True, "task": task["id"], "said": f"{sentence} {way_out}", "commands": [command]}
 
 
 def passed_over(capped) -> dict:
@@ -75,18 +76,27 @@ def passed_over(capped) -> dict:
     return {"passed_over": {"task": capped[0]["id"], "reason": capped[1]}} if capped else {}
 
 
-def word_of_next(ctx: dict, task: dict, requested, day: dict):
-    """The cap that keeps run-next from choosing this task, or None; a routing that cannot be made is left to the run, which
-    says why. Only to choose: the check that counts is made under the claim lock."""
-    if not task.get("skill") or task.get("agent") not in ctx["cfg"]["area_agents"]:
-        return None
-    keys = core._keys()
-    try:
-        routing = ops_models.route(ctx, task["skill"], skill_meta.declared(imported.skill_dir(ctx["cfg"], task["skill"])),
-                                                              keys, task, requested)
-    except (skill_meta.SkillError, lab.LabError, core.OpsError, OSError):
-        return None
-    return word(ctx, task, routing["billing"], day, False, False)
+def of_next(ctx: dict, requested, read_day):
+    """The look run-next takes at each ready task before it chooses one: task -> the cap that keeps it back, or None. The keys and
+    the day are read once, at the first task of an area agent (read_day: ops_runs._agents_of_the_day). A routing that cannot
+    be made is left to the run, which says why. Only to choose: the check that counts is made under the claim lock."""
+    found = []
+
+    def look(task: dict):
+        if not task.get("skill") or task.get("agent") not in ctx["cfg"]["area_agents"]:
+            return None
+        if not found:
+            keys = core._keys()
+            found.extend((keys, read_day(ctx, keys)))
+        keys, day = found
+        try:
+            meta = skill_meta.declared(imported.skill_dir(ctx["cfg"], task["skill"]))
+            routing = ops_models.route(ctx, task["skill"], meta, keys, task, requested)
+        except (skill_meta.SkillError, lab.LabError, core.OpsError, OSError):
+            return None
+        return word(ctx, task, routing["billing"], day, False, False)
+
+    return look
 
 
 if __name__ == "__main__":
