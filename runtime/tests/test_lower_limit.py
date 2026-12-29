@@ -25,6 +25,7 @@ ops_core = st.load("ops_core")
 ops_large = st.load("ops_large")
 ops_runs = st.load("ops_runs")
 other_models = st.load("other_models")
+plan = st.load("plan")
 phrases = st.load("phrases")
 request_money = st.load("request_money")
 
@@ -227,6 +228,40 @@ def test_the_amount_said_counts_the_lowered_one(mine, monkeypatch, word):
     ctx = ops_core.context(str(mine["project"]))
     monkeypatch.setattr(ops_core, "_keys", lambda: type("Keys", (), {"found": lambda self, model: True})())
     assert ops_large.most(ctx, {"id": 1})({"model": word}) == 0.8
+
+
+def test_the_card_on_auto_says_the_model_of_now_and_its_lowered_amount(mine):
+    add(mine["project"], "m", limit_usd="0.8")
+    _, pending_id, path = plan_of(mine, "auto")
+    item = ops.pending(path, pending_id)
+    [held] = item["payload"]["models"]
+    assert (held["model"], held["usd"]) == ("m", 0.8)
+    said = next(x for x in item["body"].split("\n") if x.startswith("Model now: m for tasks "))
+    assert said.endswith(" Now: m, at most $0.8 a run.")
+    assert plan.plan_hash(item["payload"]["tasks"]) == item["payload"]["plan_sha256"], "outside the hash"
+
+
+@pytest.mark.parametrize("word, settings", [("m", "0.8"), ("auto", "0")])
+def test_no_second_amount_for_a_named_model_or_with_no_limit(mine, word, settings):
+    add(mine["project"], "m", limit_usd=settings)
+    _, pending_id, path = plan_of(mine, word)
+    item = ops.pending(path, pending_id)
+    assert "Model now: m for tasks " in item["body"] and " Now: " not in item["body"] and all("usd" not in one for one in item["payload"]["models"])
+
+
+def test_a_task_with_an_amount_of_its_own_has_no_amount_of_the_model_beside_it(mine):
+    ctx = ops_core.context(str(mine["project"]))
+    said = ops_large.models_now(ctx, {"id": 1})
+    [plain] = said([{"key": "a", "skill": "demo-asks"}])
+    [own_amount] = said([{"key": "a", "skill": "demo-asks", "max_cost_usd": 2}])
+    assert plain["usd"] == CEILING and "usd" not in own_amount
+
+
+def test_each_model_of_the_auto_tasks_is_said_with_its_amount():
+    payload = {"tasks": [{"key": "a"}, {"key": "b"}], "models": [{"model": "x", "tasks": ["a"], "unproven": [], "usd": 0.8},
+                                                                 {"model": "y", "tasks": ["b"], "unproven": ["b"], "usd": 5.0}]}
+    assert plan.models_line(payload) == ("Model now: x for tasks 1; y for tasks 2. Not yet proven on this machine: tasks 2. "
+                                         "Now: x, at most $0.8 a run. Now: y, at most $5 a run.")
 
 
 def test_the_money_of_a_request_counts_the_lower_amount_as_what_a_task_may_spend(money, monkeypatch):  # noqa: F811
