@@ -251,7 +251,7 @@ Channels with a policy (`POLICY_CHANNELS`): `page`, `mcp`, `messaging`. Never na
 | `read` | `status`, `progress`, `pending`, `task`, `agents`, `costs`, `skills`, `artifacts`, `artifact`, `flows`, `flow-check`, `routines`, `instructions`, `profile`, `conversation`, `connections`, `version`, `config`, `commands`, `artifact-raw`, `items`, `agenda`, `clock`, `task-history`, `changes`, `posts-by-hand` | - | `page`, `mcp`, `messaging` | `messaging` | reads everything the channel shows: the state of the work, what waits, the spend, the agents' caps and the connections |
 | `read-limited` | `status`, `pending`, `skills`, `artifacts`, `artifact`, `flows`, `flow-check`, `routines`, `instructions`, `conversation`, `version`, `commands`, `artifact-raw` | - | `messaging` | - | reads what the work is and what waits for the person, never the spend (costs, agents, a run's cost in task and progress), the connections or the config operation |
 | `talk` | `say` | - | `page`, `mcp`, `messaging` | `messaging` | writes a line to the planning agent (a new request, or the answer to its question) |
-| `answer` | `answer`, `posted` | - | `page`, `mcp`, `messaging` | `messaging` | answers a question a task asked |
+| `answer` | `answer`, `posted` | - | `page`, `mcp`, `messaging` | `messaging` | answers a question a task asked, and says that a post was published by hand |
 | `release` | `release` | - | `page`, `mcp`, `messaging` | - | releases a delivery (it stays a draft) |
 | `request` | `request`, `route`, `plan-level` | - | `page`, `mcp` | - | makes a request and has it routed |
 | `approve-plans` | `approve` | `plan` | `page`, `mcp`, `messaging` | - | approves a plan, with its hash: the tasks start to run |

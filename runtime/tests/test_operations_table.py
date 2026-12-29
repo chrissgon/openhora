@@ -366,3 +366,8 @@ def test_the_generated_tables_say_what_the_table_functions_say():
     verbs = tables.cli_verbs(root).splitlines()[2:]
     assert [line.split("|")[1].strip(" `") for line in verbs] == list(operations.terminal_verbs())
     assert len(tables.operations(root).splitlines()) == 2 + len(operations.OPERATIONS)
+
+
+def test_the_permission_answer_says_that_it_also_says_a_post_was_published_by_hand():
+    assert "posted" in operations.GROUPS["answer"]["operations"]
+    assert operations.GROUP_TEXT["answer"] == "answers a question a task asked, and says that a post was published by hand"
