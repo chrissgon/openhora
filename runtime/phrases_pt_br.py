@@ -492,7 +492,7 @@ TABLE = {
     "CARD_MAIL_ATTACH_NOTE": "O arquivo em si não aparece neste pedido de aprovação: leia-o no projeto antes de aprovar.",
     "CARD_MAIL_HASH": "Código de conferência deste pedido de aprovação (vale para todos os destinatários acima, o texto e os anexos): {sha}",
     "CARD_MAIL_APPROVE": "Aprove exatamente isto: {command}",
-    "CARD_MAIL_ONCE": ("Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até "
+    "CARD_MAIL_ONCE": ("Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode rejeitar: nada é enviado até "
                        "você aprovar."),
     "ACCT_MAIL_NO_SENDER": "Essa mensagem não tem um único endereço de quem enviou, então uma resposta não pode ser endereçada a ninguém.",
     "ACCT_MAIL_NOT_REPLIABLE": ("Não consigo responder a essa mensagem daqui: a última leitura não tem tudo de que preciso para manter a resposta na mesma conversa. Atualize essa fonte e "

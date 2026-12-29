@@ -240,7 +240,7 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
             raw = results[at]["response"]
     if first is None or second is None or first["choice"] != second["choice"]:
         choices = ", ".join(UNUSABLE if a is None else a["choice"] for a in (first, second))
-        return _lined(out, results[0]["response"], None, offer, why=f"{NO_ROUTE} ({choices})")
+        return _lined(out, results[0]["response"], None, offer, why=f"{NO_ROUTE} ({choices})", two=None not in (first, second))
     lined = _lined(out, raw, first, offer)
     # One asked once more reads no size: a run keeps CALLS calls.
     if decided or len(rounds) > 1:
@@ -313,18 +313,18 @@ def _number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _lined(result: dict, raw: str, answer, offer: list, why: str = "") -> dict:
+def _lined(result: dict, raw: str, answer, offer: list, why: str = "", two: bool = False) -> dict:
     """result with the route lines as its response; an answer of None is a request the router names nothing for, and so is a
     flow or skill the project does not have, which `why` then names. `note` is the model's `why` of an answer that chooses
     nothing on the list, else NOTHING: never the reply itself, which is JSON. The two skill lists of the timing are dropped:
-    no skill is in a call with no tools, so the row says null, not "not loaded"."""
+    no skill is in a call with no tools, so the row says null, not "not loaded". `two_answers`: two readable answers chose differently."""
     if answer is not None and any(e["id"] == answer["choice"] and not e["here"] for e in offer):
         why, answer = f"{NO_ROUTE} ({answer['choice']})", None
     lines = NOTHING if answer is None else simple_router.to_lines(answer, offer)
     note = " ".join(answer["why"].split()) if answer is not None and answer["choice"] == "none" else ""
     timing = {key: value for key, value in result["timing"].items() if key not in ("skills_loaded", "skills_used")}
     return {**result, "response": lines, "raw": raw, "note": note or NOTHING, "timing": timing,
-            "rest": "" if answer is None else answer["rest"], "why": why, "direct": ""}
+            "rest": "" if answer is None else answer["rest"], "why": why, "direct": "", **({"two_answers": True} if two else {})}
 
 
 def _failed(kind: str, reason: str, attempts: int = 0) -> dict:

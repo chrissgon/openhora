@@ -610,3 +610,36 @@ def test_a_model_with_no_key_comes_after_one_that_has_it(world):
     assert ops_models.router_entry(cfg)["lab_models"][0] == world["model"]
     order = ops_models.router_entry(cfg, Keys(world["model"]))["lab_models"]
     assert order[-1] == world["model"] and len(order) > 1
+
+
+TWO_ANSWERS = ("I read this request twice and got two different answers, so I started nothing. "
+               "Tell me again, saying what must be ready at the end.")
+TWO_ANSWERS_PT = ("Li este pedido duas vezes e cheguei a duas respostas diferentes, então não comecei nada. "  # validate: allow english-only -- an approved Portuguese sentence
+                  "Peça de novo, dizendo o que precisa estar pronto no fim.")  # validate: allow english-only -- an approved Portuguese sentence
+
+
+def test_two_different_answers_are_said_as_two_answers(world):
+    out = route(world, said("demo-asks"), second=[said("demo-writes")])
+    decision = item(world, out["pending_id"])
+    assert decision["body"] == TWO_ANSWERS
+    assert phrases.body(decision["body"], {"language": "pt-BR"}) == TWO_ANSWERS_PT
+
+
+@pytest.mark.parametrize("first, second", [("flow-demo", "not json"), ("none", "none"), ("demo-code", "demo-code")],
+                         ids=["unusable", "none-twice", "lacked"])
+def test_an_answer_that_was_not_understood_keeps_its_text(world, first, second):
+    replies = [said(second) if second != "not json" else second] * 2
+    out = route(world, said(first), second=replies)
+    assert item(world, out["pending_id"])["body"].startswith("The planning agent did not say how to do request")
+
+
+@pytest.mark.parametrize("channel", ["page", "terminal", "messaging"])
+def test_the_chat_says_two_answers(world, channel):
+    sender = None
+    if channel == "messaging":
+        accept(world["path"], policies=POLICIES, channels={"messaging": "staff"},
+               messaging={"senders": {"telegram": [{"id": OWNER, "policy": "owner"}]}, "notices": "text"})
+        sender = f"telegram:{OWNER}"
+    world["lab"].load([said("demo-asks")], [said("demo-writes")])
+    out = ops.say(world["path"], LINE, channel=channel, sender=sender)
+    assert TWO_ANSWERS in out["reply"]

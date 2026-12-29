@@ -94,6 +94,7 @@ GONE = "MODEL_GONE"      # a task whose model, one the person added, the provide
 UNTESTED = "MODEL_UNTESTED"      # a note an approval card carries: it is no part of what is approved
 ON_APPROVAL = (UNTESTED, "REVIEW_LEFT_OPEN", "REVIEW_LEFT_NOT_READ")      # the notes such a card may carry (what the review left open: runtime/review_open.py)
 RUN += ON_APPROVAL[1:]      # they only tell
+RUN += ("DELIVERIES_WITHOUT_YOU",)      # on top of the acceptance that lists what a mode released; it only tells
 NOT_GIVEN = "- not given to this task: "      # begins each line of the list of the files that look like they hold a key, on the person's card
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
@@ -336,7 +337,7 @@ def decision(item: dict, cfg=None, tag=None) -> dict:
     item = _lists(item, cfg, tag)
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
-    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and isinstance(notes, list) and all(n[:1] and n[0] in ON_APPROVAL for n in notes))
+    allowed = item.get("kind") in ("review", "question", "acceptance") or (item.get("kind") == "effect" and isinstance(notes, list) and all(n[:1] and n[0] in ON_APPROVAL for n in notes))
     with_notes = allowed and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
     said_notes = "".join(_text(n, cfg, tag) + "\n\n" for n in notes) if with_notes else ""
     if with_notes and body.startswith(noted(notes, "")):

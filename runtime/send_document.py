@@ -543,7 +543,7 @@ def body(doc: dict, digest: str, new_addresses=()) -> str:
         lines += ["The file itself is not on this card: read it in the project before you approve.", ""]
     lines += [f"Check code of this request (it covers every recipient above, the text and the attachments): {digest}",
               "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>", sha256=digest),
-              "It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve."]
+              "It is sent only once, even if you approve this same card again. You can also reject it: nothing is sent until you approve."]
     return "\n".join(lines) + "\n"
 
 

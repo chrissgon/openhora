@@ -55,7 +55,9 @@ the request for the recipient would be dropped, so nothing is changed and the pe
 
 Privacy (limit L63): nothing is logged, printed or stored here but the one decision in memory for the length of RETAIN seconds; the calls are counted in the interpreter's limits.
 
-A sibling of runtime/ops.py, which exposes the three names; it reaches `reject`, `natural_write` and `natural_forget` of ops.py through ops_facade.py, at call time. Standard library only. Runs on Python 3.9: python3 runtime/ops_card_revise.py --help
+  card_takes_words(project, pending_id, sender)                           whether a plain line of this sender would change this e-mail card: what the card may offer
+
+A sibling of runtime/ops.py, which exposes the four names; it reaches `reject`, `natural_write` and `natural_forget` of ops.py through ops_facade.py, at call time. Standard library only. Runs on Python 3.9: python3 runtime/ops_card_revise.py --help
 """
 from __future__ import annotations
 
@@ -285,6 +287,23 @@ def _taken(ctx: dict, pending_id, sha256, text, channel, sender, asked: "int | N
     if operations.refusal(wanted, CHANNEL, ctx["cfg"]["channels"], sender=sender):
         return None
     return kind, entry, raw if kind == "mail" else line, doc, mail
+
+
+def card_takes_words(project: str, pending_id: int, sender=None) -> bool:
+    """Whether a plain line of this sender on a messaging app changes this waiting e-mail card: it has a shape the change can reproduce (a reply has none), the reading of revisions is
+    on for the sender, and they may prepare and reject one. Calls no model and changes nothing."""
+    ctx = core.context(project)
+    item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+    if item.get("kind") != "effect" or item.get("status", "open") != "open":
+        return False
+    kind, _doc, mail = _shape(ctx, item)
+    if kind != "mail" or entry_of(ctx, CHANNEL, sender, revise=True) is None:
+        return False
+    try:
+        ops_actor.guard(ctx, "reject", CHANNEL, sender)
+    except core.OpsError:
+        return False
+    return not operations.refusal(OPERATION[mail["kind"]], CHANNEL, ctx["cfg"]["channels"], sender=sender)
 
 
 def card_revise_check(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, asked: "int | None" = None):

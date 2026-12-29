@@ -172,6 +172,7 @@ BOARD_RELEASE_WAITS: Aceito pelo quadro. O openhora ainda vai planejar os próxi
 BODY_CANNOT_YET: Ainda não consigo fazer o pedido move the review: o openhora ainda não faz esse tipo de trabalho.
 BODY_KIND_NOT_YET: O openhora ainda não faz esse tipo de trabalho.
 BODY_NOT_NAMED: O agente de planejamento não disse como fazer o pedido move the review
+BODY_TWO_ANSWERS: Li este pedido duas vezes e cheguei a duas respostas diferentes, então não comecei nada. Peça de novo, dizendo o que precisa estar pronto no fim.
 BODY_VIDEO_DRAFT: O rascunho do vídeo está pronto. Ele é menor e fica pronto mais rápido que o vídeo final.\nAssista na página da plataforma (a página aberta no celular ainda não mostra), ou nesta conversa, se este aplicativo puder enviar vídeos.\nSe estiver certo, peça o vídeo final. Se quiser mudar algo, mude as legendas: um novo rascunho é feito.\n\nResponda "continue" para fazer o vídeo final com este rascunho, ou mude as legendas ou as imagens para fazer um novo.
 BODY_VIDEO_REVIEW_NO_STILL: move, review palavras foram transcritas.\nEm <beats> trechos, a fala combina pouco com o roteiro.\nNenhuma imagem foi feita para mostrar onde está o rosto.\n<cut> tomadas repetidas serão cortadas pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda "continue" para seguir, ou "stop" para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review palavras foram transcritas.\nEm <beats> trechos, a fala combina pouco com o roteiro.\nNenhuma imagem foi feita para mostrar onde está o rosto.\n1 tomada repetida será cortada pela regra; abra as legendas para manter uma.\nEdite as legendas e depois continue.\n\nResponda "continue" para seguir, ou "stop" para encerrar esta etapa. Qualquer outra resposta não é um veredito: a pergunta será feita de novo.
@@ -306,7 +307,7 @@ CARD_MAIL_FROM_ACCOUNT: Da sua própria conta: ana@mail.example (ana@mail.exampl
 CARD_MAIL_HASH: Código de conferência deste pedido de aprovação (vale para todos os destinatários acima, o texto e os anexos): 0123456789abcdef
 CARD_MAIL_IN_REPLY: Em resposta à mensagem m-9001
 CARD_MAIL_MESSAGE: ----- a mensagem, exatamente como será enviada (cada linha começa com │) -----\nSee you on Friday.\n----- fim da mensagem -----
-CARD_MAIL_ONCE: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar.
+CARD_MAIL_ONCE: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode rejeitar: nada é enviado até você aprovar.
 CARD_MAIL_REPLY: A plataforma envia esta resposta da sua própria conta quando você aprovar, só para o destinatário abaixo e mais ninguém, e nada mais.
 CARD_MAIL_REPLY_MARKS: O assunto da mensagem tinha sinais que não mostram nada ou se empilham em uma letra. Eles foram retirados, e o assunto acima vai sem eles.
 CARD_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou R-17 (na leitura feita em Wed 21/10/2026 12:00): Lunch on Friday
@@ -483,6 +484,7 @@ CONV_USAGE: Uso: /conversation, /conversation on ou /conversation off
 CONV_WAIT: A conversa ainda não está ligada: o dono do projeto precisa aceitar antes as configurações do projeto. Os botões e os comandos funcionam: /help.
 CONV_WIDENING: Conversa no aplicativo de mensagens: o que as pessoas listadas neste projeto escrevem em frases vai para <company>. Se houver um pedido de aprovação esperando, o texto dele pode ir junto. <kept>
 CUT: (continua na página)
+DELIVERIES_WITHOUT_YOU: Algumas partes deste pedido seguiram sem você, como as suas configurações permitem. Elas estão na lista abaixo. Leia e diga se aceita.
 DOCUMENTS_YOURS_STAYED: Estes documentos mudaram depois que este trabalho ficou pronto, então ficaram como estão agora: <paths>
 DOCUMENT_LINE: O arquivo com o texto inteiro não chegou, então este pedido de aprovação não pode ser aprovado aqui. Aprove na página da plataforma, ou envie "/pending" para tentar o arquivo de novo.
 DOCUMENT_NOTE: O texto inteiro desta decisão, como arquivo. O pedido de aprovação, com os botões, chega depois deste arquivo.
@@ -1087,6 +1089,7 @@ PHONE_FILE_SAVE: Salva o arquivo que você enviou: Ana Lima, 3.5 KB.
 PHONE_INSTRUCTIONS: As instruções permanentes do projeto se mudam on the platform's page
 PHONE_LEDGER_FILE: um arquivo guardado pela plataforma
 PHONE_MAIL_ATTACHMENT: Anexo: Ana Lima, 2.0 KB
+PHONE_MAIL_ONCE_WORDS: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar.
 PHONE_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou a mensagem R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou a mensagem R-17 de Wed 21/10/2026 09:30: Lunch on Friday
 PHONE_NOT_ALLOWED: Você ainda não tem permissão para isso por aqui. Ela é dada nas configurações do projeto.
@@ -1333,7 +1336,9 @@ RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
 RUN_CAP_RUNS: planner já usou as <limit> execuções de hoje. Nada foi iniciado.
+RUN_CAP_RUNS_NONE: planner não tem execuções por dia nas configurações. Nada foi iniciado.
 RUN_CAP_USD: planner já usou os <limit> dólares de hoje. Nada foi iniciado.
+RUN_CAP_USD_NONE: planner não tem dólares por dia nas configurações. Nada foi iniciado.
 RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
 RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram alterados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.

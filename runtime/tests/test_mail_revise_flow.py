@@ -23,13 +23,14 @@ import email
 import json
 import logging
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
 import phrase_kit as pk
 import standin_tree as st
 from test_mail_compose_flow import ADDRESS, SENDER, ZONE, card_lines, clock, forget, has, op, phone, text_of  # noqa: F401
-from test_send_own_account import ACCOUNTS, CFG, PT, assert_lines, world  # noqa: F401  (the own-account mail world)
+from test_send_own_account import ACCOUNTS, CFG, PT, assert_lines, item_of, reply, world  # noqa: F401  (the own-account mail world)
 
 ops = st.load("ops")
 ops_core = st.load("ops_core")
@@ -39,6 +40,8 @@ interpreter_route = st.load("interpreter_route")
 interpreter_enable = st.load("interpreter_enable")
 mail_compose = st.load("mail_compose")
 mail_revise = st.load("mail_revise")
+messaging_bridge = st.load("messaging_bridge")
+messaging_cards = st.load("messaging_cards")
 phrases = st.load("phrases")
 
 BARE = "telegram:5151"
@@ -465,3 +468,50 @@ def test_with_no_time_zone_a_change_of_the_card_is_refused_with_the_sentence_tha
     got = revise(world, old, sha, INSTRUCTION)
     assert reply_is(got, "RV_NOT_REVISABLE", old, unread=True), got
     assert model.of("revise") == [] and open_cards(world) == [old] and status(world, old) == "open"
+
+
+# --- the card offers words only while words change it ----------------------------------------------------------------------------------------
+
+
+OLD_ONCE = ("Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. "  # validate: allow english-only -- an approved Portuguese sentence
+            "Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar.")  # validate: allow english-only -- an approved Portuguese sentence
+NEW_ONCE = ("Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. "  # validate: allow english-only -- an approved Portuguese sentence
+            "Você também pode rejeitar: nada é enviado até você aprovar.")  # validate: allow english-only -- an approved Portuguese sentence
+
+
+def phone_card(world, number, sender=SENDER, **capabilities) -> str:
+    """The text of the card as the bridge draws it for a phone."""
+    item = ops.pending(world["path"], number)
+    stub = SimpleNamespace(ops=ops, messenger=SimpleNamespace(capabilities=lambda: capabilities))
+    seen = messaging_bridge.Bridge.for_reader(stub, {"path": world["path"]}, item, sender)
+    return messaging_cards.effect_card_text(seen, PT, True, False, False)
+
+
+def test_a_phone_keeps_the_offer_of_words_while_words_change_the_card(world, clock, monkeypatch):
+    _, number, _ = live_card(world, monkeypatch)
+    assert ops.card_takes_words(world["path"], number, sender=SENDER) is True
+    assert OLD_ONCE in phone_card(world, number).split("\n")
+    assert NEW_ONCE in messaging_cards.effect_card_text(ops.pending(world["path"], number), PT).split("\n"), "the terminal and the page"
+
+
+@pytest.mark.parametrize("off", ["sender", "prompt"])
+def test_a_phone_does_not_offer_words_that_change_nothing(world, clock, monkeypatch, off):
+    _, number, _ = live_card(world, monkeypatch)
+    sender = BARE if off == "sender" else SENDER
+    if off == "prompt":
+        monkeypatch.setattr(mail_revise, "prompt_sha256", lambda: "0" * 64)
+    assert ops.card_takes_words(world["path"], number, sender=sender) is False
+    assert NEW_ONCE in phone_card(world, number, sender).split("\n")
+
+
+def test_the_card_of_a_reply_does_not_offer_words(world, clock, monkeypatch):
+    setup(world, monkeypatch)
+    number = item_of(world, reply(world, text="Thanks.\n"))["id"]
+    assert ops.card_takes_words(world["path"], number, sender=SENDER) is False
+    assert NEW_ONCE in phone_card(world, number).split("\n")
+
+
+def test_a_platform_whose_acts_are_replies_does_not_offer_words(world, clock, monkeypatch):
+    _, number, _ = live_card(world, monkeypatch)      # reading on and a card words could change: only the platform is different
+    assert OLD_ONCE in phone_card(world, number, actions_need_reply=False).split("\n")
+    assert NEW_ONCE in phone_card(world, number, actions_need_reply=True).split("\n")

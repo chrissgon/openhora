@@ -629,14 +629,20 @@ def models_line(payload: dict) -> str:
     held = payload.get("models") or []
     if not held:
         return ""
+    own = [k for one in held if one.get("own") for k in one["tasks"]]
+    held = [one for one in held if not one.get("own")]
     if any(one["model"] is None for one in held):
         return "No key for a model was found. Add one before the first task runs."
     numbers = {t["key"]: n for n, t in enumerate(payload["tasks"], 1)}
     said = lambda keys: ", ".join(map(str, sorted(numbers[k] for k in keys)))      # noqa: E731
+    missing = f"No key was found for the model of tasks {said(own)}." if own else ""
+    if not held:
+        return missing
     out = "Model now: " + "; ".join(f"{one['model']} for tasks {said(one['tasks'])}" for one in held) + "."
     unproven = [k for one in held for k in one["unproven"]]
     out += f" Not yet proven on this machine: tasks {said(unproven)}." if unproven else ""
-    return out + "".join(f" Now: {one['model']}, at most ${one['usd']:g} a run for tasks {said(one['usd_tasks'])}." for one in held if one.get("usd"))
+    out += "".join(f" Now: {one['model']}, at most ${one['usd']:g} a run for tasks {said(one['usd_tasks'])}." for one in held if one.get("usd"))
+    return f"{out} {missing}" if missing else out
 
 
 def build(request: dict, tasks: list, route, source: str, limits: dict, past: list, flow=None, deliveries=None,

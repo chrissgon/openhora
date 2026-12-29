@@ -542,7 +542,7 @@ _CORE_EN = (
         "CARD_MAIL_ATTACH_NOTE": "The file itself is not on this card: read it in the project before you approve.",
         "CARD_MAIL_HASH": "Check code of this request (it covers every recipient above, the text and the attachments): {sha}",
         "CARD_MAIL_APPROVE": "Approve exactly this: {command}",
-        "CARD_MAIL_ONCE": "It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.",
+        "CARD_MAIL_ONCE": "It is sent only once, even if you approve this same card again. You can also reject it: nothing is sent until you approve.",
         "ACCT_MAIL_NO_SENDER": "That message has no single sender address, so a reply cannot be addressed to anyone.",
         "ACCT_MAIL_NOT_REPLIABLE": ("I cannot answer that message from here: the last reading does not hold all I need to keep the reply in the same conversation. Refresh that source, then "
                                     "ask again."),

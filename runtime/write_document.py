@@ -111,6 +111,6 @@ def body(doc: dict, digest: str) -> str:
              "", f"Hash of this effect (it covers the target's id and the content): {digest}",
              "Approve exactly this: " + operations.command_line("approve", "<project>", pending_id="<this pending decision's id>",
                                                                 sha256=digest),
-             "Or answer with what to change, or reject it: nothing is written until you approve.",
+             "Or reject it: nothing is written until you approve.",
              "", "----- the content, exactly as it will be written -----", doc["content"].rstrip("\n"), "----- end of the content -----"]
     return "\n".join(lines) + "\n"

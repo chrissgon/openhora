@@ -62,9 +62,12 @@ def named(ctx: dict, task: dict, why: str, verb: str, requested) -> dict:
     limit = cfg["area_agents"][task["agent"]][entry_key]
     request = core._stored(ctx, ctx["store"].task_get, task["parent_id"])
     with phrases.scope(request.get("language") or phrases.current_scope()):
-        if entry_key == "max_usd_per_day":
-            limit = phrases.decimal(f"{limit:.2f}", cfg)
-        sentence = phrases.text(key, cfg, agent=task["agent"], limit=limit)
+        if not limit:      # written as 0 or not written at all: there is none to have used
+            sentence = phrases.text(f"{key}_NONE", cfg, agent=task["agent"])
+        else:
+            if entry_key == "max_usd_per_day":
+                limit = phrases.decimal(f"{limit:.2f}", cfg)
+            sentence = phrases.text(key, cfg, agent=task["agent"], limit=limit)
     args = {"task_id": task["id"]} if verb == "run-task" else {}
     command = core._command(verb, cfg["project"], uv=True, model=requested, past_the_limit=True, **args)
     way_out = f"({entry_key} in docs/workbench/runtime.json; --past-the-limit)"      # both verbs are the terminal's alone

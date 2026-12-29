@@ -211,3 +211,25 @@ def test_run_next_reads_the_day_once_for_all_the_ready_tasks(tree, monkeypatch):
     read, real = [], ops_runs._agents_of_the_day
     monkeypatch.setattr(ops_runs, "_agents_of_the_day", lambda *a: read.append(1) or real(*a))
     assert ops.run_next(str(tree["project"]))["ran"] is None and len(read) == 1
+
+
+NONE_SET = [("max_runs_per_day", [], "business has no runs a day in the settings. Nothing was started.",
+             "business não tem execuções por dia nas configurações. Nada foi iniciado."),  # validate: allow english-only -- an approved Portuguese sentence
+            ("max_usd_per_day", [API_KEY], "business has no dollars a day in the settings. Nothing was started.",
+             "business não tem dólares por dia nas configurações. Nada foi iniciado.")]  # validate: allow english-only -- an approved Portuguese sentence
+
+
+@pytest.mark.parametrize("written", [True, False], ids=["written-zero", "not-written"])
+@pytest.mark.parametrize("key, strong, english, portuguese", NONE_SET, ids=["runs", "dollars"])
+def test_a_limit_of_zero_is_said_as_none_in_the_settings(tree, monkeypatch, written, key, strong, english, portuguese):
+    credentials(monkeypatch, strong=strong)
+    monkeypatch.setenv(API_KEY, "invented-value-never-shown")
+    entry = business(**{key: 0})
+    if not written:
+        del entry["business"][key]
+    configure(tree, entry)
+    plan_single(tree)
+    out = ops.run_next(str(tree["project"]))
+    assert out["said"] == f"{english} ({key} in docs/workbench/runtime.json; --past-the-limit)"
+    word = "RUN_CAP_RUNS_NONE" if "runs" in key else "RUN_CAP_USD_NONE"
+    assert phrases.text(word, {"language": "pt-BR"}, agent="business") == portuguese

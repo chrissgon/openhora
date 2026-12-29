@@ -157,6 +157,8 @@ def _router_call(ctx: dict, request: dict, text: str, *, reroute: bool = False, 
         read = {**read, **result["level"]}
     if result.get("why"):   # which answers of the router led to no route, for the decision's record
         read = {**read, "why": result["why"]}
+    if result.get("two_answers"):   # two readable answers chose differently: the question says that, not that it was not understood
+        read = {**read, "two_answers": True}
     # A reply the router names nothing for is shown as the model wrote it, not as the lines code made of it.
     body, masked = workcopy.masked_reply(result["raw"] if read["kind"] == "unclassified" else result["response"])
     body = body.encode("utf-8")[:store.BODY_MAX].decode("utf-8", errors="ignore")
@@ -272,23 +274,24 @@ def _route_run(ctx: dict, request: dict) -> dict:
                     "payload": {"ending": "question", **common}}
         ending = "question"
     else:
-        decision = _not_recognised(store, request, body, why, common, refused)
+        decision = _not_recognised(store, request, body, why, common, refused, two=bool(read.get("two_answers")))
         ending = "unclassified"
     done = core._stored(ctx, store.route_run_finish, out["run_id"], ending=ending, pending=decision, **finish)
     out.update(status="ok", ending=ending, kind="question", pending_id=done["pending_id"])
     return out
 
 
-def _not_recognised(store, request: dict, body: str, why, common: dict, refused=None) -> dict:
+def _not_recognised(store, request: dict, body: str, why, common: dict, refused=None, two: bool = False) -> dict:
     """The question of a reply that names no route: its body is one sentence, and the reply whole is in the payload
     (`raw`) with the two actions the page offers (`actions`: choose a flow, cancel the request). refused: the record (or records) of a
-    skill that cannot be run (plan.NotRunnable); the question then says that the work cannot be done yet, and keeps the record."""
+    skill that cannot be run (plan.NotRunnable); the question then says that the work cannot be done yet, and keeps the record.
+    two: the two readings of the request chose differently; the question says so."""
     raw = body.encode("utf-8")[:ops_say.RAW_MAX].decode("utf-8", errors="ignore")
     return {"kind": "question", "title": phrases.en("TITLE_CANNOT_YET" if refused else "TITLE_ROUTE_UNRECOGNISED"),
             # stored in English; a card and the conversation say it in the language (phrases.body)
-            "body": (phrases.en("BODY_CANNOT_YET") if refused else ops_say.NOT_NAMED).format(request=request["id"]),
+            "body": (phrases.en("BODY_CANNOT_YET") if refused else phrases.en("BODY_TWO_ANSWERS") if two else ops_say.NOT_NAMED).format(request=request["id"]),
             "payload": {"ending": "unclassified", "why": why, "raw": raw, "actions": list(ops_say.NOT_NAMED_ACTIONS), **common,
-                        **({"not_runnable": refused} if refused else {})}}
+                        **({"not_runnable": refused} if refused else {}), **({"two_answers": True} if two else {})}}
 
 
 def _item_text(preamble: str, item: str) -> str:

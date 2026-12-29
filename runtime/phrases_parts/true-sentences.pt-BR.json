@@ -1,0 +1,11 @@
+{
+    "package": "true-sentences",
+    "table": {
+        "DELIVERIES_WITHOUT_YOU": "Algumas partes deste pedido seguiram sem você, como as suas configurações permitem. Elas estão na lista abaixo. Leia e diga se aceita.",
+        "BODY_TWO_ANSWERS": "Li este pedido duas vezes e cheguei a duas respostas diferentes, então não comecei nada. Peça de novo, dizendo o que precisa estar pronto no fim.",
+        "RUN_CAP_RUNS_NONE": "{agent} não tem execuções por dia nas configurações. Nada foi iniciado.",
+        "RUN_CAP_USD_NONE": "{agent} não tem dólares por dia nas configurações. Nada foi iniciado.",
+        "PHONE_MAIL_ONCE_WORDS": "Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar."
+    },
+    "same_as_english": []
+}

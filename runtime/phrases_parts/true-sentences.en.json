@@ -1,0 +1,10 @@
+{
+    "package": "true-sentences",
+    "table": {
+        "DELIVERIES_WITHOUT_YOU": "Some parts of this request went ahead without you, as your settings allow. They are in the list below. Read them and say if you accept them.",
+        "BODY_TWO_ANSWERS": "I read this request twice and got two different answers, so I started nothing. Tell me again, saying what must be ready at the end.",
+        "RUN_CAP_RUNS_NONE": "{agent} has no runs a day in the settings. Nothing was started.",
+        "RUN_CAP_USD_NONE": "{agent} has no dollars a day in the settings. Nothing was started.",
+        "PHONE_MAIL_ONCE_WORDS": "It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve."
+    }
+}
