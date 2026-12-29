@@ -3,7 +3,9 @@
  "table": {
   "BY_HAND_CHOSEN": "Você escolheu publicar esta semana à mão.",
   "BY_HAND_NOT_CONNECTED": "A conta que publica não está conectada, então nada foi preparado para sair. Conecte a conta ou publique esta semana à mão.",
-  "BY_HAND_NOT_WAITING": "Este passo não está esperando uma conta, então não há o que mudar."
+  "BY_HAND_NOT_ASKED": "O programa que publica não abriu ou não respondeu, então nada foi preparado para sair. Comece este passo de novo ou publique esta semana à mão.",
+  "BY_HAND_NOT_WAITING": "Este passo não está esperando uma conta, então não há o que mudar.",
+  "WEEK_SUMMARY_POST_MAY_GO_OUT": "{day} {time} {zone}: {first_line}. Não entreguei este post: um pedido para publicá-lo ainda está aberto ou já foi aprovado, então ele pode sair sozinho. Espere passar esse horário e olhe seu perfil: só publique à mão se ele não estiver lá."
  },
  "same_as_english": []
 }

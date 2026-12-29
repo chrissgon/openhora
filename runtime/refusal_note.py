@@ -65,7 +65,9 @@ PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES", SET_ASIDE)
 KEYS = frozenset(POST + PULL_REQUEST)
 NOT_CONNECTED = "BY_HAND_NOT_CONNECTED"      # prepare-week: its `next` is the sentence and then the command, which is shown as it is (not on a messaging app)
-NOT_CONNECTED_COMMAND = re.compile(r" \(providers/publisher/auth\.py; retry --task [1-9][0-9]* --by-hand\)")
+NOT_ASKED = "BY_HAND_NOT_ASKED"      # the same for a publisher that could not be asked at all (#1695)
+WEEK_BY_HAND = (NOT_CONNECTED, NOT_ASKED)
+NOT_CONNECTED_COMMAND = re.compile(r" \((?:providers/publisher/auth\.py; )?retry --task [1-9][0-9]* --by-hand\)")
 NETWORK = ("WEEK_NETWORK_OTHER", "WEEK_NETWORK_TWO", "WEEK_NETWORK_NO_IMAGES")      # a week's step that refused the calendar's network or the platform (runtime/week_network.py)
 IMAGES = ("WEEK_IMAGES_NOT_READY",)      # a week's `attach-image` that refused because a post has no image that can go out
 CHOSEN = "BY_HAND_CHOSEN"      # the note of a task the person chose to publish by hand (`retry --by-hand`)
@@ -215,13 +217,13 @@ def note(row: dict, cfg=None, tag=None, phone: bool = False):
         return said if phone else begins + said
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
-    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + NETWORK + IMAGES + (NOT_CONNECTED,)):
+    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + NETWORK + IMAGES + WEEK_BY_HAND):
         return stored
     if any(not isinstance(record.get(name), str) for name in ("step", "code", "field", "next")) or stored != steps.note_text(record):
         return stored
     said = _text(record["said"], cfg, tag)
-    if record["said"][0] == NOT_CONNECTED and not phone:
-        said += record["next"].removeprefix(phrases.en(NOT_CONNECTED))
+    if record["said"][0] in WEEK_BY_HAND and not phone:
+        said += record["next"].removeprefix(phrases.en(record["said"][0]))
     return said
 
 
@@ -236,9 +238,10 @@ def _known(text, cfg):
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
-    said = phrases.text(NOT_CONNECTED, cfg)
-    if text.startswith(said) and (text == said or NOT_CONNECTED_COMMAND.fullmatch(text[len(said):])):
-        return NOT_CONNECTED
+    for key in WEEK_BY_HAND:
+        said = phrases.text(key, cfg)
+        if text.startswith(said) and (text == said or NOT_CONNECTED_COMMAND.fullmatch(text[len(said):])):
+            return key
     if _before_start_again(text, phrases.text(steps.START_AGAIN, cfg)) is not None:
         return steps.START_AGAIN
     for key in NETWORK + IMAGES:      # a sentence may name a value twice
@@ -262,7 +265,7 @@ def whole(rows: list, cfg=None, phone: bool = False) -> dict:
         key = _known(row["note"], cfg)
         if key is not None and len(out) < WHOLE_MAX:
             short = {UNEXPECTED: lambda: phrases.phone(SHORT, cfg), steps.START_AGAIN: lambda: phrases.text(steps.START_AGAIN, cfg),
-                     NOT_CONNECTED: lambda: phrases.text(NOT_CONNECTED, cfg)}.get(key) if phone else None      # a phone runs no command
+                     **{k: (lambda k=k: phrases.text(k, cfg)) for k in WEEK_BY_HAND}}.get(key) if phone else None      # a phone runs no command
             out[row["id"]] = (short() if short else row["note"]).rstrip(".")
     return out
 

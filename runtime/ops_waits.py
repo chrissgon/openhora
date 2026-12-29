@@ -466,7 +466,7 @@ def topics_no(ctx: dict, item: dict, note, actor=None, channel=None):
 
 def retry(ctx: dict, task_id: int, by_hand: bool = False, channel: str | None = None) -> dict:
     """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction. With by_hand,
-    in the terminal or on the page only: a week that failed because the publishing account is not connected is prepared again to be published by hand."""
+    in the terminal or on the page only: a week that failed because the publishing account is not connected, or the publisher could not be asked, is prepared again to be published by hand."""
     if by_hand and channel not in ("terminal", "page"):
         raise core.OpsError("/retry --by-hand is done in the terminal or on the page", 1)
     task = core._stored(ctx, ctx["store"].task_get, task_id)

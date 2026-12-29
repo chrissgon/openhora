@@ -19,6 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import publish_document  # noqa: E402
 import steps  # noqa: E402
+import publish_withdraw  # noqa: E402  (which tasks' approvals may have set a job)
 import week_document  # noqa: E402
 import week_summary  # noqa: E402
 
@@ -91,11 +92,17 @@ class WeekPosts:
 
     def live(self, content: str, approved: bool = False) -> bool:
         """Whether a task of another request, of the kind `week-post` or `publish-post`, for this post is still alive (not done, failed or cancelled): its card
-        is open or waiting to open, so this request opens none. With `approved` a task that is done counts too (a week published by hand: a done task is a post approved
-        and scheduled, which the runtime publishes). The caller's own request is not asked: the same post twice is the same task there (`add`)."""
+        is open or waiting to open, so this request opens none. The caller's own request is not asked: the same post twice is the same task there (`add`).
+        With `approved` it is asked too, as another step of it may have added the post: a task of it counts when it is done or started (not `planned`).
+        With `approved` (a week published by hand: could the post still go out by itself?) a task that is done counts too, and so does a cancelled or failed
+        task of any request whose approval may have set a job (#1695): a withdrawal is recorded nowhere, so a post withdrawn cleanly is held back too."""
         caller, store, conn = self._caller(), self._ctx["store"], self._ctx["conn"]
-        return any(r.get("step_kind") in (WEEK_CHILD_KIND, "publish-post") and (r.get("step_args") or {}).get("post") == content
-                   and r.get("parent_id") != caller["parent_id"] and r.get("state") in (LIVE_STATES + ("done",) if approved else LIVE_STATES) for r in store.tasks_list(conn))
+        states = LIVE_STATES + ("done",) if approved else LIVE_STATES
+        mine = [r for r in store.tasks_list(conn)
+                if r.get("step_kind") in (WEEK_CHILD_KIND, "publish-post") and (r.get("step_args") or {}).get("post") == content]
+        own = ("running", "waiting", "blocked", "done") if approved else ()
+        return any(r.get("state") in (own if r.get("parent_id") == caller["parent_id"] else states) for r in mine) or approved and any(
+            r.get("state") in ("cancelled", "failed") and publish_withdraw.approved(self._ctx["cfg"]["data_dir"], r["id"]) for r in mine)
 
     def refusals(self) -> list:
         """The images refused by the `attach-image` tasks of the caller's request that are done, each cut to {"post", "limit", "found", "allowed"} and

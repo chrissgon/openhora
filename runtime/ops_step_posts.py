@@ -10,10 +10,28 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import os
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import effects  # noqa: E402
+import publish_payload  # noqa: E402
 
 FIELDS = ("idempotency_key", "post_url", "published_at")
 NOT_CONFIGURED = "not_configured"      # the code of a service error that says no publisher resolves for the platform (runtime/ops_step_seams.py StepServiceError)
+
+
+def unasked(resolve, cls: str, root: str, platform: str, error: Exception, timeout: int) -> bool:
+    """Whether the `--check` that ended in `error` could not ask the publisher at all (#1695): it gave no answer in time, or its program cannot start
+    (providers/resolve.py `starts`). The reason's text is never read: a launcher ends with the same exit codes as a program's own refusal."""
+    if getattr(error.__cause__, "kind", None) == "timeout":
+        return True
+    try:
+        path = resolve.resolve(cls, root=root)["path"]
+        env = publish_payload.environment(resolve, platform)
+    except (resolve.UnknownClass, resolve.Unresolved, effects.EffectError):
+        return False
+    return not resolve.starts(path, env=env, timeout=timeout)
 
 
 class PublishedPosts:

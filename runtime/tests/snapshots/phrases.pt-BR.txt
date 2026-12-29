@@ -185,6 +185,7 @@ BRAND_TEXTS_SECRET: Os textos não foram guardados: um deles parece ter uma senh
 BRAND_TEXTS_TITLE: Textos que a marca escreveu
 BRAND_VOICE_NOT_DEFINED: Ainda não está definido como a marca fala. Diga isso no guia, e não invente nenhuma regra nem exemplo.
 BY_HAND_CHOSEN: Você escolheu publicar esta semana à mão.
+BY_HAND_NOT_ASKED: O programa que publica não abriu ou não respondeu, então nada foi preparado para sair. Comece este passo de novo ou publique esta semana à mão.
 BY_HAND_NOT_CONNECTED: A conta que publica não está conectada, então nada foi preparado para sair. Conecte a conta ou publique esta semana à mão.
 BY_HAND_NOT_WAITING: Este passo não está esperando uma conta, então não há o que mudar.
 CAN_CARD: Sim: um pedido de aprovação é aprovado ou rejeitado pelos botões dele, ou com a resposta "sim" ou "não" (sem ponto de interrogação) enquanto ele é a última mensagem.
@@ -1711,6 +1712,7 @@ WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>
 WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário já passou ou está perto demais: não vai para a sua aprovação.
 WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário passou há mais de uma hora: sem entrega.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Recusado, não vai para a sua aprovação: move the review to Friday tem <found> caracteres, mais que <allowed>.
+WEEK_SUMMARY_POST_MAY_GO_OUT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não entreguei este post: um pedido para publicá-lo ainda está aberto ou já foi aprovado, então ele pode sair sozinho. Espere passar esse horário e olhe seu perfil: só publique à mão se ele não estiver lá.
 WEEK_SUMMARY_POST_MISSING: Linha 3 do calendário: o arquivo de conteúdo ainda não existe, então não vai para a sua aprovação.
 WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não vai para a sua aprovação: a conta que publica não está conectada.
 WEEK_SUMMARY_POST_NO_FILE: Ana Lima: o arquivo de conteúdo ainda não existe, então não vai para a sua aprovação.

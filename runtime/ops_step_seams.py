@@ -376,12 +376,16 @@ class PublisherReader:
             return resolve.call(publish_payload.publisher_class(platform), verb, args, root=self._root, timeout=PUBLISHER_TIMEOUT,
                                 env=publish_payload.environment(resolve, platform))
         except resolve.ProviderCallError as e:
-            raise StepServiceError({"not-configured": "not_configured", "usage": "refused"}.get(e.kind, "provider_failed"), e.reason) from None
+            raise StepServiceError({"not-configured": "not_configured", "usage": "refused"}.get(e.kind, "provider_failed"), e.reason) from e
 
     def check(self, platform: str) -> dict:
         """The provider's `--check` for the platform (the provider reads its own token): its answer when it is ready and the token is not past its
         expiry, else StepServiceError not_configured."""
-        ready = self._call(platform, None, ["--check", "--platform", platform])
+        try:
+            ready = self._call(platform, None, ["--check", "--platform", platform])
+        except StepServiceError as e:
+            e.unasked = e.code != "not_configured" and ops_step_posts.unasked(self._resolver(), publish_payload.publisher_class(platform), self._root, platform, e, PUBLISHER_TIMEOUT)
+            raise
         if publish_payload.token_problem(ready):
             raise StepServiceError("not_configured", publish_payload.token_problem(ready))
         return ready

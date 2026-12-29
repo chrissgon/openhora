@@ -54,6 +54,9 @@ DATA_MAX = 256 * 1024
 TOKEN_KEY = "BY_HAND_NOT_CONNECTED"      # the sentence of an account that is not connected; runtime/refusal_note.py says it in the person's language
 TOKEN_NEXT = ("The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand."
               " (providers/publisher/auth.py; retry --task {task} --by-hand)")      # the sentence is the table's (a test ties them); commands stay outside it
+NOT_ASKED_KEY = "BY_HAND_NOT_ASKED"      # the sentence of a publisher that could not be asked at all (#1695), said as TOKEN_KEY's is
+NOT_ASKED_NEXT = ("The program that publishes did not start or did not answer, so nothing was prepared to go out. Start this step again, or publish"
+                  " this week by hand. (retry --task {task} --by-hand)")
 
 
 def check(args) -> dict:
@@ -182,6 +185,8 @@ def _check(ctx: steps.Context, state: dict) -> dict:
     except Exception as e:      # a service error carries a closed `code`
         code = getattr(e, "code", "")
         if code != "not_configured":
+            if getattr(e, "unasked", False):
+                raise steps.StepFailure("not_asked", "publisher", "publisher", NOT_ASKED_NEXT.format(task=ctx.task_id), said=(NOT_ASKED_KEY, {})) from None
             raise steps.StepFailure(code if code in ("provider_failed", "refused") else "provider_failed", "publisher", "publisher", "") from None
         token = {"problem": "not_configured"}
     out = []
@@ -238,7 +243,7 @@ def _check(ctx: steps.Context, state: dict) -> dict:
 
 def _check_by_hand(ctx: steps.Context, found: dict, rules: dict) -> dict:
     """The check of a week published by hand: the posts of PB22's own checks (the content file, blocked, a slot, the platform's limits), then one rule of its own, a slot
-    more than an hour past is `late`, a post another request still has open or has approved (its task is done: the runtime publishes it) is `already_open`, and every
+    more than an hour past is `late`, a post that may still go out by itself (ops_step_week.py `live`, approved) is `already_open`, and every
     other post is `handover`. The publisher is not asked anything and no token is read."""
     week, out = _service(ctx, "week"), []
     for post in found["posts"]:
