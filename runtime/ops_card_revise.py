@@ -70,7 +70,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import card_words  # noqa: E402
 import greeting  # noqa: E402
-import interpreter  # noqa: E402
 import interpreter_enable  # noqa: E402
 import line_received  # noqa: E402
 import mail_look  # noqa: E402
@@ -221,29 +220,12 @@ def _topics_note(ctx: dict, item: dict, line: str, asked: bool, channel, sender)
     return ops_waits.planner_of(ctx, core._stored(ctx, ctx["store"].task_get, item["task_id"]))[1] is not None
 
 
-def _read_note(ctx: dict, line: str, sender, age_s: int):
-    """The interpreter's decision for the line said after the question, by the call, the limits and the checks of any line
-    (runtime/ops_interpret.py), with the question as its one open item that wants text (no word of the topics), or None when
-    the sender is not read or the call could not be made or failed."""
-    entry = interpreter_enable.active(ops_interpret._tag(ctx["cfg"]))
-    if entry is None or not ops_interpret.enabled(ctx, CHANNEL, sender):
-        return None
-    ready = interpreter.precheck(line)
-    if ready is not None:
-        return ready
-    outage = entry.get("fallback") or None
-    admission = turn_gate.admit(ctx, sender, fallback=outage) if outage else turn_gate.admit(ctx, sender)
-    if isinstance(admission, turn_gate.Refusal):
-        return None
-    return ops_interpret._ask_model(ctx, entry["entry"], line, sender, admission, ops_interpret.router_frame(age_s), fallback=outage)
-
-
 def _topics(project: str, ctx: dict, pending_id, line: str, channel, sender, age_s: int) -> dict:
     """The line said after "say what to change": the model reads it first (issue 1071), and it is the note of a no only when
     the model says it ANSWERS that question. An operation it names goes its own path: a cancel of this request as a cancel
     replied to a card does ({"cancel": True}: the bridge asks "Shall I go ahead?"), any other as any line. Everything else,
     a reading that failed included, changes nothing and asks again, so that no run is paid for on a doubt."""
-    decision = _read_note(ctx, line, sender, age_s)
+    decision = ops_interpret.read_question(ctx, line, sender, age_s)
     kind = None if decision is None or decision.get("error") else decision.get("kind")
     if kind == "answer":
         out = ops_facade.function("reject")(project, pending_id, note=line, channel=channel, sender=sender)
