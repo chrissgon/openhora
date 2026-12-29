@@ -1,0 +1,7 @@
+{
+  "package": "leftovers-4",
+  "table": {
+    "TASK_DAY_MONEY": "Esta tarefa parou porque o agente dela chegou ao valor que pode gastar hoje. Ela não terminou, e nada entrou no seu projeto. Amanhã o agente volta a ter o valor inteiro do dia, e você pode começar a tarefa de novo. Se o trabalho for grande, ou para continuar hoje, aumente antes o valor que esse agente pode gastar por dia, nas configurações do projeto."
+  },
+  "same_as_english": []
+}

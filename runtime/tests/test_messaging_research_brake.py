@@ -299,6 +299,94 @@ def test_a_stop_word_replying_to_nothing_the_bridge_sent_does_not_stop_a_search_
     assert wait_for(lambda: t("RS_CANCELLED") in brig.texts(ASKER)) and brig.search.stops == [(ASKER_KEY, True)], "the reply to the acknowledgement stopped the run"
 
 
+# --- the cancel is made apart from the reading of messages -------------------------------------------------------------------------------------------
+# The wait for a search to end is a job: the thread that reads the messages of every chat only asks whether the sender has a search and marks it. These tests look at the thread and at
+# what reaches the chat, never at how long `handle` took: the kit waits for the jobs.
+
+ENDING = "request {number} is still being stopped by an earlier command; this one was not carried out; send it again in a moment"
+
+
+def cancels(monkeypatch, before=None):
+    """The calls of `cancel_request`: (the thread it ran on, the request). `before(number_of_calls, request_id)` runs first and may raise or wait."""
+    ops_cancel, made = st.load("ops_cancel"), []
+    real = ops_cancel.cancel_request
+
+    def cancel(ctx, request_id, **kwargs):
+        made.append((threading.current_thread(), request_id))
+        if before is not None:
+            before(len(made), request_id)
+        return real(ctx, request_id, **kwargs)
+    monkeypatch.setattr(ops_cancel, "cancel_request", cancel)
+    return made
+
+
+def refuse_the_first(number, request_id):
+    if number == 1:
+        raise st.load("ops_core").OpsError(ENDING.format(number=request_id), 1)
+
+
+def test_the_cancel_runs_on_another_thread_than_the_one_that_handles_the_message(brig, monkeypatch):
+    made = cancels(monkeypatch)
+    start_search(brig)
+    brig.say("pare", sender=ASKER)
+    assert wait_for(lambda: brig.texts(ASKER)[-1] == t("RS_CANCELLED"))
+    assert len(made) == 1 and made[0][0] is not threading.current_thread()
+
+
+def test_a_refused_stop_is_said_and_the_word_does_not_go_on_to_the_conversation(brig, monkeypatch):
+    start_search(brig)
+    made = cancels(monkeypatch, refuse_the_first)
+    seen = stand_in_calls(brig, monkeypatch)
+    brig.say("pare", sender=ASKER)
+    assert wait_for(lambda: made and t("BRAKE_STILL_ENDING", number=made[0][1]) in brig.texts(ASKER), TOLD)
+    assert seen == [] and not brig.search.release.is_set(), "the search goes on and the word reached nothing else"
+
+
+def test_after_a_refusal_a_second_stop_word_stops_the_search(brig, monkeypatch):
+    start_search(brig)
+    made = cancels(monkeypatch, refuse_the_first)
+    seen = stand_in_calls(brig, monkeypatch)
+    brig.say("pare", sender=ASKER)
+    assert wait_for(lambda: made and t("BRAKE_STILL_ENDING", number=made[0][1]) in brig.texts(ASKER), TOLD)
+    brig.say("pare", sender=ASKER)
+    assert wait_for(lambda: brig.texts(ASKER)[-1] == t("RS_CANCELLED"), TOLD)
+    assert len(made) == 2 and seen == []
+
+
+def test_two_stop_words_in_a_row_make_one_cancel(brig, monkeypatch):
+    import closed_heads
+    start_search(brig)
+    held = threading.Event()
+    made = cancels(monkeypatch, lambda number, request_id: held.wait(10))
+    monkeypatch.setattr(bridge.Bridge, "handle", closed_heads.REAL_HANDLE[-1])      # the second word comes while the first cancel is at work
+    brig.say("pare", sender=ASKER)
+    assert wait_for(lambda: len(made) == 1)
+    brig.say("pare", sender=ASKER)
+    assert wait_for(lambda: len(brig.search.stops) == 2 or brig.search.release.is_set(), TOLD)
+    assert wait_for(lambda: len([x for x in brig.bridge.threads if x.is_alive()]) <= 2, TOLD), "only the search and the first cancel are left"
+    held.set()
+    assert wait_for(lambda: brig.texts(ASKER)[-1] == t("RS_CANCELLED"), TOLD)
+    assert len(made) == 1 and brig.idle() and brig.texts(ASKER).count(t("RS_CANCELLED")) == 1
+
+
+def test_a_search_that_ends_between_the_two_halves_answers_once_and_nothing_fails(brig, monkeypatch):
+    start_search(brig)
+    made, ended = cancels(monkeypatch), []
+    real = getattr(ops, "research_stop_end", None)
+
+    def stop_end(project, sender):
+        brig.search.release.set()      # the search ends by itself before the cancel begins
+        assert wait_for(lambda: any(x.startswith("Amanh") for x in brig.texts(ASKER)), TOLD)
+        assert wait_for(lambda: st.load("pending_items").find((st.load("ops_natural").project_key(project), "messaging", sender), "research-run") is None, TOLD)
+        real(project, sender)
+        ended.append(sender)
+    monkeypatch.setattr(ops, "research_stop_end", stop_end, raising=False)
+    sent = len(brig.sent())
+    brig.say("pare", sender=ASKER)
+    assert wait_for(lambda: ended == [ASKER_KEY], TOLD) and brig.idle()
+    assert made == [] and len(brig.texts(ASKER)[sent:]) == 1 and brig.texts(ASKER)[-1].startswith("Amanh")
+
+
 # --- the order: after the card words ---------------------------------------------------------------------------------------------------------
 
 
