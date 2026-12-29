@@ -114,8 +114,7 @@ the one in force (the default, when none was accepted) is a widening item of acc
 
 It also reads "team_limit" (absent means none; issue #1032): the limit of a request to the team, {"agents": [<names of area_agents>], "skills": [<names of
 folders of the workbench's skills/>], "max_usd_per_request": 0.05 to 100}, all three required, the lists not empty. There is no word for "all skills", so a
-pack that grows gives nothing new, and an imported skill is refused. It is read, checked and accepted; nothing starts by it yet: every plan still waits for
-the person. A new limit, an added agent or skill and a higher amount are a widening item of accept-config; less of anything, or no key, is none.
+pack that grows gives nothing new, and an imported skill is refused. A plan inside it starts by itself (runtime/team_limit.py). A new limit, an added agent or skill and a higher amount are a widening item of accept-config; less of anything, or no key, is none.
 
 It also reads "default_model" (absent means auto): the model a request or a task is routed to when nothing else chooses
 one (not the request, not the task, not the agent's fixed model): a model id of the gate file, or "auto" (the cheapest
