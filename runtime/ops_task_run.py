@@ -362,7 +362,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 return fail("internal", refused)
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
         withheld = entered["withheld"] if ops_runs.code_task(meta) else {"tracked": [], "untracked": []}      # the names, never the content
-        told = ["\n".join(lines) for lines in (refusal_note.withheld_lines(withheld), *((note(cfg, current), earlier_answers.checked(_report_of(ctx, task, current, (code or {}).get("project_commit")))) if note else ())) if lines]
+        told = ["\n".join(lines) for lines in (changeset.protected_note(cfg, entered["tracked"], skill == autonomy.REVIEW_SKILL) if ops_runs.code_task(meta) else [], refusal_note.withheld_lines(withheld), *((note(cfg, current), earlier_answers.checked(_report_of(ctx, task, current, (code or {}).get("project_commit")))) if note else ())) if lines]
         asks_left = _asks_left(task, meta, gate)      # #1589
         task_text = "\n\n".join(x for x in (task["text"], ops_send_back.second_look(ctx, task)) if x)      # #1449
         prompt = ops_runs.task_prompt(request_text, task_text, [p for p in answered if not brand_texts.texts_only(p)],
@@ -553,6 +553,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         elif not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
             # whether the next run of this task goes on from the good files
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
+        if not gate and any(r["reason"] == changeset.PROTECTED for r in summary.get("refused") or []):
+            notes.append(["RUN_FILES_PROTECTED" if summary.get("can_go_without") else "RUN_FILES_PROTECTED_NOW", {}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
         # never on a card whose text is asked or approved; a gate's decision says it in _effect_or_review

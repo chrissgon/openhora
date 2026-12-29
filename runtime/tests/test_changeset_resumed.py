@@ -106,7 +106,7 @@ def test_one_refused_new_file_among_good_ones_is_kept_out_and_the_good_ones_go_o
                  protected=["src/locked.txt"] if kind == "protected" else ())
     keep_prompts(tree)
     first, item = run(path)
-    assert item["payload"]["changeset"]["blocked"] is True and item["payload"]["notes"] == [CHOICE]
+    assert item["payload"]["changeset"]["blocked"] is True and item["payload"]["notes"] == [CHOICE] + [PROTECTED] * (kind == "protected")
     assert item["body"].startswith(phrases.en("RUN_FILES_REFUSED_CHOICE") + "\n\n") and f"- refused: {refused}: {reason}" in item["body"]
     second, item = answer(path, first)
     assert copy_of(second, "src/one.txt") == "one\n" and copy_of(second, refused) is None
@@ -537,7 +537,7 @@ def test_only_a_path_with_a_space_is_quoted_and_a_quote_inside_cannot_close_it()
 
 # --- a blocked review is released to go on without the refused files (#1456, part B) --------------------------------------
 
-CHOICE = ["RUN_FILES_REFUSED_CHOICE", {}]
+CHOICE, PROTECTED = ["RUN_FILES_REFUSED_CHOICE", {}], ["RUN_FILES_PROTECTED", {}]
 ODD = 'echo x > "src/a=b.txt"'
 BIG = "head -c 6000000 /dev/zero > src/big.bin"
 
@@ -556,7 +556,7 @@ def open_decision(path, out) -> str:
 def test_a_blocked_review_is_released_to_go_on_without_the_refused_file(tree, line, refused, protected):
     path = start(tree, tries(f"echo one > src/one.txt; {line}", "ls src > seen.txt"), protected=protected)
     first, item = run(path)
-    assert item["payload"]["changeset"]["can_go_without"] is True and item["payload"]["notes"] == [CHOICE]
+    assert item["payload"]["changeset"]["can_go_without"] is True and item["payload"]["notes"] == [CHOICE] + [PROTECTED] * bool(protected)
     assert item["body"].startswith(phrases.en("RUN_FILES_REFUSED_CHOICE") + "\n\n") and f"- refused: {refused}: " in item["body"]
     before = stored(first)["sha256"]
     assert ops.release(path, first["pending_id"])["without"] == [refused]
