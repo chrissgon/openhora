@@ -524,7 +524,8 @@ def skills(project: str) -> dict:
                     "manifest": os.path.isfile(manifest.path(core.ROOT, name)),
                     "proof": read["pairs"], "recommended": read["recommended"],
                     "runs_here": len(core._stored(ctx, ctx["store"].task_runs_of_skill, name))})
-    others = sorted(name for name, images in evidence.items() if images and digest not in images)
+    here = set(lab.same_image(digest))      # either build of the published image (decision D20)
+    others = sorted(name for name, images in evidence.items() if images and not here & set(images))
     if digest is None:
         image = "the eval image is not on this machine"
     elif others:

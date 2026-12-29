@@ -170,16 +170,17 @@ def checks(entry: dict, pair=None) -> dict:
     person's own tests holds on the image they were made in, and a lab pair on the lab's), else for the images of
     every pair of the entry. Computed on every call, never cached.
 
-    The image holds when the digest of the image on this machine is one the evidence was measured in. The digest
+    The image holds when the image on this machine is one the evidence was measured in, or the other build of the same
+    published image (decision D20, lab.same_image()). The digest
     is the repo digest of the published image when the lock file names one for this checkout's definition
     (lab.image(), source "published"), and the id of the local build otherwise. Evidence measured in a locally
     built image names that image's id, which no other machine has (decision D21): it holds on the machine that built it
-    only, and the reason says so when the digests differ."""
+    only, and the reason says so when no digest of the evidence is a published one."""
     return {"measurement": lab.measurement_problem(), "image": _image_reason(lab.image(), _wanted(entry, pair))}
 
 
 def _image_reason(seen: dict, wanted: list):
-    """None when the image on this machine (lab.image()) is one of `wanted`, else why not."""
+    """None when the image on this machine (lab.image()), or its other build, is one of `wanted`, else why not."""
     digest = seen["digest"]
     if digest is None:
         if seen.get("problem"):
@@ -188,10 +189,10 @@ def _image_reason(seen: dict, wanted: list):
             image = f"the published eval image is not on this machine: run {seen.get('setup') or 'the setup step'}"
         else:
             image = "the eval image is not on this machine"
-    elif digest not in wanted:
+    elif not set(lab.same_image(digest)) & set(wanted):
         image = "the image on this machine is not the one the evidence was measured in"
         portable = set(lab.published_digests())
-        if any(d not in portable for d in wanted):
+        if wanted and not any(d in portable for d in wanted):
             image += (" (evidence measured in a locally built image holds on the machine that built it only; "
                       "the published image is the one every machine can have)")
     else:
