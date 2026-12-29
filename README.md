@@ -68,6 +68,8 @@ interface/          the local interface the runtime's service serves: a city of 
 site/               the public website: static pages, its own styles and fonts, its tests and tools (site/README.md); its Interface page embeds
                     the demo, which is built into site/demo/ at deploy time by scripts/build_demo.py and is not committed
 netlify.toml        how Netlify publishes site/ (the build command and the response headers, the content security policy among them)
+wrangler.jsonc,     how Cloudflare publishes it, where the site is moving: the folder scripts/build_site.py builds, and the same headers
+cloudflare/         (site/README.md, "Publishing")
 flows/              one data file per flow: the tasks, their written dependencies and parameters, read by the task runtime (a project's own are docs/workbench/flows/ in the project)
 .github/            CI workflows, the code owners file, the dependency-update configuration and brand/ (the banner and social images, the mark)
 .githooks/          the versioned pre-commit hook
