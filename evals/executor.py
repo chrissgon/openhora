@@ -343,12 +343,19 @@ def extra_ca_state():
     return {"sha256": _EXTRA_CA["sha256"], "path": _EXTRA_CA["path"]}
 
 
+LITTER = ("__pycache__", ".pytest_cache", ".DS_Store")
+
+
 def definition_hash(folder=DEFINITION):
-    """sha256 over the files of evals/container/ (sorted relative paths and their bytes)."""
+    """sha256 over the files of evals/container/ (sorted relative paths and their bytes), without what Python, pytest or a
+    desktop leaves there (the names the measurement fingerprint leaves out too): no image is built from it, since each
+    Dockerfile copies its files by name."""
     h = hashlib.sha256()
     for dp, dns, fns in os.walk(folder):
-        dns.sort()
+        dns[:] = sorted(d for d in dns if d not in LITTER)
         for fn in sorted(fns):
+            if fn in LITTER or fn.endswith(".pyc"):
+                continue
             path = os.path.join(dp, fn)
             h.update(os.path.relpath(path, folder).encode() + b"\0")
             with open(path, "rb") as f:
