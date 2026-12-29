@@ -818,9 +818,13 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     waiting = decision["payload"].get("held") or []
     if waiting:      # the approved hash covers them; the yes places them
         doc = {**doc, "documents": [{"path": w["path"], "sha256": w["after"]} for w in waiting]}
-    stay = [path for path in _left_in_project(ctx, task, chosen) if path not in {w["path"] for w in waiting}]
+    held = {w["path"] for w in waiting}
+    lost = sorted(set(decision["payload"].get("not_placed") or []) - held)      # a path stands in one list only
+    stay = [path for path in _left_in_project(ctx, task, chosen) if path not in held and path not in lost]
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
+    if lost:      # their new text is not in the project, and the yes does not put it there: the approval says it
+        doc = {**doc, "not_placed": lost}
     path, digest = effects.write(dest, doc)
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),
                "changeset_dir": chosen["dir"], "payload_file": gate_found["payload_file"],
