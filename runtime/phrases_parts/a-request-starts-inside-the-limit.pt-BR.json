@@ -1,0 +1,16 @@
+{
+  "package": "a-request-starts-inside-the-limit",
+  "table": {
+    "TEAM_STARTED": "Este plano cabe no limite que você aprovou, então o trabalho já começou. Este pedido pode usar até {usd} dólares. Para parar tudo: /cancel {request}",
+    "TEAM_WAITS": "Este plano está fora do seu limite: {why}. Nada começou. Ele espera a sua aprovação.",
+    "TEAM_WHY_AGENT": "o agente {agent} não está no limite",
+    "TEAM_WHY_SKILL": "uma tarefa usa uma habilidade que não está no limite",
+    "TEAM_WHY_STOPPED": "o agente {agent} está parado",
+    "TEAM_WHY_PART": "uma parte do pedido ficou sem plano, ou falta um arquivo",
+    "TEAM_WHY_WEB": "uma tarefa lê arquivos seus e usa a internet",
+    "TEAM_WHY_SECURITY": "a mudança pode mexer com a segurança",
+    "TEAM_WHY_COST": "não dá para saber quanto uma tarefa custa",
+    "TEAM_WHY_OTHER": "este tipo de pedido sempre espera você"
+  },
+  "same_as_english": []
+}

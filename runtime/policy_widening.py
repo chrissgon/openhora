@@ -33,6 +33,9 @@ exactly the list that was shown, and nobody types a phone number.
   snapshot(cfg)              the record of a loaded configuration: {"channels": {channel: [groups] or None}, "senders": {key: [groups] or None}}
                              and "text_limit" when it is not the default: a higher number than the record's is the item `settings:text_limit=<number>`, a lower one is none
   dump(snapshot), parse(text)   the cursor's text, and the snapshot it holds (None when the text is not one)
+  dump_team_limit(cfg), team_limit_widening(old_text, cfg)   the record of the accepted `team_limit` (issue #1032), in a cursor of its own (`config:team-limit`,
+                             since `config:effective` is nearly full), and the one item `settings:team_limit=...` of a new limit, an added agent or skill or a
+                             higher amount; less of anything, or no key, is none. Only `accept-config` writes the record
   baseline(effective, grants, accepted_before)   the snapshot the next acceptance compares with, from the two cursors' texts
   widening(old, new)         [{"place", "channel", "group", "means"}], channels in the order of ORDER, then senders by key
   widening_sha256(list)      the sha256 of the list written one `<place>:<group>` per line (for `interpret-fallback`, `<place>:<group>: <means>`, so that the hash binds the companies shown), a newline after each; None for an empty list
@@ -83,6 +86,7 @@ PLACE = 12                      # hexadecimal characters of a sender's place_id
 PENDING_SECRET = "pending"      # what a read uses while no key exists yet: no digest of an older record can match it, so such a record lists everything once
 ACCOUNTS = "config:accounts"     # the store's cursor that holds the digests of the account targets the file accepted last named (package FND)
 FALLBACKS = "config:fallbacks"   # S41-10: the store's cursor that holds the keyed digests of the fallback routes the person was shown (and accepted) when they last accepted a file
+TEAM_LIMIT = "config:team-limit"   # issue #1032: the cursor that holds the limit of a team request the person was shown and accepted
 LEGACY = "config:grants"         # POL-1's cursor: the grants of that file, as a JSON list of "<channel>:<group>" (read when EFFECTIVE is absent)
 FALLBACKS_VERSION = 2       # of the FALLBACKS record. A version 1 record may have been written by an agent's change, which shows no company, so it covers nothing
 ACCOUNTS_VERSION = 2        # of the ACCOUNTS record, for the same reason: an agent's change could record new terms of a source or of a consent word
@@ -287,6 +291,45 @@ ACCOUNT_KINDS = (("calendars", "calendar", "the platform may create, change and 
                  ("mail_folders", "mail-folder", "the platform may move messages into the {provider} mail folder '{name}' (and mark, archive and trash in the mailbox)"),
                  ("task_lists", "task-list", "the platform may add tasks to and complete tasks in the {provider} task list '{name}'"))
 DIGEST = 10     # hexadecimal characters of one item's digest
+
+
+TEAM_LIMIT_MEANS = ("a request starts without waiting for you when it uses only {agents} and {skills}, and can use up to {usd} dollars. Publishing, sending, "
+                    "deleting and paying still ask for your approval")
+
+
+def dump_team_limit(cfg: dict, secret: str = "") -> str:
+    """The text of the cursor TEAM_LIMIT: the accepted limit, each name as a keyed digest (digest_of), so that any number of names fits; null for no limit."""
+    limit = (cfg or {}).get("team_limit")
+    record = None if limit is None else {"agents": sorted(_digest(n, secret) for n in limit["agents"]), "skills": sorted(_digest(n, secret) for n in limit["skills"]),
+                                         "usd": limit["max_usd_per_request"]}
+    return json.dumps({"v": 1, "limit": record}, sort_keys=True, separators=(",", ":"))
+
+
+def _accepted_team_limit(text):
+    """(agents, skills, usd) of the record, or None when it holds no limit or is not a text this module wrote (the limit is then listed again)."""
+    try:
+        found = json.loads(text) if text else None
+        record = found["limit"] if found["v"] == 1 else None
+        agents, skills, usd = set(record["agents"]), set(record["skills"]), record["usd"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    return (agents, skills, usd) if type(usd) in (int, float) else None
+
+
+def team_limit_widening(old_text, cfg: dict, secret: str = "") -> list:
+    """The one item of `team_limit` when it gives more than the accepted record: a new limit, an added agent or skill, a higher amount. Its `group` carries the
+    whole limit, so that the hash of the list binds it."""
+    limit = (cfg or {}).get("team_limit")
+    if limit is None:
+        return []
+    old = _accepted_team_limit(old_text)
+    usd = limit["max_usd_per_request"]
+    if old and {_digest(n, secret) for n in limit["agents"]} <= old[0] and {_digest(n, secret) for n in limit["skills"]} <= old[1] and usd <= old[2]:
+        return []
+    agents, skills = sorted(limit["agents"]), sorted(limit["skills"])
+    shown = str(int(usd)) if usd == int(usd) else str(usd)
+    return [{"place": "settings", "channel": "settings", "group": f"team_limit=agents:{','.join(agents)};skills:{','.join(skills)};max_usd={shown}",
+             "means": TEAM_LIMIT_MEANS.format(agents=", ".join(agents), skills=", ".join(skills), usd=shown)}]
 
 
 def _digest(group: str, secret: str = "") -> str:

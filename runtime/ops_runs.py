@@ -310,8 +310,8 @@ def limit_reached(limits: dict, result: dict):
     task's own cost limit, when no new start was allowed (result["cost_stop"]) or the attempts reported as much (lab.reported_usage), and its time
     limit; last the count of tokens. The sentences are phrases, stored in English (refusal_note.cost_stopped, limit_stopped)."""
     stop, own, money, tokens = result.get("cost_stop"), limits["cost_named"], result.get("money_stop"), bool(result.get("budget_stop"))
-    if money is not None:      # what is left of a day's cap is not "the most one task may use": no sentence says that one yet (#1590)
-        return refusal_note.cost_stopped("TASK_COST_STOPPED", own, max(money, own)) if own is not None else None if limits["day"] else refusal_note.limit_stopped(result, limits["max_cost"])
+    if money is not None:      # what is left of the agent's day is not "the most one task may use": it has a sentence of its own
+        return refusal_note.cost_stopped("TASK_COST_STOPPED", own, max(money, own)) if own is not None else refusal_note.day_stopped() if limits["day"] else refusal_note.limit_stopped(result, limits["max_cost"])
     if stop and own is not None:
         key = "TASK_COST_UNKNOWN" if stop["spent"] is None else "TASK_COST_PAUSED" if stop["paused"] else "TASK_COST_STOPPED"
         return refusal_note.cost_stopped(key, stop["limit"], stop["spent"])

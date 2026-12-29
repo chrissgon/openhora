@@ -196,9 +196,9 @@ run-next  runs the next ready task that the rules of the slots let in (runtime/p
           (runtime/path_rule.py); then the task waits for you. Other tasks of the project may be running: up to
           max_running at once, each agent up to its max_parallel, never two that write the same file. Start it with
           the secret store's library available, as the eval runner is started:
+            uv run --with keyring==25.7.0 python3 runtime/cli.py run-next --project <dir>
           At an agent's daily limit (max_runs_per_day, max_usd_per_day) it starts nothing and says which limit;
           --past-the-limit starts that one run.
-            uv run --with keyring==25.7.0 python3 runtime/cli.py run-next --project <dir>
 run-task  runs one named task in this process (--task <id>): what the dispatcher starts for every task it runs, one process
           each. It takes the task's lock, ends what dead processes left, and admits and claims the task under the claim
           lock; a task that was refused (not ready, waiting, a document not taken) is not run and exits 4, except when the

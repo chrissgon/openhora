@@ -427,12 +427,26 @@ def research_run_applies(bridge, turn):
     return stopper
 
 
+def _research_end(bridge, end, target, chat):
+    """The job of `research_run_take`."""
+    def call():
+        try:
+            end(target["path"], bridge.key(chat))
+        except bridge.ops.OpsError as e:
+            bridge.oops(chat, e, target)
+    return call
+
+
 def research_run_take(bridge, turn, stopper):
-    """True when a research run of this sender was running and was cancelled (the run answers `RS_CANCELLED` itself, so this says nothing). The operations layer checks the sender's key and policy: it never
-    touches another sender's run."""
+    """True when a research run of this sender is running: it is marked here and cancelled in a job that takes no model slot, because the cancel waits for the run to end and this thread reads every
+    chat. The run answers `RS_CANCELLED` itself, so this says nothing; a cancel that is refused is said to the chat. The operations layer checks the sender's key and policy: it never touches
+    another sender's run."""
     for target in [turn.project] + [p for p in turn.listed if p["id"] != turn.project["id"]]:
         try:
             if stopper(target["path"], bridge.key(turn.chat)):
+                end = getattr(bridge.ops, "research_stop_end", None)      # an operations object without it, a test's, has a `research_stop` that does all
+                if end is not None:
+                    bridge.start(target, turn.chat, "cancel", _research_end(bridge, end, target, turn.chat), slot=False)
                 return True
         except bridge.ops.OpsError:
             continue

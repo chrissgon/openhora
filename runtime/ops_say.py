@@ -49,6 +49,7 @@ import pending_items
 import phone_questions
 import phone_refusal
 import phrases
+import team_limit
 import plan
 import plan_confirm
 import route_pass as line_passes
@@ -876,7 +877,7 @@ def _drain_route(project: str, ctx: dict, request_id: int) -> dict:
         item = core._stored(ctx, ctx["store"].pending_get, done["pending_id"])
         if (item.get("payload") or {}).get("answers"):      # #1474: a list whose quick answer has no plan to show it; a form's request with no answer is no chat turn and tells nothing
             _say_and_unqueue(ctx, "route", request_id, text=_question_reply(project, ctx, item, request_id, "page"), task_id=request_id, run_id=done.get("run_id"))
-    return {"routed": "route", "request_id": request_id, "pending_id": done.get("pending_id"), "ran": True}
+    return {"routed": "route", "request_id": request_id, "pending_id": team_limit.drained(ctx, done), "ran": True}
 
 
 def _told_first(ctx: dict, item: dict, channel) -> str:
@@ -1153,8 +1154,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
     ok, why = _planning_may_start(ctx)
     if not ok:
         return phrases.text("PLANNING_NOT_STARTED", ctx["cfg"], why=why), None, None, False, None
-    extras = extras if extras is not None else {}
-    line_stage.publish("plan")      # S19: the planning agent is about to work
+    extras = extras if extras is not None else {}; line_stage.publish("plan")      # S19: the planning agent is about to work
     with contextlib.ExitStack() as lock:      # the router's, entered by `_route_line`; let go when the block ends, whatever ends it
         request_id, routed = _route_line(project, ctx, said, line_id, channel, lock, answer_to, after, sender)
     if routed.get("queued"):  # a run began after the check, or older entries wait: the request waits for its turn
@@ -1184,7 +1184,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         estimate = payload.get("estimate") or {}
         lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), *plan.most_lines(payload, ctx["cfg"]), ""]      # the formula stays in the payload
         lines += messaging_pending.not_planned(ctx["cfg"], channel, payload.get("unrouted") or [])
-        lines.append(phrases.text("PLAN_NEXT", ctx["cfg"], pending=item["id"]))
+        lines += team_limit.closing(ctx, item, channel, sender)      # how to approve it, or that the limit started it
         reply = "\n".join(lines)
     elif (item.get("payload") or {}).get("ending") == "unclassified":
         if channel == "messaging":      # a phone gets one plain sentence and nothing is left open: no command, no request number, the request cancelled by code (S1, limits L62 and L63)
@@ -1197,4 +1197,4 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         reply = _question_reply(project, ctx, item, request_id, channel)
         if channel == "messaging" and phrases.is_router_question(item):      # the question is bound to the person it was asked of, for one hour (S4, decision 229 (1))
             pending_items.put(pending_items.new_item("router", *_binding_key(ctx, sender), subject=["pending", item["id"]], state={"request_id": request_id, "asked_at": item.get("created_at")}))
-    return reply, request_id, item["id"], True, routed.get("run_id")
+    return reply, request_id, team_limit.open_id(ctx, item), True, routed.get("run_id")
