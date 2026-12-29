@@ -1163,7 +1163,7 @@ PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
 PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte deste pull request e continuam no projeto:
 PR_DOCUMENTS_WAIT: Estes documentos não fazem parte deste pull request. Eles só mudam no projeto quando você aprovar:
-PR_FILES_NOT_PLACED: Este trabalho também mudou os arquivos abaixo, mas o texto novo não entrou no projeto. Dizer sim não coloca esse texto lá. Você pode pedir essas mudanças em um pedido novo, depois que este trabalho estiver no projeto:
+PR_FILES_NOT_PLACED: Este trabalho também alterou os arquivos abaixo, mas o texto novo não entrou no projeto. Dizer sim não coloca esse texto lá. Você pode pedir essas alterações em um pedido novo, depois que este trabalho estiver no projeto:
 PR_FILES_NOT_REVIEWED: Estes arquivos foram alterados depois da última revisão, e nenhuma revisão leu como eles estão agora. Leia cada um antes de aprovar:
 PR_FILES_SET_ASIDE: Esta etapa também alterou estes arquivos. Ninguém conferiu essas alterações, então elas não estão neste pull request. O texto acima pode falar delas: leia antes de aprovar:
 PR_FILE_REMOVED: (removido)
@@ -1265,7 +1265,7 @@ REVIEW_LEFT_OPEN: A revisão deste trabalho deixou pontos em aberto: 3. Eles est
 REVIEW_MAY_GO_BACK: No terminal, você também pode mandar o trabalho de volta para ser corrigido e revisado de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_NOT_TESTED: Não testamos o model-x, que faz a revisão. Leia a revisão dele com cuidado.
-REVIEW_NO_LINE: A plataforma não achou, na revisão, um problema grave em uma linha de um arquivo mudado, então o trabalho não pode voltar sozinho.
+REVIEW_NO_LINE: A plataforma não achou, na revisão, um problema grave em uma linha de um arquivo alterado, então o trabalho não pode voltar sozinho.
 REVIEW_REPAIR_FAILED: O trabalho voltou depois da revisão, mas a correção não terminou, então ele parou aqui. Veja abaixo o que a revisão encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.

@@ -1,3 +1,3 @@
 {"package": "review-no-line", "table": {
-  "REVIEW_NO_LINE": "A plataforma não achou, na revisão, um problema grave em uma linha de um arquivo mudado, então o trabalho não pode voltar sozinho."
+  "REVIEW_NO_LINE": "A plataforma não achou, na revisão, um problema grave em uma linha de um arquivo alterado, então o trabalho não pode voltar sozinho."
 }}
