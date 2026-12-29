@@ -630,8 +630,9 @@ def _no_docker_client(error) -> bool:
 
 
 def _asked(found):
-    """The result of a docker call; DockerDown when it failed because the daemon is not running."""
-    if found.returncode != 0 and "daemon" in (getattr(found, "stderr", "") or "").lower():
+    """The result of a docker call; DockerDown when it failed because the daemon is not running. A daemon that answers "no such image" is running: the image is missing."""
+    said = (getattr(found, "stderr", "") or "").lower()
+    if found.returncode != 0 and "daemon" in said and "no such image" not in said:
         raise DockerDown(DAEMON_DOWN)
     return found
 

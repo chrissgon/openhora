@@ -201,6 +201,18 @@ def test_a_docker_daemon_that_is_not_running_is_the_kind_docker_and_not_a_missin
     assert "eval container is not available" not in str(error)
 
 
+def test_a_missing_image_said_by_the_daemon_is_a_missing_image_and_never_docker_being_off(tree, tmp_path, monkeypatch):
+    """Docker 29 begins its answer with "Error response from daemon"."""
+    def docker(*args, check=True, **kwargs):
+        return type("Result", (), {"returncode": 1, "stdout": "", "stderr": "Error response from daemon: No such image: wb-eval:invented"})()
+
+    lock = type("Lock", (), {"present": staticmethod(lambda wanted, inspect: inspect([wanted["ref"]])[0] == 0)})()
+    monkeypatch.setattr(lab, "_published", lambda executor: {"ref": "registry.example/wb-eval@sha256:0"})
+    monkeypatch.setattr(lab, "_image_lock", lambda: lock)
+    error = _container_error(monkeypatch, tree, tmp_path, docker)
+    assert error.kind == "container" and "is not on this machine" in error.reason and error.reason.endswith(lab.PULL)
+
+
 @pytest.mark.parametrize("raised", [FileNotFoundError(2, "No such file or directory", "docker"), _ExecutorError("docker is not installed or not on PATH: evals run only in a container")],
                          ids=["no client (OS error)", "no client (executor error)"])
 def test_a_missing_docker_client_is_the_kind_docker(tree, tmp_path, monkeypatch, raised):
@@ -407,6 +419,16 @@ def test_the_image_is_only_inspected_and_never_built(monkeypatch):
     assert lab.image()["digest"] is None
     monkeypatch.setattr(er, "EXECUTOR", "host")
     assert lab.image()["digest"] is None
+
+
+def test_the_image_lookup_takes_the_daemons_no_such_image_for_a_missing_image(monkeypatch):
+    er = lab.load()
+    fake = type("Executor", (), {"names": staticmethod(lambda: {"image": "wb-eval:demo"}), "image_platform": staticmethod(lambda: "linux/arm64"), "IMAGE_PLATFORM": "linux/arm64",
+                                 "docker": staticmethod(lambda *a, **k: type("Result", (), {"returncode": 1, "stdout": "", "stderr": "Error response from daemon: No such image: wb-eval:demo"})())})
+    monkeypatch.setattr(er, "EXECUTOR", "container")
+    monkeypatch.setattr(er, "load_executor", lambda: fake)
+    found = lab.image()
+    assert found["setup"] == lab.BUILD and found["problem"] is None and found["digest"] is None
 
 
 def test_the_image_lookup_with_the_daemon_down_says_so_after_one_docker_call_and_is_not_a_missing_image(monkeypatch):

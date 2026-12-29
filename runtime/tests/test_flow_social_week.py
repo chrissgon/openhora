@@ -133,6 +133,13 @@ def test_each_skill_task_names_the_file_it_writes_and_none_names_a_skill_or_a_to
     assert "record" not in json.dumps([t.get("args") for t in json.loads(raw)["tasks"]])      # the record form is never in a flow file (I-8)
 
 
+def test_no_title_or_text_of_the_flow_speaks_of_a_chat():
+    """A project may have no chat: a task's title and text, which a person or a model reads, name none."""
+    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
+    said = [flow["title"], *(t[k] for t in flow["tasks"] for k in ("title", "text"))]
+    assert [text for text in said if re.search(r"\bchat", text, re.I)] == []
+
+
 def test_i_12_a_monday_firing_prepares_the_next_week():
     got = bound(datetime.datetime(2038, 10, 11, 8, 0, tzinfo=BRT))
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
