@@ -12,4 +12,4 @@ Found in a rehearsal of the weekly flow, with no model. A no with a note to the 
 
 **Rejected.** A yes for some topics on the approval (its hash covers all of them, and it would ask for a new document and new buttons). Cancelling the week on a bare no (the person loses a paid plan with one press).
 
-**What it gives up.** A no from a messaging app's button carries no words, so it cancels nothing any more: the person writes what to change, or cancels the request. A no with words starts a run that costs money, from any channel that may `reject`.
+**What it gives up.** A no from a messaging app's button carries no words, so it cancels nothing any more: the person writes what to change, or cancels the request. A no with words starts a run that costs money, from any channel that may `reject`, which the right to reject could not do before. Who may reject is unchanged.
