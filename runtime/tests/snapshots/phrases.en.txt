@@ -1014,6 +1014,7 @@ PLAN_ENDED: My earlier question no longer waits for an answer.
 PLAN_ESTIMATE: Estimate: a model is used 3 times
 PLAN_GONE: That question is already closed. If you still need it, ask again.
 PLAN_HEAD: I understood: move the review to Friday.
+PLAN_MOST: Each run of a task can use at most <limit> USD.
 PLAN_NEXT: Approve with /approve 2
 PLAN_NOT_LAST: To confirm, reply "yes" to the question that ends in "Shall I go ahead?", or ask again.
 PLAN_NOT_LAST_ACCOUNT: To choose the account, tap a button on the question or reply to it, or ask again.

@@ -1,0 +1,7 @@
+{
+  "package": "real-job-2",
+  "table": {
+    "PLAN_MOST": "Cada execução de uma tarefa pode usar no máximo US$ {limit}."
+  },
+  "same_as_english": []
+}
