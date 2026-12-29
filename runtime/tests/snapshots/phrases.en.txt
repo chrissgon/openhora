@@ -1142,7 +1142,9 @@ PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
 PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PR_DOCUMENTS_WAIT: These documents are not part of this pull request. They only change in the project when you approve:
+PR_FILES_NOT_REVIEWED: These files changed after the last review, and no review read them as they are now. Read them before you approve:
 PR_FILES_SET_ASIDE: This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:
+PR_FILE_REMOVED: (removed)
 PUB_NEXT_ACCOUNT_CHANGED: Next: the connected account is not the one you approved the post for, so nothing was published. Check which account is connected, then start the task again.
 PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The platform's record says this post was already published.
 PUB_NEXT_NOT_CONFIGURED: Next: connect the account that publishes, or connect it again if its connection ended, in the project's settings. Then start the task again.

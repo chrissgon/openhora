@@ -215,6 +215,9 @@ def body(doc: dict, sha256: str) -> str:
         lines += [f"- {hidden_text.line_path(path) or '(the whole set)'}" for path in doc["set_aside"][:50]]
         if len(doc["set_aside"]) > 50:
             lines.append(f"- and {len(doc['set_aside']) - 50} more")
+    if doc.get("not_reviewed"):
+        lines += ["", phrases.en("PR_FILES_NOT_REVIEWED")]
+        lines += [f"- {hidden_text.line_path(path)}" + (f" {phrases.en('PR_FILE_REMOVED')}" if path in doc["removed"] else "") for path in doc["not_reviewed"]]
     if doc.get("left_out"):
         lines += ["", phrases.en("RUN_FILES_LEFT_OUT")]
         lines += [f"- {changesets.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in doc["left_out"][:50]]

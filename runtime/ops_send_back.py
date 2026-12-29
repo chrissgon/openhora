@@ -130,6 +130,23 @@ def points(texts, start) -> bool:
     return False
 
 
+def not_reviewed(ctx: dict, task: dict, sent: dict) -> list:
+    """The paths of the change set `sent` that are not as the last review of the request read them: what `sent` holds differently from the set
+    in force when that review's last run that ended well started, outside the review's own declared outputs. [] with no review that is done: its plan said
+    that the work had none, and with no change since."""
+    store, runs = ctx["store"], []
+    for t in _siblings(ctx, task):
+        runs += [(r, t) for r in core._stored(ctx, store.task_runs_list, t["id"]) if r["status"] == "ok" and r["run_dir"]]
+    runs.sort(key=lambda pair: pair[0]["id"], reverse=True)
+    read = next((pair for pair in runs if pair[1].get("skill") == autonomy.REVIEW_SKILL and pair[1]["state"] == "done"), None)
+    if read is None:
+        return []
+    review = read[0]
+    before = [r["run_dir"] for r, _t in runs if r["id"] < review["id"] and (r["ended_at"] or "") <= review["started_at"]]
+    own = skill_meta.declared(os.path.join(core.ROOT, "skills", autonomy.REVIEW_SKILL))["outputs"]
+    return changed(own, [(sent, changeset.current(before))])
+
+
 def offered(ctx: dict, task: dict, verdict, texts, changed_paths, start):
     """See the module's docstring. changed_paths None: what the review changed is not known."""
     if task.get("parent_id") is None or not task.get("key"):

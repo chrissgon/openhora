@@ -736,7 +736,7 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
             text = f.read()
         parsed, lacking = kind.parse(text), getattr(kind, "lacks", lambda _text: "")(text)
     stored = (made or {}).get("summary") or {}
-    reason, said, chosen = None, None, None      # said: the reason as a phrase, for the person's language (runtime/refusal_note.py)
+    reason, said, chosen, late = None, None, None, []      # said: the reason as a phrase, for the person's language (runtime/refusal_note.py)
     mismatch = kind.mismatch(parsed, cfg, task) if parsed is not None else None
     if kind is None:
         reason, said = f"the gate's word {effect!r} names nothing that code can do", (refusal_note.NO_KIND, {})
@@ -756,6 +756,7 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     else:
         try:
             chosen = changeset.load(dest) if stored.get("file") else (code or {}).get("current")
+            late = ops_send_back.not_reviewed(ctx, task, chosen) if chosen and (chosen["files"] or chosen["removed"]) else []
         except changeset.ChangesetError as e:
             reason, said = f"the change set: {e.reason}", ("REFUSED_PR_CHANGES_UNREAD", {})
         if reason is None and (chosen is None or chosen.get("blocked") or not (chosen["files"] or chosen["removed"])):
@@ -795,6 +796,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
         doc = {**doc, "left_in_project": stay}
     if stored.get("set_aside"):
         doc = {**doc, "set_aside": stored["set_aside"]}
+    if late:      # the approved hash covers what the card says of them
+        doc = {**doc, "not_reviewed": late}
     path, digest = effects.write(dest, doc)
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),
                "changeset_dir": chosen["dir"], "payload_file": gate_found["payload_file"],

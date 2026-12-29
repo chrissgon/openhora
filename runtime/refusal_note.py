@@ -72,7 +72,7 @@ UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody 
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
-LISTS = {"PR_FILES_SET_ASIDE": "set_aside"}      # a sentence over a list of a pull request's card: the name of the list in the document the hash covers
+LISTS = {"PR_FILES_SET_ASIDE": "set_aside", "PR_FILES_NOT_REVIEWED": "not_reviewed"}      # a sentence over a list of a pull request's card: the name of the list in the document the hash covers
 ASKING += (SET_ASIDE,)
 RUN += (SET_ASIDE,)
 VALUE_MAX = 60      # characters of one value
@@ -303,6 +303,9 @@ def _lists(item: dict, cfg, tag) -> dict:
     for key in (k for k in LISTS if k in keys):
         before, found, after = body.rpartition(f"\n\n{phrases.en(key)}\n- ")
         if found:
+            files, gap, rest = after.partition("\n\n")
+            gone, said = (" " + word for word in (phrases.en("PR_FILE_REMOVED"), _text(("PR_FILE_REMOVED", {}), cfg, tag)))      # a name with a space stands in quotes: no name ends so
+            after = "\n".join(line[:-len(gone)] + said if line.endswith(gone) else line for line in files.split("\n")) + gap + rest
             body = f"{before}\n\n{_text((key, {}), cfg, tag)}\n- {after}"
     return {**item, "body": body}
 
