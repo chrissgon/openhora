@@ -333,3 +333,10 @@ def test_the_answer_checker_says_its_own_sentences_in_the_projects_language_and_
     unchecked = ask_reply.check("no form at all", [{"source": "notes", "version": 1}], copies, True, "s", "m", PT_CFG)
     assert unchecked["outcome"] == "unchecked" and pk.said(unchecked["text"], "UNCHECKED", PT_CFG)
     assert lines_saying(ask_reply.check("", [{"source": "notes", "version": 1}], copies, True, "s", "m", PT_CFG)["text"], "EMPTY_REPLY", PT_CFG) == 1
+
+
+def test_no_portuguese_sentence_uses_the_word_the_maintainer_does_not_want():
+    """The maintainer's word for "changed" is "alterado". Only openhora's own sentences are read, never what a person writes."""
+    found = [key for table in (phrases.TABLE["pt-BR"], phrases.STATUS["pt-BR"]) for key, said in table.items()
+             if re.search(r"\bmudad[oa]s?\b", str(said), re.IGNORECASE)]
+    assert found == []

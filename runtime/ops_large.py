@@ -82,23 +82,26 @@ def models(ctx: dict, request: dict):
     return write
 
 
+def _limit(ctx: dict, task: dict, model: str):
+    """The dollars of the limit a run of `task` on `model` is given now, or None when nothing sets one or it cannot be known."""
+    facts = lab.reference(model)
+    per_run = ctx["cfg"]["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD)
+    budget = per_run if core._model_billing(facts["model"], facts["adapter"]) in (None, "metered") else None      # as ops_runs._budget
+    mine = (ctx["cfg"].get("other_models") or {}).get(facts["model"]) or {}      # what the person wrote for a model (runtime/other_models.py)
+    if facts.get("outside") and mine.get("price") == other_models.UNKNOWN:
+        return None
+    # as runtime/ops_task_run.py gives it to the run: a 0 takes the ceiling away from a task the plan marks (ops_models.mark_no_limit),
+    # never the task's own amount or a paid key's limit
+    ceiling = request_money.run_ceiling(facts, mine, task.get("no_money_limit") == facts["model"])
+    return ops_runs.task_limits(task, budget, ceiling)["max_cost"]
+
+
 def most(ctx: dict, request: dict):
     """The function of the module's docstring. The limit is the run's own (ops_runs.task_limits), for the model the task names. A task on
     `auto` names none: the greatest limit among the models with a key, since any of them may be chosen. What is left of an agent's day
     can only make it less. None when one of those models has no limit or its price is not known. With no model to ask (no key),
     the task's own `max_cost_usd`, which holds whatever the model, or None. It is what holds now: the run reads the settings again."""
-    per_run, kept = ctx["cfg"]["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD), {}
-
-    def limit(task: dict, model: str):
-        facts = lab.reference(model)
-        budget = per_run if core._model_billing(facts["model"], facts["adapter"]) in (None, "metered") else None      # as ops_runs._budget
-        mine = (ctx["cfg"].get("other_models") or {}).get(model) or {}      # what the person wrote for a model (runtime/other_models.py)
-        if facts.get("outside") and mine.get("price") == other_models.UNKNOWN:
-            return None
-        # as runtime/ops_task_run.py gives it to the run: a 0 takes the ceiling away from a task the plan marks (ops_models.mark_no_limit),
-        # never the task's own amount or a paid key's limit
-        ceiling = request_money.run_ceiling(facts, mine if facts.get("outside") else None, task.get("no_money_limit") == facts["model"])
-        return ops_runs.task_limits(task, budget, ceiling)["max_cost"]
+    kept = {}
 
     def of(task: dict):
         try:
@@ -106,7 +109,7 @@ def most(ctx: dict, request: dict):
                 kept["keys"] = core._keys()
             word, _ = ops_models.resolve(ctx, dict(task, parent_id=request["id"]))
             named = [word] if word not in (None, ops_models.AUTO) else [m for m in lab.models() if kept["keys"].found(m)]
-            found = [limit(task, model) for model in named]
+            found = [_limit(ctx, task, model) for model in named]
         except (core.OpsError, lab.LabError) as e:
             print(f"the limit of a task could not be said: {core.place(e)}", file=sys.stderr)
             return None
@@ -119,8 +122,9 @@ def most(ctx: dict, request: dict):
 
 def models_now(ctx: dict, request: dict):
     """The function of the module's docstring: [{"model", "tasks", "unproven"}] (keys of tasks), from ops_models.route, which the
-    run uses too. A task whose model has no key or cannot be said is left out. One entry whose "model" is None, with those tasks,
-    only when no model of the gate file, nor one the project added, has a key. Whatever goes wrong, the plan is made: the line
+    run uses too. An entry also has "usd", the limit of that model, and "usd_tasks", the keys it is for, when tasks of it name no model and no amount of their own
+    (the plan's "Limits of a task" then says the greatest of all the models `auto` may choose). A task whose model has no key or cannot
+    be said is left out. One entry whose "model" is None, with those tasks, only when no model of the gate file, nor one the project added, has a key. Whatever goes wrong, the plan is made: the line
     only informs."""
 
     def said(e: Exception) -> None:
@@ -140,6 +144,12 @@ def models_now(ctx: dict, request: dict):
                 one["tasks"].append(t["key"])
                 if not routing["proven"]:
                     one["unproven"].append(t["key"])
+                mine = dict(t, parent_id=request["id"])
+                if t.get("max_cost_usd") is None and ops_models.resolve(ctx, mine)[0] in (None, ops_models.AUTO):
+                    usd = _limit(ctx, t, routing["model"])
+                    if usd:
+                        one["usd"] = usd
+                        one.setdefault("usd_tasks", []).append(t["key"])      # a task with an amount of its own is not among them
             except Exception as e:
                 said(e)
         if now or not keyless:

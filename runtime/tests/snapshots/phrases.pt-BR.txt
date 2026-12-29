@@ -39,7 +39,7 @@ ACCT_MBOX_NO_ID: Não posso alterar R-17: a última leitura não guardou qual é
 ACCT_MBOX_NO_MESSAGES: Diga pelo menos uma mensagem: a fonte, # e o número, por exemplo "inbox#3". Separe várias com vírgula.
 ACCT_MBOX_OTHER_ACCOUNT: R-17 é uma mensagem de outra conta que não a conta ana@mail.example.
 ACCT_MBOX_REF_EVENT: R-17 cita um evento, não uma mensagem.
-ACCT_MBOX_REF_INTEGRITY: Não posso confiar na última leitura de notes.example: os arquivos dela foram mudados fora da plataforma, ou não combinam. Atualize notes.example e peça de novo.
+ACCT_MBOX_REF_INTEGRITY: Não posso confiar na última leitura de notes.example: os arquivos dela foram alterados fora da plataforma, ou não combinam. Atualize notes.example e peça de novo.
 ACCT_MBOX_REF_MALFORMED: Não entendi qual mensagem é R-17. Escreva a fonte, # e o número, por exemplo "inbox#3".
 ACCT_MBOX_REF_NOT_READABLE: Você não tem permissão para usar R-17 por aqui: é uma mensagem da sua caixa de e-mail. Peça na página da plataforma.
 ACCT_MBOX_REF_NOT_SNAPSHOT: notes.example não é uma fonte de e-mail.
@@ -638,7 +638,7 @@ HANDOVER_WHY_CHANGED: ela mudou depois de ser anexada
 HANDOVER_WHY_MISSING: ela não está mais no projeto
 HANDOVER_WHY_NOT_ATTACHED: o passo de imagens desta semana não a anexou
 HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
-HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
+HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo alterado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
 HELD_AGENT_FULL: O agente já está com o máximo de tarefas ao mesmo tempo. Esta começa quando uma delas terminar ou receber a sua resposta.
@@ -768,6 +768,7 @@ MC_REPLY_NOT_WORDED: Não consegui escrever esta resposta, então o pedido de ap
 ML_LIST_MOVED: A lista que mostrei mudou desde então: peça a lista de novo e depois diga o número.
 MODEL_ADD_NOTICE: Não testamos o model-x. Cada passo que ele faz espera por você, a menos que você deixe um agente ou uma rotina seguir sem você.
 MODEL_GONE: O modelo escolhido para esta tarefa não está disponível para a sua conta. Escolha outro e comece a tarefa de novo.
+MODEL_LIMIT_ABOVE: Uma tarefa do model-x pode custar no máximo <ceiling> dólares. Escreva um valor menor, ou 0 para ficar sem limite.
 MODEL_NOT_ADDED: Este projeto ainda não tem o modelo model-x. Ele é adicionado uma vez, no terminal, com o comando other-model.
 MODEL_NO_PRICE: Não sei o preço do model-x, então não consigo limitar em dólares o gasto dele. Informe o preço com o comando other-model.
 MODEL_NO_SMALL_PRICE: Não sei o preço do <small>, um modelo pequeno que o model-x usa sozinho, então não consigo limitar em dólares o gasto dele. Escreva --price unknown: o limite de uma tarefa passa a ser um número de tokens.
@@ -842,7 +843,9 @@ NOT_SENT_BACK: #12 não pode voltar para ser corrigido. Só pode voltar código 
 NOT_STARTED: O agente planner não pode começar agora: it is the only free slot. Nada foi feito.
 NO_CARD: Decida pela mensagem que enviei a você. Para vê-la de novo, envie /pending.
 NO_LIMIT_CONSENT: O model-x trabalha sem limite de dinheiro, como você escolheu. Numa chave paga, os limites de chaves pagas continuam.
-NO_LIMIT_NOTICE: Com 0, o openhora tira o limite de dinheiro do model-x, também quando ele segue sem você.\nNa assinatura, uma tarefa pode usar tudo o que resta da sua conta e tentar até <tries> vezes.\nNuma chave paga, é dinheiro de verdade, e os limites de chaves pagas continuam.\nOs planos que você já aprovou continuam com o limite deles. As rotinas aprovadas que podem usar este modelo precisam da sua aprovação de novo.\nO trabalho que você começou sem um plano segue a regra nova a partir da próxima tarefa.
+NO_LIMIT_KEPT_TOKENS: <amount> tokens
+NO_LIMIT_KEPT_USD: <amount> dólares
+NO_LIMIT_NOTICE: Com 0, o openhora tira o limite de dinheiro do model-x, também quando ele segue sem você.\nNa assinatura, uma tarefa pode usar tudo o que resta da sua conta e tentar até <tries> vezes.\nNuma chave paga, é dinheiro de verdade, e os limites de chaves pagas continuam.\nOs planos que você já aprovou continuam com um limite: <ceiling> para cada tarefa sem valor próprio. As rotinas aprovadas que podem usar este modelo precisam da sua aprovação de novo.\nO trabalho que você começou sem um plano segue a regra nova a partir da próxima tarefa.
 NO_LIMIT_NO_PRICE: Não sabemos o preço deste modelo: o uso aparece em tokens, não em dólares.
 NO_MATCH: Nenhuma fonte deste projeto parece falar disso. Se você sabe qual é, escreva @ e o nome dela: 41, 42.
 NO_REPLY: (sem resposta)
@@ -1163,6 +1166,7 @@ PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
 PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte desta proposta de alteração e continuam no projeto:
 PR_DOCUMENTS_WAIT: Estes documentos não fazem parte desta proposta de alteração. Eles só mudam no projeto quando você aprovar:
+PR_FILES_NOT_PLACED: Este trabalho também alterou os arquivos abaixo, mas o texto novo não entrou no projeto. Dizer sim não coloca esse texto lá. Você pode pedir essas alterações em um pedido novo, depois que este trabalho estiver no projeto:
 PR_FILES_NOT_REVIEWED: Estes arquivos foram alterados depois da última revisão, e nenhuma revisão leu como eles estão agora. Leia cada um antes de aprovar:
 PR_FILES_SET_ASIDE: Esta etapa também alterou estes arquivos. Ninguém conferiu essas alterações, então elas não estão nesta proposta de alteração. O texto acima pode falar delas: leia antes de aprovar:
 PR_FILE_REMOVED: (removido)
@@ -1179,9 +1183,9 @@ PUB_NOTICE_PUBLISHED: Publicado: <post_key>. A publicação está em https://pag
 PUB_NOTICE_PUBLISHED_COMMENT_FAILED: Publicado: <post_key>. A publicação está em https://page.example/p/1\nO primeiro comentário não foi publicado. Nada mais é publicado para ela até você agir.
 PUB_NOTICE_PUBLISHED_NO_URL: Publicado: <post_key>. Não consegui confirmar o endereço do post, então não o mostro: procure o post no perfil.
 PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Publicado: <post_key>. Não consegui confirmar o endereço do post, então não o mostro: procure o post no perfil.\nO primeiro comentário não foi publicado. Nada mais é publicado para ele até você agir.
-QUESTION_CARD_APPROVE: Se você aprovar, acontece isto, como diz o pedido de aprovação:\n<lines>\nSe rejeitar, nada é feito. Nada foi mudado; ele está logo abaixo.
-QUESTION_CARD_NONE: O pedido de aprovação não diz isso. Nada foi mudado; ele está logo abaixo.
-QUESTION_CARD_SAYS: O pedido de aprovação diz:\n<lines>\nNada foi mudado; ele está logo abaixo.
+QUESTION_CARD_APPROVE: Se você aprovar, acontece isto, como diz o pedido de aprovação:\n<lines>\nSe rejeitar, nada é feito. Nada foi alterado; ele está logo abaixo.
+QUESTION_CARD_NONE: O pedido de aprovação não diz isso. Nada foi alterado; ele está logo abaixo.
+QUESTION_CARD_SAYS: O pedido de aprovação diz:\n<lines>\nNada foi alterado; ele está logo abaixo.
 QUESTION_CARD_WORD: Para aprovar, toque em Aprovar ou responda "sim", sem ponto de interrogação. Para rejeitar, toque em Rejeitar ou responda "não". Nada foi decidido; o pedido de aprovação está logo abaixo.
 QUESTION_DISMISSED: Pergunta #42 dispensada.
 QUESTION_GONE: A pergunta que você respondeu não espera mais. Diga de novo se ainda precisar.
@@ -1264,6 +1268,7 @@ REVIEW_LEFT_OPEN: A revisão deste trabalho deixou pontos em aberto: 3. Eles est
 REVIEW_MAY_GO_BACK: No terminal, você também pode mandar o trabalho de volta para ser corrigido e revisado de novo.
 REVIEW_NOT_READ: Não deu para saber se a revisão aprova o trabalho, então ele parou aqui. Leia a revisão abaixo. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 REVIEW_NOT_TESTED: Não testamos o model-x, que faz a revisão. Leia a revisão dele com cuidado.
+REVIEW_NO_LINE: A plataforma não achou, na revisão, um problema grave em uma linha de um arquivo alterado, então o trabalho não pode voltar sozinho.
 REVIEW_REPAIR_FAILED: O trabalho voltou depois da revisão, mas a correção não terminou, então ele parou aqui. Veja abaixo o que a revisão encontrou. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a revisão ser feita de novo.
 RM_ALREADY_BACK: O lembrete 3 já está de volta.
 RM_BACK: O lembrete #Wed 21/10/2026 13:00 está de volta como #Thu 22/10/2026 13:00.
@@ -1329,7 +1334,7 @@ RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de no
 RUN_CAP_RUNS: planner já usou as <limit> execuções de hoje. Nada foi iniciado.
 RUN_CAP_USD: planner já usou os <limit> dólares de hoje. Nada foi iniciado.
 RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
-RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
+RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram alterados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
 RUN_FILES_NOT_PLACED: Alguns arquivos deste trabalho não entraram no projeto. Eles estão listados no fim, cada um com o motivo. Responda aqui para o trabalho ser feito de novo, ou libere para seguir sem eles.
 RUN_FILES_NOT_READ: Alguns arquivos deste trabalho não entraram no projeto, porque o arquivo que já está lá não pôde ser lido (por exemplo, ele é grande demais ou parece ter uma senha). Eles estão listados no fim. Corrija esses arquivos e responda aqui para o trabalho ser feito de novo (a versão nova pode substituir esses arquivos), ou libere para seguir sem eles.

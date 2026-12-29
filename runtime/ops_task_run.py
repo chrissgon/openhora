@@ -541,7 +541,12 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 touched = None
             back = ops_send_back.offered(ctx, task, verdict, written, touched, current)
             # A card that waits for the person whatever the mode (runtime/autonomy.py review_action) promises no round.
-            if back == "auto" and (ending != "done" or made["summary"].get("left_out") or not_placed or known.get("mandatory_milestone")):
+            kept_anyway = ending != "done" or made["summary"].get("left_out") or not_placed or known.get("mandatory_milestone")
+            if back == "unclear":      # only the line is missing: say so, unless something else holds the card as well
+                back = "person"
+                if not kept_anyway:
+                    notes.append(["REVIEW_NO_LINE", {}])
+            elif back == "auto" and kept_anyway:
                 back = "person"
             if back == "auto":
                 notes = [["REVIEW_ASKS_CHANGES_AUTO", {}]]
@@ -813,9 +818,13 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     waiting = decision["payload"].get("held") or []
     if waiting:      # the approved hash covers them; the yes places them
         doc = {**doc, "documents": [{"path": w["path"], "sha256": w["after"]} for w in waiting]}
-    stay = [path for path in _left_in_project(ctx, task, chosen) if path not in {w["path"] for w in waiting}]
+    held = {w["path"] for w in waiting}
+    lost = sorted(set(decision["payload"].get("not_placed") or []) - held)      # a path stands in one list only
+    stay = [path for path in _left_in_project(ctx, task, chosen) if path not in held and path not in lost]
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
+    if lost:      # their new text is not in the project, and the yes does not put it there: the approval says it
+        doc = {**doc, "not_placed": lost}
     if stored.get("set_aside"):
         doc = {**doc, "set_aside": stored["set_aside"]}
     if late:      # the approved hash covers what the card says of them

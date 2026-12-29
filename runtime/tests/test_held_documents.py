@@ -171,7 +171,7 @@ def test_a_run_that_puts_the_persons_text_back_holds_nothing_and_does_not_claim_
     assert json.loads((Path(out["run_dir"]) / "returned.json").read_text())["files"] == []
 
 
-def gate(tree) -> dict:
+def gate(tree, mine: bool = True) -> dict:
     """The change step, released, then a pull request step that also rewrites the person's document."""
     project = tree["project"]
     config = project / "docs" / "workbench" / "runtime.json"
@@ -179,7 +179,8 @@ def gate(tree) -> dict:
     path = git_project(tree)
     ops.accept_config(path, ops.project_config.load(path)["sha256"])
     answers(tree, base_commit=git(project, "rev-parse", "HEAD").strip(), branch_exists=False)
-    persons(tree)
+    if mine:
+        persons(tree)
     code(tree, "echo v2 > src/app.py\n")
     (tree["adapter"] / "gate.sh").write_text(
         RUN + 'd=$(mktemp -d "$TMPDIR/tmp.XXXXXXXX")\n'
@@ -223,6 +224,73 @@ def test_a_gate_skills_next_try_names_the_waiting_text_that_changed_between_the_
     autonomy = st.load("autonomy")
     facts = autonomy.facts("a", autonomy.agents({"a": {"pack": "code", "mode": "autonomous"}}), [], "2026-01-01T00:00:00Z")
     assert autonomy.review_action({"milestone": 0}, item, facts, True, False) == "hold"
+
+
+def not_placed_named(item: dict) -> None:
+    """The approval of the pull request names the document whose new text was lost, inside the document its hash covers."""
+    doc = json.loads(Path(item["payload"]["effect_file"]).read_text())
+    assert item["kind"] == "effect" and item["payload"]["not_placed"] == [PLAN]
+    assert doc["not_placed"] == [PLAN] and f"{phrases.en('PR_FILES_NOT_PLACED')}\n- {PLAN}\n" in item["body"]
+    assert PLAN not in doc.get("left_in_project", []) and PLAN not in [d["path"] for d in doc.get("documents", [])]
+
+
+def test_the_approval_names_a_document_that_changed_between_two_tries(tree):
+    case = gate(tree)
+    persons(tree, "a newer line\n")
+    ops.answer(case["path"], case["item"]["id"], "Say more.")
+    script = tree["adapter"] / "gate.sh"
+    script.write_text(script.read_text().split("\n", 1)[1])      # the same step, that leaves the document alone this time
+    _out, item = ran(case["path"])
+    not_placed_named(item)
+    ops.approve(case["path"], item["id"], item["payload_sha256"], channel="terminal")
+    assert read(tree) == "a newer line\n"
+
+
+def test_the_approval_names_a_declared_file_that_changed_during_the_first_try(tree, monkeypatch):
+    md = tree["tree"] / "skills" / "demo-gate" / "SKILL.md"
+    md.write_text(md.read_text().replace("outputs: []", f"outputs: [{PLAN}]"))
+    lab, count = st.load("lab"), []
+    real = lab.run_skill
+
+    def meanwhile(*args, **kwargs):
+        result = real(*args, **kwargs)
+        count.append(1)
+        if len(count) == 2:      # the pull request step
+            persons(tree, "changed during\n")
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", meanwhile)
+    not_placed_named(gate(tree)["item"])
+
+
+def test_a_document_the_request_wrote_and_the_pull_request_step_lost_stands_in_one_list_only(tree, monkeypatch):
+    md = tree["tree"] / "skills" / "demo-gate" / "SKILL.md"
+    md.write_text(md.read_text().replace("outputs: []", f"outputs: [{PLAN}]"))
+    git_project(tree)
+    with open(tree["project"] / ".git" / "info" / "exclude", "a") as f:      # never part of what is sent: only `left_in_project` names it
+        f.write(PLAN + "\n")
+    lab, count = st.load("lab"), []
+    real = lab.run_skill
+
+    def meanwhile(*args, **kwargs):
+        count.append(1)
+        if len(count) == 1:      # the change step writes the document: it is the request's own text
+            code(tree, f"echo v2 > src/app.py\nmkdir -p docs/business; echo step > {PLAN}\n")
+        result = real(*args, **kwargs)
+        if len(count) == 2:      # the person edits it while the pull request step runs
+            persons(tree, "changed during\n")
+        return result
+
+    monkeypatch.setattr(lab, "run_skill", meanwhile)
+    item = gate(tree, mine=False)["item"]
+    not_placed_named(item)
+
+
+def test_an_approval_with_nothing_lost_is_as_before(tree):
+    item = gate(tree)["item"]
+    doc = json.loads(Path(item["payload"]["effect_file"]).read_text())
+    assert "not_placed" not in doc and "not_placed" not in item["payload"]
+    assert phrases.en("PR_DOCUMENTS_WAIT") in item["body"]
 
 
 def test_a_waiting_text_changed_after_the_card_sends_nothing(tree):

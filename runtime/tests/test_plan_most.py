@@ -176,7 +176,7 @@ def test_where_nothing_is_proven_the_line_names_the_tasks(tree, monkeypatch):
     monkeypatch.setattr(lab, "image", lambda: {"name": "standin", "digest": "sha256:" + "6" * 64, "platform": "linux/amd64"})
     read_as(monkeypatch, level="standard", level_by="read", security=False, level_why="one place")
     item = planned(tree)
-    assert line(item["body"], "Model now: ") == "Model now: fm for tasks 1, 2. Not yet proven on this machine: tasks 1, 2."
+    assert line(item["body"], "Model now: ") == "Model now: fm for tasks 1, 2. Not yet proven on this machine: tasks 1, 2. Now: fm, at most $2 a run for tasks 1, 2."
 
 
 def test_two_models_are_said_apart_and_only_the_unproven_tasks_are_named():
@@ -256,7 +256,7 @@ def test_a_skill_the_project_imported_is_read_from_its_own_folder(tree, monkeypa
     ctx = core.context(str(tree["project"]))
     ctx["cfg"]["imported_skills"] = {"skills": {"mkt-outside": {"folder": str(folder)}}}
     held = ops_large.models_now(ctx, {"id": 1})([{"key": "a", "skill": "mkt-outside"}])
-    assert seen == ["mkt-outside"] and held == [{"model": "m", "tasks": ["a"], "unproven": ["a"]}]
+    assert seen == ["mkt-outside"] and held == [{"model": "m", "tasks": ["a"], "unproven": ["a"], "usd": 5.0, "usd_tasks": ["a"]}]
 
 
 def test_with_no_key_the_plan_says_so(tree, monkeypatch):
