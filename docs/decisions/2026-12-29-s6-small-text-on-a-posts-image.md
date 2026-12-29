@@ -12,7 +12,7 @@
 
 **Not read.** The `font` shorthand, `var()`, `clamp()`, the units `em`, `rem`, `%` and `pt`, SVG attributes, and a stylesheet brought in by `@import`.
 
-**An enlarged page is not judged**, because its px are not the image's: a style with `zoom` or `scale(`, or an image wider than the widest `width` in px of its styles. So a page that writes only small widths in px, and none for its frame it can read, says nothing too.
+**An enlarged page is not judged**, because its px are not the image's: a style with `zoom` or `scale(`, or an image wider than the widest `width` in px of its styles where no number of px in them is the image's width. So a page that writes only small widths in px, and its frame's width nowhere it can be read, says nothing too. A frame written as a custom property (`--w:1080px` with `width:var(--w)`) is judged.
 
 **Bounds.** The text is read under the project's write lock, so each pattern takes time in line with the text, an HTML or stylesheet over 512 KB is not read, and at most 10 stylesheets and 20 images are looked at.
 

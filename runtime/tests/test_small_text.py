@@ -125,10 +125,10 @@ def test_a_file_that_cannot_be_read_says_nothing_and_stops_nothing(tmp_path, mon
     listed(tmp_path, "one", "two")
     real = small_text.smallest
 
-    def smallest(project, image):
+    def smallest(project, image, *rest):
         if image.endswith("one.png"):
             raise ValueError("invented")
-        return real(project, image)
+        return real(project, image, *rest)
     monkeypatch.setattr(small_text, "smallest", smallest)
     assert [n["path"] for n in told(tmp_path)] == [f"{FOLDER}/two.png"]
 
@@ -162,6 +162,26 @@ def test_a_large_file_made_to_be_slow_ends_at_once(tmp_path, text):
     started = time.monotonic()
     told(tmp_path)
     assert time.monotonic() - started < 10
+
+
+def test_a_frame_written_as_a_custom_property_is_judged(tmp_path):
+    frame(tmp_path, "one", ":root{--w:1080px} html,body{width:var(--w)} .a{width:72px} p{font-size:20px}")
+    listed(tmp_path, "one")
+    assert [n["found"] for n in told(tmp_path)] == [20]
+
+
+def test_a_shared_stylesheet_and_each_image_are_read_once(tmp_path, monkeypatch):
+    frame(tmp_path, "one", "p { font-size: 13px }")
+    frame(tmp_path, "two", "p { font-size: 13px }")
+    listed(tmp_path, "one", "two")
+    real, read = small_text._read, []
+
+    def counted(project, rel, limit):
+        read.append(rel.rsplit("/", 1)[-1])
+        return real(project, rel, limit)
+    monkeypatch.setattr(small_text, "_read", counted)
+    assert len(told(tmp_path)) == 2
+    assert [read.count(name) for name in ("frame.css", "one.png", "two.png")] == [1, 1, 1]
 
 
 def round_two(project, href):

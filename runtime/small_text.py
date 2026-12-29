@@ -10,7 +10,8 @@ The image is made from an HTML file beside it (same folder, same name). The smal
 of runtime.json (absent: 1/30 of the image's width; a whole number: that many px; false: nothing is told). No size found, no HTML, or an image whose
 width cannot be read: nothing is told. A stylesheet is read when its path, `..` worked out, stays in the results folder of the
 image's week (docs/design/results/social-<week>/); for an image kept elsewhere, in the image's own folder. An enlarged page is not judged, since its px are not the image's: nothing is told when a style has `zoom` or
-`scale(`, or when the image is wider than the widest `width` in px of its styles. A size in another unit, a `font` shorthand and the attributes of an SVG are not read.
+`scale(`, or when the image is wider than the widest `width` in px of its styles and no number of px in them is the image's width (a frame written
+as a custom property, `--w:1080px`, has that number). A size in another unit, a `font` shorthand and the attributes of an SVG are not read.
 
 The images looked at are those the request's `attach-image` step will take, and only when the run returned a file of that week (or one of those images):
 after one image is made again, the others are still told of. An image of a task no `attach-image` step waits for is not looked at.
@@ -39,12 +40,13 @@ SHARE = 30      # with no setting, no text is under 1/SHARE of the image's width
 TEXT_MAX = 512 * 1024
 SHEETS_MAX = 10
 IMAGES_MAX = attach.POSTS_MAX
-IMAGE_MAX = 20 * 1024 * 1024
+HEADER_MAX = 512 * 1024      # the width of an image is in its first bytes; a JPEG's may come after its metadata
 TYPES = {".png": "png", ".jpg": "jpg", ".jpeg": "jpg", ".gif": "gif"}
 COMMENT = re.compile(r"/\*.*?(?:\*/|\Z)", re.S)      # an unclosed one runs to the end, as a browser reads it
 PX = r"\s*:\s*([0-9]{1,6}(?:\.[0-9]{1,6})?|\.[0-9]{1,6})px"      # the digits are bounded, so that a long row of them is left at once
 SIZE = re.compile(r"(?<![-\w])font-size" + PX, re.I)      # not a custom property such as --title-font-size
 WIDTH = re.compile(r"(?<![-\w])width" + PX, re.I)
+ANY_PX = re.compile(r"(?<![\w.])([0-9]{1,6})px", re.I)
 ENLARGED = re.compile(r"(?<![-\w])(?:zoom\s*:|scale(?:x|y|3d)?\()", re.I)
 HREF = re.compile(r"[A-Za-z0-9._/-]+\.css")      # a path alone: no scheme, no percent sign, no backslash
 HREF_MAX = 500
@@ -75,25 +77,24 @@ class _Page(HTMLParser):
 
 
 def _read(project: str, rel: str, limit: int):
-    """The bytes of a regular file inside the project of at most `limit` bytes, else None."""
+    """The first `limit` + 1 bytes of a regular file inside the project, else None."""
     if not lab.readable(project, rel):
         return None
     try:
         with open(os.path.join(project, *rel.split("/")), "rb") as f:
-            data = f.read(limit + 1)
+            return f.read(limit + 1)
     except OSError:
         return None
-    return data if len(data) <= limit else None
 
 
 def _text(project: str, rel: str) -> str:
     data = _read(project, rel, TEXT_MAX)
-    return "" if data is None else data.decode("utf-8", errors="replace")
+    return "" if data is None or len(data) > TEXT_MAX else data.decode("utf-8", errors="replace")
 
 
 def _width(project: str, image: str):
     """The pixel width of the image, or None when it cannot be read."""
-    data = _read(project, image, IMAGE_MAX)
+    data = _read(project, image, HEADER_MAX)
     kind = TYPES.get(os.path.splitext(image)[1].lower())
     size = attach.pixel_size(kind, data) if data is not None and kind else None
     return size[0] if size else None
@@ -114,25 +115,29 @@ def _sheets(image: str, hrefs: list) -> list:
     return list(out)[:SHEETS_MAX]
 
 
-def smallest(project: str, image: str):
-    """The smallest font size in px of the HTML beside `image` (a path of the project), or None when none is found or the page is enlarged."""
+def smallest(project: str, image: str, width, kept: dict):
+    """The smallest font size in px of the HTML beside `image` (a path of the project), or None when none is found or the page is enlarged. `width` is the image's in
+    pixels, or None; `kept` holds the stylesheets already read."""
     folder, name = image.rsplit("/", 1)
     page = _Page()
     page.feed(_text(project, f"{folder}/{os.path.splitext(name)[0]}.html"))
-    texts = [COMMENT.sub(" ", text) for text in page.styles + [_text(project, sheet) for sheet in _sheets(image, page.sheets)]]
+    sheets = _sheets(image, page.sheets)
+    for sheet in sheets:
+        if sheet not in kept:
+            kept[sheet] = _text(project, sheet)
+    texts = [COMMENT.sub(" ", text) for text in page.styles + [kept[sheet] for sheet in sheets]]
     if any(ENLARGED.search(text) for text in texts):
         return None
     widest = max((float(found) for text in texts for found in WIDTH.findall(text)), default=None)
-    if widest is not None and (_width(project, image) or 0) > widest:
+    if widest is not None and width is not None and width > widest and not any(int(found) == width for text in texts for found in ANY_PX.findall(text)):
         return None
     sizes = [float(found) for text in texts for found in SIZE.findall(text)]
     return min((size for size in sizes if size > 0), default=None)      # 0 hides a text: it is not a small one
 
 
-def _wanted(project: str, setting, image: str):
+def _wanted(setting, width):
     if setting is not None:
         return setting
-    width = _width(project, image)
     return round(width / SHARE, 2) if width else None
 
 
@@ -156,7 +161,7 @@ def notice(project: str, setting, tasks: list, task_id: int, returned: list) -> 
     if setting is False:
         return []
     paths = {item["path"] for item in returned}
-    out, seen = [], set()
+    out, seen, kept = [], set(), {}
     for task in tasks:
         if task.get("step_kind") != "attach-image" or task_id not in (task.get("depends_on") or []):
             continue
@@ -165,8 +170,9 @@ def notice(project: str, setting, tasks: list, task_id: int, returned: list) -> 
                 continue
             seen.add(image)
             try:
-                found = smallest(project, image)
-                wanted = None if found is None else _wanted(project, setting, image)
+                width = _width(project, image)
+                found = smallest(project, image, width, kept)
+                wanted = None if found is None else _wanted(setting, width)
             except Exception as e:      # a notice never stops the result of a run
                 print(f"small text: {image} not looked at ({type(e).__name__})", file=sys.stderr)
                 continue
