@@ -10,6 +10,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 SCRIPT = Path(__file__).resolve().parents[1] / "read_trends.py"
 PILLARS = "Small tools|Database performance|AI for databases, built in public"
 
@@ -124,6 +126,18 @@ def test_a_bad_today_and_a_missing_file_are_usage_errors(tmp_path):
     p = subprocess.run([sys.executable, str(SCRIPT), "--trends", str(tmp_path / "none.md"), "--today", "2038-10-07",
                         "--pillars", PILLARS], capture_output=True, text=True)
     assert p.returncode == 2 and "cannot read" in p.stderr
+
+
+@pytest.mark.parametrize("heading, translated", [("Passed", "Aprovados"), ("Sources", "Fontes")])
+def test_a_scan_without_a_section_it_reads_is_a_usage_error_that_names_it(tmp_path, heading, translated):
+    code, out, err = run(tmp_path, scan().replace(f"## {heading}\n", f"## {translated}\n"))
+    assert code == 2 and out is None and f"no `## {heading}` section" in err
+
+
+def test_empty_sections_that_say_none_are_still_a_fresh_scan(tmp_path):
+    text = scan(passed="none\n").split("## Sources")[0] + "## Sources\nnone\n"
+    code, out, _ = run(tmp_path, text)
+    assert code == 0 and out["usable"] == [] and out["not_taken"] == []
 
 
 def test_help_runs():

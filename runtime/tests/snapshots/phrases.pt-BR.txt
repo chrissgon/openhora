@@ -397,6 +397,58 @@ CARD_VIDEO_SCAN_TEXT_FOUND: <slot>: a imagem mostra texto (<chars> caracteres). 
 CARD_VIDEO_VERIFIED: verificado para social-x
 CARD_VIDEO_WEB: Encontrado na internet, licença não verificada: <host>
 CHANGED: Esta decisão mudou desde que você a viu.
+CHG_ADDED: 3 linhas adicionadas
+CHG_ADDED_ONE: 3 linha adicionada
+CHG_AFTER: depois: 2.0 KB bytes, código 0123456789abcdef
+CHG_BEFORE: antes: 2.0 KB bytes, código 0123456789abcdef
+CHG_BINARY: não é um arquivo de texto, então não há linhas para mostrar
+CHG_CODED: Linhas com caracteres invisíveis, escritos como códigos: 3
+CHG_COMMIT: Feitas a partir da versão do projeto: <commit>
+CHG_FILE: Arquivo docs/notes.md
+CHG_FILES: 3 arquivos
+CHG_FILES_OF: 3 de 4 arquivos
+CHG_FILES_ONE: 3 arquivo
+CHG_FROM_LINE: A partir da linha 3:
+CHG_HEAD: Alterações do cartão 42: <files>, <added>, <removed>
+CHG_LARGE: o arquivo antigo é grande demais para procurar chaves nele, então as linhas não são mostradas
+CHG_LINE_CODED: Caracteres invisíveis na linha acima, escritos como códigos: 3
+CHG_LINE_LAST: (o arquivo termina sem quebra de linha)
+CHG_LINE_MASKED: linha não mostrada: parece ter uma chave
+CHG_LINE_PROJECT: antes, isto era outro projeto dentro deste, na versão 0123456789abcdef
+CHG_LONG: Todas as linhas juntas são longas demais para mostrar de uma vez. Leia um arquivo por vez: acrescente --file e o caminho dele.
+CHG_MASKED: Linhas não mostradas porque parecem ter uma chave: 3
+CHG_NOT_TEXT_OF_REFUSED: A versão recusada de um arquivo não faz parte da alteração. Só o nome e o motivo são mostrados.
+CHG_REFUSED_COMMIT: O projeto não tem mais a versão que serviu de base para esta alteração (<commit>), então nada é mostrado.
+CHG_REFUSED_DIFFERENT: Os arquivos guardados do cartão 42 não são os mesmos de quando o cartão foi criado, então nada é mostrado.
+CHG_REFUSED_FILE: O arquivo docs/notes.md foi recusado e não faz parte da alteração do cartão 42: the file is too large.
+CHG_REFUSED_GIT: Não foi possível comparar os arquivos, então nada é mostrado.
+CHG_REFUSED_GONE: Os arquivos alterados do cartão 42 não estão mais neste computador, então não podem ser mostrados.
+CHG_REFUSED_NONE: O cartão 42 não tem nenhum arquivo alterado.
+CHG_REFUSED_NO_FILE: O arquivo docs/notes.md não está na alteração do cartão 42.
+CHG_REFUSED_OLD_TEXT: Esta cópia do projeto não tem o texto antigo de um arquivo alterado, então nada é mostrado.
+CHG_REMOVED: 3 linhas removidas
+CHG_REMOVED_ONE: 3 linha removida
+CHG_RUNS: agora pode ser executado como programa
+CHG_RUNS_NO_MORE: não pode mais ser executado como programa
+CHG_SET: Código das alterações: 0123456789abcdef (as deste cartão)
+CHG_SET_SENT: Código das alterações: 0123456789abcdef (as que este cartão envia)
+CHG_WAITING: Um documento em espera não está entre estas alterações, então as linhas dele não aparecem aqui.
+CHG_WAS_LINK: antes era um atalho para outro arquivo
+CHG_WHOLE_SET: (todas as alterações)
+CHG_WHY_BIG: é grande demais para ser enviado
+CHG_WHY_KEY: parece ter uma chave
+CHG_WHY_KIND: não é um arquivo comum dentro do projeto
+CHG_WHY_MANY: há mais arquivos do que é possível enviar de uma vez
+CHG_WHY_NAME: um arquivo com este nome não pode ser enviado
+CHG_WHY_PROTECTED: o projeto protege este arquivo
+CHG_WHY_SETTINGS: tem a configuração de uma ferramenta
+CHG_WHY_TWICE: outro arquivo tem o mesmo nome, escrito de outro jeito
+CHG_WINDOWS: todas as linhas terminam no formato do Windows
+CHG_WORD_CHANGED: alterado
+CHG_WORD_NEW: novo
+CHG_WORD_REFUSED: recusado
+CHG_WORD_REMOVED: removido
+CHG_WORD_WAITING: em espera
 CMD_ATTACHMENTS: Arquivos esperando sua resposta: 3.
 CMD_CANCELLED: Pedido 3 cancelado.
 CMD_CANCEL_ALREADY: O pedido 3 já estava cancelado.

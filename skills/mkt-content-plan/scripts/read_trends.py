@@ -18,7 +18,7 @@ Prints JSON on stdout: {"scan_date", "today", "age_days", "max_age_days", "fresh
 "pillar", "angle", "material", "needs_material", "sources": [{"n", "url", "accessed"}]}], "not_taken": [{"id",
 "candidate", "pillar", "reason"}], "rejected": ["<R id>: <candidate>"]}.
 Exit 0 when the scan is fresh, 1 when it is stale (the JSON is printed all the same), 2 on a usage error (no file,
-no Date line, a Date after --today, a bad date), with the message on stderr.
+no Date line, a Date after --today, a bad date, no `## Passed` or `## Sources` heading), with the message on stderr.
 Standard library only; no network.
 """
 import argparse
@@ -124,9 +124,12 @@ def main(argv=None):
         fail(f"the scan's Date {scan} is after the planning date {today}")
     fresh = age <= MAX_AGE_DAYS
     pillars = {norm(x) for x in a.pillars.split("|") if x.strip()}
-    refs = sources(parts.get("Sources", []))
+    for heading in ("Passed", "Sources"):
+        if heading not in parts:
+            fail(f"{a.trends} has no `## {heading}` section")
+    refs = sources(parts["Sources"])
     usable, not_taken = [], []
-    for item in passed(parts.get("Passed", [])):
+    for item in passed(parts["Passed"]):
         pillar = field(item["lines"], "Pillar") or ""
         angle = field(item["lines"], "Angle") or ""
         if not fresh:
