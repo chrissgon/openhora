@@ -43,7 +43,7 @@ def test_the_person_writes_zero_reads_what_it_means_and_accepts_it(own, typed): 
     assert shown["written"] is False and listed(own["project"]) is None and "--limit-usd 0" in shown["next"]
     assert shown["limit_usd"] == 0 and shown["limit_tokens"] is None
     tries = lab.reference(OWN)["retries"] + 1
-    assert shown["no_limit"] == phrases.en("NO_LIMIT_NOTICE").format(model=OWN, tries=tries, ceiling="5.00").split("\n") and len(shown["no_limit"]) == 5
+    assert shown["no_limit"] == phrases.en("NO_LIMIT_NOTICE").format(model=OWN, tries=tries, ceiling="5.00 dollars").split("\n") and len(shown["no_limit"]) == 5
     assert shown["notice"] == phrases.en("MODEL_ADD_NOTICE").format(model=OWN) and f"up to {tries} times" in shown["no_limit"][1]
     assert add(own["project"], limit_usd=typed)["accepted"] is True
     [settings] = listed(own["project"]).values()

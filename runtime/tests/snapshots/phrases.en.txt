@@ -822,7 +822,9 @@ NOT_SENT_BACK: #12 cannot go back to be fixed. Only code that a review did not a
 NOT_STARTED: The planner agent may not start now: it is the only free slot. Nothing was done.
 NO_CARD: Act on the card sent to you (send /pending).
 NO_LIMIT_CONSENT: model-x works with no limit in money, as you chose. On a paid key, the limits of paid keys stay.
-NO_LIMIT_NOTICE: With 0, openhora takes away the limit in money of model-x, also when it goes on without you.\nOn a subscription, a task can use all that is left of your account, and can try up to <tries> times.\nOn a paid key it is real money, and the limits of paid keys stay.\nPlans you have already approved keep a limit: <ceiling> dollars for each task with no amount of its own. Approved routines that may use this model need your approval again.\nWork you started without a plan follows the new rule from its next task on.
+NO_LIMIT_KEPT_TOKENS: <amount> tokens
+NO_LIMIT_KEPT_USD: <amount> dollars
+NO_LIMIT_NOTICE: With 0, openhora takes away the limit in money of model-x, also when it goes on without you.\nOn a subscription, a task can use all that is left of your account, and can try up to <tries> times.\nOn a paid key it is real money, and the limits of paid keys stay.\nPlans you have already approved keep a limit: <ceiling> for each task with no amount of its own. Approved routines that may use this model need your approval again.\nWork you started without a plan follows the new rule from its next task on.
 NO_LIMIT_NO_PRICE: We do not know the price of this model: what it uses is shown in tokens, not in dollars.
 NO_MATCH: No source of this project seems to be about this. If you know which one it is, write @ and its name: 41, 42.
 NO_REPLY: (no reply)

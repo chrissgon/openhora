@@ -1,7 +1,11 @@
 {
   "package": "lower-task-limit",
   "table": {
-    "MODEL_LIMIT_ABOVE": "Uma tarefa do {model} pode custar no máximo {ceiling} dólares. Escreva um valor menor, ou 0 para ficar sem limite."
+    "MODEL_LIMIT_ABOVE": "Uma tarefa do {model} pode custar no máximo {ceiling} dólares. Escreva um valor menor, ou 0 para ficar sem limite.",
+    "NO_LIMIT_KEPT_USD": "{amount} dólares",
+    "NO_LIMIT_KEPT_TOKENS": "{amount} tokens"
   },
-  "same_as_english": []
+  "same_as_english": [
+    "NO_LIMIT_KEPT_TOKENS"
+  ]
 }

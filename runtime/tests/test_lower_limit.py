@@ -15,7 +15,7 @@ from test_flow_task_limits import approved_task, with_limit
 from test_model_choice import agent_of, tree  # noqa: F401  (a fixture)
 from test_no_limit import on_a_listed_model, plan_of
 from test_ops_flows import world  # noqa: F401  (the fixture of the flows' tests)
-from test_other_models import GATE, OWN, add, listed, outside, own  # noqa: F401  (fixtures)
+from test_other_models import GATE, NEXT, OWN, add, listed, outside, own  # noqa: F401  (fixtures)
 from test_request_money import approve, claim, money  # noqa: F401  (a fixture)
 from test_task_cost_total import given, plan_starts
 
@@ -183,6 +183,13 @@ def test_a_plan_approved_under_a_lower_amount_gets_the_ceiling_after_the_0_and_t
     assert "Plans you have already approved keep a limit: 5.00 dollars for each task with no amount of its own." in "\n".join(said)
     plan_starts(ran, "ok 0.01")
     assert ops.run_next(ran["path"])["status"] == "ok" and given(ran) == ["5.00"]
+
+
+@pytest.mark.parametrize("more, tokens", [({}, 5_000_000), ({"limit_use": 700_000}, 700_000)])
+def test_with_a_price_nobody_knows_the_notice_of_the_0_names_tokens_and_no_dollars(own, more, tokens):  # noqa: F811
+    said = "\n".join(add(own["project"], NEXT, price="unknown", limit_usd="0", **more)["no_limit"])
+    assert f"Plans you have already approved keep a limit: {tokens} tokens for each task with no amount of its own." in said
+    assert "dollars for each task" not in said
 
 
 def test_taking_out_a_lower_amount_ends_no_consent_and_stops_no_routine(mine):

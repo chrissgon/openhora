@@ -512,9 +512,12 @@ def other_model(project: str, model: str, price: str | None = None, price_source
     if free:      # what ends such a run beside the person
         asked = lab.reference(model)
         answer["time_limit"] = {"seconds_each_try": asked["timeout_seconds"], "tries": asked["retries"] + 1}
-        most = outside.get("task_ceiling_usd")      # what a plan approved before keeps; every model of the list and every adapter has one
-        answer["no_limit"] = phrases.text("NO_LIMIT_NOTICE", cfg, model=model, tries=asked["retries"] + 1,
-                                          ceiling=phrases.decimal(f"{most:.2f}", cfg) if most else "-").split("\n") + ([phrases.text("NO_LIMIT_NO_PRICE", cfg)] if bare else [])
+        # what a plan approved before keeps: the ceiling (every model of the list and every adapter has one), or, with a price nobody knows,
+        # the number of tokens, the one thing that stops such a run
+        most = outside.get("task_ceiling_usd")
+        kept = phrases.text("NO_LIMIT_KEPT_TOKENS", cfg, amount=settings.get("limit_tokens") or outside["run_token_budget"]) if bare else \
+            phrases.text("NO_LIMIT_KEPT_USD", cfg, amount=phrases.decimal(f"{most:.2f}", cfg) if most else "-")
+        answer["no_limit"] = phrases.text("NO_LIMIT_NOTICE", cfg, model=model, tries=asked["retries"] + 1, ceiling=kept).split("\n") + ([phrases.text("NO_LIMIT_NO_PRICE", cfg)] if bare else [])
     if not accept:
         return {**answer, "written": False, "next": core._command("other-model", project, model=model, price=price, price_source=price_source,
                                                                   limit_usd=limit_usd, limit_use=limit_use, web=web, accept=True)}
