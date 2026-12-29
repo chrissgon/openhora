@@ -16,6 +16,7 @@
 - A day is the weekday and the date of the slot. When every post is late, `progress` says only how many there are.
 - With one post, the week ends with the line of `progress`, not with "{count} posts are ready".
 - A text with a character nobody can see is printed with its code, as `changes` does; a clean text is exact.
+- Both operations are of the natural class `G` and internal (runtime/gated_ops.json), like `task-history`: the terminal and the page alone, never served in words, no confirmation sentence.
 - A reason with no sentence of its own is shown as its closed code, as the week's summary does.
 
 **Not done here.** The page itself. A way to drop a post the person will not publish: it stays listed as late, and counted.

@@ -4,17 +4,11 @@
     "operations_table.PUBLIC_MODULES": [
       "ops_posts_by_hand"
     ],
-    "natural_table.R": [
-      "posts-by-hand"
-    ],
     "mcp.CHANNEL_ARG": [
       "posts-by-hand",
       "posted"
     ],
-    "natural_table.W": [
-      "posted"
-    ],
-    "interpreter_coverage.NOT_SERVED": [
+    "interpreter_coverage.INTERNAL": [
       "posts-by-hand",
       "posted"
     ]
