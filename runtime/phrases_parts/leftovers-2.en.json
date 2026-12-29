@@ -1,0 +1,6 @@
+{
+  "package": "leftovers-2",
+  "table": {
+    "STEP_LEFT_A_PART_MAY_PASS": "This step says that part of its work is not done. The end of its text says what is missing. If it waits for you, you can release it anyway, cancel the request, or answer here to have the step go on."
+  }
+}

@@ -696,6 +696,7 @@ LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
 LEVEL_YOURS: You chose this size.
+LEVEL_YOURS_SECURITY: This change touches security. You chose this size.
 LINE_BROKE: Something went wrong, and I may not have finished what you asked. Before you send it again, send "/pending" to see what waits for you.
 LP_AGAIN_REJECT: I sent the approval request #42 again. To reject it, tap its button, or say "no" right after it.
 LP_AGAIN_RELEASE: I sent delivery #42 again. To release it, use its button.
@@ -1333,6 +1334,7 @@ STATE_WAIT_ITEM: plan "Quarterly review" (decision 42)
 STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
 STEP_DID_NOT_SAY: This step did not say whether it finished all of its work, so the work stopped here. Read below what it did. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART: This step says that part of its work is not done, so the work stopped here. The end of its text says what is missing. You can release it anyway, cancel the request, or answer here to have the step go on.
+STEP_LEFT_A_PART_MAY_PASS: This step says that part of its work is not done. The end of its text says what is missing. If it waits for you, you can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_START_AGAIN: Start this step again. If it stops in the same place, cancel this request.
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
