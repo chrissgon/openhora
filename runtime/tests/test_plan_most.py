@@ -138,6 +138,94 @@ def test_a_plan_on_a_model_with_no_limit_says_that_and_no_amount(tree, monkeypat
     assert "No limit in money on m" in card["body"] and "at most $" not in card["body"]
 
 
+# --- the money with no key, and the model of each task (the plan says its money and its model) ------------------------------
+
+
+NO_KEY = "No key for a model was found. Add one before the first task runs."
+
+
+def no_key(monkeypatch) -> None:
+    for name in ("M_KEY", "FM_KEY"):
+        monkeypatch.delenv(name)
+
+
+@pytest.mark.parametrize("own, usd", [(1.5, 1.5), (None, None)])
+def test_with_no_key_there_is_no_model_and_the_tasks_own_amount_holds(tree, monkeypatch, own, usd):
+    no_key(monkeypatch)
+    assert ops_large.most(core.context(str(tree["project"])), {"id": 1})({"max_cost_usd": own}) == usd
+
+
+def test_the_plan_says_the_model_of_each_task_and_the_ones_not_proven_here(tree, monkeypatch):
+    read_as(monkeypatch, **READ)
+    item = planned(tree)
+    held = item["payload"]["models"]
+    assert [(one["model"], one["tasks"]) for one in held] == [("m", ["a", "b", "c"])]
+    said = line(item["body"], "Model now: ")
+    assert said.startswith("Model now: m for tasks 1, 2, 3.")
+    assert ("Not yet proven on this machine: tasks" in said) is bool(held[0]["unproven"])
+    assert item["payload"]["plan_sha256"] == plan.plan_hash(item["payload"]["tasks"]), "the line is outside the hash"
+    monkeypatch.setattr(ops_large, "models_now", lambda *a: None)
+    bare = planned(tree)
+    assert "models" not in bare["payload"] and bare["payload"]["plan_sha256"] == item["payload"]["plan_sha256"]
+
+
+def test_where_nothing_is_proven_the_line_names_the_tasks(tree, monkeypatch):
+    monkeypatch.setattr(lab, "image", lambda: {"name": "standin", "digest": "sha256:" + "6" * 64, "platform": "linux/amd64"})
+    read_as(monkeypatch, level="standard", level_by="read", security=False, level_why="one place")
+    item = planned(tree)
+    assert line(item["body"], "Model now: ") == "Model now: fm for tasks 1, 2. Not yet proven on this machine: tasks 1, 2."
+
+
+def test_two_models_are_said_apart_and_only_the_unproven_tasks_are_named():
+    payload = {"tasks": [{"key": "a"}, {"key": "b"}, {"key": "c"}], "models": [{"model": "x", "tasks": ["a", "c"], "unproven": []},
+                                                                               {"model": "y", "tasks": ["b"], "unproven": ["b"]}]}
+    assert plan.models_line(payload) == "Model now: x for tasks 1, 3; y for tasks 2. Not yet proven on this machine: tasks 2."
+    payload["models"][1]["unproven"] = []
+    assert plan.models_line(payload) == "Model now: x for tasks 1, 3; y for tasks 2."
+
+
+def named(tree) -> dict:
+    """The plan of a flow the person names: no run of the router, so it needs no key."""
+    path = str(tree["project"])
+    out = ops.route(path, ops.request(path, "Invented.", title="Invented request")["request"], flow="demo")
+    return ops.pending(path, out["pending_id"])
+
+
+def test_a_task_with_no_key_beside_tasks_with_one_is_not_left_out_in_silence():
+    payload = {"tasks": [{"key": "a"}, {"key": "b"}], "models": [{"model": "x", "tasks": ["a"], "unproven": []}, {"model": None, "tasks": ["b"], "unproven": []}]}
+    assert plan.models_line(payload) == "Model now: x for tasks 1. No key was found for the model of tasks 2."
+
+
+def test_the_plan_names_the_tasks_whose_model_has_no_key(tree, monkeypatch):
+    real = ops_large.ops_models.route
+
+    def route(ctx, skill, meta, keys, task=None, **kwargs):
+        routing = real(ctx, skill, meta, keys, task, **kwargs)
+        return dict(routing, key_missing=True) if task["key"] == "b" else routing
+
+    monkeypatch.setattr(ops_large.ops_models, "route", route)
+    item = named(tree)
+    said = line(item["body"], "Model now: ")
+    assert " for tasks 1, 3." in said and said.endswith("No key was found for the model of tasks 2.")
+    assert [one["tasks"] for one in item["payload"]["models"] if one["model"] is None] == [["b"]]
+
+
+def test_with_no_key_the_plan_says_so(tree, monkeypatch):
+    no_key(monkeypatch)
+    item = named(tree)
+    assert NO_KEY in item["body"].split("\n") and "Model now:" not in item["body"]
+    assert [one["model"] for one in item["payload"]["models"]] == [None]
+
+
+def test_a_model_that_cannot_be_said_is_left_out_and_the_plan_is_made(tree, monkeypatch):
+    def broken(*a, **k):
+        raise core.OpsError("cannot be said", 2)
+
+    monkeypatch.setattr(ops_large.ops_models, "route", broken)
+    item = named(tree)
+    assert item["kind"] == "plan" and "models" not in item["payload"] and "Model now:" not in item["body"]
+
+
 # --- the page -----------------------------------------------------------------------------------------------------------------
 
 

@@ -608,8 +608,41 @@ def most_lines(payload: dict, cfg) -> list:
     return [phrases.text("PLAN_MOST", cfg, limit=phrases.decimal(f"{max(most):.2f}", cfg))] if most and all(most) else []
 
 
+POSTS_FOLDER = "docs/marketing/content/"      # an output under it: the task writes posts, each in its calendar row's language
+
+
+def writes_posts(tasks: list) -> bool:
+    """Whether a task's skill declares an output under POSTS_FOLDER. A skill whose folder cannot be read declares none."""
+    for skill in dict.fromkeys(t["skill"] for t in tasks if t.get("skill")):
+        try:
+            if any(path.startswith(POSTS_FOLDER) for path in skill_meta.declared(os.path.join(CHECKOUT, "skills", skill))["outputs"]):
+                return True
+        except (skill_meta.SkillError, OSError):
+            continue
+    return False
+
+
+def models_line(payload: dict) -> str:
+    """The sentence of the model each task would take now (the payload's `models`, ops_large.models_now), or "". The tasks are
+    said by their number in the plan's table. A None model holds the tasks whose model has no key: with no other entry, no key was
+    found at all, else they are named after the others. It is what holds now, never a promise: `auto`
+    chooses when the task runs."""
+    held = payload.get("models") or []
+    if not held:
+        return ""
+    if all(one["model"] is None for one in held):
+        return "No key for a model was found. Add one before the first task runs."
+    numbers = {t["key"]: n for n, t in enumerate(payload["tasks"], 1)}
+    said = lambda keys: ", ".join(map(str, sorted(numbers[k] for k in keys)))      # noqa: E731
+    out = "Model now: " + "; ".join(f"{one['model']} for tasks {said(one['tasks'])}" for one in held if one["model"]) + "."
+    unproven = [k for one in held for k in one["unproven"]]
+    out += f" Not yet proven on this machine: tasks {said(unproven)}." if unproven else ""
+    keyless = [k for one in held if one["model"] is None for k in one["tasks"]]
+    return out + (f" No key was found for the model of tasks {said(keyless)}." if keyless else "")
+
+
 def build(request: dict, tasks: list, route, source: str, limits: dict, past: list, flow=None, deliveries=None,
-          unrouted=None, bound=None, project_language=None, levels=None, most=None) -> dict:
+          unrouted=None, bound=None, project_language=None, levels=None, most=None, models=None) -> dict:
     """{"title", "body", "payload"} of the pending decision of kind `plan`. request is the request's row; route the
     route read from the router's reply (None for a flow the person named); source `router` or `named`; limits from
     the gate file; past the rows of task_runs of the plan's skills in this store. deliveries and unrouted (stage 6,
@@ -617,7 +650,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
     dates, flow_files.bind()'s "bound") adds the values the request gave and the dates, with their time zone, to the payload and
     to the plan's text: the tasks the hash covers already hold them. project_language is the key `language` of the project's
     configuration (None: not set, so `en`), which the plan's language line states for the tasks that asked for none. most(task) is
-    the most dollars a run of the task may use, or None when that is not known (runtime/ops_large.py)."""
+    the most dollars a run of the task may use, or None when that is not known (runtime/ops_large.py). models(tasks) is the payload's
+    `models`, what models_line says (ops_large.models_now); it is outside the hash."""
     if source not in ("router", "named"):
         raise PlanError("a plan's source is router or named")
     skills = list(dict.fromkeys(t["skill"] for t in tasks if t.get("skill")))
@@ -632,6 +666,8 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
     payload = {"source": source, "route": route, "flow": flow, "tasks": tasks, "limits": limits,
                "estimate": {"tasks": len(tasks), "runs_at_least": runs, "past": estimate_past},
                "plan_sha256": digest, "project_language": project_language or language.DEFAULT}
+    if writes_posts(tasks):
+        payload["posts"] = True
     several = deliveries is not None and len(deliveries) + len(unrouted or []) > 1
     if levels:   # per delivery of a flow with levels: {"delivery", "item", "level", "reason", "by", "security", "offers"}
         payload["levels"] = levels
@@ -691,6 +727,10 @@ def build(request: dict, tasks: list, route, source: str, limits: dict, past: li
         lines += ["", "Limits of a task: " + "; ".join(
             f"{', '.join(titles[k] for k in h['tasks'])}: " + (f"at most ${h['usd']:g} a run, new tries included, " if h["usd"] else "")
             + f"at most {h['seconds']} s a run" for h in held) + "."]
+    now = models([t for t in tasks if t.get("skill")]) if models else None
+    if now:
+        payload["models"] = now
+        lines += ["", models_line(payload)]
     if no_limit_line(tasks):
         lines += ["", no_limit_line(tasks)]
     if passes_line(tasks):
@@ -1093,7 +1133,8 @@ def _needed_refusal(skills: list, planned: list, refused: list, root: str, exist
 
 
 def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: str, *, pack, limits: dict,
-            past: list, forced=(), project_language=None, imported, exists=lambda path: False, large=None, mark=None, most=None) -> dict:
+            past: list, forced=(), project_language=None, imported, exists=lambda path: False, large=None, mark=None, most=None,
+            models=None) -> dict:
     """One plan from the routes of the deliveries, in the order listed (decision P3). routed is [{"item", "route",
     "reply"}], route None when the router asked or gave no route line, else read_route() with "checked". A delivery
     whose route is not valid, or names a skill that cannot be run (NotRunnable, also kept as "not_runnable"), goes to "unrouted" with the whole reply and gets no task.
@@ -1104,7 +1145,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
     `agent_why`; imported is the project's imported entries; None for every task when no area agent is configured). The language of a delivery's tasks is the request's own (the person's choice), else the one the
     router proposed for it (`language` of its route), else none; project_language is the project's setting, for the plan's line.
     large(tasks): what runtime/ops_large.py writes into the tasks of a delivery at the largest level, and says of their model.
-    mark(tasks): what the caller writes into the tasks before the hash (ops_models.mark_no_limit). most: as in build().
+    mark(tasks): what the caller writes into the tasks before the hash (ops_models.mark_no_limit). most, models: as in build().
     Returns {"plan": build(...) or None when no task, "tasks", "deliveries", "unrouted"}."""
     several = len(routed) > 1
     forced = list(forced or [])
@@ -1166,7 +1207,7 @@ def combine(request: dict, routed: list, flows: dict, agent_skills: dict, root: 
         mark(tasks)
     if tasks:
         built = build(request, tasks, shown, "router", full, past, flow=flow, deliveries=deliveries, unrouted=unrouted,
-                      project_language=project_language, levels=levels, most=most)
+                      project_language=project_language, levels=levels, most=most, models=models)
     return {"plan": built, "tasks": tasks, "deliveries": deliveries, "unrouted": unrouted, "limits": full}
 
 

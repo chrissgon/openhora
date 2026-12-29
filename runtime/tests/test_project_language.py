@@ -111,14 +111,26 @@ def test_the_run_paragraph_holds_the_keep_rule_and_says_only_this_line_sets_the_
 
 
 def test_a_plan_line_names_the_projects_language_or_the_requested_one_or_the_groups():
-    assert language.plan_line([None, None], "pt-BR") == "Language: pt-BR"
-    assert language.plan_line([None], None) == "Language: en"
-    assert language.plan_line(["en", "en"], "pt-BR") == "Language: en (requested)"
-    assert language.plan_line([None, "en", None], "pt-BR") == "Language: pt-BR for tasks 1, 3; en (requested) for task 2"
-    assert language.plan_line([], "pt-BR") == "Language: pt-BR"
+    assert language.plan_line([None, None], "pt-BR") == "Language of the documents: pt-BR"
+    assert language.plan_line([None], None) == "Language of the documents: en"
+    assert language.plan_line(["en", "en"], "pt-BR") == "Language of the documents: en (requested)"
+    assert language.plan_line([None, "en", None], "pt-BR") == "Language of the documents: pt-BR for tasks 1, 3; en (requested) for task 2"
+    assert language.plan_line([], "pt-BR") == "Language of the documents: pt-BR"
     payload = {"tasks": [{"language": "en"}, {"step": "ingest"}, {"language": "en"}], "project_language": "pt-BR"}
-    assert language.payload_line(payload) == "Language: en (requested)", "a step task is code: it has no language"
-    assert language.payload_line({"tasks": [{"language": "es"}, {}], "project_language": "pt-BR"}) == "Language: es (requested) for task 1; pt-BR for task 2"
+    assert language.payload_line(payload) == "Language of the documents: en (requested)", "a step task is code: it has no language"
+    assert language.payload_line({"tasks": [{"language": "es"}, {}], "project_language": "pt-BR"}) == "Language of the documents: es (requested) for task 1; pt-BR for task 2"
+
+
+def test_a_plan_that_writes_posts_says_that_a_post_keeps_the_language_of_its_row():
+    posts = "Each post is written in the language the calendar gives it."
+    assert language.plan_line([None], "en", posts=True) == "Language of the documents: en. " + posts
+    assert language.payload_line({"tasks": [{}], "project_language": "pt-BR", "posts": True}) == "Language of the documents: pt-BR. " + posts
+    task = lambda skill: {"key": skill, "skill": skill, "title": "x", "text": "x", "depends_on": [], "milestone": False, "web": False}  # noqa: E731
+    built = lambda skill: plan.build({"id": 1, "title": "x", "text": "x"}, [task(skill)], None, "named",  # noqa: E731
+                                     {"max_running": 1, "timeout_seconds": 60, "retries": 0}, [])
+    with_posts, without = built("mkt-social-copy"), built("design-brief")
+    assert with_posts["payload"]["posts"] is True and "Language of the documents: en. " + posts in with_posts["body"].split("\n")
+    assert "posts" not in without["payload"] and "Language of the documents: en" in without["body"].split("\n")
 
 
 def test_the_requested_language_is_a_field_of_each_task_that_runs_a_skill_and_the_plan_hash_covers_it():
@@ -200,7 +212,7 @@ def test_a_requested_language_goes_from_the_request_to_the_plan_the_hash_the_tas
     item = made["item"]
     tasks = item["payload"]["tasks"]
     assert [t["language"] for t in tasks] == ["en", "en"], "each task of the plan carries it"
-    assert "Language: en (requested)" in item["body"].splitlines() and item["payload"]["project_language"] == "pt-BR"
+    assert "Language of the documents: en (requested)" in item["body"].splitlines() and item["payload"]["project_language"] == "pt-BR"
     assert plan.plan_hash(tasks) == item["payload"]["plan_sha256"]
     assert plan.plan_hash([{k: v for k, v in t.items() if k != "language"} for t in tasks]) != item["payload"]["plan_sha256"]
     approved = ops.approve(path, made["pending"], sha256=item["payload"]["plan_sha256"])
@@ -218,7 +230,7 @@ def test_without_a_request_the_projects_key_decides_the_plan_line_and_the_runs_l
     configure(chat_tree, language="pt-BR")
     seen = kept_prompts(monkeypatch)
     made = planned(chat_tree)
-    assert "Language: pt-BR" in made["item"]["body"].splitlines() and all("language" not in t for t in made["item"]["payload"]["tasks"])
+    assert "Language of the documents: pt-BR" in made["item"]["body"].splitlines() and all("language" not in t for t in made["item"]["payload"]["tasks"])
     ops.approve(path, made["pending"], sha256=made["item"]["payload"]["plan_sha256"])
     first = ops.run_next(path)
     assert first["status"] == "ok" and seen[-1].count(PROJECT_PT) == 1 and "(requested)" not in seen[-1]
@@ -233,7 +245,7 @@ def test_a_project_that_sets_no_language_gets_english_in_every_task_run_and_the_
     path = str(chat_tree["project"])
     seen = kept_prompts(monkeypatch)
     made = planned(chat_tree)
-    assert "Language: en" in made["item"]["body"].splitlines()
+    assert "Language of the documents: en" in made["item"]["body"].splitlines()
     assert '"project_language": "en"' in router_prompt(chat_tree)
     ops.approve(path, made["pending"], sha256=made["item"]["payload"]["plan_sha256"])
     ops.run_next(path)
@@ -267,11 +279,11 @@ def test_a_proposal_from_the_router_is_on_the_card_in_the_task_rows_after_approv
     seen = kept_prompts(monkeypatch)
     reply(chat_tree, FLOW + "Language: en\n")
     out = say(chat_tree, "Write the market spec in English for the invented studio.")
-    assert "Language: en (requested)" in out["reply"].splitlines(), "the conversation's reply shows it before the estimate"
+    assert "Language of the documents: en (requested)" in out["reply"].splitlines(), "the conversation's reply shows it before the estimate"
     lines = out["reply"].splitlines()
-    assert lines.index("Language: en (requested)") < next(i for i, line in enumerate(lines) if pk.said(line, "PLAN_ESTIMATE", PT)), "the estimate line is the project's language (pt-BR), LR-1"
+    assert lines.index("Language of the documents: en (requested)") < next(i for i, line in enumerate(lines) if pk.said(line, "PLAN_ESTIMATE", PT)), "the estimate line is the project's language (pt-BR), LR-1"
     item = ops.pending(path, out["pending_id"])
-    assert "Language: en (requested)" in item["body"].splitlines() and [t["language"] for t in item["payload"]["tasks"]] == ["en", "en"]
+    assert "Language of the documents: en (requested)" in item["body"].splitlines() and [t["language"] for t in item["payload"]["tasks"]] == ["en", "en"]
     request = next(r for r in rows(chat_tree) if r["id"] == out["request_id"])
     assert request["language"] is None, "a proposal is not the person's recorded choice: it is on the plan, which they approve by its hash"
     ops.approve(path, out["pending_id"], sha256=item["payload"]["plan_sha256"])
@@ -283,7 +295,7 @@ def test_a_proposal_from_the_router_is_on_the_card_in_the_task_rows_after_approv
 def test_a_reply_with_no_language_line_shows_the_projects_language(chat_tree):
     configure(chat_tree, language="pt-BR")
     out = say(chat_tree, REQUEST)
-    assert "Language: pt-BR" in out["reply"].splitlines() and "(requested)" not in out["reply"]
+    assert "Language of the documents: pt-BR" in out["reply"].splitlines() and "(requested)" not in out["reply"]
 
 
 def test_an_explicit_choice_ignores_the_routers_line(chat_tree):
@@ -291,7 +303,7 @@ def test_an_explicit_choice_ignores_the_routers_line(chat_tree):
     reply(chat_tree, FLOW + "Language: en\n")
     made = planned(chat_tree, language="pt-BR")
     assert [t["language"] for t in made["item"]["payload"]["tasks"]] == ["pt-BR", "pt-BR"]
-    assert "Language: pt-BR (requested)" in made["item"]["body"].splitlines()
+    assert "Language of the documents: pt-BR (requested)" in made["item"]["body"].splitlines()
     assert ops.pending(path, made["pending"])["payload"]["plan_sha256"] == made["item"]["payload"]["plan_sha256"]
 
 
@@ -321,7 +333,7 @@ def test_an_answer_to_the_routers_question_never_sets_the_language(chat_tree):
     answered = say(chat_tree, "The clinic project. Write the spec in English.")
     assert answered["request_id"] == asked["request_id"]
     item = ops.pending(path, answered["pending_id"])
-    assert all("language" not in t for t in item["payload"]["tasks"]) and "Language: pt-BR" in item["body"].splitlines()
+    assert all("language" not in t for t in item["payload"]["tasks"]) and "Language of the documents: pt-BR" in item["body"].splitlines()
     assert '"project_language": "pt-BR"' in router_prompt(chat_tree)
 
 
@@ -410,4 +422,4 @@ def test_the_backlog_subtasks_a_delivery_spawns_carry_its_language_and_the_card_
     out = ops._backlog_subtasks(ctx, {"parent_id": made["request"], "language": "es", "key": "d2-backlog"})
     assert [(t["key"], t["language"]) for t in created] == [("t-1", "es")], "inside the limit: the second delivery's language"
     card = ops.pending(path, out["pending_id"])
-    assert card["kind"] == "acceptance" and "Language: es (requested)" in card["body"].splitlines()
+    assert card["kind"] == "acceptance" and "Language of the documents: es (requested)" in card["body"].splitlines()

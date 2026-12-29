@@ -10,6 +10,8 @@
                          returns {"model", "model_note"}: the model its code step would run on now, and the phrase that says
                          what is known of it at this size; {} when no model could start now, so that the card names none
   most(ctx, request)     the function build calls with one task: the dollars of the limit its run will be given (REAL-JOB-2)
+  models_now(ctx, request)  the function build calls with the tasks that run a skill: the model each would take now, and the
+                         ones not proven on this machine (the plan's payload `models`, outside its hash)
 
 A model the person named (on the plan, the request's, the agent's, the project's default) is never replaced. The model is in the tasks, so
 it is in the hash the person approves. It is a choice and not a proof: whether a run is released stays with
@@ -19,6 +21,7 @@ Sibling of runtime/ops.py; no shell imports this file. Standard library only. Ru
 """
 from __future__ import annotations
 
+import os
 import sys
 
 import autonomy
@@ -30,6 +33,7 @@ import ops_runs
 import other_models
 import plan
 import request_money
+import skill_meta
 
 CHOSEN, NOT_FINISHED, NOT_TESTED = "LARGE_CHOSEN", "LARGE_NOT_FINISHED", "LARGE_NOT_TESTED"
 
@@ -81,8 +85,8 @@ def models(ctx: dict, request: dict):
 def most(ctx: dict, request: dict):
     """The function of the module's docstring. The limit is the run's own (ops_runs.task_limits), for the model the task names. A task on
     `auto` names none: the greatest limit among the models with a key, since any of them may be chosen. What is left of an agent's day
-    can only make it less. None when one of those models has no limit or its price is not known, or when there is none. It is what holds
-    now: the run reads the settings again."""
+    can only make it less. None when one of those models has no limit or its price is not known. With no model to ask (no key),
+    the task's own `max_cost_usd`, which holds whatever the model, or None. It is what holds now: the run reads the settings again."""
     per_run, kept = ctx["cfg"]["raw"].get("max_cost_usd_per_run", ops_runs.PER_RUN_USD), {}
 
     def limit(task: dict, model: str):
@@ -106,7 +110,35 @@ def most(ctx: dict, request: dict):
         except (core.OpsError, lab.LabError) as e:
             print(f"the limit of a task could not be said: {core.place(e)}", file=sys.stderr)
             return None
-        return max(found) if found and all(found) else None
+        if not named:
+            return task.get("max_cost_usd")
+        return max(found) if all(found) else None
+
+    return of
+
+
+def models_now(ctx: dict, request: dict):
+    """The function of the module's docstring: [{"model", "tasks", "unproven"}] (keys of tasks), from ops_models.route, which the
+    run uses too. The tasks whose model has no key are in one entry whose "model" is None, the last one. A task whose model cannot be said is left out: the plan is always made."""
+
+    def of(tasks: list) -> list:
+        now, keyless, keys = {}, [], None
+        for t in tasks:
+            try:
+                keys = keys or core._keys()
+                meta = skill_meta.declared(os.path.join(core.ROOT, "skills", t["skill"]))
+                routing = ops_models.route(ctx, t["skill"], meta, keys, dict(t, parent_id=request["id"]))
+            except (core.OpsError, lab.LabError, skill_meta.SkillError, OSError) as e:
+                print(f"the model of a planned task could not be said: {core.place(e)}", file=sys.stderr)
+                continue
+            if routing["key_missing"]:
+                keyless.append(t["key"])
+                continue
+            one = now.setdefault(routing["model"], {"model": routing["model"], "tasks": [], "unproven": []})
+            one["tasks"].append(t["key"])
+            if not routing["proven"]:
+                one["unproven"].append(t["key"])
+        return list(now.values()) + ([{"model": None, "tasks": keyless, "unproven": []}] if keyless else [])
 
     return of
 

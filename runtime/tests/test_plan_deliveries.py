@@ -490,7 +490,7 @@ def test_the_acceptance_card_of_a_delivery_routed_again_after_its_brief_shows_th
     approve(tree, out["pending_id"])
     after = run_and_release(tree)["after"]["reroute"]
     accept = ops.pending(path, after["pending_id"])
-    assert "Language: es (requested)" in accept["body"].splitlines()
+    assert "Language of the documents: es (requested)" in accept["body"].splitlines()
     assert [t.get("language") for t in accept["payload"]["tasks"]] == ["es", "es"]
 
 
