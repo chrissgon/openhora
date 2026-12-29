@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import sys
 
+import autonomy
 import lab
 import large_code
 import ops_core as core
@@ -32,9 +33,18 @@ import plan
 CHOSEN, NOT_FINISHED, NOT_TESTED = "LARGE_CHOSEN", "LARGE_NOT_FINISHED", "LARGE_NOT_TESTED"
 
 
+def review_note(tasks: list) -> dict:
+    """{"review_note": the phrase that says the lab has not tested the model of the added review} for a model the gate file does not list, else {}."""
+    model = next((t.get("model") for t in tasks if autonomy.last_review(t)), None)
+    try:
+        return {"review_note": "REVIEW_NOT_TESTED"} if model and lab.outside_entry(model) is not None else {}
+    except lab.LabError:      # no gate file to ask: nothing is said
+        return {}
+
+
 def models(ctx: dict, request: dict):
     """The function of the module's docstring, for one request. The keys and the record are read once, and only when a delivery
-    is large. A record that cannot be read chooses nothing: the plan is still made, and its card warns."""
+    is large. With "review_note" (review_note) when the review the person added is by a model the lab has not tested. A record that cannot be read chooses nothing: the plan is still made, and its card warns."""
     kept = {}
 
     def known() -> dict:
@@ -48,6 +58,9 @@ def models(ctx: dict, request: dict):
         return kept
 
     def write(tasks: list) -> dict:
+        return {**work(tasks), **review_note(tasks)}
+
+    def work(tasks: list) -> dict:
         facts = known()
         for t in (t for t in tasks if t.get("skill")):
             word, _ = ops_models.resolve(ctx, dict(t, parent_id=request["id"]))

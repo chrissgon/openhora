@@ -1,0 +1,6 @@
+{
+  "package": "real-review-4",
+  "table": {
+    "REVIEW_NOT_TESTED": "We have not tested {model}, which does the review. Read its review with care."
+  }
+}
