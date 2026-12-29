@@ -198,6 +198,18 @@ def counted_usd(outputs: str):
     return None if _count(meter.get("unknown_responses")) != 0 or _count(meter.get("in_flight")) != 0 or meter.get("failed") is True else float(usd)
 
 
+def metered_dollars(run_dir):
+    """The dollars the key proxy counted for one run, all its starts together (counted_usd of outputs/ and of each attempt set aside), at the
+    prices in force when it ran; a start that never began (_never_started) spent none. None when another has no whole count in dollars: a run
+    limited in tokens alone has none, nor one that was stopped before its count was whole."""
+    if not isinstance(run_dir, str) or not os.path.isabs(run_dir) or not os.path.isdir(run_dir):
+        return None
+    kept = [n for n in sorted(os.listdir(run_dir)) if n.startswith(ATTEMPT_PREFIXES) and not os.path.islink(os.path.join(run_dir, n))]
+    starts = [os.path.join(run_dir, *folder, "outputs") for folder in [(), *((n,) for n in kept)]]
+    found = [0.0 if _never_started(outputs) else counted_usd(outputs) for outputs in starts]
+    return None if None in found else sum(found)
+
+
 def _never_started(outputs: str) -> bool:
     """True for an attempt that failed before anything could call the model (the key proxy or its network could not start): its
     folder holds no meter.json, timing.json or stream.jsonl, and its error.log begins as the executor's own failure is written,
@@ -292,7 +304,7 @@ def day_of(started_at) -> str:
     return moment.astimezone().date().isoformat()
 
 
-def summary(runs, table: dict, since=None, *, today=None, max_days: int = price_table.MAX_AGE_DEFAULT, names_of=None) -> list:
+def summary(runs, table: dict, since=None, *, today=None, max_days: int = price_table.MAX_AGE_DEFAULT, names_of=None, own=None) -> list:
     """Rows by day, agent, model and adapter, oldest day first: {"day", "agent", "model", "adapter", "runs",
     "tokens", "recorded_usd", "recomputed_usd", "unknown_runs", "lower_bound_runs", "price"}.
 
@@ -304,7 +316,11 @@ def summary(runs, table: dict, since=None, *, today=None, max_days: int = price_
     None when the model has no price or any run of the group has no usage (usage_of); `unknown_runs` is the number
     of runs of the group with no usage; `lower_bound_runs` the number whose key proxy could not count every answer (their
     tokens are a lower bound, and the run's own report is never read in their place); `price` is {"source", "accessed",
-    "age_days", "stale"} of the model's entry in the table (runtime/prices.py, summary), else None."""
+    "age_days", "stale"} of the model's entry in the table (runtime/prices.py, summary), else None.
+    own: the models the person added, {model: {"price": the price they typed as an entry of the table, or None, "price_from": "you" for that
+    price, "unknown" when they said that nobody knows it, None when the table has it}}. The dollars of such a model, and of one the table does not
+    price, are those its key proxy counted (metered_dollars): each model of the run, the small ones too, at its own price of that day. A run with no
+    whole count in dollars then counts in `unknown_runs`, unless nobody knows the price. The row has "price_from" when it is "you" or "unknown"."""
     today = today or datetime.date.today()
     groups = {}
     for run in runs:
@@ -323,13 +339,21 @@ def summary(runs, table: dict, since=None, *, today=None, max_days: int = price_
         usages = [None if nothing_known(u) else u for u in usages]  # and no cost: zero counted is not zero spent
         unknown = sum(1 for u in usages if u is None)
         price = price_table.price_of(table, names_of(model) if names_of else [model])
-        costs_of = [] if price is None or unknown else [recompute(u, price) for u in usages]
+        added = (own or {}).get(model)
+        said = added["price_from"] if added else None
+        if added or price is None:
+            costs_of = [metered_dollars(r.get("run_dir")) for r in members]
+            price = added["price"] if said else price
+            if price is not None or any(c is not None for c in costs_of):
+                unknown = costs_of.count(None)      # the runs that take the dollars of the group away
+        else:
+            costs_of = [] if unknown else [recompute(u, price) for u in usages]
         recomputed = round(sum(costs_of), 6) if costs_of and None not in costs_of else None
         rows.append({"day": day, "agent": agent, "model": model, "adapter": adapter, "runs": len(members),
                      "tokens": sum(tokens) if tokens else None,
                      "recorded_usd": round(sum(costs), 6) if costs else None, "recomputed_usd": recomputed,
                      "unknown_runs": unknown, "lower_bound_runs": lower_bound,
-                     "price": price_table.summary(price, today, max_days)})
+                     "price": price_table.summary(price, today, max_days), **({"price_from": said} if said else {})})
     return rows
 
 

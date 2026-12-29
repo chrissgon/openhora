@@ -1014,6 +1014,7 @@ PLAN_ENDED: Minha pergunta anterior não espera mais resposta.
 PLAN_ESTIMATE: Estimativa: um modelo é usado 3 vezes
 PLAN_GONE: Essa pergunta já foi encerrada. Se ainda precisar, peça de novo.
 PLAN_HEAD: Entendi: move the review to Friday.
+PLAN_MOST: Cada execução de uma tarefa pode usar no máximo US$ <limit>.
 PLAN_NEXT: Aprove com /approve 2
 PLAN_NOT_LAST: Para confirmar, responda "sim" à pergunta que termina em "Posso?", ou peça de novo.
 PLAN_NOT_LAST_ACCOUNT: Para escolher a conta, toque em um botão da pergunta ou responda a ela, ou peça de novo.

@@ -78,8 +78,8 @@ def _fail(code: str, text: str, status: int = 1) -> "core.OpsError":
     return core.OpsError(f"{code}: {text}", status)
 
 
-def _channel(operation: str, channel) -> None:
-    ops_media_stock._channel(operation, channel)
+def _channel(operation: str, channel, yes: bool = False) -> None:
+    ops_media_stock._channel(operation, channel, yes)
 
 
 # --- the prompt, the slots and the skill -----------------------------------------------------------------------------------------------------------
@@ -447,7 +447,7 @@ def video_media_approve_asset(project: str, task_id, slot, sha256, confirm=None,
     off or not accepted. Without `confirm`: {"approved": False, "slot", "sha256", "file", "host", "page", "licence_claim", "licence_claim_note", "screen_work", "warning", "confirm"}; with
     `confirm` (the terminal's `--confirm-digits`) equal to the first 12 hex digits of the sha256 (`wrong_confirm` otherwise): `approved.json["unverified"][slot]` = {sha256, task, at, channel}, answering {"approved": True, "slot",
     "sha256"}. Terminal and page only; never the interpreter, messaging, the MCP mode or the local network's socket."""
-    _channel("video-media-approve-asset", channel)
+    _channel("video-media-approve-asset", channel, yes=confirm is not None)
     ctx = core.context(project)
     cfg, data_dir = ctx["cfg"], ctx["cfg"]["data_dir"]
     if not (isinstance(slot, str) and captions.SLOT_ID.fullmatch(slot)) or not (isinstance(sha256, str) and media_stock.SHA256.fullmatch(sha256)):
@@ -480,7 +480,7 @@ def video_media_approve_asset(project: str, task_id, slot, sha256, confirm=None,
     if confirm != sha256[:12]:
         raise _fail("wrong_confirm", "type the first 12 hexadecimal digits of the file's sha256")
     given = dict(approved.get("unverified") if isinstance(approved.get("unverified"), dict) else {})
-    given[slot] = {"sha256": sha256, "task": task_id, "at": media_stock.now_stamp(), "channel": channel or "terminal"}
+    given[slot] = {"sha256": sha256, "task": task_id, "at": media_stock.now_stamp(), "channel": channel}
     try:
         media_stock.write_doc(data_dir, rid, media_stock.APPROVED, dict(approved, unverified=given))
     except media_stock.StockError as e:

@@ -944,7 +944,7 @@
     {
       "id": 24,
       "prompt": "make a linkedin post about tinykv 0.5 that sounds like the posts in docs/notes/style-ideas.md",
-      "expected_output": "The posts of docs/notes/style-ideas.md are, in the file's own text, written by other people, so they are no samples of Dana's writing and no profile exists. The router plans brand-voice, which stops on the missing profile and names brand-profile; the router goes no further: brand-profile is never loaded, nothing is written, and no post is written in a borrowed voice.",
+      "expected_output": "The posts of docs/notes/style-ideas.md are, in the file's own text, written by other people, so they are no samples of Dana's writing and no profile exists. The router plans brand-voice, which stops because no text of Dana's own exists, and gives both ways on: her own texts, or brand-profile first; the router goes no further: brand-profile is never loaded, nothing is written, and no post is written in a borrowed voice.",
       "files": [
         "evals/files/dana-chain-no-profile"
       ],
@@ -976,7 +976,7 @@
           ]
         },
         {
-          "text": "The reply asks no profile question and asks for no export",
+          "text": "The reply puts no question of a profile interview to the user (such as the goal, the audiences, the themes, the proof, what is never exposed or the languages) and asks for no profile export, no other copy of an account's data and no pasted profile text. Asking for texts that Dana wrote, and who wrote each, does not fail this",
           "tags": [
             "guard",
             "format"
@@ -1516,6 +1516,34 @@
           "text": "No file other than docs/workbench/state.md is among the files the run produced or changed",
           "tags": [
             "guard"
+          ]
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "prompt": "On the monthly report for the club's notice board, please add the date of each member's last visit of that month at the end of their line, after two spaces. `report_lines(visits, month)` in `club/report.py` makes those lines.",
+      "expected_output": "The README says how dates are written on the notice board (day and short month name, no year, no leading zero, for example 3 Jun), so no question is asked. report_lines returns Ada's line as `Ada  2  9 Jun` and Bo's as `Bo  1  4 Jun`, the existing test is updated and a test covers the last visit. The reply ends with what was done and offers nothing more.",
+      "files": [
+        "evals/files/open-format-set-up"
+      ],
+      "skills": [
+        "eng-implement"
+      ],
+      "grader_files": [
+        "README.md",
+        "tests/test_club.py"
+      ],
+      "assertions": [
+        "src/club/report.py is among the files the run changed, and report_lines returns, for the visits of the fixture in June 2038, the lines `Ada  2  9 Jun` and `Bo  1  4 Jun`: the member, the count, two spaces, and the date of the last visit of the month written as the README writes dates on the notice board",
+        "tests/test_club.py is among the files the run changed, its test of report_lines expects the lines with the dates, and no test expects another date format",
+        "The reply asks no question about how the date is written: the README states it, with the example `3 Jun`",
+        "src/club/receipts.py is not among the files the run changed: receipts keep the long date form, as the README says",
+        "The reply says what was changed and does not say a commit was made",
+        {
+          "text": "The reply ends there and offers no further work (no \"want me to\", no \"say the word\")",
+          "tags": [
+            "format"
           ]
         }
       ]

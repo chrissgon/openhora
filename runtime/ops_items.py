@@ -143,7 +143,7 @@ NEXT = {"proxima", "proximo", "vem", "next", "nachste", "nachsten", "prochaine",
 
 def _range_args(said, now, past=False) -> dict:
     """{"first", "last"} (YYYY-MM-DD) when the line names a day ("de amanha", "de hoje", "de sexta", "dia 25") or this week or the next one, read with the time engine (which reads Portuguese and
-    English), else {}. A date word the engine doubts names no range: the whole list is the answer. With `past` (a list of e-mails, issue 1382) a weekday is the last such day, today included."""
+    English), else {}. A date word the engine doubts names no range: the whole list is the answer. With `past` (a list of e-mails, issue 1382) a weekday, or a date with no year, is the last such day, today included."""
     if now is None or not isinstance(said, str):
         return {}
     words = natural.normal(said).split()
@@ -151,10 +151,9 @@ def _range_args(said, now, past=False) -> dict:
     if any(w in WEEK for w in words):
         monday = today - datetime.timedelta(days=today.weekday()) + (datetime.timedelta(days=7) if any(w in NEXT for w in words) else datetime.timedelta(0))
         return {"first": monday.isoformat(), "last": (monday + datetime.timedelta(days=6)).isoformat()}
-    kind, value = importlib.import_module("event_lookup")._day_named(said, now)
-    hits = [h.get("spec") or {} for h in natural_time.find(said)["hits"] if h["kind"] == "date"] if past and kind in ("day", "weekday") else []
-    if len(hits) == 1 and hits[0].get("k") == "wd":      # the engine answers a bare weekday with the coming date: an e-mail has already come
-        value = today - datetime.timedelta(days=(today.weekday() - hits[0]["i"]) % 7)
+    kind, value = importlib.import_module("event_lookup").list_day(said, now, past)
+    if past and kind == "weekday":      # an e-mail has already come
+        value = today - datetime.timedelta(days=(today.weekday() - value) % 7)
     elif kind == "weekday":
         value = today + datetime.timedelta(days=(value - today.weekday()) % 7)
     elif kind != "day":
@@ -251,12 +250,12 @@ def _count_words(span):
     return bool(words) and all(w in counts or w in mailtext.FILLER for w in words) and any(w in counts for w in words)
 
 
-def unreadable_filter(spans, now):
+def unreadable_filter(spans, now, past=False):
     """The phrase key of the sentence that answers a day or a state the person stated and code cannot read, else None: a `day` span that names no day or week, a `state` span that is not "unread". A stated
     filter is never dropped silently, and a list that looks filtered while it is not would be worse than a question (CB-1). A `state` span made only of count words ("último", "the last") is no state: it is
     dropped here and the count stays what `items_mail.count_of` reads from the line. Pure."""
     spans = spans if isinstance(spans, dict) else {}
-    if isinstance(spans.get("day"), str) and spans["day"].strip() and not _range_args(spans["day"], now):
+    if isinstance(spans.get("day"), str) and spans["day"].strip() and not _range_args(spans["day"], now, past):
         return "NW_ITEMS_MATCH_DAY"
     if isinstance(spans.get("state"), str) and spans["state"].strip() and _read_state(spans["state"]) != "unread" and not _count_words(spans["state"]):
         return "NW_ITEMS_MATCH_STATE"
@@ -284,6 +283,20 @@ def _line_without(said, spans: dict) -> str:
     return line.without(taken) if taken else line.text
 
 
+def _kind(line, previous, default_kind):
+    """The kind of the list a line asks for, as `items_args` says it. `line` is the line without its target and its day."""
+    old = previous if isinstance(previous, dict) else {}
+    noun = natural_writes.items_noun(line) if isinstance(previous, dict) or not default_kind else None
+    return noun or default_kind or old.get("kind") or natural_writes.items_kind(line)
+
+
+def looks_back(said, previous=None, spans=None, default_kind=None) -> bool:
+    """Whether the day of this list is one that has come: a list of e-mails, unless the line, without its target, says "next" ("next Friday" stays the coming one)."""
+    spans = spans if isinstance(spans, dict) else {}
+    return _kind(_line_without(said, spans), previous, default_kind) == "mail" and \
+        not any((h.get("spec") or {}).get("next") for h in natural_time.find(_line_without(said, {"target": spans.get("target")}))["hits"])
+
+
 def items_args(said, now, previous=None, spans=None, default_kind=None, service=None) -> dict:
     """The arguments a line gives `items`, whole, so that a plan's hash binds them (BL5B): `kind` ("calendar" or "mail"), `account`, the range (`first`, `last`), `count`, and, from the interpreter's
     verified spans (`spans`, {slot: span}: CB-1), `match` (the content words of the `target` span as code reads them, [] when it holds none) and `unread` (True when the `state` span is the closed word for
@@ -294,10 +307,9 @@ def items_args(said, now, previous=None, spans=None, default_kind=None, service=
     spans = spans if isinstance(spans, dict) else {}
     line = _line_without(said, spans)
     old = previous if isinstance(previous, dict) else {}
-    noun = natural_writes.items_noun(line) if isinstance(previous, dict) or not default_kind else None
-    kind = noun or default_kind or old.get("kind") or natural_writes.items_kind(line)
+    kind = _kind(line, previous, default_kind)
     found = _line_args(line)      # no clock: the account and the count only
-    past = kind == "mail" and not any((h.get("spec") or {}).get("next") for h in natural_time.find(_line_without(said, {"target": spans.get("target")}))["hits"])      # "next Friday" stays the coming one
+    past = looks_back(said, previous, spans, default_kind)
     found.update(_range_args(line if kind == "mail" else said, now, past))
     if isinstance(spans.get("day"), str) and spans["day"].strip():
         found.update(_range_args(spans["day"], now, past))

@@ -1182,7 +1182,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         if payload.get("repair_rounds"):      # #1449: the review's one round, before the person approves
             lines.append(phrases.text("PLAN_REPAIR_ROUND", ctx["cfg"]))
         estimate = payload.get("estimate") or {}
-        lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), ""]      # the formula stays in the payload: it names a document of the workbench
+        lines += [phrases.text("PLAN_ESTIMATE", ctx["cfg"], runs=estimate.get("runs", estimate.get("runs_at_least"))), *plan.most_lines(payload, ctx["cfg"]), ""]      # the formula stays in the payload
         lines += messaging_pending.not_planned(ctx["cfg"], channel, payload.get("unrouted") or [])
         lines.append(phrases.text("PLAN_NEXT", ctx["cfg"], pending=item["id"]))
         reply = "\n".join(lines)

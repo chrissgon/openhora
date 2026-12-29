@@ -286,19 +286,19 @@ def test_adding_changing_or_removing_the_file_stops_the_next_fire_and_names_the_
     assert routine(world, rid)["state"] == "stopped" and fires(world, rid)[0]["status"] == "asked"
     shown = ops.routine_approve(world["path"], rid)
     assert shown["content"]["instructions"] == instructions.sha256((RULES + "\n").encode("utf-8"))
-    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"])
+    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"], channel="terminal")
     assert routine(world, rid)["approved_content"]["instructions"] == shown["content"]["instructions"] and one["status"] == "asked"
     assert [o["status"] for o in tick(world, clock.to(days=3, minutes=61)) if o["status"] != "skipped"] == ["created"]
     put(world, RULES + "\nAnd one more rule.\n")                       # changed after the approval
     again = stopped_next(world, clock, 4)
     assert "the project's instructions" in again["reason"]
     shown = ops.routine_approve(world["path"], rid)
-    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"])
+    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"], channel="terminal")
     (world["project"] / PATH).unlink()                               # removed after the approval
     assert "the project's instructions" in stopped_next(world, clock, 5)["reason"]
     shown = ops.routine_approve(world["path"], rid)
     assert "instructions" not in shown["content"]
-    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"])
+    ops.routine_approve(world["path"], rid, shown["approve"]["sha256"], channel="terminal")
     assert [o["status"] for o in tick(world, clock.to(days=6, minutes=61)) if o["status"] != "skipped"] == ["created"]
 
 
@@ -328,7 +328,7 @@ def test_a_task_of_a_routine_does_not_start_when_the_instructions_changed_after_
     # approving the routine again covers the file as it is now, and the next fire's task runs with it
     shown = ops.routine_approve(world["path"], rid)         # an active routine: the preview carries the hash of its content now
     assert shown["current"] is False
-    ops.routine_approve(world["path"], rid, shown["sha256"])
+    ops.routine_approve(world["path"], rid, shown["sha256"], channel="terminal")
     [next_fire] = tick(world, clock.to(days=1, minutes=61))
     assert next_fire["status"] == "created"
     seen.clear()

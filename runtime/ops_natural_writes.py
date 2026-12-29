@@ -47,6 +47,8 @@ import drafts
 import line_received
 import line_stage
 import list_pick
+import mail_reply_compose
+import mail_revise
 import natural
 import natural_writes as nw
 import natural_writes_calendar
@@ -302,6 +304,8 @@ def _opened(project: str, ctx: dict, state: dict, args: dict, channel, sender, e
         started = _call_operation(project, state["op"], args, channel, sender)
     except core.OpsError as e:
         return ops_natural._error(cfg, e, channel)
+    if state.get("exact") and not ops_natural.keep_mark(project, ctx, started["pending"], mail_revise.EXACT, channel, sender):
+        return _t(ctx, "RV_LOST")
     lines = []
     when = state["slots"].get("_when")
     if when and when.get("rolled"):
@@ -333,7 +337,7 @@ def advance(project: str, ctx: dict, state: dict, channel, sender, extras: dict)
     out = family_ops(state["family"]).resolve(ctx, state["op"], dict(state["slots"], **({"_origins": dict(state["origins"])} if state.get("origins") else {})), channel, sender, state["said"])
     if "args" in out:
         drafts.drop(*slot)
-        opened = dict(state, arg_origins=dict(out.get("origins") or {}), **({"notice": out["notice"]} if out.get("notice") else {}))      # what the resolver made of each argument, for the gate (S41-7)
+        opened = dict(state, arg_origins=dict(out.get("origins") or {}), **({"notice": out["notice"]} if out.get("notice") else {}), **({"exact": True} if out.get("exact") else {}))      # what the resolver made of each argument, for the gate (S41-7)
         return _opened(project, ctx, opened, out["args"], channel, sender, extras)
     extras["stored"] = _t(ctx, "NW_PRIVATE_REPLY")
     if out.get("silent"):          # nothing to ask and nothing to say: the caller has the file's card (a caption never opens a question)
@@ -473,7 +477,10 @@ def _read(ctx: dict, said: str, seed, hint):
             got["origins"] = _origins_of(seed, own)
             return got
         return nw.read(said, now, op=op)
-    return nw.read(said, now, op=hint)      # S41-11: `nw.read` reads nothing without an operation (no closed head claims a line any more): a decision of the interpreter, a number said after a list, a seed
+    got = nw.read(said, now, op=hint)      # S41-11: `nw.read` reads nothing without an operation (no closed head claims a line any more): a decision of the interpreter, a number said after a list, a seed
+    if got and got["op"] in ("mail-reply", "mail-draft") and got["slots"].get("body") and not mail_reply_compose.as_written(got["slots"]["body"], said):
+        got["slots"]["_compose_reply"] = True          # 1381: a reply to a message named by its number is worded too, unless the line marks its text
+    return got
 
 
 def open_line(project: str, ctx: dict, said: str, channel, sender, extras: dict, *, seed=None, hint=None):
@@ -523,6 +530,8 @@ def _classify(ctx: dict, state: dict, said: str):
             got = _contact_pick(state, said)
         if got is not None and need == "body" and state["op"] in ("mail-send", "mail-draft"):
             got["slots"]["_compose"] = True          # the answer describes the e-mail: the model words it when composing is on, "exact text:" sends it as written (runtime/mail_compose.py)
+        if got is not None and need == "body" and state["op"] in ("mail-reply", "mail-draft") and not mail_reply_compose.as_written(got["slots"]["body"], said):
+            got["slots"]["_compose_reply"] = True          # 1381: the answer that says what a reply should say is worded as that of a new e-mail is
         if got is None:
             return _retry(state, said, tables)
         return {"kind": "slots", "slots": got["slots"], **({"origin": got["origin"]} if got.get("origin") else {})}          # a family's answer may say where it came from (a contact picked)

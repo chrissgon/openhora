@@ -49,7 +49,7 @@ def approved_video(world, monkeypatch, licence="cc0-1.0"):
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     return dict(found, shown=shown)
 
 
@@ -77,7 +77,7 @@ def test_continue_is_refused_while_a_pick_is_not_approved_and_the_next_step_says
     sure(ops.video_media_fetch_picks, world["path"], found["task"])      # fetched but not approved: still refused
     assert run_task(world, found["task"])["code"] == "media_not_approved"
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     out = run_task(world, found["task"])
     assert out["ok"] is True and out["stopped"] == "deliver"
 
@@ -192,7 +192,7 @@ def test_s4_library_text_is_absent_from_the_decision_the_hash_input_and_the_mess
     pick(world, found["task"], "beat7", done["slots"][0]["candidates"][0]["pick"], review_of(world)["revision"])
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     assert go_on(world, found["task"])["stopped"] == "deliver"
     gate, doc = delivered(world, found["task"])
     phrases = st.load("phrases")
@@ -326,7 +326,7 @@ def test_limit_76_only_an_approved_picture_is_rendered(world, monkeypatch):
     out = go_on(world, video["task"])
     assert out["code"] == "media_not_approved" and not world["engine"].of("render")
     shown = ops.video_media_approve(world["path"], video["task"])
-    ops.video_media_approve(world["path"], video["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], video["task"], hash=shown["sha256"], channel="terminal")
     assert run_task(world, video["task"])["stopped"] == "deliver" and flag(world["engine"].of("render")[-1]["args"], "--asset-sha256").endswith(shown["set"]["assets"][0]["sha256"])
 
 
@@ -467,7 +467,7 @@ def added_layout_video(world, monkeypatch, block="oh:cutaway", params=None, more
         pick(world, found["task"], row["slot"], row["candidates"][0]["pick"], review_of(world)["revision"])
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     return found["task"]
 
 
@@ -618,7 +618,7 @@ def test_a_layout_with_several_pictures_is_not_drawn_without_its_first_picture(w
     task = added_layout_video(world, monkeypatch, block="oh:three-test", params={"label": "Trip"}, more=[("a1-asset3", "old harbour")], show=SHOW)
     st.load("ops_media").captions_edit(world["path"], task, review_of(world)["revision"], edits=json.dumps([{"op": "slot_asset", "slot": "a1", "clear": True}]))
     shown = ops.video_media_approve(world["path"], task)
-    ops.video_media_approve(world["path"], task, hash=shown["sha256"])
+    ops.video_media_approve(world["path"], task, hash=shown["sha256"], channel="terminal")
     assert go_on(world, task)["ok"] is True
     beats = beats_of(world)
     assert beats["layouts"] == [] and not beats.get("slots")      # a picture after the first does not draw the beat alone
@@ -694,7 +694,7 @@ def two_pictures_video(world, monkeypatch, answer, overlays=()):
     pick(world, found["task"], "beat8", done["slots"][1]["candidates"][0]["pick"], revision + 1)
     sure(ops.video_media_fetch_picks, world["path"], found["task"])
     shown = ops.video_media_approve(world["path"], found["task"])
-    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"])
+    ops.video_media_approve(world["path"], found["task"], hash=shown["sha256"], channel="terminal")
     return found
 
 
