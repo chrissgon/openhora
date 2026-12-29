@@ -714,7 +714,7 @@ LEVEL_ONE_GO_NOT_READ_MODEL: Não sabemos o tamanho desta mudança, nem se ela m
 LEVEL_ONE_JOB: Grande: um trabalho só, de uma vez, sem uma revisão separada. Leia as mudanças antes de aceitar.
 LEVEL_ONE_JOB_REVIEW: Grande: um trabalho só, de uma vez, e depois uma revisão com model-x. Uma revisão pode deixar passar uma falha: leia as mudanças antes de aceitar.
 LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
-LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
+LEVEL_SMALL: Pequena: fazer a mudança e depois a proposta de alteração.
 LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
 LEVEL_YOURS: Você escolheu o tamanho.
 LEVEL_YOURS_SECURITY: Esta mudança mexe com segurança. Você escolheu o tamanho.
@@ -1165,11 +1165,11 @@ PROJECT_NONE: Esse projeto não existe. Projetos: Acme Launch, Beta Site.
 PROJECT_NOW: Suas mensagens vão para Ana Lima. Projetos: Acme Launch, Beta Site.
 PROJECT_SET: Suas mensagens agora vão para Ana Lima.
 PR_CARD_TITLE: Proposta de alteração: Quarterly review
-PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte deste pull request e continuam no projeto:
-PR_DOCUMENTS_WAIT: Estes documentos não fazem parte deste pull request. Eles só mudam no projeto quando você aprovar:
+PR_DOCUMENTS_STAY: Este pedido também escreveu estes documentos. Eles não fazem parte desta proposta de alteração e continuam no projeto:
+PR_DOCUMENTS_WAIT: Estes documentos não fazem parte desta proposta de alteração. Eles só mudam no projeto quando você aprovar:
 PR_FILES_NOT_PLACED: Este trabalho também alterou os arquivos abaixo, mas o texto novo não entrou no projeto. Dizer sim não coloca esse texto lá. Você pode pedir essas alterações em um pedido novo, depois que este trabalho estiver no projeto:
 PR_FILES_NOT_REVIEWED: Estes arquivos foram alterados depois da última revisão, e nenhuma revisão leu como eles estão agora. Leia cada um antes de aprovar:
-PR_FILES_SET_ASIDE: Esta etapa também alterou estes arquivos. Ninguém conferiu essas alterações, então elas não estão neste pull request. O texto acima pode falar delas: leia antes de aprovar:
+PR_FILES_SET_ASIDE: Esta etapa também alterou estes arquivos. Ninguém conferiu essas alterações, então elas não estão nesta proposta de alteração. O texto acima pode falar delas: leia antes de aprovar:
 PR_FILE_REMOVED: (removido)
 PUB_NEXT_ACCOUNT_CHANGED: Próximo passo: a conta conectada não é a conta para a qual você aprovou o post, então nada foi publicado. Veja qual conta está conectada e inicie a tarefa de novo.
 PUB_NEXT_ALREADY_PUBLISHED: Próximo passo: nenhum. O registro da plataforma diz que este post já foi publicado.
@@ -1236,18 +1236,18 @@ REFUSED_POST_MISSING: O arquivo deste post não foi encontrado. Escreva o post p
 REFUSED_POST_NOT_ACCEPTED: Não foi possível preparar este post, então ele não foi enviado para aprovação. Ele pode estar longo demais, sem uma parte necessária, como o dia e a hora, ou com uma imagem que falta ou não é aceita. Corrija o post e peça outra vez.
 REFUSED_POST_PUBLISHED: Este post já foi publicado, então não há nada para aprovar.
 REFUSED_POST_SECRET: O post ou o primeiro comentário tem algo que parece uma senha ou uma chave. Ele não foi enviado para aprovação. Tire isso do texto e peça outra vez.
-REFUSED_PR_BRANCHES: Ele foi escrito para um lugar do código que não é o deste pedido. Responda aqui para que seja escrito de novo.
-REFUSED_PR_CHANGES_BLOCKED: As mudanças dele incluem algo que não é permitido. A lista está no fim do texto abaixo. Responda aqui com o que mudar.
-REFUSED_PR_CHANGES_UNREAD: Não foi possível ler as mudanças dele. Responda aqui para tentar de novo.
-REFUSED_PR_HIDDEN: O texto dele tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que seja escrito de novo.
-REFUSED_PR_HIDDEN_NEAR: O texto dele tem caracteres que ninguém consegue ver. Procure perto de "move, review". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que essa parte seja escrita de novo.
-REFUSED_PR_NOT_OPENED: O pull request não foi aberto.
+REFUSED_PR_BRANCHES: Ela foi escrita para um lugar do código que não é o deste pedido. Responda aqui para que seja escrita de novo.
+REFUSED_PR_CHANGES_BLOCKED: As mudanças dela incluem algo que não é permitido. A lista está no fim do texto abaixo. Responda aqui com o que mudar.
+REFUSED_PR_CHANGES_UNREAD: Não foi possível ler as mudanças dela. Responda aqui para tentar de novo.
+REFUSED_PR_HIDDEN: O texto dela tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que seja escrito de novo.
+REFUSED_PR_HIDDEN_NEAR: O texto dela tem caracteres que ninguém consegue ver. Procure perto de "move, review". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Responda aqui para que essa parte seja escrita de novo.
+REFUSED_PR_NOT_OPENED: A proposta de alteração não foi aberta.
 REFUSED_PR_NOT_SET_UP: Este projeto não diz onde o código dele fica guardado. Coloque isso nas configurações do projeto e responda aqui para tentar de novo.
-REFUSED_PR_NO_CHANGES: Ele não tem mudanças para enviar. Responda aqui com o que mudar.
-REFUSED_PR_STEP_CHANGED: Esta etapa só pode escrever o texto do pull request, mas também alterou arquivos do projeto. Ninguém conferiu essas alterações, então elas ficaram de fora: a lista no fim diz quais arquivos. Responda aqui para que o texto seja escrito de novo. Você pode pedir essas alterações em um novo pedido, quando este trabalho já estiver no projeto.
-REFUSED_PR_TEXT_FORM: O texto dele não está na forma esperada. Responda aqui para que seja escrito de novo.
-REFUSED_PR_TEXT_LACKS: Falta no texto dele uma linha que é obrigatória, a que começa com "one line of text". Responda aqui para que seja escrito de novo.
-REFUSED_PR_TEXT_MISSING: Não foi possível ter certeza de qual é o texto dele. Responda aqui para que seja escrito de novo.
+REFUSED_PR_NO_CHANGES: Ela não tem mudanças para enviar. Responda aqui com o que mudar.
+REFUSED_PR_STEP_CHANGED: Esta etapa só pode escrever o texto da proposta de alteração, mas também alterou arquivos do projeto. Ninguém conferiu essas alterações, então elas ficaram de fora: a lista no fim diz quais arquivos. Responda aqui para que o texto seja escrito de novo. Você pode pedir essas alterações em um novo pedido, quando este trabalho já estiver no projeto.
+REFUSED_PR_TEXT_FORM: O texto dela não está na forma esperada. Responda aqui para que seja escrito de novo.
+REFUSED_PR_TEXT_LACKS: Falta no texto dela uma linha que é obrigatória, a que começa com "one line of text". Responda aqui para que seja escrito de novo.
+REFUSED_PR_TEXT_MISSING: Não foi possível ter certeza de qual é o texto dela. Responda aqui para que seja escrito de novo.
 REJECTED: #42 rejeitada.
 RELEASED: #42 liberada.
 REPLY_LINE: Responda a esta mensagem com a sua resposta.
@@ -1393,8 +1393,8 @@ STEP_ANSWER_TOPICS: Aqui é sim ou não. Para mudar os temas, diga não e escrev
 STEP_DID_NOT_SAY: Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_LEFT_A_PART: Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_LEFT_A_PART_MAY_PASS: Esta etapa diz que uma parte do trabalho dela não foi feita. O fim do texto diz o que falta. Se ela estiver esperando por você, você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
-STEP_PR_ASKS: Sua resposta aqui não abre o pull request: ela só faz esta etapa continuar. O pull request chega em um cartão próprio, para você aprovar.
-STEP_PR_NOT_READY: Esta etapa terminou sem o texto do pull request para você aprovar. Responda aqui para que ela tente de novo, ou cancele o pedido. Um sim escrito aqui não abre o pull request.
+STEP_PR_ASKS: Sua resposta aqui não abre a proposta de alteração: ela só faz esta etapa continuar. A proposta chega em um cartão próprio, para você aprovar.
+STEP_PR_NOT_READY: Esta etapa terminou sem o texto da proposta de alteração para você aprovar. Responda aqui para que ela tente de novo, ou cancele o pedido. Um sim escrito aqui não abre a proposta.
 STEP_START_AGAIN: Comece este passo de novo. Se ele parar no mesmo lugar, cancele este pedido.
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
@@ -1442,7 +1442,7 @@ TITLE_FILE_TRASH: Arquivos: mover um arquivo para a lixeira
 TITLE_MAIL_REPLY: E-mail: responder da sua conta
 TITLE_MAIL_SEND: E-mail: enviar da sua conta
 TITLE_NO_DELIVERY_ROUTED: Nenhuma entrega foi encaminhada
-TITLE_PR_NOT_OPENED: O pull request não foi aberto
+TITLE_PR_NOT_OPENED: A proposta de alteração não foi aberta
 TITLE_REROUTE_ACCEPT: Aceitar as tarefas da entrega 2, encaminhadas depois do briefing
 TITLE_REROUTE_FAILED: A entrega 2 não foi encaminhada depois do briefing
 TITLE_REVIEW_CHANGES: A revisão pediu mudanças
