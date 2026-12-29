@@ -1809,7 +1809,7 @@ DOCUMENT_UPDATES = {
 DOCUMENT_STATUSES = ("mirrored", "read_only", "rejected")
 COMMENT_SUBJECTS = ("task", "document")
 COMMENT_STATUSES = ("open", "used", "dismissed")
-ACCEPTANCE_WHATS = ("subtasks", "deliveries")  # payload["what"] of an acceptance a stage-6 operation opens
+ACCEPTANCE_WHATS = ("subtasks", "deliveries", "request-money")  # payload["what"] of an acceptance an operation opens
 REROUTE_STATES = ("planned", "done")  # a request one of whose deliveries is routed again after its brief (stage 6)
 
 
@@ -3203,15 +3203,23 @@ def plan_replace(conn: sqlite3.Connection, pending_id: int, *, sha256: str, titl
     return {"pending_id": new, "request_id": request["id"], "replaced": pending_id}
 
 
+def pending_actor_set(conn: sqlite3.Connection, pending_id: int, *, actor: str) -> None:
+    """Write who answered a decision that a cancel closed (a no to the money of a request is a cancel): only where nobody is written yet."""
+    actor = text_arg(actor, "actor", ACTOR_MAX)
+    with write(conn):
+        conn.execute("UPDATE pending_decisions SET actor = ? WHERE id = ? AND status = 'cancelled' AND actor IS NULL", (actor, pending_id))
+
+
 def plan_approve(conn: sqlite3.Connection, pending_id: int, *, by: str, waits: list | None = None,
-                 go_ahead=(), actor: str | None = None) -> dict:
+                 go_ahead=(), actor: str | None = None, note: str | None = None) -> dict:
     """Approve a `plan`: the tasks of its payload["tasks"] are created as request_add creates a plan's tasks, the
     request takes the payload's flow (None for a plan of one skill) and becomes `planned`, and the tasks with no
     dependency and no open wait become `ready`. waits are the waits the tasks begin with (request_add reads them
-    alike); the keys in go_ahead are the person's decision that no derived wait holds them.
+    alike); the keys in go_ahead are the person's decision that no derived wait holds them. note is kept as the decision's answer.
     Returns {"request", "tasks": [{"id", "key", "skill", "state"}], "ready": [ids]}."""
     by = text_arg(by, "by", LABEL_MAX)
     actor = text_arg(actor, "actor", ACTOR_MAX, required=False)
+    note = text_arg(note, "note", NOTE_MAX, multiline=True, required=False)
     now = iso(utcnow())
     with write(conn):
         item = _open_of_kind(conn, pending_id, "plan")
@@ -3223,7 +3231,7 @@ def plan_approve(conn: sqlite3.Connection, pending_id: int, *, by: str, waits: l
         plan = _plan_items(payload.get("tasks"), empty_text=True)
         if not plan or (flow is None and len(plan) != 1):
             raise StoreError("a plan holds at least one task, and a plan of several tasks names its flow", EXIT_USAGE)
-        _resolve(conn, pending_id, "approved", by, now, None, actor)
+        _resolve(conn, pending_id, "approved", by, now, note, actor)
         conn.execute("UPDATE tasks SET flow = ?, state = 'planned', updated_at = ? WHERE id = ?",
                      (flow, now, request["id"]))
         ids = _insert_plan(conn, request["id"], flow, plan, now)

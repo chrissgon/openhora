@@ -56,6 +56,7 @@ import lab
 import parallel
 import project_config
 import refusal_note
+import request_money
 import skill_meta
 import upkeep
 import router
@@ -235,8 +236,7 @@ def _reported_usage(reported, routing: dict) -> dict:
 @contextlib.contextmanager
 def _key_in_environment(routing: dict, keys):
     """Around a run on the runtime's own key: the variable the gate file names for the model holds that key, and afterwards
-    what was there before (the earlier value, or no variable). Nothing for a run on the lab's key, which the lab passes
-    itself."""
+    what was there before (the earlier value, or no variable). Nothing for a run on the lab's key, which the lab passes itself."""
     key = keys[routing["model"]]
     if key["source"] != "runtime" or key["value"] is None:
         yield
@@ -622,7 +622,7 @@ def _start(ctx: dict, task_id: int, requested, checked: bool) -> dict:
                     if not ok:
                         return {"ran": None, "reason": why, "held": True, "task": task_id}
             ok, why = parallel.admit(item_of(task, cache, cfg), running, holders, cfg["area_agents"], cfg["max_running"])
-            if not ok:
+            if not ok or (prepared is not None and (why := request_money.gate(ctx, task, prepared["routing"], requested))):      # the money, for a start by hand too
                 return {"ran": None, "reason": why, "held": True, "task": task_id}
         claimed = core._stored(ctx, store.task_claim, task_id)
         claim = claimed["task"]
@@ -669,7 +669,7 @@ def run_next(project: str, requested=None) -> dict:
         holders = core._stored(ctx, store.task_slot_holders)
         for task in sorted(ready, key=lambda t: t["id"]):
             ok, word = parallel.admit(item_of(task, cache, cfg), running, holders, cfg["area_agents"], cfg["max_running"])
-            if ok:
+            if ok and not (word := request_money.gate_next(ctx, task, requested)):
                 chosen = task["id"]
                 break
             why.append(f"task {task['id']}: {word}")
@@ -1118,7 +1118,7 @@ def _pass(ctx: dict, project: str, out: dict, state: dict, began: float, budget:
     while True:
         ops_send_back.given_up(ctx)      # before each snapshot: a repair that failed in this round (#1449)
         snapshot = rounds._snapshot(ctx, state["keys"])
-        decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
+        decided = request_money.trim(snapshot, dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit))
         out["held"] = decided["held"]
         state["held"] = dispatcher.held_of(snapshot, decided)
         did = rounds._mode_releases(ctx, state["released"], snapshot, decided)

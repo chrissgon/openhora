@@ -68,6 +68,7 @@ LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LI
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: with the decimal mark of the language
 NUMBER = re.compile(r"[1-9][0-9]*")
+MONEY_OF_REQUEST = "REQUEST_MONEY_STOPPED"      # a task stopped because the money of its request ran out (runtime/request_money.py)
 GONE = "MODEL_GONE"      # a task whose model, one the person added, the provider does not offer to the account
 UNTESTED = "MODEL_UNTESTED"      # the one note an approval card carries: it is no part of what is approved
 NOT_GIVEN = "- not given to this task: "      # begins each line of the list of the files that look like they hold a key, on the person's card
@@ -147,7 +148,7 @@ def _values(template: str, text: str):
 
 def _cost_said(stored):
     """(key, fields) of a stored note that is exactly what `cost_stopped` or `limit_stopped` makes, else None."""
-    for key in COST + LIMIT + (GONE,) if isinstance(stored, str) else ():
+    for key in COST + LIMIT + (GONE, MONEY_OF_REQUEST) if isinstance(stored, str) else ():
         fields = _values(phrases.en(key), stored)
         if fields is not None and _shaped(fields, MONEY):
             return key, fields
@@ -185,7 +186,7 @@ def task(row: dict, cfg=None, tag=None, phone: bool = False) -> dict:
 
 def _known(text, cfg):
     """The key of the sentence that `text` is, whole, in the language of the open scope, else the project's; None for any other text."""
-    for key in COST + LIMIT + (GONE,):
+    for key in COST + LIMIT + (GONE, MONEY_OF_REQUEST):
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
