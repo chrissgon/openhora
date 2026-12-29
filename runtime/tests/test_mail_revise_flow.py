@@ -479,10 +479,10 @@ NEW_ONCE = ("Ele é enviado uma vez só, mesmo que você aprove este mesmo pedid
             "Você também pode rejeitar: nada é enviado até você aprovar.")  # validate: allow english-only -- an approved Portuguese sentence
 
 
-def phone_card(world, number, sender=SENDER) -> str:
+def phone_card(world, number, sender=SENDER, **capabilities) -> str:
     """The text of the card as the bridge draws it for a phone."""
     item = ops.pending(world["path"], number)
-    stub = SimpleNamespace(ops=ops)
+    stub = SimpleNamespace(ops=ops, messenger=SimpleNamespace(capabilities=lambda: capabilities))
     seen = messaging_bridge.Bridge.for_reader(stub, {"path": world["path"]}, item, sender)
     return messaging_cards.effect_card_text(seen, PT, True, False, False)
 
@@ -509,3 +509,9 @@ def test_the_card_of_a_reply_does_not_offer_words(world, clock, monkeypatch):
     number = item_of(world, reply(world, text="Thanks.\n"))["id"]
     assert ops.card_takes_words(world["path"], number, sender=SENDER) is False
     assert NEW_ONCE in phone_card(world, number).split("\n")
+
+
+def test_a_platform_whose_acts_are_replies_does_not_offer_words(world, clock, monkeypatch):
+    _, number, _ = live_card(world, monkeypatch)      # reading on and a card words could change: only the platform is different
+    assert OLD_ONCE in phone_card(world, number, actions_need_reply=False).split("\n")
+    assert NEW_ONCE in phone_card(world, number, actions_need_reply=True).split("\n")

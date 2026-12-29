@@ -542,7 +542,8 @@ class Bridge(shell_kit.Jobs):
         payload = item.get("payload") or {}
         if (item.get("kind") == "review" and isinstance(payload.get("effect"), dict)) or (item.get("kind") in ("review", "question", "acceptance") and payload.get("notes")):
             return {**item, "said_body": self.ops.pending(project["path"], pending_id=item["id"], channel=CHANNEL, sender=key)["body"]}
-        if item.get("kind") == "effect" and any(line[:1] == ["CARD_MAIL_ONCE"] for line in payload.get("card") or []) and hasattr(self.ops, "card_takes_words"):
+        if item.get("kind") == "effect" and any(line[:1] == ["CARD_MAIL_ONCE"] for line in payload.get("card") or []) and hasattr(self.ops, "card_takes_words") \
+                and not self.messenger.capabilities().get("actions_need_reply"):      # there no plain line changes a card
             item = {**item, "takes_words": self.ops.card_takes_words(project["path"], item["id"], sender=key)}      # the card says so only while a line changes it
         if item.get("kind") != "effect" or item.get("effect_sender_only") is not True:
             return item
