@@ -140,21 +140,23 @@ def test_no_title_or_text_of_the_flow_speaks_of_a_chat():
     assert [text for text in said if re.search(r"\bchat", text, re.I)] == []
 
 
-def test_the_brief_says_where_the_text_on_an_image_comes_from():
-    """The recorded direction says what goes on the image; only when it says nothing of it is the post's text used."""
-    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
-    text = {t["key"]: t["text"] for t in flow["tasks"]}["brief"]
-    assert "what the recorded direction says goes there, in the post's own words" in text
-    assert "when the direction says nothing of it, the post's text" in text
-    assert "verbatim" not in text
+def test_the_flow_leaves_the_words_on_an_image_to_the_brief():
+    """A sentence of the flow is read as the person's own request and would win over the project's documents: the flow says nothing of the words."""
+    text = {t["key"]: t["text"] for t in load()["tasks"]}["brief"]
+    assert "own words" not in text and "the post's text" not in text and "post block" not in text
+    assert "The direction is the one a decision of the person or, without one, a brand document gives for the post images, written as chosen; when none gives it, ask" in text
 
 
-def test_the_briefs_text_sizes_are_the_projects_and_a_thirtieth_is_only_a_default():
-    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
-    text = {t["key"]: t["text"] for t in flow["tasks"]}["brief"]
-    assert "a size the project decided for its post images always wins, whatever it is" in text
-    assert "a size recorded for another piece does not hold here" in text
-    assert "only when the project decided none, no text is under a thirtieth of the frame's width" in text
+def test_the_flow_sets_no_text_size_of_its_own():
+    text = {t["key"]: t["text"] for t in load()["tasks"]}["brief"]
+    assert "A text size the project decided for its post images holds, whatever it is; a size recorded for another piece does not hold here." in text
+    assert "thirtieth" not in text and re.search(r"\d\s?px", text) is None
+
+
+def test_the_render_uses_the_code_prototype_unless_another_tool_was_asked_for():
+    text = {t["key"]: t["text"] for t in load()["tasks"]}["render"]
+    assert "with the code prototype as the tool, unless the person or the project asked for another" in text
+    assert "image generator" not in text
 
 
 def test_the_words_of_copy_and_publish_hold_for_a_week_published_by_hand():

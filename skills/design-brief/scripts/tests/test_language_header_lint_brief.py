@@ -106,15 +106,17 @@ Design the Harbor landing page.
 
 ## Readiness
 
-- Ready for design-execute: yes
+- Ready for design-execute: no, because OPEN-1
 """
 
 
 def lint(tmp_path: Path, text: str) -> tuple[int, str]:
     brief = tmp_path / "brief.md"
     brief.write_text(text, encoding="utf-8")
+    source = tmp_path / "design-system.md"
+    source.write_text("#111111 #FFFFFF #0A6EBD #F3F4F6 #1F2937 #E5E7EB\n", encoding="utf-8")
     r = subprocess.run([sys.executable, str(LINT_BRIEF), "--file", str(brief), "--type", "screen",
-                        "--values", "inline", "--json"], capture_output=True, text=True, timeout=60)
+                        "--values", "inline", "--source", str(source), "--json"], capture_output=True, text=True, timeout=60)
     assert r.stderr == ""
     return r.returncode, r.stdout
 

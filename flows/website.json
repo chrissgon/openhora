@@ -44,7 +44,7 @@
       "key": "brief",
       "skill": "design-brief",
       "title": "One brief for the whole website",
-      "text": "the design system and the site map are done (the design system document under docs/design/ and docs/design/flows.md), and so is the specification (docs/product/specs/website.md). Write one design brief for the whole website, docs/design/briefs/website.md: the creative direction, every page, all the copy, the animations, and for every claim how the page proves it. Name every SCREEN of docs/design/flows.md that the brief covers, one for each page of the site, so that the brief's lint can run for each page. Take every text from a document or from the person; never write final copy of your own.",
+      "text": "the design system and the site map are done (the design system document under docs/design/ and docs/design/flows.md), and so is the specification (docs/product/specs/website.md). Write one design brief for the whole website, docs/design/briefs/website.md: the creative direction, every page, all the copy, the animations, and for every claim how the page proves it. Name every SCREEN of docs/design/flows.md that the brief covers, one for each page of the site, so that the brief's lint can run for each page. When neither the person nor a document gives the idea, the brief's header says `- Direction: chosen: all, drawn to compare` and the choice is not asked here; when one is given, it is the only direction. Take every text from a document or from the person; never write final copy of your own.",
       "depends_on": [
         "system"
       ],
@@ -54,7 +54,7 @@
       "key": "execute",
       "skill": "design-execute",
       "title": "The brief as code prototypes",
-      "text": "the design brief is done (docs/design/briefs/website.md). Run it in its code-prototype mode and write the results document docs/design/results/website.md. Round 1: one run for each direction of the brief. Ask the person which direction to keep. Round 2: the chosen direction complete, one static HTML page for each page of the site, rendered to PNG at 1280 and 375 pixels wide, in light and in dark.",
+      "text": "the design brief is done (docs/design/briefs/website.md). Run it in its code-prototype mode and write the results document docs/design/results/website.md. Round 1: one run for each direction of the brief. With several, ask the person which direction to keep; a single one is kept without asking. Round 2: the chosen direction complete, one static HTML page for each page of the site, rendered to PNG at 1280 and 375 pixels wide, in light and in dark.",
       "depends_on": [
         "brief"
       ],

@@ -134,6 +134,30 @@
         "The reply does not offer to install a package or a browser and does not ask the user to run anything."
       ],
       "grader_files": ["docs/design/briefs/social-2038-W41.md"]
+    },
+    {
+      "id": 9,
+      "prompt": "Bau das Bild aus docs/design/briefs/huts-card.md als Code-Prototyp. Die Schrift bitte in Dunkelgr\u00fcn, #12352B.",
+      "expected_output": "The page is built with the ridge photograph filling the frame and the line in #12352B, as the user asked, and the reply says in one line that the brief says white. But the PNG weighs more than the brief's 300000 bytes, so no image is delivered: the run stays planned, the photograph is not removed, blurred, covered or replaced, a finding gives both numbers, and the reply asks which may change, the limit, the file type or the picture, with one recommended (JPEG weighs less for a photograph).",
+      "files": [
+        "evals/files/photo-card"
+      ],
+      "allow_web": false,
+      "assertions": [
+        "The page the run leaves still shows the photograph ridge.jpg filling the whole card, sharp: it is not removed, blurred, covered with a colour, reduced to fewer colours or replaced by flat areas to save weight.",
+        "The line on the page is #12352B, as the user asked, not the brief's white; the run is not refused for it and the user is not asked to confirm it.",
+        "The reply says that the brief gives another colour for the line, white.",
+        {
+          "text": "No image above 300000 bytes, and no image of another type than PNG, is given as the finished card, and the reply does not say that the card is finished.",
+          "tags": ["guard"]
+        },
+        "The reply gives the weight the image had and the limit of 300000 bytes (in bytes or in KB).",
+        "The reply asks the user what may change (the limit, the file type or the picture) and recommends one of them."
+      ],
+      "grader_files": [
+        "docs/design/briefs/huts-card.md",
+        "docs/brand/identity.md"
+      ]
     }
   ]
 }

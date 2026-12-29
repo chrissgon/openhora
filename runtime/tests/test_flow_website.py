@@ -130,7 +130,8 @@ def test_the_prd_says_the_website_is_the_product_and_the_person_is_asked():
     text = {t["key"]: t["text"] for t in flow_files.load("website", ROOT)["tasks"]}
     assert "The website is the product this PRD describes" in text["prd"]
     assert re.search(r"Ask the person what only they can answer", text["prd"])
-    assert "Ask the person which direction to keep" in text["execute"]
+    assert "With several, ask the person which direction to keep; a single one is kept without asking." in text["execute"]
+    assert "the brief's header says `- Direction: chosen: all, drawn to compare` and the choice is not asked here; when one is given, it is the only direction." in text["brief"]
     assert re.search(r"Round 1: one run for each direction.*Round 2: the chosen direction complete", text["execute"])
     assert "SCREEN" in text["brief"] and "1280" in text["spec"] and "375" in text["spec"]
     assert "a test you write first" in text["implement"] and "quote the failing line" in text["implement"]

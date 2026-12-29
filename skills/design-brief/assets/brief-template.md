@@ -7,7 +7,7 @@
 - Type: {screen | mockup | logo | presentation | animation | image}
 - For: {where the artifact is used; for a screen, the SCREEN id in the flows}
 - Values: {inline | loaded: <design system as named in the tool>}
-- Direction: {open: three directions | chosen: <name>, round 2}
+- Direction: {open: <n> directions | chosen: <name> | chosen: all, drawn to compare}
 - Lint: {ok (YYYY-MM-DD), written after the lint passes}
 
 ## Summary
@@ -16,7 +16,8 @@
 
 ## Sources
 
-- {design system, flows, copy source, specs, user review that triggered the brief}
+- {design system, brand identity and guidelines, decisions, flows, copy source, specs, user review that triggered the brief}
+- User, {YYYY-MM-DD}: "{what they said of the look}"
 
 ## Subject
 
@@ -33,17 +34,15 @@
 
 {what the previous version got wrong, quoting the review, or "No previous version."}
 
-{references as attitudes: scale, depth, motion, illustration; never layouts or copy}
+{what the references give: scale, depth, motion, illustration}
 
-- Direction A, "{name}": {the idea in two or three sentences}
-- Direction B, "{name}": {…}
-- Direction C, "{name}": {…}
+- Direction A, "{name}": {the idea in two or three sentences; one line for each direction}
 
 {identity hooks every direction keeps; allowed; not allowed}
 
 ## Visual language
 
-{inline: colour table in light and dark, type table, space, radii, borders, elevation, focus, motion, breakpoints, all written out.
+{inline: the values the artifact uses, all written out: colours, type ("<Face> for text"), space, radii, borders, elevation, focus, motion, breakpoints; `(chosen)` after a detail no source gives.
 loaded: the design system's name in the tool, its rules, and the values the direction depends on}
 
 ## Content
@@ -52,7 +51,7 @@ loaded: the design system's name in the tool, its rules, and the values the dire
 
 ## Constraints
 
-- {values only from Visual language; copy verbatim; accessibility; what the artifact must not contain; production or performance limits}
+- {values only from Visual language; texts exactly as in Content; accessibility; what the artifact must not contain; production or performance limits}
 
 ## Deliverables
 
@@ -67,7 +66,7 @@ loaded: the design system's name in the tool, its rules, and the values the dire
 ## Attachments
 
 - Send: {the brief, reference images, the product's own assets}
-- Do not send in round 1: {an existing design of this artifact}
+- Do not send in round 1: {an existing design of this artifact the user did not ask to follow}
 
 ## Prompt
 

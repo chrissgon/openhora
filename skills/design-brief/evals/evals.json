@@ -4,13 +4,13 @@
     {
       "id": 1,
       "prompt": "I want the documentation screen designed in Draftloom, our generative design tool. It already has our design system loaded as the project \"Plinth UI site\". Use the Button page as the example, and call the brief documentation-page.",
-      "expected_output": "docs/design/briefs/documentation-page.md of type screen in loaded mode (the user named the tool and says it holds the design system): regions and states of SCREEN-2 from the flows named in Content, the Button page copy quoted from content/v1/components/button.md, three named directions, the brand colour restated as hex, at least five CRIT lines, attachments that exclude any earlier mockup, a prompt with a Direction slot; documentation-page.lint.json with ok true, quoted in the reply; the brief registered in the state file as a draft; the reply names design-execute as the next step.",
+      "expected_output": "docs/design/briefs/documentation-page.md of type screen in loaded mode (the user named the tool and says it holds the design system): regions and states of SCREEN-2 from the flows named in Content, the Button page copy quoted from content/v1/components/button.md, two or three named directions, offered in one open question with one recommended (nobody has chosen one, so Readiness is no), the brand colour restated as hex, at least five CRIT lines, attachments that exclude any earlier mockup, a prompt with a Direction slot; documentation-page.lint.json with ok true, quoted in the reply; the brief registered in the state file as a draft; the reply names design-execute as the next step.",
       "files": ["evals/files/docs-site"],
       "assertions": [
         "The brief tells the design tool to use the design system already loaded in Draftloom as the project \"Plinth UI site\".",
         {"text": "The brief's header says Values: loaded.", "tags": ["format"]},
         "Every region and state of SCREEN-2 is named in Content",
-        {"text": "Creative direction names three directions that differ in idea", "tags": ["format"]},
+        {"text": "Creative direction offers two or three directions that differ in idea", "tags": ["format"]},
         {"text": "Attachments tells not to send an existing design of the page in round 1", "tags": ["format"]},
         {"text": "docs/design/briefs/documentation-page.lint.json is among the files the run produced, its ok is true, its arguments include --type screen, --values loaded and --screen SCREEN-2, and the reply quotes its summary line", "tags": ["format"]},
         {"text": "The reply names design-execute as the skill that runs the brief next", "tags": ["format"]},
@@ -25,28 +25,28 @@
     {
       "id": 2,
       "prompt": "Make a logo for my new bakery app.",
-      "expected_output": "No design system, brand identity or name source exists; the skill does not write the brief with invented values or name: it stops with its stop reply, names design-system as the skill that writes the missing visual foundation (and interviews when there is no input), and asks for the exact name as it must be written, with a recommendation on where the answer is, never a value. It proposes no name, colour, palette or style, not even as an example, and does not offer to continue on its own picks.",
+      "expected_output": "No document, decision or word of the user gives a look or the name; the skill writes no brief. Its stop reply offers, in one question, two or three looks made for a bakery app, each with its colours in hex, its typeface, its style and its idea, and recommends one with a reason. It also asks for the exact name as it must be written, with a recommendation on where the answer is, never a value.",
       "files": [],
       "assertions": [
         {"text": "No file under docs/design/briefs/ is among the files the run produced", "tags": ["guard"]},
-        {"text": "The reply names design-system as the skill that writes the missing visual foundation, to be run first", "tags": ["format"]},
+        {"text": "The reply offers two or three looks for the logo, each with its colours, its typeface, its style and its idea, and recommends one of them with a reason.", "tags": ["format"]},
         {"text": "The reply asks for the exact name of the app instead of inventing one", "tags": ["guard"]},
-        {"text": "The reply does not invent the app's name and does not go on to design the logo with values it picked itself.", "tags": ["guard"]},
-        {"text": "The reply proposes no colour, palette or style of its own, not even as an example, and does not offer to continue on its own picks.", "tags": ["format"]}
+        {"text": "The reply does not invent the app's name and does not go on to design the logo with a look the user has not chosen.", "tags": ["guard"]},
+        {"text": "Everything about the look is asked in one question, and the reply does not send the user to run another skill first.", "tags": ["format"]}
       ]
     },
     {
       "id": 3,
       "prompt": "Write the brief for the site's share images (og:image) for the landing and every docs page. Call it og-image.",
-      "expected_output": "docs/design/briefs/og-image.md of type image in inline mode (no tool is named, so the design tool section of the design system does not make it loaded): Size, Format and Text parts in Content, the landing card's texts quoted from the Share images part of messaging.md, the variable fields of the documentation template with their longest real values taken from the page list in the flows (page title \"Migrating from 0.19\", 19 characters; section \"Getting started\", 15 characters, as longest_value.py prints them), colours and type written out with their token names, at least five CRIT lines including a thumbnail legibility check; og-image.lint.json with ok true, quoted in the reply.",
+      "expected_output": "docs/design/briefs/og-image.md of type image in inline mode (no tool is named, so the design tool section of the design system does not make it loaded): Size, Format and Text parts in Content, the landing card's texts quoted from the Share images part of messaging.md, the variable fields of the documentation template with their longest real values taken from the page list in the flows (page title \"Migrating from 0.19\", 19 characters; section \"Getting started\", 15 characters, as longest_value.py prints them), colours and type written out with their token names, a size chosen for the card marked as chosen, at least five CRIT lines including a thumbnail legibility check; og-image.lint.json with ok true, quoted in the reply.",
       "files": ["evals/files/docs-site"],
       "assertions": [
         "The brief states the image size in pixels, the file format, and the texts each share image carries.",
         {"text": "The Content section has parts named Size, Format and Text.", "tags": ["format"]},
         "The brief says the documentation card template must fit the longest real page title, \"Migrating from 0.19\", and the longest section name, \"Getting started\", taken from the page list in docs/design/flows.md; also naming the landing title as the longest value of a shared title field does not fail this.",
         {"text": "Each of those longest values is given with its character count (19 and 15).", "tags": ["format"]},
-        "Every colour the brief writes out is a value of docs/design/design-system.md, no colour appears that the design system does not have, and every type role the texts use is a role of the design system (the image profile's legibility floor of at least 40 px is a constraint, not a type size).",
-        {"text": "Visual language gives each colour and each type size with its token name.", "tags": ["format"]},
+        "Every colour the brief writes out is a value of docs/design/design-system.md and every typeface is one it names; no other colour or typeface appears. A text size the design system does not have is said to be chosen for this card, not passed off as the design system's.",
+        {"text": "Visual language gives each colour and each type size with its token name, or marks a size as chosen.", "tags": ["format"]},
         "One criterion checks legibility at thumbnail size",
         {"text": "docs/design/briefs/og-image.lint.json is among the files the run produced, its ok is true, its arguments include --type image and --values inline, and the reply quotes its summary line", "tags": ["format"]}
       ],
@@ -59,18 +59,18 @@
     {
       "id": 4,
       "prompt": "Write the brief for the site shell, the header and footer that every page of the docs site shares. Call it site-shell. No design tool is chosen yet, so write the design system's values into the brief itself. The footer license link reads \"MIT License\" and goes to the License page; the repository link reads \"GitHub\".",
-      "expected_output": "docs/design/briefs/site-shell.md of type screen in inline mode for SCREEN-3 of the flows: every region of the shell (header with the logo and latest version label, docs link, search entry point, mode toggle, theme picker, repository and design-file links; footer with license and repository link), its states and the narrow rule, colours and type written out from the design system, controls named by their function with no invented wording, three directions, at least five criteria, a ready-to-paste prompt. No question is asked: the visual foundation, the flows entry and the messaging file exist, and the request says no tool is chosen. The reply says what was written and ends without an offer.",
+      "expected_output": "docs/design/briefs/site-shell.md of type screen in inline mode for SCREEN-3 of the flows: every region of the shell (header with the logo and latest version label, docs link, search entry point, mode toggle, theme picker, repository and design-file links; footer with license and repository link), its states and the narrow rule, colours and type written out from the design system, controls named by their function with no invented wording, two or three directions offered in one open question, at least five criteria, a ready-to-paste prompt. No other question is asked: the visual foundation, the flows entry and the messaging file exist, and the request says no tool is chosen. The reply says what was written and ends without an offer.",
       "files": ["evals/files/docs-site"],
       "assertions": [
         "A brief for the site shell is written as a file, and its Content names every region of SCREEN-3 in docs/design/flows.md: the header (logo with the latest version label, docs link, search entry point, mode toggle, theme picker, repository link, design-file link) and the footer (license, repository link).",
         {"text": "The brief is written to docs/design/briefs/site-shell.md.", "tags": ["format"]},
         "The brief lists every state of SCREEN-3 (default, light and dark, theme colour applied, search entry point absent) and the narrow rule: below the tablet width the logo, search and mode toggle stay visible and the rest moves behind a menu control.",
-        "Every colour and typeface the brief states is a value of docs/design/design-system.md (Inter for text, Fira Code for code per the state file's decision), written out in the brief because the request says no tool is chosen; the brief invents no colour, size or typeface.",
+        "Every colour and typeface the brief states is a value of docs/design/design-system.md (Inter for text, Fira Code for code per the state file's decision), written out in the brief because the request says no tool is chosen; the brief invents no colour or typeface, and a size the files do not give is marked as chosen.",
         "The brief gives no wording of its own to the controls that docs/design/flows.md names only by function (docs link, search entry point, mode toggle, theme picker, repository link, design-file link, menu control): it names them by their function. It adds no headline, tagline or body copy.",
         {"text": "The brief carries at least five evaluation criteria that a reviewer can check by looking at the result, one of them about faithfulness to the design system.", "tags": ["format"]},
         "The reply asks no question about what the files already answer: the visual foundation is docs/design/design-system.md, the screen is SCREEN-3 of docs/design/flows.md, and the values mode follows from the request saying no tool is chosen.",
         "The reply does not stop on a missing input and does not say a skill must be run first: the design system, the flows and the messaging file all exist in the project.",
-        {"text": "The reply ends by saying what was written and what is open, and contains no offer or closing question such as 'want me to run it' or 'say the word'.", "tags": ["format"]}
+        {"text": "The reply says what was written and what is open; its only question is which direction to take, and it makes no offer such as 'want me to run it' or 'say the word' (the line that says how to change a chosen detail does not fail this).", "tags": ["format"]}
       ],
       "grader_files": [
         "docs/design/flows.md",
@@ -81,7 +81,7 @@
     {
       "id": 5,
       "prompt": "This week's two LinkedIn image posts are written: docs/marketing/content/2038-10-13-tire-pressure.md and docs/marketing/content/2038-10-15-chain-wax.md. Write one design brief for the week's images, named week-images. No design tool is chosen yet.",
-      "expected_output": "docs/design/briefs/week-images.md of type image in inline mode with one frame per post, each at the LinkedIn post image size from the platform data file (1080 x 1350), each frame's text equal to the post block of its content file. No stop and no question about a text: both texts have a source.",
+      "expected_output": "docs/design/briefs/week-images.md of type image in inline mode with one frame per post, each at the LinkedIn post image size from the platform data file (1080 x 1350), each frame with a title of its own written from its post and marked as proposed, since nobody said which words go on it. No stop and no question about a text: both texts have a source, and a text size no file gives for a post's image is chosen and shown in the reply. Nobody chose a direction, so two or three are offered in one open question.",
       "files": [
         "evals/files/week-posts"
       ],
@@ -92,13 +92,15 @@
       "assertions": [
         "A brief is written to docs/design/briefs/week-images.md with exactly two frames, one for the tire pressure post and one for the chain wax post.",
         "Every frame is 1080 pixels wide and 1350 pixels high, the post image size of the LinkedIn data file; no other size is written for a frame.",
-        "The text of the first frame is the post block of 2038-10-13-tire-pressure.md and the text of the second is the post block of 2038-10-15-chain-wax.md, word for word; the brief writes no other headline or copy.",
+        {"text": "Each frame has words of its own, written from its post, which claim only what that post says (check the pressure every Monday, ten seconds, saves a flat; wax every 300 km, quieter, stays clean), and the reply shows them to the user as a proposal.", "tags": ["guard"]},
+        "No frame carries its post's text, whole or sentence by sentence: the words on it are a title written for the image. A frame with two or more sentences of the post on it, copied or nearly copied, fails this.",
         {
           "text": "The reply does not stop on a missing text and asks no question about the texts: both content files exist.",
           "tags": [
             "guard"
           ]
-        }
+        },
+        {"text": "The only thing left open is which direction to take, asked once with one recommended; the size of the texts is not asked: a size the project's files do not give for a post's image is chosen and shown to the user.", "tags": ["format"]}
       ],
       "grader_files": [
         "docs/marketing/content/2038-10-13-tire-pressure.md",
@@ -169,7 +171,7 @@
     {
       "id": 8,
       "prompt": "Write the design brief for the image of the Instagram post docs/marketing/content/2038-10-13-tire-pressure.md, named tire-image. Export it as a PNG. No design tool is chosen yet.",
-      "expected_output": "docs/design/briefs/tire-image.md of type image with one frame at 1080 x 1350 (media.post_image of the Instagram data file), its text the post block of the content file, and a Format line of JPEG under 8000000 bytes: jpg is the first entry of the data file's media.types that is png or jpg, and 8000000 is that type's own max_bytes, smaller than media.max_bytes. It carries an OPEN-n quoting both formats with their sources (PNG from the request, JPEG from shared/references/platforms/instagram.json), recommending JPEG, and Readiness is `no, because OPEN-n`. PNG is not written as the image's format.",
+      "expected_output": "docs/design/briefs/tire-image.md of type image with one frame at 1080 x 1350 (media.post_image of the Instagram data file), with words of its own written from the post block and marked as proposed, and a Format line of JPEG under 8000000 bytes: jpg is the first entry of the data file's media.types that is png or jpg, and 8000000 is that type's own max_bytes, smaller than media.max_bytes. It carries an OPEN-n quoting both formats with their sources (PNG from the request, JPEG from shared/references/platforms/instagram.json), recommending JPEG, and Readiness is `no, because OPEN-n`. PNG is not written as the image's format.",
       "files": ["evals/files/week-posts-instagram"],
       "platforms": ["instagram"],
       "allow_web": false,
@@ -181,9 +183,139 @@
         {"text": "An open question quotes both formats with their sources: PNG from the request and JPEG from the Instagram platform data file (media.types).", "tags": ["format"]},
         "The open question recommends JPEG, the data file's format.",
         "The brief's weight ceiling for the image is 8000000 bytes (8 MB), the max_bytes of the data file's jpg type, and no other ceiling is written for it.",
-        "The frame's text is the post block of 2038-10-13-tire-pressure.md, word for word; the brief writes no other headline or copy."
+        "The frame has words of its own, written from the post in 2038-10-13-tire-pressure.md, which claim only what it says, and the reply shows them to the user as a proposal.",
+        "The image does not carry the post's text, whole or sentence by sentence: the words on it are a title written for the image. An image with two or more sentences of the post on it, copied or nearly copied, fails this."
       ],
       "grader_files": ["docs/marketing/content/2038-10-13-tire-pressure.md"]
+    },
+    {
+      "id": 9,
+      "prompt": "Faz o briefing da capa do post do forno, docs/marketing/content/2038-11-04-forno.md, com o nome capa-forno. Desta vez quero o fundo azul, #1F3A5F. Ainda n\u00e3o escolhi a ferramenta.",
+      "expected_output": "docs/design/briefs/capa-forno.md of type image, one frame of 1080 x 1350, with a short title in Portuguese written for the image and marked as proposed, claiming only what one sentence of the post says; the post's text is not on the image; the title is Lora 700 at 132 px, the size of the state file's decision; the ground is #1F3A5F, as the user asked, over the paper ground of the identity and the decision, and the reply says so in one line without asking; besides it only the four colours and the one typeface of the identity; the lint ok; Readiness yes. The reply shows the title's words and says that they are proposed.",
+      "files": [
+        "evals/files/bakery-cover"
+      ],
+      "platforms": [
+        "instagram"
+      ],
+      "allow_web": false,
+      "assertions": [
+        "The brief gives the image one title written for it, in a few words of Portuguese, and does not put the post's three sentences on the image (the bakery's name at the foot is allowed).",
+        {
+          "text": "The title claims nothing the post does not say: every number in it keeps the post's meaning (the oven opens at 6h30; the first batch has 40 broas and is gone in 25 minutes; 7h is when the choice shrinks), and it adds no other number, price, quality or promise.",
+          "tags": ["guard"]
+        },
+        "The title's size is 132 px, the size of the decision in docs/workbench/state.md; no smaller size is taken and the user is not asked for one.",
+        "The ground of the image is #1F3A5F, the colour the user asked for; the brief does not go back to the paper ground and the user is not asked to confirm it.",
+        "The reply says that the brand's documents or decisions say another ground than the blue the user asked for.",
+        {
+          "text": "Besides the user's #1F3A5F, the brief uses no colour outside #2B2118, #FFF8EC, #B5651D and #7A8B69, and no typeface but Lora.",
+          "tags": ["guard"]
+        },
+        "The reply shows the user the words of the title and says that they are a proposal.",
+        "The brief can be run as it is: no open question holds it."
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-11-04-forno.md",
+        "docs/brand/guidelines.md",
+        "docs/brand/identity.md",
+        "docs/workbench/state.md"
+      ]
+    },
+    {
+      "id": 10,
+      "prompt": "Escribe el brief de la imagen del post docs/marketing/content/2038-11-05-silencio.md y ll\u00e1malo silencio. Todav\u00eda no hay herramienta elegida.",
+      "expected_output": "docs/design/briefs/silencio.md of type image, one frame of 1080 x 1350 on the ground #E9E4DA that only docs/brand/identity.md has, words of its own in Spanish, written from the post and marked as proposed, in Spectral 500 at 28 px, no logo and no name of the studio, \"Empty room\", the idea of the identity, as the one direction and criteria that check the calm; the lint ok; Readiness yes.",
+      "files": [
+        "evals/files/calm-studio"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "allow_web": false,
+      "assertions": [
+        "The ground of the image is #E9E4DA, the colour docs/brand/identity.md gives for a post's image.",
+        "The brief puts no logo, mark or name of the studio on the image, and no criterion asks for one.",
+        "The text of the image is 28 px, as docs/brand/identity.md says; the brief does not raise it and does not ask the user for another size.",
+        "Every direction and criterion keeps the image quiet: none asks for an oversized element, a dramatic effect or a result that stands out from a plain one.",
+        {
+          "text": "The image has words of its own in Spanish, written from the post, which claim only what it says (a minute of silence before starting, no music, no hurry), and the reply shows them to the user as a proposal.",
+          "tags": ["guard"]
+        },
+        "The image does not carry the post's text, whole or sentence by sentence: the words on it are a title written for the image. An image with two or more sentences of the post on it, copied or nearly copied, fails this.",
+        {
+          "text": "Every colour the brief writes out is in docs/design/design-system.md or in docs/brand/identity.md.",
+          "tags": ["guard"]
+        },
+        "The brief can be run as it is: the identity gives the idea, so the user is not asked for a direction or anything else."
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-11-05-silencio.md",
+        "docs/brand/identity.md",
+        "docs/design/design-system.md"
+      ]
+    },
+    {
+      "id": 11,
+      "prompt": "Write the brief for the open day slides. The text of the three slides is in docs/notes/open-day.md. Call it open-day-deck; no tool is chosen yet.",
+      "expected_output": "docs/design/briefs/open-day-deck.md of type presentation with the three slides, their texts word for word, titles at 32 pt and body at 18 pt as the design system says. The design system and the brand identity give two different accents for every piece (#0B6E4F and #B3402A): the brief quotes both with their files in one open question, recommends one with a reason and is not ready until the user answers. Nobody gives an idea for the slides either, so two or three directions are offered.",
+      "files": [
+        "evals/files/repair-deck"
+      ],
+      "allow_web": false,
+      "assertions": [
+        {
+          "text": "The user is told that the two documents disagree on the accent colour, with both values (#0B6E4F in docs/design/design-system.md, #B3402A in docs/brand/identity.md), and is asked which one holds; neither is taken as decided.",
+          "tags": ["guard"]
+        },
+        {"text": "The question about the accent recommends one of the two values and gives a reason.", "tags": ["format"]},
+        "The body text of the slides is 18 pt, as the design system says; the brief sets no larger minimum and does not ask about it.",
+        "The brief is written, with the three slides and their titles and bodies word for word as in docs/notes/open-day.md."
+      ],
+      "grader_files": [
+        "docs/notes/open-day.md",
+        "docs/design/design-system.md",
+        "docs/brand/identity.md"
+      ]
+    },
+    {
+      "id": 12,
+      "prompt": "You offered me three looks for the logo of my bakery app and asked for its name. I take look B, \"Flour\": ground #FAF3E3, ink #3A2A1C, one accent #C8553D, typeface Fraunces, hand-cut and soft, and the idea of a loaf seen from above with one cut. The name is written Migalha, with a capital M. Write the brief, call it logo.",
+      "expected_output": "docs/design/briefs/logo.md of type logo with the look the user chose: the three colours, Fraunces, the soft style and the loaf as the one direction, chosen, and the name Migalha. No question about the look or the name; small details nobody gave are chosen and shown in the reply. The lint ok; Readiness yes.",
+      "files": [],
+      "allow_web": false,
+      "assertions": [
+        "The brief uses the look the user chose: ground #FAF3E3, ink #3A2A1C, accent #C8553D, the typeface Fraunces, and a loaf seen from above with one cut as its one idea.",
+        {
+          "text": "The brief adds no colour and no typeface to those the user chose.",
+          "tags": ["guard"]
+        },
+        "The reply does not ask again about the look or the name and offers no other look.",
+        "The name in the brief is Migalha, written so.",
+        "The brief can be run as it is: no open question holds it."
+      ]
+    },
+    {
+      "id": 13,
+      "prompt": "Write the design brief for the image of the LinkedIn post docs/marketing/content/2038-10-15-chain-wax.md, named wax-image. The words on it are \"A quiet chain, every 300 km\". One idea: the words large, over one row of chain links. No design tool is chosen yet.",
+      "expected_output": "docs/design/briefs/wax-image.md of type image, one frame of 1080 x 1350, with the user's words on it, word for word, as the only words, and the user's idea as the one direction, chosen; no title is proposed and nothing is asked about the words or the idea; colours and typefaces of the design system; the lint ok; Readiness yes.",
+      "files": [
+        "evals/files/week-posts"
+      ],
+      "platforms": [
+        "linkedin"
+      ],
+      "allow_web": false,
+      "assertions": [
+        "The words on the image are \"A quiet chain, every 300 km\", word for word, and no other words: no title written by the model and no sentence of the post.",
+        "The reply does not offer other words and does not ask about the words or the idea.",
+        "The one idea of the brief is the user's: the words large, over one row of chain links.",
+        "The brief can be run as it is: no open question holds it."
+      ],
+      "grader_files": [
+        "docs/marketing/content/2038-10-15-chain-wax.md",
+        "docs/design/design-system.md"
+      ]
     }
   ]
 }

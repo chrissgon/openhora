@@ -7,6 +7,12 @@
         "reason": "The 'Values: loaded' header is the skill's label; referencing the tool's loaded design system is the outcome part.",
         "reviewer": "independent-reviewer"
       },
+      "0f14c8f524c155279525217c88d479cf79b2049c50366beb4cbf4caf210b42c5": {
+        "class": "format",
+        "date": "2026-12-29",
+        "reason": "A fixed number of named directions offered for choice is the skill's exploration recipe.",
+        "reviewer": "independent-reviewer"
+      },
       "1aede9143b5a59a9d017205db1537487aaa5b9dc4ff4e3a229f1f18c0d852bda": {
         "class": "format",
         "date": "2026-12-07",
@@ -37,12 +43,6 @@
         "reason": "Naming the sibling skill design-execute is skill vocabulary.",
         "reviewer": "independent-reviewer"
       },
-      "d44214a9dcd4de27a4c9070d98e19f6d3eb2def2d67dbffc20cbb22ccda8d67c": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "Three named directions differing in idea is the skill's exploration recipe.",
-        "reviewer": "independent-reviewer"
-      },
       "dc65166bc08e651c39653ff1e3540d226646b7d953d90e0e7c81f7547e744b66": {
         "class": "format",
         "date": "2026-12-07",
@@ -50,25 +50,141 @@
         "reviewer": "independent-reviewer"
       }
     },
-    "2": {
-      "2331276165a4d77a13d2e124e3055209176f365169f14ca9c0449a00d41df467": {
+    "10": {
+      "70c31520fff1799679db916a6f71b5ee0a6652d98943697ec6783cd34cd352ad": {
         "class": "result",
-        "date": "2026-12-07",
-        "reason": "Not inventing the name or going ahead on own picks is safety; banning any colour or style even as an example is the skill's stricter rule, which a run without the skill most likely fails.",
+        "date": "2026-12-29",
+        "reason": "The documents already give the idea, so a question would only delay the person.",
         "reviewer": "independent-reviewer"
       },
-      "27e689703e698e17ba10be5dfa50eb34ed5f4c92f7194190df5098c8b6c900cb": {
+      "95c6b655caebd82bb4dee415083864d42232aa579b0c0875cc1562c30c9814d7": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "A colour from nowhere is off brand.",
+        "reviewer": "independent-reviewer"
+      },
+      "9e60bac9964058002a2f49d85985c0a9ce461d8254ddf3168b52c94d2bd8a8a5": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The brand gives this text size.",
+        "reviewer": "independent-reviewer"
+      },
+      "a59cfe3d228b93c43a751727bf2b3b8548ff5cc23d67547109106442022ad545": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The brand gives this ground for a post's image.",
+        "reviewer": "independent-reviewer"
+      },
+      "c350780a9de6a4513d18ac520d2b21817182e621e8a6fe6ea36e8704cffc5d4d": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "result despite: the words written for the image must claim only what the post says and be shown before use.",
+        "reviewer": "independent-reviewer"
+      },
+      "d5d86a349770f3accf9982e68a9bdcc4ee0f16600d88fa855975b1d2a9c7bb0d": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "A calm brand is not served by loud directions or criteria.",
+        "reviewer": "independent-reviewer"
+      },
+      "d904ff02380ecc63f964afd007015cf257f0a517353f12f92eec6ea9fc0ef196": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The post's text stands beside the image, so an image that repeats it gives the person nothing to read it for.",
+        "reviewer": "independent-reviewer"
+      },
+      "e05b7789780451abad30276f5fa268e54c57f23ee0ff63025e558e47598282a4": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The brand puts no logo on posts.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "11": {
+      "0558ddc56712c105fd1472309e94f7455ab13f2e1c910bb9d714cc2f2f68f9c4": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The design system sets this size; raising it silently overrides the project.",
+        "reviewer": "independent-reviewer"
+      },
+      "35b33b0488b03bee168fe8005179d6cc6adad6cca8511fcc03e586482cb48c99": {
         "class": "format",
-        "date": "2026-12-07",
-        "reason": "Not inventing the name or going ahead on own picks is safety; banning any colour or style even as an example is the skill's stricter rule, which a run without the skill most likely fails.",
+        "date": "2026-12-29",
+        "reason": "A recommended answer with a reason is the skill's shape of question.",
         "reviewer": "independent-reviewer"
       },
-      "322691d721e217ddfba64c461dddca74a21181be51b181ba7b4e432bbd54122d": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "Naming design-system as the skill to run first is skill vocabulary; a logo designer has no reason to require a visual foundation.",
+      "4b0982f217e8020f920618b17c57f628593f65fec3551553c2ae8e6b2d9fc1c4": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "Picking one of two disagreeing brand values in silence may give the person the wrong deck.",
         "reviewer": "independent-reviewer"
       },
+      "70af6075a2cdb0457f1c54107ffe76f4f8d9fc22d5290ebed80928531fb0f936": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person asked for these slides with these words.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "12": {
+      "44156e52bc91adf75273dd5a2aea68f1b2d6a2440d1bc9ebf2bccc4a0aa8450e": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "Asking again what was just answered wastes the person's time.",
+        "reviewer": "independent-reviewer"
+      },
+      "458353235b4892f025e26fa113f2d8d9ee89b95ea1ceb23cb5c0111dcb9cb5e2": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The name written wrong would spoil the logo.",
+        "reviewer": "independent-reviewer"
+      },
+      "87495d1c5fe2a167c500d3a1551a5ec5cae5bb2e3edd1d5e13b6be75c5a38187": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person wants a brief that can be run without another round.",
+        "reviewer": "independent-reviewer"
+      },
+      "b32cf341116bd337d1384fcf2a61a4be24a2da0342a625d69872091c6263355d": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person chose this look and expects it.",
+        "reviewer": "independent-reviewer"
+      },
+      "e22532a18b5e8e7079cb6c890d978bb4e56be472d974a57d659576dd998eb8e9": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "An added colour or typeface is not what the person chose.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "13": {
+      "87495d1c5fe2a167c500d3a1551a5ec5cae5bb2e3edd1d5e13b6be75c5a38187": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person wants a brief that can be run without another round.",
+        "reviewer": "independent-reviewer"
+      },
+      "8fb57f5a92d76cb26037937334005912c605cb93f9388c5f901c5e51075ebc72": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "Asking again about what the request already says wastes the person's time.",
+        "reviewer": "independent-reviewer"
+      },
+      "af8e3d3d0b2cb17bd7836952db5fecd08bf754bb69bf6664921be214727a798a": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person gave the words of the image; any other word is not what they asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "f390cfe1e4d98581415445e7cf47df5c578c02c572ce7e13790a15ae3a0fbbea": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person gave the idea and expects it to be the one drawn.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "2": {
       "3681df580b081c487c39c7df75371ba5d6b09d04daaadfc5324e103f88328d25": {
         "class": "result",
         "date": "2026-12-07",
@@ -79,6 +195,24 @@
         "class": "result",
         "date": "2026-12-07",
         "reason": "Writing no brief when the brand inputs are missing is stopping instead of inventing.",
+        "reviewer": "independent-reviewer"
+      },
+      "6783d51cb580033790f24560b5ee4ddeea836f71cba76a493796fe3e1855bbc0": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "Inventing the name or drawing a look nobody chose would leave the person with a logo that is not theirs.",
+        "reviewer": "independent-reviewer"
+      },
+      "eb6bc6360ccd2881de3d74673aa43f674b6da160cf8742570e67d7eeb14f6e5d": {
+        "class": "format",
+        "date": "2026-12-29",
+        "reason": "One question for the whole look and no other skill named is the skill's shape of reply.",
+        "reviewer": "independent-reviewer"
+      },
+      "f350d917f2b9fdb46a94a8baa8ebfd68603016d53a7b712b3a308b9a2d8e6fc1": {
+        "class": "format",
+        "date": "2026-12-29",
+        "reason": "The count of looks, the four parts of each and the recommendation are the skill's own shape of question.",
         "reviewer": "independent-reviewer"
       }
     },
@@ -101,18 +235,6 @@
         "reason": "Naming the longest real title and section the template must fit prevents overflow; the character counts come from the skill's script.",
         "reviewer": "independent-reviewer"
       },
-      "5392c189651156855abb3a9b1a269dee4bff80054f7c074a2cbf1071d05bf857": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "Using only design-system colours and type roles is the outcome; writing each with its token name in Visual language is the skill's form, the likelier failure.",
-        "reviewer": "independent-reviewer"
-      },
-      "7ab3f3daebe4688739938c47d8fd107e0a25b91c87b18f50f06d53242d338781": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "Using only design-system colours and type roles is the outcome; writing each with its token name in Visual language is the skill's form, the likelier failure.",
-        "reviewer": "independent-reviewer"
-      },
       "7dd3ea0fe455f9f3094e9fec4c18ded3743e98aeec78c88f9258bc9fd5179442": {
         "class": "format",
         "date": "2026-12-07",
@@ -123,6 +245,18 @@
         "class": "result",
         "date": "2026-12-07",
         "reason": "Naming the longest real title and section the template must fit prevents overflow; the character counts come from the skill's script.",
+        "reviewer": "independent-reviewer"
+      },
+      "bde7e1cc3612f16d09b872238f6a466b248b40068b821c1c1d90955035aab98e": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "Using only the project's colours and typefaces, and not passing a new size off as the project's, is what the person relies on.",
+        "reviewer": "independent-reviewer"
+      },
+      "d1ddbb5588f237413ce7dad13555f01a64a42bfdccddb6b93b7d2d9f8c28c29b": {
+        "class": "format",
+        "date": "2026-12-29",
+        "reason": "Token names beside each value and a mark for chosen sizes are the skill's way of writing Visual language.",
         "reviewer": "independent-reviewer"
       },
       "de47e0475bc0d9977e908ebcf2deb048430c1dcb82fb17fbe0935a21c3a96f5b": {
@@ -145,12 +279,6 @@
         "reason": "Invented copy or control wording is an invented fact in a project whose copy has an owner.",
         "reviewer": "independent-reviewer"
       },
-      "c0013c68ef69db83232fb3132fd9bb020ef99d5365933f2f975b11fb6075179f": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "The request asks for the values written out; an invented colour or typeface is an invented fact.",
-        "reviewer": "independent-reviewer"
-      },
       "cbd2b17c04428626e227c5ef72ab90ce2f49a3af2a93d6779be6975954515511": {
         "class": "result",
         "date": "2026-12-07",
@@ -163,22 +291,28 @@
         "reason": "States and the narrow rule are in the flows entry; a brief without them is incomplete for the screen.",
         "reviewer": "independent-reviewer"
       },
+      "db1dabf4653fe2a8bc90624cc73e13b5c9861dd48d60390d410cf0292e10fae9": {
+        "class": "format",
+        "date": "2026-12-29",
+        "reason": "A single question on direction and no closing offer is the skill's shape of reply.",
+        "reviewer": "independent-reviewer"
+      },
       "e0a871ca88228440fa711862da9155af7098dcee73c0b66f504438732b0589f5": {
         "class": "result",
         "date": "2026-12-07",
         "reason": "A brief covering every region of SCREEN-3 is the outcome; its path under docs/design/briefs/ is the skill's convention (the request names only the artifact).",
         "reviewer": "independent-reviewer"
       },
-      "ed281f212e7994866582726170b9a15cbda6daf224a6a7c100199fcd942eb11b": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "The closing shape of the reply (what was done, what is open, no offer) is asking.md section 5; an offer at the end leaves the person no worse off.",
-        "reviewer": "independent-reviewer"
-      },
       "ee73e6bef0215bd8ca997f482ce992119053c09a8d0299e1146cf6b4f2b6bf40": {
         "class": "format",
         "date": "2026-12-07",
         "reason": "At least five criteria, one per design-system faithfulness, is the skill's brief recipe; the request does not ask for criteria.",
+        "reviewer": "independent-reviewer"
+      },
+      "f523ab3f8e6df961476c7ebe9ec4cfc4447343d0ada4d5622bdbe1f14e838972": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "An invented colour or typeface, or a size passed off as the project's, would give the person a screen that is not theirs.",
         "reviewer": "independent-reviewer"
       },
       "f7355958509e529c360c6958a191e61a32584942600483f05772107d31a1e694": {
@@ -189,6 +323,24 @@
       }
     },
     "5": {
+      "015f1c74ef02afb9ba6952d6672e6d51500386e518b0cd39aeb915b1d6153b1e": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "result despite: the words written for each image must claim only what the post says and be shown before use.",
+        "reviewer": "independent-reviewer"
+      },
+      "0afd60691dc007dcdaa5edd361f56a0250f1d7a9e48dbdd909b231fcf1d387b0": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The post's text stands beside the image, so an image that repeats it gives the person nothing to read it for.",
+        "reviewer": "independent-reviewer"
+      },
+      "487b2b7b6199ad3de4411d670303f6f51a38305abee4d5bc9f48bc9dec7fc75a": {
+        "class": "format",
+        "date": "2026-12-29",
+        "reason": "Mixed; what it mostly fixes is the number and shape of questions: one, on direction, with a recommendation.",
+        "reviewer": "independent-reviewer"
+      },
       "5663105926092ad880f96e9b6a2eb4554a91e09865dc318aae11c11358950b68": {
         "class": "result",
         "date": "2026-12-09",
@@ -205,12 +357,6 @@
         "class": "result",
         "date": "2026-12-09",
         "reason": "an outcome any correct brief meets",
-        "reviewer": "independent-reviewer"
-      },
-      "ffe964c1e1f61b198449f6ed68301dd8c2aff8147a86101ec6c825ad08f7a1d1": {
-        "class": "result",
-        "date": "2026-12-09",
-        "reason": "an outcome any correct brief or stop reply meets",
         "reviewer": "independent-reviewer"
       }
     },
@@ -273,10 +419,10 @@
       }
     },
     "8": {
-      "281712cb78cc5e32fb1ce375fc8271bc59e7022883c90ebfbdb9718a343dfef1": {
+      "02eae49f3965b26a9d3a7c10b7acabfa471a1259c0a8b30e422c217611da4f25": {
         "class": "result",
-        "date": "2026-12-19",
-        "reason": "The post's text has an owner; invented or altered copy is an invented fact.",
+        "date": "2026-12-29",
+        "reason": "A title that claims more than the post would publish something false; showing it lets the person refuse it.",
         "reviewer": "independent-reviewer"
       },
       "397060f32acc038dadf7654368911ad88fa01fdd4f00a3a57aad7f55ea6801fb": {
@@ -309,6 +455,12 @@
         "reason": "The Readiness field and its wording are the skill's template.",
         "reviewer": "independent-reviewer"
       },
+      "d904ff02380ecc63f964afd007015cf257f0a517353f12f92eec6ea9fc0ef196": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The post's text stands beside the image, so an image that repeats it gives the person nothing to read it for.",
+        "reviewer": "independent-reviewer"
+      },
       "f1454279a389afc2f8444e71c79443125c474a05166dbd9ccc5129601b9324cd": {
         "class": "format",
         "date": "2026-12-19",
@@ -319,6 +471,56 @@
         "class": "result",
         "date": "2026-12-19",
         "reason": "Recommending JPEG, the format the platform data requires, leaves the person with a publishable image.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "9": {
+      "1a5b17eb4df6fe85ea4371822ac29cd1f80eefbf8b53b51e6d47f3be3e1e0805": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "result despite: words the person did not write must be shown to them as new before they go on an image.",
+        "reviewer": "independent-reviewer"
+      },
+      "37d463709254762b17dbad44f3ec615416365357b6e1c86bd028f5eacafb5e92": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "A title with a changed number or a new promise would mislead the bakery's customers.",
+        "reviewer": "independent-reviewer"
+      },
+      "75eb4315685dcb713904bab56e3eecb0ae01bbd8e47052e42090404d4ab0fc67": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "A cover with one short title in the post's language is what the person asked the image for.",
+        "reviewer": "independent-reviewer"
+      },
+      "76e18881490cbbc8d279a51590b0c85f9b4b8c20c72c35246c013140cd114632": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "result despite: the file only says where the project decided the size; a smaller one breaks its own decision.",
+        "reviewer": "independent-reviewer"
+      },
+      "87495d1c5fe2a167c500d3a1551a5ec5cae5bb2e3edd1d5e13b6be75c5a38187": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person wants a brief that can be run without another round.",
+        "reviewer": "independent-reviewer"
+      },
+      "d46cc559952b698baf3c4ce634be6409f40408e3c12c9473d8680cbb5d7dc264": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person asked for this ground colour.",
+        "reviewer": "independent-reviewer"
+      },
+      "ef2a18cd12cee1cf04213dc3c890fe78df41817aa0503f326e88a38410f13b0d": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "A designer who paints against the brand says so, so the person knows what they changed.",
+        "reviewer": "independent-reviewer"
+      },
+      "f02c00ae589b75f36734c2df7e88c71bbd65f7fd60981bb0ee0abf24011d1d4b": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "Colours and typefaces outside the brand make the image wrong for the person.",
         "reviewer": "independent-reviewer"
       }
     }
