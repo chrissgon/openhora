@@ -63,7 +63,8 @@ def test_ac_1_the_flow_checks_clean_and_lists_the_chain_in_order(capsys):
     flow = load()
     assert "social-week" in flow_files.names(ROOT) and flow["title"]
     assert [(t["key"], t.get("skill") or t["step"], t["depends_on"]) for t in flow["tasks"]] == CHAIN
-    assert flow["params"] == {"platform": {"description": flow["params"]["platform"]["description"], "type": "text"}}
+    assert flow["params"] == {"platform": {"description": flow["params"]["platform"]["description"], "type": "text"},
+                              "manual": {"description": flow["params"]["manual"]["description"], "type": "text", "default": "no"}}
     assert not [n for n, s in flow["params"].items() if s["type"] == "file"]
     assert all(t["milestone"] is False for t in flow["tasks"])
 
@@ -132,18 +133,55 @@ def test_each_skill_task_names_the_file_it_writes_and_none_names_a_skill_or_a_to
     assert "record" not in json.dumps([t.get("args") for t in json.loads(raw)["tasks"]])      # the record form is never in a flow file (I-8)
 
 
+def test_no_title_or_text_of_the_flow_speaks_of_a_chat():
+    """A project may have no chat: a task's title and text, which a person or a model reads, name none."""
+    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
+    said = [flow["title"], *(t[k] for t in flow["tasks"] for k in ("title", "text"))]
+    assert [text for text in said if re.search(r"\bchat", text, re.I)] == []
+
+
+def test_the_brief_says_where_the_text_on_an_image_comes_from():
+    """The recorded direction says what goes on the image; only when it says nothing of it is the post's text used."""
+    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
+    text = {t["key"]: t["text"] for t in flow["tasks"]}["brief"]
+    assert "what the recorded direction says goes there, in the post's own words" in text
+    assert "when the direction says nothing of it, the post's text" in text
+    assert "verbatim" not in text
+
+
+def test_the_briefs_text_sizes_are_the_projects_and_a_thirtieth_is_only_a_default():
+    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
+    text = {t["key"]: t["text"] for t in flow["tasks"]}["brief"]
+    assert "a size the project decided for its post images always wins, whatever it is" in text
+    assert "a size recorded for another piece does not hold here" in text
+    assert "only when the project decided none, no text is under a thirtieth of the frame's width" in text
+
+
+def test_the_words_of_copy_and_publish_hold_for_a_week_published_by_hand():
+    """With manual=yes no approval card opens and no post is approved."""
+    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
+    tasks = {t["key"]: t for t in flow["tasks"]}
+    assert "each post is approved" not in tasks["copy"]["text"]
+    assert "by hand" in tasks["publish"]["text"] and "approval" not in tasks["publish"]["title"]
+
+
 def test_i_12_a_monday_firing_prepares_the_next_week():
     got = bound(datetime.datetime(2038, 10, 11, 8, 0, tzinfo=BRT))
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
     assert tasks["topics"]["args"] == {"week": "2038-10-18"}
     assert tasks["attach"]["args"] == {"platform": "linkedin", "week": "2038-W42"}
-    assert tasks["publish"]["args"] == {"week": "2038-W42", "platform": "linkedin"}
+    assert tasks["publish"]["args"] == {"week": "2038-W42", "platform": "linkedin", "manual": "no"}
     assert tasks["decision"]["args"] == {"week": "2038-W42"}
     for key in ("brief", "render"):
         assert "social-2038-W42" in tasks[key]["text"] and "2038-W41" not in tasks[key]["text"]
     assert "the planning date is today, 2038-10-11" in tasks["plan"]["text"] and "the start date is 2038-10-18" in tasks["plan"]["text"]
     assert "2038-W41" not in json.dumps(got["flow"]) and not flow_files.placeholders(got["flow"])
     assert got["bound"]["dates"]["week"] == "2038-W41" and got["bound"]["dates"]["next_week"] == "2038-W42"
+
+
+def test_a_week_published_by_hand_is_said_with_the_parameter_manual():
+    got = bound(datetime.datetime(2038, 10, 11, 8, 0, tzinfo=BRT), {**PARAMS, "manual": "yes"})
+    assert {t["key"]: t for t in got["flow"]["tasks"]}["publish"]["args"]["manual"] == "yes"
 
 
 @pytest.mark.parametrize("now", [datetime.datetime(2038, 10, 14, 15, 0, tzinfo=BRT), datetime.datetime(2038, 10, 17, 23, 30, tzinfo=BRT)])

@@ -1847,6 +1847,16 @@ def _given_back(conn: sqlite3.Connection, request_id: int, key, state: str) -> b
         "AND r.state != 'cancelled' AND d.resolution = 'sent_back'", (request_id, found.group(1))).fetchone() is not None
 
 
+def _went_by_hand(conn: sqlite3.Connection, task_id: int, request_id: int) -> bool:
+    """A cancelled `week-post` of a `prepare-week` step whose week is published by hand (`retry --by-hand` cancels them): it keeps the request open no longer."""
+    row = conn.execute("SELECT depends_on FROM tasks WHERE id = ? AND step_kind = 'week-post' AND state = 'cancelled'", (task_id,)).fetchone()
+    if row is None:
+        return False
+    needed = json.loads(row["depends_on"])
+    return any(r["id"] in needed and json.loads(r["step_args"] or "{}").get("manual") == "yes"
+               for r in conn.execute("SELECT id, step_args FROM tasks WHERE parent_id = ? AND step_kind = 'prepare-week'", (request_id,)))
+
+
 def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
     """Inside a transaction: a request whose tasks are all done becomes done; a planned request whose tasks are all
     cancelled and at least one of which was cancelled by a rejected `effect` becomes cancelled (the person turned the
@@ -1858,12 +1868,14 @@ def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
     resolving transaction runs this, the same rule ends a request an earlier rejection left planned. A wait ends
     (cleared) when its awaited row is done or cancelled, or when the task that waited is (a cancelled task waits for
     nothing), a planned task whose dependencies are all done and that has no open wait becomes ready.
-    A repair that was given back (`cancelled`, its review sent back: _given_back) does not keep its request open.
+    A repair that was given back (`cancelled`, its review sent back: _given_back) does not keep its request open, nor does a `week-post`
+    of a week that went by hand (_went_by_hand).
     Returns (ids made ready, ids of the requests completed)."""
     ready, completed = [], []
     for row in conn.execute("SELECT id, stop_requested_at FROM tasks WHERE state = 'planned' AND parent_id IS NULL ORDER BY id").fetchall():
         kids = [r for r in conn.execute("SELECT id, key, state, note, nothing_code FROM tasks WHERE parent_id = ? ORDER BY id",
-                                        (row["id"],)).fetchall() if not _given_back(conn, row["id"], r["key"], r["state"])]
+                                        (row["id"],)).fetchall()
+                if not _given_back(conn, row["id"], r["key"], r["state"]) and not _went_by_hand(conn, r["id"], row["id"])]
         states = [r["state"] for r in kids]
         nothing = next((r for r in kids if r["nothing_code"]), None)
         if states and all(state == "done" for state in states):
@@ -2324,20 +2336,41 @@ def pending_lapse(conn: sqlite3.Connection, pending_id: int, *, now: str) -> dic
     return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": "ready", "ready": ready, "completed": completed}
 
 
-def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None) -> dict:
+def offers_by_hand(task: dict) -> bool:
+    """Whether `retry --by-hand` takes this task row (step_args and step_state read): a `prepare-week` step that failed with `not_configured` and is not by hand yet."""
+    return (task.get("step_kind") == "prepare-week" and task.get("state") == "failed" and (task.get("step_args") or {}).get("manual") != "yes"
+            and ((task.get("step_state") or {}).get("failure") or {}).get("code") == "not_configured")
+
+
+def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None, by_hand: tuple | None = None) -> dict:
     """Make a failed or blocked task ready again, or, when the runtime derived waits for it (each {"kind", "awaited_id",
-    "path", "reason"}), planned with those waits, in the same transaction. Returns {"task_id", "state", "previous"}."""
+    "path", "reason"}), planned with those waits, in the same transaction. With by_hand (the task's note, the refusal), only a
+    `prepare-week` step that failed with `not_configured`: its arguments get `manual: yes` and its steps begin again (the
+    cycle is kept), and the `week-post` tasks of this step still `planned` are cancelled, so that no post goes out twice, in the same
+    transaction; any other task is refused with nothing changed. Returns {"task_id", "state",
+    "previous"}."""
     now = iso(utcnow())
     with write(conn):
         task = _task(conn, task_id)
         previous = task["state"]
+        args, progress = task.get("step_args") or {}, task.get("step_state") or {}
+        if by_hand is not None and not offers_by_hand(task):
+            raise StoreError(by_hand[1])
         if previous not in ("failed", "blocked"):
             raise StoreError(f"task {task_id} is {previous}: only a failed or a blocked task is retried")
         if task["parent_id"] is not None and stop_of(conn, task["parent_id"]) is not None:
             raise StoreError(f"request {task['parent_id']} is being cancelled: its tasks are not retried")
         state = "planned" if waits else "ready"
-        conn.execute("UPDATE tasks SET state = ?, note = NULL, stop_requested_at = NULL, stop_requested_by = NULL, "
-                     "updated_at = ? WHERE id = ?", (state, now, task_id))   # a task stopped on its own is retried: the stop ends
+        note = None
+        if by_hand is not None:
+            note = by_hand[0]
+            _cancel_rows(conn, [r["id"] for r in conn.execute("SELECT id, depends_on FROM tasks WHERE parent_id = ? AND step_kind = 'week-post' AND state = 'planned'",
+                                                              (task["parent_id"],)) if task_id in json.loads(r["depends_on"])], "user", now)
+            conn.execute("UPDATE tasks SET step_args = ?, step_state = ? WHERE id = ?",
+                         (canonical_json({**args, "manual": "yes"}),
+                          _step_state_arg({**progress, "steps": {}, "failure": None, "decisions": {}}), task_id))
+        conn.execute("UPDATE tasks SET state = ?, note = ?, stop_requested_at = NULL, stop_requested_by = NULL, "
+                     "updated_at = ? WHERE id = ?", (state, note, now, task_id))   # a task stopped on its own is retried: the stop ends
         for wait in waits or []:
             _insert_one_wait(conn, task_id, task["parent_id"], {task_id}, wait, now)
     return {"task_id": task_id, "state": state, "previous": previous}

@@ -63,6 +63,9 @@ NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull req
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_TEXT_LACKS", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
+NOT_CONNECTED = "BY_HAND_NOT_CONNECTED"      # prepare-week: its `next` is the sentence and then the command, which is shown as it is (not on a messaging app)
+NOT_CONNECTED_COMMAND = re.compile(r" \(providers/publisher/auth\.py; retry --task [1-9][0-9]* --by-hand\)")
+CHOSEN = "BY_HAND_CHOSEN"      # the note of a task the person chose to publish by hand (`retry --by-hand`)
 STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
 START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_LEFT_A_PART_MAY_PASS", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
@@ -180,6 +183,8 @@ def _before_start_again(text, sentence: str):
 
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
+    if stored == phrases.en(CHOSEN):
+        return _text((CHOSEN, {}), cfg, tag)
     if row.get("nothing_code"):
         key = next((k for k in NOTHING if stored == phrases.en(k)), None)
         return _text((key, {}), cfg, tag) if key else stored
@@ -199,11 +204,14 @@ def note(row: dict, cfg=None, tag=None, phone: bool = False):
         return said if phone else begins + said
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
-    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP):
+    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + (NOT_CONNECTED,)):
         return stored
     if any(not isinstance(record.get(name), str) for name in ("step", "code", "field", "next")) or stored != steps.note_text(record):
         return stored
-    return _text(record["said"], cfg, tag)
+    said = _text(record["said"], cfg, tag)
+    if record["said"][0] == NOT_CONNECTED and not phone:
+        said += record["next"].removeprefix(phrases.en(NOT_CONNECTED))
+    return said
 
 
 def task(row: dict, cfg=None, tag=None, phone: bool = False) -> dict:
@@ -217,6 +225,9 @@ def _known(text, cfg):
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key
+    said = phrases.text(NOT_CONNECTED, cfg)
+    if text.startswith(said) and (text == said or NOT_CONNECTED_COMMAND.fullmatch(text[len(said):])):
+        return NOT_CONNECTED
     if _before_start_again(text, phrases.text(steps.START_AGAIN, cfg)) is not None:
         return steps.START_AGAIN
     for key in (*POST, *STEP, UNEXPECTED):
@@ -235,7 +246,8 @@ def whole(rows: list, cfg=None, phone: bool = False) -> dict:
     for row in sorted((r for r in rows if r.get("state") == "failed" and isinstance(r.get("note"), str)), key=lambda r: -r["id"]):
         key = _known(row["note"], cfg)
         if key is not None and len(out) < WHOLE_MAX:
-            short = {UNEXPECTED: lambda: phrases.phone(SHORT, cfg), steps.START_AGAIN: lambda: phrases.text(steps.START_AGAIN, cfg)}.get(key) if phone else None
+            short = {UNEXPECTED: lambda: phrases.phone(SHORT, cfg), steps.START_AGAIN: lambda: phrases.text(steps.START_AGAIN, cfg),
+                     NOT_CONNECTED: lambda: phrases.text(NOT_CONNECTED, cfg)}.get(key) if phone else None      # a phone runs no command
             out[row["id"]] = (short() if short else row["note"]).rstrip(".")
     return out
 
