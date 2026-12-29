@@ -4,7 +4,7 @@
 
 **What.** Two operations over the records of PB29, for the terminal and the page: `posts-by-hand` and `posted`. No new record, no decision that waits, no reminder, nothing published.
 
-**Limit L88, changed.** An address is recorded, and the slot set to `manual`, (a) from a reply in the chat of the hand-over, as before, or (b) from the person in the terminal or on the page, for a hand-over of the project. The check against the platform data file's `post.url` is the same code for both, and only the one calendar cell is written. The change and the new sentences (runtime/phrases_parts/pbh.*.json) were approved by the maintainer on 2026-12-29. Whoever may answer on the page may also record the address of a post: the page's permission is the group `answer`.
+**Limit L88, changed.** An address is recorded, and the slot set to `manual`, (a) from a reply in the chat of the hand-over, as before, or (b) from the person in the terminal or on the page, for a hand-over of the project. The check against the platform data file's `post.url` is the same code for both, and only the one calendar cell is written. The maintainer's approval is recorded in the pull request. Whoever may answer on the page may also record the address of a post: the page's permission is the group `answer`.
 
 **Rejected.** A decision for each post (a week by hand opens none, and an approval that publishes nothing would mislead). A file in the project with the texts (a second copy that can differ).
 
