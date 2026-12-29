@@ -1,0 +1,7 @@
+{
+ "package": "week-image-found",
+ "table": {
+  "WEEK_IMAGES_NOT_READY": "{count} de {total} posts não têm uma imagem que possa sair: linhas {rows} do calendário. Nada mudou. Conserte a imagem ou escreva \"text only\" nessa linha, em \"Material and source\". Depois comece este passo de novo."
+ },
+ "same_as_english": []
+}

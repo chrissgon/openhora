@@ -66,6 +66,7 @@ KEYS = frozenset(POST + PULL_REQUEST)
 NOT_CONNECTED = "BY_HAND_NOT_CONNECTED"      # prepare-week: its `next` is the sentence and then the command, which is shown as it is (not on a messaging app)
 NOT_CONNECTED_COMMAND = re.compile(r" \(providers/publisher/auth\.py; retry --task [1-9][0-9]* --by-hand\)")
 NETWORK = ("WEEK_NETWORK_OTHER", "WEEK_NETWORK_TWO", "WEEK_NETWORK_NO_IMAGES")      # a week's step that refused the calendar's network or the platform (runtime/week_network.py)
+IMAGES = ("WEEK_IMAGES_NOT_READY",)      # a week's `attach-image` that refused because a post has no image that can go out
 CHOSEN = "BY_HAND_CHOSEN"      # the note of a task the person chose to publish by hand (`retry --by-hand`)
 STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
 START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
@@ -205,7 +206,7 @@ def note(row: dict, cfg=None, tag=None, phone: bool = False):
         return said if phone else begins + said
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
-    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + NETWORK + (NOT_CONNECTED,)):
+    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + NETWORK + IMAGES + (NOT_CONNECTED,)):
         return stored
     if any(not isinstance(record.get(name), str) for name in ("step", "code", "field", "next")) or stored != steps.note_text(record):
         return stored
@@ -231,7 +232,7 @@ def _known(text, cfg):
         return NOT_CONNECTED
     if _before_start_again(text, phrases.text(steps.START_AGAIN, cfg)) is not None:
         return steps.START_AGAIN
-    for key in NETWORK:      # a sentence may name the platform twice
+    for key in NETWORK + IMAGES:      # a sentence may name a value twice
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and all(_plain(v) for v in fields.values()):
             return key
