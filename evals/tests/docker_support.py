@@ -56,7 +56,7 @@ class H(http.server.BaseHTTPRequestHandler):
                                     "tools": len(doc["tools"]) if isinstance(doc.get("tools"), list) else None,
                                     "authorized": auth == [EXPECTED], "authorizations": len(auth)}), flush=True)
         stream = doc.get("stream") is True
-        time.sleep(min(float(doc.get("standin_delay") or 0), 60))  # a slow provider, when a test asks for one
+        time.sleep(min(float(self.headers.get("X-Standin-Delay") or 0), 60))  # a slow provider, when a test asks for one
         if path == "/v1/messages":
             self.reply(200, fixture("anthropic_stream.sse") if stream else fixture("anthropic_message.json"), stream)
         elif path == "/v1/messages/count_tokens":

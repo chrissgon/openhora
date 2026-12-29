@@ -243,7 +243,7 @@ def test_a_held_strong_run_reaches_its_key_proxy_and_neither_the_egress_proxy_no
     egress = address_of(n["proxy"], ex.route_network("anthropic", n))
     script = (
         curl(f"http://{found['keys']}:8891/v1/models") + "; echo; "
-        + curl(f"http://{found['keys']}:8891/v1/messages?beta=true", "-X POST -H 'x-api-key: made-up' -d '{\"model\": \"claude-sonnet-5-5\"}'") + "; echo; "
+        + curl(f"http://{found['keys']}:8891/v1/messages?beta=true", "-X POST -H 'x-api-key: made-up' -H 'Content-Type: application/json' -d '{\"model\": \"claude-sonnet-5-5\"}'") + "; echo; "
         + f"getent hosts {n['proxy']} >/dev/null; echo rc=$?; "
         + reach(f"-x http://{egress}:{ex.PROXY_PORT} https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'") + "; echo; "
         + reach("https://api.anthropic.com/v1/messages", "-X POST -H 'x-api-key: made-up'") + "; echo; "
@@ -435,8 +435,8 @@ def test_fourteen_concurrent_held_runs_work_each_with_a_proxy_and_a_network_of_i
 
 # --- a run that ends in the middle of a request is never counted short in silence ------------------------------------------------
 
-SLOW = ("curl -s -m 60 -o /dev/null -H 'Content-Type: application/json' "
-        "-d '{\"model\": \"deepseek/deepseek-v4.1-flash\", \"standin_delay\": %d}' \"$OPENROUTER_BASE_URL/chat/completions\"")
+SLOW = ("curl -s -m 60 -o /dev/null -H 'Content-Type: application/json' -H 'X-Standin-Delay: %d' "
+        "-d '{\"model\": \"deepseek/deepseek-v4.1-flash\"}' \"$OPENROUTER_BASE_URL/chat/completions\"")
 
 
 def test_a_run_that_times_out_in_the_middle_of_a_request_has_the_answer_counted(kit, root, standin):

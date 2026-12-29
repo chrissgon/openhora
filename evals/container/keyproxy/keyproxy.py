@@ -16,8 +16,8 @@ provider host the route names, over HTTPS, with an Authorization header made fro
   - serves one model: it reads the JSON body of every POST to a model endpoint and refuses (403, with the reason)
     a request whose "model" is not one of the names given with --upstream-model, or that has none, or that carries a
     key the route lists in "refuse_body_keys" (OpenRouter: "models" and "route", which pick other models); a body
-    that is not a JSON object, or that repeats a key (two readers could take different ones), is refused (400), and
-    so is any other method on a model endpoint (405);
+    that is not a JSON object in UTF-8, or that repeats a key (two readers could take different ones), is refused (400),
+    so is one with another Content-Type or a Content-Encoding (415), and so is any other method on a model endpoint (405);
   - never routes by the Host header: the upstream is fixed when the proxy starts;
   - removes every header that can carry a credential a run sends or makes up (Authorization,
     Proxy-Authorization, x-api-key, api-key, x-goog-api-key, anthropic-auth-token, cookie, and any header
@@ -48,6 +48,9 @@ provider host the route names, over HTTPS, with an Authorization header made fro
     ones under way waits for them, behind those that came before it (ROOM_WAIT_SECONDS at most, then 503, which is no limit of an account); one that is alone is
     let through while the amount is not reached. So the count can pass the amount by one request, whatever a run sends at once.
     A request that would cost something its answer's count does not show (priced_apart()) is refused;
+  - for a run without the web (every run it is not started with --web for), forwards only a request whose parts it knows (FORMS): every
+    key and every kind of its body, at every depth, contents sent in the body included, its query and its anthropic-beta header. Anything
+    else is refused (400, counted as "form"), so that what the run may reach is what its network says;
   - fails closed: once a metered answer could not be read, so that the run's tokens can no longer be counted, it
     answers every later request to a model endpoint with 429 saying so;
   - writes the meter when a request is admitted and when it ends, with the requests under way ("in_flight"), and on
@@ -65,7 +68,7 @@ provider is a CONNECT tunnel through it, so the egress proxy's allow list still 
 Usage:
   keyproxy.py --route <route-provider.json> --upstream-model <name> [--upstream-model <name> ...]
               [--model <id>] [--pin <provider>] [--run <id>] [--meter <file>] [--budget-tokens <n>]
-              [--budget-usd <amount> --prices <JSON: {upstream model: price entry}>]
+              [--budget-usd <amount> --prices <JSON: {upstream model: price entry}>] [--web]
               [--listen <address>] [--port <n>] [--upstream <https URL>] [--cafile <pem>]
 The key is read from the environment variable the route names ("secret"); without it the proxy does not
 start (exit 2). --upstream and --cafile put a test's stand-in in the provider's place; the executor passes
@@ -501,7 +504,7 @@ class Meter:
 
     def refuse(self, kind):
         with self.lock:
-            self.refused[kind] += 1
+            self.refused[kind] = self.refused.get(kind, 0) + 1  # "form" is in the file only when there was one
             self.write()
 
     def snapshot(self):
@@ -729,6 +732,160 @@ class MoneyMeter(Meter):
                 "reserved_usd": round(self.reserved_usd, 6), "limit_usd_reached": self.reached()}
 
 
+# --- the requests of a run without the web --------------------------------------------------------------------
+#
+# What such a run may send, by the way its route reports its usage: every key and every kind, at every depth. The lists hold what the pinned
+# runners send (evals/tests/fixtures/keyproxy-runner-forms.json) and plain settings of the answer. What is not listed is refused, so a part a
+# provider adds later is closed until somebody has read what it does. A shape below is a function: of a value, the words for the first part it
+# does not know (they name no value of the request), or None.
+
+
+def plain(value):
+    """A text, a number, true, false or nothing."""
+    return None if value is None or isinstance(value, (str, int, float)) else "a value of another shape"
+
+
+def own(value):
+    """What the run hands to its own tool or says of it (an input, a schema): nothing in it is asked of the provider."""
+    return None
+
+
+def sent(value):
+    """A content that is in the request itself: a data: URL, never an address."""
+    return None if isinstance(value, str) and value.startswith("data:") else "a content that is not in the request"
+
+
+def many(shape):
+    def look(value):
+        if not isinstance(value, list):
+            return "a list of another shape"
+        return next((found for found in map(shape, value) if found), None)
+    return look
+
+
+def keys(what, **shapes):
+    """An object with these keys alone. A key that holds null asks for nothing, whatever its name."""
+    def look(value):
+        if not isinstance(value, dict):
+            return f"{what} of another shape"
+        for key, held in value.items():
+            found = None if held is None else shapes[key](held) if key in shapes else f"a key of {what}"
+            if found:
+                return found
+        return None
+    return look
+
+
+def kinds(what, **shapes):
+    """An object whose "type" is one of these, with the keys of that type alone."""
+    looks = {kind: keys(what, type=plain, **found) for kind, found in shapes.items()}
+
+    def look(value):
+        kind = value.get("type") if isinstance(value, dict) else None
+        return looks[kind](value) if isinstance(kind, str) and kind in looks else f"a kind of {what}"
+    return look
+
+
+def text_or(shape):
+    return lambda value: None if isinstance(value, str) else shape(value)
+
+
+def words(*known):
+    return lambda value: None if isinstance(value, str) and value in known else "a word"
+
+
+def tool_name(value):
+    """The name of a function of the run's own, in the letters both pinned runners use: any other may be a name the provider gives a meaning."""
+    return None if isinstance(value, str) and re.fullmatch(r"[A-Za-z0-9_-]+", value) else "a name of a tool"
+
+
+def anthropic_form():
+    cached = {"cache_control": keys("a cache mark", type=plain, ttl=plain)}
+    data = {"media_type": plain, "data": plain}
+    text = {"text": plain, **cached}
+    image = {"source": kinds("source", base64=data), **cached}
+    document = {"source": kinds("source", base64=data, text=data,
+                                content={"content": text_or(many(kinds("content", text=text, image=image)))}),
+                "title": plain, "context": plain, "citations": keys("content", enabled=plain), **cached}
+    reference = {"tool_name": plain}
+    found = kinds("content", tool_search_tool_search_result={"tool_references": many(kinds("content", tool_reference=reference))},
+                  tool_search_tool_result_error={"error_code": plain, "error_message": plain})
+    settings = {"name": plain, "defer_loading": plain, **cached}
+    custom = {**settings, "description": plain, "input_schema": own, "input_examples": own, "strict": plain, "eager_input_streaming": plain}
+    typed = kinds("tool", custom=custom, **{f"tool_search_tool_{way}{day}": settings for way in ("regex", "bm25") for day in ("", "_20251119")})
+
+    def tool(value):  # a tool of the run's own needs no type here
+        return typed({**value, "type": "custom"} if isinstance(value, dict) and value.get("type") is None else value)
+    named = keys("a tool", type=plain, name=plain)
+
+    def changed(value):  # a tool a message adds: by its name, or as a whole tool of the run's own
+        if isinstance(value, dict) and value.get("type") == "tool_reference":
+            return named(value)
+        return kinds("tool", tool_definition={"definition": tool})(value)
+    blocks = kinds(
+        "content", text=text, image=image, document=document, thinking={"thinking": plain, "signature": plain}, redacted_thinking={"data": plain},
+        tool_use={"id": plain, "name": plain, "input": own, "caller": kinds("caller", direct={}), **cached},
+        tool_result={"tool_use_id": plain, "is_error": plain, **cached,
+                     "content": text_or(many(kinds("content", text=text, image=image, document=document, tool_reference=reference)))},
+        tool_addition={"tool": changed, **cached}, tool_removal={"tool": named, **cached},
+        server_tool_use={"id": plain, "name": words("tool_search_tool_regex", "tool_search_tool_bm25"), "input": own, **cached},
+        tool_search_tool_result={"tool_use_id": plain, "content": found, **cached})
+    effort = keys("an output setting", effort=plain)
+    return keys(
+        "the body", messages=many(keys("a message", role=plain, content=text_or(many(blocks)), output_config=effort)),
+        system=text_or(many(kinds("content", text=text))), tools=many(tool), output_config=effort, metadata=keys("the metadata", user_id=plain),
+        tool_choice=kinds("tool choice", **{kind: {"name": plain, "disable_parallel_tool_use": plain} for kind in ("auto", "any", "tool", "none")}),
+        thinking=kinds("thinking", **{kind: {"budget_tokens": plain, "display": plain} for kind in ("adaptive", "enabled", "disabled")}),
+        context_management=keys("an edit", edits=many(kinds("edit", clear_thinking_20251015={"keep": plain}))), stop_sequences=many(plain), **cached,
+        **{key: plain for key in ("inference_geo", "max_tokens", "model", "service_tier", "speed", "stream", "temperature", "top_k", "top_p")})
+
+
+def openrouter_form():
+    cached = {"cache_control": keys("a cache mark", type=plain, ttl=plain)}
+    blocks = kinds("content", text={"text": plain, **cached}, image_url={"image_url": keys("a picture", url=sent, detail=plain), **cached},
+                   file={"file": keys("a file", filename=plain, file_data=sent), **cached})
+    function = keys("a tool", name=tool_name, description=plain, parameters=own, strict=plain)
+    called = kinds("tool", function={"id": plain, "index": plain, "function": keys("a tool", name=plain, arguments=plain)})
+    said = {"id": plain, "format": plain, "index": plain}
+    reasons = kinds("reasoning", **{"reasoning.text": {**said, "text": plain, "signature": plain}, "reasoning.summary": {**said, "summary": plain},
+                                    "reasoning.encrypted": {**said, "data": plain}})
+    chosen = kinds("tool choice", function={"function": keys("a tool", name=tool_name)}, auto={})      # the pinned runner sends {"type": "auto"} too
+    return keys(
+        "the body", messages=many(keys("a message", role=plain, content=text_or(many(blocks)), name=plain, tool_call_id=plain, tool_calls=many(called),
+                                       reasoning=plain, reasoning_content=plain, reasoning_details=many(reasons), refusal=plain, **cached)),
+        tools=many(kinds("tool", function={"function": function, **cached})),
+        tool_choice=lambda value: (words("auto", "none", "required") if isinstance(value, str) else chosen)(value) and "a kind of tool choice",
+        provider=keys("the provider setting", only=many(plain), order=many(plain), allow_fallbacks=plain), usage=keys("the usage setting", include=plain),
+        reasoning=keys("the reasoning setting", effort=plain, max_tokens=plain, enabled=plain, exclude=plain),
+        stream_options=keys("the stream setting", include_usage=plain), stop=text_or(many(plain)), **cached,
+        **{key: plain for key in ("frequency_penalty", "include_reasoning", "logprobs", "max_completion_tokens", "max_tokens", "min_p", "model",
+                                  "parallel_tool_calls", "presence_penalty", "prompt_cache_key", "reasoning_effort", "repetition_penalty", "seed", "service_tier",
+                                  "session_id", "stream", "temperature", "top_a", "top_k", "top_logprobs", "top_p", "user", "verbosity")})
+
+
+FORMS = {"anthropic-messages": anthropic_form(), "openrouter-chat": openrouter_form()}
+# The features a request turns on by a header (anthropic-beta, or a name that ends so): those the pinned runner of the Claude models names.
+# Nothing asks the OpenRouter route for one.
+FEATURES = {"anthropic-messages": frozenset((
+    "advanced-tool-use-2025-11-20", "claude-code-20250219", "context-management-2025-06-27", "effort-2025-11-24", "extended-cache-ttl-2025-04-11",
+    "fallback-credit-2026-06-01", "interleaved-thinking-2025-05-14", "mid-conversation-tool-changes-2026-07-01", "oauth-2025-04-20",
+    "per-turn-control-2026-07-01", "thinking-display-updates-2026-08-18", "thinking-token-count-2026-05-13", "token-counting-2024-11-01")),
+    "openrouter-chat": frozenset()}
+QUERIES = {"anthropic-messages": ("", "beta=true"), "openrouter-chat": ("",)}
+JSON_BODY = re.compile(r"application/json(?:\s*;\s*charset=(?:utf-8|\"utf-8\"))?", re.IGNORECASE)
+
+
+def unknown_part(doc, style, headers=(), query=""):
+    """What a request of a run without the web carries that this proxy does not know (FORMS, FEATURES, QUERIES), in words that name no value
+    of the request, or None: the request is then forwarded as it is."""
+    if query not in QUERIES[style]:
+        return "a query"
+    for name, value in headers:
+        if name.lower().endswith("anthropic-beta") and not {w.strip() for w in value.split(",") if w.strip()} <= FEATURES[style]:
+            return "a feature"
+    return FORMS[style](doc)
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "keyproxy"
@@ -830,14 +987,17 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.refuse(403, f"the key proxy forwards only {', '.join(route['paths'])} of its one provider", started)
         if self.command != "POST":
             return self.refuse(405, "the key proxy forwards POST only to a model endpoint", started)
-        if (self.headers.get("Content-Encoding") or "identity").strip().lower() not in ("", "identity"):
+        if any(part.strip().lower() not in ("", "identity") for value in self.headers.get_all("Content-Encoding") or () for part in value.split(",")):
             return self.refuse(415, "the key proxy reads the request body to check its model and accepts it unencoded only", started)
+        kinds_said = self.headers.get_all("Content-Type") or [""]
+        if len(kinds_said) != 1 or not JSON_BODY.fullmatch(kinds_said[0].strip()):  # the provider could read the same bytes as something else
+            return self.refuse(415, "the key proxy reads the request body to check its model and accepts application/json in UTF-8 only", started)
         try:
             body = self.read_body(route["max_body_bytes"])
         except BodyError as e:
             return self.refuse(e.status, str(e), started)
         try:
-            doc = json.loads(body or b"", object_pairs_hook=no_duplicates)
+            doc = json.loads((body or b"").decode("utf-8"), object_pairs_hook=no_duplicates)  # json alone would take UTF-16 and UTF-32 too
             if not isinstance(doc, dict):
                 raise ValueError("not an object")
         except ValueError:
@@ -857,6 +1017,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if apart:
             meter.refuse("model")
             return self.refuse(403, f"the key proxy of this run counts dollars at the standard price of its model; {apart!r} costs something else", started)
+        strange = None if self.server.web else unknown_part(doc, route["usage"], self.headers.items(), urllib.parse.urlsplit(self.path).query)
+        if strange:
+            if meter:
+                meter.refuse("form")
+            text = f"the key proxy of this run forwards only the requests it knows for a run without the web; this one carries {strange} it does not know"
+            body = json.dumps({"type": "error", "error": {"type": "invalid_request_error", "code": 400, "message": text}}).encode("utf-8")
+            return self.refuse(400, text, started, body=body, kind="application/json")
         if meter and meter.uncountable():
             meter.refuse("uncountable")
             return self.uncountable_error(started)
@@ -999,7 +1166,7 @@ class KeyProxy(http.server.ThreadingHTTPServer):
     daemon_threads = True
     request_queue_size = 128  # a run's runner may open many connections at once; the default backlog of 5 refuses them
 
-    def __init__(self, address, route, key, cafile=None, egress=None, log=None, *, upstream_models, pin=None, meter=None):
+    def __init__(self, address, route, key, cafile=None, egress=None, log=None, *, upstream_models, pin=None, meter=None, web=False):
         if not key or any(ord(c) < 33 or ord(c) > 126 for c in key):
             raise RouteError(f"{route['secret']} holds a character a header cannot carry")
         models = frozenset(upstream_models or ())
@@ -1008,7 +1175,7 @@ class KeyProxy(http.server.ThreadingHTTPServer):
         if pin is not None and not (isinstance(pin, str) and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._/-]{0,79}", pin)):
             raise RouteError("the pin must name one upstream provider")
         self.route, self.authorization = route, "Bearer " + key
-        self.upstream_models, self.pin, self.meter = models, pin, meter
+        self.upstream_models, self.pin, self.meter, self.web = models, pin, meter, web
         u = urllib.parse.urlsplit(route["upstream"])
         self.upstream_host, self.upstream_port, self.host_header = u.hostname, u.port or 443, u.netloc
         self.context = ssl.create_default_context(cafile=cafile)
@@ -1041,6 +1208,7 @@ def main(argv=None):
     parser.add_argument("--budget-tokens", type=int, default=None, help="answer 429 once this many tokens are counted")
     parser.add_argument("--budget-usd", type=float, default=None, help="answer 429 once this many dollars are counted (needs --prices)")
     parser.add_argument("--prices", default=None, help="JSON: the price entry of each --upstream-model")
+    parser.add_argument("--web", action="store_true", help="the run has the web: its requests are not held to FORMS")
     parser.add_argument("--listen", default="0.0.0.0", help="the address to listen on (default: 0.0.0.0)")
     parser.add_argument("--port", type=int, default=None, help="the port to listen on (default: the route's)")
     parser.add_argument("--upstream", default=None, help="https://<host>[:<port>] in the provider's place (a test's stand-in)")
@@ -1086,7 +1254,7 @@ def main(argv=None):
         return 2
     try:
         server = KeyProxy((args.listen, args.port or route["port"]), route, key, args.cafile, egress,
-                          upstream_models=args.upstream_models, pin=args.pin, meter=meter)
+                          upstream_models=args.upstream_models, pin=args.pin, meter=meter, web=args.web)
     except (OSError, ValueError) as e:
         print(f"keyproxy: cannot start: {type(e).__name__}: {e}", file=sys.stderr)
         return 2

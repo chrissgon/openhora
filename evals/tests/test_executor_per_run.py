@@ -149,6 +149,17 @@ def test_the_executor_gives_the_key_proxy_the_amount_and_the_prices(tmp_path, mo
     assert "--budget-tokens=100000000" in tail and "--budget-usd=2.5" in tail and '--prices={"strong-1": {"input_usd_per_mtok": 1}}' in tail
 
 
+@pytest.mark.parametrize("model", ["strong", "added"])      # a model of the gate file, and one a person added, whose entry comes in a file of its own
+@pytest.mark.parametrize("network, told", [("proxy", []), ("open", ["--web"])])
+def test_the_key_proxy_is_told_of_the_web_only_for_a_run_that_has_it(tmp_path, monkeypatch, network, told, model):
+    docker = FakeDocker()
+    monkeypatch.setattr(ex, "docker", docker)
+    own = tmp_path / "own.json"
+    own.write_text(json.dumps({"models": {"added": {**ex.model_entry("strong"), "id": "added", "aliases": []}}}), encoding="utf-8")
+    ex.hold(ex.new_run_id(), model, {STRONG: "fake-token-0013"}, network, meter_dir=meter_dir(tmp_path), **({"gate": str(own)} if model == "added" else {}))
+    assert [a for a in docker.named("run")[0] if "web" in str(a)] == told
+
+
 @pytest.mark.parametrize("failing, message", [
     (("network", "create"), "cannot create the run's network"),
     (("run", None), "cannot start the key proxy"),

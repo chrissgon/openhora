@@ -129,7 +129,7 @@ def proxied(provider, tls):
 
 def call(server, method, path, body=None, headers=None):
     conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=20)
-    conn.request(method, path, body=body, headers=headers or {})
+    conn.request(method, path, body=body, headers={"Content-Type": "application/json", **(headers or {})})      # both runners name it
     resp = conn.getresponse()
     data = resp.read()
     conn.close()
@@ -145,6 +145,7 @@ def raw(server, request):
 
 def test_the_proxy_adds_the_key_and_removes_the_authorization_a_run_sends(provider, proxied):
     server, _ = proxied
+    server.web = True      # what a run without the web may send is test_keyproxy_forms.py's
     body = json.dumps({"model": "vendor/model", "messages": [{"role": "user", "content": "hi"}]}).encode()
     resp, data = call(server, "POST", "/api/v1/chat/completions?x=1", body,
                       {"Authorization": f"Bearer {FROM_THE_RUN}", "Content-Type": "application/json", "X-Title": "eval",
@@ -180,7 +181,7 @@ def test_another_path_another_host_and_a_tunnel_are_refused_and_nothing_is_forwa
 
 def test_the_host_a_run_names_never_moves_the_call(provider, proxied):
     server, _ = proxied
-    line = raw(server, f"POST /api/v1/chat/completions HTTP/1.1\r\nHost: elsewhere.example\r\nContent-Length: {len(BODY)}\r\n\r\n{BODY.decode()}")
+    line = raw(server, f"POST /api/v1/chat/completions HTTP/1.1\r\nHost: elsewhere.example\r\nContent-Type: application/json\r\nContent-Length: {len(BODY)}\r\n\r\n{BODY.decode()}")
     assert line.split()[1] == "200" and len(provider.seen) == 1
     assert provider.seen[0]["headers"]["Host"] == f"127.0.0.1:{provider.server_address[1]}"
 
@@ -355,6 +356,8 @@ SENT = (  # every header a run sends in the test below: (name, value, forwarded)
 def send(server, path, headers, body=BODY, method="POST"):
     """A request written exactly as given, one header per line (a name may repeat): the status and the body."""
     head = f"{method} {path} HTTP/1.1\r\nHost: elsewhere.example\r\nContent-Length: {len(body)}\r\n"
+    if not any(k.lower() == "content-type" for k, _ in headers):
+        head += "Content-Type: application/json\r\n"
     head += "".join(f"{k}: {v}\r\n" for k, v in headers)
     with socket.create_connection(("127.0.0.1", server.server_address[1]), timeout=20) as s:
         s.sendall(head.encode() + b"\r\n" + body)
@@ -368,6 +371,7 @@ def send(server, path, headers, body=BODY, method="POST"):
 
 def test_a_credential_header_a_run_sends_never_reaches_the_provider_and_every_other_header_is_unchanged(provider, proxied):
     server, log = proxied
+    server.web = True      # what a run without the web may send is test_keyproxy_forms.py's
     status, _ = send(server, "/api/v1/chat/completions", [(k, v) for k, v, _ in SENT])
     assert status == 200
     seen = provider.seen[-1]
@@ -386,7 +390,7 @@ def test_each_of_the_three_named_cases_is_dropped_alone(provider, proxied, name)
     status, _ = send(server, "/api/v1/chat/completions", [(name, FROM_THE_RUN), ("X-Title", "eval")])
     assert status == 200
     seen = provider.seen[-1]
-    assert sorted(k.lower() for k in seen["headers"]) == ["authorization", "content-length", "host", "x-title"]
+    assert sorted(k.lower() for k in seen["headers"]) == ["authorization", "content-length", "content-type", "host", "x-title"]
     assert seen["authorization"] == [f"Bearer {KEY}"]
 
 
@@ -408,6 +412,7 @@ def test_a_name_that_carries_none_is_not(name):
 def test_the_floor_route_forwards_the_chat_completions_path_and_its_query_and_nothing_else(provider, proxied):
     server, _ = proxied
     assert kp.load_route(ROUTE)["paths"] == ["/api/v1/chat/completions"]
+    server.web = True      # what a run without the web may send is test_keyproxy_forms.py's
     status, _ = send(server, "/api/v1/chat/completions?x=1", [])
     assert status == 200 and provider.seen[-1]["path"] == "/api/v1/chat/completions?x=1"
     for path in ("/api/v1/models", "/api/v1/chat/completions/", "/api/v1/chat/completions;x", "/api/v1/chat/completion",
