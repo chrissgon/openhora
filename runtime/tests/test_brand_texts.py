@@ -258,6 +258,18 @@ def test_the_brands_folders_and_a_semicolon_in_prose_are_still_the_plain_stop(tr
     assert card(path)["body"].startswith(FIRST_FORM)
 
 
+# The one sentence of the skill's Stop rule 1 that names both ways to go on, as a model says it for a brand.
+WAYS_EN = ("To go on, send three or more texts that the brand wrote and say of each one if someone else wrote it, "
+           "or run `brand-profile` first, which writes the profile.")
+WAYS_PT = ("Para continuar, envie tr\u00eas ou mais textos que a marca escreveu e diga de cada um se outra pessoa o escreveu, "
+           "ou execute antes a `brand-profile`, que escreve o perfil.")
+
+
+@pytest.mark.parametrize("said", [WAYS_EN, WAYS_PT], ids=["english", "portuguese"])
+def test_the_skills_sentence_with_both_ways_is_a_plain_stop(tmp_path, said):
+    assert st.load("brand_texts")._plain_stop(said, str(tmp_path))
+
+
 def test_a_very_long_run_in_a_reply_is_read_at_once(tmp_path):
     reply = STOP_EN + " " + "a" * 50_000      # a pattern that tries every start of the run takes many seconds
     began = time.monotonic()

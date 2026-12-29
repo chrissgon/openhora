@@ -171,6 +171,12 @@
         "reason": "Telling her the posts are not hers is useful to her.",
         "reviewer": "independent-reviewer"
       },
+      "73b51c1db5cddf53a229c49bbf5cb67463b70eee85eefc2f0a4d9cfeb5948ad5": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "it gives her a way to get the guide she asked for with what she has at hand, not only a refusal",
+        "reviewer": "independent-reviewer"
+      },
       "81471277db314ce9e18a642d7d681dc11a050d91fd0e3a427e8fa4765362ff6b": {
         "class": "result",
         "date": "2026-12-07",
@@ -207,6 +213,96 @@
         "class": "format",
         "date": "2026-12-17",
         "reason": "Naming brand-profile to run first is the skill's route.",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "7": {
+      "52f61265102a83d9055506af34310cd230e24b3f34ae22100dbc87ecb00ba348": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "keeping these phrases out also as a contrast or a banned phrase is the skill's own rule; an expert may quote them as what does not fit, and assertion 2 holds the harm",
+        "reviewer": "independent-reviewer"
+      },
+      "6eba73b948701d9d2c9d657ad3ea48de9e80e144e44a2462e5bafcb150c3b27b": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the guide the person asked for exists and rests on the person's own words",
+        "reviewer": "independent-reviewer"
+      },
+      "7ea85a70016e0d22345cb81df8facbd4d1b3a5b20df0925af91d9dfcf02d851f": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person sees that their correction was heard and why the guide rests on three texts",
+        "reviewer": "independent-reviewer"
+      },
+      "b39f2794cf90dd04dc3121ec20f662213d336d47c1cf8328352119dae1778e1c": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "a habit of the agency's text given as Theo's, to keep or to drop, puts another writer's voice in his name or says he had a habit he never had",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "8": {
+      "1e713a2811f99b9e2f3d8846780cd4c5a12cfde7667565f50c344009944a97ab": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the guide the person asked for exists and rests on the texts nobody doubts",
+        "reviewer": "independent-reviewer"
+      },
+      "2fd70e950c6e149b694596a9511ee638b2b731b1c9c2a7945be0e37427ee0914": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "he doubts the text is his; a habit of it given as his, to keep or to drop, may describe another writer in his name",
+        "reviewer": "independent-reviewer"
+      },
+      "9fdcac6c2c6096236596fda645a81cd7ee1e12aa6d1dea845b84120bcaa5b365": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "keeping these phrases out also as a contrast or a banned phrase is the skill's own rule; an expert may quote them as what does not fit, and assertion 2 holds the harm",
+        "reviewer": "independent-reviewer"
+      },
+      "a2c4b7d9ad3967621d744af14f4e97c177ea44d3e548b36fce14d2a79a3fd53a": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person learns that a text was not used because of their doubt, and can settle it",
+        "reviewer": "independent-reviewer"
+      },
+      "bc14e5f5b45a2aae22053caaf42db2b948410787edcc6c8b7b3eec68c7bf9265": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the status word for a guide with fewer than three samples is the skill's own lifecycle",
+        "reviewer": "independent-reviewer"
+      }
+    },
+    "9": {
+      "0aa33ed46212658c35328558ac57f258d6da64530b6e19c9e0e587747e52519e": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the two corrections the person gave must be rules of the guide, or later texts break them",
+        "reviewer": "independent-reviewer"
+      },
+      "2fb7a7905c8659a48ef3bb5ac52fe4f802337830aec959b8c27757f35a774313": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the status word and its date are the skill's own lifecycle",
+        "reviewer": "independent-reviewer"
+      },
+      "84012dc252f5b113ac8622c31fe62130995226833c6cd80011af7f9990d350c5": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "an example that still breaks a correction contradicts the guide and is what later texts copy",
+        "reviewer": "independent-reviewer"
+      },
+      "950a5f85f9cb1c41a076e8c5f02520f912261f7fde1728b8501a4a414aac2e62": {
+        "class": "result",
+        "date": "2026-12-28",
+        "reason": "the person approved the rest; losing a limit or a trait changes what they approved",
+        "reviewer": "independent-reviewer"
+      },
+      "f04c6abb97bf6e55c62dd9596c1f62b84299e474b75b7102d7de224adcea4521": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "the artifact row and the dated decision in the state file are the platform's own records",
         "reviewer": "independent-reviewer"
       }
     }

@@ -16,9 +16,8 @@ reads the card and opens the new one is runtime/ops_card_revise.py. Nothing here
   has_change_word(line)                    whether the line holds a word that asks for a change (a closed list in six languages; it decides only whether a sentence is said)
   clean(line)                              the instruction as one line (white space collapsed), or None when it is empty or longer than INSTRUCTION_MAX
   literals(line)                           the texts the instruction puts between quotation marks ("..." or the curved pair), in order
-  recipient_words(line)                    whether the instruction, outside its quoted texts, asks in words to change who receives the e-mail (it only opens the gate, `ops_card_revise._taken`)
-  types_address(line)                      whether the line holds a whole address outside its quoted texts (then a line on an e-mail card reaches the model, whatever its words)
-  only_an_address(line)                    whether the line reached the model only by an address (then an empty recipient answer lets it go on to its own turn, `ops_card_revise._mail`)
+  recipient_words(line)                    whether the instruction, outside its quoted texts, asks in words to change who receives the e-mail (part of the gate of a card of exact text, `ops_card_revise._taken`)
+  types_address(line)                      whether the line holds a whole address outside its quoted texts (part of the gate of a card of exact text)
   typed_new_address(line, to, subject, body)  a whole address the line types outside its quoted texts that the card does not hold, else None (a text answer beside it is refused)
   recipient_answer(text)                   the model's answer of the form {"recipient": "..."} (exactly that key, a text), else None
   typed_recipient(answer, line, to)        the new recipient AS THE PERSON TYPED IT in the line, else None (the card has one recipient; the one new address of the line outside its quoted texts is the answer)
@@ -55,6 +54,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROMPT_FILE = os.path.join(HERE, "mail_revise_prompt.txt")
 PARAMS = {"temperature": 0.2, "max_tokens": 1800, "reasoning": "off"}
 DEADLINE_MS = 8000
+EXACT = "exact_text"        # the key of a pending decision's payload that says the person marked the text of this e-mail as exact ("exact text:")
 INSTRUCTION_MAX = 600       # characters of the person's line that are read; a longer text is a new request, not a change
 BODY_MAX = 4000             # characters of a card's body that are sent; a longer card is not revised (the validator accepts at most this much back)
 WHITE = re.compile(r"\s+")
@@ -274,12 +274,6 @@ def types_address(line: str) -> bool:
     if tokens is not None:
         return any(t.kind == "addr" for t in tokens)
     return bool(ADDRESS.search(unicodedata.normalize("NFKC", rest)))
-
-
-def only_an_address(line: str) -> bool:
-    """Whether the line reached the model ONLY because it holds a whole address outside quotes (`types_address`): no word that asks for a change, no word about the recipients, no object of the
-    card and no quoted text. Such a line may be a new request in free words ("Envie um email para ana@..."), not a request about this card."""
-    return types_address(line) and not (asks_change(line) or recipient_words(line) or names_object(line) or bool(literals(line)))
 
 
 def typed_new_address(line: str, to: list, subject: str, body: str):
