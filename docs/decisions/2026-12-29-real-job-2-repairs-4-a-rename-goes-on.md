@@ -1,6 +1,6 @@
 ## 2026-12-29: a rename beside a refused edit can go on without the edit (REAL-JOB-2-REPAIRS-4)
 
-A repair renamed two files that the request itself had made, and also edited two protected files. The edits were refused, as they must be. "Go on without them" was not offered, because the set no longer held every file it began with, so good work was done a second time. The card still listed `released`, and a release was refused.
+A repair renamed files that the request itself had made, and also edited protected files. The edits were refused, as they must be. "Go on without them" was not offered, because the set no longer held every file it began with, so good work was done a second time. The card still listed `released`, and a release was refused.
 
 **Decision.** That rule guards a text that would be lost: a rename whose new half was refused. The rule stays for a refused file that is new to the copy. When every refused file was in the copy before the run, the person may release the work without the refused edits, also with a rename or a removal in it. Where a release is not offered, `released` is not an action of the card.
 

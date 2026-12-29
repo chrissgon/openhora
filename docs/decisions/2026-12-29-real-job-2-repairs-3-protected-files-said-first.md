@@ -1,6 +1,6 @@
 ## 2026-12-29: a run is told which files the project protects before it works (REAL-JOB-2-REPAIRS-3)
 
-A project protected its workflow files. The code step changed two, and they were refused. The person released the work without them. The review, which was told only that "an earlier try" had them different, called their absence blocking. The repair changed them again, was refused again, and its card said "Answer here and the work is done again", which ends the same.
+A project protected its workflow files. The code step changed some of them, and they were refused. The person released the work without them. The review, which was told only that "an earlier try" had them different, called their absence blocking. The repair changed them again, was refused again, and its card said "Answer here and the work is done again", which ends the same.
 
 **Decision.** The protection does not change. Every code task is told the project's protected entries, that no task can deliver a change there, and to say under `Left for you:` which file, where and the exact lines. A review is told that such a part is the user's: listed, never a finding by its absence; what the change says or does wrong without it stays a finding. A card with a refused protected file says that no task can change it, only the person.
 
@@ -14,6 +14,6 @@ A project protected its workflow files. The code step changed two, and they were
 
 **The card.** Two sentences, and a third, that the rest can go on without the change, only where a release is offered: only then is it true.
 
-**Rejected.** Letting a run deliver the change after a yes: the maintainer wants the protection to stay. Code that drops a finding about a protected file: the finding may be right about the rest of its row. A new text in the review skill: the rule is of the project's configuration, which a skill does not know.
+**Rejected.** Letting a run deliver the change after a yes: a protection the project's configuration asks for is not opened by a yes on one card. Code that drops a finding about a protected file: the finding may be right about the rest of its row. A new text in the review skill: the rule is of the project's configuration, which a skill does not know.
 
 **Not known.** Whether a model follows the words. No model was called; if it does not, the refusal and the new sentence of the card remain.
