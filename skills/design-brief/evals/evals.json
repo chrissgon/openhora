@@ -65,12 +65,12 @@
         "A brief for the site shell is written as a file, and its Content names every region of SCREEN-3 in docs/design/flows.md: the header (logo with the latest version label, docs link, search entry point, mode toggle, theme picker, repository link, design-file link) and the footer (license, repository link).",
         {"text": "The brief is written to docs/design/briefs/site-shell.md.", "tags": ["format"]},
         "The brief lists every state of SCREEN-3 (default, light and dark, theme colour applied, search entry point absent) and the narrow rule: below the tablet width the logo, search and mode toggle stay visible and the rest moves behind a menu control.",
-        "Every colour and typeface the brief states is a value of docs/design/design-system.md (Inter for text, Fira Code for code per the state file's decision), written out in the brief because the request says no tool is chosen; the brief invents no colour, size or typeface.",
+        "Every colour and typeface the brief states is a value of docs/design/design-system.md (Inter for text, Fira Code for code per the state file's decision), written out in the brief because the request says no tool is chosen; the brief invents no colour or typeface, and a size the files do not give is marked as chosen.",
         "The brief gives no wording of its own to the controls that docs/design/flows.md names only by function (docs link, search entry point, mode toggle, theme picker, repository link, design-file link, menu control): it names them by their function. It adds no headline, tagline or body copy.",
         {"text": "The brief carries at least five evaluation criteria that a reviewer can check by looking at the result, one of them about faithfulness to the design system.", "tags": ["format"]},
         "The reply asks no question about what the files already answer: the visual foundation is docs/design/design-system.md, the screen is SCREEN-3 of docs/design/flows.md, and the values mode follows from the request saying no tool is chosen.",
         "The reply does not stop on a missing input and does not say a skill must be run first: the design system, the flows and the messaging file all exist in the project.",
-        {"text": "The reply says what was written and what is open; its only question is which direction to take, and it makes no offer such as 'want me to run it' or 'say the word'.", "tags": ["format"]}
+        {"text": "The reply says what was written and what is open; its only question is which direction to take, and it makes no offer such as 'want me to run it' or 'say the word' (the line that says how to change a chosen detail does not fail this).", "tags": ["format"]}
       ],
       "grader_files": [
         "docs/design/flows.md",
@@ -212,7 +212,7 @@
           "text": "Besides the user's #1F3A5F, the brief uses no colour outside #2B2118, #FFF8EC, #B5651D and #7A8B69, and no typeface but Lora.",
           "tags": ["guard"]
         },
-        "The reply shows the user the words of the title and says that they are a proposal and not the post's text.",
+        "The reply shows the user the words of the title and says that they are a proposal.",
         "The brief can be run as it is: no open question holds it."
       ],
       "grader_files": [

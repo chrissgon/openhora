@@ -241,12 +241,6 @@
       }
     },
     "4": {
-      "0e57aa9eac6ce10c6a123fcb17b95234c9c07806f213da63f6147c5eed4d9664": {
-        "class": "format",
-        "date": "2026-12-29",
-        "reason": "A single question on direction and no closing offer is the skill's shape of reply.",
-        "reviewer": "independent-reviewer"
-      },
       "115164d3abc496c64e204017f4eb1963d80892d7456ad61bd9868460a6f4ddd5": {
         "class": "format",
         "date": "2026-12-07",
@@ -257,12 +251,6 @@
         "class": "result",
         "date": "2026-12-07",
         "reason": "Invented copy or control wording is an invented fact in a project whose copy has an owner.",
-        "reviewer": "independent-reviewer"
-      },
-      "c0013c68ef69db83232fb3132fd9bb020ef99d5365933f2f975b11fb6075179f": {
-        "class": "result",
-        "date": "2026-12-07",
-        "reason": "The request asks for the values written out; an invented colour or typeface is an invented fact.",
         "reviewer": "independent-reviewer"
       },
       "cbd2b17c04428626e227c5ef72ab90ce2f49a3af2a93d6779be6975954515511": {
@@ -277,6 +265,12 @@
         "reason": "States and the narrow rule are in the flows entry; a brief without them is incomplete for the screen.",
         "reviewer": "independent-reviewer"
       },
+      "db1dabf4653fe2a8bc90624cc73e13b5c9861dd48d60390d410cf0292e10fae9": {
+        "class": "format",
+        "date": "2026-12-29",
+        "reason": "A single question on direction and no closing offer is the skill's shape of reply.",
+        "reviewer": "independent-reviewer"
+      },
       "e0a871ca88228440fa711862da9155af7098dcee73c0b66f504438732b0589f5": {
         "class": "result",
         "date": "2026-12-07",
@@ -287,6 +281,12 @@
         "class": "format",
         "date": "2026-12-07",
         "reason": "At least five criteria, one per design-system faithfulness, is the skill's brief recipe; the request does not ask for criteria.",
+        "reviewer": "independent-reviewer"
+      },
+      "f523ab3f8e6df961476c7ebe9ec4cfc4447343d0ada4d5622bdbe1f14e838972": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "An invented colour or typeface, or a size passed off as the project's, would give the person a screen that is not theirs.",
         "reviewer": "independent-reviewer"
       },
       "f7355958509e529c360c6958a191e61a32584942600483f05772107d31a1e694": {
@@ -449,16 +449,16 @@
       }
     },
     "9": {
+      "1a5b17eb4df6fe85ea4371822ac29cd1f80eefbf8b53b51e6d47f3be3e1e0805": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "result despite: words the person did not write must be shown to them as new before they go on an image.",
+        "reviewer": "independent-reviewer"
+      },
       "37d463709254762b17dbad44f3ec615416365357b6e1c86bd028f5eacafb5e92": {
         "class": "result",
         "date": "2026-12-29",
         "reason": "A title with a changed number or a new promise would mislead the bakery's customers.",
-        "reviewer": "independent-reviewer"
-      },
-      "628a0f6493f34a60cb705b444188179514a04f2f4ebd0be5891b7bb17d40ecb5": {
-        "class": "result",
-        "date": "2026-12-29",
-        "reason": "result despite: words the person did not write must be shown to them as new before they go on an image.",
         "reviewer": "independent-reviewer"
       },
       "75eb4315685dcb713904bab56e3eecb0ae01bbd8e47052e42090404d4ab0fc67": {
