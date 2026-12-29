@@ -218,7 +218,7 @@ def _untested_work(ctx: dict, task: dict) -> bool:
             if run["status"] != "ok" or not other_models.takes(core.ROOT, run["model"]) or lab.outside_entry(run["model"]) is None:
                 continue
             folder = run["run_dir"]
-            if t.get("skill") == autonomy.REVIEW_SKILL and ops_send_back.only_reviewed(ctx, t, _request_run_dirs(ctx, task["parent_id"])):
+            if t.get("skill") == autonomy.REVIEW_SKILL and ops_send_back.only_reviewed(ctx, t, _request_run_dirs(ctx, task["parent_id"]), held_documents):
                 continue
             if not folder or not os.path.isdir(folder) or os.path.isfile(os.path.join(folder, changeset.FOLDER, changeset.JSON_FILE)) \
                     or os.path.lexists(os.path.join(folder, held_documents.FOLDER, held_documents.LIST)):
