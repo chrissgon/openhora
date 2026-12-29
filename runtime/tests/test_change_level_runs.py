@@ -192,7 +192,8 @@ def test_a_small_quick_change_of_the_login_that_one_calls_security_is_large(worl
         ops.plan_level(world["path"], out["pending_id"], decision["payload"]["plan_sha256"], "small")
     changed = ops.plan_level(world["path"], out["pending_id"], decision["payload"]["plan_sha256"], "standard")
     after = item(world, changed["pending_id"])
-    assert keys(after["payload"]) == ["a", "b"] and level_line(after).endswith("You chose this size.")
+    assert keys(after["payload"]) == ["a", "b"]      # fewer steps, by the person's own choice: the card still says that security was read
+    assert level_line(after) == "Level: Standard: fewer steps, with no separate review. This change touches security. You chose this size."
     with pytest.raises(ops_core.OpsError, match="touches security"):
         ops.plan_level(world["path"], changed["pending_id"], after["payload"]["plan_sha256"], "small")
 

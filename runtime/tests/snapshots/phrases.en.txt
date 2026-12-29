@@ -694,6 +694,7 @@ LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
 LEVEL_YOURS: You chose this size.
+LEVEL_YOURS_SECURITY: This change touches security. You chose this size.
 LINE_BROKE: Something went wrong, and I may not have finished what you asked. Before you send it again, send "/pending" to see what waits for you.
 LP_AGAIN_REJECT: I sent the approval request #42 again. To reject it, tap its button, or say "no" right after it.
 LP_AGAIN_RELEASE: I sent delivery #42 again. To release it, use its button.

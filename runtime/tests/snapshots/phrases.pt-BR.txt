@@ -694,6 +694,7 @@ LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
 LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
 LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
 LEVEL_YOURS: Você escolheu o tamanho.
+LEVEL_YOURS_SECURITY: Esta mudança mexe com segurança. Você escolheu o tamanho.
 LINE_BROKE: Algo deu errado, e talvez eu não tenha terminado o que você pediu. Antes de enviar de novo, envie "/pending" para ver o que espera por você.
 LP_AGAIN_REJECT: Enviei de novo o pedido de aprovação #42. Para recusar, toque no botão dele ou diga "não" logo depois.
 LP_AGAIN_RELEASE: Enviei de novo a entrega #42. Para liberar, use o botão dela.
