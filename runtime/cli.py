@@ -184,7 +184,8 @@ approve   approves a plan (its tasks are created; pass the plan's hash, shown wi
           own name (VCS_GITHUB_PR_TOKEN, from the secret store or the environment, providers/vcs/README.md); the
           runtime passes none.
 reject    rejects a plan or a request written on the task board: the request is cancelled. An effect rejected
-          cancels its task, and nothing is sent.
+          cancels its task, and nothing is sent. A no to the week's topics needs a --note saying what to change: the plan
+          runs again with it and asks you again (with no plan before the topics, the request is cancelled).
 plan-level  changes a plan before you approve it: --id, --sha256 (the plan's hash), --level small, standard or large, or --form steps
           (a large feature or code change in steps, not in one go; one-go takes that back,
           and needs --review where the change may touch security), --model <id> (it does the work; auto takes that

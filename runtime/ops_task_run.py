@@ -121,7 +121,7 @@ def _owner_of(root: str):
 def _said(item: dict) -> str:
     """What the step itself said on a card: the body without the sentences code put before it and without the list of
     changed files code put after it."""
-    body, payload = refusal_note.unnoted(item), item.get("payload") or {}
+    body, payload = refusal_note.unnoted(item) or item.get("title") or "", item.get("payload") or {}      # no body: the title says it
     if "changeset" not in payload:
         return body
     for head in ("\n\nChange set: ", "\n\nThe change set could not be computed: "):

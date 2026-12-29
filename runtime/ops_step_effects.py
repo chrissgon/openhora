@@ -49,10 +49,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import effects  # noqa: E402
 import ops_cancel  # noqa: E402  (the name of the lock of a decision's write, shared with the cancel)
 import publish_withdraw  # noqa: E402  (PB18: a post scheduled while its request was being cancelled is withdrawn)
+import held_documents  # noqa: E402  (the documents that wait for the yes)
 import ops_core as core  # noqa: E402
 import ops_items  # noqa: E402
 import ops_waits  # noqa: E402
 import steps  # noqa: E402
+import topics_document  # noqa: E402  (the gate word of the week's topics)
 
 OUTPUT_RETENTION_DAYS = 90            # the provider keeps a done key this long (providers/documents/notion.py RETENTION_DAYS); a decision older is refused
 EFFECTS_DIR = "step-effects"          # <data_dir>/step-effects/<task id>/<cycle>/effect.json: written by the kind, read here by its hash
@@ -195,7 +197,8 @@ def approve(ctx: dict, item: dict, sha256: str, found, call=None, actor=None) ->
             raise core.OpsError(f"nothing was written: this decision is {old} days old, and the provider's ledger forgets a key after "
                                 f"{OUTPUT_RETENTION_DAYS} days, so approving it could write twice. Reject it and start the task again", 1)
     key = module.idempotency_key(doc, f"wb-{hashlib.sha256(cfg['store_db'].encode('utf-8')).hexdigest()[:12]}-p{pending_id}")
-    with (_decision_lock(cfg, pending_id, APPROVE_BUSY) if long else contextlib.nullcontext()):
+    # The topics' write is short, but a no to them starts the plan again: a yes and a no at once must not both land.
+    with (_decision_lock(cfg, pending_id, APPROVE_BUSY) if long or gate.word == topics_document.WORD else contextlib.nullcontext()):
         approval = core._stored(ctx, store.approval_add, scope="action", what=" ".join(module.describe(doc).split())[:1000], by="user",
                                 payload_sha256=sha256, pending_id=pending_id, actor=actor)
         with (contextlib.nullcontext() if long else core._write_lock(cfg)):
@@ -252,6 +255,20 @@ def resolution_guard(ctx: dict, item: dict):
         return
     with _decision_lock(ctx["cfg"], item["id"], RESOLVE_BUSY):
         yield
+
+
+def reject(ctx: dict, item: dict, note, actor, channel=None) -> dict:
+    """ops.reject for an `effect`: its task is cancelled and nothing is sent. A no to the week's topics goes back to the plan
+    instead (ops_waits.topics_no)."""
+    with resolution_guard(ctx, item):    # refused while the write of an output runs: it would end with no record
+        back = ops_waits.topics_no(ctx, item, note, actor, channel)
+        if back is not None:
+            return back
+        said = core._text(note, "the note") if note is not None else None
+        out = ops_waits.settled(ctx, core._stored(ctx, held_documents.resolving(ctx, item), item["id"], resolution="rejected",
+                                                  by="user", answer=said, actor=actor))
+    withdrawn = publish_withdraw.task(ctx, item["task_id"])      # PB18: a job this task's approval may have set is cancelled (the rejection is recorded)
+    return {**out, "withdrawn": withdrawn} if withdrawn and isinstance(out, dict) else out
 
 
 def decision_age_days(item: dict):

@@ -216,6 +216,24 @@ class Ledger:
                      and c["pending_id"] == pending_id and c["chat"] == chat]
             return dict(found[-1]) if found else None
 
+    def ask_note(self, project: str, pending_id: int, chat: str, when) -> None:
+        """Mark the newest card of a decision in a chat with the time a note was asked (`when`), or take the mark away
+        (`when` None)."""
+        with self.lock:
+            found = [c for c in self.data["cards"] if self._mine(c) and c["project"] == project
+                     and c["pending_id"] == pending_id and c["chat"] == chat]
+            if found and found[-1].get("note_asked") != when:
+                found[-1]["note_asked"] = when
+                self._write()
+
+    def note_asked(self, project: str, pending_id: int, chat: str):
+        """The time a note was asked on a decision's card, while that card is still the last card of the chat; else None."""
+        with self.lock:
+            found = [c for c in self.data["cards"] if self._mine(c) and c["chat"] == chat]
+            if not found or found[-1]["project"] != project or found[-1]["pending_id"] != pending_id:
+                return None
+            return found[-1].get("note_asked")
+
     def attachment_card(self, project: str, attachment_id: int, chat: str):
         """The newest card of a file a sender sent (ATT-1; kind `attachment`, bound to the attachment's number and not to a decision's: its `pending_id` is
         None, so no lookup by a decision's number can meet it), in a chat, or None."""
