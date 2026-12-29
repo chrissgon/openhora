@@ -1022,6 +1022,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Abrir a página
 PAGE_LINE: Resolva isso na página da plataforma.
+PBH_AFTER: Depois de publicar, me diga o endereço do post.
+PBH_HEAD_COMMENT: Primeiro comentário
+PBH_HEAD_IMAGE: Imagem
+PBH_HEAD_TEXT: Texto
+PBH_NONE: Não há post para você publicar à mão.
+PBH_NOT_READY: Não está pronto: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: Para publicar à mão: 3. O próximo: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: Para publicar à mão: 3.
+PBH_READY: 3 posts estão prontos para você publicar à mão.
+PBH_SIDE_HIGH: altura
+PBH_SIDE_WIDE: largura
+PBH_STATE_LATE: atrasado
+PBH_STATE_POSTED: publicado
+PBH_STATE_TO_POST: para publicar
+PBH_WHY_NO_IMAGE: a imagem não foi feita
+PBH_WHY_SIZE: a imagem tem <found> pixels de <side>, e precisa ter <allowed>
 PEND_CARD_TITLE: Pergunta do assistente
 PEND_DISMISS_REPLY: Para dispensar, responda à mensagem dela com "/reject" e o número dela.
 PEND_DISMISS_TYPED: Para dispensar, envie "/reject" e o número dela.

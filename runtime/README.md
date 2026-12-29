@@ -502,6 +502,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `ops_handover.py`: Five helpers of the operations layer for the bridge only (PB29): the hand-overs due, one hand-over's parts for a sender, sent, reminded and the address marked (limit L88).
 
+`ops_posts_by_hand.py`: The operations `posts-by-hand` and `posted` (terminal and page): the posts to publish by hand, read from PB29's records, one whole ready to copy, and the address the person says (limit L88).
+
 `messaging_handover.py`: The bridge's part of a hand-over of a post published by hand (PB29): the separate messages at each tick, the reminder and the reply that is the post's address.
 
 `mail_address.py`: The rule for a plain e-mail address, written again for the runtime (it imports no provider): `providers/_email.py` holds the same rule, and a test holds the two equal. Used by `project_config.py` (`outbox.from`) and `send_document.py`

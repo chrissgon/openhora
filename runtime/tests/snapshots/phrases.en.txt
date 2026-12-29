@@ -1022,6 +1022,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Open the page
 PAGE_LINE: Act on it on the platform's page.
+PBH_AFTER: After you publish it, tell me the post's address.
+PBH_HEAD_COMMENT: First comment
+PBH_HEAD_IMAGE: Image
+PBH_HEAD_TEXT: Text
+PBH_NONE: There is no post for you to publish by hand.
+PBH_NOT_READY: Not ready: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: To publish by hand: 3. The next one: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: To publish by hand: 3.
+PBH_READY: 3 posts are ready for you to publish by hand.
+PBH_SIDE_HIGH: high
+PBH_SIDE_WIDE: wide
+PBH_STATE_LATE: late
+PBH_STATE_POSTED: posted
+PBH_STATE_TO_POST: to post
+PBH_WHY_NO_IMAGE: its image was not made
+PBH_WHY_SIZE: the image is <found> pixels <side>, and it must be <allowed>
 PEND_CARD_TITLE: Question from the assistant
 PEND_DISMISS_REPLY: To dismiss one, reply to its message with "/reject" and its number.
 PEND_DISMISS_TYPED: To dismiss one, send "/reject" and its number.
