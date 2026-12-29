@@ -57,7 +57,6 @@ import ops_actor  # noqa: E402  (a yes to more money names its channel)
 import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, never bound at import)
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
-import phrases  # noqa: E402
 import plan  # noqa: E402
 import phrases  # noqa: E402  (the stored note of a run the money stopped)
 import request_money  # noqa: E402  (the money of a request: its decision)
