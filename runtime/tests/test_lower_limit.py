@@ -16,7 +16,7 @@ from test_model_choice import agent_of, tree  # noqa: F401  (a fixture)
 from test_no_limit import on_a_listed_model, plan_of
 from test_ops_flows import world  # noqa: F401  (the fixture of the flows' tests)
 from test_other_models import GATE, NEXT, OWN, add, listed, outside, own  # noqa: F401  (fixtures)
-from test_request_money import approve, claim, money  # noqa: F401  (a fixture)
+from test_request_money import approve, claim, money, two_tasks  # noqa: F401  (a fixture)
 from test_task_cost_total import given, plan_starts
 
 lab = st.load("lab")
@@ -237,7 +237,7 @@ def test_the_card_on_auto_says_the_model_of_now_and_its_lowered_amount(mine):
     [held] = item["payload"]["models"]
     assert (held["model"], held["usd"]) == ("m", 0.8)
     said = next(x for x in item["body"].split("\n") if x.startswith("Model now: m for tasks "))
-    assert said.endswith(" Now: m, at most $0.8 a run.")
+    assert said.endswith(" Now: m, at most $0.8 a run for tasks 1.")
     assert plan.plan_hash(item["payload"]["tasks"]) == item["payload"]["plan_sha256"], "outside the hash"
 
 
@@ -254,14 +254,27 @@ def test_a_task_with_an_amount_of_its_own_has_no_amount_of_the_model_beside_it(m
     said = ops_large.models_now(ctx, {"id": 1})
     [plain] = said([{"key": "a", "skill": "demo-asks"}])
     [own_amount] = said([{"key": "a", "skill": "demo-asks", "max_cost_usd": 2}])
-    assert plain["usd"] == CEILING and "usd" not in own_amount
+    assert (plain["usd"], plain["usd_tasks"]) == (CEILING, ["a"]) and "usd" not in own_amount and "usd_tasks" not in own_amount
+
+
+def test_beside_a_task_with_an_amount_of_its_own_the_card_names_the_tasks_the_models_amount_is_for(ran):
+    st.skill(ran["tree"], "demo-other", "docs/workbench/state.md", "docs/business/other.md")
+    add(ran["project"], "m", limit_usd="0.8")
+    rid, tasks = approve(ran, 0, flow=two_tasks(max_cost_usd=3), by="user")
+    ctx = ops_core.context(ran["path"])
+    [item] = [p for p in ctx["store"].pending_list(ctx["conn"], "all", rid) if p["kind"] == "plan"]
+    assert " Now: m, at most $0.8 a run for tasks 2." in item["body"]
+    plan_starts(ran, "ok 0.01", "ok 0.01")
+    for key in ("one", "two"):
+        assert ops.run_task(ran["path"], tasks[key]["id"])["status"] == "ok"
+    assert given(ran) == ["3.00", "0.80"]
 
 
 def test_each_model_of_the_auto_tasks_is_said_with_its_amount():
-    payload = {"tasks": [{"key": "a"}, {"key": "b"}], "models": [{"model": "x", "tasks": ["a"], "unproven": [], "usd": 0.8},
-                                                                 {"model": "y", "tasks": ["b"], "unproven": ["b"], "usd": 5.0}]}
+    payload = {"tasks": [{"key": "a"}, {"key": "b"}], "models": [{"model": "x", "tasks": ["a"], "unproven": [], "usd": 0.8, "usd_tasks": ["a"]},
+                                                                 {"model": "y", "tasks": ["b"], "unproven": ["b"], "usd": 5.0, "usd_tasks": ["b"]}]}
     assert plan.models_line(payload) == ("Model now: x for tasks 1; y for tasks 2. Not yet proven on this machine: tasks 2. "
-                                         "Now: x, at most $0.8 a run. Now: y, at most $5 a run.")
+                                         "Now: x, at most $0.8 a run for tasks 1. Now: y, at most $5 a run for tasks 2.")
 
 
 def test_the_money_of_a_request_counts_the_lower_amount_as_what_a_task_may_spend(money, monkeypatch):  # noqa: F811

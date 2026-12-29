@@ -122,7 +122,7 @@ def most(ctx: dict, request: dict):
 
 def models_now(ctx: dict, request: dict):
     """The function of the module's docstring: [{"model", "tasks", "unproven"}] (keys of tasks), from ops_models.route, which the
-    run uses too. An entry also has "usd", the limit of that model, when one of its tasks names no model and no amount of its own
+    run uses too. An entry also has "usd", the limit of that model, and "usd_tasks", the keys it is for, when tasks of it name no model and no amount of their own
     (the plan's "Limits of a task" then says the greatest of all the models `auto` may choose). A task whose model has no key or cannot
     be said is left out. One entry whose "model" is None, with those tasks, only when no model of the gate file, nor one the project added, has a key. Whatever goes wrong, the plan is made: the line
     only informs."""
@@ -149,6 +149,7 @@ def models_now(ctx: dict, request: dict):
                     usd = _limit(ctx, t, routing["model"])
                     if usd:
                         one["usd"] = usd
+                        one.setdefault("usd_tasks", []).append(t["key"])      # a task with an amount of its own is not among them
             except Exception as e:
                 said(e)
         if now or not keyless:
