@@ -1,0 +1,8 @@
+{
+ "package": "routine-refusals",
+ "table": {
+  "ROUTINE_NEEDS_PROVIDER": "Escolha quem pode fornecer o modelo: escreva {providers} em Provedores ou diga um modelo.",
+  "ROUTINE_NEEDS_VALUE": "Este fluxo precisa de um valor para {names}. Escreva em Argumentos fixos, por exemplo {example}."
+ },
+ "same_as_english": []
+}

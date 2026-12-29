@@ -298,7 +298,7 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `approve` | `--id` `[--sha256]` `[--go-ahead]` | `approve` |
 | `reject` | `--id` `[--note]` | `reject` |
 | `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` `[--model]` `[--review]` | `plan_level` |
-| `retry` | `--task` | `retry` |
+| `retry` | `--task` `[--by-hand]` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
 | `stop-task` | `--task` | `stop_task` |

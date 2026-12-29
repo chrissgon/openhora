@@ -149,6 +149,14 @@ def test_the_brief_says_where_the_text_on_an_image_comes_from():
     assert "verbatim" not in text
 
 
+def test_the_briefs_text_sizes_are_the_projects_and_a_thirtieth_is_only_a_default():
+    flow = json.loads((st.REPO / "flows" / "social-week.json").read_text(encoding="utf-8"))
+    text = {t["key"]: t["text"] for t in flow["tasks"]}["brief"]
+    assert "a size the project decided for its post images always wins, whatever it is" in text
+    assert "a size recorded for another piece does not hold here" in text
+    assert "only when the project decided none, no text is under a thirtieth of the frame's width" in text
+
+
 def test_i_12_a_monday_firing_prepares_the_next_week():
     got = bound(datetime.datetime(2038, 10, 11, 8, 0, tzinfo=BRT))
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
