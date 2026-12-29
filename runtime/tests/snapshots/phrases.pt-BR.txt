@@ -1681,6 +1681,7 @@ WD_SUN: dom
 WD_THU: qui
 WD_TUE: ter
 WD_WED: qua
+WEEK_IMAGES_NOT_READY: 3 de 4 posts não têm uma imagem que possa sair. Linhas do calendário sem imagem: <missing>. Com mais de uma imagem: <several>. Com imagem de tamanho ou tipo errado: <wrong>. Nada foi alterado. Conserte a imagem, deixe só uma no documento de resultados ou escreva "text only" nessa linha, em "<column>". Depois comece este passo de novo.
 WEEK_NETWORK_NO_IMAGES: O openhora ainda não prepara imagens para social-x. Cancele esta semana ou planeje para outra rede.
 WEEK_NETWORK_OTHER: O calendário não é para social-x. Em docs/marketing/calendar.md, escreva social-x na linha "Network" e comece este passo de novo.
 WEEK_NETWORK_TWO: O calendário fala de mais de uma rede. Em docs/marketing/calendar.md, deixe só social-x na linha "Network" e comece este passo de novo.
@@ -1705,7 +1706,7 @@ WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>
 WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário já passou ou está perto demais: não vai para a sua aprovação.
 WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário passou há mais de uma hora: sem entrega.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Recusado, não vai para a sua aprovação: move the review to Friday tem <found> caracteres, mais que <allowed>.
-WEEK_SUMMARY_POST_MAY_GO_OUT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não entreguei este post: um pedido para publicá-lo ainda está aberto ou já foi aprovado, então ele pode sair sozinho. Olhe seu perfil antes de publicar.
+WEEK_SUMMARY_POST_MAY_GO_OUT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não entreguei este post: um pedido para publicá-lo ainda está aberto ou já foi aprovado, então ele pode sair sozinho. Espere passar esse horário e olhe seu perfil: só publique à mão se ele não estiver lá.
 WEEK_SUMMARY_POST_MISSING: Linha 3 do calendário: o arquivo de conteúdo ainda não existe, então não vai para a sua aprovação.
 WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não vai para a sua aprovação: a conta que publica não está conectada.
 WEEK_SUMMARY_POST_NO_FILE: Ana Lima: o arquivo de conteúdo ainda não existe, então não vai para a sua aprovação.

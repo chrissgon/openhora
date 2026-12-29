@@ -1,0 +1,7 @@
+{
+ "package": "week-image-found",
+ "table": {
+  "WEEK_IMAGES_NOT_READY": "{count} de {total} posts não têm uma imagem que possa sair. Linhas do calendário sem imagem: {missing}. Com mais de uma imagem: {several}. Com imagem de tamanho ou tipo errado: {wrong}. Nada foi alterado. Conserte a imagem, deixe só uma no documento de resultados ou escreva \"text only\" nessa linha, em \"{column}\". Depois comece este passo de novo."
+ },
+ "same_as_english": []
+}

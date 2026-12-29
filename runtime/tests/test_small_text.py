@@ -83,6 +83,13 @@ def test_after_one_image_is_made_again_the_others_are_still_told_of(tmp_path):
     assert told(tmp_path, returned=["docs/design/briefs/social.md"]) == []      # a run that made nothing of the week
 
 
+def test_only_the_image_of_the_newest_round_is_looked_at(tmp_path):
+    frame(tmp_path, "round-1/a/one", head="<style>p { font-size: 13px }</style>")
+    frame(tmp_path, "round-2/a/one", head="<style>p { font-size: 14px }</style>")
+    listed(tmp_path, "round-1/a/one", "round-2/a/one")
+    assert [n["path"] for n in told(tmp_path)] == [f"{FOLDER}/round-2/a/one.png"]
+
+
 def test_only_a_task_an_attach_image_step_waits_for(tmp_path):
     frame(tmp_path, "one", "p { font-size: 13px }")
     listed(tmp_path, "one")
