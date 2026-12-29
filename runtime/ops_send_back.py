@@ -9,7 +9,8 @@ Sending back releases, approves, sends and publishes nothing: what waited on the
 
   offered(ctx, task, verdict, texts, changed, start)
       whether the card of this review may be sent back: "auto" (a mode may do it by itself, when its rules would have let an
-      approval go on: runtime/autonomy.py review_action), "person" (only the person, `release --send-back`) or None (never).
+      approval go on: runtime/autonomy.py review_action), "person" (only the person, `release --send-back`), "unclear" (every
+      rule of "auto" holds but the last: no finding names a line, so the card goes as "person" and says why) or None (never).
       None: the request changed no code before the review (no task of runtime/roles.json `code_writers`), or area agents are
       set up and none owns the repair. "auto" only when all hold: the verdict is "request changes"; the card that planned this
       task said the round (`repair_rounds`); it is the task's first round; the review changed no code (`changed`); and a
@@ -61,7 +62,7 @@ LEFT_OUT = "(the beginning of the findings was left out)"
 CUT_END = "(the end was left out)"
 VERDICT_LINE = "> ## Verdict"
 MAY_GO_BACK = "REVIEW_MAY_GO_BACK"      # said on every card that takes `sent_back`: the sentence beside it names the other answers
-OWN_NOTES = ("REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_NOT_READ", "REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK")      # the review's own notes
+OWN_NOTES = ("REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_NOT_READ", "REVIEW_REPAIR_FAILED", "REVIEW_MAY_GO_BACK", "REVIEW_NO_LINE")      # the review's own notes
 SERIOUS = ("blocking", "high")
 PLACE = re.compile(r"`?(?:\./)?([^\s`:|]+):[0-9]+(?:[-:,][0-9]+)*`?")
 
@@ -171,9 +172,9 @@ def offered(ctx: dict, task: dict, verdict, texts, changed_paths, start):
         _agent(ctx)
     except ValueError:
         return None
-    auto = (verdict == "request changes" and not autonomy.last_review(task) and changed_paths == [] and rounds(rows, task) == 0
-            and _planned_with_the_round(ctx, task) and points(texts, start))
-    return "auto" if auto else "person"
+    alone = (verdict == "request changes" and not autonomy.last_review(task) and changed_paths == [] and rounds(rows, task) == 0
+             and _planned_with_the_round(ctx, task))
+    return "person" if not alone else "auto" if points(texts, start) else "unclear"
 
 
 def second_look(ctx: dict, task: dict) -> str:

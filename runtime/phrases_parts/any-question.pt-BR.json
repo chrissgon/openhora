@@ -1,9 +1,9 @@
 {
  "package": "any-question",
  "table": {
-  "QUESTION_CARD_SAYS": "O pedido de aprovação diz:\n{lines}\nNada foi mudado; ele está logo abaixo.",
-  "QUESTION_CARD_APPROVE": "Se você aprovar, acontece isto, como diz o pedido de aprovação:\n{lines}\nSe rejeitar, nada é feito. Nada foi mudado; ele está logo abaixo.",
-  "QUESTION_CARD_NONE": "O pedido de aprovação não diz isso. Nada foi mudado; ele está logo abaixo.",
+  "QUESTION_CARD_SAYS": "O pedido de aprovação diz:\n{lines}\nNada foi alterado; ele está logo abaixo.",
+  "QUESTION_CARD_APPROVE": "Se você aprovar, acontece isto, como diz o pedido de aprovação:\n{lines}\nSe rejeitar, nada é feito. Nada foi alterado; ele está logo abaixo.",
+  "QUESTION_CARD_NONE": "O pedido de aprovação não diz isso. Nada foi alterado; ele está logo abaixo.",
   "QUESTION_NO_CARD": "Não vejo nenhum pedido de aprovação esperando por você nesta conversa agora. Se quiser, pergunte o que está esperando por você.",
   "QUESTION_CARD_WORD": "Para aprovar, toque em Aprovar ou responda \"sim\", sem ponto de interrogação. Para rejeitar, toque em Rejeitar ou responda \"não\". Nada foi decidido; o pedido de aprovação está logo abaixo.",
   "QUESTION_OTHER": "Consigo responder perguntas sobre seus e-mails, sua agenda, seus arquivos e sua lista de tarefas, sobre o trabalho da plataforma e sobre um pedido de aprovação que espera por você. Para qualquer outra coisa, posso pesquisar na internet: peça com \"pesquise\" e a sua pergunta.",

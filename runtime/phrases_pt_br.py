@@ -313,7 +313,7 @@ TABLE = {
     "SKIPPED": "Não lidas, grandes demais para uma pergunta: {named}.",
     "NOT_STARTED": "O agente {agent} não pode começar agora: {why}. Nada foi feito.",
     "SOURCE_REFUSED": "Não consegui usar uma das fontes: {why} Nada foi feito.",
-    "HAND_CHANGED": ("Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da "
+    "HAND_CHANGED": ("Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo alterado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da "
                      "plataforma e pergunte de novo."),
     "WITHHELD": "A resposta foi retida: você não pode mais perguntar neste canal.",
     "ASK_FAILED": "Não consegui terminar a resposta ({kind}): {reason}. Nada foi respondido.",
@@ -558,7 +558,7 @@ TABLE = {
     "ACCT_MBOX_REF_NO_VERSION": "Ainda não li {source}. Atualize {source} e peça de novo.",
     "ACCT_MBOX_REF_STALE": "A última leitura de {source} é antiga demais. Atualize {source} e peça de novo.",
     "ACCT_MBOX_REF_NO_INDEX": "A última leitura de {source} é de antes de as mensagens terem número. Atualize {source} e peça de novo.",
-    "ACCT_MBOX_REF_INTEGRITY": "Não posso confiar na última leitura de {source}: os arquivos dela foram mudados fora da plataforma, ou não combinam. Atualize {source} e peça de novo.",
+    "ACCT_MBOX_REF_INTEGRITY": "Não posso confiar na última leitura de {source}: os arquivos dela foram alterados fora da plataforma, ou não combinam. Atualize {source} e peça de novo.",
     "ACCT_MBOX_REF_EVENT": "{ref} cita um evento, não uma mensagem.",
     # --- escritas nas contas da própria pessoa (pacote FND) ---
     "ACCT_CARD_SENT": "O pedido de aprovação #{pending} espera a sua resposta.",
