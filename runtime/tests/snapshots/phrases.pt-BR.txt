@@ -39,7 +39,7 @@ ACCT_MBOX_NO_ID: Não posso alterar R-17: a última leitura não guardou qual é
 ACCT_MBOX_NO_MESSAGES: Diga pelo menos uma mensagem: a fonte, # e o número, por exemplo "inbox#3". Separe várias com vírgula.
 ACCT_MBOX_OTHER_ACCOUNT: R-17 é uma mensagem de outra conta que não a conta ana@mail.example.
 ACCT_MBOX_REF_EVENT: R-17 cita um evento, não uma mensagem.
-ACCT_MBOX_REF_INTEGRITY: Não posso confiar na última leitura de notes.example: os arquivos dela foram mudados fora da plataforma, ou não combinam. Atualize notes.example e peça de novo.
+ACCT_MBOX_REF_INTEGRITY: Não posso confiar na última leitura de notes.example: os arquivos dela foram alterados fora da plataforma, ou não combinam. Atualize notes.example e peça de novo.
 ACCT_MBOX_REF_MALFORMED: Não entendi qual mensagem é R-17. Escreva a fonte, # e o número, por exemplo "inbox#3".
 ACCT_MBOX_REF_NOT_READABLE: Você não tem permissão para usar R-17 por aqui: é uma mensagem da sua caixa de e-mail. Peça na página da plataforma.
 ACCT_MBOX_REF_NOT_SNAPSHOT: notes.example não é uma fonte de e-mail.
@@ -638,7 +638,7 @@ HANDOVER_WHY_CHANGED: ela mudou depois de ser anexada
 HANDOVER_WHY_MISSING: ela não está mais no projeto
 HANDOVER_WHY_NOT_ATTACHED: o passo de imagens desta semana não a anexou
 HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
-HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
+HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo alterado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
 HELD_AGENT_FULL: O agente já está com o máximo de tarefas ao mesmo tempo. Esta começa quando uma delas terminar ou receber a sua resposta.
@@ -1180,9 +1180,9 @@ PUB_NOTICE_PUBLISHED: Publicado: <post_key>. A publicação está em https://pag
 PUB_NOTICE_PUBLISHED_COMMENT_FAILED: Publicado: <post_key>. A publicação está em https://page.example/p/1\nO primeiro comentário não foi publicado. Nada mais é publicado para ela até você agir.
 PUB_NOTICE_PUBLISHED_NO_URL: Publicado: <post_key>. Não consegui confirmar o endereço do post, então não o mostro: procure o post no perfil.
 PUB_NOTICE_PUBLISHED_NO_URL_COMMENT_FAILED: Publicado: <post_key>. Não consegui confirmar o endereço do post, então não o mostro: procure o post no perfil.\nO primeiro comentário não foi publicado. Nada mais é publicado para ele até você agir.
-QUESTION_CARD_APPROVE: Se você aprovar, acontece isto, como diz o pedido de aprovação:\n<lines>\nSe rejeitar, nada é feito. Nada foi mudado; ele está logo abaixo.
-QUESTION_CARD_NONE: O pedido de aprovação não diz isso. Nada foi mudado; ele está logo abaixo.
-QUESTION_CARD_SAYS: O pedido de aprovação diz:\n<lines>\nNada foi mudado; ele está logo abaixo.
+QUESTION_CARD_APPROVE: Se você aprovar, acontece isto, como diz o pedido de aprovação:\n<lines>\nSe rejeitar, nada é feito. Nada foi alterado; ele está logo abaixo.
+QUESTION_CARD_NONE: O pedido de aprovação não diz isso. Nada foi alterado; ele está logo abaixo.
+QUESTION_CARD_SAYS: O pedido de aprovação diz:\n<lines>\nNada foi alterado; ele está logo abaixo.
 QUESTION_CARD_WORD: Para aprovar, toque em Aprovar ou responda "sim", sem ponto de interrogação. Para rejeitar, toque em Rejeitar ou responda "não". Nada foi decidido; o pedido de aprovação está logo abaixo.
 QUESTION_DISMISSED: Pergunta #42 dispensada.
 QUESTION_GONE: A pergunta que você respondeu não espera mais. Diga de novo se ainda precisar.
@@ -1331,7 +1331,7 @@ RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de no
 RUN_CAP_RUNS: planner já usou as <limit> execuções de hoje. Nada foi iniciado.
 RUN_CAP_USD: planner já usou os <limit> dólares de hoje. Nada foi iniciado.
 RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
-RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
+RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram alterados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
 RUN_FILES_NOT_PLACED: Alguns arquivos deste trabalho não entraram no projeto. Eles estão listados no fim, cada um com o motivo. Responda aqui para o trabalho ser feito de novo, ou libere para seguir sem eles.
 RUN_FILES_NOT_READ: Alguns arquivos deste trabalho não entraram no projeto, porque o arquivo que já está lá não pôde ser lido (por exemplo, ele é grande demais ou parece ter uma senha). Eles estão listados no fim. Corrija esses arquivos e responda aqui para o trabalho ser feito de novo (a versão nova pode substituir esses arquivos), ou libere para seguir sem eles.
