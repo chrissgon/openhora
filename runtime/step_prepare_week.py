@@ -170,19 +170,6 @@ def _text_of(ctx: steps.Context, content: str):
         return None, {"status": "refused", "reason": "post_not_text"}
 
 
-def _begun(ctx: steps.Context, week, found: dict) -> bool:
-    """Whether the publisher may already have been given a post of this week, by openhora's own records (the publisher's ledger cannot be read when
-    it cannot be asked): a task of one of the week's posts that reached it, or a calendar row of the week that says so. Such a week is not offered
-    by hand. A calendar that cannot be read now counts as begun."""
-    if any(week.live(post["content"], begun=True) for post in found["posts"]):
-        return True
-    try:
-        calendar = steps.read_file(ctx, week_document.CALENDAR, publish_document.CONTENT_MAX).decode("utf-8")
-        return week_document.handed_over(calendar, ctx.args["week"])
-    except (steps.StepFailure, ValueError):
-        return True
-
-
 def _check(ctx: steps.Context, state: dict) -> dict:
     platform, found = ctx.args["platform"], state["steps"]["read"]["result"]
     rules = _rules(ctx, platform)
@@ -198,7 +185,7 @@ def _check(ctx: steps.Context, state: dict) -> dict:
     except Exception as e:      # a service error carries a closed `code`
         code = getattr(e, "code", "")
         if code != "not_configured":
-            if getattr(e, "unasked", False) and not _begun(ctx, week, found):
+            if getattr(e, "unasked", False):
                 raise steps.StepFailure("not_asked", "publisher", "publisher", NOT_ASKED_NEXT.format(task=ctx.task_id), said=(NOT_ASKED_KEY, {})) from None
             raise steps.StepFailure(code if code in ("provider_failed", "refused") else "provider_failed", "publisher", "publisher", "") from None
         token = {"problem": "not_configured"}
@@ -256,7 +243,7 @@ def _check(ctx: steps.Context, state: dict) -> dict:
 
 def _check_by_hand(ctx: steps.Context, found: dict, rules: dict) -> dict:
     """The check of a week published by hand: the posts of PB22's own checks (the content file, blocked, a slot, the platform's limits), then one rule of its own, a slot
-    more than an hour past is `late`, a post another request still has open or has approved (its task is done: the runtime publishes it) is `already_open`, and every
+    more than an hour past is `late`, a post that may still go out by itself (ops_step_week.py `live`, approved) is `already_open`, and every
     other post is `handover`. The publisher is not asked anything and no token is read."""
     week, out = _service(ctx, "week"), []
     for post in found["posts"]:

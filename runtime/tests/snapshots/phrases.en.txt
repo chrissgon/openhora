@@ -1705,6 +1705,7 @@ WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>
 WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its slot has passed or is too near: no card.
 WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Its slot passed more than an hour ago: no hand-over.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Refused, no card: move the review to Friday has <found> characters, more than <allowed>.
+WEEK_SUMMARY_POST_MAY_GO_OUT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Not handed to you: a request to publish this post is still open or was already approved, so it may go out by itself. Look at your profile before you post it.
 WEEK_SUMMARY_POST_MISSING: Calendar row 3: no content file yet, so no card.
 WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. No card: the account that publishes is not connected.
 WEEK_SUMMARY_POST_NO_FILE: Ana Lima: its content file is not there yet, so no card.

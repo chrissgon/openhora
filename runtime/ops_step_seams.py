@@ -384,7 +384,7 @@ class PublisherReader:
         try:
             ready = self._call(platform, None, ["--check", "--platform", platform])
         except StepServiceError as e:
-            e.unasked = ops_step_posts.unasked(self._resolver(), publish_payload.publisher_class(platform), self._root, platform, e, PUBLISHER_TIMEOUT)
+            e.unasked = e.code != "not_configured" and ops_step_posts.unasked(self._resolver(), publish_payload.publisher_class(platform), self._root, platform, e, PUBLISHER_TIMEOUT)
             raise
         if publish_payload.token_problem(ready):
             raise StepServiceError("not_configured", publish_payload.token_problem(ready))

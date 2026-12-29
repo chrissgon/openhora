@@ -12,15 +12,16 @@ import pytest
 
 import standin_tree as st
 from standin_publisher import PUBLISHER
-from test_prepare_week import SLOTS, children, data_dir, open_decisions, run_parent, store, week_task, write_week
+from test_prepare_week import SLOTS, approve, children, data_dir, decision_of, open_decisions, records, run_parent, run_week, store, week_task, write_week
 from test_prepare_week_manual import NOW, set_clock, waiting
-from test_publish_post import ops, ops_core, ops_steps, scheduled_jobs, steps, world  # noqa: F401  (the fixture)
+from test_publish_post import effect_publish, fire, ops, ops_core, ops_steps, posts, scheduled_jobs, steps, world  # noqa: F401  (the fixture)
 
 ops_step_seams = st.load("ops_step_seams")
 phrases = st.load("phrases")
 refusal_note = st.load("refusal_note")
 ops_waits = st.load("ops_waits")
 ops_step_week = st.load("ops_step_week")
+week_summary = st.load("week_summary")
 
 
 class NotConnected:
@@ -248,30 +249,96 @@ def test_a_publisher_that_starts_and_fails_stays_as_it_was(real, code, word):
         ops.retry(real["path"], task, by_hand=True, channel="terminal")
 
 
-@pytest.mark.parametrize("state", ("done", "waiting", "blocked"))      # a `running` task with no process is ended by the next start
-def test_a_week_the_publisher_has_begun_to_take_is_not_offered_by_hand(real, state):
-    """An earlier request's task of one post of this week was handed to the publisher (or its outcome is not known)."""
+def handed(world):
+    """The keys of the posts handed over to the person, by the newest summary of a week published by hand."""
+    [record] = [r for r in records(world) if r["mode"] != "publish"]
+    return {p["key"] for p in record["posts"] if p["status"] == "handover"}
+
+
+def by_hand(world, path, monkeypatch):
+    """A second request for the same week that ends published by hand, by the path: a publisher that cannot start, or an account not connected."""
+    if path == "not_started":
+        break_publisher(world, NO_START.format(code=2))
+    else:
+        current = ops_step_seams.services
+        monkeypatch.setattr(ops_step_seams, "services", lambda ctx: {**current(ctx), "publisher": NotConnected()})
+    task, _ = week_task(world)
+    assert run_parent(world, task)["code"] == ("not_asked" if path == "not_started" else "not_configured")
+    ops.retry(world["path"], task, by_hand=True, channel="terminal")
+    assert run_parent(world, task)["done"] is True
+    return task
+
+
+@pytest.mark.parametrize("path", ("not_started", "not_connected"))
+@pytest.mark.parametrize("outcome", ("unknown_and_out", "withdrawn"))
+def test_a_post_an_earlier_week_scheduled_is_not_handed_over_after_its_task_was_cancelled(real, monkeypatch, path, outcome):
+    """Week 1 schedules one post: the answer of the call that sets the job is lost, the post goes out at its slot and the person rejects the decision
+    that stayed open (the withdrawal is `not_cancelled`); or the job is set and then the request's post is withdrawn cleanly, which nothing records,
+    so it is held back too. Week 2, by hand, hands over the other posts only."""
+    run_week(real)
+    first, *others = list(SLOTS)
+    real_scheduler = effect_publish.Call.scheduler
+
+    def lost(self, verb, args):
+        answer = real_scheduler(self, verb, args)
+        if verb == "schedule" and "--confirmed" in args:
+            raise effect_publish.UnknownError("the scheduler did not answer")
+        return answer
+
+    item = decision_of(real, first)
+    with monkeypatch.context() as broken:
+        broken.setattr(effect_publish.Call, "scheduler", lost)
+        with pytest.raises(ops_core.OpsError):
+            approve(real, item)
+    if outcome == "unknown_and_out":
+        fire(real, key=first)
+        assert len(posts(real)) == 1
+    out = ops.reject(real["path"], item["id"], "no")
+    assert out["withdrawn"][0]["state"] == ("not_cancelled" if outcome == "unknown_and_out" else "cancelled"), out
+    for key in others:      # their cards are refused before any job was set: nothing holds them back
+        ops.reject(real["path"], decision_of(real, key)["id"], "no")
+    by_hand(real, path, monkeypatch)
+    assert handed(real) == set(others)
+
+
+@pytest.mark.parametrize("state", ("done", "waiting", "blocked"))
+def test_a_post_with_a_task_that_may_have_reached_the_publisher_is_not_handed_over_and_the_others_are(real, monkeypatch, state):
+    ctx = ops_core.context(real["path"])
+    first, *others = list(SLOTS)
+    other = steps.add_task(ctx["store"], ctx["conn"], "publish-post", {"post": f"docs/marketing/content/{first}.md", "platform": "linkedin"},
+                           key="one", title="One post", text="Publish it.")["task"]
+    s, conn = store(real)
+    with conn:
+        conn.execute("UPDATE tasks SET state = ? WHERE id = ?", (state, other))
+    by_hand(real, "not_started", monkeypatch)
+    assert handed(real) == set(others)
+
+
+@pytest.mark.parametrize("status", ("scheduled", "published"))
+def test_a_post_the_calendar_says_was_handed_over_is_not_read_and_the_others_are_handed_over(real, monkeypatch, status):
+    calendar = Path(real["path"]) / "docs" / "marketing" / "calendar.md"
+    text = calendar.read_text(encoding="utf-8")
+    assert "| drafted |" in text
+    calendar.write_text(text.replace("| drafted |", f"| {status} |", 1), encoding="utf-8")
+    by_hand(real, "not_started", monkeypatch)
+    assert handed(real) == set(list(SLOTS)[1:])
+
+
+def test_a_post_not_handed_over_is_not_said_to_have_a_card_still_open(real, monkeypatch):
     ctx = ops_core.context(real["path"])
     other = steps.add_task(ctx["store"], ctx["conn"], "publish-post", {"post": f"docs/marketing/content/{next(iter(SLOTS))}.md", "platform": "linkedin"},
                            key="one", title="One post", text="Publish it.")["task"]
     s, conn = store(real)
     with conn:
-        conn.execute("UPDATE tasks SET state = ? WHERE id = ?", (state, other))
-    break_publisher(real, NO_START.format(code=2))
-    task, _ = week_task(real)
-    assert run_parent(real, task)["code"] == "refused"
-    assert "by_hand" not in ops.task(real["path"], task)["task"]
-    with pytest.raises(ops_core.OpsError):
-        ops.retry(real["path"], task, by_hand=True, channel="terminal")
+        conn.execute("UPDATE tasks SET state = 'done' WHERE id = ?", (other,))
+    by_hand(real, "not_started", monkeypatch)
+    [record] = [r for r in records(real) if r["mode"] != "publish"]
+    keys = [key for key, _ in week_summary.lines(record)]
+    assert "WEEK_SUMMARY_POST_MAY_GO_OUT" in keys and "WEEK_SUMMARY_POST_ALREADY_OPEN" not in keys
 
 
-@pytest.mark.parametrize("status", ("scheduled", "published"))
-def test_a_week_the_calendar_says_was_handed_over_is_not_offered_by_hand(real, status):
-    calendar = Path(real["path"]) / "docs" / "marketing" / "calendar.md"
-    text = calendar.read_text(encoding="utf-8")
-    assert "| drafted |" in text
-    calendar.write_text(text.replace("| drafted |", f"| {status} |", 1), encoding="utf-8")
-    break_publisher(real, NO_START.format(code=2))
+def test_the_program_is_not_started_again_for_an_account_that_is_not_connected(real):
+    break_publisher(real, "import pathlib, sys\nif '--help' in sys.argv: pathlib.Path(__file__).with_name('helped').touch()\nraise SystemExit(3)\n")
     task, _ = week_task(real)
-    assert run_parent(real, task)["code"] == "refused"
-    assert "by_hand" not in ops.task(real["path"], task)["task"]
+    assert run_parent(real, task)["code"] == "not_configured"
+    assert not (real["provider"] / "helped").exists()

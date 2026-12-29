@@ -144,6 +144,8 @@ def lines(record: dict) -> list:
             out.append(("WEEK_SUMMARY_POST_HANDOVER", {**fields, "image_key": "WEEK_SUMMARY_IMAGE_YES" if post["image"] else "WEEK_SUMMARY_IMAGE_NO", "lead": record["lead_minutes"]}))
         elif status == "late" and by_hand:
             out.append(("WEEK_SUMMARY_POST_LATE_MANUAL", fields))
+        elif status == "already_open" and by_hand:      # #1695: no card need be open, and the post may still go out by itself
+            out.append(("WEEK_SUMMARY_POST_MAY_GO_OUT", fields))
         elif status == "missing_content":
             out.append(("WEEK_SUMMARY_POST_NO_FILE", {"name": post["key"]}))
         else:

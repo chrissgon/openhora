@@ -133,11 +133,15 @@ def withdraw_job(call, key: str, digest: str) -> dict:
     return {"job": job, "state": "cancelled", "by_hand": by_hand}
 
 
+def approved(data_dir: str, task_id: int) -> list:
+    """[(key, approved hash)] of the task's posts whose approval made a snapshot folder: a job may have been set. The folder stays after a withdrawal."""
+    return [(k, d) for k, d in posts_of(data_dir, task_id) if os.path.isdir(publish_schedule.snapshot_folder(data_dir, k, d))]
+
+
 def task(ctx: dict, task_id: int) -> list:
     """The posts of one task whose approval made a snapshot folder, withdrawn. [] when it set no job."""
     try:
-        data_dir = ctx["cfg"]["data_dir"]
-        mine = [(k, d) for k, d in posts_of(data_dir, task_id) if os.path.isdir(publish_schedule.snapshot_folder(data_dir, k, d))]
+        mine = approved(ctx["cfg"]["data_dir"], task_id)
         if not mine:
             return []
         call = effect_publish.caller(ctx["cfg"], ctx["root"])

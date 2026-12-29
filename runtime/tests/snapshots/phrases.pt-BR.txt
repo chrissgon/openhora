@@ -1705,6 +1705,7 @@ WEEK_SUMMARY_POST_HANDOVER: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>
 WEEK_SUMMARY_POST_LATE: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário já passou ou está perto demais: não vai para a sua aprovação.
 WEEK_SUMMARY_POST_LATE_MANUAL: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. O horário passou há mais de uma hora: sem entrega.
 WEEK_SUMMARY_POST_LIMIT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Recusado, não vai para a sua aprovação: move the review to Friday tem <found> caracteres, mais que <allowed>.
+WEEK_SUMMARY_POST_MAY_GO_OUT: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não entreguei este post: um pedido para publicá-lo ainda está aberto ou já foi aprovado, então ele pode sair sozinho. Olhe seu perfil antes de publicar.
 WEEK_SUMMARY_POST_MISSING: Linha 3 do calendário: o arquivo de conteúdo ainda não existe, então não vai para a sua aprovação.
 WEEK_SUMMARY_POST_NOT_CONFIGURED: Wed 21/10/2026 13:00 America/Sao_Paulo: <first_line>. Não vai para a sua aprovação: a conta que publica não está conectada.
 WEEK_SUMMARY_POST_NO_FILE: Ana Lima: o arquivo de conteúdo ainda não existe, então não vai para a sua aprovação.
