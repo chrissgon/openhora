@@ -345,3 +345,67 @@ def test_the_table_holds_the_higher_tier_its_note_states():
     entry = costs.price_table.load()["models"]["anthropic/claude-haiku-5-5"]
     assert [entry[f"long_{k}_usd_per_mtok"] for k in ("input", "output", "cache_read", "cache_write", "cache_write_1h")] == [0.5, 2.5, 0.05, 0.625, 1]
     assert entry["long_over_prompt_tokens"] == 100000
+
+
+# --- a model the price table does not have (REAL-REVIEW-1) ---------------------------------------------------------------------------------
+
+
+def paid(folder, *usd):
+    """A run of a model with a limit in dollars: its last start and the ones set aside, each with what the key proxy counted."""
+    metered_run(folder, {**meter(), "in_flight": 0, **({} if usd[0] is None else {"usd": usd[0]})})
+    for n, more in enumerate(usd[1:], 1):
+        (folder / f"paused-{n}" / "outputs").mkdir(parents=True)
+        (folder / f"paused-{n}" / "outputs" / "meter.json").write_text(json.dumps({**meter(), "in_flight": 0, **({} if more is None else {"usd": more})}), encoding="utf-8")
+    return str(folder)
+
+
+YOURS = {"price": dict(PRICE, input_usd_per_mtok=999), "price_from": "you"}      # typed again since: what a run spent does not move
+NOBODY = {"price": None, "price_from": "unknown"}
+LISTED = {"price": None, "price_from": None}      # added by the person, and priced by the table
+
+
+def own_row(folder, said, *runs_usd, prices=None, tokens=None):
+    rows = [run(paid(folder / str(n), *usd), model="model-own", cost=None, tokens=tokens) for n, usd in enumerate(runs_usd)]
+    [row] = costs.summary(rows, table(**(prices or {})), today="2026-10-15", own={"model-own": said} if said else {})
+    return row
+
+
+@pytest.mark.parametrize("said, prices", [(YOURS, None), (LISTED, {"model-own": PRICE})])
+@pytest.mark.parametrize("usd, dollars", [((4.12,), 4.12), ((4.12, 0.5), 4.62), ((4.12, None), None), ((None,), None)])
+def test_the_dollars_of_a_model_the_person_added_are_the_key_proxys_also_when_the_table_has_its_price(tmp_path, utc, said, prices, usd, dollars):
+    row = own_row(tmp_path, said, usd, prices=prices)
+    assert row["recomputed_usd"] == (dollars and pytest.approx(dollars)) and row.get("price_from") == said["price_from"]
+    assert row["unknown_runs"] == (0 if dollars else 1)
+    assert row["price"] == {"source": PRICE["source"], "accessed": PRICE["accessed"], "age_days": 14, "stale": False}
+
+
+def test_a_stopped_run_that_takes_the_dollars_of_its_group_away_is_said(tmp_path, utc):
+    row = own_row(tmp_path, YOURS, (4.12,), (None,), (1,))
+    assert (row["runs"], row["recomputed_usd"], row["unknown_runs"]) == (3, None, 1)
+    gone = own_row(tmp_path / "gone", None, (4.12,), (None,))      # and of a model taken out
+    assert (gone["recomputed_usd"], gone["unknown_runs"]) == (None, 1)
+
+
+def test_a_start_that_never_began_hides_nothing_of_what_an_earlier_one_spent(tmp_path, utc):
+    paid(tmp_path / "0", 4.12)
+    os.rename(tmp_path / "0" / "outputs", tmp_path / "kept")
+    (tmp_path / "0" / "failed-1").mkdir()
+    os.rename(tmp_path / "kept", tmp_path / "0" / "failed-1" / "outputs")
+    (tmp_path / "0" / "outputs").mkdir()
+    (tmp_path / "0" / "outputs" / "error.log").write_text("\nError: the key proxy did not start", encoding="utf-8")
+    one = lambda: costs.summary([run(str(tmp_path / "0"), model="model-own", cost=None)], table(), own={"model-own": YOURS})[0]
+    assert (one()["recomputed_usd"], one()["unknown_runs"]) == (pytest.approx(4.12), 0)
+    (tmp_path / "0" / "outputs" / "error.log").write_text("killed", encoding="utf-8")      # it may have spent: not said to be nothing
+    assert (one()["recomputed_usd"], one()["unknown_runs"]) == (None, 1)
+
+
+def test_a_price_nobody_knows_is_said_and_a_model_taken_out_keeps_its_dollars(tmp_path, utc):
+    row = own_row(tmp_path / "a", NOBODY, (None,), tokens=100)
+    assert (row["recomputed_usd"], row["price"], row["price_from"], row["tokens"], row["unknown_runs"]) == (None, None, "unknown", 100, 0)
+    gone = own_row(tmp_path / "b", None, (4.12,))
+    assert gone["recomputed_usd"] == pytest.approx(4.12) and gone["price"] is None and "price_from" not in gone
+
+
+def test_a_listed_model_is_as_before(tmp_path, utc):
+    [row] = costs.summary([run(paid(tmp_path / "a", 4.12))], table(**{"model-alpha": PRICE}), today="2026-10-15", own={"model-own": YOURS})
+    assert "price_from" not in row and row["recomputed_usd"] < 0.01 and row["unknown_runs"] == 0
