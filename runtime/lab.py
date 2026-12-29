@@ -667,6 +667,26 @@ def published_digests() -> list:
         return []
 
 
+def same_image(digest) -> list:
+    """The digests that stand for one published image (decision D20): every manifest digest of the lock entries that hold
+    `digest`, itself included, so that evidence made on one build of an image counts on its other builds. Only `digest`
+    itself for any other one (a local build) and when the lock cannot be read or is not well formed."""
+    try:
+        module = _image_lock()
+        lock = module.read_lock(lock_path())
+        if not module.lock_problems(lock):
+            found = set()
+            for entry in lock["images"].values():
+                builds = {build["manifest_digest"] for build in entry["platforms"].values()}
+                if digest in builds:
+                    found |= builds
+            if found:
+                return sorted(found)
+    except Exception:  # noqa: BLE001  (a lock that cannot be read gives an image no twin)
+        pass
+    return [digest]
+
+
 PULL = "python3 scripts/image_lock.py pull"  # the setup step for an image the lock file names (D39): it verifies the
 #                                                  provenance, then runs python3 evals/executor.py pull
 LOCK_FILE = "evals/image-lock.json"
