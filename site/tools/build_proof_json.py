@@ -24,6 +24,12 @@ def cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
 
+def result_ceiling():
+    """RESULT_CEILING of evals/measure.py, read as text: the baseline at or above which a full test asks no result gain."""
+    text = open(os.path.join(ROOT, "evals", "measure.py"), encoding="utf-8").read()
+    return float(re.search(r"^RESULT_CEILING = ([0-9.]+)$", text, re.M).group(1))
+
+
 def build(inventory_path, gate_path):
     """The proof.json content (a dict) from the inventory snapshot and the gate file."""
     gate = json.load(open(gate_path, encoding="utf-8"))
@@ -61,7 +67,7 @@ def build(inventory_path, gate_path):
         "generated_at_commit": commit,
         # the lab models in the gate file's order, each with the adapter its entry names: there is no reference model and no floor model
         "lab_models": [{"model": m, "adapter": entries[m]["adapter"]} for m in gate["lab_models"]],
-        "threshold": gate["threshold"], "tolerance": gate["tolerance"], "min_result_gain": gate["min_result_gain"], "runs_per_case": gate["runs"],
+        "threshold": gate["threshold"], "tolerance": gate["tolerance"], "min_result_gain": gate["min_result_gain"], "result_ceiling": result_ceiling(), "runs_per_case": gate["runs"],
         "skills": sorted(skills.values(), key=lambda s: s["skill"]),
     }
     return out
