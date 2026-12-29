@@ -55,9 +55,9 @@ def ending(skill: str, reply: str, asks_left: bool = True) -> str:
     return endings.classify(reply, WROTE, [], [], [], facts=facts)[0]
 
 
-@pytest.mark.parametrize("skill, reply", [("eng-unit-tests", TESTS_REPLY), (IMPLEMENT, IMPLEMENT_REPLY)])
-def test_the_two_replies_that_went_on_do_not_end_as_done(skill, reply):
-    assert ending(skill, reply, asks_left=False) == "done"      # what happened in the measured run
+@pytest.mark.parametrize("skill, reply, alone", [("eng-unit-tests", TESTS_REPLY, "unclassified"), (IMPLEMENT, IMPLEMENT_REPLY, "done")])
+def test_the_two_replies_that_went_on_do_not_end_as_done(skill, reply, alone):
+    assert ending(skill, reply, asks_left=False) == alone      # both ended `done` in the measured run; the first asks before its last sentence (#1594)
     assert ending(skill, reply) == "unclassified"               # asked, and it did not say
     assert ending(skill, reply + "\n\nLeft undone: the card and its tests.") == "draft_with_questions"
 
@@ -90,7 +90,7 @@ def test_the_line_changes_no_archived_ending_but_done():
     for raw in CORPUS.read_text(encoding="ascii").splitlines():
         row = json.loads(raw)
         own = facts.setdefault(row["skill"], manifest.ending_facts(str(st.REPO), row["skill"]))
-        before = endings.classify_line(row, own)[0]
+        before = endings.classify_line(row, dict(own, line_decides=True))[0]      # without the rule of #1594: the line decides
         read = lambda more: endings.classify_line({**row, "response": row["response"] + more}, dict(own, asks_left=True))[0]
         assert read("\n\nLeft undone: none") == before, row["id"]
         assert read("\n\nLeft undone: the card") == ("draft_with_questions" if before == "done" else before), row["id"]

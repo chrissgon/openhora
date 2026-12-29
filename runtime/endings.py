@@ -67,6 +67,8 @@ PLANNED = "(planned)"
 # first classifier is unchanged.
 YES_NO = re.compile(r"\?\s*\(yes/no\)$", re.I)
 LEADING = "*_#>`- \t"
+# What a last line quotes or shows as code: a question mark in it is not the reply's own question (#1594).
+QUOTED = re.compile(r'`[^`]*`|"[^"]*"|\u201c[^\u201c\u201d]*\u201d')
 # A reply that closes with a list of questions (WP-3.20): its last paragraph is a numbered or bulleted list whose
 # items each ask, or a list under a line that says questions follow. An item asks when it ends with a question mark
 # or holds "Recommended:", the form of the asking reply of templates/capability.SKILL.md ("1. <question>
@@ -167,6 +169,17 @@ def _asks(response: str, lines: list, openings, yes_no: bool = False, facts=None
     return (any(o and first.lower().startswith(o.lower()) for o in openings) or bool(ASK_OPENING.search(lines[0]))
             or bool(RECOMMENDED.search(response)) or _last_asks(lines, yes_no, facts)
             or (yes_no and _closes_with_question_list(response, intros)))
+
+
+def _asks_before_the_end(line: str) -> bool:
+    """A sentence of this line asks and another follows it ("Approve these, or say which change? The rest comes later."): the next
+    word does not begin with a small letter, so a title or a question inside a sentence is not one. Nor is a question mark in a
+    quotation, a code span, an address or a table's row, nor the `??` before a new file's name."""
+    if line.lstrip().startswith("|"):
+        return False
+    words = QUOTED.sub("", line).split()
+    return any("://" not in word and word != "??" and word.rstrip("*_)").endswith("?") and not after.lstrip("*_(")[:1].islower()
+               for word, after in zip(words, words[1:]))
 
 
 def _last_asks(lines: list, yes_no: bool = False, facts=None) -> bool:
@@ -411,14 +424,16 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
 
     With facts, "the reply's last line ends with a question mark" also holds when the reply closes with a list of
     questions (_closes_with_question_list, WP-3.20): its last paragraph is a numbered or bulleted list whose items
-    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow.
+    each end with a question mark or hold "Recommended:", or a list under a line that says questions follow. Where
+    rule 4, 6 or 10 would answer `done`, a sentence of the last line that asks with others after it (_asks_before_the_end,
+    #1594) makes it `unclassified` (4 and 6) or `draft_with_questions` (10). No other ending moves.
 
-    With facts["asks_left"] (the run was given LEFT_ASK, #1589) the reply is read without its fixed line, and only `done`
-    changes: it stays `done` when the reply ends with `none` and no line names anything; it is `draft_with_questions` when a
+    With facts["asks_left"] (the run was given LEFT_ASK, #1589) the reply is read without its fixed line and without
+    the rule of #1594, and only `done` changes: it stays `done` when the reply ends with `none` and no line names anything; it is `draft_with_questions` when a
     line names what is left; and it is `unclassified` when neither holds, since the run was asked and did not say."""
     if (facts or {}).get("asks_left"):
         rest, left = left_undone(response)
-        ending, why = classify(rest, changes, outputs_written, outputs_missing, output_texts, facts={**facts, "asks_left": False})
+        ending, why = classify(rest, changes, outputs_written, outputs_missing, output_texts, facts={**facts, "asks_left": False, "line_decides": True})
         if ending != "done" or left == NOTHING_LEFT:
             return ending, why
         if left is None:
@@ -467,16 +482,18 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
             return "question", "only working files and the state file changed and the reply asks"
         return "question", ("only the state file changed and the reply asks" if state_only
                             else "no file changed and the reply asks")
+    # Read only where `done` would be returned (#1594), and never where the run's fixed line decides (#1589).
+    asks_early = bool(lines) and not facts.get("line_decides") and _asks_before_the_end(lines[-1])
     if not changed:
         first = lines[0].lstrip(LEADING).lower() if lines else ""
         opens_asking = bool(lines) and (bool(ASK_OPENING.search(lines[0]))
                                         or any(o and first.startswith(o.lower()) for o in openings))
         if facts.get("outputs_present") and lines and not last_asks and not opens_asking \
-                and not RECOMMENDED.search(response or ""):
+                and not RECOMMENDED.search(response or "") and not asks_early:
             return "done", "no file changed, a declared output is already there, and the reply asks nothing"
         return "unclassified", "no file changed and the reply is not recognised as a question"
     if not outputs_written:
-        if not facts.get("fixed_output") and not last_asks:
+        if not facts.get("fixed_output") and not last_asks and not asks_early:
             return "done", "the skill declares no fixed output; files changed and nothing is asked"
         return "unclassified", "files changed, none of them a declared output of the skill"
     if any(OPEN_MARK.search(text or "") for text in output_texts) or last_asks:
@@ -486,6 +503,8 @@ def classify(response: str, changes: dict, outputs_written, outputs_missing, out
     outputs_missing = [p for p in outputs_missing if p not in spared]
     if outputs_missing:
         return "unclassified", "a declared output was written and another is missing: " + ", ".join(outputs_missing)
+    if asks_early:
+        return "draft_with_questions", "every declared output is there and the reply asks before its last sentence"
     return "done", "every declared output is there and nothing is asked"
 
 
