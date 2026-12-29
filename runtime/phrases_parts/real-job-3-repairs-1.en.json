@@ -1,0 +1,7 @@
+{
+  "package": "real-job-3-repairs-1",
+  "table": {
+    "PR_FILES_NOT_REVIEWED": "These files changed after the last review, and no review read them as they are now. Read them before you approve:",
+    "PR_FILE_REMOVED": "(removed)"
+  }
+}

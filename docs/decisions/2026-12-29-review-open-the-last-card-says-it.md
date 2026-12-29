@@ -1,0 +1,9 @@
+## 2026-12-29: the card of a pull request says what the review left open (review-open)
+
+**Decision.** When the review of a code request ends, code reads the rows of its table of findings and keeps them, shortly, in the payload of its decision. The document of the pull request holds what the reviews of the request left open (`review_left`), so the hash of the yes covers it, and the card says how many there are and names at most ten, before the text of the pull request. A sentence on top says it in the person's language. "Nothing open" is said, by silence, only of a review that was read whole: its table is in the form of the skill and empty, or words there say "none", and it approves. For any other form the card names the file that was not read, also beside the points that were. A review with nothing open, and a request with no review, leave the card and the document as they were.
+
+**Why.** A review may pass with points open, by itself in some modes or because the person let it pass. The card of the pull request, the last one before the work leaves the project, was the same with points open as with none.
+
+**What it does not do.** It holds nothing back and changes no mode: only the person gives this yes. It does not know whether a later step solved a point, and says so; the files that changed after the review are a list of their own (`2026-12-29-real-job-3-repairs-1-what-no-review-read-is-named.md`).
+
+**Rejected.** Reading other forms of the table (translated headings, lists): a guess would be right most of the time and silent when it is wrong. Asking the skill that writes the pull request to say it: a model may leave it out, and the text of a pull request is read by other people. Reading the project's file when the card is made: the file may have been edited, or may not be in the project yet. Reading `Conditions` and `Follow-ups`: a point missing from both lines would not be said.

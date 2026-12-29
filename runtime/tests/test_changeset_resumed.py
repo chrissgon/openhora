@@ -329,7 +329,7 @@ def test_a_task_with_a_gate_never_starts_from_its_own_blocked_set(tree):
     first, _item = run(path)
     ops.release(path, first["pending_id"])
     gate, item = run(path)
-    assert item["payload"]["changeset"]["blocked"] is True and "notes" not in item["payload"]
+    assert item["payload"]["changeset"]["set_aside"] == ["a=b.txt", "g.txt"] and item["payload"]["notes"] == [["REFUSED_PR_STEP_CHANGED", {}]]
     ops.answer(path, gate["pending_id"], "Leave that one out.")
     again, _item = run(path)
     assert "g.txt" not in (Path(again["run_dir"]) / "outputs" / "seen.txt").read_text()
@@ -623,8 +623,8 @@ def test_a_task_with_a_gate_is_never_offered_the_release(tree):
     first, _item = run(path)
     ops.release(path, first["pending_id"])
     gate, item = run(path)
-    assert item["payload"]["changeset"]["blocked"] is True and "can_go_without" not in item["payload"]["changeset"]
-    with pytest.raises(ops.OpsError, match="blocked"):
+    assert item["payload"]["changeset"]["set_aside"] and "can_go_without" not in item["payload"]["changeset"]
+    with pytest.raises(ops.OpsError, match="its pull request was not opened"):
         ops.release(path, gate["pending_id"])
 
 
