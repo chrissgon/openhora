@@ -543,6 +543,17 @@ def failure_record(name: str, failure: StepFailure, at: str) -> dict:
             "provider": failure.provider if CODE.fullmatch(failure.provider or "") else "", "next": failure.next, "at": at, **({"said": list(failure.said)} if failure.said else {})}
 
 
+START_AGAIN = "STEP_START_AGAIN"      # the phrase of a failure that names nothing to do: no step has an effect outside before its approval, so to start it again is safe
+START_AGAIN_SENTENCE = "Start this step again. If it stops in the same place, cancel this request."      # its English, the phrase table's (a test compares them)
+
+
+def with_next(failure: StepFailure) -> StepFailure:
+    """The failure as the engine keeps it: one with no `next` of its own gets the one fixed sentence, with its `said`."""
+    if not failure.next:
+        failure.next, failure.said = START_AGAIN_SENTENCE, (START_AGAIN, {})
+    return failure
+
+
 def note_of(step: str, failure: StepFailure) -> str:
     """The task's note for a failed step: the step, the closed code, the field it names and the sentence that says what to do."""
     return note_text(failure_record(step, failure, ""))
@@ -833,6 +844,7 @@ def run(ctx: Context, kind: Kind, state: dict) -> dict:
                 break
     except StepFailure as failure:
         name = name or kind.order[0]
+        with_next(failure)
         state["steps"][name] = {"status": "failed", "at": ctx.now(), "result": {}}
         state["failure"] = failure_record(name, failure, ctx.now())
         try:
