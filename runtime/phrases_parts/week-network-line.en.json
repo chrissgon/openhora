@@ -1,0 +1,8 @@
+{
+ "package": "week-network-line",
+ "table": {
+  "WEEK_NETWORK_NO_IMAGES": "openhora cannot prepare images for {platform} yet. Cancel this week, or plan it for another network.",
+  "WEEK_NETWORK_OTHER": "The calendar is not for {platform}. In docs/marketing/calendar.md, write {platform} in the line \"Network\", then start this step again.",
+  "WEEK_NETWORK_TWO": "The calendar names more than one network. In docs/marketing/calendar.md, leave only {platform} in the line \"Network\", then start this step again."
+ }
+}

@@ -43,6 +43,7 @@ import publish_document  # noqa: E402
 import steps  # noqa: E402
 import manual_document  # noqa: E402
 import week_document  # noqa: E402
+import week_network  # noqa: E402
 
 NAME = "prepare-week"
 KEYS = ("week", "platform")
@@ -123,14 +124,12 @@ def _read(ctx: steps.Context, state: dict) -> dict:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         raise steps.StepFailure("calendar_not_text", "calendar") from None
-    network = week_document.network_of(text)
-    if network is not None and network != args["platform"]:
-        raise steps.StepFailure("platform_differs", "platform", "", "the calendar is for another network than the one asked for: ask for the calendar's own")
+    week_network.check_network(ctx, text, args["platform"])
     try:
         posts, missing = week_document.week_rows(text, args["week"])
     except ValueError as e:
         code = "too_many_posts" if str(e) == "too_many_posts" else "calendar_unreadable"
-        raise steps.StepFailure(code, "calendar", "", "fix the calendar's rows (the plan's template has ten cells), or plan fewer posts for the week") from None
+        raise steps.StepFailure(code, "calendar", "", week_document.FIX_ROWS) from None
     absent = []
     if _optional(ctx, week_document.TRENDS) is None:
         absent.append("trends")
