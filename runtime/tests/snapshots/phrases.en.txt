@@ -694,6 +694,10 @@ MODEL_ADD_NOTICE: We have not tested model-x. Each step it does waits for you, u
 MODEL_GONE: The model chosen for this task is not available to your account. Choose another one and start the task again.
 MODEL_NOT_ADDED: This project does not have the model model-x yet. It is added once, in the terminal, with the command other-model.
 MODEL_NO_PRICE: I do not know the price of model-x, so I cannot limit in dollars what it spends. Give its price with the command other-model.
+MODEL_NO_SMALL_PRICE: I do not know the price of <small>, a small model that model-x uses by itself, so I cannot limit in dollars what it spends. Write --price unknown: the limit of a task is then a number of tokens.
+MODEL_NO_SMALL_PRICE_NO_LIMIT: I do not know the price of <small>, a small model that model-x uses by itself. Write --price unknown.
+MODEL_PRICE_FORM: Write the price like this, in dollars for a million tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>. These numbers are an example. If you do not know the price, write --price unknown: the limit of a task is then a number of tokens.
+MODEL_PRICE_FORM_NO_LIMIT: Write the price like this, in dollars for a million tokens: --price "input=4 output=20 cache-read=0.2 cache-write=5 cache-write-1h=8 long=none" --price-source <address of the price page>. These numbers are an example. If you do not know the price, write --price unknown.
 MODEL_SIZE_UNKNOWN: We do not know the size of this work, or whether model-x is suitable for it. Check the result with care.
 MODEL_UNTESTED: We have not tested the model that did this work. Check it with care.
 MODEL_YOURS: model-x will do it: you chose it.

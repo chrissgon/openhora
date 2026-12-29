@@ -481,8 +481,9 @@ def other_model(project: str, model: str, price: str | None = None, price_source
     prices = None if bare else lab.upstream_prices(model, outside, typed) if lab.outside_entry(model) else lab.upstream_prices(model)
     if prices is None and not bare:
         lacks = lab.unpriced(model, outside, typed) if lab.outside_entry(model) else model
-        raise core.OpsError(phrases.text("MODEL_NO_PRICE", cfg, model=model) + " (--price and --price-source, or --price unknown for a limit in tokens)" if lacks == model else
-                            f"runtime/prices.json has no price for {lacks}, a small model the tool calls by itself: use --price unknown, for a limit in tokens", 1)
+        zero = "_NO_LIMIT" if free else ""      # with no limit in money, --price unknown leaves no limit in tokens either: none is promised
+        raise core.OpsError(phrases.text("MODEL_NO_PRICE", cfg, model=model) + " " + phrases.text("MODEL_PRICE_FORM" + zero, cfg) if lacks == model else
+                            phrases.text("MODEL_NO_SMALL_PRICE" + zero, cfg, model=model, small=lacks), 1)
     # a consent was given for the model as it was: a model added again, with the web turned on or with no limit any more, asks for it again
     again = any(holders.values()) and (model not in have or (settings.get("web") is True and not have[model].get("web"))
                                        or (free and not other_models.no_limit(have[model])))
