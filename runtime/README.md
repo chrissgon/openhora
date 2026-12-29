@@ -472,6 +472,8 @@ One paragraph per module, `file`: what it owns, a blank line between (SPEC-HOTSP
 
 `brand_texts.py`: The card that asks for the texts a brand wrote (#1453): which of its two sentences a voice run that wrote no voice opens with, the file of the person's answers that only the copy of the next run holds, the `voice.md` "not defined" of the run after a release, and the refusal of an answer that holds a recognised credential format
 
+`reply_marks.py`: The start of a pattern that reads a label of a model's text with the ordinary Markdown around it (`label`): used by `effects.py`, `effect_pull_request.py`, `ask_reply.py` and `research_reply.py` (REAL-JOB-3-REPAIRS-A)
+
 `review_open.py`: What a review of the code left open, read by code from its own file when the run ends (`read`, kept in the payload of its decision), and what the document and the card of the pull request say of it (`left`, `notes`; review-open)
 
 `refusal_note.py`: Why a post or a pull request was refused before its card, kept with its phrase and its values beside the English sentence, and said in the person's language by `status`, `progress`, `task`, `pending`, the short answer about the state and the messaging card (REFUSAL-NOTE), and the note of a run that met an error nobody expected (`unexpected`, RUN-OUT); a text stored before is shown as it is. It also holds why the card of a review waits (`noted`, `payload.notes`, #1449), stored in English before the body and said in the person's language; `asks` says which of these cards a reply answers (#1437)

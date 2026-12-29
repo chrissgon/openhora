@@ -61,6 +61,7 @@ import unicodedata
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import phrases  # noqa: E402  (the same folder: the sentences, in the project's language)
+from reply_marks import LIST_MARK, MARKS, label  # noqa: E402  (the Markdown a model puts around a label)
 
 QUOTE_MAX = 300
 QUOTE_MIN_CHARS = 20
@@ -86,11 +87,11 @@ READ = phrases.en("READ")
 UNPROVEN = phrases.en("UNPROVEN")
 INSTRUCTIONS = phrases.en("INSTRUCTIONS")      # the line the SKILL writes (the form this module reads); the line code writes is the table's, in the project's language
 
-FIRST_LINE = re.compile(r"Answer:\s*(found|partial|not-found)\s*\.?", re.I)
-QUOTE_LINE = re.compile(r'[\s\-*•>]*Quote \[([^\]\n]*)\]:\s*["“](.*)["”]\s*', re.I)
+FIRST_LINE = re.compile(label("Answer") + rf"{MARKS}(found|partial|not-found){MARKS}\s*\.?{MARKS}", re.I)
+QUOTE_LINE = re.compile(rf'[\s\-*•>_`]*Quote{MARKS} {MARKS}\[([^\]\n]*)\]{MARKS}:{MARKS}\s*["“](.*)["”]{MARKS}\s*', re.I)
 QUOTE_WORD = re.compile(r"quote\s*\[")          # read on a folded line (fold() lowers the case)
 QUOTED = re.compile(r'["\u201c]([^"\u201d\n]+)["\u201d]')
-INSTRUCTIONS_LINE = re.compile("(?:" + "|".join(re.escape(heading) for heading in phrases.every("INSTRUCTIONS")) + r")[ \t]*(.*)", re.I)    # the heading in EVERY language of the table: a line imitating the one code writes is read as the skill's own
+INSTRUCTIONS_LINE = re.compile(LIST_MARK + MARKS + "(?:" + "|".join(re.escape(heading.rstrip(":")) for heading in phrases.every("INSTRUCTIONS")) + rf"){MARKS}:{MARKS}[ \t]*(.*)", re.I)    # the heading in EVERY language of the table: a line imitating the one code writes is read as the skill's own
 BRACKET = re.compile(r"\[([a-z0-9][a-z0-9-]{0,39})\]")
 
 

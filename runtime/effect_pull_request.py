@@ -45,6 +45,7 @@ import effects  # noqa: E402
 import hidden_text  # noqa: E402  (the characters nobody can see)
 import operations  # noqa: E402  (the table of operations: the one place that spells the terminal's command)
 import phrases  # noqa: E402
+from reply_marks import LIST_MARK, MARKS, label  # noqa: E402
 
 PROVIDER_CLASS = "integration:vcs"
 DOCS_LISTED = 50      # lines of files under docs/ a prompt lists
@@ -59,7 +60,9 @@ def on_cards(doc) -> bool:
     the change; until then no pull request is approved from a messaging app, whatever the configuration lists."""
     return False
 FENCE = re.compile(r"^\s*(```|~~~)")
-BASE_HEAD = re.compile(r"^Base ← head:\s*(?P<base>\S+)\s*←\s*(?P<head>\S+)\s*$")
+BASE_HEAD = re.compile("^" + label("Base ← head") + r"[*`]*(?P<base>[^\s*`]+)[*`]*\s*←\s*[*`]*(?P<head>[^\s*`]+)[*`]*\s*$")
+REPOSITORY, COMMITS, TITLE, BODY = (re.compile("^" + label(word)) for word in ("Repository", "Commits", "Title", "Body"))
+STARTS = (("Base ← head:", re.compile("^" + label("Base ← head"))), ("Title:", TITLE), ("Body:", BODY))      # the lines a text must have
 EffectError = effects.EffectError
 HIDDEN_SAID = {"HIDDEN_CHARACTERS": "REFUSED_PR_HIDDEN", "HIDDEN_CHARACTERS_NEAR": "REFUSED_PR_HIDDEN_NEAR"}
 
@@ -145,14 +148,30 @@ def describe(doc: dict) -> str:
 def lacks(text: str) -> str:
     """The first line of the form that no line of the text begins, as the person and the next run read it, or "" when each is there."""
     lines = (text or "").replace("\r\n", "\n").split("\n")
-    return next((word for word in ("Base ← head:", "Title:", "Body:") if not any(line.startswith(word) for line in lines)), "")
+    return next((word for word, start in STARTS if not any(start.match(line) for line in lines)), "")
+
+
+def _alone(start, line: str) -> bool:
+    """Whether the line is the label and nothing else."""
+    found = start.match(line)
+    return bool(found) and not line[found.end():].strip()
+
+
+def _title(line: str):
+    """The title of a `Title:` line, or None for another line. Marks opened before the label and closed at the end of the line (`**Title: ...**`) are not of the title."""
+    found = TITLE.match(line)
+    if not found:
+        return None
+    said, opened = line[found.end():].strip(), re.match(rf"[ \t]*{LIST_MARK}({MARKS})Title:(?![*_`])", line)
+    marks = opened.group(1)[::-1] if opened else ""
+    return said[:-len(marks)].rstrip() if marks and said.endswith(marks) else said
 
 
 def parse(text: str):
     """{"base", "head", "title", "body"} of a payload in the pull-request skill's form, or None. The
     form, line by line: optionally "Repository: ...", which nothing reads (the configuration names the repository); "Base ← head: <base> ← <head>"; optionally "Commits:" and its "- ..."
-    lines; "Title: <title>"; "Body:"; then the body, everything after it. One leading and one trailing code-fence
-    line are dropped. Anything else is None."""
+    lines; "Title: <title>"; "Body:"; then the body, everything after it. A label may have the marks of runtime/reply_marks.py around it. One leading and
+    one trailing code-fence line are dropped. Anything else is None."""
     lines = (text or "").replace("\r\n", "\n").split("\n")
     while lines and lines[-1] == "":
         lines.pop()
@@ -160,7 +179,7 @@ def parse(text: str):
         lines = lines[1:]
     if lines and FENCE.match(lines[-1]):
         lines = lines[:-1]
-    if lines and lines[0].startswith("Repository:"):
+    if lines and REPOSITORY.match(lines[0]):
         lines = lines[1:]
     if len(lines) < 3:
         return None
@@ -168,13 +187,11 @@ def parse(text: str):
     if not found:
         return None
     i = 1
-    if lines[i] == "Commits:":
+    if _alone(COMMITS, lines[i]):
         i += 1
-        while i < len(lines) and lines[i].startswith("- "):
+        while i < len(lines) and lines[i].startswith("- ") and _title(lines[i]) is None:
             i += 1
-    if i + 1 >= len(lines) or not lines[i].startswith("Title: ") or lines[i + 1] != "Body:":
-        return None
-    title = lines[i][len("Title: "):].strip()
+    title = _title(lines[i]) if i + 1 < len(lines) and _alone(BODY, lines[i + 1]) else None
     body = "\n".join(lines[i + 2:])
     if not title or not body.strip():
         return None
