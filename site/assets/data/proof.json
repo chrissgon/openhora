@@ -21,6 +21,7 @@
  ],
  "threshold": 0.8,
  "tolerance": 0.05,
+ "min_result_gain": 0.1,
  "runs_per_case": 3,
  "skills": [
   {

@@ -8,6 +8,7 @@ If a test here fails on a real change, run (from the repository root):
 
 Run: uv run --with pytest pytest scripts/tests/test_site_facts.py
 """
+import json
 import re
 import shutil
 import subprocess
@@ -91,3 +92,16 @@ def test_the_gate_widget_constants_agree_with_the_gate_file(tmp_path):
     js.write_text(js.read_text(encoding="utf-8").replace("THRESHOLD = 0.8", "THRESHOLD = 0.9"), encoding="utf-8")
     r = run(FACTS_TOOL, "--check", "--site", site)
     assert r.returncode == 1 and "THRESHOLD" in r.stderr
+
+
+def test_the_result_gain_the_proof_page_states_is_the_gate_files(tmp_path):
+    """The third condition of a full test (evals/measure.py gate_passes): the page states its number in a block, as it states the other two."""
+    gate = json.loads((REPO / "evals" / "eval-gate.json").read_text(encoding="utf-8"))
+    block = f"<!-- facts:begin result-gain -->{gate['min_result_gain']}<!-- facts:end result-gain -->"
+    assert block in (REPO / "site" / "proof.html").read_text(encoding="utf-8")
+    assert json.loads((REPO / "site" / "assets" / "data" / "proof.json").read_text(encoding="utf-8"))["min_result_gain"] == gate["min_result_gain"]
+    site = copy_site(tmp_path)
+    page = site / "proof.html"
+    page.write_text(page.read_text(encoding="utf-8").replace(block, block.replace(f">{gate['min_result_gain']}<", ">0.9<")), encoding="utf-8")
+    r = run(FACTS_TOOL, "--check", "--site", site)
+    assert r.returncode == 1 and "block result-gain differs" in r.stderr and "proof.html" in r.stderr

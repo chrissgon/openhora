@@ -61,7 +61,7 @@ def build(inventory_path, gate_path):
         "generated_at_commit": commit,
         # the lab models in the gate file's order, each with the adapter its entry names: there is no reference model and no floor model
         "lab_models": [{"model": m, "adapter": entries[m]["adapter"]} for m in gate["lab_models"]],
-        "threshold": gate["threshold"], "tolerance": gate["tolerance"], "runs_per_case": gate["runs"],
+        "threshold": gate["threshold"], "tolerance": gate["tolerance"], "min_result_gain": gate["min_result_gain"], "runs_per_case": gate["runs"],
         "skills": sorted(skills.values(), key=lambda s: s["skill"]),
     }
     return out

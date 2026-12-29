@@ -96,7 +96,7 @@
       $("[data-with-bar]").style.width = (w * 100) + "%"; $("[data-base-bar]").style.width = (b * 100) + "%";
       var v = $("[data-verdict]");
       v.classList.toggle("is-pass", pass); v.classList.toggle("is-fail", !pass);
-      $("[data-verdict-word]").textContent = pass ? "The gate passes" : "The gate fails";
+      $("[data-verdict-word]").textContent = pass ? "Both conditions here pass" : "The gate fails";
       $("[data-verdict-why]").textContent = pass
         ? f2(w) + " ≥ 0.8, and " + f2(w) + " is not below " + f2(b) + " − 0.05"
         : (!atThr ? f2(w) + " is under the threshold 0.8" : f2(w) + " is below " + f2(b) + " − 0.05, the baseline minus the tolerance");
