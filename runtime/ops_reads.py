@@ -721,7 +721,7 @@ def connections(project: str) -> dict:
     present = seen["digest"] is not None
     return {"classes": classes, "secrets": secrets, "secrets_note": note, "warnings": _price_warnings(ctx),
             "image": {"name": seen.get("name"), "present": present,
-                      "evidence": (seen["digest"] in evidence) if present else None},
+                      "evidence": bool(evidence & set(lab.same_image(seen["digest"]))) if present else None},
             "platform": _platform_row(platform_module.machine(), sys.platform, seen.get("evidence_platform")),
             "service": dict(SERVICE[os.path.realpath(cfg["project"])]) if os.path.realpath(cfg["project"]) in SERVICE else None}
 
