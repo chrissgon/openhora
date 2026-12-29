@@ -14,7 +14,9 @@ and reads the quick answer. This file makes the calls, compares the two answers 
                         `note` (the words a delivery that names no route shows), `rest`, `why` (of an answer that names no
                         route) and `direct` (the quick answer, or ""). With the switch of the size on (size_on), a route
                         to a flow with a choice of size also makes the two calls of runtime/change_level.py, and the
-                        result has `level`: what they add to the route
+                        result has `level`: what they add to the route. So does a route to a skill of LARGE_FLOWS
+                        (runtime/large_flows.json), and it becomes a route to the flow when the work is too large for the
+                        skill alone (outgrown)
   size_on(model)        whether the size of a change is read from the request when model answers the route: the file
                         SWITCH lists the model; off when absent
   call_cap(budget)      the spend limit of each call
@@ -59,6 +61,8 @@ SET_ASIDE = ("failed-", "early-end-", "paused-")   # what an attempt of a call l
 THIRD = "failed-2000"       # where the quick answer's call works, for the same reason
 SIZES = ("failed-3000", "failed-4000")    # where the two calls that read the size work
 SWITCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "change_level.json")    # {"on": true, "models": [...]}; absent: off
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "large_flows.json"), encoding="utf-8") as _file:
+    LARGE_FLOWS = json.load(_file)      # {a skill that changes code or tests alone: the flow that does the same work when it is large}
 NO_ANSWER = "the quick answer is empty"
 TIMEOUT_SECONDS = 600
 SIZE_TIMEOUT_SECONDS = 120   # of a call that reads the size: the route lock is held, and a size is never worth a long wait
@@ -105,6 +109,13 @@ def _has_sizes(choice: str, offer: list) -> bool:
     except flow_files.FlowError:    # the plan says why
         return False
     return any(tasks != every[0] for tasks in every)
+
+
+def outgrown(answer: dict, level) -> bool:
+    """Whether the work of a skill alone is work for its flow, by the size two readable answers gave (change_level.join): large, or
+    standard when the router says that the skill leaves a part (`rest`). A size nobody read, or a small one, keeps the skill alone."""
+    size = (level or {}).get("size_read")
+    return size == "large" or size == "standard" and bool(answer["rest"])
 
 
 def wider(answers: list, offer: list, sized: bool):
@@ -234,15 +245,20 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
     # One asked once more reads no size: a run keeps CALLS calls.
     if decided or len(rounds) > 1:
         return lined
-    sized, level = [None] * len(SIZES), None
+    sized, level, whole = [None] * len(SIZES), None, router.FLOW_PREFIX + LARGE_FLOWS.get(first["choice"], "")
     try:    # whatever fails here, the route stays, with no size (so every step), and what was spent is counted
-        if not (size_on(model) and _has_sizes(first["choice"], offer)):
+        alone = first["choice"] in LARGE_FLOWS
+        if not (size_on(model) and _has_sizes(whole if alone else first["choice"], offer)):
             return lined
         words_of_size = change_level.build_prompt(text, answers)
         # One start and no retry: a paused account or a slow call is an unusable answer, never a wait.
         together([(os.path.join(dest, name), words_of_size) for name in SIZES], sized,
                  timeout=SIZE_TIMEOUT_SECONDS, retries=0, one_start=True)
         level = change_level.join(*(change_level.read(r["response"]) if r["status"] == "ok" else None for r in sized))
+        if alone and outgrown(first, level):     # `rest` stays: the flow may do it, and what it cannot do is never lost in silence
+            first = {**first, "choice": whole}
+        elif alone:
+            level = None
     except Exception as e:
         print(f"the size of the change was not read: {core.place(e)}", file=sys.stderr)
     made = [r for r in sized if r is not None]
