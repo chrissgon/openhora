@@ -6,15 +6,18 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_posts_by_hand.py
 from __future__ import annotations
 
 import json
+import types
 from pathlib import Path
 
 import pytest
 
 import standin_tree as st
+from test_channel_grants import accept
 from test_messaging_handover import GOOD, ID, IN_WINDOW, record, rig  # noqa: F401
 from test_prepare_week import WEEK, data_dir, path_of, run_parent, week_task, write_content
 from test_prepare_week_manual import IMAGE_PATH, JPEG, instagram_week, manual, ops_handover, plant_attach, prepare, result_of, set_clock, store, waiting, world  # noqa: F401
 from test_publish_post import ops, ops_core, ops_steps, scheduled_jobs
+from test_service import PORT, TOKEN, call
 
 ops_posts_by_hand = st.load("ops_posts_by_hand")
 cli = st.load("cli")
@@ -192,3 +195,28 @@ def test_the_pages_query_takes_a_post_id_with_its_slash():
 def test_the_bridge_and_these_operations_say_a_hand_over_with_the_same_keys():
     bridge, rules = st.load("messaging_handover"), st.load("manual_document")
     assert (bridge.WHY, bridge.RECORDED, bridge.REFUSAL_KEYS) == (rules.WHY_KEYS, rules.RECORDED_KEYS, rules.REFUSAL_KEYS)
+
+
+def test_a_page_with_answer_withheld_refuses_posted_and_still_shows_the_list(manual):
+    prepare(manual)
+    accept(manual["path"], {"page": ["read"]})
+    service = st.load("service")
+    project = {"id": service.project_id(manual["path"]), "name": "bench", "path": manual["path"]}
+    world = types.SimpleNamespace(svc=service.Service(ops, [project], TOKEN, PORT, None, log=lambda line: None))
+    base = f"/api/v1/projects/{project['id']}/posts-by-hand"
+    status, _, body = call(world, "POST", base + "/posted", {"handover_id": ID, "address": GOOD})
+    assert (status, body["error"]) == (409, "refused") and first(manual)["state"] == "waiting"
+    status, _, body = call(world, "GET", base)
+    assert status == 200 and [p["id"] for p in body["posts"]] == [ID, SECOND]
+    accept(manual["path"], {"page": ["read", "answer"]})
+    assert call(world, "POST", base + "/posted", {"handover_id": ID, "address": GOOD})[0] == 200 and first(manual)["state"] == "marked"
+
+
+@pytest.mark.parametrize("channels", [None, {"page": ["read"]}, {"page": ["read", "answer"], "messaging": ["read", "answer"]}])
+def test_no_policy_file_accepted_before_posted_reads_as_widened(manual, monkeypatch, channels):
+    before = {name: {**group, "operations": tuple(op for op in group["operations"] if op not in ("posted", "posts-by-hand"))} for name, group in operations.GROUPS.items()}
+    with monkeypatch.context() as patch:      # accepted by the table as it was, with neither operation in a group
+        patch.setattr(ops.operations, "GROUPS", before)
+        accept(manual["path"], channels)
+    shown = ops.config(manual["path"])
+    assert shown["accepted"] is True and shown["widening"] == []
