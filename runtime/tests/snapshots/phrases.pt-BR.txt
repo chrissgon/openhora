@@ -1022,6 +1022,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Abrir a página
 PAGE_LINE: Resolva isso na página da plataforma.
+PBH_AFTER: Depois de publicar, me diga o endereço do post.
+PBH_HEAD_COMMENT: Primeiro comentário
+PBH_HEAD_IMAGE: Imagem
+PBH_HEAD_TEXT: Texto
+PBH_NONE: Não há post para você publicar à mão.
+PBH_NOT_READY: Não está pronto: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: Para publicar à mão: 3. O próximo: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: Para publicar à mão: 3.
+PBH_READY: 3 posts estão prontos para você publicar à mão.
+PBH_SIDE_HIGH: altura
+PBH_SIDE_WIDE: largura
+PBH_STATE_LATE: atrasado
+PBH_STATE_POSTED: publicado
+PBH_STATE_TO_POST: para publicar
+PBH_WHY_NO_IMAGE: a imagem não foi feita
+PBH_WHY_SIZE: a imagem tem <found> pixels de <side>, e precisa ter <allowed>
 PEND_CARD_TITLE: Pergunta do assistente
 PEND_DISMISS_REPLY: Para dispensar, responda à mensagem dela com "/reject" e o número dela.
 PEND_DISMISS_TYPED: Para dispensar, envie "/reject" e o número dela.
@@ -1199,6 +1216,7 @@ REFUSED_PR_NOT_OPENED: O pull request não foi aberto.
 REFUSED_PR_NOT_SET_UP: Este projeto não diz onde o código dele fica guardado. Coloque isso nas configurações do projeto e responda aqui para tentar de novo.
 REFUSED_PR_NO_CHANGES: Ele não tem mudanças para enviar. Responda aqui com o que mudar.
 REFUSED_PR_TEXT_FORM: O texto dele não está na forma esperada. Responda aqui para que seja escrito de novo.
+REFUSED_PR_TEXT_LACKS: Falta no texto dele uma linha que é obrigatória, a que começa com "one line of text". Responda aqui para que seja escrito de novo.
 REFUSED_PR_TEXT_MISSING: Não foi possível ter certeza de qual é o texto dele. Responda aqui para que seja escrito de novo.
 REJECTED: #42 rejeitada.
 RELEASED: #42 liberada.
@@ -1292,6 +1310,7 @@ RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no f
 RUN_FILES_REFUSED_AGAIN: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Responda aqui e o trabalho será feito de novo.
 RUN_FILES_REFUSED_CHOICE: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Libere para seguir sem eles, ou responda aqui com o que deve mudar.
 RUN_FILES_WITH_A_KEY: O projeto tem arquivos que parecem ter uma chave, então esta tarefa não os recebeu. Eles estão listados no fim. Um teste que falhou aqui pode passar no seu projeto.
+RUN_IMAGE_SMALL_TEXT: Há texto nestas imagens pequeno demais para ler no celular. Olhe as imagens antes de dizer sim.
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.

@@ -35,6 +35,7 @@ When the platform says "do it in the project's settings", this page says how. Th
 | 7. Add a mailbox or a calendar | command | not yet |
 | 8. The part that reads sources | command | shows whether Docker and the image are ready; does not start them |
 | 13. Use a model of your own choice | command | offers it for an agent once it is added |
+| 14. The notice of small text on a post's image | settings file | not yet |
 
 ## 1. Accept the settings
 
@@ -387,3 +388,25 @@ A second `--accept` replaces what you had written for that model. It is never th
 **Letting it go on alone** is said for one agent (`set-model`) or one routine, after a warning. The command of step 1 names the ones you allowed. Taking the model out, adding it again, turning the web on or taking its limit in money away ends that, and you are asked again. A routine then starts nothing until you approve it again (`routine-approve`). If you change the file by hand instead, it does not end: use the command.
 
 **It shares your subscription.** If this model reaches the limit of your account, everything on this computer that uses the same account waits, also the work of the other models, until the account works again.
+
+## 14. The notice of small text on a post's image
+
+When a run makes the images of a week's posts and a text is too small to read on a phone, its card says so first. It only tells: nothing is held, and in a mode that lets the work go on it still goes on.
+
+With nothing written, the smallest size is 1/30 of the image's width (36 px on an image 1080 wide). The size is your design choice:
+
+```json
+{
+  "small_text_px": 40
+}
+```
+
+| Value | What it does |
+|---|---|
+| no key | 1/30 of the image's width |
+| a whole number from 1 to 500 | a text under that many px is told of |
+| `false` | nothing is told |
+
+Any other value is refused with the name of the key. Add the key to the settings file and accept it (section 1).
+
+openhora reads the `font-size` written in `px` in the HTML beside each image and in the stylesheets it links inside the results folder of that week. A size written another way is not read, and a page enlarged with `zoom` or `scale(`, or smaller than its image, is not judged.

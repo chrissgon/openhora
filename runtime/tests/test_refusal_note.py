@@ -261,7 +261,8 @@ CHANGED = {"files": [], "removed": [], "blocked": False}
 @pytest.mark.parametrize("key,effect,parsed,found,made,current", [
     ("REFUSED_GATE_NO_KIND", "push", PARSED, FOUND, {}, None),
     ("REFUSED_PR_TEXT_MISSING", "create", None, {"recovered": False, "why": "no file"}, {}, None),
-    ("REFUSED_PR_TEXT_FORM", "create", None, FOUND, {}, None),
+    ("REFUSED_PR_TEXT_LACKS", "create", None, FOUND, {}, None),
+    ("REFUSED_PR_TEXT_FORM", "create", {**PARSED, "body": ""}, FOUND, {}, None),
     ("REFUSED_PR_BRANCHES", "create", {**PARSED, "base": "develop"}, FOUND, {}, None),
     ("REFUSED_PR_HIDDEN_NEAR", "create", {**PARSED, "title": HIDDEN}, FOUND, {}, None),
     ("REFUSED_PR_HIDDEN", "create", {**PARSED, "title": "1\u200b2"}, FOUND, {}, None),
@@ -296,7 +297,7 @@ def review(key, why="a reason", **record):
 
 
 @pytest.mark.parametrize("cfg", [PT, EN])
-@pytest.mark.parametrize("key", sorted(set(refusal_note.PULL_REQUEST) - {"REFUSED_PR_HIDDEN_NEAR"}))
+@pytest.mark.parametrize("key", sorted(set(refusal_note.PULL_REQUEST) - {"REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_LACKS"}))
 def test_each_reason_of_a_pull_request_is_said_without_its_technical_detail(key, cfg):
     body = refusal_note.decision(review(key, "the change set: x/y.py"), cfg)["body"]
     lead = "" if key == refusal_note.NO_KIND else said("REFUSED_PR_NOT_OPENED", cfg) + " "

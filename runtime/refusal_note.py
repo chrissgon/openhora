@@ -60,13 +60,13 @@ import workcopy  # noqa: E402  (the reasons a file of a run stays out)
 
 POST = ("HIDDEN_CHARACTERS", "HIDDEN_CHARACTERS_NEAR", "REFUSED_POST_NOT_ACCEPTED", "REFUSED_POST_SECRET", "REFUSED_POST_BLOCKED", "REFUSED_POST_PUBLISHED", "REFUSED_POST_IMAGE_CHANGED", "REFUSED_POST_MISSING", "REFUSED_POST_IMAGE_MISSING")
 NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull request: the review says nothing of one
-PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
+PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_TEXT_LACKS", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
 STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
 START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_LEFT_A_PART_MAY_PASS", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
-RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_PROTECTED", "RUN_FILES_PROTECTED_NOW", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK")      # every note on top of a run's card; the last nine only tell
+RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_PROTECTED", "RUN_FILES_PROTECTED_NOW", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK", "RUN_IMAGE_SMALL_TEXT")      # every note on top of a run's card; the last ten only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut

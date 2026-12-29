@@ -338,7 +338,8 @@ def _open(ctx: steps.Context, state: dict) -> dict:
         raise steps.StepFailure("not_configured", "publisher", "publisher", TOKEN_NEXT)
     counts = {status: sum(1 for p in checked["posts"] if p["status"] == status) for status in ("card", "refused", "late", "after_token", "handover")}
     return {"cards": counts["card"], "refused": counts["refused"], "late": counts["late"], "after_token": counts["after_token"],
-            "missing": len(found["missing"]), "summary": "written", "handovers": counts["handover"], "earlier": len(earlier)}
+            "missing": len(found["missing"]), "summary": "written", "handovers": counts["handover"], "earlier": len(earlier),
+            **({"next": "posts-by-hand"} if by_hand and counts["handover"] else {})}
 
 
 KIND = steps.register(steps.Kind(

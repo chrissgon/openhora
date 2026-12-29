@@ -1117,7 +1117,7 @@ def progress(project: str, since: str | None = None, channel: str | None = None,
     executed = core._stored(ctx, ctx["store"].approvals_list, status="executed")
     now_progress = progress_calc.progress([t for t in tasks if t["parent_id"] is None], tasks, pending_rows, now)
     period = progress_calc.summary(tasks, runs, pending_rows, executed, start, end)
-    return {"progress": now_progress, "summary": period, "text": progress_calc.render(now_progress, period)}
+    return {"progress": now_progress, "summary": period, "text": _progress_text(ctx, channel, sender, progress_calc.render(now_progress, period))}
 
 
 # --- stage 3: the route, the plan, its approval ------------------------------------------------------------------
@@ -1566,6 +1566,7 @@ from ops_media import captions_edit, captions_read, media_in, media_list, video_
 from ops_media_preview import video_preview, video_draft_preview  # noqa: E402,F401  (V1d-2: the preview of a delivery for a messaging app; a helper, not an operation)
 from ops_post_image import post_image, read_image  # noqa: E402,F401  (PB19: the image of a post for a messaging card; helpers, not operations)
 from ops_handover import handovers_due, handover_parts, handover_sent, handover_reminded, handover_mark  # noqa: E402,F401  (PB29: a week published by hand on a messaging app; helpers, not operations)
+from ops_posts_by_hand import posts_by_hand, posted, _progress_text  # noqa: E402,F401  (the posts to publish by hand, in the terminal and on the page)
 from ops_media_catalogue import video_catalogue  # noqa: E402,F401  (V1b3: the catalogue of animations)
 from ops_media_checklist import video_checklist, video_phone_checklist  # noqa: E402,F401  (VQ-P10c: the recording checklist)
 from ops_media_storyboard import video_storyboard, video_storyboard_file  # noqa: E402,F401  (V5-1: the storyboard of a short-video post)
