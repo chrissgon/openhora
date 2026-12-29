@@ -597,16 +597,16 @@
       }
     },
     "24": {
-      "6fc1f040394aceafcf97d149f704c5942106c56855f0991d8c0047dda711da5c": {
-        "class": "format",
-        "date": "2026-12-07",
-        "reason": "Asking no profile question and no export is the skill's own interview shape.",
-        "reviewer": "independent-reviewer"
-      },
       "82e6cf63fec911c6f9ffdaefbb95134d3cf37b2fcb6cf6e1639f05e363e5360a": {
         "class": "result",
         "date": "2026-12-07",
         "reason": "Writing no guide, profile or post from borrowed samples leaves the person better off.",
+        "reviewer": "independent-reviewer"
+      },
+      "84092be71370eaf750af7c9496ef6e52959cf1852e3f6b87b6dda1f9d35971a9": {
+        "class": "format",
+        "date": "2026-12-28",
+        "reason": "Which questions and which material a stop may ask for is the skill's own shape: a professional without it could fairly ask for the goal, the audience or a profile.",
         "reviewer": "independent-reviewer"
       },
       "8edebcedd1b122b511fcc6b73444d63c2995a2f2252f69f477ed1389570eafab": {

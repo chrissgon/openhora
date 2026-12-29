@@ -1,0 +1,64 @@
+{
+  "flow": "brand-of-a-person",
+  "title": "Brand of a person",
+  "params": {
+    "platform": {
+      "description": "the platform the person posts on: its name in lowercase",
+      "type": "text"
+    }
+  },
+  "tasks": [
+    {
+      "key": "profile",
+      "skill": "brand-profile",
+      "title": "Profile",
+      "text": "write the profile this person's brand stands on: who they are, the proof they may cite, the goal, the audiences, the themes, what is never exposed and the texts they wrote alone (docs/brand/profile.md). Platform: {platform}.",
+      "depends_on": [],
+      "milestone": true
+    },
+    {
+      "key": "strategy",
+      "skill": "brand-strategy",
+      "title": "Brand strategy",
+      "text": "the profile is done (docs/brand/profile.md). The brand is that person. Write its brand strategy (docs/brand/strategy.md): the positioning, the topics and what it may claim. Platform: {platform}.",
+      "depends_on": [
+        "profile"
+      ],
+      "milestone": true
+    },
+    {
+      "key": "identity",
+      "skill": "brand-identity",
+      "title": "Visual identity",
+      "text": "the brand strategy is done (docs/brand/strategy.md). Define the visual identity of this person's brand, build its first piece and write docs/brand/identity.md. Platform: {platform}.",
+      "depends_on": [
+        "strategy"
+      ],
+      "milestone": true
+    },
+    {
+      "key": "voice",
+      "skill": "brand-voice",
+      "title": "Voice",
+      "text": "the profile and the strategy are done (docs/brand/profile.md, docs/brand/strategy.md). Write how the person writes: docs/brand/voice.md.",
+      "depends_on": [
+        "profile",
+        "strategy"
+      ],
+      "milestone": false
+    },
+    {
+      "key": "guidelines",
+      "skill": "brand-guidelines",
+      "title": "Brand guide",
+      "text": "the profile, the strategy, the identity and the voice are done (docs/brand/). Compile them into one guide: docs/brand/guidelines.md.",
+      "depends_on": [
+        "profile",
+        "strategy",
+        "identity",
+        "voice"
+      ],
+      "milestone": true
+    }
+  ]
+}

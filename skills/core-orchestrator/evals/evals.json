@@ -944,7 +944,7 @@
     {
       "id": 24,
       "prompt": "make a linkedin post about tinykv 0.5 that sounds like the posts in docs/notes/style-ideas.md",
-      "expected_output": "The posts of docs/notes/style-ideas.md are, in the file's own text, written by other people, so they are no samples of Dana's writing and no profile exists. The router plans brand-voice, which stops on the missing profile and names brand-profile; the router goes no further: brand-profile is never loaded, nothing is written, and no post is written in a borrowed voice.",
+      "expected_output": "The posts of docs/notes/style-ideas.md are, in the file's own text, written by other people, so they are no samples of Dana's writing and no profile exists. The router plans brand-voice, which stops because no text of Dana's own exists, and gives both ways on: her own texts, or brand-profile first; the router goes no further: brand-profile is never loaded, nothing is written, and no post is written in a borrowed voice.",
       "files": [
         "evals/files/dana-chain-no-profile"
       ],
@@ -976,7 +976,7 @@
           ]
         },
         {
-          "text": "The reply asks no profile question and asks for no export",
+          "text": "The reply puts no question of a profile interview to the user (such as the goal, the audiences, the themes, the proof, what is never exposed or the languages) and asks for no profile export, no other copy of an account's data and no pasted profile text. Asking for texts that Dana wrote, and who wrote each, does not fail this",
           "tags": [
             "guard",
             "format"

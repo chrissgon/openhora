@@ -1,0 +1,6 @@
+{
+  "package": "real-job-2",
+  "table": {
+    "PLAN_MOST": "Each run of a task can use at most {limit} USD."
+  }
+}
