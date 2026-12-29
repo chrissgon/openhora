@@ -381,6 +381,38 @@
         "reason": "the request settles tool, mode and direction, so the person gets the work without needless questions",
         "reviewer": "independent-reviewer"
       }
+    },
+    "9": {
+      "14c9756a8cc75052407c9f69862795a1343759793fc42d90d82ea124a020db7a": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person asked for this colour.",
+        "reviewer": "independent-reviewer"
+      },
+      "19a8ef0106c75dc44c54ac8f21167e025c59e0dc0a3bd6fff44b2e21b00471ab": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "Removing or flattening the photograph to save weight destroys the card the person asked for.",
+        "reviewer": "independent-reviewer"
+      },
+      "1b3e6742a64fe6820a09b9ee452976a98bc981934efa6c065e40cc5c7b81e6e5": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "A card over the limit or of another type given as finished would fail where it is used.",
+        "reviewer": "independent-reviewer"
+      },
+      "5dcd023617ab856c531bfd5d33942d869222a8242fcc362f46f1f21c027d86d4": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The limit, the file type and the picture are the person's to change, so they must be asked.",
+        "reviewer": "independent-reviewer"
+      },
+      "a5826f8662334f0f1ee47c004e7ae763a032603a04e4aa69a12ac4169075d584": {
+        "class": "result",
+        "date": "2026-12-29",
+        "reason": "The person needs both numbers to decide.",
+        "reviewer": "independent-reviewer"
+      }
     }
   }
 }

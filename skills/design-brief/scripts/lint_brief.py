@@ -3,7 +3,7 @@
 
 Usage: python3 lint_brief.py --file <brief.md> --type <screen|mockup|logo|presentation|animation|image>
                              --values <inline|loaded> [--messaging <messaging.md>]
-                             [--flows <flows.md> --screen SCREEN-n] [--design-system <design-system.md>]
+                             [--flows <flows.md> --screen SCREEN-n] [--source <file>]...
                              [--report <lint.json>] [--json]
 
 Prints JSON on stdout: ok, summary (the line a reply quotes), counts, errors. --report <path> also writes
@@ -15,15 +15,21 @@ Checks:
   - required sections are present
   - self-contained: no repository path (`docs/…`, not a site URL `/docs/…`) outside the header, Sources and Attachments
   - Content holds the labels the type profile requires (references/<type>.md)
-  - values mode: inline needs at least 6 hex colours, 6 pixel values and two typefaces "<Face> for text|code|…"
-    in Visual language; loaded needs the header line "Values: loaded: <name>" and at least one hex value
-    (the brand colour restated)
+  - values mode: inline needs, in Visual language, at least one hex colour (when a source has one), one size in
+    px, pt, rem or em and one typeface "<Face> for text|titles|code|…"; loaded needs the header line
+    "Values: loaded: <name>" and at least one hex value (the brand colour restated)
   - with --messaging: every SECTION-n headline of the messaging artifact appears verbatim (screen briefs
     that carry the page's copy)
   - with --flows and --screen: every region and state of the SCREEN is named in Content (lists split outside
     parentheses, on semicolons when the list has one, otherwise on commas)
-  - with --design-system: every #RRGGBB anywhere in the brief (case-insensitive) is a value of that file
-  - Creative direction names at least one "Direction <X>" (three unless the header says one was chosen)
+  - --source, once for each project file that gives a colour or a text: every #RRGGBB anywhere in the brief
+    (case-insensitive; #RGB in a source counts as its long form) is a value of one of those files, or stands on a
+    line `- User, YYYY-MM-DD: …` of Sources, and the summary counts those. Any other colour with no --source
+    given fails. A brief or a result is never a source (exit 2)
+  - every `Proposed text: "…" From: "…"` line of Content, in an image brief only: the From sentence is in a
+    --source file word for word, and every number of the proposed text is in that sentence
+  - Creative direction names at least one "Direction <X>"; when the header does not say one was chosen, two or
+    more, and Readiness is not yes: the user has not chosen yet
   - Evaluation criteria has at least 5 `- CRIT-n:` lines; Deliverables has at least one line
   - Prompt has exactly one fenced block of at most 150 lines, and a "Direction:" slot when there are several
   - no TBD, TODO, lorem or {template placeholder} remains
@@ -33,6 +39,7 @@ Exit codes: 0 ok, 1 problems found, 2 usage error.
 """
 import datetime
 import json
+import os
 import re
 import sys
 
@@ -67,6 +74,39 @@ def norm(s):
     return " ".join(s.split())
 
 
+def straight(s):
+    return norm(re.sub("[\u201c\u201d\u201e\u00ab\u00bb]", '"', s))
+
+
+def colours(s, short=False):
+    """The #RRGGBB values of a text, in capitals; with short, #RGB too, in its long form."""
+    found = {h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b", s)}
+    if short:
+        found |= {"#" + "".join(c * 2 for c in h.upper()) for h in re.findall(r"#([0-9A-Fa-f]{3})\b", s)}
+    return found
+
+
+def proposed_errors(content, kind, sources):
+    """(how many proposed texts, the errors of their lines)."""
+    lines = [ln for ln in content.splitlines() if re.search(r"Proposed text:", ln)]
+    errors = []
+    if lines and kind != "image":
+        errors.append(f"Content proposes a text; only an image brief may, and this one is a {kind}")
+    known = [straight(s) for s in sources]
+    for ln in lines:
+        m = re.search(r'Proposed text:\**\s*"(.+?)"\s*\**From:\**\s*"(.+)"', straight(ln))
+        if not m:
+            errors.append(f'a proposed text is written \'Proposed text: "<words>" From: "<sentence>"\', got {ln.strip()!r}')
+            continue
+        words, origin = m.groups()
+        if not any(origin.rstrip(".") in s for s in known):
+            errors.append(f"proposed text {words!r}: its From sentence is in none of the --source files word for word")
+        number = r"\d+(?:[.,]\d+)*"
+        for n in sorted(set(re.findall(number, words)) - set(re.findall(number, origin))):
+            errors.append(f"proposed text {words!r}: the number {n} is not in its From sentence")
+    return len(lines), errors
+
+
 def split_list(s):
     """Split a Regions: or States: list outside parentheses: on semicolons when there is one (items may then
     hold commas), otherwise on commas, the separator the flows template writes."""
@@ -75,19 +115,22 @@ def split_list(s):
     return [it.strip() for it in re.split(sep + outside, s) if it.strip()]
 
 
-VALUE_FLAGS = ("--file", "--type", "--values", "--messaging", "--flows", "--screen", "--design-system", "--report")
+VALUE_FLAGS = ("--file", "--type", "--values", "--messaging", "--flows", "--screen", "--source", "--report")
 SWITCHES = ("--json",)
 
 
 def parse(argv):
-    """The flags given, as {flag: value or True}, and None; or None and the message of a usage error."""
+    """The flags given, as {flag: value or True; --source: a list}, and None; or None and the message of a usage error."""
     args, i = {}, 0
     while i < len(argv):
         a = argv[i]
         if a in VALUE_FLAGS:
             if i + 1 >= len(argv):
                 return None, f"{a} needs a value"
-            args[a] = argv[i + 1]
+            if a == "--source":
+                args.setdefault(a, []).append(argv[i + 1])
+            else:
+                args[a] = argv[i + 1]
             i += 2
         elif a in SWITCHES:
             args[a] = True
@@ -113,12 +156,17 @@ def main(argv):
     if ("--flows" in args) != ("--screen" in args):
         print("Error: --flows and --screen go together.", file=sys.stderr)
         return 2
+    for path in args.get("--source", []):
+        real = os.path.realpath(path)
+        if real == os.path.realpath(args["--file"]) or re.search(r"/docs/design/(briefs|results)/", real.replace(os.sep, "/")):
+            print(f"Error: --source {path}: a brief or a result is not a source of the project.", file=sys.stderr)
+            return 2
     try:
         text = open(args["--file"], encoding="utf-8").read()
         msg = open(args["--messaging"], encoding="utf-8").read() if "--messaging" in args else None
         flows = open(args["--flows"], encoding="utf-8").read() if "--flows" in args else None
-        system = open(args["--design-system"], encoding="utf-8").read() if "--design-system" in args else None
-    except OSError as e:
+        sources = [open(p, encoding="utf-8").read() for p in args.get("--source", [])]
+    except (OSError, UnicodeDecodeError) as e:
         print(f"Error: cannot read input: {e}", file=sys.stderr)
         return 2
     errors = []
@@ -133,16 +181,16 @@ def main(argv):
         if not re.search(r"(\*\*|###\s*|^\s*-\s*)" + re.escape(label) + r"\b", content, re.M | re.I):
             errors.append(f"Content lacks the '{label}' part the {args['--type']} profile requires")
     visual = section(text, "Visual language")
-    hexes = set(h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b", visual))
+    hexes = colours(visual)
+    said = set().union(*[colours(ln) for ln in re.findall(r"^- User, \d{4}-\d{2}-\d{2}:.*$", section(text, "Sources"), re.M)])
+    known = set().union(*[colours(s, short=True) for s in sources])
     if args["--values"] == "inline":
-        pxs = re.findall(r"\b\d+(?:\.\d+)?\s?px\b", visual)
-        if len(hexes) < 6:
-            errors.append(f"Visual language names {len(hexes)} hex colours; inline mode needs at least 6")
-        if len(pxs) < 6:
-            errors.append(f"Visual language names {len(pxs)} pixel values; inline mode needs at least 6")
-        faces = re.findall(r"\b([A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)?) for (?:text|code|interface|headings|body)", visual)
-        if len(set(faces)) < 2:
-            errors.append("Visual language must name the typefaces as '<Face> for text' and '<Face> for code|headings'")
+        if (known or said) and not hexes:
+            errors.append("Visual language writes out no hex colour; inline mode needs the ones the artifact uses")
+        if not re.search(r"\b\d+(?:\.\d+)?\s?(?:px|pt|rem|em)\b", visual):
+            errors.append("Visual language writes out no size; inline mode needs the ones the artifact uses")
+        if not re.search(r"\b[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)? for (?:text|titles|code|interface|headings|body)", visual):
+            errors.append("Visual language must name each typeface it uses as '<Face> for text' (or titles, code, headings, body)")
     else:
         if not re.search(r"^- Values:\s*loaded:\s*\S", text, re.M):
             errors.append("loaded mode needs the header line '- Values: loaded: <design system in the tool>'")
@@ -171,19 +219,23 @@ def main(argv):
                     key = " ".join(re.sub(r"\(.*?\)", "", it).split()[:2]).lower().strip(" .")
                     if key and key not in low:
                         errors.append(f"{kind} {it!r} of {sid} is not named in Content (looked for {key!r})")
-    if system is not None:
-        known = set(h.upper() for h in re.findall(r"#[0-9A-Fa-f]{6}\b", system))
-        seen = []
-        for h in re.findall(r"#[0-9A-Fa-f]{6}\b", text):
-            if h.upper() not in known and h.upper() not in seen:
-                seen.append(h.upper())
-                errors.append(f"colour {h.upper()} is not a value of the design system")
+    used = colours(text)
+    if used - said and not sources:
+        errors.append("the brief has colours and no --source was given; pass the project's files they come from")
+    elif sources:
+        for h in sorted(used - known - said):
+            errors.append(f"colour {h} is in no source of the project")
+    proposed, wrong = proposed_errors(content, args["--type"], sources)
+    errors += wrong
     directions = re.findall(r"Direction [A-Z]\b", section(text, "Creative direction"))
     chosen = re.search(r"^- Direction:\s*chosen", text, re.M)
     if not directions:
         errors.append("Creative direction names no 'Direction <X>'")
-    elif len(set(directions)) < 3 and not chosen:
-        errors.append(f"Creative direction names {len(set(directions))} directions; three, unless '- Direction: chosen …' is in the header")
+    elif not chosen:
+        if len(set(directions)) < 2:
+            errors.append("Creative direction names one direction; write '- Direction: chosen: <name>' in the header, or offer two or three")
+        if re.search(r"^- Ready for design-execute:\s*yes", section(text, "Readiness"), re.M):
+            errors.append("the directions are open, so Readiness is no until the user chooses one")
     crits = re.findall(r"^\s*-\s*CRIT-\d+:", section(text, "Evaluation criteria"), re.M)
     if len(crits) < 5:
         errors.append(f"Evaluation criteria has {len(crits)} CRIT lines; at least 5 expected")
@@ -208,9 +260,12 @@ def main(argv):
         if "Blocks:" not in rest or "Recommended:" not in rest:
             errors.append(f"{oid} lacks Blocks: or Recommended:")
     ok = not errors
-    counts = {"hex_colours": len(hexes), "directions": len(set(directions)), "criteria": len(crits)}
+    counts = {"hex_colours": len(hexes), "directions": len(set(directions)), "criteria": len(crits),
+              "user_colours": len(used & said - known), "proposed_texts": proposed}
     summary = (f"lint_brief {'ok' if ok else 'FAILED'}: {len(errors)} errors; {counts['hex_colours']} hex colours, "
                f"{counts['directions']} directions, {counts['criteria']} criteria")
+    summary += f", colours from the user's words: {counts['user_colours']}" if counts["user_colours"] else ""
+    summary += f", proposed texts: {proposed}" if proposed else ""
     result = {"ok": ok, "summary": summary, "counts": counts, "errors": errors}
     if "--report" in args:
         record = {"script": "lint_brief.py", "date": datetime.date.today().isoformat(),

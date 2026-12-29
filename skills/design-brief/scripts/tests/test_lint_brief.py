@@ -133,20 +133,179 @@ def test_lint_brief_report_needs_a_writable_path(tmp_path):
     assert r.returncode == 2 and "cannot write the report" in r.stderr
 
 
-def design_system_errors(tmp_path: Path, brief_text: str) -> list[str]:
-    system = tmp_path / "design-system.md"
-    system.write_text("# Design system\n\n- Brand: #1A6B3C\n- Surface: #f5f1e8\n", encoding="utf-8")
+# ---------- the project's sources: colours, few values, proposed texts ----------
+
+WHOLE = """# Design brief: x
+
+- Owner: design-brief
+- Values: inline
+- Direction: chosen: Quiet
+
+## Summary
+
+One image.
+
+## Sources
+
+- docs/brand/identity.md
+{user}
+
+## Subject
+
+A bakery.
+
+## Audience and voice
+
+- Neighbours.
+
+## Creative direction
+
+- Direction A, "Quiet": one line on a plain ground.
+
+## Visual language
+
+{visual}
+
+## Content
+
+- **Size:** 1080 x 1350 px
+- **Format:** PNG
+- **Text:** below
+{text}
+
+## Constraints
+
+- Values only from Visual language.
+
+## Deliverables
+
+- Round 1: one image.
+
+## Evaluation criteria
+
+- CRIT-1: a
+- CRIT-2: b
+- CRIT-3: c
+- CRIT-4: d
+- CRIT-5: e
+
+## Attachments
+
+- Send: this brief
+
+## Prompt
+
+```text
+Direction: Quiet
+```
+
+## Open questions
+
+- none
+
+## Readiness
+
+- Ready for design-execute: yes
+"""
+FOUR = "- Lora for text\n- Ink #2B2118, paper #FFF8EC, crust #B5651D, sage #7A8B69\n- Title 120 px"
+POST = "```post\nThe oven opens at 6:30, from Tuesday to Saturday.\nCome early.\n```\n"
+
+
+def whole(tmp_path: Path, visual: str = FOUR, text: str = "", user: str = "", sources=("identity", "post"),
+          kind: str = "image") -> dict:
+    files = {"identity": "Ink #2b2118, paper #FFF8EC, crust #B5651D, sage #7A8B69; white #FFF\n", "post": POST,
+             "system": "- Brand: #1A6B3C\n"}
     brief = tmp_path / "brief.md"
-    brief.write_text(brief_text, encoding="utf-8")
-    r = run(LINT_BRIEF, "--file", str(brief), "--type", "image", "--values", "inline",
-            "--design-system", str(system))
-    return [e for e in json.loads(r.stdout)["errors"] if "design system" in e]
+    brief.write_text(WHOLE.replace("{visual}", visual).replace("{text}", text).replace("{user}", user), encoding="utf-8")
+    flags = []
+    for name in sources:
+        (tmp_path / f"{name}.md").write_text(files[name], encoding="utf-8")
+        flags += ["--source", str(tmp_path / f"{name}.md")]
+    r = run(LINT_BRIEF, "--file", str(brief), "--type", kind, "--values", "inline", *flags)
+    assert r.returncode in (0, 1), r.stderr
+    return json.loads(r.stdout)
 
 
-def test_lint_brief_design_system_flags_a_foreign_colour(tmp_path):
-    errors = design_system_errors(tmp_path, "# Brief\n\n## Visual language\n\n- Brand #1A6B3C\n\n## Prompt\n\nUse #FF00AA and #ff00aa.\n")
-    assert errors == ["colour #FF00AA is not a value of the design system"]
+def test_lint_brief_passes_a_brand_of_four_colours_and_one_typeface(tmp_path):
+    out = whole(tmp_path)
+    assert out["ok"] is True and out["errors"] == [] and out["counts"]["hex_colours"] == 4
 
 
-def test_lint_brief_design_system_accepts_colours_of_the_file_in_any_case(tmp_path):
-    assert design_system_errors(tmp_path, "# Brief\n\n## Visual language\n\n- Brand #1a6b3c, surface #F5F1E8\n") == []
+def test_lint_brief_takes_a_colour_of_any_source_in_any_case(tmp_path):
+    visual = FOUR + "\n- Brand #1a6b3c, white #FFFFFF"
+    assert whole(tmp_path, visual, sources=("system", "identity"))["errors"] == []
+    assert whole(tmp_path, visual, sources=("identity",))["errors"] == ["colour #1A6B3C is in no source of the project"]
+
+
+def test_lint_brief_refuses_an_invented_colour_once_wherever_it_stands(tmp_path):
+    out = whole(tmp_path, FOUR + "\n- Glow #FF00AA", text="- a shape in #ff00aa")
+    assert out["ok"] is False and out["errors"] == ["colour #FF00AA is in no source of the project"]
+
+
+def test_lint_brief_takes_a_colour_the_user_said_and_counts_it(tmp_path):
+    said = '- User, 2038-10-10: "o fundo desta e azul-marinho" (#10204A)'
+    out = whole(tmp_path, FOUR + "\n- Ground #10204A", user=said)
+    assert out["ok"] is True and out["summary"].endswith("colours from the user's words: 1")
+    assert whole(tmp_path, FOUR + "\n- Ground #10204A", user="- a note (#10204A)")["ok"] is False
+    alone = '- User, 2038-10-10: "look B" (#2B2118, #FFF8EC, #B5651D, #7A8B69)'
+    assert whole(tmp_path, user=alone, sources=())["ok"] is True
+
+
+def test_lint_brief_with_colours_and_no_source_fails(tmp_path):
+    assert any("no --source was given" in e for e in whole(tmp_path, sources=())["errors"])
+
+
+def test_lint_brief_inline_still_needs_values_written_out(tmp_path):
+    errors = whole(tmp_path, "- the tokens of the identity")["errors"]
+    assert len(errors) == 3 and all(e.startswith("Visual language") for e in errors)
+
+
+def test_lint_brief_takes_sizes_in_points(tmp_path):
+    assert whole(tmp_path, FOUR.replace("120 px", "18 pt"))["errors"] == []
+
+
+def test_lint_brief_never_takes_a_brief_or_a_result_as_a_source(tmp_path):
+    old = tmp_path / "docs/design/briefs/old.md"
+    old.parent.mkdir(parents=True)
+    old.write_text("#FF00AA\n", encoding="utf-8")
+    brief = tmp_path / "brief.md"
+    brief.write_text(WHOLE, encoding="utf-8")
+    for path in (old, brief):
+        r = run(LINT_BRIEF, "--file", str(brief), "--type", "image", "--values", "inline", "--source", str(path))
+        assert r.returncode == 2 and "not a source of the project" in r.stderr and r.stdout == ""
+
+
+def test_lint_brief_takes_a_proposed_text_that_quotes_its_sentence(tmp_path):
+    for line in ('- Proposed text: "Bread at 6:30" From: "The oven opens at 6:30, from Tuesday to Saturday."',
+                 '- **Proposed text:** \u201cCome early\u201d **From:** \u201cCome early.\u201d (title, 120 px)'):
+        out = whole(tmp_path, text=line)
+        assert out["errors"] == [] and out["counts"]["proposed_texts"] == 1 and out["summary"].endswith("proposed texts: 1")
+
+
+def test_lint_brief_refuses_a_proposed_text_with_another_number_or_no_sentence(tmp_path):
+    line = '- Proposed text: "{}" From: "{}"'
+    real = "The oven opens at 6:30, from Tuesday to Saturday."
+    assert whole(tmp_path, text=line.format("Bread at 5:30", real))["errors"] == [
+        "proposed text 'Bread at 5:30': the number 5 is not in its From sentence"]
+    assert any("word for word" in e for e in whole(tmp_path, text=line.format("Best in town", "We are the best."))["errors"])
+    assert any("is written" in e for e in whole(tmp_path, text='- Proposed text: "Best in town"')["errors"])
+
+
+def test_lint_brief_open_directions_wait_for_the_user(tmp_path):
+    two = '- Direction A, "Quiet": x\n- Direction B, "Loaf": y'
+    def errors(header, ready):
+        brief = tmp_path / "brief.md"
+        text = (WHOLE.replace("{visual}", FOUR).replace("{text}", "").replace("{user}", "").replace("- Direction: chosen: Quiet", header)
+                .replace('- Direction A, "Quiet": one line on a plain ground.', two).replace("design-execute: yes", f"design-execute: {ready}"))
+        brief.write_text(text, encoding="utf-8")
+        (tmp_path / "s.md").write_text(FOUR, encoding="utf-8")
+        r = run(LINT_BRIEF, "--file", str(brief), "--type", "image", "--values", "inline", "--source", str(tmp_path / "s.md"))
+        return json.loads(r.stdout)["errors"]
+    assert errors("- Direction: open: 2 directions", "no, because OPEN-1") == []
+    assert errors("- Direction: chosen: all, drawn to compare", "yes") == []
+    assert errors("- Direction: open: 2 directions", "yes") == ["the directions are open, so Readiness is no until the user chooses one"]
+
+
+def test_lint_brief_refuses_a_proposed_text_outside_an_image(tmp_path):
+    line = '- Proposed text: "Come early" From: "Come early."'
+    assert any("only an image brief may" in e for e in whole(tmp_path, text=line, kind="logo")["errors"])

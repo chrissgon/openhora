@@ -9,8 +9,8 @@ The Content section must contain:
 Criteria that matter for mockups:
 
 - The product's screen is the real one, legible, not re-imagined by the tool.
-- Background, light and props use the brand's colours and do not compete with the screen.
-- The scene says one thing about the product (lightweight, fast, elegant) and nothing that the product does not do.
+- Background, light and props use the project's colours.
+- The scene says nothing that the product does not do.
 - Output sizes and formats as listed.
 - No third-party logos or trademarks in the scene.
 
