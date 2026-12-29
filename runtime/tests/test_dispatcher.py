@@ -452,6 +452,11 @@ def test_a_handler_that_prints_what_is_no_utf8_does_not_end_the_round(tree):
 
 
 steps = st.load("steps")
+ops_grants = st.load("ops_grants")
+WENT_AHEAD = ("Some parts of this request went ahead without you, as your settings allow. They are in the list below. "
+              "Read them and say if you accept them.")
+WENT_AHEAD_PT = ("Algumas partes deste pedido seguiram sem você, como as suas configurações permitem. Elas estão na lista abaixo. "   # validate: allow english-only -- the approved sentence
+                 "Leia e diga se aceita.")   # validate: allow english-only -- the approved Portuguese sentence
 
 
 def acceptances(path, status="open") -> list:
@@ -490,7 +495,9 @@ def test_a_request_that_a_step_ends_shows_what_the_mode_released(tree, end, stat
     [shown] = acceptances(path)
     assert next(t for t in store_rows(tree) if t["id"] == request)["state"] == state
     assert shown["task_id"] == request and shown["payload"]["released"] == released_by_mode(path)
-    assert shown["body"].startswith(f"Request {request} is done, and an autonomy mode released these deliveries")
+    assert shown["body"].startswith(f"{WENT_AHEAD}\n\nRequest {request} is done, and an autonomy mode released these deliveries")
+    assert shown["payload"]["notes"] == [["DELIVERIES_WITHOUT_YOU", {}]]
+    assert ops_grants.refusal_note.decision(shown, {"language": "pt-BR"})["body"].startswith(WENT_AHEAD_PT + "\n\nRequest ")
 
 
 @pytest.mark.parametrize("word", ["approve", "reject"])

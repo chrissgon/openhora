@@ -66,6 +66,7 @@ import parallel
 import phrases
 import plan
 import project_config
+import refusal_note
 import secret_state
 import skill_meta
 import workcopy
@@ -572,9 +573,10 @@ def _deliveries_acceptance(ctx: dict, request_id: int, released: list):
              "draft: read it, then accept (a note records what you think), or reject.", ""]
     lines += [f"- task {p['task_id']} ({tasks[p['task_id']]['skill']}): {tasks[p['task_id']]['title']}, released by "
               f"{p['resolved_by']}, pending decision {p['id']}" for p in by_mode]
+    notes = [["DELIVERIES_WITHOUT_YOU", {}]]
     opened = core._stored(ctx, store.acceptance_open, task_id=request_id, what="deliveries",
-                          title=f"Accept the deliveries of request {request_id}", body="\n".join(lines),
-                          payload={"released": released}, unlisted_only=True)
+                          title=f"Accept the deliveries of request {request_id}", body=refusal_note.noted(notes, "\n".join(lines)),
+                          payload={"released": released, "notes": notes}, unlisted_only=True)
     return None if opened is None else opened["pending_id"]
 
 

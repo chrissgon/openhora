@@ -483,6 +483,7 @@ CONV_USAGE: Usage: /conversation, /conversation on or /conversation off
 CONV_WAIT: Conversation is not on yet: the project's owner has to accept the project's settings first. Buttons and commands work: /help.
 CONV_WIDENING: Conversation on the messaging app: what the people listed in this project write in words goes to <company>. If a card is waiting, its text may go too. <kept>
 CUT: (continues on the page)
+DELIVERIES_WITHOUT_YOU: Some parts of this request went ahead without you, as your settings allow. They are in the list below. Read them and say if you accept them.
 DOCUMENTS_YOURS_STAYED: These documents changed after this work was done, so they stayed as they are now: <paths>
 DOCUMENT_LINE: The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send "/pending" to try the file again.
 DOCUMENT_NOTE: The whole text of this decision, as a file. The card with the buttons follows once this file has arrived.
