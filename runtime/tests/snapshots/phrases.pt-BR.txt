@@ -681,7 +681,7 @@ IX_DOWN: Não consigo ler frases agora. Os botões e os comandos continuam funci
 IX_LIMIT: São mais mensagens do que consigo ler agora. Os botões e os comandos continuam funcionando: /help.
 IX_LONG_LINE: Essa mensagem é longa demais para eu ler aqui. Envie em partes menores.
 IX_NONE: Não vi um pedido nessa mensagem.
-IX_NO_FILE_REPLACE: Eu não troco o texto de um arquivo por mensagem, porque o resto do arquivo poderia se perder. Nada foi alterado. Você pode fazer isso no terminal.
+IX_NO_FILE_REPLACE: Eu não troco o texto de um arquivo por mensagem.
 IX_NO_KEY: A conversa está ligada, mas falta o acesso ao serviço de inteligência artificial. Avise o dono do projeto. Os botões e os comandos continuam funcionando: /help.
 IX_OUTAGE: Não consegui entender agora. Tente de novo em alguns minutos.
 IX_PRIVATE_LINE: (uma mensagem)
