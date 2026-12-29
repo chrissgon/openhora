@@ -106,7 +106,9 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import path_rule  # noqa: E402  (the same folder)
 import project_config  # noqa: E402  (the same folder: the resolver is loaded from here)
+import skill_meta  # noqa: E402
 
 PAYLOAD_NAME = "payload.md"
 CANDIDATES_MAX = 20
@@ -117,6 +119,20 @@ PAYLOAD_LINE = re.compile(r"^\s*Payload file:\s*`?(?P<path>[^`]+?)`?\s*,\s*sha25
 
 def _sha(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+def tmp_files(tmp) -> list:
+    """[(relative path, bytes)] of the regular files under a run's returned temporary folder, no link followed."""
+    out = []
+    if not tmp or not os.path.isdir(tmp) or os.path.islink(tmp):
+        return out
+    for current, folders, files in os.walk(tmp):
+        folders[:] = sorted(n for n in folders if not os.path.islink(os.path.join(current, n)))
+        for name in sorted(files):
+            path = os.path.join(current, name)
+            if not os.path.islink(path) and os.path.isfile(path):
+                out.append((os.path.relpath(path, tmp).replace(os.sep, "/"), os.path.getsize(path)))
+    return out
 
 
 def recover_payload(reply: str, tmp_dir, readable) -> dict:
@@ -161,6 +177,37 @@ def recover_payload(reply: str, tmp_dir, readable) -> dict:
     with open(path, "rb") as f:
         data = f.read()
     return {"recovered": True, "file": path, "sha256": digest, "text": data.decode("utf-8", errors="replace")}
+
+
+AGAIN = ("From the platform, not from the user: you already tried this task once, and it left nothing the user can approve: {why}. That try was thrown away, and "
+         "with it all it changed; this is a new start. The user approves on a card the platform makes from your file, so a yes to a question in your reply opens nothing. Before "
+         "anything else, open the skill `{skill}` and follow it to its confirmation gate. Change no file of the project: the work is closed. Write the whole text to a file named "
+         "payload.md in a folder from `mktemp -d`, in the form the skill gives, and end the reply with the line \"Payload file: `<path>`, sha256 `<hash>`\" and then the question. "
+         "Only when a decision of the user is missing, ask it in the skill's form, with the answer you recommend.")
+RECOMMENDED = re.compile(r"\bRecommended:", re.I)
+
+
+def short_of_card(result: dict, ending: str, kind, cfg: dict, task: dict, readable, work, own, answered: bool) -> str:
+    """What keeps a run that must end in an approval from having one, for the prompt of its new start; "" when it has one, or when only the person
+    can go on: a missing input (`blocked`), or a question that recommends an answer, as the skills ask one. `work`: the files it may not change, but for those of `own` (patterns).
+    With `answered`, the person answered this step before: a change of the work may be what they asked, and is never thrown away without a word."""
+    if ending == "blocked" or (ending == "question" and RECOMMENDED.search(result.get("response") or "")):
+        return ""
+    changes = result["changes"]
+    moved = sorted(p for p in set(changes["created"] + changes["modified"] + changes["deleted"]) & set(work)
+                   if p != path_rule.STATE and not skill_meta.matches(own, p))
+    if moved:
+        return "" if answered else "it changed files of the work, which is closed"
+    if ending != "gate":
+        return "its reply did not end at the confirmation gate, with the file payload.md and the question"
+    found = recover_payload(result.get("response") or "", result.get("tmp"), readable)
+    if not found["recovered"]:
+        return found["why"]
+    parsed = kind.parse(found["text"])
+    if parsed is None:
+        lacking = getattr(kind, "lacks", lambda _text: "")(found["text"])
+        return "the text is not in the form the skill gives" + (f': no line begins with "{lacking}"' if lacking else "")
+    return (kind.mismatch(parsed, cfg, task) or ("",))[0]
 
 
 def tmp_left(dest: str, files: list) -> dict:

@@ -471,13 +471,17 @@ def load(run_dir: str):
 
 def held_back(summary):
     """Why a review with this change set summary (the payload of its pending decision) is released by nobody, else None:
-    the set could not be computed, or it is blocked. Asked by every path on which a person releases a review."""
+    the set could not be computed, it is blocked, or the step may only write the text of a pull request and changed more. Asked by every path on which a person releases a review."""
     made = summary or {}
     if "error" in made:
         return made["error"]
+    if made.get("unsent") and not made.get("blocked"):      # the task of a pull request is done when the pull request is opened, and only then
+        return "its pull request was not opened"
     if made.get("blocked"):
         refused = "; ".join(f"{hidden_text.shown_path(r['path']) or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
         return f"its change set is blocked ({refused})"
+    if made.get("set_aside"):      # the step of a pull request changed the work closed to it: its task is not done
+        return "its step changed files that were closed to it, and its pull request was not opened"
     return None
 
 
