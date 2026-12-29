@@ -1197,6 +1197,15 @@ def en(key: str) -> str:
     return TABLE[DEFAULT][key]
 
 
+# The words of a held task (runtime/dispatcher.py, REASONS) that are said whole, in the person's language.
+HELD_SAID = {"the money of this request ran out": "REQUEST_MONEY_TITLE", "waits for another task of this request": "REQUEST_MONEY_WAITS", "the cost of a task cannot be known": "REQUEST_COST_UNKNOWN"}
+
+
+def held_reason(word: str, cfg=None) -> str:
+    """Why a task is held, as the answer about the state says it: the sentence of HELD_SAID without its full stop, else the word."""
+    return text(HELD_SAID[word], cfg).rstrip(".") if word in HELD_SAID else word
+
+
 def text(key: str, cfg=None, **fields) -> str:
     """The sentence of `key` in the project's language with `fields` filled in. A tag with no table, and a key the table of the tag lacks, get
     English; a key English lacks is a KeyError (a typo in the code, not a thing to hide)."""
