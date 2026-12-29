@@ -184,7 +184,8 @@ approve   approves a plan (its tasks are created; pass the plan's hash, shown wi
           own name (VCS_GITHUB_PR_TOKEN, from the secret store or the environment, providers/vcs/README.md); the
           runtime passes none.
 reject    rejects a plan or a request written on the task board: the request is cancelled. An effect rejected
-          cancels its task, and nothing is sent.
+          cancels its task, and nothing is sent. A no to the week's topics needs a --note saying what to change: the plan
+          runs again with it and asks you again (with no plan before the topics, the request is cancelled).
 plan-level  changes a plan before you approve it: --id, --sha256 (the plan's hash), --level small, standard or large, or --form steps
           (a large feature or code change in steps, not in one go; one-go takes that back,
           and needs --review where the change may touch security), --model <id> (it does the work; auto takes that
@@ -440,9 +441,9 @@ skills    the skills in scope of the project (the packs of its agents, else the 
           of the skill in this project, and the two checks of the proof (the
           measurement files, the eval image). It calls no model.
 costs     the runs from a day on (--since YYYY-MM-DD, default the last 30 days) by day, agent, model and adapter: runs,
-          tokens, the cost the store recorded, and the cost recomputed from the token counts a run left and the prices
-          of runtime/prices.json (with their source, date and whether the price is stale). A run whose token counts are not there, or a
-          model with no price, has no recomputed cost; the row counts such runs as unknown_runs. Also the daily caps.
+          tokens, the cost the store recorded, and in recomputed_usd the dollars counted when the run ran; where none were counted, the
+          cost worked out from the token counts it left and the prices of runtime/prices.json (with their source, date and whether the
+          price is stale). A run with neither, or with token counts and a model with no price, has no such cost; the row counts such runs as unknown_runs. Also the daily caps.
 connections  which provider each requirement class of the skills in scope resolves to (providers/resolve.py), which
           secrets are found and where (the environment or the secret store; never a value), whether the eval image is on
           this machine and is the evidence's, and the platform: the machine's architecture, the evidence's platform, the one the eval image runs as here

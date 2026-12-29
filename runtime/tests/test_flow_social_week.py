@@ -168,7 +168,7 @@ def test_the_words_of_copy_and_publish_hold_for_a_week_published_by_hand():
 def test_i_12_a_monday_firing_prepares_the_next_week():
     got = bound(datetime.datetime(2038, 10, 11, 8, 0, tzinfo=BRT))
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
-    assert tasks["topics"]["args"] == {"week": "2038-10-18"}
+    assert tasks["topics"]["args"] == {"week": "2038-10-18", "platform": "linkedin"}
     assert tasks["attach"]["args"] == {"platform": "linkedin", "week": "2038-W42"}
     assert tasks["publish"]["args"] == {"week": "2038-W42", "platform": "linkedin", "manual": "no"}
     assert tasks["decision"]["args"] == {"week": "2038-W42"}
@@ -188,7 +188,7 @@ def test_a_week_published_by_hand_is_said_with_the_parameter_manual():
 def test_i_12_a_firing_by_hand_on_another_weekday_prepares_the_week_after_its_own(now):
     got = bound(now)
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
-    assert tasks["topics"]["args"] == {"week": "2038-10-18"} and tasks["publish"]["args"]["week"] == "2038-W42"
+    assert tasks["topics"]["args"] == {"week": "2038-10-18", "platform": "linkedin"} and tasks["publish"]["args"]["week"] == "2038-W42"
     assert f"the planning date is today, {now.date().isoformat()}" in tasks["plan"]["text"] and "the start date is 2038-10-18" in tasks["plan"]["text"]
 
 
@@ -198,7 +198,7 @@ def test_i_12_a_firing_by_hand_on_another_weekday_prepares_the_week_after_its_ow
 def test_i_12_a_firing_near_a_year_boundary_uses_the_iso_year(day, monday, week):
     got = bound(datetime.datetime(*day, 8, 0, tzinfo=BRT))
     tasks = {t["key"]: t for t in got["flow"]["tasks"]}
-    assert tasks["topics"]["args"] == {"week": monday} and tasks["attach"]["args"]["week"] == week
+    assert tasks["topics"]["args"] == {"week": monday, "platform": "linkedin"} and tasks["attach"]["args"]["week"] == week
     assert f"social-{week}" in tasks["brief"]["text"] and f"social-{week}" in tasks["render"]["text"]
     assert f"the start date is {monday}" in tasks["plan"]["text"]
 

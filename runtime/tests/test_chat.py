@@ -171,10 +171,11 @@ def test_the_planning_agent_at_its_cap_runs_nothing_and_says_why(tree, monkeypat
     configure(tree, {**AGENTS, "planning": {"pack": "planning", "max_runs_per_day": 1}})
     say(tree, "Which market first?")
     out = say(tree, "/new Who buys first?")
-    assert out["ran"] is False and "cap: runs per day" in out["reply"] and out["request_id"] is None
+    said = st.load("phrases").held_reason("cap: runs per day")      # the sentence of HELD_SAID for the code's word, never the word itself
+    assert out["ran"] is False and said in out["reply"] and "cap: runs per day" not in out["reply"] and out["request_id"] is None
     assert st.calls(tree["adapter"]) == ["core-orchestrator 1", "core-orchestrator 2"]
     configure(tree, {**AGENTS, "planning": {"pack": "planning", "mode": "stopped", "max_runs_per_day": 10}})
-    assert "stopped" in say(tree, "Who buys first?")["reply"]
+    assert st.load("phrases").held_reason("stopped") in say(tree, "Who buys first?")["reply"]
 
 
 def test_the_shell_reads_lines_from_standard_input_and_imports_only_the_operations_layer(tree, monkeypatch, capsys):

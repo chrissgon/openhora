@@ -195,7 +195,7 @@ def task_prompt(request_text: str, task_text: str, answered, handed=None, edited
                       "Each answer is the user's decision: record it where the skill says decisions are recorded, and do "
                       "not ask it again."]
         for n, item in enumerate(answered, 1):
-            said = earlier_answers.from_run(refusal_note.unnoted(item)).splitlines()
+            said = earlier_answers.from_run(refusal_note.unnoted(item) or (item.get("title") or "")).splitlines()      # no body: the title says what was answered
             words, mark, comments = (item.get("answer") or "").strip().partition(earlier_answers.COMMENTS_LINE)
             parts += ["", f"--- your reply {n} ---", *earlier_answers.quoted(said), "",
                       f"--- the user's answer {n} ---", words.rstrip()]
@@ -706,14 +706,13 @@ def _prune(folder: str) -> None:
 def spawn(cfg: dict, project: str, task_id: int, verb: str = "run-task"):
     """Start `run-task` (for a step task, `run-step`) for one task as a child process in a session of its own, its output in two files of
     <data_dir>/task-runs/children/, and keep it in SPAWNED. The one seam a test replaces. The environment is this
-    process's, with every variable a router call is injecting at this moment put back as it was before: a child never
-    inherits a key a router call put in, and does inherit one the person exported. A `run-task` is also given STARTED_BY,
-    which `run_task` takes out again: its answer then holds no words of the content."""
+    process's, with every variable a router call is injecting at this moment put back as it was before (a key the person exported is
+    inherited). A `run-task` is also given STARTED_BY, which `run_task` takes out again: its answer then holds no words of the content."""
     folder = os.path.join(cfg["data_dir"], core.RUNS_DIR, CHILDREN_DIR)
     os.makedirs(folder, mode=0o700, exist_ok=True)
     _prune(folder)
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    files = []
+    stamp, files = datetime.datetime.now().strftime("%Y%m%d-%H%M%S"), []
+    began = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")      # the store's form: what the child writes is later
     try:
         for ext in ("out", "err"):
             files.append(os.open(os.path.join(folder, f"{task_id}-{stamp}.{ext}"), os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600))
@@ -733,6 +732,7 @@ def spawn(cfg: dict, project: str, task_id: int, verb: str = "run-task"):
     finally:
         for fd in files:
             os.close(fd)
+    proc.spawned_at = began
     with SPAWNED_LOCK:
         SPAWNED.append((project, task_id, proc))
     return proc
@@ -757,8 +757,7 @@ def _refused_write(ctx: dict, additions: dict) -> None:
 
 def refused_now(ctx: dict) -> dict:
     """{task id: reason} of the children refused or crashed in the last REFUSED_FOR seconds."""
-    now = time.time()
-    out = {}
+    now, out = time.time(), {}
     for key, value in _refused_read(ctx).items():
         if isinstance(value, dict) and now - float(value.get("at") or 0) <= REFUSED_FOR and str(key).isdigit():
             out[int(key)] = value.get("reason")
@@ -767,10 +766,10 @@ def refused_now(ctx: dict) -> dict:
 
 def reap(project=None) -> list:
     """Drop the children of this process that ended (of one project when given) and return the entries dropped. A child
-    that exited 4 (refused, not run), or whose task is still `ready` whatever its exit (it was held by a word under the
-    claim lock, or crashed before its claim), is recorded in the cursor `dispatch:refused`, so that the next rounds hold
-    the task `could not start` for a while and a waiting round cannot start it again at once. The cursor is written under the claim lock
-    by whichever process started the child (the service and a scheduled job both do), so neither loses the other's entries."""
+    that exited 4 (refused, not run), or whose task is still `ready` (held by a word under the claim lock, or crashed before its claim), is
+    recorded in the cursor `dispatch:refused`: the next rounds hold the task `could not start` for a while, never starting it in a loop. A
+    `ready` task written after the child's start is not: the person answered or retried before this look, and that counts at once. The
+    cursor is written under the claim lock by whichever process started the child (the service and a scheduled job both do)."""
     ended = []
     with SPAWNED_LOCK:
         keep = []
@@ -785,7 +784,8 @@ def reap(project=None) -> list:
         code = proc.returncode
         try:
             ctx = core.context(where)
-            if code != EXIT_REFUSED and core._stored(ctx, ctx["store"].task_get, task_id)["state"] != "ready":
+            if code != EXIT_REFUSED and ((task := core._stored(ctx, ctx["store"].task_get, task_id))["state"] != "ready"
+                                         or task["updated_at"] > getattr(proc, "spawned_at", "9")):      # "9": after every date
                 continue
             by_project.setdefault(where, (ctx, {}))[1][task_id] = {
                 "reason": {EXIT_REFUSED: "refused", 0: "held"}.get(code, "crashed"), "at": time.time()}

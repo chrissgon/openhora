@@ -236,6 +236,15 @@ def test_a_calendar_of_another_network_fails_platform_differs(world):
     assert out["ok"] is False and out["code"] == "platform_differs" and children(world, request) == []
 
 
+@pytest.mark.parametrize("line, code", [('LinkedIn, company page "Acme"', None), ("LinkedIn and Instagram", "platform_differs")])
+def test_the_network_line_is_read_by_the_platforms_it_names(world, line, code):
+    write_week(world)
+    write_calendar(world, head=HEAD.replace("- Network: linkedin", f"- Network: {line}"))
+    task, request, out = run_week(world)
+    assert out.get("code") == code and out["ok"] is (code is None)
+    assert bool(children(world, request)) is (code is None) and (code is None or failure_next(world, task) == st.load("phrases").en("WEEK_NETWORK_TWO").format(platform="linkedin"))
+
+
 def test_a_missing_calendar_fails_and_says_who_writes_it(world):
     task, request, out = run_week(world)
     assert out["ok"] is False and out["code"] == "calendar_missing" and "mkt-content-plan" in failure_next(world, task)

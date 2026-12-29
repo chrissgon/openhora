@@ -320,3 +320,22 @@ def test_a_delivery_is_routed_again_only_on_a_planned_or_done_request_and_opens_
     store.route_run_finish(conn, plain["run_id"], status="ok", ending="question")
     with pytest.raises(store.StoreError):
         store.route_run_start(conn, planned["request"], **run)
+
+
+def test_only_the_card_of_a_delivery_routed_again_takes_a_task_with_no_text(conn):
+    """A backlog's card (no `route`) and the public tasks_add refuse an empty text, and nothing is added."""
+    request = store.request_add(conn, title="Market and positioning", text="For Lantern Notes.",
+                                flow="market-positioning", tasks=PLAN)
+    empty = [{"key": "fix-1", "skill": "eng-implement", "title": "Fix one", "text": "", "depends_on": []}]
+    before = store.tasks_list(conn, request["request"])
+    card = store.acceptance_open(conn, task_id=request["request"], what="subtasks", title="Accept one", body="B",
+                                 payload={"tasks": empty})
+    with pytest.raises(store.StoreError):
+        store.acceptance_resolve(conn, card["pending_id"], resolution="accepted", by="user")
+    with pytest.raises(store.StoreError):
+        store.tasks_add(conn, request["request"], empty)
+    assert store.tasks_list(conn, request["request"]) == before
+    routed = store.acceptance_open(conn, task_id=request["request"], what="subtasks", title="Accept the routed one", body="B",
+                                   payload={"tasks": empty, "route": "Route: demo-writes (capability, ready)"})
+    [added] = store.acceptance_resolve(conn, routed["pending_id"], resolution="accepted", by="user")["added"]
+    assert store.task_get(conn, added["id"])["text"] == ""

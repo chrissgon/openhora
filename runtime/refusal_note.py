@@ -15,7 +15,7 @@ the place of the error, so the stored text itself says whether it is that note.
   unexpected(error)            that note, in English: what is stored; `error` is what ops_core.place makes
   limit_stopped(result, limit)  the note of a task stopped at a limit it did not name (a key of LIMIT), in English
   cost_stopped(key, limit, spent)  the note of a task stopped by its cost limit (a key of COST), in English: said the same way
-A run whose card says something on top (why a review waits, or that a web run did not see the project's other files) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {}], a
+A run whose card says something on top (why a review waits, or that a web run did not see the project's other files) keeps the phrase keys in the payload of its decision (`payload.notes`, each [key, {field: value}], a
 key of RUN), and its body begins with the English sentences.
 
   noted(notes, body)           the body with the English sentences of `notes` before it: what is stored
@@ -60,20 +60,27 @@ import workcopy  # noqa: E402  (the reasons a file of a run stays out)
 
 POST = ("HIDDEN_CHARACTERS", "HIDDEN_CHARACTERS_NEAR", "REFUSED_POST_NOT_ACCEPTED", "REFUSED_POST_SECRET", "REFUSED_POST_BLOCKED", "REFUSED_POST_PUBLISHED", "REFUSED_POST_IMAGE_CHANGED", "REFUSED_POST_MISSING", "REFUSED_POST_IMAGE_MISSING")
 NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull request: the review says nothing of one
+SET_ASIDE = "REFUSED_PR_STEP_CHANGED"      # the step of a pull request changed the work it was given: the one reason that is also the note of a card
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_TEXT_LACKS", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
-                         "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
+                         "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES", SET_ASIDE)
 KEYS = frozenset(POST + PULL_REQUEST)
 NOT_CONNECTED = "BY_HAND_NOT_CONNECTED"      # prepare-week: its `next` is the sentence and then the command, which is shown as it is (not on a messaging app)
 NOT_CONNECTED_COMMAND = re.compile(r" \(providers/publisher/auth\.py; retry --task [1-9][0-9]* --by-hand\)")
+NETWORK = ("WEEK_NETWORK_OTHER", "WEEK_NETWORK_TWO", "WEEK_NETWORK_NO_IMAGES")      # a week's step that refused the calendar's network or the platform (runtime/week_network.py)
 CHOSEN = "BY_HAND_CHOSEN"      # the note of a task the person chose to publish by hand (`retry --by-hand`)
 STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
 START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_LEFT_A_PART_MAY_PASS", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
 RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_PROTECTED", "RUN_FILES_PROTECTED_NOW", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK", "RUN_IMAGE_SMALL_TEXT")      # every note on top of a run's card; the last ten only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
+ASKING += ("STEP_PR_NOT_READY",)      # the step of a pull request ended with nothing to approve
+RUN += ("STEP_PR_NOT_READY", "STEP_PR_ASKS")      # the second only tells: what an answer to a question of that step does
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
+LISTS = {"PR_FILES_SET_ASIDE": "set_aside", "PR_FILES_NOT_REVIEWED": "not_reviewed"}      # a sentence over a list of a pull request's card: the name of the list in the document the hash covers
+ASKING += (SET_ASIDE,)
+RUN += (SET_ASIDE,)
 VALUE_MAX = 60      # characters of one value
 NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
@@ -83,7 +90,9 @@ SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: wi
 NUMBER = re.compile(r"[1-9][0-9]*")
 MONEY_OF_REQUEST = "REQUEST_MONEY_STOPPED"      # a task stopped because the money of its request ran out (runtime/request_money.py)
 GONE = "MODEL_GONE"      # a task whose model, one the person added, the provider does not offer to the account
-UNTESTED = "MODEL_UNTESTED"      # the one note an approval card carries: it is no part of what is approved
+UNTESTED = "MODEL_UNTESTED"      # a note an approval card carries: it is no part of what is approved
+ON_APPROVAL = (UNTESTED, "REVIEW_LEFT_OPEN", "REVIEW_LEFT_NOT_READ")      # the notes such a card may carry (what the review left open: runtime/review_open.py)
+RUN += ON_APPROVAL[1:]      # they only tell
 NOT_GIVEN = "- not given to this task: "      # begins each line of the list of the files that look like they hold a key, on the person's card
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
@@ -204,7 +213,7 @@ def note(row: dict, cfg=None, tag=None, phone: bool = False):
         return said if phone else begins + said
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
-    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + (NOT_CONNECTED,)):
+    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + NETWORK + (NOT_CONNECTED,)):
         return stored
     if any(not isinstance(record.get(name), str) for name in ("step", "code", "field", "next")) or stored != steps.note_text(record):
         return stored
@@ -230,6 +239,10 @@ def _known(text, cfg):
         return NOT_CONNECTED
     if _before_start_again(text, phrases.text(steps.START_AGAIN, cfg)) is not None:
         return steps.START_AGAIN
+    for key in NETWORK:      # a sentence may name the platform twice
+        fields = _values(phrases.text(key, cfg), text)
+        if fields is not None and all(_plain(v) for v in fields.values()):
+            return key
     for key in (*POST, *STEP, UNEXPECTED):
         parts = [(re.escape(before), name) for before, name, _spec, _conversion in string.Formatter().parse(phrases.text(key, cfg))]
         found = re.fullmatch("".join(before + (f"(?P<{name}>.+)" if name else "") for before, name in parts), text)
@@ -257,7 +270,7 @@ def opening(why: str, said) -> str:
 
 
 def noted(notes: list, body: str) -> str:
-    return "".join(phrases.en(key) + "\n\n" for key, _fields_of in notes) + body
+    return "".join(phrases.en(key).format(**fields) + "\n\n" for key, fields in notes) + body
 
 
 def asks(item: dict) -> bool:
@@ -301,10 +314,28 @@ def _refused_opening(payload: dict) -> str:
     return opening(record["why"], record["said"]) + "\n\n"
 
 
+def _lists(item: dict, cfg, tag) -> dict:
+    """The card of a pull request with the sentences over its own lists (`payload.lists`, keys of LISTS) in the person's language. The hash covers the document, which holds
+    the lists and not the sentences. The text of the pull request stands above them and is never touched: the last place a sentence stands is the list's own."""
+    payload, body = item.get("payload"), item.get("body")
+    keys = payload.get("lists") if isinstance(payload, dict) else None
+    if item.get("kind") != "effect" or not isinstance(body, str) or not isinstance(keys, list):
+        return item
+    for key in (k for k in LISTS if k in keys):
+        before, found, after = body.rpartition(f"\n\n{phrases.en(key)}\n- ")
+        if found:
+            files, gap, rest = after.partition("\n\n")
+            gone, said = (" " + word for word in (phrases.en("PR_FILE_REMOVED"), _text(("PR_FILE_REMOVED", {}), cfg, tag)))      # a name with a space stands in quotes: no name ends so
+            after = "\n".join(line[:-len(gone)] + said if line.endswith(gone) else line for line in files.split("\n")) + gap + rest
+            body = f"{before}\n\n{_text((key, {}), cfg, tag)}\n- {after}"
+    return {**item, "body": body}
+
+
 def decision(item: dict, cfg=None, tag=None) -> dict:
+    item = _lists(item, cfg, tag)
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
-    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and notes == [[UNTESTED, {}]])
+    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and isinstance(notes, list) and all(n[:1] and n[0] in ON_APPROVAL for n in notes))
     with_notes = allowed and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
     said_notes = "".join(_text(n, cfg, tag) + "\n\n" for n in notes) if with_notes else ""
     if with_notes and body.startswith(noted(notes, "")):

@@ -17,6 +17,7 @@ import subprocess
 import sys
 import threading
 import time
+import types
 
 import pytest
 
@@ -475,6 +476,59 @@ def test_a_child_refused_or_crashed_before_its_claim_is_held_retry_soon_for_120_
     store.cursor_set(conn, ops_runs.REFUSED_CURSOR, json.dumps(cursor))
     ops.dispatch(world["path"], wait=False)
     assert started.count(market) == 2
+
+
+def child_that_ran_in_this_process(world, monkeypatch, ran: list) -> None:
+    """The real `ops_runs.spawn`, whose process is a run in this one that has ended when `spawn` returns."""
+    def popen(argv, **_kwargs):
+        project, task_id = argv[argv.index("--project") + 1], int(argv[argv.index("--task") + 1])
+        ran.append(task_id)
+        return Gone(0 if ops_runs.run_task(project, task_id)["ran"] is not None else 4)
+
+    monkeypatch.setattr(ops_runs, "spawn", world["real_spawn"])
+    monkeypatch.setattr(ops_runs, "subprocess", types.SimpleNamespace(**{**vars(subprocess), "Popen": popen}))
+
+
+def test_an_answer_given_before_the_next_round_starts_the_task_in_that_round(world, monkeypatch):
+    """The run asked and ended, and the person answered before any round looked at the ended child: its task is `ready` again because of the answer, not
+    because the child never started."""
+    ran = []
+    child_that_ran_in_this_process(world, monkeypatch, ran)
+    request = planned(world, "w-pair")
+    configure(world, business={"max_parallel": 2})
+    ops.dispatch(world["path"], wait=False)
+    market = by_skill(world, "demo-asks", request)["id"]
+    asked = next(p for p in ops.pending(world["path"])["pending"] if p["task_id"] == market)
+    ops.answer(world["path"], asked["id"], "The north.")
+    ops.dispatch(world["path"], wait=False)
+    assert ran.count(market) == 2 and market not in held(world)
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_a_retry_given_before_the_next_round_starts_the_task_in_that_round(world, monkeypatch, code):
+    """The same for a run that failed and that the person retried at once, whatever the child's exit."""
+    request = planned(world, "w-one")
+    task_id = by_skill(world, "demo-writes", request)["id"]
+    ctx, child = ops_core.context(world["path"]), Gone(code)
+    child.spawned_at = "2026-01-01T00:00:00.000000Z"
+    with ops_runs.SPAWNED_LOCK:
+        ops_runs.SPAWNED.append((world["path"], task_id, child))
+    assert ops_runs.reap(world["path"]) and ops_runs.refused_now(ctx) == {}
+
+
+@pytest.mark.parametrize("code, word", [(0, "held"), (1, "crashed"), (4, "refused")])
+def test_a_child_whose_task_did_not_move_since_its_start_is_still_held(world, monkeypatch, code, word):
+    """What the wait protects: nothing wrote the task after the child's start, so it never began; a refusal is held whatever was written."""
+    request = planned(world, "w-one")
+    task_id = by_skill(world, "demo-writes", request)["id"]
+    monkeypatch.setattr(ops_runs, "subprocess", types.SimpleNamespace(**{**vars(subprocess), "Popen": lambda argv, **_kwargs: Gone(code)}))
+    ctx = ops_core.context(world["path"])
+    world["real_spawn"](ctx["cfg"], world["path"], task_id)
+    if code == 4:
+        ctx["conn"].execute("UPDATE tasks SET updated_at = '2999-01-01T00:00:00.000000Z' WHERE id = ?", (task_id,))
+        ctx["conn"].commit()
+    ops_runs.reap(world["path"])
+    assert ops_runs.refused_now(ctx) == {task_id: word}
 
 
 # --- the locks and the recovery -------------------------------------------------------------------------------------------------

@@ -291,6 +291,23 @@ def _ask_model(ctx: dict, entry: dict, said: str, sender, admission, frame=None,
         return {"kind": "clarify", "error": "E_SHAPE", "why": "invalid", "slot": None, "ops": None}
 
 
+def read_question(ctx: dict, line: str, sender, age_s: int):
+    """The decision for a line said after a question the bridge asked about a card (the week's topics: runtime/ops_card_revise.py), by the admission, the call, the outage routes,
+    the limits and the checks of any line, with the question as its one open item that wants text (no word of the card). None when the sender is not read or the call could not
+    be made or failed. It is here because this module alone names the outage routes a line may go to (S41-10)."""
+    entry = interpreter_enable.active(_tag(ctx["cfg"]))
+    if entry is None or not enabled(ctx, CHANNEL, sender):
+        return None
+    ready = interpreter.precheck(line)
+    if ready is not None:
+        return ready
+    outage = entry.get("fallback") or None      # S41-10, as in `turn`: the gate asks the sender's group before the line goes to one
+    admission = turn_gate.admit(ctx, sender, fallback=outage) if outage else turn_gate.admit(ctx, sender)
+    if isinstance(admission, turn_gate.Refusal):
+        return None
+    return _ask_model(ctx, entry["entry"], line, sender, admission, router_frame(age_s), fallback=outage)
+
+
 # --- the turn ------------------------------------------------------------------------------------------------------------------------------------------
 
 

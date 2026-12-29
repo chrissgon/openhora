@@ -114,7 +114,7 @@ console.log(JSON.stringify(KEYS.flatMap((k) => boardOf({ id: k, status: STATUS, 
     rows = {r["id"]: r for r in out}
     assert rows[f"task:{ready[0]['id']}"]["held"] == {"reason": "openhora is not starting tasks by itself now.", "command": "the run-next command"}
     assert "held" not in rows[f"task:{ready[1]['id']}"] and "extra" not in rows[f"task:{ready[1]['id']}"], "a task that waits its turn is not held (REQ-42)"
-    assert "held" not in rows[f"task:{ready[2]['id']}"] and rows[f"task:{ready[2]['id']}"]["extra"] == "held: The agent is stopped, so it starts nothing.", \
+    assert "held" not in rows[f"task:{ready[2]['id']}"] and rows[f"task:{ready[2]['id']}"]["extra"] == "held: The agent is stopped or turned off, so it starts nothing. To have it work again, turn it on or change its mode.", \
         "no command to copy: the reason alone, in the page's words"
 
 

@@ -37,6 +37,7 @@ import codecs
 import contextlib
 import json
 import os
+import re
 import stat
 import sys
 
@@ -148,13 +149,15 @@ BRIEF_BYTES = 64 * 1024  # what is read of it, and looked at for a credential
 
 def _brief_delivery(ctx: dict, task: dict):
     """(k, delivery, plan payload) when task is the brief after which a delivery of its approved plan is routed again,
-    else None."""
+    else None. k is the delivery's number in the person's list, from the brief's own key (`d<k>-brief`): the plan's
+    `deliveries` leave out the items that were not routed. A key with no number takes the position."""
     if task.get("parent_id") is None:
         return None
     approved = _approved_plan(ctx, task["parent_id"]) or {}
     for k, delivery in enumerate(approved.get("deliveries") or [], 1):
         if delivery.get("reroute_after") and delivery["reroute_after"] == task["key"]:
-            return k, delivery, approved
+            own = re.match(r"d([0-9]+)-", task["key"])
+            return int(own[1]) if own else k, delivery, approved
     return None
 
 
