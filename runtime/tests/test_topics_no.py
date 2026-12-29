@@ -296,11 +296,14 @@ CHANGE = "Change the second topic: write about the migration instead."
 PLAIN = "The second one should be about the migration."
 
 
+ANSWER = {"kind": "answer", "error": None, "item": "i1", "need": "text"}
+
+
 class Reading:
     """The interpreter's reading of a line, faked at its one call: `said` is the decision it gives (None: the call failed)."""
 
     def __init__(self, monkeypatch):
-        self.said, self.lines = {"kind": "route", "error": None}, []
+        self.said, self.lines = {"kind": "answer", "error": None, "item": "i1", "need": "text"}, []
         monkeypatch.setattr(ops_interpret, "enabled", lambda *a, **k: True)
         monkeypatch.setattr(turn_gate, "admit", lambda *a, **k: object())
         monkeypatch.setattr(ops_interpret, "_ask_model", self.ask)
@@ -425,7 +428,7 @@ def test_a_sender_who_may_not_say_no_is_asked_for_no_note(world, tmp_path, monke
     assert state_of(world, ids["topics"]) == "waiting" and not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
 
 
-def test_with_several_plans_further_back_a_bare_no_cancels_as_with_none(world):
+def test_with_several_plans_further_back_a_no_is_refused_and_only_a_cancel_ends_the_week(world):
     st.skill(world["tree"], "demo-plan", "docs/workbench/state.md", CALENDAR, area="marketing")
     st.skill(world["tree"], "demo-other", "docs/workbench/state.md", "docs/business/icp.md")
     ctx = context(world)
@@ -437,7 +440,13 @@ def test_with_several_plans_further_back_a_bare_no_cancels_as_with_none(world):
     for key in ("first", "second", "check"):
         plan_runs(world, ids[key])
     run_task(world, ids["topics"])
-    ops.reject(world["path"], pending_of(world, ids["topics"])[0]["id"])
+    number = pending_of(world, ids["topics"])[0]["id"]
+    for note in (None, WORDS):
+        with pytest.raises(ops.OpsError) as refused:
+            ops.reject(world["path"], number, note=note)
+        assert pk.said(str(refused.value).split("\n")[0], "TOPICS_NO_WORDS") and f'cancel --id {made["request"]}' in str(refused.value)
+    assert state_of(world, ids["topics"]) == "waiting" and row(world, made["request"])["state"] == "planned"
+    ops.cancel(world["path"], made["request"])
     assert state_of(world, ids["topics"]) == "cancelled" and row(world, made["request"])["state"] == "cancelled"
 
 
@@ -466,7 +475,7 @@ def test_a_line_nobody_read_changes_nothing_and_the_question_is_asked_again(worl
     say(CHANGE)
     assert any(pk.said(t, "TOPICS_NO_WORDS") for t in texts()[before:]), texts()[before:]
     assert state_of(world, ids["topics"]) == "waiting" and state_of(world, ids["plan"]) == "done"
-    reading.said = {"kind": "route", "error": None}
+    reading.said = ANSWER
     say(CHANGE)      # the card was sent again with the question: the next line is the note
     assert pk.said(texts()[-1], "TOPICS_SENT_BACK"), texts()
 
@@ -479,3 +488,62 @@ def test_a_cancel_of_another_request_is_no_note_and_cancels_nothing_here(world, 
     reading.said = {"kind": "op", "error": None, "op": "cancel", "args": {"request_id": request + 99}, "spans": {}}
     say("please drop the other one", to=card(item["id"]))
     assert state_of(world, ids["topics"]) == "waiting" and row(world, request)["state"] == "planned"
+
+
+NOT_THE_NOTE = [      # the lines of the review, each with what a reading of it gives; none of them answers the question
+    ("forget it", {"kind": "none"}), ("deixa pra la", {"kind": "none"}),      # validate: allow english-only -- a Portuguese way of giving up
+    ("Actually they are fine, go ahead", {"kind": "none"}), ("What can I change?", {"kind": "question"}), ("status", {"kind": "op", "op": "status"}),
+    ("thanks", {"kind": "none"}), ("Troca a senha do wifi", {"kind": "route"}),      # validate: allow english-only -- a Portuguese request about something else
+    ("hmm", {"kind": "clarify", "why": "model"}), ("off with it all", {"kind": "op", "op": "cancel", "args": {}})]
+
+
+@pytest.mark.parametrize("line, read", NOT_THE_NOTE, ids=[line for line, _read in NOT_THE_NOTE])
+def test_a_line_that_does_not_answer_the_question_is_never_the_note(world, tmp_path, monkeypatch, reading, line, read):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    reading.said = {"error": None, **read}
+    say(line, to=card(item["id"]))
+    assert not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts()), texts()
+    assert state_of(world, ids["topics"]) == "waiting" and state_of(world, ids["plan"]) == "done"
+
+
+def test_the_question_ends_after_an_hour_and_when_another_card_is_sent(world, tmp_path, monkeypatch, reading):
+    request, ids, item = asked(world)
+    now = ["2026-12-10T08:00:00+00:00"]
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.clock = lambda: now[0]
+    b.tick()
+    say("no")
+    now[0] = "2026-12-10T09:00:01+00:00"
+    say(CHANGE, to=card(item["id"]))
+    assert state_of(world, ids["topics"]) == "waiting" and reading.lines == []
+    say("no", to=card(item["id"]))
+    waiting_step(world, "send", {"step": {"kind": "send-email", "step": "approval"}, "cycle": 0, "gate": "send"})
+    b.tick()
+    say(CHANGE, to=card(item["id"]))
+    assert state_of(world, ids["topics"]) == "waiting" and reading.lines == []
+
+
+def test_a_sender_the_interpreter_does_not_read_gets_the_question_again(world, tmp_path, monkeypatch, reading):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    monkeypatch.setattr(ops_interpret, "enabled", lambda *a, **k: False)
+    before = len(texts())
+    say(CHANGE)
+    assert any(pk.said(t, "TOPICS_NO_WORDS") for t in texts()[before:]) and reading.lines == []
+    assert state_of(world, ids["topics"]) == "waiting"
+
+
+def test_the_question_is_the_one_open_item_the_reading_is_given(world, tmp_path, monkeypatch, reading):
+    seen = []
+    monkeypatch.setattr(ops_interpret, "_ask_model", lambda ctx, entry, line, sender, admission, frame=None, fallback=None: seen.append(frame) or ANSWER)
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    say(CHANGE)
+    assert [(i["id"], i["kind"], i["need"], sorted(i)) for i in seen[0]["items"]] == [("i1", "router-question", "text", ["age_s", "id", "kind", "need"])]

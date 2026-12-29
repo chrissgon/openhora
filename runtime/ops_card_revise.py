@@ -212,18 +212,19 @@ def _topics_note(ctx: dict, item: dict, line: str, asked: bool, channel, sender)
     reject, with a plan to go back to. No list of words decides it; `_topics` has the model read it before it is taken."""
     if not ops_waits.step_of(item) or item["payload"].get("gate") != topics_document.WORD:
         return False
-    if not asked or _recognised(ctx, line, sender):
+    if asked is None or _recognised(ctx, line, sender):
         return False
     try:
         ops_actor.guard(ctx, "reject", channel, sender)
     except core.OpsError:
         return False
-    return ops_waits.planner_of(ctx, core._stored(ctx, ctx["store"].task_get, item["task_id"])) is not None
+    return ops_waits.planner_of(ctx, core._stored(ctx, ctx["store"].task_get, item["task_id"]))[1] is not None
 
 
-def _read_note(ctx: dict, line: str, sender):
-    """The interpreter's decision for the line said as the note, by the call, the limits and the checks of any line
-    (runtime/ops_interpret.py), or None when the sender is not read or the call could not be made or failed."""
+def _read_note(ctx: dict, line: str, sender, age_s: int):
+    """The interpreter's decision for the line said after the question, by the call, the limits and the checks of any line
+    (runtime/ops_interpret.py), with the question as its one open item that wants text (no word of the topics), or None when
+    the sender is not read or the call could not be made or failed."""
     entry = interpreter_enable.active(ops_interpret._tag(ctx["cfg"]))
     if entry is None or not ops_interpret.enabled(ctx, CHANNEL, sender):
         return None
@@ -234,29 +235,31 @@ def _read_note(ctx: dict, line: str, sender):
     admission = turn_gate.admit(ctx, sender, fallback=outage) if outage else turn_gate.admit(ctx, sender)
     if isinstance(admission, turn_gate.Refusal):
         return None
-    return ops_interpret._ask_model(ctx, entry["entry"], line, sender, admission, None, fallback=outage)
+    return ops_interpret._ask_model(ctx, entry["entry"], line, sender, admission, ops_interpret.router_frame(age_s), fallback=outage)
 
 
-def _topics(project: str, ctx: dict, pending_id, line: str, channel, sender) -> dict:
-    """The line said after "say what to change": the model reads it first (issue 1071), so that no paid run starts on a line
-    nobody read. A cancel goes the way a cancel goes ({"cancel": True}: the bridge asks "Shall I go ahead?"); a cancel of
-    another request goes on as any line; a reading that failed changes nothing and asks again; anything else is the note of
-    a no, given to `reject` with its checks."""
-    decision = _read_note(ctx, line, sender)
-    if decision is None or decision.get("error"):
+def _topics(project: str, ctx: dict, pending_id, line: str, channel, sender, age_s: int) -> dict:
+    """The line said after "say what to change": the model reads it first (issue 1071), and it is the note of a no only when
+    the model says it ANSWERS that question. An operation it names goes its own path: a cancel of this request as a cancel
+    replied to a card does ({"cancel": True}: the bridge asks "Shall I go ahead?"), any other as any line. Everything else,
+    a reading that failed included, changes nothing and asks again, so that no run is paid for on a doubt."""
+    decision = _read_note(ctx, line, sender, age_s)
+    kind = None if decision is None or decision.get("error") else decision.get("kind")
+    if kind == "answer":
+        out = ops_facade.function("reject")(project, pending_id, note=line, channel=channel, sender=sender)
+        return say(ctx, "TOPICS_SENT_BACK") if out.get("topics_back") else {"pass": True}
+    if kind not in ("op", "refuse", "refuse_policy"):
         return {**say(ctx, "TOPICS_NO_WORDS", pending_id), "ask_note": True}
-    if decision.get("op") == "cancel" or "cancel" in (decision.get("ops") or []):
+    if decision.get("op") == "cancel":
         item = core._stored(ctx, ctx["store"].pending_get, pending_id)
         request = core._stored(ctx, ctx["store"].task_get, item["task_id"])["parent_id"]
         if (decision.get("args") or {}).get("request_id") in (None, request):
             return {"cancel": True}
-        remember(project, channel, sender, line, decision)      # another request's: not read twice
-        return {"pass": True}
-    out = ops_facade.function("reject")(project, pending_id, note=line, channel=channel, sender=sender)
-    return say(ctx, "TOPICS_SENT_BACK") if out.get("topics_back") else {"pass": True}
+    remember(project, channel, sender, line, decision)      # its own path: not read twice
+    return {"pass": True}
 
 
-def _taken(ctx: dict, pending_id, sha256, text, channel, sender, asked: bool = False):
+def _taken(ctx: dict, pending_id, sha256, text, channel, sender, asked: "int | None" = None):
     """(kind, entry, instruction, document, mail shape) when the line is about the card, else None (see the module's text)."""
     if channel != CHANNEL or not isinstance(text, str) or text.lstrip().startswith("/") or not isinstance(sha256, str):
         return None
@@ -302,7 +305,7 @@ def _taken(ctx: dict, pending_id, sha256, text, channel, sender, asked: bool = F
     return kind, entry, raw if kind == "mail" else line, doc, mail
 
 
-def card_revise_check(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, asked: bool = False):
+def card_revise_check(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, asked: "int | None" = None):
     """See the module's text. Calls no model."""
     with turn_gate.turn():      # S41-6: the line's refresh budget (limits L52 and L53); an inner reuse inside a line, an entry of its own when the entry is called directly
         ops_actor.require(channel, sender)
@@ -469,7 +472,7 @@ def _recipient(project: str, ctx: dict, pending_id, asked: str, line: str, mail:
     return swap(project, ctx, pending_id, open_new, matches, "RV_DONE_RECIPIENT", channel, sender)
 
 
-def card_revise(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, asked: bool = False) -> dict:
+def card_revise(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, asked: "int | None" = None) -> dict:
     """The change (see the module's text)."""
     with turn_gate.turn():      # S41-6: the line's refresh budget (limits L52 and L53); the new card this opens (`natural_write`) is the same line
         ops_actor.require(channel, sender)
@@ -481,7 +484,7 @@ def card_revise(project: str, pending_id: int, sha256: str, text: str, channel: 
         if kind == "replaced":
             return say(ctx, "RV_REPLACED")
         if kind == "topics":      # a model reads it first; as a note, the same operation as a no, with the same checks
-            return _topics(project, ctx, pending_id, line, channel, sender)
+            return _topics(project, ctx, pending_id, line, channel, sender, asked)
         if kind == "sentence":
             return say(ctx, "RV_NOT_REVISABLE")
         if kind == "mail":

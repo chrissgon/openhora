@@ -404,10 +404,11 @@ def refuse_step_answer(ctx: dict, item: dict, channel=None) -> None:
                         + _terminal(channel, f"approve --id {number} --sha256 <its hash>, or reject --id {number}"), 2)
 
 
-def planner_of(ctx: dict, task: dict):
-    """The done task a no goes back to, or None: a task the step depends on, directly or through others, whose skill writes the
-    calendar. It is a direct dependency when one writes it, else the only one further back. None when there is none, when there
-    are several further back, or when a step stands between it and the topics: a step that is done does not run again."""
+def planner_of(ctx: dict, task: dict) -> tuple:
+    """(whether a task before the step wrote the calendar, the done task a no goes back to or None). That task is one the step depends on,
+    directly or through others, whose skill writes the calendar: a direct dependency when one writes it, else the only one
+    further back. None when there is none, when there are several further back, or when a step stands between it and the
+    topics: a step that is done does not run again."""
     rows = {t["id"]: t for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"])}
 
     def above(number) -> set:
@@ -433,25 +434,26 @@ def planner_of(ctx: dict, task: dict):
     one = direct[0] if direct else found[0] if len(found) == 1 else None
     if one is not None and any(rows[n]["step_kind"] for n in above(task["id"]) if one["id"] in above(n)):
         one = None
-    return one
+    return bool(found), one
 
 
 def topics_no(ctx: dict, item: dict, note, actor=None, channel=None):
     """A no to the week's topics. With words, the plan runs again with them and the step asks again. Without words nothing
-    changes and the refusal says what to do. With no plan to go back to (planner_of's None), the no, with words or without,
-    cancels the step and what comes after it, so that the request closes. None when `item` is not an open
+    changes and the refusal says what to do. When a plan was made and there is no single one to go back to, the no is refused
+    with words too: only `cancel` ends the week, so that one press never loses a paid plan. When nothing before the step
+    wrote the calendar, the no cancels the step and what comes after it, so that the request closes. None when `item` is not an open
     approval of topics: the caller goes on as for any effect. Code reads none of the words."""
     if item.get("status") != "open" or not step_of(item) or item["payload"].get("gate") != topics_document.WORD:
         return None
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
-    planner = planner_of(ctx, task)
+    planned, planner = planner_of(ctx, task)
     said = core._text(note, "the note") if note is not None and note.strip() else None
-    if planner is None:
+    if not planned:
         return settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, item["id"], resolution="rejected", by="user",
                                          answer=said, actor=actor, drop_after=True))
-    if said is None:
-        raise core.OpsError(phrases.text("TOPICS_NO_WORDS", ctx["cfg"])
-                            + _terminal(channel, f'reject --id {item["id"]} --note "<what to change>", or cancel --id {task["parent_id"]}'), 2)
+    if said is None or planner is None:
+        how = f'reject --id {item["id"]} --note "<what to change>", or ' if planner is not None else ""
+        raise core.OpsError(phrases.text("TOPICS_NO_WORDS", ctx["cfg"]) + _terminal(channel, f'{how}cancel --id {task["parent_id"]}'), 2)
     too_long = person_text.refusal(said, ctx["cfg"], "parts" if channel == "messaging" else "project")
     if too_long:
         raise core.OpsError(too_long, 2)
