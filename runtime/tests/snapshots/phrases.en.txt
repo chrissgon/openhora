@@ -1334,7 +1334,9 @@ RS_TIMEOUT: The search took too long and was stopped.
 RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
 RUN_CAP_RUNS: planner has used its <limit> runs of today. Nothing was started.
+RUN_CAP_RUNS_NONE: planner has no runs a day in the settings. Nothing was started.
 RUN_CAP_USD: planner has used its <limit> dollars of today. Nothing was started.
+RUN_CAP_USD_NONE: planner has no dollars a day in the settings. Nothing was started.
 RUN_DOCUMENTS_WAIT: This work has a new version of documents that were already in the project. They are listed at the end, and they only change when you release this work.
 RUN_FILES_CHANGED_MEANWHILE: Some files of this work did not go into the project, because they were changed there while the work was being done. They are listed at the end. Answer here to have the work done again from what is in the project now (the new version may replace it), or release it to go on without them.
 RUN_FILES_LEFT_OUT: Some files from an earlier try are not in this work, or went back to how they were before. They are listed at the end. Check that nothing here depends on what was left out.
