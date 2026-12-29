@@ -541,9 +541,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
                 notes.append([ops_send_back.MAY_GO_BACK, {}])
         # #1589: why a code step waits, by its fixed line alone, whatever the ending. Never where a release is refused: both sentences offer one.
         if asks_left and ending not in ("question", "gate") and left != endings.NOTHING_LEFT and not changeset.held_back((made or {}).get("summary")):
-            goes_on = ending == "draft_with_questions" and bool(task.get("draft_passes"))      # that step does not stop the work
-            if left is None or not goes_on:
-                notes.append(["STEP_DID_NOT_SAY" if left is None else "STEP_LEFT_A_PART", {}])
+            may_pass = ending == "draft_with_questions" and bool(task.get("draft_passes"))      # whether it stops the work is the mode's to say
+            notes.append(["STEP_DID_NOT_SAY" if left is None else "STEP_LEFT_A_PART_MAY_PASS" if may_pass else "STEP_LEFT_A_PART", {}])
         if unread:      # the card says so and asks for an answer
             notes.append(["RUN_WORK_NOT_READ", {}])
         if no_voice:
@@ -768,7 +767,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     parsed = None
     if kind is not None and gate_found.get("payload_file"):
         with open(gate_found["payload_file"], encoding="utf-8", errors="replace") as f:
-            parsed = kind.parse(f.read())
+            text = f.read()
+        parsed, lacking = kind.parse(text), getattr(kind, "lacks", lambda _text: "")(text)
     stored = (made or {}).get("summary") or {}
     reason, said, chosen = None, None, None      # said: the reason as a phrase, for the person's language (runtime/refusal_note.py)
     mismatch = kind.mismatch(parsed, cfg, task) if parsed is not None else None
@@ -777,7 +777,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     elif not gate_found.get("recovered"):
         reason, said = f"the payload was not recovered: {gate_found.get('why')}", ("REFUSED_PR_TEXT_MISSING", {})
     elif parsed is None:
-        reason, said = "the payload is not in the form its kind reads", ("REFUSED_PR_TEXT_FORM", {})
+        reason = "the payload is not in the form its kind reads" + (f': no line begins with "{lacking}"' if lacking else "")
+        said = ("REFUSED_PR_TEXT_LACKS", {"line": lacking}) if lacking else ("REFUSED_PR_TEXT_FORM", {})
     elif mismatch:
         reason, said = mismatch
     elif stored.get("blocked"):

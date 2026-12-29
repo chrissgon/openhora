@@ -696,6 +696,7 @@ LEVEL_SECURITY: Esta mudança mexe com segurança, então não pode ser pequena.
 LEVEL_SMALL: Pequena: fazer a mudança e depois o pull request.
 LEVEL_STANDARD: Normal: menos passos, sem uma revisão separada.
 LEVEL_YOURS: Você escolheu o tamanho.
+LEVEL_YOURS_SECURITY: Esta mudança mexe com segurança. Você escolheu o tamanho.
 LINE_BROKE: Algo deu errado, e talvez eu não tenha terminado o que você pediu. Antes de enviar de novo, envie "/pending" para ver o que espera por você.
 LP_AGAIN_REJECT: Enviei de novo o pedido de aprovação #42. Para recusar, toque no botão dele ou diga "não" logo depois.
 LP_AGAIN_RELEASE: Enviei de novo a entrega #42. Para liberar, use o botão dela.
@@ -1198,6 +1199,7 @@ REFUSED_PR_NOT_OPENED: O pull request não foi aberto.
 REFUSED_PR_NOT_SET_UP: Este projeto não diz onde o código dele fica guardado. Coloque isso nas configurações do projeto e responda aqui para tentar de novo.
 REFUSED_PR_NO_CHANGES: Ele não tem mudanças para enviar. Responda aqui com o que mudar.
 REFUSED_PR_TEXT_FORM: O texto dele não está na forma esperada. Responda aqui para que seja escrito de novo.
+REFUSED_PR_TEXT_LACKS: Falta no texto dele uma linha que é obrigatória, a que começa com "one line of text". Responda aqui para que seja escrito de novo.
 REFUSED_PR_TEXT_MISSING: Não foi possível ter certeza de qual é o texto dele. Responda aqui para que seja escrito de novo.
 REJECTED: #42 rejeitada.
 RELEASED: #42 liberada.
@@ -1332,6 +1334,7 @@ STATE_WAIT_ITEM: plan "Quarterly review" (decisão 42)
 STATUS_PRIVATE_LINE: (o andamento do trabalho, com palavras das suas contas)
 STEP_DID_NOT_SAY: Esta etapa não disse se terminou todo o trabalho dela, então o trabalho parou aqui. Leia abaixo o que ela fez. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_LEFT_A_PART: Esta etapa diz que uma parte do trabalho dela não foi feita, então o trabalho parou aqui. O fim do texto diz o que falta. Você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
+STEP_LEFT_A_PART_MAY_PASS: Esta etapa diz que uma parte do trabalho dela não foi feita. O fim do texto diz o que falta. Se ela estiver esperando por você, você pode liberar assim mesmo, cancelar o pedido, ou responder aqui para a etapa continuar.
 STEP_START_AGAIN: Comece este passo de novo. Se ele parar no mesmo lugar, cancele este pedido.
 STILL_WORKING: Ainda estou trabalhando na última mensagem.
 TAP_CLOSED: Este pedido de aprovação já foi decidido ou encerrado, então nada foi feito agora.
@@ -1344,6 +1347,16 @@ TASK_LIMIT_TOKENS: Esta tarefa parou porque chegou ao máximo que uma tarefa pod
 TASK_LIMIT_TOKENS_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar. Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
 TASK_LIMIT_USD_FILES: Esta tarefa parou porque chegou ao máximo que uma tarefa pode usar (US$ <limit>). Ela não terminou, e nada entrou no seu projeto. Arquivos incompletos que ela tinha escrito, guardados à parte: 3. Se você começar de novo do mesmo jeito, ela provavelmente vai parar no mesmo ponto. Tente pedir uma parte menor do trabalho.
+TEAM_STARTED: Este plano cabe no limite que você aprovou, então o trabalho já começou. Este pedido pode usar até <usd> dólares. Para parar tudo: /cancel move the review
+TEAM_WAITS: Este plano está fora do seu limite: it is the only free slot. Nada começou. Ele espera a sua aprovação.
+TEAM_WHY_AGENT: o agente planner não está no limite
+TEAM_WHY_COST: não dá para saber quanto uma tarefa custa
+TEAM_WHY_OTHER: este tipo de pedido sempre espera você
+TEAM_WHY_PART: uma parte do pedido ficou sem plano, ou falta um arquivo
+TEAM_WHY_SECURITY: a mudança pode mexer com a segurança
+TEAM_WHY_SKILL: uma tarefa usa uma habilidade que não está no limite
+TEAM_WHY_STOPPED: o agente planner está parado
+TEAM_WHY_WEB: uma tarefa lê arquivos seus e usa a internet
 TEXT_LIMIT_FILE_LEFT: O arquivo que veio junto não foi guardado.
 TEXT_LIMIT_POINT: .
 TEXT_LIMIT_WAY_FILES: Envie em partes menores ou como arquivo.
