@@ -88,15 +88,20 @@ VALUE_MAX = 60      # characters of one value
 NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
 LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LIMIT_TOKENS_FILES", "TASK_DAY_MONEY")      # a task stopped at the most one task may use, a limit it did not name itself (#1590)
+TIME = "TASK_TIME_STOPPED"      # a task stopped at the most time it may take, its own or the model's
+GO_ON = "GO_ON_OFFER"      # after the sentence of a stop, when the unfinished files were kept: what the person may choose (runtime/go_on.py)
+WENT_ON = ("GO_ON_PROJECT_CHANGED", "GO_ON_OTHER_WORK", "GO_ON_NOT_READABLE")      # a choice that could not be kept when its start began
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: with the decimal mark of the language
 NUMBER = re.compile(r"[1-9][0-9]*")
 MONEY_OF_REQUEST = "REQUEST_MONEY_STOPPED"      # a task stopped because the money of its request ran out (runtime/request_money.py)
+ENDED = COST + LIMIT + WENT_ON + (TIME, "MODEL_GONE", MONEY_OF_REQUEST)      # the notes that are one whole sentence of the table
 GONE = "MODEL_GONE"      # a task whose model, one the person added, the provider does not offer to the account
 UNTESTED = "MODEL_UNTESTED"      # a note an approval card carries: it is no part of what is approved
 ON_APPROVAL = (UNTESTED, "REVIEW_LEFT_OPEN", "REVIEW_LEFT_NOT_READ")      # the notes such a card may carry (what the review left open: runtime/review_open.py)
 RUN += ON_APPROVAL[1:]      # they only tell
 RUN += ("DELIVERIES_WITHOUT_YOU",)      # on top of the acceptance that lists what a mode released; it only tells
+RUN += ("RUN_WENT_ON",)      # it only tells: the work began with the files of a start that was stopped
 NOT_GIVEN = "- not given to this task: "      # begins each line of the list of the files that look like they hold a key, on the person's card
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
@@ -179,7 +184,7 @@ def _values(template: str, text: str):
 
 def _cost_said(stored):
     """(key, fields) of a stored note that is exactly what `cost_stopped` or `limit_stopped` makes, else None."""
-    for key in COST + LIMIT + (GONE, MONEY_OF_REQUEST) if isinstance(stored, str) else ():
+    for key in ENDED if isinstance(stored, str) else ():
         fields = _values(phrases.en(key), stored)
         if fields is not None and _shaped(fields, MONEY):
             return key, fields
@@ -194,8 +199,16 @@ def _before_start_again(text, sentence: str):
     return begins if START_AGAIN_FORM.fullmatch(begins) else None
 
 
+def time_stopped() -> str:
+    """The note stored for a task stopped at the most time it may take, in English."""
+    return phrases.en(TIME)
+
+
 def note(row: dict, cfg=None, tag=None, phone: bool = False):
     stored = row.get("note")
+    offer = " " + phrases.en(GO_ON)
+    if row.get("state") == "failed" and isinstance(stored, str) and stored.endswith(offer):
+        return f"{note({**row, 'note': stored[:-len(offer)]}, cfg, tag, phone)} {_text((GO_ON, {}), cfg, tag)}"
     if stored == phrases.en(CHOSEN):
         return _text((CHOSEN, {}), cfg, tag)
     if row.get("nothing_code"):
@@ -234,7 +247,9 @@ def task(row: dict, cfg=None, tag=None, phone: bool = False) -> dict:
 
 def _known(text, cfg):
     """The key of the sentence that `text` is, whole, in the language of the open scope, else the project's; None for any other text."""
-    for key in COST + LIMIT + (GONE, MONEY_OF_REQUEST):
+    if text.endswith(" " + phrases.text(GO_ON, cfg)):      # the choice after the reason: said whole, also after a reason that has no sentence
+        return _known(text[:-len(" " + phrases.text(GO_ON, cfg))], cfg) or GO_ON
+    for key in ENDED:
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and _shaped(fields, SAID_MONEY if key in LIMIT else MONEY):
             return key

@@ -2438,12 +2438,13 @@ def offers_by_hand(task: dict) -> bool:
             and ((task.get("step_state") or {}).get("failure") or {}).get("code") in ("not_configured", "not_asked"))
 
 
-def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None, by_hand: tuple | None = None) -> dict:
+def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None, by_hand: tuple | None = None, go_on: int | None = None) -> dict:
     """Make a failed or blocked task ready again, or, when the runtime derived waits for it (each {"kind", "awaited_id",
     "path", "reason"}), planned with those waits, in the same transaction. With by_hand (the task's note, the refusal), only a
     `prepare-week` step that `offers_by_hand`: its arguments get `manual: yes` and its steps begin again (the
     cycle is kept), and the `week-post` tasks of this step still `planned` are cancelled, so that no post goes out twice, in the same
-    transaction; any other task is refused with nothing changed. Returns {"task_id", "state",
+    transaction; any other task is refused with nothing changed. go_on is the run whose unfinished files the next start gets
+    (the cursor `go-on:<task id>`, in the same transaction); without it a choice made before is taken back. Returns {"task_id", "state",
     "previous"}."""
     now = iso(utcnow())
     with write(conn):
@@ -2469,6 +2470,9 @@ def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None
                      "updated_at = ? WHERE id = ?", (state, note, now, task_id))   # a task stopped on its own is retried: the stop ends
         for wait in waits or []:
             _insert_one_wait(conn, task_id, task["parent_id"], {task_id}, wait, now)
+        conn.execute("DELETE FROM cursors WHERE name = ?", (f"go-on:{task_id}",))
+        if go_on is not None:
+            _cursor_write(conn, f"go-on:{task_id}", str(int(go_on)), now)
     return {"task_id": task_id, "state": state, "previous": previous}
 
 
@@ -4086,6 +4090,13 @@ def _cursor_write(conn: sqlite3.Connection, name: str, value: str, now: str) -> 
     conn.execute("INSERT INTO cursors (name, value, updated_at) VALUES (?, ?, ?) "
                  "ON CONFLICT (name) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
                  (name, value, now))
+
+
+def cursor_drop(conn: sqlite3.Connection, name: str) -> bool:
+    """Delete a cursor: the cursor-clear verb, in process. Whether there was one."""
+    name = text_arg(name, "name", LABEL_MAX)
+    with write(conn):
+        return conn.execute("DELETE FROM cursors WHERE name = ?", (name,)).rowcount > 0
 
 
 def cursor_set(conn: sqlite3.Connection, name: str, value: str) -> dict:

@@ -279,7 +279,7 @@ OPERATIONS = (
                  "slots": {}}},
     {"name": "retry", "call": "retry",
      "args": ({"name": "task_id", "kind": "int", "required": True, "flag": "task", "label": "task id"},
-              {"name": "by_hand", "kind": "flag", "flag": "by-hand"}),
+              {"name": "by_hand", "kind": "flag", "flag": "by-hand"}, {"name": "go_on", "kind": "flag", "flag": "go-on"}),
      "channels": ("terminal", "chat", "page", "messaging"), "model": False, "channel_arg": True,
      "help": "make a failed or blocked task ready again",
      "natural": {"class": "W", "since": 1, "order": 27, "privacy": "own", "cost": "none",

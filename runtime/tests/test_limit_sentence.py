@@ -85,7 +85,7 @@ def test_a_crash_or_a_timeout_near_the_limit_does_not_read_as_the_limit(world, m
     plan_starts(world, word, "ok")
     meters(monkeypatch, count(1.0, **BELOW))
     stored = run_task(world, timeout_seconds=1 if word == "timeout" else 60)["failure"]["reason"]
-    assert "the most that one task may use" not in stored and (stored.endswith(lab.NOT_ALLOWED) or "time limit" in stored)
+    assert "the most that one task may use" not in stored and (stored.endswith(lab.NOT_ALLOWED) or stored == phrases.en("TASK_TIME_STOPPED"))
 
 
 @pytest.mark.parametrize("earlier", [0, 1])

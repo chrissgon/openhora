@@ -162,7 +162,7 @@ def test_a_run_that_crosses_the_time_limit_stops_with_it_named(world, monkeypatc
     stub_run(monkeypatch, failure="timeout", reported={"cost_usd": 0.1})
     out = ops.run_next(world["path"])
     assert out["status"] == "failed" and out["failure"]["kind"] == "timeout"
-    assert "the task's time limit was reached: timeout_seconds 600" in out["failure"]["reason"]
+    assert out["failure"]["reason"] == st.load("phrases").en("TASK_TIME_STOPPED")
 
 
 def test_a_run_that_crosses_the_spend_limit_stops_with_it_named(world, monkeypatch):
@@ -183,7 +183,7 @@ def test_a_task_without_limits_gets_the_budget_and_the_reference_time_as_before(
     approved_task(world, with_limit())
     seen = stub_run(monkeypatch, failure="timeout")
     out = ops.run_next(world["path"])
-    assert "timeout" not in seen[0] and out["failure"]["reason"] == "the adapter's own reason"
+    assert "timeout" not in seen[0] and out["failure"]["reason"] == st.load("phrases").en("TASK_TIME_STOPPED")      # the time of the model: the same stop
 
 
 # --- the arithmetic of the limits, with no run ---------------------------------------------------------------------------------
@@ -199,5 +199,7 @@ def test_the_spend_limit_is_the_task_s_unless_the_run_s_budget_is_smaller(own, b
 def test_the_sentence_names_the_time_limit_before_the_spend_limit_and_nothing_when_the_task_has_none():
     both = ops_runs.task_limits({"max_cost_usd": 1.0, "timeout_seconds": 30}, None)
     result = {"failure": {"kind": "timeout"}, "reported": {"cost_usd": 1.5}}
-    assert "time limit" in ops_runs.limit_reached(both, result)
-    assert ops_runs.limit_reached(ops_runs.task_limits({}, 0.25), {"failure": {"kind": "timeout"}, "reported": {"cost_usd": 9}}) is None
+    said = st.load("phrases").en("TASK_TIME_STOPPED")
+    assert ops_runs.limit_reached(both, result) == said
+    assert ops_runs.limit_reached(ops_runs.task_limits({}, 0.25), {"failure": {"kind": "timeout"}, "reported": {"cost_usd": 9}}) == said
+    assert ops_runs.limit_reached(ops_runs.task_limits({}, 0.25), {"failure": {"kind": "timeout"}, "cost_stop": {"spent": 0.2, "limit": 0.25, "paused": False}}) is None

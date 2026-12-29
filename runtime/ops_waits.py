@@ -34,7 +34,7 @@ Functions (each takes the project's context, ops_core.context):
   task_row(ctx, row)                      a task row of `task`: `after` for after_request, and its waiting_for
   current_tasks(ctx)                      derive again, then the store's tasks: what a dispatcher round reads
   settled(ctx, out)                       derive again, return out: the hook of the operations that end a task
-  retry(ctx, task_id)                     task_retry with the waits the task begins with, then derived again
+  retry(ctx, task_id, ...)                task_retry with the waits the task begins with and the one choice the person made, then derived again
   request_flow(ctx, tasks, after, **f)    request_add of a flow's plan with its waits: the result with `waits`, `missing`
   accept(ctx, item)                       acceptance_resolve `accepted`, the sub-tasks with their waits
   add_subtasks(ctx, request_id, tasks)    tasks_add with the waits the sub-tasks begin with
@@ -52,6 +52,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import autonomy  # noqa: E402  (the review skill: a repair and its review wait for no other request, #1449)
 import brand_texts  # noqa: E402  (the one input a card asks the person for)
+import go_on as unfinished  # noqa: E402  (`go_on` is the choice in retry(); the unfinished files of a task that a limit stopped)
 import imported  # noqa: E402  (where a skill's folder is, a listed one included)
 import operations  # noqa: E402  (the table: the channel policy, operations.permitted)
 import ops_actor  # noqa: E402  (a yes to more money names its channel)
@@ -304,9 +305,9 @@ def go_ahead(ctx: dict, task_id: int, drop_after: bool = False) -> dict:
 
 def task_row(ctx: dict, row: dict) -> dict:
     """The store's task row as `task` shows it: `after` for the raw column, and waiting_for."""
-    return {**{k: v for k, v in row.items() if k != "after_request"}, "after": row["after_request"],
+    return {**{k: v for k, v in unfinished.said(ctx, row).items() if k != "after_request"}, "after": row["after_request"],
             "waiting_for": waiting_for(ctx).get(row["id"], []),
-            **({"by_hand": True} if ctx["store"].offers_by_hand(row) else {})}      # the page offers its button by this
+            **({"by_hand": True} if ctx["store"].offers_by_hand(row) else {}), **unfinished.offered(ctx, row)}      # the page offers its buttons by these
 
 
 def in_status(ctx: dict, requests: list, rows: list, tag=None) -> list:
@@ -464,15 +465,24 @@ def topics_no(ctx: dict, item: dict, note, actor=None, channel=None):
     return {**out, "topics_back": True, "next": phrases.text("TOPICS_SENT_BACK", ctx["cfg"])}
 
 
-def retry(ctx: dict, task_id: int, by_hand: bool = False, channel: str | None = None) -> dict:
-    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction. With by_hand,
-    in the terminal or on the page only: a week that failed because the publishing account is not connected, or the publisher could not be asked, is prepared again to be published by hand."""
-    if by_hand and channel not in ("terminal", "page"):
-        raise core.OpsError("/retry --by-hand is done in the terminal or on the page", 1)
+RETRY_CHOICES = {"by_hand": ("terminal", "page"), "go_on": ("terminal", "page", "chat", "messaging")}      # where the person makes each choice of `retry`; a call that names no channel is not one
+
+
+def retry(ctx: dict, task_id: int, by_hand: bool = False, channel: str | None = None, go_on: bool = False) -> dict:
+    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction. It begins from zero, unless the
+    person makes one choice of RETRY_CHOICES: by_hand, a week that failed because the publishing account is not connected, or the publisher could not be asked, is
+    prepared again to be published by hand; go_on, a task that a limit stopped goes on from its unfinished files (runtime/go_on.py)."""
+    choices = [name for name, chosen in (("by_hand", by_hand), ("go_on", go_on)) if chosen]
+    if len(choices) > 1:
+        raise core.OpsError("retry takes one of --by-hand and --go-on, not both", 2)
+    for name in choices:
+        if channel not in RETRY_CHOICES[name]:
+            raise core.OpsError(f"/retry --{name.replace('_', '-')} is done in the terminal or on the page", 1)
     task = core._stored(ctx, ctx["store"].task_get, task_id)
     waits = for_task(ctx, task_id) if task["state"] in ("failed", "blocked") else []
-    chosen = (phrases.en("BY_HAND_CHOSEN"), phrases.text("BY_HAND_NOT_WAITING", ctx["cfg"])) if by_hand else None
-    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits, by_hand=chosen))
+    said = (phrases.en("BY_HAND_CHOSEN"), phrases.text("BY_HAND_NOT_WAITING", ctx["cfg"])) if by_hand else None
+    from_run = unfinished.choose(ctx, task) if go_on and task["state"] in ("failed", "blocked") else None      # in another state the store says why
+    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits, by_hand=said, go_on=from_run))
 
 
 def request_flow(ctx: dict, tasks: list, after, **fields) -> dict:
