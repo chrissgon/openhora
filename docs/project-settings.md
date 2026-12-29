@@ -168,11 +168,11 @@ With this key, a request whose plan fits the limit starts without waiting for yo
 - `skills`: each skill by its exact name, from the platform's `skills/` folder. There is no word for "all", and a skill from outside is refused.
 - `max_usd_per_request`: 0.05 to 100. It is one amount for all the work of a request, at list price. A run can pass it by the price of its last answer, and the planning agent's own runs are outside it.
 
-**A plan waits** when it uses an agent or a skill that is not in the limit, a stopped agent, a part with no plan or a missing file, a task that reads your files and uses the internet, a change that may touch security, or a model whose cost cannot be known. It also waits when the request came from the MCP mode, from a routine or from the task board, or from a phone whose sender may not approve plans.
+**A plan waits** when it uses an agent or a skill that is not in the limit, a stopped agent, a part with no plan or a missing file, a task that reads your files and uses the internet, a change that may touch security, or a model whose cost cannot be known. It also waits when the request came from the MCP mode, from a routine or from the task board, or from a phone whose sender may not approve plans and cancel. A task that writes code waits too, unless the planning agent read its change as touching no security.
 
 **It never publishes, sends, deletes or pays:** those still ask for your approval, and each result is still reviewed as before.
 
-**When the money of a request ends,** the work stops and you are asked for the same amount again. You say yes in the terminal or on the page. A no cancels the request.
+**When the money of a request ends,** the work stops and you are asked for the same amount again. You say yes in the terminal or on the page (not by typing it into a conversation, and not from a phone). A no cancels the request.
 
 **To stop:** `/cancel <number>` for a request, `/stop-task <number>` for one task, a stopped agent, or take the key out (new requests only).
 

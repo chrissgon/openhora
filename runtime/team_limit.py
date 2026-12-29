@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -42,6 +43,7 @@ import request_money  # noqa: E402
 CHANNELS = ("terminal", "chat", "page", "messaging")      # never the MCP mode, and never a call that names none
 QUEUE = "queue"      # ops_say.DRAIN: the page's queue counts as the page
 OTHER = ("TEAM_WHY_OTHER", {})
+DELIVERY = re.compile(r"d([0-9]+)-")      # the key of a task of one of several deliveries (plan.delivery_tasks); any other is of the first
 
 
 def _task_why(limit: dict, agents: dict, task: dict, priced):
@@ -59,6 +61,14 @@ def _task_why(limit: dict, agents: dict, task: dict, priced):
     if not entry.get("enabled") or entry.get("mode") == "stopped":
         return "TEAM_WHY_STOPPED", {"agent": agent}
     return None
+
+
+def _unread(payload: dict, task: dict) -> bool:
+    """Whether a task writes code and nobody said its delivery touches no security: a flow with no levels, a single code skill."""
+    found = DELIVERY.match(task.get("key") or "")
+    delivery = int(found.group(1)) if found else 1
+    return task.get("skill") in plan.CODE_WRITERS \
+        and not any(v.get("delivery") == delivery and v.get("security") is False for v in payload.get("levels") or [])
 
 
 def why_not(limit: dict, agents: dict, payload: dict, open_to: bool, priced):
@@ -79,7 +89,7 @@ def why_not(limit: dict, agents: dict, payload: dict, open_to: bool, priced):
         return "TEAM_WHY_PART", {}
     if any(t.get("web") and t.get("sources") for t in tasks):
         return "TEAM_WHY_WEB", {}
-    if any(level.get("security") is not False for level in payload.get("levels") or []):
+    if any(level.get("security") is not False for level in payload.get("levels") or []) or any(_unread(payload, t) for t in tasks):
         return "TEAM_WHY_SECURITY", {}
     if any(t.get("no_money_limit") or not priced(t) for t in tasks):
         return "TEAM_WHY_COST", {}
@@ -113,7 +123,8 @@ def _who(ctx: dict, channel, sender):
     actor = "page" if channel == QUEUE else ops_actor.label(ctx["cfg"], channel, sender)
     where = "messaging" if channel == "messaging" else {"page-lan": "page"}.get(actor, actor)
     may = where in CHANNELS and (where != "messaging" or bool(sender)) \
-        and operations.refusal("approve", where, ctx["cfg"]["channels"], "plan", sender=sender) is None
+        and operations.refusal("approve", where, ctx["cfg"]["channels"], "plan", sender=sender) is None \
+        and (where != "messaging" or operations.refusal("cancel", where, ctx["cfg"]["channels"], sender=sender) is None)      # told how to stop
     return where, actor, may
 
 
@@ -129,39 +140,56 @@ def _say_why(ctx: dict, why: tuple) -> str:
     return phrases.text("TEAM_WAITS", ctx["cfg"], why=phrases.text(why[0], ctx["cfg"], **why[1]))
 
 
+def _started(ctx: dict, request_id: int, usd) -> dict:
+    shown = str(int(usd)) if usd == int(usd) else phrases.decimal(f"{usd:.2f}", ctx["cfg"])
+    return {"started": True, "said": phrases.text("TEAM_STARTED", ctx["cfg"], usd=shown, request=request_id)}
+
+
+def _decided(ctx: dict, item: dict) -> dict:
+    """What to say of a plan somebody else decided meanwhile: that it started, only when the limit approved it; else nothing, since the
+    person's own act was told to them."""
+    if item.get("resolved_by") == request_money.BY and item.get("resolution") == "approved":
+        return _started(ctx, item["task_id"], json.loads(item["answer"])["max_usd"])
+    return {"started": None, "said": None}
+
+
 def start(ctx: dict, pending_id: int, channel, sender=None):
-    """Approve the open plan when it is inside the limit. None when there is no limit or no open plan, else {"started", "said"}: the
-    sentence that goes under the plan. A process that dies between the two leaves the plan waiting for the person."""
-    limit = ctx["cfg"].get("team_limit")
-    if not limit:
+    """Approve the open plan when it is inside the limit. None when there is no limit or no plan, else {"started", "said"}: the sentence
+    that goes under the plan ("started" None: decided meanwhile by another act, nothing is said). The settings are read again here: the
+    planning agent may have thought for a long time, and what is in force now holds. A file not accepted yet leaves the plan waiting. A
+    process that dies between the check and the approval leaves it waiting too."""
+    if not ctx["cfg"].get("team_limit"):
         return None
     item = core._stored(ctx, ctx["store"].pending_get, pending_id)
-    if item["kind"] != "plan" or item["status"] != "open":
+    if item["kind"] != "plan":
         return None
+    if item["status"] != "open":
+        return _decided(ctx, item)
     try:
-        where, actor, may = _who(ctx, channel, sender)
-        request = core._stored(ctx, ctx["store"].task_get, item["task_id"])
+        now = core.context(ctx["cfg"]["project"])      # refused while the file is not the accepted one
+        limit = now["cfg"].get("team_limit")
+        if not limit:
+            return None
+        where, actor, may = _who(now, channel, sender)
+        request = core._stored(now, now["store"].task_get, item["task_id"])
         payload = item.get("payload") or {}
-        open_to = may and not _asked_elsewhere(ctx, request["id"]) and _shown(ctx)
-        why = why_not(limit, ctx["cfg"]["area_agents"], payload, open_to, _priced(ctx, request) if open_to else None)
+        open_to = may and not _asked_elsewhere(now, request["id"]) and _shown(now)
+        why = why_not(limit, now["cfg"]["area_agents"], payload, open_to, _priced(now, request) if open_to else None)
         if why is None:
             stated = payload.get("plan_sha256")
             if plan.plan_hash(payload.get("tasks") or []) != stated:
                 raise core.OpsError("the plan's tasks do not have the hash it states", 1)
-            ops_waits.only_on_plans(item, None, stated, where, ctx["cfg"]["channels"], None, sender)
-            note = json.dumps({"max_usd": limit["max_usd_per_request"], "config_sha256": ctx["cfg"]["sha256"]})
-            ops_waits.approve_plan(ctx, item, None, actor, by=request_money.BY, note=note)
-    except Exception as e:      # a check that raises counts as failed: the plan waits (unless it was approved before the error)
+            ops_waits.only_on_plans(item, None, stated, where, now["cfg"]["channels"], None, sender)
+            note = json.dumps({"max_usd": limit["max_usd_per_request"], "config_sha256": now["cfg"]["sha256"]})
+            ops_waits.approve_plan(now, item, None, actor, by=request_money.BY, note=note)
+            return _started(ctx, item["task_id"], limit["max_usd_per_request"])
+    except Exception as e:      # a check that raises counts as failed: the plan waits (unless it was decided before the error)
         print(f"a request was not started by the limit: {core.place(e)}", file=sys.stderr)
-        if core._stored(ctx, ctx["store"].pending_get, pending_id)["status"] == "open":
-            why = OTHER
-        else:
-            why = None
-    if why is not None:
-        return {"started": False, "said": _say_why(ctx, why)}
-    usd = limit["max_usd_per_request"]
-    amount = str(int(usd)) if usd == int(usd) else phrases.decimal(f"{usd:.2f}", ctx["cfg"])
-    return {"started": True, "said": phrases.text("TEAM_STARTED", ctx["cfg"], usd=amount, request=item["task_id"])}
+        item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+        if item["status"] != "open":
+            return _decided(ctx, item)
+        why = OTHER
+    return {"started": False, "said": _say_why(ctx, why)}
 
 
 def routed(ctx: dict, out: dict, channel, sender=None) -> dict:
@@ -170,6 +198,8 @@ def routed(ctx: dict, out: dict, channel, sender=None) -> dict:
     done = start(ctx, out["pending_id"], channel, sender) if out.get("pending_id") else None
     if done is None:
         return out
+    if done["started"] is None:
+        return {**out, "pending_id": None}
     return {**out, **done, **({"pending_id": None} if done["started"] else {})}
 
 
@@ -184,6 +214,8 @@ def closing(ctx: dict, item: dict, channel, sender=None) -> list:
     done = start(ctx, item["id"], channel, sender)
     if done is None:
         return [next_line]
+    if done["started"] is None:
+        return []
     return [done["said"]] if done["started"] else [done["said"], next_line]
 
 
@@ -204,7 +236,7 @@ def subtasks(ctx: dict, request_id: int, chosen: dict) -> dict:
         open_to = bool(limit) and _shown(ctx)
         priced = _priced(ctx, core._stored(ctx, ctx["store"].task_get, request_id)) if open_to else None
         for t in chosen["create"]:
-            if not open_to or _task_why(limit, ctx["cfg"]["area_agents"], t, priced) or not priced(t):
+            if not open_to or _task_why(limit, ctx["cfg"]["area_agents"], t, priced) or t["skill"] in plan.CODE_WRITERS or not priced(t):      # nobody read a sub-task for security
                 out.add(t["key"])
     except Exception as e:      # as in start: what cannot be checked is asked
         print(f"the sub-tasks of a request were not checked against the limit: {core.place(e)}", file=sys.stderr)

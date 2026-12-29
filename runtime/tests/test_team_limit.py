@@ -165,7 +165,7 @@ def test_a_messaging_sender_starts_only_if_they_may_approve_a_plan(tree):
     ops.route(path, rid, flow="demo")
     assert team_limit.start(ctx, plan_decisions(tree, rid)[0]["id"], "messaging", "telegram:111")["started"] is False
     assert team_limit.start(ctx, plan_decisions(tree, rid)[0]["id"], "messaging", None)["started"] is False
-    configure(tree, channels={"messaging": ["read", "talk", "approve-plans"]})
+    configure(tree, channels={"messaging": ["read", "talk", "approve-plans", "reject-cancel"]})
     ctx, _db = store(tree)
     assert team_limit.start(ctx, plan_decisions(tree, rid)[0]["id"], "messaging", "telegram:111")["started"] is True
     assert plan_decisions(tree, rid)[0]["actor"] == "messaging:telegram:default:111"
@@ -187,13 +187,6 @@ def test_a_request_from_the_task_board_always_waits(tree):
     ops.approve(path, made["pending_id"])
     out = ops.route(path, made["request"], flow="demo", channel="terminal")
     waits_because(out, "TEAM_WHY_OTHER")
-
-
-def test_a_plan_replaced_by_another_level_waits(tree, monkeypatch):
-    configure(tree, team_limit=LIMIT)
-    monkeypatch.setattr(team_limit, "start", lambda *a, **k: pytest.fail("plan-level starts nothing"))
-    source = (st.REPO / "runtime" / "ops_plan_level.py").read_text(encoding="utf-8")
-    assert "team_limit" not in source
 
 
 def test_a_check_that_raises_leaves_the_plan_open(tree, monkeypatch):
@@ -305,3 +298,132 @@ def test_more_money_is_given_only_on_a_named_channel_of_the_person(tree, channel
     ctx, db = store(tree)
     assert db.pending_get(ctx["conn"], opened["pending_id"])["status"] == "open"
     ops.approve(str(tree["project"]), opened["pending_id"], channel="page")
+
+
+# --- after the review ------------------------------------------------------------------------------------------------------------
+
+PHONE = ["read", "talk", "approve-plans", "reject-cancel"]
+
+
+def while_it_thinks(monkeypatch, change) -> None:
+    """`change` happens after the planning agent ran and before its plan opens."""
+    module = st.load("ops_requests")
+    real = module._router_call
+
+    def call(*args, **kwargs):
+        out = real(*args, **kwargs)
+        change()
+        return out
+    monkeypatch.setattr(module, "_router_call", call)
+
+
+def edit(tree, change) -> None:
+    path = tree["project"] / "docs" / "workbench" / "runtime.json"
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    change(raw)
+    path.write_text(json.dumps(raw), encoding="utf-8")
+
+
+@pytest.mark.parametrize("change", [
+    lambda tree: configure(tree, channels={"messaging": ["read", "talk", "reject-cancel"]}),
+    lambda tree: configure(tree, area_agents={**AGENTS, "business": {**AGENTS["business"], "mode": "stopped"}}),
+    lambda tree: edit(tree, lambda raw: raw.pop("team_limit"))])
+def test_the_settings_in_force_when_the_plan_opens_hold(tree, monkeypatch, change):
+    configure(tree, team_limit=LIMIT, channels={"messaging": PHONE})
+    while_it_thinks(monkeypatch, lambda: change(tree))
+    out = ops.say(str(tree["project"]), ASK, channel="messaging", sender="telegram:111")
+    edit(tree, lambda raw: raw)
+    ctx = st.load("ops_core").context(str(tree["project"]), check_config=False)
+    found = [t for t in ctx["store"].tasks_list(ctx["conn"], out["request_id"]) if t["parent_id"]]
+    assert found == [] and out["pending_id"]
+
+
+@pytest.mark.parametrize("groups, starts", [(PHONE, True), (["read", "talk", "approve-plans"], False)])
+def test_a_phone_starts_one_only_when_it_may_also_cancel(tree, groups, starts):
+    configure(tree, team_limit=LIMIT, channels={"messaging": groups})
+    out = ops.say(str(tree["project"]), ASK, channel="messaging", sender="telegram:111")
+    assert bool(rows(tree, out["request_id"])) is starts
+
+
+def code_task(key="implement", **more) -> dict:
+    return {"key": key, "skill": "eng-implement", "agent": "business", "web": False, **more}
+
+
+@pytest.mark.parametrize("payload, starts", [
+    ({"tasks": [code_task()]}, False),      # a flow with no levels, as `website`
+    ({"tasks": [code_task("d1-implement"), code_task("d2-eng-implement")], "levels": [{"delivery": 1, "security": False}]}, False),
+    ({"tasks": [code_task("d2-implement")], "levels": [{"delivery": 2, "security": False}]}, True),
+    ({"tasks": [code_task()], "levels": [{"delivery": 1, "security": False}]}, True)])
+def test_code_starts_only_when_somebody_read_it_as_no_matter_of_security(payload, starts):
+    limit = {**LIMIT, "skills": ["eng-implement"]}
+    found = team_limit.why_not(limit, {"business": ENTRY}, payload, True, lambda task: True)
+    assert found == (None if starts else ("TEAM_WHY_SECURITY", {}))
+
+
+def test_a_sub_task_that_writes_code_is_asked(tree):
+    configure(tree, team_limit=LIMIT)
+    rid = say(tree, ASK)["request_id"]
+    ctx, _db = store(tree)
+    ctx["cfg"]["team_limit"]["skills"].append("eng-implement")
+    ctx["cfg"]["team_limit"]["agents"] = ["business"]
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(team_limit, "_shown", lambda c: True)
+        patch.setattr(team_limit, "_priced", lambda c, request: lambda task: True)
+        out = team_limit.subtasks(ctx, rid, {"create": [{**code_task("b1"), "depends_on": []}], "ask": []})
+    assert out["create"] == [] and [t["key"] for t in out["ask"]] == ["b1"]
+
+
+def test_a_sub_task_with_no_known_price_is_asked(tree, monkeypatch):
+    configure(tree, team_limit=LIMIT)
+    rid = say(tree, ASK)["request_id"]
+    ctx, _db = store(tree)
+    chosen = {"create": [{"key": "b1", "skill": "demo-writes", "agent": "business", "depends_on": []}], "ask": []}
+    assert team_limit.subtasks(ctx, rid, chosen)["create"]
+    monkeypatch.setattr(team_limit, "_priced", lambda c, request: lambda task: False)
+    assert team_limit.subtasks(ctx, rid, chosen)["create"] == []
+
+
+def test_a_routines_request_always_waits(tree, monkeypatch):
+    configure(tree, team_limit=LIMIT)
+    ctx, _db = store(tree)
+    monkeypatch.setattr(ctx["store"], "routine_of_request", lambda conn, request_id: {"routine": {}, "fire": {}})
+    _rid, out = routed(tree)
+    waits_because(out, "TEAM_WHY_OTHER")
+
+
+def test_a_plan_whose_tasks_are_not_the_ones_of_its_hash_waits(tree):
+    path = str(tree["project"])
+    rid = ops.request(path, ASK, title="Study")["request"]
+    ops.route(path, rid, flow="demo")
+    ctx, db = store(tree)
+    item = plan_decisions(tree, rid)[0]
+    payload = copy.deepcopy(item["payload"])
+    payload["tasks"][0]["title"] = "Something else"
+    ctx["conn"].execute("UPDATE pending_decisions SET payload = ? WHERE id = ?", (json.dumps(payload), item["id"]))
+    ctx["conn"].commit()
+    configure(tree, team_limit=LIMIT)
+    ctx, db = store(tree)
+    assert team_limit.start(ctx, item["id"], "terminal")["started"] is False and rows(tree, rid) == []
+
+
+def test_a_plan_the_person_approved_meanwhile_is_not_said_to_be_started(tree):
+    path = str(tree["project"])
+    rid = ops.request(path, ASK, title="Study")["request"]
+    ops.route(path, rid, flow="demo")
+    item = plan_decisions(tree, rid)[0]
+    ops.approve(path, item["id"], item["payload"]["plan_sha256"])
+    configure(tree, team_limit=LIMIT)
+    ctx, _db = store(tree)
+    assert team_limit.start(ctx, item["id"], "terminal") == {"started": None, "said": None}
+    assert team_limit.closing(ctx, item, "terminal") == []
+
+
+def test_the_phone_is_offered_no_yes_to_more_money():
+    cards = st.load("messaging_cards")
+    operations = st.load("operations")
+    item = {"id": 7, "kind": "acceptance", "status": "open", "title": "t", "body": "b", "actions": ["accepted", "rejected"],
+            "payload": {"what": request_money.WHAT, "stopped": []}, "task_id": 1}
+    caps = {"buttons": True, "max_buttons": 3, "max_text": 4096}
+    policy = {"messaging": ["read", "approve-acceptances", "reject-cancel"]}
+    card = cards.build("Invented", item, caps, policy, operations=operations, sender="telegram:111")
+    assert "approve" not in card["offers"] and "reject" in card["offers"]
