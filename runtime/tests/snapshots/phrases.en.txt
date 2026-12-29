@@ -1166,6 +1166,7 @@ PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
 PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PR_DOCUMENTS_WAIT: These documents are not part of this pull request. They only change in the project when you approve:
+PR_FILES_NOT_PLACED: This work also changed the files below, but the new text did not go into the project. Saying yes does not put it there. You can ask for those changes in a new request, once this work is in the project:
 PR_FILES_NOT_REVIEWED: These files changed after the last review, and no review read them as they are now. Read them before you approve:
 PR_FILES_SET_ASIDE: This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:
 PR_FILE_REMOVED: (removed)
@@ -1267,6 +1268,7 @@ REVIEW_LEFT_OPEN: The review of this work left points open: 3. They are listed b
 REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.
+REVIEW_NO_LINE: The platform did not find, in the review, a serious problem on a line of a changed file, so the work cannot go back by itself.
 REVIEW_REPAIR_FAILED: The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
