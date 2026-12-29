@@ -247,6 +247,12 @@ def _under(real: str, folder: str) -> bool:
     return real == folder or real.startswith(folder + os.sep)
 
 
+def credential_name(name: str) -> bool:
+    """Whether a file's name alone says that it holds a key, in the one form a disk may read it (path_rule.on_disk)."""
+    name = path_rule.on_disk(name)
+    return any(fnmatch.fnmatchcase(name, p) for p in CREDENTIAL_NAMES) and name not in CREDENTIAL_NAME_EXAMPLES
+
+
 def _never(project: str, rel: str, declared, cfg: dict, settings_names) -> str | None:
     """The reason a candidate never enters, by rules (a) to (h) of the plan; "" for a silent one (a dropped
     folder); None when it may enter as far as these rules go."""
@@ -265,16 +271,17 @@ def _never(project: str, rel: str, declared, cfg: dict, settings_names) -> str |
         return "the store and the runtime's data never enter a run"
     if os.path.islink(source) or not os.path.isfile(source) or not _inside(project, rel):
         return "a link, or outside the project"
-    if any(p in settings_names for p in parts):
+    # a name with a dot is asked in the form a disk may read it: the copy may be a folder of the machine's own disk
+    if any(p in settings_names or (p.startswith(".") and path_rule.on_disk(p) in {n.casefold() for n in settings_names}) for p in parts):
         return "a tool's configuration"
     if any(p in path_rule.DROPPED_DIRS for p in parts):
         return ""
-    if rel.startswith(path_rule.LOCAL_DIR) and not skill_meta.matches(declared, rel):
+    if path_rule.fold(rel).startswith(path_rule.LOCAL_DIR) and not skill_meta.matches(declared, rel):
         return "work data the skill does not declare"
     if rel == AGENTS_MD and AGENTS_MD not in declared:
         return "the skill does not declare it"
     name = parts[-1]
-    if any(fnmatch.fnmatchcase(name, p) for p in CREDENTIAL_NAMES) and name not in CREDENTIAL_NAME_EXAMPLES:
+    if credential_name(name):
         return "a credential file by its name"
     return None
 
@@ -432,7 +439,7 @@ def entering(project: str, meta: dict, *, web: bool, cfg: dict, settings_names, 
     if AGENTS_MD in declared and os.path.lexists(source):
         reason = _never(project, AGENTS_MD, declared, cfg, settings_names)
         if reason is None:
-            protected = any(fnmatch.fnmatchcase(AGENTS_MD, glob) for glob in cfg.get("protected_paths") or [])
+            protected = path_rule.matches(AGENTS_MD, cfg.get("protected_paths"))
             mode = "section" if protected and meta.get("area") not in CODE_AREAS else "whole"
             with open(source, encoding="utf-8", errors="replace") as f:
                 text, _removed = agents_md_for_run(f.read(), mode)  # the removed lines stay in memory only

@@ -33,7 +33,6 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
-import fnmatch
 import hashlib
 import json
 import os
@@ -149,27 +148,7 @@ def takes_part(part: str) -> bool:
     return True
 
 
-def same_file_key(path: str) -> str:
-    """Two spellings that a disk of a Mac or of Windows reads as one file give one key: composed or decomposed, and
-    whatever the case of their letters."""
-    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", path).casefold())
-
-
-def matches(path: str, globs) -> bool:
-    """True when an entry of the project's protected_paths covers path: fnmatch.fnmatchcase of the whole relative
-    path (so `*` crosses `/`), or an entry that ends in `/` and starts the path. Case-sensitive when path and entry are
-    ASCII; when one is not, they are also compared by same_file_key, so that no spelling passes the list. It protects
-    too much rather than too little; the list is the project's, and no default is written here."""
-    def covers(name: str, entry: str) -> bool:
-        return fnmatch.fnmatchcase(name, entry) or (entry.endswith("/") and name.startswith(entry))
-
-    for glob in globs or ():
-        if covers(path, glob):
-            return True
-        # beside the comparison as written, never instead of it: folding can change how many letters there are
-        if not (path.isascii() and glob.isascii()) and covers(same_file_key(path), same_file_key(glob)):
-            return True
-    return False
+same_file_key, matches = path_rule.same_file_key, path_rule.matches      # asked too by what makes a copy (runtime/workcopy.py)
 
 
 def _spelled_twice(tracked, records):
@@ -195,7 +174,7 @@ def provider_takes(path: str) -> bool:
     """True when the code provider takes the path: relative, every part one takes_part() takes, no '.', '..' or
     '.git' part."""
     return bool(path) and len(path) <= PATH_MAX and all(
-        part not in (".", "..") and part.lower() != ".git" and takes_part(part) for part in path.split("/"))
+        part not in (".", "..") and path_rule.on_disk(part) != ".git" and takes_part(part) for part in path.split("/"))
 
 
 def touches(one: str, other: str) -> bool:
@@ -325,7 +304,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     paths of the project's git that entered the copy; facts is the path rule's facts ("staged", "bound"), to which
     "versioned" is added here: tracked plus every path the difference reports as added. checks is {"readable",
     "scan", "settings"}: lab.readable(cwd, rel), the credential scan workcopy.scan(data) (a reason or None) and
-    lab.carries_settings(rel). protected is the project's protected_paths, as accepted: a created, changed or removed
+    lab.carries_settings(rel, known), known being tracked. protected is the project's protected_paths, as accepted: a created, changed or removed
     path that matches one is refused. run defaults to lab.run_command. With project (the person's folder), its ignore
     rules decide what is versioned under docs/ (_by_the_projects_rules); copied lists the paths the copy was made
     with, rules is rules_of(project) from before the run, and start the change set applied to the copy.
@@ -367,7 +346,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
     added = [r[5] for r in records if r[4] == "A"]
     facts = dict(facts or {}, versioned=sorted(set(tracked or ()) | set(added)))
     files, removed, refused, versioned = [], [], [], []
-    twice = _spelled_twice(tracked, records)
+    twice, known = _spelled_twice(tracked, records), set(tracked or ())
     for old_mode, new_mode, old_blob, new_blob, status, path in sorted(records, key=lambda r: r[5]):
         if path_rule.classify(path, facts) != "versioned":
             continue  # state, document, machine come back as before; ignored and other stay out
@@ -381,7 +360,7 @@ def compute(run_dir: str, base_commit, tracked, facts, checks, protected=(), run
             reason = "another file has this name in another spelling"
         elif not gone and (new_mode not in MODES or not checks["readable"](cwd, path)):
             reason = "not a regular file inside the copy"
-        elif checks["settings"](path):
+        elif checks["settings"](path, known):
             reason = "a tool's settings"
         elif matches(path, protected):
             reason = PROTECTED
@@ -701,7 +680,8 @@ def versioned_in(project: str, paths) -> list:
 def verify_for_commit(changeset: dict, facts: dict, protected) -> None:
     """The last check before a commit: every file and removed path still classifies as `versioned` with facts (the
     project's versioned paths now, versioned_in()) and matches no protected path of the list accepted now (a list
-    widened after the run still holds), and the change set is not blocked. Raises ChangesetError("working-document"),
+    widened after the run still holds), is a path the provider takes and carries no tool's settings (compute()), and the change
+    set is not blocked. Raises ChangesetError("working-document"),
     ChangesetError("protected") or ChangesetError("blocked")."""
     if changeset.get("blocked"):
         raise ChangesetError("blocked", "the change set is blocked: it is never committed")
@@ -710,6 +690,9 @@ def verify_for_commit(changeset: dict, facts: dict, protected) -> None:
             raise ChangesetError("working-document", f"{rel} is not a versioned path of the project: it never enters a commit")
         if matches(rel, protected):
             raise ChangesetError("protected", f"{rel} matches a protected path of the project")
+        # asked again before the commit, as the protected paths are
+        if not provider_takes(rel) or lab.carries_settings(rel, facts.get("versioned") or ()):
+            raise ChangesetError("protected", f"{rel} is a path no change set may hold")
 
 
 if __name__ == "__main__":
