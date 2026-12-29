@@ -724,3 +724,26 @@ def test_one_acceptance_lists_all_after_the_tasks_a_brief_planned(tree, two):
     ctx = ops_core.context(path)
     released = [p["id"] for p in ctx["store"].pending_list(ctx["conn"], "resolved") if str(p["resolved_by"]).startswith("mode:")]
     assert len(released) == 2 and asked["payload"]["released"] == released
+
+
+# --- the tasks that follow a brief can be accepted ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("two", [False, True], ids=["one delivery", "the second of two deliveries"])
+def test_a_brief_routed_again_to_one_skill_is_accepted_and_its_task_runs(tree, two):
+    """A task of one skill has no text of its own, as in a first plan: the yes adds it and its run gets the plain request."""
+    path = str(tree["project"])
+    if two:
+        reply(tree, WRITES, "reply-alpha.md")
+    reply(tree, CLARIFY, "reply-beta.md" if two else "router-reply.md")
+    reply(tree, WRITES, "reroute-reply.md")
+    text = TWO if two else "Make the invented studio known."
+    approve(tree, routed(tree, text)["pending_id"])
+    after = None
+    while after is None:
+        after = run_and_release(tree).get("after", {}).get("reroute")
+    [added] = ops.approve(path, after["pending_id"])["added"]
+    assert added["state"] == "ready"
+    ran = ops.run_next(path)
+    assert (ran["ran"], ran["status"]) == (added["id"], "ok")
+    assert text.split("\n")[0] in prompt_of(tree, ran["run_id"])

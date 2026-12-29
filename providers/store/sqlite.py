@@ -2896,7 +2896,8 @@ def acceptance_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution:
     no `what`   (a request written on the task board, stage 3) `accepted` leaves the request `requested` (it is
                 routed next); `rejected` cancels it, with what is open under it
     subtasks    `accepted` adds the tasks of payload["tasks"] to the request as tasks_add adds them, in the same
-                transaction; `rejected` adds nothing
+                transaction; `rejected` adds nothing. A card with a `route` in its payload (a delivery routed again after its
+                brief) may hold a task of one skill, with no text of its own: its prompt is the plain request
     deliveries  the resolution and the note are recorded and nothing else changes
 
     note is kept as the decision's answer; waits are the waits the accepted sub-tasks begin with (tasks_add). Returns
@@ -2918,7 +2919,8 @@ def acceptance_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution:
             _resolve(conn, pending_id, resolution, by, now, note, actor)
             out = {"pending_id": pending_id, "task_id": item["task_id"]}
             if what == "subtasks" and resolution == "accepted":
-                out["added"] = _tasks_add(conn, item["task_id"], item["payload"].get("tasks"), now, waits)["tasks"]
+                out["added"] = _tasks_add(conn, item["task_id"], item["payload"].get("tasks"), now, waits,
+                                          empty_text="route" in item["payload"])["tasks"]
             out["task_state"] = _task(conn, item["task_id"])["state"]
             return out
         _resolve(conn, pending_id, resolution, by, now, note, actor)
@@ -3740,8 +3742,9 @@ def task_claim(conn: sqlite3.Connection, task_id: int) -> dict:
         return {"task": _task(conn, task_id)}
 
 
-def _tasks_add(conn: sqlite3.Connection, request_id: int, tasks, now: str, waits: list | None = None) -> dict:
-    """Inside a transaction: tasks_add's work."""
+def _tasks_add(conn: sqlite3.Connection, request_id: int, tasks, now: str, waits: list | None = None,
+               empty_text: bool = False) -> dict:
+    """Inside a transaction: tasks_add's work. empty_text is _plan_items's."""
     request = _request(conn, request_id)
     if request["state"] not in ("planned", "done"):
         raise StoreError(f"request {request_id} is {request['state']}: tasks are added to a planned or a done request")
@@ -3753,7 +3756,7 @@ def _tasks_add(conn: sqlite3.Connection, request_id: int, tasks, now: str, waits
         taken = [item.get("key") for item in tasks if isinstance(item, dict) and item.get("key") in known]
         if taken:
             raise StoreError(f"request {request_id} already has a task {taken[0]!r}: nothing was added", EXIT_USAGE)
-    plan = _plan_items(tasks, known=tuple(known))
+    plan = _plan_items(tasks, empty_text=empty_text, known=tuple(known))
     if not plan:
         raise StoreError("tasks_add adds at least one task", EXIT_USAGE)
     added = _insert_plan(conn, request_id, request["flow"], plan, now, known)
