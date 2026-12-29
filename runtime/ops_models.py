@@ -245,7 +245,7 @@ def unlimited(ctx: dict, task: dict, model: str, requested=None):
     """no_limit_of(model) when this run may go on with no limit in money, else None. Beside the person's 0 in the configuration it needs what they
     said yes to: a run they start by hand on a model they name (requested) is their own act; the task of a routine needs the content the
     routine's approval covered at its fire; the task of a request with cards needs the mark for this model in the newest approved card that holds it,
-    so a plan approved before the 0 keeps its limit. A repair is of the card that said the round, and goes on as that card's code work. A task
+    so a plan approved before the 0 keeps the model's ceiling. A repair is of the card that said the round, and goes on as that card's code work. A task
     no card holds, of a request that has one, keeps its limit. A request with no card at all (a flow the person started at once) follows
     the configuration. A store that cannot say raises: it is never read as a yes."""
     zero = no_limit_of(ctx["cfg"], model)

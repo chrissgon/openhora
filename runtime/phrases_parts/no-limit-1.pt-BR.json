@@ -1,7 +1,7 @@
 {
   "package": "no-limit-1",
   "table": {
-    "NO_LIMIT_NOTICE": "Com 0, o openhora tira o limite de dinheiro do {model}, também quando ele segue sem você.\nNa assinatura, uma tarefa pode usar tudo o que resta da sua conta e tentar até {tries} vezes.\nNuma chave paga, é dinheiro de verdade, e os limites de chaves pagas continuam.\nOs planos que você já aprovou continuam com o limite deles. As rotinas aprovadas que podem usar este modelo precisam da sua aprovação de novo.\nO trabalho que você começou sem um plano segue a regra nova a partir da próxima tarefa.",
+    "NO_LIMIT_NOTICE": "Com 0, o openhora tira o limite de dinheiro do {model}, também quando ele segue sem você.\nNa assinatura, uma tarefa pode usar tudo o que resta da sua conta e tentar até {tries} vezes.\nNuma chave paga, é dinheiro de verdade, e os limites de chaves pagas continuam.\nOs planos que você já aprovou continuam com um limite: {ceiling} para cada tarefa sem valor próprio. As rotinas aprovadas que podem usar este modelo precisam da sua aprovação de novo.\nO trabalho que você começou sem um plano segue a regra nova a partir da próxima tarefa.",
     "NO_LIMIT_NO_PRICE": "Não sabemos o preço deste modelo: o uso aparece em tokens, não em dólares.",
     "PLAN_NO_LIMIT": "Sem limite de dinheiro no {model}: foi você quem escolheu. Numa chave paga, os limites de chaves pagas continuam.",
     "NO_LIMIT_CONSENT": "O {model} trabalha sem limite de dinheiro, como você escolheu. Numa chave paga, os limites de chaves pagas continuam."

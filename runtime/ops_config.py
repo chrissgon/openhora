@@ -431,6 +431,14 @@ def set_model(project: str, agent: str, model: str, accept: bool = False, channe
     return _change_agent(ctx, cfg, project, agent, edit, unchanged, word in (None, autonomy.AUTO_MODEL), accept, answer)
 
 
+def _listed_ceiling(model: str):
+    """`task_ceiling_usd` of a model of the workbench's own list, the most a person may write for it; None for any other name."""
+    try:
+        return None if lab.outside_entry(model) else lab.reference(model).get("task_ceiling_usd")
+    except lab.LabError:      # not a model: the check of the key says why
+        return None
+
+
 def other_model(project: str, model: str, price: str | None = None, price_source: str | None = None, limit_usd: str | None = None,
                 limit_use: int | None = None, web: bool = False, remove: bool = False, accept: bool = False, channel=None) -> dict:
     """Add one model that the gate file does not list to the project, or take it out: only other_models.<model> of runtime.json changes.
@@ -460,6 +468,8 @@ def other_model(project: str, model: str, price: str | None = None, price_source
     if remove:
         if model not in have:
             raise core.OpsError(f"{model} is not in other_models of this project: there is nothing to take out", 2)
+        if not (lab.outside_entry(model) or other_models.no_limit(have[model])):      # a lower amount of a listed model: nothing was given for it
+            holders, stops = {"agents": [], "routines": []}, None
         clear_routines()
         return _change_file(ctx, cfg, project, lambda raw: (raw["other_models"].pop(model), clear(raw)), False, True, accept,
                             {"model": model, "removed": True, "consents_cleared": holders, "routines_stopped": stops})
@@ -467,6 +477,9 @@ def other_model(project: str, model: str, price: str | None = None, price_source
         settings = {} if price is None else {"price": other_models.parse_price(price, price_source, datetime.date.today().isoformat())}
         settings.update({} if limit_usd is None else {"limit_usd": other_models.typed_limit(limit_usd)}, **({} if limit_use is None else {"limit_tokens": limit_use}))
         settings.update({"web": True} if web else {})
+        most = _listed_ceiling(model)
+        if most is not None and set(settings) == {"limit_usd"} and settings["limit_usd"] > most:
+            raise core.OpsError(phrases.text("MODEL_LIMIT_ABOVE", cfg, model=model, ceiling=phrases.decimal(f"{most:.2f}", cfg)), 2)
         other_models.checked(core.ROOT, {**{m: have[m] for m in have if m != model}, model: settings})
     except ValueError as e:
         raise core.OpsError(str(e), 2) from None
@@ -476,8 +489,9 @@ def other_model(project: str, model: str, price: str | None = None, price_source
         raise core.OpsError("with --price unknown there is no limit in dollars: use --limit-use", 2)
     outside = lab.outside_entry(model)
     if outside is None:
-        if settings != {"limit_usd": other_models.NO_LIMIT} or ops_models.check_word(model) != model:      # its full id, and 0 alone
-            raise core.OpsError(f"{model} is on the workbench's own list: it needs nothing to be used, and only its limit in money can be taken away (its full id, --limit-usd 0)", 2)
+        amount = set(settings) == {"limit_usd"} and (free or _listed_ceiling(model) is not None)      # with no ceiling there is nothing to lower
+        if not amount or ops_models.check_word(model) != model:      # its full id, and the amount alone
+            raise core.OpsError(f"{model} is on the workbench's own list: it needs nothing to be used, and only its limit in money can be lowered or taken away (its full id, --limit-usd <n> or 0)", 2)
         outside = lab.reference(model)
     typed = other_models.price_entry(settings)
     prices = None if bare else lab.upstream_prices(model, outside, typed) if lab.outside_entry(model) else lab.upstream_prices(model)
@@ -487,8 +501,9 @@ def other_model(project: str, model: str, price: str | None = None, price_source
         raise core.OpsError(phrases.text("MODEL_NO_PRICE", cfg, model=model) + " " + phrases.text("MODEL_PRICE_FORM" + zero, cfg) if lacks == model else
                             phrases.text("MODEL_NO_SMALL_PRICE" + zero, cfg, model=model, small=lacks), 1)
     # a consent was given for the model as it was: a model added again, with the web turned on or with no limit any more, asks for it again
-    again = any(holders.values()) and (model not in have or (settings.get("web") is True and not have[model].get("web"))
-                                       or (free and not other_models.no_limit(have[model])))
+    # A lower limit of a listed model asks nobody again: it only stops earlier
+    added = lab.outside_entry(model) and (model not in have or (settings.get("web") is True and not have[model].get("web")))
+    again = any(holders.values()) and bool(added or (free and not other_models.no_limit(have.get(model))))
     answer = {"model": model, "settings": settings, "price": prices[model] if prices else other_models.UNKNOWN,
               "price_from": "you" if lab.typed_price(model, settings) else "runtime/prices.json" if prices else None,
               "limit_usd": other_models.NO_LIMIT if free else (settings.get("limit_usd") or outside["task_ceiling_usd"]) if prices else None,
@@ -497,7 +512,12 @@ def other_model(project: str, model: str, price: str | None = None, price_source
     if free:      # what ends such a run beside the person
         asked = lab.reference(model)
         answer["time_limit"] = {"seconds_each_try": asked["timeout_seconds"], "tries": asked["retries"] + 1}
-        answer["no_limit"] = phrases.text("NO_LIMIT_NOTICE", cfg, model=model, tries=asked["retries"] + 1).split("\n") + ([phrases.text("NO_LIMIT_NO_PRICE", cfg)] if bare else [])
+        # what a plan approved before keeps: the ceiling (every model of the list and every adapter has one), or, with a price nobody knows,
+        # the number of tokens, the one thing that stops such a run
+        most = outside.get("task_ceiling_usd")
+        kept = phrases.text("NO_LIMIT_KEPT_TOKENS", cfg, amount=settings.get("limit_tokens") or outside["run_token_budget"]) if bare else \
+            phrases.text("NO_LIMIT_KEPT_USD", cfg, amount=phrases.decimal(f"{most:.2f}", cfg) if most else "-")
+        answer["no_limit"] = phrases.text("NO_LIMIT_NOTICE", cfg, model=model, tries=asked["retries"] + 1, ceiling=kept).split("\n") + ([phrases.text("NO_LIMIT_NO_PRICE", cfg)] if bare else [])
     if not accept:
         return {**answer, "written": False, "next": core._command("other-model", project, model=model, price=price, price_source=price_source,
                                                                   limit_usd=limit_usd, limit_use=limit_use, web=web, accept=True)}

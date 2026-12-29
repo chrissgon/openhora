@@ -128,9 +128,10 @@ def checked(root: str, value) -> dict:
     if not isinstance(value, dict) or len(value) > MOST:
         raise ValueError(f"other_models is an object of at most {MOST} models")
     for name, settings in value.items():
-        if _adapter(root, name)[0] is None and is_listed(root, name):      # a listed model: only its limit in money may be taken away
-            if not isinstance(settings, dict) or set(settings) != {"limit_usd"} or not no_limit(settings):
-                raise ValueError(f"other_models.{name}: a model of the workbench's own list takes one setting, limit_usd {NO_LIMIT} (no limit in money)")
+        if _adapter(root, name)[0] is None and is_listed(root, name):      # a listed model: only its limit in money, lower or none (run_ceiling)
+            if not isinstance(settings, dict) or set(settings) != {"limit_usd"} or not (no_limit(settings) or _number(settings["limit_usd"], *LIMIT_USD)):
+                raise ValueError(f"other_models.{name}: a model of the workbench's own list takes only its limit in money, limit_usd: from {LIMIT_USD[0]} "
+                                 f"to its own ceiling, or {NO_LIMIT} for no limit in money")
             continue
         if _adapter(root, name)[0] is None:
             examples = ", ".join(rule["example"] for rule in rules(root).values()) or "none"

@@ -768,6 +768,7 @@ MC_REPLY_NOT_WORDED: Não consegui escrever esta resposta, então o pedido de ap
 ML_LIST_MOVED: A lista que mostrei mudou desde então: peça a lista de novo e depois diga o número.
 MODEL_ADD_NOTICE: Não testamos o model-x. Cada passo que ele faz espera por você, a menos que você deixe um agente ou uma rotina seguir sem você.
 MODEL_GONE: O modelo escolhido para esta tarefa não está disponível para a sua conta. Escolha outro e comece a tarefa de novo.
+MODEL_LIMIT_ABOVE: Uma tarefa do model-x pode custar no máximo <ceiling> dólares. Escreva um valor menor, ou 0 para ficar sem limite.
 MODEL_NOT_ADDED: Este projeto ainda não tem o modelo model-x. Ele é adicionado uma vez, no terminal, com o comando other-model.
 MODEL_NO_PRICE: Não sei o preço do model-x, então não consigo limitar em dólares o gasto dele. Informe o preço com o comando other-model.
 MODEL_NO_SMALL_PRICE: Não sei o preço do <small>, um modelo pequeno que o model-x usa sozinho, então não consigo limitar em dólares o gasto dele. Escreva --price unknown: o limite de uma tarefa passa a ser um número de tokens.
@@ -842,7 +843,9 @@ NOT_SENT_BACK: #12 não pode voltar para ser corrigido. Só pode voltar código 
 NOT_STARTED: O agente planner não pode começar agora: it is the only free slot. Nada foi feito.
 NO_CARD: Decida pela mensagem que enviei a você. Para vê-la de novo, envie /pending.
 NO_LIMIT_CONSENT: O model-x trabalha sem limite de dinheiro, como você escolheu. Numa chave paga, os limites de chaves pagas continuam.
-NO_LIMIT_NOTICE: Com 0, o openhora tira o limite de dinheiro do model-x, também quando ele segue sem você.\nNa assinatura, uma tarefa pode usar tudo o que resta da sua conta e tentar até <tries> vezes.\nNuma chave paga, é dinheiro de verdade, e os limites de chaves pagas continuam.\nOs planos que você já aprovou continuam com o limite deles. As rotinas aprovadas que podem usar este modelo precisam da sua aprovação de novo.\nO trabalho que você começou sem um plano segue a regra nova a partir da próxima tarefa.
+NO_LIMIT_KEPT_TOKENS: <amount> tokens
+NO_LIMIT_KEPT_USD: <amount> dólares
+NO_LIMIT_NOTICE: Com 0, o openhora tira o limite de dinheiro do model-x, também quando ele segue sem você.\nNa assinatura, uma tarefa pode usar tudo o que resta da sua conta e tentar até <tries> vezes.\nNuma chave paga, é dinheiro de verdade, e os limites de chaves pagas continuam.\nOs planos que você já aprovou continuam com um limite: <ceiling> para cada tarefa sem valor próprio. As rotinas aprovadas que podem usar este modelo precisam da sua aprovação de novo.\nO trabalho que você começou sem um plano segue a regra nova a partir da próxima tarefa.
 NO_LIMIT_NO_PRICE: Não sabemos o preço deste modelo: o uso aparece em tokens, não em dólares.
 NO_MATCH: Nenhuma fonte deste projeto parece falar disso. Se você sabe qual é, escreva @ e o nome dela: 41, 42.
 NO_REPLY: (sem resposta)
