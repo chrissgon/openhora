@@ -1,5 +1,5 @@
-"""The files family of the natural writes with the project (package NR-5a: runtime/ops_natural_files.py): a new file, a new revision of a file that is a source and the saving of a
-file a sender sent, each opened as the card of its exact content by the operation's own function (W4a). Over the real operations layer and the W4a stand-in services on loopback
+"""The files family of the natural writes with the project (package NR-5a: runtime/ops_natural_files.py): a new file and the saving of a
+file a sender sent (no line opens a new revision, 1506), each opened as the card of its exact content by the operation's own function (W4a). Over the real operations layer and the W4a stand-in services on loopback
 (test_files_write.py's world); nothing is written by a line, no Google or Microsoft host is called, no model runs. Every name and file is invented.
 
 Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_ops_natural_writes_files.py
@@ -141,14 +141,13 @@ def test_a_google_doc_is_made_in_the_google_drive_with_its_word(world, clock, sp
     assert spy[0][1]["name"] == "roteiro.gdoc" and spy[0][1]["account"] == "google" and "Google Doc" in body(world, out)
 
 
-def test_a_new_revision_names_the_source_by_words_and_the_card_shows_the_revision_it_replaces(world, clock, spy):
+def test_no_line_opens_a_new_revision_and_nothing_is_started(world, clock, spy):
     policy(world)
     seed_drive(world)
-    out = phone(world, "substitui o texto do arquivo cv por: # CV 2026\n\nNova linha.")
-    assert spy[0][1]["operation"] == "replace" and spy[0][1]["file"] == "cv" and spy[0][1]["content"] == "# CV 2026\n\nNova linha."
-    none = phone(world, "substitui o texto do arquivo passaporte por: nada")
-    assert none["reply"] == phrases.text("NAT_NO_SOURCE", None) and len(spy) == 1
-    assert out["resend"]
+    for line in ("substitui o texto do arquivo cv por: # CV 2026\n\nNova linha.", "substitui o texto do arquivo passaporte por: nada"):
+        out = phone(world, line)
+        assert pk.said(out["reply"], "IX_NO_FILE_REPLACE", None) and not out.get("resend") and not out["asked"]
+    assert spy == [] and drafts.count() == 0
 
 
 def test_a_profile_without_files_write_gets_the_typed_sentence(world, clock, spy):

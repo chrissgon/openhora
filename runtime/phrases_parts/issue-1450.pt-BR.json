@@ -1,5 +1,5 @@
 {"package": "issue-1450", "table": {
-  "LEVEL_SMALL": "Pequena: fazer a mudança e depois o pull request.",
+  "LEVEL_SMALL": "Pequena: fazer a mudança e depois a proposta de alteração.",
   "LEVEL_STANDARD": "Normal: menos passos, sem uma revisão separada.",
   "LEVEL_LARGE": "Grande: todos os passos, com uma revisão.",
   "LEVEL_NOT_READ": "Tamanho não conhecido: todos os passos.",

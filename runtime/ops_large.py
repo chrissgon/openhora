@@ -123,8 +123,8 @@ def most(ctx: dict, request: dict):
 def models_now(ctx: dict, request: dict):
     """The function of the module's docstring: [{"model", "tasks", "unproven"}] (keys of tasks), from ops_models.route, which the
     run uses too. An entry also has "usd", the limit of that model, and "usd_tasks", the keys it is for, when tasks of it name no model and no amount of their own
-    (the plan's "Limits of a task" then says the greatest of all the models `auto` may choose). A task whose model has no key or cannot
-    be said is left out. One entry whose "model" is None, with those tasks, only when no model of the gate file, nor one the project added, has a key. Whatever goes wrong, the plan is made: the line
+    (the plan's "Limits of a task" then says the greatest of all the models `auto` may choose). A task whose model cannot be said is left out.
+    Tasks whose model has no key, while another model has one, are a last entry whose "model" is None and "own" True. Else one entry whose "model" is None, with those tasks, only when no model of the gate file, nor one the project added, has a key. Whatever goes wrong, the plan is made: the line
     only informs."""
 
     def said(e: Exception) -> None:
@@ -152,11 +152,12 @@ def models_now(ctx: dict, request: dict):
                         one.setdefault("usd_tasks", []).append(t["key"])      # a task with an amount of its own is not among them
             except Exception as e:
                 said(e)
+        own = [{"model": None, "tasks": keyless, "unproven": [], "own": True}] if keyless else []      # theirs alone have no key
         if now or not keyless:
-            return list(now.values())
+            return [*now.values(), *own]
         try:
             if any(keys.found(m) for m in [*lab.models(), *(ctx["cfg"].get("other_models") or {})]):
-                return []
+                return own
         except Exception as e:
             said(e)
             return []

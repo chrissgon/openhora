@@ -67,11 +67,12 @@ KEYS = frozenset(POST + PULL_REQUEST)
 NOT_CONNECTED = "BY_HAND_NOT_CONNECTED"      # prepare-week: its `next` is the sentence and then the command, which is shown as it is (not on a messaging app)
 NOT_CONNECTED_COMMAND = re.compile(r" \(providers/publisher/auth\.py; retry --task [1-9][0-9]* --by-hand\)")
 NETWORK = ("WEEK_NETWORK_OTHER", "WEEK_NETWORK_TWO", "WEEK_NETWORK_NO_IMAGES")      # a week's step that refused the calendar's network or the platform (runtime/week_network.py)
+IMAGES = ("WEEK_IMAGES_NOT_READY",)      # a week's `attach-image` that refused because a post has no image that can go out
 CHOSEN = "BY_HAND_CHOSEN"      # the note of a task the person chose to publish by hand (`retry --by-hand`)
 STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
 START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
 ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_LEFT_A_PART_MAY_PASS", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
-RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_PROTECTED", "RUN_FILES_PROTECTED_NOW", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK", "RUN_IMAGE_SMALL_TEXT")      # every note on top of a run's card; the last ten only tell
+RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_PROTECTED", "RUN_FILES_PROTECTED_NOW", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK", "RUN_IMAGE_SMALL_TEXT", "REVIEW_NO_LINE")      # every note on top of a run's card; the last eleven only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 ASKING += ("STEP_PR_NOT_READY",)      # the step of a pull request ended with nothing to approve
 RUN += ("STEP_PR_NOT_READY", "STEP_PR_ASKS")      # the second only tells: what an answer to a question of that step does
@@ -93,6 +94,7 @@ GONE = "MODEL_GONE"      # a task whose model, one the person added, the provide
 UNTESTED = "MODEL_UNTESTED"      # a note an approval card carries: it is no part of what is approved
 ON_APPROVAL = (UNTESTED, "REVIEW_LEFT_OPEN", "REVIEW_LEFT_NOT_READ")      # the notes such a card may carry (what the review left open: runtime/review_open.py)
 RUN += ON_APPROVAL[1:]      # they only tell
+RUN += ("DELIVERIES_WITHOUT_YOU",)      # on top of the acceptance that lists what a mode released; it only tells
 NOT_GIVEN = "- not given to this task: "      # begins each line of the list of the files that look like they hold a key, on the person's card
 OPENED, NOT_OPENED = "Nothing was opened: ", "The pull request was not opened: "
 
@@ -213,7 +215,7 @@ def note(row: dict, cfg=None, tag=None, phone: bool = False):
         return said if phone else begins + said
     state = row.get("step_state")
     record = state.get("failure") if isinstance(state, dict) else None
-    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + NETWORK + (NOT_CONNECTED,)):
+    if not isinstance(stored, str) or row.get("state") != "failed" or not isinstance(record, dict) or not valid(record.get("said"), POST + STEP + NETWORK + IMAGES + (NOT_CONNECTED,)):
         return stored
     if any(not isinstance(record.get(name), str) for name in ("step", "code", "field", "next")) or stored != steps.note_text(record):
         return stored
@@ -239,7 +241,7 @@ def _known(text, cfg):
         return NOT_CONNECTED
     if _before_start_again(text, phrases.text(steps.START_AGAIN, cfg)) is not None:
         return steps.START_AGAIN
-    for key in NETWORK:      # a sentence may name the platform twice
+    for key in NETWORK + IMAGES:      # a sentence may name a value twice
         fields = _values(phrases.text(key, cfg), text)
         if fields is not None and all(_plain(v) for v in fields.values()):
             return key
@@ -335,7 +337,7 @@ def decision(item: dict, cfg=None, tag=None) -> dict:
     item = _lists(item, cfg, tag)
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
-    allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and isinstance(notes, list) and all(n[:1] and n[0] in ON_APPROVAL for n in notes))
+    allowed = item.get("kind") in ("review", "question", "acceptance") or (item.get("kind") == "effect" and isinstance(notes, list) and all(n[:1] and n[0] in ON_APPROVAL for n in notes))
     with_notes = allowed and isinstance(body, str) and isinstance(notes, list) and bool(notes) and all(valid(n, RUN) for n in notes)
     said_notes = "".join(_text(n, cfg, tag) + "\n\n" for n in notes) if with_notes else ""
     if with_notes and body.startswith(noted(notes, "")):

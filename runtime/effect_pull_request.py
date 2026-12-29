@@ -129,7 +129,7 @@ def mismatch(parsed: dict, cfg: dict, task: dict):
 
 def title(doc: dict) -> str:
     """The title of the pending decision."""
-    return f"Pull request: {doc['title']}"
+    return phrases.en("PR_CARD_TITLE").format(title=doc['title'])      # said in the person's language when shown (phrases.heading)
 
 
 def summary(doc: dict) -> dict:
@@ -242,6 +242,9 @@ def body(doc: dict, sha256: str) -> str:
     if doc.get("documents"):
         lines += ["", phrases.en("PR_DOCUMENTS_WAIT")]
         lines += [f"- {hidden_text.line_path(item['path'])}" for item in doc["documents"]]
+    if doc.get("not_placed"):
+        lines += ["", phrases.en("PR_FILES_NOT_PLACED")]
+        lines += [f"- {hidden_text.line_path(rel)}" for rel in doc["not_placed"]]
     lines += ["", operations.SEE_CHANGES, "", f"Hash of this effect: {sha256}",
               "Approve exactly this: " + operations.command_line(
                   "approve", "<project>", pending_id="<this pending decision's id>", sha256=sha256),

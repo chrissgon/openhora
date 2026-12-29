@@ -1,0 +1,26 @@
+# The response headers of the public website on Cloudflare. scripts/build_site.py copies this file into the folder that is published.
+# It is not in site/ on purpose: while netlify.toml exists, Netlify would read it there too and send both sets.
+# scripts/tests/test_build_site.py compares it with netlify.toml, path by path. Two rules that match a path add up; a header set by both is
+# joined with a comma, so no header but X-Robots-Tag, which is a list, stands in two rules that can match the same path. The reasons for the policy are in netlify.toml.
+
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: same-origin
+  # Netlify sends this one by itself; Cloudflare does not.
+  Strict-Transport-Security: max-age=31536000
+
+# The embedded demo on fictional data is kept out of search results.
+/demo/*
+  X-Robots-Tag: noindex
+
+# The test address is the same site under another name: search results hold openhora.dev alone. (Cloudflare's own rule for this.)
+https://:version.:subdomain.workers.dev/*
+  X-Robots-Tag: noindex
+
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+
+# A file with no ending in its name has no type at Cloudflare; Netlify calls it text.
+/*/LICENSE
+  Content-Type: text/plain; charset=utf-8

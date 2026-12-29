@@ -227,7 +227,7 @@ def approve(ctx: dict, item: dict, sha256: str, found, call=None, actor=None) ->
 
 
 APPROVE_BUSY = "is being cancelled with its request or written by another approval; wait for that to end, then approve it again if it is still open"
-RESOLVE_BUSY = "is being written; wait for the write to finish, then reject or answer it"
+RESOLVE_BUSY = "is being written; wait for the write to finish, then reject it"
 
 
 @contextlib.contextmanager

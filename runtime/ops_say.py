@@ -1191,7 +1191,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
             cannot = messaging_pending.refused(item)      # the work is understood and cannot be done yet (#1439): the approved sentence, not "say it another way?"
             _close_by_code(ctx, request_id, "code:not-runnable-phone" if cannot else "code:unclassified-phone")
             extras["task_id"] = request_id
-            return _told_first(ctx, item, channel) + (phrases.body(item["body"], ctx["cfg"]) if cannot else phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"])), None, None, True, routed.get("run_id")
+            return _told_first(ctx, item, channel) + (phrases.body(item["body"], ctx["cfg"]) if cannot or item["payload"].get("two_answers") else phrases.text("PHONE_NOT_UNDERSTOOD", ctx["cfg"])), None, None, True, routed.get("run_id")
         reply = _question_reply(project, ctx, item, request_id, channel)
     else:
         reply = _question_reply(project, ctx, item, request_id, channel)

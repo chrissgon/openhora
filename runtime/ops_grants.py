@@ -93,7 +93,7 @@ def private_view(ctx: dict, item: dict, channel, sender=None) -> dict:
     that some text is not shown). The review of a refused pull request, and a card that carries `notes`, say why in the language of the person (runtime/refusal_note.py) to the readers of SAID_TO and to a messaging sender. Anyone else, and any decision without such a line, gets it as it is, except that the MCP mode and a messaging reader other than the sender who asked never read `result.asker` (_without_asker). The stored decision, its hash and what a card is drawn
     from are untouched: this is a view."""
     channel = _reader(ctx, channel)
-    if item.get("kind") in ("review", "question") and channel in (*SAID_TO, "messaging"):      # a question only when it carries `notes`
+    if item.get("kind") in ("review", "question", "acceptance") and channel in (*SAID_TO, "messaging"):      # a question only when it carries `notes`
         return refusal_note.decision(item, ctx["cfg"], tag_of(ctx, channel, sender))
     if item.get("kind") == "effect" and ops_actor.label(ctx["cfg"], channel) in ("page", ops_actor.LAN_PAGE):
         return _without_command(item)

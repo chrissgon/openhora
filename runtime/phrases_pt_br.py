@@ -313,7 +313,7 @@ TABLE = {
     "SKIPPED": "Não lidas, grandes demais para uma pergunta: {named}.",
     "NOT_STARTED": "O agente {agent} não pode começar agora: {why}. Nada foi feito.",
     "SOURCE_REFUSED": "Não consegui usar uma das fontes: {why} Nada foi feito.",
-    "HAND_CHANGED": ("Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da "
+    "HAND_CHANGED": ("Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo alterado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da "
                      "plataforma e pergunte de novo."),
     "WITHHELD": "A resposta foi retida: você não pode mais perguntar neste canal.",
     "ASK_FAILED": "Não consegui terminar a resposta ({kind}): {reason}. Nada foi respondido.",
@@ -459,7 +459,6 @@ TABLE = {
     "NW_ASK_END": "O fim precisa ser depois do começo. A que horas termina?",
     "NW_ASK_EVENT": "Qual evento? Diga o número (peça \"lista os eventos\" para ver).",
     "NW_ASK_FILE_NAME": "Qual o nome do arquivo? Diga com a extensão (por exemplo \"notas.md\"), ou diga \"documento google\".",
-    "NW_ASK_FILE": "Qual arquivo você quer dizer?",
     "NW_ASK_ATTACHMENT": "Qual arquivo?",
     "NW_NO_HELD": "Não tenho nenhum arquivo seu aguardando. Envie o arquivo e diga onde salvar.",
     "NW_WHICH_FILE": "Qual arquivo? Escolha na mensagem dele:",
@@ -493,7 +492,7 @@ TABLE = {
     "CARD_MAIL_ATTACH_NOTE": "O arquivo em si não aparece neste pedido de aprovação: leia-o no projeto antes de aprovar.",
     "CARD_MAIL_HASH": "Código de conferência deste pedido de aprovação (vale para todos os destinatários acima, o texto e os anexos): {sha}",
     "CARD_MAIL_APPROVE": "Aprove exatamente isto: {command}",
-    "CARD_MAIL_ONCE": ("Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até "
+    "CARD_MAIL_ONCE": ("Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode rejeitar: nada é enviado até "
                        "você aprovar."),
     "ACCT_MAIL_NO_SENDER": "Essa mensagem não tem um único endereço de quem enviou, então uma resposta não pode ser endereçada a ninguém.",
     "ACCT_MAIL_NOT_REPLIABLE": ("Não consigo responder a essa mensagem daqui: a última leitura não tem tudo de que preciso para manter a resposta na mesma conversa. Atualize essa fonte e "
@@ -558,7 +557,7 @@ TABLE = {
     "ACCT_MBOX_REF_NO_VERSION": "Ainda não li {source}. Atualize {source} e peça de novo.",
     "ACCT_MBOX_REF_STALE": "A última leitura de {source} é antiga demais. Atualize {source} e peça de novo.",
     "ACCT_MBOX_REF_NO_INDEX": "A última leitura de {source} é de antes de as mensagens terem número. Atualize {source} e peça de novo.",
-    "ACCT_MBOX_REF_INTEGRITY": "Não posso confiar na última leitura de {source}: os arquivos dela foram mudados fora da plataforma, ou não combinam. Atualize {source} e peça de novo.",
+    "ACCT_MBOX_REF_INTEGRITY": "Não posso confiar na última leitura de {source}: os arquivos dela foram alterados fora da plataforma, ou não combinam. Atualize {source} e peça de novo.",
     "ACCT_MBOX_REF_EVENT": "{ref} cita um evento, não uma mensagem.",
     # --- escritas nas contas da própria pessoa (pacote FND) ---
     "ACCT_CARD_SENT": "O pedido de aprovação #{pending} espera a sua resposta.",

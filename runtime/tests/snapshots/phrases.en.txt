@@ -172,6 +172,7 @@ BOARD_RELEASE_WAITS: Accepted on the board. openhora still has to plan the next 
 BODY_CANNOT_YET: I can't do request move the review yet: openhora does not do this kind of work yet.
 BODY_KIND_NOT_YET: openhora does not do this kind of work yet.
 BODY_NOT_NAMED: The planning agent did not say how to do request move the review
+BODY_TWO_ANSWERS: I read this request twice and got two different answers, so I started nothing. Tell me again, saying what must be ready at the end.
 BODY_VIDEO_DRAFT: A draft of the edit is ready: smaller and faster than the final video.\nWatch it on the platform's page (a page opened on a phone cannot show it yet), or in this chat when this app may send videos.\nIf it is right, make the final video. To change something, change the captions: a new draft is made.\n\nAnswer "continue" to make the final video from this draft, or change the captions or media to make a new one.
 BODY_VIDEO_REVIEW_NO_STILL: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nNo picture was made to show where the face is.\n<cut> repeated takes will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
 BODY_VIDEO_REVIEW_NO_STILL_ONE: move, review words were transcribed.\nIn <beats> parts, what was said matches the script poorly.\nNo picture was made to show where the face is.\n1 repeated take will be cut by rule; open the captions to keep one.\nEdit the captions, then continue.\n\nAnswer "continue" to go on, or "stop" to end this step. Any other answer is no verdict: you will be asked again.
@@ -306,7 +307,7 @@ CARD_MAIL_FROM_ACCOUNT: From your own account: ana@mail.example (ana@mail.exampl
 CARD_MAIL_HASH: Check code of this request (it covers every recipient above, the text and the attachments): 0123456789abcdef
 CARD_MAIL_IN_REPLY: In reply to the message m-9001
 CARD_MAIL_MESSAGE: ----- the message, exactly as it will be sent (every line starts with │) -----\nSee you on Friday.\n----- end of the message -----
-CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.
+CARD_MAIL_ONCE: It is sent only once, even if you approve this same card again. You can also reject it: nothing is sent until you approve.
 CARD_MAIL_REPLY: The platform sends this reply from your own account when you approve, to exactly the recipient below and no one else, and nothing else.
 CARD_MAIL_REPLY_MARKS: The subject of the message had signs that show nothing or pile up on one letter. They were taken out, and the subject above goes without them.
 CARD_MAIL_REPLY_TO: Reply to: ana@mail.example, who sent R-17 (in the reading made at Wed 21/10/2026 12:00): Lunch on Friday
@@ -483,6 +484,7 @@ CONV_USAGE: Usage: /conversation, /conversation on or /conversation off
 CONV_WAIT: Conversation is not on yet: the project's owner has to accept the project's settings first. Buttons and commands work: /help.
 CONV_WIDENING: Conversation on the messaging app: what the people listed in this project write in words goes to <company>. If a card is waiting, its text may go too. <kept>
 CUT: (continues on the page)
+DELIVERIES_WITHOUT_YOU: Some parts of this request went ahead without you, as your settings allow. They are in the list below. Read them and say if you accept them.
 DOCUMENTS_YOURS_STAYED: These documents changed after this work was done, so they stayed as they are now: <paths>
 DOCUMENT_LINE: The file with the whole text did not arrive, so this card cannot be approved here: approve it on the platform's page, or send "/pending" to try the file again.
 DOCUMENT_NOTE: The whole text of this decision, as a file. The card with the buttons follows once this file has arrived.
@@ -681,6 +683,7 @@ IX_DOWN: I cannot read messages in words right now. Buttons and commands still w
 IX_LIMIT: That is more messages than I can read for now. Buttons and commands still work: /help.
 IX_LONG_LINE: That message is too long for me to read here. Send it in shorter parts.
 IX_NONE: I did not see a request in that message.
+IX_NO_FILE_REPLACE: I do not replace the text of a file from a message.
 IX_NO_KEY: Conversation is on, but the access to the AI service is missing. Please tell the project's owner. Buttons and commands still work: /help.
 IX_OUTAGE: I could not understand that right now. Try again in a few minutes.
 IX_PRIVATE_LINE: (a message)
@@ -903,7 +906,6 @@ NW_ASK_DAY: Which day is the all-day event?
 NW_ASK_DAY_INVALID: That date does not exist. Which day is the event?
 NW_ASK_END: The end has to be after the start. At what time does it end?
 NW_ASK_EVENT: Which event? Say its number (ask "list my events" to see them).
-NW_ASK_FILE: Which file do you mean?
 NW_ASK_FILE_NAME: What is the file name? Give it with its extension (for example "notes.md"), or say "google doc".
 NW_ASK_FOLDER: I do not have the folder 'Ana Lima'. The folders set up: Ana Lima, Bruno Reis. Which one?
 NW_ASK_FOLDER_NONE: Which folder? The folders set up: Ana Lima, Bruno Reis.
@@ -1087,6 +1089,7 @@ PHONE_FILE_SAVE: Saves the file you sent: Ana Lima, 3.5 KB.
 PHONE_INSTRUCTIONS: The project's standing instructions are changed on the platform's page
 PHONE_LEDGER_FILE: a file kept by the platform
 PHONE_MAIL_ATTACHMENT: Attachment: Ana Lima, 2.0 KB
+PHONE_MAIL_ONCE_WORDS: It is sent only once, even if you approve this same card again. You can also answer with what to change, or reject it: nothing is sent until you approve.
 PHONE_MAIL_REPLY_TO: Reply to: ana@mail.example, the sender of message R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Reply to: ana@mail.example, the sender of message R-17 of Wed 21/10/2026 09:30: Lunch on Friday
 PHONE_NOT_ALLOWED: You do not have permission for that here yet. It is given in the project's settings.
@@ -1164,8 +1167,10 @@ PROJECT_ASIDE_OTHERS: Your other projects work as usual: to use one, send "/proj
 PROJECT_NONE: No such project. Projects: Acme Launch, Beta Site.
 PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
+PR_CARD_TITLE: Pull request: Quarterly review
 PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PR_DOCUMENTS_WAIT: These documents are not part of this pull request. They only change in the project when you approve:
+PR_FILES_NOT_PLACED: This work also changed the files below, but the new text did not go into the project. Saying yes does not put it there. You can ask for those changes in a new request, once this work is in the project:
 PR_FILES_NOT_REVIEWED: These files changed after the last review, and no review read them as they are now. Read them before you approve:
 PR_FILES_SET_ASIDE: This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:
 PR_FILE_REMOVED: (removed)
@@ -1267,6 +1272,7 @@ REVIEW_LEFT_OPEN: The review of this work left points open: 3. They are listed b
 REVIEW_MAY_GO_BACK: In the terminal, you can also send the work back to be fixed and reviewed again.
 REVIEW_NOT_READ: It was not clear whether the review approves the work, so the work stopped here. Read the review below. You can release it anyway, cancel the request, or answer here to have the review done again.
 REVIEW_NOT_TESTED: We have not tested model-x, which does the review. Read its review with care.
+REVIEW_NO_LINE: The platform did not find, in the review, a serious problem on a line of a changed file, so the work cannot go back by itself.
 REVIEW_REPAIR_FAILED: The work went back after the review, but the fix did not finish, so the work stopped here. See below what the review found. You can release it anyway, cancel the request, or answer here to have the review done again.
 RM_ALREADY_BACK: Reminder 3 is already back.
 RM_BACK: Reminder #Wed 21/10/2026 13:00 is back as #Thu 22/10/2026 13:00.
@@ -1330,7 +1336,9 @@ RS_TIMEOUT: The search took too long and was stopped.
 RS_UNPROVEN: Take care: this search has not passed its tests on this model yet, so check the sources before relying on it.
 RUN_BUSY: The planning agent is answering another request. Send it again in a moment.
 RUN_CAP_RUNS: planner has used its <limit> runs of today. Nothing was started.
+RUN_CAP_RUNS_NONE: planner has no runs a day in the settings. Nothing was started.
 RUN_CAP_USD: planner has used its <limit> dollars of today. Nothing was started.
+RUN_CAP_USD_NONE: planner has no dollars a day in the settings. Nothing was started.
 RUN_DOCUMENTS_WAIT: This work has a new version of documents that were already in the project. They are listed at the end, and they only change when you release this work.
 RUN_FILES_CHANGED_MEANWHILE: Some files of this work did not go into the project, because they were changed there while the work was being done. They are listed at the end. Answer here to have the work done again from what is in the project now (the new version may replace it), or release it to go on without them.
 RUN_FILES_LEFT_OUT: Some files from an earlier try are not in this work, or went back to how they were before. They are listed at the end. Check that nothing here depends on what was left out.
@@ -1678,6 +1686,7 @@ WD_SUN: Sun
 WD_THU: Thu
 WD_TUE: Tue
 WD_WED: Wed
+WEEK_IMAGES_NOT_READY: 3 of 4 posts have no image that can go out. Lines of the calendar with no image: <missing>. With more than one image: <several>. With an image of the wrong size or type: <wrong>. Nothing was changed. Fix the image, leave only one in the results document, or write "text only" in that line, under "<column>". Then start this step again.
 WEEK_NETWORK_NO_IMAGES: openhora cannot prepare images for social-x yet. Cancel this week, or plan it for another network.
 WEEK_NETWORK_OTHER: The calendar is not for social-x. In docs/marketing/calendar.md, write social-x in the line "Network", then start this step again.
 WEEK_NETWORK_TWO: The calendar names more than one network. In docs/marketing/calendar.md, leave only social-x in the line "Network", then start this step again.

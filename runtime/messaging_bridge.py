@@ -537,11 +537,14 @@ class Bridge(shell_kit.Jobs):
 
     def for_reader(self, project: dict, item: dict, key: str) -> dict:
         """The decision as the card for `key` (a sender key) is drawn: the save of a file a sender sent also says, as a boolean, whether `key` is that sender
-        (`reader_sent_file`; the sender's account stays in the store, W4a). The review of a pull request that was not opened, and a review or question that carries `notes`, also carry `said_body`,
+        (`reader_sent_file`; the sender's account stays in the store, W4a). The review of a pull request that was not opened, and a review, question or acceptance that carries `notes`, also carry `said_body`,
         its text in the language of `key`: the card shows it, and its hash stays that of the stored `body` (REFUSAL-NOTE-3). Any other decision is returned as it is."""
         payload = item.get("payload") or {}
-        if (item.get("kind") == "review" and isinstance(payload.get("effect"), dict)) or (item.get("kind") in ("review", "question") and payload.get("notes")):
+        if (item.get("kind") == "review" and isinstance(payload.get("effect"), dict)) or (item.get("kind") in ("review", "question", "acceptance") and payload.get("notes")):
             return {**item, "said_body": self.ops.pending(project["path"], pending_id=item["id"], channel=CHANNEL, sender=key)["body"]}
+        if item.get("kind") == "effect" and any(line[:1] == ["CARD_MAIL_ONCE"] for line in payload.get("card") or []) and hasattr(self.ops, "card_takes_words") \
+                and not self.messenger.capabilities().get("actions_need_reply"):      # there no plain line changes a card
+            item = {**item, "takes_words": self.ops.card_takes_words(project["path"], item["id"], sender=key)}      # the card says so only while a line changes it
         if item.get("kind") != "effect" or item.get("effect_sender_only") is not True:
             return item
         asked = self.ops.pending(project["path"], pending_id=item["id"], reader=key)
