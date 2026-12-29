@@ -11,3 +11,5 @@
 **Alternatives rejected.** A new state "done in part" (every reader of the states would learn it). Asking the person to close the request (a second yes for something already decided). A rule for the week alone (a pull request has the same hole).
 
 **Heal.** `_refresh` runs in every resolving transaction, so a request left open earlier ends at the next one. No migration, no new sentence.
+
+**Difference from the task's wording.** The task said that a request with no `done` task ends `cancelled`. It ends so only when an effect was rejected: ending every request whose tasks are all cancelled would also change the pinned test of a stopped task, and no runtime path was found that reaches that shape. The supervising session agreed.
