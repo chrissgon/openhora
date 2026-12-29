@@ -151,6 +151,12 @@ Every key is optional. These are the defaults, except the agent, which is an exa
 
 An agent's daily limit (`max_runs_per_day`, `max_usd_per_day`) that is not written is 0, never unlimited. Change the file, then accept it (section 1).
 
+**At a daily limit nothing starts, also when you start it.** `run-next` and `run-task` say which limit was reached and give the command that goes past it, for that one run:
+
+```
+python3 runtime/cli.py run-next --project <project> --past-the-limit
+```
+
 **Nothing warns you about a higher limit, except `text_limit`,** which is on the list of section 3 when it goes up. Raising any other is accepted like any other change, with no list and no second hash: check the numbers yourself. The example above also turns on the marketing agent, which may then spend up to 2 dollars a day on a paid key.
 
 ## 5. Connect an account, or connect it again

@@ -328,7 +328,7 @@ def request(project: str, text: str, flow: str | None = None, title: str | None 
     return {**out, "flow": loaded["flow"]}
 
 
-def run_next(project: str, model: str | None = None) -> dict:
+def run_next(project: str, model: str | None = None, past_the_limit: bool = False) -> dict:
     """Run the next ready task of the project that the rules of the slots let in, in this process: one skill, once, on the
     model the choice gives (runtime/ops_models.py: the request's, the task's, the agent's fixed model, the project's
     default_model, else `auto`, the cheapest reliable pair). Other tasks may be running meanwhile (runtime/parallel.py decides
@@ -340,16 +340,16 @@ def run_next(project: str, model: str | None = None) -> dict:
     ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running.
     The board's kept releases are made first and listed under "released" (runtime/ops_board.py)."""
     word = ops_models.check_word(model, core.context(project)["cfg"] if model else None)
-    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word))
+    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word, past_the_limit))
 
 
-def run_task(project: str, task_id: int, model: str | None = None) -> dict:
+def run_task(project: str, task_id: int, model: str | None = None, past_the_limit: bool = False) -> dict:
     """Run one named task in this process (what the dispatcher starts as a child process of its own, one per task; a
     person uses run_next). It takes the task's lock, ends what dead processes left, and admits and claims the task under
     the claim lock (runtime/ops_runs.py). model is as in run_next. Returns what run_next returns, or {"ran": None, "reason",
     "held"} for a task that was refused: the terminal exits 4 for that, unless the reason is a word of the held tasks
     (runtime/dispatcher.py)."""
-    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model, core.context(project)["cfg"] if model else None))
+    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model, core.context(project)["cfg"] if model else None), past_the_limit=past_the_limit)
 
 
 def _provider_path(cfg: dict, cls: str, platform: str | None = None) -> str:
