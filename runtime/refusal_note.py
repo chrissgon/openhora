@@ -60,8 +60,9 @@ import workcopy  # noqa: E402  (the reasons a file of a run stays out)
 
 POST = ("HIDDEN_CHARACTERS", "HIDDEN_CHARACTERS_NEAR", "REFUSED_POST_NOT_ACCEPTED", "REFUSED_POST_SECRET", "REFUSED_POST_BLOCKED", "REFUSED_POST_PUBLISHED", "REFUSED_POST_IMAGE_CHANGED", "REFUSED_POST_MISSING", "REFUSED_POST_IMAGE_MISSING")
 NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull request: the review says nothing of one
+SET_ASIDE = "REFUSED_PR_STEP_CHANGED"      # the step of a pull request changed the work it was given: the one reason that is also the note of a card
 PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_TEXT_LACKS", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
-                         "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
+                         "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES", SET_ASIDE)
 KEYS = frozenset(POST + PULL_REQUEST)
 STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
 START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
@@ -71,6 +72,9 @@ UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody 
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
 WHOLE_MAX = 3      # how many notes one answer about the state says whole; the others stay cut
 PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?: > [\w.-]{1,60}:\d{1,7}){0,7})?")
+LISTS = {"PR_FILES_SET_ASIDE": "set_aside"}      # a sentence over a list of a pull request's card: the name of the list in the document the hash covers
+ASKING += (SET_ASIDE,)
+RUN += (SET_ASIDE,)
 VALUE_MAX = 60      # characters of one value
 NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
@@ -289,7 +293,22 @@ def _refused_opening(payload: dict) -> str:
     return opening(record["why"], record["said"]) + "\n\n"
 
 
+def _lists(item: dict, cfg, tag) -> dict:
+    """The card of a pull request with the sentences over its own lists (`payload.lists`, keys of LISTS) in the person's language. The hash covers the document, which holds
+    the lists and not the sentences. The text of the pull request stands above them and is never touched: the last place a sentence stands is the list's own."""
+    payload, body = item.get("payload"), item.get("body")
+    keys = payload.get("lists") if isinstance(payload, dict) else None
+    if item.get("kind") != "effect" or not isinstance(body, str) or not isinstance(keys, list):
+        return item
+    for key in (k for k in LISTS if k in keys):
+        before, found, after = body.rpartition(f"\n\n{phrases.en(key)}\n- ")
+        if found:
+            body = f"{before}\n\n{_text((key, {}), cfg, tag)}\n- {after}"
+    return {**item, "body": body}
+
+
 def decision(item: dict, cfg=None, tag=None) -> dict:
+    item = _lists(item, cfg, tag)
     payload = item.get("payload")
     notes, body = payload.get("notes") if isinstance(payload, dict) else None, item.get("body")
     allowed = item.get("kind") in ("review", "question") or (item.get("kind") == "effect" and notes == [[UNTESTED, {}]])

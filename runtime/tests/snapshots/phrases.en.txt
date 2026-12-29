@@ -1142,6 +1142,7 @@ PROJECT_NOW: Your lines go to Ana Lima. Projects: Acme Launch, Beta Site.
 PROJECT_SET: Your lines now go to Ana Lima.
 PR_DOCUMENTS_STAY: This request also wrote these documents. They are not part of this pull request and stay in the project:
 PR_DOCUMENTS_WAIT: These documents are not part of this pull request. They only change in the project when you approve:
+PR_FILES_SET_ASIDE: This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:
 PUB_NEXT_ACCOUNT_CHANGED: Next: the connected account is not the one you approved the post for, so nothing was published. Check which account is connected, then start the task again.
 PUB_NEXT_ALREADY_PUBLISHED: Next: nothing. The platform's record says this post was already published.
 PUB_NEXT_NOT_CONFIGURED: Next: connect the account that publishes, or connect it again if its connection ended, in the project's settings. Then start the task again.
@@ -1215,6 +1216,7 @@ REFUSED_PR_HIDDEN_NEAR: Its text holds characters nobody can see. Look near "mov
 REFUSED_PR_NOT_OPENED: The pull request was not opened.
 REFUSED_PR_NOT_SET_UP: This project does not say where its code is kept. Add that to the project's settings, then answer here to try again.
 REFUSED_PR_NO_CHANGES: It has no changes to send. Answer here with what to change.
+REFUSED_PR_STEP_CHANGED: This step may only write the text of the pull request, but it changed files of the project too. Nobody checked those changes, so they were left out: the list at the end says which files. Answer here to have the text written again. You can ask for those changes in a new request, once this work is in the project.
 REFUSED_PR_TEXT_FORM: Its text is not in the expected form. Answer here to have it written again.
 REFUSED_PR_TEXT_LACKS: Its text lacks a line that it must have, the one that begins with "one line of text". Answer here to have it written again.
 REFUSED_PR_TEXT_MISSING: It was not possible to be sure which text it should have. Answer here to have it written again.

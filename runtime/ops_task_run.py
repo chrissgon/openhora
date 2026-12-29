@@ -336,7 +336,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
                   if rel in entered_rels and skill_meta.matches(meta["inputs"], rel)]
         code, gate = None, known.get("gate")
         if entered.get("tracked") and ops_runs.code_task(meta):
-            code = _code_state(ctx, task, resume=not gate)
+            code = _code_state(ctx, task, resume=not gate, closed=_effect_kind(gate, meta["requires"]) is not None)
             if code.get("refused"):
                 return fail("internal", code["refused"])
             code["rules"], code["gate"] = rules, bool(gate)
@@ -361,6 +361,7 @@ def _run_body(ctx: dict, started: dict) -> dict:
             refused = kind.refusal(cfg, current)
             if refused:
                 return fail("internal", refused)
+            code["closed"] = meta["outputs"] + meta["updates"]      # what this step may still write: the change itself is closed
         note = getattr(kind, "prompt_note", None)      # what the platform will do, said by the gate's kind
         withheld = entered["withheld"] if ops_runs.code_task(meta) else {"tracked": [], "untracked": []}      # the names, never the content
         told = ["\n".join(lines) for lines in (changeset.protected_note(cfg, entered["tracked"], skill == autonomy.REVIEW_SKILL) if ops_runs.code_task(meta) else [], refusal_note.withheld_lines(withheld), *((note(cfg, current), earlier_answers.checked(_report_of(ctx, task, current, (code or {}).get("project_commit")))) if note else ())) if lines]
@@ -556,6 +557,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             notes.append(["RUN_FILES_REFUSED" if summary.get("kept") else "RUN_FILES_REFUSED_AGAIN", {}])
         if not gate and any(r["reason"] == changeset.PROTECTED for r in summary.get("refused") or []):
             notes.append(["RUN_FILES_PROTECTED" if summary.get("can_go_without") else "RUN_FILES_PROTECTED_NOW", {}])
+        if summary.get("set_aside") and ending != "gate":      # at the gate, _effect_or_review says it
+            notes.append([refusal_note.SET_ASIDE, {}])
         if not gate and summary.get("left_out"):
             notes.append(["RUN_FILES_LEFT_OUT", {}])
         # never on a card whose text is asked or approved; a gate's decision says it in _effect_or_review
@@ -737,6 +740,8 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     mismatch = kind.mismatch(parsed, cfg, task) if parsed is not None else None
     if kind is None:
         reason, said = f"the gate's word {effect!r} names nothing that code can do", (refusal_note.NO_KIND, {})
+    elif stored.get("set_aside") and not ops_send_back.told_of_set_aside(ctx, task):      # its text may speak of what was left out: said once on a card of its own, then on the approval
+        reason, said = "the step changed files that were closed to it", (refusal_note.SET_ASIDE, {})
     elif not gate_found.get("recovered"):
         reason, said = f"the payload was not recovered: {gate_found.get('why')}", ("REFUSED_PR_TEXT_MISSING", {})
     elif parsed is None:
@@ -788,10 +793,12 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
     stay = [path for path in _left_in_project(ctx, task, chosen) if path not in {w["path"] for w in waiting}]
     if stay:      # the documents of the request that are not part of what is sent
         doc = {**doc, "left_in_project": stay}
+    if stored.get("set_aside"):
+        doc = {**doc, "set_aside": stored["set_aside"]}
     path, digest = effects.write(dest, doc)
     payload = {**decision["payload"], "effect_file": path, "changeset_file": os.path.join(chosen["dir"], changeset.JSON_FILE),
                "changeset_dir": chosen["dir"], "payload_file": gate_found["payload_file"],
-               "effect": {"opened": True, **kind.summary(doc)}}
+               "effect": {"opened": True, **kind.summary(doc)}, **({"lists": lists} if (lists := [key for key, name in refusal_note.LISTS.items() if doc.get(name)]) else {})}
     notes = [n for n in payload.pop("notes", None) or [] if n[0] == refusal_note.UNTESTED]      # the one note such a card carries, above what the hash covers
     if notes:
         payload["notes"] = notes
@@ -968,7 +975,7 @@ def _named(paths: list) -> str:
     return ", ".join(shown) + (f" and {len(paths) - NAMED_MAX} more" if len(paths) > NAMED_MAX else "")
 
 
-def _code_state(ctx: dict, task: dict, resume: bool = False) -> dict:
+def _code_state(ctx: dict, task: dict, resume: bool = False, closed: bool = False) -> dict:
     """What a run whose copy holds versioned files starts from: {"project_commit", "current"}, or {"refused": why}. A change set is made against one commit of the project (choice K4): the run is refused while the
     project's tracked files have uncommitted changes, and when the request's current change set no longer fits the
     project (_stopped_by). Two files are left out of that check: the state file, which never travels in a change set
@@ -985,6 +992,9 @@ def _code_state(ctx: dict, task: dict, resume: bool = False) -> dict:
     commit = head.stdout.strip()
     try:
         dirs = _request_run_dirs(ctx, task["parent_id"])
+        if closed:      # the step of a pull request never starts from a set of its own: a try made before the work was closed to it may have stored one
+            own = {r["run_dir"] for r in core._stored(ctx, ctx["store"].task_runs_list, task["id"])}
+            dirs = [folder for folder in dirs if folder not in own]
         # resume: the task's own refused set, whole (never for a task with a gate)
         start = changeset.kept(dirs, task["id"]) if resume else None
         if start is not None and _stopped_by(project, start, commit):      # against its own commit: the person's text wins
@@ -1090,6 +1100,9 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         made = changeset.compute(dest, result.get("base_commit"), entered["tracked"], facts, checks,
                                  protected=sources.protected_paths(ctx["cfg"]), project=ctx["cfg"]["project"],
                                  copied=entered["base"], rules=code.get("rules"), start=current)
+        aside = ops_send_back.set_aside(code["closed"], made, current) if code.get("closed") is not None else []
+        if aside:      # the set stays the one the step was given: the pull request takes nothing else
+            made.update({key: current[key] for key in ("files", "removed", "sha256")}, refused=[], blocked=False)
         left = _left_out(code.get("absent") or {}, made, current, entered["base"])
         if made["refused"]:
             changeset.good_part(made, current, entered["base"])
@@ -1111,12 +1124,13 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
         return {"summary": {"error": why}, "text": why[0].upper() + why[1:] + ".", "versioned": []}
     summary = {"file": file, "sha256": made["sha256"], "project_commit": code["project_commit"] if file else (current or {}).get("project_commit"), "files": len(made["files"]), "removed": len(made["removed"]),
                "blocked": made["blocked"], "kept": made.get("kept", False), **({"can_go_without": True} if made.get("can_go_without") and not code["gate"] else {}), "refused": [{**item, "path": hidden_text.shown_path(item["path"])} for item in made["refused"]],
-               **({"left_out": _shown(left)} if left else {})}
+               **({"left_out": _shown(left)} if left else {}), **({"set_aside": [hidden_text.shown_path(p) for p in aside]} if aside else {})}
     lines = [f"Change set: {len(made['files'])} file(s), {len(made['removed'])} removed"
              + (", blocked" if made["blocked"] else "") + (f", sha256 {made['sha256']}" if file else ", unchanged")]
     lines += [f"- {item['change']}: {hidden_text.line_path(item['path'])}" + (" (executable)" if item["executable"] else "") for item in made["files"]]
     lines += [f"- removed: {hidden_text.line_path(rel)}" for rel in made["removed"]]
     listed = [f"- refused: {hidden_text.line_path(item['path']) or '(the whole set)'}: {item['reason']}" for item in made["refused"]]
+    listed += [f"- left out, changed by this step: {hidden_text.line_path(path) or '(the whole set)'}" for path in aside]
     listed += [f"- {changeset.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in left]
     if len(listed) > refusal_note.LISTED_MAX:
         listed = listed[:refusal_note.LISTED_MAX] + [f"- and {len(listed) - refusal_note.LISTED_MAX} more"]

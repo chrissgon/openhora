@@ -405,7 +405,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
        unclassified reply; a gate): hold;
     3. a `done` whose reason says no file changed: hold;
     4. its change set is blocked, or could not be computed (nothing of the run entered the project), or an earlier try's
-       work is left out of it: hold;
+       work is left out of it, or the step of a pull request changed the work closed to it (`set_aside`): hold;
     4c. a text the run had for the project is not there: a declared file stayed out for any reason but that the run
        deleted it, or a text that waited for the yes can no longer be placed (payload "not_placed"):
        hold, in every mode, and before a review can be sent back;
@@ -433,7 +433,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     if str(payload.get("why") or "").startswith(NO_CHANGE):
         return "hold"
     made = payload.get("changeset") or {}
-    if made.get("blocked") or "error" in made or made.get("left_out"):      # what an earlier try lost is for a person to check
+    if made.get("blocked") or "error" in made or made.get("left_out") or made.get("set_aside"):      # what an earlier try lost is for a person to check
         return "hold"
     if payload.get("not_placed"):
         return "hold"

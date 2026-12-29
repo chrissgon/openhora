@@ -1,0 +1,7 @@
+{
+  "package": "real-job-3-repairs-0",
+  "table": {
+    "REFUSED_PR_STEP_CHANGED": "This step may only write the text of the pull request, but it changed files of the project too. Nobody checked those changes, so they were left out: the list at the end says which files. Answer here to have the text written again. You can ask for those changes in a new request, once this work is in the project.",
+    "PR_FILES_SET_ASIDE": "This step also changed these files. Nobody checked those changes, so they are not in this pull request. The text above may speak of them: read it before you approve:"
+  }
+}

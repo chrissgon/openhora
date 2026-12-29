@@ -158,6 +158,22 @@ def second_look(ctx: dict, task: dict) -> str:
     return ""
 
 
+def set_aside(own, made: dict, start: dict) -> list:
+    """Every path a step to which the work is closed (the one that prepares the pull request) changed in it, or tried to: `made` held
+    against `start`, the set the step was given, and what was refused of it. [] when it moved only files it may write (`own`)."""
+    refused = [r["path"] for r in made["refused"]]
+    if not changed(own, [(made, start)]) and all(skill_meta.matches(own, p) for p in refused):
+        return []
+    return sorted({*changed((), [(made, start)]), *refused})
+
+
+def told_of_set_aside(ctx: dict, task: dict) -> bool:
+    """Whether the person already answered a card of this task that said its changes were left out. A check the step runs may write a new file each time: without
+    this, no answer would ever reach the approval."""
+    return any(p["resolution"] == "answered" and ((p.get("payload") or {}).get("changeset") or {}).get("set_aside")
+               for p in core._stored(ctx, ctx["store"].pending_list, "resolved", task["id"]))
+
+
 def actions(item: dict, words: list) -> list:
     """The resolution words of an open decision: a review whose card may be sent back also takes `sent_back`, and one whose change set nobody
     may release (changeset.held_back) does not take `released`, unless the person may go on without its refused files."""

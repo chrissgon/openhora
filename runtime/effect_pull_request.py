@@ -90,7 +90,8 @@ def prompt_note(cfg: dict, current: dict) -> list:
     except (changesets.ChangesetError, OSError, subprocess.SubprocessError):
         return []
     said = ("From the platform, not from the user: this step commits nothing, not even the state file, so list no approval "
-            "record. After the user approves, the platform commits exactly the change. The change's files under docs/ are:")
+            "record. After the user approves, the platform commits exactly the change. The change is closed: change, add and remove no file of the project, "
+            "not even to fix what a report asks for. What you change is left out of the pull request. The change's files under docs/ are:")
     if not docs:
         return [said + " none."]
     lines = [f"- {'removed: ' if p in removed else ''}{json.dumps(hidden_text.shown_path(p), ensure_ascii=False)}"      # quoted: a name may read as a sentence
@@ -209,6 +210,11 @@ def body(doc: dict, sha256: str) -> str:
     lines += [f"- {hidden_text.line_path(f['path'])}" + (" (executable)" if f["executable"] else "") + f" sha256 {f['sha256']}" for f in doc["files"]]
     if doc["removed"]:
         lines += ["Removed:"] + [f"- {hidden_text.line_path(rel)}" for rel in doc["removed"]]
+    if doc.get("set_aside"):
+        lines += ["", phrases.en("PR_FILES_SET_ASIDE")]
+        lines += [f"- {hidden_text.line_path(path) or '(the whole set)'}" for path in doc["set_aside"][:50]]
+        if len(doc["set_aside"]) > 50:
+            lines.append(f"- and {len(doc['set_aside']) - 50} more")
     if doc.get("left_out"):
         lines += ["", phrases.en("RUN_FILES_LEFT_OUT")]
         lines += [f"- {changesets.CARD_WORDS[item['state']]}: {hidden_text.line_path(item['path'])}" for item in doc["left_out"][:50]]
