@@ -1308,6 +1308,7 @@ RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no f
 RUN_FILES_REFUSED_AGAIN: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Responda aqui e o trabalho será feito de novo.
 RUN_FILES_REFUSED_CHOICE: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Libere para seguir sem eles, ou responda aqui com o que deve mudar.
 RUN_FILES_WITH_A_KEY: O projeto tem arquivos que parecem ter uma chave, então esta tarefa não os recebeu. Eles estão listados no fim. Um teste que falhou aqui pode passar no seu projeto.
+RUN_IMAGE_SMALL_TEXT: Há texto nestas imagens pequeno demais para ler no celular. Olhe as imagens antes de dizer sim.
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.

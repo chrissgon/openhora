@@ -329,6 +329,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/shell_kit.py` | What the two network-free shells of the operations layer share: the local service (runtime/service.py) and the MCP mode (runtime/mcp.py). |
 | `runtime/simple_router.py` | The simple router: it only chooses the work, with calls with no tools over a tested list (package SR-2). |
 | `runtime/skill_meta.py` | What a skill declares in its frontmatter, read for the runtime: the artifact lists, the requirement classes, the side effects and the version. |
+| `runtime/small_text.py` | Text too small on a post's image, told on the card of the run that made it (package S6). |
 | `runtime/snapshot_text.py` | The text of a mail snapshot and of a calendar snapshot (package RT-1, SPEC-SECRETARY-INTEGRATIONS sections 2.1 to 2.3). |
 | `runtime/sound_guide.py` | The sound guide of a new video, read as data (package VQ-P5-4a, decision `docs/decisions/2026-12-13-vq-p5-4-sound-guide.md`): `shared/references/video-sound.json`, whose prose is `video-sound.md`. |
 | `runtime/source_names.py` | The plain name a phone shows for a mail or calendar source (package BL5D): "Gmail", "Outlook", "Agenda do Google"; never `caixa-gmail`. |
