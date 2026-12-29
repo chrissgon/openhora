@@ -55,9 +55,9 @@ def ending(skill: str, reply: str, asks_left: bool = True) -> str:
     return endings.classify(reply, WROTE, [], [], [], facts=facts)[0]
 
 
-@pytest.mark.parametrize("skill, reply", [("eng-unit-tests", TESTS_REPLY), (IMPLEMENT, IMPLEMENT_REPLY)])
-def test_the_two_replies_that_went_on_do_not_end_as_done(skill, reply):
-    assert ending(skill, reply, asks_left=False) == "done"      # what happened in the measured run
+@pytest.mark.parametrize("skill, reply, alone", [("eng-unit-tests", TESTS_REPLY, "unclassified"), (IMPLEMENT, IMPLEMENT_REPLY, "done")])
+def test_the_two_replies_that_went_on_do_not_end_as_done(skill, reply, alone):
+    assert ending(skill, reply, asks_left=False) == alone      # both ended `done` in the measured run; the first asks before its last sentence (#1594)
     assert ending(skill, reply) == "unclassified"               # asked, and it did not say
     assert ending(skill, reply + "\n\nLeft undone: the card and its tests.") == "draft_with_questions"
 
@@ -90,7 +90,7 @@ def test_the_line_changes_no_archived_ending_but_done():
     for raw in CORPUS.read_text(encoding="ascii").splitlines():
         row = json.loads(raw)
         own = facts.setdefault(row["skill"], manifest.ending_facts(str(st.REPO), row["skill"]))
-        before = endings.classify_line(row, own)[0]
+        before = endings.classify_line(row, dict(own, line_decides=True))[0]      # without the rule of #1594: the line decides
         read = lambda more: endings.classify_line({**row, "response": row["response"] + more}, dict(own, asks_left=True))[0]
         assert read("\n\nLeft undone: none") == before, row["id"]
         assert read("\n\nLeft undone: the card") == ("draft_with_questions" if before == "done" else before), row["id"]
@@ -410,7 +410,7 @@ def test_a_cut_card_shows_the_line_exactly_once(documents, name, reply, after):
     assert whole[0] == line or (len(line) > 500 and line.startswith(whole[0][:-1]))
 
 
-def test_a_step_whose_draft_passes_gets_no_note_that_the_work_stopped(tree):
+def test_a_step_whose_draft_passes_is_not_told_that_the_work_stopped(tree):
     (tree["tree"] / "flows" / "p-passes.json").write_text(json.dumps({"flow": "p-passes", "title": "p-passes", "tasks": [
         {"key": "one", "skill": IMPLEMENT, "title": "one", "text": "do it.", "depends_on": [], "draft_passes": True},
         {"key": "two", "skill": "demo-code", "title": "two", "text": "do it.", "depends_on": ["one"]}]}))
@@ -421,7 +421,23 @@ def test_a_step_whose_draft_passes_gets_no_note_that_the_work_stopped(tree):
     ctx = ops_core.context(path)
     card = next(p for p in ops_core._stored(ctx, ctx["store"].pending_list, "resolved") if p["title"].startswith(IMPLEMENT))
     assert card["payload"]["ending"] == "draft_with_questions" and states(path, request)["one"] == "done"
-    assert not {"STEP_LEFT_A_PART", "STEP_DID_NOT_SAY"} & set(note_of(card))
+    assert note_of(card) == ["STEP_LEFT_A_PART_MAY_PASS"] and "stopped" not in phrases.en("STEP_LEFT_A_PART_MAY_PASS")
+
+
+@pytest.mark.parametrize("language", ["en", "pt-BR"])
+def test_a_step_whose_draft_passes_says_what_is_missing_where_the_mode_makes_it_wait(tree, tmp_path, monkeypatch, language):
+    (tree["tree"] / "flows" / "p-passes.json").write_text(json.dumps({"flow": "p-passes", "title": "p-passes", "tasks": [
+        {"key": "one", "skill": IMPLEMENT, "title": "one", "text": "do it.", "depends_on": [], "draft_passes": True}]}))
+    (tree["adapter"] / f"{IMPLEMENT}.1.sh").write_text("echo v2 > src/app.py\n")
+    (tree["adapter"] / f"{IMPLEMENT}.1.reply").write_text(IMPLEMENT_REPLY + "\n\n" + MISSING)
+    path, _request = start(tree, "p-passes", mode=None)      # every step waits for the person
+    ops.run_next(path)
+    card = opened(path)[0]
+    assert (card["payload"]["ending"], note_of(card)) == ("draft_with_questions", ["STEP_LEFT_A_PART_MAY_PASS"])
+    texts, reply = phoned(path, card, tmp_path, monkeypatch, language, {"buttons": True, "documents": True})
+    assert phrases.text("STEP_LEFT_A_PART_MAY_PASS", {"language": language}) in texts[-1]
+    reply("Write the check too.")
+    assert ops.pending(path, card["id"])["resolution"] == "answered"
 
 
 def test_a_step_whose_draft_passes_keeps_the_note_when_it_still_waits(tree):

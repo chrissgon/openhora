@@ -414,10 +414,12 @@ CHG_LARGE: the old file is too large to be searched for keys, so its lines are n
 CHG_LINE_CODED: Characters nobody can see in the line above, written as codes: 3
 CHG_LINE_LAST: (the file ends with no line break)
 CHG_LINE_MASKED: line not shown: it looks like it holds a key
+CHG_LINE_MORE: Show 3 more characters
 CHG_LINE_PROJECT: before, this was another project inside this one, at the version 0123456789abcdef
 CHG_LONG: All the lines together are too long to show at once. Read one file at a time: add --file and its path.
 CHG_MASKED: Lines not shown because they look like they hold a key: 3
 CHG_NOT_TEXT_OF_REFUSED: A refused version of a file is not part of the change. Only its name and the reason are shown.
+CHG_ON_THE_PAGE: To read the changed lines, open this card on the page.
 CHG_REFUSED_COMMIT: The project no longer has the version this change was made from (<commit>), so nothing is shown.
 CHG_REFUSED_DIFFERENT: The files kept for card 42 are not the ones the card was made with, so nothing is shown.
 CHG_REFUSED_FILE: The file docs/notes.md was refused and is not part of the change of card 42: the file is too large.
@@ -694,6 +696,7 @@ LEVEL_SECURITY: This change touches security, so it cannot be small.
 LEVEL_SMALL: Small: make the change, then the pull request.
 LEVEL_STANDARD: Standard: fewer steps, with no separate review.
 LEVEL_YOURS: You chose this size.
+LEVEL_YOURS_SECURITY: This change touches security. You chose this size.
 LINE_BROKE: Something went wrong, and I may not have finished what you asked. Before you send it again, send "/pending" to see what waits for you.
 LP_AGAIN_REJECT: I sent the approval request #42 again. To reject it, tap its button, or say "no" right after it.
 LP_AGAIN_RELEASE: I sent delivery #42 again. To release it, use its button.
@@ -1019,6 +1022,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Open the page
 PAGE_LINE: Act on it on the platform's page.
+PBH_AFTER: After you publish it, tell me the post's address.
+PBH_HEAD_COMMENT: First comment
+PBH_HEAD_IMAGE: Image
+PBH_HEAD_TEXT: Text
+PBH_NONE: There is no post for you to publish by hand.
+PBH_NOT_READY: Not ready: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: To publish by hand: 3. The next one: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: To publish by hand: 3.
+PBH_READY: 3 posts are ready for you to publish by hand.
+PBH_SIDE_HIGH: high
+PBH_SIDE_WIDE: wide
+PBH_STATE_LATE: late
+PBH_STATE_POSTED: posted
+PBH_STATE_TO_POST: to post
+PBH_WHY_NO_IMAGE: its image was not made
+PBH_WHY_SIZE: the image is <found> pixels <side>, and it must be <allowed>
 PEND_CARD_TITLE: Question from the assistant
 PEND_DISMISS_REPLY: To dismiss one, reply to its message with "/reject" and its number.
 PEND_DISMISS_TYPED: To dismiss one, send "/reject" and its number.
@@ -1196,6 +1216,7 @@ REFUSED_PR_NOT_OPENED: The pull request was not opened.
 REFUSED_PR_NOT_SET_UP: This project does not say where its code is kept. Add that to the project's settings, then answer here to try again.
 REFUSED_PR_NO_CHANGES: It has no changes to send. Answer here with what to change.
 REFUSED_PR_TEXT_FORM: Its text is not in the expected form. Answer here to have it written again.
+REFUSED_PR_TEXT_LACKS: Its text lacks a line that it must have, the one that begins with "one line of text". Answer here to have it written again.
 REFUSED_PR_TEXT_MISSING: It was not possible to be sure which text it should have. Answer here to have it written again.
 REJECTED: Rejected #42.
 RELEASED: Released #42.
@@ -1332,6 +1353,7 @@ STEP_ANSWER_OTHER: This asks for a yes or a no. Nothing was changed.
 STEP_ANSWER_TOPICS: This asks for a yes or a no. To change the topics, say no and write what to change.
 STEP_DID_NOT_SAY: This step did not say whether it finished all of its work, so the work stopped here. Read below what it did. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART: This step says that part of its work is not done, so the work stopped here. The end of its text says what is missing. You can release it anyway, cancel the request, or answer here to have the step go on.
+STEP_LEFT_A_PART_MAY_PASS: This step says that part of its work is not done. The end of its text says what is missing. If it waits for you, you can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_START_AGAIN: Start this step again. If it stops in the same place, cancel this request.
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
@@ -1339,10 +1361,21 @@ TAP_REPLACED: This card was replaced by a newer one, so nothing was done. Use th
 TASK_COST_PAUSED: The limit of the account that runs the model was reached in the middle of this task. It used about <spent> of <limit> dollars, and what is left is too little to do the work again. Nothing was kept. If you start it again later, it can use up to <limit> dollars more.
 TASK_COST_STOPPED: This task stopped so as not to go over its cost limit. It used about <spent> of <limit> dollars and did not finish. Nothing was kept. If you start it again, it can use up to <limit> dollars more.
 TASK_COST_UNKNOWN: This task stopped in the middle, and it was not possible to know how much of its <limit> dollars it used. So as not to go over the limit, it did not start again by itself. Nothing was kept. If you start it again, it can use up to <limit> dollars more.
+TASK_DAY_MONEY: This task stopped because its agent reached the amount it may spend today. It did not finish, and nothing entered your project. Tomorrow the agent has its full daily amount again, and you can start the task again. If the work is large, or to go on today, first raise the amount this agent may spend in a day, in the project's settings.
 TASK_LIMIT_TOKENS: This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_TOKENS_FILES: This task stopped because it reached the most that one task may use. It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
 TASK_LIMIT_USD_FILES: This task stopped because it reached the most that one task may use (<limit> USD). It did not finish, and nothing entered your project. Unfinished files it had written, kept apart: 3. If you start it again as it is, it will probably stop at the same point. Try asking for a smaller part of the work.
+TEAM_STARTED: This plan fits the limit you approved, so the work has already started. This request can use up to <usd> dollars. To stop everything: /cancel move the review
+TEAM_WAITS: This plan is outside your limit: it is the only free slot. Nothing has started. It waits for your approval.
+TEAM_WHY_AGENT: the agent planner is not in the limit
+TEAM_WHY_COST: the cost of a task cannot be known
+TEAM_WHY_OTHER: this kind of request always waits for you
+TEAM_WHY_PART: a part of the request has no plan, or a file is missing
+TEAM_WHY_SECURITY: the change may touch security
+TEAM_WHY_SKILL: a task uses a skill that is not in the limit
+TEAM_WHY_STOPPED: the agent planner is stopped
+TEAM_WHY_WEB: a task reads your files and uses the internet
 TEXT_LIMIT_FILE_LEFT: The file that came with it was not kept.
 TEXT_LIMIT_POINT: ,
 TEXT_LIMIT_WAY_FILES: Send it in shorter parts, or as a file.

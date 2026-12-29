@@ -9,7 +9,7 @@ runtime/simple_router.py builds the prompt, checks an answer and writes it as ro
 and reads the quick answer. This file makes the calls, compares the two answers and shapes what comes back:
 
   run(ctx, ...)         two calls with no tools at the same time, and one more for each refused answer; a route only when
-                        both name it. When one reads a question, a third call gives the quick answer. The result has the shape
+                        both name it, or one names a flow and the other a step of it (wider). When one reads a question, a third call gives the quick answer. The result has the shape
                         of lab.run_skill, with `response` = the route lines or the answer, `raw` (the first call's last reply),
                         `note` (the words a delivery that names no route shows), `rest`, `why` (of an answer that names no
                         route) and `direct` (the quick answer, or ""). With the switch of the size on (size_on), a route
@@ -45,6 +45,7 @@ import ops_sources
 import language
 import lab
 import phrases
+import plan
 import quick_answer
 import router
 import simple_router
@@ -104,6 +105,26 @@ def _has_sizes(choice: str, offer: list) -> bool:
     except flow_files.FlowError:    # the plan says why
         return False
     return any(tasks != every[0] for tasks in every)
+
+
+def wider(answers: list, offer: list, sized: bool):
+    """The place in answers, two that name different choices, of the one that names a flow of the project, when the other names a
+    skill that flow runs (in its own tasks or in the steps of its large form) and so says the same work, less of it: it leaves a
+    `rest`, or, with sized (the size is read next, so a small change stays one task), it is a writer of code (plan.CODE_WRITERS).
+    None for any other two: a skill alone with nothing left may be all that was asked."""
+    for at, one in enumerate(answers):
+        step, name = answers[1 - at], one["choice"][len(router.FLOW_PREFIX):]
+        if not any(e["id"] == one["choice"] and e["here"] and e["shape"] == "flow" for e in offer) \
+                or not (step["rest"] or sized and step["choice"] in plan.CODE_WRITERS and _has_sizes(one["choice"], offer)):
+            continue
+        try:
+            steps = (flow_files.levels_of(name, core.ROOT) or {}).get("one_job_steps")
+            skills = {t.get("skill") for flow in (name, steps) if flow for t in flow_files.load(flow, core.ROOT)["tasks"]}
+        except flow_files.FlowError:    # the plan says why
+            continue
+        if step["choice"] in skills:
+            return at
+    return None
 
 
 def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered, instructions: str, model: str, budget,
@@ -200,10 +221,16 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
                     "reported": lab.reported_usage(dest)}
         return {**_lined(out, answer, None, offer), "response": answer, "direct": answer}
     first, second = (answer for answer, _ in read_of)
+    raw = results[0]["response"]
+    if None not in (first, second) and first["choice"] != second["choice"]:
+        at = wider([first, second], offer, not decided and len(rounds) == 1 and size_on(model))
+        if at is not None:
+            first = second = (first, second)[at]
+            raw = results[at]["response"]
     if first is None or second is None or first["choice"] != second["choice"]:
         choices = ", ".join(UNUSABLE if a is None else a["choice"] for a in (first, second))
         return _lined(out, results[0]["response"], None, offer, why=f"{NO_ROUTE} ({choices})")
-    lined = _lined(out, results[0]["response"], first, offer)
+    lined = _lined(out, raw, first, offer)
     # One asked once more reads no size: a run keeps CALLS calls.
     if decided or len(rounds) > 1:
         return lined
@@ -222,7 +249,7 @@ def run(ctx: dict, request: dict, text: str, offer: list, dest: str, *, answered
     if not made:
         return lined
     out = _total([*rounds, made], results, dest)
-    return {**_lined(out, results[0]["response"], first, offer), **({} if level is None else {"level": level})}
+    return {**_lined(out, raw, first, offer), **({} if level is None else {"level": level})}
 
 
 def _move_up(dest: str) -> None:

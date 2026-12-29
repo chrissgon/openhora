@@ -133,14 +133,20 @@ def test_a_link_named_payload_md_is_never_read(tmp_path):
 
 def test_a_payload_in_the_skills_form_parses_and_any_other_form_does_not():
     parsed = effect_pull_request.parse(PAYLOAD)
-    assert parsed == {"repository": "example-org/web", "base": "main", "head": "wb/request-1",
+    assert parsed == {"base": "main", "head": "wb/request-1",
                       "title": "feat(installer): carry the providers", "body": "What changes.\n\nWhy it changes."}
     bare = PAYLOAD.replace("```text\n", "").replace("```\n", "").replace("Commits:\n- 1a2b3c4 Carry the providers\n", "")
     assert effect_pull_request.parse(bare)["head"] == "wb/request-1"
+    assert effect_pull_request.parse(bare.partition("\n")[2]) == effect_pull_request.parse(bare), "the configuration names the repository, never this line"
     for broken in (PAYLOAD.replace("Repository:", "Repo:"), PAYLOAD.replace("Base ← head: main ← wb/request-1", "Base: main"),
                    PAYLOAD.replace("Title: ", "Subject: "), PAYLOAD.replace("Body:\n", "Body: inline\n"),
                    "Some text before\n" + PAYLOAD, PAYLOAD.replace("What changes.\n\nWhy it changes.\n", "")):
         assert effect_pull_request.parse(broken) is None, broken
+
+
+@pytest.mark.parametrize("gone, line", [("Base ← head:", "Base ← head:"), ("Title:", "Title:"), ("Body:", "Body:"), ("Repository:", ""), ("Commits:", "")])
+def test_the_line_a_text_lacks_is_named(gone, line):
+    assert effect_pull_request.lacks("\n".join(x for x in PAYLOAD.split("\n") if not x.startswith(gone))) == line
 
 
 def test_a_gate_task_sees_the_change_set_as_one_commit_on_a_branch_over_its_base(tree):

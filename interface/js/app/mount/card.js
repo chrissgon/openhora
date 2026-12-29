@@ -130,6 +130,7 @@ export function createDecision({ redraw, onNext }) {
   const state = {
     busy: /** @type {string | null} */ (null), failure: /** @type {Failure | null} */ (null), plain: false, choosing: false,
     done: /** @type {string | null} */ (null), reopened: false, handed: /** @type {string | null} */ (null),
+    changes: /** @type {import("../../blocks/decision-card.js").ChangesState} */ ({}),
   };
 
   function release() {
@@ -172,7 +173,7 @@ export function createDecision({ redraw, onNext }) {
     generation += 1;
     project = p;
     id = d;
-    state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false; state.handed = null;
+    state.busy = null; state.failure = null; state.plain = false; state.choosing = false; state.done = null; state.reopened = false; state.handed = null; state.changes = {};
     restored = false;
     if (p && d !== null && typeof next.api.status === "function") statusHandle = next.reads.use({ project: p, read: "status" }, next.api.status, p);
     // a client without the read (a stand-in of a test) draws no card, as a decision not read yet
@@ -272,6 +273,7 @@ export function createDecision({ redraw, onNext }) {
       failure: state.failure || (state.choosing && flowsFailed ? failureOf(flowsFailed, "choose-flow") : null)
         || (state.done && unread ? { text: readFailureOf(unread, goneWords("decision", it.id), acceptedOf(c, p)).text } : null), flows: listed, choosing: state.choosing,
       plain: state.plain, done: state.done, reopened: state.reopened, handed: state.handed,
+      changes: typeof c.api.changes === "function" ? state.changes : null,
     });
     if (card && before) card.typed = before;
     // two projects can hold a decision of the same id: the card is known by both
@@ -461,6 +463,32 @@ export function createDecision({ redraw, onNext }) {
     redraw();
   }
 
+  /**
+   * "Show the changes" (`GET …/pending/{id}/changes`), read when it is pressed and kept for as long as the card is held: the change set of a decision
+   * never changes. With `path`, the lines of one file of a change that is too long to be read at once.
+   * @param {number} cardId @param {string} [path]
+   */
+  async function showChanges(cardId, path) {
+    const it = item();
+    const c = ctx;
+    const p = project;
+    if (!it || !c || !p || it.id !== cardId) return;
+    const mine = generation;
+    const put = (/** @type {{ busy?: boolean, failure?: Failure | null, diff?: string, found?: Record<string, any> }} */ now) => {
+      state.changes = path === undefined ? now : { ...state.changes, parts: { ...state.changes.parts, [path]: now } };
+      redraw();
+    };
+    put({ busy: true });
+    try {
+      const found = /** @type {Record<string, any>} */ (await (path === undefined ? c.api.changes(p, cardId) : c.api.changes(p, cardId, { file: path })));
+      if (mine === generation) put(path === undefined ? { found } : { diff: String(found.diff || "") });
+    } catch (e) {
+      // an error of the service itself: the words of a read, since nothing was sent (the card's own are for a word it sent)
+      const broke = /** @type {{ status?: number }} */ (e || {}).status === 500;
+      if (mine === generation) put({ failure: broke ? { text: readFailureOf(/** @type {{ status?: number }} */ (e)).text } : failureOf(e) });
+    }
+  }
+
   /** The card's handlers the controller answers (the host adds Close and Back). */
   const handlers = {
     onAnswer: (/** @type {number} */ cardId, /** @type {string} */ word, /** @type {AnswerPayload} */ payload) => { answer(cardId, word, payload); },
@@ -481,6 +509,7 @@ export function createDecision({ redraw, onNext }) {
     onOpenPath: (/** @type {string} */ path) => { copy(path); },
     onNext: () => onNext(),
     onReopen: (/** @type {number} */ cardId) => { reopen(cardId); },
+    onChanges: (/** @type {number} */ cardId, /** @type {string | undefined} */ path) => { showChanges(cardId, path); },
     // a body of a question, an acceptance and a review, and the planning agent's reply, drawn by the page's one renderer (nodes only; raw HTML stays text)
     markdown: (/** @type {string} */ value) => /** @type {HTMLElement} */ (renderMarkdown(value)),
     agentHref: (/** @type {string} */ agent) => (project ? agentHash(project, agent) : "#"),

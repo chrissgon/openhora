@@ -56,12 +56,12 @@ import steps  # noqa: E402  (note_text: the note a failure record makes)
 
 POST = ("HIDDEN_CHARACTERS", "HIDDEN_CHARACTERS_NEAR", "REFUSED_POST_NOT_ACCEPTED", "REFUSED_POST_SECRET", "REFUSED_POST_BLOCKED", "REFUSED_POST_PUBLISHED", "REFUSED_POST_IMAGE_CHANGED", "REFUSED_POST_MISSING", "REFUSED_POST_IMAGE_MISSING")
 NO_KIND = "REFUSED_GATE_NO_KIND"      # the task's gate is not one of a pull request: the review says nothing of one
-PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
+PULL_REQUEST = (NO_KIND, "REFUSED_PR_HIDDEN", "REFUSED_PR_HIDDEN_NEAR", "REFUSED_PR_TEXT_MISSING", "REFUSED_PR_TEXT_FORM", "REFUSED_PR_TEXT_LACKS", "REFUSED_PR_NOT_SET_UP", "REFUSED_PR_BRANCHES", "REFUSED_PR_CHANGES_BLOCKED",
                          "REFUSED_PR_CHANGES_UNREAD", "REFUSED_PR_NO_CHANGES")
 KEYS = frozenset(POST + PULL_REQUEST)
 STEP = (steps.START_AGAIN,)      # the sentences of a step that failed, kept in its failure record as POST's are
 START_AGAIN_FORM = re.compile(rf"(?:{steps.STEP_NAME.pattern}: {steps.CODE.pattern}(?: {steps.FIELD.pattern})?|internal error \(\w{{1,80}}\)) -- ")      # before the sentence, in a note that keeps no record
-ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
+ASKING = ("BRAND_TEXTS_ASKED", "BRAND_TEXTS_ASKED_AGAIN", "REVIEW_ASKS_CHANGES", "REVIEW_ASKS_CHANGES_AUTO", "REVIEW_REPAIR_FAILED", "REVIEW_NOT_READ", "STEP_LEFT_A_PART", "STEP_LEFT_A_PART_MAY_PASS", "STEP_DID_NOT_SAY", "RUN_WORK_NOT_READ", "RUN_FILES_REFUSED", "RUN_FILES_REFUSED_AGAIN", "RUN_FILES_REFUSED_CHOICE", "RUN_FILES_CHANGED_MEANWHILE", "RUN_FILES_NOT_READ", "RUN_FILES_NOT_PLACED")      # why the card of a run waits for the person, when its sentence asks for an answer (`asks`)
 RUN = ASKING + ("RUN_PROJECT_MOVED", "RUN_FILES_NOT_SEEN", "RUN_FILES_WITH_A_KEY", "RUN_FILES_LEFT_OUT", "RUN_DOCUMENTS_WAIT", "MODEL_UNTESTED", "REVIEW_MAY_GO_BACK")      # every note on top of a run's card; the last seven only tell
 UNEXPECTED = "RUN_UNEXPECTED"      # the note of a run that met an error nobody expected; its one value is what ops_core.place makes
 SHORT = "RUN_UNEXPECTED_SHORT"      # the same note on a messaging app: without the type and the place
@@ -70,7 +70,7 @@ PLACE = re.compile(r"\w{1,80}(?: E[A-Z0-9]{1,20})?(?: at [\w.-]{1,60}:\d{1,7}(?:
 VALUE_MAX = 60      # characters of one value
 NOTHING = ("NOTHING_NO_POSTS_PLANNED", "NOTHING_NO_REPLY", "NOTHING_UPSTREAM")      # #1155: the notes of a step that had nothing to do, and of the tasks after it
 COST = ("TASK_COST_STOPPED", "TASK_COST_PAUSED", "TASK_COST_UNKNOWN")      # a task stopped by its cost limit (R24); the values are money only
-LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LIMIT_TOKENS_FILES")      # a task stopped at the most one task may use, a limit it did not name itself (#1590)
+LIMIT = ("TASK_LIMIT_USD", "TASK_LIMIT_USD_FILES", "TASK_LIMIT_TOKENS", "TASK_LIMIT_TOKENS_FILES", "TASK_DAY_MONEY")      # a task stopped at the most one task may use, a limit it did not name itself (#1590)
 MONEY = re.compile(r"[0-9]+\.[0-9][0-9]")
 SAID_MONEY = re.compile(r"[0-9]+[.,][0-9][0-9]")      # as a person reads it: with the decimal mark of the language
 NUMBER = re.compile(r"[1-9][0-9]*")
@@ -134,6 +134,11 @@ def limit_stopped(result: dict, limit) -> str:
     key, fields = ("TASK_LIMIT_TOKENS", {}) if limit is None else ("TASK_LIMIT_USD", {"limit": f"{limit:.2f}"})
     files = result.get("files_left") or 0
     return phrases.en(key + "_FILES").format(**fields, count=files) if files else phrases.en(key).format(**fields)
+
+
+def day_stopped() -> str:
+    """The note stored for a task stopped by what was left of its agent's day (`max_usd_per_day`), in English."""
+    return phrases.en("TASK_DAY_MONEY")
 
 
 def _shaped(fields: dict, money) -> bool:

@@ -2,5 +2,7 @@
 # tools field takes bare tool names (no Bash(git diff *) rules), so a shell would mean any command.
 # The caller passes the diff as a file, the scope script's output and the check results.
 # model: the core asks for a cheaper model than the session's for this review; Claude Code maps it to Sonnet.
-tools: Read, Grep, Glob
+# Skill, without which it is given no list of skills and cannot load the one it runs.
+# It gives the agent no new tool. A skill that carries a command runs it at load only where the person's permissions allow it.
+tools: Read, Grep, Glob, Skill
 model: sonnet
