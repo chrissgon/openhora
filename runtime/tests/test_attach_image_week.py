@@ -108,7 +108,7 @@ def attached(task):
 
 def sentence_values(total, missing=(), several=(), wrong=()):
     listed = lambda rows: ", ".join(map(str, rows)) or "-"
-    return {"count": str(len(missing) + len(several) + len(wrong)), "total": str(total), "missing": listed(missing), "several": listed(several), "wrong": listed(wrong)}
+    return {"count": str(len(missing) + len(several) + len(wrong)), "total": str(total), "column": "Material and source", "missing": listed(missing), "several": listed(several), "wrong": listed(wrong)}
 
 
 def refused_run(project, **groups):

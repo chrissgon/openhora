@@ -1,6 +1,6 @@
 {
  "package": "week-image-found",
  "table": {
-  "WEEK_IMAGES_NOT_READY": "{count} of {total} posts have no image that can go out. Lines of the calendar with no image: {missing}. With more than one image: {several}. With an image of the wrong size or type: {wrong}. Nothing was changed. Fix the image, leave only one in the results document, or write \"text only\" in that line, under \"Material and source\". Then start this step again."
+  "WEEK_IMAGES_NOT_READY": "{count} of {total} posts have no image that can go out. Lines of the calendar with no image: {missing}. With more than one image: {several}. With an image of the wrong size or type: {wrong}. Nothing was changed. Fix the image, leave only one in the results document, or write \"text only\" in that line, under \"{column}\". Then start this step again."
  }
 }

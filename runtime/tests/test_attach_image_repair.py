@@ -71,7 +71,7 @@ def refused(world, posts, numbers):  # noqa: F811
     task, out = step(world, "attach-image", ARGS, "attach")
     assert out["ok"] is False and out["code"] == "images_not_ready", out
     assert texts(world, posts) == before
-    values = {"count": "1", "total": str(len(posts)), "missing": "-", "several": "-", "wrong": str(numbers[0])}
+    values = {"count": "1", "total": str(len(posts)), "column": "Material and source", "missing": "-", "several": "-", "wrong": str(numbers[0])}
     row = task_of(world, task)
     assert row["state"] == "failed" and row["step_state"]["failure"]["next"] == phrases.en("WEEK_IMAGES_NOT_READY").format(**values)
     assert refusal_note.note(row, None, "pt-BR") == phrases.TABLE["pt-BR"]["WEEK_IMAGES_NOT_READY"].format(**values)

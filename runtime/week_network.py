@@ -34,6 +34,7 @@ DATA_MAX = 256 * 1024
 TYPE_KEYS = ("name", "extensions", "magic_hex")
 CONFIG_KEYS = ("media.max_bytes", "media.types", "media.post_image.width", "media.post_image.height")
 MISSING = object()
+COLUMN = "Material and source"      # the calendar's heading as it is written, in every language
 NOT_READY = "WEEK_IMAGES_NOT_READY"      # counts and the calendar's rows: nothing of a post
 LIMIT_GROUPS = {"missing": "missing", "ambiguous": "several", "bytes": "wrong", "type": "wrong", "extension": "wrong", "unreadable": "wrong",
                 "width": "wrong", "height": "wrong"}      # an image's limit (step_attach_image.LIMITS), and the part of the sentence that lists its row
@@ -45,7 +46,7 @@ def _refusal(code: str, field: str, key: str, platform: str):
 
 
 def images_not_ready(rows: list, total: int):
-    values = {"count": str(len(rows)), "total": str(total)}
+    values = {"count": str(len(rows)), "total": str(total), "column": COLUMN}
     for group in ("missing", "several", "wrong"):
         values[group] = ", ".join(str(n) for n, why in rows if LIMIT_GROUPS[why["limit"]] == group) or "-"
     detail = "; ".join(f"line {n}: {why['limit']}" + "".join(f", {key} {why[key]}" for key in ("found", "allowed") if why[key] is not None) for n, why in rows)
