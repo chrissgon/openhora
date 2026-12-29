@@ -27,7 +27,7 @@ import { scrollIn } from "./scroll-in.js";
 import { kindLower } from "./inbox-model.js";
 import { findHidden, withMarks } from "./hidden-text.js";
 import {
-  COPY, LINE_MAX, PLAIN_KINDS, PLAN_COLUMNS, ROUTE_BUTTONS, VERDICTS, avatarName, buttonsFor, cardName, changeLines, changesOf, dropHint, dropRefusal,
+  COPY, PLAIN_KINDS, PLAN_COLUMNS, ROUTE_BUTTONS, VERDICTS, avatarName, buttonsFor, cardName, changeLines, changesOf, dropHint, dropRefusal, foldLine,
   goAheadLabel, hiddenLine, isJob, moreLabel, nextLabel, reopenedLine, resultText, waitsFor, withheldLine,
 } from "./decision-card-model.js";
 
@@ -375,13 +375,15 @@ export function createDecisionCard(handlers) {
   function changeLine(line, key) {
     if (line.kind === "place" || line.kind === "word") return h("p", { class: `wb-blk-dcd-ln is-${line.kind}`, text: line.text });
     const text = h("span", { class: "wb-blk-dcd-ln-t" });
-    const cut = line.text.length > LINE_MAX && !opened.has(key);
-    text.append(cut ? line.text.slice(0, LINE_MAX) : line.text);      // text, never markup: a changed file may hold a page's code
-    if (cut) {
-      const more = h("button", { class: "wb-blk-dcd-textlink wb-blk-dcd-more", type: "button", "data-key": key, text: moreLabel(line.text.length - LINE_MAX) });
-      more.addEventListener("click", () => { opened.add(key); text.replaceChildren(line.text); });
-      text.append(" ", more);
-    }
+    const fold = foldLine(line.text);
+    // after "Show N more characters" the keyboard goes to the line it opened, and finds it again after a redraw
+    const whole = () => { text.setAttribute("tabindex", "-1"); text.setAttribute("data-key", key); text.replaceChildren(line.text); };
+    if (fold && !opened.has(key)) {
+      const more = h("button", { class: "wb-blk-dcd-textlink wb-blk-dcd-more", type: "button", "data-key": key, text: moreLabel(fold.more) });
+      more.addEventListener("click", () => { opened.add(key); whole(); if (model) stampKeys(el, keyOf(model)); text.focus({ preventScroll: true }); });
+      text.append(fold.shown, " ", more);
+    } else if (fold) whole();
+    else text.append(line.text);      // text, never markup: a changed file may hold a page's code
     return h("div", { class: `wb-blk-dcd-ln is-${line.kind}` }, h("span", { class: "wb-blk-dcd-ln-s", text: line.kind === "add" ? "+" : line.kind === "gone" ? "-" : " " }), text);
   }
 
@@ -393,19 +395,19 @@ export function createDecisionCard(handlers) {
     const key = `changes ${at} ${file.path}`;
     const inside = h("div", { class: "wb-blk-block wb-blk-dcd-chg-lines", tabindex: "0", role: "region", "aria-label": file.title, translate: "no", "data-key": `${key} lines` });
     const node = /** @type {HTMLDetailsElement} */ (h("details", { class: "wb-blk-dcd-disc wb-blk-dcd-chg-disc" }, h("summary", { "data-key": key }, icon("chevron-right", 16), h("span", { class: "wb-blk-dcd-chg-sum" }, title, about)), inside));
-    const drawLines = () => {
+    const drawLines = (/** @type {boolean} */ again) => {      // again: the person opened it, so a read that failed is asked for once more
       const part = ((m.changes && m.changes.parts) || {})[file.path] || {};
       const found = m.changes && m.changes.found;
       const lines = file.lines.length ? file.lines : typeof part.diff === "string" ? changeLines(part.diff, (found && found.words) || {}).flatMap((f) => f.lines) : null;
       if (lines) inside.replaceChildren(...lines.map((line, n) => changeLine(line, `${key} line ${n}`)));
-      else if (part.failure) inside.replaceChildren(h("p", { class: "wb-blk-dcd-ln is-word", text: part.failure.text }));
+      else if (part.failure && !again) inside.replaceChildren(h("p", { class: "wb-blk-dcd-ln is-word", text: part.failure.text }));
       else inside.replaceChildren(spinner(16));
-      if (!lines && !part.busy && !part.failure && handlers.onChanges) handlers.onChanges(m.id, file.path);
+      if (!lines && !part.busy && (!part.failure || again) && handlers.onChanges) handlers.onChanges(m.id, file.path);
     };
-    if (opened.has(key)) { node.open = true; drawLines(); }
+    if (opened.has(key)) { node.open = true; drawLines(false); }
     node.addEventListener("toggle", () => {
       if (node.open === opened.has(key)) return;      // a redraw opened it again
-      if (node.open) { opened.add(key); drawLines(); } else { opened.delete(key); inside.replaceChildren(); }
+      if (node.open) { opened.add(key); drawLines(true); if (model) stampKeys(el, keyOf(model)); } else { opened.delete(key); inside.replaceChildren(); }
     });
     return h("li", { class: "wb-blk-dcd-chg-file" }, node);
   }
@@ -418,15 +420,16 @@ export function createDecisionCard(handlers) {
     const now = m.changes;
     if (!now || !handlers.onChanges) return null;
     if (!now.found) {
-      const press = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-dcd-chg-btn", type: "button", "data-key": "changes", "aria-busy": now.busy ? "true" : null }, now.busy ? spinner(12) : icon("list", 16), COPY.changes);
-      /** @type {HTMLButtonElement} */ (press).disabled = Boolean(now.busy);
-      press.addEventListener("click", () => { if (handlers.onChanges) handlers.onChanges(m.id); });
+      const press = h("button", { class: "pui-btn pui-outline pui-surface wb-blk-dcd-chg-btn", type: "button", "data-key": "changes", "aria-busy": now.busy ? "true" : null, "aria-disabled": now.busy ? "true" : null }, now.busy ? spinner(12) : icon("list", 16), COPY.changes);
+      // never `disabled`: it would lose the keyboard's place while the changes are read
+      press.addEventListener("click", () => { if (!now.busy && handlers.onChanges) handlers.onChanges(m.id); });
       return h("div", { class: "wb-blk-dcd-sec" }, press,
         now.failure ? h("div", { class: "wb-blk-note pui-soft pui-error", role: "status" }, icon("circle-alert", 16), h("span", { class: "wb-blk-note-text", text: now.failure.text })) : null);
     }
     const all = changesOf(now.found);
     return h("div", { class: "wb-blk-dcd-sec wb-blk-dcd-chg", role: "group", "aria-label": all.head[0] },
-      h("strong", { class: "wb-blk-t-name", text: all.head[0] }), ...all.head.slice(1).map((line) => h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-chg-code", text: line })),
+      h("strong", { class: "wb-blk-t-name wb-blk-dcd-chg-head", tabindex: "-1", "data-key": "changes", text: all.head[0] }),      // the button's key: the keyboard comes here from it
+      ...all.head.slice(1).map((line) => h("span", { class: "wb-blk-t-small wb-blk-t-muted wb-blk-dcd-chg-code", text: line })),
       h("ul", { class: "wb-blk-dcd-paths wb-blk-dcd-chg-list" }, ...all.files.map((file, at) => changedFile(m, file, at)), ...all.others.map((line) => h("li", { class: "wb-blk-t-small wb-blk-dcd-chg-file", text: line }))),
       ...all.told.map((line) => h("p", { class: "wb-blk-dcd-line", text: line })));
   }

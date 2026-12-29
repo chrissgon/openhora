@@ -218,6 +218,28 @@ const grouped = (n) => n.toLocaleString("en-US");
 /** The most characters of one line that are drawn at once: the rest waits behind a button that says how many they are. */
 export const LINE_MAX = 500;
 
+/** A code that stands for one character of the file, as the service writes it. */
+const CODE = /(<U\+[0-9A-F]{4,6}>|<0x[0-9A-F]{2}>)/;
+
+/** The characters of a text as a person counts them: an emoji of several parts, and a letter with its mark, are one. @param {string} text @returns {Iterable<string>} */
+const characters = (text) => (typeof Intl.Segmenter === "function" && !/^[\x20-\x7e\t]*$/.test(text) ? Array.from(new Intl.Segmenter("en", { granularity: "grapheme" }).segment(text), (s) => s.segment) : text);
+
+/**
+ * The part of a long line that is drawn at once and how many characters wait, or null for a line that is drawn whole. No character is cut, and a code counts as one.
+ * @param {string} text @returns {{ shown: string, more: number } | null}
+ */
+export function foldLine(text) {
+  if (text.length <= LINE_MAX) return null;
+  let [count, at] = [0, 0];
+  for (const part of text.split(CODE)) {
+    for (const one of CODE.test(part) ? [part] : characters(part)) {
+      count += 1;
+      if (count <= LINE_MAX) at += one.length;
+    }
+  }
+  return count > LINE_MAX ? { shown: text.slice(0, at), more: count - LINE_MAX } : null;
+}
+
 /** @param {number} n the characters of a line that are not drawn yet (the sentence is CHG_LINE_MORE of the service's table) */
 export const moreLabel = (n) => `Show ${grouped(n)} more characters`;
 

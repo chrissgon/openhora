@@ -85,6 +85,7 @@ RULES = [
     ('.wb-blk-dcd-ln.is-gone', 'background-color: color-mix(in oklab, var(--pui-error) 14%, transparent);'),
     ('.wb-blk-dcd-ln.is-place, .wb-blk-dcd-ln.is-word', 'padding: 4px 8px 2px 20px; font-family: var(--wb-font-system); color: var(--pui-text-muted);'),
     ('.wb-blk-dcd-more', 'padding: 0; border: 0; background: none; font-family: var(--wb-font-system); cursor: pointer;'),
+    ('.wb-blk-dcd.is-phone .wb-blk-dcd-more', 'min-height: var(--wb-control-h);'),
     ('.wb-blk-dcd-waits', 'display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--pui-radius); background-color: var(--wb-sunken);'),
     ('.wb-blk-dcd-wlist', 'list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px;'),
     ('.wb-blk-dcd-witem', 'display: flex; flex-direction: column; gap: 2px; padding-left: 0;'),

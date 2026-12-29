@@ -7,12 +7,13 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_interface_changes.py
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
 from test_changeset import tree  # noqa: F401  (a fixture)
 from test_interface_app_card import EFFECT_HASH, ITEMS, PID, app_prelude
-from test_interface_blocks import needs_node, run_node
+from test_interface_blocks import INTERFACE, needs_node, run_node
 from test_interface_blocks_decision_card import MODELS
 from test_show_changes import SEE, job, ops, ops_changes, phrases
 
@@ -22,7 +23,7 @@ MARKUP = "<img src=x onerror=alert(1)>"
 
 def answer(tree, script=None, files=None) -> dict:  # noqa: F811
     path, card = job(tree, *([script, files] if script else []))
-    return json.loads(json.dumps(ops.changes(path, card["id"])))
+    return json.loads(json.dumps(ops.changes(path, card["id"], channel="page")))
 
 
 BLOCK = r"""
@@ -52,7 +53,9 @@ out.button = [button().textContent, calls.length];
 button().click();
 out.pressed = calls.slice();
 draw({ busy: true });
-out.busy = [button().disabled, button().attrs["aria-busy"], button().textContent];
+button().click();
+out.twice = calls.length;
+out.busy = [button().attrs["aria-disabled"] === "true", button().attrs["aria-busy"], button().textContent];
 draw({ failure: { text: "Card 3 holds no changed file." } });
 out.failed = [q(c.el, ".wb-blk-note").textContent, button().disabled];
 draw({ found: FOUND });
@@ -69,7 +72,7 @@ out.other = qa(c.el, ".wb-blk-dcd-ln").length;
 draw(null);
 out.none = [button() === null, q(c.el, ".wb-blk-dcd-chg") === null];
 """)
-    assert o["button"] == ["Show the changes", 0] and o["pressed"] == [["changes", 49]] and o["busy"] == [True, "true", "Show the changes"]
+    assert o["button"] == ["Show the changes", 0] and o["twice"] == 1 and o["pressed"] == [["changes", 49]] and o["busy"] == [True, "true", "Show the changes"]
     assert o["failed"] == ["Card 3 holds no changed file.", False] and o["button_gone"]
     assert o["head"][0] == "Changes of card 1: 4 files, 2 lines added, 3 lines removed" and o["head"][1].startswith("Code of the changes: ") and o["head"][2].startswith("Made from the version of the project: ")
     assert o["files"] == [["File src/app.py", "changed \u00b7 +1 -1", True], ["File src/new.py", "new \u00b7 +1", True], ["File src/old.py", "removed \u00b7 -2", True],
@@ -145,6 +148,68 @@ out.once = calls.length;
     assert o["failed"] == [["word", "The files could not be compared, so nothing is shown."]] and ["gone", "-two"] in o["lines"]
 
 
+def test_a_file_that_could_not_be_read_is_asked_for_again_when_it_is_opened_again(tree, tmp_path, monkeypatch):  # noqa: F811
+    path, card = job(tree)
+    monkeypatch.setattr(ops_changes, "DIFF_MAX", 60)
+    o = block(tmp_path, json.loads(json.dumps(ops.changes(path, card["id"], channel="page"))), r"""
+draw({ found: FOUND });
+open(0);
+const failed = { found: FOUND, parts: { "src/app.py": { failure: { text: "It could not be read." } } } };
+draw(failed);
+draw(failed);
+out.redrawn = [calls.length, lines(c.el)[0][1]];
+open(0, false);
+open(0);
+out.again = [calls.length, calls[calls.length - 1], lines(c.el).length];
+""")
+    assert o["redrawn"] == [1, "It could not be read."], "a redraw asks for nothing"
+    assert o["again"] == [2, ["changes", 49, "src/app.py"], 0], "the old refusal is not shown while it is asked for"
+
+
+def test_a_line_folds_by_whole_characters_and_a_code_is_one(tmp_path):
+    family = "\U0001f468\u200d\U0001f469\u200d\U0001f467"
+    texts = {"short": "a" * 500, "plain": "a" * 501, "emoji": "a" * 499 + family + "bc", "code": "a" * 499 + "<U+202E>" + "bc", "byte": "a" * 499 + "<0xE9>" + "b", "accent": "e\u0301" * 501,
+             "codes": "<U+202E>" * 500, "no code": "a" * 498 + "<U+20ZZ>"}
+    o = run_node(tmp_path, r"""
+import * as m from "@JS@/blocks/decision-card-model.js";
+const texts = """ + json.dumps(texts) + r""";
+console.log(JSON.stringify(Object.fromEntries(Object.entries(texts).map(([k, v]) => [k, m.foldLine(v)]))));
+""")
+    assert o == {"short": None, "plain": {"shown": "a" * 500, "more": 1}, "emoji": {"shown": "a" * 499 + family, "more": 2}, "code": {"shown": "a" * 499 + "<U+202E>", "more": 2},
+                 "byte": {"shown": "a" * 499 + "<0xE9>", "more": 1}, "accent": {"shown": "e\u0301" * 500, "more": 1}, "codes": None, "no code": {"shown": "a" * 498 + "<U", "more": 6}}
+
+
+FOCUS = r"""
+const at = () => { const n = document.activeElement; return n ? (n.attrs.class || n.tagName).split(" ").pop() : null; };
+"""
+
+
+def test_the_keyboard_keeps_its_place_through_the_press_the_answer_a_refusal_and_a_fold(tree, tmp_path):  # noqa: F811
+    o = block(tmp_path, answer(tree, "head -c 1600 /dev/zero | tr '\\0' a > src/app.py\n", {"src/app.py": "x\n"}), FOCUS + r"""
+draw({});
+button().focus();
+draw({ busy: true });
+out.busy = at();
+draw({ failure: { text: "Card 3 holds no changed file." } });
+out.refused = at();
+draw({ busy: true });
+draw({ found: FOUND });
+out.head = [at(), document.activeElement.textContent];
+open(0);
+const more = q(c.el, ".wb-blk-dcd-more");
+more.focus();
+draw({ found: FOUND });
+out.more = at();
+q(c.el, ".wb-blk-dcd-more").click();
+out.line = [at(), document.activeElement.textContent.length];
+draw({ found: FOUND });
+out.kept = [at(), document.activeElement.textContent.length];
+""")
+    assert o["busy"] == o["refused"] == "wb-blk-dcd-chg-btn"
+    assert o["head"][0] == "wb-blk-dcd-chg-head" and o["head"][1].startswith("Changes of card 1: 1 file")
+    assert o["more"] == "wb-blk-dcd-more" and o["line"] == o["kept"] == ["wb-blk-dcd-ln-t", 1600]
+
+
 # --- the mount -------------------------------------------------------------------------------------------------------------------------------------------
 
 
@@ -197,6 +262,17 @@ out.shown = one(".wb-blk-dcd-chg") !== null;
     assert "are not the ones the card was made with" in o["said"] and o["shown"] and len(o["changes"]) == 2
 
 
+def test_a_service_that_breaks_is_said_in_the_words_of_a_read(tmp_path):
+    o = page(tmp_path, r"""
+answers = [async () => { throw new ApiError(500, "internal", "Traceback: /home/someone/x.py"); }];
+button().click();
+await settle();
+out.said = one(".wb-blk-dcd-chg-btn").parentElement.textContent;
+""")
+    read_failed = re.search(r'READ_FAILED = "([^"]+)"', (INTERFACE / "js" / "format.js").read_text(encoding="utf-8")).group(1)
+    assert o["said"] == "Show the changes" + read_failed
+
+
 def test_the_button_stands_in_the_place_of_the_terminals_line_and_only_where_the_policy_and_the_card_allow(tmp_path):
     review = {**ITEMS["review"], "body": f"I changed the page.\n\nChange set: 1 file(s), 0 removed\n- changed: site/a.html\n{SEE}"}
     o = page(tmp_path, "out.text = card().textContent; out.button = button() !== null;", item=review)
@@ -228,7 +304,7 @@ win.location.hash = NEXT;
 await settle();
 give();
 await settle();
-console.log(JSON.stringify([one(".wb-blk-dcd-chg") === null, one(".wb-blk-dcd-chg-btn").disabled]));
+console.log(JSON.stringify([one(".wb-blk-dcd-chg") === null, one(".wb-blk-dcd-chg-btn").attrs["aria-disabled"] === "true"]));
 """)
     assert o == [True, False]
 

@@ -565,7 +565,7 @@ OPERATIONS = (
      "help": "the changes of one task or request that a record holds the time of: created, ran, waited, ended",
      "natural": {"class": "G", "since": 5, "order": 220, "privacy": "own", "cost": "none", "what": "the changes of one task, each with its time", "about": "The changes of one task, each with its time.", "slots": {}}},
     {"name": "changes", "call": "changes", "args": ({"name": "pending_id", "kind": "int", "required": True, "flag": "id"}, {"name": "file", "kind": "str"}),
-     "channels": ("terminal", "page"), "model": False,
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True,
      "help": "the changed lines of a card that holds changed files, a review of a code job or a pull request, before you say yes: the list of the files, then the lines that go and the lines that come; --file <path> shows one file; it reads and approves nothing",
      "natural": {"class": "G", "since": 5, "order": 228, "privacy": "own", "cost": "none", "what": "the changed lines of a card", "about": "The changed lines of a card.", "slots": {}}},
     {"name": "commands", "call": "commands", "args": (), "channels": ("page",), "model": False,

@@ -483,7 +483,9 @@ export function createDecision({ redraw, onNext }) {
       const found = /** @type {Record<string, any>} */ (await (path === undefined ? c.api.changes(p, cardId) : c.api.changes(p, cardId, { file: path })));
       if (mine === generation) put(path === undefined ? { found } : { diff: String(found.diff || "") });
     } catch (e) {
-      if (mine === generation) put({ failure: failureOf(e) });
+      // an error of the service itself: the words of a read, since nothing was sent (the card's own are for a word it sent)
+      const broke = /** @type {{ status?: number }} */ (e || {}).status === 500;
+      if (mine === generation) put({ failure: broke ? { text: readFailureOf(/** @type {{ status?: number }} */ (e)).text } : failureOf(e) });
     }
   }
 

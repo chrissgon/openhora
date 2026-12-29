@@ -582,3 +582,18 @@ def test_the_page_gets_the_words_of_the_terminal_and_the_lines_of_one_file(tree)
     assert found["words"] == {key: phrases.en(key) for key in phrases.TABLE["en"] if key.startswith("CHG_")}
     name = found["files"][0]["path"]      # the name as the list says it, in quotes, is how the page asks for it
     assert name == '"my notes/a b.txt"' and ops.changes(path, card["id"], file=name)["diff"] == found["diff"]
+
+
+def test_the_page_is_in_one_language_and_the_terminal_in_the_projects(tree):
+    path, card = job(tree, f"printf 'if {RLO}x\\nKEY=none\\nlast' > src/set.txt\n", {"src/set.txt": f"KEY={token()}\n", "src/app.py": "x\n"})
+    config = tree["project"] / "docs" / "workbench" / "runtime.json"
+    config.write_text(json.dumps({**json.loads(config.read_text()), "language": "pt-BR"}))
+    ops.accept_config(path, ops.project_config.load(path)["sha256"])
+    ours = ("CHG_LINE_MASKED", "CHG_LINE_LAST", "CHG_LINE_CODED")
+    text = lambda key, language: phrases.text(key, {"language": language}).replace("{n}", "1")  # noqa: E731
+    for channel, language, other in (("page", "en", "pt-BR"), ("terminal", "pt-BR", "en"), (None, "pt-BR", "en")):
+        found = ops.changes(path, card["id"], channel=channel)
+        assert found["language"] == language and all(text(key, language) in found["diff"] and text(key, other) not in found["diff"] for key in ours), channel
+    with pytest.raises(ops_core.OpsError) as why:      # a refusal is said as every refusal of the operations: in the project's language, on the page too
+        ops.changes(path, card["id"], file="none.txt", channel="page")
+    assert str(why.value) == phrases.text("CHG_REFUSED_NO_FILE", {"language": "pt-BR"}, id=card["id"], path="none.txt")
