@@ -1013,6 +1013,26 @@ def set_aside_refused(dest: str) -> str:
     return _lab_call(LAB.load_attempts).set_aside(LAB, dest, "failed")
 
 
+def once_more(first: dict, start) -> dict:
+    """One new start of a run that ended "ok" with a result its caller cannot use: what the first left is set aside (set_aside_refused, so it
+    counts in what the run spent and in its limit), then start() runs. Returns the new result with the counts of both; when the new start failed or could not be
+    made, the first one, put back in its place: what it left is still what the person reads. A run that was stopped stays stopped."""
+    dest = first["run_dir"]
+    kept = set_aside_refused(dest)
+    try:
+        second = start()
+    except LabError as e:
+        second = {"status": "failed", "failure": {"kind": e.kind}, "counts": {"attempts": getattr(e, "attempts", 0)}}
+    counts = {key: n + (second["counts"].get(key) or 0) for key, n in first["counts"].items()}
+    if second["status"] == "ok" or second["failure"]["kind"] == "stopped":
+        return {**second, "counts": counts}
+    set_aside_refused(dest)
+    for name in os.listdir(kept):
+        shutil.move(os.path.join(kept, name), os.path.join(dest, name))
+    os.rmdir(kept)
+    return {**first, "counts": counts}
+
+
 PLATFORMS_CITED = "shared/references/platforms/"
 # A platform's name, as scripts/stage_skills.py accepts it (its NAME_RE); the folder's README.md is not one.
 PLATFORM_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")

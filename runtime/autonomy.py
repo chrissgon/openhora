@@ -408,7 +408,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
        work is left out of it, or the step of a pull request changed the work closed to it (`set_aside`): hold;
     4c. a text the run had for the project is not there: a declared file stayed out for any reason but that the run
        deleted it, or a text that waited for the yes can no longer be placed (payload "not_placed"):
-       hold, in every mode, and before a review can be sent back;
+       hold, in every mode, and before a review can be sent back; and so is the review of a task whose pull request was not opened (`unsent`);
     4b. its task's skill is the review skill (REVIEW_SKILL) and its recorded verdict (payload "verdict", from
        endings.review_verdict) is not in PASSING: hold, in every mode, whatever the proof or the consent. A review
        opened before the verdict was recorded has none, so it is held; unless rule 9 sends it back;
@@ -435,7 +435,7 @@ def review_action(task: dict, pending: dict, f: dict, proven: bool, mandatory: b
     made = payload.get("changeset") or {}
     if made.get("blocked") or "error" in made or made.get("left_out") or made.get("set_aside"):      # what an earlier try lost is for a person to check
         return "hold"
-    if payload.get("not_placed"):
+    if made.get("unsent") or payload.get("not_placed"):
         return "hold"
     back = task.get("skill") == REVIEW_SKILL and payload.get("verdict") == "request changes" and payload.get("send_back") == "auto"
     if task.get("skill") == REVIEW_SKILL and payload.get("verdict") not in PASSING and not back:

@@ -475,6 +475,8 @@ def held_back(summary):
     made = summary or {}
     if "error" in made:
         return made["error"]
+    if made.get("unsent") and not made.get("blocked"):      # the task of a pull request is done when the pull request is opened, and only then
+        return "its pull request was not opened"
     if made.get("blocked"):
         refused = "; ".join(f"{hidden_text.shown_path(r['path']) or 'the whole set'}: {r['reason']}" for r in made.get("refused") or [])
         return f"its change set is blocked ({refused})"

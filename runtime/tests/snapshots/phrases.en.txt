@@ -1361,6 +1361,8 @@ STATUS_PRIVATE_LINE: (where the work stands, with words from your accounts)
 STEP_DID_NOT_SAY: This step did not say whether it finished all of its work, so the work stopped here. Read below what it did. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART: This step says that part of its work is not done, so the work stopped here. The end of its text says what is missing. You can release it anyway, cancel the request, or answer here to have the step go on.
 STEP_LEFT_A_PART_MAY_PASS: This step says that part of its work is not done. The end of its text says what is missing. If it waits for you, you can release it anyway, cancel the request, or answer here to have the step go on.
+STEP_PR_ASKS: Your answer here does not open the pull request: it only lets this step go on. The pull request comes on a card of its own, for you to approve.
+STEP_PR_NOT_READY: This step ended without the text of the pull request for you to approve. Answer here to have it try again, or cancel the request. A yes written here does not open the pull request.
 STEP_START_AGAIN: Start this step again. If it stops in the same place, cancel this request.
 STILL_WORKING: Still working on the last message.
 TAP_CLOSED: This card was already decided or closed, so nothing was done.
@@ -1408,6 +1410,7 @@ TITLE_FILE_TRASH: Files: move a file to the trash
 TITLE_MAIL_REPLY: Mail: reply from your account
 TITLE_MAIL_SEND: Mail: send from your account
 TITLE_NO_DELIVERY_ROUTED: No delivery was routed
+TITLE_PR_NOT_OPENED: The pull request was not opened
 TITLE_REROUTE_ACCEPT: Accept the tasks of delivery 2, routed after its brief
 TITLE_REROUTE_FAILED: Delivery 2 was not routed after its brief
 TITLE_REVIEW_CHANGES: The review asked for changes

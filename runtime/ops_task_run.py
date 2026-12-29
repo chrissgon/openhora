@@ -400,13 +400,18 @@ def _run_body(ctx: dict, started: dict) -> dict:
         with lab.session(), ops_runs._key_in_environment(routing, keys):
             if money is not None:
                 request_money.sent(ctx, run_id)
-            result = lab.run_skill(skill, prompt, files, dest, web=routing["web"], model=routing["model"],
+            start = lambda words: lab.run_skill(skill, words, files, dest, web=routing["web"], model=routing["model"],
                                    prepare=prepare, finish=finish, tmp_in_run=bool(gate),
                                    max_cost=limits["max_cost"], skill_dir=copy, **total, **({} if other is None and not free else {"other": zero if other is None else other}),
                                    **({"no_limit": True} if free and limits["max_cost"] is None else {}),
                                    **({} if limits["timeout"] is None else {"timeout": limits["timeout"]}))
-        # The copy is removed below, so what it says of the skill's endings is read now: an imported skill's manifest is its own.
-        ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None
+            result = start(prompt)
+            # The copy is removed below, so what it says of the skill's endings is read now: an imported skill's manifest is its own.
+            ending_facts = manifest.ending_facts(core.ROOT, skill, skill_dir=copy) if copy else None
+            if kind is not None and result["status"] == "ok":
+                ended = _ending(result, meta, skill, [rel for rel, _size in _tmp_files(result.get("tmp"))], facts=ending_facts)[0]
+                result = _to_the_gate(ctx, task, meta, kind, result, ended, lambda more: start(f"{prompt}\n\n{more}"),
+                                              set(entered["tracked"]) | {f["path"] for f in current["files"]}, bool(answered))
     except lab.LabError as e:
         return fail("internal", f"{e.kind}: {e.reason}", getattr(e, "attempts", 0))  # attempts: how many began (A-57)
     except (core.OpsError, manifest.ManifestError) as e:      # a refusal the platform words itself: the record keeps it
@@ -550,6 +555,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
             why = f"{why}; no voice was written, the reply is {'hidden' if no_voice == brand_texts.ASK else 'shown'}"
             body = "" if no_voice == brand_texts.ASK else body
         summary = (made or {}).get("summary") or {}
+        if kind is not None and ending != "gate" and not changeset.held_back(summary):      # such a set has its own reason on the card; at the gate, _effect_or_review says why
+            notes.append(["STEP_PR_ASKS" if ending == "question" else "STEP_PR_NOT_READY", {}])
         if summary.get("can_go_without"):      # never on a task with a gate: the key is not there
             notes.append(["RUN_FILES_REFUSED_CHOICE", {}])
         elif not gate and any(r["path"] and r["reason"] != changeset.TOO_BIG for r in summary.get("refused") or []):
@@ -638,6 +645,8 @@ def _run_body(ctx: dict, started: dict) -> dict:
         if ending == "gate" and gate_found is not None:
             decision = _effect_or_review(ctx, task, request, dest, decision, gate_found, made, code,
                                          known["gate"]["effect"], meta["requires"], moved, documents_list)
+        if kind is not None and decision["kind"] == "review":      # nobody releases it: the task is done when its pull request is opened
+            decision["title"], decision["payload"]["changeset"]["unsent"] = phrases.en("TITLE_PR_NOT_OPENED"), True
         if mandatory:
             decision["payload"]["mandatory_milestone"] = True
             if cut:  # the sentence stays at the end of a body that was cut
@@ -712,6 +721,16 @@ def _ending(result: dict, meta: dict, skill: str, gate_files=(), facts=None, ask
     facts = dict(facts or manifest.ending_facts(core.ROOT, skill), outputs_present=[p for p in fixed if p in set(changes["unchanged"])],
                  gate_files=list(gate_files), asks_left=asks_left)
     return endings.classify(result["response"], changes, written, missing, texts, facts=facts)
+
+
+def _to_the_gate(ctx: dict, task: dict, meta: dict, kind, result: dict, ending: str, start, work: set, answered: bool) -> dict:
+    """The result of a task that ends in an approval (`kind`, the kind of effect its gate names), started once more, by itself, when it ended
+    (`ending`) with nothing the person can approve (effects.short_of_card); else the result as it is. One new start for each run of the task, inside
+    the limits of that run (lab.once_more). `work`: the files of the project it may not change; start(more): a start whose prompt ends with `more`; answered: whether the person answered this step before."""
+    lacks = effects.short_of_card(result, ending, kind, ctx["cfg"], task, lab.readable, work, meta["outputs"] + meta["updates"], answered)
+    if not lacks or ops_cancel.stop_requested(ctx, task["id"]):
+        return result
+    return lab.once_more(result, lambda: start(effects.AGAIN.format(skill=task["skill"], why=lacks)))
 
 
 def _effect_kind(gate, requires):
@@ -809,20 +828,6 @@ def _effect_or_review(ctx: dict, task: dict, request: dict, dest: str, decision:
             "payload": payload, "payload_sha256": digest}
 
 
-def _tmp_files(tmp) -> list:
-    """[(relative path, bytes)] of the regular files under a run's returned temporary folder, no link followed."""
-    out = []
-    if not tmp or not os.path.isdir(tmp) or os.path.islink(tmp):
-        return out
-    for current, folders, files in os.walk(tmp):
-        folders[:] = sorted(n for n in folders if not os.path.islink(os.path.join(current, n)))
-        for name in sorted(files):
-            path = os.path.join(current, name)
-            if not os.path.islink(path) and os.path.isfile(path):
-                out.append((os.path.relpath(path, tmp).replace(os.sep, "/"), os.path.getsize(path)))
-    return out
-
-
 def _gate_payload(result: dict, dest: str, tmp_files, kind) -> dict:
     """The payload a gate run wrote, recovered (runtime/effects.py) and kept as <dest>/payload.md; everything else
     under the returned temporary folder is deleted, and only its names and sizes are kept. Returns {"recovered",
@@ -869,6 +874,7 @@ def _request_run_dirs(ctx: dict, request_id: int) -> list:
 
 
 RETURNED_FILE = held_documents.RETURNED_FILE
+_tmp_files = effects.tmp_files
 _record_returned = held_documents.record_returned
 NAMED_MAX = 5
 UNCOMMITTED = "commit or stash the changes to tracked files first: a change set is made against a commit"
