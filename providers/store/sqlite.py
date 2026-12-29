@@ -2247,14 +2247,31 @@ def _drop_after(conn: sqlite3.Connection, task: dict, now: str) -> None:
         conn.execute("UPDATE tasks SET state = 'cancelled', updated_at = ? WHERE id = ? AND state = 'planned'", (now, task["parent_id"]))
 
 
+def _above(conn: sqlite3.Connection, request_id: int):
+    """A function of a task's id: the ids of the tasks of the request it depends on, directly or through others."""
+    edges = {r["id"]: json.loads(r["depends_on"]) for r in conn.execute("SELECT id, depends_on FROM tasks WHERE parent_id = ?", (request_id,))}
+
+    def above(task_id: int) -> set:
+        found, left = set(), list(edges.get(task_id, ()))
+        while left:
+            number = left.pop()
+            if number not in found:
+                found.add(number)
+                left.extend(edges.get(number, ()))
+        return found
+
+    return above
+
+
 def topics_send_back(conn: sqlite3.Connection, pending_id: int, *, to_task: int, answer: str, by: str,
                      actor: str | None = None) -> dict:
     """A no with words to a step's approval goes back to the task that made what it shows, in one transaction: the decision
-    is resolved `answered` with the words, the step task goes back to `planned`, `to_task` (done) is `ready` again, and a
-    review of it, already answered with the same words and with no body and no run, is what its next run reads. It approves,
-    sends and writes nothing. Refused unless the decision is an open effect of a waiting step task, `to_task` is a done skill
-    task of the same request that the step depends on, and the request is not being cancelled. Returns {"pending_id",
-    "task_id" (the step), "task_state", "to_task", "ready", "completed"}."""
+    is resolved `sent_back` with the words, the step task goes back to `planned`, `to_task` (done) is `ready` again, the
+    tasks that stand between the two go back to `planned` to run again, and a review of `to_task`, already answered with the
+    same words and with no body and no run, is what its next run reads. It approves, sends and writes nothing. Refused unless
+    the decision is an open effect of a waiting step task, `to_task` is a done skill task of the same request that the step
+    depends on, directly or through others, each task between them is a done skill task, and the request is not being
+    cancelled. Returns {"pending_id", "task_id" (the step), "task_state", "to_task", "ready", "completed"}."""
     by = text_arg(by, "by", LABEL_MAX)
     actor = text_arg(actor, "actor", ACTOR_MAX, required=False)
     answer = text_arg(answer, "answer", TEXT_MAX, multiline=True)
@@ -2270,12 +2287,15 @@ def topics_send_back(conn: sqlite3.Connection, pending_id: int, *, to_task: int,
             raise StoreError(f"task {row['task_id']} is not a waiting step task of a request: the decision is not recorded")
         if stop_of(conn, task["parent_id"]) is not None:
             raise StoreError(f"request {task['parent_id']} is being cancelled: its tasks are not sent back")
-        back = _task(conn, to_task)
-        if back["parent_id"] != task["parent_id"] or to_task not in task["depends_on"] or back["state"] != "done" \
-                or is_step_task(back) or not back["skill"]:
-            raise StoreError(f"task {to_task} is not a done task of a skill that task {task['id']} depends on")
-        _resolve(conn, pending_id, "answered", by, now, answer, actor)
-        conn.execute("UPDATE tasks SET state = 'planned', note = NULL, updated_at = ? WHERE id = ?", (now, task["id"]))
+        above = _above(conn, task["parent_id"])
+        between = [n for n in above(task["id"]) if to_task in above(n)]
+        for number in (to_task, *between):
+            found = _task(conn, number) if number in above(task["id"]) else None
+            if found is None or found["state"] != "done" or is_step_task(found) or not found["skill"]:
+                raise StoreError(f"task {number} is not a done task of a skill that task {task['id']} depends on")
+        _resolve(conn, pending_id, "sent_back", by, now, answer, actor)
+        for number in (task["id"], *between):
+            conn.execute("UPDATE tasks SET state = 'planned', note = NULL, updated_at = ? WHERE id = ?", (now, number))
         conn.execute("UPDATE tasks SET state = 'ready', note = NULL, updated_at = ? WHERE id = ?", (now, to_task))
         given = conn.execute("INSERT INTO pending_decisions (task_id, run_id, kind, title, body, payload, payload_sha256, created_at) "
                              "VALUES (?, NULL, 'review', ?, '', '{}', NULL, ?)", (to_task, TOPICS_NO_TITLE, now)).lastrowid
@@ -2589,6 +2609,7 @@ SLOT_HOLDERS = (
     " t.state = 'running' OR (t.state = 'waiting' AND t.step_kind IS NULL)"
     " OR (t.state = 'ready' AND EXISTS ("
     "  SELECT 1 FROM pending_decisions p WHERE p.task_id = t.id AND p.resolution = 'answered'"
+    "   AND p.run_id IS NOT NULL"      # a decision no run opened (topics_send_back) holds no slot: nobody waits for that run
     "   AND p.created_at >= (SELECT MAX(r.started_at) FROM task_runs r WHERE r.task_id = t.id)))) ORDER BY t.id")
 
 

@@ -1437,13 +1437,27 @@ class Bridge(shell_kit.Jobs):
         checker = getattr(self.ops, "card_revise_check", None)          # an operations object without it (a test's) has nothing to change
         if checker is None:
             return False
+        found = None
         try:
             item = self.ops.pending(project["path"], pending_id=card["pending_id"])
             if cards.content_sha256(item) != card["content_sha256"] or (item.get("status", "open") != "open" and not (isinstance(replied, str) and replied)):
                 return False      # a card that is not open is asked about only when the line replies to it (the layer says whether a revision replaced it)
-            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat))
-        except self.ops.OpsError:
-            return False
+            # on a card of the week's topics a reply is the note of a no whatever its words, so the layer is told it is one
+            topics = (item.get("payload") or {}).get("gate") == "topics" and isinstance(replied, str) and bool(replied)
+            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat),
+                            **({"reply": True} if topics else {}))
+            if found == "topics":      # no model reads it: done at once
+                done = self.ops.card_revise(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL,
+                                            sender=self.key(chat), **({"reply": True} if topics else {}))
+                if done.get("pass"):
+                    return False
+                self.reply(chat, done["say"], project)
+                return True
+        except self.ops.OpsError as e:
+            if found != "topics":
+                return False
+            self.oops(chat, e, project)
+            return True
         if found == "sentence":
             self.keep_cards(chat, self.t("RV_NOT_REVISABLE", project=project), project)
             return True
@@ -1948,6 +1962,8 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, str(e), project, guard=True)
         except self.ops.OpsError as e:
             self.oops(chat, e, project)
+            if op == "reject" and card is not None and str(e) == phrases.text("TOPICS_NO_WORDS", self.cfg(project)):
+                self.resend(project, chat, pending_id, force=True)      # the card is the last message again: what is said next is about it
             if op == "approve":
                 self.renew(project, chat, pending_id, card)
 

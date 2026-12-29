@@ -145,7 +145,17 @@ def task_history(project: str, task_id: int) -> dict:
                     out.append(("waiting", DECIDED[d["resolution"]], d["resolved_at"]))
                 unknown = unknown or d["resolution"] not in (None, *DECIDED)
 
+        # A review born answered (topics_send_back): no run opened it and nothing waited; it sent a done task back to `ready`.
+        born = [] if task["step_kind"] else sorted((d for d in decisions if d["run_id"] is None and d["resolution"] == "answered"
+                                                    and d["created_at"] == d["resolved_at"]), key=lambda d: d["id"])
+        decisions = [d for d in decisions if d not in born]
+
+        def sent_back(until: str) -> None:
+            while born and born[0]["created_at"] <= until:
+                out.append(("done", "ready", born.pop(0)["resolved_at"]))
+
         for r in runs:
+            sent_back(r["started_at"])
             out.append(("ready", "running", r["started_at"]))
             to = "waiting" if r["id"] in opened else "failed" if r["status"] == "failed" else "blocked" if r["ending"] == "blocked" else None
             if r["status"] == "cancelled":      # stopped by the person: this task alone (blocked), or, the last run only, with the whole request
@@ -153,6 +163,7 @@ def task_history(project: str, task_id: int) -> dict:
             if r["ended_at"] and to:
                 out.append(("running", to, r["ended_at"]))
             decided(sorted((d for d in decisions if d["run_id"] == r["id"]), key=lambda d: d["id"]))
+        sent_back("~")
         for d in sorted((d for d in decisions if d["run_id"] is None), key=lambda d: d["id"]):
             if task["step_kind"]:      # a step task has no run: its decision holds when it began to wait and when it stopped
                 out.append(("running", "waiting", d["created_at"]))

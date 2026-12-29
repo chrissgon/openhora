@@ -4,10 +4,11 @@ Found in a rehearsal of the weekly flow, with no model. A no with a note to the 
 
 **Decision.**
 
-- A no with words sends the plan back with those words. Code reads none of them; the model of the plan does. In one transaction of the store (`topics_send_back`): the approval is `answered`, the step `planned`, the plan's task `ready`, and the words are an answered review of it, with a fixed title, no body and no run. The engine of the steps is unchanged, and there is no migration. The run that follows obeys the daily limits as any run.
+- A no with words sends the plan back with those words. Code reads none of them; the model of the plan does. In one transaction of the store (`topics_send_back`): the approval is `sent_back`, the step and the skill tasks between it and the plan `planned`, the plan's task `ready`, and the words are an answered review of it, with a fixed title, no body and no run. The engine of the steps is unchanged, and there is no migration. The run that follows obeys the daily limits as any run.
 - A no without words changes nothing and says what to do: write what to change, or cancel the week.
 - `answer` on the approval of a step is refused before anything is written. The mark is the step the decision names (`payload.step`), not `payload.gate`, which the approval of a skill's effect has too. The approval of a skill's effect takes an answer as before.
-- With no plan to go back to (the step alone in its request, or nothing before it writes the calendar), the no cancels the step and the tasks after it, so that the request closes.
+- The plan may be further back than a direct dependency. With no plan to go back to (the step alone in its request, or nothing before it writes the calendar), the no cancels the step and the tasks after it, so that the request closes. With several plans further back, or a step between, a bare no is still refused and a no with words cancels: a step that is done does not run again.
+- In a messaging app the Reject button carries no words, so a reply to the card, or a line that asks for a change of it, is the note of the no, with the same checks. A yes takes the decision's lock, so it cannot land together with a no.
 
 **Rejected.** A yes for some topics on the approval (its hash covers all of them, and it would ask for a new document and new buttons). Cancelling the week on a bare no (the person loses a paid plan with one press).
 

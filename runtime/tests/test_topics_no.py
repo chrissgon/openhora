@@ -7,6 +7,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_topics_no.py
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -14,12 +15,17 @@ import pytest
 import phrase_kit as pk
 import standin_tree as st
 from test_channel_grants import accept
-from test_messaging import OPEN_POLICY, SENDER, decision, world as phone  # noqa: F401  (the bridge world of test_messaging.py)
+from test_messaging import FIXTURE, OPEN_POLICY, SENDER, decision, world as phone  # noqa: F401  (the bridge world of test_messaging.py)
 from test_topics_card import CALENDAR, add, calendar, opened, pending_of, run_task, state_of, world  # noqa: F401
 
 ops = st.load("ops")
 ops_core = st.load("ops_core")
 steps = st.load("steps")
+bridge = st.load("messaging_bridge")
+effect_topics = st.load("effect_topics")
+ledgers = st.load("messaging_ledger")
+providers = st.load("messaging_provider")
+shell_kit = st.load("shell_kit")
 
 WORDS = "Change the second topic: write about the migration instead."
 SENDER_ID = "telegram:830461975213"
@@ -31,7 +37,7 @@ def senders(world):
     raw = json.loads(file.read_text())
     raw["messaging"] = {"senders": {"telegram": ["830461975213"]}, "notices": "text"}
     file.write_text(json.dumps(raw))
-    accept(world["path"], {"messaging": ["read", "answer", "reject-cancel"]})
+    accept(world["path"], {"messaging": ["read", "talk", "answer", "reject-cancel"]})
 
 
 def context(world):
@@ -206,3 +212,161 @@ def test_the_chat_is_told_the_plan_will_redo_the_topics(phone, result, key):  # 
     phone.bridge.tick()
     phone.say(f"/reject 1 {WORDS}")
     assert pk.said(phone.texts()[-1], key, **({"id": 1} if key == "REJECTED" else {})), phone.texts()[-1]
+
+
+# --- found in review --------------------------------------------------------------------------------------------------------------------------
+
+
+def test_a_no_placed_inside_the_write_of_a_yes_is_refused_and_the_yes_lands(world, monkeypatch):
+    request, ids, item = asked(world)
+    real, seen = effect_topics._write, {}
+
+    def meanwhile(*args, **kwargs):
+        if not seen:
+            try:
+                ops.reject(world["path"], item["id"], note=WORDS)
+            except ops.OpsError as e:
+                seen["no"] = str(e)
+            else:
+                seen["no"] = "taken"
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(effect_topics, "_write", meanwhile)
+    ops.approve(world["path"], item["id"], sha256=item["payload_sha256"], channel="terminal")
+    assert "being written" in seen["no"], seen
+    assert [state_of(world, ids[k]) for k in ("plan", "topics")] == ["done", "done"]
+
+
+def test_the_plan_that_is_sent_back_holds_no_slot_of_its_agent(world):
+    request, ids, item = asked(world)
+    ops.reject(world["path"], item["id"], note=WORDS)
+    ctx = context(world)
+    holders = [h["id"] for h in ctx["store"].task_slot_holders(ctx["conn"])]
+    assert ids["plan"] not in holders, "nobody waits for it: with max_parallel 1 it would keep every other task of the agent out"
+
+
+def between_world(world, middle):
+    """plan -> middle -> topics: the plan is not a direct dependency of the topics."""
+    st.skill(world["tree"], "demo-plan", "docs/workbench/state.md", CALENDAR, area="marketing")
+    st.skill(world["tree"], "demo-other", "docs/workbench/state.md", "docs/business/icp.md")
+    ctx = context(world)
+    items = [{"key": "plan", "skill": "demo-plan", "title": "Plan", "text": "Plan.", "depends_on": []},
+             {"key": "check", "skill": middle, "title": "Check", "text": "Check.", "depends_on": ["plan"]},
+             steps.plan_task("topics-card", {}, key="topics", title="Approve the topics", text="Approve them.", depends_on=["check"])]
+    made = ctx["store"].request_add(ctx["conn"], title="Odd", text="Odd.", flow="demo", tasks=items)
+    ids = {t["key"]: t["id"] for t in made["tasks"]}
+    plan_runs(world, ids["plan"])
+    plan_runs(world, ids["check"])
+    run_task(world, ids["topics"])
+    return ids, pending_of(world, ids["topics"])[0]
+
+
+def test_a_plan_further_back_is_found_and_what_stands_between_runs_again(world):
+    ids, item = between_world(world, "demo-other")
+    with pytest.raises(ops.OpsError) as refused:
+        ops.reject(world["path"], item["id"])
+    assert pk.said(str(refused.value).split("\n")[0], "TOPICS_NO_WORDS")
+    ops.reject(world["path"], item["id"], note=WORDS)
+    assert [state_of(world, ids[k]) for k in ("plan", "check", "topics")] == ["ready", "planned", "planned"]
+    plan_runs(world, ids["plan"])
+    plan_runs(world, ids["check"])
+    assert state_of(world, ids["topics"]) == "ready"
+
+
+def test_one_no_is_one_answer_and_the_history_says_where_each_task_went(world):
+    request, ids, item = asked(world)
+    before = ops.progress(world["path"])["summary"]["decisions"]
+    ops.reject(world["path"], item["id"], note=WORDS)
+    after = ops.progress(world["path"])["summary"]["decisions"]
+    assert after["answered"] - before["answered"] == 1 and after["rejected"] == before["rejected"]
+    moves = lambda key: [(c["from"], c["to"]) for c in ops.task_history(world["path"], ids[key])["changes"]]
+    assert moves("topics")[-1] == ("waiting", "planned")
+    assert moves("plan")[-1] == ("done", "ready")
+    plan_runs(world, ids["plan"])
+    assert moves("plan")[-4:] == [("done", "ready"), ("ready", "running"), ("running", "waiting"), ("waiting", "done")]
+
+
+# --- the no said in the chat ------------------------------------------------------------------------------------------------------------------
+
+CHANGE = "Change the second topic: write about the migration instead."
+PLAIN = "The second one should be about the migration."
+
+
+def chat(world, tmp_path, monkeypatch):
+    """The real bridge over the real operations, with the stand-in messenger: (say, texts, card message ids of the sender)."""
+    root = tmp_path / "chat-bench"
+    (root / "providers" / "messenger").mkdir(parents=True)
+    shutil.copy(st.REPO / "providers" / "resolve.py", root / "providers" / "resolve.py")
+    shutil.copy(FIXTURE, root / "providers" / "messenger" / "standin.py")
+    folder = tmp_path / "chat-standin"
+    folder.mkdir()
+    monkeypatch.setenv("STANDIN_DIR", str(folder))
+    monkeypatch.setenv("OPENHORA_STATE_DIR", str(tmp_path / "chat-state"))
+    senders(world)
+    data = ops.config(world["path"])["data_dir"]
+    project = {"id": shell_kit.project_id(world["path"]), "name": "studio", "path": world["path"], "data_dir": data}
+    b = bridge.Bridge(ops, [project], providers.Messenger("telegram", root=str(root)), ledgers.Ledger(data, "telegram"), "telegram", [].append,
+                      clock=lambda: "2026-12-10T08:00:00+00:00")
+
+    def say(text, to=None):
+        b.handle({"update_id": 1, "sender": "830461975213", "chat": "830461975213", "private": True, "text": text, "action": None, "action_ref": None,
+                  "reply_to": to})
+        for thread in list(b.threads):
+            thread.join(20)
+
+    texts = lambda: [s["message"]["text"] for s in (json.loads(line) for line in st.whole_lines(folder / "sent.jsonl"))]
+    card = lambda number: [c for c in b.ledger.data["cards"] if c.get("pending_id") == number][-1]["message_id"]
+    return b, say, texts, card
+
+
+def test_after_a_bare_no_in_the_chat_the_change_said_next_is_the_note(world, tmp_path, monkeypatch):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    assert any(pk.said(t, "TOPICS_NO_WORDS") for t in texts()), texts()
+    assert [p["id"] for p in pending_of(world, ids["topics"])] == [item["id"]]
+    say(CHANGE)
+    assert pk.said(texts()[-1], "TOPICS_SENT_BACK"), texts()
+    assert [state_of(world, ids[k]) for k in ("plan", "topics")] == ["ready", "planned"]
+    assert CHANGE in plan_runs(world, ids["plan"])
+
+
+def test_a_reply_to_the_topics_card_is_the_note_whatever_its_words(world, tmp_path, monkeypatch):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say(PLAIN, to=card(item["id"]))
+    assert pk.said(texts()[-1], "TOPICS_SENT_BACK"), texts()
+    assert PLAIN in plan_runs(world, ids["plan"])
+
+
+def test_a_line_that_names_no_card_and_asks_for_no_change_goes_on_as_before(world, tmp_path, monkeypatch):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say(PLAIN)
+    assert not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
+    assert state_of(world, ids["topics"]) == "waiting"
+
+
+def test_with_two_cards_waiting_only_the_card_replied_to_is_sent_back(world, tmp_path, monkeypatch):
+    request, ids, item = asked(world)
+    other, second = waiting_step(world, "send", {"step": {"kind": "send-email", "step": "approval"}, "cycle": 0, "gate": "send"})
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say(CHANGE, to=card(second))
+    assert not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
+    assert state_of(world, ids["topics"]) == "waiting"
+    say(CHANGE, to=card(item["id"]))
+    assert pk.said(texts()[-1], "TOPICS_SENT_BACK") and state_of(world, ids["topics"]) == "planned"
+    assert state_of(world, other) == "waiting"
+
+
+def test_a_sender_who_may_not_say_no_changes_nothing_by_replying(world, tmp_path, monkeypatch):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    accept(world["path"], {"messaging": ["read", "answer"]})
+    b.tick()
+    say(CHANGE, to=card(item["id"]))
+    assert state_of(world, ids["topics"]) == "waiting" and not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())

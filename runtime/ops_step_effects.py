@@ -54,6 +54,7 @@ import ops_core as core  # noqa: E402
 import ops_items  # noqa: E402
 import ops_waits  # noqa: E402
 import steps  # noqa: E402
+import topics_document  # noqa: E402  (the gate word of the week's topics)
 
 OUTPUT_RETENTION_DAYS = 90            # the provider keeps a done key this long (providers/documents/notion.py RETENTION_DAYS); a decision older is refused
 EFFECTS_DIR = "step-effects"          # <data_dir>/step-effects/<task id>/<cycle>/effect.json: written by the kind, read here by its hash
@@ -196,7 +197,8 @@ def approve(ctx: dict, item: dict, sha256: str, found, call=None, actor=None) ->
             raise core.OpsError(f"nothing was written: this decision is {old} days old, and the provider's ledger forgets a key after "
                                 f"{OUTPUT_RETENTION_DAYS} days, so approving it could write twice. Reject it and start the task again", 1)
     key = module.idempotency_key(doc, f"wb-{hashlib.sha256(cfg['store_db'].encode('utf-8')).hexdigest()[:12]}-p{pending_id}")
-    with (_decision_lock(cfg, pending_id, APPROVE_BUSY) if long else contextlib.nullcontext()):
+    # The topics' write is short, but a no to them starts the plan again: a yes and a no at once must not both land.
+    with (_decision_lock(cfg, pending_id, APPROVE_BUSY) if long or gate.word == topics_document.WORD else contextlib.nullcontext()):
         approval = core._stored(ctx, store.approval_add, scope="action", what=" ".join(module.describe(doc).split())[:1000], by="user",
                                 payload_sha256=sha256, pending_id=pending_id, actor=actor)
         with (contextlib.nullcontext() if long else core._write_lock(cfg)):
