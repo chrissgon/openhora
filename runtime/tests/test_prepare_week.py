@@ -604,6 +604,18 @@ def test_break_a_late_slot_at_preparation_gets_no_card(world):
 # --- the service, the state, the brake ---------------------------------------------------------------------------------------------------------
 
 
+def test_a_week_with_one_post_rejected_and_two_approved_is_done_and_the_two_jobs_stay(world):
+    write_week(world)
+    task, request, out = run_week(world)
+    first, second, third = (decision_of(world, k) for k in SLOTS)
+    approve(world, first)
+    approve(world, third)
+    ops.reject(world["path"], second["id"])
+    s, conn = store(world)
+    assert s.task_get(conn, request)["state"] == "done"
+    assert jobs_of(world) == ["publish-2027-10-11-launch", "publish-2027-10-15-recap"]
+
+
 def test_the_week_service_adds_only_week_posts_to_the_callers_own_request(world):
     write_week(world)
     ctx = ops_core.context(world["path"])

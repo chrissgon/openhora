@@ -1848,34 +1848,52 @@ def _given_back(conn: sqlite3.Connection, request_id: int, key, state: str) -> b
 
 
 def _refresh(conn: sqlite3.Connection, now: str) -> tuple[list, list]:
-    """Inside a transaction: a request whose tasks are all done becomes done; a planned request whose tasks are all
-    cancelled and at least one of which was cancelled by a rejected `effect` becomes cancelled (the person turned the
-    effect down and nothing else of the request can move: a cancelled task is final; it is not listed as completed, and a
-    request whose only task was stopped by `task_stop` has no rejected effect and stays as it is). Else a planned request
-    whose tasks are all done or cancelled, at least one with a `nothing_code`, becomes cancelled with the code and the note
-    of the lowest-numbered one that has one (#1155; not listed as completed; a request being cancelled is left to the
-    cancel, so that a request the person cancels never has a code). Because every
-    resolving transaction runs this, the same rule ends a request an earlier rejection left planned. A wait ends
-    (cleared) when its awaited row is done or cancelled, or when the task that waited is (a cancelled task waits for
-    nothing), a planned task whose dependencies are all done and that has no open wait becomes ready.
+    """Inside a transaction: a request ends when nothing of it can move. In a planned request that is not being cancelled,
+    a planned task that depends on a cancelled one, directly or through others, is cancelled too (_cancel_rows): it could
+    never run. Then, in this order: a request whose tasks are all done becomes done; one whose tasks are all done or
+    cancelled, at least one with a `nothing_code`, becomes cancelled with the code and the note of the lowest-numbered one
+    that has one (#1155); one whose tasks are all cancelled, at least one by a rejected `effect`, becomes cancelled (a
+    request whose only task was stopped by `task_stop` has no rejected effect and stays as it is); one whose tasks are all
+    done or cancelled, at least one done, becomes done and is listed as completed (the person turned one thing down and the
+    rest was done). A `failed`, `blocked`, `ready`, `running` or `waiting` task, or a `planned` one that waits only for
+    such a task, keeps its request open. A request being cancelled is left to the cancel, so that a request the person
+    cancels never has a code and is never done with a cancelled task. Because every resolving transaction runs this, the
+    same rules end a request left open before. A wait ends (cleared) when its awaited row is done or cancelled, or when the
+    task that waited is (a cancelled task waits for nothing), a planned task whose dependencies are all done and that has
+    no open wait becomes ready.
     A repair that was given back (`cancelled`, its review sent back: _given_back) does not keep its request open.
     Returns (ids made ready, ids of the requests completed)."""
     ready, completed = [], []
     for row in conn.execute("SELECT id, stop_requested_at FROM tasks WHERE state = 'planned' AND parent_id IS NULL ORDER BY id").fetchall():
-        kids = [r for r in conn.execute("SELECT id, key, state, note, nothing_code FROM tasks WHERE parent_id = ? ORDER BY id",
-                                        (row["id"],)).fetchall() if not _given_back(conn, row["id"], r["key"], r["state"])]
+        kids = [dict(r) for r in conn.execute("SELECT id, key, state, note, nothing_code, depends_on FROM tasks WHERE parent_id = ? "
+                                              "ORDER BY id", (row["id"],)).fetchall()
+                if not _given_back(conn, row["id"], r["key"], r["state"])]
+        stopping = row["stop_requested_at"] is not None
+        gone = set() if stopping else {r["id"] for r in kids if r["state"] == "cancelled"}
+        while gone:      # a repair has a higher id than the task that depends on it: go on until nothing is added
+            dead = [r for r in kids if r["state"] == "planned" and gone.intersection(json.loads(r["depends_on"]))]
+            if not dead:
+                break
+            _cancel_rows(conn, [r["id"] for r in dead], "code", now)
+            for r in dead:
+                r["state"] = "cancelled"
+                gone.add(r["id"])
         states = [r["state"] for r in kids]
+        final = bool(states) and all(state in TASK_FINAL_STATES for state in states)
         nothing = next((r for r in kids if r["nothing_code"]), None)
         if states and all(state == "done" for state in states):
             conn.execute("UPDATE tasks SET state = 'done', updated_at = ? WHERE id = ?", (now, row["id"]))
             completed.append(row["id"])
+        elif final and nothing is not None and not stopping:
+            conn.execute("UPDATE tasks SET state = 'cancelled', nothing_code = ?, note = ?, updated_at = ? WHERE id = ?",
+                         (nothing["nothing_code"], nothing["note"], now, row["id"]))
         elif states and all(state == "cancelled" for state in states) and conn.execute(
                 "SELECT 1 FROM pending_decisions d JOIN tasks t ON t.id = d.task_id WHERE t.parent_id = ? "
                 "AND d.kind = 'effect' AND d.status = 'resolved' AND d.resolution = 'rejected'", (row["id"],)).fetchone():
             conn.execute("UPDATE tasks SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, row["id"]))
-        elif nothing is not None and not row["stop_requested_at"] and all(state in TASK_FINAL_STATES for state in states):
-            conn.execute("UPDATE tasks SET state = 'cancelled', nothing_code = ?, note = ?, updated_at = ? WHERE id = ?",
-                         (nothing["nothing_code"], nothing["note"], now, row["id"]))
+        elif final and not stopping and "done" in states:
+            conn.execute("UPDATE tasks SET state = 'done', updated_at = ? WHERE id = ?", (now, row["id"]))
+            completed.append(row["id"])
     conn.execute("UPDATE task_waits SET status = 'cleared', ended_at = ?, ended_by = 'runtime' WHERE status = 'open' "
                  "AND (awaited_id IN (SELECT id FROM tasks WHERE state IN ('done', 'cancelled')) "
                  "OR task_id IN (SELECT id FROM tasks WHERE state IN ('done', 'cancelled')))", (now,))
@@ -2171,8 +2189,9 @@ def pending_resolve(conn: sqlite3.Connection, pending_id: int, *, resolution: st
     whose tasks are all done becomes done. A `plan` or an `acceptance` is never resolved here (plan_approve,
     plan_reject, acceptance_resolve). A question asked on a request (by the router, before any task exists) is
     only answered, and the request stays `requested`: a request is never given out to run. An `effect` is
-    `answered` (the task is ready again, its next run gets the comment) or `rejected` (the task is cancelled, and its
-    request too once no task of it is left that is not cancelled: `_refresh`); both revoke a `pending-execution`
+    `answered` (the task is ready again, its next run gets the comment) or `rejected` (the task is cancelled, with what
+    depends on it; once nothing of the request can move, it is done when a task of it is done, else cancelled:
+    `_refresh`); both revoke a `pending-execution`
     approval of it in the same transaction; it is approved through effect_done only.
     `actor` (POL-2) is who acted, kept beside `by`: see migration 17.
     Returns {"pending_id", "task_id", "task_state", "ready": [ids], "completed": [request ids]}."""
