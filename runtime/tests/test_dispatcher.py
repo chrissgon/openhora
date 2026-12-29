@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+from types import SimpleNamespace
 import re
 
 import pytest
@@ -646,3 +647,13 @@ def test_a_request_that_the_first_round_s_own_release_ends_is_asked_about(tree):
     assert ctx["store"].cursor_peek(ctx["conn"], "acceptance:since") is None
     ops.poll(path)          # the first round: its release ends the request
     assert [p["task_id"] for p in acceptances(path)] == [request]
+
+
+def test_the_card_of_an_acceptance_with_a_note_is_drawn_in_the_reader_s_language():
+    bridge, asked = st.load("messaging_bridge"), []
+    stub = SimpleNamespace(ops=SimpleNamespace(pending=lambda path, **keys: asked.append(keys) or {"body": "in their language"}))
+    item = {"id": 7, "kind": "acceptance", "body": "stored", "payload": {"notes": [["DELIVERIES_WITHOUT_YOU", {}]]}}
+    assert bridge.Bridge.for_reader(stub, {"path": "p"}, item, "telegram:1")["said_body"] == "in their language"
+    assert asked == [{"pending_id": 7, "channel": "messaging", "sender": "telegram:1"}]
+    bare = dict(item, payload={})
+    assert bridge.Bridge.for_reader(stub, {"path": "p"}, bare, "telegram:1") == bare

@@ -221,7 +221,8 @@ def effect_card_text(item: dict, cfg=None, private: bool = True, owner: bool = F
     # save line says no hash; every line of the person's data is as the card holds it. A reader offered no approval is not told how to approve either.
     present = {line[0] for line in shown}
     twice = {dup for key, dups in PHONE_DUPLICATE.items() if key in present for dup in dups}
-    kept = shown if approvable else [[PHONE_LINE.get(line[0], line[0]), line[1]] for line in shown
+    said_as = {**PHONE_LINE, "CARD_MAIL_ONCE": "PHONE_MAIL_ONCE_WORDS"} if item.get("takes_words") is True else PHONE_LINE      # a plain line changes this card
+    kept = shown if approvable else [[said_as.get(line[0], line[0]), line[1]] for line in shown
                                      if not line[0].endswith("_APPROVE") and line[0] not in PHONE_DROPPED and line[0] not in twice]
     if not approvable:      # BL5D: the phone says the message a reply answers by the plain name of its source, from a copy of the line
         kept = [_named_ref(line, cfg) for line in kept]

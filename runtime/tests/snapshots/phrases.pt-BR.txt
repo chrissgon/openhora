@@ -1089,6 +1089,7 @@ PHONE_FILE_SAVE: Salva o arquivo que você enviou: Ana Lima, 3.5 KB.
 PHONE_INSTRUCTIONS: As instruções permanentes do projeto se mudam on the platform's page
 PHONE_LEDGER_FILE: um arquivo guardado pela plataforma
 PHONE_MAIL_ATTACHMENT: Anexo: Ana Lima, 2.0 KB
+PHONE_MAIL_ONCE_WORDS: Ele é enviado uma vez só, mesmo que você aprove este mesmo pedido de aprovação de novo. Você também pode responder com o que mudar, ou rejeitar: nada é enviado até você aprovar.
 PHONE_MAIL_REPLY_TO: Resposta para: ana@mail.example, quem enviou a mensagem R-17: Lunch on Friday
 PHONE_MAIL_REPLY_TO_AT: Resposta para: ana@mail.example, quem enviou a mensagem R-17 de Wed 21/10/2026 09:30: Lunch on Friday
 PHONE_NOT_ALLOWED: Você ainda não tem permissão para isso por aqui. Ela é dada nas configurações do projeto.

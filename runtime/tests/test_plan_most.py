@@ -210,16 +210,17 @@ def test_a_task_whose_model_has_no_key_is_not_named_beside_tasks_with_one(tree, 
     assert item["payload"]["plan_sha256"] == plan.plan_hash(item["payload"]["tasks"]), "the line is outside the hash"
 
 
-def test_a_default_model_with_no_key_beside_another_models_key_says_nothing(tree, monkeypatch):
+def test_a_default_model_with_no_key_beside_another_models_key_names_the_tasks(tree, monkeypatch):
     path = tree["project"] / "docs" / "workbench" / "runtime.json"
     path.write_text(json.dumps({**json.loads(path.read_text(encoding="utf-8")), "default_model": "fm"}), encoding="utf-8")
     ops.accept_config(str(tree["project"]), ops.project_config.load(str(tree["project"]))["sha256"])
     monkeypatch.delenv("FM_KEY")
     item = named(tree)
-    assert "models" not in item["payload"] and "No key" not in item["body"] and "Model now:" not in item["body"]
+    assert "No key was found for the model of tasks 1, 2, 3." in item["body"].split("\n") and NO_KEY not in item["body"] and "Model now:" not in item["body"]
+    assert [(one["model"], one["own"]) for one in item["payload"]["models"]] == [(None, True)]
 
 
-@pytest.mark.parametrize("keyed, said", [("added-model", []), (None, [{"model": None, "tasks": ["a"], "unproven": []}])])
+@pytest.mark.parametrize("keyed, said", [("added-model", [{"model": None, "tasks": ["a"], "unproven": [], "own": True}]), (None, [{"model": None, "tasks": ["a"], "unproven": []}])])
 def test_the_key_of_a_model_the_project_added_counts(tree, monkeypatch, keyed, said):
     class Keys:
         def found(self, model):
