@@ -50,8 +50,9 @@ OPTIONAL = ("manual", "lead_minutes", "account_kind")      # PB29: the routine's
 CHILD = {"publish": "week-post"}    # mode -> the kind of a post's task; the manual modes (manual_document.MODES) add none
 DEFAULT_PLATFORMS = os.path.normpath(os.path.join(HERE, "..", "shared", "references", "platforms"))
 DATA_MAX = 256 * 1024
-TOKEN_NEXT = ("set up the publisher for this platform, or renew its token (the provider's auth.py, run by you; providers/publisher/README.md), then "
-              "start the task again")
+TOKEN_KEY = "BY_HAND_NOT_CONNECTED"      # the sentence of an account that is not connected; runtime/refusal_note.py says it in the person's language
+TOKEN_NEXT = ("The account that publishes is not connected, so nothing was prepared to go out. Connect it, or publish this week by hand."
+              " (providers/publisher/auth.py; retry --task {task} --by-hand)")      # the sentence is the table's (a test ties them); commands stay outside it
 
 
 def check(args) -> dict:
@@ -335,10 +336,11 @@ def _open(ctx: steps.Context, state: dict) -> dict:
         raise steps.StepFailure(getattr(e, "code", "") or "provider_failed", "week", "", "") from None
     if "problem" in checked["token"]:
         steps.prepare_again(ctx, KIND, state, "check")      # the person renews the token and starts the task again: it is checked again, not read as before
-        raise steps.StepFailure("not_configured", "publisher", "publisher", TOKEN_NEXT)
+        raise steps.StepFailure("not_configured", "publisher", "publisher", TOKEN_NEXT.format(task=ctx.task_id), said=(TOKEN_KEY, {}))
     counts = {status: sum(1 for p in checked["posts"] if p["status"] == status) for status in ("card", "refused", "late", "after_token", "handover")}
     return {"cards": counts["card"], "refused": counts["refused"], "late": counts["late"], "after_token": counts["after_token"],
-            "missing": len(found["missing"]), "summary": "written", "handovers": counts["handover"], "earlier": len(earlier)}
+            "missing": len(found["missing"]), "summary": "written", "handovers": counts["handover"], "earlier": len(earlier),
+            **({"next": "posts-by-hand"} if by_hand and counts["handover"] else {})}
 
 
 KIND = steps.register(steps.Kind(

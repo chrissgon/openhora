@@ -2343,20 +2343,41 @@ def pending_lapse(conn: sqlite3.Connection, pending_id: int, *, now: str) -> dic
     return {"pending_id": pending_id, "task_id": row["task_id"], "task_state": "ready", "ready": ready, "completed": completed}
 
 
-def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None) -> dict:
+def offers_by_hand(task: dict) -> bool:
+    """Whether `retry --by-hand` takes this task row (step_args and step_state read): a `prepare-week` step that failed with `not_configured` and is not by hand yet."""
+    return (task.get("step_kind") == "prepare-week" and task.get("state") == "failed" and (task.get("step_args") or {}).get("manual") != "yes"
+            and ((task.get("step_state") or {}).get("failure") or {}).get("code") == "not_configured")
+
+
+def task_retry(conn: sqlite3.Connection, task_id: int, waits: list | None = None, by_hand: tuple | None = None) -> dict:
     """Make a failed or blocked task ready again, or, when the runtime derived waits for it (each {"kind", "awaited_id",
-    "path", "reason"}), planned with those waits, in the same transaction. Returns {"task_id", "state", "previous"}."""
+    "path", "reason"}), planned with those waits, in the same transaction. With by_hand (the task's note, the refusal), only a
+    `prepare-week` step that failed with `not_configured`: its arguments get `manual: yes` and its steps begin again (the
+    cycle is kept), and the `week-post` tasks of this step still `planned` are cancelled, so that no post goes out twice, in the same
+    transaction; any other task is refused with nothing changed. Returns {"task_id", "state",
+    "previous"}."""
     now = iso(utcnow())
     with write(conn):
         task = _task(conn, task_id)
         previous = task["state"]
+        args, progress = task.get("step_args") or {}, task.get("step_state") or {}
+        if by_hand is not None and not offers_by_hand(task):
+            raise StoreError(by_hand[1])
         if previous not in ("failed", "blocked"):
             raise StoreError(f"task {task_id} is {previous}: only a failed or a blocked task is retried")
         if task["parent_id"] is not None and stop_of(conn, task["parent_id"]) is not None:
             raise StoreError(f"request {task['parent_id']} is being cancelled: its tasks are not retried")
         state = "planned" if waits else "ready"
-        conn.execute("UPDATE tasks SET state = ?, note = NULL, stop_requested_at = NULL, stop_requested_by = NULL, "
-                     "updated_at = ? WHERE id = ?", (state, now, task_id))   # a task stopped on its own is retried: the stop ends
+        note = None
+        if by_hand is not None:
+            note = by_hand[0]
+            _cancel_rows(conn, [r["id"] for r in conn.execute("SELECT id, depends_on FROM tasks WHERE parent_id = ? AND step_kind = 'week-post' AND state = 'planned'",
+                                                              (task["parent_id"],)) if task_id in json.loads(r["depends_on"])], "user", now)
+            conn.execute("UPDATE tasks SET step_args = ?, step_state = ? WHERE id = ?",
+                         (canonical_json({**args, "manual": "yes"}),
+                          _step_state_arg({**progress, "steps": {}, "failure": None, "decisions": {}}), task_id))
+        conn.execute("UPDATE tasks SET state = ?, note = ?, stop_requested_at = NULL, stop_requested_by = NULL, "
+                     "updated_at = ? WHERE id = ?", (state, note, now, task_id))   # a task stopped on its own is retried: the stop ends
         for wait in waits or []:
             _insert_one_wait(conn, task_id, task["parent_id"], {task_id}, wait, now)
     return {"task_id": task_id, "state": state, "previous": previous}
@@ -3878,9 +3899,55 @@ def action_count(conn: sqlite3.Connection, *, kind: str, since: str) -> int:
     return _action_count(conn, kind, since)
 
 
-def acceptance_open(conn: sqlite3.Connection, *, task_id: int, what: str, title: str, body: str, payload: dict) -> dict:
-    """Open a pending decision of kind `acceptance` on a request that is not cancelled, with payload["what"] set to
-    what (`subtasks` or `deliveries`). The request's state does not change. Returns {"pending_id", "task_id"}."""
+RELEASES_SINCE = "acceptance:since"      # a cursor: from when an ended request is asked about (releases_mark)
+
+
+def releases_mark(conn: sqlite3.Connection) -> None:
+    """Keep, once, the moment from which a request that ends is asked about (unlisted_releases): the first round's.
+    A request that ended before it asks nothing."""
+    if cursor_peek(conn, RELEASES_SINCE) is None:
+        now = iso(utcnow())
+        with write(conn):
+            conn.execute("INSERT OR IGNORE INTO cursors (name, value, updated_at) VALUES (?, ?, ?)", (RELEASES_SINCE, now, now))
+
+
+def unlisted_releases(conn: sqlite3.Connection, request_id: int | None = None) -> dict:
+    """{request id: [ids of its reviews that a mode released and no acceptance of the request lists]}, for each request
+    that ended by itself: `done`, or `cancelled` with a `nothing_code` (one the person cancelled has none). Left out:
+    one that still plans (a run of its own is in progress, or a card of its sub-tasks is open), and one that ended
+    before releases_mark's moment. The end is the request's last change, and, since the task board's mirror moves
+    that too (task_remote_set), for a mirrored one a decision that ended one of its tasks. With request_id, that
+    request alone. Plain reads, no transaction of its own."""
+    rows = conn.execute(
+        "SELECT q.id AS request_id, d.id AS pending_id FROM pending_decisions d JOIN tasks t ON t.id = d.task_id "
+        "JOIN tasks q ON q.id = t.parent_id WHERE d.kind = 'review' AND d.resolution = 'released' "
+        "AND d.resolved_by LIKE 'mode:%' AND (q.state = 'done' OR (q.state = 'cancelled' AND q.nothing_code IS NOT NULL)) "
+        "AND NOT EXISTS (SELECT 1 FROM task_runs r WHERE r.task_id = q.id AND r.status = 'running') "
+        "AND NOT EXISTS (SELECT 1 FROM pending_decisions o WHERE o.task_id = q.id AND o.kind = 'acceptance' "
+        "AND o.status = 'open' AND json_extract(o.payload, '$.what') = 'subtasks') "
+        "AND ((q.remote_id IS NULL AND q.updated_at >= (SELECT value FROM cursors WHERE name = ?2)) "
+        "OR EXISTS (SELECT 1 FROM pending_decisions e JOIN tasks k ON k.id = e.task_id WHERE k.parent_id = q.id "
+        "AND e.resolution IN ('released', 'approved') AND e.resolved_at >= (SELECT value FROM cursors WHERE name = ?2))) "
+        "AND (?1 IS NULL OR q.id = ?1) ORDER BY q.id, d.id", (request_id, RELEASES_SINCE)).fetchall()
+    found, listed = {}, {}
+    for row in rows:
+        request = row["request_id"]
+        if request not in listed:
+            listed[request] = {i for item in conn.execute(
+                "SELECT payload FROM pending_decisions WHERE task_id = ? AND kind = 'acceptance'", (request,))
+                for i in json.loads(item["payload"]).get("released") or []}
+        if row["pending_id"] not in listed[request]:
+            found.setdefault(request, []).append(row["pending_id"])
+    return found
+
+
+def acceptance_open(conn: sqlite3.Connection, *, task_id: int, what: str, title: str, body: str, payload: dict,
+                    unlisted_only: bool = False) -> dict | None:
+    """Open a pending decision of kind `acceptance` on a request, with payload["what"] set to what (ACCEPTANCE_WHATS).
+    A cancelled request takes one only for `deliveries` and only when it has a `nothing_code`. With unlisted_only,
+    payload["released"] is looked at again in the same transaction (unlisted_releases) and None is returned, with
+    nothing written, when one of its ids is listed by now: two processes never ask twice. The request's state does not
+    change. Returns {"pending_id", "task_id"}."""
     if what not in ACCEPTANCE_WHATS:
         raise StoreError(f"what must be one of {', '.join(ACCEPTANCE_WHATS)}", EXIT_USAGE)
     if not isinstance(payload, dict):
@@ -3889,8 +3956,10 @@ def acceptance_open(conn: sqlite3.Connection, *, task_id: int, what: str, title:
     now = iso(utcnow())
     with write(conn):
         request = _request(conn, task_id)
-        if request["state"] == "cancelled":
+        if request["state"] == "cancelled" and not (what == "deliveries" and request["nothing_code"]):
             raise StoreError(f"request {task_id} is cancelled: nothing is accepted on it")
+        if unlisted_only and not set(payload["released"]) <= set(unlisted_releases(conn, task_id).get(task_id, [])):
+            return None
         pending_id = conn.execute(
             "INSERT INTO pending_decisions (task_id, kind, title, body, payload, payload_sha256, created_at) "
             "VALUES (?, ?, ?, ?, ?, ?, ?)", (task_id, *item, now)).lastrowid

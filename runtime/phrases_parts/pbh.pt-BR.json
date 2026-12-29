@@ -1,0 +1,21 @@
+{"package": "pbh", "table": {
+  "PBH_READY": "{count} posts estão prontos para você publicar à mão.",
+  "PBH_POST": "{day} {time} {zone}, {place}",
+  "PBH_STATE_TO_POST": "para publicar",
+  "PBH_STATE_LATE": "atrasado",
+  "PBH_STATE_POSTED": "publicado",
+  "PBH_HEAD_TEXT": "Texto",
+  "PBH_HEAD_COMMENT": "Primeiro comentário",
+  "PBH_HEAD_IMAGE": "Imagem",
+  "PBH_NOT_READY": "Não está pronto: {reason}.",
+  "PBH_WHY_SIZE": "a imagem tem {found} pixels de {side}, e precisa ter {allowed}",
+  "PBH_SIDE_HIGH": "altura",
+  "PBH_SIDE_WIDE": "largura",
+  "PBH_WHY_NO_IMAGE": "a imagem não foi feita",
+  "PBH_AFTER": "Depois de publicar, me diga o endereço do post.",
+  "PBH_NONE": "Não há post para você publicar à mão.",
+  "PBH_PROGRESS_COUNT": "Para publicar à mão: {count}.",
+  "PBH_PROGRESS": "Para publicar à mão: {count}. O próximo: {day} {time} {zone}."
+},
+"same_as_english": ["PBH_POST"]
+}

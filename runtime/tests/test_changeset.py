@@ -460,7 +460,7 @@ def test_the_providers_patterns_take_the_new_names_and_no_new_sign_of_a_pattern(
     ("a\u00e7\u00e3o2/x.txt", "a\u00e7\u00e3o/", False),
     ("strasse/x.txt", "straße/", True),      # an entry that is not ASCII covers the ASCII spelling a Mac reads as its folder
     ("strasse/x.txt", "straße/*", True),
-    ("Segredos/x.txt", "segredos/", False),      # both ASCII: compared as before
+    ("Segredos/x.txt", "segredos/", True),      # both ASCII: asked in the same form
     ("straße/x.txt", "stra?e/*", True),      # folding makes two letters of one: what was protected as written stays so
 ])
 def test_a_protected_path_that_is_not_ascii_is_covered_in_every_spelling(path, entry, protected):

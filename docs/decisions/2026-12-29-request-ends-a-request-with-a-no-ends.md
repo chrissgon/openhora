@@ -15,3 +15,5 @@
 **Difference from the task's wording.** The task said that a request with no `done` task ends `cancelled`. It ends so only when an effect was rejected: ending every request whose tasks are all cancelled would also change the pinned test of a stopped task, and no runtime path was found that reaches that shape. The supervising session agreed.
 
 **One case changes its record.** A request whose tasks are all cancelled, one by a rejected effect and one with nothing to do, now gets the `nothing_code`; before, it had none.
+
+**The week by hand (#1657).** Its own rule, `_went_by_hand` (a cancelled `week-post` of a week published by hand keeps the request open no longer), is covered by this one and was removed; its tests stand unchanged.

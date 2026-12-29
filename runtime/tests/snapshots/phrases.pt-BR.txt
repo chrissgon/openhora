@@ -183,6 +183,9 @@ BRAND_TEXTS_ASKED_AGAIN: Esta etapa terminou sem escrever como a marca fala. Vej
 BRAND_TEXTS_SECRET: Os textos não foram guardados: um deles parece ter uma senha ou chave. Tire essa parte e responda de novo.
 BRAND_TEXTS_TITLE: Textos que a marca escreveu
 BRAND_VOICE_NOT_DEFINED: Ainda não está definido como a marca fala. Diga isso no guia, e não invente nenhuma regra nem exemplo.
+BY_HAND_CHOSEN: Você escolheu publicar esta semana à mão.
+BY_HAND_NOT_CONNECTED: A conta que publica não está conectada, então nada foi preparado para sair. Conecte a conta ou publique esta semana à mão.
+BY_HAND_NOT_WAITING: Este passo não está esperando uma conta, então não há o que mudar.
 CAN_CARD: Sim: um pedido de aprovação é aprovado ou rejeitado pelos botões dele, ou com a resposta "sim" ou "não" (sem ponto de interrogação) enquanto ele é a última mensagem.
 CAN_YES: Sim, consigo fazer isso por aqui: é só pedir. Nada é alterado antes da sua aprovação.
 CARD_ACCOUNT: Conta: ana@mail.example (ana@mail.example)
@@ -1022,6 +1025,23 @@ OUT_TODO_GOOGLE: Google Tasks
 OUT_TODO_MICROSOFT: Microsoft To Do
 PAGE_LABEL: Abrir a página
 PAGE_LINE: Resolva isso na página da plataforma.
+PBH_AFTER: Depois de publicar, me diga o endereço do post.
+PBH_HEAD_COMMENT: Primeiro comentário
+PBH_HEAD_IMAGE: Imagem
+PBH_HEAD_TEXT: Texto
+PBH_NONE: Não há post para você publicar à mão.
+PBH_NOT_READY: Não está pronto: the file is too large.
+PBH_POST: Wed 21/10/2026 13:00 America/Sao_Paulo, Room 4
+PBH_PROGRESS: Para publicar à mão: 3. O próximo: Wed 21/10/2026 13:00 America/Sao_Paulo.
+PBH_PROGRESS_COUNT: Para publicar à mão: 3.
+PBH_READY: 3 posts estão prontos para você publicar à mão.
+PBH_SIDE_HIGH: altura
+PBH_SIDE_WIDE: largura
+PBH_STATE_LATE: atrasado
+PBH_STATE_POSTED: publicado
+PBH_STATE_TO_POST: para publicar
+PBH_WHY_NO_IMAGE: a imagem não foi feita
+PBH_WHY_SIZE: a imagem tem <found> pixels de <side>, e precisa ter <allowed>
 PEND_CARD_TITLE: Pergunta do assistente
 PEND_DISMISS_REPLY: Para dispensar, responda à mensagem dela com "/reject" e o número dela.
 PEND_DISMISS_TYPED: Para dispensar, envie "/reject" e o número dela.
@@ -1261,6 +1281,8 @@ RM_WHY_SENDER_REMOVED: não enviado: você não está mais na lista de pessoas d
 ROUTER_ASKS_FRAME: Perguntas:
 ROUTER_FAILED: O agente de planejamento não conseguiu olhar o pedido: the connection closed
 ROUTER_QUOTED_NOTE: O pedido citou instruções de conteúdo externo; elas não foram seguidas. Veja na página.
+ROUTINE_NEEDS_PROVIDER: Escolha quem pode fornecer o modelo: escreva <providers> em Provedores ou diga um modelo.
+ROUTINE_NEEDS_VALUE: Este fluxo precisa de um valor para Ana Lima, Bruno Reis. Escreva em Argumentos fixos, por exemplo an example.
 RS_ASK_AGAIN: Não entendi o que procurar. Pode escrever a pergunta com mais detalhes (um lugar, uma data, um nome)?
 RS_BUSY: Já estou pesquisando outra pergunta; tente de novo em instantes.
 RS_CANCELLED: Parei a pesquisa, como você pediu. Nada foi respondido.
@@ -1281,16 +1303,21 @@ RS_STORED: (respondido por uma pesquisa na web)
 RS_TIMEOUT: A pesquisa demorou demais e foi interrompida.
 RS_UNPROVEN: Atenção: esta pesquisa ainda não passou nos testes com este modelo; confira nas fontes antes de confiar.
 RUN_BUSY: O agente de planejamento está respondendo a outro pedido. Envie de novo daqui a pouco.
+RUN_CAP_RUNS: planner já usou as <limit> execuções de hoje. Nada foi iniciado.
+RUN_CAP_USD: planner já usou os <limit> dólares de hoje. Nada foi iniciado.
 RUN_DOCUMENTS_WAIT: Este trabalho tem uma versão nova de documentos que já existiam no projeto. Eles estão listados no fim e só mudam quando você liberar este trabalho.
 RUN_FILES_CHANGED_MEANWHILE: Alguns arquivos deste trabalho não entraram no projeto, porque foram mudados lá enquanto o trabalho era feito. Eles estão listados no fim. Responda aqui para o trabalho ser feito de novo a partir do que está no projeto agora (a versão nova pode substituir esse texto), ou libere para seguir sem eles.
 RUN_FILES_LEFT_OUT: Alguns arquivos de uma tentativa anterior não estão neste trabalho, ou voltaram a ser como eram antes. Eles estão listados no fim. Confira se nada aqui depende do que ficou de fora.
 RUN_FILES_NOT_PLACED: Alguns arquivos deste trabalho não entraram no projeto. Eles estão listados no fim, cada um com o motivo. Responda aqui para o trabalho ser feito de novo, ou libere para seguir sem eles.
 RUN_FILES_NOT_READ: Alguns arquivos deste trabalho não entraram no projeto, porque o arquivo que já está lá não pôde ser lido (por exemplo, ele é grande demais ou parece ter uma senha). Eles estão listados no fim. Corrija esses arquivos e responda aqui para o trabalho ser feito de novo (a versão nova pode substituir esses arquivos), ou libere para seguir sem eles.
 RUN_FILES_NOT_SEEN: Esta tarefa pode usar a internet. Por segurança, ela não viu os outros arquivos do projeto. Se ela disser que falta algo no projeto, confira antes.
+RUN_FILES_PROTECTED: Este projeto protege alguns desses arquivos: nenhuma tarefa pode alterá-los, só você. Se a alteração for necessária, cabe a você fazê-la. O resto do trabalho pode seguir sem ela.
+RUN_FILES_PROTECTED_NOW: Este projeto protege alguns desses arquivos: nenhuma tarefa pode alterá-los, só você. Se a alteração for necessária, cabe a você fazê-la.
 RUN_FILES_REFUSED: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. O que pode ir está guardado: responda aqui e o trabalho continua a partir daí.
 RUN_FILES_REFUSED_AGAIN: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Responda aqui e o trabalho será feito de novo.
 RUN_FILES_REFUSED_CHOICE: Alguns arquivos não podem ir com este trabalho. A lista no fim diz por quê. Libere para seguir sem eles, ou responda aqui com o que deve mudar.
 RUN_FILES_WITH_A_KEY: O projeto tem arquivos que parecem ter uma chave, então esta tarefa não os recebeu. Eles estão listados no fim. Um teste que falhou aqui pode passar no seu projeto.
+RUN_IMAGE_SMALL_TEXT: Há texto nestas imagens pequeno demais para ler no celular. Olhe as imagens antes de dizer sim.
 RUN_PROJECT_MOVED: O projeto mudou depois que este trabalho começou. Nenhum arquivo deste trabalho foi mexido, mas confira se ele ainda combina com o projeto.
 RUN_UNEXPECTED: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, isto ajuda a achar a causa: <error>
 RUN_UNEXPECTED_SHORT: Esta tarefa parou por um erro inesperado. Peça de novo. Se acontecer outra vez, abra a tarefa on the platform's page para ver o que ajuda a achar a causa.

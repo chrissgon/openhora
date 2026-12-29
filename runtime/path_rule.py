@@ -28,6 +28,7 @@ Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
+import fnmatch
 import json
 import sys
 import unicodedata
@@ -66,8 +67,38 @@ def fold(path: str) -> str:
     """The form in which two spellings of one path compare equal on the disks a person may use: Unicode case folding and
     compatibility forms, twice (a fold can make a new compatible form). APFS and NTFS open `inſtructions.md` (U+017F),
     `inﬆructions.md` (U+FB06) and `Instructions.md` as the file `instructions.md`, so a compare with `str.lower()` is not enough:
-    the protected paths (the configuration, the person's instructions, the flows folder) are compared in this form."""
-    return unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", path).casefold())
+    the protected paths (the configuration, the person's instructions, the flows folder) are compared in this form. The dots and
+    spaces at the end of a name do not count (_ends)."""
+    return _ends(unicodedata.normalize("NFKC", unicodedata.normalize("NFKC", path).casefold()))
+
+
+def _ends(path: str) -> str:
+    """path with the dots and spaces at the end of each part taken off: a disk of Windows opens the file without them. A part that is
+    nothing else stays."""
+    return "/".join(part.rstrip(". ") or part for part in path.split("/"))
+
+
+def same_file_key(path: str) -> str:
+    """Two spellings that a disk of a Mac or of Windows reads as one file give one key: composed or decomposed, and
+    whatever the case of their letters. The code provider has the same function: what a list protects is asked by on_disk()."""
+    return unicodedata.normalize("NFC", unicodedata.normalize("NFD", path).casefold())
+
+
+def on_disk(path: str) -> str:
+    """The one form in which a disk of a Mac or of Windows may read a path: its same_file_key, with no dot or space at the end of a name."""
+    return _ends(same_file_key(path))
+
+
+def matches(path: str, globs) -> bool:
+    """True when an entry of the project's protected_paths covers path: fnmatch.fnmatchcase of the whole relative
+    path (so `*` crosses `/`), or an entry that ends in `/` and starts the path. Asked as written and in the one form a disk
+    may read (on_disk), on every machine, since a change made on one lands on another. It protects too much rather than too
+    little; the list is the project's, and no default is written here."""
+    def covers(name: str, entry: str) -> bool:
+        return fnmatch.fnmatchcase(name, entry) or (entry.endswith("/") and name.startswith(entry))
+
+    # beside the comparison as written, never instead of it: folding can change how many letters there are
+    return any(covers(path, glob) or covers(on_disk(path), same_file_key(glob)) for glob in globs or ())
 
 
 def protected(rel: str) -> bool:
@@ -88,11 +119,15 @@ def classify(rel: str, facts: dict | None = None) -> str:
         return "other"   # the configuration, the project's flows, the agents' profiles and the person's instructions: what a run would change to change what runs next
     if path == STATE:
         return "state"
+    if folded == STATE:
+        return "other"   # the state file in another spelling
     under = lambda prefix: path == prefix.rstrip("/") or path.startswith(prefix.rstrip("/") + "/")
     if any(part in DROPPED_DIRS for part in path.split("/")) or any(under(normal(s) or "\x00") for s in facts.get("staged") or ()):
         return "ignored"
     if path.startswith(LOCAL_DIR):
         return "machine"
+    if (folded + "/").startswith(LOCAL_DIR):
+        return "other"   # the local folder in another spelling: the person's own data, never part of a change
     if path.startswith(DOCS_DIR):
         if path in (facts.get("bound") or ()):
             return "machine"

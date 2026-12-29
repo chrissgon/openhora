@@ -126,6 +126,13 @@ def test_ac_2_a_messaging_sender_cannot_create_the_routine_and_the_terminal_can(
     assert [r["state"] for r in ops.routines_read(social["path"])["routines"]] == ["active"]
 
 
+def test_a_routine_takes_manual_yes_and_refuses_another_word_when_it_is_made(social):
+    made = make(social, params=["platform=linkedin", "manual=yes"])
+    assert made["content"]["flow"]["params"] == {"platform": "linkedin", "manual": "yes"}
+    with pytest.raises(ops_core.OpsError, match="give manual as yes or no"):
+        make(social, name="other", params=["platform=linkedin", "manual=perhaps"])
+
+
 def test_ac_33_the_routine_lists_every_week_on_monday_at_eight(social):
     made = make(social)
     approve(social, made["id"])
@@ -145,7 +152,7 @@ def test_a_routine_fired_on_monday_and_after_a_daylight_saving_change_prepares_t
     request = fired_request(social, clock, datetime.datetime(2038, 10, 11, 8, 0, 30, tzinfo=BRT))
     tasks = tasks_of_request(social, request)
     # prepare-week stores the Monday of the week it was given (its own check): the same prepared week as attach's and decision's label
-    assert tasks["publish"]["step_args"] == {"week": "2038-10-18", "platform": "linkedin"} and tasks["topics"]["step_args"] == {"week": "2038-10-18"}
+    assert tasks["publish"]["step_args"] == {"week": "2038-10-18", "platform": "linkedin", "manual": "no"} and tasks["topics"]["step_args"] == {"week": "2038-10-18"}
     assert tasks["attach"]["step_args"] == {"platform": "linkedin", "week": "2038-W42"} and tasks["decision"]["step_args"] == {"week": "2038-W42"}
     ctx = ctx_of(social)
     assert "Next week 2038-W42, from 2038-10-18." in ctx["store"].task_get(ctx["conn"], request)["text"]

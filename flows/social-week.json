@@ -5,6 +5,11 @@
     "platform": {
       "description": "the platform the week's posts go to: its name in lowercase, as its data file and its publisher are named",
       "type": "text"
+    },
+    "manual": {
+      "description": "yes when the week's posts are published by hand, for example on a company page; no when the connected account publishes them",
+      "type": "text",
+      "default": "no"
     }
   },
   "tasks": [
@@ -12,7 +17,7 @@
       "key": "plan",
       "skill": "mkt-content-plan",
       "title": "Plan the week's posts on {platform}",
-      "text": "Plan the posts of the week {next_week} on {platform} in the content calendar, docs/marketing/calendar.md: the planning date is today, {today}; the start date is {next_monday}, for one week, ending on that week's Sunday. Take the number of posts from the rhythm the strategy sets and the posting days, time and time zone from the decisions the state file records; write each slot's time with the offset of those decisions, and never a best time without a source. Leave every topic proposed: the person approves the week's topics in the chat. Write the words text only in a slot's Material and source cell only when the state file's decisions or the person say that slot goes out without an image.",
+      "text": "Plan the posts of the week {next_week} on {platform} in the content calendar, docs/marketing/calendar.md: the planning date is today, {today}; the start date is {next_monday}, for one week, ending on that week's Sunday. Take the number of posts from the rhythm the strategy sets and the posting days, time and time zone from the decisions the state file records; write each slot's time with the offset of those decisions, and never a best time without a source. Leave every topic proposed: the person approves the week's topics. Write the words text only in a slot's Material and source cell only when the state file's decisions or the person say that slot goes out without an image.",
       "depends_on": [],
       "milestone": false,
       "draft_passes": true,
@@ -23,8 +28,8 @@
       "key": "topics",
       "step": "topics-card",
       "args": {"week": "{next_monday}"},
-      "title": "Approve the week's topics in the chat",
-      "text": "Send the week's proposed topics to the listed chats as one card; nothing after this runs until they are approved.",
+      "title": "Approve the week's topics",
+      "text": "Open the week's proposed topics for approval as one card; nothing after this runs until they are approved.",
       "depends_on": ["plan"],
       "milestone": false
     },
@@ -32,7 +37,7 @@
       "key": "copy",
       "skill": "mkt-social-copy",
       "title": "Draft the week's posts on {platform}",
-      "text": "Draft one content file, docs/marketing/content/<post>.md, for each slot of the week {next_week} in the content calendar, docs/marketing/calendar.md, whose topic is approved and that has no content file yet, on {platform}, each in its slot's language. Run check_post.py on each file until it returns ok, then set the slot's Content cell and its status to drafted. Publish nothing: each post is approved on its own in the chat later.",
+      "text": "Draft one content file, docs/marketing/content/<post>.md, for each slot of the week {next_week} in the content calendar, docs/marketing/calendar.md, whose topic is approved and that has no content file yet, on {platform}, each in its slot's language. Run check_post.py on each file until it returns ok, then set the slot's Content cell and its status to drafted. Publish nothing: the posts are prepared for publishing in a later task.",
       "depends_on": ["topics"],
       "milestone": false,
       "draft_passes": true,
@@ -43,7 +48,7 @@
       "key": "brief",
       "skill": "design-brief",
       "title": "Brief the week's post images",
-      "text": "Write one brief for the images of the week's posts, docs/design/briefs/social-{next_week}.md, for {platform}: one frame for each content file of the week {next_week} that the content calendar, docs/marketing/calendar.md, lists, except a slot whose Material and source cell says text only. Each frame is at the post-image size of the platform's data file and carries its post's text verbatim from that content file's post block, docs/marketing/content/<post>.md. Name each frame after its content file's name without .md. The direction is the one the state file's decisions record for the post images, written as chosen; when none is recorded, ask for it as an open question and leave the brief not ready.",
+      "text": "Write one brief for the images of the week's posts, docs/design/briefs/social-{next_week}.md, for {platform}: one frame for each content file of the week {next_week} that the content calendar, docs/marketing/calendar.md, lists, except a slot whose Material and source cell says text only. Each frame is at the post-image size of the platform's data file. The text on each image is what the recorded direction says goes there, in the post's own words, taken from that content file's post block, docs/marketing/content/<post>.md; when the direction says nothing of it, the post's text. Take the text sizes from what the project decided for its post images: a size the project decided for its post images always wins, whatever it is, and a size recorded for another piece does not hold here; only when the project decided none, no text is under a thirtieth of the frame's width. Name each frame after its content file's name without .md. The direction is the one the state file's decisions record for the post images, written as chosen; when none is recorded, ask for it as an open question and leave the brief not ready.",
       "depends_on": ["copy"],
       "milestone": false,
       "max_cost_usd": 1.2,
@@ -72,9 +77,9 @@
     {
       "key": "publish",
       "step": "prepare-week",
-      "args": {"week": "{next_week}", "platform": "{platform}"},
-      "title": "Prepare the week's posts for approval",
-      "text": "Open one approval card in the chat for each post of the week that is ready, with its exact text and image.",
+      "args": {"week": "{next_week}", "platform": "{platform}", "manual": "{manual}"},
+      "title": "Prepare the week's posts for publishing",
+      "text": "Prepare each post of the week that is ready, with its exact text and image: an approval card for each one, or, when the week is published by hand, its hand-over.",
       "depends_on": ["attach"],
       "milestone": false
     },
