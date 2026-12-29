@@ -2296,6 +2296,10 @@ def topics_send_back(conn: sqlite3.Connection, pending_id: int, *, to_task: int,
         _resolve(conn, pending_id, "sent_back", by, now, answer, actor)
         for number in (task["id"], *between):
             conn.execute("UPDATE tasks SET state = 'planned', note = NULL, updated_at = ? WHERE id = ?", (now, number))
+        for number in between:      # its history says when it went back: a review born `sent_back`, which no run is ever given
+            moved = conn.execute("INSERT INTO pending_decisions (task_id, run_id, kind, title, body, payload, payload_sha256, created_at) "
+                                 "VALUES (?, NULL, 'review', ?, '', '{}', NULL, ?)", (number, TOPICS_NO_TITLE, now)).lastrowid
+            _resolve(conn, moved, "sent_back", by, now, None, actor)
         conn.execute("UPDATE tasks SET state = 'ready', note = NULL, updated_at = ? WHERE id = ?", (now, to_task))
         given = conn.execute("INSERT INTO pending_decisions (task_id, run_id, kind, title, body, payload, payload_sha256, created_at) "
                              "VALUES (?, NULL, 'review', ?, '', '{}', NULL, ?)", (to_task, TOPICS_NO_TITLE, now)).lastrowid

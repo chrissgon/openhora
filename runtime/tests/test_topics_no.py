@@ -31,13 +31,13 @@ WORDS = "Change the second topic: write about the migration instead."
 SENDER_ID = "telegram:830461975213"
 
 
-def senders(world):
+def senders(world, policy=("read", "talk", "answer", "reject-cancel")):
     """The chat may reject: the group is granted and the sender listed."""
     file = Path(world["path"], "docs", "workbench", "runtime.json")
     raw = json.loads(file.read_text())
     raw["messaging"] = {"senders": {"telegram": ["830461975213"]}, "notices": "text"}
     file.write_text(json.dumps(raw))
-    accept(world["path"], {"messaging": ["read", "talk", "answer", "reject-cancel"]})
+    accept(world["path"], {"messaging": list(policy)})
 
 
 def context(world):
@@ -268,6 +268,8 @@ def test_a_plan_further_back_is_found_and_what_stands_between_runs_again(world):
     assert pk.said(str(refused.value).split("\n")[0], "TOPICS_NO_WORDS")
     ops.reject(world["path"], item["id"], note=WORDS)
     assert [state_of(world, ids[k]) for k in ("plan", "check", "topics")] == ["ready", "planned", "planned"]
+    moves = [(c["from"], c["to"]) for c in ops.task_history(world["path"], ids["check"])["changes"]]
+    assert moves[-1] == ("done", "planned"), moves
     plan_runs(world, ids["plan"])
     plan_runs(world, ids["check"])
     assert state_of(world, ids["topics"]) == "ready"
@@ -292,7 +294,7 @@ CHANGE = "Change the second topic: write about the migration instead."
 PLAIN = "The second one should be about the migration."
 
 
-def chat(world, tmp_path, monkeypatch):
+def chat(world, tmp_path, monkeypatch, policy=None):
     """The real bridge over the real operations, with the stand-in messenger: (say, texts, card message ids of the sender)."""
     root = tmp_path / "chat-bench"
     (root / "providers" / "messenger").mkdir(parents=True)
@@ -302,7 +304,7 @@ def chat(world, tmp_path, monkeypatch):
     folder.mkdir()
     monkeypatch.setenv("STANDIN_DIR", str(folder))
     monkeypatch.setenv("OPENHORA_STATE_DIR", str(tmp_path / "chat-state"))
-    senders(world)
+    senders(world, *([policy] if policy else []))
     data = ops.config(world["path"])["data_dir"]
     project = {"id": shell_kit.project_id(world["path"]), "name": "studio", "path": world["path"], "data_dir": data}
     b = bridge.Bridge(ops, [project], providers.Messenger("telegram", root=str(root)), ledgers.Ledger(data, "telegram"), "telegram", [].append,
@@ -332,41 +334,87 @@ def test_after_a_bare_no_in_the_chat_the_change_said_next_is_the_note(world, tmp
     assert CHANGE in plan_runs(world, ids["plan"])
 
 
-def test_a_reply_to_the_topics_card_is_the_note_whatever_its_words(world, tmp_path, monkeypatch):
+PRAISE = ["Great topics, go ahead with the week!", "Love it, thanks", "yes, all good",
+          "Adorei, pode seguir com a semana",      # validate: allow english-only -- what a Portuguese speaker says of topics they like
+          "What does the second topic mean?", "When will these be published?",
+          "Troca a senha do wifi", "Muda o tom do e-mail da Ana"]      # validate: allow english-only -- Portuguese requests about something else
+
+
+@pytest.mark.parametrize("line", PRAISE)
+@pytest.mark.parametrize("replied", [True, False], ids=["a-reply", "a-plain-line"])
+def test_with_no_bare_no_before_it_no_line_about_the_card_says_no(world, tmp_path, monkeypatch, line, replied):
     request, ids, item = asked(world)
     b, say, texts, card = chat(world, tmp_path, monkeypatch)
     b.tick()
-    say(PLAIN, to=card(item["id"]))
-    assert pk.said(texts()[-1], "TOPICS_SENT_BACK"), texts()
-    assert PLAIN in plan_runs(world, ids["plan"])
-
-
-def test_a_line_that_names_no_card_and_asks_for_no_change_goes_on_as_before(world, tmp_path, monkeypatch):
-    request, ids, item = asked(world)
-    b, say, texts, card = chat(world, tmp_path, monkeypatch)
-    b.tick()
-    say(PLAIN)
+    say(line, to=card(item["id"]) if replied else None)
     assert not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
-    assert state_of(world, ids["topics"]) == "waiting"
+    assert state_of(world, ids["topics"]) == "waiting" and state_of(world, ids["plan"]) == "done"
 
 
-def test_with_two_cards_waiting_only_the_card_replied_to_is_sent_back(world, tmp_path, monkeypatch):
+@pytest.mark.parametrize("replied", [True, False], ids=["a-reply", "a-plain-line"])
+def test_the_line_after_a_bare_no_is_the_note_whatever_its_words(world, tmp_path, monkeypatch, replied):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    say("The second one is weak, prefer the migration.", to=card(item["id"]) if replied else None)
+    assert pk.said(texts()[-1], "TOPICS_SENT_BACK"), texts()
+    assert "prefer the migration" in plan_runs(world, ids["plan"])
+
+
+def test_a_note_is_asked_once(world, tmp_path, monkeypatch):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    say("hello", to=card(item["id"]))      # a greeting is code's own: not the note, and the question is spent
+    say(PLAIN, to=card(item["id"]))
+    assert not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts()), texts()
+    assert state_of(world, ids["plan"]) == "done"
+
+
+def test_a_yes_after_a_bare_no_approves(world, tmp_path, monkeypatch):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch, policy=["read", "talk", "answer", "reject-cancel", "approve-effect-topics"])
+    b.tick()
+    say("no")
+    say("yes")
+    assert state_of(world, ids["topics"]) == "done" and not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
+
+
+def test_with_two_cards_waiting_the_note_is_about_the_card_that_was_asked(world, tmp_path, monkeypatch):
     request, ids, item = asked(world)
     other, second = waiting_step(world, "send", {"step": {"kind": "send-email", "step": "approval"}, "cycle": 0, "gate": "send"})
     b, say, texts, card = chat(world, tmp_path, monkeypatch)
     b.tick()
-    say(CHANGE, to=card(second))
-    assert not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
-    assert state_of(world, ids["topics"]) == "waiting"
-    say(CHANGE, to=card(item["id"]))
+    say("no", to=card(item["id"]))
+    say(PLAIN, to=card(second))
+    assert state_of(world, ids["topics"]) == "waiting" and state_of(world, other) == "waiting"
+    say(PLAIN, to=card(item["id"]))
     assert pk.said(texts()[-1], "TOPICS_SENT_BACK") and state_of(world, ids["topics"]) == "planned"
     assert state_of(world, other) == "waiting"
 
 
-def test_a_sender_who_may_not_say_no_changes_nothing_by_replying(world, tmp_path, monkeypatch):
+def test_a_sender_who_may_not_say_no_is_asked_for_no_note(world, tmp_path, monkeypatch):
     request, ids, item = asked(world)
-    b, say, texts, card = chat(world, tmp_path, monkeypatch)
-    accept(world["path"], {"messaging": ["read", "answer"]})
+    b, say, texts, card = chat(world, tmp_path, monkeypatch, policy=["read", "talk", "answer"])
     b.tick()
+    say("no", to=card(item["id"]))
     say(CHANGE, to=card(item["id"]))
     assert state_of(world, ids["topics"]) == "waiting" and not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
+
+
+def test_with_several_plans_further_back_a_bare_no_cancels_as_with_none(world):
+    st.skill(world["tree"], "demo-plan", "docs/workbench/state.md", CALENDAR, area="marketing")
+    st.skill(world["tree"], "demo-other", "docs/workbench/state.md", "docs/business/icp.md")
+    ctx = context(world)
+    skills = [("first", "demo-plan", []), ("second", "demo-plan", ["first"]), ("check", "demo-other", ["second"])]
+    items = [{"key": k, "skill": s, "title": k, "text": k, "depends_on": d} for k, s, d in skills]
+    items.append(steps.plan_task("topics-card", {}, key="topics", title="Approve the topics", text="Approve them.", depends_on=["check"]))
+    made = ctx["store"].request_add(ctx["conn"], title="Odd", text="Odd.", flow="demo", tasks=items)
+    ids = {t["key"]: t["id"] for t in made["tasks"]}
+    for key in ("first", "second", "check"):
+        plan_runs(world, ids[key])
+    run_task(world, ids["topics"])
+    ops.reject(world["path"], pending_of(world, ids["topics"])[0]["id"])
+    assert state_of(world, ids["topics"]) == "cancelled" and row(world, made["request"])["state"] == "cancelled"

@@ -726,7 +726,7 @@ def _reply_at(ctx: Context, kind: Kind, state: dict, name: str, rule):
 
 def _gate_at(ctx: Context, kind: Kind, state: dict, name: str):
     """The effect gate. When the gate's decision was resolved: `approved` (code executed the effect and the task is done: the step is
-    recorded done), or `answered` (the target changed, or a no to the week's topics: nothing was written, so the steps from the gate's `redo` are
+    recorded done), or `answered` (the target changed) or `sent_back` (a no to the week's topics): nothing was written, so the steps from the gate's `redo` are
     prepared again and RESTART is returned, the run going on from there). Otherwise the decision is opened: kind `effect`, its hash the
     one the kind's `open` gave, bound to the stop and the cycle like a stop's (the task becomes `waiting` with it) and the stop is
     returned. Nothing is executed here."""

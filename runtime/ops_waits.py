@@ -58,7 +58,6 @@ import ops_core as core  # noqa: E402  (the shared names: read as core.<name>, n
 import ops_flows  # noqa: E402  (a file a plan names reaches the task that reads it)
 import path_rule  # noqa: E402
 import person_text  # noqa: E402  (the limit of a text the person typed)
-import phrases  # noqa: E402
 import plan  # noqa: E402
 import phrases  # noqa: E402  (the stored note of a run the money stopped)
 import request_money  # noqa: E402  (the money of a request: its decision)
@@ -405,10 +404,10 @@ def refuse_step_answer(ctx: dict, item: dict, channel=None) -> None:
                         + _terminal(channel, f"approve --id {number} --sha256 <its hash>, or reject --id {number}"), 2)
 
 
-def planner_of(ctx: dict, task: dict) -> tuple:
-    """(whether a done task the step depends on, directly or through others, has a skill that writes the calendar; the one
-    a no goes back to, or None). It is a direct dependency when one writes it, else the only one further back. None when
-    there are several further back, or when a step stands between it and the topics: a step that is done does not run again."""
+def planner_of(ctx: dict, task: dict):
+    """The done task a no goes back to, or None: a task the step depends on, directly or through others, whose skill writes the
+    calendar. It is a direct dependency when one writes it, else the only one further back. None when there is none, when there
+    are several further back, or when a step stands between it and the topics: a step that is done does not run again."""
     rows = {t["id"]: t for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"])}
 
     def above(number) -> set:
@@ -434,21 +433,20 @@ def planner_of(ctx: dict, task: dict) -> tuple:
     one = direct[0] if direct else found[0] if len(found) == 1 else None
     if one is not None and any(rows[n]["step_kind"] for n in above(task["id"]) if one["id"] in above(n)):
         one = None
-    return bool(found), one
+    return one
 
 
 def topics_no(ctx: dict, item: dict, note, actor=None, channel=None):
-    """A no to the week's topics. With words, the plan runs again with them and the step asks again. Without words, when a
-    task before it wrote the calendar, nothing changes and the refusal says what to do. With no plan to go back to (the step
-    alone, nothing before it wrote the calendar, or planner_of's None), the no cancels the step and what comes after it, so
-    that the request closes. None when `item` is not an open
+    """A no to the week's topics. With words, the plan runs again with them and the step asks again. Without words nothing
+    changes and the refusal says what to do. With no plan to go back to (planner_of's None), the no, with words or without,
+    cancels the step and what comes after it, so that the request closes. None when `item` is not an open
     approval of topics: the caller goes on as for any effect. Code reads none of the words."""
     if item.get("status") != "open" or not step_of(item) or item["payload"].get("gate") != topics_document.WORD:
         return None
     task = core._stored(ctx, ctx["store"].task_get, item["task_id"])
-    planned, planner = planner_of(ctx, task)
+    planner = planner_of(ctx, task)
     said = core._text(note, "the note") if note is not None and note.strip() else None
-    if planner is None and (said is not None or not planned):
+    if planner is None:
         return settled(ctx, core._stored(ctx, ctx["store"].pending_resolve, item["id"], resolution="rejected", by="user",
                                          answer=said, actor=actor, drop_after=True))
     if said is None:

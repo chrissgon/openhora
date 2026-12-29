@@ -145,14 +145,16 @@ def task_history(project: str, task_id: int) -> dict:
                     out.append(("waiting", DECIDED[d["resolution"]], d["resolved_at"]))
                 unknown = unknown or d["resolution"] not in (None, *DECIDED)
 
-        # A review born answered (topics_send_back): no run opened it and nothing waited; it sent a done task back to `ready`.
-        born = [] if task["step_kind"] else sorted((d for d in decisions if d["run_id"] is None and d["resolution"] == "answered"
+        # A review born resolved (topics_send_back): no run opened it and nothing waited; it sent a done task back, to `ready`
+        # when born `answered`, to `planned` when born `sent_back` (a task between the plan and the topics).
+        born = [] if task["step_kind"] else sorted((d for d in decisions if d["run_id"] is None and d["resolution"] in ("answered", "sent_back")
                                                     and d["created_at"] == d["resolved_at"]), key=lambda d: d["id"])
         decisions = [d for d in decisions if d not in born]
 
         def sent_back(until: str) -> None:
             while born and born[0]["created_at"] <= until:
-                out.append(("done", "ready", born.pop(0)["resolved_at"]))
+                one = born.pop(0)
+                out.append(("done", "ready" if one["resolution"] == "answered" else "planned", one["resolved_at"]))
 
         for r in runs:
             sent_back(r["started_at"])

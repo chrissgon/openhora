@@ -13,8 +13,8 @@ approved. The bridge decides which card a line may be about (runtime/messaging_b
                                                                           rewrites), "event" (an event card changed by the interpreter's verified decision, the model seeing the card) or "sentence" (a card
                                                                           of a write that cannot be changed by words yet, and a line that asks for a change: one sentence, RV_NOT_REVISABLE)
                                                                           or "replaced" (a card this feature ended and a line that asks for a change of it)
-                                                                          or "topics" (a waiting card of the week's topics: a reply to it, or a line that asks for a change,
-                                                                          is the note of a no to it, which `card_revise` gives to `reject`; no model).
+                                                                          or "topics" (a waiting card of the week's topics and `asked`: the line is the note of a no to it,
+                                                                          which `card_revise` gives to `reject`; no model).
                                                                           Calls no model and changes nothing.
   card_revise(project, pending_id, sha256, text, channel, sender)         {"say": a sentence, "resend": the id of the new card or None} or {"pass": True} (the line is not a change
                                                                           of this card: the bridge goes on with it). Mail: runtime/mail_revise.py (one call to the model, validated
@@ -205,21 +205,22 @@ def _old_gate(line: str, raw: str) -> bool:
     return mail_revise.asks_change(line) or bool(mail_revise.literals(raw)) or mail_revise.recipient_words(raw) or mail_revise.types_address(raw)
 
 
-def _topics_note(ctx: dict, item: dict, line: str, reply: bool, channel, sender) -> bool:
-    """Whether a line said about a waiting card of the week's topics is the note of a no to it: a reply to the card, or a line
-    that asks for a change, that code does not take as its own, from a sender who may reject, with a plan to go back to."""
+def _topics_note(ctx: dict, item: dict, line: str, asked: bool, channel, sender) -> bool:
+    """Whether a line said about a waiting card of the week's topics is the note of a no to it: only when `asked` (the bridge
+    has just asked what to change, after a no without words), and then whatever its words, unless code takes it as its own,
+    from a sender who may reject, with a plan to go back to. No list of words and no model decides it."""
     if not ops_waits.step_of(item) or item["payload"].get("gate") != topics_document.WORD:
         return False
-    if _recognised(ctx, line, sender) or not (reply or mail_revise.asks_change(line)):
+    if not asked or _recognised(ctx, line, sender):
         return False
     try:
         ops_actor.guard(ctx, "reject", channel, sender)
     except core.OpsError:
         return False
-    return ops_waits.planner_of(ctx, core._stored(ctx, ctx["store"].task_get, item["task_id"]))[1] is not None
+    return ops_waits.planner_of(ctx, core._stored(ctx, ctx["store"].task_get, item["task_id"])) is not None
 
 
-def _taken(ctx: dict, pending_id, sha256, text, channel, sender, reply: bool = False):
+def _taken(ctx: dict, pending_id, sha256, text, channel, sender, asked: bool = False):
     """(kind, entry, instruction, document, mail shape) when the line is about the card, else None (see the module's text)."""
     if channel != CHANNEL or not isinstance(text, str) or text.lstrip().startswith("/") or not isinstance(sha256, str):
         return None
@@ -240,7 +241,7 @@ def _taken(ctx: dict, pending_id, sha256, text, channel, sender, reply: bool = F
     if not isinstance(doc, dict):
         return None
     if kind == "sentence":
-        if _topics_note(ctx, item, line, reply, channel, sender):
+        if _topics_note(ctx, item, line, asked, channel, sender):
             return "topics", None, text.strip(), doc, None
         return ("sentence", None, line, doc, None) if mail_revise.asks_change(line) and not _recognised(ctx, line, sender) else None
     narrow = kind == "mail" and (_exact(item) or turn_gate.closed_state(ctx, sender) is not None)      # a text marked as exact, and a closed conversation
@@ -265,12 +266,12 @@ def _taken(ctx: dict, pending_id, sha256, text, channel, sender, reply: bool = F
     return kind, entry, raw if kind == "mail" else line, doc, mail
 
 
-def card_revise_check(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, reply: bool = False):
+def card_revise_check(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, asked: bool = False):
     """See the module's text. Calls no model."""
     with turn_gate.turn():      # S41-6: the line's refresh budget (limits L52 and L53); an inner reuse inside a line, an entry of its own when the entry is called directly
         ops_actor.require(channel, sender)
         ctx = core.context(project)
-        taken = _taken(ctx, pending_id, sha256, text, channel, sender, reply)
+        taken = _taken(ctx, pending_id, sha256, text, channel, sender, asked)
         return taken[0] if taken else None
 
 
@@ -432,12 +433,12 @@ def _recipient(project: str, ctx: dict, pending_id, asked: str, line: str, mail:
     return swap(project, ctx, pending_id, open_new, matches, "RV_DONE_RECIPIENT", channel, sender)
 
 
-def card_revise(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, reply: bool = False) -> dict:
+def card_revise(project: str, pending_id: int, sha256: str, text: str, channel: str = CHANNEL, sender=None, asked: bool = False) -> dict:
     """The change (see the module's text)."""
     with turn_gate.turn():      # S41-6: the line's refresh budget (limits L52 and L53); the new card this opens (`natural_write`) is the same line
         ops_actor.require(channel, sender)
         ctx = core.context(project)
-        taken = _taken(ctx, pending_id, sha256, text, channel, sender, reply)
+        taken = _taken(ctx, pending_id, sha256, text, channel, sender, asked)
         if taken is None:
             return {"pass": True}
         kind, entry, line, doc, mail = taken

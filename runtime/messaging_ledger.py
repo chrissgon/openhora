@@ -216,6 +216,20 @@ class Ledger:
                      and c["pending_id"] == pending_id and c["chat"] == chat]
             return dict(found[-1]) if found else None
 
+    def ask_note(self, project: str, pending_id: int, chat: str, asked: bool) -> bool:
+        """Set, or take away, the mark "a note was asked" on the newest card of a decision in a chat. True when the mark was
+        there before, so that a note is taken once."""
+        with self.lock:
+            found = [c for c in self.data["cards"] if self._mine(c) and c["project"] == project
+                     and c["pending_id"] == pending_id and c["chat"] == chat]
+            if not found:
+                return False
+            before = bool(found[-1].get("note_asked"))
+            if before != asked:
+                found[-1]["note_asked"] = asked
+                self._write()
+            return before
+
     def attachment_card(self, project: str, attachment_id: int, chat: str):
         """The newest card of a file a sender sent (ATT-1; kind `attachment`, bound to the attachment's number and not to a decision's: its `pending_id` is
         None, so no lookup by a decision's number can meet it), in a chat, or None."""

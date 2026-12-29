@@ -1442,13 +1442,12 @@ class Bridge(shell_kit.Jobs):
             item = self.ops.pending(project["path"], pending_id=card["pending_id"])
             if cards.content_sha256(item) != card["content_sha256"] or (item.get("status", "open") != "open" and not (isinstance(replied, str) and replied)):
                 return False      # a card that is not open is asked about only when the line replies to it (the layer says whether a revision replaced it)
-            # on a card of the week's topics a reply is the note of a no whatever its words, so the layer is told it is one
-            topics = (item.get("payload") or {}).get("gate") == "topics" and isinstance(replied, str) and bool(replied)
-            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat),
-                            **({"reply": True} if topics else {}))
+            # after a bare no to the week's topics the bridge asked what to change: the next line about that card is the note, once
+            asked = {"asked": True} if self.ledger.ask_note(project["id"], card["pending_id"], chat, False) else {}
+            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat), **asked)
             if found == "topics":      # no model reads it: done at once
                 done = self.ops.card_revise(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL,
-                                            sender=self.key(chat), **({"reply": True} if topics else {}))
+                                            sender=self.key(chat), **asked)
                 if done.get("pass"):
                     return False
                 self.reply(chat, done["say"], project)
@@ -1963,7 +1962,8 @@ class Bridge(shell_kit.Jobs):
         except self.ops.OpsError as e:
             self.oops(chat, e, project)
             if op == "reject" and card is not None and str(e) == phrases.text("TOPICS_NO_WORDS", self.cfg(project)):
-                self.resend(project, chat, pending_id, force=True)      # the card is the last message again: what is said next is about it
+                if self.resend(project, chat, pending_id, force=True):      # the card is the last message again: what is said next is about it
+                    self.ledger.ask_note(project["id"], pending_id, chat, True)
             if op == "approve":
                 self.renew(project, chat, pending_id, card)
 
