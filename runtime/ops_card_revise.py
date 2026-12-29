@@ -13,8 +13,8 @@ approved. The bridge decides which card a line may be about (runtime/messaging_b
                                                                           rewrites), "event" (an event card changed by the interpreter's verified decision, the model seeing the card) or "sentence" (a card
                                                                           of a write that cannot be changed by words yet, and a line that asks for a change: one sentence, RV_NOT_REVISABLE)
                                                                           or "replaced" (a card this feature ended and a line that asks for a change of it)
-                                                                          or "topics" (a waiting card of the week's topics and `asked`: the line is the note of a no to it,
-                                                                          which `card_revise` gives to `reject`; no model).
+                                                                          or "topics" (a waiting card of the week's topics and `asked`: the line may be the note of a no
+                                                                          to it; `card_revise` has the model read it first: `_topics`).
                                                                           Calls no model and changes nothing.
   card_revise(project, pending_id, sha256, text, channel, sender)         {"say": a sentence, "resend": the id of the new card or None} or {"pass": True} (the line is not a change
                                                                           of this card: the bridge goes on with it). Mail: runtime/mail_revise.py (one call to the model, validated
@@ -70,6 +70,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import card_words  # noqa: E402
 import greeting  # noqa: E402
+import interpreter  # noqa: E402
 import interpreter_enable  # noqa: E402
 import line_received  # noqa: E402
 import mail_look  # noqa: E402
@@ -206,9 +207,9 @@ def _old_gate(line: str, raw: str) -> bool:
 
 
 def _topics_note(ctx: dict, item: dict, line: str, asked: bool, channel, sender) -> bool:
-    """Whether a line said about a waiting card of the week's topics is the note of a no to it: only when `asked` (the bridge
-    has just asked what to change, after a no without words), and then whatever its words, unless code takes it as its own,
-    from a sender who may reject, with a plan to go back to. No list of words and no model decides it."""
+    """Whether a line said about a waiting card of the week's topics may be the note of a no to it: only when `asked` (the bridge
+    has just asked what to change, after a no without words), a line code does not take as its own, from a sender who may
+    reject, with a plan to go back to. No list of words decides it; `_topics` has the model read it before it is taken."""
     if not ops_waits.step_of(item) or item["payload"].get("gate") != topics_document.WORD:
         return False
     if not asked or _recognised(ctx, line, sender):
@@ -218,6 +219,41 @@ def _topics_note(ctx: dict, item: dict, line: str, asked: bool, channel, sender)
     except core.OpsError:
         return False
     return ops_waits.planner_of(ctx, core._stored(ctx, ctx["store"].task_get, item["task_id"])) is not None
+
+
+def _read_note(ctx: dict, line: str, sender):
+    """The interpreter's decision for the line said as the note, by the call, the limits and the checks of any line
+    (runtime/ops_interpret.py), or None when the sender is not read or the call could not be made or failed."""
+    entry = interpreter_enable.active(ops_interpret._tag(ctx["cfg"]))
+    if entry is None or not ops_interpret.enabled(ctx, CHANNEL, sender):
+        return None
+    ready = interpreter.precheck(line)
+    if ready is not None:
+        return ready
+    outage = entry.get("fallback") or None
+    admission = turn_gate.admit(ctx, sender, fallback=outage) if outage else turn_gate.admit(ctx, sender)
+    if isinstance(admission, turn_gate.Refusal):
+        return None
+    return ops_interpret._ask_model(ctx, entry["entry"], line, sender, admission, None, fallback=outage)
+
+
+def _topics(project: str, ctx: dict, pending_id, line: str, channel, sender) -> dict:
+    """The line said after "say what to change": the model reads it first (issue 1071), so that no paid run starts on a line
+    nobody read. A cancel goes the way a cancel goes ({"cancel": True}: the bridge asks "Shall I go ahead?"); a cancel of
+    another request goes on as any line; a reading that failed changes nothing and asks again; anything else is the note of
+    a no, given to `reject` with its checks."""
+    decision = _read_note(ctx, line, sender)
+    if decision is None or decision.get("error"):
+        return {**say(ctx, "TOPICS_NO_WORDS", pending_id), "ask_note": True}
+    if decision.get("op") == "cancel" or "cancel" in (decision.get("ops") or []):
+        item = core._stored(ctx, ctx["store"].pending_get, pending_id)
+        request = core._stored(ctx, ctx["store"].task_get, item["task_id"])["parent_id"]
+        if (decision.get("args") or {}).get("request_id") in (None, request):
+            return {"cancel": True}
+        remember(project, channel, sender, line, decision)      # another request's: not read twice
+        return {"pass": True}
+    out = ops_facade.function("reject")(project, pending_id, note=line, channel=channel, sender=sender)
+    return say(ctx, "TOPICS_SENT_BACK") if out.get("topics_back") else {"pass": True}
 
 
 def _taken(ctx: dict, pending_id, sha256, text, channel, sender, asked: bool = False):
@@ -444,9 +480,8 @@ def card_revise(project: str, pending_id: int, sha256: str, text: str, channel: 
         kind, entry, line, doc, mail = taken
         if kind == "replaced":
             return say(ctx, "RV_REPLACED")
-        if kind == "topics":      # the line is the note of a no: the same operation, with the same checks
-            out = ops_facade.function("reject")(project, pending_id, note=line, channel=channel, sender=sender)
-            return say(ctx, "TOPICS_SENT_BACK") if out.get("topics_back") else {"pass": True}
+        if kind == "topics":      # a model reads it first; as a note, the same operation as a no, with the same checks
+            return _topics(project, ctx, pending_id, line, channel, sender)
         if kind == "sentence":
             return say(ctx, "RV_NOT_REVISABLE")
         if kind == "mail":

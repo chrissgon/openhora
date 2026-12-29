@@ -22,6 +22,8 @@ ops = st.load("ops")
 ops_core = st.load("ops_core")
 steps = st.load("steps")
 bridge = st.load("messaging_bridge")
+ops_interpret = st.load("ops_interpret")
+turn_gate = st.load("turn_gate")
 effect_topics = st.load("effect_topics")
 ledgers = st.load("messaging_ledger")
 providers = st.load("messaging_provider")
@@ -294,6 +296,25 @@ CHANGE = "Change the second topic: write about the migration instead."
 PLAIN = "The second one should be about the migration."
 
 
+class Reading:
+    """The interpreter's reading of a line, faked at its one call: `said` is the decision it gives (None: the call failed)."""
+
+    def __init__(self, monkeypatch):
+        self.said, self.lines = {"kind": "route", "error": None}, []
+        monkeypatch.setattr(ops_interpret, "enabled", lambda *a, **k: True)
+        monkeypatch.setattr(turn_gate, "admit", lambda *a, **k: object())
+        monkeypatch.setattr(ops_interpret, "_ask_model", self.ask)
+
+    def ask(self, ctx, entry, line, *args, **kwargs):
+        self.lines.append(line)
+        return self.said
+
+
+@pytest.fixture(autouse=True)
+def reading(monkeypatch):
+    return Reading(monkeypatch)
+
+
 def chat(world, tmp_path, monkeypatch, policy=None):
     """The real bridge over the real operations, with the stand-in messenger: (say, texts, card message ids of the sender)."""
     root = tmp_path / "chat-bench"
@@ -418,3 +439,43 @@ def test_with_several_plans_further_back_a_bare_no_cancels_as_with_none(world):
     run_task(world, ids["topics"])
     ops.reject(world["path"], pending_of(world, ids["topics"])[0]["id"])
     assert state_of(world, ids["topics"]) == "cancelled" and row(world, made["request"])["state"] == "cancelled"
+
+
+def test_after_a_bare_no_a_line_read_as_a_cancel_cancels_as_a_cancel_does_and_starts_no_run(world, tmp_path, monkeypatch, reading):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch, policy=["read", "talk", "answer", "reject-cancel"])
+    b.tick()
+    say("no")
+    reading.said = {"kind": "op", "error": None, "op": "cancel", "args": {}, "spans": {}}
+    say("cancel the week", to=card(item["id"]))
+    assert reading.lines == ["cancel the week"]
+    assert state_of(world, ids["plan"]) == "done", "no run is started"
+    assert not any(pk.said(t, "TOPICS_SENT_BACK") for t in texts())
+    say("yes")      # the question of a cancel, as a cancel asked in words has
+    assert row(world, request)["state"] == "cancelled", texts()
+
+
+@pytest.mark.parametrize("failed", [None, {"kind": "clarify", "error": "E_JSON", "why": "invalid"}], ids=["no-answer", "not-read"])
+def test_a_line_nobody_read_changes_nothing_and_the_question_is_asked_again(world, tmp_path, monkeypatch, reading, failed):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    reading.said = failed
+    before = len(texts())
+    say(CHANGE)
+    assert any(pk.said(t, "TOPICS_NO_WORDS") for t in texts()[before:]), texts()[before:]
+    assert state_of(world, ids["topics"]) == "waiting" and state_of(world, ids["plan"]) == "done"
+    reading.said = {"kind": "route", "error": None}
+    say(CHANGE)      # the card was sent again with the question: the next line is the note
+    assert pk.said(texts()[-1], "TOPICS_SENT_BACK"), texts()
+
+
+def test_a_cancel_of_another_request_is_no_note_and_cancels_nothing_here(world, tmp_path, monkeypatch, reading):
+    request, ids, item = asked(world)
+    b, say, texts, card = chat(world, tmp_path, monkeypatch)
+    b.tick()
+    say("no")
+    reading.said = {"kind": "op", "error": None, "op": "cancel", "args": {"request_id": request + 99}, "spans": {}}
+    say("please drop the other one", to=card(item["id"]))
+    assert state_of(world, ids["topics"]) == "waiting" and row(world, request)["state"] == "planned"

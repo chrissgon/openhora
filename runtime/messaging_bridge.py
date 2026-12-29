@@ -1437,26 +1437,18 @@ class Bridge(shell_kit.Jobs):
         checker = getattr(self.ops, "card_revise_check", None)          # an operations object without it (a test's) has nothing to change
         if checker is None:
             return False
-        found = None
         try:
             item = self.ops.pending(project["path"], pending_id=card["pending_id"])
             if cards.content_sha256(item) != card["content_sha256"] or (item.get("status", "open") != "open" and not (isinstance(replied, str) and replied)):
                 return False      # a card that is not open is asked about only when the line replies to it (the layer says whether a revision replaced it)
-            # after a bare no to the week's topics the bridge asked what to change: the next line about that card is the note, once
-            asked = {"asked": True} if self.ledger.ask_note(project["id"], card["pending_id"], chat, False) else {}
-            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat), **asked)
-            if found == "topics":      # no model reads it: done at once
-                done = self.ops.card_revise(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL,
-                                            sender=self.key(chat), **asked)
-                if done.get("pass"):
-                    return False
-                self.reply(chat, done["say"], project)
-                return True
-        except self.ops.OpsError as e:
-            if found != "topics":
-                return False
-            self.oops(chat, e, project)
-            return True
+            # after a bare no to the week's topics the bridge asked what to change: the next line about that card may be the note, once
+            noted = bool((self.ledger.last_card(project["id"], card["pending_id"], chat) or {}).get("note_asked"))
+            found = checker(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat),
+                            **({"asked": True} if noted else {}))
+            if noted and found != "topics":      # a line code takes as its own spends the question
+                self.ledger.ask_note(project["id"], card["pending_id"], chat, False)
+        except self.ops.OpsError:
+            return False
         if found == "sentence":
             self.keep_cards(chat, self.t("RV_NOT_REVISABLE", project=project), project)
             return True
@@ -1522,7 +1514,8 @@ class Bridge(shell_kit.Jobs):
             except Exception:      # never a lost reply
                 shown = None
             acked = self.ack_begin(project, chat, text)      # the acknowledgement starts with the card call, not with the plain call that may follow it: the card call is a model call too
-            result = self.ops.card_revise(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat))
+            asked = {"asked": True} if self.ledger.ask_note(project["id"], card["pending_id"], chat, False) else {}      # spent as it is read
+            result = self.ops.card_revise(project["path"], card["pending_id"], card["content_sha256"], text, channel=CHANNEL, sender=self.key(chat), **asked)
         except self.ops.OpsError:
             result = {"say": self.t("RV_FAILED", project=project), "resend": None, "unread": True}
         finally:
@@ -1536,6 +1529,9 @@ class Bridge(shell_kit.Jobs):
         if result.get("notice"):          # 1c: the lock behind the two places: the card call was not made
             self.notice.hold(project, chat, text, card=card)
             return
+        if result.get("cancel"):      # the line cancels what the card belongs to: as a no or a cancel replied to a card does, with its question
+            self.card_cancel([project], chat, card, text)
+            return
         if result.get("pass"):
             if kind == "natural":
                 self.write_now(project, chat, text, moment=moment)
@@ -1548,6 +1544,8 @@ class Bridge(shell_kit.Jobs):
             self.reply(chat, result["say"], project)
         if result.get("resend") is not None and not self.resend(project, chat, result["resend"], force=True):          # the old card, sent once more after a sentence, is the last message again
             self.reply(chat, self.t("NW_CARD_NOT_SENT", project=project, pending=result["resend"]), project)
+        elif result.get("ask_note"):      # nobody read the line: the question stands on the card just sent
+            self.ledger.ask_note(project["id"], result["resend"], chat, True)
 
     def word_reply(self, listed: list, chat: str, word: dict, card) -> bool:
         """A word sent as a reply to a message: it decides THAT card when the message is a decision card of this chat (it need not be the last message: the reply names it). `card` is the ledger's
