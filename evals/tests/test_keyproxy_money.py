@@ -63,9 +63,9 @@ def test_a_kind_with_no_price_costs_the_dearest_prompt_token():
 @pytest.fixture
 def paid(make, monkeypatch):  # noqa: F811
     """A run's key proxy with an amount in dollars, in front of the stand-in provider."""
-    def paid(usd, models=(SONNET,), budget=100_000_000):
+    def paid(usd, models=(SONNET,), budget=100_000_000, web=False):
         monkeypatch.setattr(mt.kp, "Meter", lambda path, run, model, budget: kp.MoneyMeter(path, run, model, budget, usd=usd, prices=PRICES))
-        return make(mt.ANTHROPIC, models, budget=budget)
+        return make(mt.ANTHROPIC, models, budget=budget, web=web)
     return paid
 
 
@@ -240,14 +240,14 @@ def test_a_streamed_answer_tells_its_searches_too():
     ({"context_management": {"edits": [{"type": "clear_thinking_20251015", "keep": "all"}]}, "thinking": {"type": "adaptive"}, "output_config": {"effort": "medium"}}, 200),
     ({"context_management": {"edits": [{"type": "clear_tool_uses_20250919"}]}, "fallbacks": None, "compaction": None}, 200)])
 def test_a_request_whose_cost_its_count_would_not_show_is_refused(provider, paid, asked, status):  # noqa: F811
-    run = paid(5.0)
+    run = paid(5.0, web=True)      # what a run without the web may send is test_keyproxy_forms.py's
     provider.reply = mt.fixture("anthropic_message.json")
     assert run.post(mt.MESSAGES, {"model": SONNET, "max_tokens": 1, **asked})[0] == status
 
 
 def test_a_large_request_is_not_passed_by_the_small_ones_that_come_after_it(provider, paid):  # noqa: F811
     """The second review: two helpers in a loop served 62 requests while one web search, which reserves the whole window, got none."""
-    run, stop = paid(4.0), threading.Event()  # the large one can cost 4.01: it goes in alone
+    run, stop = paid(4.0, web=True), threading.Event()  # the large one can cost 4.01: it goes in alone
     provider.reply = mt.fixture("anthropic_message.json")
     real = provider.RequestHandlerClass.do_POST
 

@@ -142,7 +142,7 @@ class Run:
     """One run's key proxy in front of the stand-in, with its meter file and its log."""
     count = 0
 
-    def __init__(self, provider, tls, tmp_path, route, models, budget=None, pin=None):
+    def __init__(self, provider, tls, tmp_path, route, models, budget=None, pin=None, web=False):
         Run.count += 1  # a file of its own: a proxy of an earlier run of the test may still be writing its own
         self.meter_path = tmp_path / "meter" / f"run-{Run.count}.json"
         self.meter_path.parent.mkdir(exist_ok=True)
@@ -151,7 +151,7 @@ class Run:
         assert self.meter.write()
         loaded = kp.load_route(route, f"https://127.0.0.1:{provider.server_address[1]}")
         self.server = serve(kp.KeyProxy(("127.0.0.1", 0), loaded, KEY, str(tls[0]), None, self.log,
-                                        upstream_models=models, pin=pin, meter=self.meter))
+                                        upstream_models=models, pin=pin, meter=self.meter, **({"web": True} if web else {})))
 
     def post(self, path, doc, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.server.server_address[1], timeout=20)
@@ -497,7 +497,7 @@ def test_every_chat_completion_asks_the_provider_for_its_usage_whatever_the_run_
         got = json.loads(provider.seen[-1]["body"])
         assert got["usage"] == {"include": True} and got["model"] == "deepseek/deepseek-v4.1-flash"
     run = make(ANTHROPIC, ("claude-sonnet-5-5",))  # the Messages answer always carries its usage: the body is not touched
-    body = json.dumps({"model": "claude-sonnet-5-5", "usage": "mine"}).encode()
+    body = json.dumps({"model": "claude-sonnet-5-5", "metadata": {"user_id": "mine"}}).encode()
     provider.reply = fixture("anthropic_message.json")
     assert run.post(MESSAGES, body)[0] == 200 and provider.seen[-1]["body"] == body
 
@@ -576,7 +576,7 @@ def test_a_body_that_picks_other_models_is_refused_on_the_openrouter_route_and_n
         status, data = run.post(CHAT, {"model": "deepseek/deepseek-v4.1-flash", key: value})
         assert status == 403 and key.encode() in data
     assert provider.seen == [] and run.file()["refused"]["model"] == 4
-    anthropic = make(ANTHROPIC, ("claude-sonnet-5-5",))  # a key of that name means nothing to the Messages API: not refused
+    anthropic = make(ANTHROPIC, ("claude-sonnet-5-5",), web=True)  # a key of that name means nothing to the Messages API: not refused
     provider.reply = fixture("anthropic_message.json")
     assert anthropic.post(MESSAGES, {"model": "claude-sonnet-5-5", "metadata": {"route": "x"}})[0] == 200
 
@@ -699,7 +699,7 @@ def test_the_sigterm_handler_of_the_proxy_records_the_open_answers_before_it_exi
                 time.sleep(0.1)
         client = socket.create_connection(("127.0.0.1", listen), timeout=20)
         body = b'{"model": "m"}'
-        client.sendall(b"POST /api/v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
+        client.sendall(b"POST /api/v1/chat/completions HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n%s" % (len(body), body))
         for _ in range(100):
             if meter.exists() and json.loads(meter.read_text())["in_flight"] == 1:
                 break
