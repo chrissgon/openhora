@@ -254,6 +254,13 @@ def test_a_lock_that_cannot_be_read_gives_an_image_no_twin(machine, tmp_path, te
     assert lab.same_image(MANIFEST) == [MANIFEST]
 
 
+def test_a_lock_with_no_repository_gives_no_twin_though_its_entries_are_whole(machine, tmp_path):
+    two_builds(tmp_path)
+    lock = tmp_path / "image-lock.json"
+    lock.write_text(json.dumps(dict(json.loads(lock.read_text()), repository=None)))
+    assert lab.same_image(MANIFEST) == [MANIFEST] and lab.same_image(AMD_MANIFEST) == [AMD_MANIFEST]
+
+
 def test_a_local_build_is_not_spoken_of_when_some_evidence_is_of_a_published_image(machine, tmp_path, monkeypatch):
     two_builds(tmp_path)
     monkeypatch.setattr(lab, "measurement_problem", lambda: None)

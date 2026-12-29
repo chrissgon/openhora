@@ -6,4 +6,6 @@
 
 **What is accepted.** Nobody has compared the two platforms run by run. The rule of D20 stays: if results diverge, they are split.
 
+**The light router.** The records of its test were made on `amd64`, so its pairs now hold on `arm64` too.
+
 **Rejected.** Testing on `amd64` the skills that have no test there: it costs money, and the hole comes back the other way the day a skill is tested on `amd64` alone. Dropping the check: a local build must still hold on its own machine alone.
