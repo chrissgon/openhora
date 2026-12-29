@@ -152,7 +152,7 @@ def test_a_routine_fired_on_monday_and_after_a_daylight_saving_change_prepares_t
     request = fired_request(social, clock, datetime.datetime(2038, 10, 11, 8, 0, 30, tzinfo=BRT))
     tasks = tasks_of_request(social, request)
     # prepare-week stores the Monday of the week it was given (its own check): the same prepared week as attach's and decision's label
-    assert tasks["publish"]["step_args"] == {"week": "2038-10-18", "platform": "linkedin", "manual": "no"} and tasks["topics"]["step_args"] == {"week": "2038-10-18"}
+    assert tasks["publish"]["step_args"] == {"week": "2038-10-18", "platform": "linkedin", "manual": "no"} and tasks["topics"]["step_args"] == {"week": "2038-10-18", "platform": "linkedin"}
     assert tasks["attach"]["step_args"] == {"platform": "linkedin", "week": "2038-W42"} and tasks["decision"]["step_args"] == {"week": "2038-W42"}
     ctx = ctx_of(social)
     assert "Next week 2038-W42, from 2038-10-18." in ctx["store"].task_get(ctx["conn"], request)["text"]
@@ -162,7 +162,7 @@ def test_a_routine_fired_on_monday_and_after_a_daylight_saving_change_prepares_t
     request = fired_request(social, clock, datetime.datetime(2038, 11, 1, 8, 0, 30, tzinfo=berlin))
     tasks = tasks_of_request(social, request)
     assert tasks["publish"]["step_args"]["week"] == "2038-11-08" and tasks["attach"]["step_args"]["week"] == "2038-W45"
-    assert tasks["topics"]["step_args"] == {"week": "2038-11-08"}
+    assert tasks["topics"]["step_args"] == {"week": "2038-11-08", "platform": "linkedin"}
 
 
 def test_ac_24_three_missed_mondays_fire_once_and_skip_two(social, clock):

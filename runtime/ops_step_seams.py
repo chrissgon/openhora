@@ -116,6 +116,7 @@ import sources  # noqa: E402
 import tasks_document  # noqa: E402
 import tasks_reader  # noqa: E402
 import attachments  # noqa: E402
+import week_network  # noqa: E402
 import ops_step_posts, ops_step_week, ops_step_decision, ops_step_handover, handover_record  # noqa: E401, E402
 
 READ_VERBS = ("read", "stat", "table-read", "rows-state")      # the only verbs of the documents provider a step kind can reach
@@ -1185,7 +1186,7 @@ def services(ctx: dict) -> dict:
             "outbox": OutboxReader(cfg, root), "publisher": PublisherReader(cfg, root), "render": renderer(root), "calendar_read": CalendarReader(ctx),
             "files_read": FilesReader(cfg, root), "file_grant": FileGrant(cfg), "held_files": HeldFiles(cfg), "file_source": FileSources(cfg), "accounts": AccountTargets(cfg), "account_mail": AccountMailReader(ctx), "mailbox_read": MailboxReader(ctx), "tasks_read": TasksReader(ctx),
             "media_store": MediaStore(ctx), "media_engine": MediaEngine(root, MediaStore(ctx).renderer()), "tool_check": ToolCheck(root),
-            "published_posts": PublishedPosts(cfg, root), "notice": ChatNotice(ctx), "week": WeekPosts(ctx), "design_decision": ops_step_decision.DesignDecisions(ctx, StepServiceError), "handover": ops_step_handover.HandOvers(ctx, StepServiceError),
+            "published_posts": PublishedPosts(cfg, root), "notice": ChatNotice(ctx), "week": WeekPosts(ctx), "design_decision": ops_step_decision.DesignDecisions(ctx, StepServiceError), "week_platform": week_network.Platforms(), "handover": ops_step_handover.HandOvers(ctx, StepServiceError),
             "script_call": script_provider(cfg, "run"), "deps": script_provider(cfg, "deps"), "evidence_base": lambda: ops_sources._evidence_base()}
 
 

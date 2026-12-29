@@ -27,7 +27,7 @@
     {
       "key": "topics",
       "step": "topics-card",
-      "args": {"week": "{next_monday}"},
+      "args": {"week": "{next_monday}", "platform": "{platform}"},
       "title": "Approve the week's topics",
       "text": "Open the week's proposed topics for approval as one card; nothing after this runs until they are approved.",
       "depends_on": ["plan"],

@@ -1,0 +1,9 @@
+{
+ "package": "week-network-line",
+ "table": {
+  "WEEK_NETWORK_NO_IMAGES": "O openhora ainda não prepara imagens para {platform}. Cancele esta semana ou planeje para outra rede.",
+  "WEEK_NETWORK_OTHER": "O calendário não é para {platform}. Em docs/marketing/calendar.md, escreva {platform} na linha \"Network\" e comece este passo de novo.",
+  "WEEK_NETWORK_TWO": "O calendário fala de mais de uma rede. Em docs/marketing/calendar.md, deixe só {platform} na linha \"Network\" e comece este passo de novo."
+ },
+ "same_as_english": []
+}
