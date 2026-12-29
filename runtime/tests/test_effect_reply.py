@@ -118,7 +118,7 @@ def project_of(tree) -> str:
 
 def approve(tree, days: int = 30) -> dict:
     digest = hashlib.sha256((tree["project"] / POLICY_FILE).read_bytes()).hexdigest()
-    return ops.approve_policy(project_of(tree), POLICY_FILE, "marketing", digest, ahead(days))
+    return ops.approve_policy(project_of(tree), POLICY_FILE, "marketing", digest, ahead(days), channel="terminal")
 
 
 def publisher_calls(tree) -> list:
@@ -668,7 +668,7 @@ def test_a_class_bound_with_a_kind_that_cannot_resolve_it_covers_nothing(tree, m
     (tree["project"] / "docs" / "workbench" / "policies").mkdir()
     (tree["project"] / "docs" / "workbench" / "policies" / "other-replies.json").write_text(json.dumps(bounds))
     digest = hashlib.sha256((tree["project"] / "docs" / "workbench" / "policies" / "other-replies.json").read_bytes()).hexdigest()
-    ops.approve_policy(project_of(tree), "docs/workbench/policies/other-replies.json", "marketing", digest, ahead(30))
+    ops.approve_policy(project_of(tree), "docs/workbench/policies/other-replies.json", "marketing", digest, ahead(30), channel="terminal")
     path = document(tree, kind="send", policy="other-replies")
     out = ops.execute_under_policy(project_of(tree), "other-replies", path)
     assert out["executed"] is False and "comment-on-published-post" in out["why"] and publisher_calls(tree) == []

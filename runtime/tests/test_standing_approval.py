@@ -69,7 +69,7 @@ def file_hash(tree) -> str:
 
 
 def approved(tree, days: int = 30) -> dict:
-    return ops.approve_policy(project_of(tree), POLICY, "marketing", file_hash(tree), ahead(days))
+    return ops.approve_policy(project_of(tree), POLICY, "marketing", file_hash(tree), ahead(days), channel="terminal")
 
 
 def test_a_preview_shows_the_hash_and_writes_nothing(tree):
@@ -102,7 +102,7 @@ def test_an_approval_needs_the_hash_shown_and_a_future_expiry(tree):
     digest = file_hash(tree)
     for expires in (None, "soon", datetime.date.today().isoformat(), ahead(-1), ahead(366)):
         with pytest.raises(ops.OpsError) as refused:
-            ops.approve_policy(project_of(tree), POLICY, "marketing", digest, expires)
+            ops.approve_policy(project_of(tree), POLICY, "marketing", digest, expires, channel="terminal")
         assert refused.value.code == 1 and "expires" in str(refused.value), expires
     out = approved(tree, 365)
     assert out["status"] == "active" and out["scope"] == "standing" and out["policy_sha256"] == digest
@@ -113,7 +113,7 @@ def test_a_changed_file_is_refused_with_the_hash_that_was_shown(tree):
     shown = ops.approve_policy(project_of(tree), POLICY, "marketing")["sha256"]
     (tree["project"] / POLICY).write_text(json.dumps(dict(BOUNDS, max_per_day=5)))
     with pytest.raises(ops.OpsError) as refused:
-        ops.approve_policy(project_of(tree), POLICY, "marketing", shown, ahead(30))
+        ops.approve_policy(project_of(tree), POLICY, "marketing", shown, ahead(30), channel="terminal")
     assert refused.value.code == 1 and shown in str(refused.value) and file_hash(tree) in str(refused.value)
     assert "runtime #" not in state_of(tree)
 
@@ -142,7 +142,7 @@ def test_the_state_file_row_is_generated_and_a_row_a_session_wrote_is_left_alone
     generated = [line for line in text.splitlines() if "runtime #" in line]
     assert generated == [f"| standing | published-posts (runtime #{out['id']}) | policy:{digest} | "
                          f"{out['approved_at'][:10]} | {ahead(30)} | active |"]
-    again = ops.approve_policy(project_of(tree), POLICY, "marketing", digest, ahead(40), "weekly posts")
+    again = ops.approve_policy(project_of(tree), POLICY, "marketing", digest, ahead(40), "weekly posts", channel="terminal")
     assert [line for line in state_of(tree).splitlines() if "runtime #" in line] == [
         f"| standing | weekly posts (runtime #{again['id']}) | policy:{digest} | {again['approved_at'][:10]} | "
         f"{ahead(40)} | active |"]

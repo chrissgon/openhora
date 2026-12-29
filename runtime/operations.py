@@ -410,7 +410,7 @@ OPERATIONS = (
     {"name": "approve-policy", "call": "approve_policy",
      "args": ({"name": "file", "kind": "str", "required": True}, {"name": "agent", "kind": "str", "required": True},
               {"name": "sha256", "kind": "str"}, {"name": "expires", "kind": "str"}, {"name": "what", "kind": "str"}),
-     "channels": ("terminal",), "model": False,
+     "channels": ("terminal",), "model": False, "channel_arg": True,
      "help": "approve a policy file for one area agent (a standing approval)",
      "natural": {"class": "G", "since": 1, "order": 81, "privacy": "own", "cost": "none",
                  "what": "a standing approval of a policy file",
@@ -998,7 +998,7 @@ OPERATIONS = (
                  "about": "Choose this to pause a routine, only when the line names a routine (rotina, routine) or its number; id is the routine's number written in the line. An event of the person's calendar, once or repeating (academia, aula, reunião), is event-cancel or event-change.",      # validate: allow english-only -- the Portuguese words of the text the model reads
                  "slots": {"id": {"kind": "int", "param": "routine_id", "since": 1}}}},
     {"name": "routine-resume", "call": "routine_resume", "args": ({"name": "routine_id", "kind": "int", "required": True, "flag": "id"},),
-     "channels": ("terminal", "page"), "model": False, "help": "resume a paused routine; its approval stands and every fire still compares the hash",
+     "channels": ("terminal", "page"), "model": False, "channel_arg": True, "help": "resume a paused routine; its approval stands and every fire still compares the hash",
      "natural": {"class": "G", "since": 1, "order": 59, "privacy": "own", "cost": "none",
                  "what": "resume a paused routine",
                  "about": "Choose this to resume a paused routine, only when the line names a routine (resume routine 2, retoma a rotina 2); id is the routine's number written in the line. Never for resume o 2 or resume el 2: in Portuguese and Spanish resume means summarize, so that is mail-ask with message 2.",

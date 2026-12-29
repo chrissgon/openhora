@@ -17,6 +17,7 @@ mode have no person identity; they record their own name.
   profile_of(cfg, sender)        the profile name of a sender (project_config.DEFAULT_PROFILE for a sender with none of their own and no profile for the channel)
   require(channel, sender)       a call from a messaging app names its sender (code 1 otherwise: the policy is asked for a person, never for the channel alone)
   guard(ctx, op, channel, sender, kind)   refuse, as the bridge does, an act of a messaging sender whose profile does not cover it (code 1)
+  only_in(channels, channel, said)   refuse (code 1, the sentence `said`) a call whose channel is not one of these, or that names none
   is_lan()                       whether the act being done arrived on the LAN socket
   on_lan()                       a context in which an act done as the `page` is recorded as `page-lan` (the service's LAN socket)
   carried_by(channel)            a context in which a command typed into a line is done as `chat` but recorded as the channel that carried the line
@@ -102,6 +103,12 @@ def require(channel, sender) -> None:
     narrower profile than the channel's would get the channel's wider set. The bridge always names it; a call that does not is refused."""
     if channel == MESSAGING and not (isinstance(sender, str) and split(sender)[0]):
         raise core.OpsError("a call from a messaging app names the sender who acts (<platform>:<id>); nothing was done", 1)
+
+
+def only_in(channels: tuple, channel, said: str) -> None:
+    """A yes of the person that only these channels give: refused with `said` from any other, and from a call that names none."""
+    if channel not in channels:
+        raise core.OpsError(said, 1)
 
 
 def public(actor) -> str | None:
