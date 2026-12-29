@@ -109,6 +109,29 @@ def test_nothing_is_said_with_no_html_no_image_width_or_a_stylesheet_out_of_the_
     assert told(tmp_path) == []
 
 
+def test_no_link_on_the_way_is_followed(tmp_path):
+    frame(tmp_path, "one", "p { font-size: 13px }")
+    listed(tmp_path, "one")
+    real = tmp_path / FOLDER
+    real.rename(tmp_path / "elsewhere")
+    real.symlink_to(tmp_path / "elsewhere")
+    assert told(tmp_path) == []
+
+
+def test_a_file_that_cannot_be_read_says_nothing_and_stops_nothing(tmp_path, monkeypatch):
+    frame(tmp_path, "one", "p { font-size: 13px }")
+    frame(tmp_path, "two", "p { font-size: 13px }")
+    listed(tmp_path, "one", "two")
+    real = small_text.smallest
+
+    def smallest(project, image):
+        if image.endswith("one.png"):
+            raise ValueError("invented")
+        return real(project, image)
+    monkeypatch.setattr(small_text, "smallest", smallest)
+    assert [n["path"] for n in told(tmp_path)] == [f"{FOLDER}/two.png"]
+
+
 def config(tmp_path, **more):
     project = tmp_path / "project"
     project.mkdir(exist_ok=True)

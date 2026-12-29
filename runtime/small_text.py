@@ -15,7 +15,8 @@ after one image is made again, the others are still told of. An image of a task 
 
   notice(project, setting, tasks, task_id, returned)   [{"path", "found", "wanted"}], [] when there is nothing to tell
 
-It reads only regular files inside the project and writes nothing. Standard library only. Runs on Python 3.9.
+It reads only regular files inside the project, with no link and no `..` on the way, and writes nothing. A file it cannot read says nothing and never
+stops the result of the run. Standard library only. Runs on Python 3.9.
 """
 from __future__ import annotations
 
@@ -128,8 +129,12 @@ def notice(project: str, setting, tasks: list, task_id: int, returned: list) -> 
             if image in seen or "/" not in image:
                 continue
             seen.add(image)
-            found = smallest(project, image)
-            wanted = None if found is None else _wanted(project, setting, image)
+            try:
+                found = smallest(project, image)
+                wanted = None if found is None else _wanted(project, setting, image)
+            except Exception as e:      # a notice never stops the result of a run
+                print(f"small text: {image} not looked at ({type(e).__name__})", file=sys.stderr)
+                continue
             if wanted is not None and found < wanted:
                 out.append({"path": image, "found": int(found) if found == int(found) else found,
                             "wanted": int(wanted) if wanted == int(wanted) else wanted})
