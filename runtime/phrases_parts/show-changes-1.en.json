@@ -39,7 +39,7 @@
     "CHG_LINE_MASKED": "line not shown: it looks like it holds a key",
     "CHG_LINE_CODED": "Characters nobody can see in the line above, written as codes: {n}",
     "CHG_LINE_LAST": "(the file ends with no line break)",
-    "CHG_LINE_PROJECT": "another project inside this one, at the version {sha}",
+    "CHG_LINE_PROJECT": "before, this was another project inside this one, at the version {sha}",
     "CHG_NOT_TEXT_OF_REFUSED": "A refused version of a file is not part of the change. Only its name and the reason are shown.",
     "CHG_WAITING": "A document that waits is not among these changes, so its lines are not shown here.",
     "CHG_MASKED": "Lines not shown because they look like they hold a key: {n}",

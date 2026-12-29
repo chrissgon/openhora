@@ -39,7 +39,7 @@
     "CHG_LINE_MASKED": "linha não mostrada: parece ter uma chave",
     "CHG_LINE_CODED": "Caracteres invisíveis na linha acima, escritos como códigos: {n}",
     "CHG_LINE_LAST": "(o arquivo termina sem quebra de linha)",
-    "CHG_LINE_PROJECT": "outro projeto dentro deste, na versão {sha}",
+    "CHG_LINE_PROJECT": "antes, isto era outro projeto dentro deste, na versão {sha}",
     "CHG_NOT_TEXT_OF_REFUSED": "A versão recusada de um arquivo não faz parte da alteração. Só o nome e o motivo são mostrados.",
     "CHG_WAITING": "Um documento em espera não está entre estas alterações, então as linhas dele não aparecem aqui.",
     "CHG_MASKED": "Linhas não mostradas porque parecem ter uma chave: {n}",

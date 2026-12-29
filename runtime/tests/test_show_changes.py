@@ -376,7 +376,7 @@ def test_what_was_another_project_is_said(tree):
     context = ops_core.context(path)
     before = ops_changes._in_commit(context, git(path, "rev-parse", "HEAD").strip(), ["src/new.py"], str(scratch))["src/new.py"]
     fact, told = ops_changes._one(context, made, item, before, str(scratch))
-    assert head and f"\\ another project inside this one, at the version {'b' * 40}" in told and "+new" in told and (fact["added"], fact["removed"]) == (1, 0)
+    assert head and f"\\ before, this was another project inside this one, at the version {'b' * 40}" in told and "+new" in told and (fact["added"], fact["removed"]) == (1, 0)
     (Path(made["dir"]) / "files" / "src" / "new.py").write_bytes(b"\0")
     assert any("another project" in x for x in ops_changes._one(context, made, {**item, "sha256": hashlib.sha256(b"\0").hexdigest()}, before, str(scratch))[1]), "also when the new file is no text"
 

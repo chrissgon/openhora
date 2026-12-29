@@ -414,7 +414,7 @@ CHG_LARGE: the old file is too large to be searched for keys, so its lines are n
 CHG_LINE_CODED: Characters nobody can see in the line above, written as codes: 3
 CHG_LINE_LAST: (the file ends with no line break)
 CHG_LINE_MASKED: line not shown: it looks like it holds a key
-CHG_LINE_PROJECT: another project inside this one, at the version 0123456789abcdef
+CHG_LINE_PROJECT: before, this was another project inside this one, at the version 0123456789abcdef
 CHG_LONG: All the lines together are too long to show at once. Read one file at a time: add --file and its path.
 CHG_MASKED: Lines not shown because they look like they hold a key: 3
 CHG_NOT_TEXT_OF_REFUSED: A refused version of a file is not part of the change. Only its name and the reason are shown.
