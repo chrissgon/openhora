@@ -71,7 +71,7 @@ TEXT_NEEDS = {"title": "title", "subject": "subject", "body": "body", "content":
 NUMBER_NEEDS = ("event",)
 ANSWER_RETRIES = 1
 REASKS = 2                       # a question asked again after answers that left it open (a file name that fails the check) is given up at the second
-NOT_FROM_A_LINE = "file-replace"      # 1506: the one write no line opens, since the rest of the file could be lost; the typed operation, the terminal and the page keep it
+NOT_FROM_A_LINE = "file-replace"      # 1506: the one write no line opens, since the rest of the file could be lost; the terminal's command and the page's route keep it
 
 
 def _t(ctx: dict, key: str, **fields) -> str:
