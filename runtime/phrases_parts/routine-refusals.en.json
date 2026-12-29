@@ -1,0 +1,7 @@
+{
+ "package": "routine-refusals",
+ "table": {
+  "ROUTINE_NEEDS_PROVIDER": "Choose who may provide the model: write {providers} in Providers, or name a model.",
+  "ROUTINE_NEEDS_VALUE": "This flow needs a value for {names}. Write it in Fixed arguments, for example {example}."
+ }
+}
