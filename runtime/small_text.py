@@ -136,9 +136,11 @@ def smallest(project: str, image: str, width, kept: dict):
 
 
 def _wanted(setting, width):
+    if width is None:      # an image that cannot be read: nothing is said, whatever the setting
+        return None
     if setting is not None:
         return setting
-    return round(width / SHARE, 2) if width else None
+    return round(width / SHARE, 2)
 
 
 def _images(project: str, args: dict, returned: set) -> list:

@@ -216,6 +216,13 @@ def test_no_other_stylesheet_is_read(tmp_path, href):
     assert round_two(tmp_path, href.format(root=tmp_path)) == []
 
 
+def test_an_image_whose_width_cannot_be_read_says_nothing_with_a_fixed_number_too(tmp_path):
+    frame(tmp_path, "one", "p { font-size: 13px }")
+    put(tmp_path, f"{FOLDER}/one.png", b"not an image")
+    listed(tmp_path, "one")
+    assert told(tmp_path, 40) == [] and told(tmp_path) == []
+
+
 def config(tmp_path, **more):
     project = tmp_path / "project"
     project.mkdir(exist_ok=True)
