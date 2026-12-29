@@ -170,6 +170,72 @@ def test_more_deliveries_than_the_limit_are_refused_before_any_run(tree):
     assert st.calls(tree["adapter"]) == [] and ops.pending(path)["pending"] == []
 
 
+JOB = """# The export leaves out a group
+
+**Problem.** The export of the invented studio leaves out the customers of one group.
+
+- a customer with no address
+- a customer with two addresses
+
+**Steps**
+
+- read the groups once
+- keep the order
+
+## Done when
+
+""" + "".join(f"- check {n} holds\n" for n in range(20))
+
+
+def test_a_long_description_of_one_job_with_lists_in_it_is_one_delivery(tree):
+    assert plan.split(JOB) == {"preamble": "", "items": [JOB]}
+    reply(tree, FLOW)
+    out = routed(tree, JOB)
+    item = ops.pending(str(tree["project"]), out["pending_id"])
+    [delivery] = item["payload"]["deliveries"]
+    assert item["payload"]["joined"] is True and phrases.en("PLAN_READ_AS_ONE") in item["body"].splitlines()[:4], "the card says that it was read as one"
+    assert delivery["item"].strip() == JOB.strip() and data_of(prompt_of(tree, out["run_id"]))["request"].count("- check") == 20
+
+
+@pytest.mark.parametrize("text, items", [
+    ("# This week\n\nWe are an invented studio.\n\n- write the post\n- fix the page\n", 2),            # one list under a heading: deliveries, as before
+    ("# This week\n- write the post\n  with a picture\n\n- fix the page\n\nWe sell to clinics.\n", 2),   # a wrapped item, an empty line and a last word do not cut the list
+    ("Marketing:\n- write the post\nCode:\n- fix the page\n", 2),                                     # no heading: as before
+    ("## Marketing\n- write the post\n\n## Code\n- fix the page\n", 1),                                # two lists under headings: one description
+    ("# This week\n\n- write the post about\nthe opening\n- fix the page\n", 2),                      # an item that wraps onto a line that is not indented
+    ("# This week\n- a\n\nAnd, apart from that:\n- b\n", 1),                                        # a text line after a blank one ends a list
+    ("Run this:\n```\n# a comment\n- x\n\ny\n- z\n```\n- a\n\nand\n- b\n", 2),                    # a block of code: its comment is no heading, its lines no items
+    ("# This week\n- a\n\n~~~\nx\n~~~\n\n- b\n", 2),                                               # nor does it end a list
+    ("Look:\n```\n- a\n- b\n", 2),                                                                 # a mark that nothing closes hides nothing
+    ("#urgent write these\n- a\nand\n- b\n", 2)])                                                     # a word with # is no heading
+def test_what_is_a_list_of_deliveries_and_what_is_one_job(text, items):
+    assert len(plan.split(text)["items"]) == items and plan.joined(text) is (items == 1)
+
+
+def test_a_block_of_code_goes_to_every_delivery_as_it_is():
+    assert plan.split("Use:\n```\n- x\n```\n- a\n- b\n") == {"preamble": "Use:\n```\n- x\n```", "items": ["a", "b"]}
+
+
+@pytest.mark.parametrize("tag", ["en", "pt-BR"])
+def test_the_conversation_says_that_a_request_was_read_as_one_job_and_only_then(tree, tag):
+    path, note = str(tree["project"]), phrases.TABLE[tag]["PLAN_READ_AS_ONE"]
+    configure(tree, {**AGENTS, "planning": {**AGENTS["planning"], "max_runs_per_day": 60, "max_usd_per_day": 9.0}})
+    reply(tree, FLOW)
+    with phrases.scope(tag):
+        assert note in ops.say(path, "# This week\n\n- write the post\n\n## Then\n\n- fix the page\n", channel="terminal")["reply"].splitlines()
+        assert note not in ops.say(path, "write the post of the week", channel="terminal")["reply"]
+
+
+@pytest.mark.parametrize("tag", ["en", "pt-BR"])
+def test_the_refusal_of_a_long_list_says_what_to_do_in_the_persons_language(tree, tag):
+    path = str(tree["project"])
+    request = ops.request(path, "".join(f"- item {n}\n" for n in range(9)), title="Too many")["request"]
+    with phrases.scope(tag), pytest.raises(ops.OpsError) as refused:
+        ops.route(path, request)
+    assert str(refused.value) == phrases.TABLE[tag]["REQUEST_LISTS_TOO_MANY"].format(n=9, limit=8)
+    assert plan.split("".join(f"* item {n}\n" for n in range(9)))["preamble"] == "" and len(plan.split("* a\n* b\n")["items"]) == 1, "what it says works"
+
+
 def test_deliveries_are_chained_in_the_order_listed(tree):
     reply(tree, FLOW, "reply-alpha.md")
     reply(tree, WRITES, "reply-beta.md")

@@ -1177,7 +1177,7 @@ def _say_route(project: str, ctx: dict, said: str, line_id: int, channel: str, a
         lines = [item["title"]]
         lines += [_plan_line(t, ctx["cfg"], channel) for t in payload.get("tasks") or []]
         lines += plan.level_lines(payload, lambda key: phrases.text(key, ctx["cfg"]))     # the size of the change and why
-        lines += [x for x in [plan.no_limit_line(payload.get("tasks") or [], lambda key: phrases.text(key, ctx["cfg"]))] if x]
+        lines += [x for x in [plan.no_limit_line(payload.get("tasks") or [], lambda key: phrases.text(key, ctx["cfg"])), plan.joined_line(payload, lambda key: phrases.text(key, ctx["cfg"]))] if x]
         lines.append(language_rules.payload_line(payload))     # the language the plan writes in, before the person approves
         if payload.get("repair_rounds"):      # #1449: the review's one round, before the person approves
             lines.append(phrases.text("PLAN_REPAIR_ROUND", ctx["cfg"]))
