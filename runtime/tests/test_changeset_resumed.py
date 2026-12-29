@@ -710,3 +710,52 @@ def test_a_file_of_the_start_that_is_protected_now_is_not_offered_the_release(tr
     assert "can_go_without" not in item["payload"]["changeset"] and CHOICE not in item["payload"]["notes"]
     with pytest.raises(ops.OpsError, match="blocked"):
         ops.release(path, second["pending_id"])
+
+
+# --- a refused edit is no half of a rename (REAL-JOB-2-REPAIRS-4) ---------------------------------------------------------
+
+LOCKED = {"src/app.py": "v1\n", "ci/run.txt": "one\n"}
+RENAME = "mv src/r.txt src/renamed.txt; echo more >> src/renamed.txt"
+
+
+def renamed(tree, line: str) -> tuple:
+    """A file the first task made is released; the second task renames it, and `line` touches a file that cannot go."""
+    path = start(tree, tries("echo r > src/r.txt", f"{RENAME}; {line}", last="ls src > seen.txt"), files=LOCKED, protected=["ci/**"])
+    first, _item = run(path)
+    ops.release(path, first["pending_id"])
+    return path, *run(path)
+
+
+def test_a_rename_beside_a_refused_edit_goes_on_without_the_edit(tree):
+    path, out, item = renamed(tree, "echo two > ci/run.txt")
+    assert item["payload"]["changeset"]["blocked"] and item["payload"]["changeset"]["can_go_without"] is True and CHOICE in item["payload"]["notes"]
+    assert "released" in item["actions"] and "- not in this work: src/r.txt" in item["body"] and LEFT in item["payload"]["notes"]
+    assert ops.release(path, out["pending_id"])["without"] == ["ci/run.txt"]
+    made = stored(out)
+    assert not made["blocked"] and holds(out) == {"src/renamed.txt"} and [r["path"] for r in made["without"]] == ["ci/run.txt"]
+
+
+@pytest.mark.parametrize("line", ["echo x > ci/new.txt", "rm src/renamed.txt; echo r > ci/new.txt"], ids=["beside-a-new-one", "into-the-protected-folder"])
+def test_a_rename_beside_a_new_refused_file_still_waits_and_offers_no_release(tree, line):
+    path, out, item = renamed(tree, line)
+    assert "can_go_without" not in item["payload"]["changeset"] and "released" not in item["actions"] and "answered" in item["actions"]
+    with pytest.raises(ops.OpsError, match="blocked"):
+        ops.release(path, out["pending_id"])
+
+
+def test_a_rename_onto_a_refused_file_names_the_file_that_is_gone(tree):
+    """src/r.txt lands on ci/run.txt: the refused file alone holds its text."""
+    path = start(tree, tries("echo r > src/r.txt", "echo n > src/n.txt; mv src/r.txt ci/run.txt", last="true"), files=LOCKED, protected=["ci/**"])
+    first, _item = run(path)
+    out, item = release(path, first)
+    assert item["payload"]["changeset"]["can_go_without"] is True and "- not in this work: src/r.txt" in item["body"] and LEFT in item["payload"]["notes"]
+    ops.release(path, out["pending_id"])
+    assert "src/r.txt" in [entry["path"] for entry in stored(out)["left_out_earlier"]], "the next card says it too"
+
+
+def test_a_removal_beside_a_refused_edit_goes_on(tree):
+    path = start(tree, tries("echo n > src/n.txt; rm src/app.py; echo two > ci/run.txt"), files=LOCKED, protected=["ci/**"])
+    out, item = run(path)
+    assert item["payload"]["changeset"]["can_go_without"] is True
+    ops.release(path, out["pending_id"])
+    assert stored(out)["removed"] == ["src/app.py"] and holds(out) == {"src/n.txt"}

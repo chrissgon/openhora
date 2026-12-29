@@ -1082,8 +1082,10 @@ def _changeset_of(ctx: dict, task: dict, run_id: int, dest: str, result: dict, e
                                  copied=entered["base"], rules=code.get("rules"), start=current)
         left = _left_out(code.get("absent") or {}, made, current)
         if made["refused"]:
-            changeset.good_part(made, current)
+            changeset.good_part(made, current, entered["base"])
             if made["can_go_without"]:      # what the next copy will lack, if the person releases it (go_without())
+                said = {item["path"] for item in left}      # a file the request made that this run took away: its text may stand only in a refused one
+                left += [{"path": path, "state": "not in your copy", "had": None} for path in made["undone"]["files"] if path not in said and path not in entered["base"]]
                 words = changeset.missing(left, made, made, entered["base"])
                 made["left_if_without"] = [{"path": path, **item} for path, item in sorted(words.items())]
         tried_blocked = bool((code.get("tried") or current or {}).get("blocked"))      # a newer set must take its place

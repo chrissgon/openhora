@@ -521,15 +521,17 @@ def kept(run_dirs, task_id: int):
     return None
 
 
-def good_part(made: dict, start) -> None:
+def good_part(made: dict, start, base=()) -> None:
     """Turn the set of a run with refused files into its good part, in place: a refused path that the run's start holds
     as a file gets the start's version. "kept" says whether the next run of the task may start from it: it adds a file
     version or a removal to its start, holds every file and removal of its start, no path is a folder of another, and
     a file was refused for more than its size. "can_go_without" says whether the person may release the review to go on
-    without the refused files (go_without()): the first three of those, every refused entry has a path, it is within
-    the provider's number of paths, it holds no removal while a refused file is still there (that may be a rename
-    whose new half was refused: the delivery would delete the text), and no file of its start is refused as a protected
-    path (the start's version goes back into the set, which could then never be committed)."""
+    without the refused files (go_without()): it adds something to its start, holds every removal of it, its paths fit, every
+    refused entry has a path, it is within the provider's number of paths, no file of its start is refused as a protected
+    path (the start's version goes back into the set, which could then never be committed), and it neither lacks a file of
+    its start nor holds a removal while a refused file is new: that may be a rename whose new half was refused, and the
+    text would be lost. A rename onto a file the copy had before the run (base, its paths) looks like an edit of it, so the caller
+    names to the person each file of the start that is gone."""
     start = start or {}
     had = {f["path"]: f for f in start.get("files") or []}
     removed_before = set(start.get("removed") or [])
@@ -543,10 +545,11 @@ def good_part(made: dict, start) -> None:
     # What the try undid of its own start: neither the set nor its removals show it, so it is kept to be named.
     made["undone"] = {"files": sorted(set(had) - paths - gone), "removals": sorted(removed_before - gone - paths)}
     fits = not any("/".join(p.split("/")[:n]) in paths for p in paths for n in range(1, p.count("/") + 1))
-    goes_on = bool(added and set(had) <= paths and removed_before <= gone and fits)
-    made["kept"] = goes_on and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"])
+    goes_on = bool(added and removed_before <= gone and fits)
+    whole = set(had) <= paths
+    made["kept"] = goes_on and whole and any(r["path"] and r["reason"] != TOO_BIG for r in made["refused"])
     made["can_go_without"] = (goes_on and all(r["path"] for r in made["refused"]) and len(paths) + len(gone) <= LIMITS["paths"]
-                              and not (gone and any(not r.get("gone") for r in made["refused"]))
+                              and not ((gone or not whole) and any(not r.get("gone") and r["path"] not in base for r in made["refused"]))
                               and not any(r["reason"] == PROTECTED and r["path"] in had for r in made["refused"]))
 
 
