@@ -373,20 +373,19 @@ def held_commands(project: str, reason: str, missing=None) -> list:
 
 
 def held_next(project: str, reason: str, missing=None):
-    """What gets past a reason, as the sentence the terminal reads, or None when nothing a command or a sentence can say
-    does (a cap, an agent that is stopped: edits of the configuration). `secret store`: the command that starts the
+    """What gets past a reason, as the sentence the terminal reads, or None for one that ends by itself
+    (`phrases.HELD_ENDS_ALONE`). Any reason but the two below: its sentence of `phrases.HELD_SAID`, in the project's language. `secret store`: the command that starts the
     service with the secret store's library. `credential` (the store is readable, the key is not in it): the first
     sentence says where the credential is not; the command that stores each variable is a field of `held_commands`
     that a page draws, so it is not written here a second time (A-34). What a field cannot say stays in the sentence:
     for a variable with no registered username (`command` None) the second sentence (store it once, or export it) and a
     line that points to the table of contracts/secrets.md, and, when the round named no variable and the reference
     model's credential cannot be read, that pointer alone. It gives no value and invents none."""
-    if reason in phrases.HELD_SAID:
-        return phrases.text(phrases.HELD_SAID[reason], core._config_of(project))
     if reason == "secret store":
         return operations.service_line(core.ROOT, [project], uv=True)
     if reason != "credential":
-        return None
+        known = reason in phrases.HELD_SAID and reason not in phrases.HELD_ENDS_ALONE
+        return phrases.text(phrases.HELD_SAID[reason], core._config_of(project)) if known else None
     locked = secret_state.unreadable_sentence(core.ROOT, names=missing or [c["name"] for c in held_commands(project, reason, missing)])   # a locked store or an unsafe credentials directory is not a key that is not stored (I3)
     if locked:
         return (f"{locked[0].upper()}{locked[1:]}. Clear that first: the key may be stored and unreadable, or it may be missing, and the "

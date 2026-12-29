@@ -1,0 +1,24 @@
+{
+  "package": "small-next-1",
+  "table": {
+    "HELD_DAY_MONEY": "O agente não pode gastar mais hoje. Para continuar hoje, aumente o valor que ele pode gastar por dia, nas configurações do projeto. Amanhã ele pode começar de novo, a não ser que esse valor seja zero.",
+    "HELD_STOPPED": "O agente está parado ou desligado, então ele não começa nada. Para ele voltar a trabalhar, ligue o agente ou mude o modo dele.",
+    "HELD_DAY_RUNS": "O agente não pode começar mais trabalhos hoje. Para continuar hoje, aumente quantas vezes ele pode começar um trabalho por dia, nas configurações do projeto. Amanhã ele pode começar de novo, a não ser que esse número seja zero.",
+    "HELD_KEY": "A chave de acesso do modelo não foi encontrada ou não pode ser lida. A página da plataforma mostra como guardar a chave.",
+    "HELD_KEYS_PLACE": "O lugar onde as chaves de acesso ficam guardadas não pode ser lido agora. A página da plataforma mostra como resolver.",
+    "HELD_PLACE_TO_RUN": "O lugar onde as tarefas rodam não está pronto. Veja o que falta nas conexões, na página da plataforma.",
+    "HELD_NOT_STARTING": "O openhora não está começando tarefas sozinho agora. A página da plataforma mostra como começar esta.",
+    "HELD_NO_AGENT": "Nenhum agente ligado faz este tipo de tarefa. Ligue um agente que faça, nas configurações do projeto.",
+    "HELD_WAITING": "Espera outra tarefa ou outro pedido terminar.",
+    "HELD_OTHER": "O openhora não conseguiu começar esta tarefa agora, e o motivo não ficou registrado. Ele tenta de novo sozinho.",
+    "HELD_PROJECT_FULL": "O projeto já está com o máximo de tarefas ao mesmo tempo. Esta começa quando outra terminar.",
+    "HELD_AGENT_FULL": "O agente já está com o máximo de tarefas ao mesmo tempo. Esta começa quando uma delas terminar ou receber a sua resposta.",
+    "HELD_CODE_TASK": "Outra tarefa deste pedido que altera código está em andamento. Esta começa quando ela terminar.",
+    "HELD_DOCUMENT_IN_USE": "Outra tarefa em andamento usa o mesmo documento. Esta começa quando ela terminar.",
+    "HELD_SOON": "Não deu para começar agora. O openhora tenta de novo sozinho daqui a pouco.",
+    "HELD_BY_HAND": "O openhora nunca começa este tipo de tarefa sozinho. Comece à mão, onde o openhora está instalado.",
+    "HELD_NO_MODEL": "O modelo escolhido não pode ser usado aqui. Escolha outro, ou adicione este, nas configurações do projeto.",
+    "HELD_NO_PRICE": "O preço do modelo não é conhecido, então a tarefa poderia passar do dinheiro deste pedido. Escolha outro modelo, ou escreva o preço dele, nas configurações do projeto."
+  },
+  "same_as_english": []
+}
