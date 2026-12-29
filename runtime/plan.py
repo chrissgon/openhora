@@ -910,10 +910,11 @@ def _one_document(lines: list) -> bool:
 
 
 def _items(text: str) -> tuple:
-    """(the text's lines, the numbers of its "- " lines, whether they are parts of one job). A block of code counts for nothing."""
+    """(the text's lines, the numbers of its "- " lines, whether they are parts of one job). A "- " line in a block of code is one too, so that no
+    delivery is lost in silence; only the question whether the text is one document leaves the blocks out."""
     lines = (text or "").splitlines()
+    listed = [n for n, line in enumerate(lines) if line.lstrip().startswith("- ")]
     fenced = _fenced(lines)
-    listed = [n for n, line in enumerate(lines) if n not in fenced and line.lstrip().startswith("- ")]
     return lines, listed, len(listed) > 1 and _one_document([line for n, line in enumerate(lines) if n not in fenced])
 
 
@@ -925,8 +926,7 @@ def joined(text: str) -> bool:
 def split(text: str) -> dict:
     """The deliveries of a request: {"preamble", "items"}. A line is an item when, after leading spaces, it starts
     with "- ". Fewer than two such lines, or the description of one job (_one_document): one item, the whole text, and no preamble. Otherwise
-    the preamble is every other line joined, and each item is its line without the "- ". A block of code
-    counts for nothing. More than MAX_DELIVERIES items: TooMany."""
+    the preamble is every other line joined, and each item is its line without the "- ". More than MAX_DELIVERIES items: TooMany."""
     lines, listed, one = _items(text)
     items = [lines[n].lstrip()[2:].strip() for n in listed]
     if len(items) < 2 or one:

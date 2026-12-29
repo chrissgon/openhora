@@ -6,6 +6,7 @@ Run: uv run --with pytest==9.1.1 pytest runtime/tests/test_plan_deliveries.py
 """
 from __future__ import annotations
 
+import itertools
 import json
 import os
 import re
@@ -204,16 +205,32 @@ def test_a_long_description_of_one_job_with_lists_in_it_is_one_delivery(tree):
     ("## Marketing\n- write the post\n\n## Code\n- fix the page\n", 1),                                # two lists under headings: one description
     ("# This week\n\n- write the post about\nthe opening\n- fix the page\n", 2),                      # an item that wraps onto a line that is not indented
     ("# This week\n- a\n\nAnd, apart from that:\n- b\n", 1),                                        # a text line after a blank one ends a list
-    ("Run this:\n```\n# a comment\n- x\n\ny\n- z\n```\n- a\n\nand\n- b\n", 2),                    # a block of code: its comment is no heading, its lines no items
-    ("# This week\n- a\n\n~~~\nx\n~~~\n\n- b\n", 2),                                               # nor does it end a list
-    ("Look:\n```\n- a\n- b\n", 2),                                                                 # a mark that nothing closes hides nothing
+    ("# This week\n- a\n\n~~~\nx\n~~~\n\n- b\n", 2),                                               # a block of code ends no list
+    ("Do these:\n```\n- a\n- b\n```\n", 2),                                                         # a list pasted in a block: no delivery is lost
+    ("```\n# This week\n- a\n\n## Then\n- b\n```\n", 2),                                            # the whole message in a block: its headings are none
+    ("- a\n```\n- b\n```\n", 2),
+    ("# This week\n- a\n```\n- b\n```\n", 2),
+    ("- a\n- b\n```\n- c\n```\n", 3),
+    ("```\n- a\n- b\n\nRun this:\n```\nls\n```\n", 2),                                             # a forgotten mark, and a normal block further down
+    ("Apply this:\n```\n--- a/x\n+++ b/x\n- old\n+ new\n- older\n```\n", 2),                      # a pasted diff, no heading: as before
+    ("Run this:\n```\n# a comment\n```\n- a\n\nand\n- b\n", 2),                                   # the comment of a script is no heading
+    ("# The job\n\n- a\n\n```\n# a comment\n- x\n```\n\n## Done when\n\n- b\n", 1),                 # headings, lists in two places and a script: one job
     ("#urgent write these\n- a\nand\n- b\n", 2)])                                                     # a word with # is no heading
 def test_what_is_a_list_of_deliveries_and_what_is_one_job(text, items):
     assert len(plan.split(text)["items"]) == items and plan.joined(text) is (items == 1)
 
 
-def test_a_block_of_code_goes_to_every_delivery_as_it_is():
-    assert plan.split("Use:\n```\n- x\n```\n- a\n- b\n") == {"preamble": "Use:\n```\n- x\n```", "items": ["a", "b"]}
+def test_no_line_of_a_list_stops_being_a_delivery_in_silence():
+    """Every "- " line is a delivery, wherever it stands, or the request was read as one job, which its plan says (PLAN_READ_AS_ONE)."""
+    parts = ["# A heading\n", "- a\n", "- b\n", "```\n", "\n", "Some text.\n"]
+    for length in range(1, 6):
+        for made in itertools.product(parts, repeat=length):
+            text = "".join(made)
+            listed = [line[2:] for line in text.splitlines() if line.startswith("- ")]
+            if plan.joined(text):
+                assert len(listed) > 1 and plan.split(text)["items"] == [text], text
+            else:
+                assert plan.split(text)["items"] == (listed if len(listed) > 1 else [text]), text
 
 
 @pytest.mark.parametrize("tag", ["en", "pt-BR"])
