@@ -97,7 +97,7 @@ def why_not(limit: dict, agents: dict, payload: dict, open_to: bool, priced):
 
 
 def _priced(ctx: dict, request: dict):
-    """priced(task) for one request: the model the task would run on now has a known price."""
+    """priced(task) for one request: the model the task would run on now has a known price. It is asked again when the run starts (request_money.gate)."""
     keys = core._keys()
 
     def priced(task: dict) -> bool:

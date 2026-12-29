@@ -84,7 +84,7 @@ def test_with_no_limit_the_reply_and_the_open_plan_are_as_today(tree):
 # --- inside the limit -----------------------------------------------------------------------------------------------------------
 
 
-def test_inside_the_limit_the_tasks_exist_and_the_decision_says_the_limit(tree):
+def test_limit_90_a_plan_is_approved_without_a_yes_only_by_the_team_limit(tree):
     configure(tree, team_limit=LIMIT)
     out = say(tree, ASK)
     rid = out["request_id"]

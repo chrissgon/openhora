@@ -11,13 +11,18 @@ from test_team_limit import LIMIT, configure
 
 ops = st.load("ops")
 ops_core = st.load("ops_core")
+team_limit = st.load("team_limit")
 
 
 def test_a_plan_replaced_by_another_level_waits(tree, monkeypatch):
     said(monkeypatch, False)
     path, old, item = planned(tree)
     configure(tree, team_limit=LIMIT)
+    entry = {"enabled": True, "mode": "milestones"}
+    payload = {**item["payload"], "tasks": [{**t, "agent": "business"} for t in item["payload"]["tasks"]]}
+    assert team_limit.why_not(LIMIT, {"business": entry}, payload, True, lambda task: True) is None      # the limit covers the plan
     new = ops.plan_level(path, old, item["payload"]["plan_sha256"], "standard", channel="terminal")["pending_id"]
-    assert ops.pending(path, new)["status"] == "open"
+    found = ops.pending(path, new)
+    assert found["status"] == "open" and found["resolved_by"] is None
     ctx = ops_core.context(path)
     assert [t for t in ctx["store"].tasks_list(ctx["conn"]) if t["parent_id"]] == []
