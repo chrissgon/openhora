@@ -339,6 +339,52 @@ def test_lint_brief_wants_the_post_it_names_among_the_sources(tmp_path):
         "Sources names the post 2038-11-04-forno.md; pass that file with --source too"]
 
 
+REAL = "The oven opens at 6:30, from Tuesday to Saturday."
+
+
+def test_lint_brief_refuses_a_sentence_of_the_post_under_a_longer_from(tmp_path):
+    line = '- Proposed text: "{}" From: "' + REAL + ' Come early."'
+    for words in ("Come early", REAL, "Come early. " + REAL):
+        assert any("or a sentence of the post" in e for e in whole(tmp_path, text=line.format(words))["errors"]), words
+    assert whole(tmp_path, text=line.format("Early bread, from 6:30"))["errors"] == []
+
+
+def test_lint_brief_reads_the_title_in_content_only(tmp_path):
+    out = whole(tmp_path, text="")
+    assert len(out["errors"]) == 1
+    brief = tmp_path / "brief.md"
+    brief.write_text(brief.read_text(encoding="utf-8").replace("Direction: Quiet\n```", "Direction: Quiet\n" + TITLE + "\n```"), encoding="utf-8")
+    r = run(LINT_BRIEF, "--file", str(brief), "--type", "image", "--values", "inline", "--source", str(tmp_path / "identity.md"),
+            "--source", str(tmp_path / "post.md"))
+    assert json.loads(r.stdout)["errors"] == out["errors"]
+
+
+def test_lint_brief_takes_only_the_word_user_for_the_user(tmp_path):
+    line = '- Words asked: "put the post on it" By: {}'
+    for who in ("user", "the user", "User.", "`user`, in the request"):
+        assert whole(tmp_path, text="", user=line.format(who))["errors"] == [], who
+    for who in ("user-notes.md", "users", "userland"):
+        assert len(whole(tmp_path, text="", user=line.format(who))["errors"]) == 1, who
+
+
+def test_lint_brief_takes_a_file_name_with_a_stop_after_it(tmp_path):
+    line = '- Words asked: "Ink #2b2118" By: {}'
+    for who in ("docs/brand/identity.md.", "`docs/brand/identity.md`.", "docs/brand/identity.md, Colours"):
+        assert whole(tmp_path, text="", user=line.format(who))["errors"] == [], who
+
+
+def test_lint_brief_ends_from_at_its_own_quote(tmp_path):
+    for tail in ('(font "Lora")', '(Lora 700, 120 px, ground "Paper")', '; the name "Forno" under it "small"'):
+        assert whole(tmp_path, text=f'- Proposed text: "Bread at 6:30" From: "{REAL}" {tail}')["errors"] == [], tail
+    (tmp_path / "quoted.md").write_text('```post\nShe said "go" at 5 and left.\n```\n', encoding="utf-8")
+    brief = tmp_path / "brief.md"
+    for words, errors in (("Gone at 5", 0), ("Gone at 7", 1)):
+        whole(tmp_path, text=f'- Proposed text: "{words}" From: "She said "go" at 5 and left."')
+        r = run(LINT_BRIEF, "--file", str(brief), "--type", "image", "--values", "inline", "--source", str(tmp_path / "identity.md"),
+                "--source", str(tmp_path / "quoted.md"))
+        assert len(json.loads(r.stdout)["errors"]) == errors, words
+
+
 def test_lint_brief_open_directions_wait_for_the_user(tmp_path):
     two = '- Direction A, "Quiet": x\n- Direction B, "Loaf": y'
     def errors(header, ready):
