@@ -302,10 +302,7 @@ def _small_text(raw: dict):
     """The key "small_text_px", checked: None (absent: 1/30 of the image's width), False (nothing is told) or a whole number of px."""
     if "small_text_px" not in raw or raw["small_text_px"] is False:
         return raw.get("small_text_px")
-    value = raw["small_text_px"]
-    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= SMALL_TEXT_MAX:
-        raise ConfigError(f"runtime.json small_text_px must be a whole number from 1 to {SMALL_TEXT_MAX}, or false")
-    return value
+    return _bounded(raw, "small_text_px", None, 1, SMALL_TEXT_MAX)
 
 
 # Retention (package P-OPS, runtime/upkeep.py): both keys optional, accepted in the terminal like every key of the file.
