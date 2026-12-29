@@ -38,6 +38,7 @@ import load_once
 import manifest
 import operations
 import path_rule
+import other_models
 import phrases
 import plan
 import prices as price_table
@@ -561,6 +562,13 @@ def _model_summaries(rows: list) -> list:
     return list(out.values())
 
 
+def _own_price(model: str, settings: dict) -> dict:
+    """What `costs` says of the price of a model the person added (runtime/costs.py, summary: `own`)."""
+    if lab.typed_price(model, settings):
+        return {"price": other_models.price_entry(settings), "price_from": "you"}
+    return {"price": None, "price_from": "unknown" if settings.get("price") == other_models.UNKNOWN else None}
+
+
 def costs(project: str, since: str | None = None) -> dict:
     """The runs of the project from the day `since` (YYYY-MM-DD; default the last COST_DAYS days) by day, agent, model
     and adapter: {"since", "rows": [{"day", "agent", "model", "adapter", "runs", "tokens", "recorded_usd",
@@ -570,7 +578,8 @@ def costs(project: str, since: str | None = None) -> dict:
     run from its own folder (runtime/costs.py, usage_of): a folder outside <data_dir>/task-runs/ is not read, and the
     run is unknown. recomputed_usd is computed from the prices of the one price table (runtime/prices.json; price says their
     source, the day they were read, their age and whether they are stale) and is None, never a guess, for a model with no price or a group with a run of unknown usage
-    (unknown_runs counts them). A run whose key proxy could not count every answer is counted from what it did count, a
+    (unknown_runs counts them). A model the person added has the dollars its key proxy counted, also when the table prices it, and `price_from`: `you` for a
+    price they typed, `unknown` when they said nobody knows it; unknown_runs then counts the runs with no whole count in dollars. A run whose key proxy could not count every answer is counted from what it did count, a
     lower bound, and lower_bound_runs counts such runs; the run's own report is never read in place of the proxy's count
     (runtime/costs.py, metered_usage). A router run counts for the planning agent, an answer run (ask) for the owner of the answer skill. The day is the local day."""
     ctx = core.context(project)
@@ -599,7 +608,8 @@ def costs(project: str, since: str | None = None) -> dict:
             runs.append(dict(run, agent=agent, run_dir=where if inside else None))
     table, max_days = ops_models.price_table(ctx)
     return {"since": day, "rows": costs_calc.summary(runs, table, since=day, today=datetime.date.today(), max_days=max_days,
-                                                     names_of=lab.names_of),
+                                                     names_of=lab.names_of,
+                                                     own={m: _own_price(m, v) for m, v in (cfg.get("other_models") or {}).items() if lab.outside_entry(m) is not None}),
             "caps": [{"agent": name, "max_runs_per_day": entry["max_runs_per_day"],
                       "max_usd_per_day": entry["max_usd_per_day"], **_caps_use(used, name)}
                      for name, entry in cfg["area_agents"].items()]}
