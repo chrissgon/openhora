@@ -305,7 +305,8 @@ def go_ahead(ctx: dict, task_id: int, drop_after: bool = False) -> dict:
 def task_row(ctx: dict, row: dict) -> dict:
     """The store's task row as `task` shows it: `after` for the raw column, and waiting_for."""
     return {**{k: v for k, v in row.items() if k != "after_request"}, "after": row["after_request"],
-            "waiting_for": waiting_for(ctx).get(row["id"], [])}
+            "waiting_for": waiting_for(ctx).get(row["id"], []),
+            **({"by_hand": True} if ctx["store"].offers_by_hand(row) else {})}      # the page offers its button by this
 
 
 def in_status(ctx: dict, requests: list, rows: list, tag=None) -> list:
@@ -463,11 +464,15 @@ def topics_no(ctx: dict, item: dict, note, actor=None, channel=None):
     return {**out, "topics_back": True, "next": phrases.text("TOPICS_SENT_BACK", ctx["cfg"])}
 
 
-def retry(ctx: dict, task_id: int) -> dict:
-    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction."""
+def retry(ctx: dict, task_id: int, by_hand: bool = False, channel: str | None = None) -> dict:
+    """task_retry for a failed or blocked task with the waits it begins with (for_task), in the same transaction. With by_hand,
+    in the terminal or on the page only: a week that failed because the publishing account is not connected is prepared again to be published by hand."""
+    if by_hand and channel not in ("terminal", "page"):
+        raise core.OpsError("/retry --by-hand is done in the terminal or on the page", 1)
     task = core._stored(ctx, ctx["store"].task_get, task_id)
     waits = for_task(ctx, task_id) if task["state"] in ("failed", "blocked") else []
-    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits))
+    chosen = (phrases.en("BY_HAND_CHOSEN"), phrases.text("BY_HAND_NOT_WAITING", ctx["cfg"])) if by_hand else None
+    return settled(ctx, core._stored(ctx, ctx["store"].task_retry, task_id, waits=waits, by_hand=chosen))
 
 
 def request_flow(ctx: dict, tasks: list, after, **fields) -> dict:

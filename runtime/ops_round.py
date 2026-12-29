@@ -18,7 +18,7 @@ whether the pair that ran is proven and the person's consent covers it, each are
 (a narrowing accepted in the middle of a round stops the next start), `_credential_stop` and `_image_stop` (a run that cannot start from
 this process or this machine, so no task fails for it), and `_stops_the_round` with `DISPATCH_BUDGET`, `STOPPING_FAILURES` and
 `STOPPING_REASONS` (a failure the next run would repeat, and the seconds after which a round starts no new run). What a release starts:
-`_mode_releases` and `_deliveries_acceptance` (the releases each agent's mode makes, and the one acceptance that lists them), `_release`
+`_mode_releases`, `_accept_what_modes_released` and `_deliveries_acceptance` (the releases each agent's mode makes, and the acceptance that lists them), `_release`
 (a pending decision resolved as released, for the person and for a mode), and what follows it (`_after_release`): the brief's delivery
 routed again (`_brief_delivery`, `_reroute`, `_not_rerouted`, `_not_rerouted_decision`, `_approved_plan`) and the backlog's sub-tasks
 (`_backlog_subtasks`). `_ticks` is the tick of every handler whose `dispatch` is true; it calls the operation `handler_call`, which stays in
@@ -61,6 +61,7 @@ import hidden_text
 import imported
 import lab
 import language as language_rules  # the name ops.py gives it; the bodies read it so
+import parallel
 import phrases
 import plan
 import project_config
@@ -446,11 +447,12 @@ def _money(ctx: dict, out: dict, tasks: list, starting: set, routed) -> None:
 def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, skip=None) -> list:
     """Apply the releases a decision lists, each as the mode of its agent (by "mode:<mode>"), with what a release starts
     (_after_release). A review skip(task) names is left for later (poll leaves the brief's release, which runs the
-    router, to dispatch). When a release by a mode completes a request, one acceptance of kind deliveries lists every
-    delivery a mode released in it (part 0, F.3). Returns [{"pending_id", "task_id", "by", ...}]."""
+    router, to dispatch). After the releases, each request that has ended is asked about (_accept_what_modes_released).
+    Returns [{"pending_id", "task_id", "by", ...}], with "acceptance" on the last release an acceptance opened now lists."""
     reviews = {r["pending"]["id"]: r for r in snapshot["reviews"]}
     agents = snapshot["agents"]
     out, refused = [], {}
+    core._stored(ctx, ctx["store"].releases_mark)      # before any release: a request this round ends is asked about
     if skip is None:   # a round of dispatch first makes what the board kept, on the round's own connection
         out = _make_kept(ctx)
     kept = {r["pending_id"] for r in out}
@@ -476,8 +478,10 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
         out.append({"pending_id": pending_id, "task_id": review["task"]["id"], "by": by,
                     **({"after": done["after"]} if done.get("after") else {})})
         released.append(pending_id)
-        for request_id in done.get("completed") or []:
-            out[-1]["acceptance"] = _deliveries_acceptance(ctx, request_id)
+    for acceptance, listed in _accept_what_modes_released(ctx, decided.setdefault("held", [])):
+        found = [entry for entry in out if entry["pending_id"] in listed]
+        if found:
+            found[-1]["acceptance"] = acceptance
     for pending_id in decided.get("send_back") or []:      # a review that asked for changes: nothing is released (#1449)
         review = reviews[pending_id]
         by = "mode:" + autonomy.mode_of(agents[review["agent"]]["facts"])
@@ -490,6 +494,17 @@ def _mode_releases(ctx: dict, released: list, snapshot: dict, decided: dict, ski
     if skip is None:   # a round of dispatch: what it could not release replaces what the last one could not
         _record_refused(ctx, refused)
     return out
+
+
+def _poll_releases(ctx: dict) -> list:
+    """What `poll` releases: what each area agent's mode releases, the brief's release apart, which runs the router and
+    is left to dispatch. With no area agent left nothing is released, and what a mode released before is still shown."""
+    if not ctx["cfg"]["area_agents"]:
+        _accept_what_modes_released(ctx, [])
+        return []
+    snapshot = _snapshot(ctx, core._keys())
+    decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
+    return _mode_releases(ctx, [], snapshot, decided, skip=lambda task: _brief_delivery(ctx, task) is not None)
 
 
 def _make_kept(ctx: dict) -> list:
@@ -525,23 +540,39 @@ def _record_refused(ctx: dict, refused: dict) -> None:
         core._stored(ctx, ctx["store"].cursor_set, core.RELEASE_REFUSED, value)
 
 
-def _deliveries_acceptance(ctx: dict, request_id: int):
-    """One acceptance of kind deliveries on a request a mode completed, listing every delivery a mode released in it;
-    None when no delivery of it was released by a mode."""
+def _accept_what_modes_released(ctx: dict, held: list) -> list:
+    """Ask the store, whatever ended the request: for every request that ended by itself, one acceptance of the
+    deliveries a mode released in it that no acceptance of it lists (part 0, F.3). A mode's release, the person's
+    release, a step's end and an executed effect all end a request, and each is seen here. A request whose acceptance
+    is refused is added to `held` and the others go on. Returns [(the acceptance's pending id, [the ids it lists])]
+    of those opened now."""
+    core._stored(ctx, ctx["store"].releases_mark)
+    made = []
+    for request_id, released in core._stored(ctx, ctx["store"].unlisted_releases).items():
+        try:
+            acceptance = _deliveries_acceptance(ctx, request_id, released)
+        except core.OpsError as e:
+            held.append({"task_id": request_id, "why": str(e)})
+            continue
+        if acceptance is not None:
+            made.append((acceptance, released))
+    return made
+
+
+def _deliveries_acceptance(ctx: dict, request_id: int, released: list):
+    """One acceptance of kind deliveries on an ended request, listing the reviews `released` names; None when another
+    process has listed one of them since they were read."""
     store = ctx["store"]
     tasks = {t["id"]: t for t in core._stored(ctx, store.tasks_list, request_id) if t["parent_id"] is not None}
-    by_mode = [p for p in core._stored(ctx, store.pending_list, "resolved")
-               if p["task_id"] in tasks and p["kind"] == "review" and p["resolution"] == "released"
-               and str(p.get("resolved_by") or "").startswith("mode:")]
-    if not by_mode:
-        return None
+    by_mode = [p for p in core._stored(ctx, store.pending_list, "resolved") if p["id"] in released]
     lines = [f"Request {request_id} is done, and an autonomy mode released these deliveries without you. Each stays a "
              "draft: read it, then accept (a note records what you think), or reject.", ""]
     lines += [f"- task {p['task_id']} ({tasks[p['task_id']]['skill']}): {tasks[p['task_id']]['title']}, released by "
               f"{p['resolved_by']}, pending decision {p['id']}" for p in by_mode]
-    return core._stored(ctx, store.acceptance_open, task_id=request_id, what="deliveries",
-                   title=f"Accept the deliveries of request {request_id}", body="\n".join(lines),
-                   payload={"released": [p["id"] for p in by_mode]})["pending_id"]
+    opened = core._stored(ctx, store.acceptance_open, task_id=request_id, what="deliveries",
+                          title=f"Accept the deliveries of request {request_id}", body="\n".join(lines),
+                          payload={"released": released}, unlisted_only=True)
+    return None if opened is None else opened["pending_id"]
 
 
 def _stops_the_round(ran: dict):

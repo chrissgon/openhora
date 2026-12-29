@@ -328,7 +328,7 @@ def request(project: str, text: str, flow: str | None = None, title: str | None 
     return {**out, "flow": loaded["flow"]}
 
 
-def run_next(project: str, model: str | None = None) -> dict:
+def run_next(project: str, model: str | None = None, past_the_limit: bool = False) -> dict:
     """Run the next ready task of the project that the rules of the slots let in, in this process: one skill, once, on the
     model the choice gives (runtime/ops_models.py: the request's, the task's, the agent's fixed model, the project's
     default_model, else `auto`, the cheapest reliable pair). Other tasks may be running meanwhile (runtime/parallel.py decides
@@ -340,16 +340,16 @@ def run_next(project: str, model: str | None = None) -> dict:
     ("proven", "consent" or "supervised"), or None}; "recovered" names the tasks an interrupted run had left running.
     The board's kept releases are made first and listed under "released" (runtime/ops_board.py)."""
     word = ops_models.check_word(model, core.context(project)["cfg"] if model else None)
-    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word))
+    return ops_board.with_kept(project, lambda: ops_runs.run_next(project, word, past_the_limit))
 
 
-def run_task(project: str, task_id: int, model: str | None = None) -> dict:
+def run_task(project: str, task_id: int, model: str | None = None, past_the_limit: bool = False) -> dict:
     """Run one named task in this process (what the dispatcher starts as a child process of its own, one per task; a
     person uses run_next). It takes the task's lock, ends what dead processes left, and admits and claims the task under
     the claim lock (runtime/ops_runs.py). model is as in run_next. Returns what run_next returns, or {"ran": None, "reason",
     "held"} for a task that was refused: the terminal exits 4 for that, unless the reason is a word of the held tasks
     (runtime/dispatcher.py)."""
-    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model, core.context(project)["cfg"] if model else None))
+    return ops_runs.run_task(project, task_id, requested=ops_models.check_word(model, core.context(project)["cfg"] if model else None), past_the_limit=past_the_limit)
 
 
 def _provider_path(cfg: dict, cls: str, platform: str | None = None) -> str:
@@ -659,11 +659,11 @@ def release(project: str, pending_id: int, channel: str | None = None, sender: s
     return (ops_send_back.send_back if send_back else ops_round._release)(ctx, pending_id, by="user", actor=ops_actor.label(ctx["cfg"], channel, sender))
 
 
-def retry(project: str, task_id: int, channel: str | None = None, sender: str | None = None) -> dict:
+def retry(project: str, task_id: int, channel: str | None = None, sender: str | None = None, by_hand: bool = False) -> dict:
     """Make a failed or blocked task ready again. From a messaging app the sender's profile must cover `retry` (a task row has no actor: nothing is recorded)."""
     ctx = core.context(project)
     ops_actor.guard(ctx, "retry", channel, sender)
-    return ops_waits.retry(ctx, task_id)
+    return ops_waits.retry(ctx, task_id, by_hand, channel)
 
 
 def go_ahead(project: str, task_id: int, drop_after: bool = False) -> dict:
@@ -1146,7 +1146,7 @@ def _plan_pending(ctx: dict, request: dict, tasks: list, route_read, source: str
     tasks = ops_models.mark_no_limit(ctx, request, language_rules.with_language([dict(t) for t in tasks], request.get("language")))   # the person's choice is a field of each task: the hash covers it
     built = plan.build(request, tasks, route_read, source, limits, past, flow=flow, bound=bound,
                        project_language=ops_language.project_of(ctx["cfg"]),
-                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request))
+                       levels=ops_plan_level.named(request, flow) if source == "named" else None, most=ops_large.most(ctx, request), models=ops_large.models_now(ctx, request))
     return ops_waits.annotate(ctx, request, {"kind": "plan", **built})
 
 
@@ -1407,11 +1407,7 @@ def poll(project: str) -> dict:
             text, found = state_merge.with_checkpoints(current, autonomy.state_checkpoints(cfg["area_agents"]))
             if found and text != current and isinstance(ops_config.write_checkpoints(cfg), dict):
                 state = "written"
-    released = []
-    if cfg["area_agents"]:
-        snapshot = ops_round._snapshot(ctx, core._keys())
-        decided = dispatcher.decide(snapshot, autonomy.review_action, autonomy.may_start, parallel.admit)
-        released = ops_round._mode_releases(ctx, [], snapshot, decided, skip=lambda task: ops_round._brief_delivery(ctx, task) is not None)
+    released = ops_round._poll_releases(ctx)
     return {"recovered": recovered, "synced": synced, "expired": expired, "released": released, "state": state}
 
 

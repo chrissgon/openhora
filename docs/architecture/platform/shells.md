@@ -303,13 +303,13 @@ The words a held ready task carries, from `REASONS` of `runtime/dispatcher.py`:
 | `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` `[--model]` `[--review]` | `plan_level` |
 | `posts-by-hand` | `[--handover]` | `posts_by_hand` |
 | `posted` | `--handover` `--address` | `posted` |
-| `retry` | `--task` | `retry` |
+| `retry` | `--task` `[--by-hand]` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
 | `stop-task` | `--task` | `stop_task` |
 | `deps` | - | `deps` |
-| `run-next` | `[--model]` | `run_next` |
-| `run-task` | `--task` `[--model]` | `run_task` |
+| `run-next` | `[--model]` `[--past-the-limit]` | `run_next` |
+| `run-task` | `--task` `[--model]` `[--past-the-limit]` | `run_task` |
 | `run-step` | `--task` `[--unattended]` | `run_step` |
 | `other-model` | `--model` `[--price]` `[--price-source]` `[--limit-usd]` `[--limit-use]` `[--web]` `[--remove]` `[--accept]` | `other_model` |
 | `accept-config` | `--sha256` `[--adopt-sources]` `[--widen]` | `accept_config` |

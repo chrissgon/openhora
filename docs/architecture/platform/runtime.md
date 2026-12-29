@@ -81,6 +81,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/contacts.py` | The person's own list of contacts, and who a name of a line can mean (issue 913, part 2; limits L60 and L63). |
 | `runtime/conversation.py` | The setting of the conversation (package 1b, issue #1071): what the project's owner accepted, what each sender chose, and the widening `accept-config` shows. |
 | `runtime/costs.py` | The cost of the runs, recomputed from the token counts the adapter left in a run folder and the prices of the one price table of the workbench (runtime/prices.json, read by runtime/prices.py; the project's `model_prices` is retired). |
+| `runtime/daily_limit.py` | The daily caps at a start of one task (contracts/runtime.md, "The daily caps"). |
 | `runtime/deliver_document.py` | The document of a delivery, and nothing that delivers: what the step kind `media` builds and the effect kind `deliver` approves. |
 | `runtime/deps.py` | A project's dependencies, installed by code: in the eval image, in a step with no model that sees only the dependency files, and copied into each run that needs them. |
 | `runtime/direct_record.py` | The pure parts of the director's proposal (package VQ-P8e; the operation is runtime/ops_media_direct.py): what the model's edits become, and the record the person's review keeps of them. |
@@ -329,6 +330,7 @@ The modules of the runtime, one row each, from the first sentence of their docst
 | `runtime/shell_kit.py` | What the two network-free shells of the operations layer share: the local service (runtime/service.py) and the MCP mode (runtime/mcp.py). |
 | `runtime/simple_router.py` | The simple router: it only chooses the work, with calls with no tools over a tested list (package SR-2). |
 | `runtime/skill_meta.py` | What a skill declares in its frontmatter, read for the runtime: the artifact lists, the requirement classes, the side effects and the version. |
+| `runtime/small_text.py` | Text too small on a post's image, told on the card of the run that made it (package S6). |
 | `runtime/snapshot_text.py` | The text of a mail snapshot and of a calendar snapshot (package RT-1, SPEC-SECRETARY-INTEGRATIONS sections 2.1 to 2.3). |
 | `runtime/sound_guide.py` | The sound guide of a new video, read as data (package VQ-P5-4a, decision `docs/decisions/2026-12-13-vq-p5-4-sound-guide.md`): `shared/references/video-sound.json`, whose prose is `video-sound.md`. |
 | `runtime/source_names.py` | The plain name a phone shows for a mail or calendar source (package BL5D): "Gmail", "Outlook", "Agenda do Google"; never `caixa-gmail`. |
@@ -759,7 +761,7 @@ The limit's text and the stage that built it come from the contract's table; the
 - Every task run and the router's run get a language paragraph (the router's is its own variant, which tells it when to propose a `Language:` line), right after the "For this task:" paragraph and before the standing instructions, whether or not the project sets the key; a contained run, a step task, an adapter's `run-agent.sh` and the lab never do, and `evals/` and `runtime/lab.py` never name the modules: `test_the_requested_language_goes_from_the_request_to_the_plan_the_hash_the_task_row_and_the_runs_prompt_once`, `test_a_contained_run_never_gets_the_language_line`, `test_nothing_of_the_lab_the_steps_or_the_first_runtime_names_the_language_modules`.
 - The person's choice is checked before anything is recorded (code 2, the refusal names the rule and the right form), kept on the request row and copied to each task of the plan as the field `language`, so the plan hash covers it; a plan that asks for none hashes as it did: `test_a_bad_language_is_refused_before_anything_is_recorded`, `test_the_requested_language_is_a_field_of_each_task_that_runs_a_skill_and_the_plan_hash_covers_it`; the column and its check: `providers/store/tests/test_sqlite_language.py`.
 - The router may propose one `Language:` line (the request's words name a language, never the language they are written in); two lines or a bad tag leave the reply unclassified, an explicit choice ignores it (the line is not even read), and the person sees the language on the plan before approving it: `test_the_router_reads_one_language_line_and_a_bad_tag_or_two_lines_leave_the_reply_unclassified`, `test_a_proposal_from_the_router_is_on_the_card_in_the_task_rows_after_approval_and_in_the_run`, `test_an_explicit_choice_ignores_the_routers_line`.
-- Every plan shows one line, `Language: pt-BR` or `Language: en (requested)`, in the plan's text, the conversation's plan reply and the page's plan card (the end of the card's limits line): `test_a_pt_br_plan_draws_its_language_line_at_the_end_of_the_limits_line` (`runtime/tests/test_interface_app_card.py`) and `test_the_plan_cards_language_line_names_the_projects_language_and_each_requested_one` (`runtime/tests/test_interface_kept_helpers.py`).
+- Every plan shows one line, `Language of the documents: pt-BR` or `Language of the documents: en (requested)` (the page's card still says `Language:`), in the plan's text, the conversation's plan reply and the page's plan card (the end of the card's limits line): `test_a_pt_br_plan_draws_its_language_line_at_the_end_of_the_limits_line` (`runtime/tests/test_interface_app_card.py`) and `test_the_plan_cards_language_line_names_the_projects_language_and_each_requested_one` (`runtime/tests/test_interface_kept_helpers.py`).
 
 **Mirrors and the drop.**
 
@@ -809,13 +811,13 @@ The limit's text and the stage that built it come from the contract's table; the
 | `plan-level` | `--id` `--sha256` `[--level]` `[--delivery]` `[--form]` `[--model]` `[--review]` | `plan_level` |
 | `posts-by-hand` | `[--handover]` | `posts_by_hand` |
 | `posted` | `--handover` `--address` | `posted` |
-| `retry` | `--task` | `retry` |
+| `retry` | `--task` `[--by-hand]` | `retry` |
 | `go-ahead` | `--task` `[--drop-after]` | `go_ahead` |
 | `cancel` | `--request` | `cancel` |
 | `stop-task` | `--task` | `stop_task` |
 | `deps` | - | `deps` |
-| `run-next` | `[--model]` | `run_next` |
-| `run-task` | `--task` `[--model]` | `run_task` |
+| `run-next` | `[--model]` `[--past-the-limit]` | `run_next` |
+| `run-task` | `--task` `[--model]` `[--past-the-limit]` | `run_task` |
 | `run-step` | `--task` `[--unattended]` | `run_step` |
 | `other-model` | `--model` `[--price]` `[--price-source]` `[--limit-usd]` `[--limit-use]` `[--web]` `[--remove]` `[--accept]` | `other_model` |
 | `accept-config` | `--sha256` `[--adopt-sources]` `[--widen]` | `accept_config` |
@@ -998,7 +1000,7 @@ The verbs that call a model: `route` (without `--flow`), `run-next`, `contained-
 | `cancel` | `cancel` | terminal, chat, page, messaging | no | cancel a request at any moment, even while a task of it runs: the run is ended and returns nothing, what it used so far is spent |
 | `stop_task` | `stop-task` | terminal, chat, page, messaging | no | stop one running task: its run is ended and returns nothing, the task is blocked, and retry resumes it |
 | `deps` | `deps` | terminal | no | install the dependency sets of runtime.json, by code |
-| `run_next` | `run-next` | terminal | yes | run the next ready task: one skill, once, on the model chosen for it (or the one you name with --model) |
+| `run_next` | `run-next` | terminal | yes | run the next ready task: one skill, once, on the model chosen for it (or the one you name with --model); at an agent's daily limit it starts nothing, unless you give --past-the-limit |
 | `run_task` | `run-task` | terminal | yes | run one named task in this process; the dispatcher starts it, a person uses run-next |
 | `run_step` | `run-step` | terminal | no | run one named step task in this process, no model: what the dispatcher starts (with --unattended, which asks again for the brake and the kind's flag) for a step task of a kind it may start on its own (ingest, and the kinds that follow); a flow can hold a step task since P6a |
 | `other_model` | `other-model` | terminal | no | add a model the workbench has not tested to this project, by its full id: it shows the price, the limit of one task and the command that accepts it; --accept writes it and accepts the configuration's hash; --remove takes it out |

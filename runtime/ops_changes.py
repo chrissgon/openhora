@@ -24,7 +24,6 @@ Sibling of runtime/ops.py, which exposes changes() under its name. It writes not
 """
 from __future__ import annotations
 
-import fnmatch
 import hashlib
 import os
 import re
@@ -181,7 +180,7 @@ def _secret_lines(data: bytes, path: str) -> set:
     """The numbers of the lines of an old text that look like they hold a key: by themselves, inside the block of a private key, or all of a file
     whose name says that it holds one. Read on the whole text: a diff may begin in the middle of a block."""
     name, found, inside = path.rsplit("/", 1)[-1], set(), False
-    whole = any(fnmatch.fnmatchcase(name, p) for p in workcopy.CREDENTIAL_NAMES) and name not in workcopy.CREDENTIAL_NAME_EXAMPLES
+    whole = workcopy.credential_name(name)
     for number, line in enumerate(data.decode("utf-8", "surrogateescape").split("\n"), 1):
         seen = hidden_text.HIDDEN.sub("", line)      # a key may be broken by a character nobody can see
         inside = inside or bool(KEY_BEGINS.search(seen))

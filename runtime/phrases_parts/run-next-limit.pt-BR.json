@@ -1,0 +1,8 @@
+{
+  "package": "run-next-limit",
+  "table": {
+    "RUN_CAP_RUNS": "{agent} já usou as {limit} execuções de hoje. Nada foi iniciado.",
+    "RUN_CAP_USD": "{agent} já usou os {limit} dólares de hoje. Nada foi iniciado."
+  },
+  "same_as_english": []
+}
