@@ -8,7 +8,7 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - **A line here is edited in the pull request that opens or closes its issue.** A new item is an issue opened with an unused id, its labels and this file's line; a closed item's line is deleted in the pull request that closes its issue.
 - **Issues are public and nothing checks them**: before an issue is created or edited, its text is run through the private-term check (`scripts/validate.py`, the local `.private-terms`), and a text that fails is not posted (principle 8). English only, as everywhere.
 - Each item says where it came from, so none is written from generic knowledge; where it is handled is said in the item (`Plan:`, `Trigger:`, `Decision:`). Words about a skill's status follow the reliability model ([architecture/reliability-model-2026-10-02.md](architecture/reliability-model-2026-10-02.md)).
-- **History.** The full text of every item as it was moved, with the notes that opened each section, is in `git show 6d760955:docs/backlog.md`; T14, the item that moved them, closed with that move. Items closed before 2026-10-14 were in `docs/backlog-archive.md` (removed on 2026-10-14; `git show d3e60770:docs/backlog-archive.md`); the items removed on 2026-10-15 are in `git show bc830832:docs/backlog.md`; the items closed on 2026-10-16 (T15, T30 and R10 by the maintainer's decisions of 2026-10-15, FLOW-WORD by its pull request, #433, and S16, S18 and PL-validation by their own pull requests, #421, #420 and #423) are in `git show 156a08cb:docs/backlog.md`. The items closed on 2026-11-27 by the review of the backlog against the code (T28, T32, T45, EM3, EM4, AQ3, NR3 and NS7) are in `git show 3298deb9:docs/backlog.md`. The items removed on 2026-12-03 with the vote and published-posts code (PB15, PB16 and K26) are in `git show 7345a183d9fd:docs/backlog.md`. The items removed on 2026-12-03 with the vote and published-posts code (PB15, PB16 and K26) are in `git show 7345a183d9fd:docs/backlog.md`. Ids are never reused and never renumbered: they are cited in contracts, providers, skills, `decisions.md` and commits.
+- **History.** The full text of every item as it was moved, with the notes that opened each section, is in `git show 6d760955:docs/backlog.md`; T14, the item that moved them, closed with that move. Items closed before 2026-10-14 were in `docs/backlog-archive.md` (removed on 2026-10-14; `git show d3e60770:docs/backlog-archive.md`); the items removed on 2026-10-15 are in `git show bc830832:docs/backlog.md`; the items closed on 2026-10-16 (T15, T30 and R10 by the maintainer's decisions of 2026-10-15, FLOW-WORD by its pull request, #433, and S16, S18 and PL-validation by their own pull requests, #421, #420 and #423) are in `git show 156a08cb:docs/backlog.md`. The items closed on 2026-11-27 by the review of the backlog against the code (T28, T32, T45, EM3, EM4, AQ3, NR3 and NS7) are in `git show 3298deb9:docs/backlog.md`. The items removed on 2026-12-03 with the vote and published-posts code (PB15, PB16 and K26) are in `git show 7345a183d9fd:docs/backlog.md`. The items removed on 2026-12-03 with the vote and published-posts code (PB15, PB16 and K26) are in `git show 7345a183d9fd:docs/backlog.md`. The items whose issues were already closed, removed on 2026-12-29 (INBOUND-TEXT-CAP, EXPIRED-ACCOUNT-SAME-ADVICE, EVAL-COMPLETE-REFUSED-RECORD, LINES-BEFORE-MODEL, CARD-CANCEL, PAGE-HALVES, SERVICE-STARTS, T18, T31, L4, PB17, I6, K6, W-FRAME, UI-E2E, K16, K19, TC1), are in `git show 72a5dad57e7d:docs/backlog.md`. Ids are never reused and never renumbered: they are cited in contracts, providers, skills, `decisions.md` and commits.
 
 ## Security
 
@@ -16,21 +16,17 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - S14: `eng-security-review` beyond dependency alerts (#860, `backlog: security`)
 - S17: `ops-repo-baseline` applies the host settings itself, when the user wants it (#861, `backlog: security`)
 - LAN-PAIRING: A phone pairs with the service by a one-time code and gets its own session (#986, `backlog: security`)
-- INBOUND-TEXT-CAP: A size limit on a person's inbound text, with a sentence that says so (#1070, `backlog: security`)
 
 ## Tooling
 
 - T7: A routing measurement per pack (#862, `backlog: tooling`)
-- T18: An installed skill keeps its description in the harness's skill list (#863, `backlog: tooling`)
 - T22: Move the dated fixtures forward before 2027-10-02 (#864, `backlog: tooling`)
 - T48: The runtime workarounds marked `T23:` (formerly workarounds 4 to 8 of T23) (#866, `backlog: tooling`)
-- T31: The installers carry what a skill needs of `providers/` and print the workbench root (#870, `backlog: tooling`)
 - T42: Channel restrictions that stay fixed after POL-1 (phase 2) (#874, `backlog: tooling`)
 - T43: What policies per person leave out (POL-2) (#875, `backlog: tooling`)
 - T46: Versioned, immutable measured pairs: adding a model or updating the image never changes a pair already meas... (#877, `backlog: tooling`)
 - SKILL-SEARCH: Before writing a new skill, look for what already exists (#980, `backlog: tooling`)
 - LAYOUT-CHECK: Every project keeps the same kind of file in the same place (#981, `backlog: tooling`)
-- EVAL-COMPLETE-REFUSED-RECORD: A completed test whose evidence is refused leaves a record (#1316, `backlog: tooling`)
 
 ## Agent runtime
 
@@ -39,7 +35,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - R12: The adapter's report of the skills a run loaded is not reliable (#880, `backlog: runtime`)
 - R14: Standard flows for common requests (#881, `backlog: runtime`)
 - R17: A task's footprint names its own files, so tasks of one area run together (#883, `backlog: runtime`)
-- UI-E2E: End-to-end tests of the interface against a mocked backend (#975, `backlog: runtime`)
 - A11Y-BROWSER: A browser accessibility check of the decision blocks of the interface (#1039, `backlog: runtime`)
 - SETUP-GUIDE: A guided setup of a project from zero, in the interface, over a command-line tool (#976, `backlog: runtime`)
 - VOICE-MODE: Talk to openhora by voice, and let it see what the person shows (#978, `backlog: runtime`)
@@ -57,11 +52,9 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - AC12: Peer review and the autonomous work mode (#1001, `backlog: runtime`)
 - WRITE-SPANS: The parts of a write come from the words the model named, not from a second reading of the line (#1378, `backlog: runtime`)
 - FREE-ANSWERS: A free answer to an open question is read by the model (#1379, `backlog: runtime`)
-- LINES-BEFORE-MODEL: Lines said in words stop being taken by code before the model (#1380, `backlog: runtime`)
 - CARD-WORD-LISTS: The word lists around a waiting card, an event and the model's own answer leave the code (#1381, `backlog: runtime`)
 - LIST-FILTERS: The count, days, kind, account and folder of a read, and the document a question means, come from the model (#1382, `backlog: runtime`)
 - INTERPRETER-NON-LLM: Measure a decision model and small local models as readers of a person's free line (#1280, `backlog: runtime`)
-- TC1: A request in the team channel starts work without always waiting for a plan approval (#1032, `backlog: runtime`)
 - ONLINE-SIGNIN: A person signs in to the platform (#1303, `backlog: runtime`)
 - ONLINE-SETTINGS: The page shows and accepts a change of the settings (#1304, `backlog: runtime`)
 - ONLINE-PEOPLE: People and permissions on the page (#1305, `backlog: runtime`)
@@ -73,13 +66,10 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - ONLINE-CHANNEL: Connect a messaging app from the page (#1311, `backlog: runtime`)
 - ONLINE-BUTTONS: The buttons and forms the page does not have yet (#1312, `backlog: runtime`)
 - PAGE-SAYS: What the service says to the page, in plain words, and the facts it does not give (#1493, `backlog: runtime`)
-- CARD-CANCEL: "cancel" as a reply to a card is about that card, not another request's question (#1495, `backlog: runtime`)
 - RUN-OUT-3: The service's log and the last places keep no words of the content in an error (#1496, `backlog: runtime`)
 - PAGE-STATES: Each read of the page says loading, failed, empty or not known, and never a zero it does not know (#1511, `backlog: runtime`)
 - PAGE-GAPS: The 48 functions of the page that the service has no route for, grouped and put in order (#1512, `backlog: runtime`)
 - PAGE-TODAY: The page shows what happened today, from what the runtime already stores (#1522, `backlog: runtime`)
-- PAGE-HALVES: Set a reminder on the page, and open any version of a source (#1523, `backlog: runtime`)
-- SERVICE-STARTS: One damaged project stops no entry, and a store that does not answer holds nobody else (#1532, `backlog: runtime`)
 
 ## Website
 
@@ -101,11 +91,9 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 ## Project language
 
 - L3: Translated headings per skill (#900, `backlog: language`)
-- L4: The language on a request's line (#901, `backlog: language`)
 
 ## Brand skills and the social agent
 
-- PB17: `brand-profile` in the task runtime, and a flow for a person's brand (#905, `backlog: brand and social`)
 - PB25: A comment link sent in the chat starts `mkt-engage`, which runs as a task (#1054, `backlog: brand and social`)
 - PB26: The platform reference gains "Numbers a member sees", after the first real week (#1055, `backlog: brand and social`)
 
@@ -115,7 +103,6 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - I3: Archives and registry names as sources of an import (#908, `backlog: imported skills`)
 - I4: Writes from the page: fetch, accept an audit, run a test (#909, `backlog: imported skills`)
 - I5: A model helper for writing the cases of an imported skill (#910, `backlog: imported skills`)
-- I6: `core-security-audit` writes its vetting record beside the import (#911, `backlog: imported skills`)
 - I7: An imported skill may use the web, at the person's explicit word (#1027, `backlog: imported skills`)
 
 ## Answers from the sources
@@ -158,14 +145,10 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 
 ## Cases the audit proposed and nobody has added
 
-- K6: `brand-voice`: the stop on a missing `docs/brand/profile.md`; also fewer than three samples (`hypothesis`)... (#943, `backlog: audit cases`)
-- K16: `eng-docs`: the first Inputs gate: no plan and a changed source file; the reply asks which change to docume... (#953, `backlog: audit cases`)
-- K19: `eng-refactor`: a red check before the start (one failing test in the project): the failing check is quoted... (#956, `backlog: audit cases`)
 - K23: `ops-repo-baseline`: an existing `.github/workflows` file and a planted test value: the file is unchanged,... (#960, `backlog: audit cases`)
 
 ## Forward notes of the writes to the person's own accounts
 
-- W-FRAME: A person's text on cards: the framing left per kind, and the one-line field rule (#964, `backlog: account writes`)
 - W2-GMAIL-BCC: Bcc and larger attachments from a Google account (#965, `backlog: account writes`)
 - PHONE-NET: A phone's net finds shell lines by their shape (#966, `backlog: account writes`)
 - LIVE1-REGRESSIONS: Regressions the review of #488 listed (#967, `backlog: account writes`)
@@ -174,4 +157,3 @@ Work on the workbench itself that is not writing a skill: tooling, checks, rules
 - P5B-AGENDA-SERVICE: `agenda` has no `service` slot (#971, `backlog: account writes`)
 - P5B-TWO-WORD-TO: A two-word recipient name in the word slot `to` (#973, `backlog: account writes`)
 - MEET-LINK: A meeting e-mail can create a video meeting link (#1072, `backlog: account writes`)
-- EXPIRED-ACCOUNT-SAME-ADVICE: An expired account gets one advice on every calendar reply (#1276, `backlog: account writes`)
