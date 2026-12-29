@@ -15,6 +15,8 @@ that nobody saw.
   and goes on. **Known:** between the release of a brief and the planner's run row there is a short moment in which a `poll`
   of another process can still ask early; the rest then comes in a second acceptance, and nothing is lost.
 - **Never about the past:** the first round keeps its moment in the cursor `acceptance:since`; only a request that ends from
-  then on is asked about. No migration and nothing filled in. **Known:** a request on the task board that was released
+  then on is asked about. No migration and nothing filled in. So a text a mode released in a request that had already
+  ended at the first round after the update is never listed; one released before it in a request that still goes on is listed
+  when that request ends. **Known:** a request on the task board that was released
   before that moment and ended by a step after it is not asked about.
 - A request whose acceptance the store refuses is listed as held, and the round goes on.

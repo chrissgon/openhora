@@ -629,3 +629,13 @@ def test_a_request_that_refuses_its_acceptance_is_held_and_the_round_goes_on(tre
     ops_round._mode_releases(ctx, [], snapshot, decided)
     assert sent == [999] and [(h["task_id"], "too long" in h["why"]) for h in decided["held"]] == [(request, True)]
     assert "too long" in str(ops.dispatch(path)["held"])
+
+
+def test_a_request_that_the_first_round_s_own_release_ends_is_asked_about(tree):
+    path = str(tree["project"])
+    request = planned(tree, "single")
+    ops.run_next(path)      # a run by hand is no round: nothing has kept the moment yet
+    ctx = ops_core.context(path)
+    assert ctx["store"].cursor_peek(ctx["conn"], "acceptance:since") is None
+    ops.poll(path)          # the first round: its release ends the request
+    assert [p["task_id"] for p in acceptances(path)] == [request]
