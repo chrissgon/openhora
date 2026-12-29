@@ -1197,12 +1197,36 @@ def en(key: str) -> str:
     return TABLE[DEFAULT][key]
 
 
-# The words of a held task (runtime/dispatcher.py, REASONS) that are said whole, in the person's language.
-HELD_SAID = {"the money of this request ran out": "REQUEST_MONEY_TITLE", "waits for another task of this request": "REQUEST_MONEY_WAITS", "the cost of a task cannot be known": "REQUEST_COST_UNKNOWN"}
+# What a person reads for each word a held task carries (runtime/dispatcher.py, REASONS: every one of them), in their language.
+HELD_SAID = {
+    "cap: usd per day": "HELD_DAY_MONEY",
+    "stopped": "HELD_STOPPED",
+    "cap: runs per day": "HELD_DAY_RUNS",
+    "credential": "HELD_KEY",
+    "secret store": "HELD_KEYS_PLACE",
+    "image": "HELD_PLACE_TO_RUN",
+    "dispatch off": "HELD_NOT_STARTING",
+    "no enabled agent owns the task": "HELD_NO_AGENT",
+    "waiting": "HELD_WAITING",
+    "other": "HELD_OTHER",
+    "project at max_running": "HELD_PROJECT_FULL",
+    "agent at max_parallel": "HELD_AGENT_FULL",
+    "a code task of the request runs": "HELD_CODE_TASK",
+    "artifact in use": "HELD_DOCUMENT_IN_USE",
+    "could not start, tried again shortly": "HELD_SOON",
+    "start it by hand": "HELD_BY_HAND",
+    "the chosen model cannot be used here": "HELD_NO_MODEL",
+    "the money of this request ran out": "REQUEST_MONEY_TITLE",
+    "waits for another task of this request": "REQUEST_MONEY_WAITS",
+    "the cost of a task cannot be known": "HELD_NO_PRICE",
+}
+# The ones that end by themselves: nothing gets past them, so `next` of `status` is null.
+HELD_ENDS_ALONE = ("waiting", "other", "project at max_running", "agent at max_parallel", "a code task of the request runs", "artifact in use",
+                   "could not start, tried again shortly")
 
 
 def held_reason(word: str, cfg=None) -> str:
-    """Why a task is held, as the answer about the state says it: the sentence of HELD_SAID without its full stop, else the word."""
+    """Why a task is held, as the answer about the state says it: the sentence of HELD_SAID without its full stop; any other text as it is."""
     return text(HELD_SAID[word], cfg).rstrip(".") if word in HELD_SAID else word
 
 

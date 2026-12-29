@@ -641,6 +641,24 @@ HANDOVER_WHY_OTHER_IMAGE: o post cita outra imagem que não a anexada
 HAND_CHANGED: Não respondi: a versão mais nova de uma fonte desta pergunta é um arquivo mudado à mão, e eu não o leio sozinho. Importe um arquivo novo para essa fonte na página da plataforma e pergunte de novo.
 HEADER: Acme Launch · plan #42
 HEADER_FILE: Acme Launch · arquivo #42
+HELD_AGENT_FULL: O agente já está com o máximo de tarefas ao mesmo tempo. Esta começa quando uma delas terminar ou receber a sua resposta.
+HELD_BY_HAND: O openhora nunca começa este tipo de tarefa sozinho. Comece à mão, onde o openhora está instalado.
+HELD_CODE_TASK: Outra tarefa deste pedido que altera código está em andamento. Esta começa quando ela terminar.
+HELD_DAY_MONEY: O agente não pode gastar mais hoje. Para continuar hoje, aumente o valor que ele pode gastar por dia, nas configurações do projeto. Amanhã ele pode começar de novo, a não ser que esse valor seja zero.
+HELD_DAY_RUNS: O agente não pode começar mais trabalhos hoje. Para continuar hoje, aumente quantas vezes ele pode começar um trabalho por dia, nas configurações do projeto. Amanhã ele pode começar de novo, a não ser que esse número seja zero.
+HELD_DOCUMENT_IN_USE: Outra tarefa em andamento usa o mesmo documento. Esta começa quando ela terminar.
+HELD_KEY: A chave de acesso do modelo não foi encontrada ou não pode ser lida. A página da plataforma mostra como guardar a chave.
+HELD_KEYS_PLACE: O lugar onde as chaves de acesso ficam guardadas não pode ser lido agora. A página da plataforma mostra como resolver.
+HELD_NOT_STARTING: O openhora não está começando tarefas sozinho agora. A página da plataforma mostra como começar esta.
+HELD_NO_AGENT: Nenhum agente ligado faz este tipo de tarefa. Ligue um agente que faça, nas configurações do projeto.
+HELD_NO_MODEL: O modelo escolhido não pode ser usado aqui. Escolha outro, ou adicione este, nas configurações do projeto.
+HELD_NO_PRICE: O preço do modelo não é conhecido, então a tarefa poderia passar do dinheiro deste pedido. Escolha outro modelo, ou escreva o preço dele, nas configurações do projeto.
+HELD_OTHER: O openhora não conseguiu começar esta tarefa agora, e o motivo não ficou registrado. Ele tenta de novo sozinho.
+HELD_PLACE_TO_RUN: O lugar onde as tarefas rodam não está pronto. Veja o que falta nas conexões, na página da plataforma.
+HELD_PROJECT_FULL: O projeto já está com o máximo de tarefas ao mesmo tempo. Esta começa quando outra terminar.
+HELD_SOON: Não deu para começar agora. O openhora tenta de novo sozinho daqui a pouco.
+HELD_STOPPED: O agente está parado ou desligado, então ele não começa nada. Para ele voltar a trabalhar, ligue o agente ou mude o modo dele.
+HELD_WAITING: Espera outra tarefa ou outro pedido terminar.
 HELP: Comandos:\nUse o número do seu item no lugar de 12 ou 3.\n\nDecisões e perguntas\n/pending — o que espera por você\n/approve 12 — aprova o que o último pedido de aprovação de 12 mostrou\n/reject 12 [nota] — rejeita, ou dispensa uma pergunta\n/release 12 — libera uma entrega\n/answer 12 seu texto — responde a uma pergunta\n/ask sua pergunta — responde a uma pergunta com as fontes do projeto\n\nPedidos e tarefas\n/cancel 12 — cancela um pedido\n/stop-task 12 — interrompe uma tarefa que está rodando\n/retry 12 — roda de novo uma tarefa que falhou ou foi parada\n\nArquivos\n/add 3 — adiciona como fonte um arquivo que você enviou\n/discard 3 — apaga um arquivo que você enviou\n\nLembretes\n/remind 15:00 seu texto — um lembrete enviado a você uma vez (15:00, 2026-10-20 09:30 ou in 2h)\n/reminders — os lembretes que esperam\n/forget 3 — cancela um lembrete\n\nProjeto\n/project nome — escolhe o projeto para onde vão suas mensagens\n/conversation on ou off — liga ou desliga a leitura de frases\n/help — esta lista\n\nTodo comando acima também pode ser pedido com as suas palavras. Os comandos ativos dependem das suas permissões.
 HIDDEN_CHARACTERS: O texto tem caracteres que ninguém consegue ver. Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole o texto de novo e peça outra vez.
 HIDDEN_CHARACTERS_NEAR: O texto tem caracteres que ninguém consegue ver. Procure perto de "move, review". Ele não foi enviado para aprovação, porque você não conseguiria conferir tudo. Escreva ou cole essa parte de novo e peça outra vez.
@@ -1230,7 +1248,6 @@ RELEASED: #42 liberada.
 REPLY_LINE: Responda a esta mensagem com a sua resposta.
 REPLY_TO_CARD: Para decidir, responda à mensagem do pedido de aprovação.
 REPLY_WORDS_LINE: Responda "sim" para aprovar ou "não" para recusar.
-REQUEST_COST_UNKNOWN: não dá para saber quanto uma tarefa custa
 REQUEST_LISTS_TOO_MANY: O pedido lista 3 entregas e o limite é <limit>. Divida em vários pedidos. Se for um trabalho só, comece as linhas das listas com * e não com -.
 REQUEST_MONEY_BODY: Este pedido usou cerca de <used> dos 4 dólares que podia usar, e o trabalho parou. Se você aprovar, ele pode usar mais <more> dólares e continua. A tarefa que parou no meio começa de novo. Se você recusar, o pedido termina, e o que já ficou pronto continua guardado.
 REQUEST_MONEY_STOPPED: Parou porque o dinheiro deste pedido acabou.

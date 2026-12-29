@@ -301,13 +301,13 @@ export function footnote(rows) {
   }
   const tail = "A run whose usage is unknown shows unknown and is counted.";
   if (!seen.length) {
-    return `Recomputed from token counts and the prices of the workbench's price table (runtime/prices.json). A model with no price shows no price. ${tail}`;
+    return `The dollars counted when the run ran; where none were counted, worked out from its tokens and the price table (runtime/prices.json). A model with no price shows no price. ${tail}`;
   }
   const source = seen.map((p) => {
     const when = p.accessed ? `${p.source}, read ${p.accessed}${p.stale ? ", stale" : ""}` : p.source;
     return when;
   }).join("; ");
-  return `Recomputed from token counts and the prices of the workbench's price table (runtime/prices.json; source: ${source}). ${tail}`;
+  return `The dollars counted when the run ran; where none were counted, worked out from its tokens and the price table (runtime/prices.json; source: ${source}). ${tail}`;
 }
 
 /**

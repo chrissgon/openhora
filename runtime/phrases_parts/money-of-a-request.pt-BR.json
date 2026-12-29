@@ -4,8 +4,7 @@
     "REQUEST_MONEY_TITLE": "O dinheiro deste pedido acabou",
     "REQUEST_MONEY_BODY": "Este pedido usou cerca de {used} dos {total} dólares que podia usar, e o trabalho parou. Se você aprovar, ele pode usar mais {more} dólares e continua. A tarefa que parou no meio começa de novo. Se você recusar, o pedido termina, e o que já ficou pronto continua guardado.",
     "REQUEST_MONEY_STOPPED": "Parou porque o dinheiro deste pedido acabou.",
-    "REQUEST_MONEY_WAITS": "Espera outra tarefa deste pedido terminar, para saber quanto dinheiro sobra.",
-    "REQUEST_COST_UNKNOWN": "não dá para saber quanto uma tarefa custa"
+    "REQUEST_MONEY_WAITS": "Espera outra tarefa deste pedido terminar, para saber quanto dinheiro sobra."
   },
   "same_as_english": []
 }

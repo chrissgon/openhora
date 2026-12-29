@@ -317,6 +317,7 @@ def summary(runs, table: dict, since=None, *, today=None, max_days: int = price_
     of runs of the group with no usage; `lower_bound_runs` the number whose key proxy could not count every answer (their
     tokens are a lower bound, and the run's own report is never read in their place); `price` is {"source", "accessed",
     "age_days", "stale"} of the model's entry in the table (runtime/prices.py, summary), else None.
+    A run whose key proxy counted dollars (metered_dollars) has those in place of recompute(), at the prices in force when it ran.
     own: the models the person added, {model: {"price": the price they typed as an entry of the table, or None, "price_from": "you" for that
     price, "unknown" when they said that nobody knows it, None when the table has it}}. The dollars of such a model, and of one the table does not
     price, are those its key proxy counted (metered_dollars): each model of the run, the small ones too, at its own price of that day. A run with no
@@ -347,7 +348,10 @@ def summary(runs, table: dict, since=None, *, today=None, max_days: int = price_
             if price is not None or any(c is not None for c in costs_of):
                 unknown = costs_of.count(None)      # the runs that take the dollars of the group away
         else:
-            costs_of = [] if unknown else [recompute(u, price) for u in usages]
+            # The key proxy's dollars first: the count does not say which cache writes were for an hour, nor how long each prompt was, and both have their own price.
+            counted = [metered_dollars(r.get("run_dir")) for r in members]
+            unknown = sum(1 for u, usd in zip(usages, counted) if u is None and usd is None)
+            costs_of = [] if unknown else [recompute(u, price) if usd is None else usd for u, usd in zip(usages, counted)]
         recomputed = round(sum(costs_of), 6) if costs_of and None not in costs_of else None
         rows.append({"day": day, "agent": agent, "model": model, "adapter": adapter, "runs": len(members),
                      "tokens": sum(tokens) if tokens else None,

@@ -211,7 +211,7 @@ def _gone(routing: dict, result: dict):
 def _untested_work(ctx: dict, task: dict) -> bool:
     """Whether what a gate's card sends holds work of a model a person added: a completed run of an earlier task of the request, on a model the
     gate file does not list, that changed the change set or left a document waiting for the yes. It counts when what the run wrote is part of
-    what is sent: a review of the code does where the project keeps docs/ in git (its file enters the change set), and not where it does not. A run whose folder is gone counts: nothing says any more what it left."""
+    what is sent. A review that wrote its own file alone did not do the work, also where that file enters the change set. A run whose folder is gone counts: nothing says any more what it left."""
     for t in core._stored(ctx, ctx["store"].tasks_list, task["parent_id"]):
         if t["parent_id"] is None or t["state"] == "cancelled":
             continue
@@ -219,6 +219,8 @@ def _untested_work(ctx: dict, task: dict) -> bool:
             if run["status"] != "ok" or not other_models.takes(core.ROOT, run["model"]) or lab.outside_entry(run["model"]) is None:
                 continue
             folder = run["run_dir"]
+            if t.get("skill") == autonomy.REVIEW_SKILL and ops_send_back.only_reviewed(ctx, t, _request_run_dirs(ctx, task["parent_id"]), held_documents):
+                continue
             if not folder or not os.path.isdir(folder) or os.path.isfile(os.path.join(folder, changeset.FOLDER, changeset.JSON_FILE)) \
                     or os.path.lexists(os.path.join(folder, held_documents.FOLDER, held_documents.LIST)):
                 return True

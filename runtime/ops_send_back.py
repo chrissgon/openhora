@@ -107,6 +107,19 @@ def changed(outputs, pairs) -> list:
     return sorted(p for p in moved if not skill_meta.matches(outputs, p))
 
 
+def only_reviewed(ctx: dict, task: dict, run_dirs: list, held) -> bool:
+    """Whether every run of this review left all but its declared outputs as it found it, in the change set and among the documents that
+    wait for the yes; False when that is not known. `held` is the module held_documents, handed over by the caller: an import of it here
+    would close a cycle through ops_runs."""
+    try:
+        outputs = skill_meta.declared(os.path.join(core.ROOT, "skills", task["skill"]))["outputs"]
+        runs = [run["run_dir"] for run in core._stored(ctx, ctx["store"].task_runs_list, task["id"]) if run["status"] == "ok"]
+        waiting = [entry["path"] for folder in runs for entry in held.load(folder, unsaid=True)]
+        return changed(outputs, changeset.of_task(run_dirs, task["id"])) == [] and all(skill_meta.matches(outputs, path) for path in waiting)
+    except (changeset.ChangesetError, held.HeldError, skill_meta.SkillError, OSError, TypeError):
+        return False
+
+
 def points(texts, start) -> bool:
     """Whether a blocking or high row of a findings table names a line, `path:line`, of a file of the change set `start`."""
     have = {f["path"] for f in (start or {}).get("files") or []} | set((start or {}).get("removed") or [])

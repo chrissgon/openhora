@@ -16,7 +16,7 @@
 
 import { age, agoPhrase, clock, dollars, metersInUse, share } from "../../format.js";
 import { PLANNING, agentStates, areaOf, shownName } from "./chrome.js";
-import { SENTENCE_NEXT, heldBlock } from "./board.js";
+import { heldBlock } from "./board.js";
 import { decisionIdsOf } from "./chat-decisions.js";
 import { failureOf, rowState } from "./panel-state.js";
 
@@ -761,10 +761,9 @@ export function drawerOf(input) {
   if (agent.acting_mode && agent.mode && agent.acting_mode !== agent.mode) nowData.acting = { mode: agent.acting_mode, configured: agent.mode };
   if (running.length) nowData.running = running;
   const reason = held.find((h) => typeof h.next === "string" && h.next);
-  // a `next` that is a sentence (a missing credential) is said with the reason, once; the command is then one the runtime gives, when it gives one
   if (reason) {
     const block = heldBlock(reason);
-    const command = SENTENCE_NEXT.includes(String(reason.reason)) ? block.commands[0]?.command : String(reason.next);
+    const command = block.commands[0]?.command;      // the runtime's own, when it gives one: a `next` may be a sentence
     nowData.held = { reason: block.reason, ...(command ? { label: "Run in the terminal", command } : {}) };
   }
   /** @type {Task[]} */
