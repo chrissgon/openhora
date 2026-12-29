@@ -67,7 +67,8 @@ jobs:
         if: always()
         env:
           SHARD: ${{ matrix.shard }}
-          RAN: ${{ steps.run.outcome }} # success, failure, cancelled or skipped: it decides the words, the log only details them
+          # success, failure, cancelled or skipped: it decides the words, the log only details them
+          RAN: ${{ steps.run.outcome }}
         shell: bash
         run: |
           {
@@ -79,8 +80,9 @@ jobs:
               success) if [ -z "$found" ]; then echo "No failure and no rerun."; fi ;;
               cancelled) echo "The run did not finish: it was cancelled." ;;
               failure)
-                if grep -qE '^(=+ )?no tests ran in ' "$log" 2>/dev/null; then echo "The run collected no test."
-                elif ! grep -qE '^(=+ )?[0-9]+ [a-z]+(, [0-9]+ [a-z]+)* in [0-9]' "$log" 2>/dev/null; then echo "The run did not finish: the test runner left no result."
+                if grep -qE '^INTERNALERROR>|^!+ .*(outcomes\.Exit|KeyboardInterrupt|keyboard-interrupt)' "$log" 2>/dev/null; then echo "The run did not finish: the test runner stopped before its end."
+                elif grep -qE '^(=+ )?no tests ran in ' "$log" 2>/dev/null; then echo "The run collected no test."
+                elif ! grep -qE '^(=+ )?[0-9]+( [a-z]+)+(, [0-9]+( [a-z]+)+)* in [0-9]' "$log" 2>/dev/null; then echo "The run did not finish: the test runner left no result."
                 elif ! grep -qE '^(FAILED|ERROR) ' "$log"; then echo "The step that ran the tests failed, with no failure line: see its log."
                 fi ;;
               *) echo "The tests did not run." ;;
@@ -124,7 +126,8 @@ jobs:
         if: always()
         env:
           SHARD: ${{ matrix.shard }}
-          RAN: ${{ steps.run.outcome }} # success, failure, cancelled or skipped: it decides the words, the log only details them
+          # success, failure, cancelled or skipped: it decides the words, the log only details them
+          RAN: ${{ steps.run.outcome }}
         shell: bash
         run: |
           {
@@ -136,8 +139,9 @@ jobs:
               success) if [ -z "$found" ]; then echo "No failure and no rerun."; fi ;;
               cancelled) echo "The run did not finish: it was cancelled." ;;
               failure)
-                if grep -qE '^(=+ )?no tests ran in ' "$log" 2>/dev/null; then echo "The run collected no test."
-                elif ! grep -qE '^(=+ )?[0-9]+ [a-z]+(, [0-9]+ [a-z]+)* in [0-9]' "$log" 2>/dev/null; then echo "The run did not finish: the test runner left no result."
+                if grep -qE '^INTERNALERROR>|^!+ .*(outcomes\.Exit|KeyboardInterrupt|keyboard-interrupt)' "$log" 2>/dev/null; then echo "The run did not finish: the test runner stopped before its end."
+                elif grep -qE '^(=+ )?no tests ran in ' "$log" 2>/dev/null; then echo "The run collected no test."
+                elif ! grep -qE '^(=+ )?[0-9]+( [a-z]+)+(, [0-9]+( [a-z]+)+)* in [0-9]' "$log" 2>/dev/null; then echo "The run did not finish: the test runner left no result."
                 elif ! grep -qE '^(FAILED|ERROR) ' "$log"; then echo "The step that ran the tests failed, with no failure line: see its log."
                 fi ;;
               *) echo "The tests did not run." ;;
